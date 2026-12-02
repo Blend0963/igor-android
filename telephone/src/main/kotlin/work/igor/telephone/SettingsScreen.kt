@@ -117,7 +117,7 @@ fun SettingsView(
             if (info.tablet) {
                 Section("Tablette")
                 Toggle("Écran d'accueil", info.home, actions.onHome,
-                    detail = "Igor remplace l'accueil d'Android ; plein écran, toujours allumé. Sortie : l'œil, appuyé 5 secondes, puis le verrou.")
+                    detail = "Igor remplace l'accueil d'Android ; plein écran, toujours allumé. Sortie : un doigt tenu 5 secondes dans le coin en haut à droite, puis le verrou.")
                 if (info.home) Line("Choisir Igor comme accueil dans Android", actions.onHomeChoice)
                 Line("Réglages d'Android", actions.onAndroid)
             }

@@ -50,6 +50,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import work.igor.telephone.cards.AnyCard
+import work.igor.telephone.cards.Tile
+import work.igor.commun.Card
+import work.igor.commun.TileSize
+import work.igor.commun.fillColumns
 import work.igor.telephone.cards.CardEnv
 
 private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
@@ -84,6 +88,8 @@ fun BoardView(
     onBack: (() -> Unit)? = null,
     /** The home's clock (the captures fix it); null: the phone's, read every minute. */
     now: LocalDateTime? = null,
+    /** La tablette et l'autoradio : tout l'écran, sans largeur de lecture ; une vue de tuiles seules les étale sur toute la surface. */
+    fill: Boolean = false,
 ) {
     var ticking by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(now) { while (now == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); ticking = LocalDateTime.now() } }
@@ -101,7 +107,7 @@ fun BoardView(
     }
     CompositionLocalProvider(LocalIcons provides board.icons) {
         Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = READING).fillMaxWidth().weight(1f)) {
+            Column((if (fill) Modifier else Modifier.widthIn(max = READING)).fillMaxWidth().weight(1f)) {
                 if (onBack != null) Text(
                     "‹  ${board.title}", style = style.copy(fontSize = 20.sp),
                     modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 8.dp, vertical = 10.dp),
@@ -110,7 +116,7 @@ fun BoardView(
                 val said = notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
-                    ViewPage(pages[page], env, pages[page].path == homePath, clock)
+                    ViewPage(pages[page], env, pages[page].path == homePath, clock, fill)
                 }
                 bottomBar?.invoke()
             }
@@ -120,11 +126,13 @@ fun BoardView(
 
 /** One view: its columns side by side when the screen allows (the Fold open), one under the other otherwise. */
 @Composable
-private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, now: LocalDateTime) {
-    if (home) return HomeView(view, env, now)
+private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, now: LocalDateTime, fill: Boolean = false) {
+    val cards = view.columns.flatten()
+    if (fill && cards.isNotEmpty() && cards.all { it is Card.Tiles }) return FilledTiles(cards.filterIsInstance<Card.Tiles>(), env)
+    if (home) return HomeView(view, env, now, fill)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val width = min(maxWidth, READING)
-        val slots = if (width >= TWO_COLUMNS) 2 else 1
+        val width = if (fill) maxWidth else min(maxWidth, READING)
+        val slots = if (fill && width >= 960.dp) 3 else if (width >= TWO_COLUMNS) 2 else 1
         val columns = arrange(view.columns, slots)
         val cardWidth = (width - 32.dp - 12.dp * (columns.size - 1).coerceAtLeast(0)) / columns.size.coerceAtLeast(1)
         Row(
@@ -143,10 +151,10 @@ private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, n
 
 /** The home (see [work.igor.commun.home] for the rule): the welcome beside its cards when the screen allows, under it otherwise. */
 @Composable
-private fun HomeView(view: work.igor.commun.View, env: CardEnv, now: LocalDateTime) {
+private fun HomeView(view: work.igor.commun.View, env: CardEnv, now: LocalDateTime, fill: Boolean = false) {
     val w = remember(view, env.states, env.watched, now) { welcomeOf(view, env.states, env.watched, now) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val width = min(maxWidth, READING)
+        val width = if (fill) maxWidth else min(maxWidth, READING)
         val scroll = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)
         if (width >= TWO_COLUMNS) {
             val half = (width - 44.dp) / 2
@@ -157,6 +165,26 @@ private fun HomeView(view: work.igor.commun.View, env: CardEnv, now: LocalDateTi
         } else Column(scroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             HomeHead(w, env)
             HomeBlocks(w, env, width - 32.dp)
+        }
+    }
+}
+
+/**
+ * La tablette (et l'autoradio) : toutes les tuiles de la vue, sans cadre ni
+ * titre, partagent l'écran entier en cases de même taille ; rien d'autre.
+ */
+@Composable
+private fun FilledTiles(cards: List<Card.Tiles>, env: CardEnv) {
+    val tiles = cards.flatMap { c -> c.tiles.map { it to c.size } }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp)) {
+        val perLine = fillColumns(tiles.size, maxWidth.value, maxHeight.value)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            tiles.chunked(perLine).forEach { line ->
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    line.forEach { (t, size) -> Tile(t, if (size == TileSize.Small) TileSize.Big else size, env, Modifier.weight(1f), fill = true) }
+                    repeat(perLine - line.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }

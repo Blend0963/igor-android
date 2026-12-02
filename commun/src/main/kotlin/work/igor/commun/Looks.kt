@@ -133,6 +133,25 @@ fun kelvinColor(kelvin: Double): Long {
 }
 
 /** How a tile looks for this state (null: the entity is not in the house). */
+/**
+ * The colour a lit tile takes (croquis 54, choix B, as the site): a lamp its
+ * own, the others their kind's (media violet, fans cyan, switches amber,
+ * covers and vacuums green, the rest blue). Null: not lit.
+ */
+fun tileColour(spec: TileSpec, s: EntityState?, look: TileLook): Long? {
+    if (!look.on) return null
+    look.color?.let { return it }
+    val domain = spec.service?.substringBefore('.') ?: s?.domain ?: spec.entity?.substringBefore('.')
+    return when (domain) {
+        "light" -> IGOR_WHITE
+        "media_player", "remote" -> 0xFFB48CE0
+        "fan", "humidifier", "climate" -> 0xFF59D0E0
+        "switch", "input_boolean", "automation", "siren" -> 0xFFE0A33A
+        "cover", "vacuum", "valve", "lock" -> 0xFF5CC28F
+        else -> 0xFF6CC4F5
+    }
+}
+
 fun tileLook(spec: TileSpec, s: EntityState?): TileLook {
     if (s == null) return TileLook(false, null, "introuvable", gone = true)
     if (s.state in GONE) return TileLook(false, null, "indisponible", gone = true)
@@ -391,5 +410,19 @@ fun optionsFor(s: EntityState, spec: TileSpec? = null): List<Option> {
             })
         }
         else -> emptyList()
+    }
+}
+
+/**
+ * How many tiles per line when they share a whole screen ([width] × [height]):
+ * the count whose boxes come closest to a tile's shape (a little wider than high).
+ */
+fun fillColumns(count: Int, width: Float, height: Float): Int {
+    if (count <= 1) return 1
+    val shape = 1.45f
+    return (1..count).minBy { c ->
+        val rows = (count + c - 1) / c
+        val ratio = (width / c) / (height / rows)
+        kotlin.math.abs(kotlin.math.ln(ratio / shape))
     }
 }

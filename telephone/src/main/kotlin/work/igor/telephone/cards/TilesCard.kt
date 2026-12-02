@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -36,6 +38,7 @@ import work.igor.commun.Card
 import work.igor.commun.TileSize
 import work.igor.commun.TileSpec
 import work.igor.commun.tileLook
+import work.igor.commun.tileColour
 import work.igor.telephone.Haptics
 import work.igor.telephone.IgorColors
 import work.igor.telephone.MdiIcon
@@ -64,25 +67,26 @@ fun TilesCard(card: Card.Tiles, env: CardEnv, width: Dp) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifier) {
+fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifier, fill: Boolean = false) {
     val view = LocalView.current
     val state = t.entity?.let(env.states::get)
     val look = if (t.alarm) work.igor.commun.TileLook(false, null, "sur le site") else tileLook(t, state)
     val name = t.name ?: state?.name ?: t.entity ?: ""
-    val lit: Color? = when {
-        !look.on -> null
-        look.color != null -> Color(look.color!!)
-        else -> IgorColors.texte
-    }
-    val bg = lit ?: IgorColors.carte2
-    // Lit, dark letters (as croquis 51), unless the colour itself is too dark to carry them.
-    val dark = lit != null && bg.luminance() > 0.18f
-    val ink = if (dark) IgorColors.fond else IgorColors.texte
-    val sub = if (dark) IgorColors.fond.copy(alpha = .72f) else if (look.alarm) IgorColors.rouge else IgorColors.pale
+    // Croquis 54, choix B (comme le site) : allumée, la tuile se teinte de sa couleur, son bord et son icône la prennent ;
+    // les lettres restent claires. Plus de tuile blanche.
+    val lit: Color? = tileColour(t, state, look)?.let { Color(it) }
+    val bg = if (lit != null) lerp(IgorColors.carte2, lit, .17f) else IgorColors.carte2
+    val edge = lit?.copy(alpha = .65f) ?: IgorColors.trait
+    val ink = IgorColors.texte
+    val iconInk = lit ?: IgorColors.pale
+    val sub = if (look.alarm) IgorColors.rouge else IgorColors.pale
+    // La tablette : la tuile remplit sa case, et ses lettres grandissent avec l'écran.
+    val big = if (fill) 1.5f else 1f
     val icon = if (!look.on && t.iconOff != null) t.iconOff else t.icon ?: state?.attributes?.get("icon")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
     val height = when (size) { TileSize.Small -> 52.dp; TileSize.Big -> 84.dp; TileSize.Giant -> 96.dp }
     Box(
-        modifier.height(height).clip(RoundedCornerShape(16.dp)).background(bg)
+        (if (fill) modifier.fillMaxHeight() else modifier.height(height)).clip(RoundedCornerShape(16.dp)).background(bg)
+            .border(1.dp, edge, RoundedCornerShape(16.dp))
             .alpha(if (look.gone) .45f else if (t.entity in env.pending) .85f else 1f)
             .semantics { contentDescription = name; stateDescription = look.detail }
             .combinedClickable(
@@ -90,23 +94,23 @@ fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifie
                 onClick = { Haptics.touch(view); env.onTap(t) },
                 onLongClick = { Haptics.long(view); env.onLong(t) },
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp * big, vertical = 10.dp * big),
     ) {
         if (size == TileSize.Small) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.align(Alignment.CenterStart)) {
-                MdiIcon(icon, ink, 20.dp)
+                MdiIcon(icon, iconInk, 20.dp * big)
                 Spacer(Modifier.size(10.dp))
                 Column {
-                    Text(name, style = text.copy(color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (look.detail.isNotBlank()) Text(look.detail, style = text.copy(color = sub, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, style = text.copy(color = ink, fontSize = 14.sp * big, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (look.detail.isNotBlank()) Text(look.detail, style = text.copy(color = sub, fontSize = 12.sp * big), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         } else {
-            MdiIcon(icon, ink, 22.dp, Modifier.align(Alignment.TopStart))
+            MdiIcon(icon, iconInk, 22.dp * big, Modifier.align(Alignment.TopStart))
             if (look.alarm) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(IgorColors.rouge))
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
-                Text(name, style = text.copy(color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(look.detail.ifBlank { " " }, style = text.copy(color = sub, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                Text(name, style = text.copy(color = ink, fontSize = 14.sp * big, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(look.detail.ifBlank { " " }, style = text.copy(color = sub, fontSize = 12.sp * big), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
             }
         }
     }
