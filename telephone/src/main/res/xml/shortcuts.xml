@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Appui long sur l'icône : « Parler à Igor ». -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="parler" android:enabled="true" android:icon="@drawable/oeil" android:shortcutShortLabel="@string/raccourci_parler">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="work.igor.telephone" android:targetClass="work.igor.telephone.AskActivity" />
+    </shortcut>
+</shortcuts>
