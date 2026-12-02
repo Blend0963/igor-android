@@ -295,6 +295,26 @@ class SiteClient(
         return Reply(o.str("answer"), done, scene)
     }
 
+    /** Where the phone is (plan 5, `POST /position`); a fix without a usable place is not sent. */
+    suspend fun sendPosition(fix: Fix): Delivery {
+        val body = PositionWire.body(fix) ?: return Delivery.Failed("Position illisible.")
+        return delivery(signed("POST", "/site/app/position", body))
+    }
+
+    /** Battery, charging, screen (plan 5, `POST /etat`). */
+    suspend fun sendState(state: DeviceState): Delivery {
+        val body = DeviceStateWire.body(state) ?: return Delivery.Failed("Rien à dire.")
+        return delivery(signed("POST", "/site/app/etat", body))
+    }
+
+    private fun delivery(a: Answer): Delivery = when (a.status) {
+        200, 204 -> Delivery.Done
+        403 -> Delivery.NotAllowed
+        429 -> Delivery.TooSoon
+        401 -> Delivery.Failed("Cet appareil n'est pas (ou plus) reconnu par le site.")
+        else -> Delivery.Failed("Le site a répondu ${a.status}.")
+    }
+
     private suspend fun signed(method: String, path: String, body: ByteArray?, contentType: String = "application/json"): Answer {
         val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
         var answer: Answer? = null
