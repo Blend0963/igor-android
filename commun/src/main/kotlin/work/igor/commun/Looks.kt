@@ -2,6 +2,7 @@ package work.igor.commun
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -39,13 +40,47 @@ sealed interface Option {
     val label: String
     data class Toggle(override val label: String, val on: Boolean, val call: ServiceCall) : Option
     data class Slider(override val label: String, val value: Float, val min: Float, val max: Float, val step: Float, val unit: String, val call: (Float) -> ServiceCall) : Option
-    data class Choices(override val label: String, val choices: List<Choice>) : Option
-    data class Colors(override val label: String, val colors: List<ColorChoice>) : Option
+    /** A list to choose from; [none]: what its line says when nothing is chosen. */
+    data class Choices(override val label: String, val choices: List<Choice>, val layout: Layout = Layout.Page, val none: String = "—") : Option
+    /** A lamp's colour, on the wheel; [current] only when the lamp is in colour (not in white). */
+    data class Hue(override val label: String, val current: Long?, val hue: Double?, val saturation: Double?, val call: (Double, Double) -> ServiceCall) : Option
+    /** A lamp's white, from warm ([min] kelvins) to cold ([max]); [kelvin] only when the lamp is in white. */
+    data class White(override val label: String, val kelvin: Int?, val min: Int, val max: Int, val call: (Int) -> ServiceCall) : Option
     data class Actions(override val label: String, val actions: List<Choice>) : Option
 }
 
-data class Choice(val label: String, val selected: Boolean, val call: ServiceCall, val icon: String? = null)
-data class ColorChoice(val argb: Long, val call: ServiceCall)
+/** Where a list goes on the sheet (croquis 53). */
+enum class Layout {
+    /** A line with its value, opening its own page (« Effet · aucun › »). */
+    Page,
+    /** Short (five at most): left on the main page, side by side. */
+    Inline,
+    /** A player's own sources: big buttons, on the main page. */
+    Big,
+}
+
+/** [detail]: a smaller second line (a source's real name, under the name shown). */
+data class Choice(val label: String, val selected: Boolean, val call: ServiceCall, val icon: String? = null, val detail: String? = null)
+
+/** What an option's line says it is now (null: a colour, shown as a dot). */
+fun Option.summary(): String? = when (this) {
+    is Option.Choices -> choices.firstOrNull { it.selected }?.label?.takeUnless { it.lowercase() in NONE_WORDS } ?: none
+    is Option.White -> kelvin?.let(::whiteWords) ?: "—"
+    is Option.Hue -> if (current != null) null else "aucune"
+    is Option.Toggle -> if (on) "oui" else "non"
+    is Option.Slider -> "${value.roundToInt()} $unit"
+    is Option.Actions -> ""
+}
+
+/** A white in words. */
+fun whiteWords(kelvin: Int): String = when {
+    kelvin <= 3300 -> "chaud"
+    kelvin <= 4800 -> "neutre"
+    else -> "froid"
+}
+
+private val NONE_WORDS = setOf("none", "off", "aucun", "aucune")
+private val COLOR_MODES = setOf("hs", "rgb", "xy", "rgbw", "rgbww")
 
 private val GONE = setOf("unavailable", "unknown")
 private val TOGGLED = setOf("light", "switch", "input_boolean", "fan")
@@ -101,7 +136,7 @@ fun kelvinColor(kelvin: Double): Long {
 fun tileLook(spec: TileSpec, s: EntityState?): TileLook {
     if (s == null) return TileLook(false, null, "introuvable", gone = true)
     if (s.state in GONE) return TileLook(false, null, "indisponible", gone = true)
-    val look = if (spec.service != null) serviceLook(spec, s) else ownLook(s)
+    val look = if (spec.service != null) serviceLook(spec, s) else ownLook(s, spec.sources)
     return spec.text[s.state]?.let { look.copy(detail = it) } ?: look
 }
 
@@ -120,7 +155,7 @@ private fun serviceLook(spec: TileSpec, s: EntityState): TileLook {
     return TileLook(on, null, detail)
 }
 
-private fun ownLook(s: EntityState): TileLook = when (s.domain) {
+private fun ownLook(s: EntityState, sources: Map<String, String> = emptyMap()): TileLook = when (s.domain) {
     "light" -> if (s.state == "on")
         TileLook(true, lightColor(s), s.num("brightness")?.let { "${(it / 2.55).roundToInt()} %" } ?: "allumée")
     else TileLook(false, null, "éteinte")
@@ -145,13 +180,14 @@ private fun ownLook(s: EntityState): TileLook = when (s.domain) {
     }
     "media_player" -> {
         val on = s.state !in setOf("off", "standby")
+        val source = s.text("source")?.let { sources[it] ?: it }
         val title = s.text("media_title")?.let { t -> listOfNotNull(t, s.text("media_artist")).joinToString(" · ") }
         TileLook(on, null, when (s.state) {
-            "playing" -> title ?: s.text("app_name") ?: s.text("source") ?: "en lecture"
+            "playing" -> title ?: s.text("app_name") ?: source ?: "en lecture"
             "paused" -> listOfNotNull("en pause", title).joinToString(" · ")
             "standby" -> "en veille"
             "off" -> "éteint"
-            else -> s.text("app_name") ?: s.text("source") ?: "allumé"
+            else -> s.text("app_name") ?: source ?: "allumé"
         })
     }
     "vacuum" -> TileLook(s.state in setOf("cleaning", "returning", "paused"), null, words(s), alarm = s.state == "error")
@@ -206,8 +242,11 @@ fun tapOf(spec: TileSpec, s: EntityState?): Tap {
     }
 }
 
-/** What an entity offers on a long press, as Home Assistant's own dialog, each with the call it makes. */
-fun optionsFor(s: EntityState): List<Option> {
+/**
+ * What an entity offers on a long press, as Home Assistant's own dialog, each with the call it makes.
+ * With its tile ([spec]), a player offers only the sources kept there.
+ */
+fun optionsFor(s: EntityState, spec: TileSpec? = null): List<Option> {
     if (s.state in GONE) return emptyList()
     val id = s.entityId
     val on = s.state == "on"
@@ -221,26 +260,32 @@ fun optionsFor(s: EntityState): List<Option> {
                     ServiceCall("light.turn_on", id, data("brightness_pct" to pct), Aim("on", mapOf("brightness" to JsonPrimitive((pct * 2.55).roundToInt()))))
                 })
             }
+            // Home Assistant gives a lamp in white a hue as well: its mode says which one it is in.
+            val mode = s.text("color_mode")
+            val inWhite = mode == "color_temp" || (mode == null && s.num("color_temp_kelvin") != null)
+            val inColour = mode in COLOR_MODES || (mode == null && !inWhite && (s.numbers("hs_color") != null || s.numbers("rgb_color") != null))
             if ("color_temp" in modes) {
-                val lo = s.num("min_color_temp_kelvin") ?: 2000.0
-                val hi = s.num("max_color_temp_kelvin") ?: 6500.0
-                val whites = listOf("Chaud" to 2700, "Neutre" to 4000, "Jour" to 6500)
-                    .map { (n, k) -> n to k.toDouble().coerceIn(lo, hi).roundToInt() }
-                val now = s.num("color_temp_kelvin")?.roundToInt()
-                add(Option.Choices("Blancs", whites.map { (n, k) ->
-                    Choice(n, now == k, ServiceCall("light.turn_on", id, data("color_temp_kelvin" to k), Aim("on", mapOf("color_temp_kelvin" to JsonPrimitive(k), "rgb_color" to kotlinx.serialization.json.JsonNull, "hs_color" to kotlinx.serialization.json.JsonNull))))
-                }))
+                val lo = (s.num("min_color_temp_kelvin") ?: 2000.0).roundToInt().coerceIn(1000, 12000)
+                val hi = (s.num("max_color_temp_kelvin") ?: 6500.0).roundToInt().coerceIn(lo + 1, 12001)
+                val now = if (inWhite) s.num("color_temp_kelvin")?.roundToInt()?.coerceIn(lo, hi) else null
+                add(Option.White("Blanc", now, lo, hi) { v ->
+                    val k = v.coerceIn(lo, hi)
+                    ServiceCall("light.turn_on", id, data("color_temp_kelvin" to k), Aim("on", mapOf("color_temp_kelvin" to JsonPrimitive(k), "color_mode" to JsonPrimitive("color_temp"), "rgb_color" to JsonNull, "hs_color" to JsonNull)))
+                })
             }
-            if (modes.any { it in setOf("hs", "rgb", "xy", "rgbw", "rgbww") }) {
-                add(Option.Colors("Couleurs", listOf(0, 30, 55, 120, 180, 220, 270, 320).map { h ->
-                    ColorChoice(hsColor(h.toDouble(), 100.0), ServiceCall("light.turn_on", id, data("hs_color" to listOf(h, 100)),
-                        Aim("on", mapOf("hs_color" to JsonArray(listOf(JsonPrimitive(h), JsonPrimitive(100))), "rgb_color" to kotlinx.serialization.json.JsonNull))))
-                }))
+            if (modes.any { it in COLOR_MODES }) {
+                val hs = s.numbers("hs_color")?.takeIf { it.size == 2 }
+                add(Option.Hue("Couleur", if (inColour) lightColor(s) else null, hs?.get(0), hs?.get(1)) { h, sat ->
+                    val hh = ((h.roundToInt() % 360) + 360) % 360
+                    val ss = sat.roundToInt().coerceIn(0, 100)
+                    ServiceCall("light.turn_on", id, data("hs_color" to listOf(hh, ss)),
+                        Aim("on", mapOf("hs_color" to JsonArray(listOf(JsonPrimitive(hh), JsonPrimitive(ss))), "color_mode" to JsonPrimitive("hs"), "rgb_color" to JsonNull, "color_temp_kelvin" to JsonNull)))
+                })
             }
             val effects = s.strings("effect_list").take(MAX_CHOICES)
-            if (effects.isNotEmpty()) add(Option.Choices("Effets", effects.map { e ->
+            if (effects.isNotEmpty()) add(Option.Choices("Effet", effects.map { e ->
                 Choice(e, s.text("effect") == e, ServiceCall("light.turn_on", id, data("effect" to e), Aim("on", mapOf("effect" to JsonPrimitive(e)))))
-            }))
+            }, none = "aucun"))
         }
         "fan" -> buildList {
             add(Option.Toggle("En marche", on, ServiceCall(if (on) "fan.turn_off" else "fan.turn_on", id, aim = Aim(if (on) "off" else "on"))))
@@ -251,7 +296,7 @@ fun optionsFor(s: EntityState): List<Option> {
                 add(Option.Choices("Vitesse", (1..n).map { i ->
                     val p = (i * step).roundToInt().coerceAtMost(100)
                     Choice("$i", pct?.roundToInt() == p, ServiceCall("fan.set_percentage", id, data("percentage" to p), Aim("on", mapOf("percentage" to JsonPrimitive(p)))))
-                }))
+                }, if (n <= 5) Layout.Inline else Layout.Page))
             } else if (pct != null || step != null) {
                 add(Option.Slider("Vitesse", (pct ?: 0.0).toFloat(), 1f, 100f, 1f, "%") { v ->
                     val p = v.roundToInt().coerceIn(1, 100)
@@ -308,10 +353,17 @@ fun optionsFor(s: EntityState): List<Option> {
                     ServiceCall("media_player.volume_set", id, data("volume_level" to level), Aim(attributes = mapOf("volume_level" to JsonPrimitive(level))))
                 })
             }
-            val sources = s.strings("source_list").take(MAX_CHOICES)
-            if (sources.isNotEmpty()) add(Option.Choices("Source", sources.map { src ->
-                Choice(src, s.text("source") == src, ServiceCall("media_player.select_source", id, data("source" to src), Aim(attributes = mapOf("source" to JsonPrimitive(src)))))
-            }))
+            val kept = spec?.sources.orEmpty()
+            val now = s.text("source")
+            fun pick(src: String, shown: String, detail: String?) =
+                Choice(shown, now == src, ServiceCall("media_player.select_source", id, data("source" to src), Aim(attributes = mapOf("source" to JsonPrimitive(src)))), detail = detail)
+            if (kept.isNotEmpty()) {
+                // The sources kept on the tile, under their names: the only ones offered.
+                add(Option.Choices("Source", kept.map { (src, shown) -> pick(src, shown, src.takeIf { it != shown }) }, Layout.Big, "aucune"))
+            } else {
+                val sources = s.strings("source_list").take(MAX_CHOICES)
+                if (sources.isNotEmpty()) add(Option.Choices("Source", sources.map { pick(it, it, null) }, none = "aucune"))
+            }
         }
         "vacuum" -> listOf(Option.Actions("Aspirateur", listOf(
             Choice("Démarrer", false, ServiceCall("vacuum.start", id, aim = Aim("cleaning")), "mdi:play"),

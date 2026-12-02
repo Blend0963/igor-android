@@ -1,6 +1,7 @@
 package work.igor.commun
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -102,7 +103,7 @@ class TapTest {
 class OptionsTest {
     private inline fun <reified T : Option> List<Option>.one(label: String) = filterIsInstance<T>().single { it.label == label }
 
-    @Test fun `an RGB lamp, brightness, whites, colours, effects`() {
+    @Test fun `an RGB lamp, brightness, white, colour, effect`() {
         val o = optionsFor(s("light.a", "on", """{"supported_color_modes":["color_temp","hs"],"brightness":255,"min_color_temp_kelvin":2200,"max_color_temp_kelvin":6500,"effect_list":["Arc-en-ciel","Feu"]}"""))
         val b = o.one<Option.Slider>("Luminosité")
         assertEquals(100f, b.value)
@@ -110,18 +111,25 @@ class OptionsTest {
         assertEquals("light.turn_on", c.service)
         assertEquals(JsonPrimitive(30), c.data["brightness_pct"])
         assertEquals(JsonPrimitive(77), c.aim!!.attributes["brightness"])
-        val whites = o.one<Option.Choices>("Blancs")
-        assertEquals(listOf("Chaud", "Neutre", "Jour"), whites.choices.map { it.label })
-        assertEquals(JsonPrimitive(2700), whites.choices[0].call.data["color_temp_kelvin"])
-        assertTrue(o.one<Option.Colors>("Couleurs").colors.size >= 6)
-        assertEquals(listOf("Arc-en-ciel", "Feu"), o.one<Option.Choices>("Effets").choices.map { it.label })
-        assertEquals("light.turn_on", o.one<Option.Choices>("Effets").choices[1].call.service)
+        val white = o.one<Option.White>("Blanc")
+        assertEquals(2200, white.min); assertEquals(6500, white.max)
+        assertEquals(JsonPrimitive(2700), white.call(2700).data["color_temp_kelvin"])
+        assertEquals(JsonPrimitive(6500), white.call(9000).data["color_temp_kelvin"])
+        val hue = o.one<Option.Hue>("Couleur")
+        val red = hue.call(0.4, 100.0)
+        assertEquals("light.turn_on", red.service)
+        assertEquals(JsonArray(listOf(JsonPrimitive(0), JsonPrimitive(100))), red.data["hs_color"])
+        assertEquals(listOf("Arc-en-ciel", "Feu"), o.one<Option.Choices>("Effet").choices.map { it.label })
+        assertEquals("light.turn_on", o.one<Option.Choices>("Effet").choices[1].call.service)
+        assertEquals(Layout.Page, o.one<Option.Choices>("Effet").layout)
+        // In this order on the sheet, as in croquis 53: white, colour, effect.
+        assertEquals(listOf("Allumée", "Luminosité", "Blanc", "Couleur", "Effet"), o.map { it.label })
     }
 
-    @Test fun `a white-only lamp has whites, no colours`() {
+    @Test fun `a white-only lamp has a white, no colour`() {
         val o = optionsFor(s("light.a", "on", """{"supported_color_modes":["color_temp"],"brightness":10}"""))
-        assertTrue(o.any { it.label == "Blancs" })
-        assertTrue(o.none { it.label == "Couleurs" })
+        assertTrue(o.any { it.label == "Blanc" })
+        assertTrue(o.none { it.label == "Couleur" })
     }
 
     @Test fun `an on-off lamp only switches`() {
@@ -135,6 +143,7 @@ class OptionsTest {
         val speeds = o.one<Option.Choices>("Vitesse")
         assertEquals(listOf("1", "2", "3", "4"), speeds.choices.map { it.label })
         assertEquals(listOf(false, true, false, false), speeds.choices.map { it.selected })
+        assertEquals(Layout.Inline, speeds.layout)
         assertEquals(JsonPrimitive(75), speeds.choices[2].call.data["percentage"])
         assertEquals("fan.set_percentage", speeds.choices[2].call.service)
         assertEquals("fan.set_preset_mode", o.one<Option.Choices>("Mode").choices[1].call.service)
@@ -178,7 +187,7 @@ class OptionsTest {
 
     @Test fun `a list too long is cut, a value out of bounds is held in`() {
         val effects = (1..200).joinToString(",") { "\"e$it\"" }
-        assertEquals(40, optionsFor(s("light.a", "on", """{"supported_color_modes":["hs"],"effect_list":[$effects]}""")).one<Option.Choices>("Effets").choices.size)
+        assertEquals(40, optionsFor(s("light.a", "on", """{"supported_color_modes":["hs"],"effect_list":[$effects]}""")).one<Option.Choices>("Effet").choices.size)
         val b = optionsFor(s("light.a", "on", """{"supported_color_modes":["hs"],"brightness":255}""")).one<Option.Slider>("Luminosité")
         assertEquals(JsonPrimitive(100), b.call(400f).data["brightness_pct"])
     }

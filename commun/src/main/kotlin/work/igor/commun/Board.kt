@@ -70,6 +70,11 @@ data class TileSpec(
     val alarm: Boolean = false,
     /** What to write for a state (« on » → « en marche »). */
     val text: Map<String, String> = emptyMap(),
+    /**
+     * A player's sources kept on its tile (croquis 53): real name → name shown
+     * (« HDMI 1 » → « Shield »), in order. When given, its sheet offers only these.
+     */
+    val sources: Map<String, String> = emptyMap(),
 )
 
 data class FactRow(
@@ -145,6 +150,7 @@ sealed interface Card {
                 tap = o.str("tap"),
                 alarm = alarm,
                 text = o.texts("text"),
+                sources = o.sources("sources"),
             )
         }
 
@@ -201,5 +207,20 @@ private fun JsonObject.bool(k: String): Boolean = (this[k] as? JsonPrimitive)?.b
 private fun JsonObject.int(k: String): Int? = (this[k] as? JsonPrimitive)?.intOrNull
 private fun JsonObject.list(k: String): List<JsonElement> = (this[k] as? JsonArray)?.toList() ?: emptyList()
 private fun JsonObject.entity(k: String): String? = str(k)?.takeIf(ENTITY::matches)
+/** A dictionary of names, text to text, each held to 60 letters, 20 at most; anything else is left out. */
+private fun JsonObject.sources(k: String): Map<String, String> {
+    val o = this[k] as? JsonObject ?: return emptyMap()
+    val out = LinkedHashMap<String, String>()
+    for ((key, v) in o) {
+        if (out.size >= MAX_SOURCES) break
+        val real = key.take(MAX_NAME).takeIf { it.isNotBlank() } ?: continue
+        val shown = (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.take(MAX_NAME)?.takeIf { it.isNotBlank() } ?: continue
+        out.putIfAbsent(real, shown)
+    }
+    return out
+}
+private const val MAX_SOURCES = 20
+private const val MAX_NAME = 60
+
 private fun JsonObject.texts(k: String): Map<String, String> =
     (this[k] as? JsonObject)?.mapNotNull { (key, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { key to it.take(80) } }?.toMap() ?: emptyMap()
