@@ -42,8 +42,28 @@ fun PairingScreen(pairing: Pairing, onPaired: (PairingState.Paired) -> Unit) {
     var state by remember { mutableStateOf<PairingState?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp)
+    PairingView(state, address, code, busy, { address = it }, { code = it.take(12) }) {
+        busy = true
+        scope.launch {
+            val first = pairing.start(address, code)
+            state = first
+            if (first is PairingState.Waiting) {
+                val end = pairing.waitForOwner(first)
+                state = end
+                if (end is PairingState.Paired) onPaired(end)
+            }
+            busy = false
+        }
+    }
+}
 
+/** What pairing shows, without any of its doing (drawn as is by the screenshot tests). */
+@Composable
+fun PairingView(
+    state: PairingState?, address: String, code: String, busy: Boolean,
+    onAddress: (String) -> Unit, onCode: (String) -> Unit, onSubmit: () -> Unit,
+) {
+    val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp)
     Column(
         Modifier.fillMaxSize().background(IgorColors.fond).padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -51,11 +71,11 @@ fun PairingScreen(pairing: Pairing, onPaired: (PairingState.Paired) -> Unit) {
     ) {
         Eye(72.dp)
         Spacer(Modifier.height(20.dp))
-        when (val s = state) {
+        when (state) {
             is PairingState.Waiting -> {
                 Text("Comparez cette empreinte", style = text.copy(fontSize = 22.sp, fontWeight = FontWeight.Light))
                 Spacer(Modifier.height(18.dp))
-                Text(s.fingerprint, style = text.copy(fontSize = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp))
+                Text(state.fingerprint, style = text.copy(fontSize = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp))
                 Spacer(Modifier.height(18.dp))
                 Text(
                     "avec celle de la page « Appareils » du site. Si elles sont identiques, confirmez-y ce téléphone. Sinon, ne confirmez pas.",
@@ -67,27 +87,15 @@ fun PairingScreen(pairing: Pairing, onPaired: (PairingState.Paired) -> Unit) {
             else -> {
                 Text("Appairer ce téléphone", style = text.copy(fontSize = 24.sp, fontWeight = FontWeight.Light))
                 Spacer(Modifier.height(24.dp))
-                Field("Adresse du site", address, { address = it }, KeyboardType.Uri, KeyboardCapitalization.None)
+                Field("Adresse du site", address, onAddress, KeyboardType.Uri, KeyboardCapitalization.None)
                 Spacer(Modifier.height(12.dp))
-                Field("Code de la page « Appareils »", code, { code = it.take(12) }, KeyboardType.Ascii, KeyboardCapitalization.Characters)
+                Field("Code de la page « Appareils »", code, onCode, KeyboardType.Ascii, KeyboardCapitalization.Characters)
                 Spacer(Modifier.height(10.dp))
-                if (s is PairingState.Error) Text(s.message, style = text.copy(color = IgorColors.ambre, fontSize = 15.sp, textAlign = TextAlign.Center))
+                if (state is PairingState.Error) Text(state.message, style = text.copy(color = IgorColors.ambre, fontSize = 15.sp, textAlign = TextAlign.Center))
                 Spacer(Modifier.height(16.dp))
                 Button(
                     enabled = !busy && address.isNotBlank() && code.isNotBlank(),
-                    onClick = {
-                        busy = true
-                        scope.launch {
-                            val first = pairing.start(address, code)
-                            state = first
-                            if (first is PairingState.Waiting) {
-                                val end = pairing.waitForOwner(first)
-                                state = end
-                                if (end is PairingState.Paired) onPaired(end)
-                            }
-                            busy = false
-                        }
-                    },
+                    onClick = onSubmit,
                     shape = RoundedCornerShape(23.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = IgorColors.texte, contentColor = IgorColors.fond),
                     modifier = Modifier.fillMaxWidth().height(48.dp),

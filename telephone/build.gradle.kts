@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    // Draws the screens on the JVM, without a phone: captures to look at, and to compare later.
+    alias(libs.plugins.paparazzi)
 }
 
 // versionCode : numéro de la construction dans GitHub Actions (1 en local) ; versionName : l'étiquette v1.2.3, sinon 0.0.0-<sha>.
@@ -54,5 +56,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.kotlinx.coroutines.test)
 }

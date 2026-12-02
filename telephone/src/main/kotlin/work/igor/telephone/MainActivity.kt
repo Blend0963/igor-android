@@ -33,20 +33,7 @@ class MainActivity : ComponentActivity() {
                 val pairing = remember { Pairing(DeviceKey.signer(), { HttpTransport() }, save = store::save, pause = { delay(it) }) }
                 PairingScreen(pairing) { paired = true }
             } else {
-                // Étape 4 du plan : le tableau de bord. En attendant, l'état de l'appairage et le moyen de l'oublier.
-                Column(
-                    Modifier.fillMaxSize().background(IgorColors.fond).padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Eye(72.dp)
-                    Spacer(Modifier.height(20.dp))
-                    Text("Appairé à ${store.saved?.host ?: ""}", fontFamily = Barlow, color = IgorColors.texte, fontSize = 20.sp)
-                    Spacer(Modifier.height(24.dp))
-                    TextButton(onClick = { store.forget(); DeviceKey.forget(); paired = false }) {
-                        Text("Oublier ce téléphone", fontFamily = Barlow, color = IgorColors.pale)
-                    }
-                }
+                DashboardScreen(onAsk = { startActivity(android.content.Intent(this, AskActivity::class.java)) })
             }
         }
     }
