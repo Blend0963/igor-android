@@ -5,6 +5,11 @@ on:
     branches: ['**']
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Pour publier dans Releases : la version, par exemple v1.0.0 (vide = seulement construire)"
+        required: false
+        default: ""
 
 jobs:
   construire:
@@ -14,8 +19,16 @@ jobs:
       contents: write
     env:
       HAS_SIGNING: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
+      # La version d'une publication : celle tapée au lancement, ou l'étiquette v… envoyée.
+      PUBLISH: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Version demandée
+        if: env.PUBLISH != ''
+        run: |
+          echo "$PUBLISH" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "La version doit s'écrire v1.2.3 (reçu : $PUBLISH)"; exit 1; }
+          [ "$HAS_SIGNING" = true ] || { echo "Pas de publication sans les quatre secrets de signature."; exit 1; }
+          echo "APP_VERSION_NAME=${PUBLISH#v}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           java-version: '21'
@@ -47,3 +60,13 @@ jobs:
         with:
           name: igor-telephone
           path: telephone/build/outputs/apk/release/*.apk
+      # Une publication : l'APK signé, nommé avec sa version, dans « Releases » (étiquette créée au besoin).
+      - name: Publier dans Releases
+        if: env.PUBLISH != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="$RUNNER_TEMP/igor-${PUBLISH#v}.apk"
+          cp telephone/build/outputs/apk/release/*.apk "$APK"
+          gh release view "$PUBLISH" >/dev/null 2>&1 || gh release create "$PUBLISH" --target "$GITHUB_SHA" --title "Igor ${PUBLISH#v}" --notes "Application Igor ${PUBLISH#v}, signée. Installer igor-${PUBLISH#v}.apk."
+          gh release upload "$PUBLISH" "$APK" --clobber

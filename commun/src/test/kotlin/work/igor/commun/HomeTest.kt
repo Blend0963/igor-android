@@ -90,7 +90,7 @@ class HomeTest {
         val w = welcomeOf(board.home()!!, house, emptySet(), evening)
         val agenda = w.blocks.filterIsInstance<HomeBlock.Agenda>().single()
         assertEquals("à suivre", agenda.title)
-        assertEquals(listOf("Prochaine hellofresh · dimanche 6 déc.", "Voiture · km ce mois · 0 km", "Piles · th06 72 %, io series 83 %, tablette 51 %"), agenda.lines)
+        assertEquals(listOf("Prochaine hellofresh · dimanche 6 déc.", "Voiture · km ce mois · 0 km", "Piles · thermometre 72 %, io series 83 %, tablette 51 %"), agenda.lines)
     }
 
     @Test fun `what the home already says is not drawn twice`() {

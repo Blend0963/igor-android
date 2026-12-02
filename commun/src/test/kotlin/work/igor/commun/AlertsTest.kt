@@ -40,7 +40,7 @@ class AlertsTest {
 
     @Test fun `only the house, no « problem » probe of the homelab, no train line`() {
         val states = listOf(
-            s("binary_sensor.ligne_j", "on", """{"device_class":"problem","friendly_name":"J - Sannois"}"""),
+            s("binary_sensor.ligne_j", "on", """{"device_class":"problem","friendly_name":"J - Gare"}"""),
             s("binary_sensor.qemu_vm_home_sante", "on", """{"device_class":"problem"}"""),
             s("binary_sensor.eau", "on", """{"device_class":"moisture","friendly_name":"Fuite sous l'évier"}"""),
             s("sensor.gateway_4g", "unavailable", """{"friendly_name":"OPNsense Gateway"}"""),
