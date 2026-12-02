@@ -105,6 +105,8 @@ class PositionSender(
     }
 
     private fun take(l: Location) {
+        // Une position donnée par une application de position (le relais GPS lui-même) n'est pas la nôtre.
+        if (l.mock()) return
         val fix = l.toFix(Store(app).clockOffset)
         if (PositionPolicy.better(best, fix)) best = fix
         best?.let(::offer)

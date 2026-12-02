@@ -250,9 +250,11 @@ class DeviceLink(
                 acks.add(e.id)
             }
             is Event.Ignored -> acks.add(e.id)
-            is Event.Position -> safely { handler.position(e.from, e.fix) }
-            else -> handler.other(e)
+            is Event.Position -> { safely { handler.position(e.from, e.fix) }; return }
+            else -> { handler.other(e); return }
         }
+        // Acquitter seulement quand un id arrive (ou à l'ouverture) : un /recu en échec n'est pas
+        // retenté à chaque état de la maison, mais au prochain message, ordre ou à la reconnexion.
         flush()
     }
 

@@ -113,7 +113,16 @@ class ConnectionService : Service() {
     override fun onCreate() {
         super.onCreate()
         Notices.channels(this)
-        startInForeground(Connection.status.value)
+        // Android 12 et plus peut refuser un service au premier plan relancé de l'arrière-plan : on s'arrête
+        // proprement, la connexion repartira à la prochaine ouverture ou au prochain démarrage.
+        try {
+            startInForeground(Connection.status.value)
+        } catch (e: RuntimeException) {
+            // IllegalStateException (ForegroundServiceStartNotAllowedException) ou SecurityException.
+            refusedStart = true
+            stopSelf()
+            return
+        }
         registerExtensions()
         Connection.listeners.forEach { runCatching { it.onStarted(this) } }
         scope.launch {
@@ -127,9 +136,18 @@ class ConnectionService : Service() {
         Connection.register(PositionLink)
     }
 
+    /** Android a refusé le premier plan (onCreate) : le service s'arrête sans rien lancer. */
+    private var refusedStart = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP_RING) { Ringer.stop(this); return START_STICKY }
+        if (refusedStart) return START_NOT_STICKY
         val store = Store(applicationContext)
+        if (intent?.action == ACTION_STOP_RING) {
+            Ringer.stop(this)
+            // Une vieille notification touchée, connexion coupée : rien ne repart.
+            if (!store.connection || store.saved == null) { stopSelf(); return START_NOT_STICKY }
+            return START_STICKY
+        }
         if (!store.connection || store.saved == null) {
             stopSelf()
             return START_NOT_STICKY
@@ -223,7 +241,8 @@ class ConnectionService : Service() {
         fun foregroundType(ctx: Context): Int {
             if (Build.VERSION.SDK_INT < 34) return 0
             val prefs = PositionPrefs(ctx)
-            val wanted = prefs.phonePosition || (prefs.gpsRelay && DeviceRules.relaysGps(Store(ctx.applicationContext).role))
+            val role = Store(ctx.applicationContext).role
+            val wanted = (prefs.phonePosition && DeviceRules.sendsOwnPosition(role)) || (prefs.gpsRelay && DeviceRules.relaysGps(role))
             return if (wanted && LocationAccess.any(ctx)) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         }
     }

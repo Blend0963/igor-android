@@ -250,6 +250,20 @@ class DeviceLinkTest {
         assertEquals(2, h.messages.size)
     }
 
+    @Test fun `a failed acknowledgement is not posted again at every state of the house`() = runTest {
+        var tries = 0
+        val link = object : LinkSource by FakeLink() {
+            override suspend fun received(ids: List<String>) { tries++; throw java.io.IOException("500") }
+        }
+        val state = Event.State(EntityState("light.a", "on", JsonObject(emptyMap())))
+        val src = FakeLink()
+        src.streams += flowOf(Event.Opened, msg("m-1"), *Array(50) { state })
+        val both = object : LinkSource by link { override fun events() = src.events() }
+        backgroundScope.launch { DeviceLink(both, LinkRecorder(), SeenIds(), pause = { kotlinx.coroutines.delay(it) }).run() }
+        runCurrent()
+        assertEquals(1, tries)
+    }
+
     @Test fun `the stream falls, it is opened again after a growing wait, the status says so`() = runTest {
         val link = FakeLink()
         link.streams += flow { emit(Event.Opened); throw java.io.IOException("tunnel") }

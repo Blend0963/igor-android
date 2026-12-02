@@ -200,7 +200,7 @@ class MainActivity : FragmentActivity() {
                     Unlock { exitAsked = false; screen = Screen.Settings }
                 }
                 else -> Paired(onForget = {
-                    Connection.stop(this); Kiosk.off(this)
+                    Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
                     House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); paired = false
                 })
             }
@@ -383,7 +383,7 @@ class MainActivity : FragmentActivity() {
                     SettingsView(info, SettingsActions(
                         onLock = { m ->
                             when (m) {
-                                LockMode.None -> { AppLock.setNone(ctx); settingsTick++ }
+                                LockMode.None -> if (kiosk && st.homeWanted) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++ }
                                 LockMode.Code -> screen = Screen.NewCode
                                 LockMode.Biometric -> AppLock.askBiometric(ctx, { AppLock.setBiometric(ctx); screen = Screen.Settings; settingsTick++ }) { say(it) }
                             }
@@ -398,7 +398,11 @@ class MainActivity : FragmentActivity() {
                             if (android.os.Build.VERSION.SDK_INT >= 34) open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
                         },
                         onAdmin = { if (IgorAdmin.active(ctx)) { IgorAdmin.remove(ctx); settingsTick++ } else open(IgorAdmin.ask(ctx)) },
-                        onHome = { on -> Kiosk.setWanted(ctx, on); settingsTick++ },
+                        onHome = { on ->
+                            // Sans verrou, n'importe quel passant sortirait de la tablette : l'écran d'accueil demande d'abord un code.
+                            if (on && AppLock.mode(ctx) == LockMode.None) say("Choisissez d'abord un verrou (un code) : c'est lui qui garde la sortie de la tablette.")
+                            else { Kiosk.setWanted(ctx, on); settingsTick++ }
+                        },
                         onHomeChoice = { open(Intent(Settings.ACTION_HOME_SETTINGS)) },
                         onAndroid = { open(Intent(Settings.ACTION_SETTINGS)) },
                         onFollowBrightness = { on -> Orders.setFollowBrightness(ctx, on) },

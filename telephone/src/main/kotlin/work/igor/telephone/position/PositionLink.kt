@@ -62,7 +62,8 @@ object PositionLink : ConnectionListener {
     fun refresh() {
         val s = service?.get() ?: return
         val prefs = PositionPrefs(s)
-        sender.value?.let { if (prefs.phonePosition) it.start() else it.stop() }
+        // Seul un appareil qui envoie sa propre position (pas la tablette, pas l'autoradio, même si son rôle change en route).
+        sender.value?.let { if (prefs.phonePosition && DeviceRules.sendsOwnPosition(Store(s).role)) it.start() else it.stop() }
         relay.value?.let { if (prefs.gpsRelay && DeviceRules.relaysGps(Store(s).role)) it.start() else it.stop() }
         (s as? ConnectionService)?.refreshForeground()
     }
