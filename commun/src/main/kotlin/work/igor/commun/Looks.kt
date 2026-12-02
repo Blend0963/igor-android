@@ -51,11 +51,12 @@ private val GONE = setOf("unavailable", "unknown")
 private val TOGGLED = setOf("light", "switch", "input_boolean", "fan")
 private const val MAX_CHOICES = 40
 
-private fun EntityState.num(k: String): Double? = (attributes[k] as? JsonPrimitive)?.doubleOrNull
+/** A number only if it is one: « NaN » and « Infinity » are no numbers (rounding them would crash). */
+private fun EntityState.num(k: String): Double? = (attributes[k] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
 private fun EntityState.text(k: String): String? = (attributes[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 private fun EntityState.bool(k: String): Boolean? = (attributes[k] as? JsonPrimitive)?.booleanOrNull
 private fun EntityState.strings(k: String): List<String> = (attributes[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
-private fun EntityState.numbers(k: String): List<Double>? = (attributes[k] as? JsonArray)?.map { (it as? JsonPrimitive)?.doubleOrNull ?: return null }
+private fun EntityState.numbers(k: String): List<Double>? = (attributes[k] as? JsonArray)?.map { (it as? JsonPrimitive)?.doubleOrNull?.takeIf { d -> d.isFinite() } ?: return null }
 
 private fun argb(r: Int, g: Int, b: Int): Long = 0xFF000000L or (r.toLong() shl 16) or (g.toLong() shl 8) or b.toLong()
 private fun decimal(v: Double): String = if (v == v.roundToInt().toDouble()) v.roundToInt().toString() else v.toString().replace('.', ',')
@@ -185,8 +186,11 @@ fun tapOf(spec: TileSpec, s: EntityState?): Tap {
     if (spec.alarm) return Tap.Site
     if (s == null || s.state in GONE) return Tap.Nothing
     if (spec.tap == "more-info") return Tap.Options
+    // A lock, the alarm: never by a touch, whatever service the tile names.
+    if (s.domain == "lock" || s.domain == "alarm_control_panel") return Tap.Options
     val id = s.entityId
     spec.service?.let { service ->
+        if (NEVER_TOUCHED.any(service::startsWith)) return Tap.Options
         if (service == "vacuum.start_pause") return Tap.Call(ServiceCall(if (s.state == "cleaning") "vacuum.pause" else "vacuum.start", id))
         return Tap.Call(ServiceCall(service, id))
     }

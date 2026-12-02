@@ -15,7 +15,13 @@ import android.speech.SpeechRecognizer
  * swipe from a corner) opens Igor's panel over what is open. Nothing listens
  * in the background: no hotword, the panel records only once opened.
  */
-class IgorVoiceService : VoiceInteractionService()
+class IgorVoiceService : VoiceInteractionService() {
+    override fun onReady() {
+        super.onReady()
+        // Igor never asks for what is on the screen: neither its text nor a capture is handed to the session.
+        setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
+    }
+}
 
 class IgorSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession = IgorSession(this)

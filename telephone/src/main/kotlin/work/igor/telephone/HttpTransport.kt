@@ -1,7 +1,9 @@
 package work.igor.telephone
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import work.igor.commun.Answer
 import work.igor.commun.Transport
@@ -11,11 +13,29 @@ import javax.net.ssl.HttpsURLConnection
 
 private const val MAX_BODY = 4 * 1024 * 1024
 
-/** At most 4 MB of an answer: a site gone wrong cannot fill the phone's memory. */
+/** At most 4 MB of an answer: a site gone wrong cannot fill the phone's memory. (No readNBytes: Android 13 and later only.) */
 private fun readBounded(input: java.io.InputStream): String {
-    val bytes = input.readNBytes(MAX_BODY + 1)
-    if (bytes.size > MAX_BODY) throw java.io.IOException("réponse trop grande")
-    return bytes.decodeToString()
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) break
+        out.write(buf, 0, n)
+        if (out.size() > MAX_BODY) throw java.io.IOException("réponse trop grande")
+    }
+    return out.toByteArray().decodeToString()
+}
+
+/** One line of at most `max` characters: a line without end never fills the memory. */
+private fun java.io.Reader.boundedLine(max: Int): String? {
+    val sb = StringBuilder()
+    while (true) {
+        val c = read()
+        if (c < 0) return if (sb.isEmpty()) null else sb.toString()
+        if (c == '\n'.code) return sb.toString().removeSuffix("\r")
+        sb.append(c.toChar())
+        if (sb.length > max) throw java.io.IOException("ligne trop longue")
+    }
 }
 
 /** HTTPS only, nothing followed elsewhere, bounded times and sizes. */
@@ -44,36 +64,44 @@ class HttpTransport(private val readTimeoutMs: Int = 30_000) : Transport {
 }
 
 /**
- * The stream of changes: HTTPS only, a line at most 256 kB, closed as soon as
- * the reader stops (the screen left, the collector cancelled). A line silent
- * for 70 s (the site speaks every 25 s) counts as fallen.
+ * The stream of changes: HTTPS only, a line at most 256 kB. The connection is
+ * let go as soon as the reader stops (the screen left, the collector
+ * cancelled), even while a read is blocked: closing it from another thread
+ * ends the read. Silent for 40 s (the site speaks every 25 s), it counts as fallen.
  */
 class HttpStreamTransport : work.igor.commun.StreamTransport {
-    override suspend fun open(url: String, headers: Map<String, String>): work.igor.commun.StreamAnswer = withContext(Dispatchers.IO) {
+    override suspend fun open(url: String, headers: Map<String, String>): work.igor.commun.StreamAnswer {
         val c = URL(url).openConnection()
         require(c is HttpsURLConnection) { "https seulement" }
         c.instanceFollowRedirects = false
         c.connectTimeout = 10_000
-        c.readTimeout = 70_000
+        c.readTimeout = 40_000
         c.setRequestProperty("Accept", "text/event-stream")
         headers.forEach(c::setRequestProperty)
-        val status = try { c.responseCode } catch (e: Exception) { c.disconnect(); throw e }
-        if (status != HttpURLConnection.HTTP_OK) {
-            val body = try { c.errorStream?.use { readBounded(it) } ?: "" } finally { c.disconnect() }
-            return@withContext work.igor.commun.StreamAnswer(status, body, kotlinx.coroutines.flow.emptyFlow())
+        val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val close = { if (closed.compareAndSet(false, true)) runCatching { c.disconnect() } ; Unit }
+        // Opening is not abandoned half-way: a connection opened is always either handed over or closed.
+        val status = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            try { c.responseCode } catch (e: Exception) { close(); throw e }
         }
-        work.igor.commun.StreamAnswer(200, "", kotlinx.coroutines.flow.flow {
-            try {
-                c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
-                    while (true) {
-                        val line = r.readLine() ?: break
-                        if (line.length > 256 * 1024) throw java.io.IOException("ligne trop longue")
-                        emit(line)
+        if (!kotlinx.coroutines.currentCoroutineContext().isActive) { close(); throw kotlinx.coroutines.CancellationException("écran quitté") }
+        if (status != HttpURLConnection.HTTP_OK) {
+            val body = try { withContext(Dispatchers.IO) { c.errorStream?.use { readBounded(it) } ?: "" } } finally { close() }
+            return work.igor.commun.StreamAnswer(status, body, kotlinx.coroutines.flow.emptyFlow(), close)
+        }
+        val lines = kotlinx.coroutines.flow.callbackFlow {
+            val reader = launch(Dispatchers.IO) {
+                try {
+                    c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
+                        while (true) send(r.boundedLine(256 * 1024) ?: break)
                     }
+                    channel.close()
+                } catch (e: Exception) {
+                    channel.close(e)
                 }
-            } finally {
-                c.disconnect()
             }
-        }.flowOn(Dispatchers.IO))
+            awaitClose { close(); reader.cancel() }
+        }
+        return work.igor.commun.StreamAnswer(200, "", lines, close)
     }
 }

@@ -73,7 +73,8 @@ sealed interface Disarm {
 /** Igor's answer, what he did as short labels, and the cards that answer (as the dashboards keep them). */
 data class Reply(val text: String, val done: List<String>, val scene: List<JsonObject> = emptyList())
 
-class SiteException(val status: Int, message: String) : Exception(message)
+/** `error`: the site's own word for a refusal (« refused », « replayed »…), when it gave one. */
+class SiteException(val status: Int, message: String, val error: String? = null) : Exception(message)
 
 /**
  * The phone's side of the site's door for applications (/site/app). Every
@@ -190,15 +191,20 @@ class SiteClient(
             if (serverTime == null) { opened = a; break }
             clockOffset = serverTime - clock()
         }
-        val a = opened ?: throw SiteException(401, "Le site vient de redémarrer : réessayez dans deux minutes.")
+        val a = opened ?: throw SiteException(503, "Le site vient de redémarrer : réessayez dans deux minutes.")
         when (a.status) {
             200 -> {}
-            404 -> throw SiteException(404, "Le site ne donne pas encore les changements en direct.")
-            else -> ok(Answer(a.status, a.body))
+            404 -> { a.close(); throw SiteException(404, "Le site ne donne pas encore les changements en direct.") }
+            else -> { a.close(); ok(Answer(a.status, a.body)) }
         }
-        emit(Event.Opened)
-        val parser = SseParser()
-        a.lines.collect { line -> parser.feed(line)?.let { emit(it) } }
+        // Closed however this ends: the site closed it, the screen left, or the reader stopped before reading.
+        try {
+            emit(Event.Opened)
+            val parser = SseParser()
+            a.lines.collect { line -> parser.feed(line)?.let { emit(it) } }
+        } finally {
+            a.close()
+        }
     }
 
     override suspend fun states(): List<EntityState> {
@@ -267,7 +273,7 @@ class SiteClient(
             answer = a
         }
         // Twice the clock, with the site's own time: the site has just started and refuses what it cannot vouch for.
-        throw SiteException(answer!!.status, "Le site vient de redémarrer : réessayez dans deux minutes.")
+        throw SiteException(503, "Le site vient de redémarrer : réessayez dans deux minutes.")
     }
 
     private fun errorOf(body: String): String? = runCatching { obj(body)["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
@@ -286,7 +292,7 @@ class SiteClient(
             502 -> "Home Assistant ne répond pas."
             else -> "Le site a répondu ${a.status}."
         }
-        throw SiteException(a.status, why)
+        throw SiteException(a.status, why, errorOf(a.body))
     }
 
     private fun names(a: JsonArray, shape: Regex) = a.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.takeIf(shape::matches) }

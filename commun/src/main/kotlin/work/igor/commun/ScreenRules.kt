@@ -12,7 +12,7 @@ data class Landing(val board: String, val view: String?) {
     companion object {
         fun of(me: Me): Landing? {
             // The tablet: its own view, nothing else.
-            me.views?.let { v -> return me.dashboards.firstOrNull()?.let { Landing(it, v.first()) } }
+            me.views?.let { v -> val first = v.firstOrNull() ?: return null; return me.dashboards.firstOrNull()?.let { Landing(it, first) } }
             val parts = me.home?.removePrefix("/")?.split("/")
             if (parts != null && parts[0] in me.dashboards) return Landing(parts[0], parts.getOrNull(1))
             return me.dashboards.firstOrNull()?.let { Landing(it, null) }

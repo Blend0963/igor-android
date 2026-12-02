@@ -135,5 +135,6 @@ object House {
         client = null
         _me.value = null; _board.value = null; _landing.value = null; _problem.value = null
         store.replaceAll(emptyList())
+        talk.clear()
     }
 }

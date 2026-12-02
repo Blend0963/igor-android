@@ -174,10 +174,11 @@ class AskActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Out of sight, it stops listening, and nothing recorded is kept.
+        // Out of sight, it stops listening, nothing recorded is kept, and the panel is gone:
+        // coming back (the phone unlocked hours later) never finds it open past Igor's lock.
         listening?.cancel()
         recorder.stopQuietly()
-        if (state is AskState.Listening) state = AskState.Typing("")
         super.onStop()
+        if (!isChangingConfigurations) finish()
     }
 }

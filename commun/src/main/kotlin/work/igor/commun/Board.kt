@@ -169,6 +169,8 @@ sealed interface Card {
             val action = when {
                 o.bool("edit") -> ButtonAction.Edit
                 o.bool("journal") -> ButtonAction.Journal
+                // Never from a button: a lock, the alarm, or Home Assistant's own services (which reach anything).
+                service != null && NEVER_TOUCHED.any(service::startsWith) -> ButtonAction.Elsewhere
                 service != null -> {
                     val target = o["target"] as? JsonObject
                     val ids = when (val t = target?.get("entity_id")) {
@@ -185,6 +187,9 @@ sealed interface Card {
         }
     }
 }
+
+/** Services a touch never calls, whatever a card says: a lock, the alarm, Home Assistant's own (which reach any entity). */
+internal val NEVER_TOUCHED = listOf("lock.", "alarm_control_panel.", "homeassistant.")
 
 private val PATH = Regex("^[a-z0-9-]{1,60}$")
 private val ICON = Regex("^mdi:[a-z0-9-]{1,64}$")

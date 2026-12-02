@@ -21,9 +21,12 @@ class Recorder(private val context: Context) {
 
     fun start(onLimit: () -> Unit) {
         stopQuietly()
+        // A recording left by a process killed half-way is not kept either.
+        context.cacheDir.listFiles { f -> f.name.startsWith("voix") && f.name.endsWith(".m4a") }?.forEach { it.delete() }
         val f = File.createTempFile("voix", ".m4a", context.cacheDir)
         file = f
         val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+        try {
         r.setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
         r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
@@ -33,7 +36,6 @@ class Recorder(private val context: Context) {
         r.setMaxDuration(30_000)
         r.setOutputFile(f.absolutePath)
         r.setOnInfoListener { _, what, _ -> if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onLimit() }
-        try {
             r.prepare()
             r.start()
             recorder = r
@@ -53,8 +55,7 @@ class Recorder(private val context: Context) {
         r.release()
         val f = file
         file = null
-        val bytes = if (ok) f?.readBytes() else null
-        f?.delete()
+        val bytes = try { if (ok) f?.readBytes() else null } catch (_: Exception) { null } finally { f?.delete() }
         return bytes?.takeIf { it.size > 1_000 }
     }
 

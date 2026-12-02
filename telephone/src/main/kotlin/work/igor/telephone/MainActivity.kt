@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import work.igor.commun.ButtonAction
 import work.igor.commun.ButtonSpec
@@ -63,6 +65,7 @@ class MainActivity : FragmentActivity() {
     private val recorder by lazy { Recorder(applicationContext) }
     private var recording by mutableStateOf(false)
     private var screen by mutableStateOf(Screen.Board)
+    private var silenceWatch: kotlinx.coroutines.Job? = null
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) startRecording() }
 
@@ -117,6 +120,7 @@ class MainActivity : FragmentActivity() {
     private fun Unlock(onOpen: () -> Unit) {
         var typed by remember { mutableStateOf("") }
         var message by remember { mutableStateOf<String?>(null) }
+        var checking by remember { mutableStateOf(false) }
         val mode = AppLock.mode(this)
         val ask = { AppLock.askBiometric(this, onOpen) { message = it } }
         if (mode == LockMode.Biometric) LaunchedEffect(Unit) { ask() }
@@ -126,15 +130,22 @@ class MainActivity : FragmentActivity() {
             length = if (mode == LockMode.Code) AppLock.codeLength(this) else 0,
             message = message ?: if (mode == LockMode.Biometric) "Touchez « empreinte »." else null,
             onDigit = { d ->
-                if (mode != LockMode.Code) return@CodePad
+                if (mode != LockMode.Code || checking) return@CodePad
                 typed += d
                 if (typed.length >= AppLock.codeLength(this)) {
-                    when (val r = AppLock.tryCode(this, typed)) {
-                        AppLock.Tried.Open -> onOpen()
-                        is AppLock.Tried.Wrong -> message = if (r.waitMs > 0) "Code faux. Attendez ${r.waitMs / 1000} s." else "Code faux."
-                        is AppLock.Tried.Wait -> message = "Attendez encore ${r.ms / 1000 + 1} s."
+                    val code = typed
+                    checking = true
+                    // The check is slow on purpose: off the main thread.
+                    lifecycleScope.launch {
+                        val r = withContext(Dispatchers.Default) { AppLock.tryCode(this@MainActivity, code) }
+                        when (r) {
+                            AppLock.Tried.Open -> onOpen()
+                            is AppLock.Tried.Wrong -> message = if (r.waitMs > 0) "Code faux. Attendez ${r.waitMs / 1000} s." else "Code faux."
+                            is AppLock.Tried.Wait -> message = "Attendez encore ${r.ms / 1000 + 1} s."
+                        }
+                        typed = ""
+                        checking = false
                     }
-                    typed = ""
                 }
             },
             onErase = { typed = typed.dropLast(1) },
@@ -264,7 +275,7 @@ class MainActivity : FragmentActivity() {
                     !work.igor.commun.LockRules.validCode(typed) -> message = "4 à 8 chiffres."
                     first == null -> { first = typed; typed = ""; message = null }
                     first != typed -> { first = null; typed = ""; message = "Les deux codes diffèrent : recommencez." }
-                    else -> { AppLock.setCode(this, typed); onDone() }
+                    else -> { val code = typed; lifecycleScope.launch { withContext(Dispatchers.Default) { AppLock.setCode(this@MainActivity, code) }; onDone() } }
                 }
             },
         )
@@ -291,8 +302,9 @@ class MainActivity : FragmentActivity() {
             recorder.start { stopRecording(lifecycleScope) }
             recording = true
             Haptics.touch(window.decorView)
-            // The end of the sentence is heard: sent without touching again.
-            lifecycleScope.launch {
+            // The end of the sentence is heard: sent without touching again (one watcher at a time).
+            silenceWatch?.cancel()
+            silenceWatch = lifecycleScope.launch {
                 val silence = work.igor.commun.Silence()
                 val t0 = android.os.SystemClock.elapsedRealtime()
                 while (recording) {
@@ -311,6 +323,7 @@ class MainActivity : FragmentActivity() {
 
     private fun stopRecording(scope: kotlinx.coroutines.CoroutineScope) {
         recording = false
+        silenceWatch?.cancel()
         val audio = recorder.stop() ?: return
         Haptics.touch(window.decorView)
         scope.launch { House.talk.spoken(audio, Recorder.MIME) }

@@ -16,8 +16,8 @@ import work.igor.commun.LockRules
  * minutes away; the panel and the widgets ask too before acting.
  */
 object AppLock {
-    private var unlockedAt: Long? = null
-    private var awayAt: Long? = null
+    @Volatile private var unlockedAt: Long? = null
+    @Volatile private var awayAt: Long? = null
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("igor-verrou", Context.MODE_PRIVATE)
     private fun now() = SystemClock.elapsedRealtime()
@@ -42,7 +42,7 @@ object AppLock {
     fun setCode(c: Context, code: String): Boolean {
         if (!LockRules.validCode(code)) return false
         val salt = LockRules.newSalt()
-        prefs(c).edit().clear().putString("mode", "Code").putString("salt", salt).putString("hash", LockRules.hash(code, salt)).putInt("length", code.length).apply()
+        prefs(c).edit().clear().putString("mode", "Code").putString("salt", salt).putString("hash", LockRules.hash(code, salt)).putInt("length", code.length).commit()
         unlocked()
         return true
     }
@@ -58,22 +58,34 @@ object AppLock {
         data class Wait(val ms: Long) : Tried
     }
 
+    private fun boot(c: Context): Int = runCatching { android.provider.Settings.Global.getInt(c.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }.getOrDefault(-1)
+
+    /** Left to wait: by the time since the phone started (moving the clock changes nothing); after a restart of the phone, by the clock. */
+    private fun waitLeft(c: Context): Long {
+        val p = prefs(c)
+        val sameBoot = p.getInt("until-boot", -2) == boot(c) && boot(c) >= 0
+        return if (sameBoot) p.getLong("until-elapsed", 0) - now() else p.getLong("until", 0) - System.currentTimeMillis()
+    }
+
+    /** Checks a code: slow on purpose (stretched), to call off the main thread. */
     fun tryCode(c: Context, code: String): Tried {
         val p = prefs(c)
-        // The wait survives a restart of the application: wall-clock, kept.
-        val until = p.getLong("until", 0)
-        val left = until - System.currentTimeMillis()
+        val left = waitLeft(c)
         if (left > 0) return Tried.Wait(left)
         val salt = p.getString("salt", null) ?: return Tried.Wrong(0)
         val hash = p.getString("hash", null) ?: return Tried.Wrong(0)
         if (LockRules.matches(code, salt, hash)) {
-            p.edit().putInt("wrong", 0).putLong("until", 0).apply()
+            p.edit().putInt("wrong", 0).putLong("until", 0).putLong("until-elapsed", 0).commit()
             unlocked()
             return Tried.Open
         }
         val wrong = p.getInt("wrong", 0) + 1
         val wait = LockRules.waitAfter(wrong)
-        p.edit().putInt("wrong", wrong).putLong("until", if (wait > 0) System.currentTimeMillis() + wait else 0).apply()
+        // Written at once (commit): killing the application right after a wrong code does not forget it.
+        p.edit().putInt("wrong", wrong)
+            .putLong("until", if (wait > 0) System.currentTimeMillis() + wait else 0)
+            .putLong("until-elapsed", if (wait > 0) now() + wait else 0).putInt("until-boot", boot(c))
+            .commit()
         return Tried.Wrong(wait)
     }
 

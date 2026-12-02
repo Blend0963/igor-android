@@ -19,9 +19,9 @@ private val SKY = mapOf(
 @Composable
 fun WeatherCard(card: Card.Weather, env: CardEnv) {
     val s = env.states[card.entity]
-    val t = (s?.attributes?.get("temperature") as? JsonPrimitive)?.doubleOrNull
-    val hum = (s?.attributes?.get("humidity") as? JsonPrimitive)?.doubleOrNull
-    val wind = (s?.attributes?.get("wind_speed") as? JsonPrimitive)?.doubleOrNull
+    val t = (s?.attributes?.get("temperature") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
+    val hum = (s?.attributes?.get("humidity") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
+    val wind = (s?.attributes?.get("wind_speed") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
     Frame(s?.name?.takeIf { it != card.entity } ?: "météo") {
         Text(t?.let { "${it.roundToInt()}°" } ?: "—", style = text.copy(fontSize = 40.sp, fontWeight = FontWeight.Light))
         Text(

@@ -97,7 +97,8 @@ class HouseStore(private val scope: CoroutineScope, private val timeoutMs: Long 
         } catch (e: Exception) {
             Outcome.Failed(e.message ?: "La commande n'est pas passée.")
         }
-        if (outcome is Outcome.Failed && drop(entityId, token)) _notices.tryEmit(outcome.reason)
+        // Said even when a reading already put the real state back meanwhile.
+        if (outcome is Outcome.Failed) { drop(entityId, token); _notices.tryEmit(outcome.reason) }
         return outcome
     }
 
@@ -124,11 +125,23 @@ class HouseStore(private val scope: CoroutineScope, private val timeoutMs: Long 
  * device (or the caller stops it).
  */
 suspend fun follow(source: HouseSource, store: HouseStore, readEveryMs: Long = 30_000) {
-    fun refused(e: Throwable) = e is SiteException && (e.status == 401 || e.status == 403)
+    try {
+        following(source, store, readEveryMs)
+    } finally {
+        // Stopped (the screen left): what is shown is no longer live, until the stream opens again.
+        if (store._freshness.value == Freshness.Live) store._freshness.value = Freshness.Reading
+    }
+}
+
+/** Removed or not given a role: the only refusals that end the following. A restart (503), a replayed request, are not. */
+private fun refused(e: Throwable) = e is SiteException && (e.status == 403 || (e.status == 401 && e.error != "replayed" && e.error != "clock"))
+
+private suspend fun following(source: HouseSource, store: HouseStore, readEveryMs: Long) {
     while (true) {
         try {
             store.replaceAll(source.states())
-            if (store._freshness.value != Freshness.Live) store._freshness.value = Freshness.Reading
+            // Read, the stream not open yet: not live.
+            store._freshness.value = Freshness.Reading
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -12,8 +12,8 @@ interface StreamTransport {
     suspend fun open(url: String, headers: Map<String, String>): StreamAnswer
 }
 
-/** The status, the body when refused, and the lines when open. */
-class StreamAnswer(val status: Int, val body: String, val lines: Flow<String>)
+/** The status, the body when refused, the lines when open, and how to let the connection go (at once, any time, more than once). */
+class StreamAnswer(val status: Int, val body: String, val lines: Flow<String>, val close: () -> Unit = {})
 
 /** What the stream of changes says. */
 sealed interface Event {

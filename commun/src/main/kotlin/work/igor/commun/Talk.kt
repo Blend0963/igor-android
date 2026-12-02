@@ -59,6 +59,9 @@ class Talk(
         if (heard.isBlank()) add(Said(false, "Je n'ai rien entendu.", failed = true)) else say(heard)
     }
 
+    /** Forgotten with the phone. */
+    fun clear() { _lines.value = emptyList(); _busy.value = null }
+
     /** The recording stopped with no voice in it. */
     fun heardNothing() = add(Said(false, "Je n'ai rien entendu.", failed = true))
 
