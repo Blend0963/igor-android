@@ -1,6 +1,8 @@
 package work.igor.telephone
 
 import android.content.Context
+import work.igor.commun.Hs
+import work.igor.commun.RecentColors
 import work.igor.commun.Saved
 
 /** What the phone keeps: the site's name, its own id, the clock's offset. No secret. */
@@ -25,6 +27,11 @@ class Store(context: Context) {
     var pending: Saved?
         get() = p.getString("pending-host", null)?.let { h -> p.getString("pending-device", null)?.let { Saved(h, it) } }
         set(v) { p.edit().putString("pending-host", v?.host).putString("pending-device", v?.deviceId).apply() }
+
+    /** The last colours chosen for a lamp, on this phone (croquis 53). */
+    var recentColors: List<Hs>
+        get() = RecentColors.read(p.getString("couleurs", null))
+        set(v) { p.edit().putString("couleurs", RecentColors.write(v)).apply() }
 
     fun forget() {
         p.edit().clear().apply()
