@@ -14,8 +14,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.ButtonSpec
+import work.igor.commun.BankCard
 import work.igor.commun.Card
+import work.igor.commun.EnergyCard
+import work.igor.commun.HistoryCard
+import work.igor.commun.MusicCard
+import work.igor.commun.SecurityCard
 import work.igor.commun.EntityState
+import work.igor.commun.Go
+import work.igor.commun.ServiceCall
 import work.igor.commun.TileSpec
 import work.igor.telephone.Barlow
 import work.igor.telephone.IgorColors
@@ -34,6 +41,10 @@ data class CardEnv(
     val onSite: () -> Unit = {},
     /** The tablet: no Igor, no site. */
     val tablet: Boolean = false,
+    /** A call from a card's own control (music, the camera's privacy): shown at once, as a tile's. */
+    val onCall: (ServiceCall) -> Unit = {},
+    /** Opens another board, or a page of this one (the bank's « Ma banque › »). */
+    val onGo: (Go) -> Unit = {},
 )
 
 val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
@@ -61,5 +72,10 @@ fun AnyCard(card: Card, env: CardEnv, width: androidx.compose.ui.unit.Dp) {
         is Card.Assist -> {}
         is Card.Grid -> GridCard(card, env, width)
         is Card.Unknown -> UnknownCard(card, env)
+        is EnergyCard -> EnergyView(card, env)
+        is BankCard -> BankView(card, env)
+        is MusicCard -> MusicView(card, env)
+        is SecurityCard -> SecurityView(card, env)
+        is HistoryCard -> HistoryView(card, env)
     }
 }

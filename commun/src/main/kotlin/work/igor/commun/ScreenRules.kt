@@ -31,6 +31,11 @@ private fun weight(c: Card): Double = when (c) {
     is Card.Buttons -> 0.4 + ceil(c.buttons.size / 3.0)
     is Card.Assist -> if (c.big) 2.0 else 1.0
     is Card.Unknown -> 0.8
+    is EnergyCard -> 1.0
+    is BankCard -> 1.2 + c.accounts.size * 0.3 + (if (c.links.isEmpty()) 0.0 else 0.5)
+    is MusicCard -> 2.2
+    is SecurityCard -> 1.6
+    is HistoryCard -> 0.6 + c.series.size * 0.35
 }
 
 /**

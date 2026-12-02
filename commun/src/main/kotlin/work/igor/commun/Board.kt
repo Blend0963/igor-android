@@ -132,7 +132,8 @@ sealed interface Card {
             "custom:igor-assist-card" -> Assist(o.str("size") == "big")
             "custom:igor-buttons-card" -> Buttons((o["buttons"] as? JsonArray ?: return null).mapNotNull(::button), o.str("size") == "big")
             "grid" -> Grid((o.int("columns") ?: 2).coerceIn(1, 6), o.list("cards").mapNotNull { (it as? JsonObject)?.let(::of) })
-            else -> null
+            // Energy, bank, music, security, history: MoreCards.kt.
+            else -> readMore(type, o)
         }
 
         private fun tile(e: JsonElement): TileSpec? {

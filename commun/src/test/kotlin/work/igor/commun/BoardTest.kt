@@ -57,8 +57,8 @@ class BoardTest {
         assertEquals(2, grid.columns)
         assertEquals(listOf("température", "humidité"), grid.cards.map { (it as Card.Mini).name })
         assertEquals("var(--acc)", (grid.cards[1] as Card.Mini).color)
-        assertEquals(Card.Unknown("custom:igor-energy-card"), cards[5])
-        assertEquals(Card.Unknown("custom:igor-bank-card", "comptes"), cards[6])
+        assertEquals(EnergyCard("sensor.sensor_3", null), cards[5])
+        assertEquals("mes comptes", (cards[6] as BankCard).title)
     }
 
     @Test fun `buttons say what they do, an address of Home Assistant stays on the site`() {
