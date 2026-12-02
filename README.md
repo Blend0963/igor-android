@@ -12,4 +12,16 @@ Les deux parlent au **site d'Igor**, jamais directement à Home Assistant, qui n
 
 ## État
 
-Dépôt ouvert le 2 décembre 2026. Rien n'est encore codé : la conception (l'appairage d'un appareil d'abord, parce que c'est de la sécurité) est écrite et validée avant le code. Elle vit dans le dépôt privé de travail, avec le journal de bord.
+- `commun/` : le protocole du site (appairage, signature de chaque demande, client), en Kotlin pur. Essayé sur la JVM, et contre le **vrai code du site** par un essai croisé (`SiteCrossTest`, lancé quand `IGOR_SERVER_DIR` désigne le dossier du serveur d'Igor avec ses `node_modules`).
+- `telephone/` : le squelette de l'application (un écran). L'appairage, le tableau de bord, le panneau vocal du bas et les widgets suivent le plan de la première version, rangé dans le dépôt privé de travail.
+- `autoradio/` : pas encore commencé.
+
+## Construire
+
+```bash
+./gradlew :commun:test                 # essais du protocole
+IGOR_SERVER_DIR=…/server/src/home-mind-server ./gradlew :commun:test   # avec l'essai croisé
+./gradlew :telephone:assembleDebug     # APK de débogage
+```
+
+GitHub Actions construit l'APK de débogage à chaque envoi ; l'APK signé seulement si les secrets `SIGNING_*` existent dans le dépôt.

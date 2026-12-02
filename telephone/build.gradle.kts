@@ -1,0 +1,58 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+// versionCode : numéro de la construction dans GitHub Actions (1 en local) ; versionName : l'étiquette v1.2.3, sinon 0.0.0-<sha>.
+val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+val ciTag = System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }
+val ciSha = System.getenv("GITHUB_SHA")?.take(7)
+
+android {
+    namespace = "work.igor.telephone"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "work.igor.telephone"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = ciRun ?: 1
+        versionName = ciTag?.removePrefix("v") ?: "0.0.0-${ciSha ?: "local"}"
+    }
+
+    // La signature de publication vient des secrets de GitHub Actions ; sans eux, seul l'APK de débogage est construit.
+    val keystore = System.getenv("SIGNING_KEYSTORE_FILE")
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+            keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+            keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+    buildFeatures { compose = true }
+    testOptions { unitTests.isReturnDefaultValues = true }
+}
+
+dependencies {
+    implementation(project(":commun"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.kotlinx.coroutines.android)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+}
