@@ -58,3 +58,24 @@ class PairingTest {
         assertEquals(PairingState.Error("Le site ne répond pas. Vérifiez l'adresse et la connexion."), flow(down).start("igor.example", "ABCD2EFGH"))
     }
 }
+
+class PairingReviewTest {
+    private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+    private val signer = JcaSigner(keys.private, keys.public)
+
+    @Test fun `the wait goes on through a site that is busy or restarting`() = runTest {
+        val me = """{"id":"0123456789abcdef01234567","name":"T","role":"telephone"}"""
+        val t = Script(502 to "{}", 429 to "{}", 401 to """{"error":"clock","serverTime":1}""", 401 to """{"error":"clock","serverTime":1}""", 200 to me)
+        val saved = mutableListOf<Saved>()
+        val f = Pairing(signer, { t }, save = { saved += it }, pause = {})
+        val w = PairingState.Waiting(SiteAddress("igor.example", "https://igor.example"), "0123456789abcdef01234567", "X")
+        assertEquals(PairingState.Paired("T", "telephone"), f.waitForOwner(w))
+        assertEquals(1, saved.size)
+    }
+
+    @Test fun `a waiting pairing can be taken up again after the application was closed`() = runTest {
+        val f = Pairing(signer, { Script() }, save = {}, pause = {})
+        val w = f.resume("igor.example", "0123456789abcdef01234567")
+        assertEquals(PairingState.Waiting(SiteAddress("igor.example", "https://igor.example"), "0123456789abcdef01234567", Protocol.fingerprint(keys.public.encoded)), w)
+    }
+}

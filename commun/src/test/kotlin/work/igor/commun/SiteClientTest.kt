@@ -108,3 +108,32 @@ class SiteClientTest {
         assertTrue(t.sent.isEmpty())
     }
 }
+
+class SiteClientReviewTest {
+    private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+    private val signer = JcaSigner(keys.private, keys.public)
+    private val site = SiteAddress("igor.example", "https://igor.example")
+    private fun client(vararg a: Pair<Int, String>) = SiteClient(site, signer, ScriptedTransport(*a), "0123456789abcdef01234567", clock = { 1_000_000L })
+
+    @Test fun `a site just restarted refuses the clock twice, said so, not taken for a removal`() = runTest {
+        val c = client(401 to """{"error":"clock","serverTime":1000500}""", 401 to """{"error":"clock","serverTime":1000600}""")
+        val e = runCatching { c.me() }.exceptionOrNull()
+        assertTrue(e is SiteException)
+        assertEquals("Le site vient de redémarrer : réessayez dans deux minutes.", e!!.message)
+    }
+
+    @Test fun `only a plain refusal means not yet confirmed`() = runTest {
+        assertEquals(null, client(401 to """{"error":"refused"}""").me())
+        assertTrue(runCatching { client(403 to """{"error":"no role"}""").me() }.exceptionOrNull() is SiteException)
+    }
+
+    @Test fun `a site that answers nonsense is an error, not a crash`() = runTest {
+        assertEquals(Paired.Refused("Réponse du site illisible."), SiteClient(site, signer, ScriptedTransport(200 to """{"deviceId":"../x"}"""), null).pair("ABCD2EFGH"))
+        assertTrue(runCatching { client(200 to """{"not":"a list"}""").states() }.exceptionOrNull() is SiteException)
+        assertEquals(Reply("ok", emptyList()), client(200 to """{"answer":"ok","actions":[{"label":{"x":1}},3]}""").ask("x"))
+    }
+
+    @Test fun `a disarm whose answer is uncertain says to check, never that it failed`() = runTest {
+        assertEquals(Disarm.Failed("Réponse incertaine du site : vérifiez l'état de l'alarme avant de réessayer."), client(401 to """{"error":"replayed"}""").disarm("4321"))
+    }
+}

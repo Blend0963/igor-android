@@ -9,6 +9,7 @@ class Store(context: Context) {
 
     val saved: Saved?
         get() {
+            if (!DeviceKey.exists()) return null
             val host = p.getString("host", null) ?: return null
             val id = p.getString("device", null) ?: return null
             return Saved(host, id)
@@ -20,5 +21,15 @@ class Store(context: Context) {
 
     fun save(s: Saved) { p.edit().putString("host", s.host).putString("device", s.deviceId).apply() }
 
-    fun forget() { p.edit().clear().apply() }
+    /** A pairing begun, waiting for the owner: taken up again if the application was closed meanwhile. */
+    var pending: Saved?
+        get() = p.getString("pending-host", null)?.let { h -> p.getString("pending-device", null)?.let { Saved(h, it) } }
+        set(v) { p.edit().putString("pending-host", v?.host).putString("pending-device", v?.deviceId).apply() }
+
+    fun forget() {
+        p.edit().clear().apply()
+        widgets.edit().clear().apply()
+    }
+
+    private val widgets = context.getSharedPreferences("igor-widgets", Context.MODE_PRIVATE)
 }

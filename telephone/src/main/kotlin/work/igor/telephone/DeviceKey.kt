@@ -26,6 +26,9 @@ object DeviceKey {
         return JcaSigner(entry.privateKey as PrivateKey, entry.certificate.publicKey)
     }
 
+    /** Is there a key here? A phone restored without its key is not paired, whatever its settings say. */
+    fun exists(): Boolean = KeyStore.getInstance(STORE).apply { load(null) }.containsAlias(ALIAS)
+
     fun forget() {
         KeyStore.getInstance(STORE).apply { load(null) }.deleteEntry(ALIAS)
     }
@@ -41,7 +44,8 @@ object DeviceKey {
         try {
             gen.initialize(spec(strongBox = true))
             gen.generateKeyPair()
-        } catch (_: StrongBoxUnavailableException) {
+        } catch (_: Exception) {
+            // StrongBoxUnavailableException, or ProviderException on some phones: the keystore without the chip.
             gen.initialize(spec(strongBox = false))
             gen.generateKeyPair()
         }

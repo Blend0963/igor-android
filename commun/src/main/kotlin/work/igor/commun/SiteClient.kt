@@ -86,7 +86,7 @@ class SiteClient(
         return when (a.status) {
             200 -> {
                 val id = obj(a.body)["deviceId"]?.jsonPrimitive?.contentOrNull ?: return Paired.Refused("Réponse du site illisible.")
-                require(Regex("^[0-9a-f]{24}$").matches(id)) { "Identifiant d'appareil illisible." }
+                if (!Regex("^[0-9a-f]{24}$").matches(id)) return Paired.Refused("Réponse du site illisible.")
                 deviceId = id
                 // The print shown is computed here, from this phone's own key: never the one the site says.
                 Paired.Waiting(id, Protocol.fingerprint(signer.publicKey))
@@ -101,7 +101,8 @@ class SiteClient(
     /** The device as the site knows it, or null while the owner has not confirmed it. */
     suspend fun me(): Me? {
         val a = signed("GET", "/site/app/me", null)
-        if (a.status == 401) return null
+        // Waiting for the owner reads as a plain refusal; anything else is said.
+        if (a.status == 401 && errorOf(a.body) == "refused") return null
         val o = obj(ok(a).body)
         return Me(
             id = o.str("id"), name = o.str("name"), role = o.str("role"),
@@ -109,11 +110,15 @@ class SiteClient(
         )
     }
 
-    suspend fun states(): List<EntityState> =
-        json.parseToJsonElement(ok(signed("GET", "/site/app/states", null)).body).jsonArray.map {
-            val o = it.jsonObject
-            EntityState(o.str("entity_id"), o.str("state"), (o["attributes"] as? JsonObject) ?: JsonObject(emptyMap()))
+    suspend fun states(): List<EntityState> {
+        val list = runCatching { json.parseToJsonElement(ok(signed("GET", "/site/app/states", null)).body) as JsonArray }
+            .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
+        return list.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val id = o.str("entity_id").takeIf { Regex("^[a-z_]+\\.[a-z0-9_]+$").matches(it) } ?: return@mapNotNull null
+            EntityState(id, o.str("state"), (o["attributes"] as? JsonObject) ?: JsonObject(emptyMap()))
         }
+    }
 
     suspend fun service(service: String, entityIds: List<String>, data: Map<String, Any?> = emptyMap()): Outcome {
         val body = JsonObject(mapOf(
@@ -137,6 +142,8 @@ class SiteClient(
             200 -> Disarm.Done
             403 -> obj(a.body)["left"]?.jsonPrimitive?.intOrNull?.let { Disarm.Wrong(it) } ?: Disarm.Failed("Ce téléphone ne peut pas désarmer.")
             423 -> Disarm.Locked
+            // Refused after sending (a request retried by the network, a removal): it may have been done.
+            401 -> Disarm.Failed("Réponse incertaine du site : vérifiez l'état de l'alarme avant de réessayer.")
             429 -> Disarm.Failed("Trop d'essais à la maison : réessayez dans quelques minutes.")
             503 -> Disarm.Failed("Aucun code n'est réglé dans Home Assistant.")
             502 -> Disarm.Failed("Home Assistant ne répond pas : l'essai est compté.")
@@ -147,22 +154,27 @@ class SiteClient(
     suspend fun ask(text: String): Reply {
         val a = ok(signed("POST", "/site/app/igor/ask", JsonObject(mapOf("text" to JsonPrimitive(text))).toString().toByteArray()))
         val o = obj(a.body)
-        val done = (o["actions"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.get("label")?.jsonPrimitive?.contentOrNull } ?: emptyList()
+        val done = (o["actions"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("label") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
         return Reply(o.str("answer"), done)
     }
 
     private suspend fun signed(method: String, path: String, body: ByteArray?): Answer {
         val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
-        repeat(2) { attempt ->
+        var answer: Answer? = null
+        for (attempt in 0..1) {
             val headers = Protocol.headers(signer, id, method, site.host, path, body ?: ByteArray(0), clock() + clockOffset) +
                 (if (body != null) mapOf("Content-Type" to "application/json") else emptyMap())
             val a = transport.send(method, site.base + path, headers, body)
-            val serverTime = if (a.status == 401 && attempt == 0) clockRefusal(a.body) else null
+            val serverTime = if (a.status == 401) clockRefusal(a.body) else null
             if (serverTime == null) return a
             clockOffset = serverTime - clock()
+            answer = a
         }
-        throw SiteException(401, "L'horloge du téléphone et celle du site ne s'accordent pas.")
+        // Twice the clock, with the site's own time: the site has just started and refuses what it cannot vouch for.
+        throw SiteException(answer!!.status, "Le site vient de redémarrer : réessayez dans deux minutes.")
     }
+
+    private fun errorOf(body: String): String? = runCatching { obj(body)["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
 
     private fun clockRefusal(body: String): Long? = runCatching {
         val o = obj(body)

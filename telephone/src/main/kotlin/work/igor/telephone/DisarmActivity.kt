@@ -48,6 +48,8 @@ class DisarmActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // A window of another application laid over this one could show a false message: hidden here.
+        if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
         setContent {
             var code by remember { mutableStateOf("") }
             var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -67,7 +69,9 @@ class DisarmActivity : ComponentActivity() {
                             Disarm.Invalid -> "Le code a de 4 à 12 chiffres." to false
                             is Disarm.Failed -> r.reason to false
                         }
-                    } catch (e: SiteException) { (e.message ?: "Refusé.") to false } catch (_: IOException) { "Le site ne répond pas." to false }
+                    } catch (e: SiteException) { (e.message ?: "Refusé.") to false } catch (_: IOException) {
+                        "Le site ne répond pas : l'essai a peut-être été compté. Vérifiez l'état de l'alarme." to false
+                    }
                     client?.let { Site.keep(applicationContext, it) }
                     busy = false
                 }

@@ -35,21 +35,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = Store(applicationContext)
-        // The icon's shortcut « Parler à Igor »: straight to the panel.
-        if (intent?.action == "work.igor.telephone.PARLER" && store.saved != null) {
-            startActivity(android.content.Intent(this, AskActivity::class.java))
-            finish()
-            return
-        }
+        // Another application could lay a window over the pairing print: hidden while Igor is shown.
+        if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
         setContent {
             var paired by remember { mutableStateOf(store.saved != null) }
             if (!paired) {
-                val pairing = remember { Pairing(DeviceKey.signer(), { HttpTransport() }, save = store::save, pause = { delay(it) }) }
-                PairingScreen(pairing) { paired = true }
+                val pairing = remember { Pairing(DeviceKey.signer(), { HttpTransport() }, save = { store.save(it); store.pending = null }, pause = { delay(it) }) }
+                PairingScreen(pairing, store) { paired = true }
             } else {
                 DashboardScreen(
                     onAsk = { startActivity(android.content.Intent(this, AskActivity::class.java)) },
                     onDisarm = { startActivity(android.content.Intent(this, DisarmActivity::class.java)) },
+                    onForget = { store.forget(); DeviceKey.forget(); paired = false },
                 )
             }
         }

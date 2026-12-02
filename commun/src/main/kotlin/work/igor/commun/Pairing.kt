@@ -32,14 +32,21 @@ class Pairing(
             }
         } catch (_: IOException) {
             PairingState.Error("Le site ne répond pas. Vérifiez l'adresse et la connexion.")
+        } catch (e: SiteException) {
+            PairingState.Error(e.message ?: "Le site a refusé.")
         }
     }
+
+    /** A wait begun before the application was closed: the same device, the same print. */
+    fun resume(host: String, deviceId: String): PairingState.Waiting =
+        PairingState.Waiting(SiteAddress.parse(host), deviceId, Protocol.fingerprint(signer.publicKey))
 
     /** Asks every three seconds, ten minutes at most (the site forgets an unconfirmed device after ten). */
     suspend fun waitForOwner(w: PairingState.Waiting): PairingState {
         val client = SiteClient(w.site, signer, transport(w.site), deviceId = w.deviceId)
         repeat(200) {
-            val me = try { client.me() } catch (_: IOException) { null }
+            // A site busy, restarting or unreachable for a moment: the wait goes on.
+            val me = try { client.me() } catch (_: IOException) { null } catch (_: SiteException) { null }
             if (me != null) {
                 save(Saved(w.site.host, w.deviceId))
                 return PairingState.Paired(me.name, me.role)

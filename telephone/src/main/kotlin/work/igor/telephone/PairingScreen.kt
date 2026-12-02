@@ -36,23 +36,32 @@ import work.igor.commun.PairingState
 
 /** Pairing: the site's address, the code of the page « Appareils », then the print to compare. */
 @Composable
-fun PairingScreen(pairing: Pairing, onPaired: (PairingState.Paired) -> Unit) {
+fun PairingScreen(pairing: Pairing, store: Store, onPaired: (PairingState.Paired) -> Unit) {
     var address by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
-    var state by remember { mutableStateOf<PairingState?>(null) }
+    // A wait begun before the application was closed is taken up again (the code is spent, the owner may confirm).
+    var state by remember { mutableStateOf<PairingState?>(store.pending?.let { runCatching { pairing.resume(it.host, it.deviceId) }.getOrNull() }) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    suspend fun wait(w: PairingState.Waiting) {
+        busy = true
+        val end = pairing.waitForOwner(w)
+        state = end
+        if (end !is PairingState.Paired) store.pending = null
+        if (end is PairingState.Paired) onPaired(end)
+        busy = false
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) { (state as? PairingState.Waiting)?.let { wait(it) } }
     PairingView(state, address, code, busy, { address = it }, { code = it.take(12) }) {
         busy = true
         scope.launch {
             val first = pairing.start(address, code)
             state = first
-            if (first is PairingState.Waiting) {
-                val end = pairing.waitForOwner(first)
-                state = end
-                if (end is PairingState.Paired) onPaired(end)
-            }
             busy = false
+            if (first is PairingState.Waiting) {
+                store.pending = work.igor.commun.Saved(first.site.host, first.deviceId)
+                wait(first)
+            }
         }
     }
 }

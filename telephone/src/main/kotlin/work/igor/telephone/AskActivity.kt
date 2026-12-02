@@ -54,7 +54,7 @@ class AskActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Store(applicationContext).saved == null) {
-            startActivity(Intent(this, MainActivity::class.java))
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()
             return
         }
@@ -83,8 +83,24 @@ class AskActivity : ComponentActivity() {
         start()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Opened again while shown: listen again, unless Igor is answering.
+        if (state !is AskState.Thinking) start()
+    }
+
     private fun start() {
         closing?.cancel()
+        // Never listens on a locked phone: unlocked first, then it listens.
+        val keyguard = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (keyguard.isKeyguardLocked) {
+            keyguard.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() { start() }
+                override fun onDismissCancelled() { finish() }
+                override fun onDismissError() { finish() }
+            })
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { state = AskState.Typing(""); return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -132,6 +148,10 @@ class AskActivity : ComponentActivity() {
                 AskState.Failed(question, e.message ?: "Le site a refusé.")
             } catch (_: IOException) {
                 AskState.Failed(question, "Le site ne répond pas.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                AskState.Failed(question, "Réponse du site illisible.")
             }
             Site.keep(applicationContext, client)
             if (state is AskState.Answered && (state as AskState.Answered).done.isNotEmpty()) launch { WidgetData.refreshAll(applicationContext) }
@@ -143,6 +163,12 @@ class AskActivity : ComponentActivity() {
     override fun finish() {
         super.finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
+    }
+
+    override fun onStop() {
+        // Out of sight, it stops listening.
+        recognizer?.cancel()
+        super.onStop()
     }
 
     override fun onDestroy() {

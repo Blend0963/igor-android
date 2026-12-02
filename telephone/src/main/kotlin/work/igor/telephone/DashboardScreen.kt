@@ -49,7 +49,7 @@ private val base = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
 /** The « page entière » of croquis 50: the moment, the things to switch, the warmth, and the bar to ask. */
 @Composable
-fun DashboardView(d: Dashboard?, problem: String?, onTile: (Tile) -> Unit, onAsk: () -> Unit, onDisarm: (() -> Unit)? = null) {
+fun DashboardView(d: Dashboard?, problem: String?, onTile: (Tile) -> Unit, onAsk: () -> Unit, onDisarm: (() -> Unit)? = null, onForget: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(28.dp))
         Text(d?.date ?: "", style = base.copy(color = IgorColors.pale, fontSize = 13.sp))
@@ -70,6 +70,12 @@ fun DashboardView(d: Dashboard?, problem: String?, onTile: (Tile) -> Unit, onAsk
                 }
             }
         }
+        // Removed on the site (or restored without its key): the way back to pairing.
+        if (onForget != null) Text(
+            "Oublier ce téléphone et l'appairer de nouveau",
+            style = base.copy(color = IgorColors.ambre, fontSize = 14.sp),
+            modifier = Modifier.padding(top = 10.dp).clickable(onClick = onForget).padding(vertical = 6.dp),
+        )
         if (onDisarm != null) Text(
             "Désarmer l'alarme",
             style = base.copy(color = IgorColors.pale, fontSize = 14.sp),
@@ -104,13 +110,14 @@ private fun TileView(t: Tile, onTile: (Tile) -> Unit) {
 
 /** The dashboard, read from the site every 30 s while it is shown, and after each touch. */
 @Composable
-fun DashboardScreen(onAsk: () -> Unit, onDisarm: () -> Unit) {
+fun DashboardScreen(onAsk: () -> Unit, onDisarm: () -> Unit, onForget: () -> Unit) {
     val context = LocalContext.current
     val client = remember { Site.client(context) } ?: return
     var states by remember { mutableStateOf<List<EntityState>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     var mayDisarm by remember { mutableStateOf(false) }
+    var notKnown by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun read() {
@@ -118,15 +125,20 @@ fun DashboardScreen(onAsk: () -> Unit, onDisarm: () -> Unit) {
             states = client.states()
             null
         } catch (e: SiteException) {
+            notKnown = e.status == 401
             e.message
         } catch (_: IOException) {
             "Le site ne répond pas."
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            "Réponse du site illisible."
         }
         now = LocalDateTime.now()
         Site.keep(context, client)
     }
     LaunchedEffect(Unit) {
-        mayDisarm = runCatching { client.me()?.disarm == true }.getOrDefault(false)
+        mayDisarm = try { client.me()?.disarm == true } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         while (true) {
             read()
             delay(30_000)
@@ -134,11 +146,11 @@ fun DashboardScreen(onAsk: () -> Unit, onDisarm: () -> Unit) {
     }
     DashboardView(states?.let { Dashboard.of(it, now) }, problem, onTile = { t ->
         scope.launch {
-            val outcome = try { client.service(t.service, listOf(t.entityId)) } catch (_: IOException) { Outcome.Failed("Le site ne répond pas.") } catch (e: SiteException) { Outcome.Failed(e.message ?: "") }
+            val outcome = try { client.service(t.service, listOf(t.entityId)) } catch (_: IOException) { Outcome.Failed("Le site ne répond pas.") } catch (e: SiteException) { Outcome.Failed(e.message ?: "") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { Outcome.Failed("Réponse du site illisible.") }
             if (outcome is Outcome.Failed) problem = outcome.reason
             delay(400)
             read()
             WidgetData.refreshAll(context)
         }
-    }, onAsk = onAsk, onDisarm = if (mayDisarm) onDisarm else null)
+    }, onAsk = onAsk, onDisarm = if (mayDisarm) onDisarm else null, onForget = if (notKnown) onForget else null)
 }

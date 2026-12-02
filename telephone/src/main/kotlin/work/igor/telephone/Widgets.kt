@@ -61,7 +61,7 @@ internal object WidgetData {
     suspend fun load(context: Context): Dashboard? {
         val prefs = context.getSharedPreferences("igor-widgets", Context.MODE_PRIVATE)
         val fresh = withTimeoutOrNull(12_000) {
-            runCatching { Site.client(context)?.let { c -> c.states().also { Site.keep(context, c) } } }.getOrNull()
+            try { Site.client(context)?.let { c -> c.states().also { Site.keep(context, c) } } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         }
         if (fresh != null) prefs.edit().putString("states", encode(fresh)).apply()
         val states = fresh ?: prefs.getString("states", null)?.let(::decode) ?: return null
@@ -94,6 +94,8 @@ private val SERVICE = ActionParameters.Key<String>("service")
 /** A lamp touched on a widget: the site does it, then every widget reads again. */
 class ToggleAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        // Read-only while the phone is locked, whatever shows the widget.
+        if ((context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) return
         val entity = parameters[ENTITY] ?: return
         val service = parameters[SERVICE] ?: return
         Site.client(context)?.let { c -> runCatching { c.service(service, listOf(entity)) }; Site.keep(context, c) }
