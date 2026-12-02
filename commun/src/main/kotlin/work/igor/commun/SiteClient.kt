@@ -91,7 +91,7 @@ class SiteClient(
     clockOffset: Long = 0,
     /** How the stream of changes is opened (/site/app/evenements); none, no stream. */
     private val stream: StreamTransport? = null,
-) : HouseSource {
+) : HouseSource, LinkSource {
     var deviceId: String? = deviceId
         private set
     var clockOffset: Long = clockOffset
@@ -207,6 +207,14 @@ class SiteClient(
         }
     }
 
+    /** Acknowledges messages and orders (/recu): the site no longer sends them again. 100 at most. */
+    override suspend fun received(ids: List<String>) {
+        val body = JsonObject(mapOf("ids" to JsonArray(ids.take(100).map(::JsonPrimitive))))
+        ok(signed("POST", "/site/app/recu", body.toString().toByteArray()))
+    }
+
+    override fun siteNow(): Long = clock() + clockOffset
+
     override suspend fun states(): List<EntityState> {
         val list = runCatching { json.parseToJsonElement(ok(signed("GET", "/site/app/states", null)).body) as JsonArray }
             .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
@@ -258,6 +266,30 @@ class SiteClient(
         val done = (o["actions"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("label") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
         val scene = (o["scene"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         return Reply(o.str("answer"), done, scene)
+    }
+
+    /**
+     * This device's position (plan 5, `POST /position`, for the roles that
+     * send it); a fix without a usable place is not sent. The site answers
+     * 429 under 5 s: [Delivery.TooSoon], never retried here.
+     */
+    suspend fun sendPosition(fix: Fix): Delivery {
+        val body = PositionWire.body(fix) ?: return Delivery.Failed("Position illisible.")
+        return delivery(signed("POST", "/site/app/position", body))
+    }
+
+    /** Battery, charging, screen (plan 5, `POST /etat`); 429 under 2 s: [Delivery.TooSoon]. */
+    suspend fun sendState(state: DeviceState): Delivery {
+        val body = DeviceStateWire.body(state) ?: return Delivery.Failed("Rien à dire.")
+        return delivery(signed("POST", "/site/app/etat", body))
+    }
+
+    private fun delivery(a: Answer): Delivery = when (a.status) {
+        200, 204 -> Delivery.Done
+        403 -> Delivery.NotAllowed
+        429 -> Delivery.TooSoon
+        401 -> Delivery.Failed("Cet appareil n'est pas (ou plus) reconnu par le site.")
+        else -> Delivery.Failed("Le site a répondu ${a.status}.")
     }
 
     private suspend fun signed(method: String, path: String, body: ByteArray?, contentType: String = "application/json"): Answer {

@@ -5,9 +5,11 @@ plugins {
     alias(libs.plugins.paparazzi)
 }
 
-// versionCode : numéro de la construction dans GitHub Actions (1 en local) ; versionName : l'étiquette v1.2.3, sinon 0.0.0-<sha>.
+// versionCode : numéro de la construction dans GitHub Actions (1 en local) ; versionName : la version demandée au lancement
+// (APP_VERSION_NAME), sinon l'étiquette v1.2.3, sinon 0.0.0-<sha>.
 val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
-val ciTag = System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }
+val ciTag = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }
 val ciSha = System.getenv("GITHUB_SHA")?.take(7)
 
 android {

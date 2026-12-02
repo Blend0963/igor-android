@@ -152,7 +152,7 @@
           },
           {
            "entity": "sensor.sensor_8",
-           "name": "pile th06"
+           "name": "pile thermometre"
           },
           {
            "entity": "sensor.sensor_9",

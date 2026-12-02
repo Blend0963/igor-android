@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +62,16 @@ import work.igor.commun.Tap
 import work.igor.commun.TileSpec
 import work.igor.commun.controlled
 import work.igor.commun.tapOf
+import work.igor.commun.DeviceRules
+import work.igor.commun.OpenTarget
+import work.igor.commun.text
+import kotlinx.coroutines.flow.combine
 import work.igor.telephone.cards.CardEnv
+import work.igor.telephone.position.GpsRelay
+import work.igor.telephone.position.PositionLink
+import work.igor.telephone.position.PositionSender
+import work.igor.telephone.position.PositionSettings
+import work.igor.telephone.position.RelaySettings
 
 private enum class Screen { Board, Talk, Settings, NewCode, Boards }
 
@@ -73,9 +83,24 @@ class MainActivity : FragmentActivity() {
     private var silenceWatch: kotlinx.coroutines.Job? = null
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) startRecording() }
+    /** Android 13 and later: Igor's messages need the permission (asked from the settings). */
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // Refused twice, Android no longer asks: its own page then.
+        if (!granted && android.os.Build.VERSION.SDK_INT >= 33 && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) openNotificationSettings()
+        settingsTick++
+    }
+    /** An order of Igor « accueil »: back to the landing board. */
+    private var homeTick by mutableStateOf(0)
+    /** An order of Igor « ouvrir tableau/… », opened once the board is read. */
+    private var pendingGo by mutableStateOf<Go?>(null)
+    /** The tablet's way out: the eye held 5 s, then the lock. */
+    private var exitAsked by mutableStateOf(false)
+    /** Read the settings again (back from Android's own pages). */
+    private var settingsTick by mutableStateOf(0)
 
     override fun onStart() {
         super.onStart()
+        Orders.visible.incrementAndGet()
         AppLock.back(this)
         locked = AppLock.mustAsk(this)
         // Counted once per start, paired or not: pairing then only asks the house to follow (ensure).
@@ -84,6 +109,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         AppLock.away()
+        Orders.visible.decrementAndGet()
         House.hidden()
         if (recorder.recording) { recorder.stopQuietly(); recording = false }
         super.onStop()
@@ -91,6 +117,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        settingsTick++
         // The widgets read again each time the application is opened.
         if (Store(applicationContext).saved != null && !locked) lifecycleScope.launch { WidgetData.refreshAll(applicationContext) }
     }
@@ -98,7 +125,50 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_TALK, false)) screen = Screen.Talk
+        handleOrder(intent)
     }
+
+    /** An order of Igor brought here by the connection (checked: only those carrying this process's token). */
+    private fun handleOrder(i: Intent?) {
+        if (i == null || i.getStringExtra(Orders.EXTRA_NONCE) != Orders.nonce) return
+        i.removeExtra(Orders.EXTRA_NONCE)
+        Notices.cancelFront(this)
+        if (i.getBooleanExtra(Orders.EXTRA_WAKE, false)) wakeWindow()
+        if (i.getBooleanExtra(Orders.EXTRA_HOME, false)) { screen = Screen.Board; homeTick++ }
+        when (val t = OpenTarget.parse(i.getStringExtra(Orders.EXTRA_OPEN))) {
+            OpenTarget.Conversation -> screen = Screen.Talk
+            is OpenTarget.Board -> { screen = Screen.Board; pendingGo = Go.Board(t.name, t.view) }
+            null -> {}
+        }
+    }
+
+    /**
+     * « écran allumé »: the screen turns on with Igor in front. Over the lock
+     * screen only for the tablet (a phone shows its own lock first).
+     */
+    @Suppress("DEPRECATION")
+    private fun wakeWindow() {
+        val tabletRole = DeviceRules.kiosk(Store(applicationContext).role)
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            setTurnScreenOn(true)
+            if (tabletRole) setShowWhenLocked(true)
+        } else {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                (if (tabletRole) android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED else 0))
+        }
+    }
+
+    private fun openNotificationSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
+    }
+
+    private fun askNotifications() {
+        val granted = android.os.Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings()
+    }
+
+    private fun open(intent: Intent) { runCatching { startActivity(intent) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,6 +176,17 @@ class MainActivity : FragmentActivity() {
         // Another application could lay a window over Igor (the pairing print, the code): hidden while Igor is shown.
         if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
         if (intent?.getBooleanExtra(EXTRA_TALK, false) == true) screen = Screen.Talk
+        handleOrder(intent)
+        Orders.load(this)
+        // Igor's brightness, on this window only, when followed.
+        lifecycleScope.launch {
+            combine(Orders.brightness, Orders.followBrightness) { p, f -> DeviceRules.windowBrightness(p, f) }.collect { v ->
+                window.attributes = window.attributes.apply { screenBrightness = v }
+            }
+        }
+        // Turned on in the settings: the connection runs again (the process may have been closed).
+        Connection.start(this)
+        Kiosk.apply(this)
         setContent {
             var paired by remember { mutableStateOf(store.saved != null) }
             when {
@@ -114,7 +195,12 @@ class MainActivity : FragmentActivity() {
                     PairingScreen(pairing, store) { paired = true; House.ensure(this); House.reload(this) }
                 }
                 locked -> Unlock { locked = false }
+                exitAsked -> {
+                    BackHandler { exitAsked = false }
+                    Unlock { exitAsked = false; screen = Screen.Settings }
+                }
                 else -> Paired(onForget = {
+                    Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
                     House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); paired = false
                 })
             }
@@ -183,18 +269,36 @@ class MainActivity : FragmentActivity() {
         val lines by House.talk.lines.collectAsState()
         val busy by House.talk.busy.collectAsState()
         val tablet = me?.views != null
+        // The tablet's role (plan 5): full screen, always on, its way out behind the eye.
+        val kiosk = DeviceRules.kiosk(me?.role ?: Store(applicationContext).role)
+        val linkStatus by Connection.status.collectAsState()
+        val brightness by Orders.brightness.collectAsState()
+        val followBrightness by Orders.followBrightness.collectAsState()
+        LaunchedEffect(me?.role) {
+            val role = me?.role ?: return@LaunchedEffect
+            Store(applicationContext).role = role
+            Kiosk.apply(this@MainActivity)
+        }
+        LaunchedEffect(tablet, screen) { if (tablet && screen == Screen.Talk) screen = Screen.Board }
+        LaunchedEffect(homeTick) { if (homeTick > 0) { trail = null; sheet = null } }
 
         LaunchedEffect(Unit) {
             House.store.notices.collect { n -> Haptics.refused(view); notice = n; delay(3_500); if (notice == n) notice = null }
         }
-        LaunchedEffect(tablet) {
-            // The tablet of switches: its screen stays on, nothing around it.
-            view.keepScreenOn = tablet
-            if (tablet) androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
-                hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val fullScreen = (tablet || kiosk) && screen == Screen.Board
+        LaunchedEffect(fullScreen) {
+            // The tablet: its screen stays on, nothing around it (the compat controller keeps to each Android's way).
+            val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if (fullScreen) window.addFlags(keep) else window.clearFlags(keep)
+            androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                if (fullScreen) {
+                    hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                    systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                } else show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             }
         }
+        // The way out of the tablet: the eye held 5 s, then the application's lock (none chosen: straight to the settings).
+        val exit = { if (AppLock.mode(this@MainActivity) == LockMode.None) screen = Screen.Settings else exitAsked = true }
         BackHandler(enabled = screen != Screen.Board || sheet != null || way?.canGoBack == true) {
             when {
                 sheet != null -> sheet = null
@@ -215,6 +319,13 @@ class MainActivity : FragmentActivity() {
                 val why = House.open(this@MainActivity, name)
                 if (why != null) say(why) else { trail = next; screen = Screen.Board }
             }
+        }
+        // « ouvrir tableau/… » from Igor: once the landing board is known (the tablet keeps to its own view).
+        LaunchedEffect(pendingGo, way) {
+            val g = pendingGo ?: return@LaunchedEffect
+            if (way == null) return@LaunchedEffect
+            pendingGo = null
+            if (!tablet) go(g)
         }
         LaunchedEffect(screen) {
             if (screen == Screen.Boards) {
@@ -248,29 +359,68 @@ class MainActivity : FragmentActivity() {
             val b = board
             when {
                 b == null -> Waiting(problem) { House.reload(this@MainActivity) }
-                tablet -> BoardView(b, landing?.view ?: "", {}, env, freshness, notice, showTabs = false)
+                tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, notice, showTabs = false)
                 screen == Screen.Talk -> ConversationView(
                     lines, busy, recording, typed, { typed = it },
                     onSend = { val q = typed; typed = ""; scope.launch { House.talk.say(q) } },
                     onEye = { if (recording) stopRecording(scope) else askMicrophone() },
                     onBack = { screen = Screen.Board }, env = env, icons = b.icons,
                 )
-                screen == Screen.Settings -> SettingsView(
-                    lock = AppLock.mode(this@MainActivity), biometric = AppLock.biometricAvailable(this@MainActivity),
-                    device = me?.name, version = packageManager.getPackageInfo(packageName, 0).versionName ?: "",
-                    onLock = { m ->
-                        when (m) {
-                            LockMode.None -> AppLock.setNone(this@MainActivity)
-                            LockMode.Code -> screen = Screen.NewCode
-                            LockMode.Biometric -> AppLock.askBiometric(this@MainActivity, { AppLock.setBiometric(this@MainActivity); screen = Screen.Settings }) { say(it) }
-                        }
-                    },
-                    onDisarm = if (me?.disarm == true) ({ startActivity(Intent(this@MainActivity, DisarmActivity::class.java)) }) else null,
-                    onAssistant = { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                    onForget = onForget,
-                    onBack = { screen = Screen.Board },
-                    onBoards = { screen = Screen.Boards },
-                )
+                screen == Screen.Settings -> {
+                    @Suppress("UNUSED_EXPRESSION") settingsTick
+                    val ctx = this@MainActivity
+                    val st = Store(applicationContext)
+                    val info = SettingsInfo(
+                        site = st.saved?.host, device = me?.name, role = me?.role ?: st.role,
+                        version = packageManager.getPackageInfo(packageName, 0).versionName ?: "",
+                        lock = AppLock.mode(ctx), biometric = AppLock.biometricAvailable(ctx),
+                        connection = st.connection, connectionStatus = linkStatus.text,
+                        notifications = Notices.allowed(ctx), fullScreen = Notices.fullScreenAllowed(ctx),
+                        admin = IgorAdmin.active(ctx),
+                        tablet = kiosk, home = st.homeWanted && Kiosk.homeEnabled(ctx),
+                        followBrightness = followBrightness, brightness = brightness,
+                    )
+                    SettingsView(info, SettingsActions(
+                        onLock = { m ->
+                            when (m) {
+                                LockMode.None -> if (kiosk && st.homeWanted) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++ }
+                                LockMode.Code -> screen = Screen.NewCode
+                                LockMode.Biometric -> AppLock.askBiometric(ctx, { AppLock.setBiometric(ctx); screen = Screen.Settings; settingsTick++ }) { say(it) }
+                            }
+                        },
+                        onConnection = { on ->
+                            Connection.setEnabled(ctx, on)
+                            if (on && !Notices.allowed(ctx)) askNotifications()
+                            settingsTick++
+                        },
+                        onNotifications = { askNotifications() },
+                        onFullScreen = {
+                            if (android.os.Build.VERSION.SDK_INT >= 34) open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+                        },
+                        onAdmin = { if (IgorAdmin.active(ctx)) { IgorAdmin.remove(ctx); settingsTick++ } else open(IgorAdmin.ask(ctx)) },
+                        onHome = { on ->
+                            // Sans verrou, n'importe quel passant sortirait de la tablette : l'écran d'accueil demande d'abord un code.
+                            if (on && AppLock.mode(ctx) == LockMode.None) say("Choisissez d'abord un verrou (un code) : c'est lui qui garde la sortie de la tablette.")
+                            else { Kiosk.setWanted(ctx, on); settingsTick++ }
+                        },
+                        onHomeChoice = { open(Intent(Settings.ACTION_HOME_SETTINGS)) },
+                        onAndroid = { open(Intent(Settings.ACTION_SETTINGS)) },
+                        onFollowBrightness = { on -> Orders.setFollowBrightness(ctx, on) },
+                        onDisarm = if (me?.disarm == true) ({ startActivity(Intent(ctx, DisarmActivity::class.java)) }) else null,
+                        onAssistant = { open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                        onForget = onForget,
+                        onBack = { screen = Screen.Board },
+                        onBoards = if (tablet) null else ({ screen = Screen.Boards }),
+                    ), positionAndCar = {
+                        val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
+                        val relayStatus by PositionLink.relayStatus.collectAsState(GpsRelay.Status.Off)
+                        PositionAndCarSection(
+                            role = info.role, connection = info.connection,
+                            position = { PositionSettings(senderStatus, onChange = { PositionLink.refresh() }) },
+                            relay = { RelaySettings(relayStatus, onChange = { PositionLink.refresh() }) },
+                        )
+                    })
+                }
                 screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
                 screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })
                 else -> key(here?.board) { BoardView(
@@ -279,13 +429,16 @@ class MainActivity : FragmentActivity() {
                     bottomBar = {
                         Box {
                             AskBar(onAsk = { screen = Screen.Talk })
-                            Text("⋯", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 22.sp),
+                            // The tablet's settings are behind the eye and the lock, not here.
+                            if (!kiosk) Text("⋯", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 22.sp),
                                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).clip(RoundedCornerShape(20.dp))
                                     .clickable { screen = Screen.Settings }.padding(horizontal = 12.dp, vertical = 8.dp))
                         }
                     },
                 ) }
             }
+            // The tablet's eye: held 5 s, the way out (the lock first).
+            if (fullScreen && b != null) Eye(30.dp, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(14.dp).holdFor(5_000, exit))
             // The long press: the options, over the board.
             val spec = sheet
             val st = spec?.entity?.let(states::get)

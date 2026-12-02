@@ -1,0 +1,258 @@
+package work.igor.telephone
+
+/*
+ * La connexion permanente (plan 5).
+ *
+ * Un service au premier plan tient ouvert le flux du site (/site/app/evenements),
+ * le rouvre après une attente croissante (60 s au plus), affiche les
+ * notifications d'Igor, exécute ses ordres et acquitte le tout (/site/app/recu).
+ * La logique (lecture, validation, dédoublonnage, acquittement, attente) est
+ * dans `commun` (Link.kt) et y est essayée ; ici, seulement Android.
+ *
+ * Position et autoradio : [work.igor.telephone.position.PositionLink], enregistré
+ * dans [ConnectionService.registerExtensions], écoute la connexion
+ * ([ConnectionListener]) : au démarrage du service, l'état de l'appareil, la
+ * position du téléphone et le relais GPS de l'autoradio selon les réglages ;
+ * chaque position relayée par le site (`event: position`, lue et bornée par
+ * `commun`) va au relais.
+ *
+ * Type du service : specialUse, plus `location` quand la position sert et que
+ * son autorisation est accordée ([ConnectionService.foregroundType], Android 14
+ * et plus).
+ */
+
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import work.igor.commun.DeviceLink
+import work.igor.commun.DeviceMessage
+import work.igor.commun.DeviceOrder
+import work.igor.commun.Event
+import work.igor.commun.Fix
+import work.igor.commun.LinkHandler
+import work.igor.commun.LinkStatus
+import work.igor.commun.SeenIds
+import work.igor.telephone.position.PositionLink
+import work.igor.telephone.position.PositionPrefs
+import work.igor.telephone.position.LocationAccess
+import work.igor.commun.DeviceRules
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Ce qu'une autre brique (la position, l'autoradio) écoute de la connexion permanente. */
+interface ConnectionListener {
+    fun onStarted(service: Context) {}
+    fun onStopped(service: Context) {}
+    fun onStatus(status: LinkStatus) {}
+    fun onPosition(context: Context, from: String, fix: Fix) {}
+}
+
+/** La connexion permanente vue du reste de l'application : son état, ses écouteurs, l'interrupteur. */
+object Connection {
+    private val _status = MutableStateFlow(LinkStatus.Off)
+    val status: StateFlow<LinkStatus> = _status.asStateFlow()
+
+    internal val listeners = CopyOnWriteArrayList<ConnectionListener>()
+
+    /** Une fois par écouteur (enregistrer deux fois le même ne le double pas). */
+    fun register(l: ConnectionListener) { listeners.addIfAbsent(l) }
+    fun unregister(l: ConnectionListener) { listeners.remove(l) }
+
+    internal fun setStatus(s: LinkStatus) {
+        if (_status.value == s) return
+        _status.value = s
+        listeners.forEach { runCatching { it.onStatus(s) } }
+    }
+
+    fun enabled(ctx: Context): Boolean = Store(ctx.applicationContext).connection
+
+    /** L'interrupteur des réglages. */
+    fun setEnabled(ctx: Context, on: Boolean) {
+        Store(ctx.applicationContext).connection = on
+        if (on) start(ctx) else stop(ctx)
+    }
+
+    /** Démarre le service s'il est voulu et l'appareil appairé ; sinon rien. */
+    fun start(ctx: Context) {
+        val c = ctx.applicationContext
+        val store = Store(c)
+        if (!store.connection || store.saved == null) return
+        try {
+            ContextCompat.startForegroundService(c, Intent(c, ConnectionService::class.java))
+        } catch (_: Exception) {
+            // Android 12 et plus refuse un service au premier plan lancé de l'arrière-plan : il partira à la prochaine ouverture.
+        }
+    }
+
+    fun stop(ctx: Context) {
+        ctx.applicationContext.stopService(Intent(ctx.applicationContext, ConnectionService::class.java))
+        setStatus(LinkStatus.Off)
+    }
+}
+
+/** Le service au premier plan qui tient la connexion. */
+class ConnectionService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var job: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Notices.channels(this)
+        // Android 12 et plus peut refuser un service au premier plan relancé de l'arrière-plan : on s'arrête
+        // proprement, la connexion repartira à la prochaine ouverture ou au prochain démarrage.
+        try {
+            startInForeground(Connection.status.value)
+        } catch (e: RuntimeException) {
+            // IllegalStateException (ForegroundServiceStartNotAllowedException) ou SecurityException.
+            refusedStart = true
+            stopSelf()
+            return
+        }
+        registerExtensions()
+        Connection.listeners.forEach { runCatching { it.onStarted(this) } }
+        scope.launch {
+            Connection.status.collect { s -> runCatching { Notices.updateConnection(this@ConnectionService, s) } }
+        }
+    }
+
+    /** Les écouteurs des autres briques, enregistrés à chaque démarrage (y compris celui du téléphone). */
+    private fun registerExtensions() {
+        // Position et autoradio : état de l'appareil, position du téléphone, relais GPS.
+        Connection.register(PositionLink)
+    }
+
+    /** Android a refusé le premier plan (onCreate) : le service s'arrête sans rien lancer. */
+    private var refusedStart = false
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (refusedStart) return START_NOT_STICKY
+        val store = Store(applicationContext)
+        if (intent?.action == ACTION_STOP_RING) {
+            Ringer.stop(this)
+            // Une vieille notification touchée, connexion coupée : rien ne repart.
+            if (!store.connection || store.saved == null) { stopSelf(); return START_NOT_STICKY }
+            return START_STICKY
+        }
+        if (!store.connection || store.saved == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (job?.isActive != true) job = scope.launch { follow() }
+        return START_STICKY
+    }
+
+    private suspend fun follow() {
+        val store = Store(applicationContext)
+        val client = Site.client(applicationContext) ?: run { stopSelf(); return }
+        val link = DeviceLink(client, Handler(), SeenIds.decode(store.seen), onSeen = { store.seen = it.encode() })
+        val watch = scope.launch {
+            link.status.collect { s ->
+                Connection.setStatus(s)
+                if (s == LinkStatus.Connected) Site.keep(applicationContext, client)
+            }
+        }
+        try {
+            link.run()
+        } finally {
+            watch.cancel()
+            Site.keep(applicationContext, client)
+        }
+        // Refusé par le site : l'état le dit dans les réglages ; le service s'arrête (rien ne sert d'insister).
+        Connection.setStatus(LinkStatus.Refused)
+        stopSelf()
+    }
+
+    private inner class Handler : LinkHandler {
+        override suspend fun message(m: DeviceMessage) = Notices.message(this@ConnectionService, m)
+        override suspend fun order(o: DeviceOrder) = Orders.run(this@ConnectionService, o)
+        override fun position(from: String, fix: Fix) {
+            Connection.listeners.forEach { runCatching { it.onPosition(this@ConnectionService, from, fix) } }
+        }
+        override fun other(e: Event) {
+            when (e) {
+                // Les états servent aussi à l'écran, s'il est ouvert (le magasin de la maison est le même).
+                is Event.State -> House.store.apply(e)
+                // La batterie et l'écran : DeviceStateReporter (PositionLink), à chaque changement notable.
+                else -> {}
+            }
+        }
+    }
+
+    private fun startInForeground(status: LinkStatus) {
+        val n = Notices.connection(this, status)
+        if (Build.VERSION.SDK_INT >= 34) {
+            val type = foregroundType(this)
+            val special = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            try {
+                startForeground(Notices.CONNECTION_ID, n, type)
+                shownType = type
+            } catch (e: SecurityException) {
+                // Android 14 et plus refuse `location` sans l'autorisation, ou lancé de l'arrière-plan sans « Toujours autoriser » :
+                // la connexion tient quand même ; la position ne part alors que l'application ouverte.
+                if (type == special) throw e
+                startForeground(Notices.CONNECTION_ID, n, special)
+                shownType = special
+            }
+        } else {
+            startForeground(Notices.CONNECTION_ID, n)
+        }
+    }
+
+    /** Le type revu (un réglage de position changé, une autorisation accordée), le service déjà au premier plan. */
+    fun refreshForeground() {
+        if (Build.VERSION.SDK_INT >= 34 && foregroundType(this) != shownType) runCatching { startInForeground(Connection.status.value) }
+    }
+
+    /** Le type demandé à Android la dernière fois (Android 14 et plus). */
+    private var shownType = 0
+
+    override fun onDestroy() {
+        Connection.listeners.forEach { runCatching { it.onStopped(this) } }
+        Ringer.stop(this)
+        scope.cancel()
+        if (Connection.status.value != LinkStatus.Refused) Connection.setStatus(LinkStatus.Off)
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_STOP_RING = "work.igor.telephone.ARRETER_SONNERIE"
+
+        /**
+         * Le type du service au premier plan (Android 14 et plus) : specialUse, plus
+         * `location` seulement si la position sert (position du téléphone, ou relais
+         * GPS de l'autoradio) ET que son autorisation est accordée ; sans elle,
+         * Android 14 lève une SecurityException. 0 avant Android 14 (le manifeste décide).
+         */
+        fun foregroundType(ctx: Context): Int {
+            if (Build.VERSION.SDK_INT < 34) return 0
+            val prefs = PositionPrefs(ctx)
+            val role = Store(ctx.applicationContext).role
+            val wanted = (prefs.phonePosition && DeviceRules.sendsOwnPosition(role)) || (prefs.gpsRelay && DeviceRules.relaysGps(role))
+            return if (wanted && LocationAccess.any(ctx)) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        }
+    }
+}
+
+/** Au démarrage du téléphone (et après une mise à jour de l'application) : la connexion repart si elle est activée. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Connection.start(context)
+        }
+    }
+}

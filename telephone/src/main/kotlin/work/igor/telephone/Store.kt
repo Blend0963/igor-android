@@ -33,10 +33,43 @@ class Store(context: Context) {
         get() = RecentColors.read(p.getString("couleurs", null))
         set(v) { p.edit().putString("couleurs", RecentColors.write(v)).apply() }
 
+    /** The permanent connection (off until the person turns it on); also started with the phone when on. */
+    var connection: Boolean
+        get() = p.getBoolean("connexion", false)
+        set(v) { p.edit().putBoolean("connexion", v).apply() }
+
+    /** The ids of the messages and orders already shown or done (never twice). */
+    var seen: String?
+        get() = p.getString("vus", null)
+        set(v) { p.edit().putString("vus", v).apply() }
+
+    /** The device's role, as the site last said it (the tablet knows itself without the network). */
+    var role: String?
+        get() = p.getString(ROLE, null)
+        set(v) { if (v != role) p.edit().putString(ROLE, v).apply() }
+
+    /** The tablet as Android's home screen, asked in the settings. */
+    var homeWanted: Boolean
+        get() = p.getBoolean("accueil", false)
+        set(v) { p.edit().putBoolean("accueil", v).apply() }
+
+    /** Igor's « luminosité » orders followed (on unless turned off), and the last one. */
+    var followBrightness: Boolean
+        get() = p.getBoolean("luminosite-suivie", true)
+        set(v) { p.edit().putBoolean("luminosite-suivie", v).apply() }
+    var brightness: Int?
+        get() = p.getInt("luminosite", -1).takeIf { it in 0..100 }
+        set(v) { p.edit().putInt("luminosite", v ?: -1).apply() }
+
     fun forget() {
         p.edit().clear().apply()
         widgets.edit().clear().apply()
     }
 
     private val widgets = context.getSharedPreferences("igor-widgets", Context.MODE_PRIVATE)
+
+    companion object {
+        /** Followed by the position's settings ([work.igor.telephone.position.PositionPrefs.KEY_ROLE]). */
+        const val ROLE = "role"
+    }
 }

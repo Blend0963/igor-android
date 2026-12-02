@@ -156,6 +156,8 @@ private suspend fun following(source: HouseSource, store: HouseStore, readEveryM
                     Event.Opened -> store._freshness.value = Freshness.Live
                     Event.Reload -> store.replaceAll(source.states())
                     is Event.State -> store.apply(e)
+                    // The permanent connection's own events: not the screen's business.
+                    else -> {}
                 }
             }
         } catch (e: CancellationException) {
