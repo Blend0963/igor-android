@@ -12,8 +12,8 @@ Les deux parlent au **site d'Igor**, jamais directement à Home Assistant, qui n
 
 ## État
 
-- `commun/` : le protocole du site (appairage, signature de chaque demande, client), en Kotlin pur. Essayé sur la JVM, et contre le **vrai code du site** par un essai croisé (`SiteCrossTest`, lancé quand `IGOR_SERVER_DIR` désigne le dossier du serveur d'Igor avec ses `node_modules`).
-- `telephone/` : le squelette de l'application (un écran). L'appairage, le tableau de bord, le panneau vocal du bas et les widgets suivent le plan de la première version, rangé dans le dépôt privé de travail.
+- `commun/` : tout ce qui décide, en Kotlin pur, essayé sur la JVM : le protocole du site (appairage, signature, client, flux des changements), le magasin d'états (commandes optimistes, retour à l'état réel), le modèle des tableaux (lu sur l'export réel du tableau du téléphone, anonymisé), la couleur des tuiles et les options de chaque sorte d'appareil, la conversation, le verrou. Essayé aussi contre le **vrai code du site** (`SiteCrossTest`, lancé quand `IGOR_SERVER_DIR` désigne le dossier du serveur d'Igor avec ses `node_modules`), téléphone et tablette.
+- `telephone/` : le tableau du site dessiné en natif (une carte par fichier dans `cards/`), plié et ouvert (Pixel Fold), la conversation, le volet de l'assistant d'Android, le verrou de l'application, les widgets ; appairée avec le rôle `tablette`, l'écran des interrupteurs. Captures Paparazzi dans `telephone/src/test/snapshots/`.
 - `autoradio/` : pas encore commencé.
 
 ## Construire
@@ -21,6 +21,7 @@ Les deux parlent au **site d'Igor**, jamais directement à Home Assistant, qui n
 ```bash
 ./gradlew :commun:test                 # essais du protocole
 IGOR_SERVER_DIR=…/server/src/home-mind-server ./gradlew :commun:test   # avec l'essai croisé
+./gradlew :telephone:testDebugUnitTest # captures comparées (recordPaparazziDebug pour les refaire)
 ./gradlew :telephone:assembleDebug     # APK de débogage
 ```
 
