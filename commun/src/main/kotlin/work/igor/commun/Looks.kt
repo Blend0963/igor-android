@@ -196,6 +196,10 @@ private fun ownLook(s: EntityState, sources: Map<String, String> = emptyMap()): 
     "lock" -> TileLook(s.state != "locked", null, mapOf("locked" to "verrouillée", "unlocked" to "déverrouillée", "jammed" to "bloquée", "open" to "ouverte")[s.state] ?: s.state, alarm = s.state == "jammed")
     "alarm_control_panel" -> TileLook(s.state != "disarmed", null, if (s.state == "disarmed") "désarmée" else "armée", alarm = s.state == "triggered")
     "sensor" -> TileLook(false, null, listOfNotNull(s.state, s.unit).joinToString(" "))
+    // The helpers of the house (the TV's volume, the Bluetooth's buttons and device).
+    "input_number", "number" -> TileLook(false, null, Words.value(s.state, s.unit))
+    "input_button", "button" -> TileLook(false, null, "")
+    "input_text", "text" -> TileLook(false, null, s.state.take(80))
     else -> {
         val on = s.state in setOf("on", "open", "home", "active")
         TileLook(on, null, if (on) "activé" else "désactivé")
@@ -238,6 +242,7 @@ fun tapOf(spec: TileSpec, s: EntityState?): Tap {
         "script" -> Tap.Call(ServiceCall("script.turn_on", id, aim = Aim("on")))
         "media_player" -> Tap.Call(ServiceCall("media_player.media_play_pause", id))
         "vacuum" -> Tap.Call(ServiceCall(if (s.state == "cleaning") "vacuum.pause" else "vacuum.start", id))
+        "input_button", "button" -> Tap.Call(ServiceCall("${s.domain}.press", id))
         else -> Tap.Options
     }
 }
@@ -372,6 +377,16 @@ fun optionsFor(s: EntityState, spec: TileSpec? = null): List<Option> {
             Choice("Où es-tu ?", false, ServiceCall("vacuum.locate", id), "mdi:map-marker"),
         )))
         "switch", "input_boolean" -> listOf(Option.Toggle("Activé", on, ServiceCall("${s.domain}.toggle", id, aim = Aim(if (on) "off" else "on"))))
+        "input_number", "number" -> {
+            val lo = (s.num("min") ?: 0.0).toFloat()
+            val hi = (s.num("max") ?: 100.0).toFloat().coerceAtLeast(lo + 1)
+            val step = (s.num("step") ?: 1.0).toFloat().coerceIn(0.01f, (hi - lo).coerceAtLeast(0.01f))
+            val now = (s.state.toDoubleOrNull()?.takeIf { it.isFinite() } ?: lo.toDouble()).toFloat().coerceIn(lo, hi)
+            listOf(Option.Slider("Réglage", now, lo, hi, step, s.unit ?: "") { v ->
+                val snapped = (((v.coerceIn(lo, hi) - lo) / step).roundToInt() * step + lo).toDouble().let { (it * 100).roundToInt() / 100.0 }
+                ServiceCall("${s.domain}.set_value", id, data("value" to snapped), Aim(snapped.toString()))
+            })
+        }
         else -> emptyList()
     }
 }
