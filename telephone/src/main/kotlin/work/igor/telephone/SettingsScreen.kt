@@ -40,6 +40,8 @@ fun SettingsView(
     onAssistant: () -> Unit,
     onForget: () -> Unit,
     onBack: () -> Unit,
+    /** « Tableaux »: the boards of this device's role (croquis 53 §3). */
+    onBoards: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -51,6 +53,7 @@ fun SettingsView(
             if (biometric) Choice("L'empreinte du téléphone", lock == LockMode.Biometric) { onLock(LockMode.Biometric) }
             Text("Demandé à l'ouverture et après cinq minutes ailleurs ; le volet et les widgets le demandent aussi.", style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(22.dp))
+            if (onBoards != null) Line("Tableaux", onBoards)
             Line("Igor comme assistant du téléphone", onAssistant)
             if (onDisarm != null) Line("Désarmer l'alarme", onDisarm)
             Line("Oublier ce téléphone", onForget, warn = true)

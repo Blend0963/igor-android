@@ -41,6 +41,14 @@ import androidx.compose.ui.unit.sp
 import work.igor.commun.Board
 import work.igor.commun.Freshness
 import work.igor.commun.arrange
+import work.igor.commun.home
+import work.igor.commun.welcomeOf
+import java.time.LocalDateTime
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import work.igor.telephone.cards.AnyCard
 import work.igor.telephone.cards.CardEnv
 
@@ -72,7 +80,15 @@ fun BoardView(
     notice: String? = null,
     showTabs: Boolean = true,
     bottomBar: (@Composable () -> Unit)? = null,
+    /** Another board opened from this one: « ‹ » and its title, back where one was. */
+    onBack: (() -> Unit)? = null,
+    /** The home's clock (the captures fix it); null: the phone's, read every minute. */
+    now: LocalDateTime? = null,
 ) {
+    var ticking by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(now) { while (now == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); ticking = LocalDateTime.now() } }
+    val clock = now ?: ticking
+    val homePath = remember(board) { board.home()?.path }
     val current = board.view(viewPath) ?: board.tabs.firstOrNull() ?: board.views.firstOrNull()
     // The pages a finger slides through: the tabs (a subview, or the tablet's single view, alone).
     val pages = if (showTabs && current != null && board.tabs.any { it.path == current.path }) board.tabs else listOfNotNull(current)
@@ -86,11 +102,15 @@ fun BoardView(
     CompositionLocalProvider(LocalIcons provides board.icons) {
         Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = READING).fillMaxWidth().weight(1f)) {
+                if (onBack != null) Text(
+                    "‹  ${board.title}", style = style.copy(fontSize = 20.sp),
+                    modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 8.dp, vertical = 10.dp),
+                )
                 if (showTabs && board.tabs.size > 1) Tabs(board, pages.getOrNull(pager.targetPage)?.path ?: current?.path, onView)
                 val said = notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
-                    ViewPage(pages[page], env)
+                    ViewPage(pages[page], env, pages[page].path == homePath, clock)
                 }
                 bottomBar?.invoke()
             }
@@ -100,7 +120,8 @@ fun BoardView(
 
 /** One view: its columns side by side when the screen allows (the Fold open), one under the other otherwise. */
 @Composable
-private fun ViewPage(view: work.igor.commun.View, env: CardEnv) {
+private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, now: LocalDateTime) {
+    if (home) return HomeView(view, env, now)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = min(maxWidth, READING)
         val slots = if (width >= TWO_COLUMNS) 2 else 1
@@ -116,6 +137,26 @@ private fun ViewPage(view: work.igor.commun.View, env: CardEnv) {
                 }
             }
             if (columns.all { it.isEmpty() }) Text("Cette vue est vide.", style = style.copy(color = IgorColors.pale))
+        }
+    }
+}
+
+/** The home (see [work.igor.commun.home] for the rule): the welcome beside its cards when the screen allows, under it otherwise. */
+@Composable
+private fun HomeView(view: work.igor.commun.View, env: CardEnv, now: LocalDateTime) {
+    val w = remember(view, env.states, env.watched, now) { welcomeOf(view, env.states, env.watched, now) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val width = min(maxWidth, READING)
+        val scroll = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)
+        if (width >= TWO_COLUMNS) {
+            val half = (width - 44.dp) / 2
+            Row(scroll, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) { HomeHead(w, env) }
+                Column(Modifier.weight(1f)) { HomeBlocks(w, env, half) }
+            }
+        } else Column(scroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            HomeHead(w, env)
+            HomeBlocks(w, env, width - 32.dp)
         }
     }
 }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import work.igor.commun.Board
+import work.igor.commun.BoardRef
 import work.igor.commun.Freshness
 import work.igor.commun.HouseStore
 import work.igor.commun.Landing
@@ -38,6 +39,10 @@ object House {
     val board: StateFlow<Board?> = _board.asStateFlow()
     private val _landing = MutableStateFlow<Landing?>(null)
     val landing: StateFlow<Landing?> = _landing.asStateFlow()
+    /** The other boards opened in the application (the bank…), by name, kept while the process lives. */
+    private val _others = MutableStateFlow<Map<String, Board>>(emptyMap())
+    val others: StateFlow<Map<String, Board>> = _others.asStateFlow()
+
     /** A sentence when the board itself could not be read. */
     private val _problem = MutableStateFlow<String?>(null)
     val problem: StateFlow<String?> = _problem.asStateFlow()
@@ -115,6 +120,44 @@ object House {
         }
     }
 
+    /**
+     * Reads another board of the device's role (« Ma banque › », « ⋯ › Tableaux »).
+     * Null and a sentence when it cannot be read: the screen then stays where it was.
+     */
+    suspend fun open(ctx: Context, name: String): String? {
+        if (name == _landing.value?.board || _others.value.containsKey(name)) return null
+        val c = client(ctx) ?: return "Ce téléphone n'est pas appairé."
+        return try {
+            val b = Board.of(c.tableau(name))
+            _others.value = _others.value + (name to b)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SiteException) {
+            e.message ?: "Ce tableau ne s'ouvre pas."
+        } catch (_: IOException) {
+            "Le site ne répond pas."
+        } catch (_: Exception) {
+            "Réponse du site illisible."
+        }
+    }
+
+    /** The boards this device may open, for « ⋯ › Tableaux ». */
+    suspend fun boards(ctx: Context): Result<List<BoardRef>> {
+        val c = client(ctx) ?: return Result.failure(SiteException(0, "Ce téléphone n'est pas appairé."))
+        return try {
+            Result.success(c.tableaux())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SiteException) {
+            Result.failure(e)
+        } catch (_: IOException) {
+            Result.failure(SiteException(0, "Le site ne répond pas."))
+        } catch (_: Exception) {
+            Result.failure(SiteException(0, "Réponse du site illisible."))
+        }
+    }
+
     /** A command from a tile, an option, a button: shown at once, confirmed or corrected by the house. */
     suspend fun run(ctx: Context, call: ServiceCall): Outcome {
         val c = client(ctx) ?: return Outcome.Failed("Ce téléphone n'est pas appairé.")
@@ -133,7 +176,7 @@ object House {
     fun forget() {
         following?.cancel(); following = null
         client = null
-        _me.value = null; _board.value = null; _landing.value = null; _problem.value = null
+        _me.value = null; _board.value = null; _others.value = emptyMap(); _landing.value = null; _problem.value = null
         store.replaceAll(emptyList())
         talk.clear()
     }

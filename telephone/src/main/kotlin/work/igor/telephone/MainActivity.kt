@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,7 +47,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import work.igor.commun.BoardRef
 import work.igor.commun.ButtonAction
+import work.igor.commun.Go
+import work.igor.commun.Place
+import work.igor.commun.Trail
 import work.igor.commun.ButtonSpec
 import work.igor.commun.LockMode
 import work.igor.commun.Outcome
@@ -58,7 +63,7 @@ import work.igor.commun.controlled
 import work.igor.commun.tapOf
 import work.igor.telephone.cards.CardEnv
 
-private enum class Screen { Board, Talk, Settings, NewCode }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -164,7 +169,14 @@ class MainActivity : FragmentActivity() {
         val states by House.store.states.collectAsState()
         val pending by House.store.pending.collectAsState()
         val freshness by House.freshness.collectAsState()
-        var viewPath by remember { mutableStateOf<String?>(null) }
+        val others by House.others.collectAsState()
+        // The way through the boards: the landing board first, then those opened from it (croquis 53 §3).
+        var trail by remember { mutableStateOf<Trail?>(null) }
+        val way = trail ?: landing?.let { Trail.of(Place(it.board, it.view)) }
+        val here = way?.here
+        val shownBoard = if (here == null || here.board == landing?.board) board else others[here.board] ?: board
+        var boardList by remember { mutableStateOf<List<BoardRef>?>(null) }
+        var boardsProblem by remember { mutableStateOf<String?>(null) }
         var sheet by remember { mutableStateOf<TileSpec?>(null) }
         var notice by remember { mutableStateOf<String?>(null) }
         var typed by remember { mutableStateOf("") }
@@ -183,14 +195,38 @@ class MainActivity : FragmentActivity() {
                 systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         }
-        BackHandler(enabled = screen != Screen.Board || sheet != null) { if (sheet != null) sheet = null else screen = Screen.Board }
+        BackHandler(enabled = screen != Screen.Board || sheet != null || way?.canGoBack == true) {
+            when {
+                sheet != null -> sheet = null
+                screen == Screen.Boards -> screen = Screen.Settings
+                screen != Screen.Board -> screen = Screen.Board
+                else -> trail = way?.back()
+            }
+        }
 
         fun say(n: String) { notice = n; scope.launch { delay(3_500); if (notice == n) notice = null } }
+        // Another board (read first, the screen stays put if it cannot be), or a page of this one.
+        fun go(g: Go) {
+            val from = way ?: return
+            val next = from.follow(g)
+            val name = next.here.board
+            if (name == landing?.board || others.containsKey(name)) { trail = next; screen = Screen.Board; return }
+            scope.launch {
+                val why = House.open(this@MainActivity, name)
+                if (why != null) say(why) else { trail = next; screen = Screen.Board }
+            }
+        }
+        LaunchedEffect(screen) {
+            if (screen == Screen.Boards) {
+                boardList = null; boardsProblem = null
+                House.boards(this@MainActivity).fold({ boardList = it }, { boardsProblem = it.message ?: "Le site ne répond pas." })
+            }
+        }
         val openSite = { if (!tablet) Store(applicationContext).saved?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://${it.host}/site/"))) } }
         val env = CardEnv(
             states = states,
             pending = pending,
-            watched = board?.controlled() ?: emptySet(),
+            watched = shownBoard?.controlled() ?: emptySet(),
             tablet = tablet,
             onTap = { t ->
                 when (val tap = tapOf(t, t.entity?.let(states::get))) {
@@ -204,6 +240,8 @@ class MainActivity : FragmentActivity() {
             onButton = { b -> button(b, scope, openSite, ::say) },
             onAsk = { if (!tablet) screen = Screen.Talk },
             onSite = openSite,
+            onCall = { call -> scope.launch { House.run(this@MainActivity, call) } },
+            onGo = { g -> if (!tablet) go(g) },
         )
 
         Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
@@ -231,10 +269,13 @@ class MainActivity : FragmentActivity() {
                     onAssistant = { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                     onForget = onForget,
                     onBack = { screen = Screen.Board },
+                    onBoards = { screen = Screen.Boards },
                 )
+                screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
                 screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })
-                else -> BoardView(
-                    b, viewPath ?: landing?.view ?: b.tabs.firstOrNull()?.path ?: "", { viewPath = it }, env, freshness, notice,
+                else -> key(here?.board) { BoardView(
+                    shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
+                    onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,
                     bottomBar = {
                         Box {
                             AskBar(onAsk = { screen = Screen.Talk })
@@ -243,7 +284,7 @@ class MainActivity : FragmentActivity() {
                                     .clickable { screen = Screen.Settings }.padding(horizontal = 12.dp, vertical = 8.dp))
                         }
                     },
-                )
+                ) }
             }
             // The long press: the options, over the board.
             val spec = sheet

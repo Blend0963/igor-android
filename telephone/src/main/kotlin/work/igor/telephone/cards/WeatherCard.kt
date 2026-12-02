@@ -10,7 +10,7 @@ import work.igor.commun.Card
 import work.igor.telephone.IgorColors
 import kotlin.math.roundToInt
 
-private val SKY = mapOf(
+internal val SKY = mapOf(
     "clear-night" to "nuit claire", "cloudy" to "couvert", "fog" to "brouillard", "hail" to "grêle", "lightning" to "orage",
     "lightning-rainy" to "orage et pluie", "partlycloudy" to "éclaircies", "pouring" to "averses", "rainy" to "pluie",
     "snowy" to "neige", "snowy-rainy" to "neige et pluie", "sunny" to "ensoleillé", "windy" to "venteux", "windy-variant" to "venteux", "exceptional" to "exceptionnel",

@@ -8,6 +8,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Rule
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import org.junit.Test
 import work.igor.commun.Board
 import work.igor.commun.Busy
@@ -42,7 +45,31 @@ object Maquette {
         s("cover.cover_1", "closed"), s("vacuum.vacuum_1", "docked", """{"battery_level":100}"""), s("switch.switch_1", "on"),
         s("weather.weather_1", "cloudy", """{"temperature":6.2,"humidity":81,"wind_speed":12,"friendly_name":"Dehors"}"""),
         s("sensor.sensor_1", "21.4", """{"unit_of_measurement":"°C"}"""), s("sensor.sensor_2", "48", """{"unit_of_measurement":"%"}"""),
+        // The home of croquis 53 §6: energy, bank, « à suivre » (anonymised, made up).
+        s("sensor.sensor_3", "452", """{"unit_of_measurement":"W"}"""),
+        s("sensor.sensor_4", "2026-12-06"), s("sensor.sensor_5", "unknown"),
+        s("sensor.sensor_6", "0", """{"unit_of_measurement":"km"}"""),
+        s("sensor.sensor_8", "72", """{"unit_of_measurement":"%","device_class":"battery"}"""),
+        s("sensor.sensor_9", "83", """{"unit_of_measurement":"%","device_class":"battery"}"""),
+        s("sensor.sensor_10", "51", """{"unit_of_measurement":"%","device_class":"battery"}"""),
+        s("sensor.sensor_11", "12.5", """{"unit_of_measurement":"%"}"""), s("sensor.sensor_12", "61", """{"unit_of_measurement":"%"}"""),
+        s("sensor.sensor_13", "312.4", """{"unit_of_measurement":"Mbit/s"}"""), s("sensor.sensor_14", "38.2", """{"unit_of_measurement":"Mbit/s"}"""),
+        s("sensor.sensor_31", "2431.12", """{"unit_of_measurement":"€"}"""), s("sensor.sensor_32", "2431.12"),
+        s("sensor.sensor_34", "1120"), s("sensor.sensor_35", "2300"),
+        s("input_boolean.boolean_4", "off"), s("binary_sensor.sensor_1", "off"), s("switch.switch_2", "on"),
     ).associateBy { it.entityId }
+    /** 2 décembre, le soir, as croquis 53. */
+    val evening: java.time.LocalDateTime = java.time.LocalDateTime.of(2026, 12, 2, 19, 32)
+
+    /** The bank's board (anonymised from the real one), and made-up money. */
+    val bank: Board = run {
+        val o = Json.parseToJsonElement(javaClass.getResource("/igor-banque.json")!!.readText()) as JsonObject
+        Board.of(RawBoard("Ma banque", (o["views"] as JsonArray).toList(), icons))
+    }
+    val bankEnv = CardEnv(listOf(
+        s("sensor.sensor_1", "2431.12"), s("sensor.sensor_2", "2431.12"), s("sensor.sensor_3", "1120"), s("sensor.sensor_4", "2300"),
+        s("sensor.sensor_5", "1", """{"total_budget":550,"total_spent_budgeted":470}"""),
+    ).associateBy { it.entityId })
     val env = CardEnv(states, watched = board.controlled())
 }
 
@@ -55,7 +82,22 @@ class BoardShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = FOLD_FOLDED)
 
     @Test fun commandesPlie() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
-    @Test fun maisonPlie() = paparazzi.snapshot { BoardView(Maquette.board, "pieces", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
+    @Test fun maisonPlie() = paparazzi.snapshot { BoardView(Maquette.board, "pieces", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }, now = Maquette.evening) }
+    @Test fun accueilAlerte() = paparazzi.snapshot {
+        val low = Maquette.states + ("sensor.sensor_8" to EntityState("sensor.sensor_8", "9", Json.parseToJsonElement("""{"unit_of_measurement":"%","device_class":"battery","friendly_name":"Détecteur du couloir"}""") as JsonObject))
+        BoardView(Maquette.board, "pieces", {}, Maquette.env.copy(states = low), Freshness.Live, bottomBar = { AskBar({}) }, now = Maquette.evening)
+    }
+    @Test fun musique() = paparazzi.snapshot { BoardView(Maquette.board, "musique", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
+    @Test fun securite() = paparazzi.snapshot { BoardView(Maquette.board, "securite", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
+    @Test fun carteBanque() = paparazzi.snapshot {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(IgorColors.fond).padding(16.dp)) {
+            work.igor.telephone.cards.BankView(Maquette.bank.view("banque")!!.columns.flatten().filterIsInstance<work.igor.commun.BankCard>().first(), Maquette.bankEnv)
+        }
+    }
+    @Test fun tableauBanque() = paparazzi.snapshot { BoardView(Maquette.bank, "banque", {}, Maquette.bankEnv, Freshness.Live, bottomBar = { AskBar({}) }, onBack = {}) }
+    @Test fun tableaux() = paparazzi.snapshot {
+        BoardsView(listOf(work.igor.commun.BoardRef("igor-admin", "Téléphone"), work.igor.commun.BoardRef("igor-pc", "Ordinateur"), work.igor.commun.BoardRef("igor-banque", "Ma banque")), null, "igor-admin", {}, {})
+    }
     @Test fun horsLigne() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Lost, bottomBar = { AskBar({}) }) }
     @Test fun systemePlie() = paparazzi.snapshot { BoardView(Maquette.board, "systeme", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
     @Test fun tablette() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(tablet = true), Freshness.Live, showTabs = false) }
@@ -85,6 +127,6 @@ class BoardOpenShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = FOLD_OPEN)
 
     @Test fun commandesOuvert() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
-    @Test fun maisonOuvert() = paparazzi.snapshot { BoardView(Maquette.board, "pieces", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
+    @Test fun maisonOuvert() = paparazzi.snapshot { BoardView(Maquette.board, "pieces", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }, now = Maquette.evening) }
     @Test fun inconnuesOuvert() = paparazzi.snapshot { BoardView(Maquette.board, "reseau", {}, Maquette.env, Freshness.Reading, bottomBar = { AskBar({}) }) }
 }
