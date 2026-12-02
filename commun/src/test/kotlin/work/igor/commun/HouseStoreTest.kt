@@ -68,13 +68,14 @@ class HouseStoreTest {
         assertTrue(store.pending.value.isEmpty())
     }
 
-    @Test fun `without news after four seconds, back to the real state, said`() = runTest {
+    // Twenty seconds, counted once the house took the command (a cloud fan is read every 15 s: TabletButtonsTest).
+    @Test fun `without news after twenty seconds, back to the real state, said`() = runTest {
         val store = HouseStore(backgroundScope)
         store.replaceAll(listOf(st("light.a", "off")))
         val said = mutableListOf<String>()
         backgroundScope.launch { store.notices.collect { said += it } }
         store.command("light.a", on) { Outcome.Done }
-        advanceTimeBy(3_900); runCurrent()
+        advanceTimeBy(19_900); runCurrent()
         assertEquals("on", store.states.value["light.a"]!!.state)
         advanceTimeBy(200); runCurrent()
         assertEquals("off", store.states.value["light.a"]!!.state)

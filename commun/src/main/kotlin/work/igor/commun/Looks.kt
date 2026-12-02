@@ -240,6 +240,15 @@ private fun words(s: EntityState): String = when (s.domain) {
     else -> s.state
 }
 
+/**
+ * A player whose features Home Assistant gives, without « pause » (1) nor « play » (16384):
+ * « lecture / pause » would be refused by Home Assistant (a projector). Unsaid: as before.
+ */
+private fun EntityState.onlySwitches(): Boolean {
+    val f = num("supported_features")?.toLong() ?: return false
+    return f and 1L == 0L && f and 16384L == 0L && f and (128L or 256L) != 0L
+}
+
 /** What a touch does on a tile. The lock and the alarm are never switched by a touch. */
 fun tapOf(spec: TileSpec, s: EntityState?): Tap {
     if (spec.alarm) return Tap.Site
@@ -259,7 +268,13 @@ fun tapOf(spec: TileSpec, s: EntityState?): Tap {
         else Tap.Call(ServiceCall("cover.open_cover", id, aim = Aim("opening")))
         "scene" -> Tap.Call(ServiceCall("scene.turn_on", id))
         "script" -> Tap.Call(ServiceCall("script.turn_on", id, aim = Aim("on")))
-        "media_player" -> Tap.Call(ServiceCall("media_player.media_play_pause", id))
+        // A player that neither plays nor pauses (the BenQ projector): a touch switches it, as a lamp.
+        "media_player" -> if (s.onlySwitches()) {
+            val off = s.state == "off" || s.state == "standby"
+            Tap.Call(ServiceCall(if (off) "media_player.turn_on" else "media_player.turn_off", id, aim = Aim(if (off) "on" else "off")))
+        } else Tap.Call(ServiceCall("media_player.media_play_pause", id,
+            // Playing or paused: the other one shown at once. Any other state (idle, off): no guess.
+            aim = when (s.state) { "playing" -> Aim("paused"); "paused" -> Aim("playing"); else -> null }))
         "vacuum" -> Tap.Call(ServiceCall(if (s.state == "cleaning") "vacuum.pause" else "vacuum.start", id))
         // A helper button is pressed by a touch; a device's own button (restart, open a door…) only from its options.
         "input_button" -> Tap.Call(ServiceCall("input_button.press", id))
@@ -366,7 +381,7 @@ fun optionsFor(s: EntityState, spec: TileSpec? = null): List<Option> {
         }
         "media_player" -> buildList {
             val off = s.state == "off" || s.state == "standby"
-            add(Option.Toggle("Allumé", !off, ServiceCall(if (off) "media_player.turn_on" else "media_player.turn_off", id)))
+            add(Option.Toggle("Allumé", !off, ServiceCall(if (off) "media_player.turn_on" else "media_player.turn_off", id, aim = Aim(if (off) "on" else "off"))))
             if (!off) add(Option.Actions("Lecture", listOf(
                 Choice("Précédent", false, ServiceCall("media_player.media_previous_track", id), "mdi:skip-previous"),
                 Choice("Lecture / pause", false, ServiceCall("media_player.media_play_pause", id), "mdi:play-pause"),

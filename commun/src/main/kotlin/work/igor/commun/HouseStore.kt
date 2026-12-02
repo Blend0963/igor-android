@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 /** How fresh the states shown are: the screen says it whenever they are not live. */
 enum class Freshness {
@@ -34,10 +36,19 @@ interface HouseSource {
 /**
  * The house as the screen shows it: the real states, with, for an entity just
  * touched, the state aimed at until the house says (the stream, a reading) or
- * four seconds pass. A command refused puts the real state back and says why.
+ * [timeoutMs] pass once the house took the command. A command refused puts the
+ * real state back and says why.
+ *
+ * An aim at a new state (« on » from « off ») holds while the house still says
+ * the old one: a device read from a cloud (the Dreo fan, relevé every 15 s)
+ * first sends its old state again, sometimes with an attribute moved; only a
+ * different state (the one aimed at, « closing », « unavailable »…) ends it.
+ * An aim on attributes alone ends with the house's next word, as before.
+ * While the command travels, only [travelMs] ends it (the request has its own limits).
  */
-class HouseStore(private val scope: CoroutineScope, private val timeoutMs: Long = 4_000) {
-    private class Aim(val state: EntityState, val token: Long, var timer: Job? = null)
+class HouseStore(private val scope: CoroutineScope, private val timeoutMs: Long = 20_000, private val travelMs: Long = 45_000) {
+    /** [changed]: the attributes the touch itself aimed at (kept over the house's while it catches up). */
+    private class Aim(val state: EntityState, val from: String, val changed: Map<String, JsonElement>, val token: Long, var timer: Job? = null)
 
     private val lock = Any()
     private var real: Map<String, EntityState> = emptyMap()
@@ -65,8 +76,13 @@ class HouseStore(private val scope: CoroutineScope, private val timeoutMs: Long 
     fun apply(event: Event) {
         if (event !is Event.State) return
         synchronized(lock) {
-            real = real + (event.state.entityId to event.state)
-            aims.remove(event.state.entityId)?.timer?.cancel()
+            val id = event.state.entityId
+            real = real + (id to event.state)
+            val a = aims[id]
+            // Still the old state while a new one is aimed at: the house has not caught up yet.
+            val waiting = a != null && a.state.state != a.from && event.state.state == a.from
+            if (a != null && !waiting) { aims.remove(id); a.timer?.cancel() }
+            else if (a != null) aims[id] = Aim(a.state.copy(attributes = JsonObject(event.state.attributes + a.changed)), a.from, a.changed, a.token, a.timer)
             publish()
         }
     }
@@ -81,12 +97,10 @@ class HouseStore(private val scope: CoroutineScope, private val timeoutMs: Long 
             val current = real[entityId] ?: return Outcome.Failed("Cet appareil n'est pas connu de cet écran.")
             token = ++tokens
             aims.remove(entityId)?.timer?.cancel()
-            val a = Aim(aim(current), token)
+            val aimed = aim(current)
+            val a = Aim(aimed, current.state, aimed.attributes.filter { (k, v) -> current.attributes[k] != v }, token)
             aims[entityId] = a
-            a.timer = scope.launch {
-                delay(timeoutMs)
-                if (drop(entityId, token)) _notices.tryEmit("Pas de nouvelles de la maison : l'état affiché est le dernier connu.")
-            }
+            a.timer = expire(entityId, token, travelMs)
             publish()
         }
         val outcome = try {
@@ -99,7 +113,14 @@ class HouseStore(private val scope: CoroutineScope, private val timeoutMs: Long 
         }
         // Said even when a reading already put the real state back meanwhile.
         if (outcome is Outcome.Failed) { drop(entityId, token); _notices.tryEmit(outcome.reason) }
+        // Taken by the house: it has [timeoutMs] to say so, from now.
+        else synchronized(lock) { aims[entityId]?.takeIf { it.token == token }?.let { it.timer?.cancel(); it.timer = expire(entityId, token, timeoutMs) } }
         return outcome
+    }
+
+    private fun expire(entityId: String, token: Long, afterMs: Long): Job = scope.launch {
+        delay(afterMs)
+        if (drop(entityId, token)) _notices.tryEmit("Pas de nouvelles de la maison : l'état affiché est le dernier connu.")
     }
 
     /** Ends this aim if it is still the one shown. */
