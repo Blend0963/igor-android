@@ -1,0 +1,131 @@
+package work.igor.telephone
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import work.igor.commun.Busy
+import work.igor.commun.Said
+import work.igor.telephone.cards.AnyCard
+import work.igor.telephone.cards.CardEnv
+
+private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
+
+/**
+ * The conversation, in the application (croquis 51): the thread, the cards
+ * that answer, drawn as on the board and live, the field to write, the eye to
+ * speak (touch to start, touch again to send).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ConversationView(
+    lines: List<Said>,
+    busy: Busy?,
+    recording: Boolean,
+    typed: String,
+    onTyped: (String) -> Unit,
+    onSend: () -> Unit,
+    onEye: () -> Unit,
+    onBack: () -> Unit,
+    env: CardEnv,
+    icons: Map<String, String>,
+) {
+    val list = rememberLazyListState()
+    LaunchedEffect(lines.size, busy) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size - 1 + if (busy != null) 1 else 0) }
+    CompositionLocalProvider(LocalIcons provides icons) {
+        Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = READING).fillMaxWidth().weight(1f)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹", style = style.copy(fontSize = 28.sp, color = IgorColors.pale),
+                        modifier = Modifier.semantics { contentDescription = "Retour au tableau" }.clickable(role = Role.Button, onClick = onBack).padding(horizontal = 12.dp, vertical = 4.dp))
+                    Text("Igor", style = style.copy(fontSize = 15.sp, color = IgorColors.pale))
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val cardWidth = min(maxWidth, READING) - 32.dp
+                    LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (lines.isEmpty()) item { Text("Écrivez, ou touchez l'œil pour parler.", style = style.copy(color = IgorColors.sourd, fontSize = 15.sp), modifier = Modifier.padding(top = 24.dp)) }
+                        itemsIndexed(lines) { _, s ->
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = if (s.fromMe) Alignment.End else Alignment.Start) {
+                                Text(
+                                    s.text,
+                                    style = style.copy(fontSize = 15.sp, lineHeight = 21.sp, color = if (s.failed) IgorColors.ambre else IgorColors.texte),
+                                    modifier = Modifier.widthIn(max = cardWidth * 0.82f).clip(RoundedCornerShape(16.dp))
+                                        .background(if (s.fromMe) IgorColors.carte2 else IgorColors.carte).padding(horizontal = 14.dp, vertical = 10.dp),
+                                )
+                                if (s.done.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    s.done.forEach { d ->
+                                        Text(d, style = style.copy(fontSize = 13.sp, color = IgorColors.fond, fontWeight = FontWeight.Medium),
+                                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(IgorColors.ambre).padding(horizontal = 10.dp, vertical = 5.dp))
+                                    }
+                                }
+                                s.scene.forEach { c -> Box(Modifier.padding(top = 8.dp)) { AnyCard(c, env, cardWidth) } }
+                            }
+                        }
+                        if (busy != null) item {
+                            Text(if (busy == Busy.Transcribing) "J'écoute ce que vous avez dit…" else "Igor réfléchit…", style = style.copy(color = IgorColors.pale, fontSize = 14.sp))
+                        }
+                    }
+                }
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(IgorColors.carte).padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.semantics { contentDescription = if (recording) "Envoyer ce que j'ai dit" else "Parler à Igor" }.clickable(role = Role.Button, onClick = onEye)) {
+                        if (recording) Box(Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).background(IgorColors.rouge)) else Eye(34.dp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    BasicTextField(
+                        value = typed, onValueChange = onTyped, singleLine = true, enabled = !recording,
+                        textStyle = style.copy(fontSize = 16.sp), cursorBrush = SolidColor(IgorColors.texte),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { onSend() }),
+                        decorationBox = { inner ->
+                            if (typed.isEmpty()) Text(if (recording) "Je vous écoute… touchez pour envoyer" else "Écrire ou toucher l'œil pour parler…", style = style.copy(color = IgorColors.sourd, fontSize = 15.sp), maxLines = 1)
+                            inner()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}

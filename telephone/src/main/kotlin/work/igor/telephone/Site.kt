@@ -9,7 +9,7 @@ object Site {
     fun client(context: Context, readTimeoutMs: Int = 30_000): SiteClient? {
         val store = Store(context.applicationContext)
         val saved = store.saved ?: return null
-        return SiteClient(SiteAddress.parse(saved.host), DeviceKey.signer(), HttpTransport(readTimeoutMs), saved.deviceId, clockOffset = store.clockOffset)
+        return SiteClient(SiteAddress.parse(saved.host), DeviceKey.signer(), HttpTransport(readTimeoutMs), saved.deviceId, clockOffset = store.clockOffset, stream = HttpStreamTransport())
     }
 
     /** Keeps what the client learnt of the site's clock for the next run. */

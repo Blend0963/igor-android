@@ -105,12 +105,12 @@ sealed interface Card {
     data class Assist(val big: Boolean) : Card
     data class Grid(val columns: Int, val cards: List<Card>) : Card
     /** Drawn on the site only, for now: « à venir », with a way to the site. */
-    data class Unknown(val type: String) : Card
+    data class Unknown(val type: String, val title: String? = null) : Card
 
     companion object {
         fun of(o: JsonObject): Card {
             val type = o.str("type") ?: return Unknown("?")
-            return runCatching { read(type, o) }.getOrNull() ?: Unknown(type.take(80))
+            return runCatching { read(type, o) }.getOrNull() ?: Unknown(type.take(80), o.str("title"))
         }
 
         /** Null when malformed. */

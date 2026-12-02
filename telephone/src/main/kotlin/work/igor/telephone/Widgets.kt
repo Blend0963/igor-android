@@ -96,6 +96,11 @@ class ToggleAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         // Read-only while the phone is locked, whatever shows the widget.
         if ((context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) return
+        // Igor's own lock, when chosen: the widget does nothing, it opens Igor to unlock it.
+        if (AppLock.mustAsk(context)) {
+            context.startActivity(android.content.Intent(context, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
         val entity = parameters[ENTITY] ?: return
         val service = parameters[SERVICE] ?: return
         Site.client(context)?.let { c -> runCatching { c.service(service, listOf(entity)) }; Site.keep(context, c) }

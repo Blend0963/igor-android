@@ -1,54 +1,330 @@
 package work.igor.telephone
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.lifecycle.lifecycleScope
+import work.igor.commun.ButtonAction
+import work.igor.commun.ButtonSpec
+import work.igor.commun.LockMode
+import work.igor.commun.Outcome
 import work.igor.commun.Pairing
+import work.igor.commun.ServiceCall
+import work.igor.commun.Tap
+import work.igor.commun.TileSpec
+import work.igor.commun.entities
+import work.igor.commun.tapOf
+import work.igor.telephone.cards.CardEnv
 
-class MainActivity : ComponentActivity() {
+private enum class Screen { Board, Talk, Settings, NewCode }
+
+class MainActivity : FragmentActivity() {
+    private var locked by mutableStateOf(false)
+    private val recorder by lazy { Recorder(applicationContext) }
+    private var recording by mutableStateOf(false)
+    private var screen by mutableStateOf(Screen.Board)
+
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) startRecording() }
+
+    override fun onStart() {
+        super.onStart()
+        AppLock.back(this)
+        locked = AppLock.mustAsk(this)
+        // Counted once per start, paired or not: pairing then only asks the house to follow (ensure).
+        House.shown(this)
+    }
+
+    override fun onStop() {
+        AppLock.away()
+        House.hidden()
+        if (recorder.recording) { recorder.stopQuietly(); recording = false }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         // The widgets read again each time the application is opened.
-        if (Store(applicationContext).saved != null) lifecycleScope.launch { WidgetData.refreshAll(applicationContext) }
+        if (Store(applicationContext).saved != null && !locked) lifecycleScope.launch { WidgetData.refreshAll(applicationContext) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_TALK, false)) screen = Screen.Talk
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = Store(applicationContext)
-        // Another application could lay a window over the pairing print: hidden while Igor is shown.
+        // Another application could lay a window over Igor (the pairing print, the code): hidden while Igor is shown.
         if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
+        if (intent?.getBooleanExtra(EXTRA_TALK, false) == true) screen = Screen.Talk
         setContent {
             var paired by remember { mutableStateOf(store.saved != null) }
-            if (!paired) {
-                val pairing = remember { Pairing(DeviceKey.signer(), { HttpTransport() }, save = { store.save(it); store.pending = null }, pause = { delay(it) }) }
-                PairingScreen(pairing, store) { paired = true }
-            } else {
-                DashboardScreen(
-                    onAsk = { startActivity(android.content.Intent(this, AskActivity::class.java)) },
-                    onDisarm = { startActivity(android.content.Intent(this, DisarmActivity::class.java)) },
-                    onForget = { store.forget(); DeviceKey.forget(); paired = false },
-                )
+            when {
+                !paired -> {
+                    val pairing = remember { Pairing(DeviceKey.signer(), { HttpTransport() }, save = { store.save(it); store.pending = null }, pause = { delay(it) }) }
+                    PairingScreen(pairing, store) { paired = true; House.ensure(this); House.reload(this) }
+                }
+                locked -> Unlock { locked = false }
+                else -> Paired(onForget = {
+                    House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); paired = false
+                })
             }
         }
+    }
+
+    @Composable
+    private fun Unlock(onOpen: () -> Unit) {
+        var typed by remember { mutableStateOf("") }
+        var message by remember { mutableStateOf<String?>(null) }
+        val mode = AppLock.mode(this)
+        val ask = { AppLock.askBiometric(this, onOpen) { message = it } }
+        if (mode == LockMode.Biometric) LaunchedEffect(Unit) { ask() }
+        CodePad(
+            title = "Igor est verrouillé",
+            typed = typed,
+            length = if (mode == LockMode.Code) AppLock.codeLength(this) else 0,
+            message = message ?: if (mode == LockMode.Biometric) "Touchez « empreinte »." else null,
+            onDigit = { d ->
+                if (mode != LockMode.Code) return@CodePad
+                typed += d
+                if (typed.length >= AppLock.codeLength(this)) {
+                    when (val r = AppLock.tryCode(this, typed)) {
+                        AppLock.Tried.Open -> onOpen()
+                        is AppLock.Tried.Wrong -> message = if (r.waitMs > 0) "Code faux. Attendez ${r.waitMs / 1000} s." else "Code faux."
+                        is AppLock.Tried.Wait -> message = "Attendez encore ${r.ms / 1000 + 1} s."
+                    }
+                    typed = ""
+                }
+            },
+            onErase = { typed = typed.dropLast(1) },
+            onBiometric = if (mode == LockMode.Biometric) ask else null,
+        )
+    }
+
+    @Composable
+    private fun Paired(onForget: () -> Unit) {
+        val view = LocalView.current
+        val scope = rememberCoroutineScope()
+        val board by House.board.collectAsState()
+        val me by House.me.collectAsState()
+        val landing by House.landing.collectAsState()
+        val problem by House.problem.collectAsState()
+        val states by House.store.states.collectAsState()
+        val pending by House.store.pending.collectAsState()
+        val freshness by House.freshness.collectAsState()
+        var viewPath by remember { mutableStateOf<String?>(null) }
+        var sheet by remember { mutableStateOf<TileSpec?>(null) }
+        var notice by remember { mutableStateOf<String?>(null) }
+        var typed by remember { mutableStateOf("") }
+        val lines by House.talk.lines.collectAsState()
+        val busy by House.talk.busy.collectAsState()
+        val tablet = me?.views != null
+
+        LaunchedEffect(Unit) {
+            House.store.notices.collect { n -> Haptics.refused(view); notice = n; delay(3_500); if (notice == n) notice = null }
+        }
+        LaunchedEffect(tablet) {
+            // The tablet of switches: its screen stays on, nothing around it.
+            view.keepScreenOn = tablet
+            if (tablet) androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+        BackHandler(enabled = screen != Screen.Board || sheet != null) { if (sheet != null) sheet = null else screen = Screen.Board }
+
+        fun say(n: String) { notice = n; scope.launch { delay(3_500); if (notice == n) notice = null } }
+        val openSite = { if (!tablet) Store(applicationContext).saved?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://${it.host}/site/"))) } }
+        val env = CardEnv(
+            states = states,
+            pending = pending,
+            watched = board?.entities() ?: emptySet(),
+            tablet = tablet,
+            onTap = { t ->
+                when (val tap = tapOf(t, t.entity?.let(states::get))) {
+                    is Tap.Call -> scope.launch { if (House.run(this@MainActivity, tap.call) == Outcome.Done) WidgetData.refreshAll(applicationContext) }
+                    Tap.Options -> sheet = t
+                    Tap.Site -> if (tablet) say("Se règle sur le téléphone.") else openSite()
+                    Tap.Nothing -> say("Cet appareil ne répond pas.")
+                }
+            },
+            onLong = { t -> if (t.entity != null && states[t.entity] != null) sheet = t },
+            onButton = { b -> button(b, scope, openSite, ::say) },
+            onAsk = { if (!tablet) screen = Screen.Talk },
+            onSite = openSite,
+        )
+
+        Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
+            val b = board
+            when {
+                b == null -> Waiting(problem) { House.reload(this@MainActivity) }
+                tablet -> BoardView(b, landing?.view ?: "", {}, env, freshness, notice, showTabs = false)
+                screen == Screen.Talk -> ConversationView(
+                    lines, busy, recording, typed, { typed = it },
+                    onSend = { val q = typed; typed = ""; scope.launch { House.talk.say(q) } },
+                    onEye = { if (recording) stopRecording(scope) else askMicrophone() },
+                    onBack = { screen = Screen.Board }, env = env, icons = b.icons,
+                )
+                screen == Screen.Settings -> SettingsView(
+                    lock = AppLock.mode(this@MainActivity), biometric = AppLock.biometricAvailable(this@MainActivity),
+                    device = me?.name, version = packageManager.getPackageInfo(packageName, 0).versionName ?: "",
+                    onLock = { m ->
+                        when (m) {
+                            LockMode.None -> AppLock.setNone(this@MainActivity)
+                            LockMode.Code -> screen = Screen.NewCode
+                            LockMode.Biometric -> AppLock.askBiometric(this@MainActivity, { AppLock.setBiometric(this@MainActivity); screen = Screen.Settings }) { say(it) }
+                        }
+                    },
+                    onDisarm = if (me?.disarm == true) ({ startActivity(Intent(this@MainActivity, DisarmActivity::class.java)) }) else null,
+                    onAssistant = { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                    onForget = onForget,
+                    onBack = { screen = Screen.Board },
+                )
+                screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })
+                else -> BoardView(
+                    b, viewPath ?: landing?.view ?: b.tabs.firstOrNull()?.path ?: "", { viewPath = it }, env, freshness, notice,
+                    bottomBar = {
+                        Box {
+                            AskBar(onAsk = { screen = Screen.Talk })
+                            Text("⋯", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 22.sp),
+                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).clip(RoundedCornerShape(20.dp))
+                                    .clickable { screen = Screen.Settings }.padding(horizontal = 12.dp, vertical = 8.dp))
+                        }
+                    },
+                )
+            }
+            // The long press: the options, over the board.
+            val spec = sheet
+            val st = spec?.entity?.let(states::get)
+            AnimatedVisibility(st != null, enter = fadeIn(), exit = fadeOut()) {
+                Box(Modifier.fillMaxSize().background(Color(0x990C0B0A)).clickable(interactionSource = null, indication = null) { sheet = null })
+            }
+            AnimatedVisibility(st != null, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                if (st != null) Box(Modifier.clickable(interactionSource = null, indication = null) {}) {
+                    OptionsPanel(spec, st) { call -> scope.launch { House.run(this@MainActivity, call) } }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun NewCode(onDone: () -> Unit) {
+        var first by remember { mutableStateOf<String?>(null) }
+        var typed by remember { mutableStateOf("") }
+        var message by remember { mutableStateOf<String?>(null) }
+        BackHandler { onDone() }
+        CodePad(
+            title = if (first == null) "Choisissez un code" else "Le même, encore une fois",
+            typed = typed, length = null, message = message ?: "4 à 8 chiffres, puis « valider ».",
+            onDigit = { d -> if (typed.length < 8) typed += d },
+            onErase = { typed = typed.dropLast(1) },
+            onOk = {
+                when {
+                    !work.igor.commun.LockRules.validCode(typed) -> message = "4 à 8 chiffres."
+                    first == null -> { first = typed; typed = ""; message = null }
+                    first != typed -> { first = null; typed = ""; message = "Les deux codes diffèrent : recommencez." }
+                    else -> { AppLock.setCode(this, typed); onDone() }
+                }
+            },
+        )
+    }
+
+    private fun button(b: ButtonSpec, scope: kotlinx.coroutines.CoroutineScope, openSite: () -> Unit, say: (String) -> Unit) {
+        when (val a = b.action) {
+            is ButtonAction.Service -> scope.launch {
+                val c = House.client(this@MainActivity) ?: return@launch
+                val r = try { c.service(a.service, a.entities, a.data ?: emptyMap<String, Any?>()) } catch (e: Exception) { Outcome.Failed(e.message ?: "Le site ne répond pas.") }
+                if (r is Outcome.Failed) say(r.reason)
+            }
+            else -> openSite()
+        }
+    }
+
+    private fun askMicrophone() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRecording()
+        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun startRecording() {
+        try {
+            recorder.start { stopRecording(lifecycleScope) }
+            recording = true
+            Haptics.touch(window.decorView)
+            // The end of the sentence is heard: sent without touching again.
+            lifecycleScope.launch {
+                val silence = work.igor.commun.Silence()
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                while (recording) {
+                    delay(100)
+                    when (silence.feed(recorder.amplitude(), android.os.SystemClock.elapsedRealtime() - t0)) {
+                        work.igor.commun.Silence.Verdict.Go -> {}
+                        work.igor.commun.Silence.Verdict.Done -> stopRecording(lifecycleScope)
+                        work.igor.commun.Silence.Verdict.Nothing -> { recorder.stopQuietly(); recording = false; House.talk.heardNothing() }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            recording = false
+        }
+    }
+
+    private fun stopRecording(scope: kotlinx.coroutines.CoroutineScope) {
+        recording = false
+        val audio = recorder.stop() ?: return
+        Haptics.touch(window.decorView)
+        scope.launch { House.talk.spoken(audio, Recorder.MIME) }
+    }
+
+    companion object { const val EXTRA_TALK = "igor.parler" }
+}
+
+@Composable
+private fun Waiting(problem: String?, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().padding(28.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+        Eye(56.dp)
+        Text(problem ?: "Lecture du tableau…", style = TextStyle(fontFamily = Barlow, color = if (problem != null) IgorColors.ambre else IgorColors.pale, fontSize = 17.sp), modifier = Modifier.padding(top = 18.dp))
+        if (problem != null) Text("Réessayer", style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 16.sp),
+            modifier = Modifier.padding(top = 18.dp).clip(RoundedCornerShape(20.dp)).background(IgorColors.carte).clickable(onClick = onRetry).padding(horizontal = 18.dp, vertical = 12.dp))
     }
 }

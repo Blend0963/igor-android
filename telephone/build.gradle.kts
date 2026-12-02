@@ -44,6 +44,8 @@ android {
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isReturnDefaultValues = true }
+    // The captures draw the real phone dashboard (anonymised), kept once, in commun's test resources.
+    sourceSets["test"].resources.srcDir("../commun/src/test/resources")
 }
 
 dependencies {

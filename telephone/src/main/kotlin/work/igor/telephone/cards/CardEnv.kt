@@ -1,0 +1,64 @@
+package work.igor.telephone.cards
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.ButtonSpec
+import work.igor.commun.Card
+import work.igor.commun.EntityState
+import work.igor.commun.TileSpec
+import work.igor.telephone.Barlow
+import work.igor.telephone.IgorColors
+
+/** What every card reads and how it acts: a card never talks to the network itself. */
+data class CardEnv(
+    val states: Map<String, EntityState>,
+    val pending: Set<String> = emptySet(),
+    /** The entities the whole board shows (for « ce qui ne va pas »). */
+    val watched: Set<String> = emptySet(),
+    val onTap: (TileSpec) -> Unit = {},
+    val onLong: (TileSpec) -> Unit = {},
+    val onButton: (ButtonSpec) -> Unit = {},
+    val onAsk: () -> Unit = {},
+    /** Opens this on the site (a card not yet drawn here, a page of Home Assistant). */
+    val onSite: () -> Unit = {},
+    /** The tablet: no Igor, no site. */
+    val tablet: Boolean = false,
+)
+
+val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
+
+/** A card's frame: Igor's card colour, rounded, its title small and pale. */
+@Composable
+fun Frame(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(14.dp)) {
+        if (!title.isNullOrBlank()) Text(title, style = text.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(bottom = 8.dp), maxLines = 1)
+        content()
+    }
+}
+
+/** One card, whichever it is. */
+@Composable
+fun AnyCard(card: Card, env: CardEnv, width: androidx.compose.ui.unit.Dp) {
+    when (card) {
+        is Card.Tiles -> TilesCard(card, env, width)
+        is Card.Facts -> FactsCard(card, env)
+        is Card.Mini -> MiniCard(card, env)
+        is Card.Weather -> WeatherCard(card, env)
+        is Card.Alerts -> AlertsCard(card, env)
+        is Card.Buttons -> ButtonsCard(card, env)
+        is Card.Assist -> if (env.tablet) UnknownCard(Card.Unknown("custom:igor-assist-card"), env) else AssistCard(card, env)
+        is Card.Grid -> GridCard(card, env, width)
+        is Card.Unknown -> UnknownCard(card, env)
+    }
+}

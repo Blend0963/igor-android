@@ -1,0 +1,139 @@
+package work.igor.telephone
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import work.igor.commun.Board
+import work.igor.commun.Freshness
+import work.igor.commun.HouseStore
+import work.igor.commun.Landing
+import work.igor.commun.Me
+import work.igor.commun.Outcome
+import work.igor.commun.ServiceCall
+import work.igor.commun.SiteClient
+import work.igor.commun.SiteException
+import work.igor.commun.Talk
+import work.igor.commun.follow
+import java.io.IOException
+
+/**
+ * The house as this application knows it, one for the whole process: the
+ * screen, the panel and the widgets read the same states and send through the
+ * same way. It follows the site only while a screen of Igor is shown.
+ */
+object House {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val store = HouseStore(scope)
+
+    private val _me = MutableStateFlow<Me?>(null)
+    val me: StateFlow<Me?> = _me.asStateFlow()
+    private val _board = MutableStateFlow<Board?>(null)
+    val board: StateFlow<Board?> = _board.asStateFlow()
+    private val _landing = MutableStateFlow<Landing?>(null)
+    val landing: StateFlow<Landing?> = _landing.asStateFlow()
+    /** A sentence when the board itself could not be read. */
+    private val _problem = MutableStateFlow<String?>(null)
+    val problem: StateFlow<String?> = _problem.asStateFlow()
+
+    private var client: SiteClient? = null
+    private var context: Context? = null
+    private var following: Job? = null
+    private var shown = 0
+
+    /** The talk with Igor, kept while the process lives (the conversation screen and the panel share it). */
+    val talk: Talk by lazy {
+        Talk(
+            ask = { q -> withClient(95_000) { it.ask(q) } },
+            transcribe = { audio, mime -> withClient(60_000) { it.transcribe(audio, mime) } },
+        )
+    }
+
+    private suspend fun <T> withClient(timeoutMs: Int, block: suspend (SiteClient) -> T): T {
+        val ctx = context ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        val c = Site.client(ctx, timeoutMs) ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        try { return block(c) } finally { Site.keep(ctx, c) }
+    }
+
+    fun client(ctx: Context): SiteClient? {
+        context = ctx.applicationContext
+        return client ?: Site.client(ctx.applicationContext)?.also { client = it }
+    }
+
+    /** A screen of Igor is shown: follow the house (counted, the panel and the main screen may overlap). */
+    fun shown(ctx: Context) {
+        shown++
+        ensure(ctx)
+    }
+
+    /** Follows the house if a screen is shown and the phone is paired (called again just after pairing). */
+    fun ensure(ctx: Context) {
+        if (shown == 0) return
+        val c = client(ctx) ?: return
+        if (following?.isActive == true) return
+        following = scope.launch {
+            if (_board.value == null) load(c)
+            follow(c, store)
+            Site.keep(ctx.applicationContext, c)
+        }
+    }
+
+    /** That screen is gone: the stream is let go once no screen of Igor is shown. */
+    fun hidden() {
+        shown = (shown - 1).coerceAtLeast(0)
+        if (shown == 0) { following?.cancel(); following = null }
+    }
+
+    /** Reads who this device is and its board again (after pairing, or « réessayer »). */
+    fun reload(ctx: Context) {
+        val c = client(ctx) ?: return
+        scope.launch { load(c) }
+    }
+
+    private suspend fun load(c: SiteClient) {
+        _problem.value = try {
+            val me = c.me() ?: return run { _problem.value = "En attente de la confirmation du propriétaire." }
+            _me.value = me
+            val landing = Landing.of(me) ?: return run { _problem.value = "Aucun tableau n'est ouvert à cet appareil." }
+            _landing.value = landing
+            _board.value = Board.of(c.tableau(landing.board))
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SiteException) {
+            e.message
+        } catch (_: IOException) {
+            "Le site ne répond pas."
+        } catch (_: Exception) {
+            "Réponse du site illisible."
+        }
+    }
+
+    /** A command from a tile, an option, a button: shown at once, confirmed or corrected by the house. */
+    suspend fun run(ctx: Context, call: ServiceCall): Outcome {
+        val c = client(ctx) ?: return Outcome.Failed("Ce téléphone n'est pas appairé.")
+        return store.command(call.entityId, { call.aim?.applyTo(it) ?: it }) {
+            try {
+                c.service(call.service, listOf(call.entityId), call.data)
+            } catch (_: IOException) {
+                Outcome.Failed("Le site ne répond pas.")
+            }
+        }
+    }
+
+    val freshness: StateFlow<Freshness> get() = store.freshness
+
+    /** Forgotten (unpaired): nothing of this device is kept in memory. */
+    fun forget() {
+        following?.cancel(); following = null
+        client = null
+        _me.value = null; _board.value = null; _landing.value = null; _problem.value = null
+        store.replaceAll(emptyList())
+    }
+}

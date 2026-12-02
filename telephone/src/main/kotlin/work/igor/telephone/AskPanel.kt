@@ -63,13 +63,14 @@ fun AskPanel(state: AskState, onTyped: (String) -> Unit, onSend: () -> Unit, onL
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Touching the eye listens again (after typing, or after a failure).
-            Eye(44.dp, if (state is AskState.Typing || state is AskState.Failed) Modifier.clickableNoRipple(onListen) else Modifier)
+            // Touching the eye: listens (after typing, or a failure), or sends what was said.
+            Eye(44.dp, if (state is AskState.Thinking) Modifier else Modifier.clickableNoRipple(onListen))
             Spacer(Modifier.width(16.dp))
             if (state is AskState.Listening || state is AskState.Thinking) Bars(active = state is AskState.Listening)
         }
         Spacer(Modifier.height(18.dp))
         when (state) {
-            is AskState.Listening -> Text(state.partial.ifBlank { "Je vous écoute." }, style = base.copy(fontSize = 18.sp, color = if (state.partial.isBlank()) IgorColors.pale else IgorColors.texte))
+            is AskState.Listening -> Text(state.partial.ifBlank { "Je vous écoute. Touchez l'œil quand vous avez fini." }, style = base.copy(fontSize = 18.sp, color = if (state.partial.isBlank()) IgorColors.pale else IgorColors.texte))
             is AskState.Typing -> Row(
                 Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(IgorColors.carte).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,

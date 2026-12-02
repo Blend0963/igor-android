@@ -59,6 +59,9 @@ class Talk(
         if (heard.isBlank()) add(Said(false, "Je n'ai rien entendu.", failed = true)) else say(heard)
     }
 
+    /** The recording stopped with no voice in it. */
+    fun heardNothing() = add(Said(false, "Je n'ai rien entendu.", failed = true))
+
     private fun reason(e: Exception) = when (e) {
         is SiteException -> e.message ?: "Le site a refusé."
         is java.io.IOException -> "Le site ne répond pas."

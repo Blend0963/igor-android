@@ -1,0 +1,69 @@
+package work.igor.telephone
+
+import android.content.Context
+import android.media.MediaRecorder
+import android.os.Build
+import java.io.File
+
+/**
+ * The voice, recorded for the site to transcribe (the phone's own recognizer
+ * did not hear the owner). AAC in MP4, mono, 30 s at most; the file lives in
+ * the application's cache only while it is sent, then it is deleted.
+ */
+class Recorder(private val context: Context) {
+    private var recorder: MediaRecorder? = null
+    private var file: File? = null
+
+    val recording: Boolean get() = recorder != null
+
+    /** The loudness since the last reading (0 when not recording). */
+    fun amplitude(): Int = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+
+    fun start(onLimit: () -> Unit) {
+        stopQuietly()
+        val f = File.createTempFile("voix", ".m4a", context.cacheDir)
+        file = f
+        val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+        r.setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        r.setAudioChannels(1)
+        r.setAudioSamplingRate(16_000)
+        r.setAudioEncodingBitRate(32_000)
+        r.setMaxDuration(30_000)
+        r.setOutputFile(f.absolutePath)
+        r.setOnInfoListener { _, what, _ -> if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onLimit() }
+        try {
+            r.prepare()
+            r.start()
+            recorder = r
+        } catch (e: Exception) {
+            r.release()
+            f.delete()
+            file = null
+            throw e
+        }
+    }
+
+    /** The recording, or null when too short to hold a word; the file is gone either way. */
+    fun stop(): ByteArray? {
+        val r = recorder ?: return null
+        recorder = null
+        val ok = runCatching { r.stop() }.isSuccess
+        r.release()
+        val f = file
+        file = null
+        val bytes = if (ok) f?.readBytes() else null
+        f?.delete()
+        return bytes?.takeIf { it.size > 1_000 }
+    }
+
+    fun stopQuietly() {
+        recorder?.let { runCatching { it.stop() }; it.release() }
+        recorder = null
+        file?.delete()
+        file = null
+    }
+
+    companion object { const val MIME = "audio/mp4" }
+}
