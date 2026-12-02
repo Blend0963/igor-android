@@ -15,7 +15,7 @@ fun Board.entities(): Set<String> {
             is Card.Mini -> out += c.entity
             is Card.Weather -> out += c.entity
             is Card.Grid -> c.cards.forEach(::card)
-            else -> {}
+            else -> out.addAll(moreEntities(c))
         }
     }
     views.forEach { v -> v.columns.flatten().forEach(::card) }

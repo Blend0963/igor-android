@@ -35,8 +35,8 @@ data class Dashboard(
             val inside = states.firstOrNull { it.domain == "sensor" && it.attr("device_class") == "temperature" && it.state.toDoubleOrNull() != null }
             val outside = states.firstOrNull { it.domain == "weather" }?.attributes?.get("temperature")?.let { (it as? JsonPrimitive)?.doubleOrNull }
             return Dashboard(
-                date = "${now.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, FR)} ${now.dayOfMonth} ${now.month.getDisplayName(java.time.format.TextStyle.FULL, FR)} · %02d:%02d".format(now.hour, now.minute),
-                greeting = when (now.hour) { in 5..11 -> "Bonjour."; in 12..17 -> "Bon après-midi."; in 18..22 -> "Bonsoir."; else -> "Bonne nuit." },
+                date = dayLine(now),
+                greeting = greetingAt(now.hour),
                 status = when (lit) { 0 -> "Tout est éteint."; 1 -> "1 lampe allumée."; else -> "$lit lampes allumées." },
                 tiles = tiles,
                 inside = inside?.let { "${decimal(it.state.toDouble())}°" },

@@ -110,7 +110,25 @@
         },
         {
          "type": "custom:igor-bank-card",
-         "title": "comptes"
+         "show": "overview",
+         "title": "mes comptes",
+         "total": "sensor.sensor_31",
+         "accounts": [
+          {
+           "name": "Compte courant",
+           "balance": "sensor.sensor_32",
+           "transactions": "sensor.sensor_33"
+          }
+         ],
+         "spent": "sensor.sensor_34",
+         "income": "sensor.sensor_35",
+         "links": [
+          {
+           "name": "Ma banque",
+           "icon": "mdi:bank",
+           "dashboard": "igor-banque"
+          }
+         ]
         },
         {
          "type": "custom:igor-facts-card",
@@ -433,7 +451,7 @@
         {
          "type": "custom:igor-security-card",
          "title": "alarme · caméra",
-         "alarm": "reveil",
+         "alarm": "input_boolean.boolean_4",
          "active": "binary_sensor.sensor_1",
          "privacy": "switch.switch_2",
          "camera": "camera.camera_1"

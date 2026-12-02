@@ -1,0 +1,1268 @@
+{
+ "title": "Ma banque",
+ "views": [
+  {
+   "title": "Banque",
+   "path": "banque",
+   "icon": "mdi:bank",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "tap": "banque",
+      "groups": [
+       {
+        "name": "comptes",
+        "items": [
+         {
+          "entity": "sensor.sensor_1",
+          "label": "total",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "courant",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "joint",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         }
+        ]
+       },
+       {
+        "name": "ce mois",
+        "items": [
+         {
+          "entity": "sensor.sensor_3",
+          "label": "dépenses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_4",
+          "label": "revenus",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       },
+       {
+        "name": "budgets",
+        "items": [
+         {
+          "entity": "sensor.sensor_5",
+          "label": "dépassés",
+          "unit": "",
+          "digits": 0,
+          "warn": 1,
+          "bad": 3
+         }
+        ]
+       },
+       {
+        "name": "catégories",
+        "items": [
+         {
+          "entity": "sensor.sensor_6",
+          "label": "courses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_7",
+          "label": "restaurants",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_8",
+          "label": "transport",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_9",
+          "label": "logement",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_10",
+          "label": "abonnements",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_11",
+          "label": "shopping",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_12",
+          "label": "santé",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_13",
+          "label": "loisirs",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       }
+      ]
+     },
+     "columns": [
+      {
+       "width": 1.1,
+       "cards": [
+        {
+         "type": "custom:igor-bank-card",
+         "show": "overview",
+         "title": "mes comptes",
+         "total": "sensor.sensor_1",
+         "accounts": [
+          {
+           "name": "Compte courant",
+           "balance": "sensor.sensor_2",
+           "transactions": "sensor.sensor_14"
+          },
+          {
+           "name": "Compte joint",
+           "balance": "sensor.sensor_2",
+           "transactions": "sensor.sensor_14"
+          }
+         ],
+         "spent": "sensor.sensor_3",
+         "income": "sensor.sensor_4",
+         "budgets": "sensor.sensor_5",
+         "budgets_page": "budgets",
+         "links": [
+          {
+           "name": "Dépenses",
+           "icon": "mdi:chart-donut",
+           "navigate": "depenses"
+          },
+          {
+           "name": "Budgets",
+           "icon": "mdi:target",
+           "navigate": "budgets"
+          },
+          {
+           "name": "Comptes",
+           "icon": "mdi:bank",
+           "navigate": "comptes"
+          },
+          {
+           "name": "Opérations",
+           "icon": "mdi:receipt-text-outline",
+           "navigate": "operations"
+          }
+         ]
+        },
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-bank-card",
+          "show": "categories",
+          "title": "dépenses par catégorie",
+          "categories": [
+           {
+            "name": "Courses",
+            "entity": "sensor.sensor_6",
+            "icon": "mdi:cart"
+           },
+           {
+            "name": "Restaurants et cafés",
+            "entity": "sensor.sensor_7",
+            "icon": "mdi:silverware-fork-knife"
+           },
+           {
+            "name": "Transport",
+            "entity": "sensor.sensor_8",
+            "icon": "mdi:car"
+           },
+           {
+            "name": "Logement et énergie",
+            "entity": "sensor.sensor_9",
+            "icon": "mdi:home-lightning-bolt"
+           },
+           {
+            "name": "Abonnements et tech",
+            "entity": "sensor.sensor_10",
+            "icon": "mdi:repeat"
+           },
+           {
+            "name": "Shopping",
+            "entity": "sensor.sensor_11",
+            "icon": "mdi:shopping"
+           },
+           {
+            "name": "Santé",
+            "entity": "sensor.sensor_12",
+            "icon": "mdi:medical-bag"
+           },
+           {
+            "name": "Loisirs et sorties",
+            "entity": "sensor.sensor_13",
+            "icon": "mdi:ticket"
+           },
+           {
+            "name": "Voyages",
+            "entity": "sensor.sensor_15",
+            "icon": "mdi:airplane"
+           },
+           {
+            "name": "Impôts et administration",
+            "entity": "sensor.sensor_16",
+            "icon": "mdi:bank-outline"
+           },
+           {
+            "name": "Espèces",
+            "entity": "sensor.sensor_17",
+            "icon": "mdi:cash"
+           },
+           {
+            "name": "Frais bancaires",
+            "entity": "sensor.sensor_18",
+            "icon": "mdi:bank-minus"
+           },
+           {
+            "name": "Virements émis",
+            "entity": "sensor.sensor_19",
+            "icon": "mdi:bank-transfer-out"
+           },
+           {
+            "name": "Autre",
+            "entity": "sensor.sensor_20",
+            "icon": "mdi:help-circle-outline"
+           }
+          ],
+          "filter": "select.select_1",
+          "operations": "operations"
+         }
+        }
+       ]
+      },
+      {
+       "width": 1,
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-bank-card",
+          "show": "operations",
+          "title": "dernières opérations",
+          "entity": "sensor.sensor_3",
+          "attribute": "recent_transactions",
+          "limit": 12,
+          "by_day": false,
+          "more": "operations"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Dépenses",
+   "path": "depenses",
+   "icon": "mdi:chart-donut",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "tap": "banque",
+      "groups": [
+       {
+        "name": "comptes",
+        "items": [
+         {
+          "entity": "sensor.sensor_1",
+          "label": "total",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "courant",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "joint",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         }
+        ]
+       },
+       {
+        "name": "ce mois",
+        "items": [
+         {
+          "entity": "sensor.sensor_3",
+          "label": "dépenses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_4",
+          "label": "revenus",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       },
+       {
+        "name": "budgets",
+        "items": [
+         {
+          "entity": "sensor.sensor_5",
+          "label": "dépassés",
+          "unit": "",
+          "digits": 0,
+          "warn": 1,
+          "bad": 3
+         }
+        ]
+       },
+       {
+        "name": "catégories",
+        "items": [
+         {
+          "entity": "sensor.sensor_6",
+          "label": "courses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_7",
+          "label": "restaurants",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_8",
+          "label": "transport",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_9",
+          "label": "logement",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_10",
+          "label": "abonnements",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_11",
+          "label": "shopping",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_12",
+          "label": "santé",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_13",
+          "label": "loisirs",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       }
+      ]
+     },
+     "columns": [
+      {
+       "width": 1,
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-bank-card",
+          "show": "categories",
+          "title": "dépenses du mois",
+          "categories": [
+           {
+            "name": "Courses",
+            "entity": "sensor.sensor_6",
+            "icon": "mdi:cart"
+           },
+           {
+            "name": "Restaurants et cafés",
+            "entity": "sensor.sensor_7",
+            "icon": "mdi:silverware-fork-knife"
+           },
+           {
+            "name": "Transport",
+            "entity": "sensor.sensor_8",
+            "icon": "mdi:car"
+           },
+           {
+            "name": "Logement et énergie",
+            "entity": "sensor.sensor_9",
+            "icon": "mdi:home-lightning-bolt"
+           },
+           {
+            "name": "Abonnements et tech",
+            "entity": "sensor.sensor_10",
+            "icon": "mdi:repeat"
+           },
+           {
+            "name": "Shopping",
+            "entity": "sensor.sensor_11",
+            "icon": "mdi:shopping"
+           },
+           {
+            "name": "Santé",
+            "entity": "sensor.sensor_12",
+            "icon": "mdi:medical-bag"
+           },
+           {
+            "name": "Loisirs et sorties",
+            "entity": "sensor.sensor_13",
+            "icon": "mdi:ticket"
+           },
+           {
+            "name": "Voyages",
+            "entity": "sensor.sensor_15",
+            "icon": "mdi:airplane"
+           },
+           {
+            "name": "Impôts et administration",
+            "entity": "sensor.sensor_16",
+            "icon": "mdi:bank-outline"
+           },
+           {
+            "name": "Espèces",
+            "entity": "sensor.sensor_17",
+            "icon": "mdi:cash"
+           },
+           {
+            "name": "Frais bancaires",
+            "entity": "sensor.sensor_18",
+            "icon": "mdi:bank-minus"
+           },
+           {
+            "name": "Virements émis",
+            "entity": "sensor.sensor_19",
+            "icon": "mdi:bank-transfer-out"
+           },
+           {
+            "name": "Autre",
+            "entity": "sensor.sensor_20",
+            "icon": "mdi:help-circle-outline"
+           }
+          ],
+          "filter": "select.select_1",
+          "operations": "operations"
+         }
+        }
+       ]
+      },
+      {
+       "width": 1,
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-bank-card",
+          "show": "accounts",
+          "title": "dépenses par compte",
+          "accounts": [
+           {
+            "name": "Compte courant",
+            "balance": "sensor.sensor_2",
+            "transactions": "sensor.sensor_14"
+           },
+           {
+            "name": "Compte joint",
+            "balance": "sensor.sensor_2",
+            "transactions": "sensor.sensor_14"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Budgets",
+   "path": "budgets",
+   "icon": "mdi:target",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "tap": "banque",
+      "groups": [
+       {
+        "name": "comptes",
+        "items": [
+         {
+          "entity": "sensor.sensor_1",
+          "label": "total",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "courant",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "joint",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         }
+        ]
+       },
+       {
+        "name": "ce mois",
+        "items": [
+         {
+          "entity": "sensor.sensor_3",
+          "label": "dépenses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_4",
+          "label": "revenus",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       },
+       {
+        "name": "budgets",
+        "items": [
+         {
+          "entity": "sensor.sensor_5",
+          "label": "dépassés",
+          "unit": "",
+          "digits": 0,
+          "warn": 1,
+          "bad": 3
+         }
+        ]
+       },
+       {
+        "name": "catégories",
+        "items": [
+         {
+          "entity": "sensor.sensor_6",
+          "label": "courses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_7",
+          "label": "restaurants",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_8",
+          "label": "transport",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_9",
+          "label": "logement",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_10",
+          "label": "abonnements",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_11",
+          "label": "shopping",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_12",
+          "label": "santé",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_13",
+          "label": "loisirs",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       }
+      ]
+     },
+     "columns": [
+      {
+       "width": 1,
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-bank-card",
+          "show": "budgets",
+          "title": "budgets du mois · toucher une catégorie pour son budget",
+          "entity": "sensor.sensor_5",
+          "categories": [
+           {
+            "name": "Courses",
+            "entity": "sensor.sensor_6",
+            "icon": "mdi:cart",
+            "budget": "number.number_1"
+           },
+           {
+            "name": "Restaurants et cafés",
+            "entity": "sensor.sensor_7",
+            "icon": "mdi:silverware-fork-knife",
+            "budget": "number.number_2"
+           },
+           {
+            "name": "Transport",
+            "entity": "sensor.sensor_8",
+            "icon": "mdi:car",
+            "budget": "number.number_3"
+           },
+           {
+            "name": "Logement et énergie",
+            "entity": "sensor.sensor_9",
+            "icon": "mdi:home-lightning-bolt",
+            "budget": "number.number_4"
+           },
+           {
+            "name": "Abonnements et tech",
+            "entity": "sensor.sensor_10",
+            "icon": "mdi:repeat",
+            "budget": "number.number_5"
+           },
+           {
+            "name": "Shopping",
+            "entity": "sensor.sensor_11",
+            "icon": "mdi:shopping",
+            "budget": "number.number_6"
+           },
+           {
+            "name": "Santé",
+            "entity": "sensor.sensor_12",
+            "icon": "mdi:medical-bag",
+            "budget": "number.number_7"
+           },
+           {
+            "name": "Loisirs et sorties",
+            "entity": "sensor.sensor_13",
+            "icon": "mdi:ticket",
+            "budget": "number.number_8"
+           },
+           {
+            "name": "Voyages",
+            "entity": "sensor.sensor_15",
+            "icon": "mdi:airplane",
+            "budget": "number.number_9"
+           },
+           {
+            "name": "Impôts et administration",
+            "entity": "sensor.sensor_16",
+            "icon": "mdi:bank-outline",
+            "budget": "number.number_10"
+           },
+           {
+            "name": "Espèces",
+            "entity": "sensor.sensor_17",
+            "icon": "mdi:cash",
+            "budget": "number.number_11"
+           },
+           {
+            "name": "Frais bancaires",
+            "entity": "sensor.sensor_18",
+            "icon": "mdi:bank-minus",
+            "budget": "number.number_12"
+           },
+           {
+            "name": "Virements émis",
+            "entity": "sensor.sensor_19",
+            "icon": "mdi:bank-transfer-out",
+            "budget": "number.number_13"
+           },
+           {
+            "name": "Autre",
+            "entity": "sensor.sensor_20",
+            "icon": "mdi:help-circle-outline",
+            "budget": "number.number_14"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "width": 1,
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-bank-card",
+          "show": "categories",
+          "title": "dépenses du mois",
+          "categories": [
+           {
+            "name": "Courses",
+            "entity": "sensor.sensor_6",
+            "icon": "mdi:cart"
+           },
+           {
+            "name": "Restaurants et cafés",
+            "entity": "sensor.sensor_7",
+            "icon": "mdi:silverware-fork-knife"
+           },
+           {
+            "name": "Transport",
+            "entity": "sensor.sensor_8",
+            "icon": "mdi:car"
+           },
+           {
+            "name": "Logement et énergie",
+            "entity": "sensor.sensor_9",
+            "icon": "mdi:home-lightning-bolt"
+           },
+           {
+            "name": "Abonnements et tech",
+            "entity": "sensor.sensor_10",
+            "icon": "mdi:repeat"
+           },
+           {
+            "name": "Shopping",
+            "entity": "sensor.sensor_11",
+            "icon": "mdi:shopping"
+           },
+           {
+            "name": "Santé",
+            "entity": "sensor.sensor_12",
+            "icon": "mdi:medical-bag"
+           },
+           {
+            "name": "Loisirs et sorties",
+            "entity": "sensor.sensor_13",
+            "icon": "mdi:ticket"
+           },
+           {
+            "name": "Voyages",
+            "entity": "sensor.sensor_15",
+            "icon": "mdi:airplane"
+           },
+           {
+            "name": "Impôts et administration",
+            "entity": "sensor.sensor_16",
+            "icon": "mdi:bank-outline"
+           },
+           {
+            "name": "Espèces",
+            "entity": "sensor.sensor_17",
+            "icon": "mdi:cash"
+           },
+           {
+            "name": "Frais bancaires",
+            "entity": "sensor.sensor_18",
+            "icon": "mdi:bank-minus"
+           },
+           {
+            "name": "Virements émis",
+            "entity": "sensor.sensor_19",
+            "icon": "mdi:bank-transfer-out"
+           },
+           {
+            "name": "Autre",
+            "entity": "sensor.sensor_20",
+            "icon": "mdi:help-circle-outline"
+           }
+          ],
+          "filter": "select.select_1",
+          "operations": "operations"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Comptes",
+   "path": "comptes",
+   "icon": "mdi:cash",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "tap": "banque",
+      "groups": [
+       {
+        "name": "comptes",
+        "items": [
+         {
+          "entity": "sensor.sensor_1",
+          "label": "total",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "courant",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "joint",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         }
+        ]
+       },
+       {
+        "name": "ce mois",
+        "items": [
+         {
+          "entity": "sensor.sensor_3",
+          "label": "dépenses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_4",
+          "label": "revenus",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       },
+       {
+        "name": "budgets",
+        "items": [
+         {
+          "entity": "sensor.sensor_5",
+          "label": "dépassés",
+          "unit": "",
+          "digits": 0,
+          "warn": 1,
+          "bad": 3
+         }
+        ]
+       },
+       {
+        "name": "catégories",
+        "items": [
+         {
+          "entity": "sensor.sensor_6",
+          "label": "courses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_7",
+          "label": "restaurants",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_8",
+          "label": "transport",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_9",
+          "label": "logement",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_10",
+          "label": "abonnements",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_11",
+          "label": "shopping",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_12",
+          "label": "santé",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_13",
+          "label": "loisirs",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       }
+      ]
+     },
+     "columns": [
+      {
+       "width": 1,
+       "cards": [
+        {
+         "type": "custom:igor-bank-card",
+         "show": "overview",
+         "title": "soldes",
+         "total": "sensor.sensor_1",
+         "accounts": [
+          {
+           "name": "Compte courant",
+           "balance": "sensor.sensor_2",
+           "transactions": "sensor.sensor_14"
+          },
+          {
+           "name": "Compte joint",
+           "balance": "sensor.sensor_2",
+           "transactions": "sensor.sensor_14"
+          }
+         ]
+        },
+        {
+         "type": "history-graph",
+         "title": "Soldes · 30 jours",
+         "hours_to_show": 720,
+         "entities": [
+          {
+           "entity": "sensor.sensor_2",
+           "name": "Compte courant"
+          },
+          {
+           "entity": "sensor.sensor_2",
+           "name": "Compte joint"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "width": 1,
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-bank-card",
+          "show": "accounts",
+          "title": "dépenses par compte",
+          "accounts": [
+           {
+            "name": "Compte courant",
+            "balance": "sensor.sensor_2",
+            "transactions": "sensor.sensor_14"
+           },
+           {
+            "name": "Compte joint",
+            "balance": "sensor.sensor_2",
+            "transactions": "sensor.sensor_14"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Opérations",
+   "path": "operations",
+   "icon": "mdi:receipt-text-outline",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "tap": "banque",
+      "groups": [
+       {
+        "name": "comptes",
+        "items": [
+         {
+          "entity": "sensor.sensor_1",
+          "label": "total",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "courant",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         },
+         {
+          "entity": "sensor.sensor_2",
+          "label": "joint",
+          "unit": "€",
+          "digits": 2,
+          "below": 0
+         }
+        ]
+       },
+       {
+        "name": "ce mois",
+        "items": [
+         {
+          "entity": "sensor.sensor_3",
+          "label": "dépenses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_4",
+          "label": "revenus",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       },
+       {
+        "name": "budgets",
+        "items": [
+         {
+          "entity": "sensor.sensor_5",
+          "label": "dépassés",
+          "unit": "",
+          "digits": 0,
+          "warn": 1,
+          "bad": 3
+         }
+        ]
+       },
+       {
+        "name": "catégories",
+        "items": [
+         {
+          "entity": "sensor.sensor_6",
+          "label": "courses",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_7",
+          "label": "restaurants",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_8",
+          "label": "transport",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_9",
+          "label": "logement",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_10",
+          "label": "abonnements",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_11",
+          "label": "shopping",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_12",
+          "label": "santé",
+          "unit": "€",
+          "digits": 0
+         },
+         {
+          "entity": "sensor.sensor_13",
+          "label": "loisirs",
+          "unit": "€",
+          "digits": 0
+         }
+        ]
+       }
+      ]
+     },
+     "columns": [
+      {
+       "width": 1,
+       "cards": [
+        {
+         "type": "entities",
+         "entities": [
+          {
+           "entity": "text.text_1",
+           "name": "Rechercher (mot ou montant)"
+          }
+         ]
+        },
+        {
+         "type": "tile",
+         "entity": "select.select_1",
+         "name": "Catégorie",
+         "features": [
+          {
+           "type": "select-options"
+          }
+         ]
+        },
+        {
+         "type": "tile",
+         "entity": "select.select_2",
+         "name": "Période",
+         "features": [
+          {
+           "type": "select-options"
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-bank-card",
+         "show": "selected",
+         "entity": "sensor.sensor_21"
+        },
+        {
+         "type": "custom:igor-buttons-card",
+         "size": "big",
+         "buttons": [
+          {
+           "icon": "mdi:chevron-left",
+           "name": "Plus récente",
+           "service": "button.press",
+           "target": {
+            "entity_id": "button.button_1"
+           }
+          },
+          {
+           "icon": "mdi:chevron-right",
+           "name": "Plus ancienne",
+           "service": "button.press",
+           "target": {
+            "entity_id": "button.button_2"
+           }
+          }
+         ]
+        },
+        {
+         "type": "tile",
+         "entity": "select.select_3",
+         "name": "Classer ce marchand dans…",
+         "icon": "mdi:tag-arrow-right-outline",
+         "features": [
+          {
+           "type": "select-options"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "width": 1.2,
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-bank-card",
+          "show": "operations",
+          "title": "liste",
+          "entity": "sensor.sensor_21",
+          "limit": 100
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
