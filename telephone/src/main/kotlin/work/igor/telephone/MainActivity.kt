@@ -54,7 +54,7 @@ import work.igor.commun.Pairing
 import work.igor.commun.ServiceCall
 import work.igor.commun.Tap
 import work.igor.commun.TileSpec
-import work.igor.commun.entities
+import work.igor.commun.controlled
 import work.igor.commun.tapOf
 import work.igor.telephone.cards.CardEnv
 
@@ -190,7 +190,7 @@ class MainActivity : FragmentActivity() {
         val env = CardEnv(
             states = states,
             pending = pending,
-            watched = board?.entities() ?: emptySet(),
+            watched = board?.controlled() ?: emptySet(),
             tablet = tablet,
             onTap = { t ->
                 when (val tap = tapOf(t, t.entity?.let(states::get))) {

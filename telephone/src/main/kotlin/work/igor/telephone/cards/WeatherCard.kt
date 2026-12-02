@@ -22,7 +22,8 @@ fun WeatherCard(card: Card.Weather, env: CardEnv) {
     val t = (s?.attributes?.get("temperature") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
     val hum = (s?.attributes?.get("humidity") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
     val wind = (s?.attributes?.get("wind_speed") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
-    Frame(s?.name?.takeIf { it != card.entity } ?: "météo") {
+    // The integration's own name (« Météo-France forecast for city… ») says nothing: « météo ».
+    Frame("météo") {
         Text(t?.let { "${it.roundToInt()}°" } ?: "—", style = text.copy(fontSize = 40.sp, fontWeight = FontWeight.Light))
         Text(
             listOfNotNull(s?.state?.let { SKY[it] ?: it }, hum?.let { "humidité ${it.roundToInt()} %" }, wind?.let { "vent ${it.roundToInt()} km/h" }).joinToString(" · "),

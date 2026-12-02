@@ -26,7 +26,7 @@ fun MiniCard(card: Card.Mini, env: CardEnv) {
         val v = when {
             s == null -> "—"
             s.state == "unavailable" -> "indisponible"
-            else -> listOfNotNull(s.state.replace('.', ','), s.unit).joinToString(" ")
+            else -> work.igor.commun.Words.value(s.state, s.unit)
         }
         Text(v, style = text.copy(fontSize = 28.sp, fontWeight = FontWeight.Light, color = namedColor(card.color)), maxLines = 1)
     }

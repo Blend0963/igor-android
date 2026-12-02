@@ -24,7 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,34 +73,49 @@ fun BoardView(
     showTabs: Boolean = true,
     bottomBar: (@Composable () -> Unit)? = null,
 ) {
-    val view = board.view(viewPath) ?: board.tabs.firstOrNull() ?: board.views.firstOrNull()
+    val current = board.view(viewPath) ?: board.tabs.firstOrNull() ?: board.views.firstOrNull()
+    // The pages a finger slides through: the tabs (a subview, or the tablet's single view, alone).
+    val pages = if (showTabs && current != null && board.tabs.any { it.path == current.path }) board.tabs else listOfNotNull(current)
+    val start = pages.indexOfFirst { it.path == current?.path }.coerceAtLeast(0)
+    val pager = rememberPagerState(initialPage = start) { pages.size }
+    // A tab touched: the pages slide there; a page slid to: the tab follows.
+    LaunchedEffect(start) { if (pager.currentPage != start) pager.animateScrollToPage(start) }
+    LaunchedEffect(pager, pages) {
+        snapshotFlow { pager.settledPage }.collect { p -> pages.getOrNull(p)?.let { if (it.path != current?.path) onView(it.path) } }
+    }
     CompositionLocalProvider(LocalIcons provides board.icons) {
         Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = READING).fillMaxWidth().weight(1f)) {
-                if (showTabs && board.tabs.size > 1) Tabs(board, view?.path, onView)
+                if (showTabs && board.tabs.size > 1) Tabs(board, pages.getOrNull(pager.targetPage)?.path ?: current?.path, onView)
                 val said = notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val width = min(maxWidth, READING)
-                    val slots = if (width >= TWO_COLUMNS) 2 else 1
-                    val columns = view?.let { arrange(it.columns, slots) } ?: emptyList()
-                    val cardWidth = (width - 32.dp - 12.dp * (columns.size - 1).coerceAtLeast(0)) / columns.size.coerceAtLeast(1)
-                    key(view?.path) {
-                        Row(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            columns.forEach { col ->
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    col.forEach { card -> AnyCard(card, env, cardWidth) }
-                                }
-                            }
-                            if (columns.isEmpty()) Text("Cette vue est vide.", style = style.copy(color = IgorColors.pale))
-                        }
-                    }
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
+                    ViewPage(pages[page], env)
                 }
                 bottomBar?.invoke()
             }
+        }
+    }
+}
+
+/** One view: its columns side by side when the screen allows (the Fold open), one under the other otherwise. */
+@Composable
+private fun ViewPage(view: work.igor.commun.View, env: CardEnv) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val width = min(maxWidth, READING)
+        val slots = if (width >= TWO_COLUMNS) 2 else 1
+        val columns = arrange(view.columns, slots)
+        val cardWidth = (width - 32.dp - 12.dp * (columns.size - 1).coerceAtLeast(0)) / columns.size.coerceAtLeast(1)
+        Row(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            columns.forEach { col ->
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    col.forEach { card -> AnyCard(card, env, cardWidth) }
+                }
+            }
+            if (columns.all { it.isEmpty() }) Text("Cette vue est vide.", style = style.copy(color = IgorColors.pale))
         }
     }
 }

@@ -38,8 +38,8 @@ fun factValue(r: FactRow, env: CardEnv): Pair<String, Boolean> {
     val value = r.text[raw] ?: when {
         raw == "unavailable" -> "indisponible"
         raw == "unknown" -> "—"
-        r.attribute == null && s.unit != null -> "${raw.replace('.', ',')} ${s.unit}"
-        else -> STATE_WORDS[raw] ?: raw
+        STATE_WORDS[raw] != null -> STATE_WORDS.getValue(raw)
+        else -> work.igor.commun.Words.value(raw, if (r.attribute == null) s.unit else null)
     }
     return value to warn
 }

@@ -57,7 +57,8 @@ fun AnyCard(card: Card, env: CardEnv, width: androidx.compose.ui.unit.Dp) {
         is Card.Weather -> WeatherCard(card, env)
         is Card.Alerts -> AlertsCard(card, env)
         is Card.Buttons -> ButtonsCard(card, env)
-        is Card.Assist -> if (env.tablet) UnknownCard(Card.Unknown("custom:igor-assist-card"), env) else AssistCard(card, env)
+        // The bar at the bottom already opens the conversation: the wall's « parler » card is not repeated.
+        is Card.Assist -> {}
         is Card.Grid -> GridCard(card, env, width)
         is Card.Unknown -> UnknownCard(card, env)
     }

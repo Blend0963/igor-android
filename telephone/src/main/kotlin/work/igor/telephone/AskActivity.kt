@@ -59,13 +59,16 @@ class AskActivity : ComponentActivity() {
             return
         }
         House.client(this)
+        // No veil: the window is the panel only, at the bottom; the application behind stays as it is,
+        // and a touch elsewhere goes to it and closes the panel.
+        window.setGravity(android.view.Gravity.BOTTOM)
+        window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         setContent {
             var shown by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { shown = true }
-            Box(
-                Modifier.fillMaxSize().background(Color(0x730C0B0A)).clickable(interactionSource = null, indication = null) { finish() },
-                contentAlignment = Alignment.BottomCenter,
-            ) {
+            Box(contentAlignment = Alignment.BottomCenter) {
                 AnimatedVisibility(shown, enter = slideInVertically(tween(320)) { it } + fadeIn(tween(200))) {
                     Box(
                         Modifier.clickable(interactionSource = null, indication = null) { closing?.cancel() }
@@ -82,6 +85,11 @@ class AskActivity : ComponentActivity() {
             }
         }
         start()
+    }
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.action == android.view.MotionEvent.ACTION_OUTSIDE) { finish(); return true }
+        return super.onTouchEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -17,7 +17,7 @@ import work.igor.commun.Freshness
 import work.igor.commun.RawBoard
 import work.igor.commun.Said
 import work.igor.commun.TileSpec
-import work.igor.commun.entities
+import work.igor.commun.controlled
 import work.igor.telephone.cards.CardEnv
 
 /** The house the captures show: the real phone dashboard (anonymised), and states as in croquis 51. */
@@ -43,7 +43,7 @@ object Maquette {
         s("weather.weather_1", "cloudy", """{"temperature":6.2,"humidity":81,"wind_speed":12,"friendly_name":"Dehors"}"""),
         s("sensor.sensor_1", "21.4", """{"unit_of_measurement":"°C"}"""), s("sensor.sensor_2", "48", """{"unit_of_measurement":"%"}"""),
     ).associateBy { it.entityId }
-    val env = CardEnv(states, watched = board.entities())
+    val env = CardEnv(states, watched = board.controlled())
 }
 
 /** A Pixel Fold, open: nearly square. */
