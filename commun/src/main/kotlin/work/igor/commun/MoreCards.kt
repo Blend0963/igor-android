@@ -2,6 +2,7 @@ package work.igor.commun
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -39,8 +40,11 @@ data class BankCard(
     val links: List<BankLink>,
 ) : Card
 
-/** custom:igor-music-card: the first player first; the favourites wait (the site does not play a media). */
-data class MusicCard(val title: String?, val players: List<String>) : Card
+/** A favourite of the music card: played as is, the site accepting only a favourite its views list. */
+data class Favorite(val name: String, val mediaId: String, val mediaType: String, val icon: String?)
+
+/** custom:igor-music-card: the first player first; its favourites, played on the chosen player. */
+data class MusicCard(val title: String?, val players: List<String>, val favorites: List<Favorite> = emptyList()) : Card
 
 /** custom:igor-security-card: the alarm read only (disarming has its own screen), the camera's privacy. */
 data class SecurityCard(val title: String?, val alarm: String, val active: String?, val privacy: String?) : Card
@@ -68,8 +72,9 @@ internal fun readMore(type: String, o: JsonObject): Card? = when (type) {
     )
     "custom:igor-music-card" -> {
         val players = (o["players"] as? JsonArray ?: return null).mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(ENTITY::matches) }
-        if (players.isEmpty()) null else MusicCard(o.s("title"), players.take(8))
+        if (players.isEmpty()) null else MusicCard(o.s("title"), players.take(8), o.arr("favorites").mapNotNull(::favorite).take(24))
     }
+    "custom:igor-sound-card" -> readSound(o)
     "custom:igor-security-card" -> SecurityCard(o.s("title"), o.ent("alarm") ?: return null, o.ent("active"), o.ent("privacy"))
     "custom:igor-history-card" -> {
         val series = o.arr("entities").mapNotNull { e ->
@@ -111,6 +116,23 @@ fun goTo(path: String): Go? {
     return Go.Board(parts[0], view)
 }
 
+/**
+ * A favourite, exactly as written (the site compares it to its own reading):
+ * a name and an id (300 characters at most, never cut), a type (« music » by
+ * default). Anything else, the favourite is left out, not the card.
+ */
+private fun favorite(e: JsonElement): Favorite? {
+    val o = e as? JsonObject ?: return null
+    val name = o.s("name")?.takeIf { it.isNotBlank() } ?: return null
+    val id = (o["media_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() && it.length <= 300 } ?: return null
+    val type = when (val t = o["media_type"]) {
+        null, is JsonNull -> "music"
+        is JsonPrimitive -> t.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() && it.length <= 100 } ?: return null
+        else -> return null
+    }
+    return Favorite(name, id, type, o.s("icon")?.takeIf(ICON_NAME::matches))
+}
+
 private fun hexColor(c: String): Long? = if (Regex("^#[0-9a-fA-F]{6}$").matches(c)) 0xFF000000L or c.substring(1).toLong(16) else null
 
 private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.take(200)
@@ -122,6 +144,7 @@ internal fun moreEntities(c: Card): List<String> = when (c) {
     is EnergyCard -> listOf(c.entity)
     is BankCard -> listOfNotNull(c.total, c.spent, c.income, c.budgets) + c.accounts.map { it.balance }
     is MusicCard -> c.players
+    is SoundCard -> listOf(c.volume, c.bluetooth, c.pair, c.disconnect, c.device)
     is SecurityCard -> listOfNotNull(c.alarm, c.active, c.privacy)
     is HistoryCard -> c.series.map { it.entity }
     else -> emptyList()
@@ -207,6 +230,12 @@ enum class MusicButton(val service: String) {
 }
 
 fun musicCall(player: String, b: MusicButton) = ServiceCall(b.service, player)
+
+/** A favourite on the chosen player: the id and the type, nothing else (the site refuses what is not a favourite). */
+fun favoriteCall(player: String, fav: Favorite) = ServiceCall(
+    "media_player.play_media", player,
+    JsonObject(mapOf("media_content_id" to JsonPrimitive(fav.mediaId), "media_content_type" to JsonPrimitive(fav.mediaType))),
+)
 
 /** The volume, 0 to 100 on the screen, 0 to 1 for the house; shown at once. */
 fun volumeCall(player: String, percent: Float): ServiceCall {

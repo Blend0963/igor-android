@@ -36,6 +36,7 @@ private fun weight(c: Card): Double = when (c) {
     is MusicCard -> 2.2
     is SecurityCard -> 1.6
     is HistoryCard -> 0.6 + c.series.size * 0.35
+    is SoundCard -> 1.8
 }
 
 /**

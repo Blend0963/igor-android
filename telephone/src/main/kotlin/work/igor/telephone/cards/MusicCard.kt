@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.MusicButton
 import work.igor.commun.MusicCard
+import work.igor.commun.favoriteCall
 import work.igor.commun.musicCall
 import work.igor.commun.nowPlaying
 import work.igor.commun.volumeCall
@@ -45,8 +46,9 @@ import work.igor.telephone.MdiIcon
 
 /**
  * What plays: the title, previous / play-pause / next, the volume; the
- * players to choose when there are several. The favourites wait: the site
- * does not let a device play a media (any address, fetched from home).
+ * favourites, played on the chosen player (the site plays only a favourite
+ * its views list: a refusal is shown as any refused call); the players to
+ * choose when there are several.
  */
 @Composable
 fun MusicView(card: MusicCard, env: CardEnv) {
@@ -81,6 +83,22 @@ fun MusicView(card: MusicCard, env: CardEnv) {
                     modifier = Modifier.weight(1f).semantics { contentDescription = "Volume" },
                     colors = SliderDefaults.colors(thumbColor = IgorColors.texte, activeTrackColor = IgorColors.texte, inactiveTrackColor = IgorColors.carte2),
                 )
+            }
+        }
+        if (card.favorites.isNotEmpty()) Row(
+            Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()).alpha(if (now.gone) .45f else 1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            card.favorites.forEach { fav ->
+                Row(
+                    Modifier.clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
+                        .clickable(enabled = !now.gone, role = Role.Button) { Haptics.touch(view); env.onCall(favoriteCall(player, fav)) }
+                        .padding(start = if (fav.icon != null) 9.dp else 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (fav.icon != null) MdiIcon(fav.icon, IgorColors.texte, 16.dp)
+                    Text(fav.name, style = text.copy(fontSize = 13.sp), maxLines = 1)
+                }
             }
         }
         if (card.players.size > 1) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

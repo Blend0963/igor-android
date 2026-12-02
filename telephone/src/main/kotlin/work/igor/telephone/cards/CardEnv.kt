@@ -20,6 +20,7 @@ import work.igor.commun.EnergyCard
 import work.igor.commun.HistoryCard
 import work.igor.commun.MusicCard
 import work.igor.commun.SecurityCard
+import work.igor.commun.SoundCard
 import work.igor.commun.EntityState
 import work.igor.commun.Go
 import work.igor.commun.ServiceCall
@@ -77,5 +78,6 @@ fun AnyCard(card: Card, env: CardEnv, width: androidx.compose.ui.unit.Dp) {
         is MusicCard -> MusicView(card, env)
         is SecurityCard -> SecurityView(card, env)
         is HistoryCard -> HistoryView(card, env)
+        is SoundCard -> SoundView(card, env)
     }
 }
