@@ -26,3 +26,8 @@ class AskShots {
     @Test fun clavier() = paparazzi.snapshot { Over(AskState.Typing("")) }
     @Test fun echec() = paparazzi.snapshot { Over(AskState.Failed("Ouvre la porte", "Ce téléphone n'a pas le droit de le faire.")) }
 }
+
+class DisarmShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @Test fun code() = paparazzi.snapshot { DisarmView("4321", "Code faux. Encore 2 essais." to false, false, {}, {}) }
+}

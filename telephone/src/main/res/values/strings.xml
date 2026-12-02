@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_parler">Parler à Igor</string>
+    <string name="widget_etat">L\'état de la maison</string>
+    <string name="widget_lampes">Trois lampes à basculer</string>
+    <string name="widget_grand">Le résumé, les lampes et la barre pour demander</string>
+    <string name="widget_page">Une page entière pour Igor</string>
+    <string name="raccourci_parler">Parler à Igor</string>
+</resources>

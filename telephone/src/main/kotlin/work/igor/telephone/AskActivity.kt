@@ -134,6 +134,7 @@ class AskActivity : ComponentActivity() {
                 AskState.Failed(question, "Le site ne répond pas.")
             }
             Site.keep(applicationContext, client)
+            if (state is AskState.Answered && (state as AskState.Answered).done.isNotEmpty()) launch { WidgetData.refreshAll(applicationContext) }
             // The panel withdraws by itself once read, unless it is touched.
             closing = launch { delay(9_000); finish() }
         }

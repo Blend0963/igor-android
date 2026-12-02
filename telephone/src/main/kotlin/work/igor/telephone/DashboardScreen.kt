@@ -49,7 +49,7 @@ private val base = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
 /** The « page entière » of croquis 50: the moment, the things to switch, the warmth, and the bar to ask. */
 @Composable
-fun DashboardView(d: Dashboard?, problem: String?, onTile: (Tile) -> Unit, onAsk: () -> Unit) {
+fun DashboardView(d: Dashboard?, problem: String?, onTile: (Tile) -> Unit, onAsk: () -> Unit, onDisarm: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(28.dp))
         Text(d?.date ?: "", style = base.copy(color = IgorColors.pale, fontSize = 13.sp))
@@ -70,6 +70,11 @@ fun DashboardView(d: Dashboard?, problem: String?, onTile: (Tile) -> Unit, onAsk
                 }
             }
         }
+        if (onDisarm != null) Text(
+            "Désarmer l'alarme",
+            style = base.copy(color = IgorColors.pale, fontSize = 14.sp),
+            modifier = Modifier.padding(top = 10.dp).clickable(onClick = onDisarm).padding(vertical = 6.dp),
+        )
         Row(
             Modifier.padding(vertical = 14.dp).fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(IgorColors.carte).clickable(onClick = onAsk).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -99,12 +104,13 @@ private fun TileView(t: Tile, onTile: (Tile) -> Unit) {
 
 /** The dashboard, read from the site every 30 s while it is shown, and after each touch. */
 @Composable
-fun DashboardScreen(onAsk: () -> Unit) {
+fun DashboardScreen(onAsk: () -> Unit, onDisarm: () -> Unit) {
     val context = LocalContext.current
     val client = remember { Site.client(context) } ?: return
     var states by remember { mutableStateOf<List<EntityState>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
+    var mayDisarm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun read() {
@@ -120,6 +126,7 @@ fun DashboardScreen(onAsk: () -> Unit) {
         Site.keep(context, client)
     }
     LaunchedEffect(Unit) {
+        mayDisarm = runCatching { client.me()?.disarm == true }.getOrDefault(false)
         while (true) {
             read()
             delay(30_000)
@@ -131,6 +138,7 @@ fun DashboardScreen(onAsk: () -> Unit) {
             if (outcome is Outcome.Failed) problem = outcome.reason
             delay(400)
             read()
+            WidgetData.refreshAll(context)
         }
-    }, onAsk = onAsk)
+    }, onAsk = onAsk, onDisarm = if (mayDisarm) onDisarm else null)
 }
