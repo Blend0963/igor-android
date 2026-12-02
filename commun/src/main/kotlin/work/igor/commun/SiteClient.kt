@@ -215,33 +215,6 @@ class SiteClient(
 
     override fun siteNow(): Long = clock() + clockOffset
 
-    /**
-     * This device's position (/position), for the roles that send it. Checked
-     * first: out of bounds, nothing is sent.
-     */
-    suspend fun sendPosition(fix: PositionFix): Outcome {
-        if (!fix.valid) return Outcome.Failed("Position hors des bornes.")
-        val a = signed("POST", "/site/app/position", fix.toJson().toString().toByteArray())
-        return when (a.status) {
-            200 -> Outcome.Done
-            403 -> Outcome.Failed("Le rôle de cet appareil n'envoie pas sa position.")
-            429 -> Outcome.Failed("Trop tôt : une position toutes les 5 secondes au plus.")
-            400 -> Outcome.Failed("Position refusée par le site.")
-            else -> Outcome.Failed("Le site a répondu ${a.status}.")
-        }
-    }
-
-    /** The battery and the screen (/etat), shown on the site's « Appareils » page. */
-    suspend fun deviceState(battery: Int?, charging: Boolean?, screenOn: Boolean?): Outcome {
-        val body = JsonObject(buildMap {
-            battery?.takeIf { it in 0..100 }?.let { put("battery", JsonPrimitive(it)) }
-            charging?.let { put("charging", JsonPrimitive(it)) }
-            screenOn?.let { put("screen", JsonPrimitive(if (it) "on" else "off")) }
-        })
-        val a = signed("POST", "/site/app/etat", body.toString().toByteArray())
-        return if (a.status == 200) Outcome.Done else Outcome.Failed("Le site a répondu ${a.status}.")
-    }
-
     override suspend fun states(): List<EntityState> {
         val list = runCatching { json.parseToJsonElement(ok(signed("GET", "/site/app/states", null)).body) as JsonArray }
             .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
@@ -295,13 +268,17 @@ class SiteClient(
         return Reply(o.str("answer"), done, scene)
     }
 
-    /** Where the phone is (plan 5, `POST /position`); a fix without a usable place is not sent. */
+    /**
+     * This device's position (plan 5, `POST /position`, for the roles that
+     * send it); a fix without a usable place is not sent. The site answers
+     * 429 under 5 s: [Delivery.TooSoon], never retried here.
+     */
     suspend fun sendPosition(fix: Fix): Delivery {
         val body = PositionWire.body(fix) ?: return Delivery.Failed("Position illisible.")
         return delivery(signed("POST", "/site/app/position", body))
     }
 
-    /** Battery, charging, screen (plan 5, `POST /etat`). */
+    /** Battery, charging, screen (plan 5, `POST /etat`); 429 under 2 s: [Delivery.TooSoon]. */
     suspend fun sendState(state: DeviceState): Delivery {
         val body = DeviceStateWire.body(state) ?: return Delivery.Failed("Rien à dire.")
         return delivery(signed("POST", "/site/app/etat", body))

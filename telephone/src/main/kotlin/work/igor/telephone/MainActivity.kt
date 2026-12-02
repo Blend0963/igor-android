@@ -67,6 +67,11 @@ import work.igor.commun.OpenTarget
 import work.igor.commun.text
 import kotlinx.coroutines.flow.combine
 import work.igor.telephone.cards.CardEnv
+import work.igor.telephone.position.GpsRelay
+import work.igor.telephone.position.PositionLink
+import work.igor.telephone.position.PositionSender
+import work.igor.telephone.position.PositionSettings
+import work.igor.telephone.position.RelaySettings
 
 private enum class Screen { Board, Talk, Settings, NewCode, Boards }
 
@@ -402,7 +407,15 @@ class MainActivity : FragmentActivity() {
                         onForget = onForget,
                         onBack = { screen = Screen.Board },
                         onBoards = if (tablet) null else ({ screen = Screen.Boards }),
-                    ))
+                    ), positionAndCar = {
+                        val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
+                        val relayStatus by PositionLink.relayStatus.collectAsState(GpsRelay.Status.Off)
+                        PositionAndCarSection(
+                            role = info.role, connection = info.connection,
+                            position = { PositionSettings(senderStatus, onChange = { PositionLink.refresh() }) },
+                            relay = { RelaySettings(relayStatus, onChange = { PositionLink.refresh() }) },
+                        )
+                    })
                 }
                 screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
                 screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })

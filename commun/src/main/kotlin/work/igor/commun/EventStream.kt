@@ -29,7 +29,7 @@ sealed interface Event {
     /** A message or an order this device cannot follow (unknown, malformed): only acknowledged. */
     data class Ignored(val id: String) : Event
     /** Another device's position, relayed by the site (`from`: its name). */
-    data class Position(val from: String, val fix: PositionFix) : Event
+    data class Position(val from: String, val fix: Fix) : Event
 }
 
 /**

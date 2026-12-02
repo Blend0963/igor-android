@@ -37,14 +37,11 @@ import work.igor.telephone.Store
  * while the relay holds the GPS provider, Android may stop the real receiver,
  * so its return is mostly seen once the relay has let go.
  *
- * Branchement (chantier A) :
- * - le service de connexion garde une instance ; [start] quand il démarre si
- *   `PositionPrefs(context).gpsRelay` est vrai, [stop] quand il s'arrête ou
- *   quand le réglage s'éteint (idempotents, fil principal) ;
- * - chaque événement `position` du flux : `PositionWire.parse(data, now)`
- *   (`now` à l'heure du site : `System.currentTimeMillis() + Store.clockOffset`),
- *   puis [onRelayedPosition] avec le résultat non nul (n'importe quel fil) ;
- * - [status] se montre dans les réglages (`RelaySettings(status = …)`).
+ * Branché par [PositionLink] : démarré avec la connexion permanente si
+ * « Relais GPS » et le rôle `autoradio`, arrêté sinon (idempotents, fil
+ * principal) ; chaque événement `position` du flux, lu et borné par `commun`
+ * (`PositionWire.read`), arrive par [onRelayedPosition] ; son âge est jugé
+ * ici ([RelayPolicy]). [status] se montre dans les réglages.
  */
 class GpsRelay(context: Context) {
     sealed interface Status {
@@ -121,7 +118,7 @@ class GpsRelay(context: Context) {
         _status.value = Status.Off
     }
 
-    /** A position relayed by the site (already read by `PositionWire.parse`). Any thread. */
+    /** A position relayed by the site (already read and bounded by `PositionWire.read`). Any thread. */
     fun onRelayedPosition(relayed: RelayedFix) {
         main.post { take(relayed) }
     }

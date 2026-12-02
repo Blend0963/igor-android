@@ -14,8 +14,8 @@ import androidx.core.content.ContextCompat
  * (the preferences « igor » of [work.igor.telephone.Store]: « Oublier ce
  * téléphone » clears them too). Both off by default (plan 5).
  *
- * Branchement (chantier A) : le service de connexion lit [phonePosition] et
- * [gpsRelay] à son démarrage et suit leurs changements par [listen].
+ * [PositionLink] lit [phonePosition] et [gpsRelay] au démarrage de la
+ * connexion permanente et suit leurs changements (et celui du rôle) par [listen].
  */
 class PositionPrefs(context: Context) {
     private val p = context.applicationContext.getSharedPreferences("igor", Context.MODE_PRIVATE)
@@ -30,10 +30,10 @@ class PositionPrefs(context: Context) {
         get() = p.getBoolean(KEY_GPS_RELAY, false)
         set(v) { p.edit().putBoolean(KEY_GPS_RELAY, v).apply() }
 
-    /** Calls [onChange] with the key changed; the returned function stops listening. */
+    /** Calls [onChange] with the key changed (the two settings, or the role); the returned function stops listening. */
     fun listen(onChange: (String) -> Unit): () -> Unit {
         val l = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_PHONE_POSITION || key == KEY_GPS_RELAY) onChange(key)
+            if (key == KEY_PHONE_POSITION || key == KEY_GPS_RELAY || key == KEY_ROLE) onChange(key)
         }
         p.registerOnSharedPreferenceChangeListener(l)
         return { p.unregisterOnSharedPreferenceChangeListener(l) }
@@ -42,6 +42,8 @@ class PositionPrefs(context: Context) {
     companion object {
         const val KEY_PHONE_POSITION = "position-telephone"
         const val KEY_GPS_RELAY = "relais-gps"
+        /** [work.igor.telephone.Store.role]: the relay follows the car radio's role. */
+        const val KEY_ROLE = work.igor.telephone.Store.ROLE
     }
 }
 

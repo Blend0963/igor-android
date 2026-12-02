@@ -45,13 +45,26 @@ class PositionWireTest {
             """{"from":"T","lat":1,"lon":2,"accuracy":5,"speed":500,"at":$now}""",
             """{"from":"T","lat":1,"lon":2,"accuracy":5,"bearing":360.5,"at":$now}""",
             """{"from":"T","lat":1,"lon":2,"accuracy":5,"altitude":99999,"at":$now}""",
+            """{"from":"T","lat":1,"lon":2,"accuracy":5,"speed":200.1,"at":$now}""",
+            """{"from":"T","lat":1,"lon":2,"accuracy":5,"altitude":20000.5,"at":$now}""",
+            """{"from":"T","lat":1,"lon":2,"accuracy":5,"altitude":-1000.5,"at":$now}""",
+            """{"from":"T","lat":1,"lon":2,"accuracy":100001,"at":$now}""",
             """{"from":"","lat":1,"lon":2,"accuracy":5,"at":$now}""",
+            """{"from":"\u0007","lat":1,"lon":2,"accuracy":5,"at":$now}""",
             """{"lat":1,"lon":2,"accuracy":5,"at":$now}""",
-            """{"from":"${"x".repeat(65)}","lat":1,"lon":2,"accuracy":5,"at":$now}""",
-            """{"from":"a\u0007b","lat":1,"lon":2,"accuracy":5,"at":$now}""",
             """{"from":"T","lat":1e999,"lon":2,"accuracy":5,"at":$now}""",
         )
         for (b in bad) assertNull(b, PositionWire.parse(b, now))
+    }
+
+    @Test fun `the site's bounds are accepted whole, and its sender's name cleaned rather than refused`() {
+        val edge = PositionWire.parse("""{"from":"T","lat":90,"lon":-180,"accuracy":100000,"speed":200,"bearing":0,"altitude":-1000,"at":$now}""", now)!!
+        assertEquals(Fix(90.0, -180.0, 100_000.0, 200.0, 0.0, -1_000.0, now), edge.fix)
+        assertEquals(20_000.0, PositionWire.parse("""{"from":"T","lat":1,"lon":2,"accuracy":5,"altitude":20000,"at":$now}""", now)!!.fix.altitude)
+        assertEquals("ab", PositionWire.parse("""{"from":"a\u0007b","lat":1,"lon":2,"accuracy":5,"at":$now}""", now)!!.from)
+        assertEquals(64, PositionWire.parse("""{"from":"${"x".repeat(80)}","lat":1,"lon":2,"accuracy":5,"at":$now}""", now)!!.from.length)
+        // A time written with a decimal point is still a time.
+        assertEquals(now, PositionWire.parse("""{"from":"T","lat":1,"lon":2,"accuracy":5,"at":$now.0}""", now)!!.fix.at)
     }
 
     @Test fun `a position older than ten minutes, or from the future, is dropped`() {
@@ -73,6 +86,8 @@ class PositionWireTest {
     @Test fun `a fix Android gives badly is cleaned or not sent`() {
         // Strange optional values are left out rather than refused by the site.
         val o = Json.parseToJsonElement(PositionWire.body(Fix(1.0, 2.0, 5.0, Double.NaN, 400.0, 1e6, now))!!.decodeToString()) as JsonObject
+        val fast = Json.parseToJsonElement(PositionWire.body(Fix(1.0, 2.0, 5.0, 250.0, null, 25_000.0, now))!!.decodeToString()) as JsonObject
+        assertEquals(setOf("lat", "lon", "accuracy", "at"), fast.keys)
         assertEquals(setOf("lat", "lon", "accuracy", "at"), o.keys)
         // Bearing 360 is north.
         val n = Json.parseToJsonElement(PositionWire.body(Fix(1.0, 2.0, 5.0, null, 360.0, null, now))!!.decodeToString()) as JsonObject

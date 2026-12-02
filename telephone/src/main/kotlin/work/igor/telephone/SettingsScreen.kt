@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import work.igor.commun.DeviceRules
 import work.igor.commun.LockMode
 
 private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
@@ -84,7 +85,7 @@ class SettingsActions(
 fun SettingsView(
     info: SettingsInfo,
     actions: SettingsActions,
-    /** Position et autoradio (chantier B) : ses réglages, posés à leur place dans la page. */
+    /** Position et autoradio : [PositionAndCarSection], à sa place dans la page. */
     positionAndCar: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -110,7 +111,7 @@ fun SettingsView(
             Toggle("Suivre la luminosité demandée", info.followBrightness, actions.onFollowBrightness,
                 detail = info.brightness?.let { "Dernière demandée : $it %." } ?: "Aucune demandée pour l'instant.")
 
-            // Position et autoradio (chantier B)
+            // Position et autoradio
             positionAndCar()
 
             if (info.tablet) {
@@ -143,6 +144,23 @@ fun SettingsView(
     }
 }
 
+/**
+ * « Position » (rôles téléphone) et « Autoradio » (rôle autoradio) : la
+ * tablette n'a ni l'une ni l'autre. `position` et `relay` : les réglages eux-mêmes
+ * (avec Android dans l'application, leurs vues dans les captures).
+ */
+@Composable
+fun PositionAndCarSection(role: String?, connection: Boolean, position: @Composable () -> Unit, relay: @Composable () -> Unit) {
+    val phone = DeviceRules.sendsOwnPosition(role)
+    val car = DeviceRules.relaysGps(role)
+    if (phone) { Section("Position"); position() }
+    if (car) { Section("Autoradio"); relay() }
+    if ((phone || car) && !connection) {
+        Text("Fonctionne avec la connexion permanente : activez « Rester connecté à Igor ».",
+            style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
 @Composable
 private fun Section(title: String) {
     Text(title, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = 22.dp, bottom = 2.dp))
@@ -158,7 +176,7 @@ private fun Fact(label: String, value: String) {
 
 /** A line with a switch drawn in Igor's colours (no Material look). */
 @Composable
-private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit, detail: String? = null) {
+internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit, detail: String? = null) {
     Row(
         Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
             .semantics { stateDescription = if (on) "activé" else "désactivé" }

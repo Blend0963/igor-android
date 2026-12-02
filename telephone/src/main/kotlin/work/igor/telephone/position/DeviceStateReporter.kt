@@ -27,9 +27,8 @@ import work.igor.telephone.Store
  * `POST /etat`, shown on the site's « Appareils » page): a notable change at
  * once, any other at most every 5 minutes ([StatePolicy]).
  *
- * Branchement (chantier A) : le service de connexion appelle [start] quand il
- * démarre et [stop] quand il s'arrête (idempotents, fil principal). Aucune
- * autorisation n'est demandée.
+ * Branché par [PositionLink] : démarré avec la connexion permanente, arrêté
+ * avec elle (idempotents, fil principal). Aucune autorisation n'est demandée.
  */
 class DeviceStateReporter(
     context: Context,

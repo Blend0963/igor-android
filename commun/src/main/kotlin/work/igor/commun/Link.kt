@@ -71,28 +71,6 @@ sealed interface DeviceOrder {
     }
 }
 
-/** A position, as sent by a device or relayed by the site. */
-data class PositionFix(
-    val lat: Double, val lon: Double, val accuracy: Double,
-    val speed: Double?, val bearing: Double?, val altitude: Double?,
-    val at: Long,
-) {
-    val valid: Boolean get() =
-        lat.isFinite() && lat in -90.0..90.0 && lon.isFinite() && lon in -180.0..180.0 &&
-            accuracy.isFinite() && accuracy in 0.0..100_000.0 &&
-            (speed == null || (speed.isFinite() && speed in 0.0..200.0)) &&
-            (bearing == null || (bearing.isFinite() && bearing in 0.0..360.0)) &&
-            (altitude == null || (altitude.isFinite() && altitude in -1_000.0..20_000.0))
-
-    fun toJson(): JsonObject = JsonObject(buildMap {
-        put("lat", JsonPrimitive(lat)); put("lon", JsonPrimitive(lon)); put("accuracy", JsonPrimitive(accuracy))
-        speed?.let { put("speed", JsonPrimitive(it)) }
-        bearing?.let { put("bearing", JsonPrimitive(it)) }
-        altitude?.let { put("altitude", JsonPrimitive(it)) }
-        put("at", JsonPrimitive(at))
-    })
-}
-
 /** Reading the events of the permanent connection: anything malformed is dropped, or only acknowledged when it has an id. */
 internal object Inbox {
     val ID = Regex("^[A-Za-z0-9-]{1,64}$")
@@ -129,15 +107,8 @@ internal object Inbox {
         return order?.let { Event.Order(id, at, it) } ?: Event.Ignored(id)
     }
 
-    fun position(o: JsonObject): Event? {
-        val from = plain(o.str("from") ?: "", 64)
-        val fix = PositionFix(
-            lat = o.num("lat") ?: return null, lon = o.num("lon") ?: return null, accuracy = o.num("accuracy") ?: return null,
-            speed = o.num("speed"), bearing = o.num("bearing"), altitude = o.num("altitude"),
-            at = o.long("at") ?: return null,
-        )
-        return if (fix.valid) Event.Position(from, fix) else null
-    }
+    /** Bounds only, the site's own ([PositionWire.read]); the age is the car radio's business ([RelayPolicy]). */
+    fun position(o: JsonObject): Event? = PositionWire.read(o)?.let { Event.Position(it.from, it.fix) }
 }
 
 /** The ids already shown or done, so that what the site sends again is not shown twice; kept between runs. */
@@ -227,7 +198,7 @@ interface LinkHandler {
     suspend fun message(m: DeviceMessage)
     suspend fun order(o: DeviceOrder)
     /** A position relayed by the site (the car's head unit receives the phone's). */
-    fun position(from: String, fix: PositionFix) {}
+    fun position(from: String, fix: Fix) {}
     /** The rest: Opened, the states, Reload. */
     fun other(e: Event) {}
 }
@@ -319,6 +290,13 @@ val LinkStatus.text: String get() = when (this) {
 /** The device's own rules, by role (the tablet that replaces Fully). */
 object DeviceRules {
     const val TABLET = "tablette"
+    const val CAR = "autoradio"
+
+    /** « Position du téléphone » is offered to every role but the tablet and the car radio (an unknown role: a phone). */
+    fun sendsOwnPosition(role: String?): Boolean = role != TABLET && role != CAR
+
+    /** « Relais GPS »: the car radio only. */
+    fun relaysGps(role: String?): Boolean = role == CAR
 
     /** The application as Android's home screen: the tablet only, and only once the person asked for it. */
     fun homeScreen(role: String?, wanted: Boolean): Boolean = role == TABLET && wanted

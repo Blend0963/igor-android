@@ -28,10 +28,11 @@ class ManifestTest {
     @Test fun `the connection service is the application's own, of a type Android 14 accepts for a permanent link`() {
         val s = named("service", ".ConnectionService")
         assertEquals("false", s.attr("exported"))
-        assertEquals("specialUse", s.attr("foregroundServiceType"))
+        // specialUse for the link; location, asked at run time only when the position is on and allowed.
+        assertEquals(setOf("specialUse", "location"), s.attr("foregroundServiceType").split('|').toSet())
         assertTrue(s.names("property").contains("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"))
         val perms = elements("uses-permission").map { it.attr("name") }
-        for (p in listOf("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "RECEIVE_BOOT_COMPLETED", "POST_NOTIFICATIONS", "WAKE_LOCK"))
+        for (p in listOf("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_LOCATION", "RECEIVE_BOOT_COMPLETED", "POST_NOTIFICATIONS", "WAKE_LOCK"))
             assertTrue(p, perms.contains("android.permission.$p"))
     }
 
@@ -41,6 +42,13 @@ class ManifestTest {
         val policies = doc("src/main/res/xml/administration.xml").getElementsByTagName("uses-policies").item(0) as Element
         val asked = (0 until policies.childNodes.length).mapNotNull { (policies.childNodes.item(it) as? Element)?.tagName }
         assertEquals(listOf("force-lock"), asked)
+    }
+
+    @Test fun `one start with the phone, one connection service`() {
+        assertEquals(1, elements("receiver").count { r -> r.names("action").contains("android.intent.action.BOOT_COMPLETED") })
+        assertEquals(1, elements("service").count { it.attr("foregroundServiceType").isNotEmpty() })
+        val perms = elements("uses-permission").map { it.attr("name") }
+        assertEquals(perms.size, perms.toSet().size)
     }
 
     @Test fun `the start with the phone listens to the system's broadcasts only`() {

@@ -40,17 +40,23 @@ sealed interface Delivery {
     data class Failed(val reason: String) : Delivery
 }
 
-/** The bounds of a position, the same on both sides of the wire. */
+/**
+ * The bounds of a position, the same as the site's (`parsePosition` in
+ * `site/device-messages.ts`): lat −90..90, lon −180..180, accuracy
+ * 0..100 000 m, speed 0..200 m/s, bearing 0..360°, altitude −1 000..20 000 m;
+ * speed, bearing and altitude may be missing or null.
+ */
 object PositionWire {
     /** The site gives back the last position known if less than 10 minutes old. */
     const val MAX_AGE_MS = 10 * 60_000L
     /** A clock a little ahead is forgiven; a minute ahead is not a position. */
     const val FUTURE_MS = 60_000L
-    const val MAX_SPEED = 150.0
+    const val MAX_SPEED = 200.0
     const val MAX_ACCURACY = 100_000.0
     const val MIN_ALTITUDE = -1_000.0
-    const val MAX_ALTITUDE = 10_000.0
-    private val FROM = Regex("^[^\\p{Cntrl}]{1,64}$")
+    const val MAX_ALTITUDE = 20_000.0
+    /** The sender's name as the site gives it (60 characters at most there). */
+    const val MAX_FROM = 64
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
@@ -59,12 +65,23 @@ object PositionWire {
      */
     fun parse(data: String, now: Long): RelayedFix? {
         val o = runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull() ?: return null
-        val from = (o["from"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf(FROM::matches) ?: return null
+        val r = read(o) ?: return null
+        return r.takeIf { it.fix.at <= now + FUTURE_MS && now - it.fix.at <= MAX_AGE_MS }
+    }
+
+    /**
+     * The same, bounds only (the stream reads it so; the age is judged by
+     * whoever uses it, [RelayPolicy] on the car radio). The sender's name is
+     * cleaned of control characters and cut, not refused: the site wrote it.
+     */
+    fun read(o: JsonObject): RelayedFix? {
+        val from = (o["from"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            ?.filter { !it.isISOControl() }?.trim()?.take(MAX_FROM)?.takeIf { it.isNotEmpty() } ?: return null
         val lat = o.number("lat")?.takeIf { it in -90.0..90.0 } ?: return null
         val lon = o.number("lon")?.takeIf { it in -180.0..180.0 } ?: return null
         val accuracy = o.number("accuracy")?.takeIf { it in 0.0..MAX_ACCURACY } ?: return null
-        val at = (o["at"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: return null
-        if (at > now + FUTURE_MS || now - at > MAX_AGE_MS) return null
+        val at = (o["at"] as? JsonPrimitive)?.takeIf { !it.isString }
+            ?.let { p -> p.longOrNull ?: p.doubleOrNull?.takeIf { it.isFinite() }?.toLong() } ?: return null
         val speed = o.optional("speed") { it in 0.0..MAX_SPEED } ?: return null
         val bearing = o.optional("bearing") { it in 0.0..360.0 } ?: return null
         val altitude = o.optional("altitude") { it in MIN_ALTITUDE..MAX_ALTITUDE } ?: return null

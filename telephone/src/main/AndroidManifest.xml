@@ -10,6 +10,8 @@
     <!-- La connexion permanente (plan 5) : un service au premier plan, relancé au démarrage du téléphone s'il est activé. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- La position suivie par la connexion permanente (Android 14 et plus), si elle est activée et autorisée. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Les messages d'Igor (demandée depuis les réglages, Android 13 et plus). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -27,8 +29,6 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.location.network" android:required="false" />
-    <!-- La position suivie par la connexion permanente (Android 14 et plus). -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <application
         android:allowBackup="false"
@@ -110,7 +110,9 @@
             <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
             <meta-data android:name="android.speech" android:resource="@xml/recognition_service" />
         </service>
-        <service android:name=".ConnectionService" android:exported="false" android:foregroundServiceType="specialUse">
+        <!-- specialUse toujours ; location en plus (Android 14 et plus) seulement quand la position sert et que son autorisation est accordée
+             (ConnectionService.foregroundType). -->
+        <service android:name=".ConnectionService" android:exported="false" android:foregroundServiceType="specialUse|location">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Connexion permanente au serveur domestique de l'utilisateur, sans services Google : notifications et ordres (allumer ou éteindre l'écran) envoyés par son assistant." />
         </service>

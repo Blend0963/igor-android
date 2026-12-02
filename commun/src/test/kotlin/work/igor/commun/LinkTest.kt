@@ -95,7 +95,14 @@ class InboxTest {
     @Test fun `a position is read within bounds, else dropped`() {
         val e = parse("position", """{"from":"Téléphone","lat":48.85,"lon":2.35,"accuracy":12.5,"speed":3.2,"bearing":null,"altitude":35,"at":7}""") as Event.Position
         assertEquals("Téléphone", e.from)
-        assertEquals(PositionFix(48.85, 2.35, 12.5, 3.2, null, 35.0, 7), e.fix)
+        assertEquals(Fix(48.85, 2.35, 12.5, 3.2, null, 35.0, 7), e.fix)
+        // The site's own bounds: 200 m/s, 20 000 m, null values.
+        val far = parse("position", """{"from":"Téléphone","lat":-90,"lon":180,"accuracy":100000,"speed":200,"bearing":360,"altitude":20000,"at":7}""") as Event.Position
+        assertEquals(Fix(-90.0, 180.0, 100_000.0, 200.0, 0.0, 20_000.0, 7), far.fix)
+        val bare = parse("position", """{"from":"Téléphone","lat":1,"lon":2,"accuracy":0,"speed":null,"bearing":null,"altitude":null,"at":7}""") as Event.Position
+        assertEquals(Fix(1.0, 2.0, 0.0, null, null, null, 7), bare.fix)
+        assertNull(parse("position", """{"from":"x","lat":1,"lon":1,"accuracy":1,"speed":200.5,"at":7}"""))
+        assertNull(parse("position", """{"from":"x","lat":1,"lon":1,"accuracy":1,"altitude":20001,"at":7}"""))
         assertNull(parse("position", """{"from":"x","lat":91,"lon":2,"accuracy":1,"at":7}"""))
         assertNull(parse("position", """{"from":"x","lat":1,"lon":181,"accuracy":1,"at":7}"""))
         assertNull(parse("position", """{"from":"x","lat":1,"lon":1,"accuracy":-1,"at":7}"""))
@@ -174,11 +181,11 @@ private class FakeLink(private val now: () -> Long = { 1_000_000L }) : LinkSourc
 private class LinkRecorder : LinkHandler {
     val messages = mutableListOf<DeviceMessage>()
     val orders = mutableListOf<DeviceOrder>()
-    val positions = mutableListOf<PositionFix>()
+    val positions = mutableListOf<Fix>()
     val others = mutableListOf<Event>()
     override suspend fun message(m: DeviceMessage) { messages += m }
     override suspend fun order(o: DeviceOrder) { orders += o }
-    override fun position(from: String, fix: PositionFix) { positions += fix }
+    override fun position(from: String, fix: Fix) { positions += fix }
     override fun other(e: Event) { others += e }
 }
 
@@ -217,7 +224,7 @@ class DeviceLinkTest {
 
     @Test fun `positions and states go to whoever listens, nothing to acknowledge`() = runTest {
         val link = FakeLink()
-        val fix = PositionFix(1.0, 2.0, 3.0, null, null, null, 4)
+        val fix = Fix(1.0, 2.0, 3.0, null, null, null, 4)
         val state = Event.State(EntityState("light.a", "on", JsonObject(emptyMap())))
         link.streams += flowOf(Event.Opened, Event.Position("Téléphone", fix), state)
         val h = LinkRecorder()
@@ -315,29 +322,35 @@ class SiteLinkTest {
     }
 
     @Test fun `a position is checked, then posted, and the site's refusals are said`() = runTest {
-        val fix = PositionFix(48.85, 2.35, 10.0, null, 90.0, null, 1_000)
-        val t = LinkScripted(200 to "{}", 403 to "{}", 429 to "{}")
+        val fix = Fix(48.85, 2.35, 10.0, null, 90.0, null, 1_000)
+        val t = LinkScripted(200 to "{}", 403 to "{}", 429 to "{}", 400 to "{}")
         val c = client(t)
-        assertEquals(Outcome.Done, c.sendPosition(fix))
+        assertEquals(Delivery.Done, c.sendPosition(fix))
         val body = Json.parseToJsonElement(t.bodies[0]) as JsonObject
         assertEquals("48.85", body["lat"]!!.jsonPrimitive.content)
         assertEquals("90.0", body["bearing"]!!.jsonPrimitive.content)
         assertFalse(body.containsKey("speed"))
-        assertTrue(c.sendPosition(fix) is Outcome.Failed)
-        assertTrue(c.sendPosition(fix) is Outcome.Failed)
+        assertEquals(Delivery.NotAllowed, c.sendPosition(fix))
+        // The site's 429 (under 5 s): too soon, said once, not retried.
+        assertEquals(Delivery.TooSoon, c.sendPosition(fix))
+        assertTrue(c.sendPosition(fix) is Delivery.Failed)
         // Out of bounds: nothing is sent.
-        assertTrue(c.sendPosition(fix.copy(lat = 95.0)) is Outcome.Failed)
-        assertEquals(3, t.urls.size)
+        assertTrue(c.sendPosition(fix.copy(lat = 95.0)) is Delivery.Failed)
+        assertEquals(4, t.urls.size)
         assertEquals("POST https://igor.example/site/app/position", t.urls[0])
     }
 
-    @Test fun `the device's state is posted`() = runTest {
-        val t = LinkScripted(200 to "{}")
-        assertEquals(Outcome.Done, client(t).deviceState(battery = 80, charging = true, screenOn = false))
+    @Test fun `the device's state is posted, too soon is said`() = runTest {
+        val t = LinkScripted(200 to "{}", 429 to "{}")
+        val c = client(t)
+        assertEquals(Delivery.Done, c.sendState(DeviceState(battery = 80, charging = true, screenOn = false)))
         val body = Json.parseToJsonElement(t.bodies[0]) as JsonObject
         assertEquals("80", body["battery"]!!.jsonPrimitive.content)
         assertEquals("off", body["screen"]!!.jsonPrimitive.content)
         assertEquals("POST https://igor.example/site/app/etat", t.urls[0])
+        // The site's 429 (under 2 s): too soon, not retried.
+        assertEquals(Delivery.TooSoon, c.sendState(DeviceState(79, true, false)))
+        assertEquals(2, t.urls.size)
     }
 
     @Test fun `messages and orders come through the client's stream`() = runTest {
@@ -353,6 +366,21 @@ class SiteLinkTest {
         assertTrue(events[1] is Event.Message)
         assertEquals(Event.Order(ID, 2, DeviceOrder.Home), events[2])
     }
+
+    @Test fun `orders without a value come as the site sends them, and a relayed position too`() = runTest {
+        val s = object : StreamTransport {
+            override suspend fun open(url: String, headers: Map<String, String>) = StreamAnswer(200, "", flowOf(
+                "event: ordre", """data: {"id":"$ID","kind":"accueil","value":null,"at":2}""", "",
+                "event: ordre", """data: {"id":"$ID","kind":"sonner","value":null,"at":3}""", "",
+                "event: position", """data: {"from":"Téléphone","lat":45,"lon":5,"accuracy":8,"speed":null,"bearing":null,"altitude":null,"at":4}""", "",
+            ))
+        }
+        val c = SiteClient(site, JcaSigner(keys.private, keys.public), LinkScripted(), "0123456789abcdef01234567", stream = s)
+        val events = c.events().toList()
+        assertEquals(Event.Order(ID, 2, DeviceOrder.Home), events[1])
+        assertEquals(Event.Order(ID, 3, DeviceOrder.Ring), events[2])
+        assertEquals(Event.Position("Téléphone", Fix(45.0, 5.0, 8.0, null, null, null, 4)), events[3])
+    }
 }
 
 class DeviceRulesTest {
@@ -363,6 +391,16 @@ class DeviceRulesTest {
         assertFalse(DeviceRules.homeScreen(null, wanted = true))
         assertTrue(DeviceRules.kiosk("tablette"))
         assertFalse(DeviceRules.kiosk("autoradio"))
+    }
+
+    @Test fun `the phone's position for the phones, the GPS relay for the car radio`() {
+        assertTrue(DeviceRules.sendsOwnPosition("telephone"))
+        assertTrue(DeviceRules.sendsOwnPosition(null))
+        assertFalse(DeviceRules.sendsOwnPosition("tablette"))
+        assertFalse(DeviceRules.sendsOwnPosition("autoradio"))
+        assertTrue(DeviceRules.relaysGps("autoradio"))
+        assertFalse(DeviceRules.relaysGps("telephone"))
+        assertFalse(DeviceRules.relaysGps(null))
     }
 
     @Test fun `the window's brightness follows Igor only when asked, never fully black`() {

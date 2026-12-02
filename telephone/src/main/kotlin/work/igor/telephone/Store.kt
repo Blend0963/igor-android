@@ -45,8 +45,8 @@ class Store(context: Context) {
 
     /** The device's role, as the site last said it (the tablet knows itself without the network). */
     var role: String?
-        get() = p.getString("role", null)
-        set(v) { p.edit().putString("role", v).apply() }
+        get() = p.getString(ROLE, null)
+        set(v) { if (v != role) p.edit().putString(ROLE, v).apply() }
 
     /** The tablet as Android's home screen, asked in the settings. */
     var homeWanted: Boolean
@@ -67,4 +67,9 @@ class Store(context: Context) {
     }
 
     private val widgets = context.getSharedPreferences("igor-widgets", Context.MODE_PRIVATE)
+
+    companion object {
+        /** Followed by the position's settings ([work.igor.telephone.position.PositionPrefs.KEY_ROLE]). */
+        const val ROLE = "role"
+    }
 }

@@ -30,17 +30,10 @@ import work.igor.telephone.Store
  * Android's own GPS and network (no Google services): moved more than 25 m,
  * every 30 s at most; still, every 10 minutes ([PositionPolicy]).
  *
- * Branchement (chantier A) :
- * - le service de connexion garde une instance, appelle [start] quand il
- *   démarre si `PositionPrefs(context).phonePosition` est vrai, et [stop]
- *   quand il s'arrête ou quand le réglage s'éteint (`PositionPrefs.listen`) ;
- * - [start] et [stop] se rappellent sans risque (idempotents), depuis le fil
- *   principal ; rappeler [start] après l'accord des autorisations ;
- * - [status] se montre dans les réglages (`PositionSettings(status = …)`) ;
- * - pour lire la position en arrière-plan, le service au premier plan doit
- *   déclarer `android:foregroundServiceType="location"` (avec
- *   `FOREGROUND_SERVICE_LOCATION`, Android 14) ou l'utilisateur accorder
- *   « Toujours autoriser » ([LocationAccess.background]).
+ * Branché par [PositionLink] (connexion permanente) : [start] et [stop]
+ * idempotents, fil principal ; [status] se montre dans les réglages. En
+ * arrière-plan, le service de connexion prend le type `location` quand
+ * l'autorisation est accordée (Android 14 et plus).
  */
 class PositionSender(
     context: Context,

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import work.igor.telephone.Barlow
 import work.igor.telephone.IgorColors
+import work.igor.telephone.Toggle
 
 private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
@@ -33,12 +34,12 @@ private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 enum class LocationGrant { None, Coarse, WhileOpen, Always }
 
 /**
- * « Position du téléphone », à poser dans la page des réglages (chantier A) :
+ * « Position du téléphone », dans la page des réglages (rôles téléphone) :
  * l'interrupteur (gardé dans [PositionPrefs]), l'état des autorisations, et
  * les demandes d'autorisation (la position, puis « Toujours autoriser » à
  * part, Android 10 et plus). `status` : celui de l'envoyeur, s'il tourne.
- * `onChange` : appelé après le changement du réglage (pour démarrer ou
- * arrêter [PositionSender] si l'on ne suit pas `PositionPrefs.listen`).
+ * `onChange` : appelé après le changement du réglage et après chaque réponse
+ * aux autorisations (pour relancer [PositionSender] : [PositionLink.refresh]).
  */
 @Composable
 fun PositionSettings(status: PositionSender.Status? = null, onChange: (Boolean) -> Unit = {}) {
@@ -46,9 +47,14 @@ fun PositionSettings(status: PositionSender.Status? = null, onChange: (Boolean) 
     val prefs = remember { PositionPrefs(context) }
     var on by remember { mutableStateOf(prefs.phonePosition) }
     var grant by remember { mutableStateOf(grantOf(context)) }
-    LifecycleResumeEffect(Unit) { grant = grantOf(context); onPauseOrDispose {} }
-    val askForeground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grant = grantOf(context) }
-    val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { grant = grantOf(context) }
+    LifecycleResumeEffect(Unit) {
+        // Granted meanwhile in Android's settings: the sender tries again.
+        val now = grantOf(context)
+        if (now != grant) { grant = now; onChange(on) }
+        onPauseOrDispose {}
+    }
+    val askForeground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grant = grantOf(context); onChange(on) }
+    val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { grant = grantOf(context); onChange(on) }
     PositionSettingsView(
         on = on, grant = grant, status = status,
         onToggle = { v ->
@@ -106,22 +112,9 @@ private fun statusText(s: PositionSender.Status?): String? = when (s) {
     is PositionSender.Status.Failed -> s.reason
 }
 
+/** The same switch as the rest of the settings page (drawn in Igor's colours, no Material look). */
 @Composable
-internal fun SettingSwitch(label: String, on: Boolean, onToggle: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Switch) { onToggle(!on) }.padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
-        Switch(
-            checked = on, onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = IgorColors.fond, checkedTrackColor = IgorColors.texte,
-                uncheckedThumbColor = IgorColors.pale, uncheckedTrackColor = IgorColors.carte, uncheckedBorderColor = IgorColors.trait,
-            ),
-        )
-    }
-}
+internal fun SettingSwitch(label: String, on: Boolean, onToggle: (Boolean) -> Unit) = Toggle(label, on, onToggle)
 
 @Composable
 internal fun Note(text: String, warn: Boolean = false) {

@@ -18,8 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /**
- * « Relais GPS » (autoradio), à poser dans la page des réglages (chantier A),
- * pour le rôle `autoradio` : l'interrupteur (gardé dans [PositionPrefs]), si
+ * « Relais GPS » (autoradio), dans la page des réglages du rôle `autoradio` : l'interrupteur (gardé dans [PositionPrefs]), si
  * Igor est choisi comme « application de position fictive » (revu au retour
  * des options pour les développeurs), et le bouton qui les ouvre. `status` :
  * celui du relais, s'il tourne. `onChange` : appelé après le changement.
@@ -36,7 +35,7 @@ fun RelaySettings(status: GpsRelay.Status? = null, onChange: (Boolean) -> Unit =
         fine = LocationAccess.fine(context)
         onPauseOrDispose {}
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { fine = LocationAccess.fine(context) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { fine = LocationAccess.fine(context); onChange(on) }
     RelaySettingsView(
         on = on, mockAppChosen = chosen, fineLocation = fine, status = status,
         onToggle = { v ->

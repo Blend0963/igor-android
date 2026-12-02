@@ -33,11 +33,12 @@ class Autoradio1024Shots {
 
     @Test fun tableau() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
 
-    /** The two settings of chantier B, as the settings page will hold them. */
+    /** The car radio's own setting (the GPS relay), as the settings page holds it. */
     @Test fun reglagesPosition() = paparazzi.snapshot {
         Column(Modifier.background(IgorColors.fond).padding(16.dp).width(520.dp)) {
-            PositionSettingsView(true, LocationGrant.WhileOpen, PositionSender.Status.Waiting, {}, {}, {})
-            RelaySettingsView(true, mockAppChosen = false, fineLocation = true, status = GpsRelay.Status.NeedsMockApp, onToggle = {}, onDeveloperOptions = {}, onAskLocation = {})
+            PositionAndCarSection("autoradio", connection = true,
+                position = { PositionSettingsView(true, LocationGrant.WhileOpen, PositionSender.Status.Waiting, {}, {}, {}) },
+                relay = { RelaySettingsView(true, mockAppChosen = false, fineLocation = true, status = GpsRelay.Status.NeedsMockApp, onToggle = {}, onDeveloperOptions = {}, onAskLocation = {}) })
         }
     }
 }
