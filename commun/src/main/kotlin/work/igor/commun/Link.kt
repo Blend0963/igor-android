@@ -306,6 +306,9 @@ object DeviceRules {
     /** Full screen, always on, the way out behind the eye and the lock. */
     fun kiosk(role: String?): Boolean = role == TABLET
 
+    /** Ses tuiles remplissent tout l'écran, sans largeur de lecture ni rien autour (la tablette, l'autoradio). */
+    fun fillsScreen(role: String?): Boolean = role == TABLET || role == CAR
+
     /** The window's brightness (0.01 to 1), or -1 for Android's own; never 0, a black screen looks dead. */
     fun windowBrightness(percent: Int?, follow: Boolean): Float =
         if (!follow || percent == null) -1f else percent.coerceIn(1, 100) / 100f

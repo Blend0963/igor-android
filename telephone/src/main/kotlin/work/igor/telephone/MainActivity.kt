@@ -271,6 +271,8 @@ class MainActivity : FragmentActivity() {
         val tablet = me?.views != null
         // The tablet's role (plan 5): full screen, always on, its way out behind the eye.
         val kiosk = DeviceRules.kiosk(me?.role ?: Store(applicationContext).role)
+        // La tablette et l'autoradio : les tuiles prennent tout l'écran, sans barres d'Android.
+        val fills = tablet || DeviceRules.fillsScreen(me?.role ?: Store(applicationContext).role)
         val linkStatus by Connection.status.collectAsState()
         val brightness by Orders.brightness.collectAsState()
         val followBrightness by Orders.followBrightness.collectAsState()
@@ -285,7 +287,7 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(Unit) {
             House.store.notices.collect { n -> Haptics.refused(view); notice = n; delay(3_500); if (notice == n) notice = null }
         }
-        val fullScreen = (tablet || kiosk) && screen == Screen.Board
+        val fullScreen = (tablet || kiosk || fills) && screen == Screen.Board
         LaunchedEffect(fullScreen) {
             // The tablet: its screen stays on, nothing around it (the compat controller keeps to each Android's way).
             val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -355,11 +357,15 @@ class MainActivity : FragmentActivity() {
             onGo = { g -> if (!tablet) go(g) },
         )
 
-        Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
+        // La sortie de la tablette, sans rien de dessiné : un doigt tenu 5 s dans le coin en haut à droite, puis le verrou.
+        // Posée sur le fond (vue d'en haut, rien n'est pris) : la tuile de ce coin répond toujours.
+        val corner = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+        val exitCorner = if ((tablet || kiosk) && fullScreen && board != null) Modifier.cornerHold(5_000, corner, exit) else Modifier
+        Box(Modifier.fillMaxSize().background(IgorColors.fond).then(exitCorner)) {
             val b = board
             when {
                 b == null -> Waiting(problem) { House.reload(this@MainActivity) }
-                tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, notice, showTabs = false)
+                tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, notice, showTabs = false, fill = true)
                 screen == Screen.Talk -> ConversationView(
                     lines, busy, recording, typed, { typed = it },
                     onSend = { val q = typed; typed = ""; scope.launch { House.talk.say(q) } },
@@ -426,6 +432,7 @@ class MainActivity : FragmentActivity() {
                 else -> key(here?.board) { BoardView(
                     shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,
+                    fill = fills,
                     bottomBar = {
                         Box {
                             AskBar(onAsk = { screen = Screen.Talk })
@@ -437,8 +444,6 @@ class MainActivity : FragmentActivity() {
                     },
                 ) }
             }
-            // The tablet's eye: held 5 s, the way out (the lock first).
-            if (fullScreen && b != null) Eye(30.dp, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(14.dp).holdFor(5_000, exit))
             // The long press: the options, over the board.
             val spec = sheet
             val st = spec?.entity?.let(states::get)

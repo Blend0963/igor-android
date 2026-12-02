@@ -13,6 +13,31 @@ private fun s(id: String, state: String, attrs: String = "{}") = EntityState(id,
 private fun tile(id: String?, vararg more: Pair<String, String>) = TileSpec(entity = id, name = null, icon = null,
     service = more.toMap()["service"], lit = more.toMap()["lit"], tap = more.toMap()["tap"])
 
+class TileColourTest {
+    // Croquis 54, choix B : allumée, la tuile prend la couleur de sa chose ; plus jamais de tuile blanche.
+    @Test fun `a lit tile takes its kind's colour, a lamp its own`() {
+        val red = s("light.a", "on", """{"rgb_color":[255,0,0]}""")
+        assertEquals(0xFFFF0000, tileColour(tile("light.a"), red, tileLook(tile("light.a"), red)))
+        val tv = s("media_player.p", "on")
+        assertEquals(0xFFB48CE0, tileColour(tile("media_player.p"), tv, tileLook(tile("media_player.p"), tv)))
+        val closed = s("cover.v", "closed")
+        val fermer = tile("cover.v", "service" to "cover.close_cover", "lit" to "closed")
+        assertEquals(0xFF5CC28F, tileColour(fermer, closed, tileLook(fermer, closed)))
+        val docked = s("vacuum.r", "docked")
+        val base = tile("vacuum.r", "service" to "vacuum.return_to_base", "lit" to "docked")
+        assertEquals(0xFF5CC28F, tileColour(base, docked, tileLook(base, docked)))
+        val sw = s("switch.x", "on")
+        assertEquals(0xFFE0A33A, tileColour(tile("switch.x"), sw, tileLook(tile("switch.x"), sw)))
+        val fan = s("fan.f", "on")
+        assertEquals(0xFF59D0E0, tileColour(tile("fan.f"), fan, tileLook(tile("fan.f"), fan)))
+    }
+
+    @Test fun `an unlit tile has no colour`() {
+        val off = s("light.a", "off")
+        assertNull(tileColour(tile("light.a"), off, tileLook(tile("light.a"), off)))
+    }
+}
+
 class TileLookTest {
     @Test fun `a lamp lit in red takes its colour and says its brightness`() {
         val l = tileLook(tile("light.a"), s("light.a", "on", """{"rgb_color":[255,0,0],"brightness":128}"""))
@@ -190,5 +215,21 @@ class OptionsTest {
         assertEquals(40, optionsFor(s("light.a", "on", """{"supported_color_modes":["hs"],"effect_list":[$effects]}""")).one<Option.Choices>("Effet").choices.size)
         val b = optionsFor(s("light.a", "on", """{"supported_color_modes":["hs"],"brightness":255}""")).one<Option.Slider>("Luminosité")
         assertEquals(JsonPrimitive(100), b.call(400f).data["brightness_pct"])
+    }
+}
+
+class FillTest {
+    @Test fun `the tablet and the car radio fill their screen, the phone keeps its reading width`() {
+        assertTrue(DeviceRules.fillsScreen("tablette"))
+        assertTrue(DeviceRules.fillsScreen("autoradio"))
+        assertTrue(!DeviceRules.fillsScreen("telephone") && !DeviceRules.fillsScreen(null))
+    }
+
+    @Test fun `the tiles share the whole screen in near-square boxes`() {
+        assertEquals(5, fillColumns(20, 1280f, 800f))   // la tablette : 5 × 4
+        assertEquals(5, fillColumns(20, 1024f, 600f))   // l'autoradio
+        assertEquals(3, fillColumns(6, 1024f, 600f))    // 3 × 2
+        assertEquals(1, fillColumns(1, 1024f, 600f))
+        assertEquals(3, fillColumns(20, 600f, 1000f))   // debout : 3 × 7
     }
 }
