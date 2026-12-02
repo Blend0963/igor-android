@@ -90,7 +90,7 @@ class SiteClient(
     clockOffset: Long = 0,
     /** How the stream of changes is opened (/site/app/evenements); none, no stream. */
     private val stream: StreamTransport? = null,
-) {
+) : HouseSource {
     var deviceId: String? = deviceId
         private set
     var clockOffset: Long = clockOffset
@@ -179,7 +179,7 @@ class SiteClient(
      * The changes of state as they happen. Ends when the site closes the
      * stream; the caller then reads everything again and opens it anew.
      */
-    fun events(): Flow<Event> = flow {
+    override fun events(): Flow<Event> = flow {
         val s = stream ?: throw SiteException(0, "Pas de flux sur cet appareil.")
         val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
         var opened: StreamAnswer? = null
@@ -201,7 +201,7 @@ class SiteClient(
         a.lines.collect { line -> parser.feed(line)?.let { emit(it) } }
     }
 
-    suspend fun states(): List<EntityState> {
+    override suspend fun states(): List<EntityState> {
         val list = runCatching { json.parseToJsonElement(ok(signed("GET", "/site/app/states", null)).body) as JsonArray }
             .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
         return list.mapNotNull { e ->
