@@ -8,24 +8,28 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
@@ -41,6 +45,8 @@ import work.igor.commun.Silence
  * shortcut. The voice is recorded and transcribed by the site; the question
  * joins the conversation of the application.
  */
+private val SPRING_ROOM = 16.dp
+
 class AskActivity : ComponentActivity() {
     private var state by mutableStateOf<AskState>(AskState.Listening(""))
     private val recorder by lazy { Recorder(applicationContext) }
@@ -66,21 +72,33 @@ class AskActivity : ComponentActivity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         setContent {
-            var shown by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) { shown = true }
-            Box(contentAlignment = Alignment.BottomCenter) {
-                AnimatedVisibility(shown, enter = slideInVertically(tween(320)) { it } + fadeIn(tween(200))) {
-                    Box(
-                        Modifier.clickable(interactionSource = null, indication = null) { closing?.cancel() }
-                            .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag > 18) finish() } },
-                    ) {
-                        AskPanel(
-                            state,
-                            onTyped = { state = AskState.Typing(it) },
-                            onSend = { (state as? AskState.Typing)?.text?.takeIf { it.isNotBlank() }?.let(::ask) },
-                            onListen = { if (state is AskState.Listening) send() else start() },
-                        )
-                    }
+            // « Le ressort » (croquis 53, A): the panel rises, goes a little past its place, and settles.
+            val lift = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { lift.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f)) }
+            val voice by Recorder.level.collectAsState()
+            Column {
+                // Room above, for the panel to go past its place (the window is only as tall as its content).
+                Spacer(Modifier.height(SPRING_ROOM))
+                Box(
+                    Modifier
+                        .graphicsLayer {
+                            val v = lift.value
+                            // Below its place it comes up its whole height; past it, only a little (a third).
+                            translationY = if (v <= 1f) (1f - v) * size.height else (-(v - 1f) * size.height / 3f).coerceAtLeast(-SPRING_ROOM.toPx())
+                        }
+                        // While past its place, its own colour fills the bottom: nothing of the window shows under it.
+                        .drawBehind { drawRect(IgorColors.fond, Offset(0f, size.height - 30.dp.toPx()), Size(size.width, 30.dp.toPx() + SPRING_ROOM.toPx())) }
+                        .clickable(interactionSource = null, indication = null) { closing?.cancel() }
+                        .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag > 18) finish() } },
+                ) {
+                    AskPanel(
+                        state,
+                        onTyped = { state = AskState.Typing(it) },
+                        onSend = { (state as? AskState.Typing)?.text?.takeIf { it.isNotBlank() }?.let(::ask) },
+                        onListen = { if (state is AskState.Listening) send() else start() },
+                        voice = voice,
+                        pop = true,
+                    )
                 }
             }
         }

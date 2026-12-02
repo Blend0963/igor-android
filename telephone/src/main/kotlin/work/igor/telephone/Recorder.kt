@@ -3,6 +3,11 @@ package work.igor.telephone
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import work.igor.commun.VoiceLevel
+import work.igor.commun.VoiceMeter
 import java.io.File
 
 /**
@@ -16,11 +21,21 @@ class Recorder(private val context: Context) {
 
     val recording: Boolean get() = recorder != null
 
-    /** The loudness since the last reading (0 when not recording). */
-    fun amplitude(): Int = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+    private var meter = VoiceMeter()
+
+    /**
+     * The loudness since the last reading (0 when not recording). Each reading
+     * (every ~100 ms, by the watch for the end of the sentence) also moves [level].
+     */
+    fun amplitude(): Int {
+        val a = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+        if (recorder != null) _level.value = meter.feed(a)
+        return a
+    }
 
     fun start(onLimit: () -> Unit) {
         stopQuietly()
+        meter = VoiceMeter()
         // A recording left by a process killed half-way is not kept either.
         context.cacheDir.listFiles { f -> f.name.startsWith("voix") && f.name.endsWith(".m4a") }?.forEach { it.delete() }
         val f = File.createTempFile("voix", ".m4a", context.cacheDir)
@@ -51,6 +66,7 @@ class Recorder(private val context: Context) {
     fun stop(): ByteArray? {
         val r = recorder ?: return null
         recorder = null
+        _level.value = VoiceLevel.Quiet
         val ok = runCatching { r.stop() }.isSuccess
         r.release()
         val f = file
@@ -62,9 +78,15 @@ class Recorder(private val context: Context) {
     fun stopQuietly() {
         recorder?.let { runCatching { it.stop() }; it.release() }
         recorder = null
+        _level.value = VoiceLevel.Quiet
         file?.delete()
         file = null
     }
 
-    companion object { const val MIME = "audio/mp4" }
+    companion object {
+        const val MIME = "audio/mp4"
+        private val _level = MutableStateFlow(VoiceLevel.Quiet)
+        /** The voice heard now, for the bars (one recording at a time on the phone). */
+        val level: StateFlow<VoiceLevel> = _level.asStateFlow()
+    }
 }

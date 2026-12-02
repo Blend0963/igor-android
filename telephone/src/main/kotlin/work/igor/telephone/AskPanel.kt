@@ -1,9 +1,8 @@
 package work.igor.telephone
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,16 +28,21 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import work.igor.commun.VoiceLevel
 
 /** What the bottom panel (croquis 50, A) shows. */
 sealed interface AskState {
@@ -52,9 +57,29 @@ sealed interface AskState {
 
 private val base = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
+/**
+ * [voice]: the microphone's level, for the bars while Igor listens. [pop]: the
+ * eye appears growing, with a small bounce, as the panel opens (croquis 53, A).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AskPanel(state: AskState, onTyped: (String) -> Unit, onSend: () -> Unit, onListen: () -> Unit) {
+fun AskPanel(
+    state: AskState,
+    onTyped: (String) -> Unit,
+    onSend: () -> Unit,
+    onListen: () -> Unit,
+    voice: VoiceLevel = VoiceLevel.Quiet,
+    pop: Boolean = false,
+) {
+    // In a capture (no clock), everything is drawn as it ends.
+    val still = LocalInspectionMode.current
+    val eyeScale = remember { Animatable(if (pop && !still) 0.2f else 1f) }
+    LaunchedEffect(Unit) {
+        if (eyeScale.value < 1f) {
+            delay(90)
+            eyeScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
+        }
+    }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(IgorColors.fond)
             .navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
@@ -62,13 +87,16 @@ fun AskPanel(state: AskState, onTyped: (String) -> Unit, onSend: () -> Unit, onL
         Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait))
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Touching the eye listens again (after typing, or after a failure).
             // Touching the eye: listens (after typing, or a failure), or sends what was said.
-            Eye(44.dp, if (state is AskState.Thinking) Modifier else Modifier.clickableNoRipple(onListen))
-            Spacer(Modifier.width(16.dp))
-            if (state is AskState.Listening || state is AskState.Thinking) Bars(active = state is AskState.Listening)
+            Box(Modifier.offset(x = (-6).dp).size(56.dp).graphicsLayer { scaleX = eyeScale.value; scaleY = eyeScale.value }, contentAlignment = Alignment.Center) {
+                Eye(44.dp, if (state is AskState.Thinking) Modifier else Modifier.clickableNoRipple(onListen))
+                // The end of the sentence heard: Igor thinks, a ring turns around his eye.
+                if (state is AskState.Thinking) ThinkingRing(56.dp)
+            }
+            Spacer(Modifier.width(10.dp))
+            if (state is AskState.Listening || state is AskState.Thinking) VoiceBars(voice, active = state is AskState.Listening)
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
         when (state) {
             is AskState.Listening -> Text(state.partial.ifBlank { "Je vous écoute. Touchez l'œil quand vous avez fini." }, style = base.copy(fontSize = 18.sp, color = if (state.partial.isBlank()) IgorColors.pale else IgorColors.texte))
             is AskState.Typing -> Row(
@@ -83,15 +111,23 @@ fun AskPanel(state: AskState, onTyped: (String) -> Unit, onSend: () -> Unit, onL
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            is AskState.Thinking -> Text(state.question, style = base.copy(fontSize = 18.sp))
+            is AskState.Thinking -> {
+                Text(state.question, style = base.copy(fontSize = 18.sp))
+                Text("Je réfléchis…", style = base.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(top = 6.dp))
+            }
             is AskState.Answered -> {
                 Text(state.question, style = base.copy(fontSize = 18.sp))
                 Spacer(Modifier.height(8.dp))
-                Text(state.answer, style = base.copy(color = IgorColors.pale, fontSize = 16.sp, lineHeight = 22.sp))
-                if (state.done.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.done.forEach { Chip(it) }
+                // The answer rises, fading in.
+                val shown = remember(state) { Animatable(if (still) 1f else 0f) }
+                LaunchedEffect(state) { shown.animateTo(1f, tween(260)) }
+                Column(Modifier.graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 6.dp.toPx() }) {
+                    Text(state.answer, style = base.copy(color = IgorColors.pale, fontSize = 16.sp, lineHeight = 22.sp))
+                    if (state.done.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.done.forEach { Chip(it) }
+                        }
                     }
                 }
             }
@@ -110,18 +146,6 @@ private fun Chip(label: String) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(IgorColors.ambre))
         Spacer(Modifier.width(7.dp))
         Text(label, style = base.copy(color = IgorColors.fond, fontSize = 13.sp, fontWeight = FontWeight.Medium))
-    }
-}
-
-/** The voice's bars, as on the site: they move while Igor listens, rest while he thinks. */
-@Composable
-private fun Bars(active: Boolean) {
-    val t = rememberInfiniteTransition(label = "voix")
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(30.dp)) {
-        repeat(7) { i ->
-            val h by t.animateFloat(6f, 26f, infiniteRepeatable(tween(500, delayMillis = i * 120), RepeatMode.Reverse), label = "barre$i")
-            Box(Modifier.width(3.5.dp).height((if (active) h else 6f).dp).clip(RoundedCornerShape(2.dp)).background(if (active) IgorColors.texte else IgorColors.sourd))
-        }
     }
 }
 

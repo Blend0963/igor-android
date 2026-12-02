@@ -11,17 +11,19 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import org.junit.Rule
 import org.junit.Test
+import work.igor.commun.VoiceLevel
 
 class AskShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
-    /** Over another, light application, dimmed, as on the phone. */
-    @Composable private fun Over(state: AskState) =
-        Box(Modifier.fillMaxSize().background(Color(0xFFF1EEE8))) {
-            Box(Modifier.fillMaxSize().background(Color(0x730C0B0A)), contentAlignment = Alignment.BottomCenter) { AskPanel(state, {}, {}, {}) }
-        }
+    /** Over another, light application, without a veil (croquis 53): the application stays as it is. */
+    @Composable private fun Over(state: AskState, voice: VoiceLevel = VoiceLevel.Quiet) =
+        Box(Modifier.fillMaxSize().background(Color(0xFFF1EEE8)), contentAlignment = Alignment.BottomCenter) { AskPanel(state, {}, {}, {}, voice = voice) }
 
-    @Test fun ecoute() = paparazzi.snapshot { Over(AskState.Listening("Baisse la lumière")) }
+    /** Listening: the bars at the voice's level (a reading of a voice, as the microphone gives it). */
+    @Test fun ecoute() = paparazzi.snapshot { Over(AskState.Listening("Baisse la lumière"), VoiceLevel(0.8f, 4)) }
+    /** The end of the sentence heard: the ring turns around the eye, the bars rest. */
+    @Test fun reflexion() = paparazzi.snapshot { Over(AskState.Thinking("Baisse la lumière du salon")) }
     @Test fun reponse() = paparazzi.snapshot { Over(AskState.Answered("Baisse la lumière du salon", "C'est fait, le salon est à 30 %.", listOf("Salon · 30 %"))) }
     @Test fun clavier() = paparazzi.snapshot { Over(AskState.Typing("")) }
     @Test fun echec() = paparazzi.snapshot { Over(AskState.Failed("Ouvre la porte", "Ce téléphone n'a pas le droit de le faire.")) }

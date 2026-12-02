@@ -31,6 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import work.igor.commun.Busy
 import work.igor.commun.Said
+import work.igor.commun.VoiceLevel
 import work.igor.telephone.cards.AnyCard
 import work.igor.telephone.cards.CardEnv
 
@@ -69,7 +72,11 @@ fun ConversationView(
     onBack: () -> Unit,
     env: CardEnv,
     icons: Map<String, String>,
+    /** The microphone's level for the bars (null: the recorder's own). */
+    voice: VoiceLevel? = null,
 ) {
+    val live by Recorder.level.collectAsState()
+    val heard = voice ?: live
     val list = rememberLazyListState()
     LaunchedEffect(lines.size, busy) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size - 1 + if (busy != null) 1 else 0) }
     CompositionLocalProvider(LocalIcons provides icons) {
@@ -114,12 +121,14 @@ fun ConversationView(
                         if (recording) Box(Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).background(IgorColors.rouge)) else Eye(34.dp)
                     }
                     Spacer(Modifier.width(10.dp))
+                    // Listening: the bars follow the voice, as in the bottom panel.
+                    if (recording) { VoiceBars(heard, active = true, height = 24.dp, barWidth = 3.dp, gap = 3.dp); Spacer(Modifier.width(10.dp)) }
                     BasicTextField(
                         value = typed, onValueChange = onTyped, singleLine = true, enabled = !recording,
                         textStyle = style.copy(fontSize = 16.sp), cursorBrush = SolidColor(IgorColors.texte),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { onSend() }),
                         decorationBox = { inner ->
-                            if (typed.isEmpty()) Text(if (recording) "Je vous écoute… touchez pour envoyer" else "Écrire ou toucher l'œil pour parler…", style = style.copy(color = IgorColors.sourd, fontSize = 15.sp), maxLines = 1)
+                            if (typed.isEmpty()) Text(if (recording) "Je vous écoute…" else "Écrire ou toucher l'œil pour parler…", style = style.copy(color = IgorColors.sourd, fontSize = 15.sp), maxLines = 1)
                             inner()
                         },
                         modifier = Modifier.weight(1f),
