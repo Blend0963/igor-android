@@ -1,0 +1,1085 @@
+{
+ "views": [
+  {
+   "title": "Maison",
+   "path": "pieces",
+   "icon": "mdi:home",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "type": "custom:igor-weather-card",
+         "entity": "weather.weather_1",
+         "hours": 6,
+         "days": 5
+        },
+        {
+         "type": "custom:igor-assist-card",
+         "size": "big",
+         "satellite": "assist_satellite.satellite_1",
+         "assist": "input_boolean.boolean_1",
+         "idle_text": "prêt · touchez pour parler"
+        },
+        {
+         "type": "custom:igor-alerts-card",
+         "title": "ce qui ne va pas"
+        },
+        {
+         "type": "custom:igor-facts-card",
+         "title": "état de la maison",
+         "rows": [
+          {
+           "name": "lumières allumées",
+           "count": [
+            "light.light_1",
+            "light.light_2",
+            "light.light_3",
+            "light.light_4"
+           ]
+          },
+          {
+           "entity": "cover.cover_1",
+           "name": "volet",
+           "text": {
+            "open": "ouvert",
+            "closed": "fermé",
+            "opening": "s'ouvre",
+            "closing": "se ferme"
+           }
+          },
+          {
+           "entity": "input_boolean.boolean_2",
+           "name": "mode cinéma",
+           "text": {
+            "on": "oui",
+            "off": "non"
+           }
+          },
+          {
+           "entity": "fan.fan_1",
+           "name": "ventilateur",
+           "text": {
+            "on": "en marche",
+            "off": "arrêté"
+           }
+          },
+          {
+           "entity": "vacuum.vacuum_1",
+           "name": "aspirateur"
+          },
+          {
+           "entity": "media_player.player_1",
+           "name": "enceinte"
+          }
+         ]
+        },
+        {
+         "type": "grid",
+         "columns": 2,
+         "square": false,
+         "cards": [
+          {
+           "type": "custom:igor-mini-card",
+           "entity": "sensor.sensor_1",
+           "name": "température"
+          },
+          {
+           "type": "custom:igor-mini-card",
+           "entity": "sensor.sensor_2",
+           "name": "humidité",
+           "color": "var(--acc)"
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-energy-card",
+         "entity": "sensor.sensor_3"
+        },
+        {
+         "type": "custom:igor-bank-card",
+         "title": "comptes"
+        },
+        {
+         "type": "custom:igor-facts-card",
+         "title": "à suivre",
+         "rows": [
+          {
+           "entity": "sensor.sensor_4",
+           "name": "prochaine hellofresh"
+          },
+          {
+           "entity": "sensor.sensor_5",
+           "name": "colis hellofresh"
+          },
+          {
+           "entity": "sensor.sensor_6",
+           "name": "voiture · km ce mois"
+          },
+          {
+           "entity": "sensor.sensor_7",
+           "name": "voiture · carburant ce mois"
+          },
+          {
+           "entity": "sensor.sensor_8",
+           "name": "pile th06"
+          },
+          {
+           "entity": "sensor.sensor_9",
+           "name": "pile io series"
+          },
+          {
+           "entity": "sensor.sensor_10",
+           "name": "tablette"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Commandes",
+   "path": "commandes",
+   "icon": "mdi:gesture-tap-button",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-tiles-card",
+          "size": "giant",
+          "states": true,
+          "columns": 3,
+          "tiles": [
+           {
+            "entity": "light.light_1",
+            "name": "Salon",
+            "icon": "mdi:ceiling-light"
+           },
+           {
+            "entity": "light.light_2",
+            "name": "Cuisine",
+            "icon": "mdi:ceiling-light"
+           },
+           {
+            "entity": "light.light_3",
+            "name": "Couloir",
+            "icon": "mdi:ceiling-light"
+           },
+           {
+            "entity": "light.light_4",
+            "name": "Ventilo LED",
+            "icon": "mdi:led-strip-variant"
+           },
+           {
+            "entity": "fan.fan_1",
+            "name": "Ventilateur",
+            "icon": "mdi:fan"
+           },
+           {
+            "entity": "scene.scene_1",
+            "name": "Tout éteindre",
+            "icon": "mdi:power"
+           },
+           {
+            "entity": "scene.scene_2",
+            "name": "Lumière",
+            "icon": "mdi:lightbulb-on"
+           },
+           {
+            "entity": "scene.scene_3",
+            "name": "Maison",
+            "icon": "mdi:home"
+           },
+           {
+            "entity": "scene.scene_4",
+            "name": "Tamisée",
+            "icon": "mdi:brightness-6"
+           },
+           {
+            "entity": "input_boolean.boolean_2",
+            "name": "Cinéma",
+            "icon": "mdi:movie-open"
+           },
+           {
+            "alarm": "reveil",
+            "name": "Réveil",
+            "icon": "mdi:alarm"
+           },
+           {
+            "entity": "input_boolean.boolean_1",
+            "name": "Igor écoute",
+            "icon": "mdi:ear-hearing",
+            "icon_off": "mdi:ear-hearing-off"
+           },
+           {
+            "entity": "media_player.player_1",
+            "name": "Enceinte",
+            "icon": "mdi:speaker"
+           },
+           {
+            "entity": "media_player.player_2",
+            "name": "Projecteur",
+            "icon": "mdi:projector",
+            "tap": "more-info"
+           },
+           {
+            "entity": "media_player.player_3",
+            "name": "Shield",
+            "icon": "mdi:television-play",
+            "tap": "more-info"
+           },
+           {
+            "entity": "media_player.player_4",
+            "name": "PS5",
+            "icon": "mdi:sony-playstation",
+            "tap": "more-info"
+           },
+           {
+            "entity": "cover.cover_1",
+            "name": "Ouvrir",
+            "icon": "mdi:window-shutter-open",
+            "service": "cover.open_cover",
+            "lit": "open"
+           },
+           {
+            "entity": "cover.cover_1",
+            "name": "Stop",
+            "icon": "mdi:stop",
+            "service": "cover.stop_cover"
+           },
+           {
+            "entity": "cover.cover_1",
+            "name": "Fermer",
+            "icon": "mdi:window-shutter",
+            "service": "cover.close_cover",
+            "lit": "closed"
+           },
+           {
+            "entity": "vacuum.vacuum_1",
+            "name": "Aspirer",
+            "icon": "mdi:robot-vacuum",
+            "service": "vacuum.start_pause",
+            "lit": "cleaning"
+           },
+           {
+            "entity": "vacuum.vacuum_1",
+            "name": "Base",
+            "icon": "mdi:home-import-outline",
+            "service": "vacuum.return_to_base",
+            "lit": "docked"
+           },
+           {
+            "entity": "switch.switch_1",
+            "name": "Anti-pub",
+            "icon": "mdi:shield-check"
+           },
+           {
+            "entity": "input_boolean.boolean_3",
+            "name": "Autoradio verrouillé",
+            "icon": "mdi:car-key"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Musique",
+   "path": "musique",
+   "icon": "mdi:music",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "type": "custom:igor-music-card",
+         "players": [
+          "media_player.player_1"
+         ],
+         "favorites": [
+          {
+           "name": "Deezer · Top France",
+           "media_id": "x",
+           "media_type": "playlist",
+           "icon": "mdi:music-box-multiple"
+          },
+          {
+           "name": "Deezer · Top Monde",
+           "media_id": "x",
+           "media_type": "playlist",
+           "icon": "mdi:earth"
+          },
+          {
+           "name": "FIP",
+           "media_id": "x",
+           "media_type": "radio",
+           "icon": "mdi:radio"
+          },
+          {
+           "name": "France Inter",
+           "media_id": "x",
+           "media_type": "radio",
+           "icon": "mdi:radio"
+          },
+          {
+           "name": "France Culture",
+           "media_id": "x",
+           "media_type": "radio",
+           "icon": "mdi:radio"
+          },
+          {
+           "name": "Radio Nova",
+           "media_id": "x",
+           "media_type": "radio",
+           "icon": "mdi:radio"
+          },
+          {
+           "name": "TSF Jazz",
+           "media_id": "x",
+           "media_type": "radio",
+           "icon": "mdi:saxophone"
+          },
+          {
+           "name": "France Info",
+           "media_id": "x",
+           "media_type": "radio",
+           "icon": "mdi:newspaper-variant"
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-buttons-card",
+         "size": "big",
+         "buttons": [
+          {
+           "icon": "mdi:music-circle",
+           "name": "Music Assistant",
+           "navigate": "/ailleurs"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Sécurité",
+   "path": "securite",
+   "icon": "mdi:shield-home",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "type": "custom:igor-security-card",
+         "title": "alarme · caméra",
+         "alarm": "reveil",
+         "active": "binary_sensor.sensor_1",
+         "privacy": "switch.switch_2",
+         "camera": "camera.camera_1"
+        },
+        {
+         "type": "custom:igor-facts-card",
+         "title": "état",
+         "rows": [
+          {
+           "entity": "binary_sensor.sensor_2",
+           "name": "clé",
+           "ok": [
+            "on"
+           ],
+           "text": {
+            "on": "présente",
+            "off": "absente"
+           }
+          },
+          {
+           "entity": "input_boolean.boolean_4",
+           "name": "alarme",
+           "text": {
+            "on": "armée",
+            "off": "désarmée"
+           }
+          },
+          {
+           "entity": "binary_sensor.sensor_1",
+           "name": "en cours",
+           "text": {
+            "on": "INTRUSION",
+            "off": "non"
+           }
+          },
+          {
+           "entity": "switch.switch_2",
+           "name": "caméra",
+           "text": {
+            "on": "privée",
+            "off": "active"
+           }
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-camera-card",
+         "entity": "camera.camera_1",
+         "title": "caméra · salon",
+         "interval": 10
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Notifs",
+   "path": "notifs",
+   "icon": "mdi:bell",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-notifications-card",
+          "title": "notifications",
+          "limit": 50
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Homelab",
+   "path": "homelab",
+   "icon": "mdi:server",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "type": "custom:igor-alerts-card",
+         "gateway": "x",
+         "memory_warn": 90,
+         "temp_warn": 55
+        },
+        {
+         "type": "custom:igor-proxmox-card",
+         "title": "proxmox"
+        },
+        {
+         "type": "custom:igor-docker-manage-card",
+         "title": "docker · vm-docker"
+        },
+        {
+         "type": "custom:igor-history-card",
+         "title": "pve · 24 h",
+         "hours": 24,
+         "entities": [
+          {
+           "entity": "sensor.sensor_11",
+           "name": "cpu",
+           "color": "#59d0e0"
+          },
+          {
+           "entity": "sensor.sensor_12",
+           "name": "ram",
+           "color": "#e0a33a"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Réseau",
+   "path": "reseau",
+   "icon": "mdi:lan",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "type": "custom:igor-wifi-card",
+         "more": "/igor-admin/wifi"
+        },
+        {
+         "type": "custom:igor-talkers-card",
+         "limit": 6,
+         "more": "/igor-admin/schema"
+        },
+        {
+         "type": "custom:igor-map-card",
+         "minutes": 15
+        },
+        {
+         "type": "custom:igor-dns-card",
+         "rows": 15,
+         "more": "/igor-admin/dns",
+         "hide": [
+          "in-addr.arpa",
+          "ip6.arpa"
+         ]
+        },
+        {
+         "type": "custom:igor-net-card",
+         "title": "pare-feu · réseau",
+         "down": "sensor.sensor_13",
+         "up": "sensor.sensor_14",
+         "scale": 0.008,
+         "unit": "Mb/s",
+         "hours": 1,
+         "gateways": "auto",
+         "interfaces": "auto",
+         "exclude": [
+          "loopback",
+          "wan"
+         ],
+         "status": {
+          "entity": "sensor.sensor_15",
+          "label": "passerelle",
+          "good": [
+           "online"
+          ]
+         },
+         "extras": [
+          {
+           "entity": "sensor.sensor_16",
+           "label": "dhcp"
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-facts-card",
+         "title": "routeur",
+         "rows": [
+          {
+           "entity": "sensor.sensor_15",
+           "name": "passerelle wan",
+           "ok": [
+            "online"
+           ]
+          },
+          {
+           "entity": "sensor.sensor_17",
+           "name": "4g de repli",
+           "ok": [
+            "online"
+           ]
+          },
+          {
+           "entity": "sensor.sensor_16",
+           "name": "appareils (baux dhcp)"
+          },
+          {
+           "entity": "sensor.sensor_18",
+           "name": "cpu",
+           "warn": 70,
+           "bad": 90
+          },
+          {
+           "entity": "sensor.sensor_19",
+           "name": "mémoire",
+           "warn": 80,
+           "bad": 95
+          },
+          {
+           "entity": "sensor.sensor_20",
+           "name": "température",
+           "warn": 70,
+           "bad": 85
+          },
+          {
+           "entity": "sensor.sensor_21",
+           "name": "disque",
+           "warn": 80,
+           "bad": 90
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-facts-card",
+         "title": "adguard · filtrage dns",
+         "rows": [
+          {
+           "entity": "sensor.sensor_22",
+           "name": "requêtes"
+          },
+          {
+           "entity": "sensor.sensor_23",
+           "name": "bloquées"
+          },
+          {
+           "entity": "sensor.sensor_24",
+           "name": "part bloquée"
+          },
+          {
+           "entity": "sensor.sensor_25",
+           "name": "temps de réponse"
+          },
+          {
+           "entity": "sensor.sensor_26",
+           "name": "sites dangereux bloqués"
+          },
+          {
+           "entity": "sensor.sensor_27",
+           "name": "contrôle parental bloqué"
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-tiles-card",
+         "tiles": [
+          {
+           "entity": "switch.switch_1",
+           "name": "Protection",
+           "icon": "mdi:shield-check"
+          },
+          {
+           "entity": "switch.switch_3",
+           "name": "Filtrage",
+           "icon": "mdi:filter"
+          },
+          {
+           "entity": "switch.switch_4",
+           "name": "Navigation sûre",
+           "icon": "mdi:web-check"
+          },
+          {
+           "entity": "switch.switch_5",
+           "name": "Recherche sûre",
+           "icon": "mdi:magnify"
+          },
+          {
+           "entity": "switch.switch_6",
+           "name": "Contrôle parental",
+           "icon": "mdi:account-child"
+          },
+          {
+           "entity": "switch.switch_7",
+           "name": "Journal des requêtes",
+           "icon": "mdi:text-box-search"
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-facts-card",
+         "title": "vpn · wireguard",
+         "rows": [
+          {
+           "entity": "sensor.sensor_28",
+           "name": "home assistant",
+           "ok": [
+            "up",
+            "online",
+            "connected",
+            "enabled"
+           ]
+          },
+          {
+           "entity": "sensor.sensor_29",
+           "name": "local",
+           "ok": [
+            "up",
+            "online",
+            "connected",
+            "enabled"
+           ]
+          },
+          {
+           "entity": "sensor.sensor_30",
+           "name": "sauvegarde",
+           "ok": [
+            "up",
+            "online",
+            "connected",
+            "enabled"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-history-card",
+         "title": "débit internet · 24 h",
+         "hours": 24,
+         "entities": [
+          {
+           "entity": "sensor.sensor_13",
+           "name": "↓",
+           "color": "#59d0e0"
+          },
+          {
+           "entity": "sensor.sensor_14",
+           "name": "↑",
+           "color": "#5cc28f"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Schéma",
+   "path": "schema",
+   "subview": true,
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "grow": true,
+         "card": {
+          "type": "custom:igor-netmap-card",
+          "animate": false,
+          "key": "telephone"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Wi-Fi voisins",
+   "path": "wifi",
+   "subview": true,
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "type": "custom:igor-wifi-scan-card"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "DNS",
+   "path": "dns",
+   "subview": true,
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "type": "custom:igor-dns-card",
+         "title": "journal dns",
+         "rows": 200,
+         "hide": [
+          "in-addr.arpa",
+          "ip6.arpa"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Igor",
+   "path": "igor",
+   "icon": "mdi:bow-tie",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "type": "custom:igor-assist-card",
+         "satellite": "assist_satellite.satellite_1",
+         "assist": "input_boolean.boolean_1"
+        },
+        {
+         "type": "custom:igor-buttons-card",
+         "size": "big",
+         "buttons": [
+          {
+           "icon": "mdi:message-text",
+           "name": "Discussions",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:history",
+           "name": "Historique",
+           "journal": true
+          }
+         ]
+        },
+        {
+         "type": "custom:igor-journal-card",
+         "limit": 20
+        },
+        {
+         "type": "custom:igor-news-card",
+         "url": "x",
+         "title": "dépêches afp",
+         "limit": 10
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Système",
+   "path": "systeme",
+   "icon": "mdi:cog",
+   "type": "panel",
+   "cards": [
+    {
+     "type": "custom:igor-wall",
+     "kiosk": true,
+     "stack_below": 1100,
+     "home": false,
+     "bar": {
+      "tabs": true,
+      "speed": "auto",
+      "pause": 10,
+      "notifications": "notifs"
+     },
+     "columns": [
+      {
+       "cards": [
+        {
+         "type": "custom:igor-buttons-card",
+         "size": "big",
+         "buttons": [
+          {
+           "icon": "mdi:cog",
+           "name": "Réglages",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:update",
+           "name": "Mises à jour",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:backup-restore",
+           "name": "Sauvegardes",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:puzzle",
+           "name": "Modules",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:robot",
+           "name": "Automatisations",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:chart-line",
+           "name": "Historique",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:format-list-bulleted",
+           "name": "Journal HA",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:lightning-bolt",
+           "name": "Énergie",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:console",
+           "name": "Console",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:file-document-edit",
+           "name": "Fichiers",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:pencil",
+           "name": "Modifier",
+           "edit": true
+          },
+          {
+           "icon": "mdi:view-dashboard-edit",
+           "name": "Tableaux de bord",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:shape",
+           "name": "Entités",
+           "navigate": "/ailleurs"
+          },
+          {
+           "icon": "mdi:menu",
+           "name": "Menu",
+           "menu": true
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
