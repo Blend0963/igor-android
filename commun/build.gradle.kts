@@ -22,5 +22,8 @@ dependencies {
 
 tasks.test {
     // The cross test runs the site's real code (Node) when its folder is given.
-    environment("IGOR_SERVER_DIR", System.getenv("IGOR_SERVER_DIR") ?: "")
+    val server = System.getenv("IGOR_SERVER_DIR") ?: ""
+    environment("IGOR_SERVER_DIR", server)
+    // With or without the site, the results differ: never reuse one for the other.
+    inputs.property("igorServer", server)
 }
