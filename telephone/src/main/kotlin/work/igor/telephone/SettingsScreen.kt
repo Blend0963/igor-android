@@ -1,0 +1,81 @@
+package work.igor.telephone
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.LockMode
+
+private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
+
+/** The application's settings: its lock, the alarm, forgetting this phone. */
+@Composable
+fun SettingsView(
+    lock: LockMode,
+    biometric: Boolean,
+    device: String?,
+    version: String,
+    onLock: (LockMode) -> Unit,
+    onDisarm: (() -> Unit)?,
+    onAssistant: () -> Unit,
+    onForget: () -> Unit,
+    onBack: () -> Unit,
+    /** « Tableaux »: the boards of this device's role (croquis 53 §3). */
+    onBoards: (() -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Text("‹  Réglages", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = onBack).padding(vertical = 8.dp))
+            Spacer(Modifier.height(16.dp))
+            Text("Verrou de l'application", style = style.copy(color = IgorColors.pale, fontSize = 13.sp))
+            Choice("Aucun", lock == LockMode.None) { onLock(LockMode.None) }
+            Choice("Un code (4 à 8 chiffres)", lock == LockMode.Code) { onLock(LockMode.Code) }
+            if (biometric) Choice("L'empreinte du téléphone", lock == LockMode.Biometric) { onLock(LockMode.Biometric) }
+            Text("Demandé à l'ouverture et après cinq minutes ailleurs ; le volet et les widgets le demandent aussi.", style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(22.dp))
+            if (onBoards != null) Line("Tableaux", onBoards)
+            Line("Igor comme assistant du téléphone", onAssistant)
+            if (onDisarm != null) Line("Désarmer l'alarme", onDisarm)
+            Line("Oublier ce téléphone", onForget, warn = true)
+            Spacer(Modifier.height(22.dp))
+            Text(listOfNotNull(device, "version $version").joinToString(" · "), style = style.copy(color = IgorColors.sourd, fontSize = 12.sp))
+        }
+    }
+}
+
+@Composable
+private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) IgorColors.texte else IgorColors.carte)
+            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { Text(label, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.fond else IgorColors.texte)) }
+}
+
+@Composable
+private fun Line(label: String, onClick: () -> Unit, warn: Boolean = false) {
+    Text(
+        label, style = style.copy(fontSize = 15.sp, color = if (warn) IgorColors.ambre else IgorColors.texte),
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 14.dp),
+    )
+}

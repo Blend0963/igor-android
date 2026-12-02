@@ -44,6 +44,8 @@ android {
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isReturnDefaultValues = true }
+    // The captures draw the real phone dashboard (anonymised), kept once, in commun's test resources.
+    sourceSets["test"].resources.srcDir("../commun/src/test/resources")
 }
 
 dependencies {
@@ -56,6 +58,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.kotlinx.coroutines.test)

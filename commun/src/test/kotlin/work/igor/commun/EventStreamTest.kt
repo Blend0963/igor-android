@@ -1,0 +1,104 @@
+package work.igor.commun
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
+
+private class ScriptedStream(vararg opens: StreamAnswer) : StreamTransport {
+    val urls = mutableListOf<String>()
+    val headers = mutableListOf<Map<String, String>>()
+    private val queue = ArrayDeque(opens.toList())
+    override suspend fun open(url: String, headers: Map<String, String>): StreamAnswer {
+        urls += url; this.headers += headers
+        return queue.removeFirst()
+    }
+}
+
+private fun lines(vararg l: String): Flow<String> = flowOf(*l)
+
+class EventStreamTest {
+    private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+    private val signer = JcaSigner(keys.private, keys.public)
+    private val site = SiteAddress("igor.example", "https://igor.example")
+    private fun client(s: StreamTransport, clock: Long = 1_000_000L) =
+        SiteClient(site, signer, object : Transport { override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?) = error("no") },
+            "0123456789abcdef01234567", clock = { clock }, stream = s)
+
+    @Test fun `states and reloads come as events, comments are ignored`() = runTest {
+        val s = ScriptedStream(StreamAnswer(200, "", lines(
+            ": ouvert", "",
+            "event: etat", """data: {"entity_id":"light.salon","state":"on","attributes":{"friendly_name":"Salon","rgb_color":[255,0,0]}}""", "",
+            ": ", "",
+            "event: relire", "data: {}", "",
+        )))
+        val events = client(s).events().toList()
+        assertEquals(3, events.size)
+        assertEquals(Event.Opened, events[0])
+        val st = (events[1] as Event.State).state
+        assertEquals("light.salon", st.entityId)
+        assertEquals("on", st.state)
+        assertEquals("Salon", st.name)
+        assertEquals(Event.Reload, events[2])
+        assertEquals("https://igor.example/site/app/evenements", s.urls[0])
+        assertTrue(s.headers[0]["X-Igor-Signature"]!!.isNotBlank())
+    }
+
+    @Test fun `a malformed event or an unknown one is skipped, never a crash`() = runTest {
+        val s = ScriptedStream(StreamAnswer(200, "", lines(
+            "event: etat", "data: {pas du json", "",
+            "event: etat", """data: {"entity_id":"../x","state":"on"}""", "",
+            "event: autre", "data: {}", "",
+            "event: etat", """data: {"entity_id":"fan.a","state":"off"}""", "",
+        )))
+        val events = client(s).events().toList()
+        assertEquals(listOf(Event.Opened, Event.State(EntityState("fan.a", "off", kotlinx.serialization.json.JsonObject(emptyMap())))), events)
+    }
+
+    @Test fun `data split over several lines is joined`() = runTest {
+        val s = ScriptedStream(StreamAnswer(200, "", lines("event: etat", """data: {"entity_id":"light.a",""", """data: "state":"on"}""", "")))
+        assertEquals("on", ((client(s).events().toList()[1]) as Event.State).state.state)
+    }
+
+    @Test fun `the stream ends when the site closes it, the caller then reads again`() = runTest {
+        val s = ScriptedStream(StreamAnswer(200, "", lines(": ouvert", "")))
+        assertEquals(listOf(Event.Opened), client(s).events().toList())
+    }
+
+    @Test fun `a wrong clock is put right once, then the stream opens`() = runTest {
+        val s = ScriptedStream(
+            StreamAnswer(401, """{"error":"clock","serverTime":5000000}""", lines()),
+            StreamAnswer(200, "", lines(": ouvert")),
+        )
+        val c = client(s)
+        assertEquals(listOf(Event.Opened), c.events().toList())
+        assertEquals("1000000", s.headers[0]["X-Igor-Time"])
+        assertEquals("5000000", s.headers[1]["X-Igor-Time"])
+    }
+
+    @Test fun `refused, too many or absent says so`() = runTest {
+        assertEquals(401, (runCatching { client(ScriptedStream(StreamAnswer(401, """{"error":"refused"}""", lines()))).events().toList() }.exceptionOrNull() as SiteException).status)
+        assertEquals(429, (runCatching { client(ScriptedStream(StreamAnswer(429, "{}", lines()))).events().toList() }.exceptionOrNull() as SiteException).status)
+        assertEquals(404, (runCatching { client(ScriptedStream(StreamAnswer(404, "{}", lines()))).events().toList() }.exceptionOrNull() as SiteException).status)
+    }
+
+    @Test fun `without a stream transport the client says so`() = runTest {
+        val c = SiteClient(site, signer, object : Transport { override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?) = error("no") }, "0123456789abcdef01234567")
+        assertTrue(runCatching { c.events().toList() }.exceptionOrNull() is SiteException)
+    }
+
+    @Test fun `the parser alone`() {
+        val p = SseParser()
+        assertEquals(null, p.feed("event: etat"))
+        assertEquals(null, p.feed("""data: {"entity_id":"cover.v","state":"open","attributes":{"current_position":40}}"""))
+        val e = p.feed("") as Event.State
+        assertEquals(JsonPrimitive(40), e.state.attributes["current_position"])
+        assertEquals(null, p.feed(""))
+    }
+}

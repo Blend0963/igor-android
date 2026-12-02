@@ -2,28 +2,25 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- La voix du panneau : demandée au premier usage, jamais enregistrée par l'application. -->
+    <!-- La voix : demandée au premier usage ; enregistrée seulement le temps de l'envoyer au site, puis effacée. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Cache les fenêtres d'autres applications posées sur les écrans d'Igor (Android 12 et plus). -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
-
-    <queries>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
-    </queries>
 
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/aucune_sauvegarde"
         android:label="Igor"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.Igor">
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -65,6 +62,18 @@
         <service android:name=".TalkTile" android:exported="true" android:label="Igor" android:icon="@drawable/ic_igor"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <!-- Igor, assistant numérique d'Android : le geste de l'assistant ouvre son volet. -->
+        <service android:name=".IgorVoiceService" android:exported="true" android:label="Igor"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/interaction_service" />
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
+        </service>
+        <service android:name=".IgorSessionService" android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service android:name=".IgorRecognitionService" android:exported="true" android:label="Igor">
+            <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
+            <meta-data android:name="android.speech" android:resource="@xml/recognition_service" />
         </service>
     </application>
 </manifest>

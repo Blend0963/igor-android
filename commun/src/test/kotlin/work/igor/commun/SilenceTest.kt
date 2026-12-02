@@ -1,0 +1,47 @@
+package work.igor.commun
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class SilenceTest {
+    /** Feeds `amp` every 100 ms for `ms`, part after part; the verdict and when. */
+    private fun run(s: Silence, vararg parts: Pair<Int, Long>): Pair<Silence.Verdict, Long> {
+        var t = 0L
+        for ((amp, ms) in parts) {
+            val end = t + ms
+            while (t < end) { t += 100; val v = s.feed(amp, t); if (v != Silence.Verdict.Go) return v to t }
+        }
+        return Silence.Verdict.Go to t
+    }
+
+    @Test fun `a quiet room, a voice, then quiet, it stops after the pause`() {
+        val (v, t) = run(Silence(), 300 to 600L, 4000 to 1500L, 300 to 3000L)
+        assertEquals(Silence.Verdict.Done, v)
+        assertEquals(600L + 1500 + 100 + 1200, t)
+    }
+
+    @Test fun `a noisy room (a fan, a car) is learnt, the voice above it still heard`() {
+        val (v, _) = run(Silence(), 2500 to 600L, 9000 to 1500L, 2500 to 3000L)
+        assertEquals(Silence.Verdict.Done, v)
+    }
+
+    @Test fun `a soft voice on a quiet phone is heard too`() {
+        assertEquals(Silence.Verdict.Done, run(Silence(), 120 to 600L, 1100 to 1200L, 150 to 3000L).first)
+    }
+
+    @Test fun `a short pause in the middle does not stop it`() {
+        assertEquals(Silence.Verdict.Go, run(Silence(), 300 to 600L, 5000 to 1000L, 300 to 700L, 5000 to 1000L).first)
+    }
+
+    @Test fun `nothing heard for six seconds`() {
+        assertEquals(Silence.Verdict.Nothing, run(Silence(), 800 to 10_000L).first)
+    }
+
+    @Test fun `a click is not a voice`() {
+        assertEquals(Silence.Verdict.Nothing, run(Silence(), 300 to 600L, 9000 to 100L, 300 to 8000L).first)
+    }
+
+    @Test fun `talking on and on ends at the limit`() {
+        assertEquals(Silence.Verdict.Done to 20_100L, run(Silence(), 300 to 600L, 5000 to 30_000L))
+    }
+}

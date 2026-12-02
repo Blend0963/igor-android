@@ -1,0 +1,429 @@
+package work.igor.telephone
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.EntityState
+import work.igor.commun.Hs
+import work.igor.commun.Layout
+import work.igor.commun.Option
+import work.igor.commun.RecentColors
+import work.igor.commun.ServiceCall
+import work.igor.commun.TileSpec
+import work.igor.commun.kelvinColor
+import work.igor.commun.lightColor
+import work.igor.commun.optionsFor
+import work.igor.commun.summary
+import work.igor.commun.tileLook
+import work.igor.commun.wheelHs
+import work.igor.commun.wheelPoint
+import work.igor.commun.whiteWords
+import kotlin.math.roundToInt
+
+private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
+
+/**
+ * The long press (croquis 51, then 53): the thing's name and state, its
+ * switch and its big bar, then one line per setting with its value now;
+ * a line opens its own page, sliding in from the right (« ‹ Salon » goes
+ * back). Short choices stay on the main page; a player's sources kept on its
+ * tile are big buttons there. A slider sends once, when let go.
+ *
+ * [page]: the page open at first (a capture); [recent]: the last colours
+ * (a capture; otherwise those kept on the phone).
+ */
+@Composable
+fun OptionsPanel(
+    spec: TileSpec?,
+    state: EntityState,
+    page: String? = null,
+    recent: List<Hs>? = null,
+    onCall: (ServiceCall) -> Unit,
+) {
+    val options = remember(state, spec) { optionsFor(state, spec) }
+    val look = tileLook(spec ?: TileSpec(state.entityId, null, null), state)
+    val name = spec?.name ?: state.name
+    var open by remember(state.entityId) { mutableStateOf(page) }
+    val opened = options.firstOrNull { it.label == open }
+    if (opened == null && open != null) open = null
+
+    val context = LocalContext.current
+    val still = LocalInspectionMode.current
+    var colours by remember { mutableStateOf(recent ?: if (still) emptyList() else Store(context).recentColors) }
+    val chosen: (Hs) -> Unit = { hs ->
+        colours = RecentColors.add(colours, hs)
+        if (recent == null && !still) Store(context).recentColors = colours
+    }
+
+    if (open != null && LocalOnBackPressedDispatcherOwner.current != null) BackHandler { open = null }
+
+    Column(
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(IgorColors.fond)
+            .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp),
+    ) {
+        Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait))
+        Spacer(Modifier.height(14.dp))
+        AnimatedContent(
+            targetState = opened,
+            transitionSpec = {
+                if (targetState != null) (slideInHorizontally { it } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut())
+                else (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it } + fadeOut())
+            },
+            label = "page",
+        ) { o ->
+            if (o == null) MainPage(state, name, look.detail, options, onOpen = { open = it }, onCall = onCall)
+            else Column(Modifier.fillMaxWidth()) {
+                Text("‹ $name", style = style.copy(color = IgorColors.pale, fontSize = 15.sp),
+                    modifier = Modifier.semantics { contentDescription = "Retour à $name" }.clickable(role = Role.Button) { open = null }.padding(vertical = 4.dp))
+                Text(o.label, style = style.copy(fontSize = 20.sp), modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                when (o) {
+                    is Option.Hue -> HuePage(o, colours, onCall, chosen)
+                    is Option.White -> WhitePage(o, onCall)
+                    is Option.Choices -> o.choices.forEach { c -> ListRow(c.label, c.detail, c.selected) { onCall(c.call) } }
+                    else -> {}
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainPage(state: EntityState, name: String, detail: String, options: List<Option>, onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(name, style = style.copy(fontSize = 20.sp))
+        Text(detail, style = style.copy(color = IgorColors.pale, fontSize = 14.sp))
+        if (options.isEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Text(
+                if (state.domain == "lock" || state.domain == "alarm_control_panel") "Se commande à part, avec son code." else "Rien à régler ici.",
+                style = style.copy(color = IgorColors.pale, fontSize = 14.sp),
+            )
+        }
+        var lastWasLine = false
+        options.forEach { o ->
+            val line = o is Option.Hue || o is Option.White || (o is Option.Choices && o.layout == Layout.Page)
+            Spacer(Modifier.height(if (line && lastWasLine) 8.dp else 16.dp))
+            lastWasLine = line
+            when (o) {
+                is Option.Slider -> if (o.label == "Luminosité") Level(o, if (state.state == "on") Color(lightColor(state)) else IgorColors.sourd, onCall)
+                else LineSlider(o, onCall)
+                is Option.Toggle -> Toggle(o, onCall)
+                is Option.Hue -> Line(o.label, o.summary(), o.current?.let { Color(it) }) { onOpen(o.label) }
+                is Option.White -> Line(o.label, o.summary(), null) { onOpen(o.label) }
+                is Option.Choices -> when (o.layout) {
+                    Layout.Page -> Line(o.label, o.summary(), null) { onOpen(o.label) }
+                    Layout.Inline -> {
+                        Label(o.label)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            o.choices.forEach { c -> Pill(c.label, c.selected, Modifier.weight(1f)) { onCall(c.call) } }
+                        }
+                    }
+                    Layout.Big -> BigChoices(o, onCall)
+                }
+                is Option.Actions -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    o.actions.forEach { a ->
+                        val view = LocalView.current
+                        Column(
+                            Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
+                                .clickable(role = Role.Button) { Haptics.touch(view); onCall(a.call) }.padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                        ) {
+                            MdiIcon(a.icon, IgorColors.texte, 20.dp)
+                            Text(a.label, style = style.copy(fontSize = 12.sp, color = IgorColors.pale), maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        // The sources are chosen and named on the site, on the tile (the application will come later).
+        if (state.domain == "media_player" && options.any { it.label == "Source" }) {
+            Spacer(Modifier.height(14.dp))
+            Text("Les sources se choisissent sur le site (✎ Modifier).", style = style.copy(color = IgorColors.sourd, fontSize = 13.sp))
+        }
+    }
+}
+
+@Composable
+private fun Label(t: String) = Text(t, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(bottom = 6.dp))
+
+/** A setting's line: its name, its value now, and « › » to its page. */
+@Composable
+private fun Line(label: String, value: String?, dot: Color?, onClick: () -> Unit) {
+    val view = LocalView.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+            .semantics { stateDescription = value ?: "en couleur" }
+            .clickable(role = Role.Button) { Haptics.touch(view); onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
+        if (dot != null) Box(Modifier.size(14.dp).clip(CircleShape).background(dot))
+        if (value != null) Text(value, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), maxLines = 1)
+        Text("  ›", style = style.copy(color = IgorColors.pale, fontSize = 16.sp))
+    }
+}
+
+/** A choice on its page: one per line, the chosen one light. */
+@Composable
+private fun ListRow(label: String, detail: String?, on: Boolean, onClick: () -> Unit) {
+    val view = LocalView.current
+    Row(
+        Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (on) IgorColors.texte else IgorColors.carte)
+            .semantics { stateDescription = if (on) "choisi" else "" }
+            .clickable(role = Role.RadioButton) { Haptics.touch(view); onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.fond else IgorColors.texte), maxLines = 1)
+            if (detail != null) Text(detail, style = style.copy(fontSize = 12.sp, color = if (on) IgorColors.fond.copy(alpha = 0.66f) else IgorColors.pale), maxLines = 1)
+        }
+        if (on) Text("✓", style = style.copy(fontSize = 16.sp, color = IgorColors.fond))
+    }
+}
+
+/** A player's own sources (croquis 53): big buttons, two by two, the name given, the real one small. */
+@Composable
+private fun BigChoices(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        o.choices.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { c ->
+                    val view = LocalView.current
+                    Column(
+                        Modifier.weight(1f).height(74.dp).clip(RoundedCornerShape(16.dp)).background(if (c.selected) IgorColors.texte else IgorColors.carte)
+                            .semantics { stateDescription = if (c.selected) "choisie" else "" }
+                            .clickable(role = Role.RadioButton) { Haptics.touch(view); onCall(c.call) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(c.label, style = style.copy(fontSize = 16.sp, color = if (c.selected) IgorColors.fond else IgorColors.texte), maxLines = 1)
+                        if (c.detail != null) Text(c.detail!!, style = style.copy(fontSize = 12.sp, color = if (c.selected) IgorColors.fond.copy(alpha = 0.66f) else IgorColors.pale), maxLines = 1)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Pill(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val view = LocalView.current
+    Box(
+        modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(if (on) IgorColors.texte else IgorColors.carte)
+            .semantics { stateDescription = if (on) "choisi" else "" }
+            .clickable(role = Role.RadioButton) { Haptics.touch(view); onClick() }.padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = style.copy(fontSize = 14.sp, color = if (on) IgorColors.fond else IgorColors.texte), maxLines = 1) }
+}
+
+/** The switch, as on the site: light when on. */
+@Composable
+private fun Toggle(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
+    val view = LocalView.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+            .semantics { stateDescription = if (o.on) "oui" else "non" }
+            .clickable(role = Role.Switch) { Haptics.touch(view); onCall(o.call) }.padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(o.label, style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
+        Box(Modifier.width(40.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (o.on) IgorColors.texte else IgorColors.trait).padding(3.dp),
+            contentAlignment = if (o.on) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(if (o.on) IgorColors.fond else IgorColors.sourd))
+        }
+    }
+}
+
+/** The big bar of croquis 51: dragged up and down, sent when let go. */
+@Composable
+private fun Level(o: Option.Slider, color: Color, onCall: (ServiceCall) -> Unit) {
+    var value by remember(o.value) { mutableFloatStateOf(o.value) }
+    val view = LocalView.current
+    fun at(y: Float, h: Float) = (o.max - (y / h).coerceIn(0f, 1f) * (o.max - o.min)).coerceIn(o.min, o.max)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("${o.label} · ${value.roundToInt()} ${o.unit}", style = style.copy(color = IgorColors.pale, fontSize = 13.sp))
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.width(110.dp).height(180.dp).clip(RoundedCornerShape(28.dp)).background(IgorColors.carte2)
+                .semantics { contentDescription = o.label; stateDescription = "${value.roundToInt()} ${o.unit}" }
+                .pointerInput(o) {
+                    detectVerticalDragGestures(
+                        onDragEnd = { Haptics.touch(view); onCall(o.call(value)) },
+                        onVerticalDrag = { change, _ -> value = at(change.position.y, size.height.toFloat()) },
+                    )
+                }
+                .pointerInput(o) { detectTapGestures { p -> value = at(p.y, size.height.toFloat()); Haptics.touch(view); onCall(o.call(value)) } },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight(((value - o.min) / (o.max - o.min)).coerceIn(0.02f, 1f)).background(color))
+        }
+    }
+}
+
+@Composable
+private fun LineSlider(o: Option.Slider, onCall: (ServiceCall) -> Unit) {
+    var value by remember(o.value) { mutableFloatStateOf(o.value) }
+    val steps = (((o.max - o.min) / o.step).roundToInt() - 1).coerceIn(0, 200)
+    Label("${o.label} · ${if (o.step < 1f) value.toString().replace('.', ',') else value.roundToInt().toString()} ${o.unit}")
+    Slider(
+        value = value, onValueChange = { value = it }, valueRange = o.min..o.max, steps = if (steps <= 100) steps else 0,
+        onValueChangeFinished = { onCall(o.call(value)) },
+        colors = SliderDefaults.colors(thumbColor = IgorColors.texte, activeTrackColor = IgorColors.texte, inactiveTrackColor = IgorColors.carte2,
+            activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+    )
+}
+
+private val HUES = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+
+/**
+ * The colour page: the whole wheel, touched or dragged (the colour is sent
+ * when let go), and the last four colours chosen on this phone.
+ */
+@Composable
+private fun HuePage(o: Option.Hue, recent: List<Hs>, onCall: (ServiceCall) -> Unit, chosen: (Hs) -> Unit) {
+    val view = LocalView.current
+    var mark by remember(o.hue, o.saturation, o.current) {
+        mutableStateOf(if (o.current != null && o.hue != null && o.saturation != null) Hs(o.hue!!.roundToInt().mod(360), o.saturation!!.roundToInt().coerceIn(0, 100)) else null)
+    }
+    fun send(hs: Hs) { Haptics.touch(view); chosen(hs); onCall(o.call(hs.hue.toDouble(), hs.saturation.toDouble())) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        val side = 240.dp
+        val radius = with(LocalDensity.current) { side.toPx() / 2 }
+        fun at(p: Offset) = wheelHs(p.x - radius, p.y - radius, radius)
+        Canvas(
+            Modifier.size(side)
+                .semantics { contentDescription = "Roue des couleurs"; stateDescription = mark?.let { "teinte ${it.hue}°, ${it.saturation} %" } ?: "aucune" }
+                .pointerInput(o) {
+                    detectDragGestures(
+                        onDragStart = { p -> mark = at(p) },
+                        onDragEnd = { mark?.let(::send) },
+                        onDrag = { change, _ -> mark = at(change.position) },
+                    )
+                }
+                .pointerInput(o) { detectTapGestures { p -> at(p).also { mark = it; send(it) } } },
+        ) {
+            val r = size.minDimension / 2
+            // The hues round the wheel (red on the right, clockwise), white towards the middle.
+            drawCircle(Brush.sweepGradient(HUES, center), r)
+            drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), center, r), r)
+            mark?.let { hs ->
+                val (x, y) = wheelPoint(hs, r)
+                val c = center + Offset(x, y)
+                drawCircle(Color(hs.argb), 11.dp.toPx(), c)
+                drawCircle(IgorColors.fond, 12.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+                drawCircle(Color.White, 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+            }
+        }
+        Text("Touchez ou glissez sur la roue.", style = style.copy(color = IgorColors.pale, fontSize = 12.sp), modifier = Modifier.padding(top = 8.dp))
+        if (recent.isNotEmpty()) {
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                recent.forEach { hs ->
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).background(Color(hs.argb))
+                            .then(if (hs == mark) Modifier.border(2.dp, IgorColors.texte, CircleShape) else Modifier)
+                            .semantics { contentDescription = "couleur récente" }
+                            .clickable(role = Role.Button) { mark = hs; send(hs) },
+                    )
+                }
+            }
+            Text("Vos dernières couleurs", style = style.copy(color = IgorColors.pale, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+/** The white page: a bar from warm (left) to cold (right), touched or dragged, sent when let go. */
+@Composable
+private fun WhitePage(o: Option.White, onCall: (ServiceCall) -> Unit) {
+    val view = LocalView.current
+    var kelvin by remember(o.kelvin) { mutableIntStateOf(o.kelvin ?: -1) }
+    fun at(x: Float, w: Float) = (o.min + (x / w).coerceIn(0f, 1f) * (o.max - o.min)).roundToInt()
+    fun send() { if (kelvin > 0) { Haptics.touch(view); onCall(o.call(kelvin)) } }
+    Column(Modifier.fillMaxWidth()) {
+        Text(if (kelvin > 0) "${whiteWords(kelvin)} · $kelvin K" else "La lampe est en couleur.", style = style.copy(color = IgorColors.pale, fontSize = 14.sp))
+        Spacer(Modifier.height(10.dp))
+        val stops = (0..6).map { Color(kelvinColor(o.min + (o.max - o.min) * it / 6.0)) }
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(stops))
+                .semantics { contentDescription = "Blanc, du chaud au froid"; stateDescription = if (kelvin > 0) "$kelvin kelvins" else "aucun" }
+                .pointerInput(o) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = { send() },
+                        onHorizontalDrag = { change, _ -> kelvin = at(change.position.x, size.width.toFloat()) },
+                    )
+                }
+                .pointerInput(o) { detectTapGestures { p -> kelvin = at(p.x, size.width.toFloat()); send() } },
+        ) {
+            if (kelvin > 0) {
+                val f = (kelvin - o.min).toFloat() / (o.max - o.min)
+                Box(Modifier.offset(x = (maxWidth - 8.dp) * f).width(8.dp).fillMaxHeight().padding(vertical = 8.dp).clip(RoundedCornerShape(4.dp)).background(IgorColors.fond))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text("chaud", style = style.copy(color = IgorColors.pale, fontSize = 12.sp), modifier = Modifier.weight(1f))
+            Text("froid", style = style.copy(color = IgorColors.pale, fontSize = 12.sp), textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
+    }
+}

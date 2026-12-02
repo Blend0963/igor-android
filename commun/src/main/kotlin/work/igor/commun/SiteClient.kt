@@ -13,6 +13,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import java.util.Base64
 
 /** How a request reaches the site (HttpURLConnection on the phone, a script in tests). */
@@ -28,7 +30,24 @@ sealed interface Paired {
     data class Refused(val reason: String) : Paired
 }
 
-data class Me(val id: String, val name: String, val role: String, val disarm: Boolean, val talk: Boolean, val locked: Boolean)
+data class Me(
+    val id: String, val name: String, val role: String, val disarm: Boolean, val talk: Boolean, val locked: Boolean,
+    /** The owner's own device: every view, everything its role lists. */
+    val admin: Boolean = false,
+    /** The only views this device shows (the tablet of switches), or null for all. */
+    val views: List<String>? = null,
+    val dashboards: List<String> = emptyList(),
+    /** Where it lands ("/igor-admin" or "/igor-admin/commandes"). */
+    val home: String? = null,
+    /** The dashboards it may change: an administrator's only. */
+    val edit: List<String> = emptyList(),
+)
+
+/** A dashboard the device may open. */
+data class BoardRef(val urlPath: String, val title: String)
+
+/** A dashboard as the site gives it: its views as Home Assistant keeps them, and the drawing of each icon it names. */
+data class RawBoard(val title: String, val views: List<JsonElement>, val icons: Map<String, String>)
 
 data class EntityState(val entityId: String, val state: String, val attributes: JsonObject) {
     val name: String get() = (attributes["friendly_name"] as? JsonPrimitive)?.contentOrNull ?: entityId
@@ -51,10 +70,11 @@ sealed interface Disarm {
     data class Failed(val reason: String) : Disarm
 }
 
-/** Igor's answer, and what he did, as short labels. */
-data class Reply(val text: String, val done: List<String>)
+/** Igor's answer, what he did as short labels, and the cards that answer (as the dashboards keep them). */
+data class Reply(val text: String, val done: List<String>, val scene: List<JsonObject> = emptyList())
 
-class SiteException(val status: Int, message: String) : Exception(message)
+/** `error`: the site's own word for a refusal (« refused », « replayed »…), when it gave one. */
+class SiteException(val status: Int, message: String, val error: String? = null) : Exception(message)
 
 /**
  * The phone's side of the site's door for applications (/site/app). Every
@@ -69,7 +89,9 @@ class SiteClient(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Site time minus phone time, as last learnt (kept by the app between runs). */
     clockOffset: Long = 0,
-) {
+    /** How the stream of changes is opened (/site/app/evenements); none, no stream. */
+    private val stream: StreamTransport? = null,
+) : HouseSource {
     var deviceId: String? = deviceId
         private set
     var clockOffset: Long = clockOffset
@@ -104,13 +126,88 @@ class SiteClient(
         // Waiting for the owner reads as a plain refusal; anything else is said.
         if (a.status == 401 && errorOf(a.body) == "refused") return null
         val o = obj(ok(a).body)
+        val admin = o.bool("admin")
         return Me(
             id = o.str("id"), name = o.str("name"), role = o.str("role"),
             disarm = o.bool("disarm"), talk = o.bool("talk"), locked = o.bool("locked"),
+            admin = admin,
+            views = (o["views"] as? JsonArray)?.let { names(it, VIEW) },
+            dashboards = (o["dashboards"] as? JsonArray)?.let { names(it, BOARD) } ?: emptyList(),
+            home = o.str("home").takeIf { HOME.matches(it) },
+            // Only an administrator edits, whatever the answer says.
+            edit = if (admin) (o["edit"] as? JsonArray)?.let { names(it, BOARD) } ?: emptyList() else emptyList(),
         )
     }
 
-    suspend fun states(): List<EntityState> {
+    suspend fun tableaux(): List<BoardRef> {
+        val list = runCatching { json.parseToJsonElement(ok(signed("GET", "/site/app/tableaux", null)).body) as JsonArray }
+            .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
+        return list.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val path = o.str("url_path").takeIf { BOARD.matches(it) } ?: return@mapNotNull null
+            BoardRef(path, o.str("title").ifBlank { path })
+        }
+    }
+
+    suspend fun tableau(name: String): RawBoard {
+        if (!BOARD.matches(name)) throw SiteException(0, "Nom de tableau illisible.")
+        val a = signed("GET", "/site/app/tableau/$name", null)
+        if (a.status == 404) throw SiteException(404, "Ce tableau n'est pas ouvert à cet appareil.")
+        val o = runCatching { json.parseToJsonElement(ok(a).body) as JsonObject }
+            .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
+        val views = (o["views"] as? JsonArray)?.toList() ?: throw SiteException(200, "Réponse du site illisible.")
+        val icons = (o["icons"] as? JsonObject)?.mapNotNull { (k, v) ->
+            val path = (v as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (path != null && ICON.matches(k)) k to path else null
+        }?.toMap() ?: emptyMap()
+        return RawBoard(o.str("title").ifBlank { name }, views, icons)
+    }
+
+    /** What was said, as the site heard it (the recording is sent as it is, signed). */
+    suspend fun transcribe(audio: ByteArray, mime: String): String {
+        if (audio.isEmpty() || !AUDIO.matches(mime)) throw SiteException(0, "Enregistrement illisible.")
+        val a = signed("POST", "/site/app/igor/stt", audio, mime)
+        when (a.status) {
+            200 -> {}
+            413 -> throw SiteException(413, "L'enregistrement est trop long.")
+            502 -> throw SiteException(502, "La transcription ne répond pas.")
+            else -> ok(a)
+        }
+        return obj(a.body).str("text")
+    }
+
+    /**
+     * The changes of state as they happen. Ends when the site closes the
+     * stream; the caller then reads everything again and opens it anew.
+     */
+    override fun events(): Flow<Event> = flow {
+        val s = stream ?: throw SiteException(0, "Pas de flux sur cet appareil.")
+        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        var opened: StreamAnswer? = null
+        for (attempt in 0..1) {
+            val path = "/site/app/evenements"
+            val a = s.open(site.base + path, Protocol.headers(signer, id, "GET", site.host, path, ByteArray(0), clock() + clockOffset))
+            val serverTime = if (a.status == 401) clockRefusal(a.body) else null
+            if (serverTime == null) { opened = a; break }
+            clockOffset = serverTime - clock()
+        }
+        val a = opened ?: throw SiteException(503, "Le site vient de redémarrer : réessayez dans deux minutes.")
+        when (a.status) {
+            200 -> {}
+            404 -> { a.close(); throw SiteException(404, "Le site ne donne pas encore les changements en direct.") }
+            else -> { a.close(); ok(Answer(a.status, a.body)) }
+        }
+        // Closed however this ends: the site closed it, the screen left, or the reader stopped before reading.
+        try {
+            emit(Event.Opened)
+            val parser = SseParser()
+            a.lines.collect { line -> parser.feed(line)?.let { emit(it) } }
+        } finally {
+            a.close()
+        }
+    }
+
+    override suspend fun states(): List<EntityState> {
         val list = runCatching { json.parseToJsonElement(ok(signed("GET", "/site/app/states", null)).body) as JsonArray }
             .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
         return list.mapNotNull { e ->
@@ -152,18 +249,23 @@ class SiteClient(
     }
 
     suspend fun ask(text: String): Reply {
-        val a = ok(signed("POST", "/site/app/igor/ask", JsonObject(mapOf("text" to JsonPrimitive(text))).toString().toByteArray()))
-        val o = obj(a.body)
+        val a = signed("POST", "/site/app/igor/ask", JsonObject(mapOf("text" to JsonPrimitive(text))).toString().toByteArray())
+        when (a.status) {
+            429 -> throw SiteException(429, "Trop de questions : attendez une minute.")
+            502 -> throw SiteException(502, "Igor ne répond pas.")
+        }
+        val o = obj(ok(a).body)
         val done = (o["actions"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("label") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
-        return Reply(o.str("answer"), done)
+        val scene = (o["scene"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+        return Reply(o.str("answer"), done, scene)
     }
 
-    private suspend fun signed(method: String, path: String, body: ByteArray?): Answer {
+    private suspend fun signed(method: String, path: String, body: ByteArray?, contentType: String = "application/json"): Answer {
         val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
         var answer: Answer? = null
         for (attempt in 0..1) {
             val headers = Protocol.headers(signer, id, method, site.host, path, body ?: ByteArray(0), clock() + clockOffset) +
-                (if (body != null) mapOf("Content-Type" to "application/json") else emptyMap())
+                (if (body != null) mapOf("Content-Type" to contentType) else emptyMap())
             val a = transport.send(method, site.base + path, headers, body)
             val serverTime = if (a.status == 401) clockRefusal(a.body) else null
             if (serverTime == null) return a
@@ -171,7 +273,7 @@ class SiteClient(
             answer = a
         }
         // Twice the clock, with the site's own time: the site has just started and refuses what it cannot vouch for.
-        throw SiteException(answer!!.status, "Le site vient de redémarrer : réessayez dans deux minutes.")
+        throw SiteException(503, "Le site vient de redémarrer : réessayez dans deux minutes.")
     }
 
     private fun errorOf(body: String): String? = runCatching { obj(body)["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
@@ -190,7 +292,17 @@ class SiteClient(
             502 -> "Home Assistant ne répond pas."
             else -> "Le site a répondu ${a.status}."
         }
-        throw SiteException(a.status, why)
+        throw SiteException(a.status, why, errorOf(a.body))
+    }
+
+    private fun names(a: JsonArray, shape: Regex) = a.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.takeIf(shape::matches) }
+
+    private companion object {
+        val BOARD = Regex("^igor-[a-z0-9-]{1,40}$")
+        val VIEW = Regex("^[a-z0-9-]{1,60}$")
+        val HOME = Regex("^/igor-[a-z0-9-]{1,40}(/[a-z0-9-]{1,60})?$")
+        val ICON = Regex("^mdi:[a-z0-9-]{1,64}$")
+        val AUDIO = Regex("^audio/[a-z0-9.+-]{1,40}$")
     }
 
     private fun obj(text: String): JsonObject = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { JsonObject(emptyMap()) }
