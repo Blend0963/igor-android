@@ -1,11 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- La voix : demandée au premier usage ; enregistrée seulement le temps de l'envoyer au site, puis effacée. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Cache les fenêtres d'autres applications posées sur les écrans d'Igor (Android 12 et plus). -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- La position (réglage « Position du téléphone », éteint par défaut) : GPS et réseau d'Android, sans les services Google.
+         L'arrière-plan est demandé à part (Android 10 et plus). -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Le relais GPS de l'autoradio : Igor, choisi comme « application de position fictive », donne les positions du téléphone à Android. -->
+    <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" tools:ignore="MockLocation,ProtectedPermissions" />
+    <!-- Sans GPS (tablette), l'application s'installe quand même. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
 
     <application
         android:allowBackup="false"
