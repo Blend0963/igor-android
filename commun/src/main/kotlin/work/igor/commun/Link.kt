@@ -1,0 +1,335 @@
+package work.igor.commun
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
+
+/*
+ * The permanent connection (plan 5): what the site sends a device on its
+ * stream besides the states (messages, orders, positions), read and checked
+ * here, without anything of Android; and the loop that keeps the stream open,
+ * shows each message once, follows the fresh orders and acknowledges them.
+ */
+
+/** A notification from Igor: plain text, never HTML, bounded (80 and 1000 characters). */
+data class DeviceMessage(val id: String, val title: String, val text: String, val at: Long)
+
+/** Where « ouvrir » leads: the conversation, or a board (and one of its views). */
+sealed interface OpenTarget {
+    val text: String
+
+    data object Conversation : OpenTarget { override val text = "conversation" }
+    data class Board(val name: String, val view: String?) : OpenTarget {
+        override val text get() = "tableau/$name" + (view?.let { "/$it" } ?: "")
+    }
+
+    companion object {
+        private val BOARD = Regex("^tableau/([a-z0-9-]{1,40})(?:/([a-z0-9-]{1,60}))?$")
+
+        /** Checked again wherever it is used (an intent may come from elsewhere). */
+        fun parse(v: String?): OpenTarget? {
+            if (v == null) return null
+            if (v == "conversation") return Conversation
+            val m = BOARD.matchEntire(v) ?: return null
+            return Board(m.groupValues[1], m.groupValues[2].ifEmpty { null })
+        }
+    }
+}
+
+/** What Igor asks the device to do. */
+sealed interface DeviceOrder {
+    data class Screen(val on: Boolean) : DeviceOrder
+    /** 0 to 100. */
+    data class Brightness(val percent: Int) : DeviceOrder
+    data object Home : DeviceOrder
+    data object Ring : DeviceOrder
+    data class Open(val target: OpenTarget) : DeviceOrder
+
+    /** In words, for the person (the notification that brings Igor in front). */
+    val label: String get() = when (this) {
+        is Screen -> if (on) "Allumer l'écran" else "Éteindre l'écran"
+        is Brightness -> "Luminosité à $percent %"
+        Home -> "Revenir à l'accueil"
+        Ring -> "Faire sonner l'appareil"
+        is Open -> when (val t = target) {
+            OpenTarget.Conversation -> "Ouvrir la conversation"
+            is OpenTarget.Board -> "Ouvrir le tableau ${t.name}" + (t.view?.let { " ($it)" } ?: "")
+        }
+    }
+
+    companion object {
+        /** Older than two minutes (an « allume l'écran » of the evening must not fall in the night), or too far ahead: not followed. */
+        fun fresh(at: Long, siteNow: Long): Boolean = siteNow - at <= 120_000 && at - siteNow <= 5 * 60_000
+    }
+}
+
+/** A position, as sent by a device or relayed by the site. */
+data class PositionFix(
+    val lat: Double, val lon: Double, val accuracy: Double,
+    val speed: Double?, val bearing: Double?, val altitude: Double?,
+    val at: Long,
+) {
+    val valid: Boolean get() =
+        lat.isFinite() && lat in -90.0..90.0 && lon.isFinite() && lon in -180.0..180.0 &&
+            accuracy.isFinite() && accuracy in 0.0..100_000.0 &&
+            (speed == null || (speed.isFinite() && speed in 0.0..200.0)) &&
+            (bearing == null || (bearing.isFinite() && bearing in 0.0..360.0)) &&
+            (altitude == null || (altitude.isFinite() && altitude in -1_000.0..20_000.0))
+
+    fun toJson(): JsonObject = JsonObject(buildMap {
+        put("lat", JsonPrimitive(lat)); put("lon", JsonPrimitive(lon)); put("accuracy", JsonPrimitive(accuracy))
+        speed?.let { put("speed", JsonPrimitive(it)) }
+        bearing?.let { put("bearing", JsonPrimitive(it)) }
+        altitude?.let { put("altitude", JsonPrimitive(it)) }
+        put("at", JsonPrimitive(at))
+    })
+}
+
+/** Reading the events of the permanent connection: anything malformed is dropped, or only acknowledged when it has an id. */
+internal object Inbox {
+    val ID = Regex("^[A-Za-z0-9-]{1,64}$")
+
+    /** Plain text: no control character but the line break, bounded. */
+    fun plain(s: String, max: Int): String =
+        s.filter { it == '\n' || !it.isISOControl() }.trim().take(max)
+
+    private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    private fun JsonObject.num(k: String): Double? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+    private fun JsonObject.long(k: String): Long? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
+    private fun JsonObject.id(): String? = str("id")?.takeIf(ID::matches)
+
+    fun message(o: JsonObject): Event? {
+        val id = o.id() ?: return null
+        if (o.str("kind") != "notification") return Event.Ignored(id)
+        val title = plain(o.str("title") ?: "", 80)
+        val text = plain(o.str("text") ?: "", 1000)
+        if (title.isEmpty() && text.isEmpty()) return Event.Ignored(id)
+        return Event.Message(DeviceMessage(id, title.ifEmpty { "Igor" }, text, o.long("at") ?: 0))
+    }
+
+    fun order(o: JsonObject): Event? {
+        val id = o.id() ?: return null
+        val at = o.long("at") ?: return Event.Ignored(id)
+        val order: DeviceOrder? = when (o.str("kind")) {
+            "ecran" -> when (o.str("value")) { "on" -> DeviceOrder.Screen(true); "off" -> DeviceOrder.Screen(false); else -> null }
+            "luminosite" -> o.num("value")?.takeIf { it in 0.0..100.0 && it == Math.floor(it) }?.let { DeviceOrder.Brightness(it.toInt()) }
+            "accueil" -> DeviceOrder.Home
+            "sonner" -> DeviceOrder.Ring
+            "ouvrir" -> OpenTarget.parse(o.str("value"))?.let(DeviceOrder::Open)
+            else -> null
+        }
+        return order?.let { Event.Order(id, at, it) } ?: Event.Ignored(id)
+    }
+
+    fun position(o: JsonObject): Event? {
+        val from = plain(o.str("from") ?: "", 64)
+        val fix = PositionFix(
+            lat = o.num("lat") ?: return null, lon = o.num("lon") ?: return null, accuracy = o.num("accuracy") ?: return null,
+            speed = o.num("speed"), bearing = o.num("bearing"), altitude = o.num("altitude"),
+            at = o.long("at") ?: return null,
+        )
+        return if (fix.valid) Event.Position(from, fix) else null
+    }
+}
+
+/** The ids already shown or done, so that what the site sends again is not shown twice; kept between runs. */
+class SeenIds(private val max: Int = 500) {
+    private val ids = LinkedHashSet<String>()
+
+    /** False when already seen. */
+    @Synchronized fun add(id: String): Boolean {
+        if (!ids.add(id)) return false
+        while (ids.size > max) ids.remove(ids.first())
+        return true
+    }
+
+    @Synchronized fun encode(): String = ids.joinToString(",")
+
+    companion object {
+        fun decode(text: String?, max: Int = 500): SeenIds = SeenIds(max).apply {
+            text?.split(',')?.filter(Inbox.ID::matches)?.forEach { add(it) }
+        }
+    }
+}
+
+/** What is left to acknowledge (/recu), a hundred at a time; bounded, the oldest give way. */
+class AckQueue(private val max: Int = 1_000) {
+    private val ids = LinkedHashSet<String>()
+    val size: Int @Synchronized get() = ids.size
+
+    @Synchronized fun add(id: String) {
+        ids.add(id)
+        while (ids.size > max) ids.remove(ids.first())
+    }
+
+    @Synchronized fun next(): List<String> = ids.take(100)
+
+    @Synchronized fun done(sent: List<String>) { ids.removeAll(sent.toSet()) }
+}
+
+/**
+ * The wait before opening the stream again: 1 s, doubled each time, a minute
+ * at most. It starts again from 1 s only after a stream that held `stableMs`
+ * (a site that closes it at once is not hammered).
+ */
+class Backoff(
+    private val firstMs: Long = 1_000,
+    private val maxMs: Long = 60_000,
+    private val stableMs: Long = 30_000,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private var nextMs = firstMs
+    private var openedAt: Long? = null
+
+    fun opened() { openedAt = clock() }
+
+    fun next(): Long {
+        val o = openedAt
+        if (o != null && clock() - o >= stableMs) nextMs = firstMs
+        openedAt = null
+        val wait = nextMs
+        nextMs = (nextMs * 2).coerceAtMost(maxMs)
+        return wait
+    }
+}
+
+enum class LinkStatus {
+    /** Not started (the switch is off, or the phone is not paired). */
+    Off,
+    Connecting,
+    /** The stream is open. */
+    Connected,
+    /** Fallen: opened again after a wait. */
+    Waiting,
+    /** The site no longer knows this device: pairing again is the only way. */
+    Refused,
+}
+
+/** Where the connection reads and acknowledges (the site's client; a script in tests). */
+interface LinkSource {
+    fun events(): Flow<Event>
+    /** Acknowledges (100 ids at most); throws when it did not pass. */
+    suspend fun received(ids: List<String>)
+    /** The site's clock, as the device knows it (to judge an order fresh). */
+    fun siteNow(): Long
+}
+
+/** What the device does with what comes (Android in the application; a recorder in tests). */
+interface LinkHandler {
+    suspend fun message(m: DeviceMessage)
+    suspend fun order(o: DeviceOrder)
+    /** A position relayed by the site (the car's head unit receives the phone's). */
+    fun position(from: String, fix: PositionFix) {}
+    /** The rest: Opened, the states, Reload. */
+    fun other(e: Event) {}
+}
+
+/**
+ * The permanent connection: opens the stream, gives each message once and
+ * each fresh order once to the handler, acknowledges everything that has an
+ * id (done, already seen, too old, unknown), and opens it again after a
+ * growing wait when it falls. Returns only when the site refuses the device
+ * (or the caller stops it).
+ */
+class DeviceLink(
+    private val source: LinkSource,
+    private val handler: LinkHandler,
+    private val seen: SeenIds,
+    private val backoff: Backoff = Backoff(),
+    private val pause: suspend (Long) -> Unit = { delay(it) },
+    /** Called when an id is newly seen (to keep the list between runs). */
+    private val onSeen: (SeenIds) -> Unit = {},
+) {
+    private val acks = AckQueue()
+    private val _status = MutableStateFlow(LinkStatus.Connecting)
+    val status: StateFlow<LinkStatus> = _status.asStateFlow()
+
+    suspend fun run() {
+        while (true) {
+            _status.value = LinkStatus.Connecting
+            try {
+                source.events().collect { e -> handle(e) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (refused(e)) { _status.value = LinkStatus.Refused; return }
+            }
+            _status.value = LinkStatus.Waiting
+            pause(backoff.next())
+        }
+    }
+
+    private suspend fun handle(e: Event) {
+        when (e) {
+            Event.Opened -> { _status.value = LinkStatus.Connected; backoff.opened(); handler.other(e) }
+            is Event.Message -> {
+                if (seen.add(e.message.id)) { onSeen(seen); safely { handler.message(e.message) } }
+                acks.add(e.message.id)
+            }
+            is Event.Order -> {
+                if (DeviceOrder.fresh(e.at, source.siteNow()) && seen.add(e.id)) { onSeen(seen); safely { handler.order(e.order) } }
+                acks.add(e.id)
+            }
+            is Event.Ignored -> acks.add(e.id)
+            is Event.Position -> safely { handler.position(e.from, e.fix) }
+            else -> handler.other(e)
+        }
+        flush()
+    }
+
+    private suspend fun safely(block: suspend () -> Unit) {
+        try { block() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+    }
+
+    private suspend fun flush() {
+        while (acks.size > 0) {
+            val batch = acks.next()
+            try {
+                source.received(batch)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
+            }
+            acks.done(batch)
+        }
+    }
+
+    /** Removed or not given a role; a restart (503), a replayed request, a wrong clock are not. */
+    private fun refused(e: Throwable) = e is SiteException && (e.status == 403 || (e.status == 401 && e.error != "replayed" && e.error != "clock"))
+}
+
+/** In words, for the settings and the permanent notification. */
+val LinkStatus.text: String get() = when (this) {
+    LinkStatus.Off -> "Éteinte"
+    LinkStatus.Connecting -> "Connexion…"
+    LinkStatus.Connected -> "Igor connecté"
+    LinkStatus.Waiting -> "Coupée : nouvel essai bientôt"
+    LinkStatus.Refused -> "Cet appareil n'est plus reconnu par le site"
+}
+
+/** The device's own rules, by role (the tablet that replaces Fully). */
+object DeviceRules {
+    const val TABLET = "tablette"
+
+    /** The application as Android's home screen: the tablet only, and only once the person asked for it. */
+    fun homeScreen(role: String?, wanted: Boolean): Boolean = role == TABLET && wanted
+
+    /** Full screen, always on, the way out behind the eye and the lock. */
+    fun kiosk(role: String?): Boolean = role == TABLET
+
+    /** The window's brightness (0.01 to 1), or -1 for Android's own; never 0, a black screen looks dead. */
+    fun windowBrightness(percent: Int?, follow: Boolean): Float =
+        if (!follow || percent == null) -1f else percent.coerceIn(1, 100) / 100f
+
+    /** A message's notification number: stable, and above those the application keeps for itself (under 1000). */
+    fun notificationId(id: String): Int = 1_000 + (id.hashCode() and 0x3fffffff)
+}

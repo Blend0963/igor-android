@@ -1,0 +1,199 @@
+package work.igor.telephone
+
+import android.app.admin.DeviceAdminReceiver
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import work.igor.commun.DeviceOrder
+import work.igor.commun.DeviceRules
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Les ordres d'Igor, exécutés sur Android (lus, validés et dédoublonnés dans
+ * `commun`). Un ordre qui ne peut pas se faire ici (administration non
+ * accordée…) est ignoré sans bruit : il a déjà été acquitté.
+ */
+object Orders {
+    /** Combien d'écrans d'Igor sont visibles : visible, l'application se met devant elle-même. */
+    internal val visible = AtomicInteger(0)
+
+    /**
+     * Un jeton tiré à chaque lancement du processus, joint aux intentions que
+     * les ordres envoient à l'écran principal : une autre application ne peut
+     * pas se faire passer pour un ordre d'Igor (l'activité est exportée).
+     */
+    internal val nonce: String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    private val _brightness = MutableStateFlow<Int?>(null)
+    /** La dernière luminosité demandée par Igor (0 à 100), ou null. */
+    val brightness: StateFlow<Int?> = _brightness.asStateFlow()
+    private val _follow = MutableStateFlow(true)
+    val followBrightness: StateFlow<Boolean> = _follow.asStateFlow()
+
+    fun load(ctx: Context) {
+        val s = Store(ctx.applicationContext)
+        _brightness.value = s.brightness
+        _follow.value = s.followBrightness
+    }
+
+    fun setFollowBrightness(ctx: Context, on: Boolean) {
+        Store(ctx.applicationContext).followBrightness = on
+        _follow.value = on
+    }
+
+    fun run(ctx: Context, o: DeviceOrder) {
+        when (o) {
+            is DeviceOrder.Screen -> if (o.on) { wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } } else lock(ctx)
+            is DeviceOrder.Brightness -> {
+                Store(ctx.applicationContext).brightness = o.percent
+                _brightness.value = o.percent
+            }
+            DeviceOrder.Home -> front(ctx, o.label) { putExtra(EXTRA_HOME, true) }
+            DeviceOrder.Ring -> Ringer.start(ctx)
+            is DeviceOrder.Open -> front(ctx, o.label) { putExtra(EXTRA_OPEN, o.target.text) }
+        }
+    }
+
+    /** Allume l'écran quelques secondes (l'activité, devant, le garde ensuite si elle le veut). */
+    @Suppress("DEPRECATION")
+    private fun wake(ctx: Context) {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+        runCatching {
+            pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "igor:ecran").acquire(10_000)
+        }
+    }
+
+    /** Éteint l'écran, si l'administration de l'appareil a été accordée ; sinon rien. */
+    private fun lock(ctx: Context) {
+        if (!IgorAdmin.active(ctx)) return
+        runCatching { (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).lockNow() }
+    }
+
+    /**
+     * Met Igor devant. Visible, il le fait lui-même ; en arrière-plan, Android 10
+     * et plus ne laissent ouvrir une activité que par une notification plein écran.
+     */
+    private fun front(ctx: Context, label: String, extras: Intent.() -> Unit) {
+        val intent = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            .putExtra(EXTRA_NONCE, nonce)
+            .apply(extras)
+        if (visible.get() > 0) {
+            runCatching { ctx.startActivity(intent) }
+            return
+        }
+        // Essayé tout de même (permis à l'écran d'accueil, par exemple) ; la notification couvre le reste, l'écran l'efface.
+        runCatching { ctx.startActivity(intent) }
+        Notices.front(ctx, label, intent)
+    }
+
+    const val EXTRA_NONCE = "igor.ordre"
+    const val EXTRA_WAKE = "igor.ordre.reveil"
+    const val EXTRA_HOME = "igor.ordre.accueil"
+    const val EXTRA_OPEN = "igor.ordre.ouvrir"
+}
+
+/** « sonner » : 20 secondes de sonnerie sur le flux de l'alarme, même en silencieux ; un toucher sur la notification l'arrête. */
+object Ringer {
+    private val main = Handler(Looper.getMainLooper())
+    private var player: MediaPlayer? = null
+    private var restore: Int? = null
+
+    fun start(ctx: Context) {
+        val c = ctx.applicationContext
+        stop(c)
+        val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val uri = RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_RINGTONE)
+            ?: android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI
+        try {
+            restore = am.getStreamVolume(AudioManager.STREAM_ALARM)
+            runCatching { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
+            player = MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setDataSource(c, uri)
+                isLooping = true
+                prepare()
+                start()
+            }
+        } catch (_: Exception) {
+            stop(c)
+            return
+        }
+        Notices.ringing(c)
+        main.postDelayed({ stop(c) }, 20_000)
+    }
+
+    fun stop(ctx: Context) {
+        val c = ctx.applicationContext
+        main.removeCallbacksAndMessages(null)
+        player?.let { runCatching { it.stop() }; it.release() }
+        player = null
+        restore?.let { v -> runCatching { (c.getSystemService(Context.AUDIO_SERVICE) as AudioManager).setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } }
+        restore = null
+        Notices.cancelRinging(c)
+    }
+}
+
+/** L'administration de l'appareil, pour la seule chose qu'Igor en fait : éteindre l'écran (`lockNow`). */
+class IgorAdminReceiver : DeviceAdminReceiver()
+
+object IgorAdmin {
+    private fun component(ctx: Context) = ComponentName(ctx.applicationContext, IgorAdminReceiver::class.java)
+    private fun dpm(ctx: Context) = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+
+    fun active(ctx: Context): Boolean = runCatching { dpm(ctx).isAdminActive(component(ctx)) }.getOrDefault(false)
+
+    /** L'écran d'Android qui l'accorde, avec l'explication. */
+    fun ask(ctx: Context): Intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component(ctx))
+        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Igor s'en sert pour une seule chose : éteindre l'écran quand il le demande. Retirable à tout moment dans ses réglages.")
+
+    fun remove(ctx: Context) { runCatching { dpm(ctx).removeActiveAdmin(component(ctx)) } }
+}
+
+/** La tablette : l'écran d'accueil d'Android (alias désactivé par défaut), seulement en rôle tablette et sur demande. */
+object Kiosk {
+    private fun alias(ctx: Context) = ComponentName(ctx.applicationContext, "work.igor.telephone.Accueil")
+
+    fun homeEnabled(ctx: Context): Boolean =
+        ctx.packageManager.getComponentEnabledSetting(alias(ctx)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+
+    private fun setHome(ctx: Context, on: Boolean) {
+        runCatching {
+            ctx.packageManager.setComponentEnabledSetting(
+                alias(ctx),
+                if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
+    }
+
+    /** Met l'alias d'accord avec le rôle et le souhait (un rôle changé l'éteint). */
+    fun apply(ctx: Context) {
+        val s = Store(ctx.applicationContext)
+        val want = DeviceRules.homeScreen(s.role, s.homeWanted)
+        if (want != homeEnabled(ctx)) setHome(ctx, want)
+    }
+
+    fun setWanted(ctx: Context, on: Boolean) {
+        Store(ctx.applicationContext).homeWanted = on
+        apply(ctx)
+    }
+
+    /** Oublié (désappairé) : plus d'écran d'accueil. */
+    fun off(ctx: Context) = setHome(ctx, false)
+}

@@ -91,7 +91,7 @@ class SiteClient(
     clockOffset: Long = 0,
     /** How the stream of changes is opened (/site/app/evenements); none, no stream. */
     private val stream: StreamTransport? = null,
-) : HouseSource {
+) : HouseSource, LinkSource {
     var deviceId: String? = deviceId
         private set
     var clockOffset: Long = clockOffset
@@ -205,6 +205,41 @@ class SiteClient(
         } finally {
             a.close()
         }
+    }
+
+    /** Acknowledges messages and orders (/recu): the site no longer sends them again. 100 at most. */
+    override suspend fun received(ids: List<String>) {
+        val body = JsonObject(mapOf("ids" to JsonArray(ids.take(100).map(::JsonPrimitive))))
+        ok(signed("POST", "/site/app/recu", body.toString().toByteArray()))
+    }
+
+    override fun siteNow(): Long = clock() + clockOffset
+
+    /**
+     * This device's position (/position), for the roles that send it. Checked
+     * first: out of bounds, nothing is sent.
+     */
+    suspend fun sendPosition(fix: PositionFix): Outcome {
+        if (!fix.valid) return Outcome.Failed("Position hors des bornes.")
+        val a = signed("POST", "/site/app/position", fix.toJson().toString().toByteArray())
+        return when (a.status) {
+            200 -> Outcome.Done
+            403 -> Outcome.Failed("Le rôle de cet appareil n'envoie pas sa position.")
+            429 -> Outcome.Failed("Trop tôt : une position toutes les 5 secondes au plus.")
+            400 -> Outcome.Failed("Position refusée par le site.")
+            else -> Outcome.Failed("Le site a répondu ${a.status}.")
+        }
+    }
+
+    /** The battery and the screen (/etat), shown on the site's « Appareils » page. */
+    suspend fun deviceState(battery: Int?, charging: Boolean?, screenOn: Boolean?): Outcome {
+        val body = JsonObject(buildMap {
+            battery?.takeIf { it in 0..100 }?.let { put("battery", JsonPrimitive(it)) }
+            charging?.let { put("charging", JsonPrimitive(it)) }
+            screenOn?.let { put("screen", JsonPrimitive(if (it) "on" else "off")) }
+        })
+        val a = signed("POST", "/site/app/etat", body.toString().toByteArray())
+        return if (a.status == 200) Outcome.Done else Outcome.Failed("Le site a répondu ${a.status}.")
     }
 
     override suspend fun states(): List<EntityState> {

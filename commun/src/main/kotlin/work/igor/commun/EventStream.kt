@@ -22,11 +22,20 @@ sealed interface Event {
     data class State(val state: EntityState) : Event
     /** Home Assistant came back: what changed meanwhile is lost, read everything again. */
     data object Reload : Event
+    /** A notification for this device (permanent connection, plan 5). */
+    data class Message(val message: DeviceMessage) : Event
+    /** An order for this device, with the site's time it was given. */
+    data class Order(val id: String, val at: Long, val order: DeviceOrder) : Event
+    /** A message or an order this device cannot follow (unknown, malformed): only acknowledged. */
+    data class Ignored(val id: String) : Event
+    /** Another device's position, relayed by the site (`from`: its name). */
+    data class Position(val from: String, val fix: PositionFix) : Event
 }
 
 /**
  * Server-sent events, line by line (/site/app/evenements): `event: etat` with
- * the state as JSON, `event: relire`, comments (`: …`) to keep the line open.
+ * the state as JSON, `event: relire`, comments (`: …`) to keep the line open;
+ * for the permanent connection, `event: message`, `event: ordre`, `event: position`.
  * Anything malformed is skipped.
  */
 class SseParser {
@@ -57,9 +66,14 @@ class SseParser {
         return when (e) {
             "relire" -> Event.Reload
             "etat" -> state(d)?.let(Event::State)
+            "message" -> obj(d)?.let(Inbox::message)
+            "ordre" -> obj(d)?.let(Inbox::order)
+            "position" -> obj(d)?.let(Inbox::position)
             else -> null
         }
     }
+
+    private fun obj(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
 
     private fun state(text: String): EntityState? {
         val o = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
