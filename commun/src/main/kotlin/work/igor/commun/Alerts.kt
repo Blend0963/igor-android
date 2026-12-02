@@ -3,7 +3,7 @@ package work.igor.commun
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Dangers of the house only: a generic « problem » (a train line, a machine's health) is not one. */
-private val PROBLEMS = setOf("safety", "smoke", "gas", "carbon_monoxide", "moisture", "heat", "cold")
+private val PROBLEMS = setOf("safety", "smoke", "gas", "carbon_monoxide", "moisture", "heat", "cold", "tamper")
 
 /** Every entity a board names (tiles, rows, minis, weather), to watch what it shows. */
 fun Board.entities(): Set<String> {
@@ -24,7 +24,14 @@ fun Board.entities(): Set<String> {
 
 /** What the board switches (its tiles): what no longer answering matters at home. */
 fun Board.controlled(): Set<String> =
-    views.flatMap { v -> v.columns.flatten() }.flatMap { c -> if (c is Card.Tiles) c.tiles.mapNotNull { it.entity } else emptyList() }.toSet()
+    views.flatMap { v -> v.columns.flatten() }.flatMap { c ->
+        when (c) {
+            is Card.Tiles -> c.tiles.mapNotNull { it.entity }
+            // The alarm too: « the alarm no longer answers » must be said.
+            is SecurityCard -> listOf(c.alarm)
+            else -> emptyList()
+        }
+    }.toSet()
 
 /**
  * « Ce qui ne va pas », in a few lines: a danger sensor on, a battery low, a

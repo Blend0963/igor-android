@@ -242,7 +242,8 @@ fun tapOf(spec: TileSpec, s: EntityState?): Tap {
         "script" -> Tap.Call(ServiceCall("script.turn_on", id, aim = Aim("on")))
         "media_player" -> Tap.Call(ServiceCall("media_player.media_play_pause", id))
         "vacuum" -> Tap.Call(ServiceCall(if (s.state == "cleaning") "vacuum.pause" else "vacuum.start", id))
-        "input_button", "button" -> Tap.Call(ServiceCall("${s.domain}.press", id))
+        // A helper button is pressed by a touch; a device's own button (restart, open a door…) only from its options.
+        "input_button" -> Tap.Call(ServiceCall("input_button.press", id))
         else -> Tap.Options
     }
 }
@@ -377,12 +378,14 @@ fun optionsFor(s: EntityState, spec: TileSpec? = null): List<Option> {
             Choice("Où es-tu ?", false, ServiceCall("vacuum.locate", id), "mdi:map-marker"),
         )))
         "switch", "input_boolean" -> listOf(Option.Toggle("Activé", on, ServiceCall("${s.domain}.toggle", id, aim = Aim(if (on) "off" else "on"))))
+        "button" -> listOf(Option.Actions("Bouton", listOf(Choice("Appuyer", false, ServiceCall("button.press", id), "mdi:gesture-tap-button"))))
         "input_number", "number" -> {
-            val lo = (s.num("min") ?: 0.0).toFloat()
-            val hi = (s.num("max") ?: 100.0).toFloat().coerceAtLeast(lo + 1)
+            val lo = (s.num("min") ?: 0.0).coerceIn(-1e9, 1e9).toFloat()
+            val hi = (s.num("max") ?: 100.0).coerceIn(-1e9, 1e9).toFloat().coerceAtLeast(lo + 1)
             val step = (s.num("step") ?: 1.0).toFloat().coerceIn(0.01f, (hi - lo).coerceAtLeast(0.01f))
             val now = (s.state.toDoubleOrNull()?.takeIf { it.isFinite() } ?: lo.toDouble()).toFloat().coerceIn(lo, hi)
-            listOf(Option.Slider("Réglage", now, lo, hi, step, s.unit ?: "") { v ->
+            listOf(Option.Slider("Réglage", now, lo, hi, step, s.unit ?: "") { raw ->
+                val v = if (raw.isFinite()) raw else now
                 val snapped = (((v.coerceIn(lo, hi) - lo) / step).roundToInt() * step + lo).toDouble().let { (it * 100).roundToInt() / 100.0 }
                 ServiceCall("${s.domain}.set_value", id, data("value" to snapped), Aim(snapped.toString()))
             })

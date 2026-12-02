@@ -2,6 +2,8 @@ package work.igor.telephone.cards
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,10 +51,15 @@ fun SecurityView(card: SecurityCard, env: CardEnv) {
             Text(look.detail, style = text.copy(fontSize = 13.sp, color = IgorColors.pale), textAlign = TextAlign.Center)
         }
         look.camera?.let { cam ->
-            val call = look.cameraCall
+            // Never from the tablet; on the phone, turning the camera private (no more watching) is asked first.
+            val call = look.cameraCall.takeIf { !env.tablet }
+            var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
-                    .then(if (call != null) Modifier.clickable(role = Role.Switch) { Haptics.touch(view); env.onCall(call) } else Modifier)
+                    .then(if (call != null) Modifier.clickable(role = Role.Switch) {
+                        Haptics.touch(view)
+                        if (look.cameraConfirm && !asking) asking = true else { asking = false; env.onCall(call) }
+                    } else Modifier)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -60,7 +67,10 @@ fun SecurityView(card: SecurityCard, env: CardEnv) {
                 MdiIcon(if (private) "mdi:cctv-off" else "mdi:cctv", if (private) IgorColors.pale else IgorColors.texte, 22.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(cam, style = text.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))
-                if (call != null) Text(if (private) "activer" else "couper", style = text.copy(fontSize = 13.sp, color = IgorColors.pale))
+                if (call != null) Text(
+                    if (asking) "toucher encore pour couper" else if (private) "activer" else "couper",
+                    style = text.copy(fontSize = 13.sp, color = if (asking) IgorColors.ambre else IgorColors.pale),
+                )
             }
         }
     }

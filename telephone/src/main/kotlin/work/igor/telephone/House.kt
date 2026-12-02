@@ -125,9 +125,11 @@ object House {
      * Null and a sentence when it cannot be read: the screen then stays where it was.
      */
     suspend fun open(ctx: Context, name: String): String? {
-        if (name == _landing.value?.board || _others.value.containsKey(name)) return null
-        val c = client(ctx) ?: return "Ce téléphone n'est pas appairé."
-        return try {
+        if (name == _landing.value?.board) return null
+        // Read again at each opening (it may have changed in the editor); the copy kept answers meanwhile.
+        val known = _others.value.containsKey(name)
+        val c = client(ctx) ?: return if (known) null else "Ce téléphone n'est pas appairé."
+        val problem = try {
             val b = Board.of(c.tableau(name))
             _others.value = _others.value + (name to b)
             null
@@ -140,6 +142,7 @@ object House {
         } catch (_: Exception) {
             "Réponse du site illisible."
         }
+        return if (known) null else problem
     }
 
     /** The boards this device may open, for « ⋯ › Tableaux ». */

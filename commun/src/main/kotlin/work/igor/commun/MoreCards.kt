@@ -223,6 +223,8 @@ data class SecurityLook(
     val detail: String,
     /** « caméra privée » / « caméra active », or null without one. */
     val camera: String?,
+    /** Turning the camera private stops the watching: asked first (turning it back on is not). */
+    val cameraConfirm: Boolean = false,
     /** The camera's switch, the only call this card makes. */
     val cameraCall: ServiceCall?,
 )
@@ -233,6 +235,10 @@ fun securityLook(c: SecurityCard, states: Map<String, EntityState>): SecurityLoo
     val alert = states[c.active ?: ""]?.state == "on" || a?.state == "triggered"
     val (level, word, detail) = when {
         a == null -> Triple(AlarmLevel.Unknown, "—", "alarme introuvable")
+        // Never « disarmed » when it does not answer: a central offline is no safe house.
+        a.state in GONE_STATES -> Triple(AlarmLevel.Unknown, "INJOIGNABLE", "l'alarme ne répond pas")
+        // The entry delay: someone is in, the alarm is about to ring.
+        a.state == "pending" -> Triple(AlarmLevel.Alert, "DÉLAI D'ENTRÉE", "désarmer avec le code")
         alert -> Triple(AlarmLevel.Alert, "INTRUSION", "désarmer avec le code")
         on -> Triple(AlarmLevel.Armed, "ARMÉE", "désarmer : avec le code, dans les réglages")
         else -> Triple(AlarmLevel.Off, "DÉSARMÉE", "prête à être armée")
@@ -242,6 +248,7 @@ fun securityLook(c: SecurityCard, states: Map<String, EntityState>): SecurityLoo
     return SecurityLook(
         level, word, detail,
         camera = p?.let { if (it.state == "on") "caméra privée" else if (it.state in GONE_STATES) "caméra injoignable" else "caméra active" },
+        cameraConfirm = switchable && p!!.state != "on",
         cameraCall = if (switchable) ServiceCall("${p!!.domain}.toggle", p.entityId, aim = Aim(if (p.state == "on") "off" else "on")) else null,
     )
 }
