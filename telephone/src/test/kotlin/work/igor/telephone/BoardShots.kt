@@ -73,6 +73,19 @@ object Maquette {
     val env = CardEnv(states, watched = board.controlled())
 }
 
+/** The living room's sound (made up). */
+object Sound {
+    fun s(id: String, state: String, attrs: String = "{}") = EntityState(id, state, Json.parseToJsonElement(attrs) as JsonObject)
+    val card = work.igor.commun.SoundCard("Son du salon", "input_number.volume_tele", "input_boolean.bluetooth",
+        "input_button.bluetooth_appairer", "input_button.bluetooth_deconnecter", "input_text.bluetooth_appareil")
+    val all = listOf(
+        s("input_number.volume_tele", "24", """{"min":0,"max":60,"step":1}"""),
+        s("input_boolean.bluetooth", "on"),
+        s("input_button.bluetooth_appairer", "unknown"), s("input_button.bluetooth_deconnecter", "unknown"),
+        s("input_text.bluetooth_appareil", "Casque du salon"),
+    ).associateBy { it.entityId }
+}
+
 /** A Pixel Fold, open: nearly square. */
 private val FOLD_OPEN = DeviceConfig.PIXEL_5.copy(screenWidth = 2208, screenHeight = 1840, xdpi = 420, ydpi = 420, density = Density.create(420))
 /** A Pixel Fold, folded: tall and narrow. */
@@ -92,6 +105,19 @@ class BoardShots {
     @Test fun carteBanque() = paparazzi.snapshot {
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(IgorColors.fond).padding(16.dp)) {
             work.igor.telephone.cards.BankView(Maquette.bank.view("banque")!!.columns.flatten().filterIsInstance<work.igor.commun.BankCard>().first(), Maquette.bankEnv)
+        }
+    }
+    /** « Son du salon », everything there; then the TV's volume not answering and no pairing button (hidden). */
+    @Test fun son() = paparazzi.snapshot {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(IgorColors.fond).padding(16.dp)) {
+            work.igor.telephone.cards.SoundView(Sound.card, CardEnv(Sound.all))
+        }
+    }
+    @Test fun sonIncomplet() = paparazzi.snapshot {
+        val some = Sound.all - "input_button.bluetooth_appairer" - "input_text.bluetooth_appareil" +
+            ("input_number.volume_tele" to Sound.s("input_number.volume_tele", "unavailable")) + ("input_boolean.bluetooth" to Sound.s("input_boolean.bluetooth", "off"))
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(IgorColors.fond).padding(16.dp)) {
+            work.igor.telephone.cards.SoundView(Sound.card, CardEnv(some))
         }
     }
     @Test fun tableauBanque() = paparazzi.snapshot { BoardView(Maquette.bank, "banque", {}, Maquette.bankEnv, Freshness.Live, bottomBar = { AskBar({}) }, onBack = {}) }
