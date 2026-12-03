@@ -47,7 +47,7 @@ class LiaisonTrajets(
     private val horloge: () -> Long = System::currentTimeMillis,
     /** La taille de l'écran en dp (pour savoir quels carreaux il montre). */
     private val taille: () -> Pair<Int, Int> = { 400 to 800 },
-    private val demande: (suspend (String) -> String)? = work.igor.commun.explorer.SourceIgor.demande,
+    private val demande: (suspend (work.igor.commun.explorer.DemandePhrase) -> String?)? = work.igor.commun.explorer.SourceIgor.phrase,
     private val locaux: () -> List<TrajetLocal> = { SocleTrajets.enAttente() },
     private val enCours: kotlinx.coroutines.flow.StateFlow<TrajetEnCoursInfo?> = SocleTrajets.enCours,
 ) {

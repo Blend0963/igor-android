@@ -333,6 +333,31 @@ class SiteClient(
     }
 
     /**
+     * Une phrase d'Igor sans aucun outil (`POST /site/app/igor/phrase`), pour Explorer : [question], les mots de
+     * l'utilisateur (500 caractères au plus) ; [contexte], les données venues d'ailleurs (4000 au plus), que le site
+     * traite comme des données. null : le site est plus ancien que cette route (404) ; rien d'autre n'est essayé.
+     */
+    suspend fun phrase(question: String?, contexte: String, format: work.igor.commun.explorer.FormatPhrase): String? {
+        val c = contexte.trim().take(work.igor.commun.explorer.DemandePhrase.CONTEXTE_MAX)
+        if (c.isEmpty()) throw SiteException(0, "Rien à demander à Igor.")
+        val q = question?.trim()?.take(work.igor.commun.explorer.DemandePhrase.QUESTION_MAX)?.takeIf { it.isNotEmpty() }
+        val body = JsonObject(buildMap {
+            if (q != null) put("question", JsonPrimitive(q))
+            put("contexte", JsonPrimitive(c))
+            put("format", JsonPrimitive(format.cle))
+        }).toString().toByteArray()
+        val a = signed("POST", "/site/app/igor/phrase", body)
+        when (a.status) {
+            404 -> return null
+            429 -> throw SiteException(429, "Trop de questions : attendez une minute.")
+            502 -> throw SiteException(502, "Igor ne répond pas.")
+        }
+        val o = obj(ok(a).body)
+        if (!o.bool("ok")) throw SiteException(200, "Igor n'a pas pu répondre.", o.str("error").ifEmpty { null })
+        return o.str("text")
+    }
+
+    /**
      * This device's position (plan 5, `POST /position`, for the roles that
      * send it); a fix without a usable place is not sent. The site answers
      * 429 under 5 s: [Delivery.TooSoon], never retried here.

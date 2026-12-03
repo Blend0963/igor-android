@@ -155,7 +155,7 @@ private fun Fiche(etat: ExplorerEtat, ctx: ContexteExplorer) {
     // Les actions.
     val depart = lignes.firstOrNull()?.firstOrNull()
     val rejoindre = position?.let { p -> lignes.flatten().minByOrNull { Sentiers.distanceM(it, p.point) } } ?: depart
-    val prepare: () -> Unit = { portee.launch { s.prepare(ctx.geo, SourceIgor.demande, s.maintenant(), s.zone) } }
+    val prepare: () -> Unit = { portee.launch { s.prepare(ctx.geo, SourceIgor.phrase, s.maintenant(), s.zone) } }
     val voir: () -> Unit = { ctx.carte.cadre(lignes.flatten()) }
     if (gpx != null) {
         Boutons(

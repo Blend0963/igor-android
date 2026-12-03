@@ -177,16 +177,26 @@ object Sentiers {
     /** La montée déclarée (« ascent »), en mètres, ou 0. */
     fun montee(i: SentierInfo?): Double = nombre(i?.infos?.get("ascent")) ?: 0.0
 
-    /** Ce qu'on demande à Igor pour préparer une randonnée (le site : hikeIgor), avec les lieux connus le long du tracé. */
-    fun preparation(nom: String, km: Double, montee: Double, heureLocale: String, coucher: String?, lieux: List<Lieu>): String {
+    /**
+     * Ce qu'on demande à Igor pour préparer une randonnée (le site : hikeIgor), avec les lieux connus le long du tracé :
+     * personne n'a rien tapé (un bouton), tout va dans le contexte, que le site traite comme des données.
+     */
+    fun preparation(nom: String, km: Double, montee: Double, heureLocale: String, coucher: String?, lieux: List<Lieu>): DemandePhrase {
         val h = heures(km, montee)
-        val autour = if (lieux.isEmpty()) "(rien de connu)" else lieux.take(40).joinToString("\n") { l ->
-            listOfNotNull(l.nom.ifBlank { null }, l.sousClasse.ifBlank { l.classe }, l.distanceM?.let { "à $it m du tracé" }).joinToString(" | ")
-        }
-        return "Prépare-moi cette randonnée : « ${nom.take(60)} », ${"%.1f".format(java.util.Locale.FRANCE, km)} km, D+ ${montee.roundToInt()} m, environ ${duree(h)} de marche. " +
+        val tete = "Prépare-moi cette randonnée : « ${nom.take(60)} », ${"%.1f".format(java.util.Locale.FRANCE, km)} km, D+ ${montee.roundToInt()} m, environ ${duree(h)} de marche. " +
             "Il est $heureLocale" + (coucher?.let { ", coucher du soleil $it" } ?: "") + ".\n" +
-            "Le long du tracé :\n$autour\n" +
-            "Réponds en quatre phrases courtes : la difficulté, l'heure limite de départ pour rentrer avant la nuit, l'eau et les toilettes, ce qu'il ne faut pas manquer."
+            "Réponds en quatre phrases courtes : la difficulté, l'heure limite de départ pour rentrer avant la nuit, l'eau et les toilettes, ce qu'il ne faut pas manquer.\n" +
+            "Le long du tracé (données de la carte) :\n"
+        val lignes = lieux.take(40).map { l ->
+            listOfNotNull(l.nom.ifBlank { null }?.take(80), l.sousClasse.ifBlank { l.classe }.take(40), l.distanceM?.let { "à $it m du tracé" }).joinToString(" | ")
+        }
+        val autour = StringBuilder()
+        for (l in lignes) {
+            if (tete.length + autour.length + l.length + 1 > DemandePhrase.CONTEXTE_MAX) break
+            if (autour.isNotEmpty()) autour.append('\n')
+            autour.append(l)
+        }
+        return DemandePhrase(null, (tete + autour.ifEmpty { "(rien de connu)" }).take(DemandePhrase.CONTEXTE_MAX), FormatPhrase.TEXTE)
     }
 
     /** Une douzaine de points du tracé (places/near?p=…;…), « lat,lon;lat,lon ». */

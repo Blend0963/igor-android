@@ -21,6 +21,8 @@ import org.junit.Test
 import work.igor.commun.EntityState
 import work.igor.commun.SiteException
 import work.igor.commun.explorer.Categorie
+import work.igor.commun.explorer.DemandePhrase
+import work.igor.commun.explorer.FormatPhrase
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.GeoException
@@ -82,10 +84,13 @@ class GeoFactice : Geo {
     fun nombre(prefixe: String) = demandes.count { it.startsWith(prefixe) }
 }
 
-class IgorFactice(var reponse: (String) -> String = { "Une phrase d'Igor." }) : IgorPourExplorer {
-    val questions = mutableListOf<String>()
+/** Igor en mémoire : chaque phrase demandée notée ; une réponse null, c'est un site trop ancien pour la route des phrases. */
+class IgorFactice(var reponse: (DemandePhrase) -> String? = { "Une phrase d'Igor." }) : IgorPourExplorer {
+    val demandes = mutableListOf<DemandePhrase>()
+    /** Les contextes demandés (ce que la carte raconte à Igor). */
+    val questions: List<String> get() = demandes.map { it.contexte }
     var etats: List<EntityState> = emptyList()
-    override suspend fun demande(texte: String): String { questions += texte; return reponse(texte) }
+    override suspend fun phrase(d: DemandePhrase): String? { demandes += d; return reponse(d) }
     override suspend fun etats(): List<EntityState> = etats
 }
 
@@ -177,6 +182,53 @@ class ChercherEtatTest {
         assertEquals(PhraseIgor.Aucune, sans.e.lieu.phrase.value)
     }
 
+    @Test fun `Igor's word on a place is asked once per place, even when it failed`() = runTest {
+        val b = banc()
+        b.igor.reponse = { throw SiteException(502, "Igor ne répond pas.") }
+        val zinc = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
+        b.e.ouvreFiche(zinc); runCurrent()
+        assertEquals(PhraseIgor.Echec("Igor n'a pas répondu."), b.e.lieu.phrase.value)
+        b.igor.reponse = { "Enfin." }
+        advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        assertEquals(PhraseIgor.Echec("Igor n'a pas répondu."), b.e.lieu.phrase.value)
+        // Sans question de l'utilisateur : tout ce qui vient de la fiche est dans le contexte.
+        assertNull(b.igor.demandes.single().question)
+        assertEquals(FormatPhrase.TEXTE, b.igor.demandes.single().format)
+    }
+
+    @Test fun `places opened one after the other - one word every 3 s at most`() = runTest {
+        val b = banc()
+        b.e.ouvreFiche(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        b.e.ouvreFiche(Lieu("n43", paris, "food", "restaurant", "Le Grand Zinc", 3)); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        assertEquals(PhraseIgor.Attente, b.e.lieu.phrase.value)
+        // Une troisième fiche avant la fin de l'attente : la deuxième n'est jamais demandée.
+        advanceTimeBy(1_000)
+        b.e.ouvreFiche(Lieu("n44", paris, "food", "restaurant", "Le Zinc du coin", 3)); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        advanceTimeBy(2_001); runCurrent()
+        assertEquals(2, b.igor.demandes.size)
+        assertTrue(b.igor.demandes.last().contexte.contains("Le Zinc du coin"))
+        assertEquals(PhraseIgor.Dite("Une phrase d'Igor."), b.e.lieu.phrase.value)
+    }
+
+    @Test fun `an Igor older than the phrase route - said quietly, nothing else asked`() = runTest {
+        val b = banc()
+        b.igor.reponse = { null }
+        b.e.ouvreFiche(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        assertEquals(PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN), b.e.lieu.phrase.value)
+        advanceTimeBy(10_000)
+        b.e.ouvreFiche(Lieu("n43", paris, "food", "restaurant", "Le Grand Zinc", 3)); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        assertEquals(PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN), b.e.lieu.phrase.value)
+        b.e.demandeAIgor("un resto ouvert ?"); runCurrent()
+        assertEquals(DemandePhrase.SITE_ANCIEN, b.e.lieuxIgor.phrase.value)
+        assertFalse(b.e.lieuxIgor.enCours.value)
+        assertEquals(1, b.igor.demandes.size)
+    }
+
     @Test fun `a search result opens its sheet and joins the history`() = runTest {
         val b = banc()
         b.e.choisisResultat(ResultatRecherche("Gare de Lyon", "Paris 12e", PointGeo(48.8443, 2.3744))); runCurrent()
@@ -250,7 +302,11 @@ class ChercherEtatTest {
         assertEquals(listOf("n42"), b.e.lieuxIgor.lieux.value.map { it.id })
         assertEquals(Panneau.LIEUX_IGOR, b.e.panneaux.ouvert.value)
         assertEquals(PaletteExplorer.LIEUX_IGOR, b.carte.points[Couche.LIEUX_IGOR]!!.single().couleur)
-        assertTrue(b.igor.questions.single().length <= 2000)
+        // Les mots de l'utilisateur seuls dans la question ; les lieux (venus d'igor-geo) dans le contexte.
+        assertEquals("un resto ouvert ?", b.igor.demandes.single().question)
+        assertEquals(FormatPhrase.JSON, b.igor.demandes.single().format)
+        assertTrue(b.igor.questions.single().contains("n42 | Le Petit Zinc"))
+        assertTrue(b.igor.questions.single().length <= DemandePhrase.CONTEXTE_MAX)
         assertFalse(b.e.lieuxIgor.enCours.value)
     }
 

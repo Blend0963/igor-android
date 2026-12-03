@@ -16,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.DemandePhrase
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.GeoException
 import work.igor.commun.explorer.PointGeo
@@ -65,7 +66,7 @@ class TrajetsEtatTest {
         "departures":[{"mode":"RER","line":"A","color":"#E2231A","text_color":"#FFFFFF","direction":"Cergy-le-Haut","time":"17:45","min":3,"realtime":true,"delay":0}],"disruptions":[]}"""
 
     private fun TestScope.lance(e: ExplorerEtat, c: CarteFactice, g: Geo?, enCours: MutableStateFlow<TrajetEnCoursInfo?> = MutableStateFlow(null),
-                                locaux: () -> List<TrajetLocal> = { emptyList() }, demande: (suspend (String) -> String)? = null, maintenant: () -> Long = { 1_764_780_000_000 }) {
+                                locaux: () -> List<TrajetLocal> = { emptyList() }, demande: (suspend (DemandePhrase) -> String?)? = null, maintenant: () -> Long = { 1_764_780_000_000 }) {
         backgroundScope.launch { LiaisonCarte(e, c, maintenant, { 12 }).suis() }
         backgroundScope.launch { LiaisonTrajets(e, g, c, maintenant, { 400 to 800 }, demande, locaux, enCours).suis() }
         runCurrent()
@@ -126,7 +127,7 @@ class TrajetsEtatTest {
             "elevation" to """{"ok":true,"z":[500,520,560,540],"up":60,"down":20}""", "places/near" to """{"ok":true,"places":[]}"""))
         val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
         val c = CarteFactice()
-        val questions = mutableListOf<String>()
+        val questions = mutableListOf<DemandePhrase>()
         lance(e, c, g, demande = { questions += it; "Facile. Partez avant 14 h." })
         c.glisse(CameraCarte(PointGeo(45.0, 6.005), 14.0, 0.0, 0.0)); advanceTimeBy(400); runCurrent()
         assertEquals(1, e.sentiers.visibles.value.size)
@@ -139,7 +140,12 @@ class TrajetsEtatTest {
         assertTrue(c.lignes[Couche.SENTIERS]!!.single().halo)
         LiaisonTrajets(e, g, c, { 1_764_780_000_000 }, demande = { questions += it; "Facile." }).prepare()
         assertEquals("Facile.", e.sentiers.igor.value)
-        assertTrue(questions.single().contains("42,0 km"))
+        // Un bouton, pas de mots de l'utilisateur : tout (le nom du sentier, les lieux d'igor-geo) va dans le contexte.
+        assertNull(questions.single().question)
+        assertTrue(questions.single().contexte.contains("42,0 km"))
+        // Un site plus ancien que la route des phrases : on le dit, rien d'autre n'est demandé.
+        LiaisonTrajets(e, g, c, { 1_764_780_000_000 }, demande = { questions += it; null }).prepare()
+        assertEquals(DemandePhrase.SITE_ANCIEN, e.sentiers.igor.value)
     }
 
     @Test fun `a touch on a trail opens only the trail, not a place nor this point, the search engine running too`() = runTest {

@@ -10,6 +10,7 @@ import work.igor.commun.explorer.Departs
 import work.igor.commun.explorer.DessinTransports
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.GeoException
+import work.igor.commun.explorer.DemandePhrase
 import work.igor.commun.explorer.Gpx
 import work.igor.commun.explorer.Grappe
 import work.igor.commun.explorer.Lecture
@@ -144,8 +145,11 @@ class EtatSentiers {
             .onFailure { profilMot.value = "Altitudes indisponibles : ${mot(it)}" }
     }
 
-    /** « Igor prépare » : les lieux le long du tracé (places/near), puis la question à Igor. */
-    suspend fun prepare(geo: Geo?, demande: (suspend (String) -> String)?, maintenant: Long, zone: ZoneId = ZoneId.systemDefault()) {
+    /**
+     * « Igor prépare » : les lieux le long du tracé (places/near), puis la phrase d'Igor (route sans outils) ;
+     * un site trop ancien pour elle : on le dit, rien d'autre n'est demandé.
+     */
+    suspend fun prepare(geo: Geo?, demande: (suspend (DemandePhrase) -> String?)?, maintenant: Long, zone: ZoneId = ZoneId.systemDefault()) {
         val l = lignes()
         if (l.isEmpty()) return
         if (demande == null) { igor.value = "Igor n'est pas joignable d'ici."; return }
@@ -157,7 +161,9 @@ class EtatSentiers {
         val jour = work.igor.commun.explorer.Soleil.jour(java.time.Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate(), ici)
         val coucher = (jour as? work.igor.commun.explorer.JourSolaire.Normal)?.coucher?.let { Carnet.heure(it, zone) }
         val q = Sentiers.preparation(titre(), km(), montee(), Carnet.heure(maintenant, zone), coucher, lieux)
-        igor.value = essaie { demande(q) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: "Igor n'a pas répondu."
+        val r = essaie { demande(q) }
+        igor.value = if (r.isSuccess && r.getOrNull() == null) DemandePhrase.SITE_ANCIEN
+            else r.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: "Igor n'a pas répondu."
     }
 }
 

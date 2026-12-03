@@ -14,6 +14,7 @@ import work.igor.commun.explorer.Alertes
 import work.igor.commun.explorer.Autour
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Categorie
+import work.igor.commun.explorer.DemandePhrase
 import work.igor.commun.explorer.CoucheLieux
 import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Famille
@@ -75,7 +76,12 @@ class MoteurChercher(
     private var pois: List<PointInteret> = emptyList()
     private val lieuxTouchables = mutableMapOf<String, Lieu>()
     private val incidents = mutableMapOf<String, Incident>()
-    private val phrases = LinkedHashMap<String, String>()
+    /** La phrase d'Igor (ou son échec) par lieu : demandée une fois par lieu, jamais redemandée. */
+    private val phrases = LinkedHashMap<String, PhraseIgor>()
+    /** Quand la dernière phrase automatique est partie (horloge) : une toutes les [ECART_PHRASES_MS] au plus. */
+    private var dernierePhrase: Long? = null
+    /** Le site ne connaît pas la route des phrases (404) : plus rien n'est demandé à Igor d'ici. */
+    private var siteAncien = false
 
     suspend fun suis() = coroutineScope {
         lisMemoire()
@@ -255,22 +261,35 @@ class MoteurChercher(
         nom = l.nom.ifBlank { d.nom }, infos = d.infos + l.infos,
     )
 
+    /**
+     * La phrase d'Igor sur la fiche ouverte : automatique, mais par la route sans outils, une fois par lieu (même si elle
+     * a échoué), et une toutes les 3 s au plus (l'attente est annulée si une autre fiche s'ouvre entre-temps).
+     */
     private suspend fun phraseIgor(l: Lieu, f: FicheLieu?) {
         val e = etat.lieu
         val i = igor ?: run { e.phrase.value = PhraseIgor.Aucune; return }
+        if (siteAncien) { e.phrase.value = PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN); return }
         val cle = l.id + "|" + l.nom
-        phrases[cle]?.let { e.phrase.value = PhraseIgor.Dite(it); return }
+        phrases[cle]?.let { e.phrase.value = it; return }
         e.phrase.value = PhraseIgor.Attente
-        e.phrase.value = try {
-            val dit = i.demande(InviteIgor.surUnLieu(l, f, etat.carte.position.value?.point, maintenant())).trim()
-            if (dit.isEmpty()) PhraseIgor.Echec("Igor n'a pas répondu.") else {
-                phrases[cle] = dit
-                while (phrases.size > 50) phrases.remove(phrases.keys.first())
-                PhraseIgor.Dite(dit)
+        dernierePhrase?.let { d -> val reste = d + ECART_PHRASES_MS - horloge(); if (reste > 0) delay(reste) }
+        dernierePhrase = horloge()
+        val demande = InviteIgor.surUnLieu(l, f, etat.carte.position.value?.point, maintenant())
+        // Partie : comptée pour ce lieu, quoi qu'il arrive ensuite.
+        phrases[cle] = PhraseIgor.Echec("Igor n'a pas répondu.")
+        while (phrases.size > 50) phrases.remove(phrases.keys.first())
+        val r = try {
+            val dit = i.phrase(demande)
+            when {
+                dit == null -> { siteAncien = true; PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN) }
+                dit.isBlank() -> PhraseIgor.Echec("Igor n'a pas répondu.")
+                else -> PhraseIgor.Dite(dit.trim())
             }
         } catch (x: CancellationException) { throw x } catch (x: Exception) {
             PhraseIgor.Echec(if (x is SiteException && x.status == 429) x.message ?: "Trop de questions." else "Igor n'a pas répondu.")
         }
+        phrases[cle] = r
+        e.phrase.value = r
     }
 
     private suspend fun cePoint(p: PointGeo) {
@@ -343,6 +362,7 @@ class MoteurChercher(
         val e = etat.lieuxIgor
         try {
             val i = igor ?: run { e.phrase.value = "Igor n'est pas joignable depuis la carte (ce téléphone est-il appairé ?)."; return }
+            if (siteAncien) { e.phrase.value = DemandePhrase.SITE_ANCIEN; return }
             val maison = etat.chercher.maison.value?.maison?.centre
             val ici = etat.carte.position.value?.point ?: (if (etat.chercher.aLaMaison.value) maison else null) ?: etat.carte.camera.value?.centre
                 ?: run { e.phrase.value = "Position inconnue : le GPS du téléphone n'a encore rien donné."; return }
@@ -351,9 +371,10 @@ class MoteurChercher(
             if (InviteIgor.toutPres(question)) rayon = minOf(rayon, if (mode == ModeDeplacement.VOITURE) 1500 else 400)
             val candidats = try { proches(listOf(ici), rayon, 60, InviteIgor.sousClasses(question)) } catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
             val pos = etat.carte.position.value
-            val texte = InviteIgor.question(question, ici, mode, pos?.vitesse, etat.chercher.aLaMaison.value, pos?.precision,
+            val demande = InviteIgor.question(question, ici, mode, pos?.vitesse, etat.chercher.aLaMaison.value, pos?.precision,
                 candidats.sortedBy { it.distanceM ?: 0 }, maintenant(), pos?.cap)
-            val r = InviteIgor.lis(i.demande(texte), candidats)
+            val dit = i.phrase(demande) ?: run { siteAncien = true; e.phrase.value = DemandePhrase.SITE_ANCIEN; return }
+            val r = InviteIgor.lis(dit, candidats)
             e.phrase.value = r.dire.ifBlank { "…" }
             e.lieux.value = r.lieux
             if (r.lieux.isNotEmpty()) carte.cadre(r.lieux.map { it.position } + ici)
@@ -477,6 +498,8 @@ class MoteurChercher(
     }
 
     companion object {
+        /** Pas plus d'une phrase automatique d'Igor toutes les 3 s. */
+        const val ECART_PHRASES_MS = 3_000L
         private val MES_PANNEAUX = setOf(Panneau.LIEU, Panneau.RECHERCHE, Panneau.LIEUX, Panneau.LIEUX_IGOR)
 
         fun norme(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
