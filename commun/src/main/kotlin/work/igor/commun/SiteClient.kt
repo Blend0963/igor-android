@@ -321,6 +321,32 @@ class SiteClient(
         return delivery(signed("POST", "/site/app/etat", body))
     }
 
+    /** The phone's answer to an action (contrat téléphone-IA § 2, `POST /reponse`); 404: no longer waited for. */
+    suspend fun answer(id: String, outcome: ActionOutcome): Delivery = delivery(signed("POST", "/site/app/reponse", ActionReplyWire.body(id, outcome)))
+
+    /** A trigger of the phone (contrat § 4, `POST /declencheur`); 429 under 2 s per name. */
+    suspend fun sendTrigger(t: Trigger, active: Boolean, at: Long): Delivery = delivery(signed("POST", "/site/app/declencheur", TriggerWire.body(t, active, at)))
+
+    /** The call and the music, for the car radio (contrat § 4, `POST /telephone`); 429 under 1 s. */
+    suspend fun sendPhoneState(s: PhoneState): Delivery = delivery(signed("POST", "/site/app/telephone", PhoneStateWire.body(s)))
+
+    /**
+     * The car radio drives the owner's phone (contrat § 5, `POST /telecommande`):
+     * the reduced list only, never sent otherwise.
+     */
+    suspend fun remote(action: PhoneAction): ActionOutcome {
+        if (!action.name.remote) return ActionOutcome.Err(ActionError.Refused, "L'autoradio ne peut pas le demander.")
+        val (nom, args) = Actions.encode(action)
+        val a = signed("POST", "/site/app/telecommande", JsonObject(mapOf("nom" to JsonPrimitive(nom), "arguments" to args)).toString().toByteArray())
+        val read = runCatching { json.parseToJsonElement(a.body) as? JsonObject }.getOrNull()?.let(ActionReplyWire::read)
+        if (read != null) return read
+        return when (a.status) {
+            401, 403 -> ActionOutcome.Err(ActionError.Refused, "Cet autoradio n'a pas le droit de piloter le téléphone.")
+            429 -> ActionOutcome.Err(ActionError.Limit, "Trop de demandes : réessayez dans un instant.")
+            else -> ActionOutcome.Err(ActionError.Failed, "Le site a répondu ${a.status}.")
+        }
+    }
+
     private fun delivery(a: Answer): Delivery = when (a.status) {
         200, 204 -> Delivery.Done
         403 -> Delivery.NotAllowed

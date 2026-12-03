@@ -52,6 +52,10 @@ sealed interface DeviceOrder {
     data object Home : DeviceOrder
     data object Ring : DeviceOrder
     data class Open(val target: OpenTarget) : DeviceOrder
+    /** A link to open on the phone (https only, 2000 characters at most). */
+    data class Link(val url: String) : DeviceOrder
+    /** A text to copy on the phone (1000 characters at most). */
+    data class Text(val text: String) : DeviceOrder
 
     /** In words, for the person (the notification that brings Igor in front). */
     val label: String get() = when (this) {
@@ -63,11 +67,21 @@ sealed interface DeviceOrder {
             OpenTarget.Conversation -> "Ouvrir la conversation"
             is OpenTarget.Board -> "Ouvrir le tableau ${t.name}" + (t.view?.let { " ($it)" } ?: "")
         }
+        is Link -> "Ouvrir un lien"
+        is Text -> "Un texte d'Igor"
     }
 
     companion object {
         /** Older than two minutes (an « allume l'écran » of the evening must not fall in the night), or too far ahead: not followed. */
         fun fresh(at: Long, siteNow: Long): Boolean = siteNow - at <= 120_000 && at - siteNow <= 5 * 60_000
+
+        /** `https:` with a host, no space nor control character, 2000 characters at most; checked again where it is opened. */
+        fun safeLink(v: String?): String? {
+            if (v == null || v.length > 2_000 || v.any { it.isWhitespace() || it.isISOControl() }) return null
+            val u = runCatching { java.net.URI(v) }.getOrNull() ?: return null
+            if (u.scheme != "https" || u.host.isNullOrEmpty() || u.rawUserInfo != null) return null
+            return v
+        }
     }
 }
 
@@ -102,6 +116,8 @@ internal object Inbox {
             "accueil" -> DeviceOrder.Home
             "sonner" -> DeviceOrder.Ring
             "ouvrir" -> OpenTarget.parse(o.str("value"))?.let(DeviceOrder::Open)
+            "lien" -> DeviceOrder.safeLink(o.str("value"))?.let(DeviceOrder::Link)
+            "texte" -> o.str("value")?.takeIf { it.length <= 1_000 }?.let { plain(it, 1_000) }?.takeIf { it.isNotEmpty() }?.let(DeviceOrder::Text)
             else -> null
         }
         return order?.let { Event.Order(id, at, it) } ?: Event.Ignored(id)
@@ -296,6 +312,15 @@ object DeviceRules {
 
     /** « Position du téléphone » is offered to every role but the tablet and the car radio (an unknown role: a phone). */
     fun sendsOwnPosition(role: String?): Boolean = role != TABLET && role != CAR
+
+    /**
+     * « Ce qu'Igor peut faire sur ce téléphone » (contrat téléphone-IA § 1, `phone: "tout"`): a phone only,
+     * never the tablet nor the car radio (the site decides in the end; the application asks nothing elsewhere).
+     */
+    fun phoneActions(role: String?): Boolean = role != TABLET && role != CAR
+
+    /** The « Téléphone » screen that drives the owner's phone (`phone: "telecommande"`): the car radio only. */
+    fun phoneRemote(role: String?): Boolean = role == CAR
 
     /** « Relais GPS »: the car radio only. */
     fun relaysGps(role: String?): Boolean = role == CAR

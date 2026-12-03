@@ -421,6 +421,7 @@ class MainActivity : FragmentActivity() {
                         onBack = { screen = Screen.Board },
                         onBoards = if (tablet) null else ({ screen = Screen.Boards }),
                         onDevices = if (me?.admin == true && !wall) ({ screen = Screen.Devices }) else null,
+                        onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
                     ), positionAndCar = {
                         val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
                         val relayStatus by PositionLink.relayStatus.collectAsState(GpsRelay.Status.Off)
@@ -447,6 +448,12 @@ class MainActivity : FragmentActivity() {
                             if (!kiosk && carte != null) androidx.compose.foundation.Image(carte, "Ouvrir Explorer, la carte",
                                 Modifier.align(Alignment.CenterEnd).padding(end = 76.dp).size(36.dp).clip(RoundedCornerShape(11.dp))
                                     .clickable { Explorer.ouvre(this@MainActivity) })
+                            // L'autoradio : son écran « Téléphone » (piloter le téléphone du propriétaire), à gauche du reste.
+                            if (DeviceRules.phoneRemote(me?.role ?: Store(applicationContext).role)) Text("Téléphone",
+                                style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp),
+                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = if (carte != null) 124.dp else 76.dp).clip(RoundedCornerShape(20.dp))
+                                    .background(IgorColors.carte2).clickable { work.igor.telephone.actions.CarPhoneActivity.open(this@MainActivity) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp))
                             // The tablet's settings are behind the eye and the lock, not here.
                             if (!kiosk) Text("⋯", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 22.sp),
                                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).clip(RoundedCornerShape(20.dp))

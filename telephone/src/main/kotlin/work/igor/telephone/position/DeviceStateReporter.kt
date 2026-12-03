@@ -75,7 +75,11 @@ class DeviceStateReporter(
         val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else null
         val plugged = b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)?.takeIf { it >= 0 }
         val screen = runCatching { (app.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive }.getOrNull()
-        return DeviceState(percent, plugged?.let { it != 0 }, screen)
+        // Le téléphone et l'IA : les capacités allumées et permises, les déclencheurs allumés (rien sur la tablette ni l'autoradio).
+        val phone = work.igor.telephone.actions.Abilities.phone(app)
+        return DeviceState(percent, plugged?.let { it != 0 }, screen,
+            capacites = if (phone) work.igor.telephone.actions.Abilities.announced(app).sortedBy { it.ordinal } else null,
+            declencheurs = if (phone) work.igor.telephone.actions.Abilities.triggersOn(app) else null)
     }
 
     private fun offer(state: DeviceState) {

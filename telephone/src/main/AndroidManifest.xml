@@ -25,6 +25,36 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Le relais GPS de l'autoradio : Igor, choisi comme « application de position fictive », donne les positions du téléphone à Android. -->
     <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" tools:ignore="MockLocation,ProtectedPermissions" />
+    <!-- Le téléphone et l'IA (« Ce qu'Igor peut faire sur ce téléphone ») : chaque permission n'est demandée qu'en allumant
+         sa capacité, sur un téléphone seulement (jamais sur la tablette ni l'autoradio). -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Les déclencheurs : le Bluetooth de la voiture (BLUETOOTH_CONNECT demandée à Android 12 et plus), le Wi-Fi de la maison. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Un téléphone sans fonction téléphone (tablette, autoradio) installe quand même l'application. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <!-- « Ouvrir une application » : les applications du lanceur seulement (Android 11 et plus). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <!-- Sans GPS (tablette), l'application s'installe quand même. -->
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -123,6 +153,27 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Le téléphone et l'IA : l'écouteur de notifications (accès accordé dans les réglages d'Android ; 50 dernières en mémoire
+             vive seulement ; sert aussi à la musique). -->
+        <service android:name=".actions.IgorNotificationListener" android:exported="true" android:label="Igor"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <receiver android:name=".actions.CopyReceiver" android:exported="false" />
+        <activity android:name=".actions.AbilitiesActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
+        <!-- L'écran « Téléphone » de l'autoradio (rôle autoradio seulement). -->
+        <activity android:name=".actions.CarPhoneActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
+        <!-- « Partager → Igor » : un texte ou un lien ouvre la question à Igor, pré-remplie (aucune image pour l'instant). -->
+        <activity android:name=".actions.ShareActivity" android:exported="true" android:label="Igor" android:excludeFromRecents="true"
+            android:noHistory="true" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <!-- L'administration de l'appareil, pour éteindre l'écran seulement (force-lock). -->
         <receiver android:name=".IgorAdminReceiver" android:exported="true" android:label="Igor"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
