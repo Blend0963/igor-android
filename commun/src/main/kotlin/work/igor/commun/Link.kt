@@ -320,6 +320,12 @@ object DeviceRules {
      */
     fun phoneActions(role: String?): Boolean = role == PHONE
 
+    /**
+     * « Réglages d'Igor » (clés des services) : un appareil administrateur, jamais la tablette
+     * ni l'autoradio, même administrateurs (plan 2026-12-03-reglages-cles). Le site décide en dernier.
+     */
+    fun siteSettings(role: String?, admin: Boolean): Boolean = admin && role != TABLET && role != CAR
+
     /** The « Téléphone » screen that drives the owner's phone (`phone: "telecommande"`): the car radio only. */
     fun phoneRemote(role: String?): Boolean = role == CAR
 
