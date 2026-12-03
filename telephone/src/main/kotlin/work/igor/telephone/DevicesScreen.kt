@@ -353,9 +353,9 @@ fun DevicesPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: ()
     ))
 }
 
-/** Le code de l'application, redemandé pour un geste (sans rien ouvrir d'autre). */
+/** Le code de l'application, redemandé pour un geste (sans rien ouvrir d'autre) ; aussi pour les réglages d'Igor. */
 @Composable
-private fun LockAgain(activity: FragmentActivity, onOpen: () -> Unit, onCancel: () -> Unit) {
+internal fun LockAgain(activity: FragmentActivity, onOpen: () -> Unit, onCancel: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
