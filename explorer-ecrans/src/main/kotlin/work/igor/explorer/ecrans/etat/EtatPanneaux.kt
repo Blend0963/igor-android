@@ -1,0 +1,58 @@
+package work.igor.explorer.ecrans.etat
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Les panneaux qui montent du bas (feuilles). Les cinq premiers sont la barre du bas (croquis 59) ; les autres
+ * s'ouvrent depuis un écran (un lieu touché, une gare…). Chacun a son fichier dans `panneaux/` et son entrée dans
+ * Panneaux.kt : une équipe ne touche que les siens.
+ */
+enum class Panneau(val nom: String, val picto: String) {
+    STATIONS("Stations", "gas-station"),
+    LIEUX("Lieux", "map-marker-outline"),
+    CALQUES("Calques", "layers-outline"),
+    TRAJETS("Trajets", "map-marker-path"),
+    VOIX("Voix", "volume-high"),
+
+    RECHERCHE("Chercher", "magnify"),
+    LIEU("Lieu", "map-marker"),
+    LIEUX_IGOR("Lieux d'Igor", "map-marker"),
+    ITINERAIRES("Itinéraires", "directions"),
+    GUIDAGE("Guidage", "navigation-variant"),
+    TRANSPORT("Gare et transports", "subway-variant"),
+    SENTIER("Sentier", "hiking"),
+    SOUVENIR("Souvenir", "image-multiple"),
+    TRAJET("Trajet", "map-marker-path");
+
+    companion object {
+        val BARRE = listOf(STATIONS, LIEUX, CALQUES, TRAJETS, VOIX)
+    }
+}
+
+class EtatPanneaux {
+    private val pile = ArrayDeque<Panneau>()
+    private val _ouvert = MutableStateFlow<Panneau?>(null)
+    val ouvert: StateFlow<Panneau?> = _ouvert.asStateFlow()
+
+    /** Ouvre un panneau par-dessus le précédent (le retour y revient). Un onglet de la barre repart de zéro. */
+    fun ouvre(p: Panneau) {
+        if (p in Panneau.BARRE) pile.clear()
+        if (pile.lastOrNull() != p) pile.addLast(p)
+        _ouvert.value = p
+    }
+
+    /** Un onglet de la barre : l'ouvre, ou le ferme s'il était déjà ouvert. */
+    fun bascule(p: Panneau) = if (_ouvert.value == p) fermeTout() else ouvre(p)
+
+    /** Le retour d'Android : le panneau d'avant, ou fermé ; false s'il n'y avait rien à fermer. */
+    fun retour(): Boolean {
+        if (pile.isEmpty()) return false
+        pile.removeLast()
+        _ouvert.value = pile.lastOrNull()
+        return true
+    }
+
+    fun fermeTout() { pile.clear(); _ouvert.value = null }
+}

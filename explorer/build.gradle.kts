@@ -19,6 +19,7 @@ android {
 
 dependencies {
     implementation(project(":commun"))
+    implementation(project(":explorer-ecrans"))
     implementation(libs.mapbox.maps)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -1,0 +1,117 @@
+package work.igor.explorer.ecrans.carte
+
+import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.FondCarte
+import work.igor.commun.explorer.PointGeo
+
+/**
+ * Ce que les écrans d'Explorer demandent à la carte, sans rien savoir de son moteur. Le module `explorer` le met en
+ * œuvre avec Mapbox (CarteMapbox) ; [CarteFactice] le fait en mémoire pour les essais et les captures.
+ *
+ * Règles pour tous : appelée sur le fil principal ; chaque appel remplace ce qu'il règle (points d'une couche,
+ * lignes d'une couche…) ; une liste vide efface. Les couleurs sont en « #RRGGBB » (PaletteExplorer).
+ */
+interface Carte {
+    /** Les fonds que ce moteur sait montrer (les autres vignettes du panneau Calques sont éteintes). */
+    val fondsPossibles: Set<FondCarte>
+
+    /** Le fond et son éclairage ([eclairage] déjà résolu : jamais AUTO). */
+    fun fond(fond: FondCarte, eclairage: Eclairage)
+
+    /** Les calques que le moteur dessine lui-même (trafic, relief…) ; les autres arrivent par [points] et [lignes]. */
+    fun calques(actifs: Set<Calque>)
+
+    /** Vue penchée (3D, bâtiments en relief) ou à plat. */
+    fun vue3d(oui: Boolean)
+
+    /** Suivre la position (la carte se recentre à chaque position reçue), orientée au nord ou dans le sens de la marche. */
+    fun suivi(actif: Boolean, orientation: Orientation)
+
+    /** Remet le nord en haut sans changer le reste. */
+    fun nord()
+
+    /** Va à un point (zoom gardé si null). Coupe le suivi. */
+    fun recentre(point: PointGeo, zoom: Double? = null)
+
+    /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi. */
+    fun cadre(points: List<PointGeo>, margeDp: Int = 64)
+
+    /** La place prise par l'interface en haut et en bas (dp) : la carte centre ce qu'elle montre dans le reste. */
+    fun marges(hautDp: Int, basDp: Int)
+
+    fun points(couche: Couche, points: List<PointCarte>)
+    fun lignes(couche: Couche, lignes: List<LigneCarte>)
+    fun zone(couche: Couche, zone: ZoneCarte?)
+
+    /** Qui écoute la carte (un seul ; null pour se débrancher). */
+    fun ecouteur(e: EcouteurCarte?)
+}
+
+enum class Orientation { NORD, ROUTE }
+
+/**
+ * Les couches, du dessous au-dessus : l'ordre de dessin est celui-ci, quel que soit l'ordre des appels.
+ * Chaque équipe a les siennes ; en ajouter une ici ne gêne personne.
+ */
+enum class Couche {
+    ZONE,
+    SENTIERS,
+    TRANSPORTS_LIGNES,
+    TRAJETS,
+    ITINERAIRES_AUTRES,
+    ITINERAIRE,
+    TRACE,
+    SOUVENIRS,
+    LIEUX,
+    CATEGORIES,
+    STATIONS,
+    TRANSPORTS_ARRETS,
+    LIEUX_IGOR,
+    ALERTES,
+    VOITURE,
+    DESTINATION,
+}
+
+/**
+ * Un point sur la carte : [picto] est le nom d'un pictogramme de [work.igor.explorer.ecrans.ui.Pictos] (« gas-station »…),
+ * dessiné blanc sur une pastille de [couleur] ; sans picto, une pastille seule. [titre] s'écrit dessous (de près).
+ */
+data class PointCarte(
+    val id: String,
+    val position: PointGeo,
+    val couleur: String,
+    val picto: String? = null,
+    val titre: String? = null,
+    /** Gros (le lieu choisi, la destination) ou petit (les lieux d'une catégorie). */
+    val grand: Boolean = false,
+)
+
+data class LigneCarte(
+    val id: String,
+    val points: List<PointGeo>,
+    val couleur: String,
+    val largeurDp: Float = 6f,
+    val pointillee: Boolean = false,
+    /** Un liseré plus large et transparent dessous (l'itinéraire choisi, croquis 59). */
+    val halo: Boolean = false,
+)
+
+data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f)
+
+data class CameraCarte(val centre: PointGeo, val zoom: Double, val cap: Double, val inclinaison: Double)
+
+/** Une position reçue du téléphone (ou du GPS de l'autoradio) : cap en degrés, vitesse en m/s, précision en mètres. */
+data class PositionCarte(val point: PointGeo, val cap: Double?, val vitesse: Double?, val precision: Double?, val instant: Long)
+
+/** Ce que la carte raconte aux écrans. Toutes les méthodes ont un corps vide : on n'écoute que ce qui sert. */
+interface EcouteurCarte {
+    /** Un point d'une couche touché (son id). */
+    fun pointTouche(couche: Couche, id: String) {}
+    /** La carte touchée ailleurs que sur un point. */
+    fun carteTouchee(point: PointGeo) {}
+    fun appuiLong(point: PointGeo) {}
+    /** La caméra a bougé ; [parLeDoigt] : l'utilisateur l'a fait (le suivi s'arrête alors). */
+    fun cameraBougee(camera: CameraCarte, parLeDoigt: Boolean) {}
+    fun position(p: PositionCarte) {}
+}
