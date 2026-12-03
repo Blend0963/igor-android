@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carte d'Igor est servie au moteur de Mapbox par un petit serveur dans l'application, sur le téléphone lui-même :
+     seul 127.0.0.1 a le droit d'être en http. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

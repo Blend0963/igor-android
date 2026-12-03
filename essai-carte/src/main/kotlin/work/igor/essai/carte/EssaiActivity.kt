@@ -204,6 +204,9 @@ class EssaiActivity : ComponentActivity() {
                     OutlinedButton(onClick = { copierRapport() }) { Text("Copier le rapport") }
                     OutlinedButton(onClick = { effacer() }, enabled = !occupe) { Text("Effacer la zone") }
                 }
+                Button(onClick = { startActivity(android.content.Intent(this@EssaiActivity, CarteIgorActivity::class.java)) }) {
+                    Text("Carte d'Igor hors ligne →")
+                }
                 OutlinedButton(onClick = { prefs.edit().remove("jeton").apply(); jetonPret = false }) { Text("Changer le jeton") }
                 if (rapport.isNotEmpty()) Text(rapport, color = Color(0xFF9A948A), fontSize = 13.sp)
             }

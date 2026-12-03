@@ -11,6 +11,7 @@ on:
     paths:
       - 'essai-carte/**'
       - 'commun/src/main/kotlin/work/igor/commun/EssaiCarte.kt'
+      - 'commun/src/main/kotlin/work/igor/commun/PmTiles.kt'
       - '.github/workflows/essai-carte.yml'
 
 jobs:
