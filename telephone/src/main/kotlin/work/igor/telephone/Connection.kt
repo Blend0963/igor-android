@@ -3,7 +3,8 @@ package work.igor.telephone
 /*
  * La connexion permanente (plan 5).
  *
- * Un service au premier plan tient ouvert le flux du site (/site/app/evenements),
+ * Un service au premier plan tient ouvert le flux du site (/site/app/evenements,
+ * le même que celui de l'écran : [Live]),
  * le rouvre après une attente croissante (60 s au plus), affiche les
  * notifications d'Igor, exécute ses ordres et acquitte le tout (/site/app/recu).
  * La logique (lecture, validation, dédoublonnage, acquittement, attente) est
@@ -44,6 +45,7 @@ import work.igor.commun.DeviceOrder
 import work.igor.commun.Event
 import work.igor.commun.Fix
 import work.igor.commun.LinkHandler
+import work.igor.commun.LinkSource
 import work.igor.commun.LinkStatus
 import work.igor.commun.SeenIds
 import work.igor.telephone.position.PositionLink
@@ -159,7 +161,9 @@ class ConnectionService : Service() {
     private suspend fun follow() {
         val store = Store(applicationContext)
         val client = Site.client(applicationContext) ?: run { stopSelf(); return }
-        val link = DeviceLink(client, Handler(), SeenIds.decode(store.seen), onSeen = { store.seen = it.encode() })
+        // Le flux partagé avec l'écran : un seul par appareil (Live) ; les acquittements passent par le client.
+        val source = object : LinkSource by client { override fun events() = Live.events(applicationContext) }
+        val link = DeviceLink(source, Handler(), SeenIds.decode(store.seen), onSeen = { store.seen = it.encode() })
         val watch = scope.launch {
             link.status.collect { s ->
                 Connection.setStatus(s)

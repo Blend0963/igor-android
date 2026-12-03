@@ -91,6 +91,8 @@ class SiteClient(
     clockOffset: Long = 0,
     /** How the stream of changes is opened (/site/app/evenements); none, no stream. */
     private val stream: StreamTransport? = null,
+    /** Nothing at all read on the stream for this long (the site speaks every 25 s): it is dead, let go. */
+    private val streamIdleMs: Long = 45_000,
 ) : HouseSource, LinkSource {
     var deviceId: String? = deviceId
         private set
@@ -211,7 +213,7 @@ class SiteClient(
         try {
             emit(Event.Opened)
             val parser = SseParser()
-            a.lines.collect { line -> parser.feed(line)?.let { emit(it) } }
+            a.lines.idleLimit(streamIdleMs).collect { line -> parser.feed(line)?.let { emit(it) } }
         } finally {
             a.close()
         }
