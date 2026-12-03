@@ -71,6 +71,8 @@ class GuidageTest {
         assertEquals("Tournez à droite sur la Rue de Paris", c.texte); assertEquals("Tournez à droite", c.court); assertEquals("arrow-right-top", c.picto)
         assertEquals("Au rond-point, prenez la 2e sortie", Manoeuvres.deTomTom(e("ROUNDABOUT_RIGHT", "x", "2")).court)
         assertEquals("rotate-left", Manoeuvres.deTomTom(e("ROUNDABOUT_LEFT")).picto)
+        // Sans phrase de TomTom : la manœuvre, pas « Continuez ».
+        assertEquals("Tournez à droite", Manoeuvres.deTomTom(e("TURN_RIGHT")).texte)
         assertEquals("Prenez la sortie 12", Manoeuvres.deTomTom(e("MOTORWAY_EXIT_RIGHT", "x", "12")).court)
         assertEquals("Arrivée à destination", Manoeuvres.deTomTom(e("ARRIVE")).texte)
         assertEquals("flag-checkered", Manoeuvres.deTomTom(e("ARRIVE_LEFT")).picto)

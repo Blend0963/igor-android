@@ -1,0 +1,183 @@
+package work.igor.explorer.ecrans.etat
+
+// L'état de l'équipe « itinéraires, guidage » : les itinéraires à choisir (croquis 59, image 6), le guidage (image 2),
+// la voix, les stations-service. Sans Android ni réseau : les écrans y lisent ; les ordres (calculer, partir, arrêter…)
+// partent par [ordres] vers le moteur (Navigation.kt), qui tourne tant que l'écran d'Explorer est là.
+
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import work.igor.commun.explorer.Destination
+import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.VoitureGaree
+import work.igor.commun.explorer.guidage.AlerteRadar
+import work.igor.commun.explorer.guidage.Bandeau
+import work.igor.commun.explorer.guidage.Carburant
+import work.igor.commun.explorer.guidage.Cout
+import work.igor.commun.explorer.guidage.Evitement
+import work.igor.commun.explorer.guidage.LigneStation
+import work.igor.commun.explorer.guidage.Limitation
+import work.igor.commun.explorer.guidage.ModeTrajet
+import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.commun.explorer.guidage.Option
+import work.igor.commun.explorer.guidage.Parking
+import work.igor.commun.explorer.guidage.ProchainDepart
+import work.igor.commun.explorer.guidage.Repere
+import work.igor.commun.explorer.guidage.Restant
+import work.igor.commun.explorer.guidage.TriStations
+
+/** Ce que les écrans demandent au moteur du guidage. */
+sealed interface OrdreGuidage {
+    /** (Re)calculer les itinéraires vers la destination (nouvelle destination, mode, évitements, étapes). */
+    data object Calcule : OrdreGuidage
+    /** Partir avec l'option [indice]. */
+    data class Partir(val indice: Int) : OrdreGuidage
+    data object Arreter : OrdreGuidage
+    /** Aller au parking [indice] de la liste « Se garer près de l'arrivée ». */
+    data class VersParking(val indice: Int) : OrdreGuidage
+    /** « Y aller » de la pastille « Partir à l'heure ». */
+    data object YAller : OrdreGuidage
+    /** Une station touchée : y aller, ou l'ajouter comme étape pendant le guidage. */
+    data class VersStation(val ligne: LigneStation) : OrdreGuidage
+}
+
+/** Un choix tel que la feuille le montre : l'option, son coût, ses radars, le gazole le moins cher, sa météo. */
+data class ChoixVu(
+    val option: Option,
+    val cout: Cout? = null,
+    val texteCout: String? = null,
+    val radars: Int? = null,
+    val gazoleMin: Double? = null,
+    val meteo: String? = null,
+    val meteoMauvaise: Boolean = false,
+) {
+    val bouchonsMin: Int get() = if (option.route.retardS >= 60) Math.round(option.route.retardS / 60).toInt() else 0
+}
+
+/** Les itinéraires vers une destination (croquis 59, image 6). */
+class EtatItineraires {
+    val destination = MutableStateFlow<Destination?>(null)
+    val mode = MutableStateFlow(ModeTrajet.VOITURE)
+    /** Ce que la feuille évite (puces) : « motorways », « tollRoads », « ferries », « lowEmissionZones ». */
+    val evites = MutableStateFlow<List<String>>(emptyList())
+    val choix = MutableStateFlow<List<ChoixVu>>(emptyList())
+    /** L'indice du choix en bleu. */
+    val choisi = MutableStateFlow(0)
+    val enCours = MutableStateFlow(false)
+    val erreur = MutableStateFlow<String?>(null)
+
+    internal val _ordres = MutableSharedFlow<OrdreGuidage>(extraBufferCapacity = 16)
+    val ordres: SharedFlow<OrdreGuidage> = _ordres
+
+    /** Aller vers un lieu (la fiche d'un lieu, une station, un parking) : les itinéraires se calculent, la feuille s'ouvre. */
+    fun allerVers(lieu: Lieu) = allerVers(lieu.position, lieu.nom.ifBlank { "Ce lieu" })
+
+    fun allerVers(point: PointGeo, nom: String) {
+        destination.value = Destination(point, nom.take(80), emptyList(), emptyList())
+        choix.value = emptyList(); choisi.value = 0; erreur.value = null
+        _ordres.tryEmit(OrdreGuidage.Calcule)
+    }
+
+    /** Une étape sur le chemin (3 au plus, comme le service route), dans l'ordre où elles viennent. */
+    fun ajouteEtape(point: PointGeo, nom: String) {
+        val d = destination.value ?: return
+        if (d.etapes.size >= 3) return
+        destination.value = d.copy(etapes = d.etapes + Destination(point, nom.take(80), emptyList(), emptyList()))
+        _ordres.tryEmit(OrdreGuidage.Calcule)
+    }
+
+    fun retireEtape(i: Int) {
+        val d = destination.value ?: return
+        if (i !in d.etapes.indices) return
+        destination.value = d.copy(etapes = d.etapes.filterIndexed { k, _ -> k != i })
+        _ordres.tryEmit(OrdreGuidage.Calcule)
+    }
+
+    fun evite(e: Evitement) {
+        evites.value = if (e.cle in evites.value) evites.value - e.cle else evites.value + e.cle
+        _ordres.tryEmit(OrdreGuidage.Calcule)
+    }
+
+    fun changeMode(m: ModeTrajet) {
+        if (mode.value == m) return
+        mode.value = m
+        if (destination.value != null) _ordres.tryEmit(OrdreGuidage.Calcule)
+    }
+
+    /** Combien de fois l'utilisateur a choisi : un geste arrête le départ automatique (12 s). */
+    internal var gestes = 0
+
+    fun choisis(i: Int) { if (i in choix.value.indices) { gestes++; choisi.value = i } }
+
+    fun partir() { _ordres.tryEmit(OrdreGuidage.Partir(choisi.value)) }
+
+    fun arreter() { _ordres.tryEmit(OrdreGuidage.Arreter) }
+
+    fun versParking(i: Int) { _ordres.tryEmit(OrdreGuidage.VersParking(i)) }
+    fun yAller() { _ordres.tryEmit(OrdreGuidage.YAller) }
+    fun versStation(l: LigneStation) { _ordres.tryEmit(OrdreGuidage.VersStation(l)) }
+}
+
+/** Le guidage (croquis 59, image 2) : ce que le bandeau, les panneaux de vitesse et la barre du bas montrent. */
+class EtatGuidage {
+    val actif = MutableStateFlow(false)
+    val bandeau = MutableStateFlow<Bandeau?>(null)
+    val restant = MutableStateFlow<Restant?>(null)
+    val vitesseKmh = MutableStateFlow<Int?>(null)
+    val limitation = MutableStateFlow<Limitation?>(null)
+    val radar = MutableStateFlow<AlerteRadar?>(null)
+    val reperes = MutableStateFlow<List<Repere>>(emptyList())
+    /** Un mot montré quelques secondes (« Péage · dans 1,8 km »). */
+    val message = MutableStateFlow<String?>(null)
+    /** « Se garer près de l'arrivée » (90 s). */
+    val parkings = MutableStateFlow<List<Pair<Parking, Double>>>(emptyList())
+    /** La pastille de pause, après 1 h 50 de route. */
+    val pause = MutableStateFlow<String?>(null)
+    val nomDestination = MutableStateFlow("")
+
+    /** « Partir à l'heure » (sensor.igor_prochain_depart), hors guidage ; [departFerme] : l'heure de départ refusée. */
+    val depart = MutableStateFlow<ProchainDepart?>(null)
+    val departFerme = MutableStateFlow<Long?>(null)
+    /** Où est la voiture (car/parked), sur la carte du téléphone. */
+    val voitureGaree = MutableStateFlow<VoitureGaree?>(null)
+
+    fun fermeDepart() { departFerme.value = depart.value?.partirA; depart.value = null }
+    fun fermeParkings() { parkings.value = emptyList() }
+    fun fermePause() { pause.value = null }
+}
+
+/** La voix du guidage (onglet « Voix ») : tout, les alertes, muette ; gardée par le moteur. */
+class EtatVoix {
+    val mode = MutableStateFlow(ModeVoix.TOUT)
+    /** Gardé pour la compatibilité du socle : vrai sauf en « Muet ». */
+    val active = MutableStateFlow(true)
+
+    internal val _essais = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    val essais: SharedFlow<Unit> = _essais
+
+    fun choisis(m: ModeVoix) { mode.value = m; active.value = m != ModeVoix.MUET }
+    fun suivant() = choisis(mode.value.suivant())
+    /** « Essayer la voix » : une phrase dite (sauf en « Muet »). */
+    fun essaie() { _essais.tryEmit(Unit) }
+}
+
+/** Les stations-service (onglet « Stations », croquis 59 ; inventaire § 13). */
+class EtatStations {
+    val carburant = MutableStateFlow(Carburant.GAZOLE)
+    val tri = MutableStateFlow(TriStations.PROCHES)
+    val lignes = MutableStateFlow<List<LigneStation>>(emptyList())
+    val enCours = MutableStateFlow(false)
+    /** Le pied de liste (« prix du ministère · 12 stations ») ou le message (« Aucune station trouvée autour. »). */
+    val note = MutableStateFlow<String?>(null)
+    /** La station dont on regarde les prix (le tableau « Prix »). */
+    val prixDe = MutableStateFlow<LigneStation?>(null)
+    internal val _demandes = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val demandes: SharedFlow<Unit> = _demandes
+
+    /** Chercher (ou rechercher) les stations autour : à l'ouverture de l'onglet. */
+    fun cherche() { _demandes.tryEmit(Unit) }
+    /** Le tri et le carburant refont seulement les lignes (le moteur garde les stations reçues). */
+    fun trie(t: TriStations) { tri.value = t }
+    fun carburantSuivant() { carburant.value = carburant.value.suivant() }
+}

@@ -57,16 +57,17 @@ class Guide(
     private val debutTrajet: Long,
     /** En voiture (radars, péages, parkings, pause) ou non. */
     private val enVoiture: Boolean = true,
+    /** Ce qui a déjà été dit (gardé d'un itinéraire recalculé au suivant, pour ne pas tout redire). */
+    private val dits: MutableMap<String, Int> = mutableMapOf(),
 ) {
     /** Quand l'itinéraire a été calculé (le dernier calcul), en ms : le recalcul et le rafraîchissement en partent. */
     var calculeA: Long = debutTrajet
     var meteo: MeteoTrajet? = null
     private var segment = 1
     private var horsRoute = 0
-    private val dits = mutableMapOf<String, Int>()
     private var arrive = false
-    private var parkingsDemandes = destination.nom.contains("parking", ignoreCase = true)
-    private var pauseDite = false
+    var parkingsDemandes = destination.nom.contains("parking", ignoreCase = true)
+    var pauseDite = false
     private val etapesA: List<Double?> = destination.etapes.map { parcours.aLongDe(it.position) }
     var derniere: Place? = null; private set
 

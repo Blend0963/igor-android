@@ -40,7 +40,8 @@ object Manoeuvres {
             "RIGHT" in m -> "arrow-right-top"
             else -> "arrow-up"
         }
-        val texte = e.texte.trim().ifEmpty { if (m.startsWith("ARRIVE")) "Arrivée à destination" else "Continuez" }
+        val donne = e.texte.trim()
+        val texte = donne.ifEmpty { if (m.startsWith("ARRIVE")) "Arrivée à destination" else "Continuez" }
         val cote = if ("LEFT" in m) "à gauche" else if ("RIGHT" in m) "à droite" else ""
         val n = e.sortie.toIntOrNull() ?: 0
         val court = when {
@@ -56,7 +57,8 @@ object Manoeuvres {
             m == "STRAIGHT" -> "Continuez tout droit"
             else -> texte
         }
-        return Consigne(texte, court, picto, e.route, e.numeros, e.direction, e.sortie, m)
+        // Sans phrase de TomTom, la manœuvre seule (« Tournez à droite ») plutôt qu'un « Continuez » trompeur.
+        return Consigne(donne.ifEmpty { court }, court, picto, e.route, e.numeros, e.direction, e.sortie, m)
     }
 
     private val COTE_OSRM = mapOf(

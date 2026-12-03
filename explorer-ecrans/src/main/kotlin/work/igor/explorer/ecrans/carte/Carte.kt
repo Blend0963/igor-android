@@ -46,6 +46,14 @@ interface Carte {
 
     /** Qui écoute la carte (un seul ; null pour se débrancher). */
     fun ecouteur(e: EcouteurCarte?)
+
+    // Ajouts de l'équipe « itinéraires, guidage » (corps vides par défaut : un moteur peut les ignorer).
+
+    /** Le repère de position : la flèche rouge en voiture (croquis 60), le point rouge à pied. */
+    fun repere(voiture: Boolean) {}
+
+    /** Le zoom du suivi (selon la vitesse, plus près avant un virage) ; null : celui du moteur. */
+    fun zoomSuivi(zoom: Double?) {}
 }
 
 enum class Orientation { NORD, ROUTE }

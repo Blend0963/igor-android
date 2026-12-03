@@ -41,6 +41,10 @@ class CarteFactice(override val fondsPossibles: Set<FondCarte> = FondCarte.entri
     override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; journal += "lignes $couche ${lignes.size}" }
     override fun zone(couche: Couche, zone: ZoneCarte?) { zones[couche] = zone; journal += "zone $couche" }
     override fun ecouteur(e: EcouteurCarte?) { ecouteur = e }
+    var fleche: Boolean = false; private set
+    var zoomSuivi: Double? = null; private set
+    override fun repere(voiture: Boolean) { fleche = voiture; journal += "repere ${if (voiture) "fleche" else "point"}" }
+    override fun zoomSuivi(zoom: Double?) { zoomSuivi = zoom }
 
     // L'utilisateur, joué.
     fun touche(couche: Couche, id: String) = ecouteur?.pointTouche(couche, id)

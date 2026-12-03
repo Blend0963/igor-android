@@ -40,6 +40,9 @@ import work.igor.explorer.ecrans.panneaux.EnTeteTrajet
 fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12.dp, positionPermise: Boolean = true, vueCarte: @Composable () -> Unit) {
     val mode by etat.mode.collectAsState()
     val ouvert by etat.panneaux.ouvert.collectAsState()
+    val guidage by etat.guidage.actif.collectAsState()
+    val depart by etat.guidage.depart.collectAsState()
+    MoteurGuidage(etat, ctx)
     BackHandler(enabled = ouvert != null) { etat.panneaux.retour() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         vueCarte()
@@ -54,9 +57,17 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
             BarreTrajet(etat, ctx, Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau))
             return@BoxWithConstraints
         }
+        // Le guidage (équipe itinéraires, guidage : EcranGuidage.kt) ; un panneau ouvert passe par-dessus.
+        if (guidage) {
+            EcranGuidage(etat, large, haut, Modifier.align(Alignment.BottomStart)) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
+            ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau)) { ContenuPanneau(p, etat, ctx) } }
+            return@BoxWithConstraints
+        }
         Column(haut.fillMaxWidth()) {
-            BarreRecherche("Où allez-vous ?", onMaison = ctx.actions::maison, onChercher = { etat.panneaux.ouvre(Panneau.RECHERCHE) },
+            if (ouvert == Panneau.ITINERAIRES) EnTeteItineraires(etat, Modifier.widthIn(max = largeurMax))
+            else BarreRecherche("Où allez-vous ?", onMaison = ctx.actions::maison, onChercher = { etat.panneaux.ouvre(Panneau.RECHERCHE) },
                 onIgor = ctx.actions::parlerAIgor, modifier = Modifier.widthIn(max = largeurMax))
+            depart?.let { d -> if (ouvert == null) PastilleDepart(d, System.currentTimeMillis(), etat.itineraires::yAller, etat.guidage::fermeDepart, Modifier.padding(top = 10.dp).widthIn(max = largeurMax)) }
             BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 18.dp))
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
