@@ -48,7 +48,6 @@ import com.mapbox.maps.plugin.locationcomponent.location
 import com.mapbox.maps.plugin.logo.logo
 import com.mapbox.maps.plugin.scalebar.scalebar
 import com.mapbox.maps.plugin.viewport.ViewportStatus
-import com.mapbox.maps.plugin.viewport.ViewportStatusChangeReason
 import com.mapbox.maps.plugin.viewport.ViewportStatusObserver
 import com.mapbox.maps.plugin.viewport.data.FollowPuckViewportStateBearing
 import com.mapbox.maps.plugin.viewport.data.FollowPuckViewportStateOptions
@@ -129,7 +128,7 @@ class CarteMapbox(
         vue.gestures.addOnMapLongClickListener { p -> touche(p, long = true); true }
         // Le doigt sur la carte arrête le suivi (l'état le sait par cameraBougee).
         vue.viewport.addStatusObserver(ViewportStatusObserver { _, to, raison ->
-            if (to == ViewportStatus.Idle && raison == ViewportStatusChangeReason.USER_INTERACTION) {
+            if (to == ViewportStatus.Idle && raison.toString().contains("USER", ignoreCase = true)) {
                 suivi = false
                 ecouteur?.cameraBougee(camera(), true)
             }
@@ -250,7 +249,9 @@ class CarteMapbox(
         ))
     }
 
-    override fun nord() = carte.easeTo(CameraOptions.Builder().bearing(0.0).build(), mapAnimationOptions { duration(500L) })
+    override fun nord() {
+        carte.easeTo(CameraOptions.Builder().bearing(0.0).build(), mapAnimationOptions { duration(500L) })
+    }
 
     override fun recentre(point: PointGeo, zoom: Double?) {
         suivi = false

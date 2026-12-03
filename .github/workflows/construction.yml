@@ -73,3 +73,13 @@ jobs:
           cp telephone/build/outputs/apk/release/*.apk "$APK"
           gh release view "$PUBLISH" >/dev/null 2>&1 || gh release create "$PUBLISH" --target "$GITHUB_SHA" --title "Igor ${PUBLISH#v}" --notes "Application Igor ${PUBLISH#v}, signée. Installer igor-${PUBLISH#v}.apk."
           gh release upload "$PUBLISH" "$APK" --clobber
+      # En cas d'échec, les signatures de l'API du moteur de Mapbox (introuvable ailleurs : son dépôt exige le jeton).
+      - name: API de Mapbox (si échec)
+        if: failure()
+        run: |
+          for a in $(find ~/.gradle/caches -name '*.aar' -path '*com.mapbox*' | grep -E '/(common|android-core|android|plugin-viewport|plugin-locationcomponent)-[0-9]' ); do
+            d=$(mktemp -d); unzip -q -o "$a" classes.jar -d "$d" 2>/dev/null || continue
+            for c in $(unzip -Z1 "$d/classes.jar" | grep -E '(HttpServiceInterceptor|HttpRequestOrResponse|RequestOrResponse|DownloadOptions|ViewportStatusChangeReason|ViewportStatusObserver)[^$]*\.class$'); do
+              echo "== $a :: $c"; javap -cp "$d/classes.jar" "${c%.class}" || true
+            done
+          done
