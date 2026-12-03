@@ -151,6 +151,31 @@ class SiteClient(
         return CarteMapbox.lis(ok(a).body)
     }
 
+    /** Les appareils et les rôles (§ 8, appareil administrateur) ; décodage strict dans Appareils.kt. */
+    suspend fun appareils(): DeviceList {
+        val a = signed("GET", "/site/app/appareils", null)
+        if (a.status != 200) throw SiteException(a.status, AppareilsWire.refusal(a.status, null, false), errorOf(a.body))
+        return AppareilsWire.list(a.body)
+    }
+
+    /** Le code à saisir sur l'autre appareil ; rien n'est envoyé sans nom ni avec un rôle illisible. */
+    suspend fun appareilCode(nom: String, role: String): PairingCode {
+        val name = AppareilsWire.cleanName(nom)
+        if (name.isEmpty()) throw SiteException(0, "Donnez un nom à l'appareil.")
+        if (!AppareilsWire.ROLE.matches(role)) throw SiteException(0, "Choisissez un rôle.")
+        val body = JsonObject(mapOf("nom" to JsonPrimitive(name), "role" to JsonPrimitive(role))).toString().toByteArray()
+        val a = signed("POST", "/site/app/appareils/code", body)
+        if (a.status != 200) throw SiteException(a.status, AppareilsWire.refusal(a.status, null, false), errorOf(a.body))
+        return AppareilsWire.code(a.body)
+    }
+
+    /** Confirmer, déverrouiller, révoquer, notification d'essai. */
+    suspend fun appareilGeste(geste: DeviceGesture, id: String): Outcome {
+        if (!AppareilsWire.ID.matches(id)) return Outcome.Failed("Appareil inconnu.")
+        val a = signed("POST", "/site/app/appareils/${geste.path}", JsonObject(mapOf("id" to JsonPrimitive(id))).toString().toByteArray())
+        return if (a.status == 200) Outcome.Done else Outcome.Failed(AppareilsWire.refusal(a.status, geste, id == deviceId))
+    }
+
     suspend fun tableaux(): List<BoardRef> {
         val list = runCatching { json.parseToJsonElement(ok(signed("GET", "/site/app/tableaux", null)).body) as JsonArray }
             .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
