@@ -198,6 +198,49 @@ class TransportsSentiersTest {
         assertFalse(r.nom.contains("root"))
     }
 
+    @Test(timeout = 10_000) fun `a trapped GPX - unclosed tags over 6 MB - ends quickly`() {
+        val taille = Gpx.TAILLE_MAX - 100
+        fun remplis(motif: String) = StringBuilder("<gpx>").apply { while (length + motif.length < taille) append(motif) }.toString()
+        for (piege in listOf(
+            remplis("<trkseg><trkpt lat=\"45\" lon=\"6\"><ele>1"),
+            remplis("<rte><rtept lat=\"45\" lon=\"6\"><name>a"),
+            remplis("<trkseg>"),
+            remplis("<wpt lat=\"45\" lon=\"6\">"),
+            "<gpx><!DOCTYPE x [" + "<".repeat(taille - 30),
+            "<gpx><trkseg><trkpt lat=\"" + "4".repeat(taille - 40),
+            "<gpx><name>" + "x".repeat(taille - 20),
+            "<!--" + "-".repeat(taille - 10),
+        )) {
+            val debut = System.nanoTime()
+            Gpx.lis(piege, "piege.gpx")
+            val ms = (System.nanoTime() - debut) / 1_000_000
+            assertTrue("${piege.take(40)} : $ms ms", ms < 3_000)
+        }
+    }
+
+    @Test fun `a huge GPX is capped - points, waypoints, lines`() {
+        val pts = StringBuilder("<gpx><trk><trkseg>")
+        for (i in 0 until Gpx.POINTS_MAX + 5_000) pts.append("<trkpt lat=\"").append(45 + i * 0.0001).append("\" lon=\"6\"/>")
+        pts.append("</trkseg></trk>")
+        for (i in 0 until 400) pts.append("<wpt lat=\"45\" lon=\"6\"><name>R$i</name></wpt>")
+        pts.append("</gpx>")
+        val t = Gpx.lis(pts.toString(), "grand.gpx")!!
+        assertEquals(Gpx.POINTS_MAX, t.lignes.sumOf { it.size })
+        assertEquals(Gpx.REPERES_MAX, t.reperes.size)
+        val segs = StringBuilder("<gpx>")
+        for (i in 0 until Gpx.LIGNES_MAX + 50) segs.append("<trkseg><trkpt lat=\"45\" lon=\"6\"/><trkpt lat=\"45.01\" lon=\"6\"/></trkseg>")
+        assertEquals(Gpx.LIGNES_MAX, Gpx.lis(segs.append("</gpx>").toString(), "s.gpx")!!.lignes.size)
+    }
+
+    @Test fun `GPX - prefixes, comments, CDATA names, an unclosed last segment`() {
+        val t = Gpx.lis("""<?xml version="1.0"?><!-- <trkseg><trkpt lat="1" lon="1"/></trkseg> --><g:gpx><g:trk><g:name><![CDATA[Col & lac]]></g:name>
+            <g:trkseg><g:trkpt lat='45' lon='6'><g:ele>100</g:ele></g:trkpt><g:trkpt lat="45.001" lon="6"><g:ele>150</g:ele></g:trkpt>""", "x.gpx")!!
+        assertEquals("Col & lac", t.nom)
+        assertEquals(1, t.lignes.size)
+        assertEquals(2, t.lignes[0].size)
+        assertEquals(50.0, t.montee, 0.01)
+    }
+
     @Test fun `kept traces - eight at most, the same name replaced, read back as written`() {
         val t = Gpx.lis(gpx, "rando.gpx")!!
         var l = emptyList<TraceGpx>()

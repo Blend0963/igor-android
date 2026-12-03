@@ -223,61 +223,164 @@ data class TraceGpx(
 
 /**
  * La lecture d'un fichier GPX (le site : gpsGpxParse) : traces (trk/trkseg/trkpt) et routes (rte/rtept), un point tous
- * les 5 m au plus, les repères (wpt, 200 au plus), la longueur et la montée. Lecture par motifs, sans analyseur XML :
- * aucune entité n'est jamais résolue (ni fichier ni réseau), et un fichier trop gros est refusé.
+ * les 5 m au plus, les repères (wpt), la longueur et la montée. Un seul balayage du texte, balise après balise, sans
+ * analyseur XML ni motif « tout caractère » : le temps reste proportionnel à la taille, même pour un fichier piégé
+ * (balises jamais fermées) ; aucune entité n'est jamais résolue (ni fichier ni réseau) ; un fichier trop gros est
+ * refusé, et les points, repères, lignes et balises lues sont plafonnés.
  */
 object Gpx {
     const val TAILLE_MAX = 6_000_000
+    const val POINTS_MAX = 50_000
+    const val REPERES_MAX = 200
+    const val LIGNES_MAX = 500
+    const val BALISES_MAX = 1_000_000
+    /** Le texte d'un nom ou d'une altitude : au-delà, ignoré. */
+    private const val TEXTE_MAX = 2_000
+    /** Les attributs d'un point : au-delà, le point est laissé. */
+    private const val ATTRIBUTS_MAX = 2_000
     const val COULEUR = "#FF8A1F"
 
-    private val O = setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
-    private val GROUPE = Regex("<(?:[\\w-]+:)?(trkseg|rte)\\b[^>]*>(.*?)</(?:[\\w-]+:)?\\1\\s*>", O)
-    private val POINT = Regex("<(?:[\\w-]+:)?(trkpt|rtept|wpt)\\b([^>]*?)(?:/>|>(.*?)</(?:[\\w-]+:)?\\1\\s*>)", O)
-    private val LAT = Regex("\\blat\\s*=\\s*[\"']([^\"']*)[\"']")
-    private val LON = Regex("\\blon\\s*=\\s*[\"']([^\"']*)[\"']")
-    private val ELE = Regex("<(?:[\\w-]+:)?ele\\s*>([^<]*)<", O)
-    private val NOM = Regex("<(?:[\\w-]+:)?name\\s*>(.*?)</(?:[\\w-]+:)?name\\s*>", O)
+    private val LAT = Regex("\\blat\\s*=\\s*[\"']([^\"']{0,40})[\"']")
+    private val LON = Regex("\\blon\\s*=\\s*[\"']([^\"']{0,40})[\"']")
 
-    private fun clair(s: String): String = s.replace(Regex("<!\\[CDATA\\[(.*?)]]>", O), "$1")
+    private fun clair(s: String): String = s
         .replace(Regex("&#(\\d{1,6});")) { m -> m.groupValues[1].toIntOrNull()?.takeIf { it in 32..0x10FFFF }?.let { String(Character.toChars(it)) } ?: "" }
         .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
         .replace(Regex("\\s+"), " ").trim()
 
     private fun point(attr: String): PointGeo? {
-        val la = LAT.find(attr)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
-        val lo = LON.find(attr)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+        if (attr.length > ATTRIBUTS_MAX) return null
+        val la = LAT.find(attr)?.groupValues?.get(1)?.trim()?.toDoubleOrNull() ?: return null
+        val lo = LON.find(attr)?.groupValues?.get(1)?.trim()?.toDoubleOrNull() ?: return null
         if (!la.isFinite() || !lo.isFinite() || la !in -90.0..90.0 || lo !in -180.0..180.0) return null
         return PointGeo(Math.round(la * 1e6) / 1e6, Math.round(lo * 1e6) / 1e6)
     }
 
+    /** La fin d'une balise ouvrante ou fermante (le « > » hors guillemets), ou -1 si elle ne se ferme pas. */
+    private fun finBalise(t: String, debut: Int): Int {
+        var i = debut + 1
+        while (i < t.length) {
+            when (t[i]) {
+                '>' -> return i
+                '"', '\'' -> { val f = t.indexOf(t[i], i + 1); if (f < 0) return -1; i = f + 1 }
+                else -> i++
+            }
+        }
+        return -1
+    }
+
     fun lis(texte: String, fichier: String?): TraceGpx? {
         if (texte.length > TAILLE_MAX) return null
-        val sansDoctype = texte.replace(Regex("<!DOCTYPE.*?(\\[.*?])?\\s*>", O), "")
         val lignes = mutableListOf<List<PointGeo>>()
-        var m = 0.0; var montee = 0.0
-        for (g in GROUPE.findAll(sansDoctype)) {
-            val ligne = mutableListOf<PointGeo>()
-            var dernierE: Double? = null
-            for (p in POINT.findAll(g.groupValues[2])) {
-                if (p.groupValues[1].equals("wpt", true)) continue
-                val q = point(p.groupValues[2]) ?: continue
-                val e = ELE.find(p.groupValues[3])?.groupValues?.get(1)?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }
-                if (e != null) { dernierE?.let { if (e > it) montee += e - it }; dernierE = e }
-                val avant = ligne.lastOrNull()
-                if (avant != null) { val d = Sentiers.distanceM(avant, q); if (d < 5) continue; m += d }
-                ligne += q
-            }
-            if (ligne.size > 1) lignes += ligne
+        val reperes = mutableListOf<Pair<PointGeo, String>>()
+        var m = 0.0
+        var montee = 0.0
+        var points = 0
+        var nomTrace: String? = null
+        // L'état du balayage : la ligne ouverte (trkseg, rte), le point ouvert (trkpt, rtept, wpt), le texte lu (ele, name).
+        var ligne: MutableList<PointGeo>? = null
+        var dernierE: Double? = null
+        var dansPoint = false
+        var sorte = ""
+        var ici: PointGeo? = null
+        var ele: Double? = null
+        var nomPoint: String? = null
+        var capture: String? = null
+        val tampon = StringBuilder()
+
+        fun garde(debut: Int, fin: Int) {
+            if (capture == null || fin <= debut) return
+            val place = TEXTE_MAX - tampon.length
+            if (place > 0) tampon.append(texte, debut, minOf(fin, debut + place))
         }
+
+        fun finPoint() {
+            val q = ici
+            val e = ele
+            val s = sorte
+            dansPoint = false; ici = null; ele = null
+            val n = nomPoint; nomPoint = null
+            if (capture == "ele" || capture == "nom-point") capture = null
+            if (q == null) return
+            if (s == "wpt") { if (reperes.size < REPERES_MAX) reperes += q to (n.orEmpty().take(40)); return }
+            val l = ligne ?: return
+            if (points >= POINTS_MAX) return
+            if (e != null) { dernierE?.let { if (e > it) montee += e - it }; dernierE = e }
+            val avant = l.lastOrNull()
+            if (avant != null) { val d = Sentiers.distanceM(avant, q); if (d < 5) return; m += d }
+            l += q
+            points++
+        }
+
+        fun finLigne() {
+            if (dansPoint) finPoint()
+            val l = ligne
+            if (l != null && l.size > 1 && lignes.size < LIGNES_MAX) lignes += l
+            ligne = null; dernierE = null
+        }
+
+        var i = 0
+        var balises = 0
+        while (i < texte.length) {
+            val lt = texte.indexOf('<', i)
+            if (lt < 0) break
+            garde(i, lt)
+            if (++balises > BALISES_MAX) break
+            if (texte.startsWith("<!--", lt)) {
+                val f = texte.indexOf("-->", lt + 4); if (f < 0) break; i = f + 3; continue
+            }
+            if (texte.startsWith("<![CDATA[", lt)) {
+                val f = texte.indexOf("]]>", lt + 9); if (f < 0) break
+                garde(lt + 9, f); i = f + 3; continue
+            }
+            if (texte.startsWith("<!", lt)) {
+                // Une déclaration (DOCTYPE) : sautée, son sous-ensemble [ … ] compris ; rien n'y est lu ni résolu.
+                val gt = texte.indexOf('>', lt); if (gt < 0) break
+                val crochet = texte.indexOf('[', lt)
+                i = if (crochet in lt until gt) {
+                    val f = texte.indexOf(']', crochet); if (f < 0) break
+                    val g = texte.indexOf('>', f); if (g < 0) break
+                    g + 1
+                } else gt + 1
+                continue
+            }
+            if (texte.startsWith("<?", lt)) {
+                val f = texte.indexOf("?>", lt + 2); if (f < 0) break; i = f + 2; continue
+            }
+            val gt = finBalise(texte, lt)
+            if (gt < 0) break
+            i = gt + 1
+            val fermante = lt + 1 < gt && texte[lt + 1] == '/'
+            val auto = !fermante && texte[gt - 1] == '/'
+            val a = lt + if (fermante) 2 else 1
+            var b = a
+            while (b < gt && b - a <= 64 && !texte[b].isWhitespace() && texte[b] != '/' && texte[b] != '>') b++
+            val nom = texte.substring(a, b).substringAfterLast(':').lowercase()
+            if (fermante) when (nom) {
+                "ele" -> if (capture == "ele") {
+                    ele = tampon.toString().trim().toDoubleOrNull()?.takeIf { it.isFinite() }; capture = null
+                }
+                "name" -> when (capture) {
+                    "nom-point" -> { nomPoint = clair(tampon.toString()); capture = null }
+                    "nom" -> { if (nomTrace == null) nomTrace = clair(tampon.toString()).takeIf { it.isNotBlank() }; capture = null }
+                }
+                "trkpt", "rtept", "wpt" -> if (dansPoint) finPoint()
+                "trkseg", "rte" -> finLigne()
+            } else when (nom) {
+                "trkseg", "rte" -> { finLigne(); if (!auto) ligne = mutableListOf() }
+                "trkpt", "rtept", "wpt" -> {
+                    if (dansPoint) finPoint()
+                    dansPoint = true; sorte = nom; ici = point(texte.substring(b, if (auto) gt - 1 else gt)); ele = null; nomPoint = null
+                    if (auto) finPoint()
+                }
+                "ele" -> if (dansPoint && !auto) { capture = "ele"; tampon.setLength(0) }
+                "name" -> if (!auto) { capture = if (dansPoint) "nom-point" else "nom"; tampon.setLength(0) }
+            }
+        }
+        finLigne()
         if (lignes.isEmpty()) return null
-        val reperes = POINT.findAll(sansDoctype).filter { it.groupValues[1].equals("wpt", true) }.take(200).mapNotNull { p ->
-            val q = point(p.groupValues[2]) ?: return@mapNotNull null
-            q to (NOM.find(p.groupValues[3])?.groupValues?.get(1)?.let(::clair).orEmpty().take(40))
-        }.toList()
         // Le nom du fichier (métadonnées ou trace), pas celui d'un repère ni d'un point.
-        val sansPoints = POINT.replace(sansDoctype, "")
-        val nom = NOM.find(sansPoints)?.groupValues?.get(1)?.let(::clair)?.takeIf { it.isNotBlank() }
-            ?: (fichier ?: "Tracé").replace(Regex("\\.gpx$", RegexOption.IGNORE_CASE), "")
+        val nom = nomTrace ?: (fichier ?: "Tracé").replace(Regex("\\.gpx$", RegexOption.IGNORE_CASE), "")
         return TraceGpx(nom.take(60), lignes, reperes, Math.round(m / 10) / 100.0, montee)
     }
 }
