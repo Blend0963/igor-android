@@ -189,7 +189,8 @@ object SocleLink : ConnectionListener {
                 (service?.get() as? ConnectionService)?.refreshForeground()
                 SocleTrajets.enCours.value = null
                 c.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
-                scope?.launch(Dispatchers.IO) { f.ferme(e.fin); withContext(Dispatchers.Main) { envoie() } }
+                // Hors de la portée du socle (qui peut s'arrêter à l'instant) : la fermeture va jusqu'au bout.
+                CoroutineScope(Dispatchers.IO).launch { f.ferme(e.fin); withContext(Dispatchers.Main) { envoie() } }
             }
         }
     }
