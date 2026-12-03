@@ -1,0 +1,159 @@
+package work.igor.explorer.ecrans
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.FondCarte
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.ReglagesCarte
+import work.igor.explorer.ecrans.carte.CarteFactice
+import work.igor.explorer.ecrans.carte.Couche
+import work.igor.explorer.ecrans.carte.Orientation
+import work.igor.explorer.ecrans.carte.PositionCarte
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.LiaisonCarte
+import work.igor.explorer.ecrans.etat.ModeExplorer
+import work.igor.explorer.ecrans.etat.Panneau
+import work.igor.explorer.ecrans.etat.Touche
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class EtatTest {
+    // --- les réglages ---
+    @Test fun `each change of the settings is kept`() {
+        val gardes = mutableListOf<String>()
+        val e = ExplorerEtat(ReglagesCarte(), garde = { gardes += it.enTexte() })
+        e.carte.choisisFond(FondCarte.IGOR)
+        e.carte.choisisEclairage(Eclairage.NUIT)
+        e.carte.bascule(Calque.SENTIERS, true)
+        e.carte.bascule(Calque.TRAFIC, false)
+        e.carte.basculeVue3d()
+        val r = e.carte.reglages.value
+        assertEquals(FondCarte.IGOR, r.fond); assertEquals(Eclairage.NUIT, r.eclairage); assertFalse(r.vue3d)
+        assertEquals(setOf(Calque.RELIEF, Calque.TRAJETS, Calque.SENTIERS), r.calques)
+        assertEquals(5, gardes.size)
+        assertEquals(r, ReglagesCarte.lis(gardes.last()))
+    }
+
+    // --- les panneaux ---
+    @Test fun `a tab of the bar opens its panel, a second touch closes it`() {
+        val p = ExplorerEtat().panneaux
+        assertNull(p.ouvert.value)
+        p.bascule(Panneau.CALQUES); assertEquals(Panneau.CALQUES, p.ouvert.value)
+        p.bascule(Panneau.LIEUX); assertEquals(Panneau.LIEUX, p.ouvert.value)
+        p.bascule(Panneau.LIEUX); assertNull(p.ouvert.value)
+    }
+
+    @Test fun `back goes to the panel before, then closes`() {
+        val p = ExplorerEtat().panneaux
+        p.ouvre(Panneau.LIEUX)
+        p.ouvre(Panneau.LIEU)
+        assertTrue(p.retour()); assertEquals(Panneau.LIEUX, p.ouvert.value)
+        assertTrue(p.retour()); assertNull(p.ouvert.value)
+        assertFalse(p.retour())
+    }
+
+    @Test fun `the bar's five tabs, in the croquis' order`() {
+        assertEquals(listOf("Stations", "Lieux", "Calques", "Trajets", "Voix"), Panneau.BARRE.map { it.nom })
+    }
+
+    // --- le mode trajet (socle) ---
+    @Test fun `on the dock, the trip mode closes the panels and follows the road`() {
+        val e = ExplorerEtat()
+        e.panneaux.ouvre(Panneau.CALQUES)
+        e.carte.basculeOrientation()
+        e.passeEnMode(ModeExplorer.TRAJET)
+        assertEquals(ModeExplorer.TRAJET, e.mode.value)
+        assertNull(e.panneaux.ouvert.value)
+        assertTrue(e.carte.suivi.value); assertEquals(Orientation.ROUTE, e.carte.orientation.value)
+        e.passeEnMode(ModeExplorer.EXPLORATION)
+        assertEquals(ModeExplorer.EXPLORATION, e.mode.value)
+    }
+
+    // --- la liaison avec la carte ---
+    private fun ms(h: Int, m: Int) = ZonedDateTime.of(2026, 12, 3, h, m, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
+    private val paris = PointGeo(48.8566, 2.3522)
+
+    @Test fun `the map is given the settings at once, then each change`() = runTest {
+        val e = ExplorerEtat(ReglagesCarte(eclairage = Eclairage.JOUR))
+        val c = CarteFactice()
+        val l = LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 })
+        backgroundScope.launch { l.suis() }
+        runCurrent()
+        assertEquals(FondCarte.MAPBOX, c.fond); assertEquals(Eclairage.JOUR, c.eclairage); assertEquals(true, c.vue3d)
+        assertEquals(ReglagesCarte.PAR_DEFAUT, c.calques)
+        assertTrue(c.suivi)
+        e.carte.choisisFond(FondCarte.TOMTOM); runCurrent()
+        assertEquals(FondCarte.TOMTOM, c.fond)
+        e.carte.basculeVue3d(); runCurrent()
+        assertEquals(false, c.vue3d)
+        e.carte.bascule(Calque.TRANSPORTS, true); runCurrent()
+        assertTrue(Calque.TRANSPORTS in c.calques)
+    }
+
+    @Test fun `auto light follows the sun once the position is known, and the minutes`() = runTest {
+        var maintenant = ms(12, 0)
+        val e = ExplorerEtat()
+        val c = CarteFactice()
+        val l = LiaisonCarte(e, c, horloge = { maintenant }, heureLocale = { 2 })
+        backgroundScope.launch { l.suis() }
+        runCurrent()
+        assertEquals(Eclairage.NUIT, c.eclairage) // sans position : l'heure locale (2 h)
+        c.recoit(PositionCarte(paris, 90.0, 10.0, 5.0, maintenant)); runCurrent()
+        assertEquals(Eclairage.JOUR, c.eclairage)
+        assertEquals(paris, e.carte.position.value!!.point)
+        maintenant = ms(22, 0)
+        advanceTimeBy(61_000); runCurrent()
+        assertEquals(Eclairage.NUIT, c.eclairage)
+        // Pas de nouvel appel tant que rien ne change.
+        val n = c.journal.count { it.startsWith("fond") }
+        advanceTimeBy(61_000); runCurrent()
+        assertEquals(n, c.journal.count { it.startsWith("fond") })
+    }
+
+    @Test fun `a finger on the map stops following, the button takes it back`() = runTest {
+        val e = ExplorerEtat()
+        val c = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, c, { 0L }, { 12 }).suis() }
+        runCurrent()
+        c.glisse(); runCurrent()
+        assertFalse(e.carte.suivi.value); assertFalse(c.suivi)
+        e.carte.suivre(); runCurrent()
+        assertTrue(c.suivi)
+    }
+
+    @Test fun `north up, then the road again`() = runTest {
+        val e = ExplorerEtat()
+        val c = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, c, { 0L }, { 12 }).suis() }
+        runCurrent()
+        e.carte.basculeOrientation(); runCurrent()
+        assertEquals(Orientation.NORD, c.orientation)
+        e.carte.glisse(); runCurrent()
+        e.carte.basculeOrientation(); e.carte.basculeOrientation(); runCurrent()
+        assertTrue("nord" in c.journal)
+    }
+
+    @Test fun `touches reach the screens, by layer`() = runTest {
+        val e = ExplorerEtat()
+        val c = CarteFactice()
+        val vues = mutableListOf<Touche>()
+        backgroundScope.launch { LiaisonCarte(e, c, { 0L }, { 12 }).suis() }
+        backgroundScope.launch { e.touches.collect { vues += it } }
+        runCurrent()
+        c.touche(Couche.LIEUX, "n12"); c.toucheCarte(paris); c.appuieLongtemps(paris); runCurrent()
+        assertEquals(listOf(Touche.Point(Couche.LIEUX, "n12"), Touche.Carte(paris), Touche.Long(paris)), vues)
+    }
+}
+
+private fun work.igor.explorer.ecrans.etat.EtatCarte.glisse() = arreteSuivi()

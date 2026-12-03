@@ -34,6 +34,10 @@ object Lumiere {
         in 18..19 -> "dusk"
         else -> "night"
     }
+
+    /** Avec le soleil : l'éclairage d'Explorer (explorer/Soleil.kt), ou l'heure seule sans position. */
+    fun preset(instantMs: Long, ou: work.igor.commun.explorer.PointGeo?, heureLocale: Int): String =
+        work.igor.commun.explorer.Eclairage.AUTO.resolu(instantMs, ou, heureLocale).preset!!
 }
 
 /**

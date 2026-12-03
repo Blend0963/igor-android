@@ -1,0 +1,151 @@
+package work.igor.explorer.ecrans.panneaux
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.FondCarte
+import work.igor.commun.explorer.PaletteExplorer
+import work.igor.commun.explorer.ReglagesCarte
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.Couleurs
+import work.igor.explorer.ecrans.ui.Interrupteur
+import work.igor.explorer.ecrans.ui.Oeil
+import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.Section
+import work.igor.explorer.ecrans.ui.Texte
+import work.igor.explorer.ecrans.ui.hex
+
+/** Calques et fonds de carte (croquis 59, image 7) : le fond en vignettes, l'éclairage, les calques. Gardés à chaque toucher. */
+@Composable
+fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
+    val r by etat.carte.reglages.collectAsState()
+    VueCalques(r, ctx.carte.fondsPossibles,
+        onFond = etat.carte::choisisFond, onEclairage = etat.carte::choisisEclairage, onCalque = etat.carte::bascule)
+}
+
+/** Le panneau seul, sans état (captures). */
+@Composable
+fun VueCalques(
+    r: ReglagesCarte, possibles: Set<FondCarte>,
+    onFond: (FondCarte) -> Unit, onEclairage: (Eclairage) -> Unit, onCalque: (Calque, Boolean) -> Unit,
+) {
+    TitrePanneau("Calques")
+    Section("Fond de carte")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (f in FondCarte.entries) Vignette(f, f == r.fond, f in possibles, Modifier.weight(1f)) { onFond(f) }
+    }
+    Section("Éclairage", Modifier.padding(top = 6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (e in Eclairage.entries) Choix(e.nom, e == r.eclairage, Modifier.weight(1f)) { onEclairage(e) }
+    }
+    Section("Sur la carte", Modifier.padding(top = 6.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
+        Calque.entries.forEachIndexed { i, c ->
+            Ligne(c, c in r.calques, derniere = i == Calque.entries.lastIndex) { onCalque(c, it) }
+        }
+    }
+}
+
+private val FONDS = mapOf(
+    FondCarte.MAPBOX to PaletteExplorer.NUIT.batimentHaut,
+    FondCarte.IGOR to PaletteExplorer.NUIT.ilot,
+    FondCarte.TOMTOM to "#2A2622",
+    FondCarte.IGN to "#3A3A2A",
+    FondCarte.HORS_LIGNE to "#1D1C1A",
+)
+
+@Composable
+private fun Vignette(f: FondCarte, choisi: Boolean, possible: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val forme = RoundedCornerShape(12.dp)
+    Column(
+        modifier.alpha(if (possible) 1f else 0.35f)
+            .clickable(enabled = possible, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = "Fond ${f.nom}"; selected = choisi },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(64.dp).clip(forme)
+                .background(Brush.linearGradient(listOf(hex(FONDS.getValue(f)), hex(PaletteExplorer.NUIT.rue))))
+                .border(2.dp, if (choisi) Couleurs.rouge else Couleurs.trait, forme),
+            contentAlignment = Alignment.Center,
+        ) { if (f == FondCarte.IGOR) Oeil(18.dp, Modifier.alpha(0.55f)) }
+        Spacer(Modifier.height(5.dp))
+        Texte(f.nom, if (choisi) Couleurs.texte else Couleurs.pale, 12.5.sp, lignes = 1)
+    }
+}
+
+@Composable
+private fun Choix(nom: String, choisi: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val forme = RoundedCornerShape(10.dp)
+    Box(
+        modifier.height(34.dp).clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.rouge, 0.14f) else Couleurs.carte2)
+            .border(1.dp, if (choisi) Couleurs.rouge.copy(alpha = 0.6f) else Couleurs.trait, forme)
+            .clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = choisi },
+        contentAlignment = Alignment.Center,
+    ) { Texte(nom, if (choisi) Couleurs.texte else Couleurs.pale, 12.5.sp, lignes = 1, modifier = Modifier.padding(horizontal = 2.dp)) }
+}
+
+private fun couleurDe(c: Calque): Color = when (c) {
+    Calque.TRAFIC, Calque.TRAJETS -> Couleurs.rouge
+    Calque.RELIEF -> Couleurs.vert
+    else -> Couleurs.bleu
+}
+
+private fun pictoDe(c: Calque) = when (c) {
+    Calque.TRAFIC -> "traffic-light"
+    Calque.SENTIERS -> "hiking"
+    Calque.RELIEF -> "terrain"
+    Calque.TRANSPORTS -> "subway-variant"
+    Calque.SOUVENIRS -> "image-multiple"
+    Calque.TRAJETS -> "map-marker-path"
+}
+
+@Composable
+private fun Ligne(c: Calque, allume: Boolean, derniere: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .drawBehind { if (!derniere) drawLine(Couleurs.trait, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+            .clickable(role = Role.Switch) { onChange(!allume) }
+            .padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Picto(pictoDe(c), if (allume) couleurDe(c) else Couleurs.pale, 22.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Texte(c.nom, Couleurs.texte, 15.5.sp)
+            Texte(c.detail, Couleurs.sourd, 12.5.sp)
+        }
+        Interrupteur(allume, c.nom, onChange)
+    }
+}
+

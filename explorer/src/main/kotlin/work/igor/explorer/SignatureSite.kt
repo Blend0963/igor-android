@@ -1,0 +1,48 @@
+package work.igor.explorer
+
+import com.mapbox.common.HttpMethod
+import com.mapbox.common.HttpRequest
+import com.mapbox.common.HttpRequestOrResponse
+import com.mapbox.common.HttpResponse
+import com.mapbox.common.HttpServiceFactory
+import com.mapbox.common.HttpServiceInterceptorInterface
+import com.mapbox.common.HttpServiceInterceptorRequestContinuation
+import com.mapbox.common.HttpServiceInterceptorResponseContinuation
+import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.PoseUnique
+
+/**
+ * Les fonds servis par igor-geo (carte d'Igor, TomTom, hors ligne) passent par la porte signée du site : chaque
+ * requête du moteur de carte vers un fond de « https://<site>/site/app/geo/… » (basemap/, spare/, offline/) reçoit ici
+ * les en-têtes signés de l'appareil (Geo.entetes). Toute autre adresse part telle quelle : Geo.entetes ne signe rien
+ * d'autre (même hôte exact, https, sans port ni identifiant, chemin admis par le site et sous un fond du moteur ;
+ * GET seulement), ni les lieux gardés, ni les trajets, ni les services.
+ *
+ * L'intercepteur est celui de tout le moteur (un seul par processus) : posé seulement quand le fond passe par le site
+ * (FondCarte.parLeSite, rien pour Mapbox ni l'IGN), retiré sinon et à la fin de la carte ; [retire] n'enlève que
+ * l'intercepteur qu'on a soi-même posé (une ancienne carte ne retire pas celui de la nouvelle).
+ */
+class SignatureSite private constructor(private val geo: Geo) : HttpServiceInterceptorInterface {
+    override fun onRequest(request: HttpRequest, continuation: HttpServiceInterceptorRequestContinuation) {
+        if (request.method == HttpMethod.GET) {
+            val entetes = runCatching { geo.entetes("GET", request.url) }.getOrNull()
+            // Une table d'en-têtes qui refuserait l'ajout : la requête part sans signature (le site la refusera), sans casser le moteur.
+            if (entetes != null) runCatching { request.headers.putAll(entetes) }
+        }
+        continuation.run(HttpRequestOrResponse(request))
+    }
+
+    override fun onResponse(response: HttpResponse, continuation: HttpServiceInterceptorResponseContinuation) {
+        continuation.run(response)
+    }
+
+    companion object {
+        private val unique = PoseUnique<SignatureSite> { HttpServiceFactory.setHttpServiceInterceptor(it) }
+
+        /** Pose la signature pour [geo] (rien sans igor-geo) ; le jeton rendu sert à la retirer. */
+        fun pose(geo: Geo?): SignatureSite? = unique.pose(geo?.let(::SignatureSite))
+
+        /** Retire la signature si [jeton] est encore celle qui est posée ; sinon ne fait rien. */
+        fun retire(jeton: SignatureSite?) = unique.retire(jeton)
+    }
+}

@@ -1,5 +1,11 @@
 package work.igor.telephone
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -73,8 +79,10 @@ fun PairingView(
     onAddress: (String) -> Unit, onCode: (String) -> Unit, onSubmit: () -> Unit,
 ) {
     val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp)
-    Column(
-        Modifier.fillMaxSize().background(IgorColors.fond).padding(24.dp),
+    // Le clavier ouvert : la page se raccourcit au-dessus de lui et défile (le bouton « Appairer » reste atteignable) ;
+    // sans clavier, le contenu reste centré (hauteur minimale : celle de l'écran).
+    BoxWithConstraints(Modifier.fillMaxSize().background(IgorColors.fond).systemBarsPadding().imePadding()) { Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -111,8 +119,9 @@ fun PairingView(
                 ) { Text("Appairer", style = text.copy(color = IgorColors.fond, fontWeight = FontWeight.Medium)) }
             }
         }
-    }
+    } }
 }
+
 
 @Composable
 private fun Field(label: String, value: String, onChange: (String) -> Unit, type: KeyboardType, caps: KeyboardCapitalization) {

@@ -1,0 +1,203 @@
+package work.igor.explorer.ecrans.panneaux
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.explorer.Categorie
+import work.igor.commun.explorer.Distance
+import work.igor.commun.explorer.Formats
+import work.igor.commun.explorer.Genres
+import work.igor.commun.explorer.Horaires
+import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.ModeDeplacement
+import work.igor.commun.explorer.PointGeo
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.MoteurChercher
+import work.igor.explorer.ecrans.etat.basculeFavoris
+import work.igor.explorer.ecrans.etat.chercheMaintenant
+import work.igor.explorer.ecrans.etat.choisisMode
+import work.igor.explorer.ecrans.etat.choisisResultat
+import work.igor.explorer.ecrans.etat.demandeAIgor
+import work.igor.explorer.ecrans.etat.ecrit
+import work.igor.explorer.ecrans.etat.ouvreCategorie
+import work.igor.explorer.ecrans.etat.ouvreFiche
+import work.igor.explorer.ecrans.ui.Barlow
+import work.igor.explorer.ecrans.ui.Bloc
+import work.igor.explorer.ecrans.ui.CaseMesLieux
+import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.Couleurs
+import work.igor.explorer.ecrans.ui.HeureChercher
+import work.igor.explorer.ecrans.ui.LigneLieu
+import work.igor.explorer.ecrans.ui.Mot
+import work.igor.explorer.ecrans.ui.Oeil
+import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.PuceChercher
+import work.igor.explorer.ecrans.ui.Section
+import work.igor.explorer.ecrans.ui.Texte
+import work.igor.explorer.ecrans.ui.TuileTeintee
+import work.igor.explorer.ecrans.ui.hex
+import java.time.LocalDateTime
+
+/**
+ * La recherche (croquis 59, image 4) : la saisie (en direct après 600 ms dès 3 caractères), l'œil pour la poser à
+ * Igor, les modes ; Mes lieux, Autour de vous (douze tuiles teintées par famille), puis les résultats, l'historique.
+ */
+@Composable
+fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDateTime = HeureChercher.current ?: LocalDateTime.now()) {
+    val r = etat.recherche
+    val texte by r.texte.collectAsState()
+    val mode by r.mode.collectAsState()
+    val resultats by r.resultats.collectAsState()
+    val message by r.message.collectAsState()
+    val categorie by r.categorie.collectAsState()
+    val lieuxCat by r.lieuxCategorie.collectAsState()
+    val historique by r.historique.collectAsState()
+    val favoris by r.favorisOuverts.collectAsState()
+    val mes by etat.chercher.mesLieux.collectAsState()
+    val position by etat.carte.position.collectAsState()
+    val ici = position?.point
+
+    ChampRecherche(texte, onTexte = etat::ecrit, onChercher = etat::chercheMaintenant, onIgor = { etat.demandeAIgor(texte) })
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (m in ModeDeplacement.entries) PuceChercher(m.nom, if (m == mode) Couleurs.bleu else null, m.picto, onClick = { etat.choisisMode(m) })
+    }
+    SectionMesLieux(etat, ici, mode)
+    Section("Autour de vous", Modifier.padding(top = 4.dp))
+    GrilleCategories(categorie) { etat.ouvreCategorie(it) }
+
+    val c = categorie
+    when {
+        favoris -> {
+            Section("Favoris", Modifier.padding(top = 4.dp))
+            if (mes.lieux.isEmpty()) Mot("Aucun lieu gardé : ouvrez un lieu, puis « Garder ».")
+            else Bloc { mes.lieux.forEachIndexed { i, g ->
+                LigneLieu(g.nom, g.adresse.ifBlank { null }, ici?.let { Formats.distance(Distance.metres(it, g.position)) }, "heart", Couleurs.rouge,
+                    derniere = i == mes.lieux.lastIndex) { etat.ouvreFiche(MoteurChercher.lieuDe(g)) }
+            } }
+        }
+        c != null -> {
+            Section("Résultats · ${c.nom}", Modifier.padding(top = 4.dp))
+            message?.let { Mot(it) }
+            if (lieuxCat.isNotEmpty()) ListeLieux(lieuxCat, ici, maintenant) { etat.ouvreFiche(it) }
+        }
+        texte.isNotBlank() -> {
+            Section("Résultats", Modifier.padding(top = 4.dp))
+            message?.let { Mot(it) }
+            if (resultats.isNotEmpty()) Bloc { resultats.forEachIndexed { i, x ->
+                LigneLieu(x.nom, x.adresse.ifBlank { null }, ici?.let { Formats.distance(Distance.metres(it, x.position)) }, "map-marker-outline", Couleurs.pale,
+                    derniere = i == resultats.lastIndex) { etat.choisisResultat(x) }
+            } }
+        }
+        historique.isNotEmpty() -> {
+            Section("Récemment", Modifier.padding(top = 4.dp))
+            Bloc { historique.forEachIndexed { i, x ->
+                LigneLieu(x.nom, x.adresse.ifBlank { null }, ici?.let { Formats.distance(Distance.metres(it, x.position)) }, "history", Couleurs.pale,
+                    derniere = i == historique.lastIndex) { etat.choisisResultat(x) }
+            } }
+        }
+    }
+}
+
+/** La saisie : la loupe, le texte, l'effacement, l'œil (« Demander à Igor »). */
+@Composable
+fun ChampRecherche(texte: String, onTexte: (String) -> Unit, onChercher: () -> Unit, onIgor: () -> Unit) {
+    val forme = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clip(forme).background(Couleurs.fond).border(1.dp, Couleurs.trait, forme).padding(start = 14.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Picto("magnify", Couleurs.pale, 21.dp)
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (texte.isEmpty()) Texte("Adresse, ville, lieu… ou une question", Couleurs.sourd, 16.sp, lignes = 1)
+            BasicTextField(
+                texte, onTexte, Modifier.fillMaxWidth().semantics { contentDescription = "Où allez-vous ?" }, singleLine = true,
+                textStyle = TextStyle(fontFamily = Barlow, color = Couleurs.texte, fontSize = 16.sp), cursorBrush = SolidColor(Couleurs.rouge),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onChercher() }),
+            )
+        }
+        if (texte.isNotEmpty()) Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).clickable(role = Role.Button) { onTexte("") }
+            .semantics { contentDescription = "Effacer" }, contentAlignment = Alignment.Center) { Picto("close", Couleurs.pale, 18.dp) }
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Couleurs.carte2).clickable(role = Role.Button, onClick = onIgor)
+            .semantics { contentDescription = "Demander à Igor" }, contentAlignment = Alignment.Center) { Oeil(20.dp) }
+    }
+}
+
+/** Maison, Travail, Favoris (croquis 59, image 4). */
+@Composable
+fun SectionMesLieux(etat: ExplorerEtat, ici: PointGeo?, mode: ModeDeplacement) {
+    val mes by etat.chercher.mesLieux.collectAsState()
+    val maisonHA by etat.chercher.maison.collectAsState()
+    val favoris by etat.recherche.favorisOuverts.collectAsState()
+    val maison = mes.maison?.let(MoteurChercher::lieuDe)
+        ?: maisonHA?.maison?.let { Lieu("maison", it.centre, "", "house", it.nom, 1) }
+    val travail = mes.travail?.let(MoteurChercher::lieuDe)
+    fun temps(l: Lieu?) = when {
+        l == null -> "à définir"
+        ici == null -> "—"
+        Distance.metres(ici, l.position) < 80 -> "vous y êtes"
+        else -> Distance.temps(Distance.metres(ici, l.position), mode)
+    }
+    Section("Mes lieux", Modifier.padding(top = 6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CaseMesLieux("Maison", temps(maison), "home", Modifier.weight(1f)) { maison?.let { etat.ouvreFiche(it) } }
+        CaseMesLieux("Travail", temps(travail), "briefcase", Modifier.weight(1f)) { travail?.let { etat.ouvreFiche(it) } }
+        CaseMesLieux("Favoris", mes.lieux.size.toString(), "heart-outline", Modifier.weight(1f), actif = favoris) { etat.basculeFavoris() }
+    }
+}
+
+/** Les douze tuiles, quatre par rang. */
+@Composable
+fun GrilleCategories(choisie: Categorie?, onClick: (Categorie) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Categorie.entries.chunked(4).forEach { rang ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rang.forEach { c -> TuileTeintee(c.nom, c.picto, hex(c.couleur), Modifier.weight(1f), choisie = c == choisie) { onClick(c) } }
+            }
+        }
+    }
+}
+
+/** Des lieux avec, si on les connaît, leurs horaires (ouvert en vert, fermé en sourd) et leur distance. */
+@Composable
+fun ListeLieux(lieux: List<Lieu>, ici: PointGeo?, maintenant: LocalDateTime, onClick: (Lieu) -> Unit) {
+    Bloc {
+        lieux.forEachIndexed { i, l ->
+            val g = Genres.de(l)
+            val o = Horaires.maintenant(l.infos["opening_hours"], maintenant)
+            val k = if (o == null) Couleurs.sourd else if (o.ouvert) Couleurs.vert else Couleurs.sourd
+            val dist = ici?.let { Distance.metres(it, l.position) } ?: l.distanceM?.toDouble()
+            LigneLieu(l.nom.ifBlank { g.nom }, o?.texte?.lowercase() ?: g.nom, dist?.let(Formats::distance), g.picto,
+                if (o?.ouvert == false) Couleurs.sourd else hex(g.famille.couleur), k, derniere = i == lieux.lastIndex) { onClick(l) }
+        }
+    }
+}

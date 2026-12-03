@@ -1,0 +1,111 @@
+package work.igor.explorer.ecrans.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import work.igor.explorer.ecrans.etat.MemoirePreferences
+import work.igor.explorer.ecrans.etat.MoteurChercher
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.explorer.ecrans.carte.Orientation
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.ModeExplorer
+import work.igor.explorer.ecrans.etat.Panneau
+import work.igor.explorer.ecrans.panneaux.BarreTrajet
+import work.igor.explorer.ecrans.panneaux.ContenuPanneau
+import work.igor.explorer.ecrans.panneaux.EnTeteTrajet
+
+/**
+ * L'écran d'Explorer (croquis 59, image 1) par-dessus la carte : la recherche (maison, « Où allez-vous ? », l'œil),
+ * les boutons ronds (Nord, 3D, position), la barre du bas et ses panneaux. En mode trajet (socle), l'en-tête et la
+ * barre du trajet à la place.
+ *
+ * [vueCarte] dessine la carte (le MapView de Mapbox dans l'application, FondFactice dans les captures).
+ * [margeCoins] : la marge qui garde les boutons hors des coins arrondis (margeDesCoins() dans l'application).
+ */
+@Composable
+fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12.dp, positionPermise: Boolean = true, vueCarte: @Composable () -> Unit) {
+    val mode by etat.mode.collectAsState()
+    val ouvert by etat.panneaux.ouvert.collectAsState()
+    val guidage by etat.guidage.actif.collectAsState()
+    val depart by etat.guidage.depart.collectAsState()
+    MoteurGuidage(etat, ctx)
+    BackHandler(enabled = ouvert != null) { etat.panneaux.retour() }
+    // Chercher, la fiche des lieux, les lieux d'Igor, la maison et les avertissements (sans igor-geo : rien).
+    val contexte = LocalContext.current
+    LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte)).suis() } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        vueCarte()
+        // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
+        val large = maxWidth > 600.dp
+        val largeurMax = if (large) 480.dp else maxWidth
+        val largeurPanneau = if (large) 560.dp else maxWidth
+        val hauteurPanneau = maxHeight * 0.8f
+        val haut = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 8.dp)
+        if (mode == ModeExplorer.TRAJET) {
+            EnTeteTrajet(etat, haut.widthIn(max = largeurMax))
+            BarreTrajet(etat, ctx, Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau))
+            return@BoxWithConstraints
+        }
+        // Le guidage (équipe itinéraires, guidage : EcranGuidage.kt) ; un panneau ouvert passe par-dessus.
+        if (guidage) {
+            EcranGuidage(etat, large, haut, Modifier.align(Alignment.BottomStart)) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
+            ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau)) { ContenuPanneau(p, etat, ctx) } }
+            return@BoxWithConstraints
+        }
+        Column(haut.fillMaxWidth()) {
+            if (ouvert == Panneau.ITINERAIRES) EnTeteItineraires(etat, Modifier.widthIn(max = largeurMax))
+            else BarreRecherche("Où allez-vous ?", onMaison = ctx.actions::maison, onChercher = { etat.panneaux.ouvre(Panneau.RECHERCHE) },
+                onIgor = ctx.actions::parlerAIgor, modifier = Modifier.widthIn(max = largeurMax))
+            depart?.let { d -> if (ouvert == null) PastilleDepart(d, System.currentTimeMillis(), etat.itineraires::yAller, etat.guidage::fermeDepart, Modifier.padding(top = 10.dp).widthIn(max = largeurMax)) }
+            BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 18.dp))
+        }
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+            val p = ouvert
+            if (p != null) Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau)) {
+                ContenuPanneau(p, etat, ctx)
+            }
+            BarreDuBas(ouvert, onOnglet = etat.panneaux::bascule)
+        }
+    }
+}
+
+/** Les boutons ronds à droite (croquis 59) : Nord (boussole), 3D / 2D, position. */
+@Composable
+fun BoutonsDeCarte(etat: ExplorerEtat, positionPermise: Boolean, actions: ActionsExplorer, modifier: Modifier = Modifier) {
+    val r by etat.carte.reglages.collectAsState()
+    val orientation by etat.carte.orientation.collectAsState()
+    val suivi by etat.carte.suivi.collectAsState()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val nord = orientation == Orientation.NORD
+        BoutonCarte(if (nord) "Carte dans le sens de la route" else "Carte orientée au nord", actif = nord, onClick = etat.carte::basculeOrientation) {
+            Picto("compass-outline", Couleurs.pale, 20.dp)
+            Texte("Nord", Couleurs.pale, 11.sp)
+        }
+        BoutonCarte(if (r.vue3d) "Passer en 2D" else "Passer en 3D", actif = r.vue3d, onClick = etat.carte::basculeVue3d) {
+            Texte(if (r.vue3d) "3D" else "2D", Couleurs.texte, 13.sp, poids = FontWeight.Medium)
+            Texte("vue", Couleurs.pale, 10.sp)
+        }
+        BoutonCarte("Suivre ma position", actif = suivi && positionPermise, onClick = { if (positionPermise) etat.carte.suivre() else actions.demandePosition() }) {
+            Picto("crosshairs-gps", if (suivi && positionPermise) Couleurs.texte else Couleurs.pale, 20.dp)
+        }
+    }
+}
+

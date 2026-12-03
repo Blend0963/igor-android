@@ -1,0 +1,60 @@
+package work.igor.explorer.ecrans.etat
+
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import work.igor.commun.explorer.PointGeo
+import work.igor.explorer.ecrans.carte.CameraCarte
+import work.igor.explorer.ecrans.carte.Carte
+import work.igor.explorer.ecrans.carte.Couche
+import work.igor.explorer.ecrans.carte.EcouteurCarte
+import work.igor.explorer.ecrans.carte.Orientation
+import work.igor.explorer.ecrans.carte.PositionCarte
+
+/**
+ * Le lien entre l'état du socle et la carte : réglages (fond, éclairage résolu, calques, vue), suivi et orientation
+ * vont à la carte ; ce qu'elle raconte (doigt, position, touches) revient à l'état. L'éclairage AUTO est recalculé
+ * chaque minute et à la première position. Les équipes dessinent leurs points et lignes elles-mêmes (Carte.points…).
+ *
+ * [suis] tourne tant que l'écran est là (LaunchedEffect côté Compose).
+ */
+class LiaisonCarte(
+    private val etat: ExplorerEtat,
+    private val carte: Carte,
+    private val horloge: () -> Long = System::currentTimeMillis,
+    private val heureLocale: () -> Int = { java.time.LocalTime.now().hour },
+) : EcouteurCarte {
+    suspend fun suis() = coroutineScope {
+        carte.ecouteur(this@LiaisonCarte)
+        val ec = etat.carte
+        launch {
+            val minute = kotlinx.coroutines.flow.flow { while (true) { emit(horloge()); delay(60_000) } }
+            val ici = ec.position.map { it?.point?.arrondi() }.distinctUntilChanged()
+            combine(ec.reglages, ici, minute) { r, p, t -> r.fond to r.eclairage.resolu(t, p, heureLocale()) }
+                .distinctUntilChanged()
+                .collect { (f, e) -> carte.fond(f, e) }
+        }
+        launch { ec.reglages.map { it.calques }.distinctUntilChanged().collect { carte.calques(it) } }
+        launch { ec.reglages.map { it.vue3d }.distinctUntilChanged().collect { carte.vue3d(it) } }
+        launch {
+            var avant: Pair<Boolean, Orientation>? = null
+            combine(ec.suivi, ec.orientation) { s, o -> s to o }.distinctUntilChanged().collect { (s, o) ->
+                if (s || avant?.first == true) carte.suivi(s, o)
+                if (!s && o == Orientation.NORD) carte.nord()
+                avant = s to o
+            }
+        }
+    }
+
+    override fun pointTouche(couche: Couche, id: String) = etat.touche(Touche.Point(couche, id))
+    override fun carteTouchee(point: PointGeo) = etat.touche(Touche.Carte(point))
+    override fun appuiLong(point: PointGeo) = etat.touche(Touche.Long(point))
+    override fun cameraBougee(camera: CameraCarte, parLeDoigt: Boolean) = etat.carte.cameraBougee(camera, parLeDoigt)
+    override fun position(p: PositionCarte) = etat.carte.recoitPosition(p)
+
+    /** Au centième de degré (≈ 1 km) : l'éclairage ne se recalcule pas à chaque pas. */
+    private fun PointGeo.arrondi() = PointGeo(Math.round(lat * 100) / 100.0, Math.round(lon * 100) / 100.0)
+}

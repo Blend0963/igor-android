@@ -1,0 +1,617 @@
+package work.igor.explorer.ecrans.etat
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import work.igor.commun.explorer.Destination
+import work.igor.commun.explorer.Formats
+import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.Itineraire
+import work.igor.commun.explorer.Lecture
+import work.igor.commun.explorer.PaletteExplorer
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.guidage.Annonce
+import work.igor.commun.explorer.guidage.Carburant
+import work.igor.commun.explorer.guidage.Choix
+import work.igor.commun.explorer.guidage.DestinationTexte
+import work.igor.commun.explorer.guidage.Evenement
+import work.igor.commun.explorer.guidage.Geodesie
+import work.igor.commun.explorer.guidage.Guide
+import work.igor.commun.explorer.guidage.LeLong
+import work.igor.commun.explorer.guidage.LectureGuidage
+import work.igor.commun.explorer.guidage.Limiteur
+import work.igor.commun.explorer.guidage.MeteoDuTrajet
+import work.igor.commun.explorer.guidage.MeteoTrajet
+import work.igor.commun.explorer.guidage.ModeTrajet
+import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.commun.explorer.guidage.Option
+import work.igor.commun.explorer.guidage.Parcours
+import work.igor.commun.explorer.guidage.ProchainDepart
+import work.igor.commun.explorer.guidage.Radar
+import work.igor.commun.explorer.guidage.Radars
+import work.igor.commun.explorer.guidage.Releve
+import work.igor.commun.explorer.guidage.SorteAnnonce
+import work.igor.commun.explorer.guidage.SourceGuidage
+import work.igor.commun.explorer.guidage.StationService
+import work.igor.commun.explorer.guidage.Stations
+import work.igor.commun.explorer.guidage.TriStations
+import work.igor.explorer.ecrans.carte.Carte
+import work.igor.explorer.ecrans.carte.Couche
+import work.igor.explorer.ecrans.carte.LigneCarte
+import work.igor.explorer.ecrans.carte.Orientation
+import work.igor.explorer.ecrans.carte.PointCarte
+import work.igor.explorer.ecrans.carte.PositionCarte
+import kotlin.math.max
+import kotlin.math.min
+
+/** Ce qui parle : le TextToSpeech d'Android dans l'application, une liste dans les essais. */
+fun interface Parleur {
+    fun dis(texte: String)
+}
+
+/** Ce qui garde les choix de l'utilisateur (voix, carburant, mode, évitements) : les préférences de l'appareil. */
+interface Memoire {
+    fun lis(cle: String): String?
+    fun ecris(cle: String, valeur: String)
+}
+
+/**
+ * Le moteur des itinéraires et du guidage : il reçoit les ordres des écrans (EtatItineraires, EtatStations, EtatVoix)
+ * et les positions de la carte, appelle igor-geo, fait avancer le Guide (commun) et dessine sur la carte. Il tourne
+ * tant que l'écran d'Explorer est là ([suis], lancé par MoteurGuidage).
+ *
+ * Appels d'igor-geo (inventaire § 5, 6, 7, 13, 17) : route, route_along, route_weather, car_set (destination),
+ * car_limit, car_cameras, car_nearby, car_fuel, car_pois, here_parking ; GET car/parked.
+ */
+class Navigation(
+    private val etat: ExplorerEtat,
+    private val geo: Geo?,
+    private val carte: Carte,
+    private val parleur: Parleur,
+    private val memoire: Memoire,
+    private val horloge: () -> Long = System::currentTimeMillis,
+    private val heure: (Long) -> String = { Formats.heure(it) },
+    private val prochainDepart: (suspend () -> ProchainDepart?)? = SourceGuidage.prochainDepart,
+) {
+    private val it_ = etat.itineraires
+    private val gu = etat.guidage
+    private val st = etat.stations
+
+    private var guide: Guide? = null
+    private var option: Option? = null
+    private var options: List<Option> = emptyList()
+    private val dits = mutableMapOf<String, Int>()
+    private var debutTrajet = 0L
+    private var long: LeLong? = null
+    private var meteo: MeteoTrajet? = null
+    private var radarsOfficiels: List<Radar> = emptyList()
+    private var radarsCentre: PointGeo? = null
+    private var radarsDemandes = Long.MIN_VALUE / 2
+    private var radarDit: String? = null
+    private val limiteur = Limiteur()
+    private var limiteEnCours = false
+    private var prixLocal: Double? = null
+    private var dernier: PositionCarte? = null
+    private var vitesse = 0.0
+    private var bandeauGardeJusqua = 0L
+    private var messageJusqua = 0L
+    private var parkingsJusqua = 0L
+    private var dessineA = Long.MIN_VALUE / 2
+    private var dessineDe = -1e9
+    private var reperesA = Long.MIN_VALUE / 2
+    private var doigtA: Long? = null
+    private var zoom: Double? = null
+    private var etage = 0
+    private var calcul: Job? = null
+    private var minuteur: Job? = null
+    private var recalcul = false
+    private var stationsRecues: Triple<List<StationService>, List<StationService>?, PointGeo>? = null
+
+    suspend fun suis() = coroutineScope {
+        reprendsLesReglages()
+        launch { etat.voix.mode.drop(1).collect { memoire.ecris(VOIX, it.cle) } }
+        launch { st.carburant.drop(1).collect { memoire.ecris(CARBURANT, it.cle) } }
+        launch { it_.mode.drop(1).collect { memoire.ecris(MODE, it.cle) } }
+        launch { it_.evites.drop(1).collect { memoire.ecris(EVITES, it.joinToString(",")) } }
+        launch { etat.voix.essais.collect { if (etat.voix.mode.value != ModeVoix.MUET) parleur.dis("Dans 300 mètres, tournez à droite.") } }
+        launch { st.demandes.collect { launch { chercheStations() } } }
+        launch { combine(st.tri, st.carburant) { _, _ -> }.collect { relignes() } }
+        launch { it_.choisi.collect { if (!gu.actif.value) dessineChoix() } }
+        launch {
+            it_.ordres.collect { o ->
+                minuteur?.cancel()
+                when (o) {
+                    OrdreGuidage.Calcule -> {
+                        val d = it_.destination.value
+                        val g = guide
+                        // Pendant le guidage, une étape ajoutée ou retirée vers la même arrivée : on recalcule sur le même choix.
+                        if (g != null && d != null && Geodesie.distance(d.position, g.destination.position) < 1) {
+                            etat.carte.position.value?.let { p -> recalcule(this, p.point, quiet = false, nouvelle = d) }
+                        } else {
+                            if (g != null) arrete(silencieux = true)
+                            calcul?.cancel(); calcul = launch { calcule() }
+                        }
+                    }
+                    is OrdreGuidage.Partir -> pars(o.indice)
+                    OrdreGuidage.Arreter -> arrete()
+                    is OrdreGuidage.VersParking -> versLeParking(o.indice)
+                    OrdreGuidage.YAller -> yAller()
+                    is OrdreGuidage.VersStation -> versLaStation(o.ligne)
+                }
+            }
+        }
+        launch { etat.carte.position.filterNotNull().collect { p -> recoit(p, this@coroutineScope) } }
+        launch { etat.carte.suivi.collect { if (!it) doigtA = horloge() } }
+        launch {
+            etat.touches.collect { t ->
+                if (t is Touche.Point && t.couche == Couche.VOITURE) versLaVoiture()
+                // Un appui long pendant le choix de l'itinéraire : une étape (3 au plus).
+                if (t is Touche.Long && etat.panneaux.ouvert.value == Panneau.ITINERAIRES) it_.ajouteEtape(t.point, "Étape ${(it_.destination.value?.etapes?.size ?: 0) + 1}")
+            }
+        }
+        launch { while (true) { chaqueSeconde(); delay(1000) } }
+        launch { while (true) { if (!gu.actif.value) regardeLeDepart(); delay(30_000) } }
+        launch { while (true) { regardeLaVoiture(); delay(60_000) } }
+    }
+
+    private fun reprendsLesReglages() {
+        etat.voix.choisis(ModeVoix.lis(memoire.lis(VOIX)))
+        st.carburant.value = Carburant.lis(memoire.lis(CARBURANT))
+        it_.mode.value = ModeTrajet.entries.firstOrNull { it.cle == memoire.lis(MODE) } ?: ModeTrajet.VOITURE
+        it_.evites.value = memoire.lis(EVITES)?.split(',')?.filter { c -> c.isNotBlank() && work.igor.commun.explorer.guidage.Evitement.entries.any { it.cle == c } }.orEmpty()
+    }
+
+    // --- les itinéraires (chooseRoute) ---
+    private suspend fun ici(): PointGeo? = etat.carte.position.value?.point
+        ?: withTimeoutOrNull(20_000) { etat.carte.position.filterNotNull().first() }?.point
+
+    private suspend fun calcule() = coroutineScope {
+        val d = it_.destination.value ?: return@coroutineScope
+        val g = geo ?: run { it_.erreur.value = "La carte n'est pas reliée au site d'Igor."; return@coroutineScope }
+        it_.enCours.value = true; it_.erreur.value = null
+        etat.panneaux.ouvre(Panneau.ITINERAIRES)
+        val de = ici() ?: run { it_.enCours.value = false; it_.erreur.value = "Position inconnue : la carte attend le GPS du téléphone."; return@coroutineScope }
+        val mode = it_.mode.value
+        val voiture = mode == ModeTrajet.VOITURE
+        if (voiture && prixLocal == null) launch { prixLocal = prixAutour(g, de) }
+        val opts: List<Option>
+        var erreur: String? = null
+        if (voiture) {
+            val demandes = Choix.demandes(it_.evites.value)
+            val reponses = demandes.map { q -> async { demande(g, d, de, mode, q.evite, q.plusCourt, 0) } }.awaitAll()
+            erreur = reponses.firstNotNullOfOrNull { it?.let(LectureGuidage::erreur) }
+            opts = Choix.options(demandes, reponses.map { r -> r?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull() })
+        } else {
+            val r = demande(g, d, de, mode, emptyList(), false, 2)
+            erreur = r?.let(LectureGuidage::erreur)
+            opts = Choix.optionsSansVoiture(mode, r?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes.orEmpty())
+        }
+        it_.enCours.value = false
+        options = opts
+        if (opts.isEmpty()) {
+            it_.choix.value = emptyList()
+            it_.erreur.value = erreur ?: if (mode == ModeTrajet.TRANSPORTS) "Transports en commun indisponibles" else "Pas d'itinéraire vers ${d.nom}"
+            return@coroutineScope
+        }
+        it_.choisi.value = 0
+        montreChoix()
+        dessineChoix(cadre = true)
+        // Sans choix ni geste, le premier part au bout de 12 s (comme sur le site), si la feuille est toujours ouverte.
+        val gestes = it_.gestes
+        minuteur = launch {
+            delay(Choix.DELAI_CHOIX_MS)
+            if (etat.panneaux.ouvert.value == Panneau.ITINERAIRES && !gu.actif.value && it_.gestes == gestes) pars(it_.choisi.value)
+        }
+        // Les radars et le gazole sur chaque chemin, la météo de chacun : quand ils arrivent.
+        opts.forEachIndexed { i, o ->
+            launch {
+                val l = long(g, o.route) ?: return@launch
+                majChoix(i) { it.copy(radars = l.radars.size, gazoleMin = l.stations.minOfOrNull { s -> s.gazole }) }
+                if (i == it_.choisi.value) dessineChoix()
+                if (o === opts.first()) long = l
+            }
+            launch {
+                val m = meteoDe(g, Parcours(o.route), 0.0, 5) ?: return@launch
+                val t = MeteoDuTrajet.texte(m, heure)
+                majChoix(i) { it.copy(meteo = t.ifEmpty { null }, meteoMauvaise = m.pire() != null) }
+            }
+        }
+    }
+
+    private fun montreChoix() {
+        val couts = options.map { Choix.cout(it.route, prixLocal) }
+        it_.choix.value = options.mapIndexed { i, o -> ChoixVu(o, couts[i], couts[i]?.let { c -> Choix.texteCout(c, couts.firstOrNull()) }) }
+    }
+
+    private fun majChoix(i: Int, f: (ChoixVu) -> ChoixVu) {
+        val l = it_.choix.value
+        if (i !in l.indices) return
+        it_.choix.value = l.toMutableList().also { it[i] = f(it[i]) }
+    }
+
+    private suspend fun demande(g: Geo, d: Destination, de: PointGeo, mode: ModeTrajet, evite: List<String>, plusCourt: Boolean, variantes: Int): JsonObject? {
+        val voiture = mode == ModeTrajet.VOITURE
+        val cap = dernier?.cap?.takeIf { voiture && vitesse > 2.8 }
+        val corps = buildJsonObject {
+            put("from", JsonArray(listOf(JsonPrimitive(de.lat), JsonPrimitive(de.lon))))
+            put("to", JsonArray(listOf(JsonPrimitive(d.position.lat), JsonPrimitive(d.position.lon))))
+            put("via", JsonArray(if (voiture) d.etapes.take(3).map { JsonArray(listOf(JsonPrimitive(it.position.lat), JsonPrimitive(it.position.lon))) } else emptyList()))
+            put("avoid_types", JsonArray(if (voiture) evite.take(6).map(::JsonPrimitive) else emptyList()))
+            put("route_type", if (plusCourt) "shortest" else "fastest")
+            put("mode", mode.cle)
+            if (variantes > 0) put("alternatives", variantes)
+            if (cap != null) put("heading", (cap % 360 + 360) % 360)
+        }
+        return runCatching { g.appel("route", corps) }.getOrNull()
+    }
+
+    private suspend fun long(g: Geo, r: Itineraire): LeLong? {
+        val k = max(1, (r.trace.size + 379) / 380)
+        val pts = r.trace.filterIndexed { i, _ -> i % k == 0 || i == r.trace.size - 1 }.take(400)
+        val corps = buildJsonObject {
+            put("points", JsonArray(pts.map { JsonArray(listOf(JsonPrimitive(Math.round(it.lon * 1e5) / 1e5), JsonPrimitive(Math.round(it.lat * 1e5) / 1e5))) }))
+            put("fuel", r.mode == "car")
+        }
+        return runCatching { LectureGuidage.leLong(g.appel("route_along", corps)) }.getOrNull()
+    }
+
+    private suspend fun meteoDe(g: Geo, p: Parcours, depuis: Double, n: Int): MeteoTrajet? {
+        val (pts, ds) = MeteoDuTrajet.points(p, depuis, horloge() / 1000.0, n)
+        val corps = buildJsonObject { put("points", JsonArray(pts.map { q -> JsonArray(q.map { JsonPrimitive(it) }) })) }
+        val r = runCatching { LectureGuidage.meteo(g.appel("route_weather", corps)) }.getOrNull() ?: return null
+        return MeteoDuTrajet.zones(p, depuis, ds, r)
+    }
+
+    private suspend fun prixAutour(g: Geo, p: PointGeo): Double? {
+        val r = runCatching { g.appel("car_fuel", buildJsonObject { put("latitude", p.lat); put("longitude", p.lon); put("radius_km", 10) }) }.getOrNull() ?: return null
+        val prix = Choix.prixMoyen(LectureGuidage.stationsPrix(r).orEmpty().mapNotNull { it.prix["gazole"] })
+        if (prix != null && !gu.actif.value && options.isNotEmpty()) montreChoix()
+        return prix
+    }
+
+    /** Le choix en bleu, les autres en gris chaud, la destination et ses étapes ; tout dans le cadre. */
+    private fun dessineChoix(cadre: Boolean = false) {
+        val opts = options
+        if (opts.isEmpty()) return
+        val i = it_.choisi.value.coerceIn(opts.indices)
+        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f) })
+        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("choisi", opts[i].route.trace, PaletteExplorer.BLEU, 7f, halo = true)))
+        dessineDestination()
+        val l = long?.takeIf { i == 0 }
+        carte.points(Couche.ALERTES, l?.radars.orEmpty().take(30).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
+        carte.points(Couche.STATIONS, l?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s ->
+            PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", Choix.euros(s.gazole).replace(" €", "").let { "%s €".format(it) })
+        })
+        if (cadre) carte.cadre(opts.flatMap { o -> o.route.trace.filterIndexed { k, _ -> k % max(1, o.route.trace.size / 60) == 0 } + o.route.trace.last() }, 64)
+    }
+
+    private fun dessineDestination() {
+        val d = it_.destination.value
+        carte.points(Couche.DESTINATION, if (d == null) emptyList() else
+            listOf(PointCarte("destination", d.position, PaletteExplorer.ROUGE, "flag-checkered", d.nom, grand = true)) +
+                d.etapes.mapIndexed { k, e -> PointCarte("etape$k", e.position, PaletteExplorer.AMBRE, "flag-variant", e.nom) })
+    }
+
+    // --- partir, arrêter ---
+    private fun pars(indice: Int) {
+        val o = options.getOrNull(indice) ?: return
+        val d = it_.destination.value ?: return
+        minuteur?.cancel()
+        option = o
+        debutTrajet = horloge()
+        dits.clear(); radarDit = null
+        limiteur.nouveauTrajet()
+        val voiture = o.route.mode == "car"
+        guide = Guide(Parcours(o.route), d, debutTrajet, voiture, dits)
+        if (indice != 0) long = null
+        meteo = null
+        gu.actif.value = true
+        gu.nomDestination.value = d.nom
+        gu.depart.value = null
+        gu.bandeau.value = null
+        etat.panneaux.fermeTout()
+        carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
+        carte.repere(voiture)
+        etat.carte.orienteVers(Orientation.ROUTE)
+        etat.carte.suivre()
+        if (o.route.zfe.isNotEmpty()) montre("Zone à faibles émissions · vignette requise", 9000)
+        // La destination écrite côté site (car_set, au format de gpsFormatDest) et ce qui longe le trajet : par la boucle.
+        aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))
+        aChercher = true
+        dessineGuidage(0.0, force = true)
+    }
+
+    /** Écrits par la boucle (qui a une portée de coroutines), pas depuis pars(). */
+    private var aEcrire: String? = null
+    private var aChercher = false
+
+    private fun arrete(silencieux: Boolean = false) {
+        if (guide == null && !gu.actif.value) { videChoix(); return }
+        guide = null; option = null; options = emptyList()
+        gu.actif.value = false
+        gu.bandeau.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList()
+        gu.limitation.value = null; gu.vitesseKmh.value = null; gu.parkings.value = emptyList(); gu.pause.value = null
+        if (!silencieux) it_.destination.value = null
+        videChoix()
+        carte.repere(false)
+        carte.zoomSuivi(null)
+        if (!silencieux) aEcrire = ""
+    }
+
+    private fun videChoix() {
+        it_.choix.value = emptyList(); options = emptyList()
+        carte.lignes(Couche.ITINERAIRE, emptyList()); carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
+        carte.points(Couche.ALERTES, emptyList()); carte.points(Couche.STATIONS, emptyList())
+        dessineDestination()
+    }
+
+    // --- le guidage, à chaque position (navTick) ---
+    private fun recoit(p: PositionCarte, portee: CoroutineScope) {
+        val avant = dernier
+        dernier = p
+        vitesse = p.vitesse ?: avant?.let { a ->
+            val dt = (p.instant - a.instant) / 1000.0
+            if (dt in 0.3..10.0) Geodesie.distance(a.point, p.point) / dt else null
+        } ?: if (avant != null && p.instant - avant.instant > 10_000) 0.0 else vitesse
+        val g = guide ?: return
+        val maintenant = horloge()
+        val tour = g.avance(Releve(p.point, p.cap, vitesse, p.precision, maintenant))
+        val a = tour.place?.a ?: 0.0
+        gu.vitesseKmh.value = Math.round(vitesse * 3.6).toInt()
+        if (tour.bandeau != null && (maintenant >= bandeauGardeJusqua || Evenement.RECALCUL in tour.evenements)) gu.bandeau.value = tour.bandeau
+        tour.restant?.let { gu.restant.value = it }
+        tour.annonces.forEach(::dis)
+        tour.messages.lastOrNull()?.let { montre(it, 6000) }
+        // La limitation : celle de la route, sinon celle de TomTom (car_limit), bornée.
+        val voiture = option?.route?.mode == "car"
+        if (voiture) {
+            if (tour.limiteRoute == null && geo != null && !limiteEnCours && limiteur.doitDemander(maintenant, p.point)) {
+                limiteEnCours = true
+                portee.launch {
+                    val v = runCatching { LectureGuidage.limite(geo.appel("car_limit", buildJsonObject {
+                        put("latitude", p.point.lat); put("longitude", p.point.lon); p.cap?.let { put("heading", ((it % 360) + 360) % 360) }
+                    })) }.getOrNull()
+                    limiteur.recois(v, p.point)
+                    limiteEnCours = false
+                }
+            }
+            val lim = limiteur.limitation(tour.limiteRoute, tour.surLaRoute, p.point, vitesse)
+            gu.limitation.value = lim
+            // Les radars : ceux du trajet (route_along) et les officiels autour (car_cameras, tous les 6 km).
+            val radars = (long?.radars.orEmpty() + radarsOfficiels).distinctBy { "%.4f,%.4f".format(it.position.lat, it.position.lon) }
+            val alerte = Radars.devant(g.parcours, a, radars, vitesse, lim.kmh)
+            gu.radar.value = alerte
+            if (alerte != null && radarDit != alerte.radar.id) { radarDit = alerte.radar.id; dis(Annonce(alerte.voix, SorteAnnonce.ALERTE)) }
+            if (geo != null && (radarsCentre == null || Geodesie.distance(radarsCentre!!, p.point) > 6000) && maintenant - radarsDemandes > 10_000) {
+                radarsDemandes = maintenant
+                portee.launch {
+                    val r = runCatching { geo.appel("car_cameras", buildJsonObject { put("latitude", p.point.lat); put("longitude", p.point.lon); put("radius_km", 15) }) }.getOrNull()
+                    if (r != null) { radarsOfficiels = LectureGuidage.radars(r); radarsCentre = p.point }
+                }
+            }
+        }
+        // Zoom selon la vitesse (par paliers, plus près avant un virage) et le trajet pâli derrière la voiture.
+        zoomPourVitesse(tour.bandeau?.distance?.let { g.parcours.prochain(a)?.a?.minus(a) })
+        if (maintenant - dessineA > 1000 && kotlin.math.abs(a - dessineDe) > 15) dessineGuidage(a)
+        if (maintenant - reperesA > 5000) { reperesA = maintenant; gu.reperes.value = g.reperes(a, long?.radars.orEmpty() + radarsOfficiels, long?.stations.orEmpty()) }
+        for (e in tour.evenements) when (e) {
+            Evenement.RECALCUL -> { bandeauGardeJusqua = maintenant + 10_000; recalcule(portee, p.point, quiet = false) }
+            Evenement.RAFRAICHIR -> recalcule(portee, p.point, quiet = true)
+            Evenement.ETAPE_ATTEINTE -> {
+                it_.destination.value = it_.destination.value?.let { d -> d.copy(etapes = d.etapes.drop(1)) }
+                aEcrire = it_.destination.value?.let { d -> DestinationTexte.ecris(d.copy(eviter = option?.evite.orEmpty().filter { it in setOf("motorways", "tollRoads", "ferries") })) }
+                recalcule(portee, p.point, quiet = true)
+            }
+            Evenement.ARRIVEE -> portee.launch { delay(4000); if (guide === g) arrete() }
+            Evenement.PARKINGS -> portee.launch { parkings(g.destination) }
+            Evenement.PAUSE -> {
+                gu.pause.value = "Vous roulez depuis près de 2 heures · une pause ?"
+                dis(Annonce("Vous roulez depuis près de deux heures. Pensez à faire une pause.", SorteAnnonce.ALERTE))
+            }
+        }
+    }
+
+    /** Un nouvel itinéraire d'ici, avec ce que le trajet évitait (routeTo) ; [quiet] : sans changer le bandeau. */
+    private fun recalcule(portee: CoroutineScope, de: PointGeo, quiet: Boolean, nouvelle: Destination? = null) {
+        val g = geo ?: return
+        val o = option ?: return
+        val d = nouvelle ?: it_.destination.value ?: return
+        if (recalcul && nouvelle == null) return
+        recalcul = true
+        guide?.calculeA = horloge()
+        portee.launch {
+            try {
+                val r = demande(g, d, de, ModeTrajet.entries.firstOrNull { it.cle == o.route.mode } ?: ModeTrajet.VOITURE, o.evite, o.plusCourt, 0)
+                val route = r?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull() ?: return@launch
+                val ancien = guide ?: return@launch
+                option = o.copy(route = route)
+                if (nouvelle != null) aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))
+                guide = Guide(Parcours(route), d, debutTrajet, route.mode == "car", dits).also {
+                    it.calculeA = horloge(); it.meteo = meteo; it.pauseDite = ancien.pauseDite; it.parkingsDemandes = ancien.parkingsDemandes
+                }
+                long = null
+                aChercher = true
+                dessineGuidage(0.0, force = true)
+                if (!quiet) montre("Nouvel itinéraire", 4000)
+            } finally { recalcul = false }
+        }
+    }
+
+    private fun dessineGuidage(a: Double, force: Boolean = false) {
+        val g = guide ?: return
+        dessineA = horloge(); dessineDe = a
+        val p = g.parcours
+        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("route", if (a > 0) p.aVenir(a) else p.trace, PaletteExplorer.BLEU, 7f, halo = true)))
+        // Le trajet parcouru, pâli (liveCut « pâle ») : la couleur de la route, éteinte.
+        carte.lignes(Couche.ITINERAIRES_AUTRES, if (a > 20) listOf(LigneCarte("parcouru", p.parcouru(a), BLEU_PALI, 6f)) else emptyList())
+        if (force) {
+            dessineDestination()
+            carte.points(Couche.ALERTES, (long?.radars.orEmpty() + radarsOfficiels).take(60).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
+            carte.points(Couche.STATIONS, long?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s -> PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", Choix.euros(s.gazole)) })
+        }
+    }
+
+    /** Par paliers (30, 55, 85, 115 km/h, 4 km/h d'hystérésis), plus près à 20 s d'un virage (le site, tick()). */
+    private fun zoomPourVitesse(prochainVirage: Double?) {
+        val kmh = vitesse * 3.6
+        val bords = doubleArrayOf(30.0, 55.0, 85.0, 115.0)
+        while (etage < 4 && kmh > bords[etage] + 4) etage++
+        while (etage > 0 && kmh < bords[etage - 1] - 4) etage--
+        var z = 16 + doubleArrayOf(0.3, 0.0, -0.8, -1.6, -2.3)[etage]
+        val pres = max(250.0, min(1000.0, vitesse * 20))
+        if (prochainVirage != null && prochainVirage < pres) z = max(z, min(16.6, z + 1.4))
+        val avant = zoom
+        if (avant == null || kotlin.math.abs(avant - z) >= 0.25) { zoom = z; carte.zoomSuivi(z) }
+    }
+
+    private suspend fun parkings(d: Destination) {
+        val g = geo ?: return
+        val r = runCatching { g.appel("here_parking", buildJsonObject { put("latitude", d.position.lat); put("longitude", d.position.lon); put("limit", 5) }) }.getOrNull()
+        val l = r?.let(LectureGuidage::parkings).orEmpty().map { it to Geodesie.distance(d.position, it.position) }.filter { it.second < 900 }.sortedBy { it.second }.take(3)
+        if (l.isEmpty() || guide?.destination != d) return
+        gu.parkings.value = l
+        parkingsJusqua = horloge() + 90_000
+    }
+
+    /** Un parking touché : on y va à la place, l'arrivée reste à quelques minutes à pied. */
+    private fun versLeParking(i: Int) {
+        val (pk, dist) = gu.parkings.value.getOrNull(i) ?: return
+        val d = it_.destination.value ?: return
+        gu.parkings.value = emptyList()
+        montre("Direction le parking · ${d.nom} à ${work.igor.commun.explorer.guidage.Manoeuvres.metres(dist)} à pied", 5000)
+        it_.allerVers(pk.position, pk.nom)
+    }
+
+    // --- chaque seconde : la reprise du suivi, les mots et barres qui s'effacent, ce qui attend d'être écrit ---
+    private suspend fun chaqueSeconde() = coroutineScope {
+        val t = horloge()
+        if (gu.actif.value && !etat.carte.suivi.value && (doigtA ?: t) + 15_000 <= t) etat.carte.suivre()
+        if (gu.message.value != null && t >= messageJusqua) gu.message.value = null
+        if (gu.parkings.value.isNotEmpty() && t >= parkingsJusqua) gu.parkings.value = emptyList()
+        val g = geo
+        aEcrire?.let { v ->
+            aEcrire = null
+            if (g != null) launch { runCatching { g.appel("car_set", buildJsonObject { put("what", "destination"); put("value", v) }) } }
+        }
+        if (aChercher && g != null) {
+            aChercher = false
+            val gd = guide ?: return@coroutineScope
+            val route = gd.parcours.itineraire
+            launch {
+                if (long == null) long(g, route)?.let { l -> if (guide === gd) { long = l; dessineGuidage(gd.derniere?.a ?: 0.0, force = true) } }
+                meteoDe(g, gd.parcours, gd.derniere?.a ?: 0.0, 12)?.let { m -> meteo = m; if (guide === gd) gd.meteo = m }
+            }
+        }
+    }
+
+    private fun montre(texte: String, ms: Long) { gu.message.value = texte; messageJusqua = horloge() + ms }
+
+    private fun dis(a: Annonce) { if (etat.voix.mode.value.dit(a.sorte)) parleur.dis(a.texte) }
+
+    // --- partir à l'heure, la voiture garée ---
+    private suspend fun regardeLeDepart() {
+        val lis = prochainDepart ?: return
+        val d = runCatching { lis() }.getOrNull()
+        val t = horloge()
+        gu.depart.value = d?.takeIf { it.visible(t) && gu.departFerme.value != it.partirA && it_.destination.value == null }
+    }
+
+    /** « Y aller » de la pastille : à pied si le rendez-vous le dit. */
+    private fun yAller() {
+        val d = gu.depart.value ?: return
+        gu.depart.value = null
+        if (d.aPied) it_.mode.value = ModeTrajet.A_PIED
+        it_.allerVers(d.destination, d.nom)
+    }
+
+    private suspend fun regardeLaVoiture() {
+        val g = geo ?: return
+        val v = runCatching { Lecture.voitureGaree(g.get("car/parked")) }.getOrNull()
+        val moi = etat.carte.position.value?.point
+        val montre = v?.takeIf { !it.roule && (moi == null || Geodesie.distance(moi, it.position) > 60) }
+        gu.voitureGaree.value = montre
+        carte.points(Couche.VOITURE, listOfNotNull(montre?.let { PointCarte("voiture", it.position, PaletteExplorer.BLEU, "car", "Voiture", grand = true) }))
+    }
+
+    private fun versLaVoiture() {
+        val v = gu.voitureGaree.value ?: return
+        it_.mode.value = ModeTrajet.A_PIED
+        it_.allerVers(v.position, "Votre voiture")
+    }
+
+    // --- les stations-service ---
+    private suspend fun chercheStations() = coroutineScope {
+        val g = geo ?: run { st.note.value = "La carte n'est pas reliée au site d'Igor."; return@coroutineScope }
+        st.enCours.value = true
+        if (st.lignes.value.isEmpty()) st.note.value = "Recherche des stations…"
+        val ici = ici() ?: run { st.enCours.value = false; st.note.value = "Position inconnue."; return@coroutineScope }
+        if (gu.actif.value) st.tri.value = TriStations.TRAJET else if (st.tri.value == TriStations.TRAJET) st.tri.value = TriStations.PROCHES
+        val proches = async { runCatching { g.appel("car_nearby", buildJsonObject { put("kind", "fuel"); put("count", 15); put("latitude", ici.lat); put("longitude", ici.lon) }) }.getOrNull() }
+        val prix = async { runCatching { g.appel("car_fuel", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 15) }) }.getOrNull() }
+        val rp = proches.await(); val rf = prix.await()
+        val lp = rp?.let(LectureGuidage::stationsProches)
+        val lf = rf?.let(LectureGuidage::stationsPrix)
+        var liste = Stations.liste(lp, lf, ici, ::surLeTrajet)
+        var erreur = rp?.let(LectureGuidage::erreur) ?: rf?.let(LectureGuidage::erreur)
+        if (liste.isEmpty()) {
+            val rt = runCatching { g.appel("car_pois", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 5); put("kinds", "fuel") }) }.getOrNull()
+            liste = rt?.let(LectureGuidage::stationsTomTom).orEmpty().sortedBy { Geodesie.distance(ici, it.position) }
+            if (liste.isNotEmpty()) erreur = null
+        }
+        st.enCours.value = false
+        if (liste.isEmpty()) {
+            stationsRecues = null; st.lignes.value = emptyList()
+            st.note.value = if (rp == null && rf == null) "Recherche impossible (pas d'internet ?)" else erreur ?: "Aucune station trouvée autour."
+            carte.points(Couche.STATIONS, emptyList())
+            return@coroutineScope
+        }
+        stationsRecues = Triple(liste, lf, ici)
+        relignes()
+        st.note.value = if (lf != null) "prix du ministère · ${liste.size} stations" else "prix indisponibles pour l'instant"
+    }
+
+    private fun relignes() {
+        val (liste, prix, ici) = stationsRecues ?: return
+        val l = Stations.lignes(liste, prix, ici, st.carburant.value, st.tri.value, ::surLeTrajet)
+        st.lignes.value = l
+        if (!gu.actif.value || etat.panneaux.ouvert.value == Panneau.STATIONS)
+            carte.points(Couche.STATIONS, l.mapIndexed { k, s -> PointCarte("station$k", s.station.position, if (s.moinsChere) PaletteExplorer.VERT else PaletteExplorer.BLEU, "gas-station", s.prix?.let { s.prixTexte }) })
+    }
+
+    /** Où une station tombe devant sur le trajet guidé (400 m de part et d'autre), en mètres d'ici, ou null. */
+    private fun surLeTrajet(p: PointGeo): Double? {
+        val g = guide ?: return null
+        val a = g.derniere?.a ?: 0.0
+        return g.parcours.aLongDe(p, 400.0)?.minus(a)?.takeIf { it > 0 }
+    }
+
+    /** Une station touchée : y aller, ou l'ajouter comme étape pendant un guidage. */
+    private fun versLaStation(l: work.igor.commun.explorer.guidage.LigneStation) {
+        val s = l.station
+        etat.panneaux.fermeTout()
+        if (gu.actif.value) it_.ajouteEtape(s.position, s.nom) else it_.allerVers(s.position, s.nom)
+    }
+
+    private companion object {
+        const val VOIX = "voix"
+        const val CARBURANT = "carburant"
+        const val MODE = "mode"
+        const val EVITES = "evites"
+        /** Le bleu de la route, éteint vers le sol de nuit. */
+        const val BLEU_PALI = "#3A5A6E"
+    }
+}

@@ -12,6 +12,7 @@ import work.igor.commun.CallGuard
 import work.igor.commun.Capability
 import work.igor.commun.SeenIds
 import work.igor.commun.DeviceRules
+import work.igor.commun.IgnoredApps
 import work.igor.commun.SmsLimit
 import work.igor.commun.Trigger
 import work.igor.telephone.Store
@@ -86,6 +87,13 @@ object Abilities {
     /** Les déclencheurs allumés (annoncés au site par leur nom), sur un téléphone seulement. */
     fun triggersOn(ctx: Context): List<Trigger> = if (!phone(ctx)) emptyList() else Trigger.entries.filter { triggerWanted(ctx, it) }
 
+    /** Le socle : enregistrer les trajets quand le téléphone charge, connecté à la voiture (éteint au départ). */
+    fun dockTrips(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-trajets", false)
+    fun setDockTrips(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("socle-trajets", on).apply() }
+
+    /** « Afficher par-dessus les autres applications » : Explorer s'ouvre seul quand un trajet commence. */
+    fun overlayGranted(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
+
     /** L'appareil Bluetooth de la voiture : son adresse et son nom, choisis dans les appareils appairés. */
     var Context.carAddress: String?
         get() = prefs(this).getString("voiture-adresse", null)
@@ -98,6 +106,10 @@ object Abilities {
     var Context.homeSsid: String?
         get() = prefs(this).getString("wifi-maison", null)
         set(v) { prefs(this).edit().putString("wifi-maison", v).apply() }
+
+    /** Les applications dont Igor ignore les notifications (Home Assistant, le système… au départ). */
+    fun ignoredApps(ctx: Context): IgnoredApps = IgnoredApps.of(prefs(ctx).getString("notifications-ignorees", null))
+    fun setIgnoredApps(ctx: Context, l: IgnoredApps) { prefs(ctx).edit().putString("notifications-ignorees", l.encode()).apply() }
 
     /** Les SMS envoyés dans l'heure (dix au plus), gardés entre deux lancements. */
     fun smsLimit(ctx: Context): SmsLimit = SmsLimit.decode(prefs(ctx).getString("sms", null))

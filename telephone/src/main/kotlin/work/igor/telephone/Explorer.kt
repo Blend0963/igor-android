@@ -9,6 +9,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import work.igor.commun.SiteException
 import work.igor.commun.SourceCarte
+import work.igor.commun.explorer.IgorDuSite
+import work.igor.commun.explorer.SourceGeo
+import work.igor.commun.explorer.SourceIgor
+import work.igor.commun.explorer.guidage.LectureGuidage
+import work.igor.commun.explorer.guidage.SourceGuidage
 
 /**
  * Explorer, la carte (module `explorer`, moteur de Mapbox). Il n'est dans l'APK que si le jeton de téléchargement
@@ -38,6 +43,17 @@ class IgorApp : Application() {
         SourceCarte.demande = {
             val client = Site.client(ctx) ?: throw SiteException(0, "Ouvrez d'abord Igor pour appairer ce téléphone.")
             client.carte()
+        }
+        // igor-geo pour Explorer (lieux, itinéraires, transports…, et les tuiles du fond d'Igor, signées).
+        // Le client est relu à chaque ouverture : un appairage refait est pris tel quel.
+        SourceGeo.ouvre = { Site.client(ctx)?.geo() }
+        // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor », « Igor prépare » une randonnée) et la maison
+        // (zone.home, zones, présence).
+        SourceIgor.ouvre = { Site.client(ctx)?.let(::IgorDuSite) }
+        // « Partir à l'heure » : le capteur du prochain départ, s'il est lisible par ce téléphone (son rôle).
+        SourceGuidage.prochainDepart = {
+            Site.client(ctx)?.states()?.firstOrNull { it.entityId == "sensor.igor_prochain_depart" }
+                ?.let { LectureGuidage.prochainDepart(it.state, it.attributes) }
         }
     }
 }

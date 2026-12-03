@@ -1,0 +1,192 @@
+package work.igor.explorer.ecrans.panneaux
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.MutableStateFlow
+import work.igor.commun.explorer.Autour
+import work.igor.commun.explorer.Distance
+import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.FiltreAutour
+import work.igor.commun.explorer.Formats
+import work.igor.commun.explorer.Genres
+import work.igor.commun.explorer.LieuVu
+import work.igor.commun.explorer.ModeDeplacement
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.autourDeMoi
+import work.igor.explorer.ecrans.etat.basculeFamille
+import work.igor.explorer.ecrans.etat.filtreAutour
+import work.igor.explorer.ecrans.etat.ouvreFiche
+import work.igor.explorer.ecrans.etat.toutesLesFamilles
+import work.igor.explorer.ecrans.ui.Bloc
+import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.Couleurs
+import work.igor.explorer.ecrans.ui.Interrupteur
+import work.igor.explorer.ecrans.ui.LienTexte
+import work.igor.explorer.ecrans.ui.LigneLieu
+import work.igor.explorer.ecrans.ui.Mot
+import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.PuceChercher
+import work.igor.explorer.ecrans.ui.Section
+import work.igor.explorer.ecrans.ui.Texte
+import work.igor.explorer.ecrans.ui.hex
+import kotlin.math.roundToInt
+
+/**
+ * Onglet « Lieux » : Mes lieux, « Autour de moi » (§ 16 : les lieux proches orientés par la boussole), et les cases
+ * des familles de lieux montrées sur la carte (§ 11 : « Lieux sur la carte », Tout afficher / masquer).
+ */
+@Composable
+fun PanneauLieux(etat: ExplorerEtat, ctx: ContexteExplorer) {
+    val autour by etat.chercher.autour.actif.collectAsState()
+    if (autour) { VueAutour(etat); return }
+    val eteintes by etat.chercher.couche.eteintes.collectAsState()
+    val position by etat.carte.position.collectAsState()
+    val mode by etat.recherche.mode.collectAsState()
+    TitrePanneau("Lieux")
+    SectionMesLieux(etat, position?.point, mode)
+    Section("Autour de moi", Modifier.padding(top = 4.dp))
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.cyan, 0.17f))
+            .clickable(role = Role.Button) { etat.autourDeMoi(true) }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Picto("compass-outline", Couleurs.cyan, 24.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Texte("Ce qu'il y a autour de vous", Couleurs.texte, 15.5.sp)
+            Texte("à 900 m, dans le sens où vous tenez le téléphone", Couleurs.sourd, 12.5.sp)
+        }
+    }
+    VueFamilles(eteintes, onFamille = { f, on -> etat.basculeFamille(f, on) }, onTout = { etat.toutesLesFamilles(it) })
+}
+
+/** Les cases des familles (sans état : captures). */
+@Composable
+fun VueFamilles(eteintes: Set<Famille>, onFamille: (Famille, Boolean) -> Unit, onTout: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Section("Lieux sur la carte", Modifier.weight(1f).padding(top = 4.dp))
+        LienTexte(if (eteintes.isEmpty()) "Tout masquer" else "Tout afficher") { onTout(eteintes.isNotEmpty()) }
+    }
+    Bloc {
+        Famille.entries.forEachIndexed { i, f ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(Couleurs.teinte(hex(f.couleur), 0.25f)), contentAlignment = Alignment.Center) {
+                    Picto(PICTOS[f] ?: "map-marker", hex(f.couleur), 18.dp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Texte(f.nom, Couleurs.texte, 15.5.sp, Modifier.weight(1f))
+                Interrupteur(f !in eteintes, f.nom, { onFamille(f, it) })
+            }
+            if (i < Famille.entries.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
+        }
+    }
+}
+
+private val PICTOS = mapOf(
+    Famille.MANGER to "silverware-fork-knife", Famille.COURSES to "cart", Famille.SANTE to "pill", Famille.VOITURE to "car",
+    Famille.TRANSPORT to "subway-variant", Famille.TOURISME to "binoculars", Famille.NATURE to "tree", Famille.HEBERGEMENT to "bed",
+    Famille.SERVICES to "office-building",
+)
+
+/** « Autour de moi » : filtres, la boussole, les lieux (devant vous d'abord). */
+@Composable
+fun VueAutour(etat: ExplorerEtat) {
+    Boussole(etat.chercher.autour.cap)
+    val filtre by etat.chercher.autour.filtre.collectAsState()
+    val cap by etat.chercher.autour.cap.collectAsState()
+    val vus by etat.chercher.autour.vus.collectAsState()
+    val enCours by etat.chercher.autour.enCours.collectAsState()
+    VueAutourSeule(filtre, cap, vus, enCours, onFiltre = { etat.filtreAutour(it) }, onFermer = { etat.autourDeMoi(false) }, onLieu = { etat.ouvreFiche(it.lieu) })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun VueAutourSeule(filtre: FiltreAutour, cap: Double?, vus: List<LieuVu>, enCours: Boolean, onFiltre: (FiltreAutour) -> Unit, onFermer: () -> Unit, onLieu: (LieuVu) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { TitrePanneau("Autour de moi") }
+        LienTexte("Retour", Couleurs.pale, onFermer)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FiltreAutour.entries.forEach { f -> PuceChercher(f.nom, if (f == filtre) Couleurs.cyan else null, onClick = { onFiltre(f) }) }
+    }
+    Spacer(Modifier.height(10.dp))
+    // La boussole : le nord tourne avec le téléphone, la direction regardée en clair.
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Picto("navigation-variant", if (cap != null) Couleurs.rouge else Couleurs.sourd, 22.dp, Modifier.rotate(((cap ?: 0.0) * -1 + 45).toFloat()))
+        Spacer(Modifier.width(10.dp))
+        Texte(if (cap != null) "Vous regardez vers ${Autour.cardinal(cap)} (${cap.roundToInt()}°) : devant vous d'abord" else "Sans boussole : les plus proches d'abord",
+            Couleurs.pale, 14.sp)
+    }
+    Spacer(Modifier.height(8.dp))
+    when {
+        vus.isEmpty() && enCours -> Mot("Igor regarde autour de vous…")
+        vus.isEmpty() -> Mot("Rien de connu à 900 m (ou position inconnue).")
+        else -> Bloc {
+            val liste = vus.take(40)
+            liste.forEachIndexed { i, v ->
+                val g = Genres.de(v.lieu)
+                val devant = cap != null && kotlin.math.abs(v.ecart) <= Autour.DEMI_CHAMP
+                LigneLieu(v.lieu.nom, listOf(if (cap != null) Autour.direction(v.ecart) else Autour.cardinal(v.cap), g.nom,
+                    Distance.temps(v.distanceM, ModeDeplacement.A_PIED)).filter { it.isNotBlank() }.joinToString(" · "),
+                    Formats.distance(v.distanceM), g.picto, hex(g.famille.couleur), if (devant) Couleurs.cyan else Couleurs.sourd,
+                    derniere = i == liste.lastIndex) { onLieu(v) }
+            }
+        }
+    }
+}
+
+/** La boussole du téléphone (capteur de rotation), tant que la vue est là ; rien dans les captures ni sans capteur. */
+@Composable
+fun Boussole(cap: MutableStateFlow<Double?>) {
+    if (LocalInspectionMode.current) return
+    val c = LocalContext.current
+    DisposableEffect(Unit) {
+        val sm = c.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val capteur = sm?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val matrice = FloatArray(9)
+        val angles = FloatArray(3)
+        val ecoute = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                SensorManager.getRotationMatrixFromVector(matrice, e.values)
+                SensorManager.getOrientation(matrice, angles)
+                val deg = (Math.toDegrees(angles[0].toDouble()) + 360) % 360
+                val avant = cap.value
+                if (avant == null || kotlin.math.abs(Distance.ecart(deg, avant)) > 3) cap.value = deg
+            }
+            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+        }
+        if (capteur != null) sm.registerListener(ecoute, capteur, SensorManager.SENSOR_DELAY_UI)
+        onDispose { sm?.unregisterListener(ecoute); cap.value = null }
+    }
+}

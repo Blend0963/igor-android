@@ -37,6 +37,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "igor-android"
-// commun : le protocole du site (Kotlin pur, essayé sur la JVM) ; telephone : l'application.
-include(":commun", ":telephone")
+// commun : le protocole du site (Kotlin pur, essayé sur la JVM) ; telephone : l'application ;
+// explorer-ecrans : les écrans d'Explorer sans Mapbox (toujours construits, captures comprises).
+include(":commun", ":telephone", ":explorer-ecrans")
 if (mapboxDownloads != null) include(":explorer")

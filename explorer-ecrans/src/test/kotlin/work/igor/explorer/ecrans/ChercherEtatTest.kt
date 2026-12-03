@@ -1,0 +1,361 @@
+package work.igor.explorer.ecrans
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import work.igor.commun.EntityState
+import work.igor.commun.SiteException
+import work.igor.commun.explorer.Categorie
+import work.igor.commun.explorer.DemandePhrase
+import work.igor.commun.explorer.FormatPhrase
+import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.GeoException
+import work.igor.commun.explorer.IgorPourExplorer
+import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.ModeDeplacement
+import work.igor.commun.explorer.PaletteExplorer
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.ResultatRecherche
+import work.igor.explorer.ecrans.carte.CameraCarte
+import work.igor.explorer.ecrans.carte.CarteFactice
+import work.igor.explorer.ecrans.carte.Couche
+import work.igor.explorer.ecrans.carte.PositionCarte
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.MemoireChercher
+import work.igor.explorer.ecrans.etat.MemoireEnRam
+import work.igor.explorer.ecrans.etat.MoteurChercher
+import work.igor.explorer.ecrans.etat.Panneau
+import work.igor.explorer.ecrans.etat.PhraseIgor
+import work.igor.explorer.ecrans.etat.SorteFiche
+import work.igor.explorer.ecrans.etat.Touche
+import work.igor.explorer.ecrans.etat.allerVers
+import work.igor.explorer.ecrans.etat.autourDeMoi
+import work.igor.explorer.ecrans.etat.basculeFamille
+import work.igor.explorer.ecrans.etat.basculeGarde
+import work.igor.explorer.ecrans.etat.choisisMode
+import work.igor.explorer.ecrans.etat.choisisResultat
+import work.igor.explorer.ecrans.etat.demandeAIgor
+import work.igor.explorer.ecrans.etat.ecrit
+import work.igor.explorer.ecrans.etat.ouvreCategorie
+import work.igor.explorer.ecrans.etat.ouvreFiche
+import java.time.LocalDateTime
+
+/** igor-geo en mémoire : une réponse par chemin (ou service), chaque demande notée. */
+class GeoFactice : Geo {
+    override val base = "https://igor.example/site/app/geo/"
+    val demandes = mutableListOf<String>()
+    val reponses = mutableMapOf<String, (Map<String, String>) -> String>()
+    var refus = mutableMapOf<String, Int>()
+
+    private fun repond(cle: String, p: Map<String, String>): JsonElement {
+        refus[cle]?.let { throw GeoException(it, "refus $it") }
+        val f = reponses[cle] ?: return JsonObject(emptyMap())
+        return Json.parseToJsonElement(f(p))
+    }
+
+    override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement {
+        demandes += "GET $chemin " + parametres.entries.joinToString("&") { "${it.key}=${it.value}" }
+        return repond(chemin, parametres)
+    }
+    override suspend fun post(chemin: String, corps: JsonElement): JsonElement { demandes += "POST $chemin $corps"; return repond("POST $chemin", emptyMap()) }
+    override suspend fun supprime(chemin: String): JsonElement { demandes += "DELETE $chemin"; return repond("DELETE $chemin", emptyMap()) }
+    override suspend fun appel(service: String, donnees: JsonObject): JsonObject {
+        demandes += "CALL $service $donnees"
+        return repond("call/$service", donnees.mapValues { it.value.toString().trim('"') }).jsonObject
+    }
+    override suspend fun octets(chemin: String, parametres: Map<String, String>): ByteArray? = null
+    override fun entetes(methode: String, url: String): Map<String, String>? = null
+    fun nombre(prefixe: String) = demandes.count { it.startsWith(prefixe) }
+}
+
+/** Igor en mémoire : chaque phrase demandée notée ; une réponse null, c'est un site trop ancien pour la route des phrases. */
+class IgorFactice(var reponse: (DemandePhrase) -> String? = { "Une phrase d'Igor." }) : IgorPourExplorer {
+    val demandes = mutableListOf<DemandePhrase>()
+    /** Les contextes demandés (ce que la carte raconte à Igor). */
+    val questions: List<String> get() = demandes.map { it.contexte }
+    var etats: List<EntityState> = emptyList()
+    override suspend fun phrase(d: DemandePhrase): String? { demandes += d; return reponse(d) }
+    override suspend fun etats(): List<EntityState> = etats
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChercherEtatTest {
+    private val paris = PointGeo(48.8566, 2.3522)
+    private val soir = LocalDateTime.of(2026, 12, 3, 20, 0)
+    private val zinc = """{"id":"n42","lat":48.8566,"lon":2.357,"class":"food","subclass":"restaurant","name":"Le Petit Zinc","rank":3,"d":350,"opening_hours":"Mo-Su 12:00-23:00","addr:street":"rue Voltaire"}"""
+
+    private class Banc(val e: ExplorerEtat, val geo: GeoFactice, val carte: CarteFactice, val igor: IgorFactice, val memoire: MemoireEnRam)
+
+    private fun TestScope.banc(igorOn: Boolean = true, position: PointGeo? = paris): Banc {
+        val b = Banc(ExplorerEtat(), GeoFactice(), CarteFactice(), IgorFactice(), MemoireEnRam())
+        b.geo.reponses["places/near"] = { """{"ok":true,"places":[$zinc]}""" }
+        b.geo.reponses["places/info"] = { """{"ok":true,"place":$zinc}""" }
+        b.geo.reponses["place/more"] = { """{"ok":true,"fsq":{"rating":8.8,"price":"€€","open_now":true},"web":null,"keys":{"foursquare":true,"tavily":false}}""" }
+        b.geo.refus["saved"] = 404
+        val m = MoteurChercher(b.e, b.geo, b.carte, if (igorOn) b.igor else null, b.memoire, horloge = { currentTime + 1_000_000_000L }, maintenant = { soir })
+        if (position != null) b.e.carte.recoitPosition(PositionCarte(position, null, 0.0, 8.0, 0L))
+        backgroundScope.launch { m.suis() }
+        runCurrent()
+        return b
+    }
+
+    @Test fun `typing searches 600 ms after the last key, from three characters`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[{"lat":48.86,"lon":2.34,"name":"Pharmacie du Centre","address":"3 rue X"}]}""" }
+        b.e.ecrit("ph"); advanceTimeBy(1000); runCurrent()
+        assertEquals(0, b.geo.nombre("CALL car_search"))
+        b.e.ecrit("pha"); advanceTimeBy(300)
+        b.e.ecrit("phar"); advanceTimeBy(599); runCurrent()
+        assertEquals(0, b.geo.nombre("CALL car_search"))
+        advanceTimeBy(2); runCurrent()
+        assertEquals(1, b.geo.nombre("CALL car_search"))
+        assertTrue(b.geo.demandes.last().contains("\"query\":\"phar\""))
+        assertTrue(b.geo.demandes.last().contains("\"latitude\":48.8566"))
+        assertEquals(listOf("Pharmacie du Centre"), b.e.recherche.resultats.value.map { it.nom })
+        assertNull(b.e.recherche.message.value)
+    }
+
+    @Test fun `nothing found and search refused are said`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[]}""" }
+        b.e.ecrit("zzzz"); advanceTimeBy(700); runCurrent()
+        assertEquals("Rien trouvé.", b.e.recherche.message.value)
+        b.geo.reponses["call/car_search"] = { """{"ok":false,"error":"x"}""" }
+        b.e.ecrit("zzzzz"); advanceTimeBy(700); runCurrent()
+        assertEquals("Recherche impossible (pas d'internet ?)", b.e.recherche.message.value)
+    }
+
+    @Test fun `a tile around you shows its places, on the map too`() = runTest {
+        val b = banc()
+        b.e.ouvreCategorie(Categorie.RESTAURANTS); runCurrent()
+        val d = b.geo.demandes.last { it.startsWith("GET places/near") }
+        assertTrue(d, d.contains("r=2000") && d.contains("n=30") && d.contains("s=restaurant,fast_food,food_court"))
+        assertEquals(listOf("Le Petit Zinc"), b.e.recherche.lieuxCategorie.value.map { it.nom })
+        assertEquals(PaletteExplorer.AMBRE, b.carte.points[Couche.CATEGORIES]!!.single().couleur)
+        assertEquals(2, b.carte.cadre.size)
+        // Randos allume aussi les sentiers.
+        b.e.ouvreCategorie(Categorie.RANDOS); runCurrent()
+        assertTrue(work.igor.commun.explorer.Calque.SENTIERS in b.e.carte.reglages.value.calques)
+    }
+
+    @Test fun `a place's sheet reads igor-geo, then Igor says his word once`() = runTest {
+        val b = banc()
+        b.e.ouvreFiche(Lieu("n42", PointGeo(48.8566, 2.357), "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        assertEquals(Panneau.LIEU, b.e.panneaux.ouvert.value)
+        assertEquals(1, b.geo.nombre("GET places/info id=n42"))
+        assertTrue(b.geo.demandes.any { it.startsWith("GET place/more lat=48.856600&lon=2.357000&name=Le Petit Zinc&kind=Restaurant") })
+        assertEquals(8.8, b.e.lieu.fiche.value!!.note!!, 0.0)
+        assertEquals("Mo-Su 12:00-23:00", b.e.lieu.lieu.value!!.infos["opening_hours"])
+        assertEquals(PhraseIgor.Dite("Une phrase d'Igor."), b.e.lieu.phrase.value)
+        assertTrue(b.igor.questions.single().startsWith("Je regarde sur la carte « Le Petit Zinc » (Restaurant, rue Voltaire), à 350 m de moi. Il est 20:00, horaires : Mo-Su 12:00-23:00, note Foursquare 8.8/10"))
+        assertTrue(b.carte.points[Couche.LIEU_CHOISI]!!.single().grand)
+        // Rouverte : la phrase est gardée, Igor n'est pas redemandé.
+        b.e.ouvreFiche(Lieu("n42", PointGeo(48.8566, 2.357), "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        assertEquals(1, b.igor.questions.size)
+        b.e.panneaux.fermeTout(); runCurrent()
+        assertTrue(b.carte.points[Couche.LIEU_CHOISI]!!.isEmpty())
+    }
+
+    @Test fun `when Igor cannot answer the sheet says so`() = runTest {
+        val b = banc()
+        b.igor.reponse = { throw SiteException(429, "Trop de questions : attendez une minute.") }
+        b.e.ouvreFiche(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        assertEquals(PhraseIgor.Echec("Trop de questions : attendez une minute."), b.e.lieu.phrase.value)
+        val sans = banc(igorOn = false)
+        sans.e.ouvreFiche(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        assertEquals(PhraseIgor.Aucune, sans.e.lieu.phrase.value)
+    }
+
+    @Test fun `Igor's word on a place is asked once per place, even when it failed`() = runTest {
+        val b = banc()
+        b.igor.reponse = { throw SiteException(502, "Igor ne répond pas.") }
+        val zinc = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
+        b.e.ouvreFiche(zinc); runCurrent()
+        assertEquals(PhraseIgor.Echec("Igor n'a pas répondu."), b.e.lieu.phrase.value)
+        b.igor.reponse = { "Enfin." }
+        advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        assertEquals(PhraseIgor.Echec("Igor n'a pas répondu."), b.e.lieu.phrase.value)
+        // Sans question de l'utilisateur : tout ce qui vient de la fiche est dans le contexte.
+        assertNull(b.igor.demandes.single().question)
+        assertEquals(FormatPhrase.TEXTE, b.igor.demandes.single().format)
+    }
+
+    @Test fun `places opened one after the other - one word every 3 s at most`() = runTest {
+        val b = banc()
+        b.e.ouvreFiche(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        b.e.ouvreFiche(Lieu("n43", paris, "food", "restaurant", "Le Grand Zinc", 3)); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        assertEquals(PhraseIgor.Attente, b.e.lieu.phrase.value)
+        // Une troisième fiche avant la fin de l'attente : la deuxième n'est jamais demandée.
+        advanceTimeBy(1_000)
+        b.e.ouvreFiche(Lieu("n44", paris, "food", "restaurant", "Le Zinc du coin", 3)); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        advanceTimeBy(2_001); runCurrent()
+        assertEquals(2, b.igor.demandes.size)
+        assertTrue(b.igor.demandes.last().contexte.contains("Le Zinc du coin"))
+        assertEquals(PhraseIgor.Dite("Une phrase d'Igor."), b.e.lieu.phrase.value)
+    }
+
+    @Test fun `an Igor older than the phrase route - said quietly, nothing else asked`() = runTest {
+        val b = banc()
+        b.igor.reponse = { null }
+        b.e.ouvreFiche(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        assertEquals(PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN), b.e.lieu.phrase.value)
+        advanceTimeBy(10_000)
+        b.e.ouvreFiche(Lieu("n43", paris, "food", "restaurant", "Le Grand Zinc", 3)); runCurrent()
+        assertEquals(1, b.igor.demandes.size)
+        assertEquals(PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN), b.e.lieu.phrase.value)
+        b.e.demandeAIgor("un resto ouvert ?"); runCurrent()
+        assertEquals(DemandePhrase.SITE_ANCIEN, b.e.lieuxIgor.phrase.value)
+        assertFalse(b.e.lieuxIgor.enCours.value)
+        assertEquals(1, b.igor.demandes.size)
+    }
+
+    @Test fun `a search result opens its sheet and joins the history`() = runTest {
+        val b = banc()
+        b.e.choisisResultat(ResultatRecherche("Gare de Lyon", "Paris 12e", PointGeo(48.8443, 2.3744))); runCurrent()
+        assertEquals("Gare de Lyon", b.e.lieu.lieu.value!!.nom)
+        assertEquals(listOf("Gare de Lyon"), b.e.recherche.historique.value.map { it.nom })
+        assertTrue(b.memoire.lis(MemoireChercher.HISTORIQUE)!!.contains("Gare de Lyon"))
+        // Pas d'id de la bibliothèque : le lieu de même nom à 120 m (ici aucun) ; la fiche reste celle de la recherche.
+        assertTrue(b.geo.demandes.any { it.startsWith("GET places/near") && it.contains("r=120") })
+    }
+
+    @Test fun `going there hands the place to the routes and opens their panel`() = runTest {
+        val b = banc()
+        val l = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
+        val recu = async { b.e.lieu.allerVers.first() }
+        runCurrent()
+        b.e.allerVers(l); runCurrent()
+        assertEquals(l, recu.await())
+        assertEquals(Panneau.ITINERAIRES, b.e.panneaux.ouvert.value)
+        b.e.choisisMode(ModeDeplacement.A_PIED); runCurrent()
+        assertEquals("pedestrian", b.memoire.lis(MemoireChercher.MODE))
+    }
+
+    @Test fun `the map touched gives the place there, else this point`() = runTest {
+        val b = banc()
+        b.e.touche(Touche.Carte(PointGeo(48.8566, 2.357))); runCurrent()
+        assertEquals("Le Petit Zinc", b.e.lieu.lieu.value!!.nom)
+        b.geo.reponses["places/near"] = { p -> if (p["r"] == "60") """{"ok":true,"places":[]}""" else """{"ok":true,"places":[$zinc]}""" }
+        b.e.touche(Touche.Carte(PointGeo(48.8570, 2.3580))); runCurrent()
+        assertEquals(SorteFiche.CE_POINT, b.e.lieu.sorte.value)
+        assertEquals("Ce point", b.e.lieu.lieu.value!!.nom)
+        assertTrue(b.e.lieu.pres.value!!.startsWith("près de Le Petit Zinc"))
+        // Un panneau d'une autre équipe ouvert : la carte touchée ne le lui prend pas.
+        b.e.panneaux.ouvre(Panneau.TRAJETS)
+        b.e.touche(Touche.Carte(PointGeo(48.8566, 2.357))); runCurrent()
+        assertEquals(Panneau.TRAJETS, b.e.panneaux.ouvert.value)
+    }
+
+    @Test fun `the places layer follows the view and the families`() = runTest {
+        val b = banc()
+        b.geo.reponses["places"] = { """{"ok":true,"complete":true,"f":[["n42",2.357,48.8566,"food","restaurant","Le Petit Zinc",3],["n7",2.35,48.85,"health","pharmacy","Pharma",3]]}""" }
+        b.e.carte.cameraBougee(CameraCarte(paris, 15.0, 0.0, 0.0), true); advanceTimeBy(400); runCurrent()
+        assertEquals(9, b.geo.nombre("GET places t=14/"))
+        assertEquals(setOf("n42", "n7"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
+        b.e.basculeFamille(Famille.MANGER, false); advanceTimeBy(400); runCurrent()
+        assertEquals(listOf("n7"), b.carte.points[Couche.LIEUX]!!.map { it.id })
+        assertEquals("manger", b.memoire.lis(MemoireChercher.FAMILLES))
+        // Les carrés sont gardés : pas redemandés.
+        assertEquals(9, b.geo.nombre("GET places t=14/"))
+        b.e.touche(Touche.Point(Couche.LIEUX, "n7")); runCurrent()
+        assertEquals("Pharma", b.e.lieu.lieu.value!!.nom)
+    }
+
+    @Test fun `keeping a place falls back to the phone while igor-geo has no store`() = runTest {
+        val b = banc()
+        val l = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
+        b.e.basculeGarde(l); runCurrent()
+        assertEquals(listOf("Le Petit Zinc"), b.e.chercher.mesLieux.value.lieux.map { it.nom })
+        assertFalse(b.e.chercher.mesLieux.value.partage)
+        assertEquals("Gardé", b.e.lieu.note.value)
+        b.e.basculeGarde(l); runCurrent()
+        assertTrue(b.e.chercher.mesLieux.value.lieux.isEmpty())
+    }
+
+    @Test fun `asking Igor on the map pins his places in cyan`() = runTest {
+        val b = banc()
+        b.igor.reponse = { """{"dire":"Le Petit Zinc est ouvert jusqu'à 23 h.","lieux":["n42"]}""" }
+        b.e.demandeAIgor("un resto ouvert ?"); runCurrent()
+        val d = b.geo.demandes.last { it.startsWith("GET places/near") }
+        assertTrue(d, d.contains("r=6000") && d.contains("restaurant"))
+        assertEquals("Le Petit Zinc est ouvert jusqu'à 23 h.", b.e.lieuxIgor.phrase.value)
+        assertEquals(listOf("n42"), b.e.lieuxIgor.lieux.value.map { it.id })
+        assertEquals(Panneau.LIEUX_IGOR, b.e.panneaux.ouvert.value)
+        assertEquals(PaletteExplorer.LIEUX_IGOR, b.carte.points[Couche.LIEUX_IGOR]!!.single().couleur)
+        // Les mots de l'utilisateur seuls dans la question ; les lieux (venus d'igor-geo) dans le contexte.
+        assertEquals("un resto ouvert ?", b.igor.demandes.single().question)
+        assertEquals(FormatPhrase.JSON, b.igor.demandes.single().format)
+        assertTrue(b.igor.questions.single().contains("n42 | Le Petit Zinc"))
+        assertTrue(b.igor.questions.single().length <= DemandePhrase.CONTEXTE_MAX)
+        assertFalse(b.e.lieuxIgor.enCours.value)
+    }
+
+    @Test fun `the house is marked, and you at home`() = runTest {
+        val b = Banc(ExplorerEtat(), GeoFactice(), CarteFactice(), IgorFactice(), MemoireEnRam())
+        fun s(id: String, st: String, a: String) = EntityState(id, st, Json.parseToJsonElement(a).jsonObject)
+        b.igor.etats = listOf(
+            s("zone.home", "1", """{"friendly_name":"Home","latitude":48.8566,"longitude":2.3522,"radius":60}"""),
+            s("zone.travail", "0", """{"friendly_name":"Travail","latitude":48.89,"longitude":2.24,"radius":150}"""),
+            s("binary_sensor.salon", "on", """{"friendly_name":"Salon","device_class":"presence"}"""),
+        )
+        b.e.carte.recoitPosition(PositionCarte(paris, null, 0.0, 8.0, 0L))
+        backgroundScope.launch { MoteurChercher(b.e, b.geo, b.carte, b.igor, b.memoire, maintenant = { soir }).suis() }
+        runCurrent()
+        assertTrue(b.e.chercher.aLaMaison.value)
+        assertEquals("Vous êtes à la maison", b.carte.points[Couche.MAISON]!!.single().titre)
+        assertEquals(1, b.carte.lignes[Couche.ZONE]!!.size)
+        b.e.touche(Touche.Point(Couche.MAISON, "maison")); runCurrent()
+        assertEquals(SorteFiche.MAISON, b.e.lieu.sorte.value)
+        assertEquals("Maison", b.e.lieu.lieu.value!!.nom)
+        assertTrue(b.igor.questions.isEmpty())
+    }
+
+    @Test fun `traffic incidents are drawn and open a sheet`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/traffic"] = { """{"enabled":true,"incidents":[{"id":"a","kind":"closed","label":"Route fermée","closed":true,"text":"Route fermée","line":[[2.35,48.85],[2.36,48.86]]}]}""" }
+        advanceTimeBy(6 * 60_000L); runCurrent() // la première lecture (vide) a eu lieu au départ ; la suivante après 5 min (tours de 30 s)
+        assertEquals(PaletteExplorer.ROUGE, b.carte.points[Couche.ALERTES]!!.single().couleur)
+        assertTrue(b.carte.lignes[Couche.ALERTES]!!.single().pointillee)
+        b.e.touche(Touche.Point(Couche.ALERTES, "a")); runCurrent()
+        assertEquals(SorteFiche.INCIDENT, b.e.lieu.sorte.value)
+        assertEquals("a", b.e.lieu.incident.value!!.id)
+        // Le calque Trafic éteint : les incidents s'effacent.
+        b.e.carte.bascule(work.igor.commun.explorer.Calque.TRAFIC, false)
+        advanceTimeBy(31_000); runCurrent()
+        assertTrue(b.carte.points[Couche.ALERTES]!!.isEmpty())
+    }
+
+    @Test fun `around me lists what is ahead first, following the compass`() = runTest {
+        val b = banc()
+        b.geo.reponses["places/near"] = { """{"ok":true,"places":[
+            {"id":"e","lat":48.8566,"lon":2.36,"class":"food","subclass":"cafe","name":"À l'est","rank":3},
+            {"id":"n","lat":48.86,"lon":2.3522,"class":"food","subclass":"cafe","name":"Au nord","rank":3}]}""" }
+        b.e.autourDeMoi(true); runCurrent()
+        assertTrue(b.geo.demandes.last().contains("r=900") && b.geo.demandes.last().contains("n=150"))
+        b.e.chercher.autour.cap.value = 90.0; runCurrent()
+        assertEquals(listOf("e", "n"), b.e.chercher.autour.vus.value.map { it.lieu.id })
+        b.e.chercher.autour.cap.value = 0.0; runCurrent()
+        assertEquals(listOf("n", "e"), b.e.chercher.autour.vus.value.map { it.lieu.id })
+        assertEquals(2, b.carte.points[Couche.CATEGORIES]!!.size)
+    }
+}

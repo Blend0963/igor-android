@@ -1,0 +1,55 @@
+package work.igor.commun.explorer
+
+import work.igor.commun.EntityState
+
+/** Comment Igor doit répondre : une phrase en texte, ou un objet JSON (« Demander à Igor » sur la carte). */
+enum class FormatPhrase(val cle: String) { TEXTE("texte"), JSON("json") }
+
+/**
+ * Ce qu'Explorer demande à Igor : une phrase, jamais un tour d'Igor avec ses outils (POST /site/app/igor/phrase).
+ * [question] : les mots de l'utilisateur, et rien d'autre (null quand il n'a rien tapé : la phrase sur un lieu,
+ * « Igor prépare ») ; [contexte] : tout le reste, dont ce qui vient du web (fiches, noms de lieux, avis), que le site
+ * traite comme des données.
+ */
+data class DemandePhrase(val question: String?, val contexte: String, val format: FormatPhrase = FormatPhrase.TEXTE) {
+    companion object {
+        /** Ce que le site accepte (/site/app/igor/phrase) : on reste dessous. */
+        const val QUESTION_MAX = 500
+        const val CONTEXTE_MAX = 4000
+        /** Le site est plus ancien que la route des phrases : rien n'est demandé autrement, on le dit sans insister. */
+        const val SITE_ANCIEN = "Mettez Igor à jour pour avoir l'avis d'Igor sur la carte."
+    }
+}
+
+/**
+ * Ce qu'Explorer demande au site en dehors d'igor-geo : une phrase d'Igor (sans outils) et les états de la maison
+ * (zone.home, zones, présence).
+ */
+interface IgorPourExplorer {
+    /** La phrase d'Igor ; null : le site ne connaît pas encore la route (trop ancien), rien d'autre n'est essayé. */
+    suspend fun phrase(d: DemandePhrase): String?
+    /** Les états de Home Assistant que le rôle de l'appareil lit (GET /site/app/states). */
+    suspend fun etats(): List<EntityState>
+}
+
+/** Branché par l'application (module téléphone) au démarrage, comme [SourceGeo]. */
+object SourceIgor {
+    @Volatile var ouvre: (() -> IgorPourExplorer?)? = null
+
+    val igor: IgorPourExplorer? get() = ouvre?.invoke()
+
+    /**
+     * « Igor prépare » (une randonnée) : la phrase demandée à Igor. null : rien de branché (les captures, les essais) ;
+     * l'appareil est relu à chaque demande, et une erreur dit d'appairer s'il ne l'est pas.
+     */
+    val phrase: (suspend (DemandePhrase) -> String?)?
+        get() = if (ouvre == null) null else { d ->
+            (igor ?: throw work.igor.commun.SiteException(0, "Ouvrez d'abord Igor pour appairer ce téléphone.")).phrase(d)
+        }
+}
+
+/** Le client du site, vu d'Explorer : la route des phrases seulement, jamais celle des questions à Igor (ask). */
+class IgorDuSite(private val site: work.igor.commun.SiteClient) : IgorPourExplorer {
+    override suspend fun phrase(d: DemandePhrase): String? = site.phrase(d.question, d.contexte, d.format)
+    override suspend fun etats(): List<EntityState> = site.states()
+}

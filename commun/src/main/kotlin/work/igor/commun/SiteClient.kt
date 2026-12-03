@@ -154,6 +154,30 @@ class SiteClient(
         return CarteMapbox.lis(ok(a).body)
     }
 
+    /**
+     * igor-geo par la porte signée (/site/app/geo/…), pour Explorer : chemins jugés comme le site les juge
+     * (explorer/Geo.kt), requêtes signées, et les en-têtes signés des tuiles que le moteur de carte demande lui-même.
+     */
+    fun geo(): work.igor.commun.explorer.Geo = work.igor.commun.explorer.GeoSite(
+        hote = site.host, racine = site.base,
+        demande = { m, p, b -> signed(m, p, b) },
+        telecharge = { p -> geoOctets(p) },
+        signe = { m, p -> deviceId?.let { id -> Protocol.headers(signer, id, m, site.host, p, ByteArray(0), clock() + clockOffset) } },
+    )
+
+    private suspend fun geoOctets(path: String): BinaryAnswer? {
+        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        for (attempt in 0..1) {
+            val a = transport.fetch("GET", site.base + path, Protocol.headers(signer, id, "GET", site.host, path, ByteArray(0), clock() + clockOffset))
+            if (a.status == 401) {
+                val serverTime = clockRefusal(a.bytes.decodeToString())
+                if (serverTime != null) { clockOffset = serverTime - clock(); continue }
+            }
+            return a
+        }
+        return null
+    }
+
     /** Les appareils et les rôles (§ 8, appareil administrateur) ; décodage strict dans Appareils.kt. */
     suspend fun appareils(): DeviceList {
         val a = signed("GET", "/site/app/appareils", null)
@@ -306,6 +330,31 @@ class SiteClient(
         val done = (o["actions"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("label") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
         val scene = (o["scene"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         return Reply(o.str("answer"), done, scene)
+    }
+
+    /**
+     * Une phrase d'Igor sans aucun outil (`POST /site/app/igor/phrase`), pour Explorer : [question], les mots de
+     * l'utilisateur (500 caractères au plus) ; [contexte], les données venues d'ailleurs (4000 au plus), que le site
+     * traite comme des données. null : le site est plus ancien que cette route (404) ; rien d'autre n'est essayé.
+     */
+    suspend fun phrase(question: String?, contexte: String, format: work.igor.commun.explorer.FormatPhrase): String? {
+        val c = contexte.trim().take(work.igor.commun.explorer.DemandePhrase.CONTEXTE_MAX)
+        if (c.isEmpty()) throw SiteException(0, "Rien à demander à Igor.")
+        val q = question?.trim()?.take(work.igor.commun.explorer.DemandePhrase.QUESTION_MAX)?.takeIf { it.isNotEmpty() }
+        val body = JsonObject(buildMap {
+            if (q != null) put("question", JsonPrimitive(q))
+            put("contexte", JsonPrimitive(c))
+            put("format", JsonPrimitive(format.cle))
+        }).toString().toByteArray()
+        val a = signed("POST", "/site/app/igor/phrase", body)
+        when (a.status) {
+            404 -> return null
+            429 -> throw SiteException(429, "Trop de questions : attendez une minute.")
+            502 -> throw SiteException(502, "Igor ne répond pas.")
+        }
+        val o = obj(ok(a).body)
+        if (!o.bool("ok")) throw SiteException(200, "Igor n'a pas pu répondre.", o.str("error").ifEmpty { null })
+        return o.str("text")
     }
 
     /**

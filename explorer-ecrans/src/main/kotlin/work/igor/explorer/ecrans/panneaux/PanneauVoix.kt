@@ -1,0 +1,63 @@
+package work.igor.explorer.ecrans.panneaux
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.Couleurs
+import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.Texte
+
+/** Onglet « Voix » : ce que le guidage dit (Tout, Alertes, Muet), gardé d'une fois sur l'autre ; « Essayer la voix ». */
+@Composable
+fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
+    val mode by etat.voix.mode.collectAsState()
+    TitrePanneau("Voix")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ModeVoix.entries.forEach { m ->
+            val choisi = m == mode
+            val forme = RoundedCornerShape(16.dp)
+            Row(Modifier.fillMaxWidth().clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.bleu, 0.14f) else Couleurs.carte2)
+                .border(1.dp, if (choisi) Couleurs.bleu.copy(alpha = 0.6f) else Couleurs.trait, forme)
+                .clickable(role = Role.RadioButton) { etat.voix.choisis(m) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Picto(when (m) { ModeVoix.TOUT -> "volume-high"; ModeVoix.ALERTES -> "volume-medium"; ModeVoix.MUET -> "volume-off" },
+                    if (choisi) Couleurs.bleu else Couleurs.pale, 24.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Texte(m.nom, Couleurs.texte, 17.sp)
+                    Texte(m.detail, Couleurs.pale, 13.sp)
+                }
+                if (choisi) Picto("check", Couleurs.bleu, 20.dp)
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = mode != ModeVoix.MUET, role = Role.Button, onClick = etat.voix::essaie).padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Picto("volume-medium", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.bleu, 20.dp)
+        Spacer(Modifier.width(8.dp))
+        Texte("Essayer la voix", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.bleu, 15.sp)
+    }
+    Texte("Virages à 450, 130 et 40 m ; radars, péages, ferries, zones à faibles émissions et météo en alertes.", Couleurs.sourd, 12.sp, Modifier.padding(top = 6.dp))
+}

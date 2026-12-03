@@ -1,5 +1,20 @@
 package work.igor.telephone
 
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -70,6 +85,8 @@ fun AskPanel(
     onListen: () -> Unit,
     voice: VoiceLevel = VoiceLevel.Quiet,
     pop: Boolean = false,
+    /** Le bouton clavier : écrire la question au lieu de la dire (l'écoute s'arrête). */
+    onKeyboard: () -> Unit = {},
 ) {
     // In a capture (no clock), everything is drawn as it ends.
     val still = LocalInspectionMode.current
@@ -95,21 +112,39 @@ fun AskPanel(
             }
             Spacer(Modifier.width(10.dp))
             if (state is AskState.Listening || state is AskState.Thinking) VoiceBars(voice, active = state is AskState.Listening)
+            Spacer(Modifier.weight(1f))
+            // À côté de l'œil : écrire plutôt que parler (pas pendant qu'Igor réfléchit, ni quand on écrit déjà).
+            if (state !is AskState.Thinking && state !is AskState.Typing) Box(
+                Modifier.size(48.dp).clip(CircleShape).background(IgorColors.carte)
+                    .semantics { contentDescription = "Écrire au clavier" }.clickable(role = Role.Button, onClick = onKeyboard),
+                contentAlignment = Alignment.Center,
+            ) { KeyboardGlyph(IgorColors.pale) }
         }
         Spacer(Modifier.height(12.dp))
         when (state) {
             is AskState.Listening -> Text(state.partial.ifBlank { "Je vous écoute. Touchez l'œil quand vous avez fini." }, style = base.copy(fontSize = 18.sp, color = if (state.partial.isBlank()) IgorColors.pale else IgorColors.texte))
             is AskState.Typing -> Row(
-                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(IgorColors.carte).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(IgorColors.carte).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Le champ prend la main et ouvre le clavier ; le volet monte au-dessus (imePadding, fenêtre en adjustResize).
+                val focus = remember { FocusRequester() }
+                val keyboard = LocalSoftwareKeyboardController.current
+                LaunchedEffect(Unit) { if (!still) { focus.requestFocus(); keyboard?.show() } }
                 BasicTextField(
                     value = state.text, onValueChange = onTyped, singleLine = true,
                     textStyle = base.copy(fontSize = 17.sp), cursorBrush = SolidColor(IgorColors.texte),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { onSend() }),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, capitalization = KeyboardCapitalization.Sentences),
+                    keyboardActions = KeyboardActions(onSend = { onSend() }),
                     decorationBox = { inner -> if (state.text.isEmpty()) Text("Demander à Igor…", style = base.copy(color = IgorColors.sourd, fontSize = 17.sp)); inner() },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f).focusRequester(focus),
                 )
+                val ready = state.text.isNotBlank()
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(if (ready) IgorColors.texte else IgorColors.carte2)
+                        .semantics { contentDescription = "Envoyer" }.clickable(enabled = ready, role = Role.Button, onClick = onSend),
+                    contentAlignment = Alignment.Center,
+                ) { SendGlyph(if (ready) IgorColors.fond else IgorColors.sourd) }
             }
             is AskState.Thinking -> {
                 Text(state.question, style = base.copy(fontSize = 18.sp))
@@ -146,6 +181,28 @@ private fun Chip(label: String) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(IgorColors.ambre))
         Spacer(Modifier.width(7.dp))
         Text(label, style = base.copy(color = IgorColors.fond, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+    }
+}
+
+/** Un clavier, dessiné : le cadre, deux rangées de touches, la barre d'espace. */
+@Composable
+private fun KeyboardGlyph(tint: Color) {
+    Canvas(Modifier.size(width = 24.dp, height = 18.dp)) {
+        val u = size.width / 24f
+        drawRoundRect(tint, cornerRadius = CornerRadius(3 * u), style = Stroke(1.6f * u))
+        for (row in 0..1) for (k in 0..4) drawCircle(tint, radius = 1.1f * u, center = Offset((4.5f + k * 3.75f) * u, (5f + row * 3.5f) * u))
+        drawLine(tint, Offset(7.5f * u, 13.5f * u), Offset(16.5f * u, 13.5f * u), strokeWidth = 1.6f * u, cap = StrokeCap.Round)
+    }
+}
+
+/** Envoyer : une flèche vers le haut. */
+@Composable
+private fun SendGlyph(tint: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val w = size.width
+        val stroke = Stroke(w * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawLine(tint, Offset(w / 2, w * 0.85f), Offset(w / 2, w * 0.18f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+        drawPath(Path().apply { moveTo(w * 0.2f, w * 0.45f); lineTo(w / 2, w * 0.15f); lineTo(w * 0.8f, w * 0.45f) }, tint, style = stroke)
     }
 }
 

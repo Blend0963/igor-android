@@ -1,0 +1,517 @@
+package work.igor.explorer.ecrans.etat
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import work.igor.commun.SiteException
+import work.igor.commun.explorer.Alertes
+import work.igor.commun.explorer.Autour
+import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.Categorie
+import work.igor.commun.explorer.DemandePhrase
+import work.igor.commun.explorer.CoucheLieux
+import work.igor.commun.explorer.Distance
+import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.FicheLieu
+import work.igor.commun.explorer.Fiches
+import work.igor.commun.explorer.Formats
+import work.igor.commun.explorer.Genres
+import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.GeoException
+import work.igor.commun.explorer.Historique
+import work.igor.commun.explorer.IgorPourExplorer
+import work.igor.commun.explorer.Incident
+import work.igor.commun.explorer.InviteIgor
+import work.igor.commun.explorer.Lecture
+import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.LieuGarde
+import work.igor.commun.explorer.LieuxGardes
+import work.igor.commun.explorer.LieuxGardesGeo
+import work.igor.commun.explorer.LieuxGardesLocaux
+import work.igor.commun.explorer.LieuxTuile
+import work.igor.commun.explorer.Maisons
+import work.igor.commun.explorer.ModeDeplacement
+import work.igor.commun.explorer.PaletteExplorer
+import work.igor.commun.explorer.PlaceNommee
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.PointInteret
+import work.igor.commun.explorer.RegleRecherche
+import work.igor.commun.explorer.ResultatRecherche
+import work.igor.commun.explorer.Tuile
+import work.igor.explorer.ecrans.carte.Carte
+import work.igor.explorer.ecrans.carte.Couche
+import work.igor.explorer.ecrans.carte.LigneCarte
+import work.igor.explorer.ecrans.carte.PointCarte
+import java.text.Normalizer
+import java.time.LocalDateTime
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Le moteur de chercher : ce que l'écran demande (EtatChercher.demandes) et ce que la carte raconte (touches,
+ * caméra, position) devient des appels à igor-geo et à Igor, puis de l'état et des points sur la carte :
+ * LIEUX (la bibliothèque d'Igor et les points d'intérêt), CATEGORIES (une tuile « Autour de vous », autour de moi),
+ * LIEUX_IGOR (cyan), ALERTES (incidents, fermetures), MAISON et ZONE, LIEU_CHOISI.
+ *
+ * [suis] tourne tant que l'écran est là. Toute réponse d'igor-geo ou d'Igor peut manquer : l'écran le dit, rien ne casse.
+ */
+class MoteurChercher(
+    private val etat: ExplorerEtat,
+    private val geo: Geo,
+    private val carte: Carte,
+    private val igor: IgorPourExplorer?,
+    private val memoire: MemoireChercher,
+    private val horloge: () -> Long = System::currentTimeMillis,
+    private val maintenant: () -> LocalDateTime = LocalDateTime::now,
+    private val gardes: LieuxGardes = LieuxGardesGeo(geo, LieuxGardesLocaux(memoire.magasin(MemoireChercher.GARDES))),
+) {
+    private var historique = Historique()
+    private val tuiles = LinkedHashMap<Tuile, Pair<Long, LieuxTuile>>()
+    private var pois: List<PointInteret> = emptyList()
+    private val lieuxTouchables = mutableMapOf<String, Lieu>()
+    private val incidents = mutableMapOf<String, Incident>()
+    /** La phrase d'Igor (ou son échec) par lieu : demandée une fois par lieu, jamais redemandée. */
+    private val phrases = LinkedHashMap<String, PhraseIgor>()
+    /** Quand la dernière phrase automatique est partie (horloge) : une toutes les [ECART_PHRASES_MS] au plus. */
+    private var dernierePhrase: Long? = null
+    /** Le site ne connaît pas la route des phrases (404) : plus rien n'est demandé à Igor d'ici. */
+    private var siteAncien = false
+
+    suspend fun suis() = coroutineScope {
+        lisMemoire()
+        launch { try { etat.chercher.mesLieux.value = gardes.liste() } catch (x: CancellationException) { throw x } catch (_: Exception) { } }
+        // La saisie : 600 ms après la dernière frappe, dès 3 caractères.
+        launch {
+            etat.recherche.texte.collectLatest { t ->
+                if (!RegleRecherche.enDirect(t)) return@collectLatest
+                delay(RegleRecherche.ATTENTE_MS)
+                cherche(t)
+            }
+        }
+        launch {
+            var fiche: Job? = null
+            var cat: Job? = null
+            var ig: Job? = null
+            var aut: Job? = null
+            etat.chercher.demandes.collect { d ->
+                when (d) {
+                    is DemandeChercher.Cherche -> launch { cherche(d.texte) }
+                    is DemandeChercher.Categorie -> { cat?.cancel(); cat = launch { categorie(d.c) } }
+                    is DemandeChercher.Fiche -> { fiche?.cancel(); fiche = launch { fiche(d.lieu) } }
+                    is DemandeChercher.CePoint -> { fiche?.cancel(); fiche = launch { cePoint(d.point) } }
+                    is DemandeChercher.Garde -> launch { garde(d.lieu, d.place) }
+                    is DemandeChercher.Retire -> launch { retire(d.id) }
+                    is DemandeChercher.Igor -> { ig?.cancel(); ig = launch { demandeAIgor(d.question) } }
+                    DemandeChercher.Autour -> { aut?.cancel(); aut = launch { autour() } }
+                    is DemandeChercher.Retiens -> retiens(d.r)
+                    DemandeChercher.Familles -> memoire.ecris(MemoireChercher.FAMILLES, CoucheLieux.enTexte(etat.chercher.couche.eteintes.value))
+                    DemandeChercher.Mode -> memoire.ecris(MemoireChercher.MODE, etat.recherche.mode.value.cle)
+                }
+            }
+        }
+        launch { etat.touches.collect { touche(it) } }
+        // La couche « Lieux » suit la vue et les familles cochées.
+        launch {
+            combine(etat.carte.camera, etat.chercher.couche.eteintes) { c, e -> c to e }.collectLatest { (c, e) ->
+                if (c == null) return@collectLatest
+                delay(300)
+                coucheLieux(c.centre, c.zoom, e)
+            }
+        }
+        // Les épingles de ce que l'on regarde.
+        launch {
+            combine(etat.lieu.lieu, etat.panneaux.ouvert) { l, p -> if (p == Panneau.LIEU) l else null }.distinctUntilChanged().collect { l ->
+                carte.points(Couche.LIEU_CHOISI, listOfNotNull(l?.let { point(it, grand = true) }))
+            }
+        }
+        launch {
+            combine(etat.recherche.categorie, etat.recherche.lieuxCategorie, etat.chercher.autour.actif, etat.chercher.autour.lieux) { c, lc, a, la ->
+                if (a) la else if (c != null) lc else emptyList()
+            }.distinctUntilChanged().collect { ls -> ls.forEach { lieuxTouchables[it.id] = it }; carte.points(Couche.CATEGORIES, ls.map { point(it) }) }
+        }
+        launch {
+            combine(etat.lieuxIgor.lieux, etat.panneaux.ouvert) { ls, p -> if (p == null) emptyList() else ls }.distinctUntilChanged().collect { ls ->
+                ls.forEach { lieuxTouchables[it.id] = it }
+                carte.points(Couche.LIEUX_IGOR, ls.map { point(it, couleur = PaletteExplorer.LIEUX_IGOR, grand = true) })
+            }
+        }
+        // Autour de moi : orienté par la boussole, rechargé après 150 m.
+        launch {
+            combine(etat.chercher.autour.lieux, etat.chercher.autour.cap, etat.carte.position) { ls, cap, p -> Triple(ls, cap, p?.point) }.collect { (ls, cap, p) ->
+                val ici = p ?: etat.carte.camera.value?.centre
+                etat.chercher.autour.vus.value = if (ici == null) emptyList() else Autour.vus(ls, ici, cap)
+            }
+        }
+        launch {
+            var charge: PointGeo? = null
+            etat.carte.position.collect { p ->
+                val ici = p?.point ?: return@collect
+                if (etat.chercher.autour.actif.value && (charge == null || Distance.metres(charge!!, ici) > 150)) { charge = ici; autour() }
+                etat.chercher.maison.value?.let { etat.chercher.aLaMaison.value = Maisons.aLaMaison(it, ici, etat.guidage.actif.value) }
+            }
+        }
+        launch { boucleAlertes() }
+        if (igor != null) launch { boucleMaison(igor) }
+    }
+
+    // --- la mémoire ---
+    private fun lisMemoire() {
+        historique = Historique.lis(memoire.lis(MemoireChercher.HISTORIQUE))
+        etat.recherche.historique.value = historique.liste
+        etat.recherche.mode.value = ModeDeplacement.de(memoire.lis(MemoireChercher.MODE))
+        etat.chercher.couche.eteintes.value = CoucheLieux.lisEteintes(memoire.lis(MemoireChercher.FAMILLES))
+    }
+
+    private fun retiens(r: ResultatRecherche) {
+        etat.recherche.historique.value = historique.retiens(r)
+        memoire.ecris(MemoireChercher.HISTORIQUE, historique.enTexte())
+    }
+
+    private fun ici(): PointGeo? = etat.carte.position.value?.point ?: etat.carte.camera.value?.centre
+
+    // --- la recherche ---
+    internal suspend fun cherche(texte: String) {
+        val r = etat.recherche
+        r.enCours.value = true
+        r.message.value = RegleRecherche.EN_COURS
+        try {
+            val trouves = RegleRecherche.resultats(geo.appel("car_search", RegleRecherche.demande(texte, ici())))
+            if (texte != r.texte.value && r.texte.value.isNotBlank()) return
+            r.resultats.value = trouves.orEmpty()
+            r.message.value = when { trouves == null -> RegleRecherche.IMPOSSIBLE; trouves.isEmpty() -> RegleRecherche.RIEN; else -> null }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            r.resultats.value = emptyList()
+            r.message.value = if (e is GeoException && e.status != 0) e.message else RegleRecherche.IMPOSSIBLE
+        } finally { r.enCours.value = false }
+    }
+
+    private suspend fun proches(ici: List<PointGeo>, rayon: Int, nombre: Int, sousClasses: List<String>?): List<Lieu> {
+        val p = mutableMapOf(
+            "p" to ici.joinToString(";") { "%.5f,%.5f".format(java.util.Locale.ROOT, it.lat, it.lon) },
+            "r" to rayon.toString(), "n" to nombre.toString(),
+        )
+        if (!sousClasses.isNullOrEmpty()) p["s"] = sousClasses.take(150).joinToString(",")
+        return Lecture.lieuxProches(geo.get("places/near", p))
+    }
+
+    private suspend fun categorie(c: Categorie) {
+        val r = etat.recherche
+        val ici = ici() ?: run { r.message.value = "Position inconnue : touchez le bouton de position."; return }
+        c.calque?.let { etat.carte.bascule(it, true) }
+        r.enCours.value = true
+        r.message.value = RegleRecherche.EN_COURS
+        try {
+            val ls = proches(listOf(ici), Categorie.RAYON_M, Categorie.NOMBRE, c.sousClasses).sortedBy { Distance.metres(ici, it.position) }
+            if (r.categorie.value != c) return
+            r.lieuxCategorie.value = ls
+            r.message.value = if (ls.isEmpty()) "Rien autour de vous." else null
+            if (ls.isNotEmpty()) carte.cadre(ls.take(12).map { it.position } + ici)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            r.message.value = e.message ?: RegleRecherche.IMPOSSIBLE
+        } finally { r.enCours.value = false }
+    }
+
+    // --- la fiche ---
+    private suspend fun fiche(l0: Lieu) {
+        val e = etat.lieu
+        e.chargement.value = true
+        var l = l0
+        try {
+            l = completeLieu(l0)
+        } catch (x: CancellationException) { throw x } catch (_: Exception) { }
+        if (e.lieu.value?.id != l0.id) return
+        e.lieu.value = l
+        val genre = Genres.de(l)
+        val plus: FicheLieu? = if (l.nom.isBlank()) null else withTimeoutOrNull(9_000) {
+            runCatching {
+                Lecture.ficheLieu(geo.get("place/more", mapOf(
+                    "lat" to "%.6f".format(java.util.Locale.ROOT, l.position.lat), "lon" to "%.6f".format(java.util.Locale.ROOT, l.position.lon),
+                    "name" to l.nom.take(80), "kind" to genre.nom.take(80),
+                )))
+            }.getOrNull()
+        }
+        if (e.lieu.value?.id != l0.id) return
+        e.fiche.value = plus
+        e.chargement.value = false
+        phraseIgor(l, plus)
+    }
+
+    /** Ce qu'igor-geo sait de plus du lieu : sa fiche (places/info), sinon le lieu de même nom à 120 m. */
+    private suspend fun completeLieu(l: Lieu): Lieu {
+        if (Regex("^[nwr]\\d+$").matches(l.id)) {
+            Lecture.lieuInfo(geo.get("places/info", mapOf("id" to l.id)))?.let { return fusion(l, it) }
+        }
+        if (l.nom.isBlank()) return l
+        val n = norme(l.nom)
+        val meme = proches(listOf(l.position), 120, 40, null).firstOrNull { q ->
+            val m = norme(q.nom)
+            m.isNotEmpty() && (m == n || m.contains(n) || n.contains(m))
+        }
+        return if (meme != null) fusion(l, meme) else l
+    }
+
+    private fun fusion(l: Lieu, d: Lieu) = l.copy(
+        classe = l.classe.ifBlank { d.classe }, sousClasse = l.sousClasse.ifBlank { d.sousClasse },
+        nom = l.nom.ifBlank { d.nom }, infos = d.infos + l.infos,
+    )
+
+    /**
+     * La phrase d'Igor sur la fiche ouverte : automatique, mais par la route sans outils, une fois par lieu (même si elle
+     * a échoué), et une toutes les 3 s au plus (l'attente est annulée si une autre fiche s'ouvre entre-temps).
+     */
+    private suspend fun phraseIgor(l: Lieu, f: FicheLieu?) {
+        val e = etat.lieu
+        val i = igor ?: run { e.phrase.value = PhraseIgor.Aucune; return }
+        if (siteAncien) { e.phrase.value = PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN); return }
+        val cle = l.id + "|" + l.nom
+        phrases[cle]?.let { e.phrase.value = it; return }
+        e.phrase.value = PhraseIgor.Attente
+        dernierePhrase?.let { d -> val reste = d + ECART_PHRASES_MS - horloge(); if (reste > 0) delay(reste) }
+        dernierePhrase = horloge()
+        val demande = InviteIgor.surUnLieu(l, f, etat.carte.position.value?.point, maintenant())
+        // Partie : comptée pour ce lieu, quoi qu'il arrive ensuite.
+        phrases[cle] = PhraseIgor.Echec("Igor n'a pas répondu.")
+        while (phrases.size > 50) phrases.remove(phrases.keys.first())
+        val r = try {
+            val dit = i.phrase(demande)
+            when {
+                dit == null -> { siteAncien = true; PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN) }
+                dit.isBlank() -> PhraseIgor.Echec("Igor n'a pas répondu.")
+                else -> PhraseIgor.Dite(dit.trim())
+            }
+        } catch (x: CancellationException) { throw x } catch (x: Exception) {
+            PhraseIgor.Echec(if (x is SiteException && x.status == 429) x.message ?: "Trop de questions." else "Igor n'a pas répondu.")
+        }
+        phrases[cle] = r
+        e.phrase.value = r
+    }
+
+    private suspend fun cePoint(p: PointGeo) {
+        val pres = try {
+            proches(listOf(p), 300, 10, null).filter { it.nom.isNotBlank() }.minByOrNull { Distance.metres(p, it.position) }
+        } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
+        if (etat.lieu.lieu.value?.position != p) return
+        etat.lieu.pres.value = pres?.let { "près de ${it.nom} (${Formats.distance(Distance.metres(p, it.position))})" }
+    }
+
+    // --- la carte touchée ---
+    private suspend fun touche(t: Touche) {
+        when (t) {
+            is Touche.Point -> when (t.couche) {
+                Couche.LIEUX, Couche.CATEGORIES, Couche.LIEUX_IGOR -> lieuxTouchables[t.id]?.let { etat.ouvreFiche(it) }
+                Couche.ALERTES -> incidents[t.id.substringBefore('#')]?.let { i ->
+                    etat.ouvreFiche(Lieu("incident:${i.id}", i.trace.first(), "", "", i.libelle.ifBlank { "Incident" }, 1), SorteFiche.INCIDENT)
+                    etat.lieu.incident.value = i
+                }
+                Couche.MAISON -> etat.chercher.maison.value?.maison?.let { m ->
+                    etat.ouvreFiche(Lieu("maison", m.centre, "", "house", m.nom, 1), SorteFiche.MAISON)
+                }
+                else -> {}
+            }
+            is Touche.Carte -> {
+                val ouvert = etat.panneaux.ouvert.value
+                if (ouvert != null && ouvert !in MES_PANNEAUX) return
+                val ici = t.point
+                // Un sentier (ou un tracé gardé) sous le doigt : sa fiche s'ouvre (LiaisonTrajets), pas celle d'un lieu.
+                if (etat.sentierSous(ici) != null) return
+                val proche = try {
+                    proches(listOf(ici), 60, 10, null).filter { it.nom.isNotBlank() }.minByOrNull { Distance.metres(ici, it.position) }
+                } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
+                // Pendant la lecture, une autre fiche a pu s'ouvrir (une gare, un sentier, l'itinéraire) : elle reste.
+                if (etat.panneaux.ouvert.value != ouvert) return
+                if (proche != null) etat.ouvreFiche(proche) else ouvreCePoint(ici)
+            }
+            is Touche.Long -> {}
+        }
+    }
+
+    private fun ouvreCePoint(p: PointGeo) {
+        etat.ouvreFiche(Lieu("point:%.5f,%.5f".format(java.util.Locale.ROOT, p.lat, p.lon), p, "", "", "Ce point", 5), SorteFiche.CE_POINT)
+        etat.chercher.demande(DemandeChercher.CePoint(p))
+    }
+
+    // --- les lieux gardés ---
+    private suspend fun garde(l: Lieu, place: PlaceNommee?) {
+        try {
+            val g = Genres.de(l)
+            val adresse = Fiches.adresse(l.infos)
+            etat.chercher.mesLieux.value = gardes.garde(LieuGarde("", l.nom.ifBlank { g.nom.ifBlank { "Lieu" } }, l.position, adresse, l.sousClasse.ifBlank { l.classe }), place)
+            etat.lieu.note.value = when (place) { PlaceNommee.MAISON -> "Gardé comme Maison"; PlaceNommee.TRAVAIL -> "Gardé comme Travail"; null -> "Gardé" }
+        } catch (x: CancellationException) { throw x } catch (x: Exception) {
+            etat.lieu.note.value = "Impossible de garder : ${x.message ?: "la carte ne répond pas"}"
+        }
+    }
+
+    private suspend fun retire(id: String) {
+        try {
+            etat.chercher.mesLieux.value = gardes.retire(id)
+            etat.lieu.note.value = "Retiré de vos lieux"
+        } catch (x: CancellationException) { throw x } catch (x: Exception) {
+            etat.lieu.note.value = "Impossible de retirer : ${x.message ?: "la carte ne répond pas"}"
+        }
+    }
+
+    // --- Igor sur la carte ---
+    private suspend fun demandeAIgor(question: String) {
+        val e = etat.lieuxIgor
+        try {
+            val i = igor ?: run { e.phrase.value = "Igor n'est pas joignable depuis la carte (ce téléphone est-il appairé ?)."; return }
+            if (siteAncien) { e.phrase.value = DemandePhrase.SITE_ANCIEN; return }
+            val maison = etat.chercher.maison.value?.maison?.centre
+            val ici = etat.carte.position.value?.point ?: (if (etat.chercher.aLaMaison.value) maison else null) ?: etat.carte.camera.value?.centre
+                ?: run { e.phrase.value = "Position inconnue : le GPS du téléphone n'a encore rien donné."; return }
+            val mode = etat.recherche.mode.value
+            var rayon = if (mode == ModeDeplacement.VOITURE) 6000 else 1500
+            if (InviteIgor.toutPres(question)) rayon = minOf(rayon, if (mode == ModeDeplacement.VOITURE) 1500 else 400)
+            val candidats = try { proches(listOf(ici), rayon, 60, InviteIgor.sousClasses(question)) } catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
+            val pos = etat.carte.position.value
+            val demande = InviteIgor.question(question, ici, mode, pos?.vitesse, etat.chercher.aLaMaison.value, pos?.precision,
+                candidats.sortedBy { it.distanceM ?: 0 }, maintenant(), pos?.cap)
+            val dit = i.phrase(demande) ?: run { siteAncien = true; e.phrase.value = DemandePhrase.SITE_ANCIEN; return }
+            val r = InviteIgor.lis(dit, candidats)
+            e.phrase.value = r.dire.ifBlank { "…" }
+            e.lieux.value = r.lieux
+            if (r.lieux.isNotEmpty()) carte.cadre(r.lieux.map { it.position } + ici)
+        } catch (x: CancellationException) { throw x } catch (x: Exception) {
+            e.phrase.value = if (x is SiteException && x.status == 429) x.message else "Igor n'a pas répondu. Vérifiez que l'assistant Igor est joignable."
+        } finally { e.enCours.value = false }
+    }
+
+    // --- autour de moi ---
+    private suspend fun autour() {
+        val a = etat.chercher.autour
+        if (!a.actif.value) return
+        val ici = ici() ?: return
+        a.enCours.value = true
+        try {
+            a.lieux.value = proches(listOf(ici), Autour.RAYON_M, Autour.NOMBRE, a.filtre.value.sousClassesDemandees())
+        } catch (x: CancellationException) { throw x } catch (_: Exception) {
+        } finally { a.enCours.value = false }
+    }
+
+    // --- la couche des lieux ---
+    private suspend fun coucheLieux(centre: PointGeo, zoom: Double, eteintes: Set<Famille>) {
+        val maintenant = horloge()
+        val vues = CoucheLieux.tuiles(centre, zoom)
+        for (t in vues) {
+            val gardee = tuiles[t]
+            val fraiche = gardee != null && maintenant - gardee.first < if (gardee.second.complet) CoucheLieux.GARDE_MS else 5 * 60_000L
+            if (fraiche) continue
+            try {
+                tuiles[t] = maintenant to Lecture.lieuxTuile(geo.get("places", mapOf("t" to t.toString())))
+            } catch (x: CancellationException) { throw x } catch (_: Exception) { break }
+        }
+        while (tuiles.size > 60) tuiles.remove(tuiles.keys.first())
+        val tous = vues.flatMap { tuiles[it]?.second?.lieux.orEmpty() }.distinctBy { it.id }
+        val montres = CoucheLieux.choisis(tous, zoom, eteintes)
+        etat.chercher.couche.montres.value = montres
+        montres.forEach { lieuxTouchables[it.id] = it }
+        val noms = montres.map { norme(it.nom) to it.position }
+        val autres = if (zoom < CoucheLieux.ZOOM_MIN) emptyList() else pois.mapNotNull { p ->
+            val g = Alertes.genrePoi(p.sorte)
+            if (g.famille in eteintes) return@mapNotNull null
+            val nom = p.nom.ifBlank { p.marque }
+            if (noms.any { (n, q) -> n == norme(nom) && Distance.metres(q, p.position) < 40 }) return@mapNotNull null
+            val l = Lieu("poi:${p.id}", p.position, "", Alertes.SORTES_POI[p.sorte]?.second ?: p.sorte, nom, 3)
+            lieuxTouchables[l.id] = l
+            l
+        }
+        carte.points(Couche.LIEUX, (montres + autres).take(CoucheLieux.MAX_POINTS).map { point(it) })
+    }
+
+    // --- les avertissements ---
+    private suspend fun boucleAlertes() {
+        var traficA = 0L
+        var traficOu: PointGeo? = null
+        var poisOu: PointGeo? = null
+        var poisSans = 0L
+        while (true) {
+            val ici = etat.carte.position.value?.point ?: etat.carte.camera.value?.centre
+            val t = horloge()
+            if (ici != null) {
+                val traficVoulu = Calque.TRAFIC in etat.carte.reglages.value.calques
+                val bouge = traficOu?.let { Distance.metres(it, ici) > 8000 } ?: true
+                if (traficVoulu && (bouge || t - traficA > 5 * 60_000L)) {
+                    traficA = t; traficOu = ici
+                    try {
+                        val tr = Alertes.trafic(geo.appel("traffic", JsonObject(mapOf("latitude" to JsonPrimitive(ici.lat), "longitude" to JsonPrimitive(ici.lon), "radius_km" to JsonPrimitive(10)))))
+                        etat.chercher.alertes.trafic.value = tr
+                        dessineIncidents(tr.incidents)
+                    } catch (x: CancellationException) { throw x } catch (_: Exception) { }
+                } else if (!traficVoulu && etat.chercher.alertes.trafic.value != null) {
+                    etat.chercher.alertes.trafic.value = null
+                    dessineIncidents(emptyList())
+                    traficOu = null
+                }
+                // Les points d'intérêt de la base hors ligne : tous les 2 km ; pas de base : redemandé dans 30 min.
+                if ((poisOu == null || Distance.metres(poisOu!!, ici) > 2000) && t - poisSans > 30 * 60_000L) {
+                    try {
+                        val r = geo.appel("car_map_pois", JsonObject(mapOf("latitude" to JsonPrimitive(ici.lat), "longitude" to JsonPrimitive(ici.lon),
+                            "radius_km" to JsonPrimitive(5), "kinds" to JsonPrimitive(Alertes.SORTES_PAR_DEFAUT))))
+                        if ((r["ok"] as? JsonPrimitive)?.content == "true") { pois = Alertes.pointsInteret(r); poisOu = ici } else poisSans = t
+                    } catch (x: CancellationException) { throw x } catch (_: Exception) { poisSans = t }
+                }
+            }
+            delay(30_000)
+        }
+    }
+
+    private fun dessineIncidents(liste: List<Incident>) {
+        incidents.clear()
+        liste.forEach { incidents[it.id] = it }
+        carte.points(Couche.ALERTES, liste.map { i ->
+            val (c, p) = Alertes.aspect(i.sorte)
+            PointCarte(i.id, i.trace.first(), c, p, i.libelle.ifBlank { null })
+        })
+        carte.lignes(Couche.ALERTES, liste.filter { it.trace.size > 1 }.map { i ->
+            LigneCarte("${i.id}#ligne", i.trace, Alertes.aspect(i.sorte).first, 5f, pointillee = i.ferme)
+        })
+    }
+
+    // --- la maison ---
+    private suspend fun boucleMaison(i: IgorPourExplorer) {
+        while (true) {
+            try {
+                val m = Maisons.lis(i.etats())
+                etat.chercher.maison.value = m
+                val dedans = Maisons.aLaMaison(m, etat.carte.position.value?.point, etat.guidage.actif.value)
+                etat.chercher.aLaMaison.value = dedans
+                carte.points(Couche.MAISON, listOfNotNull(m.maison?.let {
+                    PointCarte("maison", it.centre, PaletteExplorer.AMBRE, "home", if (dedans) "Vous êtes à la maison" else "Maison", grand = true)
+                }))
+                carte.lignes(Couche.ZONE, m.zones.map { z -> LigneCarte("zone:${z.id}", Maisons.cercle(z), PaletteExplorer.VERT, 1.6f, pointillee = true) })
+                carte.points(Couche.ZONE, m.zones.map { z -> PointCarte("zone:${z.id}", z.centre, PaletteExplorer.VERT, null, z.nom) })
+            } catch (x: CancellationException) { throw x } catch (_: Exception) { }
+            delay(120_000)
+        }
+    }
+
+    private fun point(l: Lieu, couleur: String? = null, grand: Boolean = false): PointCarte {
+        val g = Genres.de(l)
+        return PointCarte(l.id, l.position, couleur ?: g.famille.couleur, g.picto, l.nom.ifBlank { null }, grand)
+    }
+
+    companion object {
+        /** Pas plus d'une phrase automatique d'Igor toutes les 3 s. */
+        const val ECART_PHRASES_MS = 3_000L
+        private val MES_PANNEAUX = setOf(Panneau.LIEU, Panneau.RECHERCHE, Panneau.LIEUX, Panneau.LIEUX_IGOR)
+
+        fun norme(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+            .replace(Regex("[^a-z0-9]+"), " ").trim()
+
+        /** Un résultat de recherche (ou un lieu gardé) en lieu, pour sa fiche ; son adresse toute faite dans les infos. */
+        fun lieuDe(r: ResultatRecherche): Lieu = Lieu(
+            "r:%.5f,%.5f".format(java.util.Locale.ROOT, r.position.lat, r.position.lon), r.position, "", "", r.nom, 3,
+            if (r.adresse.isBlank()) emptyMap() else mapOf(Fiches.ADRESSE to r.adresse),
+        )
+
+        fun lieuDe(g: LieuGarde): Lieu = Lieu("g:${g.id}", g.position, "", g.genre, g.nom, 3,
+            if (g.adresse.isBlank()) emptyMap() else mapOf(Fiches.ADRESSE to g.adresse))
+    }
+}

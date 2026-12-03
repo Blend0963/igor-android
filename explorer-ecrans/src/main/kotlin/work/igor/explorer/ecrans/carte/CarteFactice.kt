@@ -1,0 +1,55 @@
+package work.igor.explorer.ecrans.carte
+
+import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.FondCarte
+import work.igor.commun.explorer.PointGeo
+
+/**
+ * Une carte en mémoire : elle garde ce qu'on lui a demandé (pour les essais) et peut jouer l'utilisateur
+ * ([touche], [glisse], [recoit]). Sert aussi de carte aux captures (FondFactice la dessine).
+ */
+class CarteFactice(override val fondsPossibles: Set<FondCarte> = FondCarte.entries.toSet()) : Carte {
+    var fond: FondCarte? = null; private set
+    var eclairage: Eclairage? = null; private set
+    var calques: Set<Calque> = emptySet(); private set
+    var vue3d: Boolean? = null; private set
+    var suivi: Boolean = false; private set
+    var orientation: Orientation = Orientation.ROUTE; private set
+    var centre: PointGeo? = null; private set
+    var cadre: List<PointGeo> = emptyList(); private set
+    var marges: Pair<Int, Int> = 0 to 0; private set
+    val points = mutableMapOf<Couche, List<PointCarte>>()
+    val lignes = mutableMapOf<Couche, List<LigneCarte>>()
+    val zones = mutableMapOf<Couche, ZoneCarte?>()
+    /** Chaque appel, dans l'ordre (« fond MAPBOX JOUR », « suivi true ROUTE »…). */
+    val journal = mutableListOf<String>()
+    private var ecouteur: EcouteurCarte? = null
+
+    override fun fond(fond: FondCarte, eclairage: Eclairage) {
+        require(eclairage != Eclairage.AUTO) { "un éclairage résolu, jamais AUTO" }
+        this.fond = fond; this.eclairage = eclairage; journal += "fond $fond $eclairage"
+    }
+    override fun calques(actifs: Set<Calque>) { calques = actifs; journal += "calques ${actifs.sorted()}" }
+    override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
+    override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
+    override fun nord() { journal += "nord" }
+    override fun recentre(point: PointGeo, zoom: Double?) { centre = point; suivi = false; journal += "recentre" }
+    override fun cadre(points: List<PointGeo>, margeDp: Int) { cadre = points; suivi = false; journal += "cadre ${points.size}" }
+    override fun marges(hautDp: Int, basDp: Int) { marges = hautDp to basDp }
+    override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; journal += "points $couche ${points.size}" }
+    override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; journal += "lignes $couche ${lignes.size}" }
+    override fun zone(couche: Couche, zone: ZoneCarte?) { zones[couche] = zone; journal += "zone $couche" }
+    override fun ecouteur(e: EcouteurCarte?) { ecouteur = e }
+    var fleche: Boolean = false; private set
+    var zoomSuivi: Double? = null; private set
+    override fun repere(voiture: Boolean) { fleche = voiture; journal += "repere ${if (voiture) "fleche" else "point"}" }
+    override fun zoomSuivi(zoom: Double?) { zoomSuivi = zoom }
+
+    // L'utilisateur, joué.
+    fun touche(couche: Couche, id: String) = ecouteur?.pointTouche(couche, id)
+    fun toucheCarte(p: PointGeo) = ecouteur?.carteTouchee(p)
+    fun appuieLongtemps(p: PointGeo) = ecouteur?.appuiLong(p)
+    fun glisse(camera: CameraCarte = CameraCarte(PointGeo(48.85, 2.35), 15.0, 0.0, 0.0)) { suivi = false; ecouteur?.cameraBougee(camera, true) }
+    fun recoit(p: PositionCarte) = ecouteur?.position(p)
+}

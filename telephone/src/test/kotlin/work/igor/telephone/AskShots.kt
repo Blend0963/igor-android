@@ -26,6 +26,8 @@ class AskShots {
     @Test fun reflexion() = paparazzi.snapshot { Over(AskState.Thinking("Baisse la lumière du salon")) }
     @Test fun reponse() = paparazzi.snapshot { Over(AskState.Answered("Baisse la lumière du salon", "C'est fait, le salon est à 30 %.", listOf("Salon · 30 %"))) }
     @Test fun clavier() = paparazzi.snapshot { Over(AskState.Typing("")) }
+    /** Le bouton clavier touché, la question écrite : « Envoyer » s'allume (le clavier d'Android, sous le volet, n'est pas dessiné). */
+    @Test fun ecriture() = paparazzi.snapshot { Over(AskState.Typing("Quelle température dans le salon ?")) }
     @Test fun echec() = paparazzi.snapshot { Over(AskState.Failed("Ouvre la porte", "Ce téléphone n'a pas le droit de le faire.")) }
 }
 

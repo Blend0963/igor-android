@@ -19,6 +19,8 @@ import work.igor.commun.Capability
 import work.igor.commun.MediaCommand
 import work.igor.commun.MediaInfo
 import work.igor.commun.NotificationEntry
+import work.igor.commun.NotificationFilter
+import work.igor.commun.PostedNotification
 import work.igor.commun.PhoneAction
 import work.igor.commun.Privacy
 import work.igor.commun.Results
@@ -31,8 +33,9 @@ internal class Kept(val entry: NotificationEntry, val pkg: String, val reply: Pa
 /**
  * L'écouteur de notifications (accès accordé dans les réglages d'Android) :
  * les 50 dernières, en mémoire seulement ; sert aussi aux sessions
- * multimédias (musique). Ses propres notifications et les permanentes
- * (services, appels en cours) ne sont pas gardées.
+ * multimédias (musique). Ni ses propres notifications, ni celles des
+ * applications ignorées (Home Assistant au départ), ni les permanentes du
+ * système (services, chargement, VPN, musique) : voir [NotificationFilter].
  */
 class IgorNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() { instance = WeakReference(this) }
@@ -41,13 +44,19 @@ class IgorNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         // L'accès sert aussi à la musique : rien n'est retenu tant que la capacité « notifications » n'est pas allumée.
         if (!Abilities.phone(this) || !Abilities.wanted(this, Capability.Notifications)) { forgetAll(); return }
-        if (sbn.packageName == packageName || sbn.isOngoing) return
         val n = sbn.notification
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val x = n.extras
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
         val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: ""
-        if (title.isBlank() && text.isBlank()) return
+        val posted = PostedNotification(
+            pkg = sbn.packageName, ongoing = sbn.isOngoing, clearable = sbn.isClearable,
+            groupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
+            foregroundService = n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0,
+            category = n.category, title = title, text = text,
+        )
+        // Vue, gardée ou non : proposée dans le choix des applications ignorées.
+        if (!sbn.isOngoing) seen(sbn.packageName)
+        if (!NotificationFilter.keeps(posted, packageName, Abilities.ignoredApps(this).packages)) return
         val reply = n.actions?.firstNotNullOfOrNull { a ->
             a.remoteInputs?.firstOrNull { it.allowFreeFormInput }?.let { a.actionIntent to it }
         }
@@ -58,6 +67,15 @@ class IgorNotificationListener : NotificationListenerService() {
     companion object {
         @Volatile internal var instance: WeakReference<IgorNotificationListener>? = null
         private val kept = ArrayDeque<Kept>()
+        /** Les applications vues dans les notifications depuis le lancement (mémoire vive seulement), pour le choix des ignorées. */
+        private val seenPackages = LinkedHashSet<String>()
+
+        @Synchronized internal fun seen(pkg: String) {
+            seenPackages.remove(pkg); seenPackages.add(pkg)
+            while (seenPackages.size > 40) seenPackages.remove(seenPackages.first())
+        }
+
+        @Synchronized fun seenPackages(): List<String> = seenPackages.toList().asReversed()
 
         @Synchronized internal fun remember(k: Kept) {
             kept.removeAll { it.entry.key == k.entry.key }
@@ -66,6 +84,10 @@ class IgorNotificationListener : NotificationListenerService() {
         }
 
         @Synchronized internal fun list(app: String?): List<Kept> = kept.filter { app == null || matches(it, app) }
+
+        /** Ce qu'Igor montre : la liste réglable est relue à chaque fois (une application ajoutée disparaît aussitôt). */
+        internal fun visible(ctx: Context, app: String?): List<Kept> =
+            NotificationFilter.visible(list(app), ctx.packageName, Abilities.ignoredApps(ctx).packages) { it.pkg }
 
         @Synchronized internal fun find(key: String): Kept? = kept.firstOrNull { it.entry.key == key }
 
@@ -92,9 +114,9 @@ class IgorNotificationListener : NotificationListenerService() {
 /** Notifications : lire les dernières, répondre par la réponse rapide, effacer. */
 object NotificationsAbility {
     fun run(ctx: Context, a: PhoneAction): ActionOutcome = when (a) {
-        is PhoneAction.ReadNotifications -> ok(Results.notifications(IgorNotificationListener.list(a.app).take(a.limit).map { it.entry }))
+        is PhoneAction.ReadNotifications -> ok(Results.notifications(IgorNotificationListener.visible(ctx, a.app).take(a.limit).map { it.entry }))
         is PhoneAction.ReplyNotification -> reply(ctx, a)
-        is PhoneAction.ClearNotifications -> clear(a.app)
+        is PhoneAction.ClearNotifications -> clear(ctx, a.app)
         else -> err(ActionError.Invalid)
     }
 
@@ -112,12 +134,14 @@ object NotificationsAbility {
         }
     }
 
-    private fun clear(app: String?): ActionOutcome {
+    private fun clear(ctx: Context, app: String?): ActionOutcome {
         val l = IgorNotificationListener.instance?.get() ?: return err(ActionError.Refused, "Accès aux notifications non accordé.")
         val active = runCatching { l.activeNotifications.toList() }.getOrDefault(emptyList())
         val gone = mutableSetOf<String>()
+        // Les applications ignorées, Igor ne les voit pas : il ne les efface pas non plus.
+        val ignored = Abilities.ignoredApps(ctx).packages
         for (sbn in active) {
-            if (!sbn.isClearable || sbn.packageName == l.packageName) continue
+            if (!sbn.isClearable || sbn.packageName == l.packageName || sbn.packageName in ignored) continue
             if (app != null) {
                 val name = IgorNotificationListener.label(l, sbn.packageName)
                 val a = IgorNotificationListener.fold(app)
@@ -126,7 +150,7 @@ object NotificationsAbility {
             runCatching { l.cancelNotification(sbn.key) }
             gone += sbn.key
         }
-        IgorNotificationListener.forget(gone + IgorNotificationListener.list(app).map { it.entry.key })
+        IgorNotificationListener.forget(gone + IgorNotificationListener.visible(ctx, app).map { it.entry.key })
         return ok()
     }
 }

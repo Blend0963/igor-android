@@ -1,0 +1,153 @@
+package work.igor.explorer.ecrans.panneaux
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.explorer.Formats
+import work.igor.commun.explorer.guidage.Choix
+import work.igor.commun.explorer.guidage.Evitement
+import work.igor.commun.explorer.guidage.ModeTrajet
+import work.igor.explorer.ecrans.etat.ChoixVu
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.Couleurs
+import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.Section
+import work.igor.explorer.ecrans.ui.Texte
+
+/**
+ * Le choix de l'itinéraire (croquis 59, image 6) : les modes, deux ou trois choix (le choisi en bleu) avec leurs puces
+ * (radars, bouchons, gazole, péage, ZFE, météo) et leur coût, les évitements, les étapes, « Partir ».
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
+    val it = etat.itineraires
+    val mode by it.mode.collectAsState()
+    val choix by it.choix.collectAsState()
+    val choisi by it.choisi.collectAsState()
+    val enCours by it.enCours.collectAsState()
+    val erreur by it.erreur.collectAsState()
+    val evites by it.evites.collectAsState()
+    val destination by it.destination.collectAsState()
+
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ModeTrajet.entries.forEach { m -> Puce(m.nom, m.picto, m == mode, Couleurs.bleu) { it.changeMode(m) } }
+    }
+    Spacer(Modifier.height(12.dp))
+    when {
+        enCours && choix.isEmpty() -> Texte("Calcul des itinéraires…", Couleurs.pale, 15.sp, Modifier.padding(vertical = 18.dp))
+        erreur != null && choix.isEmpty() -> Texte(erreur!!, Couleurs.ambre, 15.sp, Modifier.padding(vertical = 18.dp))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        choix.forEachIndexed { i, c -> CarteChoix(c, i == choisi, mode) { it.choisis(i) } }
+    }
+    if (mode == ModeTrajet.VOITURE) {
+        Section("Éviter")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Evitement.entries.forEach { e -> Puce(e.puce.removePrefix("Éviter ").replaceFirstChar { c -> c.uppercase() }, null, e.cle in evites, Couleurs.ambre) { it.evite(e) } }
+        }
+        val etapes = destination?.etapes.orEmpty()
+        Section("Étapes")
+        etapes.forEachIndexed { i, e ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Picto("flag-variant", Couleurs.ambre, 20.dp)
+                Spacer(Modifier.width(10.dp))
+                Texte(e.nom, Couleurs.texte, 15.sp, Modifier.weight(1f), lignes = 1)
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { it.retireEtape(i) }.semantics { contentDescription = "Retirer l'étape" },
+                    contentAlignment = Alignment.Center) { Picto("delete-outline", Couleurs.pale, 20.dp) }
+            }
+        }
+        if (etapes.size < 3) Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Picto("map-marker-plus", Couleurs.bleu, 20.dp)
+            Spacer(Modifier.width(10.dp))
+            Texte("Ajouter une étape : un appui long sur la carte", Couleurs.pale, 14.sp)
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    val forme = RoundedCornerShape(16.dp)
+    Row(Modifier.fillMaxWidth().height(54.dp).clip(forme).background(if (choix.isEmpty()) Couleurs.carte2 else Couleurs.bleu)
+        .clickable(enabled = choix.isNotEmpty(), role = Role.Button, onClick = it::partir),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        val c = if (choix.isEmpty()) Couleurs.sourd else Couleurs.fond
+        Picto("navigation-variant", c, 22.dp)
+        Spacer(Modifier.width(8.dp))
+        Texte("Partir", c, 17.sp, poids = FontWeight.Medium)
+    }
+}
+
+/** Un choix : son nom, sa durée, sa distance et ses routes, ses puces, son coût. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CarteChoix(c: ChoixVu, choisi: Boolean, mode: ModeTrajet, onClick: () -> Unit) {
+    val forme = RoundedCornerShape(16.dp)
+    val r = c.option.route
+    Column(Modifier.fillMaxWidth().clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.bleu, 0.14f) else Couleurs.carte2)
+        .border(1.dp, if (choisi) Couleurs.bleu.copy(alpha = 0x99 / 255f) else Couleurs.trait, forme)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Texte(c.option.libelle, Couleurs.texte, 17.sp, Modifier.weight(1f), lignes = 1)
+            Texte(Formats.duree(r.dureeS), if (choisi) Couleurs.bleu else Couleurs.texte, 24.sp, poids = FontWeight.Light)
+        }
+        val routes = r.etapes.flatMap { e -> e.numeros }.distinct().take(3).joinToString(", ")
+        Texte(listOf(Formats.distance(r.distanceM), routes).filter { s -> s.isNotEmpty() }.joinToString(" · "), Couleurs.pale, 13.sp, lignes = 1)
+        if (mode == ModeTrajet.TRANSPORTS && r.correspondances.isNotEmpty()) Texte(Choix.libelleTransports(r), Couleurs.pale, 13.sp, lignes = 2)
+        val puces = buildList {
+            c.radars?.takeIf { n -> n > 0 }?.let { n -> add((if (n == 1) "1 radar" else "$n radars") to Couleurs.ambre) }
+            if (c.bouchonsMin > 0) add("+${c.bouchonsMin} min de bouchons" to Couleurs.rouge)
+            c.gazoleMin?.let { p -> add("gazole ${Choix.euros(p)} sur le trajet" to Couleurs.vert) }
+            if (r.peages.isNotEmpty() || (r.peageEur ?: 0.0) > 0) add("péage" + (r.peageEur?.takeIf { e -> e > 0 }?.let { e -> " " + Choix.euros(e) } ?: "") to Couleurs.violet)
+            if (r.zfe.isNotEmpty()) add("ZFE" to Couleurs.ambre)
+            if (r.ferries.isNotEmpty()) add("ferry" to Couleurs.bleu)
+            c.meteo?.let { m -> add(m to if (c.meteoMauvaise) Couleurs.cyan else Couleurs.pale) }
+        }
+        if (puces.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            puces.forEach { (t, k) -> Petite(t, k) }
+        }
+        c.texteCout?.let { t -> Texte(t, Couleurs.pale, 13.sp, Modifier.padding(top = 8.dp), lignes = 2) }
+    }
+}
+
+@Composable
+private fun Petite(t: String, k: Color) =
+    Texte(t, k, 12.sp, Modifier.clip(RoundedCornerShape(8.dp)).background(Couleurs.teinte(k, 0.16f)).padding(horizontal = 8.dp, vertical = 3.dp), lignes = 1)
+
+/** Une puce qu'on allume (mode, évitement). */
+@Composable
+internal fun Puce(nom: String, picto: String?, allume: Boolean, k: Color, onClick: () -> Unit) {
+    val forme = RoundedCornerShape(18.dp)
+    Row(Modifier.height(36.dp).clip(forme).background(if (allume) Couleurs.teinte(k, 0.22f) else Couleurs.carte2)
+        .border(1.dp, if (allume) k.copy(alpha = .6f) else Couleurs.trait, forme).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        picto?.let { Picto(it, if (allume) k else Couleurs.pale, 18.dp); Spacer(Modifier.width(6.dp)) }
+        Texte(nom, if (allume) Couleurs.texte else Couleurs.pale, 14.sp, lignes = 1)
+    }
+}
