@@ -125,6 +125,9 @@ object SocleLink : ConnectionListener {
             addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED); addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
         }
+        // EXPORTED voulu : ces quatre actions sont des diffusions protégées (seul le système peut les envoyer, une autre
+        // application ne peut pas les imiter). NOT_EXPORTED les perdrait : sous Android 13, ContextCompat le remplace par
+        // une permission de signature que le Bluetooth (uid 1002) n'a pas, et les autoradios sont en Android 10 ou 11.
         ContextCompat.registerReceiver(c, recepteur, filtre, ContextCompat.RECEIVER_EXPORTED)
         charge = enCharge(c)
         voiture = CarLink.connectedNow(c)
