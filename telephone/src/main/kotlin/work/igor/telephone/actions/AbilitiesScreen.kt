@@ -2,7 +2,16 @@ package work.igor.telephone.actions
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +53,12 @@ data class AbilitiesInfo(
     val homeSsid: String?,
     /** La connexion permanente : sans elle, rien n'arrive au téléphone. */
     val connection: Boolean,
+    /** Combien d'applications ont leurs notifications ignorées (Home Assistant, le système… au départ). */
+    val ignoredCount: Int = 0,
 )
+
+/** Une ligne du choix des applications ignorées : son nom pour la personne, son paquet, ignorée ou non. */
+data class IgnoredRow(val pkg: String, val label: String, val ignored: Boolean)
 
 class AbilitiesActions(
     val onCapability: (Capability, Boolean) -> Unit = { _, _ -> },
@@ -53,6 +67,8 @@ class AbilitiesActions(
     val onTrigger: (Trigger, Boolean) -> Unit = { _, _ -> },
     val onChooseCar: () -> Unit = {},
     val onUseCurrentWifi: () -> Unit = {},
+    /** « Applications ignorées » : ouvrir leur choix. */
+    val onIgnored: () -> Unit = {},
     val onBack: () -> Unit = {},
 )
 
@@ -77,7 +93,7 @@ fun Capability.detail(): String = when (this) {
     Capability.Calls -> "Appeler (toujours après votre « oui »), répondre, raccrocher."
     Capability.CallLog -> "Qui a appelé, et quand."
     Capability.Sms -> "Lire les derniers reçus, en envoyer après votre « oui » (10 par heure au plus). Les codes à usage unique ne sont jamais lus."
-    Capability.Notifications -> "Lire les 50 dernières (gardées en mémoire du téléphone seulement), y répondre après votre « oui », les effacer. L'accès s'accorde dans Android."
+    Capability.Notifications -> "Lire les 50 dernières (gardées en mémoire du téléphone seulement), y répondre après votre « oui », les effacer. Sans Home Assistant ni les notifications permanentes du système. L'accès s'accorde dans Android."
     Capability.Sound -> "Normal, vibreur, silencieux, ne pas déranger ; volumes. L'accès « Ne pas déranger » s'accorde dans Android."
     Capability.Timer -> "Par l'horloge d'Android ; le prochain réveil."
     Capability.Calendar -> "Lire les rendez-vous d'une période, en créer un."
@@ -115,6 +131,8 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                 Toggle(r.capability.title(), r.on, { actions.onCapability(r.capability, it) },
                     detail = if (missing) "Permission d'Android manquante : touchez « Accorder » ci-dessous." else r.capability.detail())
                 if (missing) Link("Accorder : ${r.capability.title()}") { actions.onGrant(r.capability) }
+                if (r.capability == Capability.Notifications && r.on)
+                    Link("Applications ignorées (${info.ignoredCount})", actions.onIgnored)
                 if (r.capability == Capability.Remote && r.on && (info.triggers[Trigger.Car] != true || info.carName == null))
                     Warn("Il faut aussi le déclencheur « voiture » : la télécommande ne marche que quand le téléphone est dans la voiture.")
             }
@@ -145,6 +163,41 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
             Spacer(Modifier.height(18.dp))
             Text("Si Android répond « paramètre restreint » : Informations sur l'application → ⋮ → « Autoriser les paramètres restreints », puis réessayez.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 12.sp))
+        }
+    }
+}
+
+/**
+ * Le choix des applications ignorées (sous « Notifications ») : cochées, Igor
+ * ne garde ni ne lit leurs notifications. Home Assistant et le système le sont
+ * au départ ; Igor lui-même l'est toujours, sans ligne.
+ */
+@Composable
+fun IgnoredAppsChooser(rows: List<IgnoredRow>, onToggle: (IgnoredRow) -> Unit, onClose: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0xCC0C0B0A)).clickable(onClick = onClose).statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(20.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)
+            .clickable(interactionSource = null, indication = null) {}.padding(16.dp)) {
+            Text("Applications ignorées", style = style.copy(fontSize = 17.sp))
+            Text("Igor ne garde ni ne lit leurs notifications. Les notifications permanentes (services, chargement, VPN, musique) et celles d'Igor sont toujours ignorées.",
+                style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            LazyColumn(Modifier.weight(1f, fill = false)) {
+                items(rows, key = { it.pkg }) { r ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).semantics { stateDescription = if (r.ignored) "ignorée" else "lue" }
+                        .clickable(role = Role.Checkbox) { onToggle(r) }.padding(vertical = 10.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)).background(if (r.ignored) IgorColors.texte else IgorColors.trait), contentAlignment = Alignment.Center) {
+                            if (r.ignored) Text("✓", style = style.copy(color = IgorColors.fond, fontSize = 13.sp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.label, style = style.copy(fontSize = 15.sp))
+                            if (r.label != r.pkg) Text(r.pkg, style = style.copy(color = IgorColors.sourd, fontSize = 11.sp))
+                        }
+                    }
+                }
+            }
+            Text("Fermer", style = style.copy(color = IgorColors.pale, fontSize = 14.sp),
+                modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClose).padding(horizontal = 12.dp, vertical = 10.dp))
         }
     }
 }

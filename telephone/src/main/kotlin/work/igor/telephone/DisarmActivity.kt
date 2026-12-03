@@ -1,5 +1,11 @@
 package work.igor.telephone
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -83,7 +89,9 @@ class DisarmActivity : ComponentActivity() {
 @Composable
 fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onCode: (String) -> Unit, onSubmit: () -> Unit) {
     val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp)
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    // Le clavier ouvert : la page se raccourcit au-dessus de lui et défile ; sans clavier, centrée.
+    BoxWithConstraints(Modifier.fillMaxSize().background(IgorColors.fond).systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Eye(60.dp)
         Spacer(Modifier.height(20.dp))
         Text("Désarmer l'alarme", style = text.copy(fontSize = 24.sp, fontWeight = FontWeight.Light))
@@ -106,5 +114,6 @@ fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onC
             colors = ButtonDefaults.buttonColors(containerColor = IgorColors.texte, contentColor = IgorColors.fond),
             modifier = Modifier.fillMaxWidth().height(48.dp),
         ) { Text("Désarmer", style = text.copy(color = IgorColors.fond, fontWeight = FontWeight.Medium)) }
+    }
     }
 }

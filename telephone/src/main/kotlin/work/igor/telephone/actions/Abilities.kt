@@ -12,6 +12,7 @@ import work.igor.commun.CallGuard
 import work.igor.commun.Capability
 import work.igor.commun.SeenIds
 import work.igor.commun.DeviceRules
+import work.igor.commun.IgnoredApps
 import work.igor.commun.SmsLimit
 import work.igor.commun.Trigger
 import work.igor.telephone.Store
@@ -98,6 +99,10 @@ object Abilities {
     var Context.homeSsid: String?
         get() = prefs(this).getString("wifi-maison", null)
         set(v) { prefs(this).edit().putString("wifi-maison", v).apply() }
+
+    /** Les applications dont Igor ignore les notifications (Home Assistant, le système… au départ). */
+    fun ignoredApps(ctx: Context): IgnoredApps = IgnoredApps.of(prefs(ctx).getString("notifications-ignorees", null))
+    fun setIgnoredApps(ctx: Context, l: IgnoredApps) { prefs(ctx).edit().putString("notifications-ignorees", l.encode()).apply() }
 
     /** Les SMS envoyés dans l'heure (dix au plus), gardés entre deux lancements. */
     fun smsLimit(ctx: Context): SmsLimit = SmsLimit.decode(prefs(ctx).getString("sms", null))

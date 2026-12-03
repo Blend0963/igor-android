@@ -44,6 +44,17 @@ class ManifestTest {
         assertEquals(listOf("force-lock"), asked)
     }
 
+    /**
+     * Le clavier : sans mode, Android choisit lui-même et décale toute la fenêtre (adjustPan) ; avec l'écran bord à bord
+     * (Android 15, cible 36) et imePadding, la barre de saisie montait deux fois et le haut passait sous la barre d'état.
+     * Toute activité qui a un champ de saisie demande adjustResize (la page se raccourcit, imePadding la place au-dessus du clavier).
+     */
+    @Test fun `every activity with a text field resizes above the keyboard, none pans`() {
+        for (a in listOf(".MainActivity", ".AskActivity", ".DisarmActivity", ".actions.CarPhoneActivity"))
+            assertEquals(a, "adjustResize", named("activity", a).attr("windowSoftInputMode"))
+        assertFalse(elements("activity").any { it.attr("windowSoftInputMode").contains("adjustPan") })
+    }
+
     @Test fun `one start with the phone, one connection service`() {
         assertEquals(1, elements("receiver").count { r -> r.names("action").contains("android.intent.action.BOOT_COMPLETED") })
         assertEquals(1, elements("service").count { it.attr("foregroundServiceType").isNotEmpty() })

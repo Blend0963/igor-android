@@ -126,6 +126,17 @@ class BoardShots {
     }
     @Test fun horsLigne() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Lost, bottomBar = { AskBar({}) }) }
     @Test fun systemePlie() = paparazzi.snapshot { BoardView(Maquette.board, "systeme", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
+    /**
+     * Le dernier onglet choisi, la rangée trop longue : elle défile pour le montrer en entier. Une capture ne dessine
+     * que la première image, avant que la rangée ait mesuré ses onglets : ici, une courte suite d'images (la deuxième
+     * et les suivantes montrent « Système » entier, à droite, avec sa marge).
+     */
+    @Test fun ongletVisible() {
+        val v = androidx.compose.ui.platform.ComposeView(paparazzi.context).apply {
+            setContent { BoardView(Maquette.board, "systeme", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
+        }
+        paparazzi.gif(v, "defilement", start = 0, end = 300, fps = 10)
+    }
     @Test fun tablette() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(tablet = true), Freshness.Live, showTabs = false) }
 
     @Test fun lampe() = paparazzi.snapshot {

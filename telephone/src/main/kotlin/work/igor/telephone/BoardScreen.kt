@@ -1,5 +1,14 @@
 package work.igor.telephone
 
+import work.igor.commun.TabScroll
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -109,7 +118,8 @@ fun BoardView(
         snapshotFlow { pager.settledPage }.collect { p -> pages.getOrNull(p)?.let { if (it.path != current?.path) onView(it.path) } }
     }
     CompositionLocalProvider(LocalIcons provides board.icons) { Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // imePadding : un champ d'une carte (texte d'Home Assistant) touché, la page se raccourcit au-dessus du clavier.
+        Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column((if (fill) Modifier else Modifier.widthIn(max = READING)).fillMaxWidth().weight(1f)) {
                 if (onBack != null) Text(
                     "‹  ${board.title}", style = style.copy(fontSize = 20.sp),
@@ -204,13 +214,42 @@ private fun FilledTiles(cards: List<Card.Tiles>, env: CardEnv) {
     }
 }
 
+/**
+ * La rangée d'onglets : quand elle dépasse l'écran, elle défile pour que
+ * l'onglet choisi soit entièrement visible (toucher, glisser d'une page à
+ * l'autre, ouverture), un peu de marge pour deviner le suivant ; d'un coup à
+ * l'ouverture, en glissant ensuite (voir [work.igor.commun.TabScroll]).
+ */
 @Composable
 private fun Tabs(board: Board, current: String?, onView: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp)) {
+    val scroll = rememberScrollState()
+    // Où est chaque onglet dans le contenu de la rangée (pixels, indépendant du défilement), et la largeur visible.
+    val placed = remember(board) { mutableStateMapOf<String, Pair<Int, Int>>() }
+    var viewport by remember { mutableIntStateOf(0) }
+    var first by remember(board) { mutableStateOf(true) }
+    val margin = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val pad = with(LocalDensity.current) { 10.dp.roundToPx() }
+    val at = current?.let { placed[it] }
+    LaunchedEffect(current, at, viewport, scroll.maxValue) {
+        val (from, to) = at ?: return@LaunchedEffect
+        if (viewport == 0) return@LaunchedEffect
+        val target = TabScroll.target(scroll.value, viewport, scroll.maxValue, from, to, margin)
+        if (target != scroll.value) { if (first) scroll.scrollTo(target) else scroll.animateScrollTo(target, tween(280)) }
+        first = false
+    }
+    Row(
+        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
         board.tabs.forEach { v ->
             val on = v.path == current
             Column(
-                Modifier.clip(RoundedCornerShape(10.dp)).semantics { selected = on }
+                Modifier
+                    // Sa place dans la rangée, marge comprise (le défilement ne la change pas).
+                    .onPlaced { c ->
+                        val x = c.positionInParent().x.toInt() + pad
+                        if (placed[v.path] != x to x + c.size.width) placed[v.path] = x to x + c.size.width
+                    }
+                    .clip(RoundedCornerShape(10.dp)).semantics { selected = on }
                     .clickable(role = Role.Tab) { onView(v.path) }.padding(horizontal = 8.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

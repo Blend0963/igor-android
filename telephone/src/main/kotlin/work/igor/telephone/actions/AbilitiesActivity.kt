@@ -36,6 +36,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.Capability
+import work.igor.commun.NotificationFilter
 import work.igor.commun.Trigger
 import work.igor.telephone.AppLock
 import work.igor.telephone.Barlow
@@ -51,6 +52,8 @@ class AbilitiesActivity : ComponentActivity() {
     private var tick by mutableStateOf(0)
     private var asking: Capability? = null
     private var choosing by mutableStateOf<List<Pair<String, String>>?>(null)
+    /** Le choix des applications ignorées, ouvert ; l'ordre reste celui de l'ouverture pendant qu'on coche. */
+    private var ignoring by mutableStateOf<List<IgnoredRow>?>(null)
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val cap = asking
@@ -74,6 +77,7 @@ class AbilitiesActivity : ComponentActivity() {
                 rows = Capability.entries.map { AbilityRow(it, Abilities.wanted(ctx, it), Abilities.granted(ctx, it)) },
                 triggers = Trigger.entries.associateWith { Abilities.triggerWanted(ctx, it) },
                 carName = ctx.carName, homeSsid = ctx.homeSsid, connection = Store(applicationContext).connection,
+                ignoredCount = Abilities.ignoredApps(ctx).packages.size,
             )
             Box(Modifier.fillMaxSize()) {
                 AbilitiesView(info, AbilitiesActions(
@@ -87,8 +91,18 @@ class AbilitiesActivity : ComponentActivity() {
                     },
                     onChooseCar = ::chooseCar,
                     onUseCurrentWifi = ::useCurrentWifi,
+                    onIgnored = ::chooseIgnored,
                     onBack = ::finish,
                 ))
+                ignoring?.let { rows ->
+                    BackHandler { ignoring = null }
+                    IgnoredAppsChooser(rows, onToggle = { r ->
+                        val now = Abilities.ignoredApps(ctx).let { if (r.ignored) it.remove(r.pkg) else it.add(r.pkg) }
+                        Abilities.setIgnoredApps(ctx, now)
+                        ignoring = rows.map { if (it.pkg == r.pkg) it.copy(ignored = r.pkg in now.packages) else it }
+                        changed()
+                    }, onClose = { ignoring = null })
+                }
                 choosing?.let { list ->
                     BackHandler { choosing = null }
                     CarChooser(list, onPick = { (name, address) -> ctx.carName = name; ctx.carAddress = address; choosing = null; changed() }, onCancel = { choosing = null })
@@ -151,6 +165,21 @@ class AbilitiesActivity : ComponentActivity() {
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
         val list = runCatching { adapter?.bondedDevices?.map { (it.name ?: it.address) to it.address } }.getOrNull().orEmpty().sortedBy { it.first }
         if (list.isEmpty()) say("Aucun appareil Bluetooth appairé : appairez d'abord la voiture dans Android.") else choosing = list
+    }
+
+    /** Les ignorées d'abord, puis les applications vues dans les notifications, puis celles du lanceur. */
+    private fun chooseIgnored() {
+        val pm = packageManager
+        val installed = runCatching {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.packageName }
+        }.getOrDefault(emptyList())
+        val choices = Abilities.ignoredApps(this).choices(IgorNotificationListener.seenPackages(), installed, packageName)
+        val rows = choices.map { (pkg, on) -> IgnoredRow(pkg, IgorNotificationListener.label(this, pkg).let { if (it == pkg) NotificationFilter.DEFAULT_NAMES[pkg] ?: pkg else it }, on) }
+        // Les ignorées en tête, puis celles qui ont envoyé des notifications (les plus récentes d'abord), puis les autres, par nom.
+        val seen = IgorNotificationListener.seenPackages().toSet()
+        val (recent, others) = rows.filter { !it.ignored }.partition { it.pkg in seen }
+        ignoring = rows.filter { it.ignored }.sortedBy { it.label.lowercase() } + recent + others.sortedBy { it.label.lowercase() }
     }
 
     private fun useCurrentWifi() {
