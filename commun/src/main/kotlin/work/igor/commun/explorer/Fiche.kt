@@ -42,7 +42,11 @@ object Fiches {
     fun adresse(infos: Map<String, String>): String {
         val rue = listOfNotNull(infos["addr:housenumber"], infos["addr:street"]).joinToString(" ")
         return listOf(rue, infos["addr:city"].orEmpty()).filter { it.isNotBlank() }.joinToString(", ")
+            .ifEmpty { infos[ADRESSE].orEmpty() }
     }
+
+    /** L'adresse toute faite d'un résultat de recherche ou d'un lieu gardé, quand le lieu n'a pas d'« addr:* ». */
+    const val ADRESSE = "address"
 
     fun telephone(l: Lieu, f: FicheLieu?): String? =
         (l.infos["phone"] ?: l.infos["contact:phone"] ?: f?.telephone)?.trim()?.takeIf { it.isNotEmpty() }

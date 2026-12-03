@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import work.igor.explorer.ecrans.etat.MemoirePreferences
+import work.igor.explorer.ecrans.etat.MoteurChercher
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,6 +45,9 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
     val mode by etat.mode.collectAsState()
     val ouvert by etat.panneaux.ouvert.collectAsState()
     BackHandler(enabled = ouvert != null) { etat.panneaux.retour() }
+    // Chercher, la fiche des lieux, les lieux d'Igor, la maison et les avertissements (sans igor-geo : rien).
+    val contexte = LocalContext.current
+    LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte)).suis() } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         vueCarte()
         // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
