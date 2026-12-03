@@ -166,6 +166,8 @@ class LiaisonTrajets(
         val s = etat.sentiers
         combine(s.choisi, s.trace) { c, t -> c?.id to t }.distinctUntilChanged().collectLatest { (c, t) ->
             if (c == null && t == null) return@collectLatest
+            // Un tracé GPX choisi : la carte le montre en entier.
+            if (t != null) t.lignes.flatten().takeIf { it.size >= 2 }?.let { carte.cadre(it) }
             if (c != null) s.lisFiche(geo)
             s.lisProfil(geo)
         }

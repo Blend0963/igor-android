@@ -1,9 +1,215 @@
 package work.igor.explorer.ecrans.panneaux
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.Destination
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.Profil
+import work.igor.commun.explorer.SourceIgor
+import work.igor.commun.explorer.Sentiers
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.Panneau
 import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.Couleurs
+import work.igor.explorer.ecrans.ui.Interrupteur
+import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.Section
+import work.igor.explorer.ecrans.ui.Texte
+import work.igor.explorer.ecrans.ui.hex
+import kotlin.math.roundToInt
 
-/** Un sentier de randonnée. Équipe : transports, sentiers, souvenirs, trajets. */
+/**
+ * La randonnée (inventaire § 14). Un sentier ou un tracé choisi : sa fiche, son profil dessiné, la durée (4 km/h,
+ * plus 300 m de montée par heure), « Partir avant HH h MM » d'après le coucher du soleil, puis Rejoindre · Voir ·
+ * Garder · Wikipédia · Igor prépare. Rien de choisi : l'interrupteur des sentiers balisés, les tracés GPX gardés
+ * (Voir, Igor prépare, Aller au départ, Supprimer) et « Importer un fichier GPX ».
+ */
 @Composable
-fun PanneauSentier(etat: ExplorerEtat, ctx: ContexteExplorer) = PanneauAVenir("Sentier", "Le sentier, sa longueur, son profil.")
+fun PanneauSentier(etat: ExplorerEtat, ctx: ContexteExplorer) {
+    val s = etat.sentiers
+    val choisi by s.choisi.collectAsState()
+    val trace by s.trace.collectAsState()
+    if (choisi == null && trace == null) Randonnee(etat, ctx) else Fiche(etat, ctx)
+}
+
+@Composable
+private fun Randonnee(etat: ExplorerEtat, ctx: ContexteExplorer) {
+    val s = etat.sentiers
+    val gardees by s.gardees.collectAsState()
+    val message by s.message.collectAsState()
+    val reglages by etat.carte.reglages.collectAsState()
+    TitrePanneau("Randonnée")
+    Bloc {
+        Rangee(derniere = true) {
+            Picto("hiking", Couleurs.vert, 22.dp)
+            Column(Modifier.weight(1f)) {
+                Texte("Sentiers balisés", Couleurs.texte, 15.5.sp)
+                Texte("GR, GRP, PR ; touchez-en un sur la carte", Couleurs.sourd, 12.5.sp)
+            }
+            Interrupteur(Calque.SENTIERS in reglages.calques, "Sentiers balisés", { etat.carte.bascule(Calque.SENTIERS, it) })
+        }
+    }
+    Section("Mes tracés GPX")
+    if (gardees.isEmpty()) Mot("Aucun tracé gardé. Importez un fichier GPX, ou gardez un sentier depuis sa fiche.")
+    else Bloc {
+        gardees.forEachIndexed { i, t ->
+            Rangee(derniere = i == gardees.lastIndex, onClick = { s.choisisTrace(t) }) {
+                Picto("map-marker-path", hex(work.igor.commun.explorer.Gpx.COULEUR), 22.dp)
+                Column(Modifier.weight(1f)) {
+                    Texte(t.nom, Couleurs.texte, 15.5.sp, lignes = 1)
+                    Texte(resume(t.km, t.montee), Couleurs.pale, 12.5.sp)
+                }
+                Picto("chevron-right", Couleurs.sourd, 20.dp)
+            }
+        }
+    }
+    message?.let { Texte(it, Couleurs.ambre, 13.5.sp, Modifier.padding(top = 8.dp)) }
+    Boutons(Triple("Importer un fichier GPX", "file-upload-outline") { ctx.actions.importeGpx() })
+}
+
+@Composable
+private fun Fiche(etat: ExplorerEtat, ctx: ContexteExplorer) {
+    val s = etat.sentiers
+    val choisi by s.choisi.collectAsState()
+    val trace by s.trace.collectAsState()
+    val info by s.sentier.collectAsState()
+    val ficheMot by s.ficheMot.collectAsState()
+    val profil by s.profil.collectAsState()
+    val profilMot by s.profilMot.collectAsState()
+    val igor by s.igor.collectAsState()
+    val gardees by s.gardees.collectAsState()
+    val position by etat.carte.position.collectAsState()
+    val portee = rememberCoroutineScope()
+    val lignes = s.lignes()
+    val km = s.km()
+    val montee = s.montee()
+    val gpx = trace
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Picto(if (gpx != null) "map-marker-path" else "hiking", if (gpx != null) hex(work.igor.commun.explorer.Gpx.COULEUR) else hex(choisi?.couleur ?: "#E5323B"), 26.dp)
+        Spacer(Modifier.padding(start = 10.dp))
+        Column(Modifier.weight(1f)) {
+            Texte(s.titre(), Couleurs.texte, 20.sp)
+            Texte(if (gpx != null) "tracé GPX gardé" else Sentiers.reseau(choisi?.reseau.orEmpty()), Couleurs.pale, 13.sp)
+        }
+    }
+
+    // La fiche (trails/info) ou, pour un GPX, sa longueur et sa montée.
+    val rangees = info?.let(Sentiers::rangees) ?: if (gpx != null || km > 0) listOfNotNull("Longueur" to "${fmt(km)} km", montee.takeIf { it > 0 }?.let { "Dénivelé" to "+${it.roundToInt()} m" }) else emptyList()
+    if (rangees.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        Bloc {
+            rangees.forEachIndexed { i, (k, v) ->
+                Rangee(derniere = i == rangees.lastIndex) {
+                    Texte(k, Couleurs.pale, 14.5.sp)
+                    Texte(v, Couleurs.texte, 14.5.sp, Modifier.weight(1f), lignes = 2)
+                }
+            }
+        }
+    } else ficheMot?.let { Mot(it) }
+
+    // Le profil, la durée et le jour qui reste.
+    Section("Profil")
+    profil?.let { ProfilDessine(it) } ?: Mot(profilMot ?: "Profil indisponible.")
+    if (km > 0) {
+        val h = Sentiers.heures(km, montee)
+        Texte("Environ ${Sentiers.duree(h)} de marche (4 km/h, plus 300 m de montée par heure).", Couleurs.texte, 14.5.sp, Modifier.padding(top = 8.dp))
+        lignes.firstOrNull()?.firstOrNull()?.let { depart ->
+            Sentiers.jourRestant(h, depart, s.maintenant(), s.zone)?.let { j ->
+                Texte(j.texte, if (j.aTemps) Couleurs.vert else Couleurs.ambre, 14.sp, Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+    igor?.let { PhraseIgor(it, Modifier.padding(top = 10.dp)) }
+
+    // Les actions.
+    val depart = lignes.firstOrNull()?.firstOrNull()
+    val rejoindre = position?.let { p -> lignes.flatten().minByOrNull { Sentiers.distanceM(it, p.point) } } ?: depart
+    val prepare: () -> Unit = { portee.launch { s.prepare(ctx.geo, SourceIgor.demande, s.maintenant(), s.zone) } }
+    val voir: () -> Unit = { ctx.carte.cadre(lignes.flatten()) }
+    if (gpx != null) {
+        Boutons(
+            Triple("Voir", "eye-outline", voir),
+            Triple("Igor prépare", "chart-areaspline", prepare),
+            Triple("Aller au départ", "directions") { depart?.let { va(etat, it, gpx.nom) } },
+            Triple("Supprimer", "delete-outline") { s.supprime(gpx) },
+            premierPrincipal = false,
+        )
+    } else {
+        val wiki = info?.infos?.get("wikipedia")?.let(::lienWikipedia)
+        val site = info?.infos?.get("website")?.takeIf { it.startsWith("http") }
+        val dejaGarde = gardees.any { it.nom == s.titre().take(60) }
+        val b = buildList {
+            add(Triple("Rejoindre", "directions") { rejoindre?.let { va(etat, it, s.titre()) } ?: Unit })
+            add(Triple("Voir", "eye-outline", voir))
+            if (!dejaGarde) add(Triple("Garder", "content-save-outline") { s.gardeChoisi() })
+            if (wiki != null) add(Triple("Wikipédia", "wikipedia") { ctx.actions.ouvreLien(wiki) })
+            else if (site != null) add(Triple("Site", "web") { ctx.actions.ouvreLien(site) })
+            add(Triple("Igor prépare", "chart-areaspline", prepare))
+        }
+        Boutons(*b.toTypedArray())
+    }
+    Spacer(Modifier.height(4.dp))
+}
+
+private fun va(etat: ExplorerEtat, p: PointGeo, nom: String) {
+    etat.itineraires.destination.value = Destination(p, nom, emptyList(), emptyList())
+    etat.panneaux.ouvre(Panneau.ITINERAIRES)
+}
+
+/** « fr:Tour du Mont-Blanc » → l'article. */
+internal fun lienWikipedia(v: String): String? {
+    val (langue, titre) = v.split(':', limit = 2).let { if (it.size == 2 && it[0].length in 2..3) it[0] to it[1] else "fr" to v }
+    if (titre.isBlank() || !langue.all { it.isLetter() }) return null
+    return "https://$langue.wikipedia.org/wiki/" + java.net.URLEncoder.encode(titre.trim().replace(' ', '_'), "UTF-8").replace("+", "_")
+}
+
+private fun fmt(km: Double) = "%.1f".format(java.util.Locale.FRANCE, km)
+private fun resume(km: Double, montee: Double) = listOfNotNull("${fmt(km)} km", montee.takeIf { it > 0 }?.let { "+${it.roundToInt()} m" }).joinToString(" · ")
+
+/** Le profil (le site : trailProfile) : l'aire, le trait vert, et en bas le point bas, le point haut, montée et descente. */
+@Composable
+private fun ProfilDessine(p: Profil) {
+    val c = Sentiers.courbe(p.altitudes)
+    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(10.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(90.dp)) {
+            if (c.x.size < 2) return@Canvas
+            val w = size.width; val h = size.height
+            fun o(i: Int) = Offset(c.x[i] * w, h - c.y[i] * h * 0.9f)
+            val trait = Path().apply { moveTo(o(0).x, o(0).y); for (i in 1 until c.x.size) lineTo(o(i).x, o(i).y) }
+            val aire = Path().apply { addPath(trait); lineTo(w, h); lineTo(0f, h); close() }
+            drawPath(aire, Couleurs.vert.copy(alpha = 0.18f))
+            drawPath(trait, Couleurs.vert, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Texte("${c.bas.roundToInt()} – ${c.haut.roundToInt()} m", Couleurs.pale, 13.sp)
+        Texte("↗ ${p.montee.roundToInt()} m   ↘ ${p.descente.roundToInt()} m", Couleurs.pale, 13.sp)
+    }
+}
+

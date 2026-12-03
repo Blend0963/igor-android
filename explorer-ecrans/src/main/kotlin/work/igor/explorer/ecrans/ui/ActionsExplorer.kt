@@ -19,11 +19,6 @@ interface ActionsExplorer {
     fun ouvreLien(url: String) {}
     /** Choisir un fichier GPX ; l'hôte le lit et le donne à `etat.sentiers.importe`. */
     fun importeGpx() {}
-    /** Les tracés gardés (TracesGardees.enTexte), dans les préférences de l'appareil. */
-    fun lisTraces(): String? = null
-    fun gardeTraces(texte: String) {}
-    /** « Garder » une gare ou un lieu. */
-    fun garde(nom: String, point: work.igor.commun.explorer.PointGeo) {}
 }
 
 /**

@@ -62,6 +62,9 @@ class EtatTransports {
 
 /** Les sentiers balisés et les tracés gardés (inventaire § 14). */
 class EtatSentiers {
+    /** L'heure et le fuseau des textes (« Aujourd'hui », « Partir avant… ») : fixés dans les captures. */
+    var maintenant: () -> Long = System::currentTimeMillis
+    var zone: ZoneId = ZoneId.systemDefault()
     /** Les sentiers des carreaux de la vue (calque « Sentiers »). */
     val visibles = MutableStateFlow<List<Sentier>>(emptyList())
     /** Le sentier balisé touché, et sa fiche (trails/info). */
@@ -160,6 +163,9 @@ class EtatSentiers {
 
 /** Les souvenirs : les photos de Nextcloud sur la carte (inventaire § 18). */
 class EtatSouvenirs {
+    /** L'heure et le fuseau des textes (« Aujourd'hui », « Partir avant… ») : fixés dans les captures. */
+    var maintenant: () -> Long = System::currentTimeMillis
+    var zone: ZoneId = ZoneId.systemDefault()
     val souvenirs = MutableStateFlow<Souvenirs?>(null)
     val grappes = MutableStateFlow<List<Grappe>>(emptyList())
     /** La visionneuse : les photos prises autour, la photo montrée, son image (1024 px). */
@@ -201,6 +207,9 @@ class EtatSouvenirs {
 
 /** Mes trajets (croquis 59, image 9) : ceux d'igor-geo et ceux de la file du téléphone (« en attente »). */
 class EtatTrajets {
+    /** L'heure et le fuseau des textes (« Aujourd'hui », « Partir avant… ») : fixés dans les captures. */
+    var maintenant: () -> Long = System::currentTimeMillis
+    var zone: ZoneId = ZoneId.systemDefault()
     val liste = MutableStateFlow<List<Trajet>>(emptyList())
     val enAttente = MutableStateFlow<List<TrajetLocal>>(emptyList())
     val choisi = MutableStateFlow<Trajet?>(null)
@@ -242,6 +251,9 @@ class EtatTrajets {
 
 /** Le trajet en cours, téléphone sur le socle (croquis 59, image 8) : tracé rouge, gros chiffres. */
 class EtatTrajetEnCours {
+    /** L'heure et le fuseau des textes (« Aujourd'hui », « Partir avant… ») : fixés dans les captures. */
+    var maintenant: () -> Long = System::currentTimeMillis
+    var zone: ZoneId = ZoneId.systemDefault()
     val trace = MutableStateFlow<List<PointGeo>>(emptyList())
     val debut = MutableStateFlow<Long?>(null)
     val distanceM = MutableStateFlow(0.0)
