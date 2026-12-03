@@ -243,7 +243,7 @@ class EtatTrajets {
         chargement.value = true
         essaie { Lecture.trajets(geo.get("trips", mapOf("limit" to "50"))) }
             .onSuccess { liste.value = it; mot.value = if (it.isEmpty() && enAttente.value.isEmpty()) "Aucun trajet enregistré pour l'instant." else null }
-            .onFailure { mot.value = "Trajets indisponibles : ${mot(it)}" }
+            .onFailure { mot.value = if ((it as? GeoException)?.status == 403) SANS_DROIT else "Trajets indisponibles : ${mot(it)}" }
         chargement.value = false
         for (t in liste.value.take(details)) if (t.cle !in traces.value) lisDetail(geo, t)
     }
@@ -258,6 +258,11 @@ class EtatTrajets {
     suspend fun choisis(geo: Geo?, t: Trajet) {
         choisi.value = t
         if (t.trace.isEmpty() && geo != null) lisDetail(geo, t)?.let { d -> if (choisi.value?.cle == t.cle) choisi.value = d }
+    }
+
+    companion object {
+        /** igor-geo garde les trajets au niveau « tout » : un rôle au niveau « carte » voit la carte, pas les trajets. */
+        const val SANS_DROIT = "Trajets indisponibles : le rôle de ce téléphone n'a que l'accès « carte » ; il faut l'accès « tout » (rôles du site d'Igor)."
     }
 }
 

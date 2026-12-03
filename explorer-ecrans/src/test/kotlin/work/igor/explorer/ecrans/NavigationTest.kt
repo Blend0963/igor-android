@@ -18,6 +18,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.GeoException
+import work.igor.commun.explorer.guidage.LectureGuidage
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.Carburant
 import work.igor.commun.explorer.guidage.ModeTrajet
@@ -39,6 +41,9 @@ private class GeoFacticeGuidage : Geo {
     override val base = "https://exemple.invalid/site/app/geo/"
     val appels = mutableListOf<Pair<String, JsonObject>>()
     var garee: String = """{"ok":false}"""
+    /** Ce que le service route répond à la place du trajet tout droit ; ou le refus qu'il lève. */
+    var routeRepond: String? = null
+    var routeRefus: GeoException? = null
 
     override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement {
         appels += chemin to JsonObject(emptyMap())
@@ -50,8 +55,9 @@ private class GeoFacticeGuidage : Geo {
 
     override suspend fun appel(service: String, donnees: JsonObject): JsonObject {
         appels += service to donnees
+        if (service == "route") routeRefus?.let { throw it }
         val t = when (service) {
-            "route" -> route(donnees["route_type"]?.jsonPrimitive?.content == "shortest")
+            "route" -> routeRepond ?: route(donnees["route_type"]?.jsonPrimitive?.content == "shortest")
             "route_along" -> """{"ok":true,"cameras":[{"lat":${LAT0 + 20 * PAS},"lon":$LON,"what":"Radar fixe","along_m":2000}],"fuel":[{"lat":${LAT0 + 15 * PAS},"lon":$LON,"brand":"Relais","gazole":1.789,"along_m":1500}]}"""
             "car_limit" -> """{"enabled":true,"ok":true,"limit":50}"""
             "car_nearby" -> """{"ok":true,"places":[{"lat":${LAT0 + 0.002},"lon":$LON,"name":"Station du Port","brand":"Relais"},{"lat":${LAT0 + 0.0005},"lon":$LON,"name":"Station du Pont","brand":"Total"}]}"""
@@ -134,6 +140,35 @@ class NavigationTest {
         // Le corps de la demande : de, vers, en voiture.
         val corps = b.geo.appels.first { a -> a.first == "route" }.second
         assertEquals("car", corps["mode"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `no route - the real reason is shown (no key in igor-geo, TomTom's word, the site's refusal)`() = runTest {
+        // igor-geo sans aucune clé (essayé en local) : {"enabled": false}, sans un mot.
+        val b = banc()
+        b.geo.routeRepond = """{"enabled": false}"""
+        versPontoise(b)
+        assertEquals(LectureGuidage.SANS_CLE, b.etat.itineraires.erreur.value)
+        assertTrue(b.etat.itineraires.choix.value.isEmpty())
+        // Clés là, réseau fermé (essayé en local) : le mot d'igor-geo.
+        b.geo.routeRepond = """{"enabled": true, "ok": false, "error": "TomTom injoignable"}"""
+        b.etat.itineraires.allerVers(PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Pontoise"); runCurrent()
+        assertEquals("TomTom injoignable", b.etat.itineraires.erreur.value)
+        // Le site refuse (igor-geo pas réglé, rôle sans carte…) : son mot, au lieu de « Pas d'itinéraire ».
+        b.geo.routeRefus = GeoException(503, "La carte (igor-geo) n'est pas réglée sur le site.")
+        b.etat.itineraires.allerVers(PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Pontoise"); runCurrent()
+        assertEquals("La carte (igor-geo) n'est pas réglée sur le site.", b.etat.itineraires.erreur.value)
+    }
+
+    @Test fun `on foot, igor-geo has no key - the reason too`() = runTest {
+        val b = banc()
+        b.geo.routeRepond = """{"enabled": false}"""
+        va(b, 0.0)
+        b.etat.itineraires.mode.value = ModeTrajet.A_PIED
+        b.etat.itineraires.allerVers(PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Pontoise"); runCurrent()
+        assertEquals(LectureGuidage.SANS_CLE, b.etat.itineraires.erreur.value)
+        val corps = b.geo.appels.last { a -> a.first == "route" }.second
+        assertEquals("pedestrian", corps["mode"]!!.jsonPrimitive.content)
+        assertEquals("2", corps["alternatives"]!!.jsonPrimitive.content)
     }
 
     @Test fun `without a gesture the first choice leaves after 12 s, a gesture keeps the sheet`() = runTest {

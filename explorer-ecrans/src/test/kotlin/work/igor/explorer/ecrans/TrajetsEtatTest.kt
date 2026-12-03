@@ -41,10 +41,13 @@ class GeoTrajets(val reponses: MutableMap<String, String> = mutableMapOf()) : Ge
     val demandes = mutableListOf<String>()
     val corps = mutableListOf<JsonElement>()
     var octets: ByteArray? = byteArrayOf(1, 2, 3)
+    /** Le refus du site pour tout (un rôle sans l'accès « tout »…). */
+    var refus: GeoException? = null
 
     private fun reponse(chemin: String, p: Map<String, String>): JsonElement {
         val cle = chemin + if (p.isEmpty()) "" else "?" + p.entries.joinToString("&") { "${it.key}=${it.value}" }
         demandes += cle
+        refus?.let { throw it }
         val r = reponses.entries.firstOrNull { cle.startsWith(it.key) }?.value ?: throw GeoException(404, "pas de réponse pour $cle")
         return Json.parseToJsonElement(r)
     }
@@ -262,6 +265,17 @@ class TrajetsEtatTest {
         assertEquals(3, e.trajets.trace(tous[1]).size)
         e.trajets.choisis(g, tous[1]); runCurrent()
         assertEquals(3, c.lignes[Couche.TRAJETS]!!.single().points.size)
+    }
+
+    @Test fun `my trips refused by the site (role without full map access) say what to change`() = runTest {
+        // igor-geo répond 403 aux trajets pour un rôle au niveau « carte » (essayé en local) ; le site le relaie.
+        val g = GeoTrajets().also { it.refus = GeoException(403, "Ce téléphone n'a pas le droit d'ouvrir la carte.") }
+        val e = ExplorerEtat()
+        e.trajets.lis(g, { emptyList() })
+        assertEquals(work.igor.explorer.ecrans.etat.EtatTrajets.SANS_DROIT, e.trajets.mot.value)
+        g.refus = GeoException(502, "La carte (igor-geo) ne répond pas.")
+        e.trajets.lis(g, { emptyList() })
+        assertEquals("Trajets indisponibles : La carte (igor-geo) ne répond pas.", e.trajets.mot.value)
     }
 
     // --- le mode trajet ---

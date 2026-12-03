@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.etat
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -20,6 +21,7 @@ import kotlinx.serialization.json.put
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.GeoException
 import work.igor.commun.explorer.Itineraire
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.PaletteExplorer
@@ -193,12 +195,12 @@ class Navigation(
         if (voiture) {
             val demandes = Choix.demandes(it_.evites.value)
             val reponses = demandes.map { q -> async { demande(g, d, de, mode, q.evite, q.plusCourt, 0) } }.awaitAll()
-            erreur = reponses.firstNotNullOfOrNull { it?.let(LectureGuidage::erreur) }
-            opts = Choix.options(demandes, reponses.map { r -> r?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull() })
+            erreur = reponses.firstNotNullOfOrNull { it.raison }
+            opts = Choix.options(demandes, reponses.map { r -> r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull() })
         } else {
             val r = demande(g, d, de, mode, emptyList(), false, 2)
-            erreur = r?.let(LectureGuidage::erreur)
-            opts = Choix.optionsSansVoiture(mode, r?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes.orEmpty())
+            erreur = r.raison
+            opts = Choix.optionsSansVoiture(mode, r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes.orEmpty())
         }
         it_.enCours.value = false
         options = opts
@@ -243,7 +245,10 @@ class Navigation(
         it_.choix.value = l.toMutableList().also { it[i] = f(it[i]) }
     }
 
-    private suspend fun demande(g: Geo, d: Destination, de: PointGeo, mode: ModeTrajet, evite: List<String>, plusCourt: Boolean, variantes: Int): JsonObject? {
+    /** La réponse du service route, ou pourquoi il n'y en a pas (le mot d'igor-geo, du site, ou l'absence de clé). */
+    private class ReponseRoute(val json: JsonObject?, val raison: String?)
+
+    private suspend fun demande(g: Geo, d: Destination, de: PointGeo, mode: ModeTrajet, evite: List<String>, plusCourt: Boolean, variantes: Int): ReponseRoute {
         val voiture = mode == ModeTrajet.VOITURE
         val cap = dernier?.cap?.takeIf { voiture && vitesse > 2.8 }
         val corps = buildJsonObject {
@@ -256,7 +261,13 @@ class Navigation(
             if (variantes > 0) put("alternatives", variantes)
             if (cap != null) put("heading", (cap % 360 + 360) % 360)
         }
-        return runCatching { g.appel("route", corps) }.getOrNull()
+        return try {
+            val r = g.appel("route", corps)
+            ReponseRoute(r, LectureGuidage.raisonItineraire(r))
+        } catch (x: CancellationException) { throw x } catch (x: Exception) {
+            // Le site ou igor-geo a refusé (rôle sans carte, igor-geo absent, Igor trop ancien…) : on le dit.
+            ReponseRoute(null, (x as? GeoException)?.message?.takeIf { it.isNotBlank() } ?: "La carte ne répond pas (itinéraire).")
+        }
     }
 
     private suspend fun long(g: Geo, r: Itineraire): LeLong? {
@@ -436,7 +447,7 @@ class Navigation(
         portee.launch {
             try {
                 val r = demande(g, d, de, ModeTrajet.entries.firstOrNull { it.cle == o.route.mode } ?: ModeTrajet.VOITURE, o.evite, o.plusCourt, 0)
-                val route = r?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull() ?: return@launch
+                val route = r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull() ?: return@launch
                 val ancien = guide ?: return@launch
                 option = o.copy(route = route)
                 if (nouvelle != null) aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))
