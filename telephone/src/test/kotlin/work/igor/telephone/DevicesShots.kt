@@ -31,12 +31,18 @@ class DevicesShots {
     @Test fun liste() = paparazzi.snapshot { DevicesView(DevicesUi(lockSet = true, list = list, me = me, now = now), DevicesActions()) }
 
     @Test fun ajout() = paparazzi.snapshot {
-        DevicesView(DevicesUi(lockSet = true, list = list, me = me, now = now, adding = true, name = "Tablette de la cuisine", role = "telephone"), DevicesActions())
+        DevicesView(DevicesUi(lockSet = true, list = list, me = me, now = now, adding = true, name = "Tablette de la cuisine", role = "tablette"), DevicesActions())
     }
 
     @Test fun code() = paparazzi.snapshot {
         DevicesView(DevicesUi(lockSet = true, list = list, me = me, now = now, code = PairingCode("K7MPQ2XRT", now + 4 * 60_000 + 30_000),
             said = "Cet appareil ne peut pas se révoquer lui-même."), DevicesActions())
+    }
+
+    /** Un téléphone administrateur en attente : il se confirme depuis la page Appareils du site, pas d'ici. */
+    @Test fun adminEnAttente() = paparazzi.snapshot {
+        val pending = AdminDevice("cccccccccccccccccccccccc", "Second téléphone", "telephone", "QRST-2345-WXYZ", DeviceStatus.Pending, now - 60_000, null, false, null, emptyList())
+        DevicesView(DevicesUi(lockSet = true, list = list.copy(devices = listOf(pending)), me = me, now = now), DevicesActions())
     }
 
     @Test fun sansVerrou() = paparazzi.snapshot { DevicesView(DevicesUi(lockSet = false), DevicesActions()) }

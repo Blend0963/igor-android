@@ -84,7 +84,7 @@ fun Capability.detail(): String = when (this) {
     Capability.Media -> "Lecture, pause, suivant, précédent. Passe par l'accès aux notifications."
     Capability.Torch -> "L'allumer, l'éteindre."
     Capability.Apps -> "Ouvrir une application par son nom."
-    Capability.Remote -> "L'autoradio peut piloter ce téléphone (appels, musique)."
+    Capability.Remote -> "L'autoradio peut piloter ce téléphone (appels, musique), seulement quand il est dans la voiture."
 }
 
 fun Trigger.title(): String = when (this) {
@@ -115,6 +115,8 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                 Toggle(r.capability.title(), r.on, { actions.onCapability(r.capability, it) },
                     detail = if (missing) "Permission d'Android manquante : touchez « Accorder » ci-dessous." else r.capability.detail())
                 if (missing) Link("Accorder : ${r.capability.title()}") { actions.onGrant(r.capability) }
+                if (r.capability == Capability.Remote && r.on && (info.triggers[Trigger.Car] != true || info.carName == null))
+                    Warn("Il faut aussi le déclencheur « voiture » : la télécommande ne marche que quand le téléphone est dans la voiture.")
             }
 
             Section("Prévenir Igor quand…")

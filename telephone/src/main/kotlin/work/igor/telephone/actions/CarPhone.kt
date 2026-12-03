@@ -76,6 +76,8 @@ data class CarPhoneUi(
     /** « Appeler Paul ? » : le nom et le numéro, en attente du second geste. */
     val confirm: Pair<String, String>? = null,
     val message: String? = null,
+    /** Le message est un refus du site dit tel quel (le téléphone n'est pas dans la voiture) : montré discrètement. */
+    val quiet: Boolean = false,
 )
 
 class CarPhoneActions(
@@ -111,7 +113,7 @@ fun CarPhoneView(ui: CarPhoneUi, actions: CarPhoneActions) {
             }
             Column(Modifier.weight(1.15f).fillMaxHeight()) {
                 Search(ui.query, actions.onQuery)
-                ui.message?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 15.sp), modifier = Modifier.padding(top = 8.dp)) }
+                ui.message?.let { Text(it, style = style.copy(color = if (ui.quiet) IgorColors.pale else IgorColors.ambre, fontSize = if (ui.quiet) 14.sp else 15.sp), modifier = Modifier.padding(top = 8.dp)) }
                 Column(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).verticalScroll(rememberScrollState())) {
                     val found = ui.contacts
                     if (ui.query.isNotBlank() && found != null) {
@@ -218,9 +220,13 @@ private fun kind(k: CallKind) = when (k) {
 private fun hour(at: Long): String = SimpleDateFormat("EEE HH:mm", Locale.FRANCE).format(Date(at))
 
 /** Les mots d'une erreur relayée par le site, pour l'écran de l'autoradio. */
+/** Un refus dont le site donne la raison : dit discrètement, ce n'est pas une panne. */
+internal fun carQuiet(o: ActionOutcome.Err): Boolean = o.error == ActionError.Refused && o.message != null
+
 internal fun carWords(o: ActionOutcome.Err): String = when (o.error) {
     ActionError.Offline -> "Le téléphone n'est pas joignable (connexion permanente coupée ?)."
-    ActionError.Refused -> "Sur le téléphone, allumez « Télécommande de l'autoradio » et la capacité demandée."
+    // Le site dit lui-même pourquoi (le téléphone n'est pas dans la voiture) : tel quel.
+    ActionError.Refused -> o.message ?: "Sur le téléphone, allumez « Télécommande de l'autoradio » et la capacité demandée."
     ActionError.Timeout -> "Le téléphone ne répond pas."
     ActionError.NotFound -> o.message ?: "Introuvable."
     ActionError.Limit -> "Trop de demandes : un instant."
@@ -281,7 +287,7 @@ class CarPhoneActivity : ComponentActivity() {
                 is ActionOutcome.Ok -> onOk(o)
                 is ActionOutcome.Err -> {
                     if (a is PhoneAction.Contacts && o.error == ActionError.NotFound) ui = ui.copy(contacts = emptyList())
-                    else ui = ui.copy(message = carWords(o))
+                    else ui = ui.copy(message = carWords(o), quiet = carQuiet(o))
                 }
             }
         }

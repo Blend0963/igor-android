@@ -49,6 +49,11 @@ class AbilitiesShots {
             carName = "Voiture", homeSsid = "Maison", connection = false,
         ), AbilitiesActions())
     }
+
+    /** La télécommande allumée sans le déclencheur « voiture » : l'écran dit qu'il le faut aussi. */
+    @Test fun telecommandeSansVoiture() = paparazzi.snapshot {
+        AbilitiesView(off.copy(rows = Capability.entries.map { AbilityRow(it, on = it == Capability.Remote, granted = it == Capability.Remote) }), AbilitiesActions())
+    }
 }
 
 /** A car radio, landscape: 1024×600 at 160 dpi. */
@@ -72,6 +77,8 @@ private object CarSample {
     val search = CarPhoneUi(call = CallInfo(CallStatus.None, null, null), media = media.copy(playing = false), query = "Pa",
         contacts = listOf(Contact("Paul", listOf(ContactNumber("06 12 34 56 78", "mobile"), ContactNumber("01 45 00 00 00", "travail"))), Contact("Pascale", listOf(ContactNumber("06 98 76 54 32", "mobile")))))
     val confirm = search.copy(confirm = "Paul" to "06 12 34 56 78")
+    /** Le site refuse : le téléphone n'est pas dans la voiture (dit tel quel, discrètement). */
+    val away = search.copy(message = "Le téléphone n'est pas dans la voiture.", quiet = true)
     val inCall = CarPhoneUi(call = CallInfo(CallStatus.InCall, "0698765432", "Marie"), media = MediaInfo(null, null, null, false), recent = recent)
 }
 
@@ -86,5 +93,6 @@ class CarPhone1280Shots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = RADIO_1280)
     @Test fun appelEntrant() = paparazzi.snapshot { CarPhoneView(CarSample.ringing, CarPhoneActions()) }
     @Test fun enCommunication() = paparazzi.snapshot { CarPhoneView(CarSample.inCall, CarPhoneActions()) }
+    @Test fun horsVoiture() = paparazzi.snapshot { CarPhoneView(CarSample.away, CarPhoneActions()) }
     @Test fun confirmation() = paparazzi.snapshot { CarPhoneView(CarSample.confirm, CarPhoneActions()) }
 }

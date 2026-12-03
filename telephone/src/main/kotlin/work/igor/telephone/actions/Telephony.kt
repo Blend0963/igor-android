@@ -2,10 +2,7 @@ package work.igor.telephone.actions
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -24,6 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import work.igor.commun.ActionError
 import work.igor.commun.ActionOutcome
+import work.igor.commun.Actions
+import work.igor.commun.CallGuard
 import work.igor.commun.CallInfo
 import work.igor.commun.CallKind
 import work.igor.commun.CallLogEntry
@@ -87,6 +86,8 @@ object CallsAbility {
         return when (a) {
             is PhoneAction.Dial -> {
                 val number = a.number.filter { it.isDigit() || it == '+' }
+                // Vu aussi par le répartiteur : ici encore, juste avant d'appeler.
+                if (CallGuard.emergency(number) || emergency(ctx, number)) return err(ActionError.Refused, CallGuard.EMERGENCY_REFUSAL)
                 telecom.placeCall(Uri.fromParts("tel", number, null), null)
                 CallWatcher.dialled(number)
                 Traces.called(ctx, number)
@@ -105,6 +106,16 @@ object CallsAbility {
             PhoneAction.CurrentCall -> ok(Results.call(CallWatcher.read(ctx)))
             else -> err(ActionError.Invalid)
         }
+    }
+
+    /** La liste d'urgence d'Android (celle du réseau et de la carte SIM) ; la liste fixe de [CallGuard] s'y ajoute. */
+    fun emergency(ctx: Context, number: String): Boolean {
+        val n = number.filter { it.isDigit() || it == '+' }
+        if (Build.VERSION.SDK_INT >= 29) {
+            runCatching { ctx.getSystemService(TelephonyManager::class.java)?.isEmergencyNumber(n) }.getOrNull()?.let { if (it) return true }
+        }
+        @Suppress("DEPRECATION")
+        return runCatching { PhoneNumberUtils.isEmergencyNumber(n) }.getOrDefault(false)
     }
 }
 
@@ -133,10 +144,16 @@ object CallLogAbility {
 
 /** SMS : envoyer (SmsManager), lire les derniers reçus ; les codes à usage unique ne sont jamais lus. */
 object SmsAbility {
+    private fun manager(ctx: Context): SmsManager =
+        if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
+
+    /** Les parties du SMS telles qu'Android les découpera (chacune compte dans les dix de l'heure). */
+    fun parts(ctx: Context, text: String): Int = runCatching { manager(ctx).divideMessage(text).size }.getOrNull()?.takeIf { it > 0 } ?: Actions.smsParts(text)
+
     @SuppressLint("MissingPermission")
     fun run(ctx: Context, a: PhoneAction): ActionOutcome = when (a) {
         is PhoneAction.SendSms -> {
-            val sms: SmsManager = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
+            val sms = manager(ctx)
             val number = a.number.filter { it.isDigit() || it == '+' }
             val parts = sms.divideMessage(a.text)
             if (parts.size > 1) sms.sendMultipartTextMessage(number, null, parts, null, null) else sms.sendTextMessage(number, null, a.text, null, null)
@@ -165,8 +182,8 @@ object SmsAbility {
 /**
  * L'appel en cours, suivi pendant que la connexion tourne (capacité
  * « appels » ou « télécommande ») : TelephonyCallback (Android 12 et plus)
- * ou PhoneStateListener (avant) ; le numéro qui appelle, par l'annonce
- * d'Android, quand le journal d'appels est permis.
+ * ou PhoneStateListener (avant) ; le numéro qui appelle, par ce dernier
+ * seulement (journal d'appels permis), ou celui qu'Igor a composé.
  */
 @SuppressLint("StaticFieldLeak")
 object CallWatcher {
@@ -212,13 +229,9 @@ object CallWatcher {
         if (!Abilities.has(c, Manifest.permission.READ_PHONE_STATE)) return
         app = c
         val tm = c.getSystemService(TelephonyManager::class.java)
-        // Le numéro (déprécié mais toujours donné, avec READ_CALL_LOG) : l'annonce du changement d'état.
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(x: Context, i: Intent) {
-                @Suppress("DEPRECATION") i.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() }?.let { number = it; changed(currentState(tm)) }
-            }
-        }
-        ContextCompat.registerReceiver(c, receiver, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+        // Pas d'annonce ACTION_PHONE_STATE_CHANGED : exportée, n'importe quelle application pourrait y glisser
+        // un faux numéro. L'état vient du système seul ; le numéro, de l'écouteur d'avant Android 12 (READ_CALL_LOG)
+        // ou de l'appel qu'Igor a passé lui-même ; sinon, pas de numéro.
         val stopListening: () -> Unit
         if (Build.VERSION.SDK_INT >= 31) {
             val cb = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
@@ -231,7 +244,8 @@ object CallWatcher {
             val l = object : PhoneStateListener() {
                 @Deprecated("Deprecated in Java")
                 override fun onCallStateChanged(state: Int, phoneNumber: String?) {
-                    if (!phoneNumber.isNullOrBlank()) number = phoneNumber
+                    // Donné par le système (vide sans READ_CALL_LOG).
+                    if (!phoneNumber.isNullOrBlank() && Abilities.has(c, Manifest.permission.READ_CALL_LOG)) number = phoneNumber
                     changed(state)
                 }
             }
@@ -239,14 +253,8 @@ object CallWatcher {
             @Suppress("DEPRECATION")
             stopListening = { main.post { tm.listen(l, PhoneStateListener.LISTEN_NONE) } }
         }
-        stopper = {
-            runCatching { c.unregisterReceiver(receiver) }
-            runCatching { stopListening() }
-        }
+        stopper = { runCatching { stopListening() } }
     }
-
-    @SuppressLint("MissingPermission")
-    private fun currentState(tm: TelephonyManager): Int = runCatching { @Suppress("DEPRECATION") tm.callState }.getOrDefault(TelephonyManager.CALL_STATE_IDLE)
 
     fun stop() {
         stopper?.invoke()

@@ -58,6 +58,7 @@ import work.igor.commun.NotificationsCard
 import work.igor.commun.PlanCard
 import work.igor.commun.ServiceCall
 import work.igor.commun.StandbyCard
+import work.igor.commun.ImageSampling
 import work.igor.commun.TileSpec
 import work.igor.commun.alarmClockLook
 import work.igor.commun.clockLook
@@ -73,12 +74,20 @@ import kotlin.math.sin
 
 private val small = text.copy(fontSize = 12.sp, color = IgorColors.pale)
 
+/** Its size read first: cut down to 1920 px a side, refused past 40 Mpx (a huge picture must not exhaust the memory). */
+private fun decodeBounded(b: ByteArray): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(b, 0, b.size, bounds)
+    val sample = ImageSampling.sample(bounds.outWidth, bounds.outHeight) ?: return null
+    return BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+}
+
 /** A camera's picture, again every `interval` seconds, only while it is on the screen. */
 @Composable
 fun CameraView(card: CameraCard, env: CardEnv) {
     val r = rememberRead("img:${card.entity}", card.seconds * 1000L, env) { it.image(card.entity) }
     val picture: ImageBitmap? = remember(r.value) {
-        r.value?.let { b -> runCatching { BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull() }
+        r.value?.let { b -> runCatching { decodeBounded(b) }.getOrNull() }
     }
     Frame(card.title ?: env.states[card.entity]?.name) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(IgorColors.fond), contentAlignment = Alignment.Center) {

@@ -15,6 +15,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import work.igor.commun.ActionError
 import work.igor.commun.ActionOutcome
+import work.igor.commun.Capability
 import work.igor.commun.MediaCommand
 import work.igor.commun.MediaInfo
 import work.igor.commun.NotificationEntry
@@ -38,6 +39,8 @@ class IgorNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() { instance = null }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // L'accès sert aussi à la musique : rien n'est retenu tant que la capacité « notifications » n'est pas allumée.
+        if (!Abilities.phone(this) || !Abilities.wanted(this, Capability.Notifications)) { forgetAll(); return }
         if (sbn.packageName == packageName || sbn.isOngoing) return
         val n = sbn.notification
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -67,6 +70,9 @@ class IgorNotificationListener : NotificationListenerService() {
         @Synchronized internal fun find(key: String): Kept? = kept.firstOrNull { it.entry.key == key }
 
         @Synchronized internal fun forget(keys: Set<String>) { kept.removeAll { it.entry.key in keys } }
+
+        /** La capacité éteinte : tout ce qui était retenu s'oublie. */
+        @Synchronized fun forgetAll() { kept.clear() }
 
         internal fun matches(k: Kept, app: String): Boolean {
             val a = fold(app)

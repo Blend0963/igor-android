@@ -158,7 +158,7 @@ private fun Adding(ui: DevicesUi, actions: DevicesActions) {
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
         Text("Rôle", style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = 12.dp))
-        ui.list?.roles?.forEach { r -> RoleChoice(r, r.name == ui.role) { actions.onRole(r.name) } }
+        ui.list?.roles?.forEach { r -> RoleChoice(r, r.name == ui.role && !r.pairedFromSite) { actions.onRole(r.name) } }
         Spacer(Modifier.height(12.dp))
         Big("Créer le code", actions.onMakeCode, enabled = !ui.busy && ui.name.isNotBlank() && ui.role != null)
     }
@@ -166,13 +166,15 @@ private fun Adding(ui: DevicesUi, actions: DevicesActions) {
 
 @Composable
 private fun RoleChoice(r: AdminRole, on: Boolean, onClick: () -> Unit) {
+    // Un rôle administrateur s'appaire depuis la page Appareils du site : grisé ici (le site le refuserait).
+    val offered = !r.pairedFromSite
     Row(
         Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) IgorColors.texte else IgorColors.carte2)
-            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+            .clickable(enabled = offered, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(r.name, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.fond else IgorColors.texte), modifier = Modifier.weight(1f))
-        if (r.admin) Text("tous les droits", style = style.copy(fontSize = 13.sp, color = if (on) IgorColors.fond else IgorColors.ambre))
+        Text(r.name, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.fond else if (offered) IgorColors.texte else IgorColors.sourd), modifier = Modifier.weight(1f))
+        if (!offered) Text("à appairer depuis la page Appareils du site", style = style.copy(fontSize = 13.sp, color = IgorColors.sourd))
     }
 }
 
@@ -213,16 +215,18 @@ private fun DeviceRow(d: AdminDevice, ui: DevicesUi, actions: DevicesActions) {
         }
         if (d.capacites.isNotEmpty()) Text("Capacités : " + d.capacites.joinToString(", ") { it.replace('_', ' ') },
             style = style.copy(color = IgorColors.sourd, fontSize = 13.sp))
-        if (d.locked) Text("Alarme bloquée : trois codes faux.", style = style.copy(color = IgorColors.ambre, fontSize = 13.sp))
+        if (d.locked) Text("Alarme bloquée : trois codes faux." + if (self) " À débloquer depuis un autre appareil administrateur ou depuis le site." else "", style = style.copy(color = IgorColors.ambre, fontSize = 13.sp))
         if (d.status == DeviceStatus.Pending) {
             Text("Empreinte", style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = 8.dp))
             Text(d.fingerprint, style = style.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp))
             Text("La même que celle affichée sur l'appareil ? Sinon, ne confirmez pas.", style = style.copy(color = IgorColors.pale, fontSize = 13.sp))
         }
+        if (d.status == DeviceStatus.Pending && admin) Text("Un appareil administrateur se confirme depuis la page Appareils du site.",
+            style = style.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 6.dp))
         if (d.status != DeviceStatus.Revoked) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val go = { g: DeviceGesture -> { actions.onGesture(g, d) } }
-            if (d.status == DeviceStatus.Pending) Small("Confirmer", !ui.busy, go(DeviceGesture.Confirm))
-            if (d.locked) Small("Déverrouiller", !ui.busy, go(DeviceGesture.Unlock))
+            if (d.status == DeviceStatus.Pending && !admin) Small("Confirmer", !ui.busy, go(DeviceGesture.Confirm))
+            if (d.locked && !self) Small("Déverrouiller", !ui.busy, go(DeviceGesture.Unlock))
             if (d.status == DeviceStatus.Active) Small("Essai", !ui.busy, go(DeviceGesture.Test))
             Small(if (ui.revoking == d.id) "Révoquer vraiment ?" else "Révoquer", !ui.busy, go(DeviceGesture.Revoke), warn = true)
         }

@@ -8,7 +8,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import work.igor.commun.CallGuard
 import work.igor.commun.Capability
+import work.igor.commun.SeenIds
 import work.igor.commun.DeviceRules
 import work.igor.commun.SmsLimit
 import work.igor.commun.Trigger
@@ -65,7 +67,10 @@ object Abilities {
 
     fun wanted(ctx: Context, cap: Capability): Boolean = prefs(ctx).getBoolean("cap-${cap.wire}", false)
 
-    fun setWanted(ctx: Context, cap: Capability, on: Boolean) { prefs(ctx).edit().putBoolean("cap-${cap.wire}", on).apply() }
+    fun setWanted(ctx: Context, cap: Capability, on: Boolean) {
+        prefs(ctx).edit().putBoolean("cap-${cap.wire}", on).apply()
+        if (cap == Capability.Notifications && !on) IgorNotificationListener.forgetAll()
+    }
 
     fun phone(ctx: Context): Boolean = DeviceRules.phoneActions(Store(ctx.applicationContext).role)
 
@@ -97,6 +102,14 @@ object Abilities {
     /** Les SMS envoyés dans l'heure (dix au plus), gardés entre deux lancements. */
     fun smsLimit(ctx: Context): SmsLimit = SmsLimit.decode(prefs(ctx).getString("sms", null))
     fun keepSms(ctx: Context, l: SmsLimit) { prefs(ctx).edit().putString("sms", l.encode()).apply() }
+
+    /** Les appels passés par Igor (cinq par dix minutes), gardés entre deux lancements. */
+    fun callLimit(ctx: Context): SmsLimit = CallGuard.quota(prefs(ctx).getString("appels", null))
+    fun keepCalls(ctx: Context, l: SmsLimit) { prefs(ctx).edit().putString("appels", l.encode()).apply() }
+
+    /** Les identifiants des actions déjà reçues (200 dernières) : une action rejouée après un redémarrage n'est pas refaite. */
+    fun seenActions(ctx: Context): SeenIds = SeenIds.decode(prefs(ctx).getString("actions-vues", null), 200)
+    fun keepSeenActions(ctx: Context, s: SeenIds) { prefs(ctx).edit().putString("actions-vues", s.encode()).apply() }
 
     /** Android 12 et plus : le Bluetooth demande BLUETOOTH_CONNECT ; avant, BLUETOOTH suffit (accordée à l'installation). */
     fun bluetoothPermission(): String? = if (Build.VERSION.SDK_INT >= 31) Manifest.permission.BLUETOOTH_CONNECT else null

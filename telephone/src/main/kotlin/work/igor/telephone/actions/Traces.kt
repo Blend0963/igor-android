@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -39,6 +40,14 @@ object Traces {
         })
     }
 
+    private const val SENT = "Igor vous a envoyé quelque chose"
+
+    /** Écran verrouillé : rien de ce qu'Igor a fait ou envoyé, seulement une phrase neutre. */
+    private fun NotificationCompat.Builder.hidden(ctx: Context, channel: String, neutral: String): NotificationCompat.Builder =
+        setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(
+            NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_igor).setContentTitle("Igor").setContentText(neutral).build(),
+        )
+
     private fun who(ctx: Context, number: String) = contactName(ctx, number)?.let { "$it ($number)" } ?: number
 
     fun called(ctx: Context, number: String) = trace(ctx, "Igor a appelé ${who(ctx, number)}")
@@ -54,6 +63,7 @@ object Traces {
             .setContentTitle("Igor")
             .setContentText(text)
             .setAutoCancel(true)
+            .hidden(ctx, CH_TRACES, "Igor : action faite")
             .build()
         next = (next + 1) % 10
         post(ctx, TRACE_BASE + next, n)
@@ -71,6 +81,7 @@ object Traces {
             .setAutoCancel(true)
             .setTimeoutAfter(5 * 60_000)
             .setContentIntent(pi)
+            .hidden(ctx, CH_SHARE, SENT)
             .build()
         post(ctx, OFFER_ID, n)
     }
@@ -80,6 +91,7 @@ object Traces {
         channels(ctx)
         val nid = DeviceRules.notificationId(o.toString())
         val b = NotificationCompat.Builder(ctx, CH_SHARE).setSmallIcon(R.drawable.ic_igor).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH)
+            .hidden(ctx, CH_SHARE, SENT)
         when (o) {
             is DeviceOrder.Link -> {
                 // Revu ici aussi : https seulement.
@@ -111,7 +123,10 @@ object Traces {
 class CopyReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val text = i.getStringExtra(EXTRA_TEXT)?.take(2_000) ?: return
-        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Igor", text))
+        val clip = ClipData.newPlainText("Igor", text)
+        // Un code, un mot de passe peut-être : Android 13 et plus ne le montrent pas dans l'aperçu du presse-papiers.
+        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         // Android 13 et plus montrent eux-mêmes ce qui est copié.
         if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(ctx, "Copié.", Toast.LENGTH_SHORT).show()
         NotificationManagerCompat.from(ctx).cancel(i.getIntExtra(EXTRA_ID, 0))

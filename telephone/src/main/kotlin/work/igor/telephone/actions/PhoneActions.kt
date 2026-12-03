@@ -40,6 +40,12 @@ object PhoneActions {
             siteNow = { System.currentTimeMillis() + Store(ctx).clockOffset },
             smsLimit = Abilities.smsLimit(ctx),
             onSms = { Abilities.keepSms(ctx, it) },
+            smsParts = { SmsAbility.parts(ctx, it) },
+            seen = Abilities.seenActions(ctx),
+            onSeen = { Abilities.keepSeenActions(ctx, it) },
+            callLimit = Abilities.callLimit(ctx),
+            onCall = { Abilities.keepCalls(ctx, it) },
+            isEmergency = { CallsAbility.emergency(ctx, it) },
         ).also { dispatcher = it }
     }
 

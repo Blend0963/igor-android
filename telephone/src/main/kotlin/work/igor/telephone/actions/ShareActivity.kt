@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import work.igor.commun.DeviceRules
 import work.igor.telephone.AskActivity
+import work.igor.telephone.Store
 
 /**
  * « Partager → Igor » (contrat § 4) : un texte ou un lien venu d'une autre
@@ -15,6 +17,9 @@ import work.igor.telephone.AskActivity
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Un téléphone appairé seulement : ni la tablette, ni l'autoradio, ni une application pas encore appairée.
+        val store = Store(applicationContext)
+        if (!DeviceRules.phoneActions(store.role) || store.saved == null) { finish(); return }
         val text = shared(intent)
         if (text == null) {
             Toast.makeText(this, "Igor ne reçoit encore que du texte ou un lien.", Toast.LENGTH_LONG).show()

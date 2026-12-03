@@ -2,6 +2,7 @@ package work.igor.telephone.actions
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -22,7 +23,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import work.igor.commun.CarReport
 import work.igor.commun.Capability
 import work.igor.commun.Delivery
 import work.igor.commun.HomePresence
@@ -41,7 +46,8 @@ import java.lang.ref.WeakReference
  * Le téléphone branché sur la connexion permanente (enregistré par
  * [work.igor.telephone.ConnectionService.registerExtensions]) : les
  * déclencheurs allumés ([Triggers]) et, capacité « télécommande » allumée,
- * l'état de l'appel et de la musique pour l'autoradio ([PhoneStateReporter]).
+ * l'état de l'appel et de la musique pour l'autoradio ([PhoneStateReporter]),
+ * dans la voiture seulement (déclencheur « voiture »).
  * Rien sur la tablette ni l'autoradio. Fil principal.
  */
 @SuppressLint("StaticFieldLeak")
@@ -99,7 +105,11 @@ class Triggers(context: Context) {
                 BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                     @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val want = app.carAddress
-                    if (d != null && want != null && d.address.equals(want, ignoreCase = true)) offer(Trigger.Car, i.action == BluetoothDevice.ACTION_ACL_CONNECTED)
+                    if (d != null && want != null && d.address.equals(want, ignoreCase = true)) {
+                        val on = i.action == BluetoothDevice.ACTION_ACL_CONNECTED
+                        CarLink.set(on)
+                        offer(Trigger.Car, on)
+                    }
                 }
             }
         }
@@ -118,6 +128,7 @@ class Triggers(context: Context) {
         // Des annonces du système seulement.
         if (filter.countActions() > 0) ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         if (Abilities.triggerWanted(app, Trigger.Charger)) charging()?.let { offer(Trigger.Charger, it) }
+        if (Abilities.triggerWanted(app, Trigger.Car) && bluetoothAllowed()) CarLink.set(CarLink.connectedNow(app))
         if (Abilities.triggerWanted(app, Trigger.HomeWifi) || Abilities.triggerWanted(app, Trigger.Home)) {
             watchWifi()
             s.launch { while (isActive) { delay(60_000); wifiChanged(wifiHome) } }
@@ -125,6 +136,7 @@ class Triggers(context: Context) {
     }
 
     fun stop() {
+        CarLink.set(false)
         runCatching { app.unregisterReceiver(receiver) }
         callback?.let { cb -> runCatching { app.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) } }
         callback = null
@@ -197,9 +209,34 @@ class Triggers(context: Context) {
 }
 
 /**
+ * Le téléphone est-il dans la voiture ? Le Bluetooth connecté à l'appareil
+ * de la voiture choisi (déclencheur « voiture » allumé) ; sans lui, jamais.
+ */
+@SuppressLint("MissingPermission")
+object CarLink {
+    private val _connected = MutableStateFlow(false)
+    val connected: StateFlow<Boolean> = _connected.asStateFlow()
+
+    fun set(on: Boolean) { _connected.value = on }
+
+    /**
+     * Déjà connecté au démarrage (l'annonce de connexion est passée avant) :
+     * `BluetoothDevice.isConnected`, caché mais présent depuis Android 4.4 ; faux si Android le refuse.
+     */
+    fun connectedNow(ctx: Context): Boolean = runCatching {
+        val want = ctx.carAddress ?: return false
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return false
+        val d = adapter.bondedDevices?.firstOrNull { it.address.equals(want, ignoreCase = true) } ?: return false
+        d.javaClass.getMethod("isConnected").invoke(d) as? Boolean ?: false
+    }.getOrDefault(false)
+}
+
+/**
  * L'appel et la musique, pour l'autoradio (contrat § 4, `POST /telephone`) :
- * à chaque changement d'appel ([CallWatcher]) et de musique (relue toutes
- * les 2 s), 1 par seconde au plus ; seulement capacité « télécommande » allumée.
+ * capacité « télécommande » allumée, et seulement pendant que le téléphone est
+ * dans la voiture ([CarLink]) ; à la sortie, une fois un état vide
+ * ([CarReport]). À chaque changement d'appel ([CallWatcher]) et de musique
+ * (relue toutes les 2 s), 1 par seconde au plus.
  */
 class PhoneStateReporter(context: Context) {
     private val app = context.applicationContext
@@ -213,37 +250,47 @@ class PhoneStateReporter(context: Context) {
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         scope = s
         s.launch { CallWatcher.call.collect { offer() } }
+        s.launch { CarLink.connected.collect { offer() } }
         s.launch { while (isActive) { delay(2_000); offer() } }
     }
 
     fun stop() {
         scope?.cancel()
         scope = null
+        // L'autoradio ne garde rien du téléphone : une fois l'état vide, si quelque chose était parti.
+        val was = last
         last = null
+        if (was != null && was != CarReport.EMPTY) CoroutineScope(Dispatchers.IO).launch { send(CarReport.EMPTY) }
     }
 
-    private fun read(): PhoneState {
+    /** Hors de la voiture, rien n'est lu (ni l'appel ni la musique). */
+    private fun read(inCar: Boolean): PhoneState {
+        if (!inCar) return CarReport.EMPTY
         val media = if (Abilities.listenerGranted(app)) runCatching { MediaAbility.state(app) }.getOrNull() else null
         return PhoneState(CallWatcher.call.value, media ?: work.igor.commun.MediaInfo(null, null, null, false))
     }
 
+    private fun next(): PhoneState? {
+        val inCar = CarLink.connected.value
+        return CarReport.next(inCar, read(inCar), last)
+    }
+
     private fun offer() {
         val s = scope ?: return
-        val state = read()
-        if (state == last || pending?.isActive == true) return
+        if (pending?.isActive == true || next() == null) return
         val wait = throttle.wait(System.currentTimeMillis())
         pending = s.launch {
             if (wait > 0) delay(wait)
-            val now = read()
-            if (now == last) return@launch
+            val now = next() ?: return@launch
             throttle.sent(System.currentTimeMillis())
-            val ok = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                val c = Site.client(app) ?: return@withContext false
-                val d = runCatching { c.sendPhoneState(now) }.getOrNull()
-                Site.keep(app, c)
-                d == Delivery.Done
-            }
-            if (ok) last = now
+            if (kotlinx.coroutines.withContext(Dispatchers.IO) { send(now) }) last = now
         }
+    }
+
+    private suspend fun send(state: PhoneState): Boolean {
+        val c = Site.client(app) ?: return false
+        val d = runCatching { c.sendPhoneState(state) }.getOrNull()
+        Site.keep(app, c)
+        return d == Delivery.Done
     }
 }
