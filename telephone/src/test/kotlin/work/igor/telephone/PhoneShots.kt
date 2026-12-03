@@ -19,6 +19,8 @@ import work.igor.telephone.actions.AbilitiesActions
 import work.igor.telephone.actions.AbilitiesInfo
 import work.igor.telephone.actions.AbilitiesView
 import work.igor.telephone.actions.AbilityRow
+import work.igor.telephone.actions.IgnoredAppsChooser
+import work.igor.telephone.actions.IgnoredRow
 import work.igor.telephone.actions.CarPhoneActions
 import work.igor.telephone.actions.CarPhoneUi
 import work.igor.telephone.actions.CarPhoneView
@@ -50,9 +52,32 @@ class AbilitiesShots {
         ), AbilitiesActions())
     }
 
+    /** Les notifications allumées et permises : le lien vers les applications ignorées, avec leur nombre. */
+    @Test fun notificationsAllumees() = paparazzi.snapshot {
+        AbilitiesView(off.copy(rows = Capability.entries.map { AbilityRow(it, on = it == Capability.Notifications, granted = it == Capability.Notifications) }, ignoredCount = 5), AbilitiesActions())
+    }
+
     /** La télécommande allumée sans le déclencheur « voiture » : l'écran dit qu'il le faut aussi. */
     @Test fun telecommandeSansVoiture() = paparazzi.snapshot {
         AbilitiesView(off.copy(rows = Capability.entries.map { AbilityRow(it, on = it == Capability.Remote, granted = it == Capability.Remote) }), AbilitiesActions())
+    }
+}
+
+/** Le choix des applications ignorées : celles de départ cochées, puis les autres. */
+class IgnoredAppsShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+
+    @Test fun choix() = paparazzi.snapshot {
+        IgnoredAppsChooser(listOf(
+            IgnoredRow("io.homeassistant.companion.android", "Home Assistant", true),
+            IgnoredRow("android", "Système Android", true),
+            IgnoredRow("com.android.systemui", "Interface du système", true),
+            IgnoredRow("com.android.vpndialogs", "VPN (Android)", true),
+            IgnoredRow("io.homeassistant.companion.android.minimal", "Home Assistant (minimal)", true),
+            IgnoredRow("org.thoughtcrime.securesms", "Signal", false),
+            IgnoredRow("com.example.courrier", "Courrier", false),
+            IgnoredRow("com.example.agenda", "Agenda", false),
+        ), onToggle = {}, onClose = {})
     }
 }
 
