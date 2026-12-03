@@ -20,6 +20,9 @@ import java.util.Base64
 /** How a request reaches the site (HttpURLConnection on the phone, a script in tests). */
 interface Transport {
     suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): Answer
+    /** An answer kept as bytes (a camera's picture); a transport without it reads no picture. */
+    suspend fun fetch(method: String, url: String, headers: Map<String, String>): BinaryAnswer =
+        throw SiteException(0, "Pas d'images sur cet appareil.")
 }
 
 data class Answer(val status: Int, val body: String)
@@ -292,6 +295,62 @@ class SiteClient(
         return delivery(signed("POST", "/site/app/etat", body))
     }
 
+    // ----- What the cards read (contract § 7). -----
+
+    /** A reading service's answer (`resultat`, null when the service gave none); only the closed list is asked. */
+    suspend fun lire(service: String, data: JsonObject = JsonObject(emptyMap())): JsonElement {
+        if (service !in READ_SERVICES) throw SiteException(0, "Service de lecture inconnu.")
+        val body = JsonObject(mapOf("service" to JsonPrimitive(service), "data" to data)).toString().toByteArray()
+        val o = runCatching { json.parseToJsonElement(ok(signed("POST", "/site/app/lire", body)).body) as JsonObject }
+            .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
+        return o["resultat"] ?: throw SiteException(200, "Réponse du site illisible.")
+    }
+
+    /** A few entities over the last hours (8 at most, 1 to 168 h). */
+    suspend fun historique(entities: List<String>, hours: Int): Map<String, List<Point>> {
+        val ids = entities.filter(ENTITY::matches).distinct().take(8)
+        if (ids.isEmpty()) return emptyMap()
+        val a = signed("GET", "/site/app/historique?entites=${ids.joinToString(",")}&heures=${hours.coerceIn(1, 168)}", null)
+        return CardWire.series(answerObject(a))
+    }
+
+    /** Home Assistant's statistics, by hour or by day (8 entities, 1 to 2160 h). */
+    suspend fun statistiques(entities: List<String>, period: String, hours: Int): Map<String, List<Stat>> {
+        val ids = entities.filter(ENTITY::matches).distinct().take(8)
+        if (ids.isEmpty()) return emptyMap()
+        val body = JsonObject(mapOf(
+            "entites" to JsonArray(ids.map(::JsonPrimitive)),
+            "periode" to JsonPrimitive(if (period == "day") "day" else "hour"),
+            "heures" to JsonPrimitive(hours.coerceIn(1, 2160)),
+        )).toString().toByteArray()
+        return CardWire.stats(answerObject(signed("POST", "/site/app/statistiques", body)))
+    }
+
+    /** A camera's (or an image entity's) picture, JPEG or PNG, 4 MB at most; null when there is none. */
+    suspend fun image(entity: String): ByteArray? {
+        if (!PICTURE.matches(entity)) throw SiteException(0, "Pas une caméra.")
+        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        val path = "/site/app/image?entity=$entity"
+        for (attempt in 0..1) {
+            val a = transport.fetch("GET", site.base + path, Protocol.headers(signer, id, "GET", site.host, path, ByteArray(0), clock() + clockOffset))
+            if (a.status == 401) {
+                val serverTime = clockRefusal(a.bytes.decodeToString())
+                if (serverTime != null) { clockOffset = serverTime - clock(); continue }
+            }
+            if (a.status != 200) return null
+            val type = a.type?.substringBefore(';')?.trim()?.lowercase()
+            if (type != "image/jpeg" && type != "image/png") return null
+            return a.bytes.takeIf { it.isNotEmpty() && it.size <= 4 * 1024 * 1024 }
+        }
+        return null
+    }
+
+    /** The rooms and each entity's device (Docker, Proxmox, the alarm clock find theirs by it). */
+    suspend fun registre(): Registry = CardWire.registry(answerObject(signed("GET", "/site/app/registre", null)))
+
+    private fun answerObject(a: Answer): JsonObject = runCatching { json.parseToJsonElement(ok(a).body) as JsonObject }
+        .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
+
     private fun delivery(a: Answer): Delivery = when (a.status) {
         200, 204 -> Delivery.Done
         403 -> Delivery.NotAllowed
@@ -343,6 +402,7 @@ class SiteClient(
         val HOME = Regex("^/igor-[a-z0-9-]{1,40}(/[a-z0-9-]{1,60})?$")
         val ICON = Regex("^mdi:[a-z0-9-]{1,64}$")
         val AUDIO = Regex("^audio/[a-z0-9.+-]{1,40}$")
+        val PICTURE = Regex("^(camera|image)\\.[a-z0-9_]+$")
     }
 
     private fun obj(text: String): JsonObject = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { JsonObject(emptyMap()) }
