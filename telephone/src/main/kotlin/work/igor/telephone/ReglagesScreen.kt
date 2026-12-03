@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -244,6 +245,11 @@ fun ReglagesPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: (
     var ui by remember { mutableStateOf(ReglagesUi(lockSet = AppLock.mode(activity) != LockMode.None)) }
     /** L'envoi qui attend le code (verrou « code ») ; oublié s'il est annulé. */
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // Pas de capture d'écran ni d'aperçu dans les applications récentes tant que cet écran est ouvert (on y tape des clés).
+    DisposableEffect(activity) {
+        activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+    }
 
     suspend fun <T> call(block: suspend (work.igor.commun.SiteClient) -> T): Result<T> {
         val c = Site.client(activity) ?: return Result.failure(SiteException(0, "Ce téléphone n'est pas appairé."))
