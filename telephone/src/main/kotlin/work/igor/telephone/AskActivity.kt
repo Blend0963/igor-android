@@ -96,11 +96,13 @@ class AskActivity : ComponentActivity() {
                 ) {
                     AskPanel(
                         state,
-                        onTyped = { state = AskState.Typing(it) },
+                        // Écrire : le volet ne se retire plus de lui-même.
+                        onTyped = { closing?.cancel(); state = AskState.Typing(it) },
                         onSend = { (state as? AskState.Typing)?.text?.takeIf { it.isNotBlank() }?.let(::ask) },
                         onListen = { if (state is AskState.Listening) send() else start() },
                         voice = voice,
                         pop = true,
+                        onKeyboard = ::typeInstead,
                     )
                 }
             }
@@ -164,6 +166,14 @@ class AskActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Le bouton clavier : l'écoute s'arrête (rien d'enregistré n'est envoyé), le champ s'ouvre avec le clavier. */
+    private fun typeInstead() {
+        closing?.cancel()
+        listening?.cancel()
+        recorder.stopQuietly()
+        state = AskState.Typing("")
     }
 
     /** The sentence is over: to the site, transcribed, then asked. */
