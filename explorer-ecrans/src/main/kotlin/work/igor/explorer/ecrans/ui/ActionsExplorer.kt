@@ -11,6 +11,19 @@ interface ActionsExplorer {
     fun maison()
     /** Le bouton de position quand la position n'est pas permise : la demander. */
     fun demandePosition() {}
+
+    // Transports, sentiers, souvenirs, trajets (corps vides par défaut : les captures et les essais n'en ont pas besoin).
+    /** Partager un texte (la feuille de partage d'Android). */
+    fun partage(titre: String, texte: String) {}
+    /** Ouvrir une adresse web (SNCF Connect, Wikipédia, le site d'un sentier). */
+    fun ouvreLien(url: String) {}
+    /** Choisir un fichier GPX ; l'hôte le lit et le donne à `etat.sentiers.importe`. */
+    fun importeGpx() {}
+    /** Les tracés gardés (TracesGardees.enTexte), dans les préférences de l'appareil. */
+    fun lisTraces(): String? = null
+    fun gardeTraces(texte: String) {}
+    /** « Garder » une gare ou un lieu. */
+    fun garde(nom: String, point: work.igor.commun.explorer.PointGeo) {}
 }
 
 /**
