@@ -1,21 +1,15 @@
-// L'essai de la carte Mapbox hors ligne (croquis 62, piste A) : une petite application à part, à installer à côté d'Igor.
-// Elle n'est construite que si le jeton de téléchargement de Mapbox est donné (voir settings.gradle.kts).
+// Explorer : la carte d'Igor dans l'application (piste A, moteur de Mapbox, en ligne seulement).
+// Module à part : il n'est construit que si le jeton de téléchargement de Mapbox est donné (voir settings.gradle.kts),
+// et l'application l'ouvre par le nom de son activité, sans dépendre de son code.
 plugins {
-    alias(libs.plugins.android.application)
+    alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
 }
 
 android {
-    namespace = "work.igor.essai.carte"
+    namespace = "work.igor.explorer"
     compileSdk = 36
-
-    defaultConfig {
-        applicationId = "work.igor.essai.carte"
-        minSdk = 26
-        targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "essai-" + (System.getenv("GITHUB_SHA")?.take(7) ?: "local")
-    }
+    defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

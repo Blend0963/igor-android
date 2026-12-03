@@ -1,0 +1,43 @@
+package work.igor.telephone
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import work.igor.commun.SiteException
+import work.igor.commun.SourceCarte
+
+/**
+ * Explorer, la carte (module `explorer`, moteur de Mapbox). Il n'est dans l'APK que si le jeton de téléchargement
+ * de Mapbox était là à la construction : on l'ouvre donc par le nom de son activité, et le bouton n'apparaît que s'il existe.
+ */
+object Explorer {
+    private const val ACTIVITE = "work.igor.explorer.ExplorerActivity"
+
+    private fun composant(ctx: Context) = ComponentName(ctx.packageName, ACTIVITE)
+
+    fun present(ctx: Context): Boolean = runCatching { ctx.packageManager.getActivityInfo(composant(ctx), 0); true }.getOrDefault(false)
+
+    /** L'icône d'Explorer, la même que sur l'écran d'accueil (croquis 63, B1). */
+    fun icone(ctx: Context): ImageBitmap? = if (!present(ctx)) null else
+        runCatching { ctx.packageManager.getActivityIcon(composant(ctx)).toBitmap(120, 120).asImageBitmap() }.getOrNull()
+
+    fun ouvre(ctx: Context) {
+        runCatching { ctx.startActivity(Intent().setComponent(composant(ctx)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+/** L'application : branche le client du site pour Explorer, ouvert aussi par sa propre icône. */
+class IgorApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val ctx = applicationContext
+        SourceCarte.demande = {
+            val client = Site.client(ctx) ?: throw SiteException(0, "Ouvrez d'abord Igor pour appairer ce téléphone.")
+            client.carte()
+        }
+    }
+}

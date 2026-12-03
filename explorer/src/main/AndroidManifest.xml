@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Explorer a sa propre icône et sa propre fenêtre dans les applications récentes (croquis 63, A),
+         mais c'est la même application qu'Igor : même appairage. -->
+    <application>
+        <activity
+            android:name="work.igor.explorer.ExplorerActivity"
+            android:exported="true"
+            android:label="Explorer"
+            android:icon="@mipmap/ic_explorer"
+            android:roundIcon="@mipmap/ic_explorer"
+            android:taskAffinity="work.igor.explorer"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
