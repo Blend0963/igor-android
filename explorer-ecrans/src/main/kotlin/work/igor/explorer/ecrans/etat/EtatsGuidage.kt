@@ -73,7 +73,9 @@ class EtatItineraires {
     /** Aller vers un lieu (la fiche d'un lieu, une station, un parking) : les itinéraires se calculent, la feuille s'ouvre. */
     fun allerVers(lieu: Lieu) = allerVers(lieu.position, lieu.nom.ifBlank { "Ce lieu" })
 
-    fun allerVers(point: PointGeo, nom: String) {
+    /** [mode] : le mode imposé par qui demande (« À pied » depuis une gare) ; null, celui déjà choisi. */
+    fun allerVers(point: PointGeo, nom: String, mode: ModeTrajet? = null) {
+        mode?.let { this.mode.value = it }
         destination.value = Destination(point, nom.take(80), emptyList(), emptyList())
         choix.value = emptyList(); choisi.value = 0; erreur.value = null
         _ordres.tryEmit(OrdreGuidage.Calcule)

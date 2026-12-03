@@ -18,6 +18,15 @@ object SourceIgor {
     @Volatile var ouvre: (() -> IgorPourExplorer?)? = null
 
     val igor: IgorPourExplorer? get() = ouvre?.invoke()
+
+    /**
+     * « Igor prépare » (une randonnée) : la question à Igor. null : rien de branché (les captures, les essais) ;
+     * l'appareil est relu à chaque question, et une erreur dit d'appairer s'il ne l'est pas.
+     */
+    val demande: (suspend (String) -> String)?
+        get() = if (ouvre == null) null else { q ->
+            (igor ?: throw work.igor.commun.SiteException(0, "Ouvrez d'abord Igor pour appairer ce téléphone.")).demande(q)
+        }
 }
 
 /** Le client du site, vu d'Explorer. */

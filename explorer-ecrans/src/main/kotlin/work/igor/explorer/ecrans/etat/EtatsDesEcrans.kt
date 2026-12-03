@@ -4,17 +4,10 @@ package work.igor.explorer.ecrans.etat
 // fichier). Une équipe ne touche que les classes de ses écrans. Tout est en StateFlow, sans Android.
 
 import kotlinx.coroutines.flow.MutableStateFlow
-import work.igor.commun.explorer.Departs
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Itineraires
 import work.igor.commun.explorer.FicheLieu
 import work.igor.commun.explorer.Lieu
-import work.igor.commun.explorer.PointGeo
-import work.igor.commun.explorer.Profil
-import work.igor.commun.explorer.SentierInfo
-import work.igor.commun.explorer.Souvenirs
-import work.igor.commun.explorer.Station
-import work.igor.commun.explorer.Trajet
 
 // --- Équipe « chercher, lieu, lieux d'Igor » ---
 
@@ -22,36 +15,5 @@ import work.igor.commun.explorer.Trajet
 
 // --- Équipe « itinéraires, guidage » : EtatStations, EtatItineraires, EtatGuidage, EtatVoix sont dans EtatsGuidage.kt ---
 
-// --- Équipe « transports, sentiers, souvenirs, trajets » ---
-
-/** Une gare ou un arrêt, ses passages (croquis 59, image 5). */
-class EtatTransports {
-    val station = MutableStateFlow<Station?>(null)
-    val departs = MutableStateFlow<Departs?>(null)
-}
-
-class EtatSentiers {
-    val sentier = MutableStateFlow<SentierInfo?>(null)
-    val profil = MutableStateFlow<Profil?>(null)
-}
-
-class EtatSouvenirs {
-    val souvenirs = MutableStateFlow<Souvenirs?>(null)
-}
-
-/** Mes trajets (croquis 59, image 9). */
-class EtatTrajets {
-    val liste = MutableStateFlow<List<Trajet>>(emptyList())
-    val choisi = MutableStateFlow<Trajet?>(null)
-}
-
-// --- Équipe « mode trajet (socle) », après le socle ---
-
-/** Le trajet en cours, téléphone sur le socle (croquis 59, image 8) : tracé rouge, gros chiffres. */
-class EtatTrajetEnCours {
-    val trace = MutableStateFlow<List<PointGeo>>(emptyList())
-    val debut = MutableStateFlow<Long?>(null)
-    val distanceM = MutableStateFlow(0.0)
-    /** Le réseau manque : « hors ligne » en ambre. */
-    val horsLigne = MutableStateFlow(false)
-}
+// --- Équipe « transports, sentiers, souvenirs, trajets », et le mode trajet (socle) ---
+// Leurs classes sont dans EtatsTrajets.kt (EtatTransports, EtatSentiers, EtatSouvenirs, EtatTrajets, EtatTrajetEnCours).

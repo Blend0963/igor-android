@@ -55,6 +55,10 @@ data class AbilitiesInfo(
     val connection: Boolean,
     /** Combien d'applications ont leurs notifications ignorées (Home Assistant, le système… au départ). */
     val ignoredCount: Int = 0,
+    /** Le socle : les trajets enregistrés en voiture ; la position permise ; l'affichage par-dessus permis. */
+    val dockTrips: Boolean = false,
+    val location: Boolean = false,
+    val overlay: Boolean = false,
 )
 
 /** Une ligne du choix des applications ignorées : son nom pour la personne, son paquet, ignorée ou non. */
@@ -69,6 +73,9 @@ class AbilitiesActions(
     val onUseCurrentWifi: () -> Unit = {},
     /** « Applications ignorées » : ouvrir leur choix. */
     val onIgnored: () -> Unit = {},
+    val onDockTrips: (Boolean) -> Unit = {},
+    val onGrantLocation: () -> Unit = {},
+    val onOverlay: () -> Unit = {},
     val onBack: () -> Unit = {},
 )
 
@@ -159,6 +166,23 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                 style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 8.dp))
             Text("Ces déclencheurs deviennent des capteurs dans Home Assistant : on peut y attacher des consignes.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+
+            Section("Mes trajets en voiture")
+            Toggle("Enregistrer mes trajets sur le socle", info.dockTrips, actions.onDockTrips,
+                detail = "Téléphone branché et connecté au Bluetooth de la voiture : le trajet s'enregistre (une position par seconde en roulant) et part vers Igor ; " +
+                    "il s'arrête 3 minutes après le débranchement. Explorer le montre en mode trajet. Rien ne reste sur le téléphone plus de 30 jours.")
+            if (info.dockTrips) {
+                if (info.carName == null) {
+                    Warn("Choisissez l'appareil Bluetooth de la voiture.")
+                    Link("Choisir l'appareil de la voiture", actions.onChooseCar)
+                }
+                if (!info.location) {
+                    Warn("Sans l'accès à la position, rien ne s'enregistre.")
+                    Link("Autoriser la position", actions.onGrantLocation)
+                }
+                if (!info.overlay) Link("Ouvrir Explorer tout seul : « Afficher par-dessus les autres applications »", actions.onOverlay)
+                else Text("Explorer s'ouvre tout seul quand un trajet commence.", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+            }
 
             Spacer(Modifier.height(18.dp))
             Text("Si Android répond « paramètre restreint » : Informations sur l'application → ⋮ → « Autoriser les paramètres restreints », puis réessayez.",

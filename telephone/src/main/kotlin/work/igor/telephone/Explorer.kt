@@ -47,7 +47,8 @@ class IgorApp : Application() {
         // igor-geo pour Explorer (lieux, itinéraires, transports…, et les tuiles du fond d'Igor, signées).
         // Le client est relu à chaque ouverture : un appairage refait est pris tel quel.
         SourceGeo.ouvre = { Site.client(ctx)?.geo() }
-        // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor ») et la maison (zone.home, zones, présence).
+        // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor », « Igor prépare » une randonnée) et la maison
+        // (zone.home, zones, présence).
         SourceIgor.ouvre = { Site.client(ctx)?.let(::IgorDuSite) }
         // « Partir à l'heure » : le capteur du prochain départ, s'il est lisible par ce téléphone (son rôle).
         SourceGuidage.prochainDepart = {

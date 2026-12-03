@@ -57,6 +57,11 @@ class AbilitiesShots {
         AbilitiesView(off.copy(rows = Capability.entries.map { AbilityRow(it, on = it == Capability.Notifications, granted = it == Capability.Notifications) }, ignoredCount = 5), AbilitiesActions())
     }
 
+    /** Le socle : les trajets en voiture allumés, la position pas encore permise, l'affichage par-dessus à accorder. */
+    @Test fun socle() = paparazzi.snapshot {
+        AbilitiesView(off.copy(triggers = Trigger.entries.associateWith { it == Trigger.Car }, carName = "Voiture", dockTrips = true), AbilitiesActions())
+    }
+
     /** La télécommande allumée sans le déclencheur « voiture » : l'écran dit qu'il le faut aussi. */
     @Test fun telecommandeSansVoiture() = paparazzi.snapshot {
         AbilitiesView(off.copy(rows = Capability.entries.map { AbilityRow(it, on = it == Capability.Remote, granted = it == Capability.Remote) }), AbilitiesActions())

@@ -299,9 +299,13 @@ class MoteurChercher(
                 val ouvert = etat.panneaux.ouvert.value
                 if (ouvert != null && ouvert !in MES_PANNEAUX) return
                 val ici = t.point
+                // Un sentier (ou un tracé gardé) sous le doigt : sa fiche s'ouvre (LiaisonTrajets), pas celle d'un lieu.
+                if (etat.sentierSous(ici) != null) return
                 val proche = try {
                     proches(listOf(ici), 60, 10, null).filter { it.nom.isNotBlank() }.minByOrNull { Distance.metres(ici, it.position) }
                 } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
+                // Pendant la lecture, une autre fiche a pu s'ouvrir (une gare, un sentier, l'itinéraire) : elle reste.
+                if (etat.panneaux.ouvert.value != ouvert) return
                 if (proche != null) etat.ouvreFiche(proche) else ouvreCePoint(ici)
             }
             is Touche.Long -> {}

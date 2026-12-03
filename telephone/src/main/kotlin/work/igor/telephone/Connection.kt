@@ -138,6 +138,8 @@ class ConnectionService : Service() {
         Connection.register(PositionLink)
         // Le téléphone et l'IA : déclencheurs, état de l'appel et de la musique pour l'autoradio.
         Connection.register(work.igor.telephone.actions.PhoneLink)
+        // Le socle : le trajet enregistré quand le téléphone charge, connecté à la voiture.
+        Connection.register(work.igor.telephone.socle.SocleLink)
     }
 
     /** Android a refusé le premier plan (onCreate) : le service s'arrête sans rien lancer. */
@@ -252,7 +254,8 @@ class ConnectionService : Service() {
             if (Build.VERSION.SDK_INT < 34) return 0
             val prefs = PositionPrefs(ctx)
             val role = Store(ctx.applicationContext).role
-            val wanted = (prefs.phonePosition && DeviceRules.sendsOwnPosition(role)) || (prefs.gpsRelay && DeviceRules.relaysGps(role))
+            val wanted = (prefs.phonePosition && DeviceRules.sendsOwnPosition(role)) || (prefs.gpsRelay && DeviceRules.relaysGps(role)) ||
+                work.igor.telephone.socle.SocleLink.enregistre
             return if (wanted && LocationAccess.any(ctx)) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         }
     }

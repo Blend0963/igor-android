@@ -19,6 +19,8 @@ interface ActionsExplorer {
     fun ouvreLien(url: String): Boolean = false
     /** Appeler un numéro (le composeur, sans appeler tout seul) ; false : l'écran le fait lui-même. */
     fun appelle(numero: String): Boolean = false
+    /** Choisir un fichier GPX ; l'hôte le lit et le donne à `etat.sentiers.importe` (sans corps : rien, captures et essais). */
+    fun importeGpx() {}
 }
 
 /**

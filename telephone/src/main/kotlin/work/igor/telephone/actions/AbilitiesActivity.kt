@@ -46,6 +46,7 @@ import work.igor.telephone.Store
 import work.igor.telephone.actions.Abilities.carAddress
 import work.igor.telephone.actions.Abilities.carName
 import work.igor.telephone.actions.Abilities.homeSsid
+import work.igor.telephone.position.LocationAccess
 
 /** L'écran des capacités, ouvert depuis les réglages (téléphone seulement). Il demande chaque permission au moment d'allumer. */
 class AbilitiesActivity : ComponentActivity() {
@@ -64,6 +65,10 @@ class AbilitiesActivity : ComponentActivity() {
         changed()
     }
     private val bluetooth = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) chooseCar() else say("Sans l'accès au Bluetooth, Igor ne voit pas la voiture.") }
+    private val dockLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.none { it }) say("Sans l'accès à la position, les trajets ne s'enregistrent pas.")
+        changed()
+    }
     private val location = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) useCurrentWifi() else say("Sans l'accès à la position, Android ne donne pas le nom du Wi-Fi.") }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,6 +83,7 @@ class AbilitiesActivity : ComponentActivity() {
                 triggers = Trigger.entries.associateWith { Abilities.triggerWanted(ctx, it) },
                 carName = ctx.carName, homeSsid = ctx.homeSsid, connection = Store(applicationContext).connection,
                 ignoredCount = Abilities.ignoredApps(ctx).packages.size,
+                dockTrips = Abilities.dockTrips(ctx), location = LocationAccess.any(ctx), overlay = Abilities.overlayGranted(ctx),
             )
             Box(Modifier.fillMaxSize()) {
                 AbilitiesView(info, AbilitiesActions(
@@ -92,6 +98,13 @@ class AbilitiesActivity : ComponentActivity() {
                     onChooseCar = ::chooseCar,
                     onUseCurrentWifi = ::useCurrentWifi,
                     onIgnored = ::chooseIgnored,
+                    onDockTrips = { on ->
+                        Abilities.setDockTrips(ctx, on)
+                        if (on && ctx.carAddress == null) chooseCar() else if (on && !LocationAccess.any(ctx)) dockLocation.launch(LocationAccess.foreground)
+                        changed()
+                    },
+                    onGrantLocation = { dockLocation.launch(LocationAccess.foreground) },
+                    onOverlay = { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) },
                     onBack = ::finish,
                 ))
                 ignoring?.let { rows ->
@@ -129,6 +142,7 @@ class AbilitiesActivity : ComponentActivity() {
     private fun changed() {
         tick++
         PhoneLink.refresh()
+        work.igor.telephone.socle.SocleLink.refresh()
     }
 
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()

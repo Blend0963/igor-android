@@ -46,11 +46,13 @@ import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.SourceGeo
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.LiaisonCarte
+import work.igor.explorer.ecrans.etat.LiaisonTrajets
 import work.igor.explorer.ecrans.etat.ReglagesGardes
 import work.igor.explorer.ecrans.ui.ActionsExplorer
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
 import work.igor.explorer.ecrans.ui.EcranExplorer
+import work.igor.explorer.ecrans.ui.HoteTrajets
 import work.igor.explorer.ecrans.ui.Texte
 import work.igor.explorer.ecrans.ui.margeDesCoins
 
@@ -63,6 +65,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     private var etat by mutableStateOf<Etat>(Etat.Attente)
     private lateinit var explorer: ExplorerEtat
     private var geo: Geo? = null
+    private lateinit var hote: HoteTrajets
 
     private sealed interface Etat {
         data object Attente : Etat
@@ -76,13 +79,22 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         val gardes = ReglagesGardes(this)
         explorer = ExplorerEtat(gardes.lis(), gardes::garde)
         geo = SourceGeo.geo
+        hote = HoteTrajets(this, explorer)
+        hote.intent(intent)
         // Les fonds d'igor-geo passent par la porte signée du site : leurs tuiles sont signées, rien d'autre.
         SignatureSite.pose(geo)
         charge()
         setContent { Ecran() }
     }
 
+    // Rouverte par la notification « Trajet en cours » (singleTask) : revenir au mode trajet.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        hote.intent(intent)
+    }
+
     override fun onDestroy() {
+        hote.detache()
         if (isFinishing) SignatureSite.retire()
         super.onDestroy()
     }
@@ -135,6 +147,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         }
         // L'état du socle et la carte, liés tant que l'écran est là.
         LaunchedEffect(carte) { LiaisonCarte(explorer, carte).suis() }
+        LaunchedEffect(carte) { LiaisonTrajets(explorer, geo, carte, taille = hote::taille).suis() }
         val ctx = remember(carte) { ContexteExplorer(geo, carte, this) }
         EcranExplorer(explorer, ctx, margeDesCoins(), permise) {
             AndroidView(factory = { carte.vue }, modifier = Modifier.fillMaxSize())
@@ -143,6 +156,9 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
 
     override fun parlerAIgor() = ouvre(DEMANDER)
     override fun maison() = ouvre(MAISON)
+    override fun partage(titre: String, texte: String): Boolean { hote.partage(titre, texte); return true }
+    override fun ouvreLien(url: String): Boolean { hote.ouvreLien(url); return true }
+    override fun importeGpx() = hote.importeGpx()
 
     /** Ouvre un écran de l'application Igor par son nom : Explorer ne dépend pas de son code. */
     private fun ouvre(activite: String) {
