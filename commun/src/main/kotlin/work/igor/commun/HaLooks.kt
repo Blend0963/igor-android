@@ -27,7 +27,8 @@ private fun inline(text: String): List<MdSpan> {
             bold != null -> MdSpan(bold.groupValues[1], bold = true)
             link != null -> {
                 val href = link.groupValues[2]; val label = link.groupValues[1].ifEmpty { href }
-                if (href.startsWith("https://") || href.startsWith("http://")) MdSpan(label, link = href) else MdSpan(label)
+                // Where it goes, next to its words: « ma banque (exemple.fr) » (a label may lie, the host does not).
+                if (href.startsWith("https://") || href.startsWith("http://")) MdSpan(withHost(label, href), link = href) else MdSpan(label)
             }
             else -> MdSpan(if (part.length > 48) part.take(45) + "…" else part, link = part)
         }
@@ -35,6 +36,12 @@ private fun inline(text: String): List<MdSpan> {
     }
     if (at < text.length) out += MdSpan(text.substring(at))
     return out
+}
+
+private fun withHost(label: String, href: String): String {
+    if (label == href) return label
+    val host = runCatching { java.net.URI(href).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotBlank() } ?: return "$label ($href)"
+    return "$label ($host)"
 }
 
 /** Markdown read as text: titles, bold, lists, links (web ones only clickable); pictures and HTML are never drawn. */

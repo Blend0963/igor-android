@@ -74,7 +74,7 @@ class BankAndHaLooksTest {
         val md = markdown("# Titre\nUne **phrase** et [un lien](https://ex.org) et <b>rien</b>\nsuite\n\n- un\n* deux\n![img](https://x/y.png)\n[local](/igor-admin/x) [js](javascript:x)")
         assertEquals(MdBlock(MdKind.Heading, listOf(MdSpan("Titre"))), md[0])
         assertEquals(MdKind.Para, md[1].kind)
-        assertEquals(listOf(MdSpan("Une "), MdSpan("phrase", bold = true), MdSpan(" et "), MdSpan("un lien", link = "https://ex.org"), MdSpan(" et <b>rien</b>"), MdSpan("\n"), MdSpan("suite")), md[1].spans)
+        assertEquals(listOf(MdSpan("Une "), MdSpan("phrase", bold = true), MdSpan(" et "), MdSpan("un lien (ex.org)", link = "https://ex.org"), MdSpan(" et <b>rien</b>"), MdSpan("\n"), MdSpan("suite")), md[1].spans)
         assertEquals(MdBlock(MdKind.Item, listOf(MdSpan("un"))), md[2])
         assertEquals(MdBlock(MdKind.Item, listOf(MdSpan("deux"))), md[3])
         assertEquals(listOf(MdSpan("local"), MdSpan(" "), MdSpan("js")), md[4].spans)

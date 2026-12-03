@@ -166,10 +166,10 @@ class ActionReplyTest {
         assertEquals(listOf("hors_ligne", "delai", "refuse", "introuvable", "invalide", "limite", "echec"), ActionError.entries.map { it.wire })
     }
 
-    @Test fun `an answer never passes 16 KB`() {
-        val huge = ActionOutcome.Ok(JsonObject(mapOf("x" to JsonPrimitive("a".repeat(20_000)))))
+    @Test fun `an answer never passes the site's 64 KB`() {
+        val huge = ActionOutcome.Ok(JsonObject(mapOf("x" to JsonPrimitive("a".repeat(70_000)))))
         val b = ActionReplyWire.body(AID, huge)
-        assertTrue(b.size <= 16 * 1024)
+        assertTrue(b.size <= 64 * 1024)
         assertEquals("echec", json(b)["erreur"]!!.jsonPrimitive.content)
     }
 
@@ -193,7 +193,7 @@ class ActionReplyTest {
         val notes = Results.notifications(listOf(NotificationEntry("k", "WhatsApp", "Paul", "x".repeat(2_000), 9, true)))
         val n0 = notes["notifications"]!!.jsonArray[0].jsonObject
         assertTrue(n0["repondre"]!!.jsonPrimitive.boolean)
-        assertTrue(n0["texte"]!!.jsonPrimitive.content.length <= 500)
+        assertTrue(n0["texte"]!!.jsonPrimitive.content.length <= 900)
 
         val events = Results.calendar(List(60) { CalendarEvent("R$it", 1, 2, null, false) })
         assertEquals(50, events["evenements"]!!.jsonArray.size)
@@ -310,12 +310,12 @@ class ActionDispatcherTest {
     @Test fun `the SMS limit is kept between runs`() {
         var t = 0L
         val l = SmsLimit(clock = { t })
-        repeat(10) { assertTrue(l.take()) }
-        assertFalse(l.take())
+        repeat(10) { assertTrue(l.take() != null) }
+        assertNull(l.take())
         val again = SmsLimit.decode(l.encode(), clock = { t })
-        assertFalse(again.take())
+        assertNull(again.take())
         t = 3_600_001
-        assertTrue(again.take())
+        assertTrue(again.take() != null)
     }
 }
 

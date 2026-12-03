@@ -309,15 +309,16 @@ val LinkStatus.text: String get() = when (this) {
 object DeviceRules {
     const val TABLET = "tablette"
     const val CAR = "autoradio"
+    const val PHONE = "telephone"
 
     /** « Position du téléphone » is offered to every role but the tablet and the car radio (an unknown role: a phone). */
     fun sendsOwnPosition(role: String?): Boolean = role != TABLET && role != CAR
 
     /**
      * « Ce qu'Igor peut faire sur ce téléphone » (contrat téléphone-IA § 1, `phone: "tout"`): a phone only,
-     * never the tablet nor the car radio (the site decides in the end; the application asks nothing elsewhere).
+     * never the tablet nor the car radio nor an unknown role: the « telephone » role only, by name (the site decides in the end).
      */
-    fun phoneActions(role: String?): Boolean = role != TABLET && role != CAR
+    fun phoneActions(role: String?): Boolean = role == PHONE
 
     /** The « Téléphone » screen that drives the owner's phone (`phone: "telecommande"`): the car radio only. */
     fun phoneRemote(role: String?): Boolean = role == CAR

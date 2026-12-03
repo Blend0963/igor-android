@@ -120,11 +120,25 @@ data class ActionRequest(val id: String, val wireName: String?, val action: Phon
 object Actions {
     /** The longest life of a request (contrat § 2: `expire = at + 20000`). */
     const val LIFE_MS = 20_000L
+    /** A request dated further ahead than this (site's clock) is refused: its life would be stretched. */
+    const val AHEAD_MS = 60_000L
     private const val DAY_MS = 86_400_000L
 
     /** A phone number: digits, an optional leading +, spaces, dots, dashes, brackets; never `*` or `#` (no service code). */
     private val NUMBER = Regex("^\\+?[0-9 .()-]{2,30}$")
     fun validNumber(n: String): Boolean = NUMBER.matches(n) && n.count(Char::isDigit) in 2..20
+
+    /** GSM 03.38: the basic alphabet (one septet) and its extension (two). */
+    private const val GSM = "@£\$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
+    private const val GSM_EXT = "^{}\\[~]|€\u000C"
+
+    /** The parts an SMS is cut into: 160 (153 once cut) in the GSM alphabet, else 70 (67) in UTF-16. */
+    fun smsParts(text: String): Int {
+        val gsm = text.all { it in GSM || it in GSM_EXT }
+        val size = if (gsm) text.sumOf { if (it in GSM_EXT) 2L else 1L }.toInt() else text.length
+        val (one, cut) = if (gsm) 160 to 153 else 70 to 67
+        return if (size <= one) 1 else (size + cut - 1) / cut
+    }
 
     fun request(o: JsonObject): ActionRequest? {
         val id = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(Inbox.ID::matches) ?: return null
@@ -278,13 +292,28 @@ sealed interface ActionOutcome {
     data class Err(val error: ActionError, val message: String? = null) : ActionOutcome
 }
 
-/** The answer to the site (`POST /site/app/reponse`), 16 KB at most. */
+/** The answer to the site (`POST /site/app/reponse`), under the site's 64 KB. */
 object ActionReplyWire {
-    const val MAX_BYTES = 16 * 1024
+    const val MAX_BYTES = 60 * 1024
 
+    /** Too long: a result made of one list keeps its first entries (halved until it fits); anything else is `echec`. */
     fun body(id: String, o: ActionOutcome): ByteArray {
-        val b = raw(id, o)
-        return if (b.size <= MAX_BYTES) b else raw(id, ActionOutcome.Err(ActionError.Failed, "Réponse trop longue."))
+        var cur = o
+        while (true) {
+            val b = raw(id, cur)
+            if (b.size <= MAX_BYTES) return b
+            cur = shorter(cur) ?: return raw(id, ActionOutcome.Err(ActionError.Failed, "Réponse trop longue."))
+        }
+    }
+
+    private fun shorter(o: ActionOutcome): ActionOutcome? {
+        val r = (o as? ActionOutcome.Ok)?.result ?: return null
+        val lists = r.entries.filter { it.value is JsonArray }
+        if (lists.size != 1) return null
+        val (k, v) = lists.single()
+        val arr = v as JsonArray
+        if (arr.size <= 1) return null
+        return ActionOutcome.Ok(JsonObject(r + (k to JsonArray(arr.take(arr.size / 2)))))
     }
 
     private fun raw(id: String, o: ActionOutcome): ByteArray {
@@ -310,36 +339,47 @@ object ActionReplyWire {
     }
 }
 
-/** At most ten SMS in an hour (contrat § 3, `limite`); kept between runs. */
+/**
+ * At most ten sends in an hour (contrat § 3, `limite`): each part of an SMS and
+ * each reply to a notification; kept between runs. Also the calls' quota ([CallGuard]).
+ */
 class SmsLimit(private val max: Int = 10, private val windowMs: Long = 3_600_000, private val clock: () -> Long = System::currentTimeMillis) {
     private val times = ArrayDeque<Long>()
 
-    @Synchronized fun take(): Boolean {
+    /** What one request took: given back as such, never another's. */
+    data class Taken(val at: Long, val count: Int)
+
+    /** `count` places at once, or null (and nothing taken) when they would pass the limit. */
+    @Synchronized fun take(count: Int = 1): Taken? {
         val now = clock()
         while (times.isNotEmpty() && now - times.first() > windowMs) times.removeFirst()
-        if (times.size >= max) return false
-        times.addLast(now)
-        return true
+        if (count < 1 || times.size + count > max) return null
+        repeat(count) { times.addLast(now) }
+        return Taken(now, count)
     }
 
-    /** A send that failed gives its place back. */
-    @Synchronized fun giveBack() { if (times.isNotEmpty()) times.removeLast() }
+    /** A send that surely did not go gives back the places of this request, and only them. */
+    @Synchronized fun giveBack(t: Taken) {
+        repeat(t.count) { val i = times.lastIndexOf(t.at); if (i >= 0) times.removeAt(i) }
+    }
 
     @Synchronized fun encode(): String = times.joinToString(",")
 
     companion object {
-        fun decode(s: String?, clock: () -> Long = System::currentTimeMillis): SmsLimit = SmsLimit(clock = clock).apply {
-            s?.split(',')?.mapNotNull { it.toLongOrNull() }?.sorted()?.takeLast(10)?.forEach { times.addLast(it) }
-        }
+        fun decode(s: String?, clock: () -> Long = System::currentTimeMillis, max: Int = 10, windowMs: Long = 3_600_000): SmsLimit =
+            SmsLimit(max, windowMs, clock).apply {
+                s?.split(',')?.mapNotNull { it.toLongOrNull() }?.sorted()?.takeLast(max)?.forEach { times.addLast(it) }
+            }
     }
 }
 
 /**
  * The phone's side of the round trip: an expired request is left alone, one
- * already seen is not run twice, an unreadable one is `invalide`, one whose
- * capability is not announced is `refuse`, the eleventh SMS of the hour is
- * `limite`; the rest runs within `timeoutMs` (under the site's 15 s), and is
- * always answered.
+ * already seen (kept between runs) is not run twice, an unreadable one or one
+ * dated more than a minute ahead is `invalide`, one whose capability is not
+ * announced is `refuse`, an emergency number is `refuse`, the eleventh send of
+ * the hour or the sixth call of ten minutes is `limite`; the rest runs within
+ * `timeoutMs` (under the site's 15 s), and is always answered.
  */
 class ActionDispatcher(
     private val capabilities: () -> Set<Capability>,
@@ -350,26 +390,46 @@ class ActionDispatcher(
     private val timeoutMs: Long = 12_000,
     /** Called when the SMS count changed (to keep it between runs). */
     private val onSms: (SmsLimit) -> Unit = {},
+    /** The parts an SMS is cut into (Android's own count on the phone). */
+    private val smsParts: (String) -> Int = Actions::smsParts,
+    private val seen: SeenIds = SeenIds(200),
+    /** Called when an id was seen (to keep them between runs). */
+    private val onSeen: (SeenIds) -> Unit = {},
+    private val callLimit: SmsLimit = CallGuard.quota(null),
+    private val onCall: (SmsLimit) -> Unit = {},
+    /** Android's own emergency numbers (the fixed list is always checked). */
+    private val isEmergency: (String) -> Boolean = { false },
 ) {
-    private val seen = SeenIds(200)
-
     suspend fun handle(r: ActionRequest) {
         if (r.action != null && r.expired(siteNow())) return
         if (!seen.add(r.id)) return
+        onSeen(seen)
         reply(r.id, outcome(r))
     }
 
     private suspend fun outcome(r: ActionRequest): ActionOutcome {
         val a = r.action ?: return ActionOutcome.Err(ActionError.Invalid, "Action ou arguments hors du contrat.")
+        if (r.at > siteNow() + Actions.AHEAD_MS) return ActionOutcome.Err(ActionError.Invalid, "Demande datée dans le futur.")
         val cap = a.name.capability
         if (cap != null && cap !in capabilities()) return ActionOutcome.Err(ActionError.Refused, "Capacité éteinte sur le téléphone, ou permission d'Android absente.")
-        val sms = a is PhoneAction.SendSms
-        if (sms) {
-            if (!smsLimit.take()) return ActionOutcome.Err(ActionError.Limit, "Dix SMS dans l'heure : c'est la limite.")
-            onSms(smsLimit)
+        if (a is PhoneAction.Dial) {
+            if (CallGuard.emergency(a.number) || runCatching { isEmergency(a.number) }.getOrDefault(true)) {
+                return ActionOutcome.Err(ActionError.Refused, CallGuard.EMERGENCY_REFUSAL)
+            }
+            if (callLimit.take() == null) return ActionOutcome.Err(ActionError.Limit, "Cinq appels en dix minutes : c'est la limite.")
+            onCall(callLimit)
         }
+        val sends = when (a) {
+            is PhoneAction.SendSms -> runCatching { smsParts(a.text) }.getOrDefault(Actions.smsParts(a.text)).coerceAtLeast(1)
+            is PhoneAction.ReplyNotification -> 1
+            else -> 0
+        }
+        val ticket = if (sends > 0) smsLimit.take(sends) ?: return ActionOutcome.Err(ActionError.Limit, "Dix envois dans l'heure (SMS et réponses) : c'est la limite.") else null
+        if (ticket != null) onSms(smsLimit)
+        // Only an answer of the phone itself says the send did not go: a timeout or a crash may have sent it.
+        var sure = false
         val o = try {
-            withTimeout(timeoutMs) { execute(a) }
+            withTimeout(timeoutMs) { execute(a) }.also { sure = true }
         } catch (e: TimeoutCancellationException) {
             ActionOutcome.Err(ActionError.Timeout, "Le téléphone a mis trop de temps.")
         } catch (e: CancellationException) {
@@ -377,7 +437,7 @@ class ActionDispatcher(
         } catch (e: Exception) {
             ActionOutcome.Err(ActionError.Failed, e.message?.take(120))
         }
-        if (sms && o !is ActionOutcome.Ok) { smsLimit.giveBack(); onSms(smsLimit) }
+        if (ticket != null && sure && o is ActionOutcome.Err && o.error != ActionError.Timeout) { smsLimit.giveBack(ticket); onSms(smsLimit) }
         return o
     }
 }
@@ -410,6 +470,8 @@ data class PhoneStatus(val battery: Int?, val charging: Boolean?, val network: N
 
 object Results {
     private fun t(s: String, max: Int) = Inbox.plain(s, max)
+    /** Bounded with « … » when cut (the site refuses a notification's text past 900). */
+    private fun cut(s: String, max: Int): String = Inbox.plain(s, Int.MAX_VALUE).let { if (it.length <= max) it else it.take(max - 1) + "…" }
     private fun obj(vararg pairs: Pair<String, Any?>): JsonObject = JsonObject(pairs.mapNotNull { (k, v) ->
         when (v) {
             null -> null
@@ -438,7 +500,7 @@ object Results {
     }))
 
     fun notifications(list: List<NotificationEntry>) = obj("notifications" to JsonArray(list.take(20).map {
-        obj("cle" to t(it.key, 300), "application" to t(it.app, 60), "titre" to t(it.title, 100), "texte" to t(it.text, 500), "at" to it.at, "repondre" to it.canReply)
+        obj("cle" to t(it.key, 300), "application" to t(it.app, 60), "titre" to t(it.title, 100), "texte" to cut(it.text, 900), "at" to it.at, "repondre" to it.canReply)
     }))
 
     fun sound(s: SoundState) = obj("mode" to s.mode.wire, "sonnerie" to s.ring.coerceIn(0, 100), "medias" to s.media.coerceIn(0, 100))

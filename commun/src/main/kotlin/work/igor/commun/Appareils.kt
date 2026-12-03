@@ -18,6 +18,9 @@ import kotlinx.serialization.json.longOrNull
 data class AdminRole(val name: String, val admin: Boolean) {
     /** As the person chooses it: the administrator role says it gives every right. */
     val label: String get() = if (admin) "$name (tous les droits)" else name
+
+    /** The site pairs and confirms an administrator itself, never from the application. */
+    val pairedFromSite: Boolean get() = admin
 }
 
 enum class DeviceStatus(val wire: String, val text: String) {
@@ -123,11 +126,16 @@ object AppareilsWire {
         return PairingCode(code, expires)
     }
 
-    /** What a refusal means here, in words; [self]: the gesture was about this very device. */
-    fun refusal(status: Int, gesture: DeviceGesture?, self: Boolean): String = when (status) {
-        403 -> "Cet appareil n'est pas administrateur."
+    /** The site's word when an administrator role is asked from the application. */
+    const val ADMIN_FROM_SITE = "admin roles are paired from the site"
+
+    /** What a refusal means here, in words; [self]: the gesture was about this very device; [error]: the site's own word. */
+    fun refusal(status: Int, gesture: DeviceGesture?, self: Boolean, error: String? = null): String = when (status) {
+        403 -> if (error == ADMIN_FROM_SITE) "Un appareil administrateur s'appaire depuis la page Appareils du site, pas depuis l'application."
+            else "Cet appareil n'est pas administrateur."
         404 -> if (gesture == null) "Le site n'a pas encore cette page : mettez Igor à jour (0.64.0 ou plus)." else "Cet appareil n'existe plus, ou il n'y a rien à faire."
-        409 -> if (self) "Cet appareil ne peut pas se révoquer lui-même." else "C'est le dernier administrateur : il ne peut pas être révoqué."
+        409 -> if (self && gesture == DeviceGesture.Unlock) "Cet appareil ne peut pas se déverrouiller lui-même : faites-le depuis un autre appareil administrateur ou depuis le site."
+            else if (self) "Cet appareil ne peut pas se révoquer lui-même." else "C'est le dernier administrateur : il ne peut pas être révoqué."
         400 -> "Demande refusée par le site."
         401 -> "Ce téléphone n'est pas (ou plus) reconnu par le site."
         429 -> "Trop de demandes : réessayez dans une minute."

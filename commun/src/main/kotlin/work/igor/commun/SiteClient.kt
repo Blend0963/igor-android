@@ -168,7 +168,7 @@ class SiteClient(
         if (!AppareilsWire.ROLE.matches(role)) throw SiteException(0, "Choisissez un rôle.")
         val body = JsonObject(mapOf("nom" to JsonPrimitive(name), "role" to JsonPrimitive(role))).toString().toByteArray()
         val a = signed("POST", "/site/app/appareils/code", body)
-        if (a.status != 200) throw SiteException(a.status, AppareilsWire.refusal(a.status, null, false), errorOf(a.body))
+        if (a.status != 200) throw SiteException(a.status, AppareilsWire.refusal(a.status, null, false, errorOf(a.body)), errorOf(a.body))
         return AppareilsWire.code(a.body)
     }
 
@@ -176,7 +176,7 @@ class SiteClient(
     suspend fun appareilGeste(geste: DeviceGesture, id: String): Outcome {
         if (!AppareilsWire.ID.matches(id)) return Outcome.Failed("Appareil inconnu.")
         val a = signed("POST", "/site/app/appareils/${geste.path}", JsonObject(mapOf("id" to JsonPrimitive(id))).toString().toByteArray())
-        return if (a.status == 200) Outcome.Done else Outcome.Failed(AppareilsWire.refusal(a.status, geste, id == deviceId))
+        return if (a.status == 200) Outcome.Done else Outcome.Failed(AppareilsWire.refusal(a.status, geste, id == deviceId, errorOf(a.body)))
     }
 
     suspend fun tableaux(): List<BoardRef> {
