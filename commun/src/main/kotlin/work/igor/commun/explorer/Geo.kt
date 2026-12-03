@@ -20,6 +20,8 @@ interface Geo {
 
     suspend fun get(chemin: String, parametres: Map<String, String> = emptyMap()): JsonElement
     suspend fun post(chemin: String, corps: JsonElement): JsonElement
+    /** DELETE (un lieu gardé : « saved/<id> ») ; une porte qui ne le sait pas refuse. */
+    suspend fun supprime(chemin: String): JsonElement = throw GeoException(405, "La carte ne sait pas retirer ceci.")
     /** Un service d'igor-geo (POST /geo/call/<nom>) ; la réponse est toujours un objet. */
     suspend fun appel(service: String, donnees: JsonObject = JsonObject(emptyMap())): JsonObject
     /** Des octets (l'aperçu d'un souvenir…) ; null si igor-geo n'en a pas (404, autre chose qu'une image…). */
@@ -103,6 +105,9 @@ class GeoSite(
 
     override suspend fun post(chemin: String, corps: JsonElement): JsonElement =
         lis(demande("POST", GeoChemin.adresse(chemin, emptyMap()), corps.toString().toByteArray()))
+
+    override suspend fun supprime(chemin: String): JsonElement =
+        lis(demande("DELETE", GeoChemin.adresse(chemin, emptyMap()), null))
 
     override suspend fun appel(service: String, donnees: JsonObject): JsonObject {
         if (!GeoChemin.SERVICE.matches(service)) throw GeoException(0, "Service de carte refusé : $service")
