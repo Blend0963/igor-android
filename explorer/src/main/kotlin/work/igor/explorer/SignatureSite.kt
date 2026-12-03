@@ -9,19 +9,25 @@ import com.mapbox.common.HttpServiceInterceptorInterface
 import com.mapbox.common.HttpServiceInterceptorRequestContinuation
 import com.mapbox.common.HttpServiceInterceptorResponseContinuation
 import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.PoseUnique
 
 /**
  * Les fonds servis par igor-geo (carte d'Igor, TomTom, hors ligne) passent par la porte signée du site : chaque
- * requête du moteur de carte vers « https://<site>/site/app/geo/… » reçoit ici les en-têtes signés de l'appareil
- * (Geo.entetes). Toute autre adresse (Mapbox, l'IGN) part telle quelle : Geo.entetes ne signe rien d'autre
- * (même hôte exact, https, sans port ni identifiant, chemin admis par le site ; GET seulement).
+ * requête du moteur de carte vers un fond de « https://<site>/site/app/geo/… » (basemap/, spare/, offline/) reçoit ici
+ * les en-têtes signés de l'appareil (Geo.entetes). Toute autre adresse part telle quelle : Geo.entetes ne signe rien
+ * d'autre (même hôte exact, https, sans port ni identifiant, chemin admis par le site et sous un fond du moteur ;
+ * GET seulement), ni les lieux gardés, ni les trajets, ni les services.
  *
- * L'intercepteur est celui de tout le moteur (un seul par processus) : posé à l'ouverture d'Explorer, retiré à sa fin.
+ * L'intercepteur est celui de tout le moteur (un seul par processus) : posé seulement quand le fond passe par le site
+ * (FondCarte.parLeSite, rien pour Mapbox ni l'IGN), retiré sinon et à la fin de la carte ; [retire] n'enlève que
+ * l'intercepteur qu'on a soi-même posé (une ancienne carte ne retire pas celui de la nouvelle).
  */
-class SignatureSite(private val geo: Geo) : HttpServiceInterceptorInterface {
+class SignatureSite private constructor(private val geo: Geo) : HttpServiceInterceptorInterface {
     override fun onRequest(request: HttpRequest, continuation: HttpServiceInterceptorRequestContinuation) {
         if (request.method == HttpMethod.GET) {
-            runCatching { geo.entetes("GET", request.url) }.getOrNull()?.let { request.headers.putAll(it) }
+            val entetes = runCatching { geo.entetes("GET", request.url) }.getOrNull()
+            // Une table d'en-têtes qui refuserait l'ajout : la requête part sans signature (le site la refusera), sans casser le moteur.
+            if (entetes != null) runCatching { request.headers.putAll(entetes) }
         }
         continuation.run(HttpRequestOrResponse(request))
     }
@@ -31,7 +37,12 @@ class SignatureSite(private val geo: Geo) : HttpServiceInterceptorInterface {
     }
 
     companion object {
-        fun pose(geo: Geo?) = HttpServiceFactory.setHttpServiceInterceptor(geo?.let(::SignatureSite))
-        fun retire() = HttpServiceFactory.setHttpServiceInterceptor(null)
+        private val unique = PoseUnique<SignatureSite> { HttpServiceFactory.setHttpServiceInterceptor(it) }
+
+        /** Pose la signature pour [geo] (rien sans igor-geo) ; le jeton rendu sert à la retirer. */
+        fun pose(geo: Geo?): SignatureSite? = unique.pose(geo?.let(::SignatureSite))
+
+        /** Retire la signature si [jeton] est encore celle qui est posée ; sinon ne fait rien. */
+        fun retire(jeton: SignatureSite?) = unique.retire(jeton)
     }
 }

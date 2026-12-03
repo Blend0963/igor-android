@@ -29,8 +29,8 @@ interface Geo {
 
     /**
      * Les en-têtes signés d'une requête GET que le moteur de carte fait lui-même (tuiles, polices, style du fond d'Igor),
-     * ou null si l'adresse n'est pas exactement sous [base] (autre hôte, autre port, http, chemin refusé par le site) :
-     * rien d'autre n'est jamais signé.
+     * ou null si l'adresse n'est pas exactement sous [base] (autre hôte, autre port, http, chemin refusé par le site)
+     * ou pas sous un fond du moteur ([GeoChemin.FONDS_DU_MOTEUR]) : rien d'autre n'est jamais signé.
      */
     fun entetes(methode: String, url: String): Map<String, String>?
 }
@@ -75,6 +75,20 @@ object GeoChemin {
     }
 
     fun requeteValide(requete: String): Boolean = REQUETE.matches(requete)
+
+    /**
+     * Les seuls coins de la porte que le moteur de carte demande lui-même, donc les seuls qu'il fait signer
+     * ([Geo.entetes]) : les fonds d'igor-geo, tels que CarteMapbox et StylesCarte les produisent —
+     * « basemap/{z}/{x}/{y}.png » (TomTom), « spare/… » (carte d'Igor : tuiles, polices, style),
+     * « offline/… » (hors ligne). Jamais les lieux gardés, les trajets, les services, les souvenirs, la voiture.
+     */
+    val FONDS_DU_MOTEUR = setOf("basemap", "spare", "offline")
+
+    /** Le chemin (déjà [valide]) est-il sous un fond du moteur ? (premier segment exact, et quelque chose dessous) */
+    fun duMoteur(chemin: String): Boolean {
+        val segments = chemin.split('/')
+        return segments.size >= 2 && segments[0] in FONDS_DU_MOTEUR && segments.drop(1).all { it.isNotEmpty() }
+    }
 
     /** « /site/app/geo/<chemin>?<paramètres encodés> » ; le chemin doit être [valide]. */
     fun adresse(chemin: String, parametres: Map<String, String>): String {
@@ -128,7 +142,7 @@ class GeoSite(
         val reste = url.substring(prefixe.length)
         val chemin = reste.substringBefore('?')
         val requete = if ('?' in reste) reste.substringAfter('?') else ""
-        if (!GeoChemin.valide(chemin) || !GeoChemin.requeteValide(requete)) return null
+        if (!GeoChemin.valide(chemin) || !GeoChemin.requeteValide(requete) || !GeoChemin.duMoteur(chemin)) return null
         return signe(methode, GeoChemin.PORTE + reste)
     }
 
@@ -148,5 +162,28 @@ class GeoSite(
             503 -> "La carte (igor-geo) n'est pas réglée sur le site."
             else -> if (!mot.isNullOrBlank()) "La carte a refusé : ${mot.take(200)}" else "La carte a répondu ${a.status}."
         }
+    }
+}
+
+/**
+ * Une seule chose posée à la fois dans un endroit global (l'intercepteur du moteur de carte, un par processus) :
+ * [pose] rend un jeton ; [retire] n'enlève que si ce jeton est encore celui qui est posé. Une ancienne Explorer qui
+ * finit après l'ouverture d'une nouvelle ne lui retire donc rien.
+ */
+class PoseUnique<T : Any>(private val applique: (T?) -> Unit) {
+    @Volatile var posee: T? = null
+        private set
+
+    @Synchronized fun pose(t: T?): T? {
+        if (t == null) return null
+        posee = t
+        applique(t)
+        return t
+    }
+
+    @Synchronized fun retire(t: T?) {
+        if (t == null || posee !== t) return
+        posee = null
+        applique(null)
     }
 }

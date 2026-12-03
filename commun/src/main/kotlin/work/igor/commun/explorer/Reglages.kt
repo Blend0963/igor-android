@@ -12,6 +12,10 @@ enum class FondCarte(val cle: String, val nom: String) {
     IGN("ign", "IGN"),
     /** Les tuiles déjà rendues du dossier hors ligne d'igor-geo (/geo/offline/style-raster.json). */
     HORS_LIGNE("hors-ligne", "Hors ligne"),
+    ;
+
+    /** Ses tuiles passent par la porte signée du site (igor-geo) : la signature des requêtes du moteur n'est posée que pour eux. */
+    val parLeSite: Boolean get() = this == IGOR || this == TOMTOM || this == HORS_LIGNE
 }
 
 /** Les calques qui s'allument d'un interrupteur (croquis 59, panneau 7 ; inventaire § 24). */

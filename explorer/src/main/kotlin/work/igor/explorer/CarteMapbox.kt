@@ -81,7 +81,7 @@ import work.igor.explorer.ecrans.ui.Pictos
  * - Fond MAPBOX : le style Standard (ou celui donné par igor-geo), recoloré (PaletteExplorer.configStandard) et
  *   éclairé (lightPreset) sans recharger le style.
  * - Fonds IGOR, TOMTOM, HORS_LIGNE : styles servis ou relayés par igor-geo, par la porte signée du site
- *   (SignatureSite signe les tuiles) ; IGN : le WMTS public de la Géoplateforme.
+ *   (SignatureSite signe leurs tuiles, posée seulement pour ces fonds) ; IGN : le WMTS public de la Géoplateforme.
  * - Points, lignes, zones : une source GeoJSON par couche et par sorte, et leurs calques, créés une fois par style
  *   (dans l'ordre de [Couche]), puis mis à jour par setData ; ce qui a été montré est gardé et remis après un
  *   changement de style.
@@ -116,6 +116,8 @@ class CarteMapbox(
     private val zones = mutableMapOf<Couche, ZoneCarte?>()
     private val images = mutableSetOf<String>()
     private var dernierePosition = 0L
+    /** La signature posée par cette carte (SignatureSite), tant que le fond passe par le site. */
+    private var signature: SignatureSite? = null
 
     init {
         // Avant la première position : la France entière.
@@ -140,6 +142,7 @@ class CarteMapbox(
     // --- le fond ---
     override fun fond(fond: FondCarte, eclairage: Eclairage) {
         this.eclairage = eclairage
+        signe(fond)
         val cle = fond to eclairage.clair
         val s = style
         if (fondCharge?.first == fond && s != null) {
@@ -155,6 +158,22 @@ class CarteMapbox(
             FondCarte.IGOR -> styleDuSite("spare/style.json", mapOf("t" to if (eclairage.clair) "jour" else "nuit", "b3" to "1"))
             FondCarte.HORS_LIGNE -> styleDuSite("offline/style-raster.json", emptyMap())
         }
+    }
+
+    /** La signature des requêtes du moteur : posée seulement pour un fond qui passe par le site, jamais pour Mapbox ni l'IGN. */
+    private fun signe(fond: FondCarte) {
+        if (fond.parLeSite) {
+            if (signature == null) signature = SignatureSite.pose(geo)
+        } else {
+            SignatureSite.retire(signature)
+            signature = null
+        }
+    }
+
+    /** La carte s'en va (l'écran quitte) : sa signature est retirée, si c'est encore elle qui est posée. */
+    fun ferme() {
+        SignatureSite.retire(signature)
+        signature = null
     }
 
     private fun styleDuSite(chemin: String, parametres: Map<String, String>) {

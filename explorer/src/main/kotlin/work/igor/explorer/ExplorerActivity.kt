@@ -81,8 +81,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         geo = SourceGeo.geo
         hote = HoteTrajets(this, explorer)
         hote.intent(intent)
-        // Les fonds d'igor-geo passent par la porte signée du site : leurs tuiles sont signées, rien d'autre.
-        SignatureSite.pose(geo)
+        // Les fonds d'igor-geo passent par la porte signée du site : la carte pose la signature de leurs tuiles
+        // seulement pour ces fonds (CarteMapbox.fond), et la retire en s'en allant.
         charge()
         setContent { Ecran() }
     }
@@ -95,7 +95,6 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
 
     override fun onDestroy() {
         hote.detache()
-        if (isFinishing) SignatureSite.retire()
         super.onDestroy()
     }
 
@@ -137,6 +136,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     private fun Carte(jeton: JetonCarte) {
         val scope = rememberCoroutineScope()
         val carte = remember { CarteMapbox(this, geo, jeton.style, scope) }
+        // La carte quitte l'écran : sa signature (si elle l'a posée) est retirée, pas celle d'une autre.
+        DisposableEffect(carte) { onDispose { carte.ferme() } }
         var permise by remember { mutableStateOf(positionPermise()) }
         val lanceur = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permise = positionPermise() }
         demandeDePosition = { lanceur.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }

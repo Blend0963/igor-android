@@ -132,6 +132,45 @@ class GeoTest {
         assertNull(g.entetes("POST", "https://igor.example/site/app/geo/spare/1/2/3.mvt"))
     }
 
+    @Test fun `only the backgrounds the engine draws are signed - never the person's data`() {
+        val g = geo(Scripted())
+        val porte = "https://igor.example/site/app/geo/"
+        // Ce que les fonds d'Igor, de TomTom et hors ligne font demander au moteur (CarteMapbox, StylesCarte, igor-geo).
+        for (c in listOf(
+            "basemap/14/8299/5632.png", "spare/14/8299/5632.mvt", "spare/fonts/Noto%20Sans%20Regular/0-255.pbf",
+            "spare/fonts/Noto%20Sans%20Regular,Arial/256-511.pbf", "spare/igor-fonts/barlow-500.woff2", "spare/style.json?t=nuit&b3=1",
+            "offline/raster/12/2074/1408.png", "offline/style-raster.json",
+        )) assertNotNull(c, g.entetes("GET", porte + c))
+        // Tout le reste de la porte : les lieux gardés, les trajets, les services, les souvenirs, la voiture…
+        for (c in listOf(
+            "saved", "saved/12", "trips", "trips/abc", "call/route", "call/car_status", "souvenirs/thumb?id=1", "souvenirs",
+            "car/status", "places/info?id=n1", "place/more", "trails?t=1", "elevation", "tomtom/maps/orbis/t/1/0/0.pbf",
+            "basemap", "spare", "offline", "Basemap/1/2/3.png", "basemaps/1/2/3.png", "spare%2Fx",
+        )) assertNull(c, g.entetes("GET", porte + c))
+        assertEquals(setOf("basemap", "spare", "offline"), GeoChemin.FONDS_DU_MOTEUR)
+        assertTrue(GeoChemin.duMoteur("spare/1/2/3.mvt"))
+        assertFalse(GeoChemin.duMoteur("saved/1"))
+        // Fond Mapbox ou IGN : rien ne passe par la porte du site, la signature n'est pas posée.
+        assertEquals(setOf(FondCarte.IGOR, FondCarte.TOMTOM, FondCarte.HORS_LIGNE), FondCarte.entries.filter { it.parLeSite }.toSet())
+    }
+
+    @Test fun `a single holder - an old one taking itself off does not take off the new one`() {
+        val pose = mutableListOf<String?>()
+        val u = PoseUnique<String> { pose += it }
+        val a = u.pose("A")
+        val b = u.pose("B")
+        u.retire(a) // l'ancienne Explorer finit après l'ouverture de la nouvelle
+        assertEquals(listOf<String?>("A", "B"), pose)
+        assertEquals("B", u.posee)
+        u.retire(b)
+        assertEquals(listOf<String?>("A", "B", null), pose)
+        u.retire(b)
+        u.retire(null)
+        assertEquals(3, pose.size)
+        assertNull(u.pose(null))
+        assertEquals(3, pose.size)
+    }
+
     @Test fun `the geo source is given to Explorer as the map's was`() {
         SourceGeo.geo = null
         assertNull(SourceGeo.geo)
