@@ -12,6 +12,8 @@ import work.igor.commun.SourceCarte
 import work.igor.commun.explorer.IgorDuSite
 import work.igor.commun.explorer.SourceGeo
 import work.igor.commun.explorer.SourceIgor
+import work.igor.commun.explorer.guidage.LectureGuidage
+import work.igor.commun.explorer.guidage.SourceGuidage
 
 /**
  * Explorer, la carte (module `explorer`, moteur de Mapbox). Il n'est dans l'APK que si le jeton de téléchargement
@@ -47,5 +49,10 @@ class IgorApp : Application() {
         SourceGeo.ouvre = { Site.client(ctx)?.geo() }
         // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor ») et la maison (zone.home, zones, présence).
         SourceIgor.ouvre = { Site.client(ctx)?.let(::IgorDuSite) }
+        // « Partir à l'heure » : le capteur du prochain départ, s'il est lisible par ce téléphone (son rôle).
+        SourceGuidage.prochainDepart = {
+            Site.client(ctx)?.states()?.firstOrNull { it.entityId == "sensor.igor_prochain_depart" }
+                ?.let { LectureGuidage.prochainDepart(it.state, it.attributes) }
+        }
     }
 }

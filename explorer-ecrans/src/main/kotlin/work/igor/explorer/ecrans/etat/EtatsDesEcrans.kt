@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import work.igor.commun.explorer.Departs
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Itineraires
+import work.igor.commun.explorer.FicheLieu
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.Profil
@@ -19,30 +20,7 @@ import work.igor.commun.explorer.Trajet
 
 // EtatRecherche, EtatLieu, EtatLieuxIgor : dans EtatsChercher.kt.
 
-/** Les stations-service (onglet « Stations »). */
-class EtatStations {
-    val stations = MutableStateFlow<List<Lieu>>(emptyList())
-}
-
-// --- Équipe « itinéraires, guidage » ---
-
-/** Les itinéraires vers une destination (croquis 59, image 6). */
-class EtatItineraires {
-    val destination = MutableStateFlow<Destination?>(null)
-    val itineraires = MutableStateFlow<Itineraires?>(null)
-    /** L'indice de l'itinéraire choisi dans `itineraires.routes`. */
-    val choisi = MutableStateFlow(0)
-}
-
-/** Le guidage (croquis 59, image 2). */
-class EtatGuidage {
-    val actif = MutableStateFlow(false)
-}
-
-/** La voix du guidage (onglet « Voix »). */
-class EtatVoix {
-    val active = MutableStateFlow(true)
-}
+// --- Équipe « itinéraires, guidage » : EtatStations, EtatItineraires, EtatGuidage, EtatVoix sont dans EtatsGuidage.kt ---
 
 // --- Équipe « transports, sentiers, souvenirs, trajets » ---
 

@@ -52,6 +52,9 @@ data class Etape(
     val numeros: List<String>,
     val sortie: String,
     val direction: String,
+    /** L'angle du virage (à droite positif) et la sorte de carrefour (TomTom ; vue du carrefour). */
+    val angle: Double? = null,
+    val carrefour: String = "",
 )
 
 /** Un tronçon de l'itinéraire (bouchon…), par indices dans [Itineraire.trace]. */
@@ -67,7 +70,29 @@ data class Itineraire(
     val source: String?,
     val etapes: List<Etape>,
     val bouchons: List<Troncon>,
+    // Ajouts de l'équipe « itinéraires, guidage » (traffic.py, _parse_one) : par indices dans [trace].
+    val limites: List<LimiteTroncon> = emptyList(),
+    val voies: List<VoiesTroncon> = emptyList(),
+    val peages: List<Portion> = emptyList(),
+    val tunnels: List<Portion> = emptyList(),
+    val ferries: List<Portion> = emptyList(),
+    val zfe: List<Portion> = emptyList(),
+    /** Les morceaux d'un trajet en transports (HERE) : à pied, bus 73, RER A… */
+    val correspondances: List<Correspondance> = emptyList(),
 )
+
+/** Un morceau de l'itinéraire (péage, ferry, ZFE, tunnel), de l'indice [debut] à [fin] de la trace. */
+data class Portion(val debut: Int, val fin: Int)
+
+data class LimiteTroncon(val debut: Int, val fin: Int, val kmh: Int)
+
+/** Une voie : ses flèches (« STRAIGHT », « RIGHT »…) et celle à suivre (vide : pas celle-ci). */
+data class Voie(val directions: List<String>, val suivre: String)
+
+data class VoiesTroncon(val debut: Int, val fin: Int, val voies: List<Voie>)
+
+/** Un morceau d'un trajet en transports : mode (« pedestrian », « bus »…), heure de départ, sorte, nom de ligne. */
+data class Correspondance(val mode: String, val depart: String, val sorte: String, val nom: String)
 
 data class Itineraires(val actif: Boolean, val ok: Boolean, val erreur: String?, val routes: List<Itineraire>, val source: String?)
 

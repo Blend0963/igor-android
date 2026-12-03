@@ -176,6 +176,8 @@ fun ExplorerEtat.ouvreFiche(l: Lieu, sorte: SorteFiche = SorteFiche.LIEU) {
 fun ExplorerEtat.allerVers(l: Lieu) {
     chercher.demande(DemandeChercher.Retiens(ResultatRecherche(l.nom, l.infos[work.igor.commun.explorer.Fiches.ADRESSE].orEmpty(), l.position)))
     lieu._allerVers.tryEmit(l)
+    // Le choix de l'itinéraire (équipe guidage) part de ce lieu.
+    itineraires.allerVers(l)
     panneaux.ouvre(Panneau.ITINERAIRES)
 }
 

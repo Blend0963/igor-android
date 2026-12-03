@@ -37,13 +37,14 @@ import com.mapbox.maps.extension.style.sources.getSourceAs
 import com.mapbox.maps.extension.style.terrain.generated.terrain
 import com.mapbox.maps.extension.style.terrain.generated.setTerrain
 import com.mapbox.maps.extension.style.terrain.generated.removeTerrain
+import com.mapbox.maps.ImageHolder
+import com.mapbox.maps.plugin.LocationPuck2D
 import com.mapbox.maps.plugin.PuckBearing
 import com.mapbox.maps.plugin.animation.MapAnimationOptions.Companion.mapAnimationOptions
 import com.mapbox.maps.plugin.animation.easeTo
 import com.mapbox.maps.plugin.attribution.attribution
 import com.mapbox.maps.plugin.compass.compass
 import com.mapbox.maps.plugin.gestures.gestures
-import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
 import com.mapbox.maps.plugin.locationcomponent.location
 import com.mapbox.maps.plugin.logo.logo
 import com.mapbox.maps.plugin.scalebar.scalebar
@@ -244,7 +245,7 @@ class CarteMapbox(
             FollowPuckViewportStateOptions.Builder()
                 .bearing(if (orientation == Orientation.ROUTE) FollowPuckViewportStateBearing.SyncWithLocationPuck else FollowPuckViewportStateBearing.Constant(0.0))
                 .pitch(if (penche) 60.0 else 0.0)
-                .zoom(16.0)
+                .zoom(zoomSuivi ?: 16.0)
                 .build(),
         ))
     }
@@ -277,10 +278,57 @@ class CarteMapbox(
         return CameraCarte(PointGeo(c.center.latitude(), c.center.longitude()), c.zoom, c.bearing, c.pitch)
     }
 
-    // --- la position du téléphone (point rouge ; la flèche en voiture viendra avec le mode trajet) ---
+    // --- le zoom du suivi (selon la vitesse, pendant le guidage) et le repère : point rouge, flèche rouge en voiture ---
+    private var zoomSuivi: Double? = null
+    private var fleche = false
+
+    override fun zoomSuivi(zoom: Double?) {
+        if (zoom == zoomSuivi) return
+        zoomSuivi = zoom
+        if (suivi) suis()
+    }
+
+    override fun repere(voiture: Boolean) {
+        if (voiture == fleche) return
+        fleche = voiture
+        if (vue.location.enabled) vue.location.locationPuck = repere()
+    }
+
+    /** Le repère du croquis 59/60 : la flèche rouge liserée (52 dp, son ombre), ou le point rouge et son halo. */
+    private fun repere(): LocationPuck2D {
+        val d = densite
+        val rouge = android.graphics.Color.parseColor(PaletteExplorer.ROUGE)
+        val clair = android.graphics.Color.parseColor(PaletteExplorer.TEXTE)
+        val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+        val image = if (fleche) {
+            val b = Bitmap.createBitmap((52 * d).toInt(), (52 * d).toInt(), Bitmap.Config.ARGB_8888)
+            val c = Canvas(b)
+            c.scale(d, d)
+            pinceau.color = android.graphics.Color.argb(115, 0, 0, 0)
+            c.drawOval(9f, 34f, 43f, 46f, pinceau)
+            val chemin = android.graphics.Path().apply { moveTo(26f, 4f); lineTo(44f, 42f); lineTo(26f, 33f); lineTo(8f, 42f); close() }
+            pinceau.color = rouge; pinceau.style = Paint.Style.FILL
+            c.drawPath(chemin, pinceau)
+            pinceau.color = clair; pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 3f; pinceau.strokeJoin = Paint.Join.ROUND
+            c.drawPath(chemin, pinceau)
+            b
+        } else {
+            val b = Bitmap.createBitmap((42 * d).toInt(), (42 * d).toInt(), Bitmap.Config.ARGB_8888)
+            val c = Canvas(b)
+            c.scale(d, d)
+            pinceau.color = android.graphics.Color.argb(77, android.graphics.Color.red(rouge), android.graphics.Color.green(rouge), android.graphics.Color.blue(rouge))
+            c.drawCircle(21f, 21f, 21f, pinceau)
+            pinceau.color = clair; c.drawCircle(21f, 21f, 12f, pinceau)
+            pinceau.color = rouge; c.drawCircle(21f, 21f, 9f, pinceau)
+            b
+        }
+        return LocationPuck2D(topImage = ImageHolder.from(image))
+    }
+
+    // --- la position du téléphone ---
     fun allumePosition() {
         vue.location.apply {
-            locationPuck = createDefault2DPuck(withBearing = true)
+            locationPuck = repere()
             puckBearingEnabled = true
             puckBearing = PuckBearing.COURSE
             enabled = true
