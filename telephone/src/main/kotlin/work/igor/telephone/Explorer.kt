@@ -9,7 +9,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import work.igor.commun.SiteException
 import work.igor.commun.SourceCarte
+import work.igor.commun.explorer.IgorDuSite
 import work.igor.commun.explorer.SourceGeo
+import work.igor.commun.explorer.SourceIgor
 
 /**
  * Explorer, la carte (module `explorer`, moteur de Mapbox). Il n'est dans l'APK que si le jeton de téléchargement
@@ -43,5 +45,7 @@ class IgorApp : Application() {
         // igor-geo pour Explorer (lieux, itinéraires, transports…, et les tuiles du fond d'Igor, signées).
         // Le client est relu à chaque ouverture : un appairage refait est pris tel quel.
         SourceGeo.ouvre = { Site.client(ctx)?.geo() }
+        // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor ») et la maison (zone.home, zones, présence).
+        SourceIgor.ouvre = { Site.client(ctx)?.let(::IgorDuSite) }
     }
 }

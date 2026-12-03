@@ -39,6 +39,8 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     val lieu = EtatLieu()
     val lieuxIgor = EtatLieuxIgor()
     val stations = EtatStations()
+    /** Le reste de chercher : couche des lieux, alertes, maison, autour de moi, lieux gardés (EtatsChercher.kt). */
+    val chercher = EtatChercher()
     val itineraires = EtatItineraires()
     val guidage = EtatGuidage()
     val voix = EtatVoix()

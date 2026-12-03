@@ -68,8 +68,12 @@ enum class Couche {
     STATIONS,
     TRANSPORTS_ARRETS,
     LIEUX_IGOR,
+    /** La maison (repère « Maison », « Vous êtes à la maison »). */
+    MAISON,
     ALERTES,
     VOITURE,
+    /** Le lieu dont la fiche est ouverte (grosse épingle). */
+    LIEU_CHOISI,
     DESTINATION,
 }
 

@@ -1,9 +1,209 @@
 package work.igor.explorer.ecrans.panneaux
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.explorer.Alertes
+import work.igor.commun.explorer.EtatMaison
+import work.igor.commun.explorer.Fiches
+import work.igor.commun.explorer.Formats
+import work.igor.commun.explorer.Genre
+import work.igor.commun.explorer.Genres
+import work.igor.commun.explorer.Incident
+import work.igor.commun.explorer.LieuGarde
+import work.igor.commun.explorer.PlaceNommee
+import work.igor.commun.explorer.VueFiche
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.PhraseIgor
+import work.igor.explorer.ecrans.etat.SorteFiche
+import work.igor.explorer.ecrans.etat.allerVers
+import work.igor.explorer.ecrans.etat.basculeGarde
+import work.igor.explorer.ecrans.ui.BoutonTuile
+import work.igor.explorer.ecrans.ui.BulleIgor
 import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.Couleurs
+import work.igor.explorer.ecrans.ui.HeureChercher
+import work.igor.explorer.ecrans.ui.LienTexte
+import work.igor.explorer.ecrans.ui.Mot
+import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.PuceChercher
+import work.igor.explorer.ecrans.ui.Sorties
+import work.igor.explorer.ecrans.ui.Texte
+import work.igor.explorer.ecrans.ui.hex
+import java.time.LocalDateTime
 
-/** La fiche d'un lieu (croquis 59, image 3). Équipe : chercher, lieu, lieux d'Igor. */
+/**
+ * La fiche d'un lieu (croquis 59, image 3) : nom, genre, adresse, distance et temps à pied ; les puces (ouvert,
+ * note, prix, mots-clés) ; la phrase d'Igor marquée de l'œil ; Y aller, Appeler, Site, Garder, Partager, puis
+ * Wikipédia, Uber, Citymapper. Aussi « Ce point », la maison, un incident de la route.
+ */
 @Composable
-fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer) = PanneauAVenir("Un lieu", "Le nom, la distance, les horaires, les avis et la phrase d'Igor.")
+fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDateTime = HeureChercher.current ?: LocalDateTime.now()) {
+    val lieu by etat.lieu.lieu.collectAsState()
+    val fiche by etat.lieu.fiche.collectAsState()
+    val sorte by etat.lieu.sorte.collectAsState()
+    val phrase by etat.lieu.phrase.collectAsState()
+    val chargement by etat.lieu.chargement.collectAsState()
+    val pres by etat.lieu.pres.collectAsState()
+    val incident by etat.lieu.incident.collectAsState()
+    val note by etat.lieu.note.collectAsState()
+    val mes by etat.chercher.mesLieux.collectAsState()
+    val maison by etat.chercher.maison.collectAsState()
+    val aLaMaison by etat.chercher.aLaMaison.collectAsState()
+    val position by etat.carte.position.collectAsState()
+    val l = lieu ?: run { Mot("Aucun lieu choisi."); return }
+    val c = LocalContext.current
+    val v = Fiches.vue(l, fiche, position?.point, maintenant)
+    val garde = mes.garde(v.nom, l.position)
+    VueLieu(
+        v, sorte, phrase, chargement,
+        pres ?: if (sorte == SorteFiche.CE_POINT) "%.5f, %.5f".format(java.util.Locale.ROOT, l.position.lat, l.position.lon) else null, incident, garde, note, maison, aLaMaison,
+        onAller = { etat.allerVers(l) },
+        onAppeler = { v.telephone?.let { Sorties.appelle(c, ctx.actions, Fiches.numero(it)) } },
+        onSite = { v.site?.let { Sorties.ouvre(c, ctx.actions, it) } },
+        onGarder = { etat.basculeGarde(l) },
+        onPlace = { etat.basculeGarde(l, it) },
+        onPartager = { Sorties.partage(c, ctx.actions, v.nom, v.partage) },
+        onLien = { Sorties.ouvre(c, ctx.actions, it) },
+    )
+}
+
+/** La fiche seule, sans état (captures). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun VueLieu(
+    v: VueFiche, sorte: SorteFiche, phrase: PhraseIgor, chargement: Boolean, pres: String?, incident: Incident?, garde: LieuGarde?,
+    note: String?, maison: EtatMaison?, aLaMaison: Boolean,
+    onAller: () -> Unit = {}, onAppeler: () -> Unit = {}, onSite: () -> Unit = {}, onGarder: () -> Unit = {},
+    onPlace: (PlaceNommee) -> Unit = {}, onPartager: () -> Unit = {}, onLien: (String) -> Unit = {},
+) {
+    val genre = when (sorte) {
+        SorteFiche.MAISON -> Genre(v.genre.famille, "home", "Votre maison")
+        SorteFiche.CE_POINT -> Genre(v.genre.famille, "map-marker-question-outline", "")
+        SorteFiche.INCIDENT -> incident?.let { Genres.de("").copy(picto = Alertes.aspect(it.sorte).second) } ?: v.genre
+        SorteFiche.LIEU -> v.genre
+    }
+    val k = when (sorte) {
+        SorteFiche.INCIDENT -> hex(incident?.let { Alertes.aspect(it.sorte).first } ?: "#E2A94A")
+        SorteFiche.MAISON -> Couleurs.ambre
+        SorteFiche.CE_POINT -> Couleurs.pale
+        SorteFiche.LIEU -> hex(v.genre.famille.couleur)
+    }
+    // L'en-tête : la pastille de la famille, le nom et le genre, la distance et le temps à pied.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Couleurs.teinte(k, 0.25f)), contentAlignment = Alignment.Center) {
+            Picto(genre.picto, k, 24.dp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Texte(v.nom, Couleurs.texte, 21.sp, lignes = 2)
+            val sous = when (sorte) {
+                SorteFiche.CE_POINT -> pres
+                SorteFiche.MAISON -> "Votre maison"
+                SorteFiche.INCIDENT -> incident?.let { Alertes.texte(it) }
+                SorteFiche.LIEU -> v.sousTitre.ifBlank { null }
+            }
+            if (sous != null) Texte(sous, Couleurs.pale, 13.5.sp, lignes = 2)
+        }
+        if (v.distance != null && sorte != SorteFiche.MAISON || (sorte == SorteFiche.MAISON && !aLaMaison && v.distance != null)) {
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Texte(v.distance!!, Couleurs.texte, 20.sp)
+                v.temps?.let { Texte(it, Couleurs.sourd, 12.sp) }
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    when (sorte) {
+        SorteFiche.MAISON -> {
+            val presence = maison?.presence.orEmpty()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (aLaMaison) PuceChercher("Vous êtes à la maison", Couleurs.vert, "home-account")
+                PuceChercher(if (presence.isEmpty()) "Personne de détecté à la maison" else "Présence · " + presence.take(3).joinToString(", "), null, "home-account")
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        SorteFiche.INCIDENT -> {
+            incident?.let { i ->
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (i.ferme) PuceChercher("Route fermée", Couleurs.rouge, "road-variant")
+                    if (i.retardS >= 60) PuceChercher(Formats.retard(i.retardS.toDouble()), Couleurs.ambre, "clock-outline")
+                    i.routes.forEach { PuceChercher(it) }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        else -> {
+            if (v.puces.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    v.puces.forEach { p -> PuceChercher(p.texte, p.couleur?.let(::hex), p.picto) }
+                }
+                Spacer(Modifier.height(12.dp))
+            } else if (chargement) { Mot("Recherche des informations…"); Spacer(Modifier.height(4.dp)) }
+            when (phrase) {
+                is PhraseIgor.Dite -> BulleIgor(phrase.texte)
+                PhraseIgor.Attente -> BulleIgor("Igor regarde…", Couleurs.pale)
+                is PhraseIgor.Echec -> BulleIgor(phrase.raison, Couleurs.sourd)
+                PhraseIgor.Aucune -> {}
+            }
+            if (phrase != PhraseIgor.Aucune) Spacer(Modifier.height(12.dp))
+        }
+    }
+    // Les actions en tuiles ; la principale prend la couleur.
+    val actions = buildList<Triple<String, String, () -> Unit>> {
+        if (sorte != SorteFiche.INCIDENT && !(sorte == SorteFiche.MAISON && aLaMaison)) add(Triple("Y aller", "directions", onAller))
+        if (v.telephone != null && sorte == SorteFiche.LIEU) add(Triple("Appeler", "phone", onAppeler))
+        if (v.site != null && sorte == SorteFiche.LIEU) add(Triple("Site", "web", onSite))
+        if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) add(Triple(if (garde != null) "Gardé" else "Garder", if (garde != null) "bookmark" else "bookmark-outline", onGarder))
+        add(Triple("Partager", "share-variant", onPartager))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        actions.forEachIndexed { i, (nom, picto, f) ->
+            BoutonTuile(nom, picto, Modifier.weight(if (i == 0 && nom == "Y aller") 1.3f else 1f), principal = i == 0 && nom == "Y aller", actif = nom == "Gardé", onClick = f)
+        }
+    }
+    if (garde != null) {
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Texte("Garder comme", Couleurs.sourd, 13.sp)
+            LienTexte("Maison") { onPlace(PlaceNommee.MAISON) }
+            LienTexte("Travail") { onPlace(PlaceNommee.TRAVAIL) }
+        }
+    }
+    note?.let { Texte(it, Couleurs.pale, 13.sp, Modifier.padding(top = 6.dp)) }
+    // Le second rang : Wikipédia, Uber, Citymapper.
+    if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) {
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            v.liens.filter { sorte == SorteFiche.LIEU || it.nom != "Wikipédia" }.forEach { lien -> PuceChercher(lien.nom, null, lien.picto) { onLien(lien.url) } }
+        }
+    }
+    // Ce qu'on en dit sur le web (Tavily), et ses sources.
+    if (sorte == SorteFiche.LIEU && (v.resumeWeb != null || v.sources.isNotEmpty())) {
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(12.dp)) {
+            Texte("Sur le web", Couleurs.sourd, 12.sp)
+            v.resumeWeb?.let { Texte(it, Couleurs.texte, 14.sp, Modifier.padding(top = 4.dp)) }
+            v.sources.forEach { s -> LienTexte(s.titre.ifBlank { s.url.removePrefix("https://").substringBefore('/') }) { onLien(s.url) } }
+        }
+    }
+}

@@ -6,7 +6,6 @@ package work.igor.explorer.ecrans.etat
 import kotlinx.coroutines.flow.MutableStateFlow
 import work.igor.commun.explorer.Departs
 import work.igor.commun.explorer.Destination
-import work.igor.commun.explorer.FicheLieu
 import work.igor.commun.explorer.Itineraires
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
@@ -18,24 +17,7 @@ import work.igor.commun.explorer.Trajet
 
 // --- Équipe « chercher, lieu, lieux d'Igor » ---
 
-/** La recherche « Où allez-vous ? » (croquis 59, image 4). */
-class EtatRecherche {
-    val texte = MutableStateFlow("")
-    val resultats = MutableStateFlow<List<Lieu>>(emptyList())
-    val enCours = MutableStateFlow(false)
-}
-
-/** Un lieu touché ou choisi, et sa fiche (croquis 59, image 3). */
-class EtatLieu {
-    val lieu = MutableStateFlow<Lieu?>(null)
-    val fiche = MutableStateFlow<FicheLieu?>(null)
-}
-
-/** Ce qu'Igor propose sur la carte (épingles cyan, sa phrase). */
-class EtatLieuxIgor {
-    val phrase = MutableStateFlow<String?>(null)
-    val lieux = MutableStateFlow<List<Lieu>>(emptyList())
-}
+// EtatRecherche, EtatLieu, EtatLieuxIgor : dans EtatsChercher.kt.
 
 /** Les stations-service (onglet « Stations »). */
 class EtatStations {

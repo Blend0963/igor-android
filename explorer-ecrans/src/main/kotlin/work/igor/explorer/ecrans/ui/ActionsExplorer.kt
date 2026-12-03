@@ -1,6 +1,8 @@
 package work.igor.explorer.ecrans.ui
 
 import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.IgorPourExplorer
+import work.igor.commun.explorer.SourceIgor
 import work.igor.explorer.ecrans.carte.Carte
 
 /** Ce que les écrans demandent à l'application hôte (l'activité d'Explorer). */
@@ -11,6 +13,12 @@ interface ActionsExplorer {
     fun maison()
     /** Le bouton de position quand la position n'est pas permise : la demander. */
     fun demandePosition() {}
+    /** Partager (la feuille de partage d'Android) : la fiche d'un lieu, en texte. Sans corps : l'écran le fait lui-même. */
+    fun partage(titre: String, texte: String): Boolean = false
+    /** Ouvrir une adresse web (site, Wikipédia, Uber, Citymapper) ; false : l'écran le fait lui-même. */
+    fun ouvreLien(url: String): Boolean = false
+    /** Appeler un numéro (le composeur, sans appeler tout seul) ; false : l'écran le fait lui-même. */
+    fun appelle(numero: String): Boolean = false
 }
 
 /**
@@ -21,4 +29,6 @@ class ContexteExplorer(
     val geo: Geo?,
     val carte: Carte,
     val actions: ActionsExplorer,
+    /** Igor (sa phrase sur un lieu, « Demander à Igor ») et les états de la maison ; branché par l'application. */
+    val igor: IgorPourExplorer? = SourceIgor.igor,
 )
