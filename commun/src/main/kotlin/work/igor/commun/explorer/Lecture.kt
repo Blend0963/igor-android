@@ -74,13 +74,34 @@ object Lecture {
             etapes = o.arr("steps").mapNotNull { s ->
                 val x = s as? JsonObject ?: return@mapNotNull null
                 Etape(x.n("at") ?: 0.0, lonLat(x["loc"]), x.s("maneuver").orEmpty(), x.s("text").orEmpty(), x.s("road").orEmpty(),
-                    x.arr("refs").mapNotNull { it.str() }, x.s("exit").orEmpty(), x.s("to").orEmpty())
+                    x.arr("refs").mapNotNull { it.str() }, x.s("exit").orEmpty(), x.s("to").orEmpty(), x.n("angle"), x.s("junction").orEmpty())
             },
             bouchons = o.arr("jams").mapNotNull { j ->
                 val x = j as? JsonObject ?: return@mapNotNull null
                 Troncon(x.n("start")?.toInt() ?: 0, x.n("end")?.toInt() ?: 0, x.n("level")?.toInt() ?: 0, x.n("delay")?.toInt() ?: 0, x.s("kind").orEmpty())
             },
+            limites = o.arr("limits").mapNotNull { l ->
+                val x = l as? JsonObject ?: return@mapNotNull null
+                val v = x.n("v")?.toInt()?.takeIf { it in 5..200 } ?: return@mapNotNull null
+                LimiteTroncon(x.n("start")?.toInt() ?: return@mapNotNull null, x.n("end")?.toInt() ?: return@mapNotNull null, v)
+            },
+            voies = o.arr("lanes").mapNotNull { l ->
+                val x = l as? JsonObject ?: return@mapNotNull null
+                val vs = x.arr("lanes").mapNotNull { v -> (v as? JsonObject)?.let { Voie(it.arr("dirs").mapNotNull { d -> d.str() }, it.s("follow").orEmpty()) } }
+                if (vs.isEmpty()) null else VoiesTroncon(x.n("start")?.toInt() ?: return@mapNotNull null, x.n("end")?.toInt() ?: return@mapNotNull null, vs)
+            },
+            peages = portions(o["tolls"]), tunnels = portions(o["tunnels"]), ferries = portions(o["ferries"]), zfe = portions(o["lez"]),
+            correspondances = o.arr("legs").mapNotNull { l ->
+                (l as? JsonObject)?.let { Correspondance(it.s("mode").orEmpty(), it.s("dep").orEmpty(), it.s("kind").orEmpty(), it.s("name").orEmpty()) }
+            },
         )
+    }
+
+    /** [[début, fin], …] → portions (indices de la trace). */
+    private fun portions(e: JsonElement?): List<Portion> = (e as? JsonArray).orEmpty().mapNotNull { p ->
+        val a = p as? JsonArray ?: return@mapNotNull null
+        if (a.size < 2) return@mapNotNull null
+        Portion(a[0].num()?.toInt() ?: return@mapNotNull null, a[1].num()?.toInt() ?: return@mapNotNull null)
     }
 
     // --- transports ---
