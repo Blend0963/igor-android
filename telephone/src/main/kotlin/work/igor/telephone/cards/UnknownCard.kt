@@ -1,6 +1,5 @@
 package work.igor.telephone.cards
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,17 +17,14 @@ private val KINDS = mapOf(
     "entities" to "entités", "history-graph" to "historique",
 )
 
-/** A card not drawn here yet: said plainly, with the way to the site (never on the tablet). */
+/** The cards still to come here (the network drawn, the world map): said plainly, without a way elsewhere. */
+private val COMING = setOf("netmap", "map", "dns-map")
+
+/** A card not drawn here: one still to come is said plainly; any other shows only its title, discreetly. */
 @Composable
 fun UnknownCard(card: Card.Unknown, env: CardEnv) {
     val kind = card.type.removePrefix("custom:").removePrefix("igor-").removeSuffix("-card")
     val name = card.title ?: KINDS[kind] ?: kind.replace('-', ' ').ifBlank { "carte" }
-    Frame(name) {
-        Text("À venir dans l'application.", style = text.copy(fontSize = 14.sp, color = IgorColors.pale))
-        if (!env.tablet) Text(
-            "Ouvrir sur le site ↗",
-            style = text.copy(fontSize = 14.sp, color = IgorColors.ambre),
-            modifier = Modifier.clickable(onClick = env.onSite).padding(top = 8.dp, bottom = 2.dp),
-        )
-    }
+    if (kind in COMING) Frame(name) { Text("À venir dans l'application.", style = text.copy(fontSize = 14.sp, color = IgorColors.pale)) }
+    else Text(name, style = text.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp), maxLines = 1)
 }

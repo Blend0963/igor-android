@@ -119,7 +119,7 @@ fun BoardView(
                 val said = if (quiet) null else notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
-                    ViewPage(pages[page], env, pages[page].path == homePath, clock, fill)
+                    androidx.compose.runtime.CompositionLocalProvider(work.igor.telephone.cards.LocalCardsShown provides (page == pager.currentPage)) { ViewPage(pages[page], env, pages[page].path == homePath, clock, fill) }
                 }
                 bottomBar?.invoke()
             }
