@@ -1,0 +1,147 @@
+package work.igor.commun.explorer
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import work.igor.commun.Answer
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+/**
+ * igor-geo, tel qu'Explorer le voit : toujours par le site d'Igor, porte signée des appareils
+ * (/site/app/geo/<chemin d'igor-geo sans « /geo/ »>). Les chemins sont ceux d'igor-geo (geo/igor_geo/areas) :
+ * « places/info », « trips », « spare/style.json »… ; un service est appelé par son nom (« route », « car_status »).
+ */
+interface Geo {
+    /** L'adresse de la porte, « https://<site>/site/app/geo/ » : ce que le moteur de carte demande sous elle est signé ([entetes]). */
+    val base: String
+
+    suspend fun get(chemin: String, parametres: Map<String, String> = emptyMap()): JsonElement
+    suspend fun post(chemin: String, corps: JsonElement): JsonElement
+    /** Un service d'igor-geo (POST /geo/call/<nom>) ; la réponse est toujours un objet. */
+    suspend fun appel(service: String, donnees: JsonObject = JsonObject(emptyMap())): JsonObject
+    /** Des octets (l'aperçu d'un souvenir…) ; null si igor-geo n'en a pas (404, autre chose qu'une image…). */
+    suspend fun octets(chemin: String, parametres: Map<String, String> = emptyMap()): ByteArray?
+
+    /**
+     * Les en-têtes signés d'une requête GET que le moteur de carte fait lui-même (tuiles, polices, style du fond d'Igor),
+     * ou null si l'adresse n'est pas exactement sous [base] (autre hôte, autre port, http, chemin refusé par le site) :
+     * rien d'autre n'est jamais signé.
+     */
+    fun entetes(methode: String, url: String): Map<String, String>?
+}
+
+/** Un refus de la carte, dit en français. `status` 0 : refusé avant de partir (chemin, nom de service). */
+class GeoException(val status: Int, message: String) : Exception(message)
+
+/**
+ * Comment Explorer atteint igor-geo : l'application (module téléphone) branche ici son client du site au démarrage,
+ * comme pour [work.igor.commun.SourceCarte].
+ */
+object SourceGeo {
+    /** Branché par l'application : un accès neuf, ou null si l'appareil n'est pas appairé. */
+    @Volatile var ouvre: (() -> Geo?)? = null
+
+    /** L'accès à igor-geo, à prendre une fois à l'ouverture d'Explorer (il garde l'heure du site qu'il apprend). */
+    var geo: Geo?
+        get() = ouvre?.invoke()
+        set(v) { ouvre = v?.let { g -> { g } } }
+}
+
+/** Les chemins, jugés comme geo-relay.ts (geoPath) les juge : ce que le site refuserait ne part pas. */
+object GeoChemin {
+    const val PORTE = "/site/app/geo/"
+    private val SEGMENT = Regex("^[A-Za-z0-9._~,%+-]+$")
+    private val MOT_CACHE = Regex("%(?:[46][1-9a-f]|[57][0-9a]|3[0-9]|2[de]|5f|7e)", RegexOption.IGNORE_CASE)
+    private val INTERDIT = Regex("[/\\\\{}\\x00-\\x1f\\x7f]")
+    private val REQUETE = Regex("^[\\x21-\\x22\\x24-\\x7e]*$")
+    val SERVICE = Regex("^[a-z][a-z0-9_]{0,39}$")
+
+    fun valide(chemin: String): Boolean {
+        if (chemin.isEmpty() || chemin.length > 512 || chemin.contains("..")) return false
+        val segments = chemin.split('/')
+        for (s in segments) {
+            if (!SEGMENT.matches(s)) return false
+            val clair = runCatching { URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrNull() ?: return false
+            if (clair == "." || clair == ".." || INTERDIT.containsMatchIn(clair)) return false
+            if (MOT_CACHE.containsMatchIn(s)) return false
+        }
+        val premier = runCatching { URLDecoder.decode(segments[0].replace("+", "%2B"), "UTF-8") }.getOrDefault(segments[0])
+        return premier.lowercase() != "internal"
+    }
+
+    fun requeteValide(requete: String): Boolean = REQUETE.matches(requete)
+
+    /** « /site/app/geo/<chemin>?<paramètres encodés> » ; le chemin doit être [valide]. */
+    fun adresse(chemin: String, parametres: Map<String, String>): String {
+        if (!valide(chemin)) throw GeoException(0, "Adresse de carte refusée : $chemin")
+        val q = parametres.entries.joinToString("&") { (k, v) -> "${enc(k)}=${enc(v)}" }
+        return PORTE + chemin + if (q.isEmpty()) "" else "?$q"
+    }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+}
+
+/**
+ * La porte branchée sur un client du site : [demande] fait une requête signée (et reprend l'heure du site s'il le faut),
+ * [telecharge] lit des octets signés, [signe] donne les en-têtes signés d'une adresse (chemin et requête).
+ */
+class GeoSite(
+    private val hote: String,
+    racine: String,
+    private val demande: suspend (methode: String, chemin: String, corps: ByteArray?) -> Answer,
+    private val telecharge: suspend (chemin: String) -> work.igor.commun.BinaryAnswer?,
+    private val signe: (methode: String, chemin: String) -> Map<String, String>?,
+) : Geo {
+    override val base: String = racine.trimEnd('/') + GeoChemin.PORTE
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement =
+        lis(demande("GET", GeoChemin.adresse(chemin, parametres), null))
+
+    override suspend fun post(chemin: String, corps: JsonElement): JsonElement =
+        lis(demande("POST", GeoChemin.adresse(chemin, emptyMap()), corps.toString().toByteArray()))
+
+    override suspend fun appel(service: String, donnees: JsonObject): JsonObject {
+        if (!GeoChemin.SERVICE.matches(service)) throw GeoException(0, "Service de carte refusé : $service")
+        return post("call/$service", donnees) as? JsonObject ?: JsonObject(emptyMap())
+    }
+
+    override suspend fun octets(chemin: String, parametres: Map<String, String>): ByteArray? {
+        val a = telecharge(GeoChemin.adresse(chemin, parametres)) ?: return null
+        if (a.status != 200 || a.bytes.isEmpty()) return null
+        return a.bytes
+    }
+
+    override fun entetes(methode: String, url: String): Map<String, String>? {
+        if (methode != "GET" && methode != "HEAD") return null
+        if (url.contains('#') || url.length > 4096) return null
+        val prefixe = "https://$hote${GeoChemin.PORTE}"
+        if (!url.startsWith(prefixe)) return null
+        val reste = url.substring(prefixe.length)
+        val chemin = reste.substringBefore('?')
+        val requete = if ('?' in reste) reste.substringAfter('?') else ""
+        if (!GeoChemin.valide(chemin) || !GeoChemin.requeteValide(requete)) return null
+        return signe(methode, GeoChemin.PORTE + reste)
+    }
+
+    private fun lis(a: Answer): JsonElement {
+        if (a.status != 200) throw GeoException(a.status, refus(a))
+        return runCatching { json.parseToJsonElement(a.body) }.getOrElse { throw GeoException(200, "Réponse de la carte illisible.") }
+    }
+
+    private fun refus(a: Answer): String {
+        val mot = runCatching { ((json.parseToJsonElement(a.body) as? JsonObject)?.get("error") as? JsonPrimitive)?.contentOrNull }.getOrNull()
+        return when (a.status) {
+            401 -> "Ce téléphone n'est pas (ou plus) reconnu par le site."
+            403 -> "Ce téléphone n'a pas le droit d'ouvrir la carte."
+            404 -> "La carte ne connaît pas cette adresse (mettez Igor à jour ?)."
+            429 -> "Trop de demandes pour la carte : réessayez plus tard."
+            502, 504 -> "La carte (igor-geo) ne répond pas."
+            503 -> "La carte (igor-geo) n'est pas réglée sur le site."
+            else -> if (!mot.isNullOrBlank()) "La carte a refusé : ${mot.take(200)}" else "La carte a répondu ${a.status}."
+        }
+    }
+}

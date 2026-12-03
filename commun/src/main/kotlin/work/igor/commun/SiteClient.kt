@@ -154,6 +154,30 @@ class SiteClient(
         return CarteMapbox.lis(ok(a).body)
     }
 
+    /**
+     * igor-geo par la porte signée (/site/app/geo/…), pour Explorer : chemins jugés comme le site les juge
+     * (explorer/Geo.kt), requêtes signées, et les en-têtes signés des tuiles que le moteur de carte demande lui-même.
+     */
+    fun geo(): work.igor.commun.explorer.Geo = work.igor.commun.explorer.GeoSite(
+        hote = site.host, racine = site.base,
+        demande = { m, p, b -> signed(m, p, b) },
+        telecharge = { p -> geoOctets(p) },
+        signe = { m, p -> deviceId?.let { id -> Protocol.headers(signer, id, m, site.host, p, ByteArray(0), clock() + clockOffset) } },
+    )
+
+    private suspend fun geoOctets(path: String): BinaryAnswer? {
+        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        for (attempt in 0..1) {
+            val a = transport.fetch("GET", site.base + path, Protocol.headers(signer, id, "GET", site.host, path, ByteArray(0), clock() + clockOffset))
+            if (a.status == 401) {
+                val serverTime = clockRefusal(a.bytes.decodeToString())
+                if (serverTime != null) { clockOffset = serverTime - clock(); continue }
+            }
+            return a
+        }
+        return null
+    }
+
     /** Les appareils et les rôles (§ 8, appareil administrateur) ; décodage strict dans Appareils.kt. */
     suspend fun appareils(): DeviceList {
         val a = signed("GET", "/site/app/appareils", null)
