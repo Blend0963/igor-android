@@ -30,12 +30,17 @@ sealed interface Event {
     data class Ignored(val id: String) : Event
     /** Another device's position, relayed by the site (`from`: its name). */
     data class Position(val from: String, val fix: Fix) : Event
+    /** Igor asks this phone something, and waits for its answer (contrat téléphone-IA § 2). */
+    data class Action(val request: ActionRequest) : Event
+    /** The owner's phone, as the car radio follows it (contrat § 4). */
+    data class Phone(val state: PhoneState) : Event
 }
 
 /**
  * Server-sent events, line by line (/site/app/evenements): `event: etat` with
  * the state as JSON, `event: relire`, comments (`: …`) to keep the line open;
- * for the permanent connection, `event: message`, `event: ordre`, `event: position`.
+ * for the permanent connection, `event: message`, `event: ordre`, `event: position`,
+ * `event: action` and `event: telephone`.
  * Anything malformed is skipped.
  */
 class SseParser {
@@ -69,6 +74,8 @@ class SseParser {
             "message" -> obj(d)?.let(Inbox::message)
             "ordre" -> obj(d)?.let(Inbox::order)
             "position" -> obj(d)?.let(Inbox::position)
+            "action" -> obj(d)?.let(Actions::request)?.let(Event::Action)
+            "telephone" -> obj(d)?.let(PhoneStateWire::read)?.let(Event::Phone)
             else -> null
         }
     }

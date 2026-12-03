@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import work.igor.commun.Board
 import work.igor.commun.BoardRef
 import work.igor.commun.Freshness
+import work.igor.commun.HouseSource
 import work.igor.commun.HouseStore
 import work.igor.commun.Landing
 import work.igor.commun.Me
@@ -84,7 +85,8 @@ object House {
         if (following?.isActive == true) return
         following = scope.launch {
             if (_board.value == null) load(c)
-            follow(c, store)
+            // Le flux partagé avec la connexion permanente : un seul par appareil (Live).
+            follow(object : HouseSource by c { override fun events() = Live.events(ctx) }, store)
             Site.keep(ctx.applicationContext, c)
         }
     }
@@ -178,6 +180,7 @@ object House {
     /** Forgotten (unpaired): nothing of this device is kept in memory. */
     fun forget() {
         following?.cancel(); following = null
+        Live.forget()
         client = null
         _me.value = null; _board.value = null; _others.value = emptyMap(); _landing.value = null; _problem.value = null
         store.replaceAll(emptyList())

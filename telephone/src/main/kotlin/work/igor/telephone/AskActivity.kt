@@ -52,6 +52,8 @@ class AskActivity : ComponentActivity() {
     private val recorder by lazy { Recorder(applicationContext) }
     private var closing: Job? = null
     private var listening: Job? = null
+    /** « Partager → Igor » : le texte partagé, posé dans la question à relire (jamais envoyé seul). */
+    private var shared: String? = null
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen() else state = AskState.Typing("")
@@ -65,6 +67,7 @@ class AskActivity : ComponentActivity() {
             return
         }
         House.client(this)
+        shared = intent?.getStringExtra(EXTRA_SHARED)
         // No veil: the window is the panel only, at the bottom; the application behind stays as it is,
         // and a touch elsewhere goes to it and closes the panel.
         window.setGravity(android.view.Gravity.BOTTOM)
@@ -112,6 +115,7 @@ class AskActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_SHARED)?.let { shared = it }
         // Opened again while shown: listen again, unless Igor is answering.
         if (state !is AskState.Thinking) start()
     }
@@ -134,6 +138,7 @@ class AskActivity : ComponentActivity() {
             finish()
             return
         }
+        shared?.let { state = AskState.Typing(it); shared = null; return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -192,6 +197,11 @@ class AskActivity : ComponentActivity() {
         if (answer?.done?.isNotEmpty() == true) lifecycleScope.launch { WidgetData.refreshAll(applicationContext) }
         // The panel withdraws by itself once read, unless it is touched.
         closing = lifecycleScope.launch { delay(9_000); finish() }
+    }
+
+    companion object {
+        /** Le texte partagé par [work.igor.telephone.actions.ShareActivity] (l'activité n'est pas exportée : seule l'application le pose). */
+        const val EXTRA_SHARED = "igor.partage"
     }
 
     override fun finish() {

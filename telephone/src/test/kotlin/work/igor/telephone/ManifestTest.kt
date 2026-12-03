@@ -57,4 +57,30 @@ class ManifestTest {
         assertEquals(setOf("android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED"), actions.toSet())
         assertFalse(actions.any { it.startsWith("work.igor") })
     }
+
+    @Test fun `the phone's capabilities, their permissions, asked only when turned on`() {
+        val perms = elements("uses-permission").map { it.attr("name") }
+        for (p in listOf("android.permission.READ_CONTACTS", "android.permission.CALL_PHONE", "android.permission.ANSWER_PHONE_CALLS",
+            "android.permission.READ_PHONE_STATE", "android.permission.READ_CALL_LOG", "android.permission.SEND_SMS", "android.permission.READ_SMS",
+            "android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR", "com.android.alarm.permission.SET_ALARM",
+            "android.permission.ACCESS_NOTIFICATION_POLICY", "android.permission.BLUETOOTH_CONNECT"))
+            assertTrue(p, perms.contains(p))
+        // A tablet or a car radio without telephony still installs it.
+        assertEquals("false", named("uses-feature", "android.hardware.telephony").attr("required"))
+    }
+
+    @Test fun `the notification listener answers Android only`() {
+        val s = named("service", ".actions.IgorNotificationListener")
+        assertEquals("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", s.attr("permission"))
+        assertEquals(listOf("android.service.notification.NotificationListenerService"), s.names("action"))
+    }
+
+    @Test fun `sharing with Igor takes text only, the rest stays inside the application`() {
+        val share = named("activity", ".actions.ShareActivity")
+        assertEquals(listOf("android.intent.action.SEND"), share.names("action"))
+        val mimes = share.getElementsByTagName("data").let { l -> (0 until l.length).map { (l.item(it) as Element).attr("mimeType") } }
+        assertEquals(listOf("text/plain"), mimes)
+        for (a in listOf(".actions.AbilitiesActivity", ".actions.CarPhoneActivity", ".AskActivity")) assertEquals(a, "false", named("activity", a).attr("exported"))
+        assertEquals("false", named("receiver", ".actions.CopyReceiver").attr("exported"))
+    }
 }

@@ -60,14 +60,14 @@ class MoreCardsTest {
         assertEquals(listOf(HistorySeries("sensor.a", null, null), HistorySeries("sensor.b", null, null)), h.series)
     }
 
-    @Test fun `the bank dashboard reads, its tabs, its overview with its pages, the rest « à venir »`() {
+    @Test fun `the bank dashboard reads, its tabs, its overview with its pages, its other modes`() {
         val b = Board.of(export("igor-banque"))
         assertEquals(listOf("banque", "depenses", "budgets", "comptes", "operations"), b.tabs.map { it.path })
         val first = b.view("banque")!!.columns.flatten()
         val overview = first.filterIsInstance<BankCard>().first()
         assertEquals(listOf(Go.View("depenses"), Go.View("budgets"), Go.View("comptes"), Go.View("operations")), overview.links.map { it.go })
         assertEquals("sensor.sensor_1", overview.total)
-        assertTrue(first.any { it is Card.Unknown && it.type == "custom:igor-bank-card" })
+        assertTrue(first.any { it is BankModeCard })
         assertNull(b.home())
     }
 

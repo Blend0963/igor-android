@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -90,6 +91,8 @@ fun BoardView(
     now: LocalDateTime? = null,
     /** La tablette et l'autoradio : tout l'écran, sans largeur de lecture ; une vue de tuiles seules les étale sur toute la surface. */
     fill: Boolean = false,
+    /** La tablette : aucun texte d'erreur ni avis ; un petit point dans un coin quand la maison n'est pas en direct. */
+    quiet: Boolean = false,
 ) {
     var ticking by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(now) { while (now == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); ticking = LocalDateTime.now() } }
@@ -105,7 +108,7 @@ fun BoardView(
     LaunchedEffect(pager, pages) {
         snapshotFlow { pager.settledPage }.collect { p -> pages.getOrNull(p)?.let { if (it.path != current?.path) onView(it.path) } }
     }
-    CompositionLocalProvider(LocalIcons provides board.icons) {
+    CompositionLocalProvider(LocalIcons provides board.icons) { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column((if (fill) Modifier else Modifier.widthIn(max = READING)).fillMaxWidth().weight(1f)) {
                 if (onBack != null) Text(
@@ -113,14 +116,26 @@ fun BoardView(
                     modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 8.dp, vertical = 10.dp),
                 )
                 if (showTabs && board.tabs.size > 1) Tabs(board, pages.getOrNull(pager.targetPage)?.path ?: current?.path, onView)
-                val said = notice ?: freshnessText(freshness)
+                val said = if (quiet) null else notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
-                    ViewPage(pages[page], env, pages[page].path == homePath, clock, fill)
+                    androidx.compose.runtime.CompositionLocalProvider(work.igor.telephone.cards.LocalCardsShown provides (page == pager.currentPage)) { ViewPage(pages[page], env, pages[page].path == homePath, clock, fill) }
                 }
                 bottomBar?.invoke()
             }
         }
+        if (quiet && freshness != Freshness.Live) NotLiveDot()
+    } }
+}
+
+/** Le point de la tablette : discret, en haut à gauche (le coin de droite garde la sortie), sans texte. */
+@Composable
+private fun NotLiveDot() {
+    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+        Box(
+            Modifier.align(Alignment.TopStart).padding(5.dp).size(7.dp).clip(RoundedCornerShape(50))
+                .background(IgorColors.sourd).semantics { contentDescription = "Pas en direct" },
+        )
     }
 }
 

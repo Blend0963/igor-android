@@ -74,7 +74,7 @@ import work.igor.telephone.position.PositionSender
 import work.igor.telephone.position.PositionSettings
 import work.igor.telephone.position.RelaySettings
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -274,6 +274,8 @@ class MainActivity : FragmentActivity() {
         val kiosk = DeviceRules.kiosk(me?.role ?: Store(applicationContext).role)
         // La tablette et l'autoradio : les tuiles prennent tout l'écran, sans barres d'Android.
         val fills = tablet || DeviceRules.fillsScreen(me?.role ?: Store(applicationContext).role)
+        // La tablette (avec ou sans vues) : ni lien vers le site, ni texte d'erreur ; un point quand la maison n'est pas en direct.
+        val wall = tablet || kiosk
         val linkStatus by Connection.status.collectAsState()
         val brightness by Orders.brightness.collectAsState()
         val followBrightness by Orders.followBrightness.collectAsState()
@@ -336,17 +338,17 @@ class MainActivity : FragmentActivity() {
                 House.boards(this@MainActivity).fold({ boardList = it }, { boardsProblem = it.message ?: "Le site ne répond pas." })
             }
         }
-        val openSite = { if (!tablet) Store(applicationContext).saved?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://${it.host}/site/"))) } }
+        val openSite = { if (!wall) Store(applicationContext).saved?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://${it.host}/site/"))) } }
         val env = CardEnv(
             states = states,
             pending = pending,
             watched = shownBoard?.controlled() ?: emptySet(),
-            tablet = tablet,
+            tablet = wall,
             onTap = { t ->
                 when (val tap = tapOf(t, t.entity?.let(states::get))) {
                     is Tap.Call -> scope.launch { if (House.run(this@MainActivity, tap.call) == Outcome.Done) WidgetData.refreshAll(applicationContext) }
                     Tap.Options -> sheet = t
-                    Tap.Site -> if (tablet) say("Se règle sur le téléphone.") else openSite()
+                    Tap.Site -> if (wall) say("Se règle sur le téléphone.") else openSite()
                     Tap.Nothing -> say("Cet appareil ne répond pas.")
                 }
             },
@@ -356,6 +358,8 @@ class MainActivity : FragmentActivity() {
             onSite = openSite,
             onCall = { call -> scope.launch { House.run(this@MainActivity, call) } },
             onGo = { g -> if (!tablet) go(g) },
+            data = remember { work.igor.commun.SiteCardSource { House.client(this@MainActivity) } },
+            onLink = { if (!tablet && it.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
         )
 
         // La sortie de la tablette, sans rien de dessiné : un doigt tenu 5 s dans le coin en haut à droite, puis le verrou.
@@ -366,7 +370,7 @@ class MainActivity : FragmentActivity() {
             val b = board
             when {
                 b == null -> Waiting(problem) { House.reload(this@MainActivity) }
-                tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, notice, showTabs = false, fill = true)
+                tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true)
                 screen == Screen.Talk -> ConversationView(
                     lines, busy, recording, typed, { typed = it },
                     onSend = { val q = typed; typed = ""; scope.launch { House.talk.say(q) } },
@@ -418,6 +422,8 @@ class MainActivity : FragmentActivity() {
                         onForget = onForget,
                         onBack = { screen = Screen.Board },
                         onBoards = if (tablet) null else ({ screen = Screen.Boards }),
+                        onDevices = if (me?.admin == true && !wall) ({ screen = Screen.Devices }) else null,
+                        onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
                     ), positionAndCar = {
                         val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
                         val relayStatus by PositionLink.relayStatus.collectAsState(GpsRelay.Status.Off)
@@ -430,10 +436,12 @@ class MainActivity : FragmentActivity() {
                 }
                 screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
                 screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })
+                screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 else -> key(here?.board) { BoardView(
                     shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,
                     fill = fills,
+                    quiet = wall,
                     bottomBar = {
                         Box {
                             AskBar(onAsk = { screen = Screen.Talk })
@@ -442,6 +450,12 @@ class MainActivity : FragmentActivity() {
                             if (!kiosk && carte != null) androidx.compose.foundation.Image(carte, "Ouvrir Explorer, la carte",
                                 Modifier.align(Alignment.CenterEnd).padding(end = 76.dp).size(36.dp).clip(RoundedCornerShape(11.dp))
                                     .clickable { Explorer.ouvre(this@MainActivity) })
+                            // L'autoradio : son écran « Téléphone » (piloter le téléphone du propriétaire), à gauche du reste.
+                            if (DeviceRules.phoneRemote(me?.role ?: Store(applicationContext).role)) Text("Téléphone",
+                                style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp),
+                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = if (carte != null) 124.dp else 76.dp).clip(RoundedCornerShape(20.dp))
+                                    .background(IgorColors.carte2).clickable { work.igor.telephone.actions.CarPhoneActivity.open(this@MainActivity) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp))
                             // The tablet's settings are behind the eye and the lock, not here.
                             if (!kiosk) Text("⋯", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 22.sp),
                                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).clip(RoundedCornerShape(20.dp))

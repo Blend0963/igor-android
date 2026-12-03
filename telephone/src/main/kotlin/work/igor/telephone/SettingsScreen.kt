@@ -74,6 +74,10 @@ class SettingsActions(
     val onBack: () -> Unit = {},
     /** « Tableaux »: the boards of this device's role (croquis 53 §3). */
     val onBoards: (() -> Unit)? = null,
+    /** « Appareils » : un téléphone administrateur seulement (DevicesScreen.kt). */
+    val onDevices: (() -> Unit)? = null,
+    /** « Ce qu'Igor peut faire sur ce téléphone » : un téléphone seulement (contrat téléphone-IA). */
+    val onAbilities: (() -> Unit)? = null,
 )
 
 /**
@@ -135,6 +139,8 @@ fun SettingsView(
 
             Spacer(Modifier.height(22.dp))
             actions.onBoards?.let { Line("Tableaux", it) }
+            actions.onDevices?.let { Line("Appareils", it) }
+            actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }
             if (!info.tablet) Line("Igor comme assistant du téléphone", actions.onAssistant)
             actions.onDisarm?.let { Line("Désarmer l'alarme", it) }
             Line("Oublier cet appareil", actions.onForget, warn = true)

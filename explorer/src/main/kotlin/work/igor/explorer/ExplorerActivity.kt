@@ -21,10 +21,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +49,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -61,6 +65,10 @@ import com.mapbox.maps.Style
 import com.mapbox.maps.plugin.PuckBearing
 import com.mapbox.maps.plugin.animation.MapAnimationOptions.Companion.mapAnimationOptions
 import com.mapbox.maps.plugin.animation.easeTo
+import com.mapbox.maps.plugin.attribution.attribution
+import com.mapbox.maps.plugin.compass.compass
+import com.mapbox.maps.plugin.logo.logo
+import com.mapbox.maps.plugin.scalebar.scalebar
 import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
 import com.mapbox.maps.plugin.locationcomponent.location
 import com.mapbox.maps.plugin.viewport.ViewportStatus
@@ -70,9 +78,7 @@ import com.mapbox.maps.plugin.viewport.data.FollowPuckViewportStateOptions
 import com.mapbox.maps.plugin.viewport.viewport
 import kotlinx.coroutines.launch
 import work.igor.commun.CarteMapbox
-import work.igor.commun.Lumiere
 import work.igor.commun.SourceCarte
-import java.util.Calendar
 
 /**
  * Explorer : la carte d'Igor, moteur de Mapbox, en ligne seulement (décisions du 3 décembre : piste A, une seule
@@ -146,11 +152,17 @@ class ExplorerActivity : ComponentActivity() {
                         mapView = mv
                         // Avant la première position : la France entière.
                         mv.mapboxMap.setCamera(CameraOptions.Builder().center(Point.fromLngLat(2.4, 46.6)).zoom(5.0).build())
+                        // Ni marque Mapbox, ni « i », ni échelle, ni boussole de Mapbox (choix de l'utilisateur, comme sur le site).
+                        mv.logo.enabled = false
+                        mv.attribution.enabled = false
+                        mv.scalebar.enabled = false
+                        mv.compass.enabled = false
                         mv.mapboxMap.loadStyle(carte.style ?: Style.STANDARD) { style ->
-                            // Le style Standard de Mapbox : l'éclairage suit l'heure (nuit par défaut, comme Igor).
-                            runCatching {
-                                style.setStyleImportConfigProperty("basemap", "lightPreset",
-                                    Value.valueOf(Lumiere.preset(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))))
+                            // Le style Standard de Mapbox aux couleurs d'Igor (croquis 59) : la nuit, monochrome, puis la
+                            // palette d'Igor là où le style accepte une couleur. Une propriété que ce style ne connaît
+                            // pas est simplement refusée par Mapbox (rien ne casse).
+                            PALETTE_CARTE.forEach { (nom, valeur) ->
+                                runCatching { style.setStyleImportConfigProperty("basemap", nom, valeur) }
                             }
                         }
                         // Le doigt sur la carte arrête le suivi ; le bouton de visée le reprend.
@@ -164,12 +176,13 @@ class ExplorerActivity : ComponentActivity() {
                 onDispose { }
             }
             // En haut à gauche : la Maison (croquis 63, B2).
-            Bouton(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(14.dp), "Revenir à la Maison", onClick = { ouvre(MAISON) }) {
+            val coin = margeDesCoins()
+            Bouton(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = coin, top = 6.dp), "Revenir à la Maison", onClick = { ouvre(MAISON) }) {
                 Pictogramme(MAISON_ICONE)
             }
             // À droite : la visée (reprendre le suivi) et 2D / 3D.
             Column(
-                Modifier.align(Alignment.CenterEnd).padding(end = 14.dp),
+                Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (permise) Bouton(Modifier, "Suivre ma position", actif = suivi, onClick = { mapView?.let { suivi = true; suis(it) } }) {
@@ -181,7 +194,7 @@ class ExplorerActivity : ComponentActivity() {
             }
             // En bas : parler à Igor, comme dans la Maison.
             Row(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+                Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = coin, vertical = 12.dp)
                     .fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(CARTE)
                     .clickable(role = Role.Button) { ouvre(DEMANDER) }.padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -191,6 +204,22 @@ class ExplorerActivity : ComponentActivity() {
                 Text("Demander à Igor…", color = SOURD, fontSize = 15.sp)
             }
         }
+    }
+
+    /**
+     * L'écran a des coins arrondis : un bouton collé au coin y serait coupé. La marge suit le rayon du coin que
+     * donne Android (12 et plus) ; 18 dp au moins, et 18 dp tels quels avant Android 12.
+     */
+    @Composable
+    private fun margeDesCoins(): Dp {
+        val vue = LocalView.current
+        val densite = LocalDensity.current
+        val rayon = if (android.os.Build.VERSION.SDK_INT >= 31) {
+            vue.rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+        } else 0
+        // La part du rayon qui mord vers l'intérieur à 45° (1 − 1/√2), plus un peu d'air.
+        val px = rayon * 0.3f
+        return with(densite) { maxOf(18.dp, px.toDp() + 10.dp) }
     }
 
     private fun allumePosition(mv: MapView) {
@@ -269,6 +298,25 @@ class ExplorerActivity : ComponentActivity() {
         val TEXTE = Color(0xFFECE7DE)
         val SOURD = Color(0xFF9A948A)
         val ROUGE = Color(0xFFE0372F)
+
+        /**
+         * La carte aux couleurs d'Igor (croquis 59) : charbon chaud, eau bleu nuit, verts sourds, routes brunes,
+         * grands axes ambrés, noms en gris chaud. Toujours la nuit : la direction artistique d'Igor est sombre.
+         */
+        val PALETTE_CARTE: List<Pair<String, Value>> = listOf(
+            "lightPreset" to Value.valueOf("night"),
+            "theme" to Value.valueOf("monochrome"),
+            "showPointOfInterestLabels" to Value.valueOf(false),
+            "colorLand" to Value.valueOf("#181715"),
+            "colorWater" to Value.valueOf("#17242B"),
+            "colorGreenspace" to Value.valueOf("#1A2620"),
+            "colorRoads" to Value.valueOf("#3E3831"),
+            "colorTrunks" to Value.valueOf("#4A4036"),
+            "colorMotorways" to Value.valueOf("#6B5530"),
+            "colorBuildings" to Value.valueOf("#302D29"),
+            "colorPlaceLabels" to Value.valueOf("#8D867B"),
+            "colorRoadLabels" to Value.valueOf("#8D867B"),
+        )
 
         val MAISON_ICONE = ImageVector.Builder("maison", 24.dp, 24.dp, 24f, 24f).path(
             stroke = SolidColor(TEXTE), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round,

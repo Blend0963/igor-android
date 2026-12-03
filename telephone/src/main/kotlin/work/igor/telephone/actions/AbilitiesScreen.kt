@@ -1,0 +1,166 @@
+package work.igor.telephone.actions
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.Capability
+import work.igor.commun.Trigger
+import work.igor.telephone.Barlow
+import work.igor.telephone.IgorColors
+import work.igor.telephone.Toggle
+
+private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
+
+/** Une capacité telle que l'écran la montre : voulue par la personne, permise par Android. */
+data class AbilityRow(val capability: Capability, val on: Boolean, val granted: Boolean)
+
+/** Ce que montre « Ce qu'Igor peut faire sur ce téléphone » (lu par l'activité ; dessiné tel quel dans les captures). */
+data class AbilitiesInfo(
+    val rows: List<AbilityRow>,
+    val triggers: Map<Trigger, Boolean>,
+    /** L'appareil Bluetooth de la voiture choisi (son nom), ou null. */
+    val carName: String?,
+    /** Le Wi-Fi de la maison choisi, ou null. */
+    val homeSsid: String?,
+    /** La connexion permanente : sans elle, rien n'arrive au téléphone. */
+    val connection: Boolean,
+)
+
+class AbilitiesActions(
+    val onCapability: (Capability, Boolean) -> Unit = { _, _ -> },
+    /** Allumée mais pas permise : redemander la permission, ou ouvrir le réglage d'Android. */
+    val onGrant: (Capability) -> Unit = {},
+    val onTrigger: (Trigger, Boolean) -> Unit = { _, _ -> },
+    val onChooseCar: () -> Unit = {},
+    val onUseCurrentWifi: () -> Unit = {},
+    val onBack: () -> Unit = {},
+)
+
+/** Les mots de chaque capacité, pour la personne. */
+fun Capability.title(): String = when (this) {
+    Capability.Contacts -> "Contacts"
+    Capability.Calls -> "Appels"
+    Capability.CallLog -> "Journal d'appels"
+    Capability.Sms -> "SMS"
+    Capability.Notifications -> "Notifications"
+    Capability.Sound -> "Son"
+    Capability.Timer -> "Minuteur et réveil"
+    Capability.Calendar -> "Agenda"
+    Capability.Media -> "Musique"
+    Capability.Torch -> "Lampe torche"
+    Capability.Apps -> "Ouvrir une application"
+    Capability.Remote -> "Télécommande de l'autoradio"
+}
+
+fun Capability.detail(): String = when (this) {
+    Capability.Contacts -> "Chercher un contact et ses numéros."
+    Capability.Calls -> "Appeler (toujours après votre « oui »), répondre, raccrocher."
+    Capability.CallLog -> "Qui a appelé, et quand."
+    Capability.Sms -> "Lire les derniers reçus, en envoyer après votre « oui » (10 par heure au plus). Les codes à usage unique ne sont jamais lus."
+    Capability.Notifications -> "Lire les 50 dernières (gardées en mémoire du téléphone seulement), y répondre après votre « oui », les effacer. L'accès s'accorde dans Android."
+    Capability.Sound -> "Normal, vibreur, silencieux, ne pas déranger ; volumes. L'accès « Ne pas déranger » s'accorde dans Android."
+    Capability.Timer -> "Par l'horloge d'Android ; le prochain réveil."
+    Capability.Calendar -> "Lire les rendez-vous d'une période, en créer un."
+    Capability.Media -> "Lecture, pause, suivant, précédent. Passe par l'accès aux notifications."
+    Capability.Torch -> "L'allumer, l'éteindre."
+    Capability.Apps -> "Ouvrir une application par son nom."
+    Capability.Remote -> "L'autoradio peut piloter ce téléphone (appels, musique), seulement quand il est dans la voiture."
+}
+
+fun Trigger.title(): String = when (this) {
+    Trigger.Car -> "Je monte en voiture"
+    Trigger.Charger -> "Le téléphone est branché"
+    Trigger.HomeWifi -> "Je suis sur le Wi-Fi de la maison"
+    Trigger.Home -> "J'arrive ou je pars de la maison"
+}
+
+/**
+ * « Ce qu'Igor peut faire sur ce téléphone » (téléphone seulement) : un
+ * interrupteur par capacité, éteint par défaut, qui demande la permission
+ * d'Android en s'allumant ; puis les déclencheurs, chacun à part.
+ */
+@Composable
+fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
+    Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Text("‹  Ce qu'Igor peut faire sur ce téléphone", style = style.copy(fontSize = 20.sp),
+                modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
+            Text("Tout est éteint au départ. Allumé, Igor ne s'en sert que quand vous le lui demandez ; un appel, un SMS ou une réponse attend votre « oui », et laisse une notification.",
+                style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = 4.dp))
+            if (!info.connection) Warn("Fonctionne avec la connexion permanente : activez « Rester connecté à Igor » dans les réglages.")
+
+            Section("Capacités")
+            for (r in info.rows) {
+                val missing = r.on && !r.granted
+                Toggle(r.capability.title(), r.on, { actions.onCapability(r.capability, it) },
+                    detail = if (missing) "Permission d'Android manquante : touchez « Accorder » ci-dessous." else r.capability.detail())
+                if (missing) Link("Accorder : ${r.capability.title()}") { actions.onGrant(r.capability) }
+                if (r.capability == Capability.Remote && r.on && (info.triggers[Trigger.Car] != true || info.carName == null))
+                    Warn("Il faut aussi le déclencheur « voiture » : la télécommande ne marche que quand le téléphone est dans la voiture.")
+            }
+
+            Section("Prévenir Igor quand…")
+            for (t in Trigger.entries) {
+                val on = info.triggers[t] == true
+                val detail = when (t) {
+                    Trigger.Car -> info.carName?.let { "Le Bluetooth se connecte à « $it »." } ?: "Choisissez l'appareil Bluetooth de la voiture."
+                    Trigger.Charger -> "Branché ou débranché."
+                    Trigger.HomeWifi -> info.homeSsid?.let { "Wi-Fi « $it »." } ?: "Choisissez le Wi-Fi de la maison (celui où vous êtes)."
+                    Trigger.Home -> "Déduit du Wi-Fi de la maison : arrivée dès qu'il est là, départ après 5 minutes sans lui."
+                }
+                Toggle(t.title(), on, { actions.onTrigger(t, it) }, detail = detail)
+                when (t) {
+                    Trigger.Car -> if (on) Link(if (info.carName == null) "Choisir l'appareil de la voiture" else "Changer d'appareil", actions.onChooseCar)
+                    // Le choix du Wi-Fi sous le premier des deux qui est allumé.
+                    Trigger.HomeWifi, Trigger.Home -> if (on && (t == Trigger.HomeWifi || info.triggers[Trigger.HomeWifi] != true))
+                        Link(if (info.homeSsid == null) "Utiliser le Wi-Fi actuel" else "Remplacer par le Wi-Fi actuel", actions.onUseCurrentWifi)
+                    else -> {}
+                }
+            }
+            Text("Android ne donne le nom du Wi-Fi qu'avec l'accès à la position (« Toujours autoriser » pour qu'il le donne application fermée). Igor ne s'en sert pas pour autre chose.",
+                style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 8.dp))
+            Text("Ces déclencheurs deviennent des capteurs dans Home Assistant : on peut y attacher des consignes.",
+                style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+
+            Spacer(Modifier.height(18.dp))
+            Text("Si Android répond « paramètre restreint » : Informations sur l'application → ⋮ → « Autoriser les paramètres restreints », puis réessayez.",
+                style = style.copy(color = IgorColors.sourd, fontSize = 12.sp))
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = 22.dp, bottom = 2.dp))
+}
+
+@Composable
+private fun Warn(text: String) {
+    Text(text, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun Link(label: String, onClick: () -> Unit) {
+    Text(label, style = style.copy(fontSize = 14.sp, color = IgorColors.ambre),
+        modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp))
+}

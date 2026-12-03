@@ -97,14 +97,14 @@ class BoardTest {
 
     @Test fun `a view without igor-wall shows its cards in one column, sections side by side`() {
         val b = board("""[
-            {"path":"a","title":"A","cards":[{"type":"custom:igor-alerts-card"},{"type":"entities","entities":["light.a"]}]},
+            {"path":"a","title":"A","cards":[{"type":"custom:igor-alerts-card"},{"type":"custom:une-autre-carte","entities":["light.a"]}]},
             {"path":"b","type":"sections","sections":[{"cards":[{"type":"custom:igor-alerts-card"}]},{"cards":[{"type":"custom:igor-assist-card"}]}]},
             {"title":"sans chemin","cards":[]},
             {"path":"Mauvais Chemin","cards":[]}
         ]""")
         assertEquals(listOf("a", "b"), b.views.map { it.path })
         assertEquals(2, b.views[0].columns[0].size)
-        assertEquals(Card.Unknown("entities"), b.views[0].columns[0][1])
+        assertEquals(Card.Unknown("custom:une-autre-carte"), b.views[0].columns[0][1])
         assertEquals(2, b.views[1].columns.size)
         assertEquals("a", b.views[0].title.lowercase())
     }

@@ -20,6 +20,9 @@ import java.util.Base64
 /** How a request reaches the site (HttpURLConnection on the phone, a script in tests). */
 interface Transport {
     suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): Answer
+    /** An answer kept as bytes (a camera's picture); a transport without it reads no picture. */
+    suspend fun fetch(method: String, url: String, headers: Map<String, String>): BinaryAnswer =
+        throw SiteException(0, "Pas d'images sur cet appareil.")
 }
 
 data class Answer(val status: Int, val body: String)
@@ -91,6 +94,8 @@ class SiteClient(
     clockOffset: Long = 0,
     /** How the stream of changes is opened (/site/app/evenements); none, no stream. */
     private val stream: StreamTransport? = null,
+    /** Nothing at all read on the stream for this long (the site speaks every 25 s): it is dead, let go. */
+    private val streamIdleMs: Long = 45_000,
 ) : HouseSource, LinkSource {
     var deviceId: String? = deviceId
         private set
@@ -142,9 +147,36 @@ class SiteClient(
     /** Le jeton public de Mapbox et le style, pour Explorer (le rôle doit avoir droit à la carte). */
     suspend fun carte(): CarteMapbox {
         val a = signed("GET", "/site/app/geo/mapbox", null)
-        if (a.status == 403 || a.status == 404) throw SiteException(a.status, "Ce téléphone n'a pas le droit d'ouvrir la carte.", errorOf(a.body))
+        if (a.status == 403) throw SiteException(403, "Ce téléphone n'a pas le droit d'ouvrir la carte.", errorOf(a.body))
+        // No such route: a site older than the map's door.
+        if (a.status == 404) throw SiteException(404, "Le site n'a pas encore la carte : mettez Igor à jour (0.63.0 ou plus).", errorOf(a.body))
         if (a.status == 503) throw SiteException(503, "La carte (igor-geo) ne répond pas.", errorOf(a.body))
         return CarteMapbox.lis(ok(a).body)
+    }
+
+    /** Les appareils et les rôles (§ 8, appareil administrateur) ; décodage strict dans Appareils.kt. */
+    suspend fun appareils(): DeviceList {
+        val a = signed("GET", "/site/app/appareils", null)
+        if (a.status != 200) throw SiteException(a.status, AppareilsWire.refusal(a.status, null, false), errorOf(a.body))
+        return AppareilsWire.list(a.body)
+    }
+
+    /** Le code à saisir sur l'autre appareil ; rien n'est envoyé sans nom ni avec un rôle illisible. */
+    suspend fun appareilCode(nom: String, role: String): PairingCode {
+        val name = AppareilsWire.cleanName(nom)
+        if (name.isEmpty()) throw SiteException(0, "Donnez un nom à l'appareil.")
+        if (!AppareilsWire.ROLE.matches(role)) throw SiteException(0, "Choisissez un rôle.")
+        val body = JsonObject(mapOf("nom" to JsonPrimitive(name), "role" to JsonPrimitive(role))).toString().toByteArray()
+        val a = signed("POST", "/site/app/appareils/code", body)
+        if (a.status != 200) throw SiteException(a.status, AppareilsWire.refusal(a.status, null, false, errorOf(a.body)), errorOf(a.body))
+        return AppareilsWire.code(a.body)
+    }
+
+    /** Confirmer, déverrouiller, révoquer, notification d'essai. */
+    suspend fun appareilGeste(geste: DeviceGesture, id: String): Outcome {
+        if (!AppareilsWire.ID.matches(id)) return Outcome.Failed("Appareil inconnu.")
+        val a = signed("POST", "/site/app/appareils/${geste.path}", JsonObject(mapOf("id" to JsonPrimitive(id))).toString().toByteArray())
+        return if (a.status == 200) Outcome.Done else Outcome.Failed(AppareilsWire.refusal(a.status, geste, id == deviceId, errorOf(a.body)))
     }
 
     suspend fun tableaux(): List<BoardRef> {
@@ -209,7 +241,7 @@ class SiteClient(
         try {
             emit(Event.Opened)
             val parser = SseParser()
-            a.lines.collect { line -> parser.feed(line)?.let { emit(it) } }
+            a.lines.idleLimit(streamIdleMs).collect { line -> parser.feed(line)?.let { emit(it) } }
         } finally {
             a.close()
         }
@@ -292,6 +324,88 @@ class SiteClient(
         return delivery(signed("POST", "/site/app/etat", body))
     }
 
+    /** The phone's answer to an action (contrat téléphone-IA § 2, `POST /reponse`); 404: no longer waited for. */
+    suspend fun answer(id: String, outcome: ActionOutcome): Delivery = delivery(signed("POST", "/site/app/reponse", ActionReplyWire.body(id, outcome)))
+
+    /** A trigger of the phone (contrat § 4, `POST /declencheur`); 429 under 2 s per name. */
+    suspend fun sendTrigger(t: Trigger, active: Boolean, at: Long): Delivery = delivery(signed("POST", "/site/app/declencheur", TriggerWire.body(t, active, at)))
+
+    /** The call and the music, for the car radio (contrat § 4, `POST /telephone`); 429 under 1 s. */
+    suspend fun sendPhoneState(s: PhoneState): Delivery = delivery(signed("POST", "/site/app/telephone", PhoneStateWire.body(s)))
+
+    /**
+     * The car radio drives the owner's phone (contrat § 5, `POST /telecommande`):
+     * the reduced list only, never sent otherwise.
+     */
+    suspend fun remote(action: PhoneAction): ActionOutcome {
+        if (!action.name.remote) return ActionOutcome.Err(ActionError.Refused, "L'autoradio ne peut pas le demander.")
+        val (nom, args) = Actions.encode(action)
+        val a = signed("POST", "/site/app/telecommande", JsonObject(mapOf("nom" to JsonPrimitive(nom), "arguments" to args)).toString().toByteArray())
+        val read = runCatching { json.parseToJsonElement(a.body) as? JsonObject }.getOrNull()?.let(ActionReplyWire::read)
+        if (read != null) return read
+        return when (a.status) {
+            401, 403 -> ActionOutcome.Err(ActionError.Refused, "Cet autoradio n'a pas le droit de piloter le téléphone.")
+            429 -> ActionOutcome.Err(ActionError.Limit, "Trop de demandes : réessayez dans un instant.")
+            else -> ActionOutcome.Err(ActionError.Failed, "Le site a répondu ${a.status}.")
+        }
+    }
+
+    // ----- What the cards read (contract § 7). -----
+
+    /** A reading service's answer (`resultat`, null when the service gave none); only the closed list is asked. */
+    suspend fun lire(service: String, data: JsonObject = JsonObject(emptyMap())): JsonElement {
+        if (service !in READ_SERVICES) throw SiteException(0, "Service de lecture inconnu.")
+        val body = JsonObject(mapOf("service" to JsonPrimitive(service), "data" to data)).toString().toByteArray()
+        val o = runCatching { json.parseToJsonElement(ok(signed("POST", "/site/app/lire", body)).body) as JsonObject }
+            .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
+        return o["resultat"] ?: throw SiteException(200, "Réponse du site illisible.")
+    }
+
+    /** A few entities over the last hours (8 at most, 1 to 168 h). */
+    suspend fun historique(entities: List<String>, hours: Int): Map<String, List<Point>> {
+        val ids = entities.filter(ENTITY::matches).distinct().take(8)
+        if (ids.isEmpty()) return emptyMap()
+        val a = signed("GET", "/site/app/historique?entites=${ids.joinToString(",")}&heures=${hours.coerceIn(1, 168)}", null)
+        return CardWire.series(answerObject(a))
+    }
+
+    /** Home Assistant's statistics, by hour or by day (8 entities, 1 to 2160 h). */
+    suspend fun statistiques(entities: List<String>, period: String, hours: Int): Map<String, List<Stat>> {
+        val ids = entities.filter(ENTITY::matches).distinct().take(8)
+        if (ids.isEmpty()) return emptyMap()
+        val body = JsonObject(mapOf(
+            "entites" to JsonArray(ids.map(::JsonPrimitive)),
+            "periode" to JsonPrimitive(if (period == "day") "day" else "hour"),
+            "heures" to JsonPrimitive(hours.coerceIn(1, 2160)),
+        )).toString().toByteArray()
+        return CardWire.stats(answerObject(signed("POST", "/site/app/statistiques", body)))
+    }
+
+    /** A camera's (or an image entity's) picture, JPEG or PNG, 4 MB at most; null when there is none. */
+    suspend fun image(entity: String): ByteArray? {
+        if (!PICTURE.matches(entity)) throw SiteException(0, "Pas une caméra.")
+        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        val path = "/site/app/image?entity=$entity"
+        for (attempt in 0..1) {
+            val a = transport.fetch("GET", site.base + path, Protocol.headers(signer, id, "GET", site.host, path, ByteArray(0), clock() + clockOffset))
+            if (a.status == 401) {
+                val serverTime = clockRefusal(a.bytes.decodeToString())
+                if (serverTime != null) { clockOffset = serverTime - clock(); continue }
+            }
+            if (a.status != 200) return null
+            val type = a.type?.substringBefore(';')?.trim()?.lowercase()
+            if (type != "image/jpeg" && type != "image/png") return null
+            return a.bytes.takeIf { it.isNotEmpty() && it.size <= 4 * 1024 * 1024 }
+        }
+        return null
+    }
+
+    /** The rooms and each entity's device (Docker, Proxmox, the alarm clock find theirs by it). */
+    suspend fun registre(): Registry = CardWire.registry(answerObject(signed("GET", "/site/app/registre", null)))
+
+    private fun answerObject(a: Answer): JsonObject = runCatching { json.parseToJsonElement(ok(a).body) as JsonObject }
+        .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
+
     private fun delivery(a: Answer): Delivery = when (a.status) {
         200, 204 -> Delivery.Done
         403 -> Delivery.NotAllowed
@@ -343,6 +457,7 @@ class SiteClient(
         val HOME = Regex("^/igor-[a-z0-9-]{1,40}(/[a-z0-9-]{1,60})?$")
         val ICON = Regex("^mdi:[a-z0-9-]{1,64}$")
         val AUDIO = Regex("^audio/[a-z0-9.+-]{1,40}$")
+        val PICTURE = Regex("^(camera|image)\\.[a-z0-9_]+$")
     }
 
     private fun obj(text: String): JsonObject = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { JsonObject(emptyMap()) }

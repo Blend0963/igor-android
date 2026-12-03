@@ -51,13 +51,13 @@ data class SecurityCard(val title: String?, val alarm: String, val active: Strin
 
 data class HistorySeries(val entity: String, val name: String?, val color: Long?)
 
-/** custom:igor-history-card: the last value of each line, no graph for now. */
-data class HistoryCard(val title: String?, val series: List<HistorySeries>) : Card
+/** custom:igor-history-card (and Home Assistant's history-graph): its lines over the last `hours`. */
+data class HistoryCard(val title: String?, val series: List<HistorySeries>, val hours: Int = 24) : Card
 
 /** Null when malformed (then « à venir »), or when the type is not one of these. */
 internal fun readMore(type: String, o: JsonObject): Card? = when (type) {
     "custom:igor-energy-card" -> EnergyCard(o.ent("entity") ?: return null, o.s("title"))
-    "custom:igor-bank-card" -> if ((o.s("show") ?: "overview") != "overview") null else BankCard(
+    "custom:igor-bank-card" -> if ((o.s("show") ?: "overview") != "overview") readBankMode(o) else BankCard(
         title = o.s("title"),
         total = o.ent("total"),
         accounts = o.arr("accounts").mapNotNull { e ->
@@ -84,9 +84,9 @@ internal fun readMore(type: String, o: JsonObject): Card? = when (type) {
                 else -> null
             }
         }
-        if (series.isEmpty()) null else HistoryCard(o.s("title"), series.take(8))
+        if (series.isEmpty()) null else HistoryCard(o.s("title"), series.take(8), ((o["hours"] as? JsonPrimitive)?.doubleOrNull?.toInt() ?: 24).coerceIn(1, 2160))
     }
-    else -> null
+    else -> readSite(type, o)
 }
 
 private val VIEW_PATH = Regex("^[a-z0-9-]{1,60}$")

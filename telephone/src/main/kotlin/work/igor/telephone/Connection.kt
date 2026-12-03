@@ -3,7 +3,8 @@ package work.igor.telephone
 /*
  * La connexion permanente (plan 5).
  *
- * Un service au premier plan tient ouvert le flux du site (/site/app/evenements),
+ * Un service au premier plan tient ouvert le flux du site (/site/app/evenements,
+ * le même que celui de l'écran : [Live]),
  * le rouvre après une attente croissante (60 s au plus), affiche les
  * notifications d'Igor, exécute ses ordres et acquitte le tout (/site/app/recu).
  * La logique (lecture, validation, dédoublonnage, acquittement, attente) est
@@ -44,6 +45,7 @@ import work.igor.commun.DeviceOrder
 import work.igor.commun.Event
 import work.igor.commun.Fix
 import work.igor.commun.LinkHandler
+import work.igor.commun.LinkSource
 import work.igor.commun.LinkStatus
 import work.igor.commun.SeenIds
 import work.igor.telephone.position.PositionLink
@@ -134,6 +136,8 @@ class ConnectionService : Service() {
     private fun registerExtensions() {
         // Position et autoradio : état de l'appareil, position du téléphone, relais GPS.
         Connection.register(PositionLink)
+        // Le téléphone et l'IA : déclencheurs, état de l'appel et de la musique pour l'autoradio.
+        Connection.register(work.igor.telephone.actions.PhoneLink)
     }
 
     /** Android a refusé le premier plan (onCreate) : le service s'arrête sans rien lancer. */
@@ -159,7 +163,9 @@ class ConnectionService : Service() {
     private suspend fun follow() {
         val store = Store(applicationContext)
         val client = Site.client(applicationContext) ?: run { stopSelf(); return }
-        val link = DeviceLink(client, Handler(), SeenIds.decode(store.seen), onSeen = { store.seen = it.encode() })
+        // Le flux partagé avec l'écran : un seul par appareil (Live) ; les acquittements passent par le client.
+        val source = object : LinkSource by client { override fun events() = Live.events(applicationContext) }
+        val link = DeviceLink(source, Handler(), SeenIds.decode(store.seen), onSeen = { store.seen = it.encode() })
         val watch = scope.launch {
             link.status.collect { s ->
                 Connection.setStatus(s)
@@ -187,6 +193,10 @@ class ConnectionService : Service() {
             when (e) {
                 // Les états servent aussi à l'écran, s'il est ouvert (le magasin de la maison est le même).
                 is Event.State -> House.store.apply(e)
+                // Une demande d'Igor (contrat téléphone-IA § 2) : vérifiée, exécutée et répondue hors du fil du flux.
+                is Event.Action -> work.igor.telephone.actions.PhoneActions.handle(this@ConnectionService, e.request)
+                // L'autoradio : l'état du téléphone du propriétaire, pour son écran « Téléphone ».
+                is Event.Phone -> work.igor.telephone.actions.RemotePhone.update(e.state)
                 // La batterie et l'écran : DeviceStateReporter (PositionLink), à chaque changement notable.
                 else -> {}
             }
