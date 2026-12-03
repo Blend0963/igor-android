@@ -52,6 +52,8 @@ import com.mapbox.geojson.Polygon
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.GlyphsRasterizationMode
 import com.mapbox.maps.MapInitOptions
+import com.mapbox.maps.MapLoadingError
+import com.mapbox.maps.MapLoadingErrorType
 import com.mapbox.maps.MapView
 import com.mapbox.maps.OfflineManager
 import com.mapbox.maps.Style
@@ -103,7 +105,11 @@ class EssaiActivity : ComponentActivity() {
     private val enLigneMesure = MesureImages()
     private val horsLigneMesure = MesureImages()
     private var horsLigneOk: Boolean? = null
-    private val erreurs = mutableListOf<String>()
+    // Chaque erreur une seule fois, avec le nombre de fois où elle est revenue
+    private val erreurs = linkedMapOf<String, Int>()
+    private var prevues = 0L
+    private var manquantes = 0
+    private var heure = ""
     private var dernierImage = 0L
     private var attendHorsLigne = false
 
@@ -165,7 +171,7 @@ class EssaiActivity : ComponentActivity() {
                         // Un point de départ neutre (Paris) : déplacez la carte vers la zone à essayer.
                         mv.mapboxMap.setCamera(CameraOptions.Builder().center(Point.fromLngLat(2.3522, 48.8566)).zoom(15.0).pitch(60.0).build())
                         mv.setOnFpsChangedListener { fps -> surImage(fps) }
-                        mv.mapboxMap.subscribeMapLoadingError { e -> main.post { surErreur(e.message) } }
+                        mv.mapboxMap.subscribeMapLoadingError { e -> main.post { surErreur(e) } }
                         mv.mapboxMap.subscribeMapIdle { main.post { surRepos() } }
                     }
                 },
@@ -187,7 +193,7 @@ class EssaiActivity : ComponentActivity() {
                     listOf(14, 16).forEach { z -> FilterChip(selected = zoomMax == z, onClick = { zoomMax = z }, label = { Text("$z") }) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { telecharger() }, enabled = !occupe && !horsLigne) { Text("Télécharger") }
+                    Button(onClick = { telecharger() }, enabled = !occupe) { Text("Télécharger") }
                     OutlinedButton(onClick = { lancerParcours() }, enabled = parcours?.isActive != true) { Text("Parcours 30 s") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -209,7 +215,10 @@ class EssaiActivity : ComponentActivity() {
         val mv = mapView ?: return
         val c = mv.mapboxMap.cameraState.center
         val z = ZoneCarte.autour(c.latitude(), c.longitude(), rayonKm) ?: run { etat = "Zone impossible ici."; return }
-        zone = z; occupe = true; erreurs.clear(); ressources = 0; octets = 0
+        // Télécharger demande le réseau : on le rallume s'il était coupé. Relancer sur la même zone reprend ce qui manque.
+        if (horsLigne) couperReseau(false)
+        zone = z; occupe = true; erreurs.clear(); ressources = 0; octets = 0; prevues = 0
+        heure = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.FRANCE).format(java.util.Date())
         val debut = System.currentTimeMillis()
         var styleFini = false
         var tuilesFinies = false
@@ -227,7 +236,7 @@ class EssaiActivity : ComponentActivity() {
             { _ -> },
             { resultat ->
                 main.post {
-                    resultat.error?.let { erreurs += "style : $it" }
+                    resultat.error?.let { note("style : $it") }
                     styleFini = true
                     fin()
                 }
@@ -253,13 +262,14 @@ class EssaiActivity : ComponentActivity() {
             { p ->
                 main.post {
                     ressources = p.completedResourceCount
+                    prevues = p.requiredResourceCount
                     octets = p.completedResourceSize
                     etat = "Tuiles : ${p.completedResourceCount} / ${p.requiredResourceCount} · ${taille(p.completedResourceSize)}"
                 }
             },
         ) { resultat ->
             main.post {
-                resultat.error?.let { erreurs += "tuiles : $it" }
+                resultat.error?.let { note("tuiles : $it") }
                 tuilesFinies = true
                 fin()
             }
@@ -280,17 +290,30 @@ class EssaiActivity : ComponentActivity() {
         if (coupe) {
             attendHorsLigne = true
             horsLigneOk = null
+            manquantes = 0
             etat = "Hors ligne : rechargement de la carte depuis le téléphone…"
-        }
+            // Si la carte n'a toujours pas fini au bout de 30 s, elle ne vient pas du téléphone.
+            main.postDelayed({
+                if (horsLigne && attendHorsLigne) {
+                    attendHorsLigne = false; horsLigneOk = false
+                    etat = "Hors ligne : la carte ne finit pas de s'afficher (voir le rapport)."; majRapport()
+                }
+            }, 30_000)
+        } else attendHorsLigne = false
         mv.mapboxMap.loadStyle(Style.STANDARD)
     }
 
-    private fun surErreur(message: String) {
-        erreurs += message
-        if (horsLigne && attendHorsLigne) {
+    private fun note(message: String) { erreurs[message] = (erreurs[message] ?: 0) + 1 }
+
+    // Hors ligne, une tuile manquante n'empêche pas la carte de s'afficher : en 3D penchée, l'horizon dépasse la zone.
+    // Seul le style (ou 30 s sans que la carte finisse) dit qu'elle ne s'affiche pas.
+    private fun surErreur(e: MapLoadingError) {
+        note("${e.type.name.lowercase()} ${e.sourceId ?: ""} : ${e.message}".replace("  ", " "))
+        if (horsLigne && e.type == MapLoadingErrorType.TILE) manquantes++
+        if (horsLigne && attendHorsLigne && e.type == MapLoadingErrorType.STYLE) {
             horsLigneOk = false
             attendHorsLigne = false
-            etat = "Hors ligne : la carte ne s'affiche pas entièrement (voir le rapport)."
+            etat = "Hors ligne : le style ne se charge pas depuis le téléphone (voir le rapport)."
         }
         majRapport()
     }
@@ -299,7 +322,7 @@ class EssaiActivity : ComponentActivity() {
         if (horsLigne && attendHorsLigne) {
             attendHorsLigne = false
             horsLigneOk = true
-            etat = "Hors ligne : la carte s'affiche. Lancez le parcours, puis regardez si des bâtiments manquent."
+            etat = "Hors ligne : la carte s'affiche ($manquantes tuiles manquantes). Lancez le parcours, regardez si des bâtiments manquent."
             majRapport()
         }
     }
@@ -343,7 +366,9 @@ class EssaiActivity : ComponentActivity() {
         rapport = RapportEssai(
             appareil = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
             zone = z, zoomMax = zoomMax, ressources = ressources, octets = octets, dureeS = dureeS,
-            enLigne = enLigneMesure, horsLigne = horsLigneMesure, horsLigneOk = horsLigneOk, erreurs = erreurs.toList(),
+            enLigne = enLigneMesure, horsLigne = horsLigneMesure, horsLigneOk = horsLigneOk,
+            erreurs = erreurs.map { (m, n) -> if (n > 1) "$m (×$n)" else m },
+            prevues = prevues, manquantes = manquantes, heure = heure,
         ).texte()
     }
 

@@ -78,17 +78,21 @@ data class RapportEssai(
     val horsLigne: MesureImages,
     val horsLigneOk: Boolean?,
     val erreurs: List<String>,
+    val prevues: Long = 0,
+    val manquantes: Int = 0,
+    val heure: String = "",
 ) {
     fun texte(): String = buildString {
-        appendLine("Essai de la carte Mapbox hors ligne — $appareil")
+        appendLine("Essai de la carte Mapbox hors ligne — $appareil" + if (heure.isNotEmpty()) ", $heure" else "")
         val cote = (2 * zone.rayonKm).roundToInt()
         appendLine("Zone : carré de $cote km de côté (${zone.surfaceKm2.roundToInt()} km²), zooms 0 à $zoomMax")
         val duree = if (dureeS >= 60) "${dureeS / 60} min ${dureeS % 60} s" else "$dureeS s"
-        appendLine("Téléchargé : ${taille(octets)}, $ressources ressources, en $duree")
+        val compte = if (prevues > 0) "$ressources / $prevues" else "$ressources"
+        appendLine("Téléchargé : ${taille(octets)}, $compte ressources, en $duree")
         appendLine("En ligne : ${enLigne.resume()}")
         appendLine("Hors ligne : " + when (horsLigneOk) {
-            true -> "la carte s'affiche — ${horsLigne.resume()}"
-            false -> "la carte ne s'affiche pas"
+            true -> "la carte s'affiche, $manquantes tuiles manquantes (hors de la zone ou pas téléchargées) — ${horsLigne.resume()}"
+            false -> "la carte ne s'affiche pas" + if (horsLigne.nombre > 0) " — ${horsLigne.resume()}" else ""
             null -> "pas encore essayé"
         })
         if (erreurs.isNotEmpty()) {

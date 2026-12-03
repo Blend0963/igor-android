@@ -77,9 +77,12 @@ class TailleTest {
             appareil = "autoradio", zone = ZoneCarte.autour(48.85, 2.35, 10.0)!!, zoomMax = 16,
             ressources = 1234, octets = 300L * 1024 * 1024, dureeS = 95, enLigne = MesureImages().apply { ajoute(50.0) },
             horsLigne = MesureImages().apply { ajoute(45.0) }, horsLigneOk = true, erreurs = listOf("une tuile refusée"),
+            prevues = 1500, manquantes = 3, heure = "3 déc. 18:05",
         ).texte()
         assertTrue(r.contains("Zone : carré de 20 km de côté (400 km²), zooms 0 à 16"))
-        assertTrue(r.contains("Téléchargé : 300 Mo, 1234 ressources, en 1 min 35 s"))
+        assertTrue(r.contains("Téléchargé : 300 Mo, 1234 / 1500 ressources, en 1 min 35 s"))
+        assertTrue(r.contains("3 déc. 18:05"))
+        assertTrue(r.contains("3 tuiles manquantes"))
         assertTrue(r.contains("Hors ligne : la carte s'affiche"))
         assertTrue(r.contains("une tuile refusée"))
         assertFalse(r.contains("pk."))
