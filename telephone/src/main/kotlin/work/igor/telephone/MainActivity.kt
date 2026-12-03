@@ -356,6 +356,8 @@ class MainActivity : FragmentActivity() {
             onSite = openSite,
             onCall = { call -> scope.launch { House.run(this@MainActivity, call) } },
             onGo = { g -> if (!tablet) go(g) },
+            data = remember { work.igor.commun.SiteCardSource { House.client(this@MainActivity) } },
+            onLink = { if (!tablet && it.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
         )
 
         // La sortie de la tablette, sans rien de dessiné : un doigt tenu 5 s dans le coin en haut à droite, puis le verrou.

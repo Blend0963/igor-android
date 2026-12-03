@@ -46,6 +46,12 @@ data class CardEnv(
     val onCall: (ServiceCall) -> Unit = {},
     /** Opens another board, or a page of this one (the bank's « Ma banque › »). */
     val onGo: (Go) -> Unit = {},
+    /** What the cards read besides the states (journal, history, pictures…), never the network itself. */
+    val data: work.igor.commun.CardSource = work.igor.commun.CardSource.NONE,
+    /** The time the cards show (the captures fix it). */
+    val now: () -> java.time.ZonedDateTime = { java.time.ZonedDateTime.now() },
+    /** Opens a web page in the browser (an article, a link of a note): https only, never on the tablet. */
+    val onLink: (String) -> Unit = {},
 )
 
 val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
@@ -79,5 +85,6 @@ fun AnyCard(card: Card, env: CardEnv, width: androidx.compose.ui.unit.Dp) {
         is SecurityCard -> SecurityView(card, env)
         is HistoryCard -> HistoryView(card, env)
         is SoundCard -> SoundView(card, env)
+        is work.igor.commun.SiteCard -> SiteCardView(card, env)
     }
 }
