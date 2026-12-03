@@ -86,6 +86,13 @@ object Abilities {
     /** Les déclencheurs allumés (annoncés au site par leur nom), sur un téléphone seulement. */
     fun triggersOn(ctx: Context): List<Trigger> = if (!phone(ctx)) emptyList() else Trigger.entries.filter { triggerWanted(ctx, it) }
 
+    /** Le socle : enregistrer les trajets quand le téléphone charge, connecté à la voiture (éteint au départ). */
+    fun dockTrips(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-trajets", false)
+    fun setDockTrips(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("socle-trajets", on).apply() }
+
+    /** « Afficher par-dessus les autres applications » : Explorer s'ouvre seul quand un trajet commence. */
+    fun overlayGranted(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
+
     /** L'appareil Bluetooth de la voiture : son adresse et son nom, choisis dans les appareils appairés. */
     var Context.carAddress: String?
         get() = prefs(this).getString("voiture-adresse", null)

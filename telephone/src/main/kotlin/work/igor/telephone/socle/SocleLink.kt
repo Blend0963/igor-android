@@ -1,0 +1,305 @@
+package work.igor.telephone.socle
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Looper
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import work.igor.commun.LinkStatus
+import work.igor.commun.explorer.DetecteurSocle
+import work.igor.commun.explorer.Enregistreur
+import work.igor.commun.explorer.EvenementSocle
+import work.igor.commun.explorer.FileTrajets
+import work.igor.commun.explorer.PointTrajet
+import work.igor.commun.explorer.Socle
+import work.igor.commun.explorer.SocleTrajets
+import work.igor.commun.explorer.TrajetEnCoursInfo
+import work.igor.commun.explorer.TrajetFerme
+import work.igor.telephone.ConnectionListener
+import work.igor.telephone.ConnectionService
+import work.igor.telephone.MainActivity
+import work.igor.telephone.R
+import work.igor.telephone.Site
+import work.igor.telephone.actions.Abilities
+import work.igor.telephone.actions.Abilities.carAddress
+import work.igor.telephone.actions.CarLink
+import work.igor.telephone.position.LocationAccess
+import java.io.File
+import java.lang.ref.WeakReference
+
+/**
+ * Le socle (conception « socle et mode trajet », § 4 ; croquis 64, image 1), sur la connexion permanente :
+ * téléphone qui charge ET connecté au Bluetooth de la voiture (l'appareil choisi pour le déclencheur « voiture »),
+ * réglage « Enregistrer mes trajets sur le socle » allumé, sur un téléphone seulement.
+ *
+ * - le trajet s'enregistre : une position par seconde en roulant, 5 m d'écart au moins (Enregistreur, commun),
+ *   écrite au fil de l'eau dans un fichier (FileTrajets) ; simplifiée à la fermeture ;
+ * - la notification « Trajet en cours · 12 km · 18 min » ; la toucher ouvre Explorer en mode trajet ;
+ *   Explorer s'ouvre de lui-même si « Afficher par-dessus les autres applications » est accordé ;
+ * - fermé après 3 min sans charge ou sans Bluetooth (repris s'il revient avant) ou par « Terminer » ;
+ * - envoyé à Igor (POST trips d'igor-geo), gardé jusqu'au « reçu », 30 jours au plus.
+ * La logique est dans commun (Socle.kt) et y est essayée ; ici, seulement Android. Fil principal.
+ */
+@SuppressLint("StaticFieldLeak")
+object SocleLink : ConnectionListener {
+    private var service: WeakReference<Context>? = null
+    private var app: Context? = null
+    private var scope: CoroutineScope? = null
+    private var file: FileTrajets? = null
+    private val detecteur = DetecteurSocle()
+    private var enregistreur: Enregistreur? = null
+    private var ecoute = false
+    /** Le flux du site est ouvert ; le dernier envoi a manqué le réseau. « hors ligne » : l'un ou l'autre. */
+    private var lien = true
+    private var envoiManque = false
+    private val horsLigne get() = !lien || envoiManque
+    private var envoi: Job? = null
+    private var charge = false
+    private var voiture = false
+
+    /** Un trajet s'enregistre : le service demande aussi le type « location » (Android 14 et plus). */
+    @Volatile var enregistre = false
+        private set
+
+    fun voulu(c: Context): Boolean = Abilities.phone(c) && Abilities.dockTrips(c) && c.carAddress != null
+
+    override fun onStarted(service: Context) {
+        this.service = WeakReference(service)
+        app = service.applicationContext
+        refresh()
+    }
+
+    override fun onStopped(service: Context) {
+        arrete(fermer = true)
+        this.service = null
+    }
+
+    override fun onStatus(status: LinkStatus) {
+        val avant = horsLigne
+        lien = status == LinkStatus.Connected
+        if (avant != horsLigne) { publie(); notifie() }
+        // Le réseau revient : ce qui attend part.
+        if (status == LinkStatus.Connected) envoie()
+    }
+
+    /** Les réglages relus (l'écran des capacités l'appelle) ; rien si la connexion ne tourne pas. */
+    fun refresh() {
+        val c = app ?: return
+        if (voulu(c)) demarre(c) else arrete(fermer = true)
+    }
+
+    private fun demarre(c: Context) {
+        if (scope != null) return
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        scope = s
+        val f = FileTrajets(File(c.filesDir, "trajets"))
+        file = f
+        canal(c)
+        SocleTrajets.enAttente = { f.enAttente() }
+        SocleTrajets.termine = { s.launch { evenement(detecteur.termine(System.currentTimeMillis())) } }
+        val filtre = IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED); addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        }
+        ContextCompat.registerReceiver(c, recepteur, filtre, ContextCompat.RECEIVER_EXPORTED)
+        charge = enCharge(c)
+        voiture = CarLink.connectedNow(c)
+        // Un trajet resté ouvert (l'application tuée en route) : repris s'il est encore sur le socle, sinon fermé.
+        f.enCours()?.let { e ->
+            if (charge && voiture && System.currentTimeMillis() - (e.points.lastOrNull()?.t ?: e.debut) < DetecteurSocle.GRACE_MS) {
+                detecteur.etat(true, true, e.debut)
+                ouvre(c, e.debut, e.points)
+            } else s.launch(Dispatchers.IO) { f.ferme(e.points.lastOrNull()?.t ?: e.debut) }
+        }
+        change()
+        s.launch { while (isActive) { delay(10_000); evenement(detecteur.tic(System.currentTimeMillis())); notifie() } }
+        s.launch { while (isActive) { envoie(); delay(if (enregistre) 120_000 else 15 * 60_000L); withContext(Dispatchers.IO) { f.purge() } } }
+    }
+
+    private fun arrete(fermer: Boolean) {
+        val c = app
+        if (fermer && detecteur.enTrajet) evenement(detecteur.termine(System.currentTimeMillis()))
+        scope?.cancel(); scope = null
+        c?.let { runCatching { it.unregisterReceiver(recepteur) } }
+        coupePosition()
+        SocleTrajets.termine = null
+        SocleTrajets.enCours.value = null
+    }
+
+    private val recepteur = object : BroadcastReceiver() {
+        @SuppressLint("MissingPermission")
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_POWER_CONNECTED -> charge = true
+                Intent.ACTION_POWER_DISCONNECTED -> charge = false
+                BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                    @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                    val voulu = c.carAddress
+                    if (d == null || voulu == null || !d.address.equals(voulu, ignoreCase = true)) return
+                    voiture = i.action == BluetoothDevice.ACTION_ACL_CONNECTED
+                }
+                else -> return
+            }
+            change()
+        }
+    }
+
+    private fun change() = evenement(detecteur.etat(charge, voiture, System.currentTimeMillis()))
+
+    private fun evenement(e: EvenementSocle?) {
+        val c = app ?: return
+        val f = file ?: return
+        when (e) {
+            null -> {}
+            is EvenementSocle.Commence -> {
+                val id = TrajetFerme.nouvelId(e.t)
+                f.ouvre(id, e.t)
+                ouvre(c, e.t, emptyList())
+                ouvreExplorer(c)
+            }
+            is EvenementSocle.Reprend -> notifie()
+            is EvenementSocle.Termine -> {
+                coupePosition()
+                enregistreur = null
+                enregistre = false
+                (service?.get() as? ConnectionService)?.refreshForeground()
+                SocleTrajets.enCours.value = null
+                c.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
+                scope?.launch(Dispatchers.IO) { f.ferme(e.fin); withContext(Dispatchers.Main) { envoie() } }
+            }
+        }
+    }
+
+    private fun ouvre(c: Context, debut: Long, deja: List<PointTrajet>) {
+        enregistreur = Enregistreur(debut, deja)
+        enregistre = true
+        (service?.get() as? ConnectionService)?.refreshForeground()
+        publie()
+        ecoutePosition(c)
+        notifie()
+    }
+
+    // --- la position, une par seconde ---
+    private val auditeur = object : LocationListener {
+        override fun onLocationChanged(l: Location) {
+            val e = enregistreur ?: return
+            val p = PointTrajet(l.time.takeIf { it > 0 } ?: System.currentTimeMillis(), l.latitude, l.longitude,
+                if (l.hasSpeed()) l.speed.toDouble() else null, if (l.hasAccuracy()) l.accuracy.toDouble() else null)
+            if (e.ajoute(p)) { file?.ajoute(p); publie() }
+        }
+        @Deprecated("Android < 10") override fun onStatusChanged(p: String?, s: Int, b: Bundle?) {}
+        override fun onProviderEnabled(p: String) {}
+        override fun onProviderDisabled(p: String) {}
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun ecoutePosition(c: Context) {
+        if (ecoute || !LocationAccess.any(c)) return
+        val lm = c.getSystemService(LocationManager::class.java) ?: return
+        val fournisseur = if (LocationAccess.fine(c) && lm.allProviders.contains(LocationManager.GPS_PROVIDER)) LocationManager.GPS_PROVIDER
+            else LocationManager.NETWORK_PROVIDER
+        ecoute = runCatching { lm.requestLocationUpdates(fournisseur, 1_000L, 0f, auditeur, Looper.getMainLooper()) }.isSuccess
+    }
+
+    private fun coupePosition() {
+        if (!ecoute) return
+        app?.getSystemService(LocationManager::class.java)?.let { runCatching { it.removeUpdates(auditeur) } }
+        ecoute = false
+    }
+
+    /** Pour Explorer (mode trajet) : la trace, la distance, « hors ligne ». */
+    private fun publie() {
+        val e = enregistreur ?: return
+        val pts = e.points
+        val pas = maxOf(1, pts.size / 1500)
+        val trace = pts.filterIndexed { i, _ -> i % pas == 0 || i == pts.lastIndex }.map { it.point }
+        SocleTrajets.enCours.value = TrajetEnCoursInfo(e.debut, e.distanceM, trace, horsLigne)
+    }
+
+    // --- la notification « Trajet en cours » ---
+    private fun canal(c: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        c.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CANAL, "Trajet en cours", NotificationManager.IMPORTANCE_LOW).apply { description = "Le trajet enregistré sur le socle de la voiture." })
+    }
+
+    private fun notifie() {
+        val c = app ?: return
+        val e = enregistreur ?: return
+        if (!enregistre) return
+        val texte = Socle.notification(e.distanceM, System.currentTimeMillis() - e.debut)
+        val n = NotificationCompat.Builder(c, CANAL)
+            .setSmallIcon(R.drawable.ic_igor)
+            .setContentTitle(texte)
+            .setContentText(if (horsLigne) "Hors ligne : il partira vers Igor au retour du réseau." else "Touchez pour voir la carte.")
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setContentIntent(PendingIntent.getActivity(c, 7, versExplorer(c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .build()
+        runCatching { c.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n) }
+    }
+
+    /** Explorer en mode trajet, ou l'application si Explorer n'est pas dans l'APK. */
+    private fun versExplorer(c: Context): Intent =
+        if (work.igor.telephone.Explorer.present(c)) Intent().setComponent(ComponentName(c.packageName, EXPLORER)).putExtra(EXTRA_MODE, MODE_TRAJET)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        else Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** « Afficher par-dessus les autres applications » accordé : Explorer s'ouvre seul ; sinon, la notification suffit. */
+    private fun ouvreExplorer(c: Context) {
+        if (!work.igor.telephone.Explorer.present(c) || !Settings.canDrawOverlays(c)) return
+        runCatching { c.startActivity(versExplorer(c)) }
+    }
+
+    // --- l'envoi à Igor ---
+    private fun envoie() {
+        val s = scope ?: return
+        val f = file ?: return
+        val c = app ?: return
+        if (envoi?.isActive == true) return
+        envoi = s.launch {
+            val bilan = withContext(Dispatchers.IO) {
+                if (f.enAttente().isEmpty()) return@withContext null
+                val client = Site.client(c) ?: return@withContext null
+                val b = f.envoie { corps -> client.geo().post("trips", corps) }
+                Site.keep(c, client)
+                b
+            } ?: return@launch
+            if (bilan.horsLigne != envoiManque) { envoiManque = bilan.horsLigne; publie(); notifie() }
+        }
+    }
+
+    private fun enCharge(c: Context): Boolean = runCatching { c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+        ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)?.let { it != 0 } ?: false
+
+    private const val CANAL = "trajet"
+    private const val NOTIF_ID = 40
+    private const val EXPLORER = "work.igor.explorer.ExplorerActivity"
+    /** Les mêmes que work.igor.explorer.ecrans.ui.HoteTrajets (le module telephone ne dépend pas d'Explorer). */
+    const val EXTRA_MODE = "work.igor.explorer.MODE"
+    const val MODE_TRAJET = "trajet"
+}

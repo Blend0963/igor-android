@@ -69,6 +69,13 @@ class ManifestTest {
         assertEquals("false", named("uses-feature", "android.hardware.telephony").attr("required"))
     }
 
+    @Test fun `the dock asks to open Explorer by itself, once, and adds no service`() {
+        val perms = elements("uses-permission").map { it.attr("name") }
+        assertEquals(1, perms.count { it == "android.permission.SYSTEM_ALERT_WINDOW" })
+        // Le trajet s'enregistre dans la connexion permanente (type location déjà déclaré) : aucun autre service.
+        assertEquals(1, elements("service").count { it.attr("foregroundServiceType").isNotEmpty() })
+    }
+
     @Test fun `the notification listener answers Android only`() {
         val s = named("service", ".actions.IgorNotificationListener")
         assertEquals("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", s.attr("permission"))

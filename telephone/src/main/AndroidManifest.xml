@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Cache les fenêtres d'autres applications posées sur les écrans d'Igor (Android 12 et plus). -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- Le socle (« Mes trajets en voiture », éteint au départ) : Explorer s'ouvre seul quand un trajet commence, si la personne
+         l'accorde dans les réglages d'Android. Rien d'autre n'est posé par-dessus. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- La connexion permanente (plan 5) : un service au premier plan, relancé au démarrage du téléphone s'il est activé. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />

@@ -43,5 +43,10 @@ class IgorApp : Application() {
         // igor-geo pour Explorer (lieux, itinéraires, transports…, et les tuiles du fond d'Igor, signées).
         // Le client est relu à chaque ouverture : un appairage refait est pris tel quel.
         SourceGeo.ouvre = { Site.client(ctx)?.geo() }
+        // « Igor prépare » (une randonnée) : la question à Igor, par le site.
+        work.igor.commun.explorer.SourceIgor.demande = { q ->
+            val client = Site.client(ctx) ?: throw SiteException(0, "Ouvrez d'abord Igor pour appairer ce téléphone.")
+            client.ask(q).text
+        }
     }
 }
