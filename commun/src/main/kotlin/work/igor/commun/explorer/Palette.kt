@@ -49,16 +49,26 @@ object PaletteExplorer {
     fun sol(e: Eclairage): Sol = if (e.clair) JOUR else NUIT
 
     /**
-     * La configuration du style Standard de Mapbox (import « basemap ») pour un éclairage résolu : le moteur les pose
-     * une à une (setStyleImportConfigProperty) ; une propriété que le style ne connaît pas est refusée sans dommage.
-     * Valeurs : String ou Boolean.
+     * La configuration du style Standard de Mapbox (import « basemap ») pour un thème et un éclairage résolu : le moteur
+     * les pose une à une (setStyleImportConfigProperty) ; une propriété que le style ne connaît pas est refusée sans
+     * dommage. Valeurs : String ou Boolean. Les lieux de Mapbox (showPointOfInterestLabels) sont montrés dans les deux
+     * thèmes : ce sont eux que l'on touche pour ouvrir la fiche d'un lieu.
+     *
+     * - IGOR : la nuit, le thème monochrome, les couleurs de la colonne « nuit » (quel que soit l'éclairage demandé).
+     * - MAPBOX : rien de recoloré, le thème par défaut, l'éclairage demandé (le moteur recharge le style en changeant
+     *   de thème, pour qu'aucune couleur d'Igor ne reste).
      */
-    fun configStandard(e: Eclairage): List<Pair<String, Any>> {
-        val p = sol(e)
-        return listOf(
+    fun configStandard(theme: ThemeCarte, e: Eclairage): List<Pair<String, Any>> {
+        if (theme == ThemeCarte.MAPBOX) return listOf(
             "lightPreset" to (e.preset ?: "night"),
-            "theme" to if (e.clair) "faded" else "monochrome",
-            "showPointOfInterestLabels" to false,
+            "theme" to "default",
+            "showPointOfInterestLabels" to true,
+        )
+        val p = NUIT
+        return listOf(
+            "lightPreset" to "night",
+            "theme" to "monochrome",
+            "showPointOfInterestLabels" to true,
             "showTransitLabels" to false,
             "colorLand" to p.sol,
             "colorWater" to p.eau,

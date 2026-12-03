@@ -2,15 +2,16 @@ package work.igor.explorer.ecrans.carte
 
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
-import work.igor.commun.explorer.FondCarte
+import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.ThemeCarte
 
 /**
  * Une carte en mémoire : elle garde ce qu'on lui a demandé (pour les essais) et peut jouer l'utilisateur
  * ([touche], [glisse], [recoit]). Sert aussi de carte aux captures (FondFactice la dessine).
  */
-class CarteFactice(override val fondsPossibles: Set<FondCarte> = FondCarte.entries.toSet()) : Carte {
-    var fond: FondCarte? = null; private set
+class CarteFactice : Carte {
+    var theme: ThemeCarte? = null; private set
     var eclairage: Eclairage? = null; private set
     var calques: Set<Calque> = emptySet(); private set
     var vue3d: Boolean? = null; private set
@@ -22,13 +23,13 @@ class CarteFactice(override val fondsPossibles: Set<FondCarte> = FondCarte.entri
     val points = mutableMapOf<Couche, List<PointCarte>>()
     val lignes = mutableMapOf<Couche, List<LigneCarte>>()
     val zones = mutableMapOf<Couche, ZoneCarte?>()
-    /** Chaque appel, dans l'ordre (« fond MAPBOX JOUR », « suivi true ROUTE »…). */
+    /** Chaque appel, dans l'ordre (« theme MAPBOX JOUR », « suivi true ROUTE »…). */
     val journal = mutableListOf<String>()
     private var ecouteur: EcouteurCarte? = null
 
-    override fun fond(fond: FondCarte, eclairage: Eclairage) {
+    override fun theme(theme: ThemeCarte, eclairage: Eclairage) {
         require(eclairage != Eclairage.AUTO) { "un éclairage résolu, jamais AUTO" }
-        this.fond = fond; this.eclairage = eclairage; journal += "fond $fond $eclairage"
+        this.theme = theme; this.eclairage = eclairage; journal += "theme $theme $eclairage"
     }
     override fun calques(actifs: Set<Calque>) { calques = actifs; journal += "calques ${actifs.sorted()}" }
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
@@ -49,6 +50,7 @@ class CarteFactice(override val fondsPossibles: Set<FondCarte> = FondCarte.entri
     // L'utilisateur, joué.
     fun touche(couche: Couche, id: String) = ecouteur?.pointTouche(couche, id)
     fun toucheCarte(p: PointGeo) = ecouteur?.carteTouchee(p)
+    fun toucheLieu(l: Lieu) = ecouteur?.lieuTouche(l)
     fun appuieLongtemps(p: PointGeo) = ecouteur?.appuiLong(p)
     fun glisse(camera: CameraCarte = CameraCarte(PointGeo(48.85, 2.35), 15.0, 0.0, 0.0)) { suivi = false; ecouteur?.cameraBougee(camera, true) }
     fun recoit(p: PositionCarte) = ecouteur?.position(p)

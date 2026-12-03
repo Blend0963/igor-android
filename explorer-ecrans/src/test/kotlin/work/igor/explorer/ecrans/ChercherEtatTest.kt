@@ -266,6 +266,31 @@ class ChercherEtatTest {
         assertEquals(Panneau.TRAJETS, b.e.panneaux.ouvert.value)
     }
 
+    @Test fun `a Mapbox place touched opens its card, with igor-geo's extras, even when igor-geo has no library`() = runTest {
+        val b = banc()
+        // La bibliothèque d'igor-geo est vide (places_build éteint) : rien à 120 m.
+        b.geo.reponses["places/near"] = { """{"ok":true,"places":[]}""" }
+        val cafe = work.igor.commun.explorer.PoisMapbox.lieu("Café de Flore", "cafe", "food_and_drink", null, PointGeo(48.854, 2.3325), "777")!!
+        // Par la carte, comme CarteMapbox le fait : EcouteurCarte.lieuTouche → Touche.Poi.
+        backgroundScope.launch { work.igor.explorer.ecrans.etat.LiaisonCarte(b.e, b.carte).suis() }
+        runCurrent()
+        b.carte.toucheLieu(cafe); runCurrent()
+        assertEquals(Panneau.LIEU, b.e.panneaux.ouvert.value)
+        assertEquals(SorteFiche.LIEU, b.e.lieu.sorte.value)
+        val l = b.e.lieu.lieu.value!!
+        assertEquals("Café de Flore", l.nom); assertEquals("cafe", l.sousClasse); assertEquals("mbx:777", l.id)
+        // Les extras de la fiche (Foursquare, le web) sont demandés par son nom et son genre.
+        val more = b.geo.demandes.last { it.startsWith("GET place/more") }
+        assertTrue(more, more.contains("name=Café de Flore") && more.contains("kind=Café"))
+        assertEquals(8.8, b.e.lieu.fiche.value!!.note!!, 1e-9)
+        // L'épingle du lieu choisi est posée.
+        assertEquals(listOf("mbx:777"), b.carte.points[Couche.LIEU_CHOISI]!!.map { it.id })
+        // Un panneau d'une autre équipe ouvert : il reste.
+        b.e.panneaux.ouvre(Panneau.TRAJETS)
+        b.carte.toucheLieu(cafe); runCurrent()
+        assertEquals(Panneau.TRAJETS, b.e.panneaux.ouvert.value)
+    }
+
     @Test fun `the places layer follows the view and the families`() = runTest {
         val b = banc()
         b.geo.reponses["places"] = { """{"ok":true,"complete":true,"f":[["n42",2.357,48.8566,"food","restaurant","Le Petit Zinc",3],["n7",2.35,48.85,"health","pharmacy","Pharma",3]]}""" }

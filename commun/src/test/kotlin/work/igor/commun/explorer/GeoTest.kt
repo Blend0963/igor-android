@@ -150,8 +150,6 @@ class GeoTest {
         assertEquals(setOf("basemap", "spare", "offline"), GeoChemin.FONDS_DU_MOTEUR)
         assertTrue(GeoChemin.duMoteur("spare/1/2/3.mvt"))
         assertFalse(GeoChemin.duMoteur("saved/1"))
-        // Fond Mapbox ou IGN : rien ne passe par la porte du site, la signature n'est pas posée.
-        assertEquals(setOf(FondCarte.IGOR, FondCarte.TOMTOM, FondCarte.HORS_LIGNE), FondCarte.entries.filter { it.parLeSite }.toSet())
     }
 
     @Test fun `a single holder - an old one taking itself off does not take off the new one`() {

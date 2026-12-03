@@ -76,6 +76,8 @@ class SettingsActions(
     val onBoards: (() -> Unit)? = null,
     /** « Appareils » : un téléphone administrateur seulement (DevicesScreen.kt). */
     val onDevices: (() -> Unit)? = null,
+    /** « Réglages d'Igor » (clés des services) : un téléphone administrateur seulement (ReglagesScreen.kt). */
+    val onReglages: (() -> Unit)? = null,
     /** « Ce qu'Igor peut faire sur ce téléphone » : un téléphone seulement (contrat téléphone-IA). */
     val onAbilities: (() -> Unit)? = null,
 )
@@ -140,6 +142,7 @@ fun SettingsView(
             Spacer(Modifier.height(22.dp))
             actions.onBoards?.let { Line("Tableaux", it) }
             actions.onDevices?.let { Line("Appareils", it) }
+            actions.onReglages?.let { Line("Réglages d'Igor", it) }
             actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }
             if (!info.tablet) Line("Igor comme assistant du téléphone", actions.onAssistant)
             actions.onDisarm?.let { Line("Désarmer l'alarme", it) }

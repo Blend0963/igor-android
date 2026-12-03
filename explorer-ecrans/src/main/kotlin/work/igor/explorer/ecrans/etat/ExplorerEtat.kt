@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ReglagesCarte
 import work.igor.explorer.ecrans.carte.Couche
@@ -17,6 +18,8 @@ enum class ModeExplorer { EXPLORATION, TRAJET }
 sealed interface Touche {
     data class Point(val couche: Couche, val id: String) : Touche
     data class Carte(val point: PointGeo) : Touche
+    /** Un lieu du fond de carte (un point d'intérêt de Mapbox), lu comme un lieu d'Igor. */
+    data class Poi(val lieu: Lieu) : Touche
     data class Long(val point: PointGeo) : Touche
 }
 

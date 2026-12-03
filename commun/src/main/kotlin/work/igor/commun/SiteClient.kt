@@ -203,6 +203,26 @@ class SiteClient(
         return if (a.status == 200) Outcome.Done else Outcome.Failed(AppareilsWire.refusal(a.status, geste, id == deviceId, errorOf(a.body)))
     }
 
+    /** Les clés des services, réglées ou non (appareil administrateur) ; jamais leur valeur. Décodage strict dans Reglages.kt. */
+    suspend fun reglagesCles(): List<ServiceKey> {
+        val a = signed("GET", "/site/app/reglages/cles", null)
+        if (a.status != 200) throw SiteException(a.status, ReglagesWire.refusal(a.status), ReglagesWire.word(errorOf(a.body)))
+        return ReglagesWire.keys(a.body)
+    }
+
+    /**
+     * Remplace une clé ([value]) ou l'efface (null). Rien n'est envoyé pour une clé
+     * hors de la liste fermée ou une valeur que le site refuserait. La valeur
+     * n'apparaît dans aucune exception.
+     */
+    suspend fun reglageCle(name: String, value: String?): KeyState {
+        if (name !in ReglagesWire.NAMES) throw SiteException(0, "Clé inconnue.")
+        if (value != null) ReglagesWire.problem(name, value)?.let { throw SiteException(0, it) }
+        val a = signed("POST", "/site/app/reglages/cles", ReglagesWire.body(name, value))
+        if (a.status != 200) throw SiteException(a.status, ReglagesWire.refusal(a.status), ReglagesWire.word(errorOf(a.body)))
+        return ReglagesWire.state(name, a.body)
+    }
+
     suspend fun tableaux(): List<BoardRef> {
         val list = runCatching { json.parseToJsonElement(ok(signed("GET", "/site/app/tableaux", null)).body) as JsonArray }
             .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }

@@ -81,8 +81,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         geo = SourceGeo.geo
         hote = HoteTrajets(this, explorer)
         hote.intent(intent)
-        // Les fonds d'igor-geo passent par la porte signée du site : la carte pose la signature de leurs tuiles
-        // seulement pour ces fonds (CarteMapbox.fond), et la retire en s'en allant.
+        // La carte de secours d'igor-geo (si Mapbox ne charge pas) passe par la porte signée du site : la carte pose la
+        // signature de ses tuiles seulement alors (CarteMapbox.passeAuSecours), et la retire en s'en allant.
         charge()
         setContent { Ecran() }
     }

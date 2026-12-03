@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
@@ -15,7 +16,7 @@ import work.igor.explorer.ecrans.carte.Orientation
 import work.igor.explorer.ecrans.carte.PositionCarte
 
 /**
- * Le lien entre l'état du socle et la carte : réglages (fond, éclairage résolu, calques, vue), suivi et orientation
+ * Le lien entre l'état du socle et la carte : réglages (thème, éclairage résolu, calques, vue), suivi et orientation
  * vont à la carte ; ce qu'elle raconte (doigt, position, touches) revient à l'état. L'éclairage AUTO est recalculé
  * chaque minute et à la première position. Les équipes dessinent leurs points et lignes elles-mêmes (Carte.points…).
  *
@@ -33,9 +34,9 @@ class LiaisonCarte(
         launch {
             val minute = kotlinx.coroutines.flow.flow { while (true) { emit(horloge()); delay(60_000) } }
             val ici = ec.position.map { it?.point?.arrondi() }.distinctUntilChanged()
-            combine(ec.reglages, ici, minute) { r, p, t -> r.fond to r.eclairage.resolu(t, p, heureLocale()) }
+            combine(ec.reglages, ici, minute) { r, p, t -> r.theme to r.eclairageVoulu.resolu(t, p, heureLocale()) }
                 .distinctUntilChanged()
-                .collect { (f, e) -> carte.fond(f, e) }
+                .collect { (th, e) -> carte.theme(th, e) }
         }
         launch { ec.reglages.map { it.calques }.distinctUntilChanged().collect { carte.calques(it) } }
         launch { ec.reglages.map { it.vue3d }.distinctUntilChanged().collect { carte.vue3d(it) } }
@@ -50,6 +51,7 @@ class LiaisonCarte(
     }
 
     override fun pointTouche(couche: Couche, id: String) = etat.touche(Touche.Point(couche, id))
+    override fun lieuTouche(lieu: Lieu) = etat.touche(Touche.Poi(lieu))
     override fun carteTouchee(point: PointGeo) = etat.touche(Touche.Carte(point))
     override fun appuiLong(point: PointGeo) = etat.touche(Touche.Long(point))
     override fun cameraBougee(camera: CameraCarte, parLeDoigt: Boolean) = etat.carte.cameraBougee(camera, parLeDoigt)

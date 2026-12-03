@@ -74,7 +74,7 @@ import work.igor.telephone.position.PositionSender
 import work.igor.telephone.position.PositionSettings
 import work.igor.telephone.position.RelaySettings
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -423,6 +423,8 @@ class MainActivity : FragmentActivity() {
                         onBack = { screen = Screen.Board },
                         onBoards = if (tablet) null else ({ screen = Screen.Boards }),
                         onDevices = if (me?.admin == true && !wall) ({ screen = Screen.Devices }) else null,
+                        // Réglages d'Igor : le téléphone administrateur seulement, jamais la tablette ni l'autoradio.
+                        onReglages = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Reglages }) else null,
                         onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
                     ), positionAndCar = {
                         val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
@@ -437,6 +439,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
                 screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })
                 screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
+                screen == Screen.Reglages -> ReglagesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 else -> key(here?.board) { BoardView(
                     shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,

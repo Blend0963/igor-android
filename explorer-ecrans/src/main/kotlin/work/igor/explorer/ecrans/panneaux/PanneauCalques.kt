@@ -32,9 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
-import work.igor.commun.explorer.FondCarte
 import work.igor.commun.explorer.PaletteExplorer
 import work.igor.commun.explorer.ReglagesCarte
+import work.igor.commun.explorer.ThemeCarte
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
@@ -45,28 +45,32 @@ import work.igor.explorer.ecrans.ui.Section
 import work.igor.explorer.ecrans.ui.Texte
 import work.igor.explorer.ecrans.ui.hex
 
-/** Calques et fonds de carte (croquis 59, image 7) : le fond en vignettes, l'éclairage, les calques. Gardés à chaque toucher. */
+/**
+ * Calques et thème de la carte (croquis 59, image 7 ; deux thèmes depuis le 3 décembre 2026) : le thème en vignettes
+ * (Igor, Mapbox), l'éclairage pour le thème Mapbox seulement, les calques. Gardés à chaque toucher.
+ */
 @Composable
 fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val r by etat.carte.reglages.collectAsState()
-    VueCalques(r, ctx.carte.fondsPossibles,
-        onFond = etat.carte::choisisFond, onEclairage = etat.carte::choisisEclairage, onCalque = etat.carte::bascule)
+    VueCalques(r, onTheme = etat.carte::choisisTheme, onEclairage = etat.carte::choisisEclairage, onCalque = etat.carte::bascule)
 }
 
 /** Le panneau seul, sans état (captures). */
 @Composable
 fun VueCalques(
-    r: ReglagesCarte, possibles: Set<FondCarte>,
-    onFond: (FondCarte) -> Unit, onEclairage: (Eclairage) -> Unit, onCalque: (Calque, Boolean) -> Unit,
+    r: ReglagesCarte,
+    onTheme: (ThemeCarte) -> Unit, onEclairage: (Eclairage) -> Unit, onCalque: (Calque, Boolean) -> Unit,
 ) {
     TitrePanneau("Calques")
-    Section("Fond de carte")
+    Section("Thème de la carte")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (f in FondCarte.entries) Vignette(f, f == r.fond, f in possibles, Modifier.weight(1f)) { onFond(f) }
+        for (t in ThemeCarte.entries) Vignette(t, t == r.theme, Modifier.weight(1f)) { onTheme(t) }
     }
-    Section("Éclairage", Modifier.padding(top = 6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (e in Eclairage.entries) Choix(e.nom, e == r.eclairage, Modifier.weight(1f)) { onEclairage(e) }
+    if (r.theme.eclairages) {
+        Section("Éclairage", Modifier.padding(top = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (e in Eclairage.entries) Choix(e.nom, e == r.eclairage, Modifier.weight(1f)) { onEclairage(e) }
+        }
     }
     Section("Sur la carte", Modifier.padding(top = 6.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
@@ -76,31 +80,29 @@ fun VueCalques(
     }
 }
 
-private val FONDS = mapOf(
-    FondCarte.MAPBOX to PaletteExplorer.NUIT.batimentHaut,
-    FondCarte.IGOR to PaletteExplorer.NUIT.ilot,
-    FondCarte.TOMTOM to "#2A2622",
-    FondCarte.IGN to "#3A3A2A",
-    FondCarte.HORS_LIGNE to "#1D1C1A",
+/** L'aperçu de chaque thème : le noir d'Igor ; le sol clair et l'eau de Mapbox (ses couleurs par défaut, de jour). */
+private val APERCUS = mapOf(
+    ThemeCarte.IGOR to listOf(PaletteExplorer.NUIT.batimentHaut, PaletteExplorer.NUIT.sol),
+    ThemeCarte.MAPBOX to listOf("#EDEAE4", "#AFCFE6"),
 )
 
 @Composable
-private fun Vignette(f: FondCarte, choisi: Boolean, possible: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Vignette(t: ThemeCarte, choisi: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Column(
-        modifier.alpha(if (possible) 1f else 0.35f)
-            .clickable(enabled = possible, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = "Fond ${f.nom}"; selected = choisi },
+        modifier.clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = "Thème ${t.nom}"; selected = choisi },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier.fillMaxWidth().height(64.dp).clip(forme)
-                .background(Brush.linearGradient(listOf(hex(FONDS.getValue(f)), hex(PaletteExplorer.NUIT.rue))))
+                .background(Brush.linearGradient(APERCUS.getValue(t).map(::hex)))
                 .border(2.dp, if (choisi) Couleurs.rouge else Couleurs.trait, forme),
             contentAlignment = Alignment.Center,
-        ) { if (f == FondCarte.IGOR) Oeil(18.dp, Modifier.alpha(0.55f)) }
+        ) { if (t == ThemeCarte.IGOR) Oeil(18.dp, Modifier.alpha(0.55f)) }
         Spacer(Modifier.height(5.dp))
-        Texte(f.nom, if (choisi) Couleurs.texte else Couleurs.pale, 12.5.sp, lignes = 1)
+        Texte(t.nom, if (choisi) Couleurs.texte else Couleurs.pale, 13.5.sp, lignes = 1)
+        Texte(t.detail, Couleurs.sourd, 11.5.sp, lignes = 1)
     }
 }
 

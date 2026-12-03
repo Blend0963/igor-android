@@ -1,21 +1,18 @@
 package work.igor.commun.explorer
 
-/** Le fond de la carte (croquis 59, panneau 7 ; inventaire § 3). */
-enum class FondCarte(val cle: String, val nom: String) {
-    /** Mapbox Standard recoloré aux couleurs d'Igor, en 3D : le fond principal. */
-    MAPBOX("mapbox", "Mapbox 3D"),
-    /** La carte de secours d'Igor, servie par igor-geo (/geo/spare/style.json), vectorielle. */
-    IGOR("igor", "Igor"),
-    /** Le fond sombre de TomTom (tuiles PNG relayées par igor-geo, /geo/basemap). */
-    TOMTOM("tomtom", "TomTom"),
-    /** Le plan de l'IGN (Géoplateforme, sans clé). */
-    IGN("ign", "IGN"),
-    /** Les tuiles déjà rendues du dossier hors ligne d'igor-geo (/geo/offline/style-raster.json). */
-    HORS_LIGNE("hors-ligne", "Hors ligne"),
+/**
+ * Le thème de la carte (choix de l'utilisateur, 3 décembre 2026) : deux seulement, tous deux sur Mapbox Standard.
+ * La carte de secours d'Igor (spare d'igor-geo) n'est pas un thème : la carte la prend seule si Mapbox ne charge pas.
+ */
+enum class ThemeCarte(val cle: String, val nom: String, val detail: String) {
+    /** Mapbox Standard recoloré aux couleurs d'Igor, en noir seulement (pas d'éclairage au choix). */
+    IGOR("igor", "Igor", "noir, aux couleurs d'Igor"),
+    /** Mapbox Standard tel quel (ses couleurs, son thème par défaut), éclairé au choix. */
+    MAPBOX("mapbox", "Mapbox", "ses couleurs, éclairage au choix"),
     ;
 
-    /** Ses tuiles passent par la porte signée du site (igor-geo) : la signature des requêtes du moteur n'est posée que pour eux. */
-    val parLeSite: Boolean get() = this == IGOR || this == TOMTOM || this == HORS_LIGNE
+    /** Ce thème a-t-il les cinq éclairages (Auto, Aube, Jour, Crépuscule, Nuit) ? */
+    val eclairages: Boolean get() = this == MAPBOX
 }
 
 /** Les calques qui s'allument d'un interrupteur (croquis 59, panneau 7 ; inventaire § 24). */
@@ -29,18 +26,25 @@ enum class Calque(val cle: String, val nom: String, val detail: String) {
 }
 
 /**
- * Les réglages de la carte que l'on garde (préférences de l'appareil) : fond, éclairage, calques, vue 2D ou 3D.
- * En texte : « v=1;fond=mapbox;eclairage=auto;calques=trafic,relief,trajets;vue=3d ». Une partie illisible reprend
- * sa valeur par défaut, sans perdre les autres.
+ * Les réglages de la carte que l'on garde (préférences de l'appareil) : thème, éclairage (thème Mapbox), calques,
+ * vue 2D ou 3D. En texte : « v=2;theme=igor;eclairage=auto;calques=trafic,relief,trajets;vue=3d ». Une partie
+ * illisible reprend sa valeur par défaut, sans perdre les autres.
+ *
+ * Les réglages d'avant (v=1, cinq fonds) sont relus : un éclairage clair choisi (aube, jour, crépuscule) donne le
+ * thème Mapbox, seul à les avoir ; tout le reste (Mapbox recoloré, carte d'Igor, TomTom, IGN, hors ligne) le thème Igor.
  */
 data class ReglagesCarte(
-    val fond: FondCarte = FondCarte.MAPBOX,
+    val theme: ThemeCarte = ThemeCarte.IGOR,
+    /** L'éclairage choisi pour le thème Mapbox (gardé même quand le thème Igor est choisi). */
     val eclairage: Eclairage = Eclairage.AUTO,
     val calques: Set<Calque> = PAR_DEFAUT,
     val vue3d: Boolean = true,
 ) {
+    /** L'éclairage que la carte doit suivre : la nuit pour le thème Igor, le choix (peut-être AUTO) pour Mapbox. */
+    val eclairageVoulu: Eclairage get() = if (theme.eclairages) eclairage else Eclairage.NUIT
+
     fun enTexte(): String = listOf(
-        "v=1", "fond=${fond.cle}", "eclairage=${eclairage.cle}",
+        "v=2", "theme=${theme.cle}", "eclairage=${eclairage.cle}",
         "calques=" + Calque.entries.filter { it in calques }.joinToString(",") { it.cle },
         "vue=" + if (vue3d) "3d" else "2d",
     ).joinToString(";")
@@ -49,14 +53,19 @@ data class ReglagesCarte(
 
     companion object {
         val PAR_DEFAUT = setOf(Calque.TRAFIC, Calque.RELIEF, Calque.TRAJETS)
+        private val CLAIRS = setOf(Eclairage.AUBE, Eclairage.JOUR, Eclairage.CREPUSCULE)
 
         fun lis(texte: String?): ReglagesCarte {
             val d = ReglagesCarte()
             if (texte.isNullOrBlank() || texte.length > 2000) return d
             val parts = texte.split(';').mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { p.substring(0, it).trim() to p.substring(it + 1).trim() } }.toMap()
+            val eclairage = Eclairage.entries.firstOrNull { it.cle == parts["eclairage"] } ?: d.eclairage
+            val theme = if (parts["v"] == "2" || "theme" in parts) {
+                ThemeCarte.entries.firstOrNull { it.cle == parts["theme"] } ?: d.theme
+            } else if (parts["fond"] == "mapbox" && eclairage in CLAIRS) ThemeCarte.MAPBOX else ThemeCarte.IGOR
             return ReglagesCarte(
-                fond = FondCarte.entries.firstOrNull { it.cle == parts["fond"] } ?: d.fond,
-                eclairage = Eclairage.entries.firstOrNull { it.cle == parts["eclairage"] } ?: d.eclairage,
+                theme = theme,
+                eclairage = eclairage,
                 calques = parts["calques"]?.let { c -> c.split(',').mapNotNull { k -> Calque.entries.firstOrNull { it.cle == k.trim() } }.toSet() } ?: d.calques,
                 vue3d = when (parts["vue"]) { "2d" -> false; "3d" -> true; else -> d.vue3d },
             )
