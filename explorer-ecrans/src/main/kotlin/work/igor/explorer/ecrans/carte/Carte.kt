@@ -2,8 +2,9 @@ package work.igor.explorer.ecrans.carte
 
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
-import work.igor.commun.explorer.FondCarte
+import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.ThemeCarte
 
 /**
  * Ce que les écrans d'Explorer demandent à la carte, sans rien savoir de son moteur. Le module `explorer` le met en
@@ -13,11 +14,11 @@ import work.igor.commun.explorer.PointGeo
  * lignes d'une couche…) ; une liste vide efface. Les couleurs sont en « #RRGGBB » (PaletteExplorer).
  */
 interface Carte {
-    /** Les fonds que ce moteur sait montrer (les autres vignettes du panneau Calques sont éteintes). */
-    val fondsPossibles: Set<FondCarte>
-
-    /** Le fond et son éclairage ([eclairage] déjà résolu : jamais AUTO). */
-    fun fond(fond: FondCarte, eclairage: Eclairage)
+    /**
+     * Le thème et son éclairage ([eclairage] déjà résolu : jamais AUTO ; toujours NUIT pour le thème Igor). Le moteur
+     * prend seul la carte de secours d'Igor s'il ne peut pas montrer Mapbox.
+     */
+    fun theme(theme: ThemeCarte, eclairage: Eclairage)
 
     /** Les calques que le moteur dessine lui-même (trafic, relief…) ; les autres arrivent par [points] et [lignes]. */
     fun calques(actifs: Set<Calque>)
@@ -120,7 +121,9 @@ data class PositionCarte(val point: PointGeo, val cap: Double?, val vitesse: Dou
 interface EcouteurCarte {
     /** Un point d'une couche touché (son id). */
     fun pointTouche(couche: Couche, id: String) {}
-    /** La carte touchée ailleurs que sur un point. */
+    /** Un lieu du fond de carte touché (un point d'intérêt de Mapbox), déjà lu comme un lieu d'Igor (PoisMapbox). */
+    fun lieuTouche(lieu: Lieu) {}
+    /** La carte touchée ailleurs que sur un point ou un lieu. */
     fun carteTouchee(point: PointGeo) {}
     fun appuiLong(point: PointGeo) {}
     /** La caméra a bougé ; [parLeDoigt] : l'utilisateur l'a fait (le suivi s'arrête alors). */

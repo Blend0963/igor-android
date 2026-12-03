@@ -12,9 +12,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
-import work.igor.commun.explorer.FondCarte
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ReglagesCarte
+import work.igor.commun.explorer.ThemeCarte
 import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.Orientation
@@ -33,16 +33,25 @@ class EtatTest {
     @Test fun `each change of the settings is kept`() {
         val gardes = mutableListOf<String>()
         val e = ExplorerEtat(ReglagesCarte(), garde = { gardes += it.enTexte() })
-        e.carte.choisisFond(FondCarte.IGOR)
-        e.carte.choisisEclairage(Eclairage.NUIT)
+        e.carte.choisisTheme(ThemeCarte.MAPBOX)
+        e.carte.choisisEclairage(Eclairage.CREPUSCULE)
+        e.carte.choisisTheme(ThemeCarte.IGOR)
         e.carte.bascule(Calque.SENTIERS, true)
         e.carte.bascule(Calque.TRAFIC, false)
         e.carte.basculeVue3d()
         val r = e.carte.reglages.value
-        assertEquals(FondCarte.IGOR, r.fond); assertEquals(Eclairage.NUIT, r.eclairage); assertFalse(r.vue3d)
+        // Le thème Igor choisi : l'éclairage de Mapbox reste gardé pour la prochaine fois.
+        assertEquals(ThemeCarte.IGOR, r.theme); assertEquals(Eclairage.CREPUSCULE, r.eclairage); assertFalse(r.vue3d)
         assertEquals(setOf(Calque.RELIEF, Calque.TRAJETS, Calque.SENTIERS), r.calques)
-        assertEquals(5, gardes.size)
+        assertEquals(6, gardes.size)
         assertEquals(r, ReglagesCarte.lis(gardes.last()))
+    }
+
+    @Test fun `choosing a light means Mapbox's theme (Igor's has none)`() {
+        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.IGOR))
+        e.carte.choisisEclairage(Eclairage.AUBE)
+        assertEquals(ThemeCarte.MAPBOX, e.carte.reglages.value.theme)
+        assertEquals(Eclairage.AUBE, e.carte.reglages.value.eclairage)
     }
 
     // --- les panneaux ---
@@ -85,16 +94,21 @@ class EtatTest {
     private val paris = PointGeo(48.8566, 2.3522)
 
     @Test fun `the map is given the settings at once, then each change`() = runTest {
-        val e = ExplorerEtat(ReglagesCarte(eclairage = Eclairage.JOUR))
+        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.MAPBOX, eclairage = Eclairage.JOUR))
         val c = CarteFactice()
         val l = LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 })
         backgroundScope.launch { l.suis() }
         runCurrent()
-        assertEquals(FondCarte.MAPBOX, c.fond); assertEquals(Eclairage.JOUR, c.eclairage); assertEquals(true, c.vue3d)
+        assertEquals(ThemeCarte.MAPBOX, c.theme); assertEquals(Eclairage.JOUR, c.eclairage); assertEquals(true, c.vue3d)
         assertEquals(ReglagesCarte.PAR_DEFAUT, c.calques)
         assertTrue(c.suivi)
-        e.carte.choisisFond(FondCarte.TOMTOM); runCurrent()
-        assertEquals(FondCarte.TOMTOM, c.fond)
+        // Le thème Igor : la nuit, quel que soit l'éclairage gardé.
+        e.carte.choisisTheme(ThemeCarte.IGOR); runCurrent()
+        assertEquals(ThemeCarte.IGOR, c.theme); assertEquals(Eclairage.NUIT, c.eclairage)
+        e.carte.choisisTheme(ThemeCarte.MAPBOX); runCurrent()
+        assertEquals(ThemeCarte.MAPBOX, c.theme); assertEquals(Eclairage.JOUR, c.eclairage)
+        e.carte.choisisEclairage(Eclairage.AUBE); runCurrent()
+        assertEquals(Eclairage.AUBE, c.eclairage)
         e.carte.basculeVue3d(); runCurrent()
         assertEquals(false, c.vue3d)
         e.carte.bascule(Calque.TRANSPORTS, true); runCurrent()
@@ -103,7 +117,7 @@ class EtatTest {
 
     @Test fun `auto light follows the sun once the position is known, and the minutes`() = runTest {
         var maintenant = ms(12, 0)
-        val e = ExplorerEtat()
+        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.MAPBOX))
         val c = CarteFactice()
         val l = LiaisonCarte(e, c, horloge = { maintenant }, heureLocale = { 2 })
         backgroundScope.launch { l.suis() }
@@ -116,9 +130,18 @@ class EtatTest {
         advanceTimeBy(61_000); runCurrent()
         assertEquals(Eclairage.NUIT, c.eclairage)
         // Pas de nouvel appel tant que rien ne change.
-        val n = c.journal.count { it.startsWith("fond") }
+        val n = c.journal.count { it.startsWith("theme") }
         advanceTimeBy(61_000); runCurrent()
-        assertEquals(n, c.journal.count { it.startsWith("fond") })
+        assertEquals(n, c.journal.count { it.startsWith("theme") })
+    }
+
+    @Test fun `Igor's theme stays black even at noon in the sun`() = runTest {
+        val e = ExplorerEtat()
+        val c = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 }).suis() }
+        runCurrent()
+        c.recoit(PositionCarte(paris, 90.0, 10.0, 5.0, ms(12, 0))); runCurrent()
+        assertEquals(ThemeCarte.IGOR, c.theme); assertEquals(Eclairage.NUIT, c.eclairage)
     }
 
     @Test fun `a finger on the map stops following, the button takes it back`() = runTest {

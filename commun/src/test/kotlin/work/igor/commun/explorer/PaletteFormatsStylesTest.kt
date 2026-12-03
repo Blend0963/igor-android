@@ -29,13 +29,23 @@ class PaletteFormatsStylesTest {
         for (c in PaletteExplorer.application()) assertTrue(c, hex.matches(c))
     }
 
-    @Test fun `Mapbox Standard is told Igor's colours and the light`() {
-        val nuit = PaletteExplorer.configStandard(Eclairage.NUIT).toMap()
-        assertEquals("night", nuit["lightPreset"]); assertEquals("#181715", nuit["colorLand"]); assertEquals("#17242B", nuit["colorWater"])
-        assertEquals(false, nuit["showPointOfInterestLabels"])
-        val jour = PaletteExplorer.configStandard(Eclairage.JOUR).toMap()
-        assertEquals("day", jour["lightPreset"]); assertEquals("#E9E4DA", jour["colorLand"])
-        assertEquals("dusk", PaletteExplorer.configStandard(Eclairage.CREPUSCULE).toMap()["lightPreset"])
+    @Test fun `Igor's theme - Mapbox Standard in Igor's black, night only, Mapbox's places shown`() {
+        for (e in Eclairage.entries) {
+            val c = PaletteExplorer.configStandard(ThemeCarte.IGOR, e).toMap()
+            assertEquals("night", c["lightPreset"]); assertEquals("monochrome", c["theme"])
+            assertEquals("#181715", c["colorLand"]); assertEquals("#17242B", c["colorWater"]); assertEquals("#302D29", c["colorBuildings"])
+            assertEquals(true, c["showPointOfInterestLabels"])
+        }
+    }
+
+    @Test fun `Mapbox's theme - its own colours, the chosen light, its places shown`() {
+        val jour = PaletteExplorer.configStandard(ThemeCarte.MAPBOX, Eclairage.JOUR).toMap()
+        assertEquals(mapOf("lightPreset" to "day", "theme" to "default", "showPointOfInterestLabels" to true), jour)
+        assertEquals("dawn", PaletteExplorer.configStandard(ThemeCarte.MAPBOX, Eclairage.AUBE).toMap()["lightPreset"])
+        assertEquals("dusk", PaletteExplorer.configStandard(ThemeCarte.MAPBOX, Eclairage.CREPUSCULE).toMap()["lightPreset"])
+        assertEquals("night", PaletteExplorer.configStandard(ThemeCarte.MAPBOX, Eclairage.NUIT).toMap()["lightPreset"])
+        // Aucune couleur d'Igor dans le thème Mapbox.
+        for (e in Eclairage.entries) assertTrue(PaletteExplorer.configStandard(ThemeCarte.MAPBOX, e).none { it.first.startsWith("color") })
         assertEquals(PaletteExplorer.NUIT, PaletteExplorer.sol(Eclairage.CREPUSCULE))
         assertEquals(PaletteExplorer.JOUR, PaletteExplorer.sol(Eclairage.AUBE))
     }

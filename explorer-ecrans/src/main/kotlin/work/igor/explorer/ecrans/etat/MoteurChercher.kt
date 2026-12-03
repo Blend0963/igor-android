@@ -56,7 +56,8 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * Le moteur de chercher : ce que l'écran demande (EtatChercher.demandes) et ce que la carte raconte (touches,
  * caméra, position) devient des appels à igor-geo et à Igor, puis de l'état et des points sur la carte :
- * LIEUX (la bibliothèque d'Igor et les points d'intérêt), CATEGORIES (une tuile « Autour de vous », autour de moi),
+ * LIEUX (la bibliothèque d'Igor et les points d'intérêt d'igor-geo, en complément de ceux de Mapbox, que le fond
+ * montre lui-même et dont le toucher arrive ici en [Touche.Poi]), CATEGORIES (une tuile « Autour de vous », autour de moi),
  * LIEUX_IGOR (cyan), ALERTES (incidents, fermetures), MAISON et ZONE, LIEU_CHOISI.
  *
  * [suis] tourne tant que l'écran est là. Toute réponse d'igor-geo ou d'Igor peut manquer : l'écran le dit, rien ne casse.
@@ -326,6 +327,13 @@ class MoteurChercher(
                 // Pendant la lecture, une autre fiche a pu s'ouvrir (une gare, un sentier, l'itinéraire) : elle reste.
                 if (etat.panneaux.ouvert.value != ouvert) return
                 if (proche != null) etat.ouvreFiche(proche) else ouvreCePoint(ici)
+            }
+            is Touche.Poi -> {
+                // Un lieu de Mapbox (son nom, son genre) : sa fiche, complétée par igor-geo (place/more) et Igor.
+                val ouvert = etat.panneaux.ouvert.value
+                if (ouvert != null && ouvert !in MES_PANNEAUX) return
+                lieuxTouchables[t.lieu.id] = t.lieu
+                etat.ouvreFiche(t.lieu)
             }
             is Touche.Long -> {}
         }
