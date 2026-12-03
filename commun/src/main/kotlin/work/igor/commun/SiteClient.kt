@@ -142,7 +142,9 @@ class SiteClient(
     /** Le jeton public de Mapbox et le style, pour Explorer (le rôle doit avoir droit à la carte). */
     suspend fun carte(): CarteMapbox {
         val a = signed("GET", "/site/app/geo/mapbox", null)
-        if (a.status == 403 || a.status == 404) throw SiteException(a.status, "Ce téléphone n'a pas le droit d'ouvrir la carte.", errorOf(a.body))
+        if (a.status == 403) throw SiteException(403, "Ce téléphone n'a pas le droit d'ouvrir la carte.", errorOf(a.body))
+        // No such route: a site older than the map's door.
+        if (a.status == 404) throw SiteException(404, "Le site n'a pas encore la carte : mettez Igor à jour (0.63.0 ou plus).", errorOf(a.body))
         if (a.status == 503) throw SiteException(503, "La carte (igor-geo) ne répond pas.", errorOf(a.body))
         return CarteMapbox.lis(ok(a).body)
     }

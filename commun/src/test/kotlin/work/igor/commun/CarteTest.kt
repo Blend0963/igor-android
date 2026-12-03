@@ -51,7 +51,17 @@ class CarteTest {
     }
 
     @Test fun `a role without the map says so`() = runBlocking {
-        try { client(CarteScripted(403 to "{}")).carte(); fail() } catch (e: SiteException) { assertTrue(e.message!!.contains("droit")) }
+        try { client(CarteScripted(403 to "{}")).carte(); fail() } catch (e: SiteException) {
+            assertEquals(403, e.status)
+            assertEquals("Ce téléphone n'a pas le droit d'ouvrir la carte.", e.message)
+        }
+    }
+
+    @Test fun `a site without the map's door says to update Igor`() = runBlocking {
+        try { client(CarteScripted(404 to "{}")).carte(); fail() } catch (e: SiteException) {
+            assertEquals(404, e.status)
+            assertEquals("Le site n'a pas encore la carte : mettez Igor à jour (0.63.0 ou plus).", e.message)
+        }
     }
 }
 
