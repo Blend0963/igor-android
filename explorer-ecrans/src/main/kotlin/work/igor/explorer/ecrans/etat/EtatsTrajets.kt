@@ -4,6 +4,9 @@ package work.igor.explorer.ecrans.etat
 // lectures passent par igor-geo ([Geo]), la logique est dans commun (Gares, Sentiers, Photos, Carnet, Socle).
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import work.igor.commun.explorer.Carnet
 import work.igor.commun.explorer.Departs
@@ -84,12 +87,15 @@ class EtatSentiers {
     /** Un mot passager (« Gardé », « fichier illisible »). */
     val message = MutableStateFlow<String?>(null)
 
-    /** Où les tracés gardés vont (les préférences de l'appareil, par l'hôte). */
-    var range: (String) -> Unit = {}
+    /** Où les tracés gardés vont (un fichier privé de l'appareil, écrit hors du fil de l'écran par l'hôte). */
+    var range: (List<TraceGpx>) -> Unit = {}
+    /** La lecture d'un GPX (remplaçable dans les essais, pour voir sur quel fil elle tourne). */
+    var lecteur: (String, String?) -> TraceGpx? = Gpx::lis
 
     fun charge(texte: String?) { gardees.value = TracesGardees.lis(texte) }
+    fun charge(l: List<TraceGpx>) { gardees.value = l }
 
-    private fun change(l: List<TraceGpx>) { gardees.value = l; range(TracesGardees.enTexte(l)) }
+    private fun change(l: List<TraceGpx>) { gardees.value = l; range(l) }
 
     fun choisisSentier(s: Sentier) { choisi.value = s; trace.value = null; sentier.value = null; ficheMot.value = "Fiche du sentier…"; oublieProfil() }
     fun choisisTrace(t: TraceGpx) { trace.value = t; choisi.value = null; sentier.value = null; ficheMot.value = null; oublieProfil() }
@@ -104,9 +110,9 @@ class EtatSentiers {
     fun km(): Double = trace.value?.km?.takeIf { it > 0 } ?: sentier.value?.let(Sentiers::km) ?: (lignes().sumOf(Sentiers::longueurM) / 1000)
     fun montee(): Double = trace.value?.montee?.takeIf { it > 0 } ?: profil.value?.montee?.takeIf { it > 0 } ?: Sentiers.montee(sentier.value)
 
-    /** Un fichier GPX ouvert : lu et gardé (huit au plus) ; faux s'il est illisible. */
-    fun importe(texte: String, fichier: String?): Boolean {
-        val t = Gpx.lis(texte, fichier)
+    /** Un fichier GPX ouvert : lu hors du fil de l'écran ([fil]), puis gardé (huit au plus) ; faux s'il est illisible. */
+    suspend fun importe(texte: String, fichier: String?, fil: CoroutineContext = Dispatchers.Default): Boolean {
+        val t = withContext(fil) { lecteur(texte, fichier) }
         if (t == null) { message.value = "Ce fichier n'est pas un tracé GPX lisible."; return false }
         change(TracesGardees.ajoute(gardees.value, t))
         message.value = "Tracé « ${t.nom} » gardé."

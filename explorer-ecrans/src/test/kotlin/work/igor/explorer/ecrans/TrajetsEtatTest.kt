@@ -180,18 +180,28 @@ class TrajetsEtatTest {
     @Test fun `a GPX opened is kept, drawn in orange, a broken one says so`() = runTest {
         val e = ExplorerEtat()
         val c = CarteFactice()
-        val ranges = mutableListOf<String>()
+        val ranges = mutableListOf<List<work.igor.commun.explorer.TraceGpx>>()
         e.sentiers.range = { ranges += it }
         lance(e, c, null)
         val gpx = "<gpx><trk><name>Boucle</name><trkseg><trkpt lat=\"45\" lon=\"6\"/><trkpt lat=\"45.01\" lon=\"6\"/></trkseg></trk></gpx>"
-        assertTrue(e.sentiers.importe(gpx, "b.gpx")); runCurrent()
+        // Lu hors du fil de l'écran (ici celui de l'essai, pour rester déterministe).
+        assertTrue(e.sentiers.importe(gpx, "b.gpx", coroutineContext)); runCurrent()
         assertEquals("Boucle", e.sentiers.gardees.value.single().nom)
-        assertEquals(1, ranges.size)
+        assertEquals(listOf("Boucle"), ranges.single().map { it.nom })
         assertEquals("#FF8A1F", c.lignes[Couche.SENTIERS]!!.single().couleur)
-        assertFalse(e.sentiers.importe("rien", "x.gpx"))
+        assertFalse(e.sentiers.importe("rien", "x.gpx", coroutineContext))
         assertEquals("Ce fichier n'est pas un tracé GPX lisible.", e.sentiers.message.value)
         e.sentiers.supprime(e.sentiers.gardees.value.single()); runCurrent()
         assertTrue(c.lignes[Couche.SENTIERS]!!.isEmpty())
+    }
+
+    @Test fun `a GPX is read on the background dispatcher by default, the screen's thread stays free`() = runTest {
+        val e = ExplorerEtat()
+        var fil = ""
+        val gpx = "<gpx><trkseg><trkpt lat=\"45\" lon=\"6\"/><trkpt lat=\"45.01\" lon=\"6\"/></trkseg></gpx>"
+        e.sentiers.lecteur = { t, f -> fil = Thread.currentThread().name; work.igor.commun.explorer.Gpx.lis(t, f) }
+        assertTrue(e.sentiers.importe(gpx, "b.gpx"))
+        assertTrue(fil, fil.contains("DefaultDispatcher"))
     }
 
     // --- souvenirs ---

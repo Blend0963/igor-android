@@ -7,7 +7,15 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import java.io.File
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import work.igor.commun.explorer.Gpx
+import work.igor.commun.explorer.TracesGardees
 import work.igor.commun.explorer.SocleTrajets
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.ModeExplorer
@@ -15,16 +23,23 @@ import work.igor.explorer.ecrans.etat.Panneau
 
 /**
  * Ce que l'activité d'Explorer fait pour les transports, les sentiers et les trajets (ici pour que ce soit compilé et
- * essayé avec les écrans) : partager, ouvrir un lien, choisir un fichier GPX, garder les tracés dans les préférences
- * de l'appareil, et revenir au mode trajet quand on touche la notification « Trajet en cours ».
+ * essayé avec les écrans) : partager, ouvrir un lien, choisir un fichier GPX (lu hors du fil de l'écran), garder les
+ * tracés dans un fichier privé de l'application, et revenir au mode trajet quand on touche la notification « Trajet en cours ».
  */
 class HoteTrajets(private val activite: ComponentActivity, private val etat: ExplorerEtat) {
     private val prefs = activite.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private var choix: ActivityResultLauncher<Array<String>>? = null
+    /** Les tracés gardés : un fichier privé de l'application (plus les préférences, trop petites pour 8 tracés). */
+    private val fichier = File(activite.filesDir, FICHIER)
 
     init {
-        etat.sentiers.charge(lisTraces())
-        etat.sentiers.range = ::gardeTraces
+        activite.lifecycleScope.launch {
+            val l = withContext(disque) { TracesGardees.lis(lisTraces()) }
+            // Un tracé importé pendant la lecture n'est pas écrasé.
+            if (etat.sentiers.gardees.value.isEmpty()) etat.sentiers.charge(l)
+        }
+        // Écrit même si l'écran se ferme juste après (portée du processus, pas celle de l'activité).
+        etat.sentiers.range = { l -> ecritures.launch { gardeTraces(TracesGardees.enTexte(l)) } }
         // Sans propriétaire de cycle de vie : permis à tout moment ; désinscrit avec l'activité (detache).
         choix = activite.activityResultRegistry.register(CLE, ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::lisGpx) }
     }
@@ -47,7 +62,8 @@ class HoteTrajets(private val activite: ComponentActivity, private val etat: Exp
     fun ouvreLien(url: String) {
         // Seulement le web : rien d'autre ne sort d'Explorer par ici.
         if (!url.startsWith("https://") && !url.startsWith("http://")) return
-        lance(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        // Comme un lien touché dans un navigateur : seule une application qui accepte les liens du web l'ouvre.
+        lance(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
     }
 
     fun importeGpx() {
@@ -55,11 +71,37 @@ class HoteTrajets(private val activite: ComponentActivity, private val etat: Exp
         catch (_: ActivityNotFoundException) { etat.sentiers.message.value = "Aucune application pour choisir un fichier sur ce téléphone." }
     }
 
-    fun lisTraces(): String? = prefs.getString(TRACES, null)
-    fun gardeTraces(texte: String) { prefs.edit().putString(TRACES, texte).apply() }
+    /** Le fichier des tracés ; la première fois, ce que les préférences gardaient (repris, puis effacé d'elles). */
+    private fun lisTraces(): String? {
+        if (fichier.isFile) return runCatching { fichier.readText() }.getOrNull()
+        val ancien = prefs.getString(TRACES, null) ?: return null
+        gardeTraces(ancien)
+        prefs.edit().remove(TRACES).apply()
+        return ancien
+    }
+
+    private fun gardeTraces(texte: String) {
+        // Écrit à côté puis renommé : un arrêt en plein milieu ne laisse pas un fichier à moitié écrit.
+        runCatching {
+            val tmp = File(fichier.parentFile, "$FICHIER.tmp")
+            tmp.writeText(texte)
+            if (!tmp.renameTo(fichier)) { fichier.delete(); tmp.renameTo(fichier) }
+        }
+    }
 
     private fun lisGpx(uri: Uri) {
+        // Le fichier est lu (disque) puis analysé (Default) hors du fil de l'écran.
+        activite.lifecycleScope.launch { litGpx(uri) }
+    }
+
+    private suspend fun litGpx(uri: Uri) {
         val r = activite.contentResolver
+        val lu = withContext(Dispatchers.IO) { lisFichier(r, uri) }
+        if (lu.second == null) { etat.sentiers.message.value = "Ce fichier est illisible ou trop gros (6 Mo au plus)."; return }
+        if (etat.sentiers.importe(lu.second!!, lu.first)) etat.panneaux.ouvre(Panneau.SENTIER)
+    }
+
+    private fun lisFichier(r: android.content.ContentResolver, uri: Uri): Pair<String?, String?> {
         val nom = runCatching {
             r.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         }.getOrNull()
@@ -77,8 +119,7 @@ class HoteTrajets(private val activite: ComponentActivity, private val etat: Exp
                 tampon.toString("UTF-8")
             }
         }.getOrNull()
-        if (texte == null) { etat.sentiers.message.value = "Ce fichier est illisible ou trop gros (6 Mo au plus)."; return }
-        if (etat.sentiers.importe(texte, nom)) etat.panneaux.ouvre(Panneau.SENTIER)
+        return nom to texte
     }
 
     private fun lance(i: Intent) {
@@ -90,6 +131,10 @@ class HoteTrajets(private val activite: ComponentActivity, private val etat: Exp
         const val MODE_TRAJET = "trajet"
         private const val PREFS = "explorer-traces"
         private const val TRACES = "traces-gpx"
+        private const val FICHIER = "explorer-traces.json"
+        /** Les écritures du fichier, une à la fois et dans l'ordre, hors du fil de l'écran. */
+        private val disque = Dispatchers.IO.limitedParallelism(1)
+        private val ecritures = CoroutineScope(SupervisorJob() + disque)
         private const val CLE = "explorer-gpx"
     }
 }

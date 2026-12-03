@@ -154,7 +154,7 @@ object Sorties {
     fun ouvre(c: Context, a: ActionsExplorer, url: String) {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return
         if (a.ouvreLien(url)) return
-        runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     /** Le composeur, le numéro écrit : rien n'appelle tout seul. */
