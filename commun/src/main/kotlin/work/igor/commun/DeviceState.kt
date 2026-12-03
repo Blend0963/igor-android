@@ -5,7 +5,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.abs
 
 /** What the site shows of a device on its « Appareils » page (plan 5, `POST /etat`); null: not known. */
-data class DeviceState(val battery: Int?, val charging: Boolean?, val screenOn: Boolean?)
+data class DeviceState(
+    val battery: Int?, val charging: Boolean?, val screenOn: Boolean?,
+    /** The phone's announced capabilities (contrat téléphone-IA § 3); null: not told. */
+    val capacites: List<Capability>? = null,
+    /** The triggers turned on, and their state (contrat § 4); null: not told. */
+    val declencheurs: Map<Trigger, Boolean>? = null,
+)
 
 object DeviceStateWire {
     /** `{"battery?":0-100,"charging?":bool,"screen?":"on"|"off"}`, or null when nothing is known. */
@@ -14,6 +20,10 @@ object DeviceStateWire {
         s.battery?.takeIf { it in 0..100 }?.let { m["battery"] = JsonPrimitive(it) }
         s.charging?.let { m["charging"] = JsonPrimitive(it) }
         s.screenOn?.let { m["screen"] = JsonPrimitive(if (it) "on" else "off") }
+        val more = linkedMapOf<String, kotlinx.serialization.json.JsonElement>()
+        s.capacites?.let { c -> more["capacites"] = kotlinx.serialization.json.JsonArray(c.distinct().map { JsonPrimitive(it.wire) }) }
+        s.declencheurs?.let { d -> more["declencheurs"] = JsonObject(d.entries.associate { (k, v) -> k.wire to JsonPrimitive(v) }) }
+        if (more.isNotEmpty()) return JsonObject(m + more).toString().toByteArray()
         return if (m.isEmpty()) null else JsonObject(m).toString().toByteArray()
     }
 }
@@ -51,6 +61,7 @@ class StatePolicy(
 
     private fun notable(a: DeviceState, b: DeviceState): Boolean {
         if (a.charging != b.charging || a.screenOn != b.screenOn) return true
+        if (a.capacites != b.capacites || a.declencheurs != b.declencheurs) return true
         val x = a.battery
         val y = b.battery
         if (x == null || y == null) return x != y
