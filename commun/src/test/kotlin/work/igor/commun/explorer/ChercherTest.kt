@@ -257,14 +257,38 @@ class LieuxGardesTest {
         try { g.liste(); fail() } catch (e: GeoException) { assertEquals(429, e.status) }
     }
 
+    @Test fun `the exact contract, its limits, control characters and refusals`() = runBlocking {
+        // Le repli local suit la même règle que igor-geo : 200 au plus, le 201e refusé (409), pas l'ancien effacé.
+        val local = LieuxGardesLocaux(MagasinEnMemoire())
+        repeat(200) { local.garde(zinc.copy(nom = "Lieu $it", position = PointGeo(48.0 + it * 0.01, 2.0))) }
+        try { local.garde(zinc); fail() } catch (e: GeoException) {
+            assertEquals(409, e.status); assertEquals("200 lieux gardés au plus : retirez-en un d'abord", e.message)
+        }
+        // Le même lieu reste remplaçable, Maison aussi.
+        assertEquals(200, local.garde(zinc.copy(nom = "lieu 3", position = PointGeo(48.03, 2.0))).lieux.size)
+        assertEquals("home", local.garde(zinc, PlaceNommee.MAISON).maison!!.id)
+        // Pas de caractère de contrôle dans ce qui part.
+        val c = LectureGardes.corps(zinc.copy(nom = "Le\u0000 Petit\tZinc\u007f", adresse = "12\nrue"), null)
+        assertEquals("Le Petit Zinc", c["name"]!!.jsonPrimitive.content)
+        assertEquals("12 rue", c["address"]!!.jsonPrimitive.content)
+        // {ok:false, error} est une erreur, même en 200.
+        val faux = GeoGarde(corpsFaux = true)
+        try { LieuxGardesGeo(faux, local).liste(); fail() } catch (e: GeoException) { assertEquals("lieu inconnu", e.message) }
+        // 403 : l'appareil n'a que le niveau « carte ».
+        try { LieuxGardesGeo(GeoGarde(statut = 403), local).garde(zinc); fail() } catch (e: GeoException) {
+            assertEquals(403, e.status); assertTrue(e.message!!.contains("niveau"))
+        }
+    }
+
     /** igor-geo /geo/saved, en mémoire. */
-    private class GeoGarde(val statut: Int = 200) : Geo {
+    private class GeoGarde(val statut: Int = 200, val corpsFaux: Boolean = false) : Geo {
         override val base = "https://x/site/app/geo/"
         val journal = mutableListOf<String>()
         var lieux = mutableListOf<JsonObject>()
         var travail: JsonObject? = null
         private fun reponse(): JsonElement {
             if (statut != 200) throw GeoException(statut, "refus")
+            if (corpsFaux) return Json.parseToJsonElement("""{"ok":false,"error":"lieu inconnu"}""")
             return Json.parseToJsonElement("""{"ok":true,"of":"personne","home":null,"work":${travail ?: "null"},"places":[${lieux.joinToString(",")}],"max":200}""")
         }
         override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement { journal += "GET $chemin"; return reponse() }

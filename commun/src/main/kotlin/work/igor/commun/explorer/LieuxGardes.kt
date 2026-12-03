@@ -63,6 +63,7 @@ class LieuxGardesLocaux(private val magasin: MagasinTexte, private val horloge: 
             PlaceNommee.TRAVAIL -> m.copy(travail = l.copy(id = "work", quand = maintenant))
             null -> {
                 val meme = m.garde(l.nom, l.position)
+                if (meme == null && m.lieux.size >= MAX) throw GeoException(409, PLEIN)
                 val id = meme?.id ?: "%012x".format((maintenant * 16 + (compteur++ % 16)) and 0xFFFFFFFFFFFFL)
                 m.copy(lieux = (listOf(l.copy(id = id, quand = maintenant)) + m.lieux.filter { it.id != id }).take(MAX))
             }
@@ -84,7 +85,10 @@ class LieuxGardesLocaux(private val magasin: MagasinTexte, private val horloge: 
 
     private fun lisJson(): JsonElement = magasin.lis()?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } ?: JsonObject(emptyMap())
 
-    companion object { const val MAX = 200 }
+    companion object {
+        const val MAX = 200
+        const val PLEIN = "200 lieux gardés au plus : retirez-en un d'abord"
+    }
 }
 
 /**
@@ -108,7 +112,11 @@ class LieuxGardesGeo(private val geo: Geo, private val repli: LieuxGardes) : Lie
     private suspend fun ou(f: suspend () -> MesLieux, local: suspend () -> MesLieux): MesLieux {
         if (sansRoute) return local()
         return try { f() } catch (e: GeoException) {
-            if (e.status == 404) { sansRoute = true; local() } else throw e
+            when (e.status) {
+                404 -> { sansRoute = true; local() }
+                403 -> throw GeoException(403, "Ce téléphone n'a que le niveau « carte » : garder des lieux demande le niveau « tout ».")
+                else -> throw e
+            }
         }
     }
 
@@ -122,6 +130,9 @@ class LieuxGardesGeo(private val geo: Geo, private val repli: LieuxGardes) : Lie
 object LectureGardes {
     fun mesLieux(e: JsonElement, partage: Boolean): MesLieux {
         val o = e as? JsonObject ?: return MesLieux.VIDE.copy(partage = partage)
+        // {ok:false, error} : une erreur, même reçue en 200.
+        if ((o["ok"] as? JsonPrimitive)?.contentOrNull == "false")
+            throw GeoException(200, (o["error"] as? JsonPrimitive)?.contentOrNull?.take(200) ?: "La carte a refusé.")
         return MesLieux(lieu(o["home"]), lieu(o["work"]), (o["places"] as? JsonArray).orEmpty().mapNotNull(::lieu), partage)
     }
 
@@ -136,13 +147,16 @@ object LectureGardes {
             (o["at"] as? JsonPrimitive)?.longOrNull ?: 0)
     }
 
+    /** Sans caractère de contrôle (igor-geo les refuse), les blancs ramenés à un espace. */
+    private fun propre(t: String, n: Int) = t.replace(Regex("[\\s\\p{Cntrl}]+"), " ").trim().take(n)
+
     /** Le corps d'un POST : nom (80), position, adresse (160), genre (40), et la place nommée s'il y en a une. */
     fun corps(l: LieuGarde, place: PlaceNommee?): JsonObject = JsonObject(buildMap {
-        put("name", JsonPrimitive(l.nom.replace(Regex("\\s+"), " ").trim().take(80)))
+        put("name", JsonPrimitive(propre(l.nom, 80)))
         put("lat", JsonPrimitive(Math.round(l.position.lat * 1e6) / 1e6))
         put("lon", JsonPrimitive(Math.round(l.position.lon * 1e6) / 1e6))
-        if (l.adresse.isNotBlank()) put("address", JsonPrimitive(l.adresse.replace(Regex("\\s+"), " ").trim().take(160)))
-        if (l.genre.isNotBlank()) put("kind", JsonPrimitive(l.genre.trim().take(40)))
+        if (l.adresse.isNotBlank()) put("address", JsonPrimitive(propre(l.adresse, 160)))
+        if (l.genre.isNotBlank()) put("kind", JsonPrimitive(propre(l.genre, 40)))
         if (place != null) put("slot", JsonPrimitive(place.cle))
     })
 
