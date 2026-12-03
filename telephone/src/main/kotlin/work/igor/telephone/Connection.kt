@@ -134,6 +134,8 @@ class ConnectionService : Service() {
     private fun registerExtensions() {
         // Position et autoradio : état de l'appareil, position du téléphone, relais GPS.
         Connection.register(PositionLink)
+        // Le téléphone et l'IA : déclencheurs, état de l'appel et de la musique pour l'autoradio.
+        Connection.register(work.igor.telephone.actions.PhoneLink)
     }
 
     /** Android a refusé le premier plan (onCreate) : le service s'arrête sans rien lancer. */
@@ -187,6 +189,10 @@ class ConnectionService : Service() {
             when (e) {
                 // Les états servent aussi à l'écran, s'il est ouvert (le magasin de la maison est le même).
                 is Event.State -> House.store.apply(e)
+                // Une demande d'Igor (contrat téléphone-IA § 2) : vérifiée, exécutée et répondue hors du fil du flux.
+                is Event.Action -> work.igor.telephone.actions.PhoneActions.handle(this@ConnectionService, e.request)
+                // L'autoradio : l'état du téléphone du propriétaire, pour son écran « Téléphone ».
+                is Event.Phone -> work.igor.telephone.actions.RemotePhone.update(e.state)
                 // La batterie et l'écran : DeviceStateReporter (PositionLink), à chaque changement notable.
                 else -> {}
             }

@@ -1,0 +1,166 @@
+package work.igor.telephone.actions
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Bundle
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import work.igor.commun.ActionError
+import work.igor.commun.ActionOutcome
+import work.igor.commun.MediaCommand
+import work.igor.commun.MediaInfo
+import work.igor.commun.NotificationEntry
+import work.igor.commun.PhoneAction
+import work.igor.commun.Privacy
+import work.igor.commun.Results
+import java.lang.ref.WeakReference
+import java.text.Normalizer
+
+/** Une notification gardée en mémoire vive seulement (perdue au redémarrage), avec sa réponse rapide si elle en a une. */
+internal class Kept(val entry: NotificationEntry, val pkg: String, val reply: Pair<PendingIntent, RemoteInput>?)
+
+/**
+ * L'écouteur de notifications (accès accordé dans les réglages d'Android) :
+ * les 50 dernières, en mémoire seulement ; sert aussi aux sessions
+ * multimédias (musique). Ses propres notifications et les permanentes
+ * (services, appels en cours) ne sont pas gardées.
+ */
+class IgorNotificationListener : NotificationListenerService() {
+    override fun onListenerConnected() { instance = WeakReference(this) }
+    override fun onListenerDisconnected() { instance = null }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName == packageName || sbn.isOngoing) return
+        val n = sbn.notification
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val x = n.extras
+        val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+        val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: ""
+        if (title.isBlank() && text.isBlank()) return
+        val reply = n.actions?.firstNotNullOfOrNull { a ->
+            a.remoteInputs?.firstOrNull { it.allowFreeFormInput }?.let { a.actionIntent to it }
+        }
+        val app = label(this, sbn.packageName)
+        remember(Kept(NotificationEntry(sbn.key, app, Privacy.shown(title), Privacy.shown(text), sbn.postTime, reply != null), sbn.packageName, reply))
+    }
+
+    companion object {
+        @Volatile internal var instance: WeakReference<IgorNotificationListener>? = null
+        private val kept = ArrayDeque<Kept>()
+
+        @Synchronized internal fun remember(k: Kept) {
+            kept.removeAll { it.entry.key == k.entry.key }
+            kept.addFirst(k)
+            while (kept.size > 50) kept.removeLast()
+        }
+
+        @Synchronized internal fun list(app: String?): List<Kept> = kept.filter { app == null || matches(it, app) }
+
+        @Synchronized internal fun find(key: String): Kept? = kept.firstOrNull { it.entry.key == key }
+
+        @Synchronized internal fun forget(keys: Set<String>) { kept.removeAll { it.entry.key in keys } }
+
+        internal fun matches(k: Kept, app: String): Boolean {
+            val a = fold(app)
+            return fold(k.entry.app).contains(a) || k.pkg.lowercase().contains(a)
+        }
+
+        internal fun fold(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim()
+
+        internal fun label(ctx: Context, pkg: String): String = runCatching {
+            ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+        }.getOrDefault(pkg)
+
+        fun component(ctx: Context) = ComponentName(ctx, IgorNotificationListener::class.java)
+    }
+}
+
+/** Notifications : lire les dernières, répondre par la réponse rapide, effacer. */
+object NotificationsAbility {
+    fun run(ctx: Context, a: PhoneAction): ActionOutcome = when (a) {
+        is PhoneAction.ReadNotifications -> ok(Results.notifications(IgorNotificationListener.list(a.app).take(a.limit).map { it.entry }))
+        is PhoneAction.ReplyNotification -> reply(ctx, a)
+        is PhoneAction.ClearNotifications -> clear(a.app)
+        else -> err(ActionError.Invalid)
+    }
+
+    private fun reply(ctx: Context, a: PhoneAction.ReplyNotification): ActionOutcome {
+        val k = IgorNotificationListener.find(a.key) ?: return err(ActionError.NotFound, "Cette notification n'est plus là.")
+        val (pi, input) = k.reply ?: return err(ActionError.NotFound, "Cette notification ne propose pas de réponse.")
+        val intent = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        RemoteInput.addResultsToIntent(arrayOf(input), intent, Bundle().apply { putCharSequence(input.resultKey, a.text) })
+        return try {
+            pi.send(ctx, 0, intent)
+            Traces.replied(ctx, k.entry.title, k.entry.app)
+            ok()
+        } catch (_: PendingIntent.CanceledException) {
+            err(ActionError.NotFound, "L'application a retiré sa réponse rapide.")
+        }
+    }
+
+    private fun clear(app: String?): ActionOutcome {
+        val l = IgorNotificationListener.instance?.get() ?: return err(ActionError.Refused, "Accès aux notifications non accordé.")
+        val active = runCatching { l.activeNotifications.toList() }.getOrDefault(emptyList())
+        val gone = mutableSetOf<String>()
+        for (sbn in active) {
+            if (!sbn.isClearable || sbn.packageName == l.packageName) continue
+            if (app != null) {
+                val name = IgorNotificationListener.label(l, sbn.packageName)
+                val a = IgorNotificationListener.fold(app)
+                if (!IgorNotificationListener.fold(name).contains(a) && !sbn.packageName.lowercase().contains(a)) continue
+            }
+            runCatching { l.cancelNotification(sbn.key) }
+            gone += sbn.key
+        }
+        IgorNotificationListener.forget(gone + IgorNotificationListener.list(app).map { it.entry.key })
+        return ok()
+    }
+}
+
+/** Musique : les sessions multimédias (par l'écouteur de notifications). */
+object MediaAbility {
+    fun run(ctx: Context, a: PhoneAction): ActionOutcome = when (a) {
+        is PhoneAction.Media -> {
+            val c = controller(ctx) ?: return err(ActionError.NotFound, "Aucune musique en cours sur le téléphone.")
+            val t = c.transportControls
+            when (a.command) {
+                MediaCommand.Play -> t.play()
+                MediaCommand.Pause -> t.pause()
+                MediaCommand.Toggle -> if (c.playbackState?.state == PlaybackState.STATE_PLAYING) t.pause() else t.play()
+                MediaCommand.Next -> t.skipToNext()
+                MediaCommand.Previous -> t.skipToPrevious()
+            }
+            ok()
+        }
+        PhoneAction.MediaState -> ok(Results.media(state(ctx)))
+        else -> err(ActionError.Invalid)
+    }
+
+    /** La session qui joue, sinon la première ; null sans accès ou sans musique. */
+    private fun controller(ctx: Context): MediaController? {
+        val sessions = runCatching {
+            ctx.getSystemService(MediaSessionManager::class.java).getActiveSessions(IgorNotificationListener.component(ctx))
+        }.getOrNull() ?: return null
+        return sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
+    }
+
+    fun state(ctx: Context): MediaInfo {
+        val c = controller(ctx) ?: return MediaInfo(null, null, null, false)
+        val m = c.metadata
+        return MediaInfo(
+            IgorNotificationListener.label(ctx, c.packageName),
+            m?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() },
+            (m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))?.takeIf { it.isNotBlank() },
+            c.playbackState?.state == PlaybackState.STATE_PLAYING,
+        )
+    }
+
+}

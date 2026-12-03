@@ -549,3 +549,21 @@ class HomePresence(private val graceMs: Long = 5 * 60_000L) {
         return home
     }
 }
+
+/**
+ * Never read to Igor (conception § 4 bis, « écarté exprès »): a message that
+ * looks like a one-time code (a 4 to 8 digit code with a word of the kind).
+ * Its text is replaced, the rest of the entry stays.
+ */
+object Privacy {
+    const val HIDDEN = "(code à usage unique : masqué)"
+    private val CODE = Regex("(?<![0-9])[0-9][0-9 -]{2,8}[0-9](?![0-9])")
+    private val WORDS = Regex(
+        "code|otp|2fa|v[ée]rification|verification|mot de passe|password|passcode|authentif|s[ée]curit[ée]|confirm|ne le (communiquez|partagez)|one[- ]time|login|connexion",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun oneTimeCode(text: String): Boolean = WORDS.containsMatchIn(text) && CODE.findAll(text).any { it.value.count(Char::isDigit) in 4..8 }
+
+    fun shown(text: String): String = if (oneTimeCode(text)) HIDDEN else text
+}

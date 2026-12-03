@@ -217,6 +217,16 @@ class ActionReplyTest {
         assertEquals(1, Results.sms(listOf(SmsEntry("0612", "Paul", "Salut", 3)))["sms"]!!.jsonArray.size)
     }
 
+    @Test fun `one-time codes are never read to Igor`() {
+        assertTrue(Privacy.oneTimeCode("Votre code de vérification est 482913"))
+        assertTrue(Privacy.oneTimeCode("G-123456 is your Google verification code"))
+        assertTrue(Privacy.oneTimeCode("Ne le communiquez à personne : 1234"))
+        assertFalse(Privacy.oneTimeCode("Rendez-vous à 18 h au 12 rue des Lilas"))
+        assertFalse(Privacy.oneTimeCode("Le code est sur la porte"))
+        assertEquals(Privacy.HIDDEN, Privacy.shown("Code : 9876"))
+        assertEquals("J'arrive", Privacy.shown("J'arrive"))
+    }
+
     @Test fun `the car radio reads back what the phone answered`() {
         val list = Results.readContacts(Results.contacts(listOf(Contact("Paul", listOf(ContactNumber("0612", "mobile"))))))
         assertEquals("Paul", list!![0].name)
@@ -384,10 +394,10 @@ class PhoneWireTest {
     }
 
     @Test fun `the state tells the capabilities and the triggers`() {
-        val b = json(DeviceStateWire.body(DeviceState(50, false, true, listOf(Capability.Sms, Capability.Remote), mapOf(Trigger.Car to true, Trigger.Home to false)))!!)
+        val b = json(DeviceStateWire.body(DeviceState(50, false, true, listOf(Capability.Sms, Capability.Remote), listOf(Trigger.Car, Trigger.Home)))!!)
         assertEquals(listOf("sms", "telecommande"), b["capacites"]!!.jsonArray.map { it.jsonPrimitive.content })
-        assertTrue(b["declencheurs"]!!.jsonObject["voiture"]!!.jsonPrimitive.boolean)
-        assertFalse(b["declencheurs"]!!.jsonObject["maison"]!!.jsonPrimitive.boolean)
+        // The names of the triggers turned on (the site's own reading).
+        assertEquals(listOf("voiture", "maison"), b["declencheurs"]!!.jsonArray.map { it.jsonPrimitive.content })
         // Without them, the state stays as before.
         assertEquals(setOf("battery", "charging", "screen"), json(DeviceStateWire.body(DeviceState(50, false, true))!!).keys)
         // A capability turned on goes at once.

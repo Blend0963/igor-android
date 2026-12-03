@@ -9,8 +9,8 @@ data class DeviceState(
     val battery: Int?, val charging: Boolean?, val screenOn: Boolean?,
     /** The phone's announced capabilities (contrat téléphone-IA § 3); null: not told. */
     val capacites: List<Capability>? = null,
-    /** The triggers turned on, and their state (contrat § 4); null: not told. */
-    val declencheurs: Map<Trigger, Boolean>? = null,
+    /** The names of the triggers turned on (contrat § 4, as the site reads them); null: not told. */
+    val declencheurs: List<Trigger>? = null,
 )
 
 object DeviceStateWire {
@@ -22,7 +22,7 @@ object DeviceStateWire {
         s.screenOn?.let { m["screen"] = JsonPrimitive(if (it) "on" else "off") }
         val more = linkedMapOf<String, kotlinx.serialization.json.JsonElement>()
         s.capacites?.let { c -> more["capacites"] = kotlinx.serialization.json.JsonArray(c.distinct().map { JsonPrimitive(it.wire) }) }
-        s.declencheurs?.let { d -> more["declencheurs"] = JsonObject(d.entries.associate { (k, v) -> k.wire to JsonPrimitive(v) }) }
+        s.declencheurs?.let { d -> more["declencheurs"] = kotlinx.serialization.json.JsonArray(d.distinct().map { JsonPrimitive(it.wire) }) }
         if (more.isNotEmpty()) return JsonObject(m + more).toString().toByteArray()
         return if (m.isEmpty()) null else JsonObject(m).toString().toByteArray()
     }
