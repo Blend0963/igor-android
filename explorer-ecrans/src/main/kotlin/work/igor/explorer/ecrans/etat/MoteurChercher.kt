@@ -79,7 +79,7 @@ class MoteurChercher(
 
     suspend fun suis() = coroutineScope {
         lisMemoire()
-        launch { runCatching { etat.chercher.mesLieux.value = gardes.liste() } }
+        launch { try { etat.chercher.mesLieux.value = gardes.liste() } catch (x: CancellationException) { throw x } catch (_: Exception) { } }
         // La saisie : 600 ms après la dernière frappe, dès 3 caractères.
         launch {
             etat.recherche.texte.collectLatest { t ->
