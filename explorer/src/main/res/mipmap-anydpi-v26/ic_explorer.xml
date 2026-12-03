@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'icône d'Explorer (croquis 62 et 63) : un bout de carte sombre, des routes, et le point rouge d'Igor. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/explorer_fond" />
+    <foreground android:drawable="@drawable/ic_explorer_carte" />
+    <monochrome android:drawable="@drawable/ic_explorer_mono" />
+</adaptive-icon>

@@ -19,6 +19,9 @@ jobs:
       contents: write
     env:
       HAS_SIGNING: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
+      # Le jeton SECRET de Mapbox (permission Downloads:Read seule) : télécharge le moteur de la carte pour Explorer.
+      # Il ne va jamais dans l'APK. Sans lui, l'application se construit sans Explorer.
+      MAPBOX_DOWNLOADS_TOKEN: ${{ secrets.MAPBOX_DOWNLOADS_TOKEN }}
       # La version d'une publication : celle tapée au lancement, ou l'étiquette v… envoyée.
       PUBLISH: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '' }}
     steps:

@@ -52,6 +52,8 @@ android {
 
 dependencies {
     implementation(project(":commun"))
+    // Explorer (la carte, moteur de Mapbox) : seulement quand il est construit (jeton de téléchargement de Mapbox donné).
+    if (findProject(":explorer") != null) implementation(project(":explorer"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))

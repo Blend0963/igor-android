@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'œil d'Igor : un anneau rouge et sa pupille. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:strokeColor="#E0372F" android:strokeWidth="6.7" android:fillColor="#00000000"
+        android:pathData="M24,4.35a19.65,19.65 0 1,0 0.01,0z" />
+    <path android:fillColor="#E0372F" android:pathData="M24,15.4a8.6,8.6 0 1,0 0.01,0z" />
+</vector>

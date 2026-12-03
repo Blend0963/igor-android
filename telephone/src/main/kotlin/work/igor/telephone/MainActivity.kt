@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -436,6 +437,11 @@ class MainActivity : FragmentActivity() {
                     bottomBar = {
                         Box {
                             AskBar(onAsk = { screen = Screen.Talk })
+                            // Explorer (la carte), s'il est dans l'application : son icône, à gauche des « ⋯ » (croquis 63, B1).
+                            val carte = remember { Explorer.icone(this@MainActivity) }
+                            if (!kiosk && carte != null) androidx.compose.foundation.Image(carte, "Ouvrir Explorer, la carte",
+                                Modifier.align(Alignment.CenterEnd).padding(end = 76.dp).size(36.dp).clip(RoundedCornerShape(11.dp))
+                                    .clickable { Explorer.ouvre(this@MainActivity) })
                             // The tablet's settings are behind the eye and the lock, not here.
                             if (!kiosk) Text("⋯", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 22.sp),
                                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).clip(RoundedCornerShape(20.dp))

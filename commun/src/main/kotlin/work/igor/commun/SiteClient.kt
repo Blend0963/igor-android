@@ -139,6 +139,14 @@ class SiteClient(
         )
     }
 
+    /** Le jeton public de Mapbox et le style, pour Explorer (le rôle doit avoir droit à la carte). */
+    suspend fun carte(): CarteMapbox {
+        val a = signed("GET", "/site/app/geo/mapbox", null)
+        if (a.status == 403 || a.status == 404) throw SiteException(a.status, "Ce téléphone n'a pas le droit d'ouvrir la carte.", errorOf(a.body))
+        if (a.status == 503) throw SiteException(503, "La carte (igor-geo) ne répond pas.", errorOf(a.body))
+        return CarteMapbox.lis(ok(a).body)
+    }
+
     suspend fun tableaux(): List<BoardRef> {
         val list = runCatching { json.parseToJsonElement(ok(signed("GET", "/site/app/tableaux", null)).body) as JsonArray }
             .getOrElse { if (it is SiteException) throw it else throw SiteException(200, "Réponse du site illisible.") }
