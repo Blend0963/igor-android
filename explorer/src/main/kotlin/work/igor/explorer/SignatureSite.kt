@@ -1,15 +1,13 @@
 package work.igor.explorer
 
-import com.mapbox.common.DownloadOptions
-import com.mapbox.common.DownloadOptionsContinuation
 import com.mapbox.common.HttpMethod
 import com.mapbox.common.HttpRequest
+import com.mapbox.common.HttpRequestOrResponse
 import com.mapbox.common.HttpResponse
 import com.mapbox.common.HttpServiceFactory
 import com.mapbox.common.HttpServiceInterceptorInterface
 import com.mapbox.common.HttpServiceInterceptorRequestContinuation
 import com.mapbox.common.HttpServiceInterceptorResponseContinuation
-import com.mapbox.common.RequestOrResponse
 import work.igor.commun.explorer.Geo
 
 /**
@@ -25,12 +23,7 @@ class SignatureSite(private val geo: Geo) : HttpServiceInterceptorInterface {
         if (request.method == HttpMethod.GET) {
             runCatching { geo.entetes("GET", request.url) }.getOrNull()?.let { request.headers.putAll(it) }
         }
-        continuation.run(RequestOrResponse(request))
-    }
-
-    override fun onDownload(download: DownloadOptions, continuation: DownloadOptionsContinuation) {
-        // Les téléchargements hors ligne de Mapbox ne vont jamais au site : rien à signer.
-        continuation.run(download)
+        continuation.run(HttpRequestOrResponse(request))
     }
 
     override fun onResponse(response: HttpResponse, continuation: HttpServiceInterceptorResponseContinuation) {
