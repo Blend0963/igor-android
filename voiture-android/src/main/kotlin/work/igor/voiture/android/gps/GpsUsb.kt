@@ -1,0 +1,225 @@
+package work.igor.voiture.android.gps
+
+import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.os.Build
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import work.igor.voiture.Journal
+import work.igor.voiture.Memoire
+import work.igor.voiture.PositionVoiture
+import work.igor.voiture.SourceGps
+import work.igor.voiture.gps.DebitsGps
+import work.igor.voiture.gps.EtatGpsUsb
+import work.igor.voiture.gps.LineSplitter
+import work.igor.voiture.gps.NmeaAccumulator
+
+/**
+ * Le récepteur GPS branché sur le port USB de l'autoradio, lu ici et donné au poste GPS ([PositionFictive.poste]), qui le
+ * donne à Android comme son GPS : ce que faisait UsbGps4Droid, sans seconde application et sans appuyer sur « Start ».
+ * Il suit son réglage ([suit]) et revient de lui-même quand le récepteur est rebranché. Porté de l'ancienne application de la voiture.
+ *
+ * Le débit : le dernier qui a marché (gardé dans la mémoire des réglages), sinon 4800, 9600, 38400, 115200, 19200,
+ * 57600, chacun essayé 4 s jusqu'à ce que des phrases arrivent.
+ */
+class GpsUsb(c: Context, private val memoire: Memoire, private val journal: Journal) {
+    private val app = c.applicationContext
+    private val usb: UsbManager? = app.getSystemService(Context.USB_SERVICE) as? UsbManager
+    private val poste = PositionFictive.poste(app)
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _etat = MutableStateFlow<EtatGpsUsb>(EtatGpsUsb.Arret)
+    val etat: StateFlow<EtatGpsUsb> = _etat
+
+    private var tache: Job? = null
+    private var actif = false
+    private var ecoute = false
+    // La fenêtre d'accès d'Android est montrée une fois au plus par branchement.
+    @Volatile private var demande = false
+
+    private val annonces = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            when (intent.action) {
+                // Rebranché : Android peut redemander une fois (jamais en boucle).
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> { demande = false; relance() }
+                // La réponse à la demande d'accès. On ne croit pas l'annonce (une autre application peut l'imiter) : on
+                // relit l'accès auprès d'Android, et une lecture en cours n'est jamais interrompue par elle. Refusé ou
+                // fenêtre fermée : pas redemandé avant un rebranchement.
+                ACTION_ACCES -> if (tache?.isActive != true) relance()
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> if (trouve() == null) {
+                    tache?.cancel()
+                    poste.oublieUsb(System.currentTimeMillis())
+                    _etat.value = EtatGpsUsb.Debranche
+                }
+            }
+        }
+    }
+
+    /** Le réglage « GPS USB » : allumé, la lecture commence (et recommence à chaque branchement) ; éteint, tout s'arrête. */
+    @Synchronized fun suit(actif: Boolean) {
+        if (actif == this.actif) return
+        this.actif = actif
+        if (actif) demarre() else arrete()
+    }
+
+    private fun demarre() {
+        if (usb == null) { _etat.value = EtatGpsUsb.AucunRecepteur; return }
+        if (poste.journal == null) poste.journal = journal
+        if (!ecoute) {
+            val filtre = IntentFilter().apply {
+                addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+                addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+                addAction(ACTION_ACCES)
+            }
+            ecoute = runCatching { inscrit(filtre) }.isSuccess
+        }
+        demande = false
+        relance()
+    }
+
+    // Les annonces USB viennent du système. « Exporté » ne se dit qu'à partir d'Android 13 ; un autoradio qui ment sur sa
+    // version n'a pas l'appel : l'ancien suit.
+    @SuppressLint("UnspecifiedRegisterReceiverFlag", "InlinedApi")
+    private fun inscrit(filtre: IntentFilter) {
+        if (GardesGps.ecouteDeclaree(Build.VERSION.SDK_INT)) {
+            try {
+                app.registerReceiver(annonces, filtre, Context.RECEIVER_EXPORTED)
+                return
+            } catch (e: NoSuchMethodError) {
+                // Faux « Android 13 ».
+            }
+        }
+        app.registerReceiver(annonces, filtre)
+    }
+
+    private fun arrete() {
+        tache?.cancel()
+        tache = null
+        if (ecoute) { runCatching { app.unregisterReceiver(annonces) }; ecoute = false }
+        poste.oublieUsb(System.currentTimeMillis())
+        _etat.value = EtatGpsUsb.Arret
+    }
+
+    @Synchronized private fun relance() {
+        if (!actif) return
+        tache?.cancel()
+        tache = portee.launch { runCatching { lit() }.onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            journal.note("GPS USB : lecture interrompue (${e.javaClass.simpleName})")
+            _etat.value = EtatGpsUsb.Inouvrable
+        } }
+    }
+
+    private fun trouve(): UsbDevice? =
+        runCatching { usb?.deviceList?.values?.firstOrNull { UsbSerialPort.looksLikeSerial(it) } }.getOrNull()
+
+    private suspend fun lit() {
+        val usb = usb ?: return
+        val appareil = trouve()
+        if (appareil == null) { _etat.value = EtatGpsUsb.AucunRecepteur; return }
+        if (!usb.hasPermission(appareil)) {
+            // L'application choisie « toujours » pour ce récepteur reçoit l'accès d'Android lui-même au branchement ou au
+            // démarrage (l'activité invisible ouverte pour lui) : on l'attend avant de demander par une fenêtre.
+            _etat.value = EtatGpsUsb.AttenteAcces
+            val jusqua = System.currentTimeMillis() + ATTENTE_ACCES_MS
+            while (System.currentTimeMillis() < jusqua && !usb.hasPermission(appareil)) {
+                delay(500)
+                if (trouve() == null) { _etat.value = EtatGpsUsb.AucunRecepteur; return }
+            }
+        }
+        if (!usb.hasPermission(appareil)) {
+            if (demande) { _etat.value = EtatGpsUsb.AccesRefuse; journal.note("GPS USB : accès refusé"); return }
+            demande = true
+            _etat.value = EtatGpsUsb.DemandeAcces
+            val pi = PendingIntent.getBroadcast(
+                app, 0, Intent(ACTION_ACCES).setPackage(app.packageName), GardesGps.drapeauxAcces(Build.VERSION.SDK_INT),
+            )
+            usb.requestPermission(appareil, pi)  // la réponse revient par ACTION_ACCES, qui relance
+            return
+        }
+        val conn = usb.openDevice(appareil) ?: run { _etat.value = EtatGpsUsb.Inouvrable; return }
+        val port = UsbSerialPort(appareil, conn)
+        try {
+            val debits = DebitsGps.lit(memoire.lit(DebitsGps.CLE))
+            var debitGarde: Int? = null
+            if (!port.open(debits.courant)) { _etat.value = EtatGpsUsb.SansLiaison; return }
+            // Le nom du produit seulement : ni numéro de série ni chemin de l'appareil.
+            journal.note("GPS USB : ${appareil.productName ?: "récepteur"} (${port.chip})")
+            var acc = NmeaAccumulator()
+            var depuis = System.currentTimeMillis()
+            var dernierPoint = 0L
+            var derniereRecherche = 0L
+            var derniereVeille = 0L
+            val rechercheDepuis = System.currentTimeMillis()
+            var refusNote = false
+            val coupe = LineSplitter { ligne ->
+                acc.feed(ligne)?.let { point ->
+                    val maintenant = System.currentTimeMillis()
+                    dernierPoint = maintenant
+                    // Donner la position à Android ne doit jamais arrêter la lecture.
+                    val refus = runCatching {
+                        poste.usb(PositionVoiture(SourceGps.Usb, point.latitude, point.longitude, maintenant, point.satellites), point.detail, maintenant)
+                    }.getOrNull()
+                    if (refus != null && !refusNote) journal.note("GPS USB : position non transmise à Android")
+                    refusNote = refus != null
+                    _etat.value = EtatGpsUsb.Position(point.satellites, point.precision.toInt(), refus)
+                }
+            }
+            val tampon = ByteArray(512)
+            _etat.value = EtatGpsUsb.Recherche(null, null, 0)
+            while (currentCoroutineContext().isActive) {
+                val n = port.read(tampon, 1000)
+                if (n < 0 && trouve() == null) break
+                if (n > 0) coupe.feed(tampon, n)
+                val maintenant = System.currentTimeMillis()
+                // Chaque seconde : sans position depuis 5 s, le poste passe la main (au téléphone, ou au GPS de l'autoradio).
+                if (maintenant - derniereVeille >= 1_000 || maintenant < derniereVeille) {
+                    derniereVeille = maintenant
+                    poste.veille(maintenant)
+                }
+                // Toujours pas de position : dire ce que le récepteur voit, toutes les 2 s.
+                if (acc.sentences > 0 && maintenant - dernierPoint > 5_000 && maintenant - derniereRecherche > 2_000) {
+                    derniereRecherche = maintenant
+                    val minutes = (maintenant - (if (dernierPoint > 0) dernierPoint else rechercheDepuis)) / 60_000
+                    _etat.value = EtatGpsUsb.Recherche(acc.inView, acc.used, minutes.coerceAtLeast(0))
+                }
+                // Aucune phrase à ce débit au bout de 4 s : essayer le suivant.
+                if (acc.sentences == 0 && maintenant - depuis > ESSAI_DEBIT_MS) {
+                    port.setBaud(debits.suivant())
+                    acc = NmeaAccumulator()
+                    depuis = maintenant
+                    _etat.value = EtatGpsUsb.EssaiDebit(debits.courant)
+                } else if (acc.sentences > 0 && debitGarde != debits.courant) {
+                    debitGarde = debits.courant
+                    memoire.ecrit(DebitsGps.CLE, debits.courant.toString())
+                    journal.note("GPS USB : ${debits.courant} bauds")
+                }
+                if (n <= 0) delay(50)
+            }
+            _etat.value = EtatGpsUsb.Debranche
+        } finally {
+            port.close()
+            poste.oublieUsb(System.currentTimeMillis())
+        }
+    }
+
+    companion object {
+        /** La réponse d'Android à la demande d'accès au récepteur (limitée à cette application). */
+        const val ACTION_ACCES = "work.igor.voiture.ACCES_GPS_USB"
+        private const val ATTENTE_ACCES_MS = 15_000L
+        private const val ESSAI_DEBIT_MS = 4_000L
+    }
+}
