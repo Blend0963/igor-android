@@ -137,7 +137,7 @@ object LectureGuidage {
     fun erreur(e: JsonObject): String? = e.s("error")?.takeIf { it.isNotBlank() }
 
     /** Ce qu'igor-geo répond quand il n'a aucune clé d'itinéraire : {"enabled": false}, sans un mot. */
-    const val SANS_CLE = "Itinéraires indisponibles : igor-geo n'a aucune clé TomTom, HERE ni Mapbox (options d'Igor)."
+    val SANS_CLE = "Itinéraires indisponibles : " + work.igor.commun.explorer.RaisonGeo.sansCle("route")
 
     /**
      * Pourquoi le service route n'a pas donné d'itinéraire : son mot (« clé TomTom refusée », « TomTom injoignable »…),
