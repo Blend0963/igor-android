@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La voiture (rôle « autoradio » seulement) : ce manifeste s'ajoute à celui de l'application par la fusion des manifestes.
+     Il est complet : aucun lot n'a à y revenir, ni à toucher celui de `telephone`. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Android 8 à 11 : le Bluetooth est accordé à l'installation. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <!-- Android 12 et plus : demandées à l'usage, sur l'autoradio seulement. La recherche d'adaptateurs ne sert jamais à situer
+         l'appareil ; aucune permission de localisation n'est ajoutée ici. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <!-- La lecture OBD : un service au premier plan, de type « appareil connecté » (Android 14 et plus). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Les autoradios arrêtent les applications au contact coupé : on demande à ne pas être mis en veille. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Un téléphone ou une tablette sans Bluetooth ni port USB hôte installe quand même l'application. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
+    <application>
+        <!-- La lecture OBD. Elle ne dépend pas de la connexion permanente : elle démarre sans réseau et sans appairage. -->
+        <service
+            android:name=".ServiceVoiture"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <!-- Le filet de démarrage (toutes les 15 min), pour les autoradios qui ne livrent pas les annonces de démarrage.
+             Ouvert au seul planificateur d'Android. -->
+        <service
+            android:name=".AutoStartJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Les démarrages (dont le « démarrage rapide » des autoradios) et la mise à jour de l'application. -->
+        <receiver
+            android:name=".DemarrageReceiver"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Démarrer ou arrêter la lecture sans montrer l'écran (Tasker ou MacroDroid, sur l'autoradio même) : deux actions,
+             aucune donnée, et rien ne se passe si le rôle n'est pas « autoradio ». -->
+        <receiver
+            android:name=".OrdreReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="work.igor.action.DEMARRER" />
+                <action android:name="work.igor.action.ARRETER" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Les deux mêmes ordres, quand l'autoradio a arrêté l'application de force (un récepteur ne reçoit alors plus rien). -->
+        <activity
+            android:name=".OrdreActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="work.igor.action.DEMARRER" />
+                <action android:name="work.igor.action.ARRETER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Un récepteur GPS branché en USB : Android propose l'application (cocher « toujours » accorde l'accès pour de bon)
+                 et la lecture démarre, sans écran. -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/usb_gps_devices" />
+        </activity>
+    </application>
+</manifest>

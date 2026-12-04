@@ -40,7 +40,7 @@ jobs:
       - run: chmod +x gradlew
       # Sans IGOR_SERVER_DIR, l'essai croisé avec le site est sauté (il tourne là où le code du site est présent).
       - name: Essais
-        run: ./gradlew --console=plain :commun:test :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest
+        run: ./gradlew --console=plain :commun:test :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest
       - name: APK de débogage
         run: ./gradlew --console=plain :telephone:assembleDebug
       - uses: actions/upload-artifact@v6
