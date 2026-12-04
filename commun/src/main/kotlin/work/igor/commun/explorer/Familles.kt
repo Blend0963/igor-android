@@ -27,6 +27,8 @@ data class Genre(val famille: Famille, val picto: String, val nom: String)
 object Genres {
     /** Le genre d'un lieu, par sa sous-classe puis sa classe ; inconnu : « services », l'épingle. */
     fun de(sousClasse: String, classe: String = ""): Genre {
+        // La pompe à essence n'est pas dans la table du site (ses stations y sont dessinées à part) : de la voiture.
+        if (sousClasse == "fuel" || (sousClasse.isEmpty() && classe == "fuel")) return Genre(Famille.VOITURE, "gas-station", "Station-service")
         val g = GenresLieux.DE[sousClasse] ?: GenresLieux.DE[classe]
         val famille = Famille.de(g?.first) ?: Famille.SERVICES
         val nom = GenresLieux.NOMS[sousClasse] ?: GenresLieux.NOMS[classe] ?: if (g != null) famille.nom else ""

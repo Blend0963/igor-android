@@ -45,11 +45,50 @@ object Sentiers {
         else -> "sentier balisé"
     }
 
-    /** La couleur que le sentier déclare, sinon celle de son réseau (rouge pour les GR et GRP, ocre pour les PR). */
+    /** Le nom du sentier s'écrit le long de lui à partir de ce zoom (le site : 12). */
+    const val ZOOM_NOMS = 12.0
+    /** Ce que la carte dit pendant qu'igor-geo télécharge les sentiers d'un carré (le site : le même mot, une fois par minute). */
+    const val CHARGEMENT = "Sentiers balisés : chargement des environs…"
+    const val ECART_MOT_MS = 60_000L
+    const val HORS_FRANCE = "Sentiers balisés : seulement en France pour l'instant."
+    const val TROP_HAUT = "Sentiers balisés : zoomez pour les voir."
+
+    /** Les couleurs dites par leur nom dans OpenStreetMap (« colour=red »), comme le site les lit. */
+    private val NOMMEES = mapOf(
+        "red" to "#FF0000", "blue" to "#0000FF", "green" to "#008000", "yellow" to "#FFFF00", "orange" to "#FFA500", "purple" to "#800080",
+        "black" to "#000000", "white" to "#FFFFFF", "brown" to "#A52A2A", "pink" to "#FFC0CB", "gray" to "#808080", "grey" to "#808080",
+    )
+
+    /**
+     * La couleur que le sentier déclare (« #c0392b », « red »), sinon celle de son réseau : rouge pour les GR et les
+     * GRP, jaune pour les PR, mauve pour les autres (le site).
+     */
     fun couleur(net: String, colour: String): String {
         val propre = Lecture.couleur(colour, "")
         if (propre.isNotEmpty()) return propre
-        return when (net) { "iwn", "nwn", "rwn" -> "#E5323B"; "lwn" -> "#D9A441"; else -> "#C06CD8" }
+        NOMMEES[colour.trim().lowercase()]?.let { return it }
+        return when (net) { "iwn", "nwn", "rwn" -> "#E5323B"; "lwn" -> "#F2C14E"; else -> "#C06CD8" }
+    }
+
+    /** Le liseré sous le sentier : blanc pour les GR (rouge sur blanc), jaune pour les GRP, sombre pour les autres. */
+    fun lisere(net: String): String = when (net) { "iwn", "nwn" -> "#FFFFFF"; "rwn" -> "#F2C14E"; else -> "rgba(7,8,10,0.45)" }
+
+    /** La largeur du trait selon le zoom (le site : 1,6 au zoom 10, 4,5 au zoom 16). */
+    fun largeur(zoom: Double): Float = (1.6 + (4.5 - 1.6) * ((zoom - 10) / 6).coerceIn(0.0, 1.0)).toFloat()
+
+    /** Ce qui s'écrit le long du sentier, de près : son numéro (« GR 34 »), sinon son nom. */
+    fun texte(s: Sentier, zoom: Double): String? = if (zoom < ZOOM_NOMS) null else s.ref.ifBlank { s.nom }.takeIf { it.isNotBlank() }
+
+    /**
+     * Ce que l'on dit des sentiers à l'utilisateur : rien si tout est là ; sinon pourquoi rien ne se montre encore.
+     * [erreur] : le refus d'igor-geo, dit tel quel.
+     */
+    fun mot(zoom: Double, carres: Int, enAttente: Boolean, horsFrance: Boolean, erreur: String?): String? = when {
+        zoom < ZOOM_MIN -> TROP_HAUT
+        erreur != null -> "Sentiers balisés : $erreur"
+        enAttente -> CHARGEMENT
+        carres > 0 && horsFrance -> HORS_FRANCE
+        else -> null
     }
 
     private val COULEURS = mapOf("red" to "rouge", "white" to "blanc", "yellow" to "jaune", "blue" to "bleu", "green" to "vert", "orange" to "orange",
