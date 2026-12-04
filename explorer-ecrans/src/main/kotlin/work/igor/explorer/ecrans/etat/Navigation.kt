@@ -322,8 +322,8 @@ class Navigation(
         val opts = options
         if (opts.isEmpty()) return
         val i = it_.choisi.value.coerceIn(opts.indices)
-        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f) })
-        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("choisi", opts[i].route.trace, PaletteExplorer.BLEU, 7f, halo = true)))
+        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f, lisere = PaletteExplorer.LISERE_AUTRES_ITINERAIRES) })
+        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("choisi", opts[i].route.trace, PaletteExplorer.BLEU, 7f, halo = true, lisere = PaletteExplorer.LISERE_ITINERAIRE)))
         dessineDestination()
         val l = long?.takeIf { i == 0 }
         carte.points(Couche.ALERTES, l?.radars.orEmpty().take(30).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
@@ -489,7 +489,7 @@ class Navigation(
         val g = guide ?: return
         dessineA = horloge(); dessineDe = a
         val p = g.parcours
-        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("route", if (a > 0) p.aVenir(a) else p.trace, PaletteExplorer.BLEU, 7f, halo = true)))
+        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("route", if (a > 0) p.aVenir(a) else p.trace, PaletteExplorer.BLEU, 7f, halo = true, lisere = PaletteExplorer.LISERE_ITINERAIRE)))
         // Le trajet parcouru, pâli (liveCut « pâle ») : la couleur de la route, éteinte.
         carte.lignes(Couche.ITINERAIRES_AUTRES, if (a > 20) listOf(LigneCarte("parcouru", p.parcouru(a), BLEU_PALI, 6f)) else emptyList())
         if (force) {

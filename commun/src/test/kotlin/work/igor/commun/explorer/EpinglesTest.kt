@@ -110,14 +110,18 @@ class EpinglesTest {
         assertTrue(t[4].jsonArray[1].toString().startsWith("""["in","igl|voiture|","""))
     }
 
-    @Test fun `Igor's theme draws pins, Mapbox's its own labels - unless a family is off`() {
-        assertEquals(LieuxDuFond.EPINGLES, Epingles.mode(ThemeCarte.IGOR, emptySet()))
-        assertEquals(LieuxDuFond.ETIQUETTES_MAPBOX, Epingles.mode(ThemeCarte.MAPBOX, emptySet()))
-        assertEquals(LieuxDuFond.EPINGLES, Epingles.mode(ThemeCarte.MAPBOX, setOf(Famille.MANGER)))
-        assertEquals(LieuxDuFond.RIEN, Epingles.mode(ThemeCarte.IGOR, Famille.entries.toSet()))
-        assertEquals(LieuxDuFond.RIEN, Epingles.mode(ThemeCarte.MAPBOX, Famille.entries.toSet()))
-        assertEquals("none", calque(Epingles.calqueLieux(ThemeCarte.MAPBOX, emptySet(), false)).layout("visibility")!!.jsonPrimitive.content)
-        assertEquals("visible", calque(Epingles.calqueLieux(ThemeCarte.MAPBOX, setOf(Famille.NATURE), false)).layout("visibility")!!.jsonPrimitive.content)
+    @Test fun `the same pins in both themes, same zoom, same families`() {
+        for (t in ThemeCarte.entries) {
+            assertEquals(LieuxDuFond.EPINGLES, Epingles.mode(t, emptySet()))
+            assertEquals(LieuxDuFond.EPINGLES, Epingles.mode(t, setOf(Famille.MANGER)))
+            assertEquals(LieuxDuFond.RIEN, Epingles.mode(t, Famille.entries.toSet()))
+            assertTrue(Epingles.lieuxVisibles(t, emptySet()))
+            assertEquals("visible", calque(Epingles.calqueLieux(t, emptySet(), false)).layout("visibility")!!.jsonPrimitive.content)
+            assertEquals("none", calque(Epingles.calqueLieux(t, Famille.entries.toSet(), false)).layout("visibility")!!.jsonPrimitive.content)
+        }
+        // Le même calque, mot pour mot, dans les deux thèmes.
+        assertEquals(Epingles.calqueLieux(ThemeCarte.IGOR, setOf(Famille.NATURE), true), Epingles.calqueLieux(ThemeCarte.MAPBOX, setOf(Famille.NATURE), true))
+        assertEquals(listOf(LieuxDuFond.EPINGLES, LieuxDuFond.RIEN), LieuxDuFond.entries)
     }
 
     @Test fun `views from zoom 12, summits from zoom 11, with their family`() {

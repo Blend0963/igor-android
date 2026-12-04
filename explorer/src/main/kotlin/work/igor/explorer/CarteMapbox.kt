@@ -97,9 +97,9 @@ import work.igor.explorer.ecrans.ui.Pictos
  * au moteur.
  *
  * - Deux thèmes, tous deux sur Mapbox Standard (PaletteExplorer.configStandard) : IGOR (le style donné par igor-geo
- *   ou Standard, recoloré en noir) et MAPBOX (Standard tel quel, éclairé au choix). Changer de thème recharge le style
- *   (aucune couleur d'Igor ne reste) ; changer d'éclairage, non. Les lieux de Mapbox sont montrés dans les deux, et
- *   leur toucher (interaction sur le jeu « poi » de l'import « basemap », comme la carte du site) ouvre leur fiche.
+ *   ou Standard, recoloré aux couleurs « Atelier » du croquis 65) et MAPBOX (Standard tel quel, éclairé au choix).
+ *   Changer de thème recharge le style (aucune couleur d'Igor ne reste) ; changer d'éclairage, non. Dans les deux, les
+ *   lieux sont les épingles d'Igor ([fond]) : les étiquettes de lieux de Mapbox ne sont jamais montrées.
  * - Secours : si le style de Mapbox ne se charge pas (jeton refusé, Mapbox injoignable), la carte d'Igor servie par
  *   igor-geo (spare), par la porte signée du site (SignatureSite, posée seulement alors), jusqu'à la fermeture.
  * - Comme la carte du site : les lieux de Mapbox redessinés en épingles d'Igor ([fond], les calques décrits en JSON
@@ -254,11 +254,16 @@ class CarteMapbox(
         }
     }
 
-    /** Le style Standard au thème choisi : une propriété que ce style ne connaît pas est refusée sans dommage. */
+    /**
+     * Le style Standard au thème choisi. Chaque propriété est posée pour elle-même : celle que ce style ne connaît pas
+     * est refusée sans dommage (une erreur rendue, ou levée : dans les deux cas les suivantes sont posées quand même).
+     */
     private fun recolore(s: Style) {
         for ((nom, v) in PaletteExplorer.configStandard(theme, eclairage)) {
-            val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
-            runCatching { s.setStyleImportConfigProperty("basemap", nom, valeur) }
+            runCatching {
+                val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
+                s.setStyleImportConfigProperty("basemap", nom, valeur)
+            }
         }
         regleLeFond(s)
     }
@@ -309,14 +314,13 @@ class CarteMapbox(
 
     /**
      * Ce qui change sans recharger le style : les familles allumées, la taille en voiture, les arrêts sous les
-     * pastilles des lignes, et les étiquettes d'origine de Mapbox (au thème Mapbox, toutes les familles allumées)
-     * à la place des épingles. Les étiquettes de transport de Mapbox ne sont jamais montrées (le site : toujours false).
+     * pastilles des lignes. Les étiquettes de lieux et de transport de Mapbox ne sont jamais montrées, dans aucun
+     * thème : les lieux sont les épingles d'Igor.
      */
     private fun regleLeFond(s: Style) {
         fun visible(oui: Boolean) = Value.valueOf(if (oui) "visible" else "none")
         if (!secours) {
-            val mode = Epingles.mode(theme, eteintes)
-            runCatching { s.setStyleImportConfigProperty("basemap", "showPointOfInterestLabels", Value.valueOf(mode == work.igor.commun.explorer.LieuxDuFond.ETIQUETTES_MAPBOX)) }
+            runCatching { s.setStyleImportConfigProperty("basemap", "showPointOfInterestLabels", Value.valueOf(false)) }
             runCatching { s.setStyleImportConfigProperty("basemap", "showTransitLabels", Value.valueOf(false)) }
         }
         regle(s, Epingles.CALQUE_LIEUX, "visibility", visible(Epingles.lieuxVisibles(theme, eteintes)))
@@ -670,7 +674,8 @@ class CarteMapbox(
     // --- les touches ---
     /**
      * Les lieux de Mapbox (jeu « poi » de l'import « basemap » du style Standard) : leur toucher ouvre leur fiche, comme
-     * sur le site (gps-core.js, addInteraction « igor-poi »). Dans le moteur (v11.36), une interaction sur un jeu passe
+     * sur le site (gps-core.js, addInteraction « igor-poi »). Depuis que leurs étiquettes ne sont plus montrées (les
+     * épingles d'Igor dans les deux thèmes), cette interaction ne sert que si le style en montre malgré tout. Dans le moteur (v11.36), une interaction sur un jeu passe
      * avant le toucher de la carte (OnMapClickListener, une interaction « carte » appelée en dernier) et l'arrête si elle
      * rend true : les points d'Igor dessus sont donc cherchés ici aussi. Écrit d'après les sources du SDK, pas essayé
      * sur l'appareil ; si l'interaction est refusée (style sans ce jeu), la carte garde son toucher ordinaire.
@@ -694,8 +699,8 @@ class CarteMapbox(
     private fun touche(p: Point, long: Boolean) = resous(carte.pixelForCoordinate(p), PointGeo(p.latitude(), p.longitude()), long, null)
 
     /**
-     * Ce que le doigt a touché, dans l'ordre : un point d'Igor, sinon le lieu de Mapbox (son étiquette d'origine, ou
-     * son épingle d'Igor, un point de vue, un arrêt), sinon la carte (ou l'appui long).
+     * Ce que le doigt a touché, dans l'ordre : un point d'Igor, sinon le lieu de Mapbox (son épingle d'Igor, un point
+     * de vue, un arrêt), sinon la carte (ou l'appui long).
      */
     private fun resous(pixel: ScreenCoordinate, ou: PointGeo, long: Boolean, lieu: Lieu?) {
         val e = ecouteur ?: return

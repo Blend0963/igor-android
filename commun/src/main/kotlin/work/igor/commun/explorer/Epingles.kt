@@ -18,11 +18,12 @@ sealed interface Trait {
     data object Ferme : Trait
 }
 
-/** Comment les lieux du fond se montrent (gps-core.js : mbLookApply ; gps-layers-igor-warnings.js : placesApply). */
+/**
+ * Comment les lieux du fond se montrent : les épingles d'Igor dans les deux thèmes (décision du 4 décembre ; les
+ * étiquettes d'origine de Mapbox ne sont plus montrées, même au thème Mapbox).
+ */
 enum class LieuxDuFond {
-    /** Les étiquettes d'origine de Mapbox (thème Mapbox, toutes les familles allumées). */
-    ETIQUETTES_MAPBOX,
-    /** Les épingles d'Igor (thème Igor ; thème Mapbox dès qu'une famille est éteinte). */
+    /** Les épingles d'Igor (les deux thèmes). */
     EPINGLES,
     /** Toutes les familles éteintes : rien. */
     RIEN,
@@ -194,12 +195,13 @@ object Epingles {
 
     private fun visible(oui: Boolean) = if (oui) "visible" else "none"
 
-    /** Ce que le fond montre de ses lieux, selon le thème et les familles éteintes. */
-    fun mode(theme: ThemeCarte, eteintes: Set<Famille>): LieuxDuFond = when {
-        eteintes.containsAll(Famille.entries) -> LieuxDuFond.RIEN
-        theme == ThemeCarte.MAPBOX && eteintes.isEmpty() -> LieuxDuFond.ETIQUETTES_MAPBOX
-        else -> LieuxDuFond.EPINGLES
-    }
+    /**
+     * Ce que le fond montre de ses lieux, selon les familles éteintes : les mêmes épingles, aux mêmes zooms, dans les
+     * deux thèmes ([theme] ne change plus rien ; il reste donné pour le jour où un thème voudrait autre chose).
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun mode(theme: ThemeCarte, eteintes: Set<Famille>): LieuxDuFond =
+        if (eteintes.containsAll(Famille.entries)) LieuxDuFond.RIEN else LieuxDuFond.EPINGLES
 
     fun lieuxVisibles(theme: ThemeCarte, eteintes: Set<Famille>) = mode(theme, eteintes) == LieuxDuFond.EPINGLES
     fun vuesVisibles(eteintes: Set<Famille>) = Famille.TOURISME !in eteintes
