@@ -54,4 +54,15 @@ object PoisMapbox {
             ?: "%.5f,%.5f".format(Locale.ROOT, position.lat, position.lon)
         return Lieu("mbx:$ident", position, genre, sorte, nom.orEmpty().trim().take(80), 3)
     }
+
+    /**
+     * Un lieu lu dans les tuiles de Mapbox (« poi_label » de mapbox-streets-v8), comme le site les lit pour « Autour de
+     * moi » (aroundMbxPlaces) : son nom français d'abord, son genre par son icône puis sa classe ; sans nom ou sans
+     * genre connu, rien.
+     */
+    fun deSource(nomFr: String?, nom: String?, maki: String?, classe: String?, position: PointGeo): Lieu? {
+        val n = nomFr?.trim()?.takeIf { it.isNotEmpty() } ?: nom?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val sorte = MAKI[maki.orEmpty()] ?: CLASSES[classe.orEmpty()] ?: return null
+        return lieu(n, maki, classe, null, position, null)?.copy(classe = sorte, sousClasse = sorte)
+    }
 }

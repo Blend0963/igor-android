@@ -21,6 +21,45 @@ object Gares {
     const val ZOOM_BUS = 15.0
     /** Le calque des lignes se demande à partir de ce zoom (le site : 9,5). */
     const val ZOOM_LIGNES = 9.5
+    /** Les pastilles des stations, avec les lieux (famille « Transports »), à partir de ce zoom (le site : 12,5). */
+    const val ZOOM_STATIONS = 12.5
+    /** Toutes les lignes d'une station écrites dessous : de près seulement (le site : 15,2). */
+    const val ZOOM_REFS = 15.2
+    /** Le numéro d'une ligne écrit le long d'elle : à partir de ce zoom (le site : 13). */
+    const val ZOOM_NUMEROS = 13.0
+    /** Le liseré clair sous une ligne (le site : blanc à 55 %). */
+    const val LISERE = "rgba(255,255,255,0.55)"
+    /** Les couleurs claires du site, sur lesquelles l'insigne s'écrit en sombre. */
+    private val CLAIRES = setOf("#FFCE00", "#D5C900", "#F3A4BA", "#98D4E2", "#CEADD2", "#E3B32A", "#83C491")
+
+    /** Faut-il demander les carreaux ? Le calque des lignes (dès 9,5), ou les stations avec les lieux (dès 12,5). */
+    fun voulu(calque: Boolean, stations: Boolean, zoom: Double): Boolean = (calque && zoom >= ZOOM_LIGNES) || (stations && zoom >= ZOOM_STATIONS)
+
+    /**
+     * Le rayon de la pastille d'une station selon son insigne et le zoom (le site : 6 + 1,6 par caractère au zoom
+     * 12,5 ; 8 + 2,4 par caractère au zoom 16).
+     */
+    fun rayon(insigne: String, zoom: Double): Float {
+        val n = insigne.length
+        val t = ((zoom - ZOOM_STATIONS) / (16 - ZOOM_STATIONS)).coerceIn(0.0, 1.0)
+        return ((6 + 1.6 * n) * (1 - t) + (8 + 2.4 * n) * t).toFloat()
+    }
+
+    /** L'encre de l'insigne : sombre sur les couleurs claires du site (le jaune du métro 1…), blanche sinon. */
+    fun encre(couleur: String): String = if (couleur.uppercase() in CLAIRES) "#1B1F29" else "#FFFFFF"
+
+    /** Ce qui s'écrit sous la pastille : toutes les lignes de la station, de près seulement. */
+    fun refs(s: Station, zoom: Double): String? = s.refs.takeIf { it.isNotBlank() && zoom >= ZOOM_REFS }
+
+    /** Le numéro d'une ligne écrit le long d'elle, à partir du zoom 13. */
+    fun numero(l: LigneTransport, zoom: Double): String? = l.ref.takeIf { it.isNotBlank() && zoom >= ZOOM_NUMEROS }
+
+    /** Une station comme un lieu d'Igor (pour « Autour de moi ») : son genre par son mode, son nom s'il est connu. */
+    fun lieu(s: Station, nom: String = ""): Lieu {
+        val sorte = when (s.mode) { "subway" -> "subway"; "tram" -> "tram_stop"; "bus" -> "bus_stop"; else -> "station" }
+        val lignes = s.refs.ifBlank { s.badge }
+        return Lieu("arret:" + id(s), s.position, sorte, sorte, nom.ifBlank { (nomMode(s.mode) + " " + lignes).trim().replaceFirstChar { it.uppercase() } }, 3)
+    }
 
     private val FERRE = setOf("rer", "train", "transilien", "rail")
 
@@ -123,5 +162,17 @@ object Gares {
     fun id(s: Station): String = "%.5f,%.5f,%s".format(java.util.Locale.ROOT, s.position.lat, s.position.lon, s.badge)
 
     /** La largeur d'une ligne selon son mode (le site : métro 1, RER 1,2, train 1, tram 0,85, bus 0,75). */
-    fun largeur(mode: String): Float = 4f * when (mode) { "subway" -> 1f; "rer" -> 1.2f; "transilien", "train" -> 1f; "tram" -> 0.85f; else -> 0.75f }
+    fun largeur(mode: String): Float = largeur(mode, 14.5)
+
+    /** La même selon le zoom, comme le site : 1,4 au zoom 9, 3,6 au zoom 14, 6,5 au zoom 18, fois le poids du mode. */
+    fun largeur(mode: String, zoom: Double): Float {
+        val poids = when (mode) { "subway" -> 1.0; "rer" -> 1.2; "transilien", "train" -> 1.0; "tram" -> 0.85; else -> 0.75 }
+        val base = when {
+            zoom <= 9 -> 1.4
+            zoom <= 14 -> 1.4 + (3.6 - 1.4) * (zoom - 9) / 5
+            zoom <= 18 -> 3.6 + (6.5 - 3.6) * (zoom - 14) / 4
+            else -> 6.5
+        }
+        return (base * poids).toFloat()
+    }
 }

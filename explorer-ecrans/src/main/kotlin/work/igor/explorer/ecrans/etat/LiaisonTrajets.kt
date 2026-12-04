@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Carreaux
 import work.igor.commun.explorer.DessinTransports
+import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.Gpx
@@ -74,6 +75,7 @@ class LiaisonTrajets(
 
     private suspend fun <T> carreaux(
         cache: MutableMap<String, Carreau<T>>, cles: List<String>, reessaiMs: Long,
+        surErreur: (Exception) -> Unit = {},
         lis: suspend (String) -> Pair<Boolean, T?>,
     ): Boolean {
         var attend = false
@@ -86,6 +88,7 @@ class LiaisonTrajets(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    surErreur(e)
                     Carreau(horloge(), true, c?.donnees)
                 }
             }
@@ -97,10 +100,17 @@ class LiaisonTrajets(
     // --- transports en commun (transit/lines?t=11/x/y) ---
     private val tuilesTransport = ConcurrentHashMap<String, Carreau<LignesTransport>>()
 
+    /**
+     * Comme le site (tlTick) : les carreaux sont demandés pour le calque des lignes (dès le zoom 9,5) ou pour les
+     * pastilles des stations, qui vont avec les lieux (famille « Transports » allumée, dès le zoom 12,5).
+     */
     private suspend fun transports() {
         val g = geo ?: return
-        combine(allume(Calque.TRANSPORTS), etat.carte.camera) { on, cam -> if (on) cam else null }.collectLatest { cam ->
-            if (cam == null || cam.zoom < Gares.ZOOM_LIGNES) { dessineTransports(DessinTransports(emptyList(), emptyList()), cam); return@collectLatest }
+        val stations = etat.chercher.couche.eteintes.map { Famille.TRANSPORT !in it }.distinctUntilChanged()
+        combine(allume(Calque.TRANSPORTS), stations, etat.carte.camera) { on, st, cam -> Triple(on, st, cam) }.collectLatest { (on, st, cam) ->
+            if (cam == null || !Gares.voulu(on, st, cam.zoom)) { dessineTransports(DessinTransports(emptyList(), emptyList()), cam, on, st); return@collectLatest }
+            // Ce qui est déjà dessiné suit tout de suite le calque, la famille et le zoom ; la lecture attend la fin du geste.
+            dessineTransports(etat.transports.dessin.value, cam, on, st)
             delay(DELAI_MS)
             while (true) {
                 val cles = Carreaux.cles(vue(cam), 11, 12)
@@ -108,55 +118,92 @@ class LiaisonTrajets(
                     val t = Lecture.lignesTransport(g.get("transit/lines", mapOf("t" to k)))
                     t.enAttente to t
                 }
-                dessineTransports(Gares.dessin(cles.mapNotNull { tuilesTransport[it]?.donnees }, cam.zoom), cam)
+                dessineTransports(Gares.dessin(cles.mapNotNull { tuilesTransport[it]?.donnees }, cam.zoom), cam, on, st)
                 if (!attend) break
                 delay(Gares.REESSAI_MS)
             }
         }
     }
 
-    private fun dessineTransports(d: DessinTransports, cam: CameraCarte?) {
+    /**
+     * Les lignes dans leur couleur, leur numéro le long (calque allumé) ; chaque station une pastille de la couleur de
+     * sa première ligne, son insigne dedans, toutes ses lignes dessous de près (famille « Transports » allumée).
+     */
+    private fun dessineTransports(d: DessinTransports, cam: CameraCarte?, lignes: Boolean, stations: Boolean) {
+        val z = cam?.zoom ?: 0.0
         etat.transports.dessin.value = d
-        carte.lignes(Couche.TRANSPORTS_LIGNES, d.lignes.flatMapIndexed { i, l ->
-            l.traces.mapIndexed { j, tr -> LigneCarte("tl-$i-$j-${l.id}", tr, l.couleur, Gares.largeur(l.mode)) }
+        carte.lignes(Couche.TRANSPORTS_LIGNES, if (!lignes) emptyList() else d.lignes.flatMapIndexed { i, l ->
+            l.traces.mapIndexed { j, tr -> LigneCarte("tl-$i-$j-${l.id}", tr, l.couleur, Gares.largeur(l.mode, z), lisere = Gares.LISERE, texte = Gares.numero(l, z)) }
         })
-        val proche = (cam?.zoom ?: 0.0) >= ZOOM_STATIONS
+        val proche = stations && z >= Gares.ZOOM_STATIONS
         carte.points(Couche.TRANSPORTS_ARRETS, if (!proche) emptyList() else d.stations.map { s ->
-            PointCarte(Gares.id(s), s.position, s.couleur, null, s.badge)
+            PointCarte(Gares.id(s), s.position, s.couleur, null, Gares.refs(s, z), insigne = s.badge, rayonDp = Gares.rayon(s.badge, z))
         })
+        etat.transports.insignes.value = proche && d.stations.isNotEmpty()
     }
 
     // --- sentiers (trails?t=10/x/y) et tracés gardés ---
     private val tuilesSentiers = ConcurrentHashMap<String, Carreau<SentiersTuile>>()
 
+    /**
+     * Tous les sentiers balisés (GR, GRP, PR, locaux) des carrés de la vue, comme le site (trailsTick) : igor-geo les
+     * demande à OpenStreetMap carré par carré et les garde ; un carré qu'il télécharge encore est redemandé toutes les
+     * 31 s, et l'écran le dit ([EtatSentiers.avis]). Vus de trop haut (sous le zoom 9,5), ils s'en vont.
+     */
     private suspend fun sentiers() {
         val g = geo
+        val s = etat.sentiers
         combine(allume(Calque.SENTIERS), etat.carte.camera) { on, cam -> if (on) cam else null }.collectLatest { cam ->
-            if (cam == null || cam.zoom < Sentiers.ZOOM_MIN || g == null) { etat.sentiers.visibles.value = emptyList(); return@collectLatest }
+            if (cam == null || g == null) { s.visibles.value = emptyList(); s.avis.value = null; return@collectLatest }
+            if (cam.zoom < Sentiers.ZOOM_MIN) {
+                s.visibles.value = emptyList()
+                // Dit un instant, pas tant que l'on reste en haut.
+                if (s.avis.value != Sentiers.TROP_HAUT && !tropHautDit) { tropHautDit = true; s.avis.value = Sentiers.TROP_HAUT; delay(4_000) }
+                s.avis.value = null
+                return@collectLatest
+            }
+            tropHautDit = false
             delay(DELAI_MS)
             while (true) {
-                val cles = Carreaux.cles(vue(cam), Sentiers.ZOOM, Sentiers.MAX_CARREAUX)
-                val attend = carreaux(tuilesSentiers, cles, Sentiers.REESSAI_MS) { k ->
+                val cles = Carreaux.clesProches(vue(cam), Sentiers.ZOOM, Sentiers.MAX_CARREAUX)
+                var erreur: String? = null
+                val attend = carreaux(tuilesSentiers, cles, Sentiers.REESSAI_MS, surErreur = { e ->
+                    erreur = (e as? work.igor.commun.explorer.GeoException)?.message ?: "la carte ne répond pas (pas d'internet ?)."
+                }) { k ->
                     val t = Lecture.sentiers(g.get("trails", mapOf("t" to k)))
                     t.enAttente to t
                 }
-                etat.sentiers.visibles.value = cles.mapNotNull { tuilesSentiers[it]?.donnees }.flatMap { it.sentiers }
+                val tuiles = cles.mapNotNull { tuilesSentiers[it]?.donnees }
+                s.visibles.value = tuiles.flatMap { it.sentiers }
+                s.avis.value = Sentiers.mot(cam.zoom, tuiles.size, attend, tuiles.isNotEmpty() && tuiles.all { it.horsFrance }, erreur)
                 if (!attend) break
                 delay(Sentiers.REESSAI_MS)
             }
         }
     }
+    private var tropHautDit = false
 
+    /**
+     * Le dessin du site (hikeLayers) : chaque sentier dans sa couleur (la sienne, sinon celle de son réseau) sur son
+     * liseré (blanc pour un GR, jaune pour un GRP), plus large de près, son numéro ou son nom le long dès le zoom 12 ;
+     * les tracés importés en plus, en orange sur blanc.
+     */
     private suspend fun dessineSentiers() {
         val s = etat.sentiers
-        combine(s.visibles, s.gardees, s.choisi, s.trace) { v, g, c, t -> listOf(v, g, c, t) }.collect {
+        // Au demi-zoom près : la largeur et les noms suivent le zoom sans tout redessiner à chaque geste.
+        val zoom = etat.carte.camera.map { Math.floor((it?.zoom ?: 14.0) * 2) / 2 }.distinctUntilChanged()
+        combine(s.visibles, s.gardees, s.choisi, s.trace, zoom) { _, _, _, _, z -> z }.collect { z ->
             val choisi = s.choisi.value?.id
+            val large = Sentiers.largeur(z)
             val lignes = s.visibles.value.flatMapIndexed { i, st ->
+                val couleur = Sentiers.couleur(st.reseau, st.couleur)
+                val lisere = Sentiers.lisere(st.reseau)
+                val texte = Sentiers.texte(st, z)
                 st.traces.mapIndexed { j, tr ->
-                    LigneCarte("s-$i-$j-${st.id}", tr, Sentiers.couleur(st.reseau, st.couleur), if (st.id == choisi) 5f else 3f, halo = st.id == choisi)
+                    LigneCarte("s-$i-$j-${st.id}", tr, couleur, if (st.id == choisi) large * 1.6f else large, halo = st.id == choisi, lisere = lisere, texte = texte)
                 }
             } + s.gardees.value.flatMapIndexed { i, t ->
-                t.lignes.mapIndexed { j, tr -> LigneCarte("gpx-$i-$j", tr, Gpx.COULEUR, 4f, halo = t == s.trace.value) }
+                t.lignes.mapIndexed { j, tr -> LigneCarte("gpx-$i-$j", tr, Gpx.COULEUR, 4f, halo = t == s.trace.value, lisere = "#FFFFFF") }
             }
             carte.lignes(Couche.SENTIERS, lignes)
         }
@@ -288,8 +335,8 @@ class LiaisonTrajets(
     companion object {
         /** On attend que la carte ne bouge plus avant de demander (le site : 350 ms). */
         const val DELAI_MS = 350L
-        /** Les stations du calque des lignes, de près (le site : zoom 12,5). */
-        const val ZOOM_STATIONS = 12.5
+        /** Les stations, de près (le site : zoom 12,5). */
+        const val ZOOM_STATIONS = Gares.ZOOM_STATIONS
     }
 }
 

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,19 +20,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import work.igor.commun.explorer.guidage.ChoixVoix
 import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.commun.explorer.guidage.RefusVoix
+import work.igor.commun.explorer.guidage.VoixIgor
+import work.igor.explorer.ecrans.etat.EssaiVoix
+import work.igor.explorer.ecrans.etat.EtatVoix
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
 import work.igor.explorer.ecrans.ui.Picto
 import work.igor.explorer.ecrans.ui.Texte
 
-/** Onglet « Voix » : ce que le guidage dit (Tout, Alertes, Muet), gardé d'une fois sur l'autre ; « Essayer la voix ». */
+/**
+ * Onglet « Voix » : ce que le guidage dit (Tout, Alertes, Muet) et qui le dit (la voix d'Igor ou celle du téléphone),
+ * gardés d'une fois sur l'autre ; la voix qui parle en ce moment ; « Essayer la voix ».
+ */
 @Composable
 fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val mode by etat.voix.mode.collectAsState()
+    val essai by etat.voix.essai.collectAsState()
+    val qui by etat.voix.choix.collectAsState()
+    val refus by etat.voix.refus.collectAsState()
     TitrePanneau("Voix")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ModeVoix.entries.forEach { m ->
@@ -52,12 +66,43 @@ fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
             }
         }
     }
-    Spacer(Modifier.height(14.dp))
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = mode != ModeVoix.MUET, role = Role.Button, onClick = etat.voix::essaie).padding(vertical = 8.dp, horizontal = 4.dp),
+    // Qui parle : la voix d'Igor (le site) ou celle du téléphone ; et celle qui parle en ce moment, avec la raison
+    // quand le téléphone a pris le relais.
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChoixVoix.entries.forEach { c ->
+            val choisi = c == qui
+            val forme = RoundedCornerShape(12.dp)
+            Box(Modifier.weight(1f).height(40.dp).clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.bleu, 0.14f) else Couleurs.carte2)
+                .border(1.dp, if (choisi) Couleurs.bleu.copy(alpha = 0.6f) else Couleurs.trait, forme)
+                .clickable(role = Role.RadioButton) { etat.voix.choisisVoix(c) }.semantics { selected = choisi },
+                contentAlignment = Alignment.Center) {
+                Texte(c.nom, if (choisi) Couleurs.texte else Couleurs.pale, 14.sp, lignes = 1)
+            }
+        }
+    }
+    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val repli = qui == ChoixVoix.IGOR && refus != null && refus != RefusVoix.PHRASE
+        Picto(if (repli || qui == ChoixVoix.TELEPHONE) "cellphone" else "volume-high", if (repli) Couleurs.ambre else Couleurs.pale, 16.dp)
+        Spacer(Modifier.width(6.dp))
+        Texte("Parle : ${VoixIgor.quiParle(qui, refus)}", if (repli) Couleurs.ambre else Couleurs.pale, 13.sp)
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = etat.voix::essaie).padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Picto("volume-medium", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.bleu, 20.dp)
         Spacer(Modifier.width(8.dp))
         Texte("Essayer la voix", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.bleu, 15.sp)
     }
+    // Ce que l'essai a donné : surtout pourquoi la voix ne peut pas parler (au lieu de ne rien faire).
+    when (val e = essai) {
+        null -> {}
+        EssaiVoix.Prepare -> Texte("La voix se prépare…", Couleurs.pale, 13.sp, Modifier.padding(top = 2.dp))
+        EssaiVoix.Parle -> Texte("La voix parle : « ${EtatVoix.PHRASE} »", Couleurs.pale, 13.sp, Modifier.padding(top = 2.dp))
+        EssaiVoix.Dit -> Texte("Phrase dite par : ${VoixIgor.quiParle(qui, refus)}. Rien entendu ? Vérifiez le volume « multimédia » et la sortie du son (Bluetooth).", Couleurs.pale, 13.sp, Modifier.padding(top = 2.dp))
+        is EssaiVoix.Echec -> Texte(e.raison, Couleurs.ambre, 14.sp, Modifier.padding(top = 2.dp))
+    }
     Texte("Virages à 450, 130 et 40 m ; radars, péages, ferries, zones à faibles émissions et météo en alertes.", Couleurs.sourd, 12.sp, Modifier.padding(top = 6.dp))
+    Spacer(Modifier.height(10.dp))
+    LigneDiagnosticCarte(etat, ctx)
 }

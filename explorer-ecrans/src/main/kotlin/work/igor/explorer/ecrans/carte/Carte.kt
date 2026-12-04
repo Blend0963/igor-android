@@ -2,6 +2,7 @@ package work.igor.explorer.ecrans.carte
 
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ThemeCarte
@@ -23,7 +24,11 @@ interface Carte {
     /** Les calques que le moteur dessine lui-même (trafic, relief…) ; les autres arrivent par [points] et [lignes]. */
     fun calques(actifs: Set<Calque>)
 
-    /** Vue penchée (3D, bâtiments en relief) ou à plat. */
+    /**
+     * Le bouton 3D / 2D. Sans lui, la carte se penche seule selon le zoom (à plat vue de haut, penchée de près :
+     * work.igor.commun.explorer.Inclinaison) ; « 2D » la tient à plat jusqu'à ce que l'on dézoome puis rezoome ;
+     * « 3D » a toujours le dernier mot.
+     */
     fun vue3d(oui: Boolean)
 
     /** Suivre la position (la carte se recentre à chaque position reçue), orientée au nord ou dans le sens de la marche. */
@@ -55,6 +60,23 @@ interface Carte {
 
     /** Le zoom du suivi (selon la vitesse, plus près avant un virage) ; null : celui du moteur. */
     fun zoomSuivi(zoom: Double?) {}
+
+    // Ajouts « comme la carte du site » (corps vides par défaut : un moteur peut les ignorer).
+
+    /**
+     * Les lieux du fond de carte (ceux de Mapbox), comme sur le site : au thème Igor, redessinés en épingles d'Igor
+     * (neuf familles, qui viennent et s'en vont seules selon le zoom) ; au thème Mapbox, les étiquettes d'origine de
+     * Mapbox, ou les épingles dès qu'une famille est éteinte. [eteintes] : les familles éteintes dans l'onglet Lieux ;
+     * [enVoiture] : un trajet en voiture est en cours (les lieux de la voiture une fois et demie plus gros) ;
+     * [insignes] : les pastilles des lignes sont dessinées (TRANSPORTS_ARRETS) : les arrêts du fond leur laissent la place.
+     */
+    fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) {}
+
+    /**
+     * Les lieux que le fond connaît à [rayonM] mètres de [centre] (les tuiles de Mapbox déjà chargées autour), lus
+     * comme des lieux d'Igor ; vide si le moteur n'en sait rien. Pour « Autour de moi », comme le site.
+     */
+    suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = emptyList()
 }
 
 enum class Orientation { NORD, ROUTE }
@@ -89,6 +111,11 @@ enum class Couche {
 /**
  * Un point sur la carte : [picto] est le nom d'un pictogramme de [work.igor.explorer.ecrans.ui.Pictos] (« gas-station »…),
  * dessiné blanc sur une pastille de [couleur] ; sans picto, une pastille seule. [titre] s'écrit dessous (de près).
+ *
+ * Comme sur la carte du site : avec une [forme], le point est une épingle d'Igor (la forme de cette famille, de
+ * [couleur], le pictogramme en blanc, la pointe sur le lieu) ; avec un [insigne], une pastille de [couleur] bordée de
+ * blanc, l'insigne écrit dedans (« M », la lettre du RER, le numéro du tram), de rayon [rayonDp] ; l'[etiquette]
+ * s'écrit au-dessus du point, sur un cartouche sombre (le prix d'une station-service).
  */
 data class PointCarte(
     val id: String,
@@ -98,6 +125,10 @@ data class PointCarte(
     val titre: String? = null,
     /** Gros (le lieu choisi, la destination) ou petit (les lieux d'une catégorie). */
     val grand: Boolean = false,
+    val forme: Famille? = null,
+    val etiquette: String? = null,
+    val insigne: String? = null,
+    val rayonDp: Float? = null,
 )
 
 data class LigneCarte(
@@ -108,6 +139,10 @@ data class LigneCarte(
     val pointillee: Boolean = false,
     /** Un liseré plus large et transparent dessous (l'itinéraire choisi, croquis 59). */
     val halo: Boolean = false,
+    /** Un liseré de cette couleur (« #RRGGBB » ou « rgba(…) ») sous la ligne, un peu plus large (les sentiers, les lignes de transport). */
+    val lisere: String? = null,
+    /** Ce qui s'écrit le long de la ligne, dans sa couleur (le numéro d'une ligne, le nom d'un sentier). */
+    val texte: String? = null,
 )
 
 data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f)

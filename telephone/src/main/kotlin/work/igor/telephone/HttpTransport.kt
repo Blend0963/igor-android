@@ -82,6 +82,28 @@ class HttpTransport(private val readTimeoutMs: Int = 30_000) : Transport {
             c.disconnect()
         }
     }
+
+    /** A body sent, the answer as bytes (Igor's voice): 4 MB at most; an error's few words are kept, never more. */
+    override suspend fun exchange(method: String, url: String, headers: Map<String, String>, body: ByteArray, contentType: String): work.igor.commun.BinaryAnswer = withContext(Dispatchers.IO) {
+        val c = URL(url).openConnection()
+        require(c is HttpsURLConnection) { "https seulement" }
+        c.instanceFollowRedirects = false
+        c.connectTimeout = 10_000
+        c.readTimeout = readTimeoutMs
+        c.requestMethod = method
+        headers.forEach(c::setRequestProperty)
+        c.setRequestProperty("Content-Type", contentType)
+        try {
+            c.doOutput = true
+            c.setFixedLengthStreamingMode(body.size)
+            c.outputStream.use { it.write(body) }
+            val status = c.responseCode
+            if (status != HttpURLConnection.HTTP_OK) work.igor.commun.BinaryAnswer(status, c.contentType ?: "", c.errorStream?.use { readBoundedBytes(it) } ?: ByteArray(0))
+            else work.igor.commun.BinaryAnswer(status, c.contentType ?: "", c.inputStream.use { readBoundedBytes(it) })
+        } finally {
+            c.disconnect()
+        }
+    }
 }
 
 /**

@@ -21,7 +21,7 @@ import kotlinx.serialization.json.put
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.Geo
-import work.igor.commun.explorer.GeoException
+import work.igor.commun.explorer.RaisonGeo
 import work.igor.commun.explorer.Itineraire
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.PaletteExplorer
@@ -60,9 +60,27 @@ import work.igor.explorer.ecrans.carte.PositionCarte
 import kotlin.math.max
 import kotlin.math.min
 
-/** Ce qui parle : le TextToSpeech d'Android dans l'application, une liste dans les essais. */
+/** Ce qui parle : la voix d'Igor et celle du téléphone dans l'application (ParleurIgor), une liste dans les essais. */
 fun interface Parleur {
     fun dis(texte: String)
+
+    /**
+     * « Essayer la voix » : dit [texte] et rapporte ce qui se passe par [suite], autant de fois qu'il le faut (la voix se
+     * prépare, parle, a fini, ou ne peut pas parler et pourquoi). Par défaut : dit, et c'est fini.
+     */
+    fun essaie(texte: String, suite: (EssaiVoix) -> Unit) { dis(texte); suite(EssaiVoix.Dit) }
+}
+
+/** Où en est « Essayer la voix ». */
+sealed interface EssaiVoix {
+    /** Le moteur de voix d'Android démarre : la phrase sera dite dès qu'il est prêt. */
+    data object Prepare : EssaiVoix
+    /** La phrase est en train d'être dite. */
+    data object Parle : EssaiVoix
+    /** La phrase a été dite jusqu'au bout. */
+    data object Dit : EssaiVoix
+    /** La voix ne peut pas parler : [raison], à montrer à l'écran. */
+    data class Echec(val raison: String) : EssaiVoix
 }
 
 /** Ce qui garde les choix de l'utilisateur (voix, carburant, mode, évitements) : les préférences de l'appareil. */
@@ -126,10 +144,16 @@ class Navigation(
     suspend fun suis() = coroutineScope {
         reprendsLesReglages()
         launch { etat.voix.mode.drop(1).collect { memoire.ecris(VOIX, it.cle) } }
+        launch { etat.voix.choix.drop(1).collect { memoire.ecris(QUI_PARLE, it.cle) } }
         launch { st.carburant.drop(1).collect { memoire.ecris(CARBURANT, it.cle) } }
         launch { it_.mode.drop(1).collect { memoire.ecris(MODE, it.cle) } }
         launch { it_.evites.drop(1).collect { memoire.ecris(EVITES, it.joinToString(",")) } }
-        launch { etat.voix.essais.collect { if (etat.voix.mode.value != ModeVoix.MUET) parleur.dis("Dans 300 mètres, tournez à droite.") } }
+        launch {
+            etat.voix.essais.collect {
+                if (etat.voix.mode.value == ModeVoix.MUET) etat.voix.essai.value = EssaiVoix.Echec(EtatVoix.EN_MUET)
+                else parleur.essaie(EtatVoix.PHRASE) { etat.voix.essai.value = it }
+            }
+        }
         launch { st.demandes.collect { launch { chercheStations() } } }
         launch { combine(st.tri, st.carburant) { _, _ -> }.collect { relignes() } }
         launch { it_.choisi.collect { if (!gu.actif.value) dessineChoix() } }
@@ -172,6 +196,7 @@ class Navigation(
 
     private fun reprendsLesReglages() {
         etat.voix.choisis(ModeVoix.lis(memoire.lis(VOIX)))
+        etat.voix.choix.value = work.igor.commun.explorer.guidage.ChoixVoix.lis(memoire.lis(QUI_PARLE))
         st.carburant.value = Carburant.lis(memoire.lis(CARBURANT))
         it_.mode.value = ModeTrajet.entries.firstOrNull { it.cle == memoire.lis(MODE) } ?: ModeTrajet.VOITURE
         it_.evites.value = memoire.lis(EVITES)?.split(',')?.filter { c -> c.isNotBlank() && work.igor.commun.explorer.guidage.Evitement.entries.any { it.cle == c } }.orEmpty()
@@ -266,7 +291,7 @@ class Navigation(
             ReponseRoute(r, LectureGuidage.raisonItineraire(r))
         } catch (x: CancellationException) { throw x } catch (x: Exception) {
             // Le site ou igor-geo a refusé (rôle sans carte, igor-geo absent, Igor trop ancien…) : on le dit.
-            ReponseRoute(null, (x as? GeoException)?.message?.takeIf { it.isNotBlank() } ?: "La carte ne répond pas (itinéraire).")
+            ReponseRoute(null, RaisonGeo.de(x))
         }
     }
 
@@ -299,13 +324,13 @@ class Navigation(
         val opts = options
         if (opts.isEmpty()) return
         val i = it_.choisi.value.coerceIn(opts.indices)
-        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f) })
-        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("choisi", opts[i].route.trace, PaletteExplorer.BLEU, 7f, halo = true)))
+        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f, lisere = PaletteExplorer.LISERE_AUTRES_ITINERAIRES) })
+        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("choisi", opts[i].route.trace, PaletteExplorer.BLEU, 7f, halo = true, lisere = PaletteExplorer.LISERE_ITINERAIRE)))
         dessineDestination()
         val l = long?.takeIf { i == 0 }
         carte.points(Couche.ALERTES, l?.radars.orEmpty().take(30).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
         carte.points(Couche.STATIONS, l?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s ->
-            PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", Choix.euros(s.gazole).replace(" €", "").let { "%s €".format(it) })
+            PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", etiquette = Choix.euros(s.gazole).replace(" €", "").let { "%s €".format(it) }, forme = work.igor.commun.explorer.Famille.VOITURE)
         })
         if (cadre) carte.cadre(opts.flatMap { o -> o.route.trace.filterIndexed { k, _ -> k % max(1, o.route.trace.size / 60) == 0 } + o.route.trace.last() }, 64)
     }
@@ -466,13 +491,13 @@ class Navigation(
         val g = guide ?: return
         dessineA = horloge(); dessineDe = a
         val p = g.parcours
-        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("route", if (a > 0) p.aVenir(a) else p.trace, PaletteExplorer.BLEU, 7f, halo = true)))
+        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("route", if (a > 0) p.aVenir(a) else p.trace, PaletteExplorer.BLEU, 7f, halo = true, lisere = PaletteExplorer.LISERE_ITINERAIRE)))
         // Le trajet parcouru, pâli (liveCut « pâle ») : la couleur de la route, éteinte.
         carte.lignes(Couche.ITINERAIRES_AUTRES, if (a > 20) listOf(LigneCarte("parcouru", p.parcouru(a), BLEU_PALI, 6f)) else emptyList())
         if (force) {
             dessineDestination()
             carte.points(Couche.ALERTES, (long?.radars.orEmpty() + radarsOfficiels).take(60).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
-            carte.points(Couche.STATIONS, long?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s -> PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", Choix.euros(s.gazole)) })
+            carte.points(Couche.STATIONS, long?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s -> PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", etiquette = Choix.euros(s.gazole), forme = work.igor.commun.explorer.Famille.VOITURE) })
         }
     }
 
@@ -564,6 +589,10 @@ class Navigation(
         it_.allerVers(v.position, "Votre voiture")
     }
 
+    /** Un appel d'igor-geo : sa réponse, ou son échec gardé pour le dire (jamais l'annulation). */
+    private suspend fun <T> essaie(f: suspend () -> T): Result<T> =
+        try { Result.success(f()) } catch (x: CancellationException) { throw x } catch (x: Exception) { Result.failure(x) }
+
     // --- les stations-service ---
     private suspend fun chercheStations() = coroutineScope {
         val g = geo ?: run { st.note.value = "La carte n'est pas reliée au site d'Igor."; return@coroutineScope }
@@ -571,22 +600,26 @@ class Navigation(
         if (st.lignes.value.isEmpty()) st.note.value = "Recherche des stations…"
         val ici = ici() ?: run { st.enCours.value = false; st.note.value = "Position inconnue."; return@coroutineScope }
         if (gu.actif.value) st.tri.value = TriStations.TRAJET else if (st.tri.value == TriStations.TRAJET) st.tri.value = TriStations.PROCHES
-        val proches = async { runCatching { g.appel("car_nearby", buildJsonObject { put("kind", "fuel"); put("count", 15); put("latitude", ici.lat); put("longitude", ici.lon) }) }.getOrNull() }
-        val prix = async { runCatching { g.appel("car_fuel", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 15) }) }.getOrNull() }
-        val rp = proches.await(); val rf = prix.await()
+        // Chaque appel garde sa réponse ou la raison de son échec (RaisonGeo) : rien n'est avalé.
+        val proches = async { essaie { g.appel("car_nearby", buildJsonObject { put("kind", "fuel"); put("count", 15); put("latitude", ici.lat); put("longitude", ici.lon) }) } }
+        val prix = async { essaie { g.appel("car_fuel", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 15) }) } }
+        val ep = proches.await(); val ef = prix.await()
+        val rp = ep.getOrNull(); val rf = ef.getOrNull()
         val lp = rp?.let(LectureGuidage::stationsProches)
         val lf = rf?.let(LectureGuidage::stationsPrix)
         var liste = Stations.liste(lp, lf, ici, ::surLeTrajet)
-        var erreur = rp?.let(LectureGuidage::erreur) ?: rf?.let(LectureGuidage::erreur)
+        // La raison à dire si la liste reste vide : le mot d'igor-geo (ou la clé absente), sinon l'échec de l'appel.
+        var erreur = rp?.let { RaisonGeo.reponse("car_nearby", it) } ?: rf?.let { RaisonGeo.reponse("car_fuel", it) }
+            ?: (ep.exceptionOrNull() ?: ef.exceptionOrNull())?.let(RaisonGeo::de)
         if (liste.isEmpty()) {
-            val rt = runCatching { g.appel("car_pois", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 5); put("kinds", "fuel") }) }.getOrNull()
-            liste = rt?.let(LectureGuidage::stationsTomTom).orEmpty().sortedBy { Geodesie.distance(ici, it.position) }
+            val et = essaie { g.appel("car_pois", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 5); put("kinds", "fuel") }) }
+            liste = et.getOrNull()?.let(LectureGuidage::stationsTomTom).orEmpty().sortedBy { Geodesie.distance(ici, it.position) }
             if (liste.isNotEmpty()) erreur = null
         }
         st.enCours.value = false
         if (liste.isEmpty()) {
             stationsRecues = null; st.lignes.value = emptyList()
-            st.note.value = if (rp == null && rf == null) "Recherche impossible (pas d'internet ?)" else erreur ?: "Aucune station trouvée autour."
+            st.note.value = erreur?.let { if (rp == null && rf == null) "Stations indisponibles : $it" else it } ?: "Aucune station trouvée autour."
             carte.points(Couche.STATIONS, emptyList())
             return@coroutineScope
         }
@@ -600,7 +633,7 @@ class Navigation(
         val l = Stations.lignes(liste, prix, ici, st.carburant.value, st.tri.value, ::surLeTrajet)
         st.lignes.value = l
         if (!gu.actif.value || etat.panneaux.ouvert.value == Panneau.STATIONS)
-            carte.points(Couche.STATIONS, l.mapIndexed { k, s -> PointCarte("station$k", s.station.position, if (s.moinsChere) PaletteExplorer.VERT else PaletteExplorer.BLEU, "gas-station", s.prix?.let { s.prixTexte }) })
+            carte.points(Couche.STATIONS, l.mapIndexed { k, s -> PointCarte("station$k", s.station.position, if (s.moinsChere) PaletteExplorer.VERT else PaletteExplorer.BLEU, "gas-station", etiquette = s.prix?.let { s.prixTexte }, forme = work.igor.commun.explorer.Famille.VOITURE) })
     }
 
     /** Où une station tombe devant sur le trajet guidé (400 m de part et d'autre), en mètres d'ici, ou null. */
@@ -619,6 +652,7 @@ class Navigation(
 
     private companion object {
         const val VOIX = "voix"
+        const val QUI_PARLE = "voix_qui"
         const val CARBURANT = "carburant"
         const val MODE = "mode"
         const val EVITES = "evites"

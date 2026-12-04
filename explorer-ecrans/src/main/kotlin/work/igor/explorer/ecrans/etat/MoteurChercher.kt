@@ -17,6 +17,8 @@ import work.igor.commun.explorer.Categorie
 import work.igor.commun.explorer.DemandePhrase
 import work.igor.commun.explorer.CoucheLieux
 import work.igor.commun.explorer.Distance
+import work.igor.commun.explorer.Epingles
+import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.FicheLieu
 import work.igor.commun.explorer.Fiches
@@ -128,7 +130,8 @@ class MoteurChercher(
         // Les épingles de ce que l'on regarde.
         launch {
             combine(etat.lieu.lieu, etat.panneaux.ouvert) { l, p -> if (p == Panneau.LIEU) l else null }.distinctUntilChanged().collect { l ->
-                carte.points(Couche.LIEU_CHOISI, listOfNotNull(l?.let { point(it, grand = true) }))
+                // Un incident, la maison, « ce point » n'ont pas de genre : la pastille ; un lieu : son épingle, en grand.
+                carte.points(Couche.LIEU_CHOISI, listOfNotNull(l?.let { point(it, grand = true, epingle = it.sousClasse.isNotBlank() || it.classe.isNotBlank()) }))
             }
         }
         launch {
@@ -139,21 +142,20 @@ class MoteurChercher(
         launch {
             combine(etat.lieuxIgor.lieux, etat.panneaux.ouvert) { ls, p -> if (p == null) emptyList() else ls }.distinctUntilChanged().collect { ls ->
                 ls.forEach { lieuxTouchables[it.id] = it }
-                carte.points(Couche.LIEUX_IGOR, ls.map { point(it, couleur = PaletteExplorer.LIEUX_IGOR, grand = true) })
+                carte.points(Couche.LIEUX_IGOR, ls.map { point(it, couleur = PaletteExplorer.LIEUX_IGOR, grand = true, epingle = false) })
             }
         }
         // Autour de moi : orienté par la boussole, rechargé après 150 m.
         launch {
             combine(etat.chercher.autour.lieux, etat.chercher.autour.cap, etat.carte.position) { ls, cap, p -> Triple(ls, cap, p?.point) }.collect { (ls, cap, p) ->
-                val ici = p ?: etat.carte.camera.value?.centre
-                etat.chercher.autour.vus.value = if (ici == null) emptyList() else Autour.vus(ls, ici, cap)
+                etat.chercher.autour.vus.value = if (p == null) emptyList() else Autour.vus(ls, p, cap)
             }
         }
         launch {
             var charge: PointGeo? = null
             etat.carte.position.collect { p ->
                 val ici = p?.point ?: return@collect
-                if (etat.chercher.autour.actif.value && (charge == null || Distance.metres(charge!!, ici) > 150)) { charge = ici; autour() }
+                if (etat.chercher.autour.actif.value && (charge == null || Distance.metres(charge!!, ici) > 150)) { charge = ici; autour(ouvre = false) }
                 etat.chercher.maison.value?.let { etat.chercher.aLaMaison.value = Maisons.aLaMaison(it, ici, etat.guidage.actif.value) }
             }
         }
@@ -392,14 +394,38 @@ class MoteurChercher(
     }
 
     // --- autour de moi ---
-    private suspend fun autour() {
+    /**
+     * Comme le site (aroundLoad) : la bibliothèque d'igor-geo (souvent vide : elle n'est plus fabriquée), plus les
+     * lieux de Mapbox des tuiles chargées autour, plus les arrêts connus. Sans position : rien, et l'écran le dit
+     * (ce n'est pas « rien trouvé »).
+     */
+    private suspend fun autour(ouvre: Boolean = true) {
         val a = etat.chercher.autour
         if (!a.actif.value) return
-        val ici = ici() ?: return
+        val ici = etat.carte.position.value?.point
+        a.positionConnue.value = ici != null
+        if (ici == null) { a.lieux.value = emptyList(); return }
         a.enCours.value = true
         try {
-            a.lieux.value = proches(listOf(ici), Autour.RAYON_M, Autour.NOMBRE, a.filtre.value.sousClassesDemandees())
-        } catch (x: CancellationException) { throw x } catch (_: Exception) {
+            val filtre = a.filtre.value
+            val deGeo = try { proches(listOf(ici), Autour.RAYON_M, Autour.NOMBRE, filtre.sousClassesDemandees()) }
+            catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
+            // Les tuiles de Mapbox ne sont chargées que là où la carte regarde, de près : elle revient sur vous.
+            val cam = etat.carte.camera.value
+            if (ouvre && cam != null && (cam.zoom < ZOOM_AUTOUR || Distance.metres(cam.centre, ici) > 300)) { etat.carte.suivre(); delay(1_500) }
+            val arrets = etat.transports.dessin.value.stations.map { Gares.lieu(it) }
+            val eteintes = etat.chercher.couche.eteintes.value
+            var duFond = carte.lieuxAutour(ici, Autour.RAYON_M)
+            if (!a.actif.value) return
+            // Ce qui est déjà su s'affiche tout de suite ; les tuiles de la carte finissent parfois de se charger après.
+            a.lieux.value = Autour.reunis(listOf(deGeo, duFond, arrets), ici, filtre, eteintes)
+            var essais = 0
+            while (duFond.isEmpty() && essais++ < 3) {
+                delay(900)
+                duFond = carte.lieuxAutour(ici, Autour.RAYON_M)
+                if (!a.actif.value) return
+                if (duFond.isNotEmpty()) a.lieux.value = Autour.reunis(listOf(deGeo, duFond, arrets), ici, filtre, eteintes)
+            }
         } finally { a.enCours.value = false }
     }
 
@@ -500,14 +526,18 @@ class MoteurChercher(
         }
     }
 
-    private fun point(l: Lieu, couleur: String? = null, grand: Boolean = false): PointCarte {
+    /** Un lieu sur la carte : son épingle (la forme et la couleur de sa famille, comme le site), ou une pastille ronde. */
+    private fun point(l: Lieu, couleur: String? = null, grand: Boolean = false, epingle: Boolean = true): PointCarte {
         val g = Genres.de(l)
-        return PointCarte(l.id, l.position, couleur ?: g.famille.couleur, g.picto, l.nom.ifBlank { null }, grand)
+        return if (epingle) PointCarte(l.id, l.position, couleur ?: Epingles.couleur(g.famille), g.picto, l.nom.ifBlank { null }, grand, forme = g.famille)
+        else PointCarte(l.id, l.position, couleur ?: g.famille.couleur, g.picto, l.nom.ifBlank { null }, grand)
     }
 
     companion object {
         /** Pas plus d'une phrase automatique d'Igor toutes les 3 s. */
         const val ECART_PHRASES_MS = 3_000L
+        /** « Autour de moi » : sous ce zoom, les tuiles chargées ne portent pas assez de lieux ; la carte revient de près. */
+        const val ZOOM_AUTOUR = 14.5
         private val MES_PANNEAUX = setOf(Panneau.LIEU, Panneau.RECHERCHE, Panneau.LIEUX, Panneau.LIEUX_IGOR)
 
         fun norme(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")

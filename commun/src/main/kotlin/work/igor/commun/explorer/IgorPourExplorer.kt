@@ -30,6 +30,9 @@ interface IgorPourExplorer {
     suspend fun phrase(d: DemandePhrase): String?
     /** Les états de Home Assistant que le rôle de l'appareil lit (GET /site/app/states). */
     suspend fun etats(): List<EntityState>
+    /** La voix d'Igor pour une phrase du guidage (le MP3, ou pourquoi il n'y en a pas) ; sans elle : comme un site trop ancien. */
+    suspend fun voix(texte: String): work.igor.commun.explorer.guidage.Synthese =
+        work.igor.commun.explorer.guidage.Synthese.Refus(work.igor.commun.explorer.guidage.RefusVoix.SITE_ANCIEN)
 }
 
 /** Branché par l'application (module téléphone) au démarrage, comme [SourceGeo]. */
@@ -48,8 +51,9 @@ object SourceIgor {
         }
 }
 
-/** Le client du site, vu d'Explorer : la route des phrases seulement, jamais celle des questions à Igor (ask). */
+/** Le client du site, vu d'Explorer : la route des phrases et celle de la voix seulement, jamais celle des questions à Igor (ask). */
 class IgorDuSite(private val site: work.igor.commun.SiteClient) : IgorPourExplorer {
     override suspend fun phrase(d: DemandePhrase): String? = site.phrase(d.question, d.contexte, d.format)
     override suspend fun etats(): List<EntityState> = site.states()
+    override suspend fun voix(texte: String) = site.tts(texte)
 }

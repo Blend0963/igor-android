@@ -15,6 +15,7 @@ import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ReglagesCarte
 import work.igor.commun.explorer.ThemeCarte
+import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.Orientation
@@ -99,7 +100,9 @@ class EtatTest {
         val l = LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 })
         backgroundScope.launch { l.suis() }
         runCurrent()
-        assertEquals(ThemeCarte.MAPBOX, c.theme); assertEquals(Eclairage.JOUR, c.eclairage); assertEquals(true, c.vue3d)
+        assertEquals(ThemeCarte.MAPBOX, c.theme); assertEquals(Eclairage.JOUR, c.eclairage)
+        // 2D ou 3D : la carte suit le zoom d'elle-même ; rien ne lui est imposé tant que le bouton n'est pas touché.
+        assertNull(c.vue3d)
         assertEquals(ReglagesCarte.PAR_DEFAUT, c.calques)
         assertTrue(c.suivi)
         // Le thème Igor : la nuit, quel que soit l'éclairage gardé.
@@ -111,6 +114,21 @@ class EtatTest {
         assertEquals(Eclairage.AUBE, c.eclairage)
         e.carte.basculeVue3d(); runCurrent()
         assertEquals(false, c.vue3d)
+        // La carte s'est penchée seule (en zoomant) : le bouton propose la 2D, et la demande de nouveau.
+        e.carte.cameraBougee(CameraCarte(paris, 16.0, 0.0, 60.0), parLeDoigt = true); runCurrent()
+        assertTrue(e.carte.en3d.value)
+        c.journal.clear()
+        e.carte.basculeVue3d(); runCurrent()
+        assertEquals(listOf("vue3d false"), c.journal.filter { it.startsWith("vue3d") })
+        // À plat, vue de haut : le bouton 3D a le dernier mot.
+        e.carte.cameraBougee(CameraCarte(paris, 9.0, 0.0, 0.0), parLeDoigt = true); runCurrent()
+        assertFalse(e.carte.en3d.value)
+        e.carte.basculeVue3d(); runCurrent()
+        assertEquals(true, c.vue3d)
+        // Les lieux du fond de carte : rien d'éteint, pas en voiture, pas d'insignes.
+        assertEquals(Triple(emptySet<work.igor.commun.explorer.Famille>(), false, false), c.lieuxDuFond)
+        e.chercher.couche.eteintes.value = setOf(work.igor.commun.explorer.Famille.MANGER); runCurrent()
+        assertEquals(setOf(work.igor.commun.explorer.Famille.MANGER), c.lieuxDuFond!!.first)
         e.carte.bascule(Calque.TRANSPORTS, true); runCurrent()
         assertTrue(Calque.TRANSPORTS in c.calques)
     }

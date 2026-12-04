@@ -39,7 +39,14 @@ class LiaisonCarte(
                 .collect { (th, e) -> carte.theme(th, e) }
         }
         launch { ec.reglages.map { it.calques }.distinctUntilChanged().collect { carte.calques(it) } }
-        launch { ec.reglages.map { it.vue3d }.distinctUntilChanged().collect { carte.vue3d(it) } }
+        // Le bouton 3D / 2D : chaque appui va à la carte (sans appui, elle se penche seule selon le zoom).
+        launch { ec.demande3d.collect { (rang, oui) -> if (rang > 0) carte.vue3d(oui) } }
+        // Les lieux du fond : les familles allumées, plus gros pour la voiture en trajet, les arrêts sous les insignes.
+        launch {
+            val enVoiture = combine(etat.guidage.actif, etat.itineraires.mode) { g, m -> g && m == work.igor.commun.explorer.guidage.ModeTrajet.VOITURE }
+            combine(etat.chercher.couche.eteintes, enVoiture, etat.transports.insignes) { e, v, i -> Triple(e, v, i) }
+                .distinctUntilChanged().collect { (e, v, i) -> carte.lieuxDuFond(e, v, i) }
+        }
         launch {
             var avant: Pair<Boolean, Orientation>? = null
             combine(ec.suivi, ec.orientation) { s, o -> s to o }.distinctUntilChanged().collect { (s, o) ->

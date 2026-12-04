@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.compose.ui.graphics.asAndroidPath
 import com.mapbox.bindgen.Value
+import com.mapbox.android.gestures.ShoveGestureDetector
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.FeatureCollection
 import com.mapbox.geojson.LineString
@@ -22,6 +23,7 @@ import com.mapbox.maps.MapView
 import com.mapbox.maps.RenderedQueryGeometry
 import com.mapbox.maps.RenderedQueryOptions
 import com.mapbox.maps.ScreenCoordinate
+import com.mapbox.maps.SourceQueryOptions
 import com.mapbox.maps.Style
 import com.mapbox.maps.extension.style.expressions.generated.Expression
 import com.mapbox.maps.extension.style.layers.addLayer
@@ -48,6 +50,7 @@ import com.mapbox.maps.plugin.animation.MapAnimationOptions.Companion.mapAnimati
 import com.mapbox.maps.plugin.animation.easeTo
 import com.mapbox.maps.plugin.attribution.attribution
 import com.mapbox.maps.plugin.compass.compass
+import com.mapbox.maps.plugin.gestures.OnShoveListener
 import com.mapbox.maps.plugin.gestures.gestures
 import com.mapbox.maps.plugin.locationcomponent.location
 import com.mapbox.maps.plugin.logo.logo
@@ -59,9 +62,17 @@ import com.mapbox.maps.plugin.viewport.data.FollowPuckViewportStateOptions
 import com.mapbox.maps.plugin.viewport.viewport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.CalquesPoints
+import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.Epingles
+import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.Inclinaison
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PaletteExplorer
 import work.igor.commun.explorer.PointGeo
@@ -77,6 +88,7 @@ import work.igor.explorer.ecrans.carte.Orientation
 import work.igor.explorer.ecrans.carte.PointCarte
 import work.igor.explorer.ecrans.carte.PositionCarte
 import work.igor.explorer.ecrans.carte.ZoneCarte
+import work.igor.explorer.ecrans.ui.ImagesCarte
 import work.igor.explorer.ecrans.ui.Pictos
 
 /**
@@ -85,11 +97,14 @@ import work.igor.explorer.ecrans.ui.Pictos
  * au moteur.
  *
  * - Deux thèmes, tous deux sur Mapbox Standard (PaletteExplorer.configStandard) : IGOR (le style donné par igor-geo
- *   ou Standard, recoloré en noir) et MAPBOX (Standard tel quel, éclairé au choix). Changer de thème recharge le style
- *   (aucune couleur d'Igor ne reste) ; changer d'éclairage, non. Les lieux de Mapbox sont montrés dans les deux, et
- *   leur toucher (interaction sur le jeu « poi » de l'import « basemap », comme la carte du site) ouvre leur fiche.
+ *   ou Standard, recoloré aux couleurs « Atelier » du croquis 65) et MAPBOX (Standard tel quel, éclairé au choix).
+ *   Changer de thème recharge le style (aucune couleur d'Igor ne reste) ; changer d'éclairage, non. Dans les deux, les
+ *   lieux sont les épingles d'Igor ([fond]) : les étiquettes de lieux de Mapbox ne sont jamais montrées.
  * - Secours : si le style de Mapbox ne se charge pas (jeton refusé, Mapbox injoignable), la carte d'Igor servie par
  *   igor-geo (spare), par la porte signée du site (SignatureSite, posée seulement alors), jusqu'à la fermeture.
+ * - Comme la carte du site : les lieux de Mapbox redessinés en épingles d'Igor ([fond], les calques décrits en JSON
+ *   par `commun` : Epingles, CalquesPoints), la vue qui se penche seule selon le zoom ([Inclinaison]), les lieux des
+ *   tuiles chargées pour « Autour de moi » ([lieuxAutour]).
  * - Points, lignes, zones : une source GeoJSON par couche et par sorte, et leurs calques, créés une fois par style
  *   (dans l'ordre de [Couche]), puis mis à jour par setData ; ce qui a été montré est gardé et remis après un
  *   changement de style.
@@ -118,7 +133,16 @@ class CarteMapbox(
     private var secoursClair: Boolean? = null
     private var eclairage: Eclairage = Eclairage.NUIT
     private var calques: Set<Calque> = emptySet()
-    private var penche = true
+    /** 2D ou 3D selon le zoom, et ce que l'utilisateur tient lui-même (le bouton, deux doigts). */
+    private val inclinaison = Inclinaison()
+    /** Deux doigts penchent la carte en ce moment : la loi du zoom attend. */
+    private var penchage = false
+    private var enReglage = false
+    private var dernierZoom = Double.NaN
+    /** Les lieux du fond : les familles éteintes, un trajet en voiture, les pastilles des lignes dessinées. */
+    private var eteintes: Set<Famille> = emptySet()
+    private var enVoiture = false
+    private var insignes = false
     private var suivi = false
     private var orientation = Orientation.ROUTE
     private val points = mutableMapOf<Couche, List<PointCarte>>()
@@ -147,6 +171,17 @@ class CarteMapbox(
             }
         })
         carte.subscribeMapIdle { ecouteur?.cameraBougee(camera(), false) }
+        // La vue se penche seule selon le zoom, comme sur le site (pitchLaw) ; ce que l'utilisateur penche à deux doigts est tenu.
+        carte.subscribeCameraChanged { suisLeZoom() }
+        vue.gestures.addOnShoveListener(object : OnShoveListener {
+            override fun onShoveBegin(detector: ShoveGestureDetector) { penchage = true }
+            override fun onShove(detector: ShoveGestureDetector) {}
+            override fun onShoveEnd(detector: ShoveGestureDetector) {
+                penchage = false
+                val c = carte.cameraState
+                inclinaison.geste(c.pitch, c.zoom)
+            }
+        })
         // Le style de Mapbox refusé ou injoignable : la carte de secours d'Igor, si igor-geo est là.
         carte.subscribeMapLoadingError { e ->
             if (e.type == MapLoadingErrorType.STYLE && !secours && geo != null) vue.post { passeAuSecours() }
@@ -213,18 +248,121 @@ class CarteMapbox(
             images.clear()
             if (!secours) recolore(s)
             calquesDuMoteur(s)
+            fond(s)
             couches(s)
             Couche.entries.forEach { remets(s, it) }
         }
     }
 
-    /** Le style Standard au thème choisi : une propriété que ce style ne connaît pas est refusée sans dommage. */
+    /**
+     * Le style Standard au thème choisi. Chaque propriété est posée pour elle-même : celle que ce style ne connaît pas
+     * est refusée sans dommage (une erreur rendue, ou levée : dans les deux cas les suivantes sont posées quand même).
+     */
     private fun recolore(s: Style) {
         for ((nom, v) in PaletteExplorer.configStandard(theme, eclairage)) {
-            val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
-            runCatching { s.setStyleImportConfigProperty("basemap", nom, valeur) }
+            runCatching {
+                val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
+                s.setStyleImportConfigProperty("basemap", nom, valeur)
+            }
+        }
+        regleLeFond(s)
+    }
+
+    // --- les lieux du fond de carte, comme sur le site (placesLayer, stopsLayer, placesApply, mbLookApply) ---
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) {
+        this.eteintes = eteintes
+        this.enVoiture = enVoiture
+        this.insignes = insignes
+        style?.let(::regleLeFond)
+    }
+
+    /** Un calque ou une expression de style écrits en JSON par `commun`, pour le moteur. */
+    private fun valeur(json: String): Value? = Value.fromJson(json).value
+
+    private fun pose(s: Style, calque: String) { valeur(calque)?.let { v -> runCatching { s.addStyleLayer(v, null) } } }
+
+    private fun regle(s: Style, calque: String, propriete: String, v: Value?) {
+        if (v != null && s.styleLayerExists(calque)) runCatching { s.setStyleLayerProperty(calque, propriete, v) }
+    }
+
+    private val clair get() = theme == ThemeCarte.MAPBOX && eclairage.clair
+
+    /**
+     * Les sources et les calques des lieux du fond, une fois par style, sous les couches d'Igor : les lieux de Mapbox
+     * en épingles (« poi_label »), ses arrêts (« transit_stop_label »), les points de vue et les sommets
+     * d'OpenStreetMap ; et toutes les épingles, dessinées d'avance. Sur la carte de secours (sans Mapbox) : seulement
+     * les points de vue et les sommets.
+     */
+    private fun fond(s: Style) {
+        runCatching { s.addImage(CalquesPoints.IMAGE_ETIQUETTE, ImagesCarte.etiquette(densite)) }
+        for (nom in Epingles.images()) {
+            val (famille, picto) = Epingles.lis(nom) ?: continue
+            runCatching { s.addImage(nom, ImagesCarte.epingle(famille, picto, Epingles.couleur(famille), densite)) }
+        }
+        valeur(Epingles.source(Epingles.TUILES_OSM))?.let { v -> runCatching { s.addStyleSource(Epingles.SOURCE_OSM, v) } }
+        if (!secours) {
+            valeur(Epingles.source(Epingles.TUILES_MAPBOX))?.let { v -> runCatching { s.addStyleSource(Epingles.SOURCE_MAPBOX, v) } }
+            // Un calque qui ne dessine rien : il garde chargées les tuiles des lieux, que « Autour de moi » lit ([lieuxAutour]).
+            pose(s, VEILLE_JSON)
+            pose(s, Epingles.calqueLieux(theme, eteintes, enVoiture))
+            pose(s, Epingles.calqueArrets(eteintes, insignes))
+        }
+        pose(s, Epingles.calqueVues(eteintes))
+        pose(s, Epingles.calqueSommets(eteintes, clair))
+        regleLeFond(s)
+    }
+
+    /**
+     * Ce qui change sans recharger le style : les familles allumées, la taille en voiture, les arrêts sous les
+     * pastilles des lignes. Les étiquettes de lieux et de transport de Mapbox ne sont jamais montrées, dans aucun
+     * thème : les lieux sont les épingles d'Igor.
+     */
+    private fun regleLeFond(s: Style) {
+        fun visible(oui: Boolean) = Value.valueOf(if (oui) "visible" else "none")
+        if (!secours) {
+            runCatching { s.setStyleImportConfigProperty("basemap", "showPointOfInterestLabels", Value.valueOf(false)) }
+            runCatching { s.setStyleImportConfigProperty("basemap", "showTransitLabels", Value.valueOf(false)) }
+        }
+        regle(s, Epingles.CALQUE_LIEUX, "visibility", visible(Epingles.lieuxVisibles(theme, eteintes)))
+        regle(s, Epingles.CALQUE_LIEUX, "filter", valeur(Epingles.filtreMapbox(eteintes).toString()))
+        regle(s, Epingles.CALQUE_LIEUX, "icon-size", valeur(Epingles.tailleMapbox(enVoiture).toString()))
+        regle(s, Epingles.CALQUE_ARRETS, "visibility", visible(Epingles.arretsVisibles(eteintes)))
+        regle(s, Epingles.CALQUE_ARRETS, "icon-image", valeur(Epingles.imageArrets(insignes).toString()))
+        regle(s, Epingles.CALQUE_VUES, "visibility", visible(Epingles.vuesVisibles(eteintes)))
+        regle(s, Epingles.CALQUE_SOMMETS, "visibility", visible(Epingles.sommetsVisibles(eteintes)))
+        regle(s, Epingles.CALQUE_SOMMETS, "text-color", Value.valueOf(if (clair) "#28323d" else "#e9e4da"))
+        regle(s, Epingles.CALQUE_SOMMETS, "text-halo-color", Value.valueOf(if (clair) "#ffffff" else "#07080a"))
+        val taille = valeur(CalquesPoints.tailleEpingles(enVoiture))
+        for (c in Couche.entries) regle(s, "${src(c, "points")}-epingle", "icon-size", taille)
+    }
+
+    /**
+     * Les lieux de Mapbox des tuiles déjà chargées autour (« poi_label »), comme le site (aroundMbxPlaces) : nommés,
+     * d'un genre connu, à [rayonM] mètres au plus. Rien sur la carte de secours, ni avant le style.
+     */
+    override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> {
+        if (secours || style == null) return emptyList()
+        return suspendCancellableCoroutine { suite ->
+            fun rends(l: List<Lieu>) { if (suite.isActive) suite.resume(l) }
+            runCatching {
+                carte.querySourceFeatures(Epingles.SOURCE_MAPBOX, SourceQueryOptions(listOf("poi_label"), Expression.literal(true))) { r ->
+                    val vus = mutableSetOf<String>()
+                    rends(runCatching {
+                        r.value.orEmpty().mapNotNull { q ->
+                            val f = q.queriedFeature.feature
+                            val p = f.geometry() as? Point ?: return@mapNotNull null
+                            val ou = PointGeo(p.latitude(), p.longitude())
+                            if (Distance.metres(centre, ou) > rayonM) return@mapNotNull null
+                            PoisMapbox.deSource(texte(f, "name_fr"), texte(f, "name"), texte(f, "maki"), texte(f, "class"), ou)?.takeIf { vus.add(it.id) }
+                        }.take(150)
+                    }.getOrDefault(emptyList()))
+                }
+            }.onFailure { rends(emptyList()) }
         }
     }
+
+    /** Une propriété de texte d'un élément de la carte, ou null (absente, ou pas un texte). */
+    private fun texte(f: Feature, nom: String): String? = runCatching { f.getStringProperty(nom) }.getOrNull()
 
     // --- les calques que le moteur dessine (trafic et relief : Mapbox seulement) ---
     override fun calques(actifs: Set<Calque>) {
@@ -268,9 +406,32 @@ class CarteMapbox(
     }
 
     // --- la caméra ---
+    /**
+     * Le bouton 3D / 2D : « 2D » tient la carte à plat jusqu'à ce que l'on dézoome puis rezoome ; « 3D » a toujours
+     * le dernier mot ([Inclinaison.bouton]).
+     */
     override fun vue3d(oui: Boolean) {
-        penche = oui
-        if (suivi) suis() else carte.easeTo(CameraOptions.Builder().pitch(if (oui) 60.0 else 0.0).build(), mapAnimationOptions { duration(600L) })
+        val v = inclinaison.bouton(oui, zoomCourant())
+        if (suivi) suis() else carte.easeTo(CameraOptions.Builder().pitch(v).build(), mapAnimationOptions { duration(600L) })
+    }
+
+    /** Le zoom qui compte pour l'inclinaison : celui du suivi quand la carte suit, sinon celui de la caméra. */
+    private fun zoomCourant(): Double = if (suivi) zoomSuivi ?: ZOOM_SUIVI else carte.cameraState.zoom
+
+    /**
+     * La caméra a bougé : si le zoom a changé, la carte prend l'inclinaison de la loi (à plat vue de haut, penchée de
+     * près), sauf ce que l'utilisateur tient. Pendant le suivi, c'est le suivi qui penche ([suis]) ; pendant que deux
+     * doigts penchent la carte, rien.
+     */
+    private fun suisLeZoom() {
+        if (enReglage || penchage || suivi) return
+        val c = carte.cameraState
+        if (!dernierZoom.isNaN() && Math.abs(c.zoom - dernierZoom) < 0.01) return
+        dernierZoom = c.zoom
+        val v = inclinaison.zoom(c.zoom)
+        if (Math.abs(v - c.pitch) < Inclinaison.ECART) return
+        enReglage = true
+        try { carte.setCamera(CameraOptions.Builder().pitch(v).build()) } finally { enReglage = false }
     }
 
     override fun suivi(actif: Boolean, orientation: Orientation) {
@@ -284,8 +445,8 @@ class CarteMapbox(
         vp.transitionTo(vp.makeFollowPuckViewportState(
             FollowPuckViewportStateOptions.Builder()
                 .bearing(if (orientation == Orientation.ROUTE) FollowPuckViewportStateBearing.SyncWithLocationPuck else FollowPuckViewportStateBearing.Constant(0.0))
-                .pitch(if (penche) 60.0 else 0.0)
-                .zoom(zoomSuivi ?: 16.0)
+                .pitch(inclinaison.zoom(zoomSuivi ?: ZOOM_SUIVI))
+                .zoom(zoomSuivi ?: ZOOM_SUIVI)
                 .build(),
         ))
     }
@@ -399,6 +560,8 @@ class CarteMapbox(
                 s.addSource(geoJsonSource(z) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
                 s.addLayer(fillLayer(z, z) { fillColor(Expression.get("couleur")); fillOpacity(Expression.get("opacite")); fillEmissiveStrength(1.0) })
                 s.addSource(geoJsonSource(l) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+                // Le liseré d'un sentier ou d'une ligne de transport, sous la ligne.
+                pose(s, CalquesPoints.liseres("$l-lisere", l))
                 s.addLayer(lineLayer("$l-halo", l) {
                     filter(Expression.eq(Expression.get("halo"), Expression.literal(true)))
                     lineColor(Expression.get("couleur")); lineWidth(Expression.product(Expression.get("largeur"), Expression.literal(2.2)))
@@ -414,20 +577,28 @@ class CarteMapbox(
                     lineColor(Expression.get("couleur")); lineWidth(Expression.get("largeur")); lineDasharray(listOf(1.5, 1.5))
                     lineEmissiveStrength(1.0)
                 })
+                // Le numéro d'une ligne, le nom d'un sentier, écrits le long.
+                pose(s, CalquesPoints.textes("$l-texte", l))
                 s.addSource(geoJsonSource(p) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
                 s.addLayer(circleLayer("$p-pastille", p) {
                     filter(Expression.eq(Expression.get("image"), Expression.literal("")))
                     circleColor(Expression.get("couleur")); circleRadius(Expression.get("rayon"))
-                    circleStrokeColor(android.graphics.Color.parseColor(PaletteExplorer.TEXTE)); circleStrokeWidth(2.0)
+                    circleStrokeColor(Expression.get("bord")); circleStrokeWidth(2.0)
                     circleEmissiveStrength(1.0)
                 })
                 s.addLayer(symbolLayer(p, p) {
+                    // Les épingles ont leur calque (la pointe sur le lieu) : ici, les pastilles rondes et les titres.
+                    filter(Expression.eq(Expression.get("forme"), Expression.literal("")))
                     iconImage(Expression.get("image")); iconAllowOverlap(true)
                     textField(Expression.get("titre")); textSize(12.0); textOffset(listOf(0.0, 1.6)); textOptional(true)
                     textColor(android.graphics.Color.parseColor(PaletteExplorer.TEXTE))
                     textHaloColor(android.graphics.Color.parseColor(PaletteExplorer.FOND)); textHaloWidth(1.2)
                     iconEmissiveStrength(1.0); textEmissiveStrength(1.0)
                 })
+                // Comme sur le site : les épingles d'Igor, l'insigne dans la pastille d'une station, le prix au-dessus.
+                pose(s, CalquesPoints.epingles("$p-epingle", p, enVoiture))
+                pose(s, CalquesPoints.insignes("$p-insigne", p, gras = !secours))
+                pose(s, CalquesPoints.etiquettes("$p-etiquette", p))
             }
         }
     }
@@ -451,14 +622,31 @@ class CarteMapbox(
         Feature.fromGeometry(LineString.fromLngLats(l.points.map { Point.fromLngLat(it.lon, it.lat) })).apply {
             addStringProperty("id", l.id); addStringProperty("couleur", l.couleur); addNumberProperty("largeur", l.largeurDp)
             addBooleanProperty("pointillee", l.pointillee); addBooleanProperty("halo", l.halo)
+            addStringProperty("lisere", l.lisere.orEmpty()); addStringProperty("texte", l.texte.orEmpty())
         }
 
     private fun pointEnFeature(s: Style, p: PointCarte): Feature {
-        val image = p.picto?.let { image(s, it, p.couleur, p.grand) }.orEmpty()
+        val forme = p.forme
+        // Une épingle (la forme de sa famille), sinon la pastille ronde d'un pictogramme, sinon une pastille seule.
+        val image = (if (forme != null) epingle(s, forme, p.picto, p.couleur) else p.picto?.let { image(s, it, p.couleur, p.grand) }).orEmpty()
         return Feature.fromGeometry(Point.fromLngLat(p.position.lon, p.position.lat)).apply {
             addStringProperty("id", p.id); addStringProperty("couleur", p.couleur); addStringProperty("image", image)
-            addStringProperty("titre", p.titre.orEmpty()); addNumberProperty("rayon", if (p.grand) 9 else 6)
+            addStringProperty("titre", p.titre.orEmpty()); addNumberProperty("rayon", p.rayonDp ?: if (p.grand) 9f else 6f)
+            // Sans image d'épingle (dessin refusé) : la pastille ronde, pas rien.
+            addStringProperty("forme", if (forme != null && image.isNotEmpty()) forme.cle else "")
+            addStringProperty("insigne", p.insigne.orEmpty()); addStringProperty("encre", Gares.encre(p.couleur))
+            addStringProperty("bord", if (p.insigne != null) "#FFFFFF" else PaletteExplorer.TEXTE)
+            addStringProperty("etiquette", p.etiquette.orEmpty())
         }
+    }
+
+    /** L'épingle d'une famille, de cette couleur (celle de la famille, sauf mention), faite une fois par style. */
+    private fun epingle(s: Style, forme: Famille, picto: String?, couleur: String): String? {
+        val nom = "igor-epingle-${forme.cle}-${picto.orEmpty()}-${couleur.removePrefix("#")}"
+        if (nom in images) return nom
+        if (runCatching { s.addImage(nom, ImagesCarte.epingle(forme, picto, couleur, densite)) }.isFailure) return null
+        images += nom
+        return nom
     }
 
     /** La pastille d'un pictogramme : un rond de la couleur, le dessin en clair, un filet clair (fait une fois). */
@@ -486,7 +674,8 @@ class CarteMapbox(
     // --- les touches ---
     /**
      * Les lieux de Mapbox (jeu « poi » de l'import « basemap » du style Standard) : leur toucher ouvre leur fiche, comme
-     * sur le site (gps-core.js, addInteraction « igor-poi »). Dans le moteur (v11.36), une interaction sur un jeu passe
+     * sur le site (gps-core.js, addInteraction « igor-poi »). Depuis que leurs étiquettes ne sont plus montrées (les
+     * épingles d'Igor dans les deux thèmes), cette interaction ne sert que si le style en montre malgré tout. Dans le moteur (v11.36), une interaction sur un jeu passe
      * avant le toucher de la carte (OnMapClickListener, une interaction « carte » appelée en dernier) et l'arrête si elle
      * rend true : les points d'Igor dessus sont donc cherchés ici aussi. Écrit d'après les sources du SDK, pas essayé
      * sur l'appareil ; si l'interaction est refusée (style sans ce jeu), la carte garde son toucher ordinaire.
@@ -509,24 +698,43 @@ class CarteMapbox(
 
     private fun touche(p: Point, long: Boolean) = resous(carte.pixelForCoordinate(p), PointGeo(p.latitude(), p.longitude()), long, null)
 
-    /** Ce que le doigt a touché, dans l'ordre : un point d'Igor, sinon le lieu de Mapbox, sinon la carte (ou l'appui long). */
+    /**
+     * Ce que le doigt a touché, dans l'ordre : un point d'Igor, sinon le lieu de Mapbox (son épingle d'Igor, un point
+     * de vue, un arrêt), sinon la carte (ou l'appui long).
+     */
     private fun resous(pixel: ScreenCoordinate, ou: PointGeo, long: Boolean, lieu: Lieu?) {
         val e = ecouteur ?: return
-        val calquesDePoints = Couche.entries.reversed().flatMap { listOf(src(it, "points"), "${src(it, "points")}-pastille") }
-        carte.queryRenderedFeatures(RenderedQueryGeometry(pixel), RenderedQueryOptions(calquesDePoints, null)) { r ->
+        val calquesDePoints = Couche.entries.reversed().flatMap { listOf("${src(it, "points")}-epingle", src(it, "points"), "${src(it, "points")}-pastille") }
+        val calquesDuFond = listOf(Epingles.CALQUE_LIEUX, Epingles.CALQUE_VUES, Epingles.CALQUE_ARRETS).filter { style?.styleLayerExists(it) == true }
+        carte.queryRenderedFeatures(RenderedQueryGeometry(pixel), RenderedQueryOptions(calquesDePoints + calquesDuFond, null)) { r ->
             val trouve = r.value?.firstNotNullOfOrNull { q ->
-                val id = q.queriedFeature.feature.getStringProperty("id") ?: return@firstNotNullOfOrNull null
                 val couche = Couche.entries.firstOrNull { q.queriedFeature.source == src(it, "points") } ?: return@firstNotNullOfOrNull null
+                val id = texte(q.queriedFeature.feature, "id") ?: return@firstNotNullOfOrNull null
                 couche to id
             }
+            val duFond = lieu ?: r.value?.firstNotNullOfOrNull { q -> runCatching { lieuDuFond(q.queriedFeature.source, q.queriedFeature.sourceLayer, q.queriedFeature.feature) }.getOrNull() }
             vue.post {
                 when {
                     trouve != null && !long -> e.pointTouche(trouve.first, trouve.second)
                     long -> e.appuiLong(ou)
-                    lieu != null -> e.lieuTouche(lieu)
+                    duFond != null -> e.lieuTouche(duFond)
                     else -> e.carteTouchee(ou)
                 }
             }
+        }
+    }
+
+    /** Une épingle du fond touchée (un lieu de Mapbox, un arrêt, un point de vue), lue comme un lieu d'Igor. */
+    private fun lieuDuFond(source: String, calque: String?, f: Feature): Lieu? {
+        if (source != Epingles.SOURCE_MAPBOX && source != Epingles.SOURCE_OSM) return null
+        val p = f.geometry() as? Point ?: return null
+        val ou = PointGeo(p.latitude(), p.longitude())
+        val nom = texte(f, "name_fr")?.takeIf { it.isNotBlank() } ?: texte(f, "name")
+        return when (calque) {
+            "poi_label" -> PoisMapbox.lieu(nom, texte(f, "maki"), texte(f, "class"), null, ou, null)
+            "transit_stop_label" -> Epingles.arret(nom, texte(f, "mode"), ou)
+            "poi" -> PoisMapbox.lieu(nom?.takeIf { it.isNotBlank() } ?: "Point de vue", null, null, null, ou, null)?.copy(classe = "viewpoint", sousClasse = "viewpoint")
+            else -> null
         }
     }
 
@@ -534,5 +742,9 @@ class CarteMapbox(
         const val TRAFIC = "igor-trafic"
         const val RELIEF = "igor-relief"
         const val OMBRAGE = "igor-ombrage"
+        /** Le zoom du suivi quand le guidage n'en donne pas. */
+        const val ZOOM_SUIVI = 16.0
+        /** Le calque qui garde chargées les tuiles des lieux de Mapbox (il ne dessine rien), dès le zoom 14. */
+        val VEILLE_JSON = """{"id":"igor-mbx-veille","type":"circle","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"poi_label","minzoom":14,"paint":{"circle-radius":1,"circle-opacity":0}}"""
     }
 }

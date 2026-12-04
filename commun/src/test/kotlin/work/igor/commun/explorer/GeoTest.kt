@@ -85,11 +85,11 @@ class GeoTest {
 
     @Test fun `refusals are said in French, with igor-geo's own word when it gave one`() = runBlocking {
         val cas = listOf(
-            403 to "Ce téléphone n'a pas le droit d'ouvrir la carte.",
-            404 to "La carte ne connaît pas cette adresse (mettez Igor à jour ?).",
+            403 to RaisonGeo.ROLE,
+            404 to RaisonGeo.PROXY,
             429 to "Trop de demandes pour la carte : réessayez plus tard.",
-            502 to "La carte (igor-geo) ne répond pas.",
-            503 to "La carte (igor-geo) n'est pas réglée sur le site.",
+            502 to RaisonGeo.GEO_MUET,
+            503 to RaisonGeo.GEO_ABSENT,
         )
         for ((s, m) in cas) {
             try { geo(Scripted(s to "{}")).get("health"); fail() } catch (e: GeoException) { assertEquals(s, e.status); assertEquals(m, e.message) }

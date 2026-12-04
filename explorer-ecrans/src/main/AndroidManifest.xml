@@ -1,2 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- La voix du guidage (MoteurGuidage) : depuis Android 11, une application ne voit le moteur de synthèse vocale
+         que si elle le demande ici ; sans cette ligne, TextToSpeech ne démarre pas et la voix reste muette. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+</manifest>

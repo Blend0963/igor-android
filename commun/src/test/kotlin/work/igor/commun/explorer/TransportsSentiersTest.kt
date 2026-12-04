@@ -98,7 +98,7 @@ class TransportsSentiersTest {
         assertEquals("PR · promenade et randonnée", Sentiers.reseau("lwn"))
         assertEquals("sentier balisé", Sentiers.reseau(""))
         assertEquals("#E5323B", Sentiers.couleur("nwn", ""))
-        assertEquals("#D9A441", Sentiers.couleur("lwn", ""))
+        assertEquals("#F2C14E", Sentiers.couleur("lwn", ""))
         assertEquals("#3366CC", Sentiers.couleur("lwn", "#3366cc"))
         assertEquals("Rouge (barre) sur blanc", Sentiers.balisage("red:white:red_bar"))
         assertEquals("Jaune sur blanc « 12 »", Sentiers.balisage("yellow:white:yellow_bar:12:black").replace(" (barre)", ""))

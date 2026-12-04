@@ -34,7 +34,11 @@ import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.LiaisonCarte
 import work.igor.explorer.ecrans.etat.Memoire
 import work.igor.explorer.ecrans.etat.Navigation
+import work.igor.commun.explorer.RaisonGeo
+import work.igor.explorer.ecrans.etat.EssaiVoix
+import work.igor.explorer.ecrans.etat.EtatVoix
 import work.igor.explorer.ecrans.etat.Panneau
+import work.igor.explorer.ecrans.etat.Parleur
 
 /** Un igor-geo factice : un trajet tout droit vers le nord (3 km), un virage à droite à 1 km ; il note les appels. */
 private class GeoFacticeGuidage : Geo {
@@ -44,6 +48,9 @@ private class GeoFacticeGuidage : Geo {
     /** Ce que le service route répond à la place du trajet tout droit ; ou le refus qu'il lève. */
     var routeRepond: String? = null
     var routeRefus: GeoException? = null
+    /** Ce qu'un service répond à la place de sa réponse habituelle, ou ce qu'il lève. */
+    val repond = mutableMapOf<String, String>()
+    val refus = mutableMapOf<String, Exception>()
 
     override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement {
         appels += chemin to JsonObject(emptyMap())
@@ -56,7 +63,8 @@ private class GeoFacticeGuidage : Geo {
     override suspend fun appel(service: String, donnees: JsonObject): JsonObject {
         appels += service to donnees
         if (service == "route") routeRefus?.let { throw it }
-        val t = when (service) {
+        refus[service]?.let { throw it }
+        val t = repond[service] ?: when (service) {
             "route" -> routeRepond ?: route(donnees["route_type"]?.jsonPrimitive?.content == "shortest")
             "route_along" -> """{"ok":true,"cameras":[{"lat":${LAT0 + 20 * PAS},"lon":$LON,"what":"Radar fixe","along_m":2000}],"fuel":[{"lat":${LAT0 + 15 * PAS},"lon":$LON,"brand":"Relais","gazole":1.789,"along_m":1500}]}"""
             "car_limit" -> """{"enabled":true,"ok":true,"limit":50}"""
@@ -100,14 +108,14 @@ class NavigationTest {
         val etat: ExplorerEtat, val geo: GeoFacticeGuidage, val carte: CarteFactice, val dit: MutableList<String>, val memoire: MemoireFactice,
     )
 
-    private fun TestScope.banc(memoire: MemoireFactice = MemoireFactice(), depart: ProchainDepart? = null, garee: String? = null): Banc {
+    private fun TestScope.banc(memoire: MemoireFactice = MemoireFactice(), depart: ProchainDepart? = null, garee: String? = null, parleur: Parleur? = null): Banc {
         val etat = ExplorerEtat()
         val geo = GeoFacticeGuidage().also { g -> garee?.let { g.garee = it } }
         val carte = CarteFactice()
         val dit = mutableListOf<String>()
         backgroundScope.launch { LiaisonCarte(etat, carte).suis() }
         backgroundScope.launch {
-            Navigation(etat, geo, carte, { dit += it }, memoire, horloge = { testScheduler.currentTime + T0 }, heure = { "12:00" },
+            Navigation(etat, geo, carte, parleur ?: Parleur { dit += it }, memoire, horloge = { testScheduler.currentTime + T0 }, heure = { "12:00" },
                 prochainDepart = depart?.let { d -> { d } }).suis()
         }
         runCurrent()
@@ -275,6 +283,118 @@ class NavigationTest {
         assertEquals(2, b.carte.points[Couche.STATIONS]!!.size)
     }
 
+    private fun TestScope.stations(regle: (GeoFacticeGuidage) -> Unit): String? {
+        val b = banc()
+        regle(b.geo)
+        va(b, 0.0)
+        b.etat.stations.cherche(); runCurrent()
+        assertTrue(b.etat.stations.lignes.value.isEmpty()); assertFalse(b.etat.stations.enCours.value)
+        return b.etat.stations.note.value
+    }
+    private fun tout(g: GeoFacticeGuidage, x: Exception) { for (s in listOf("car_nearby", "car_fuel", "car_pois")) g.refus[s] = x }
+
+    @Test fun `stations - the proxy refuses the address (404) - the step to run, not a lost network`() = runTest {
+        val note = stations { tout(it, GeoException(404, RaisonGeo.PROXY)) }
+        assertEquals("Stations indisponibles : Le proxy refuse cette adresse : lancez l'étape 3 de maj-tout.sh (maj-nginx-geo.sh sur le proxy).", note)
+        assertFalse(note!!.contains("internet"))
+    }
+
+    @Test fun `stations - 401 pairing, 403 role, 502 and 503 igor-geo`() = runTest {
+        assertEquals("Stations indisponibles : " + RaisonGeo.APPAIRAGE, stations { tout(it, GeoException(401, RaisonGeo.APPAIRAGE)) })
+        assertEquals("Stations indisponibles : " + RaisonGeo.ROLE, stations { tout(it, GeoException(403, RaisonGeo.ROLE)) })
+        assertEquals("Stations indisponibles : " + RaisonGeo.GEO_MUET, stations { tout(it, GeoException(502, RaisonGeo.GEO_MUET)) })
+        assertEquals("Stations indisponibles : " + RaisonGeo.GEO_ABSENT, stations { tout(it, GeoException(503, RaisonGeo.GEO_ABSENT)) })
+    }
+
+    @Test fun `stations - no network only for a real connection error`() = runTest {
+        assertEquals("Stations indisponibles : " + RaisonGeo.SANS_RESEAU, stations { tout(it, RaisonGeo.echec(java.net.UnknownHostException("site"))) })
+        // Une exception quelconque (réponse illisible…) : jamais « pas de connexion ».
+        val autre = stations { tout(it, IllegalStateException("oups")) }!!
+        assertFalse(autre, autre.contains("connexion", ignoreCase = true) || autre.contains("internet"))
+    }
+
+    @Test fun `stations - igor-geo's own word, a missing key, or simply none around`() = runTest {
+        // Les deux services répondent, sans station : le mot d'igor-geo.
+        assertEquals("flux des prix injoignable (…timeout)", stations {
+            it.repond["car_nearby"] = """{"ok":true,"places":[]}"""; it.repond["car_fuel"] = """{"ok":false,"error":"flux des prix injoignable (…timeout)"}"""
+        })
+        // Une clé absente, dite par la réponse.
+        assertEquals("Une clé manque dans igor-geo pour ce service : à saisir dans Réglages d'Igor.", stations {
+            it.repond["car_nearby"] = """{"enabled":false}"""; it.repond["car_fuel"] = """{"ok":true,"stations":[]}"""
+        })
+        // Un appel refusé, l'autre vide : la raison du refus plutôt que « aucune station ».
+        assertEquals(RaisonGeo.PROXY, stations {
+            it.refus["car_nearby"] = GeoException(404, RaisonGeo.PROXY); it.repond["car_fuel"] = """{"ok":true,"stations":[]}"""
+        })
+        // Tout répond, rien autour.
+        assertEquals("Aucune station trouvée autour.", stations {
+            it.repond["car_nearby"] = """{"ok":true,"places":[]}"""; it.repond["car_fuel"] = """{"ok":true,"stations":[]}"""
+        })
+    }
+
+    private fun TestScope.itineraire(x: Exception): String? {
+        val b = banc()
+        b.geo.refus["route"] = x
+        versPontoise(b)
+        assertTrue(b.etat.itineraires.choix.value.isEmpty()); assertFalse(b.etat.itineraires.enCours.value)
+        return b.etat.itineraires.erreur.value
+    }
+
+    @Test fun `routes - the same real reasons (proxy, pairing, role, igor-geo, network)`() = runTest {
+        assertEquals(RaisonGeo.PROXY, itineraire(GeoException(404, RaisonGeo.PROXY)))
+        assertEquals(RaisonGeo.APPAIRAGE, itineraire(GeoException(401, RaisonGeo.APPAIRAGE)))
+        assertEquals(RaisonGeo.ROLE, itineraire(GeoException(403, RaisonGeo.ROLE)))
+        assertEquals(RaisonGeo.GEO_MUET, itineraire(GeoException(502, RaisonGeo.GEO_MUET)))
+        assertEquals(RaisonGeo.GEO_ABSENT, itineraire(GeoException(503, RaisonGeo.GEO_ABSENT)))
+        assertEquals(RaisonGeo.SANS_RESEAU, itineraire(RaisonGeo.echec(java.net.ConnectException("refusé"))))
+        assertEquals(RaisonGeo.HORS_DELAI, itineraire(java.net.SocketTimeoutException("lent")))
+        val autre = itineraire(IllegalStateException("oups"))!!
+        assertFalse(autre, autre.contains("connexion", ignoreCase = true) || autre.contains("internet"))
+        assertTrue(LectureGuidage.SANS_CLE, LectureGuidage.SANS_CLE.endsWith("à saisir dans Réglages d'Igor."))
+    }
+
+    // --- « Essayer la voix » ---
+    @Test fun `try the voice - the sentence is said and the panel follows`() = runTest {
+        val b = banc()
+        assertNull(b.etat.voix.essai.value)
+        b.etat.voix.essaie(); runCurrent()
+        assertEquals(listOf(EtatVoix.PHRASE), b.dit)
+        assertEquals(EssaiVoix.Dit, b.etat.voix.essai.value)
+        // En « Alertes » aussi.
+        b.etat.voix.choisis(ModeVoix.ALERTES); assertNull(b.etat.voix.essai.value)
+        b.etat.voix.essaie(); runCurrent()
+        assertEquals(2, b.dit.size)
+    }
+
+    @Test fun `try the voice - a voice that cannot speak says why on screen`() = runTest {
+        val suites = mutableListOf<(EssaiVoix) -> Unit>()
+        val b = banc(parleur = object : Parleur {
+            override fun dis(texte: String) {}
+            override fun essaie(texte: String, suite: (EssaiVoix) -> Unit) { suites += suite; suite(EssaiVoix.Prepare) }
+        })
+        b.etat.voix.essaie(); runCurrent()
+        assertEquals(EssaiVoix.Prepare, b.etat.voix.essai.value)
+        // Le moteur d'Android ne démarre pas (ou le français manque) : la raison arrive plus tard, elle est montrée.
+        suites.single()(EssaiVoix.Echec("La voix française n'est pas installée."))
+        assertEquals(EssaiVoix.Echec("La voix française n'est pas installée."), b.etat.voix.essai.value)
+        // Un nouvel essai qui marche efface la raison.
+        b.etat.voix.essaie(); runCurrent()
+        suites.last()(EssaiVoix.Parle); assertEquals(EssaiVoix.Parle, b.etat.voix.essai.value)
+        suites.last()(EssaiVoix.Dit); assertEquals(EssaiVoix.Dit, b.etat.voix.essai.value)
+    }
+
+    @Test fun `try the voice - muted, or no engine listening - said instead of nothing`() = runTest {
+        val b = banc()
+        b.etat.voix.choisis(ModeVoix.MUET)
+        b.etat.voix.essaie(); runCurrent()
+        assertTrue(b.dit.isEmpty())
+        assertEquals(EssaiVoix.Echec(EtatVoix.EN_MUET), b.etat.voix.essai.value)
+        // Sans moteur du guidage (appareil non appairé) : personne n'écoute, on le dit.
+        val seul = ExplorerEtat()
+        seul.voix.essaie()
+        assertEquals(EssaiVoix.Echec(EtatVoix.SANS_MOTEUR), seul.voix.essai.value)
+    }
+
     @Test fun `the choices are kept - voice, fuel, mode`() = runTest {
         val m = MemoireFactice()
         val b = banc(m)
@@ -287,6 +407,19 @@ class NavigationTest {
         assertEquals(ModeVoix.MUET, c.etat.voix.mode.value)
         assertEquals(Carburant.E10, c.etat.stations.carburant.value)
         assertEquals(ModeTrajet.VELO, c.etat.itineraires.mode.value)
+    }
+
+    @Test fun `who speaks (Igor's voice or the phone's) is kept, Igor's voice by default`() = runTest {
+        val m = MemoireFactice()
+        val b = banc(m)
+        assertEquals(work.igor.commun.explorer.guidage.ChoixVoix.IGOR, b.etat.voix.choix.value)
+        b.etat.voix.essai.value = EssaiVoix.Dit
+        b.etat.voix.choisisVoix(work.igor.commun.explorer.guidage.ChoixVoix.TELEPHONE); runCurrent()
+        assertNull(b.etat.voix.essai.value)                                  // ce que l'essai d'avant a dit ne vaut plus
+        assertEquals("telephone", m.m["voix_qui"])
+        val c = banc(m)
+        assertEquals(work.igor.commun.explorer.guidage.ChoixVoix.TELEPHONE, c.etat.voix.choix.value)
+        assertNull(c.etat.voix.refus.value)
     }
 
     @Test fun `the parked car is on the map, touching it goes there on foot`() = runTest {

@@ -14,6 +14,7 @@ import work.igor.commun.explorer.VoitureGaree
 import work.igor.commun.explorer.guidage.AlerteRadar
 import work.igor.commun.explorer.guidage.Bandeau
 import work.igor.commun.explorer.guidage.Carburant
+import work.igor.commun.explorer.guidage.ChoixVoix
 import work.igor.commun.explorer.guidage.Cout
 import work.igor.commun.explorer.guidage.Evitement
 import work.igor.commun.explorer.guidage.LigneStation
@@ -23,6 +24,7 @@ import work.igor.commun.explorer.guidage.ModeVoix
 import work.igor.commun.explorer.guidage.Option
 import work.igor.commun.explorer.guidage.Parking
 import work.igor.commun.explorer.guidage.ProchainDepart
+import work.igor.commun.explorer.guidage.RefusVoix
 import work.igor.commun.explorer.guidage.Repere
 import work.igor.commun.explorer.guidage.Restant
 import work.igor.commun.explorer.guidage.TriStations
@@ -149,7 +151,7 @@ class EtatGuidage {
     fun fermePause() { pause.value = null }
 }
 
-/** La voix du guidage (onglet « Voix ») : tout, les alertes, muette ; gardée par le moteur. */
+/** La voix du guidage (onglet « Voix ») : tout, les alertes, muette, et qui parle (Igor ou le téléphone) ; gardés par le moteur. */
 class EtatVoix {
     val mode = MutableStateFlow(ModeVoix.TOUT)
     /** Gardé pour la compatibilité du socle : vrai sauf en « Muet ». */
@@ -158,10 +160,32 @@ class EtatVoix {
     internal val _essais = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
     val essais: SharedFlow<Unit> = _essais
 
-    fun choisis(m: ModeVoix) { mode.value = m; active.value = m != ModeVoix.MUET }
+    /** Où en est « Essayer la voix » (null : rien à dire) : l'onglet « Voix » le montre, surtout quand la voix ne peut pas parler. */
+    val essai = MutableStateFlow<EssaiVoix?>(null)
+
+    /** Qui doit parler : la voix d'Igor (le site) ou celle du téléphone ; gardé par le moteur. */
+    val choix = MutableStateFlow(ChoixVoix.IGOR)
+    /** Pourquoi le téléphone parle à la place d'Igor (null : la voix d'Igor est essayée) ; écrit par le parleur. */
+    val refus = MutableStateFlow<RefusVoix?>(null)
+
+    fun choisisVoix(c: ChoixVoix) { choix.value = c; essai.value = null }
+
+    fun choisis(m: ModeVoix) { mode.value = m; active.value = m != ModeVoix.MUET; essai.value = null }
     fun suivant() = choisis(mode.value.suivant())
-    /** « Essayer la voix » : une phrase dite (sauf en « Muet »). */
-    fun essaie() { _essais.tryEmit(Unit) }
+    /** « Essayer la voix » : une phrase dite ; en « Muet », on dit pourquoi rien ne s'entend. */
+    fun essaie() {
+        if (mode.value == ModeVoix.MUET) { essai.value = EssaiVoix.Echec(EN_MUET); return }
+        // Personne n'écoute (le moteur du guidage n'est pas lancé : appareil non appairé) : on le dit au lieu de ne rien faire.
+        if (_essais.subscriptionCount.value == 0) { essai.value = EssaiVoix.Echec(SANS_MOTEUR); return }
+        essai.value = EssaiVoix.Prepare
+        _essais.tryEmit(Unit)
+    }
+
+    companion object {
+        const val PHRASE = "Dans 300 mètres, tournez à droite."
+        const val EN_MUET = "La voix est sur « Muet » : choisissez « Tout » ou « Alertes » pour l'essayer."
+        const val SANS_MOTEUR = "La voix n'est pas prête : la carte n'est pas reliée au site d'Igor."
+    }
 }
 
 /** Les stations-service (onglet « Stations », croquis 59 ; inventaire § 13). */

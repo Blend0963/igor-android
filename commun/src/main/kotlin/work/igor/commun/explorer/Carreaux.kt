@@ -53,6 +53,18 @@ object Carreaux {
         return (x0..x1).flatMap { xx -> (y0..y1).map { yy -> "$z/$xx/$yy" } }
     }
 
+    /**
+     * Les mêmes, mais jamais vide : s'il y en a plus que [max], les [max] plus proches du centre de la vue (le site
+     * garde les neuf premiers ; ici ceux du milieu, là où l'on regarde).
+     */
+    fun clesProches(v: Vue, z: Int, max: Int): List<String> {
+        val x0 = x(v.ouest, z); val x1 = x(v.est, z); val y0 = y(v.nord, z); val y1 = y(v.sud, z)
+        if ((x1 - x0 + 1).toLong() * (y1 - y0 + 1) > 400) return emptyList()
+        val cx = (x0 + x1) / 2.0; val cy = (y0 + y1) / 2.0
+        return (x0..x1).flatMap { xx -> (y0..y1).map { yy -> xx to yy } }
+            .sortedBy { (xx, yy) -> (xx - cx) * (xx - cx) + (yy - cy) * (yy - cy) }.take(max).map { (xx, yy) -> "$z/$xx/$yy" }
+    }
+
     /** Combien de mètres fait un dp à ce zoom et cette latitude. */
     fun metresParDp(zoom: Double, lat: Double): Double = 40_075_016.686 * cos(lat * PI / 180) / monde(zoom)
 }

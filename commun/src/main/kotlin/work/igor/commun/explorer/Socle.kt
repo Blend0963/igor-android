@@ -250,7 +250,7 @@ class FileTrajets(private val dossier: File, private val horloge: () -> Long = S
                 post(t.corps())
             } catch (e: GeoException) {
                 if (e.status == 400) { marque(f, "refuse"); continue }
-                return BilanEnvoi(n, file.size - n, e.status == 0 || e.status >= 500)
+                return BilanEnvoi(n, file.size - n, e.status <= 0 || e.status >= 500)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
