@@ -23,6 +23,9 @@ interface Transport {
     /** An answer kept as bytes (a camera's picture); a transport without it reads no picture. */
     suspend fun fetch(method: String, url: String, headers: Map<String, String>): BinaryAnswer =
         throw SiteException(0, "Pas d'images sur cet appareil.")
+    /** A body sent, the answer kept as bytes (Igor's voice, an MP3); a transport without it gets no sound. */
+    suspend fun exchange(method: String, url: String, headers: Map<String, String>, body: ByteArray, contentType: String): BinaryAnswer =
+        throw SiteException(0, "Pas de son sur cet appareil.")
 }
 
 data class Answer(val status: Int, val body: String)
@@ -258,6 +261,34 @@ class SiteClient(
             else -> ok(a)
         }
         return obj(a.body).str("text")
+    }
+
+    /**
+     * La voix d'Igor (`POST /site/app/igor/tts`, signé) : [texte] (600 caractères au plus) rendu en MP3. Jamais
+     * d'exception pour une réponse du site : le MP3, ou pourquoi il n'y en a pas (404 : site trop ancien ; 503 : aucune
+     * voix réglée ; 403 ; 429 ; 400 ; 502), pour que le guidage passe à la voix du téléphone. Une erreur de réseau
+     * reste une exception (comme partout ici) : à qui appelle de la prendre pour un refus.
+     */
+    suspend fun tts(texte: String): work.igor.commun.explorer.guidage.Synthese {
+        val voix = work.igor.commun.explorer.guidage.VoixIgor
+        val refus = work.igor.commun.explorer.guidage.Synthese::Refus
+        val t = voix.texte(texte) ?: return refus(work.igor.commun.explorer.guidage.RefusVoix.PHRASE)
+        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        val path = "/site/app/igor/tts"
+        val body = JsonObject(mapOf("text" to JsonPrimitive(t))).toString().toByteArray()
+        for (attempt in 0..1) {
+            val headers = Protocol.headers(signer, id, "POST", site.host, path, body, clock() + clockOffset)
+            val a = transport.exchange("POST", site.base + path, headers, body, "application/json")
+            if (a.status == 401) {
+                val serverTime = clockRefusal(a.bytes.decodeToString())
+                if (serverTime != null && attempt == 0) { clockOffset = serverTime - clock(); continue }
+            }
+            if (a.status != 200) return refus(voix.refus(a.status))
+            val type = a.type?.substringBefore(';')?.trim()?.lowercase()
+            if (type != "audio/mpeg" || a.bytes.isEmpty() || a.bytes.size > voix.MP3_MAX) return refus(work.igor.commun.explorer.guidage.RefusVoix.PANNE)
+            return work.igor.commun.explorer.guidage.Synthese.Audio(a.bytes)
+        }
+        return refus(work.igor.commun.explorer.guidage.RefusVoix.PANNE)
     }
 
     /**
