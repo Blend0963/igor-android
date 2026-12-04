@@ -79,6 +79,9 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             val p = ouvert
+            // Ce que le calque des sentiers dit pendant qu'igor-geo les télécharge (le site : un mot passager).
+            val avis by etat.sentiers.avis.collectAsState()
+            avis?.let { a -> if (p == null) AvisCarte(a, Modifier.padding(start = margeCoins, end = margeCoins, bottom = 10.dp).widthIn(max = largeurMax)) }
             if (p != null) Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau)) {
                 ContenuPanneau(p, etat, ctx)
             }
@@ -90,7 +93,7 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
 /** Les boutons ronds à droite (croquis 59) : Nord (boussole), 3D / 2D, position. */
 @Composable
 fun BoutonsDeCarte(etat: ExplorerEtat, positionPermise: Boolean, actions: ActionsExplorer, modifier: Modifier = Modifier) {
-    val r by etat.carte.reglages.collectAsState()
+    val en3d by etat.carte.en3d.collectAsState()
     val orientation by etat.carte.orientation.collectAsState()
     val suivi by etat.carte.suivi.collectAsState()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -99,8 +102,8 @@ fun BoutonsDeCarte(etat: ExplorerEtat, positionPermise: Boolean, actions: Action
             Picto("compass-outline", Couleurs.pale, 20.dp)
             Texte("Nord", Couleurs.pale, 11.sp)
         }
-        BoutonCarte(if (r.vue3d) "Passer en 2D" else "Passer en 3D", actif = r.vue3d, onClick = etat.carte::basculeVue3d) {
-            Texte(if (r.vue3d) "3D" else "2D", Couleurs.texte, 13.sp, poids = FontWeight.Medium)
+        BoutonCarte(if (en3d) "Passer en 2D" else "Passer en 3D", actif = en3d, onClick = etat.carte::basculeVue3d) {
+            Texte(if (en3d) "3D" else "2D", Couleurs.texte, 13.sp, poids = FontWeight.Medium)
             Texte("vue", Couleurs.pale, 10.sp)
         }
         BoutonCarte("Suivre ma position", actif = suivi && positionPermise, onClick = { if (positionPermise) etat.carte.suivre() else actions.demandePosition() }) {

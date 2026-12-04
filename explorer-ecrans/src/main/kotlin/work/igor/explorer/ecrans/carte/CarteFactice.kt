@@ -2,6 +2,7 @@ package work.igor.explorer.ecrans.carte
 
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ThemeCarte
@@ -46,6 +47,21 @@ class CarteFactice : Carte {
     var zoomSuivi: Double? = null; private set
     override fun repere(voiture: Boolean) { fleche = voiture; journal += "repere ${if (voiture) "fleche" else "point"}" }
     override fun zoomSuivi(zoom: Double?) { zoomSuivi = zoom }
+
+    /** Ce que le fond montre de ses lieux : les familles éteintes, « en voiture », « les insignes sont là ». */
+    var lieuxDuFond: Triple<Set<Famille>, Boolean, Boolean>? = null; private set
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) {
+        lieuxDuFond = Triple(eteintes, enVoiture, insignes)
+        journal += "lieuxDuFond ${eteintes.map { it.cle }.sorted()} voiture=$enVoiture insignes=$insignes"
+    }
+
+    /** Les lieux que le fond « connaît » (à poser dans un essai) ; [lieuxAutour] rend ceux qui sont dans le rayon. */
+    var lieuxDuMoteur: List<Lieu> = emptyList()
+    val demandesAutour = mutableListOf<Pair<PointGeo, Int>>()
+    override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> {
+        demandesAutour += centre to rayonM
+        return lieuxDuMoteur.filter { work.igor.commun.explorer.Distance.metres(centre, it.position) <= rayonM }
+    }
 
     // L'utilisateur, joué.
     fun touche(couche: Couche, id: String) = ecouteur?.pointTouche(couche, id)

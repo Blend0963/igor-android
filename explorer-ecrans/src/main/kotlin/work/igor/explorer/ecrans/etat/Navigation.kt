@@ -305,7 +305,7 @@ class Navigation(
         val l = long?.takeIf { i == 0 }
         carte.points(Couche.ALERTES, l?.radars.orEmpty().take(30).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
         carte.points(Couche.STATIONS, l?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s ->
-            PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", Choix.euros(s.gazole).replace(" €", "").let { "%s €".format(it) })
+            PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", etiquette = Choix.euros(s.gazole).replace(" €", "").let { "%s €".format(it) }, forme = work.igor.commun.explorer.Famille.VOITURE)
         })
         if (cadre) carte.cadre(opts.flatMap { o -> o.route.trace.filterIndexed { k, _ -> k % max(1, o.route.trace.size / 60) == 0 } + o.route.trace.last() }, 64)
     }
@@ -472,7 +472,7 @@ class Navigation(
         if (force) {
             dessineDestination()
             carte.points(Couche.ALERTES, (long?.radars.orEmpty() + radarsOfficiels).take(60).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
-            carte.points(Couche.STATIONS, long?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s -> PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", Choix.euros(s.gazole)) })
+            carte.points(Couche.STATIONS, long?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s -> PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", etiquette = Choix.euros(s.gazole), forme = work.igor.commun.explorer.Famille.VOITURE) })
         }
     }
 
@@ -600,7 +600,7 @@ class Navigation(
         val l = Stations.lignes(liste, prix, ici, st.carburant.value, st.tri.value, ::surLeTrajet)
         st.lignes.value = l
         if (!gu.actif.value || etat.panneaux.ouvert.value == Panneau.STATIONS)
-            carte.points(Couche.STATIONS, l.mapIndexed { k, s -> PointCarte("station$k", s.station.position, if (s.moinsChere) PaletteExplorer.VERT else PaletteExplorer.BLEU, "gas-station", s.prix?.let { s.prixTexte }) })
+            carte.points(Couche.STATIONS, l.mapIndexed { k, s -> PointCarte("station$k", s.station.position, if (s.moinsChere) PaletteExplorer.VERT else PaletteExplorer.BLEU, "gas-station", etiquette = s.prix?.let { s.prixTexte }, forme = work.igor.commun.explorer.Famille.VOITURE) })
     }
 
     /** Où une station tombe devant sur le trajet guidé (400 m de part et d'autre), en mètres d'ici, ou null. */

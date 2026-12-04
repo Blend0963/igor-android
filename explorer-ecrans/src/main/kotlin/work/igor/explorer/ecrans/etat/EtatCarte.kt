@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.Inclinaison
 import work.igor.commun.explorer.ReglagesCarte
 import work.igor.commun.explorer.ThemeCarte
 import work.igor.explorer.ecrans.carte.CameraCarte
@@ -32,7 +33,24 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     /** L'éclairage du thème Mapbox (le thème Igor reste noir : choisir un éclairage passe au thème Mapbox). */
     fun choisisEclairage(e: Eclairage) = change { it.copy(theme = ThemeCarte.MAPBOX, eclairage = e) }
     fun bascule(c: Calque, allume: Boolean) = change { it.avec(c, allume) }
-    fun basculeVue3d() = change { it.copy(vue3d = !it.vue3d) }
+    /**
+     * Ce que la carte montre : penchée (3D) ou à plat. Elle se penche seule selon le zoom (Inclinaison) : c'est la
+     * caméra qui le dit ; avant la première caméra, le dernier choix gardé.
+     */
+    private val _en3d = MutableStateFlow(initial.vue3d)
+    val en3d: StateFlow<Boolean> = _en3d.asStateFlow()
+
+    /** Chaque appui sur le bouton 3D / 2D (son rang, ce qu'il demande) : la carte l'applique même s'il répète le précédent. */
+    private val _demande3d = MutableStateFlow(0 to initial.vue3d)
+    val demande3d: StateFlow<Pair<Int, Boolean>> = _demande3d.asStateFlow()
+
+    /** Le bouton : l'inverse de ce que la carte montre (2D : tenue à plat jusqu'au dézoom ; 3D : toujours obéi). */
+    fun basculeVue3d() {
+        val veut = !_en3d.value
+        _en3d.value = veut
+        _demande3d.value = (_demande3d.value.first + 1) to veut
+        change { it.copy(vue3d = veut) }
+    }
 
     fun suivre() { _suivi.value = true }
     fun arreteSuivi() { _suivi.value = false }
@@ -43,6 +61,7 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     internal fun recoitPosition(p: PositionCarte) { _position.value = p }
     internal fun cameraBougee(c: CameraCarte, parLeDoigt: Boolean) {
         _camera.value = c
+        _en3d.value = Inclinaison.en3d(c.inclinaison)
         if (parLeDoigt) arreteSuivi()
     }
 

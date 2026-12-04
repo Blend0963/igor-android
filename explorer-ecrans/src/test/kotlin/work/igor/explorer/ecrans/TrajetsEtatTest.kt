@@ -17,10 +17,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.DemandePhrase
+import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.GeoException
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ReglagesCarte
+import work.igor.commun.explorer.Sentiers
 import work.igor.commun.explorer.TrajetEnCoursInfo
 import work.igor.commun.explorer.TrajetLocal
 import work.igor.explorer.ecrans.carte.CameraCarte
@@ -84,8 +87,17 @@ class TrajetsEtatTest {
         c.glisse(cam); advanceTimeBy(400); runCurrent()
         val n = g.demandes.count { it.startsWith("transit/lines?t=11/") }
         assertTrue(n >= 1)
-        assertEquals(1, c.lignes[Couche.TRANSPORTS_LIGNES]!!.size)
-        assertEquals("A", c.points[Couche.TRANSPORTS_ARRETS]!!.single().titre)
+        // Comme le site : la ligne dans sa couleur sur son liseré blanc, son numéro le long.
+        c.lignes[Couche.TRANSPORTS_LIGNES]!!.single().let {
+            assertEquals("#E2231A", it.couleur); assertEquals(Gares.LISERE, it.lisere); assertEquals("A", it.texte)
+        }
+        // La station : une pastille de la couleur de sa première ligne, l'insigne dedans ; ses lignes dessous de près seulement.
+        c.points[Couche.TRANSPORTS_ARRETS]!!.single().let {
+            assertEquals("A", it.insigne); assertEquals("#E2231A", it.couleur); assertNull(it.titre); assertNull(it.picto)
+            assertEquals(Gares.rayon("A", 14.0), it.rayonDp)
+        }
+        assertTrue(e.transports.insignes.value)
+        assertTrue(c.lieuxDuFond!!.third)
         g.reponses["transit/lines"] = LIGNES
         advanceTimeBy(27_000); runCurrent()
         assertTrue(g.demandes.count { it.startsWith("transit/lines") } > n)
@@ -94,6 +106,32 @@ class TrajetsEtatTest {
         assertEquals(m, g.demandes.size) // plus rien en attente : plus rien demandé
         e.carte.bascule(Calque.TRANSPORTS, false); runCurrent()
         assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
+    }
+
+    @Test fun `stations go with the places (the Transports family), lines with the layer, all the lines written only close`() = runTest {
+        val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
+        val e = ExplorerEtat(ReglagesCarte(calques = emptySet()))
+        val c = CarteFactice()
+        lance(e, c, g)
+        // Le calque éteint : pas de lignes, mais les stations (famille « Transports » allumée), de près, leurs lignes dessous.
+        c.glisse(cam.copy(zoom = 15.5)); advanceTimeBy(400); runCurrent()
+        assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
+        assertEquals("A 1", c.points[Couche.TRANSPORTS_ARRETS]!!.single().titre)
+        // Plus haut que 12,5 : plus de stations.
+        c.glisse(cam.copy(zoom = 12.0)); advanceTimeBy(400); runCurrent()
+        assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
+        assertFalse(e.transports.insignes.value)
+        // La famille éteinte, le calque allumé : les lignes seules.
+        e.chercher.couche.eteintes.value = setOf(Famille.TRANSPORT)
+        e.carte.bascule(Calque.TRANSPORTS, true)
+        c.glisse(cam); advanceTimeBy(400); runCurrent()
+        assertEquals(1, c.lignes[Couche.TRANSPORTS_LIGNES]!!.size)
+        assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
+        // Tout éteint : plus rien n'est demandé.
+        e.carte.bascule(Calque.TRANSPORTS, false); runCurrent()
+        val n = g.demandes.size
+        c.glisse(cam.copy(zoom = 13.0)); advanceTimeBy(400); runCurrent()
+        assertEquals(n, g.demandes.size)
     }
 
     @Test fun `a station touched opens its sheet, its departures read every 30 s while open`() = runTest {
@@ -149,6 +187,49 @@ class TrajetsEtatTest {
         // Un site plus ancien que la route des phrases : on le dit, rien d'autre n'est demandé.
         LiaisonTrajets(e, g, c, { 1_764_780_000_000 }, demande = { questions += it; null }).prepare()
         assertEquals(DemandePhrase.SITE_ANCIEN, e.sentiers.igor.value)
+    }
+
+    @Test fun `trails are drawn like the site, and the screen says while they are downloaded, refused or too far up`() = runTest {
+        val g = GeoTrajets(mutableMapOf("trails?" to SENTIERS.replace("\"ok\":true,", "\"ok\":true,\"pending\":true,")))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val c = CarteFactice()
+        lance(e, c, g, maintenant = { testScheduler.currentTime })
+        val vue = CameraCarte(PointGeo(45.0, 6.005), 14.0, 0.0, 0.0)
+        c.glisse(vue); advanceTimeBy(400); runCurrent()
+        assertTrue(g.demandes.any { it.startsWith("trails?t=10/") })
+        // igor-geo télécharge encore : l'écran le dit, et ce qui est déjà su est dessiné.
+        assertEquals(Sentiers.CHARGEMENT, e.sentiers.avis.value)
+        c.lignes[Couche.SENTIERS]!!.single().let {
+            assertEquals("#E5323B", it.couleur); assertEquals("#FFFFFF", it.lisere); assertEquals("GR 96", it.texte)
+            assertEquals(Sentiers.largeur(14.0), it.largeurDp)
+        }
+        // Le carré arrive : redemandé après 31 s, le mot s'en va.
+        g.reponses["trails?"] = SENTIERS
+        val n = g.demandes.size
+        advanceTimeBy(32_000); runCurrent()
+        assertTrue(g.demandes.size > n)
+        assertNull(e.sentiers.avis.value)
+        // Vu de haut (avant le zoom 12) : plus de nom le long ; sous 9,5 : plus de sentiers, et un mot un instant.
+        c.glisse(vue.copy(zoom = 11.0)); advanceTimeBy(400); runCurrent()
+        assertTrue(c.lignes[Couche.SENTIERS]!!.isNotEmpty() && c.lignes[Couche.SENTIERS]!!.all { it.texte == null })
+        c.glisse(vue.copy(zoom = 8.0)); runCurrent()
+        assertTrue(c.lignes[Couche.SENTIERS]!!.isEmpty())
+        assertEquals(Sentiers.TROP_HAUT, e.sentiers.avis.value)
+        advanceTimeBy(5_000); runCurrent()
+        assertNull(e.sentiers.avis.value)
+        // Le calque éteint : plus de mot.
+        e.carte.bascule(Calque.SENTIERS, false); runCurrent()
+        assertNull(e.sentiers.avis.value)
+    }
+
+    @Test fun `trails refused by the site are said, not shown as still loading`() = runTest {
+        val g = GeoTrajets()
+        g.refus = GeoException(403, "cet accès ne permet pas les sentiers.")
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val c = CarteFactice()
+        lance(e, c, g, maintenant = { testScheduler.currentTime })
+        c.glisse(CameraCarte(PointGeo(45.0, 6.005), 14.0, 0.0, 0.0)); advanceTimeBy(400); runCurrent()
+        assertEquals("Sentiers balisés : cet accès ne permet pas les sentiers.", e.sentiers.avis.value)
     }
 
     @Test fun `a touch on a trail opens only the trail, not a place nor this point, the search engine running too`() = runTest {

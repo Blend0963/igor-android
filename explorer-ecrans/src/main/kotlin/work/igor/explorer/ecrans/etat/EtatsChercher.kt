@@ -96,6 +96,8 @@ class EtatAutour {
     val lieux = MutableStateFlow<List<Lieu>>(emptyList())
     val vus = MutableStateFlow<List<LieuVu>>(emptyList())
     val enCours = MutableStateFlow(false)
+    /** La position est-elle connue ? Sans elle, l'écran le dit : ce n'est pas « rien trouvé ». */
+    val positionConnue = MutableStateFlow(true)
 }
 
 /** Ce que l'utilisateur demande et que le moteur fait (igor-geo, Igor). */

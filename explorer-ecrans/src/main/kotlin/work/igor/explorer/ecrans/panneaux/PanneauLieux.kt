@@ -57,6 +57,7 @@ import work.igor.explorer.ecrans.ui.LigneLieu
 import work.igor.explorer.ecrans.ui.Mot
 import work.igor.explorer.ecrans.ui.Picto
 import work.igor.explorer.ecrans.ui.PuceChercher
+import work.igor.explorer.ecrans.ui.Epingle
 import work.igor.explorer.ecrans.ui.Section
 import work.igor.explorer.ecrans.ui.Texte
 import work.igor.explorer.ecrans.ui.hex
@@ -101,9 +102,8 @@ fun VueFamilles(eteintes: Set<Famille>, onFamille: (Famille, Boolean) -> Unit, o
     Bloc {
         Famille.entries.forEachIndexed { i, f ->
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(Couleurs.teinte(hex(f.couleur), 0.25f)), contentAlignment = Alignment.Center) {
-                    Picto(PICTOS[f] ?: "map-marker", hex(f.couleur), 18.dp)
-                }
+                // L'épingle de la famille, telle qu'elle est sur la carte (sa forme, sa couleur).
+                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { Epingle(f, PICTOS[f] ?: "map-marker", 26.dp) }
                 Spacer(Modifier.width(12.dp))
                 Texte(f.nom, Couleurs.texte, 15.5.sp, Modifier.weight(1f))
                 Interrupteur(f !in eteintes, f.nom, { onFamille(f, it) })
@@ -127,12 +127,16 @@ fun VueAutour(etat: ExplorerEtat) {
     val cap by etat.chercher.autour.cap.collectAsState()
     val vus by etat.chercher.autour.vus.collectAsState()
     val enCours by etat.chercher.autour.enCours.collectAsState()
-    VueAutourSeule(filtre, cap, vus, enCours, onFiltre = { etat.filtreAutour(it) }, onFermer = { etat.autourDeMoi(false) }, onLieu = { etat.ouvreFiche(it.lieu) })
+    val positionConnue by etat.chercher.autour.positionConnue.collectAsState()
+    VueAutourSeule(filtre, cap, vus, enCours, positionConnue = positionConnue, onFiltre = { etat.filtreAutour(it) }, onFermer = { etat.autourDeMoi(false) }, onLieu = { etat.ouvreFiche(it.lieu) })
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun VueAutourSeule(filtre: FiltreAutour, cap: Double?, vus: List<LieuVu>, enCours: Boolean, onFiltre: (FiltreAutour) -> Unit, onFermer: () -> Unit, onLieu: (LieuVu) -> Unit) {
+fun VueAutourSeule(
+    filtre: FiltreAutour, cap: Double?, vus: List<LieuVu>, enCours: Boolean, positionConnue: Boolean = true,
+    onFiltre: (FiltreAutour) -> Unit, onFermer: () -> Unit, onLieu: (LieuVu) -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { TitrePanneau("Autour de moi") }
         LienTexte("Retour", Couleurs.pale, onFermer)
@@ -150,8 +154,8 @@ fun VueAutourSeule(filtre: FiltreAutour, cap: Double?, vus: List<LieuVu>, enCour
     }
     Spacer(Modifier.height(8.dp))
     when {
-        vus.isEmpty() && enCours -> Mot("Igor regarde autour de vous…")
-        vus.isEmpty() -> Mot("Rien de connu à 900 m (ou position inconnue).")
+        // « Position inconnue » n'est pas « rien trouvé » : chacun son mot.
+        vus.isEmpty() -> Mot(Autour.mot(positionConnue, enCours, filtre))
         else -> Bloc {
             val liste = vus.take(40)
             liste.forEachIndexed { i, v ->

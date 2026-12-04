@@ -45,6 +45,8 @@ class EtatTransports {
     val departs = MutableStateFlow<Departs?>(null)
     /** Le calque : lignes et stations des carreaux de la vue. */
     val dessin = MutableStateFlow(DessinTransports(emptyList(), emptyList()))
+    /** Des pastilles de lignes sont dessinées : les arrêts du fond de carte leur laissent la place (leurs noms restent). */
+    val insignes = MutableStateFlow(false)
 
     fun choisis(position: PointGeo, nom: String = "", station: Station? = null) {
         this.position.value = position; this.nom.value = nom; this.station.value = station; departs.value = null
@@ -86,6 +88,8 @@ class EtatSentiers {
     val gardees = MutableStateFlow<List<TraceGpx>>(emptyList())
     /** Un mot passager (« Gardé », « fichier illisible »). */
     val message = MutableStateFlow<String?>(null)
+    /** Ce que le calque des sentiers dit tant qu'il ne peut pas tout montrer (« chargement des environs… »), ou null. */
+    val avis = MutableStateFlow<String?>(null)
 
     /** Où les tracés gardés vont (un fichier privé de l'appareil, écrit hors du fil de l'écran par l'hôte). */
     var range: (List<TraceGpx>) -> Unit = {}

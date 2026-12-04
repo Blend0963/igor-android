@@ -27,6 +27,8 @@ import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.GeoException
 import work.igor.commun.explorer.IgorPourExplorer
+import work.igor.commun.explorer.Autour
+import work.igor.commun.explorer.FiltreAutour
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.ModeDeplacement
 import work.igor.commun.explorer.PaletteExplorer
@@ -147,7 +149,11 @@ class ChercherEtatTest {
         val d = b.geo.demandes.last { it.startsWith("GET places/near") }
         assertTrue(d, d.contains("r=2000") && d.contains("n=30") && d.contains("s=restaurant,fast_food,food_court"))
         assertEquals(listOf("Le Petit Zinc"), b.e.recherche.lieuxCategorie.value.map { it.nom })
-        assertEquals(PaletteExplorer.AMBRE, b.carte.points[Couche.CATEGORIES]!!.single().couleur)
+        // Comme sur le site : une épingle, la forme et la couleur de sa famille.
+        b.carte.points[Couche.CATEGORIES]!!.single().let {
+            assertEquals(work.igor.commun.explorer.Famille.MANGER, it.forme)
+            assertEquals(work.igor.commun.explorer.Epingles.couleur(work.igor.commun.explorer.Famille.MANGER), it.couleur)
+        }
         assertEquals(2, b.carte.cadre.size)
         // Randos allume aussi les sentiers.
         b.e.ouvreCategorie(Categorie.RANDOS); runCurrent()
@@ -382,5 +388,44 @@ class ChercherEtatTest {
         b.e.chercher.autour.cap.value = 0.0; runCurrent()
         assertEquals(listOf("n", "e"), b.e.chercher.autour.vus.value.map { it.lieu.id })
         assertEquals(2, b.carte.points[Couche.CATEGORIES]!!.size)
+    }
+
+    @Test fun `around me without a position says so, and asks nothing`() = runTest {
+        val b = banc(position = null)
+        val n = b.geo.demandes.size
+        b.e.autourDeMoi(true); runCurrent()
+        assertFalse(b.e.chercher.autour.positionConnue.value)
+        assertEquals(n, b.geo.demandes.size)
+        assertTrue(b.e.chercher.autour.vus.value.isEmpty())
+        assertEquals(Autour.POSITION_INCONNUE, Autour.mot(b.e.chercher.autour.positionConnue.value, false, FiltreAutour.TOUT))
+        // La position arrive : la lecture se fait.
+        b.e.carte.recoitPosition(PositionCarte(paris, null, 0.0, 8.0, 0L)); runCurrent()
+        assertTrue(b.e.chercher.autour.positionConnue.value)
+        assertEquals(listOf("Le Petit Zinc"), b.e.chercher.autour.vus.value.map { it.lieu.nom })
+    }
+
+    @Test fun `around me adds the map's own places and the known stops, even when igor-geo knows nothing`() = runTest {
+        val b = banc()
+        b.geo.reponses["places/near"] = { """{"ok":true,"places":[]}""" }
+        b.carte.lieuxDuMoteur = listOf(
+            Lieu("mbx:1", PointGeo(48.8570, 2.3530), "food_and_drink", "bakery", "Boulangerie du Pont", 3),
+            Lieu("mbx:2", PointGeo(48.90, 2.40), "food_and_drink", "cafe", "Trop loin", 3),
+        )
+        b.e.autourDeMoi(true); runCurrent()
+        assertEquals(listOf(paris to 900), b.carte.demandesAutour)
+        assertEquals(listOf("Boulangerie du Pont"), b.e.chercher.autour.vus.value.map { it.lieu.nom })
+        assertEquals(Autour.RIEN, Autour.mot(true, false, FiltreAutour.TOUT))
+    }
+
+    @Test fun `around me asks the map again while its tiles load`() = runTest {
+        val b = banc()
+        b.geo.reponses["places/near"] = { """{"ok":true,"places":[]}""" }
+        b.e.autourDeMoi(true); runCurrent()
+        assertTrue(b.e.chercher.autour.vus.value.isEmpty())
+        assertTrue(b.e.chercher.autour.enCours.value)
+        b.carte.lieuxDuMoteur = listOf(Lieu("mbx:1", PointGeo(48.8570, 2.3530), "food_and_drink", "bakery", "Boulangerie du Pont", 3))
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(listOf("Boulangerie du Pont"), b.e.chercher.autour.vus.value.map { it.lieu.nom })
+        assertFalse(b.e.chercher.autour.enCours.value)
     }
 }
