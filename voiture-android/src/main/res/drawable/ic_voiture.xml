@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'icône de la notification « lecture de la voiture » : un cadran et son aiguille, d'un seul trait (teinte du système). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,4a10,10 0,0 0,-8.66 15h2.4a8,8 0,1 1,12.52 0h2.4A10,10 0,0 0,12 4z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16.6,8.4l-3.5,4.2a2,2 0,1 1,-1.5 -1.3z" />
+</vector>
