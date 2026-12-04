@@ -21,7 +21,7 @@ object RaisonGeo {
     /** L'état d'un [GeoException] quand la requête n'a pas atteint le site (ni refus avant de partir, ni réponse). */
     const val CONNEXION = -1
 
-    const val PROXY = "Le proxy refuse cette adresse : lancez l'étape 3 de maj-tout.sh (maj-nginx-geo.sh sur vm-proxy)."
+    const val PROXY = "Le proxy refuse cette adresse : lancez l'étape 3 de maj-tout.sh (maj-nginx-geo.sh sur le proxy)."
     const val SITE_ANCIEN = "Le site d'Igor n'a pas encore la porte de la carte : mettez Igor à jour."
     const val ADRESSE_INCONNUE = "igor-geo ne connaît pas cette adresse : mettez igor-geo à jour."
     const val APPAIRAGE = "Ce téléphone n'est pas (ou plus) reconnu par le site : refaites l'appairage dans Igor."

@@ -41,7 +41,7 @@ class RaisonGeoTest {
         for (corps in listOf(pageNginx, "")) {
             val e = refusDe(repond(404, corps))
             assertEquals(404, e.status)
-            assertEquals("Le proxy refuse cette adresse : lancez l'étape 3 de maj-tout.sh (maj-nginx-geo.sh sur vm-proxy).", e.message)
+            assertEquals("Le proxy refuse cette adresse : lancez l'étape 3 de maj-tout.sh (maj-nginx-geo.sh sur le proxy).", e.message)
         }
     }
 

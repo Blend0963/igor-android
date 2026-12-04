@@ -295,7 +295,7 @@ class NavigationTest {
 
     @Test fun `stations - the proxy refuses the address (404) - the step to run, not a lost network`() = runTest {
         val note = stations { tout(it, GeoException(404, RaisonGeo.PROXY)) }
-        assertEquals("Stations indisponibles : Le proxy refuse cette adresse : lancez l'étape 3 de maj-tout.sh (maj-nginx-geo.sh sur vm-proxy).", note)
+        assertEquals("Stations indisponibles : Le proxy refuse cette adresse : lancez l'étape 3 de maj-tout.sh (maj-nginx-geo.sh sur le proxy).", note)
         assertFalse(note!!.contains("internet"))
     }
 
