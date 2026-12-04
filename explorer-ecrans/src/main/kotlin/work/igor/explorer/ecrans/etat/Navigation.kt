@@ -21,7 +21,7 @@ import kotlinx.serialization.json.put
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.Geo
-import work.igor.commun.explorer.GeoException
+import work.igor.commun.explorer.RaisonGeo
 import work.igor.commun.explorer.Itineraire
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.PaletteExplorer
@@ -63,6 +63,24 @@ import kotlin.math.min
 /** Ce qui parle : le TextToSpeech d'Android dans l'application, une liste dans les essais. */
 fun interface Parleur {
     fun dis(texte: String)
+
+    /**
+     * « Essayer la voix » : dit [texte] et rapporte ce qui se passe par [suite], autant de fois qu'il le faut (la voix se
+     * prépare, parle, a fini, ou ne peut pas parler et pourquoi). Par défaut : dit, et c'est fini.
+     */
+    fun essaie(texte: String, suite: (EssaiVoix) -> Unit) { dis(texte); suite(EssaiVoix.Dit) }
+}
+
+/** Où en est « Essayer la voix ». */
+sealed interface EssaiVoix {
+    /** Le moteur de voix d'Android démarre : la phrase sera dite dès qu'il est prêt. */
+    data object Prepare : EssaiVoix
+    /** La phrase est en train d'être dite. */
+    data object Parle : EssaiVoix
+    /** La phrase a été dite jusqu'au bout. */
+    data object Dit : EssaiVoix
+    /** La voix ne peut pas parler : [raison], à montrer à l'écran. */
+    data class Echec(val raison: String) : EssaiVoix
 }
 
 /** Ce qui garde les choix de l'utilisateur (voix, carburant, mode, évitements) : les préférences de l'appareil. */
@@ -129,7 +147,12 @@ class Navigation(
         launch { st.carburant.drop(1).collect { memoire.ecris(CARBURANT, it.cle) } }
         launch { it_.mode.drop(1).collect { memoire.ecris(MODE, it.cle) } }
         launch { it_.evites.drop(1).collect { memoire.ecris(EVITES, it.joinToString(",")) } }
-        launch { etat.voix.essais.collect { if (etat.voix.mode.value != ModeVoix.MUET) parleur.dis("Dans 300 mètres, tournez à droite.") } }
+        launch {
+            etat.voix.essais.collect {
+                if (etat.voix.mode.value == ModeVoix.MUET) etat.voix.essai.value = EssaiVoix.Echec(EtatVoix.EN_MUET)
+                else parleur.essaie(EtatVoix.PHRASE) { etat.voix.essai.value = it }
+            }
+        }
         launch { st.demandes.collect { launch { chercheStations() } } }
         launch { combine(st.tri, st.carburant) { _, _ -> }.collect { relignes() } }
         launch { it_.choisi.collect { if (!gu.actif.value) dessineChoix() } }
@@ -266,7 +289,7 @@ class Navigation(
             ReponseRoute(r, LectureGuidage.raisonItineraire(r))
         } catch (x: CancellationException) { throw x } catch (x: Exception) {
             // Le site ou igor-geo a refusé (rôle sans carte, igor-geo absent, Igor trop ancien…) : on le dit.
-            ReponseRoute(null, (x as? GeoException)?.message?.takeIf { it.isNotBlank() } ?: "La carte ne répond pas (itinéraire).")
+            ReponseRoute(null, RaisonGeo.de(x))
         }
     }
 
@@ -564,6 +587,10 @@ class Navigation(
         it_.allerVers(v.position, "Votre voiture")
     }
 
+    /** Un appel d'igor-geo : sa réponse, ou son échec gardé pour le dire (jamais l'annulation). */
+    private suspend fun <T> essaie(f: suspend () -> T): Result<T> =
+        try { Result.success(f()) } catch (x: CancellationException) { throw x } catch (x: Exception) { Result.failure(x) }
+
     // --- les stations-service ---
     private suspend fun chercheStations() = coroutineScope {
         val g = geo ?: run { st.note.value = "La carte n'est pas reliée au site d'Igor."; return@coroutineScope }
@@ -571,22 +598,26 @@ class Navigation(
         if (st.lignes.value.isEmpty()) st.note.value = "Recherche des stations…"
         val ici = ici() ?: run { st.enCours.value = false; st.note.value = "Position inconnue."; return@coroutineScope }
         if (gu.actif.value) st.tri.value = TriStations.TRAJET else if (st.tri.value == TriStations.TRAJET) st.tri.value = TriStations.PROCHES
-        val proches = async { runCatching { g.appel("car_nearby", buildJsonObject { put("kind", "fuel"); put("count", 15); put("latitude", ici.lat); put("longitude", ici.lon) }) }.getOrNull() }
-        val prix = async { runCatching { g.appel("car_fuel", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 15) }) }.getOrNull() }
-        val rp = proches.await(); val rf = prix.await()
+        // Chaque appel garde sa réponse ou la raison de son échec (RaisonGeo) : rien n'est avalé.
+        val proches = async { essaie { g.appel("car_nearby", buildJsonObject { put("kind", "fuel"); put("count", 15); put("latitude", ici.lat); put("longitude", ici.lon) }) } }
+        val prix = async { essaie { g.appel("car_fuel", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 15) }) } }
+        val ep = proches.await(); val ef = prix.await()
+        val rp = ep.getOrNull(); val rf = ef.getOrNull()
         val lp = rp?.let(LectureGuidage::stationsProches)
         val lf = rf?.let(LectureGuidage::stationsPrix)
         var liste = Stations.liste(lp, lf, ici, ::surLeTrajet)
-        var erreur = rp?.let(LectureGuidage::erreur) ?: rf?.let(LectureGuidage::erreur)
+        // La raison à dire si la liste reste vide : le mot d'igor-geo (ou la clé absente), sinon l'échec de l'appel.
+        var erreur = rp?.let { RaisonGeo.reponse("car_nearby", it) } ?: rf?.let { RaisonGeo.reponse("car_fuel", it) }
+            ?: (ep.exceptionOrNull() ?: ef.exceptionOrNull())?.let(RaisonGeo::de)
         if (liste.isEmpty()) {
-            val rt = runCatching { g.appel("car_pois", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 5); put("kinds", "fuel") }) }.getOrNull()
-            liste = rt?.let(LectureGuidage::stationsTomTom).orEmpty().sortedBy { Geodesie.distance(ici, it.position) }
+            val et = essaie { g.appel("car_pois", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 5); put("kinds", "fuel") }) }
+            liste = et.getOrNull()?.let(LectureGuidage::stationsTomTom).orEmpty().sortedBy { Geodesie.distance(ici, it.position) }
             if (liste.isNotEmpty()) erreur = null
         }
         st.enCours.value = false
         if (liste.isEmpty()) {
             stationsRecues = null; st.lignes.value = emptyList()
-            st.note.value = if (rp == null && rf == null) "Recherche impossible (pas d'internet ?)" else erreur ?: "Aucune station trouvée autour."
+            st.note.value = erreur?.let { if (rp == null && rf == null) "Stations indisponibles : $it" else it } ?: "Aucune station trouvée autour."
             carte.points(Couche.STATIONS, emptyList())
             return@coroutineScope
         }

@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.explorer.ecrans.etat.EssaiVoix
+import work.igor.explorer.ecrans.etat.EtatVoix
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
@@ -32,6 +34,7 @@ import work.igor.explorer.ecrans.ui.Texte
 @Composable
 fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val mode by etat.voix.mode.collectAsState()
+    val essai by etat.voix.essai.collectAsState()
     TitrePanneau("Voix")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ModeVoix.entries.forEach { m ->
@@ -53,11 +56,21 @@ fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
         }
     }
     Spacer(Modifier.height(14.dp))
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = mode != ModeVoix.MUET, role = Role.Button, onClick = etat.voix::essaie).padding(vertical = 8.dp, horizontal = 4.dp),
+    Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = etat.voix::essaie).padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Picto("volume-medium", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.bleu, 20.dp)
         Spacer(Modifier.width(8.dp))
         Texte("Essayer la voix", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.bleu, 15.sp)
     }
+    // Ce que l'essai a donné : surtout pourquoi la voix ne peut pas parler (au lieu de ne rien faire).
+    when (val e = essai) {
+        null -> {}
+        EssaiVoix.Prepare -> Texte("La voix se prépare…", Couleurs.pale, 13.sp, Modifier.padding(top = 2.dp))
+        EssaiVoix.Parle -> Texte("La voix parle : « ${EtatVoix.PHRASE} »", Couleurs.pale, 13.sp, Modifier.padding(top = 2.dp))
+        EssaiVoix.Dit -> Texte("Phrase dite. Rien entendu ? Vérifiez le volume « multimédia » et la sortie du son (Bluetooth).", Couleurs.pale, 13.sp, Modifier.padding(top = 2.dp))
+        is EssaiVoix.Echec -> Texte(e.raison, Couleurs.ambre, 14.sp, Modifier.padding(top = 2.dp))
+    }
     Texte("Virages à 450, 130 et 40 m ; radars, péages, ferries, zones à faibles émissions et météo en alertes.", Couleurs.sourd, 12.sp, Modifier.padding(top = 6.dp))
+    Spacer(Modifier.height(10.dp))
+    LigneDiagnosticCarte(etat, ctx)
 }

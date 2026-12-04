@@ -13,6 +13,7 @@ import work.igor.commun.explorer.Departs
 import work.igor.commun.explorer.DessinTransports
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.GeoException
+import work.igor.commun.explorer.RaisonGeo
 import work.igor.commun.explorer.DemandePhrase
 import work.igor.commun.explorer.Gpx
 import work.igor.commun.explorer.Grappe
@@ -31,7 +32,7 @@ import work.igor.commun.explorer.Trajet
 import work.igor.commun.explorer.TrajetLocal
 import java.time.ZoneId
 
-private fun mot(e: Throwable): String = (e as? GeoException)?.message ?: "La carte ne répond pas."
+private fun mot(e: Throwable): String = RaisonGeo.de(e)
 
 private suspend fun <T> essaie(f: suspend () -> T): Result<T> = try { Result.success(f()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
 
