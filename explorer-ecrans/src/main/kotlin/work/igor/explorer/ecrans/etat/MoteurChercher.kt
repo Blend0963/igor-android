@@ -87,6 +87,8 @@ class MoteurChercher(
     private var dernierePhrase: Long? = null
     /** Le site ne connaît pas la route des phrases (404) : plus rien n'est demandé à Igor d'ici. */
     private var siteAncien = false
+    /** Le site ne connaît pas la route du lieu touché (404) : l'ancien chemin des phrases sert, sans la réessayer. */
+    private var lieuAncien = false
 
     suspend fun suis() = coroutineScope {
         lisMemoire()
@@ -272,34 +274,36 @@ class MoteurChercher(
     )
 
     /**
-     * La phrase d'Igor sur la fiche ouverte : automatique, mais par la route sans outils, une fois par lieu (même si elle
-     * a échoué), et une toutes les 3 s au plus (l'attente est annulée si une autre fiche s'ouvre entre-temps).
+     * La phrase d'Igor sur la fiche ouverte : automatique, une fois par lieu (même si elle a échoué), et une toutes les
+     * 3 s au plus (l'attente est annulée si une autre fiche s'ouvre entre-temps). La carte envoie des faits
+     * (`/igor/lieu`), pas une consigne ; Igor ne répond que s'il a quelque chose à dire. De lui-même, il ne montre rien
+     * tant qu'il n'a rien à dire : ni attente, ni « rien à dire », ni refus (comme la carte du site). Un site qui n'a
+     * pas encore cette route (404) : l'ancien chemin des phrases, pour ce lieu et les suivants.
      */
     private suspend fun phraseIgor(l: Lieu, f: FicheLieu?) {
         val e = etat.lieu
-        val i = igor ?: run { e.phrase.value = PhraseIgor.Aucune; return }
+        e.phrase.value = PhraseIgor.Aucune
+        val i = igor ?: return
         if (siteAncien) { e.phrase.value = PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN); return }
         val cle = l.id + "|" + l.nom
         phrases[cle]?.let { e.phrase.value = it; return }
-        e.phrase.value = PhraseIgor.Attente
         dernierePhrase?.let { d -> val reste = d + ECART_PHRASES_MS - horloge(); if (reste > 0) delay(reste) }
         dernierePhrase = horloge()
-        val demande = InviteIgor.surUnLieu(l, f, etat.carte.position.value?.point, maintenant())
+        val ici = etat.carte.position.value?.point
         // Partie : comptée pour ce lieu, quoi qu'il arrive ensuite.
-        phrases[cle] = PhraseIgor.Echec("Igor n'a pas répondu.")
+        phrases[cle] = PhraseIgor.Aucune
         while (phrases.size > 50) phrases.remove(phrases.keys.first())
         val r = try {
-            val dit = i.phrase(demande)
+            val dit = (if (lieuAncien) null else i.lieu(InviteIgor.faits(l, f, ici, etat.recherche.mode.value)))
+                ?: run { lieuAncien = true; i.phrase(InviteIgor.surUnLieu(l, f, ici, maintenant())) }
             when {
                 dit == null -> { siteAncien = true; PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN) }
-                dit.isBlank() -> PhraseIgor.Echec("Igor n'a pas répondu.")
+                dit.isBlank() -> PhraseIgor.Aucune
                 else -> PhraseIgor.Dite(dit.trim())
             }
-        } catch (x: CancellationException) { throw x } catch (x: Exception) {
-            PhraseIgor.Echec(if (x is SiteException && x.status == 429) x.message ?: "Trop de questions." else "Igor n'a pas répondu.")
-        }
+        } catch (x: CancellationException) { throw x } catch (_: Exception) { PhraseIgor.Aucune }
         phrases[cle] = r
-        e.phrase.value = r
+        if (e.lieu.value?.id == l.id) e.phrase.value = r
     }
 
     private suspend fun cePoint(p: PointGeo) {

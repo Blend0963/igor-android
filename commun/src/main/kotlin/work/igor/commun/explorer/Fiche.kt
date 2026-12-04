@@ -9,6 +9,9 @@ data class Puce(val texte: String, val picto: String? = null, val couleur: Strin
 /** Un lien de la fiche (Wikipédia, Uber, Citymapper…) : ouvert par l'application. */
 data class LienFiche(val nom: String, val picto: String, val url: String)
 
+/** Ce qu'on demande à `place/wiki` pour un lieu : son étiquette `wikipedia`, son identifiant `wikidata`, son nom, sa ville. */
+data class DemandeWiki(val wikipedia: String?, val wikidata: String?, val nom: String?, val ville: String?)
+
 /** Ce que la fiche d'un lieu montre, tout en texte : l'écran ne calcule rien. */
 data class VueFiche(
     val nom: String,
@@ -72,12 +75,36 @@ object Fiches {
         return (cuisine + listOfNotNull(marque, f?.categorie)).distinct().take(4)
     }
 
+    /**
+     * L'ancien lien de Wikipédia, fait sur le téléphone : l'article que nomme l'étiquette (dans sa langue), sinon une
+     * recherche. Il sert pendant qu'igor-geo cherche l'article en français, et quand rien n'est venu ([lienWiki]).
+     */
     fun wikipedia(l: Lieu): String {
         val m = Regex("^([a-z-]{2,12}):(.+)$", RegexOption.IGNORE_CASE).matchEntire(l.infos["wikipedia"].orEmpty())
         if (m != null) return "https://${m.groupValues[1].lowercase()}.m.wikipedia.org/wiki/" + enc(m.groupValues[2].replace(' ', '_')).replace("+", "_")
         val q = listOf(l.nom, l.infos["addr:city"].orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
         return "https://fr.m.wikipedia.org/w/index.php?search=" + enc(q)
     }
+
+    /** Ce qu'on demande à igor-geo (`place/wiki`) pour ce lieu ; null : ni étiquette ni nom, rien à demander. */
+    fun demandeWiki(l: Lieu): DemandeWiki? {
+        fun mot(k: String) = l.infos[k]?.trim()?.takeIf { it.isNotEmpty() }
+        val d = DemandeWiki(mot("wikipedia"), mot("wikidata"), l.nom.trim().takeIf { it.isNotEmpty() }, mot("addr:city"))
+        return d.takeIf { it.wikipedia != null || it.wikidata != null || it.nom != null }
+    }
+
+    /** « Wikipédia », ou la langue de l'article quand il n'existe pas en français (comme la carte du site, gpsWikiLabel). */
+    fun libelleWiki(p: PageWiki?): String = when {
+        p == null || !p.repli -> "Wikipédia"
+        p.lang == "en" -> "Wikipédia (en anglais)"
+        else -> "Wikipédia (pas en français)"
+    }
+
+    /** Le lien de la fiche : l'article reçu d'igor-geo ([page]) ; sans lui (recherche en cours, rien trouvé, site ancien), l'ancien lien. */
+    fun lienWiki(l: Lieu, page: PageWiki?) = LienFiche(libelleWiki(page), PICTO_WIKI, page?.url ?: wikipedia(l))
+
+    /** Le picto du lien de Wikipédia : c'est à lui qu'on le reconnaît, son nom change avec la langue. */
+    const val PICTO_WIKI = "wikipedia"
 
     fun uber(p: PointGeo, nom: String) =
         "https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff%5Blatitude%5D=${p.lat}&dropoff%5Blongitude%5D=${p.lon}&dropoff%5Bnickname%5D=" + enc(nom)
@@ -87,9 +114,10 @@ object Fiches {
     fun osm(p: PointGeo) = "https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=18/${p.lat}/${p.lon}"
 
     /**
-     * La fiche à montrer. [ici] : votre position (null : ni distance ni temps) ; [maintenant] : pour les horaires.
+     * La fiche à montrer. [ici] : votre position (null : ni distance ni temps) ; [maintenant] : pour les horaires ;
+     * [wiki] : l'article de Wikipédia trouvé par igor-geo (null : pas encore, ou rien).
      */
-    fun vue(l: Lieu, f: FicheLieu?, ici: PointGeo?, maintenant: LocalDateTime): VueFiche {
+    fun vue(l: Lieu, f: FicheLieu?, ici: PointGeo?, maintenant: LocalDateTime, wiki: PageWiki? = null): VueFiche {
         val genre = Genres.de(l)
         val nom = l.nom.ifBlank { genre.nom.ifBlank { "Lieu" } }.take(60)
         val adresse = adresse(l.infos)
@@ -105,7 +133,7 @@ object Fiches {
         f?.prix?.let { puces += Puce(it) }
         motsCles(l, f).forEach { puces += Puce(it) }
         val liens = listOf(
-            LienFiche("Wikipédia", "wikipedia", wikipedia(l)),
+            lienWiki(l, wiki),
             LienFiche("Uber", "taxi", uber(l.position, nom)),
             LienFiche("Citymapper", "bus-multiple", citymapper(l.position, nom)),
         )
