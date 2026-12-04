@@ -28,11 +28,27 @@ data class DemandePhrase(val question: String?, val contexte: String, val format
 interface IgorPourExplorer {
     /** La phrase d'Igor ; null : le site ne connaît pas encore la route (trop ancien), rien d'autre n'est essayé. */
     suspend fun phrase(d: DemandePhrase): String?
+    /**
+     * La phrase d'Igor sur un lieu touché, d'après des faits (POST /site/app/igor/lieu) : texte vide, Igor n'a rien à
+     * dire ; null : le site ne connaît pas encore cette route, l'ancien chemin ([phrase]) sert alors.
+     */
+    suspend fun lieu(f: FaitsLieu): String? = null
+    /** L'article de Wikipédia d'un lieu, en français d'abord (GET /site/app/geo/place/wiki) ; null : l'ancien lien reste. */
+    suspend fun wiki(d: DemandeWiki): PageWiki? = null
     /** Les états de Home Assistant que le rôle de l'appareil lit (GET /site/app/states). */
     suspend fun etats(): List<EntityState>
     /** La voix d'Igor pour une phrase du guidage (le MP3, ou pourquoi il n'y en a pas) ; sans elle : comme un site trop ancien. */
     suspend fun voix(texte: String): work.igor.commun.explorer.guidage.Synthese =
         work.igor.commun.explorer.guidage.Synthese.Refus(work.igor.commun.explorer.guidage.RefusVoix.SITE_ANCIEN)
+}
+
+/**
+ * L'article de Wikipédia d'un lieu ou d'un sentier, pour les fiches : null sans Igor (pas appairé, les captures), sans
+ * rien à demander, ou quand rien n'est venu (l'ancien lien reste alors). Ne lève jamais, sauf l'annulation.
+ */
+suspend fun IgorPourExplorer?.pageWiki(d: DemandeWiki?): PageWiki? {
+    if (this == null || d == null) return null
+    return try { wiki(d) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null }
 }
 
 /** Branché par l'application (module téléphone) au démarrage, comme [SourceGeo]. */
@@ -51,8 +67,14 @@ object SourceIgor {
         }
 }
 
-/** Le client du site, vu d'Explorer : la route des phrases et celle de la voix seulement, jamais celle des questions à Igor (ask). */
+/**
+ * Le client du site, vu d'Explorer : la route des phrases, celle du lieu touché et celle de la voix seulement, jamais
+ * celle des questions à Igor (ask).
+ */
 class IgorDuSite(private val site: work.igor.commun.SiteClient) : IgorPourExplorer {
+    private val lieux by lazy { ClientLieu(site.porte(), site.geo()) }
+    override suspend fun lieu(f: FaitsLieu): String? = lieux.lieu(f)
+    override suspend fun wiki(d: DemandeWiki): PageWiki? = lieux.wiki(d.wikipedia, d.wikidata, d.nom, d.ville)
     override suspend fun phrase(d: DemandePhrase): String? = site.phrase(d.question, d.contexte, d.format)
     override suspend fun etats(): List<EntityState> = site.states()
     override suspend fun voix(texte: String) = site.tts(texte)

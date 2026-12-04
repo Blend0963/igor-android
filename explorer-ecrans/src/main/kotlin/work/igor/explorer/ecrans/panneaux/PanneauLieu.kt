@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.Alertes
+import work.igor.commun.explorer.DemandeWiki
 import work.igor.commun.explorer.EtatMaison
 import work.igor.commun.explorer.Fiches
 import work.igor.commun.explorer.Formats
@@ -31,8 +33,10 @@ import work.igor.commun.explorer.Genre
 import work.igor.commun.explorer.Genres
 import work.igor.commun.explorer.Incident
 import work.igor.commun.explorer.LieuGarde
+import work.igor.commun.explorer.PageWiki
 import work.igor.commun.explorer.PlaceNommee
 import work.igor.commun.explorer.VueFiche
+import work.igor.commun.explorer.pageWiki
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.PhraseIgor
 import work.igor.explorer.ecrans.etat.SorteFiche
@@ -56,6 +60,10 @@ import java.time.LocalDateTime
  * La fiche d'un lieu (croquis 59, image 3) : nom, genre, adresse, distance et temps à pied ; les puces (ouvert,
  * note, prix, mots-clés) ; la phrase d'Igor marquée de l'œil ; Y aller, Appeler, Site, Garder, Partager, puis
  * Wikipédia, Uber, Citymapper. Aussi « Ce point », la maison, un incident de la route.
+ *
+ * Wikipédia : igor-geo cherche l'article en français (`place/wiki`) dès que le lieu a son étiquette, sinon quand sa
+ * fiche est lue (son nom et sa ville) ; le bouton ouvre l'article reçu et dit sa langue s'il n'est pas en français.
+ * Pendant la recherche, ou si rien ne vient (rien trouvé, igor-geo injoignable ou plus ancien), l'ancien lien reste.
  */
 @Composable
 fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDateTime = HeureChercher.current ?: LocalDateTime.now()) {
@@ -73,7 +81,13 @@ fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDate
     val position by etat.carte.position.collectAsState()
     val l = lieu ?: run { Mot("Aucun lieu choisi."); return }
     val c = LocalContext.current
-    val v = Fiches.vue(l, fiche, position?.point, maintenant)
+    val demande = if (sorte == SorteFiche.LIEU) Fiches.demandeWiki(l) else null
+    val pret = demande != null && (demande.wikipedia != null || demande.wikidata != null || !chargement)
+    val trouve by produceState<Pair<DemandeWiki?, PageWiki?>>(null to null, demande, pret) {
+        value = demande to if (pret) ctx.igor.pageWiki(demande) else null
+    }
+    // L'article d'un autre lieu (la réponse précédente) ne sert jamais à celui-ci.
+    val v = Fiches.vue(l, fiche, position?.point, maintenant, trouve.second.takeIf { trouve.first == demande })
     val garde = mes.garde(v.nom, l.position)
     VueLieu(
         v, sorte, phrase, chargement,
@@ -193,8 +207,9 @@ fun VueLieu(
     // Le second rang : Wikipédia, Uber, Citymapper.
     if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) {
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            v.liens.filter { sorte == SorteFiche.LIEU || it.nom != "Wikipédia" }.forEach { lien -> PuceChercher(lien.nom, null, lien.picto) { onLien(lien.url) } }
+        // En rangées : « Wikipédia (pas en français) » ne tient pas toujours avec les deux autres sur un téléphone.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            v.liens.filter { sorte == SorteFiche.LIEU || it.picto != Fiches.PICTO_WIKI }.forEach { lien -> PuceChercher(lien.nom, null, lien.picto) { onLien(lien.url) } }
         }
     }
     // Ce qu'on en dit sur le web (Tavily), et ses sources.
