@@ -1,0 +1,222 @@
+package work.igor.voiture.envoi
+
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import work.igor.commun.Answer
+
+/** La file de ce qui ne doit pas se perdre, face à une fausse porte. */
+class FileEnvoiTest {
+    @get:Rule val dossier = TemporaryFolder()
+    private val horloge = FausseHorloge()
+    private val t0 = 1_765_000_000_000
+    private fun geste(n: Int, g: Geste = Geste.Plein) = Elements.geste(g, t0 + n, id = "%032x".format(n))
+    private fun trajet(n: Long) = Elements.trajet(trajetFini(n), "Car", t0)!!
+    private fun ids(p: FaussePorte) = p.appels.map { Charges.lisElement(it.third!!)!!.id }
+
+    @Test fun `sent in order, one at a time, erased on 200`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        val e = listOf(trajet(1), geste(2), Elements.defauts(DEFAUTS, "Car", t0))
+        e.forEach { assertTrue(f.ajoute(it)) }
+        assertEquals(3, f.etat().enAttente)
+        assertNull(f.etat().dernierEnvoi)
+        val p = FaussePorte()
+        horloge.heure = t0 + 5_000
+        val etat = f.envoie(ClientVoiture(p)::element)
+        assertEquals(e.map { it.id }, ids(p))
+        assertTrue(p.appels.all { it.first == "POST" && it.second == "/site/app/voiture/file" })
+        assertEquals(0, etat.enAttente)
+        assertEquals(0, etat.refuses)
+        assertEquals(t0 + 5_000, etat.dernierEnvoi)
+        assertFalse(etat.horsLigne)
+        assertNull(f.arret)
+    }
+
+    @Test fun `offline, everything is kept, then replayed when the network returns`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(trajet(1)); f.ajoute(geste(2))
+        val p = FaussePorte(null)
+        val coupe = f.envoie(ClientVoiture(p)::element)
+        assertEquals(2, coupe.enAttente)
+        assertTrue(coupe.horsLigne)
+        assertEquals(ArretFile.HorsLigne, f.arret)
+        assertEquals(1, p.appels.size)
+        val revenu = f.envoie(ClientVoiture(p)::element)
+        assertEquals(0, revenu.enAttente)
+        assertFalse(revenu.horsLigne)
+        // Le premier est renvoyé à l'identique (même identifiant : le site ne le fait qu'une fois).
+        assertEquals(p.appels[0].third, p.appels[1].third)
+    }
+
+    @Test fun `502, 503, 429 and an unknown status keep the element and stop`() = runTest {
+        for ((reponse, arret) in listOf(
+            refus(502, "maison injoignable") to ArretFile.MaisonInjoignable, refus(503, "non réglé") to ArretFile.NonRegle,
+            refus(429, "too soon") to ArretFile.TropTot, Answer(500, "") to ArretFile.Autre, Answer(302, "") to ArretFile.Autre,
+        )) {
+            val f = FileEnvoi(FausseMemoire(), horloge)
+            f.ajoute(geste(1)); f.ajoute(geste(2))
+            val p = FaussePorte(reponse)
+            val etat = f.envoie(ClientVoiture(p)::element)
+            assertEquals(2, etat.enAttente)
+            assertEquals(0, etat.refuses)
+            assertFalse(etat.horsLigne)
+            assertEquals(arret, f.arret)
+            assertEquals(1, p.appels.size)
+        }
+    }
+
+    @Test fun `401 and 403 stop without losing anything`() = runTest {
+        for (reponse in listOf(refus(401, "refused"), refus(403, "not allowed"), refus(403, "no role"))) {
+            val f = FileEnvoi(FausseMemoire(), horloge)
+            f.ajoute(trajet(1)); f.ajoute(geste(2))
+            val p = FaussePorte(reponse)
+            assertEquals(2, f.envoie(ClientVoiture(p)::element).enAttente)
+            assertEquals(ArretFile.NonAutorise, f.arret)
+            assertEquals(1, p.appels.size)
+            assertTrue(f.refuses().isEmpty())
+        }
+    }
+
+    @Test fun `400, 413, 409 too late and an unknown gesture are set aside and counted, the queue goes on`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        (1..5).forEach { f.ajoute(geste(it)) }
+        val p = FaussePorte(refus(400, "requête refusée"), refus(409, "trop tard"), refus(404, "geste inconnu"), Answer(413, ""))
+        val etat = f.envoie(ClientVoiture(p)::element)
+        assertEquals(5, p.appels.size)
+        assertEquals(0, etat.enAttente)
+        assertEquals(4, etat.refuses)
+        assertEquals((1..4).map { "%032x".format(it) }, f.refuses().map { it.id })
+        assertEquals("trop tard", f.misDeCote()[1].raison)
+        assertNull(f.arret)
+        f.oublieRefuses()
+        assertEquals(0, f.etat().refuses)
+        assertTrue(f.refuses().isEmpty())
+    }
+
+    @Test fun `a 404 that is not an unknown gesture is an old site, nothing is thrown away`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(trajet(1))
+        val etat = f.envoie(ClientVoiture(FaussePorte(Answer(404, "Not found")))::element)
+        assertEquals(1, etat.enAttente)
+        assertEquals(0, etat.refuses)
+        assertEquals(ArretFile.SiteTropAncien, f.arret)
+    }
+
+    @Test fun `already done on the site, the element is erased`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(trajet(1))
+        val etat = f.envoie(ClientVoiture(FaussePorte(ok(deja = true)))::element)
+        assertEquals(0, etat.enAttente)
+        assertEquals(0, etat.refuses)
+    }
+
+    @Test fun `a lost answer gives a duplicate with the same id`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(trajet(1))
+        // Le site l'a fait, mais la réponse s'est perdue : pour l'application, c'est une panne.
+        val p = FaussePorte(null, ok(deja = true))
+        f.envoie(ClientVoiture(p)::element)
+        assertEquals(0, f.envoie(ClientVoiture(p)::element).enAttente)
+        assertEquals(ids(p)[0], ids(p)[1])
+    }
+
+    @Test fun `the same element added twice is queued once`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(trajet(1)); f.ajoute(geste(2)); f.ajoute(trajet(1))
+        assertEquals(2, f.etat().enAttente)
+        val p = FaussePorte()
+        f.envoie(ClientVoiture(p)::element)
+        assertEquals(listOf(trajet(1).id, geste(2).id), ids(p))
+    }
+
+    @Test fun `only the latest reading of the faults waits`() {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(Elements.defauts(DEFAUTS, "Car", t0)); f.ajoute(geste(1))
+        f.ajoute(Elements.defauts(DEFAUTS.copy(a = 43), "Car", t0 + 60_000))
+        assertEquals(2, f.etat().enAttente)
+    }
+
+    @Test fun `restarted, the queue is as it was`() = runTest {
+        val d = dossier.newFolder("file")
+        val f = FileEnvoi(d, horloge)
+        f.ajoute(trajet(1)); f.ajoute(geste(2)); f.ajoute(geste(3))
+        horloge.heure = t0 + 9
+        f.envoie(ClientVoiture(FaussePorte(ok(), refus(400, "requête refusée"), null))::element)
+        val apres = FileEnvoi(d, horloge)
+        assertEquals(1, apres.etat().enAttente)
+        assertEquals(1, apres.etat().refuses)
+        assertEquals(t0 + 9, apres.etat().dernierEnvoi)
+        assertEquals(listOf(geste(2)), apres.refuses())
+        val p = FaussePorte()
+        apres.envoie(ClientVoiture(p)::element)
+        assertEquals(listOf(geste(3).id), ids(p))
+        assertEquals(0, FileEnvoi(d, horloge).etat().enAttente)
+    }
+
+    @Test fun `a damaged file on disk is forgotten, the rest stays`() {
+        val m = FausseMemoire()
+        val f = FileEnvoi(m, horloge)
+        f.ajoute(trajet(1)); f.ajoute(geste(2))
+        m.cles["file.e." + geste(2).id] = "{abîmé"
+        m.cles["file.index"] = m.cles["file.index"] + "\n../../etc\n" + "f".repeat(32)
+        val apres = FileEnvoi(m, horloge)
+        assertEquals(1, apres.etat().enAttente)
+    }
+
+    @Test fun `bounded to 500 elements, the oldest that is not a trip leaves, a trip never`() {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(trajet(1))
+        (1..499).forEach { assertTrue(f.ajoute(geste(it))) }
+        assertEquals(500, f.etat().enAttente)
+        assertTrue(f.ajoute(geste(500)))
+        assertEquals(500, f.etat().enAttente)
+        assertEquals(1, f.perdus)
+        assertTrue(f.ajoute(trajet(2)))
+        assertEquals(500, f.etat().enAttente)
+        assertEquals(2, f.perdus)
+    }
+
+    @Test fun `a queue full of trips still takes a trip, not a gesture`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge, maxElements = 3)
+        (1L..3L).forEach { f.ajoute(trajet(it)) }
+        assertFalse(f.ajoute(geste(1)))
+        assertTrue(f.ajoute(trajet(4)))
+        assertEquals(4, f.etat().enAttente)
+        val p = FaussePorte()
+        f.envoie(ClientVoiture(p)::element)
+        assertEquals((1L..4L).map { trajet(it).id }, ids(p))
+    }
+
+    @Test fun `bounded in bytes`() {
+        val taille = Charges.element(geste(1)).size
+        val f = FileEnvoi(FausseMemoire(), horloge, maxOctets = taille * 3L + 1)
+        (1..5).forEach { f.ajoute(geste(it)) }
+        assertEquals(3, f.etat().enAttente)
+        assertEquals(2, f.perdus)
+    }
+
+    @Test fun `an element too big for the site does not enter`() {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        val gros = geste(1).copy(donnees = Charges.objet("{\"geste\":\"${"x".repeat(13_000)}\"}"))
+        assertFalse(f.ajoute(gros))
+        assertFalse(f.ajoute(geste(2).copy(id = "pas-un-identifiant")))
+        assertEquals(0, f.etat().enAttente)
+    }
+
+    @Test fun `the folder memory keeps keys as files and erases them`() {
+        val d = dossier.newFolder("memoire")
+        val m = MemoireDossier(d)
+        m.ecrit("file.index", "a\nb")
+        m.ecrit("Clé/../bizarre", "x")
+        assertEquals("a\nb", MemoireDossier(d).lit("file.index"))
+        assertEquals("x", m.lit("Clé/../bizarre"))
+        assertTrue(d.listFiles()!!.all { it.parentFile == d && !it.name.endsWith(".tmp") })
+        m.ecrit("file.index", null)
+        assertNull(m.lit("file.index"))
+    }
+}
