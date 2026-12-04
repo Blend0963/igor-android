@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -9,42 +12,120 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import work.igor.explorer.ecrans.etat.GesteFeuille
+import kotlin.math.roundToInt
 
 /**
  * Un panneau qui monte du bas (croquis 59 : « sheet ») : coins de 24 en haut, fond « carte », filet, la poignée.
- * Glisser la poignée vers le bas (ou la toucher) ferme ; le contenu défile s'il est long.
+ *
+ * On le ferme en le tirant vers le bas : par la poignée, ou par son contenu quand celui-ci est en haut (le contenu
+ * défile d'abord ; ce qu'il ne peut pas défiler vers le bas fait descendre le panneau : nestedScroll). Le panneau
+ * suit le doigt ; lâché, il se ferme (assez bas, ou d'un coup de doigt vif) ou revient à sa place comme un ressort
+ * (les seuils : GesteFeuille). Toucher la poignée ferme aussi.
  */
 @Composable
 fun Feuille(onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
     val forme = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    val tire = remember { mutableFloatStateOf(0f) }
+    val ferme by rememberUpdatedState(onFerme)
+    val densite = LocalDensity.current.density
+    val portee = rememberCoroutineScope()
+    // De combien le panneau est descendu sous sa place (px), et sa hauteur mesurée.
+    val decalage = remember { mutableFloatStateOf(0f) }
+    val hauteur = remember { mutableIntStateOf(0) }
+    val geste = remember {
+        object {
+            var retour: Job? = null
+
+            /** Le doigt déplace le panneau : le mouvement en cours (retour à sa place) s'arrête. */
+            fun tire(delta: Float) {
+                retour?.cancel(); retour = null
+                decalage.floatValue = GesteFeuille.tire(decalage.floatValue, delta, hauteur.intValue.toFloat())
+            }
+
+            /** Le doigt lâche : le panneau finit de descendre et se ferme, ou revient à sa place. */
+            fun lache(vitesse: Float) {
+                val de = decalage.floatValue
+                if (de <= 0f) return
+                val h = hauteur.intValue.toFloat()
+                val fermer = GesteFeuille.ferme(de, h, vitesse, densite)
+                retour?.cancel()
+                retour = portee.launch {
+                    animate(de, if (fermer) h else 0f, vitesse, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) { v, _ ->
+                        decalage.floatValue = v.coerceIn(0f, h)
+                    }
+                    if (fermer) ferme()
+                }
+            }
+        }
+    }
+    val liaison = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val pris = GesteFeuille.avantLeContenu(decalage.floatValue, available.y)
+                if (pris == 0f) return Offset.Zero
+                geste.tire(pris)
+                return Offset(0f, pris)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val pris = GesteFeuille.apresLeContenu(available.y, source == NestedScrollSource.UserInput)
+                if (pris == 0f) return Offset.Zero
+                geste.tire(pris)
+                return Offset(0f, pris)
+            }
+
+            /** Le panneau est descendu : l'élan du doigt est pour lui, le contenu ne part pas en défilement. */
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (decalage.floatValue <= 0f) return Velocity.Zero
+                geste.lache(available.y)
+                return available
+            }
+        }
+    }
     Column(
-        modifier.fillMaxWidth().heightIn(max = hauteurMax).clip(forme).background(Couleurs.carte)
-            .drawBehind { drawLine(Couleurs.trait, Offset(size.width * 0.06f, 0f), Offset(size.width * 0.94f, 0f), 1.dp.toPx()) },
+        modifier.offset { IntOffset(0, decalage.floatValue.roundToInt()) }
+            .fillMaxWidth().heightIn(max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
+            .clip(forme).background(Couleurs.carte)
+            .drawBehind { drawLine(Couleurs.trait, Offset(size.width * 0.06f, 0f), Offset(size.width * 0.94f, 0f), 1.dp.toPx()) }
+            .nestedScroll(liaison),
     ) {
         Box(
-            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp)
-                .draggable(rememberDraggableState { tire.floatValue += it }, Orientation.Vertical,
-                    onDragStarted = { tire.floatValue = 0f }, onDragStopped = { if (tire.floatValue > 120f) onFerme() })
-                .clickable(role = Role.Button, onClick = onFerme).semantics { contentDescription = "Fermer le panneau" },
+            Modifier.fillMaxWidth()
+                .draggable(rememberDraggableState { geste.tire(it) }, Orientation.Vertical, onDragStopped = { geste.lache(it) })
+                .clickable(role = Role.Button, onClick = { ferme() }).semantics { contentDescription = "Fermer le panneau" }
+                .padding(top = 10.dp, bottom = 12.dp),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(38.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 18.dp)) { contenu() }
