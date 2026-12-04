@@ -66,6 +66,8 @@ object Orders {
             is DeviceOrder.Open -> front(ctx, o.label) { putExtra(EXTRA_OPEN, o.target.text) }
             // « Ouvrir » (https seulement) ou « Copier », par une notification.
             is DeviceOrder.Link, is DeviceOrder.Text -> work.igor.telephone.actions.Traces.order(ctx, o)
+            // La voiture : suivi par l'autoradio seulement ; ailleurs, l'ordre est acquitté et rien ne se passe.
+            is DeviceOrder.Obd -> if (DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.voiture.Autoradio.ordre(ctx, o)
         }
     }
 

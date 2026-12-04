@@ -74,7 +74,7 @@ import work.igor.telephone.position.PositionSender
 import work.igor.telephone.position.PositionSettings
 import work.igor.telephone.position.RelaySettings
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -276,6 +276,9 @@ class MainActivity : FragmentActivity() {
         val fills = tablet || DeviceRules.fillsScreen(me?.role ?: Store(applicationContext).role)
         // La tablette (avec ou sans vues) : ni lien vers le site, ni texte d'erreur ; un point quand la maison n'est pas en direct.
         val wall = tablet || kiosk
+        // L'autoradio (plan 7) : ses propres écrans à la place du tableau, dès que l'application sait les servir
+        // (Autoradio.portes ; null tant qu'ils ne sont pas assemblés : le tableau reste).
+        val autoradio = if (DeviceRules.car(me?.role ?: Store(applicationContext).role)) remember { work.igor.telephone.voiture.Autoradio.portes(applicationContext) } else null
         val linkStatus by Connection.status.collectAsState()
         val brightness by Orders.brightness.collectAsState()
         val followBrightness by Orders.followBrightness.collectAsState()
@@ -369,6 +372,8 @@ class MainActivity : FragmentActivity() {
         Box(Modifier.fillMaxSize().background(IgorColors.fond).then(exitCorner)) {
             val b = board
             when {
+                // Avant le tableau : les écrans de la voiture lisent la mémoire de l'application, ils marchent sans le site.
+                autoradio != null && screen == Screen.Board -> work.igor.voiture.ecrans.HoteAutoradio(autoradio)
                 b == null -> Waiting(problem) { House.reload(this@MainActivity) }
                 tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true)
                 screen == Screen.Talk -> ConversationView(
@@ -425,6 +430,8 @@ class MainActivity : FragmentActivity() {
                         onDevices = if (me?.admin == true && !wall) ({ screen = Screen.Devices }) else null,
                         // Réglages d'Igor : le téléphone administrateur seulement, jamais la tablette ni l'autoradio.
                         onReglages = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Reglages }) else null,
+                        // Mises à jour : le téléphone administrateur seulement, et seulement si le site les a (un site ancien ne dit rien).
+                        onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ screen = Screen.Maj }) else null,
                         onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
                     ), positionAndCar = {
                         val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
@@ -440,6 +447,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })
                 screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Reglages -> ReglagesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
+                screen == Screen.Maj -> MajPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 else -> key(here?.board) { BoardView(
                     shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,
@@ -467,6 +475,8 @@ class MainActivity : FragmentActivity() {
                     },
                 ) }
             }
+            // Igor n'est plus l'assistant d'Android alors qu'il l'a été : le message, par-dessus (AssistantRappel.kt).
+            AssistantRappelMessage(me?.role ?: Store(applicationContext).role, Modifier.align(Alignment.TopCenter))
             // The long press: the options, over the board.
             val spec = sheet
             val st = spec?.entity?.let(states::get)

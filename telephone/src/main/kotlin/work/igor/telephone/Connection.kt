@@ -267,5 +267,7 @@ class BootReceiver : BroadcastReceiver() {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Connection.start(context)
         }
+        // Après un démarrage : dire si Igor n'est plus l'assistant d'Android (AssistantRappel.kt).
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) AssistantRappel.apresDemarrage(context)
     }
 }
