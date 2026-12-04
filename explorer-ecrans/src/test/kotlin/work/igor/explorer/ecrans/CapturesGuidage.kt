@@ -38,6 +38,7 @@ import work.igor.commun.explorer.guidage.StationService
 import work.igor.commun.explorer.guidage.TriStations
 import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.etat.ChoixVu
+import work.igor.explorer.ecrans.etat.EssaiVoix
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.Panneau
 import work.igor.explorer.ecrans.ui.ActionsExplorer
@@ -144,6 +145,15 @@ class GuidageShots {
 
     /** L'onglet « Voix ». */
     @Test fun voix() = paparazzi.snapshot { EcranG(ExplorerEtat().also { it.voix.choisis(ModeVoix.ALERTES); it.panneaux.ouvre(Panneau.VOIX) }) }
+
+    /** L'onglet « Voix » quand la voix ne peut pas parler : la raison est écrite. */
+    @Test fun voixEnPanne() = paparazzi.snapshot {
+        EcranG(ExplorerEtat().also {
+            it.voix.essai.value = EssaiVoix.Echec("La voix française n'est pas installée dans le moteur de synthèse vocale " +
+                "(Paramètres d'Android → Synthèse vocale → installer les données vocales en français).")
+            it.panneaux.ouvre(Panneau.VOIX)
+        })
+    }
 
     /** L'onglet « Stations ». */
     @Test fun stations() = paparazzi.snapshot { EcranG(aLaPompe()) }

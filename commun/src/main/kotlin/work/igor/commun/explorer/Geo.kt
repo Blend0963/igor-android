@@ -35,7 +35,10 @@ interface Geo {
     fun entetes(methode: String, url: String): Map<String, String>?
 }
 
-/** Un refus de la carte, dit en français. `status` 0 : refusé avant de partir (chemin, nom de service). */
+/**
+ * Un refus de la carte, dit en français ([RaisonGeo]). `status` 0 : refusé avant de partir (chemin, nom de service) ;
+ * [RaisonGeo.CONNEXION] (-1) : la requête n'est pas arrivée au site (réseau) ; sinon l'état HTTP.
+ */
 class GeoException(val status: Int, message: String) : Exception(message)
 
 /**
@@ -115,13 +118,19 @@ class GeoSite(
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement =
-        lis(demande("GET", GeoChemin.adresse(chemin, parametres), null))
+        lis(envoie("GET", GeoChemin.adresse(chemin, parametres), null))
 
     override suspend fun post(chemin: String, corps: JsonElement): JsonElement =
-        lis(demande("POST", GeoChemin.adresse(chemin, emptyMap()), corps.toString().toByteArray()))
+        lis(envoie("POST", GeoChemin.adresse(chemin, emptyMap()), corps.toString().toByteArray()))
 
     override suspend fun supprime(chemin: String): JsonElement =
-        lis(demande("DELETE", GeoChemin.adresse(chemin, emptyMap()), null))
+        lis(envoie("DELETE", GeoChemin.adresse(chemin, emptyMap()), null))
+
+    /** La requête signée ; ce qui l'empêche d'arriver (réseau, appairage perdu) devient un [GeoException] qui dit pourquoi. */
+    private suspend fun envoie(methode: String, chemin: String, corps: ByteArray?): Answer =
+        try { demande(methode, chemin, corps) }
+        catch (x: kotlinx.coroutines.CancellationException) { throw x }
+        catch (x: Exception) { throw RaisonGeo.echec(x) }
 
     override suspend fun appel(service: String, donnees: JsonObject): JsonObject {
         if (!GeoChemin.SERVICE.matches(service)) throw GeoException(0, "Service de carte refusé : $service")
@@ -147,21 +156,8 @@ class GeoSite(
     }
 
     private fun lis(a: Answer): JsonElement {
-        if (a.status != 200) throw GeoException(a.status, refus(a))
+        if (a.status != 200) throw GeoException(a.status, RaisonGeo.refus(a.status, a.body))
         return runCatching { json.parseToJsonElement(a.body) }.getOrElse { throw GeoException(200, "Réponse de la carte illisible.") }
-    }
-
-    private fun refus(a: Answer): String {
-        val mot = runCatching { ((json.parseToJsonElement(a.body) as? JsonObject)?.get("error") as? JsonPrimitive)?.contentOrNull }.getOrNull()
-        return when (a.status) {
-            401 -> "Ce téléphone n'est pas (ou plus) reconnu par le site."
-            403 -> "Ce téléphone n'a pas le droit d'ouvrir la carte."
-            404 -> "La carte ne connaît pas cette adresse (mettez Igor à jour ?)."
-            429 -> "Trop de demandes pour la carte : réessayez plus tard."
-            502, 504 -> "La carte (igor-geo) ne répond pas."
-            503 -> "La carte (igor-geo) n'est pas réglée sur le site."
-            else -> if (!mot.isNullOrBlank()) "La carte a refusé : ${mot.take(200)}" else "La carte a répondu ${a.status}."
-        }
     }
 }
 

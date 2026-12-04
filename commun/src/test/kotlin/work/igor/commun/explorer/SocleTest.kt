@@ -127,6 +127,9 @@ class SocleTest {
         // Le réseau manque : rien ne part, tout reste.
         val b1 = f.envoie { throw java.io.IOException("pas de réseau") }
         assertTrue(b1.horsLigne); assertEquals(2, f.enAttente().size)
+        // Le même manque, tel que la porte le rapporte maintenant (GeoException « connexion ») : toujours hors ligne.
+        val b1b = f.envoie { throw RaisonGeo.echec(java.net.UnknownHostException("site")) }
+        assertTrue(b1b.horsLigne); assertEquals(2, f.enAttente().size)
         // Le réseau revient : « reçu ».
         val b2 = f.envoie { corps -> envoyes += (corps["id"] as JsonPrimitive).content; buildJsonObject { put("ok", true); put("stored", true) } }
         assertFalse(b2.horsLigne); assertEquals(2, b2.envoyes)
