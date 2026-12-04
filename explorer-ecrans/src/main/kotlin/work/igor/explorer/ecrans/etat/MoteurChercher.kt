@@ -7,6 +7,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.SiteException
@@ -126,6 +128,11 @@ class MoteurChercher(
                 delay(300)
                 coucheLieux(c.centre, c.zoom, e)
             }
+        }
+        // Les incidents suivent le zoom : redessinés quand il passe un seuil (aucun en vue large).
+        launch {
+            etat.carte.camera.map { c -> c?.zoom?.let { z -> (z >= Alertes.ZOOM_INCIDENTS) to (z >= Alertes.ZOOM_TOUS_INCIDENTS) } }
+                .distinctUntilChanged().drop(1).collect { if (incidents.isNotEmpty()) dessineIncidents(incidents.values.toList()) }
         }
         // Les épingles de ce que l'on regarde.
         launch {
@@ -496,14 +503,20 @@ class MoteurChercher(
         }
     }
 
+    /**
+     * Les incidents sur la carte, selon le zoom (Alertes.aDessiner) : rien en vue large, les grands axes seulement
+     * jusqu'à 13, tous de près. Comme le site : un trait sur la portion touchée (pointillé si la route est fermée),
+     * une pastille au début, sans texte (ce qu'il se passe se lit dans la fiche, en touchant la pastille).
+     */
     private fun dessineIncidents(liste: List<Incident>) {
         incidents.clear()
         liste.forEach { incidents[it.id] = it }
-        carte.points(Couche.ALERTES, liste.map { i ->
+        val vus = Alertes.aDessiner(liste, etat.carte.camera.value?.zoom)
+        carte.points(Couche.ALERTES, vus.map { i ->
             val (c, p) = Alertes.aspect(i.sorte)
-            PointCarte(i.id, i.trace.first(), c, p, i.libelle.ifBlank { null })
+            PointCarte(i.id, i.trace.first(), c, p)
         })
-        carte.lignes(Couche.ALERTES, liste.filter { it.trace.size > 1 }.map { i ->
+        carte.lignes(Couche.ALERTES, vus.filter { it.trace.size > 1 }.map { i ->
             LigneCarte("${i.id}#ligne", i.trace, Alertes.aspect(i.sorte).first, 5f, pointillee = i.ferme)
         })
     }

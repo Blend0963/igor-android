@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Carreaux
 import work.igor.commun.explorer.DessinTransports
+import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Geo
@@ -126,8 +127,10 @@ class LiaisonTrajets(
     }
 
     /**
-     * Les lignes dans leur couleur, leur numéro le long (calque allumé) ; chaque station une pastille de la couleur de
-     * sa première ligne, son insigne dedans, toutes ses lignes dessous de près (famille « Transports » allumée).
+     * Les lignes dans leur couleur, leur numéro le long (calque allumé) ; chaque station une épingle d'Igor de la
+     * famille des transports (le panneau), le pictogramme de son mode, à la taille des autres épingles ; ses lignes
+     * dessous de près seulement, trois au plus (famille « Transports » allumée). Gares et métro dès 12,5, bus dès 15 :
+     * la liste est refaite pour le zoom du moment (jamais celle d'un zoom plus proche), dans la vue seulement.
      */
     private fun dessineTransports(d: DessinTransports, cam: CameraCarte?, lignes: Boolean, stations: Boolean) {
         val z = cam?.zoom ?: 0.0
@@ -135,11 +138,12 @@ class LiaisonTrajets(
         carte.lignes(Couche.TRANSPORTS_LIGNES, if (!lignes) emptyList() else d.lignes.flatMapIndexed { i, l ->
             l.traces.mapIndexed { j, tr -> LigneCarte("tl-$i-$j-${l.id}", tr, l.couleur, Gares.largeur(l.mode, z), lisere = Gares.LISERE, texte = Gares.numero(l, z)) }
         })
-        val proche = stations && z >= Gares.ZOOM_STATIONS
-        carte.points(Couche.TRANSPORTS_ARRETS, if (!proche) emptyList() else d.stations.map { s ->
-            PointCarte(Gares.id(s), s.position, s.couleur, null, Gares.refs(s, z), insigne = s.badge, rayonDp = Gares.rayon(s.badge, z))
+        val vues = if (!stations || cam == null) emptyList() else Gares.aMontrer(d.stations, z, vue(cam))
+        carte.points(Couche.TRANSPORTS_ARRETS, vues.map { s ->
+            PointCarte(Gares.id(s), s.position, Epingles.couleur(Famille.TRANSPORT), Gares.picto(s.mode), Gares.lignesDessous(s, z),
+                forme = Famille.TRANSPORT, zoomMin = Gares.zoomMin(s.mode))
         })
-        etat.transports.insignes.value = proche && d.stations.isNotEmpty()
+        etat.transports.insignes.value = vues.isNotEmpty()
     }
 
     // --- sentiers (trails?t=10/x/y) et tracés gardés ---

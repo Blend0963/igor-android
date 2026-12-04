@@ -29,20 +29,37 @@ object CalquesPoints {
     private fun get(nom: String) = a("get", nom)
     private fun aUn(nom: String) = a("!=", get(nom), "")
 
-    /** Les épingles d'une couche (les points qui ont une `forme`) : la pointe sur le lieu, le nom dessous. */
-    fun epingles(id: String, source: String, enVoiture: Boolean): String = buildJsonObject {
+    /**
+     * Les épingles d'une couche (les points qui ont une `forme`) : la pointe sur le lieu, le nom dessous.
+     * [zoomMin] : sous ce zoom le moteur ne dessine rien de la couche, tout de suite (les stations : 12,5) ; chaque
+     * point peut demander plus (`zmin` : les bus, 15). [zoomTitres] : le texte dessous seulement à partir de ce zoom
+     * (les lignes d'une station : 15,2). Le texte ne recouvre jamais un autre texte (pas de « allow-overlap »).
+     */
+    fun epingles(id: String, source: String, enVoiture: Boolean, zoomMin: Double? = null, zoomTitres: Double? = null): String = buildJsonObject {
         put("id", id); put("type", "symbol"); put("source", source)
-        put("filter", aUn("forme"))
+        if (zoomMin != null) put("minzoom", zoomMin)
+        put("filter", if (zoomMin != null) a("all", aUn("forme"), zoomDuPoint()) else aUn("forme"))
         put("layout", buildJsonObject {
             put("icon-image", get("image")); put("icon-size", Epingles.taille(a("==", get("forme"), Famille.VOITURE.cle), enVoiture))
             put("icon-anchor", "bottom"); put("icon-allow-overlap", true)
-            put("text-field", get("titre")); put("text-size", 11.5); put("text-anchor", "top"); put("text-offset", a(0, 0.2)); put("text-optional", true)
+            put("text-field", if (zoomTitres != null) a("step", a("zoom"), "", zoomTitres, get("titre")) else get("titre"))
+            put("text-size", 11.5); put("text-anchor", "top"); put("text-offset", a(0, 0.2)); put("text-optional", true)
         })
         put("paint", buildJsonObject {
             put("text-color", PaletteExplorer.TEXTE); put("text-halo-color", PaletteExplorer.FOND); put("text-halo-width", 1.2)
             put("icon-emissive-strength", 1); put("text-emissive-strength", 1)
         })
     }.toString()
+
+    /**
+     * Le zoom que demande un point (`zmin`, 0 s'il n'en demande pas). Dans un filtre, le zoom est celui de la tuile
+     * (un entier) : un seuil entier est exact (les bus : 15), un seuil à virgule est arrondi au-dessus ; les seuils à
+     * virgule sont donc tenus par le « minzoom » du calque et par la liste des points, refaite à chaque palier.
+     */
+    fun zoomDuPoint(): JsonArray = a(">=", a("zoom"), a("coalesce", get("zmin"), 0))
+
+    /** Le filtre d'un calque de points que le moteur dessine lui-même, avec le zoom que demande chaque point. */
+    fun filtreAvecZoom(propriete: String, valeur: String): String = a("all", a("==", get(propriete), valeur), zoomDuPoint()).toString()
 
     /** La taille des épingles d'une couche, à reposer quand un trajet en voiture commence ou finit. */
     fun tailleEpingles(enVoiture: Boolean): String = Epingles.taille(a("==", get("forme"), Famille.VOITURE.cle), enVoiture).toString()
@@ -51,9 +68,10 @@ object CalquesPoints {
      * L'insigne d'une pastille de transport (« M », la lettre du RER, le numéro du tram), écrit dedans : 9,5 au zoom
      * 12,5, 12,5 au zoom 16 (igor-tl-stt du site). [gras] : la police grasse de Mapbox (pas sur la carte de secours).
      */
-    fun insignes(id: String, source: String, gras: Boolean): String = buildJsonObject {
+    fun insignes(id: String, source: String, gras: Boolean, zoomMin: Double? = null): String = buildJsonObject {
         put("id", id); put("type", "symbol"); put("source", source)
-        put("filter", aUn("insigne"))
+        if (zoomMin != null) put("minzoom", zoomMin)
+        put("filter", if (zoomMin != null) a("all", aUn("insigne"), zoomDuPoint()) else aUn("insigne"))
         put("layout", buildJsonObject {
             put("text-field", get("insigne")); put("text-size", a("interpolate", a("linear"), a("zoom"), 12.5, 9.5, 16, 12.5))
             put("text-allow-overlap", true); put("text-ignore-placement", true)
@@ -63,9 +81,10 @@ object CalquesPoints {
     }.toString()
 
     /** Le prix au-dessus de l'épingle (ou de la pastille) : un texte clair sur un cartouche sombre, jamais caché. */
-    fun etiquettes(id: String, source: String): String = buildJsonObject {
+    fun etiquettes(id: String, source: String, zoomMin: Double? = null): String = buildJsonObject {
         put("id", id); put("type", "symbol"); put("source", source)
-        put("filter", aUn("etiquette"))
+        if (zoomMin != null) put("minzoom", zoomMin)
+        put("filter", if (zoomMin != null) a("all", aUn("etiquette"), zoomDuPoint()) else aUn("etiquette"))
         put("layout", buildJsonObject {
             put("text-field", get("etiquette")); put("text-size", 13); put("text-anchor", "bottom")
             // Au-dessus de l'épingle (le site : 44 px) ; au-dessus d'une pastille ronde, plus près.

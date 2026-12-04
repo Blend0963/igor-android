@@ -97,7 +97,7 @@ import work.igor.explorer.ecrans.ui.Pictos
  * au moteur.
  *
  * - Deux thèmes, tous deux sur Mapbox Standard (PaletteExplorer.configStandard) : IGOR (le style donné par igor-geo
- *   ou Standard, recoloré aux couleurs « Atelier » du croquis 65) et MAPBOX (Standard tel quel, éclairé au choix).
+ *   ou Standard, recoloré en noir, thème « monochrome ») et MAPBOX (Standard tel quel, éclairé au choix).
  *   Changer de thème recharge le style (aucune couleur d'Igor ne reste) ; changer d'éclairage, non. Dans les deux, les
  *   lieux sont les épingles d'Igor ([fond]) : les étiquettes de lieux de Mapbox ne sont jamais montrées.
  * - Secours : si le style de Mapbox ne se charge pas (jeton refusé, Mapbox injoignable), la carte d'Igor servie par
@@ -172,7 +172,7 @@ class CarteMapbox(
         })
         carte.subscribeMapIdle { ecouteur?.cameraBougee(camera(), false) }
         // La vue se penche seule selon le zoom, comme sur le site (pitchLaw) ; ce que l'utilisateur penche à deux doigts est tenu.
-        carte.subscribeCameraChanged { suisLeZoom() }
+        carte.subscribeCameraChanged { suisLeZoom(); ditLePalier() }
         vue.gestures.addOnShoveListener(object : OnShoveListener {
             override fun onShoveBegin(detector: ShoveGestureDetector) { penchage = true }
             override fun onShove(detector: ShoveGestureDetector) {}
@@ -328,6 +328,7 @@ class CarteMapbox(
         regle(s, Epingles.CALQUE_LIEUX, "icon-size", valeur(Epingles.tailleMapbox(enVoiture).toString()))
         regle(s, Epingles.CALQUE_ARRETS, "visibility", visible(Epingles.arretsVisibles(eteintes)))
         regle(s, Epingles.CALQUE_ARRETS, "icon-image", valeur(Epingles.imageArrets(insignes).toString()))
+        regle(s, Epingles.CALQUE_ARRETS, "text-offset", valeur(Epingles.decalageNomArret(insignes).toString()))
         regle(s, Epingles.CALQUE_VUES, "visibility", visible(Epingles.vuesVisibles(eteintes)))
         regle(s, Epingles.CALQUE_SOMMETS, "visibility", visible(Epingles.sommetsVisibles(eteintes)))
         regle(s, Epingles.CALQUE_SOMMETS, "text-color", Value.valueOf(if (clair) "#28323d" else "#e9e4da"))
@@ -474,6 +475,20 @@ class CarteMapbox(
     override fun marges(hautDp: Int, basDp: Int) =
         carte.setCamera(CameraOptions.Builder().padding(EdgeInsets((hautDp * densite).toDouble(), 0.0, (basDp * densite).toDouble(), 0.0)).build())
 
+    /**
+     * Le zoom vient de passer un seuil où la carte change ce qu'elle dessine (stations, bus, noms, incidents :
+     * Gares.PALIERS) : les écrans le savent tout de suite, sans attendre que la carte soit au repos (MapIdle peut
+     * tarder, ou ne pas venir tant que la carte bouge) ; ce qu'ils avaient dessiné pour un zoom plus proche s'en va.
+     */
+    private var palier = -1
+
+    private fun ditLePalier() {
+        val p = Gares.palier(carte.cameraState.zoom)
+        if (p == palier) return
+        palier = p
+        ecouteur?.cameraBougee(camera(), false)
+    }
+
     private fun camera(): CameraCarte {
         val c = carte.cameraState
         return CameraCarte(PointGeo(c.center.latitude(), c.center.longitude()), c.zoom, c.bearing, c.pitch)
@@ -580,6 +595,8 @@ class CarteMapbox(
                 // Le numéro d'une ligne, le nom d'un sentier, écrits le long.
                 pose(s, CalquesPoints.textes("$l-texte", l))
                 s.addSource(geoJsonSource(p) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+                // Une couche bornée par le zoom (les stations, les incidents) : « minzoom » sur chacun de ses calques.
+                val zmin = c.zoomMin
                 s.addLayer(circleLayer("$p-pastille", p) {
                     filter(Expression.eq(Expression.get("image"), Expression.literal("")))
                     circleColor(Expression.get("couleur")); circleRadius(Expression.get("rayon"))
@@ -595,10 +612,19 @@ class CarteMapbox(
                     textHaloColor(android.graphics.Color.parseColor(PaletteExplorer.FOND)); textHaloWidth(1.2)
                     iconEmissiveStrength(1.0); textEmissiveStrength(1.0)
                 })
-                // Comme sur le site : les épingles d'Igor, l'insigne dans la pastille d'une station, le prix au-dessus.
-                pose(s, CalquesPoints.epingles("$p-epingle", p, enVoiture))
-                pose(s, CalquesPoints.insignes("$p-insigne", p, gras = !secours))
-                pose(s, CalquesPoints.etiquettes("$p-etiquette", p))
+                // Les épingles d'Igor (les stations de transport en sont : pas de bulle), l'insigne d'une pastille, le prix au-dessus.
+                pose(s, CalquesPoints.epingles("$p-epingle", p, enVoiture, zmin, c.zoomTitres))
+                pose(s, CalquesPoints.insignes("$p-insigne", p, gras = !secours, zoomMin = zmin))
+                pose(s, CalquesPoints.etiquettes("$p-etiquette", p, zmin))
+                if (zmin != null) {
+                    // Sous ce zoom, le moteur ne dessine plus rien de la couche, tout de suite (points, lignes, textes).
+                    val borne = Value.valueOf(zmin)
+                    for (id in listOf(z, "$l-lisere", "$l-halo", l, "$l-tirets", "$l-texte", "$p-pastille", p, "$p-epingle", "$p-insigne", "$p-etiquette"))
+                        regle(s, id, "minzoom", borne)
+                    // Et le zoom que demande chaque point (un arrêt de bus : 15), pour les pastilles rondes aussi.
+                    regle(s, "$p-pastille", "filter", valeur(CalquesPoints.filtreAvecZoom("image", "")))
+                    regle(s, p, "filter", valeur(CalquesPoints.filtreAvecZoom("forme", "")))
+                }
             }
         }
     }
@@ -637,6 +663,8 @@ class CarteMapbox(
             addStringProperty("insigne", p.insigne.orEmpty()); addStringProperty("encre", Gares.encre(p.couleur))
             addStringProperty("bord", if (p.insigne != null) "#FFFFFF" else PaletteExplorer.TEXTE)
             addStringProperty("etiquette", p.etiquette.orEmpty())
+            // Le zoom sous lequel ce point ne se montre pas (0 : celui de sa couche seulement).
+            addNumberProperty("zmin", p.zoomMin ?: 0.0)
         }
     }
 

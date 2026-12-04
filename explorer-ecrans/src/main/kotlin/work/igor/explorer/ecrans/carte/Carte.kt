@@ -1,8 +1,10 @@
 package work.igor.explorer.ecrans.carte
 
+import work.igor.commun.explorer.Alertes
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ThemeCarte
@@ -68,7 +70,7 @@ interface Carte {
      * (neuf familles, qui viennent et s'en vont seules selon le zoom) ; au thème Mapbox, les étiquettes d'origine de
      * Mapbox, ou les épingles dès qu'une famille est éteinte. [eteintes] : les familles éteintes dans l'onglet Lieux ;
      * [enVoiture] : un trajet en voiture est en cours (les lieux de la voiture une fois et demie plus gros) ;
-     * [insignes] : les pastilles des lignes sont dessinées (TRANSPORTS_ARRETS) : les arrêts du fond leur laissent la place.
+     * [insignes] : les stations d'igor-geo sont dessinées (TRANSPORTS_ARRETS) : les arrêts du fond leur laissent la place.
      */
     fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) {}
 
@@ -105,7 +107,18 @@ enum class Couche {
     VOITURE,
     /** Le lieu dont la fiche est ouverte (grosse épingle). */
     LIEU_CHOISI,
-    DESTINATION,
+    DESTINATION;
+
+    /**
+     * Le zoom sous lequel le moteur ne dessine rien de cette couche, tout de suite et sans attendre les écrans
+     * (« minzoom » posé sur chacun de ses calques) : les stations (12,5), les incidents (10). null : à tout zoom.
+     */
+    val zoomMin: Double?
+        get() = when (this) { TRANSPORTS_ARRETS -> Gares.ZOOM_STATIONS; ALERTES -> Alertes.ZOOM_INCIDENTS; else -> null }
+
+    /** Le zoom à partir duquel le texte sous les épingles de cette couche s'écrit (les lignes d'une station : 15,2). */
+    val zoomTitres: Double?
+        get() = if (this == TRANSPORTS_ARRETS) Gares.ZOOM_REFS else null
 }
 
 /**
@@ -129,6 +142,8 @@ data class PointCarte(
     val etiquette: String? = null,
     val insigne: String? = null,
     val rayonDp: Float? = null,
+    /** Le zoom sous lequel ce point ne se montre pas, en plus de celui de sa couche ([Couche.zoomMin]) : un arrêt de bus, 15. */
+    val zoomMin: Double? = null,
 )
 
 data class LigneCarte(
