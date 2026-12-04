@@ -409,6 +409,19 @@ class NavigationTest {
         assertEquals(ModeTrajet.VELO, c.etat.itineraires.mode.value)
     }
 
+    @Test fun `who speaks (Igor's voice or the phone's) is kept, Igor's voice by default`() = runTest {
+        val m = MemoireFactice()
+        val b = banc(m)
+        assertEquals(work.igor.commun.explorer.guidage.ChoixVoix.IGOR, b.etat.voix.choix.value)
+        b.etat.voix.essai.value = EssaiVoix.Dit
+        b.etat.voix.choisisVoix(work.igor.commun.explorer.guidage.ChoixVoix.TELEPHONE); runCurrent()
+        assertNull(b.etat.voix.essai.value)                                  // ce que l'essai d'avant a dit ne vaut plus
+        assertEquals("telephone", m.m["voix_qui"])
+        val c = banc(m)
+        assertEquals(work.igor.commun.explorer.guidage.ChoixVoix.TELEPHONE, c.etat.voix.choix.value)
+        assertNull(c.etat.voix.refus.value)
+    }
+
     @Test fun `the parked car is on the map, touching it goes there on foot`() = runTest {
         val b = banc(garee = """{"ok":true,"tracker":"device_tracker.voiture","lat":48.81,"lon":2.31,"since":"","age_s":600,"moving":false}""")
         va(b, 0.0); runCurrent()

@@ -60,7 +60,7 @@ import work.igor.explorer.ecrans.carte.PositionCarte
 import kotlin.math.max
 import kotlin.math.min
 
-/** Ce qui parle : le TextToSpeech d'Android dans l'application, une liste dans les essais. */
+/** Ce qui parle : la voix d'Igor et celle du téléphone dans l'application (ParleurIgor), une liste dans les essais. */
 fun interface Parleur {
     fun dis(texte: String)
 
@@ -144,6 +144,7 @@ class Navigation(
     suspend fun suis() = coroutineScope {
         reprendsLesReglages()
         launch { etat.voix.mode.drop(1).collect { memoire.ecris(VOIX, it.cle) } }
+        launch { etat.voix.choix.drop(1).collect { memoire.ecris(QUI_PARLE, it.cle) } }
         launch { st.carburant.drop(1).collect { memoire.ecris(CARBURANT, it.cle) } }
         launch { it_.mode.drop(1).collect { memoire.ecris(MODE, it.cle) } }
         launch { it_.evites.drop(1).collect { memoire.ecris(EVITES, it.joinToString(",")) } }
@@ -195,6 +196,7 @@ class Navigation(
 
     private fun reprendsLesReglages() {
         etat.voix.choisis(ModeVoix.lis(memoire.lis(VOIX)))
+        etat.voix.choix.value = work.igor.commun.explorer.guidage.ChoixVoix.lis(memoire.lis(QUI_PARLE))
         st.carburant.value = Carburant.lis(memoire.lis(CARBURANT))
         it_.mode.value = ModeTrajet.entries.firstOrNull { it.cle == memoire.lis(MODE) } ?: ModeTrajet.VOITURE
         it_.evites.value = memoire.lis(EVITES)?.split(',')?.filter { c -> c.isNotBlank() && work.igor.commun.explorer.guidage.Evitement.entries.any { it.cle == c } }.orEmpty()
@@ -650,6 +652,7 @@ class Navigation(
 
     private companion object {
         const val VOIX = "voix"
+        const val QUI_PARLE = "voix_qui"
         const val CARBURANT = "carburant"
         const val MODE = "mode"
         const val EVITES = "evites"

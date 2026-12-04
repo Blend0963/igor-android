@@ -14,6 +14,7 @@ import work.igor.commun.explorer.VoitureGaree
 import work.igor.commun.explorer.guidage.AlerteRadar
 import work.igor.commun.explorer.guidage.Bandeau
 import work.igor.commun.explorer.guidage.Carburant
+import work.igor.commun.explorer.guidage.ChoixVoix
 import work.igor.commun.explorer.guidage.Cout
 import work.igor.commun.explorer.guidage.Evitement
 import work.igor.commun.explorer.guidage.LigneStation
@@ -23,6 +24,7 @@ import work.igor.commun.explorer.guidage.ModeVoix
 import work.igor.commun.explorer.guidage.Option
 import work.igor.commun.explorer.guidage.Parking
 import work.igor.commun.explorer.guidage.ProchainDepart
+import work.igor.commun.explorer.guidage.RefusVoix
 import work.igor.commun.explorer.guidage.Repere
 import work.igor.commun.explorer.guidage.Restant
 import work.igor.commun.explorer.guidage.TriStations
@@ -149,7 +151,7 @@ class EtatGuidage {
     fun fermePause() { pause.value = null }
 }
 
-/** La voix du guidage (onglet « Voix ») : tout, les alertes, muette ; gardée par le moteur. */
+/** La voix du guidage (onglet « Voix ») : tout, les alertes, muette, et qui parle (Igor ou le téléphone) ; gardés par le moteur. */
 class EtatVoix {
     val mode = MutableStateFlow(ModeVoix.TOUT)
     /** Gardé pour la compatibilité du socle : vrai sauf en « Muet ». */
@@ -160,6 +162,13 @@ class EtatVoix {
 
     /** Où en est « Essayer la voix » (null : rien à dire) : l'onglet « Voix » le montre, surtout quand la voix ne peut pas parler. */
     val essai = MutableStateFlow<EssaiVoix?>(null)
+
+    /** Qui doit parler : la voix d'Igor (le site) ou celle du téléphone ; gardé par le moteur. */
+    val choix = MutableStateFlow(ChoixVoix.IGOR)
+    /** Pourquoi le téléphone parle à la place d'Igor (null : la voix d'Igor est essayée) ; écrit par le parleur. */
+    val refus = MutableStateFlow<RefusVoix?>(null)
+
+    fun choisisVoix(c: ChoixVoix) { choix.value = c; essai.value = null }
 
     fun choisis(m: ModeVoix) { mode.value = m; active.value = m != ModeVoix.MUET; essai.value = null }
     fun suivant() = choisis(mode.value.suivant())

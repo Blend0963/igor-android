@@ -13,26 +13,49 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import kotlinx.coroutines.flow.drop
+import work.igor.commun.explorer.guidage.ChoixVoix
+import work.igor.commun.explorer.guidage.RefusVoix
+import work.igor.commun.explorer.guidage.Synthese
 import work.igor.explorer.ecrans.etat.EssaiVoix
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.Memoire
 import work.igor.explorer.ecrans.etat.Navigation
 import work.igor.explorer.ecrans.etat.Parleur
+import work.igor.explorer.ecrans.etat.ParleurIgor
 import java.util.Locale
 
 /**
- * Le moteur du guidage (Navigation) tant que l'écran d'Explorer est là, avec la voix d'Android et les préférences de
- * l'appareil. Rien sans igor-geo (appareil non appairé, captures) ni en mode d'inspection : ni voix, ni réseau.
+ * Le moteur du guidage (Navigation) tant que l'écran d'Explorer est là, avec la voix d'Igor (le site), celle d'Android
+ * en repli, et les préférences de l'appareil. Rien sans igor-geo (appareil non appairé, captures) ni en mode
+ * d'inspection : ni voix, ni réseau.
  */
 @Composable
 fun MoteurGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
     if (LocalInspectionMode.current || ctx.geo == null) return
     val contexte = LocalContext.current.applicationContext
-    val parleur = remember { ParleurAndroid(contexte) }
+    val portee = rememberCoroutineScope()
+    val telephone = remember { ParleurAndroid(contexte) }
+    val parleur = remember(etat, ctx.igor) {
+        val igor = ctx.igor
+        ParleurIgor(
+            portee,
+            // Sans le site (appareil non appairé) : comme un réseau absent, le téléphone parle.
+            synthese = { texte -> igor?.voix(texte) ?: Synthese.Refus(RefusVoix.RESEAU) },
+            lecteur = LecteurMp3(contexte),
+            telephone = telephone,
+            choix = { etat.voix.choix.value },
+            surRefus = { etat.voix.refus.value = it },
+        )
+    }
     DisposableEffect(parleur) { onDispose { parleur.ferme() } }
-    LaunchedEffect(etat, ctx.geo, ctx.carte) {
+    DisposableEffect(telephone) { onDispose { telephone.ferme() } }
+    // « Voix d'Igor » choisie de nouveau : on la redemande au site, même après un refus.
+    LaunchedEffect(parleur) { etat.voix.choix.drop(1).collect { if (it == ChoixVoix.IGOR) parleur.oublie() } }
+    LaunchedEffect(etat, ctx.geo, ctx.carte, parleur) {
         Navigation(etat, ctx.geo, ctx.carte, parleur, MemoireAndroid(contexte)).suis()
     }
 }
@@ -45,8 +68,8 @@ private class MemoireAndroid(contexte: Context) : Memoire {
 }
 
 /**
- * La voix du guidage : le TextToSpeech d'Android en français, comme un guidage (la musique baisse pendant la phrase). Une
- * phrase remplace celle en cours (la plus récente est la bonne).
+ * La voix du téléphone : le TextToSpeech d'Android en français, comme un guidage (la musique baisse pendant la phrase).
+ * C'est le repli de la voix d'Igor (ParleurIgor), qui lui donne les phrases une à une et attend la fin de chacune.
  *
  * Le moteur de voix démarre en arrière-plan (onInit) : une phrase demandée avant qu'il soit prêt est gardée et dite dès
  * qu'il l'est. S'il ne démarre pas (aucun moteur, moteur invisible), si le français n'y est pas ou si le volume est à

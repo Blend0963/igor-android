@@ -155,6 +155,15 @@ class GuidageShots {
         })
     }
 
+    /** L'onglet « Voix » quand Igor n'a pas de voix réglée : le téléphone parle, et l'onglet dit pourquoi. */
+    @Test fun voixDuTelephone() = paparazzi.snapshot {
+        EcranG(ExplorerEtat().also {
+            it.voix.refus.value = work.igor.commun.explorer.guidage.RefusVoix.SANS_VOIX
+            it.voix.essai.value = EssaiVoix.Dit
+            it.panneaux.ouvre(Panneau.VOIX)
+        })
+    }
+
     /** L'onglet « Stations ». */
     @Test fun stations() = paparazzi.snapshot { EcranG(aLaPompe()) }
 
@@ -190,4 +199,6 @@ class GuidageAutoradio1280Shots {
     @Before fun heure() { TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
+    /** L'onglet « Voix » au plus serré : les modes, qui parle, l'essai. */
+    @Test fun voix() = paparazzi.snapshot { EcranG(ExplorerEtat().also { it.panneaux.ouvre(Panneau.VOIX) }) }
 }
