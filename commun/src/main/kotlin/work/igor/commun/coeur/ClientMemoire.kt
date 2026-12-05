@@ -73,11 +73,17 @@ class ClientMemoire(private val porte: Porte) {
         return o.texte("id")?.takeIf { CoeurWire.ID.matches(it) } ?: CoeurWire.illisible()
     }
 
-    /** `PATCH /memoire/:id` : corrigé sur place (l'origine reste ; le site le marque « corrigé par vous »). */
-    suspend fun modifie(id: String, texte: String? = null, categorie: String? = null) {
+    /**
+     * `PATCH /memoire/:id` : corrigé (l'origine suit). Shodh ne sait pas modifier : le site écrit un fait neuf et efface
+     * l'ancien, et rend `{ id }` — le **nouvel** identifiant, à prendre (l'ancien répond 404 ensuite). Sans identifiant
+     * lisible dans la réponse (rien n'a changé), l'ancien est rendu.
+     */
+    suspend fun modifie(id: String, texte: String? = null, categorie: String? = null): String {
         val t = texte?.let { verifie(it, categorie ?: "preference") }
         if (categorie != null && categorie !in Categories.TOUTES) throw SiteException(0, "Choisissez une catégorie.")
-        porte.demande("PATCH", "$BASE/${CoeurWire.id(id)}", CoeurWire.corps("texte" to CoeurWire.s(t), "categorie" to CoeurWire.s(categorie)), PARTI)
+        val corps = porte.demande("PATCH", "$BASE/${CoeurWire.id(id)}", CoeurWire.corps("texte" to CoeurWire.s(t), "categorie" to CoeurWire.s(categorie)), PARTI)
+        val nouvel = runCatching { CoeurWire.objet(corps).texte("id") }.getOrNull()
+        return nouvel?.takeIf { CoeurWire.ID.matches(it) && !it.contains("..") } ?: id
     }
 
     /** `DELETE /memoire/:id?message=1` : [message] efface aussi le message d'origine (coché par défaut à l'écran). */
@@ -122,7 +128,7 @@ class ClientMemoire(private val porte: Porte) {
 
     private fun fait(o: JsonObject): Fait? {
         val id = o.texte("id")?.takeIf { CoeurWire.ID.matches(it) } ?: return null
-        val texte = o.texte("texte", TEXTE_MAX)?.takeIf { it.isNotBlank() } ?: return null
+        val texte = o.texte("texte", LECTURE_MAX)?.takeIf { it.isNotBlank() } ?: return null
         val origine = (o["origine"] as? JsonObject)?.let { g ->
             OrigineFait(
                 porte = g.texte("porte", 40) ?: "", filId = g.texte("filId")?.takeIf { CoeurWire.ID.matches(it) },
@@ -134,14 +140,16 @@ class ClientMemoire(private val porte: Porte) {
 
     private fun oublie(o: JsonObject): Oublie? {
         val id = o.texte("id")?.takeIf { CoeurWire.ID.matches(it) } ?: return null
-        val texte = o.texte("texte", TEXTE_MAX) ?: return null
+        val texte = o.texte("texte", LECTURE_MAX) ?: return null
         return Oublie(id, texte, o.long("oublieA") ?: 0, if (o.texte("raison") == "vous") RaisonOubli.VOUS else RaisonOubli.NETTOYAGE)
     }
 
     companion object {
         const val BASE = "/site/app/memoire"
         const val MOT = "EFFACER"
-        const val TEXTE_MAX = 2000
+        /** Le site prend de 2 à 500 caractères. */
+        const val TEXTE_MAX = 500
+        private const val LECTURE_MAX = 2000
         private const val PARTI = "Ce fait n'existe plus."
         private val JETON = Regex("^[A-Za-z0-9_-]{8,200}$")
     }

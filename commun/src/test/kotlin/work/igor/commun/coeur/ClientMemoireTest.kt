@@ -49,7 +49,7 @@ class ClientMemoireTest {
     }
 
     @Test fun `adding, correcting, forgetting with or without the message, giving back`() = runTest {
-        val p = FaussePorte(200 to """{"id":"m-9"}""", 200 to "{}", 200 to "{}", 200 to "{}", 200 to "{}")
+        val p = FaussePorte(200 to """{"id":"m-9"}""", 200 to """{"id":"m-1"}""", 200 to "{}", 200 to "{}", 200 to "{}")
         val c = ClientMemoire(p)
         assertEquals("m-9", c.ajoute("Réponses courtes à la voix.", "preference"))
         c.modifie("m-1", texte = "Vous préférez 18 °C.", categorie = "preference")
@@ -65,6 +65,20 @@ class ClientMemoireTest {
         assertEquals("/site/app/memoire/m-2", p.appels[3].second)
         assertEquals("POST", p.appels[4].first)
         assertEquals("/site/app/memoire/oublies/o-1/rendre", p.appels[4].second)
+    }
+
+    @Test fun `a corrected fact gets a new id (Shodh does not edit), an answer without one keeps the old`() = runTest {
+        val p = FaussePorte(200 to """{"id":"m-42"}""", 200 to "{}", 200 to """{"id":"../x"}""")
+        val c = ClientMemoire(p)
+        assertEquals("m-42", c.modifie("m-1", texte = "Vous préférez 19 °C."))
+        assertEquals("m-1", c.modifie("m-1", categorie = "pattern"))
+        assertEquals("m-1", c.modifie("m-1", texte = "Encore."))
+    }
+
+    @Test fun `a fact longer than the site allows is cut at 500 characters`() = runTest {
+        val p = FaussePorte(200 to """{"id":"m-9"}""")
+        ClientMemoire(p).ajoute("x".repeat(900), "preference")
+        assertEquals(500, Json.parseToJsonElement(p.appels[0].third!!).jsonObject["texte"]!!.jsonPrimitive.content.length)
     }
 
     @Test fun `an empty fact or an unknown category is never sent`() = runTest {

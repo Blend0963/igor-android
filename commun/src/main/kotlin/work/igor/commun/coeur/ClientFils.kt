@@ -28,6 +28,8 @@ data class ProjetRef(val id: String, val nom: String)
 data class FilResume(
     val id: String, val titre: String, val maj: Long, val mode: ModeFil, val memoire: MemoireFil,
     val projet: ProjetRef?, val enCours: Boolean, val extrait: String,
+    /** Épinglé en haut de la liste (ajout du serveur, absent : non). */
+    val epingle: Boolean = false,
 )
 
 /** Ce qu'Igor a fait pendant qu'il travaillait, en mots simples (« Historique : porte du garage »). */
@@ -37,7 +39,13 @@ data class Piece(val nom: String, val type: String)
 
 data class MessageFil(val deMoi: Boolean, val texte: String, val a: Long, val etapes: List<Etape> = emptyList(), val pieces: List<Piece> = emptyList())
 
-data class Fil(val id: String, val titre: String, val mode: ModeFil, val memoire: MemoireFil, val projet: ProjetRef?, val messages: List<MessageFil>)
+data class Fil(
+    val id: String, val titre: String, val mode: ModeFil, val memoire: MemoireFil, val projet: ProjetRef?, val messages: List<MessageFil>,
+    val epingle: Boolean = false,
+    /** Igor répond encore (la réponse a été lancée ailleurs, ou avant) ; [partiel] : ce qu'il a déjà écrit. */
+    val enCours: Boolean = false,
+    val partiel: String = "",
+)
 
 /** Une image à joindre (photo, capture) : son type et ses octets, jamais montrés dans un toString. */
 class ImageJointe(val type: String, val octets: ByteArray) {
@@ -79,6 +87,10 @@ sealed interface EvenementFil {
     data class Texte(val morceau: String) : EvenementFil
     data class Fin(val texte: String) : EvenementFil
     data class Erreur(val message: String) : EvenementFil
+    /** Le fil a reçu son titre (le premier message). */
+    data class Titre(val titre: String) : EvenementFil
+    /** Ce qu'Igor fait en ce moment, en quelques mots (« Je cherche… »). */
+    data class Etat(val texte: String) : EvenementFil
 }
 
 /** Lit le flux d'une réponse ligne à ligne : un évènement par bloc `data:` complet ; le reste est ignoré. */
@@ -108,6 +120,8 @@ class LecteurFlux {
             "etape" -> EvenementFil.Etape(o.texte("outil", 80) ?: "", o.texte("resume", 300) ?: "")
             "texte" -> o.texte("morceau")?.let(EvenementFil::Texte)
             "fin" -> EvenementFil.Fin(o.texte("texte", 200_000) ?: "")
+            "titre" -> o.texte("titre", ClientFils.TITRE_MAX)?.trim()?.ifEmpty { null }?.let(EvenementFil::Titre)
+            "etat" -> o.texte("texte", 120)?.trim()?.ifEmpty { null }?.let(EvenementFil::Etat)
             "erreur" -> EvenementFil.Erreur(o.texte("message", 300)?.ifBlank { null } ?: "Igor n'a pas pu répondre.")
             else -> null
         }
@@ -145,6 +159,7 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
             titre = o.texte("titre", TITRE_MAX) ?: "",
             mode = mode(o.texte("mode")), memoire = memoire(o.texte("memoire")), projet = projet(o["projet"]),
             messages = messages.mapNotNull { (it as? JsonObject)?.let(::message) },
+            epingle = o.oui("epingle"), enCours = o.oui("enCours"), partiel = o.texte("partiel", 200_000) ?: "",
         )
     }
 
@@ -152,7 +167,7 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
      * `PATCH /fils/:id` : renommer (120 caractères, jamais vide), ranger dans un projet ([projet] vide : le sortir),
      * le modèle et la réflexion (propriétaire seulement : 403 sinon).
      */
-    suspend fun modifie(id: String, titre: String? = null, projet: String? = null, modele: String? = null, effort: String? = null) {
+    suspend fun modifie(id: String, titre: String? = null, projet: String? = null, modele: String? = null, effort: String? = null, epingle: Boolean? = null) {
         val t = titre?.trim()
         if (t != null && t.isEmpty()) throw SiteException(0, "Donnez un nom au fil.")
         if (projet != null && projet.isNotEmpty()) CoeurWire.id(projet)
@@ -161,6 +176,7 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
             "projet" to projet?.let { if (it.isEmpty()) JsonNull else JsonPrimitive(it) },
             "modele" to modele?.trim()?.take(100)?.let(::JsonPrimitive),
             "effort" to effort?.trim()?.take(40)?.let(::JsonPrimitive),
+            "epingle" to epingle?.let(::JsonPrimitive),
         )
         porte.demande("PATCH", "$BASE/${CoeurWire.id(id)}", corps, PARTI)
     }
@@ -215,7 +231,7 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
         return FilResume(
             id = id, titre = o.texte("titre", TITRE_MAX)?.ifBlank { null } ?: "Fil sans nom", maj = o.long("maj") ?: 0,
             mode = mode(o.texte("mode")), memoire = memoire(o.texte("memoire")), projet = projet(o["projet"]),
-            enCours = o.oui("enCours"), extrait = o.texte("extrait", 300) ?: "",
+            enCours = o.oui("enCours"), extrait = o.texte("extrait", 300) ?: "", epingle = o.oui("epingle"),
         )
     }
 

@@ -276,8 +276,9 @@ fun MemoirePage(onRetour: () -> Unit, onExporter: (String) -> Unit, onglets: @Co
         onEnregistrer = {
             when (val f = e.feuille) {
                 is FeuilleMemoire.Ajouter -> geste("Fait ajouté.", { it.ajoute(f.texte, f.categorie) }) { s -> relis(); s.copy(feuille = null) }
-                is FeuilleMemoire.Corriger -> geste("Fait corrigé.", { it.modifie(f.id, f.texte, f.categorie) }) { s ->
-                    s.copy(feuille = null, vue = s.vue?.copy(faits = s.vue.faits.map { x -> if (x.id == f.id) x.copy(texte = f.texte.trim(), categorie = f.categorie) else x }))
+                is FeuilleMemoire.Corriger -> {
+                    var nouvel = f.id
+                    geste("Fait corrigé.", { nouvel = it.modifie(f.id, f.texte, f.categorie) }) { s -> s.corrige(f.id, nouvel, f.texte, f.categorie) }
                 }
                 else -> {}
             }

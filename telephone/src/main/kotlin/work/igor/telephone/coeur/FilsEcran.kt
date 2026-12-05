@@ -270,7 +270,7 @@ private fun EnTravail(e: FilEtat) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(IgorColors.ambre))
-            Text(if (e.etapes.isEmpty()) "  Igor réfléchit…" else "  Igor travaille…", style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre))
+            Text("  " + (e.etat?.take(80) ?: if (e.etapes.isEmpty()) "Igor réfléchit…" else "Igor travaille…"), style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre))
         }
         e.etapes.forEachIndexed { i, s ->
             val derniere = i == e.etapes.lastIndex && e.partiel.isEmpty()

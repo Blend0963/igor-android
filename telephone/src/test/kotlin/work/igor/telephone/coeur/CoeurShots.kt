@@ -7,6 +7,8 @@ import org.junit.Rule
 import org.junit.Test
 import work.igor.commun.EntityState
 import work.igor.commun.coeur.ChampReglage
+import work.igor.commun.coeur.CodeHa
+import work.igor.commun.coeur.EtatLienHa
 import work.igor.commun.coeur.CoutJour
 import work.igor.commun.coeur.CoutModele
 import work.igor.commun.coeur.CoutPorte
@@ -129,6 +131,15 @@ class CoeurShots {
 
     @Test fun reglagesCoeurSecret() = paparazzi.snapshot {
         ReglagesCoeurVue(ReglagesCoeurEtat(reglages).saisitSecret("mistral").tapeSecret("valeur-inventee"), ReglagesCoeurActions(), zone)
+    }
+
+    @Test fun reglagesCoeurHomeAssistant() = paparazzi.snapshot {
+        ReglagesCoeurVue(ReglagesCoeurEtat(reglages, lienHa = EtatLienHa(true, il(60 * 24 * 3), il(2))), ReglagesCoeurActions(), zone, maintenant)
+    }
+
+    @Test fun reglagesCoeurCodeHa() = paparazzi.snapshot {
+        ReglagesCoeurVue(ReglagesCoeurEtat(reglages, lienHa = EtatLienHa(false, null, null), codeHa = CodeHa("K7MP-Q4ZX", maintenant + 545_000)),
+            ReglagesCoeurActions(), zone, maintenant)
     }
 
     @Test fun reveil() = paparazzi.snapshot {

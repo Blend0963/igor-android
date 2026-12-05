@@ -71,6 +71,8 @@ data class FilEtat(
     val enCours: Boolean = false,
     val etapes: List<Etape> = emptyList(),
     val partiel: String = "",
+    /** Ce qu'Igor fait en ce moment (« Je cherche… »), tant qu'il répond. */
+    val etat: String? = null,
     /** Le dernier refus ou la panne, dit sous la conversation. */
     val erreur: String? = null,
     /** La réponse a été coupée : son texte est gardé, « Reprendre » est proposé. */
@@ -96,7 +98,7 @@ data class FilEtat(
         val moi = MessageFil(true, q, maintenant, pieces = images.mapIndexed { i, im -> Piece("image ${i + 1}", im.type) })
         return copy(
             fil = f.copy(messages = f.messages + moi), saisie = "", images = emptyList(), enCours = true,
-            etapes = emptyList(), partiel = "", erreur = null, coupe = false, dit = null, envoye = saisie,
+            etapes = emptyList(), etat = null, partiel = "", erreur = null, coupe = false, dit = null, envoye = saisie,
         ) to EnvoiFil(q, images)
     }
 
@@ -105,6 +107,8 @@ data class FilEtat(
         is EvenementFil.Texte -> copy(partiel = (partiel + e.morceau).take(200_000))
         is EvenementFil.Fin -> termine(e.texte.ifEmpty { partiel }, maintenant).copy(coupe = false)
         is EvenementFil.Erreur -> panne(e.message, maintenant)
+        is EvenementFil.Titre -> copy(fil = fil?.copy(titre = e.titre))
+        is EvenementFil.Etat -> copy(etat = e.texte)
     }
 
     /** Le réseau est tombé, ou le site a refusé : rien n'est perdu. */
@@ -113,16 +117,16 @@ data class FilEtat(
         val f = fil
         // Rien d'écrit : le message n'est pas parti ; il revient dans la saisie.
         val sans = if (f != null && f.messages.lastOrNull()?.deMoi == true) f.copy(messages = f.messages.dropLast(1)) else f
-        return copy(fil = sans, enCours = false, etapes = emptyList(), erreur = message, saisie = envoye.ifEmpty { saisie })
+        return copy(fil = sans, enCours = false, etapes = emptyList(), etat = null, erreur = message, saisie = envoye.ifEmpty { saisie })
     }
 
     /** « Arrêter » : ce qui est écrit reste. */
-    fun arrete(maintenant: Long) = if (partiel.isNotEmpty()) termine(partiel, maintenant).copy(coupe = true) else copy(enCours = false, etapes = emptyList())
+    fun arrete(maintenant: Long) = if (partiel.isNotEmpty()) termine(partiel, maintenant).copy(coupe = true) else copy(enCours = false, etapes = emptyList(), etat = null)
 
     private fun termine(texte: String, maintenant: Long): FilEtat {
         val f = fil ?: return copy(enCours = false)
         val m = MessageFil(false, texte, maintenant, etapes)
-        return copy(fil = f.copy(messages = f.messages + m), enCours = false, partiel = "", etapes = emptyList(), envoye = "")
+        return copy(fil = f.copy(messages = f.messages + m), enCours = false, partiel = "", etapes = emptyList(), etat = null, envoye = "")
     }
 
     override fun toString() = "FilEtat($id, ${fil?.messages?.size ?: 0} messages, saisie=${saisie.length}, images=${images.size}, enCours=$enCours)"

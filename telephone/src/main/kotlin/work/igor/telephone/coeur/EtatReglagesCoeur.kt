@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import work.igor.commun.coeur.ChampReglage
+import work.igor.commun.coeur.CodeHa
+import work.igor.commun.coeur.EtatLienHa
 import work.igor.commun.coeur.ReglagesCoeur
 import work.igor.commun.coeur.ReglagesCoeurWire
 import work.igor.commun.coeur.TypeReglage
@@ -37,6 +39,12 @@ data class ReglagesCoeurEtat(
     val historique: Boolean = false,
     val dit: String? = null,
     val occupe: Boolean = false,
+    /** Le lien avec Home Assistant (K1) ; null : pas encore lu, ou site trop ancien. */
+    val lienHa: EtatLienHa? = null,
+    /** Le code d'appairage montré en grand, tant qu'il vit. */
+    val codeHa: CodeHa? = null,
+    /** La feuille « Délier Home Assistant ? » est ouverte. */
+    val delierHa: Boolean = false,
 ) {
     override fun toString() = "ReglagesCoeurEtat(brouillon=${brouillon.keys}, erreurs=$erreurs, secret=$secret, " +
         "secretTape=${if (secretTape.isEmpty()) "vide" else "masqué"}, occupe=$occupe)"
@@ -67,6 +75,9 @@ data class ReglagesCoeurEtat(
 
     fun saisitSecret(cle: String) = copy(secret = cle, secretTape = "", secretEfface = null, dit = null)
     fun tapeSecret(t: String) = if (secret == null) this else copy(secretTape = t)
+    /** Délié : plus de code montré, l'état devient « pas lié ». */
+    fun delieHa() = copy(lienHa = EtatLienHa(false, null, null), codeHa = null, delierHa = false)
+
     fun fermeSecret() = copy(secret = null, secretTape = "", secretEfface = null)
 
     /** « Envoyer » : la valeur quitte l'état tout de suite. */

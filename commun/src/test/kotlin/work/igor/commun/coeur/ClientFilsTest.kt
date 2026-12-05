@@ -204,4 +204,37 @@ class ClientFilsTest {
         assertNull(l.lis(""))
         assertEquals(EvenementFil.Erreur("Igor ne répond pas."), LecteurFlux().let { it.lis("data: {\"type\":\"erreur\",\"message\":\"Igor ne répond pas.\"}"); it.lis("") })
     }
+
+    // ── Les ajouts du serveur (lot F) : épingle, réponse en cours, titre et état dans le flux ──────────────
+
+    @Test fun `the pin, a running answer and its partial text are read, and missing means no`() = runTest {
+        val liste = """{"fils":[{"id":"f-1","titre":"A","maj":1,"mode":"fil","memoire":"seule","enCours":false,"extrait":"","epingle":true},
+            {"id":"f-2","titre":"B","maj":1,"mode":"fil","memoire":"seule","enCours":false,"extrait":""}]}"""
+        val fils = ClientFils(FaussePorte(200 to liste)).liste()
+        assertTrue(fils[0].epingle)
+        assertFalse(fils[1].epingle)
+        val enCours = """{"id":"f-1","titre":"A","mode":"fil","memoire":"seule","epingle":true,"enCours":true,"partiel":"Je regarde","messages":[]}"""
+        val f = ClientFils(FaussePorte(200 to enCours)).lit("f-1")
+        assertTrue(f.epingle)
+        assertTrue(f.enCours)
+        assertEquals("Je regarde", f.partiel)
+        val ancien = ClientFils(FaussePorte(200 to """{"id":"f-1","titre":"A","mode":"fil","memoire":"seule","messages":[]}""")).lit("f-1")
+        assertFalse(ancien.epingle)
+        assertFalse(ancien.enCours)
+        assertEquals("", ancien.partiel)
+    }
+
+    @Test fun `pinning goes in the PATCH`() = runTest {
+        val p = FaussePorte(200 to "{}")
+        ClientFils(p).modifie("f-1", epingle = true)
+        assertEquals("""{"epingle":true}""", p.appels[0].third)
+    }
+
+    @Test fun `the stream also says the new title and what Igor is doing`() {
+        fun lu(d: String) = LecteurFlux().let { it.lis("data: $d"); it.lis("") }
+        assertEquals(EvenementFil.Titre("Porte du garage"), lu("""{"type":"titre","titre":"Porte du garage"}"""))
+        assertEquals(EvenementFil.Etat("Je cherche dans l'historique"), lu("""{"type":"etat","texte":"Je cherche dans l'historique"}"""))
+        assertNull(lu("""{"type":"titre","titre":"   "}"""))
+        assertEquals(EvenementFil.Fin("Fini."), lu("""{"type":"fin","texte":"Fini.","interrompu":true}"""))
+    }
 }

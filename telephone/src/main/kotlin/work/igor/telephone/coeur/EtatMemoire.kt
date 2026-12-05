@@ -50,5 +50,11 @@ data class MemoireEtat(
     fun toutEffacer(nombre: Int) = copy(feuille = FeuilleMemoire.ToutEffacer(nombre, null, ""), dit = null)
 
     /** Un fait parti : la liste suit sans relire. */
+    /** Un fait corrigé : il prend le nouvel identifiant rendu par le site (Shodh ne modifie pas, il remplace). */
+    fun corrige(ancien: String, nouvel: String, texte: String, categorie: String) = copy(
+        vue = vue?.copy(faits = vue.faits.map { if (it.id == ancien) it.copy(id = nouvel, texte = texte.trim(), categorie = categorie) else it }),
+        ouvert = if (ouvert == ancien) nouvel else ouvert, feuille = null,
+    )
+
     fun sans(id: String) = copy(vue = vue?.copy(faits = vue.faits.filterNot { it.id == id }), ouvert = if (ouvert == id) null else ouvert, feuille = null)
 }

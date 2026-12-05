@@ -73,14 +73,17 @@ class ClientReglagesCoeurTest {
     }
 
     @Test fun `a secret is written only, never kept anywhere`() = runTest {
-        val p = FaussePorte(200 to "{}", 200 to "{}")
+        val p = FaussePorte(200 to "{}", 200 to "{}", 200 to "{}")
         val c = ClientReglagesCoeur(p)
         c.secret("mistral", "valeur-inventee-pour-l-essai")
         c.effaceSecret("cle_modele")
         assertEquals("PUT", p.appels[0].first)
         assertEquals("/site/app/reglages/coeur/secrets/mistral", p.appels[0].second)
         assertEquals("DELETE", p.appels[1].first)
-        assertEquals("/site/app/reglages/coeur/secrets/cle_modele", p.appels[1].second)
+        // La porte des applications refuse « _ » dans l'adresse : le site lit « cle-modele » comme « cle_modele ».
+        assertEquals("/site/app/reglages/coeur/secrets/cle-modele", p.appels[1].second)
+        c.secret("local_cle", "valeur-inventee")
+        assertEquals("/site/app/reglages/coeur/secrets/local-cle", p.appels[2].second)
     }
 
     @Test fun `a refused secret never repeats its value in the error`() = runTest {

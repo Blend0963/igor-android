@@ -129,14 +129,14 @@ class ClientReglagesCoeur(private val porte: Porte) {
         if (!ReglagesCoeurWire.CLE.matches(cle)) throw SiteException(0, "Clé inconnue.")
         if (valeur.isBlank()) throw SiteException(0, "Saisissez la nouvelle valeur (ou « Effacer » pour la retirer).")
         if (valeur.length > ReglagesCoeurWire.SECRET_MAX || valeur.any { it.isISOControl() }) throw SiteException(0, "Une seule ligne, 4096 caractères au plus.")
-        val a = porte.appel("PUT", "$BASE/secrets/$cle", CoeurWire.corps("valeur" to JsonPrimitive(valeur)))
+        val a = porte.appel("PUT", "$BASE/secrets/${adresse(cle)}", CoeurWire.corps("valeur" to JsonPrimitive(valeur)))
         // Le mot du site n'est pas gardé : un site fautif pourrait y répéter la valeur.
         if (a.status !in 200..299) throw SiteException(a.status, if (a.status == 400) "Valeur refusée par le site." else CoeurWire.refus(a.status))
     }
 
     suspend fun effaceSecret(cle: String) {
         if (!ReglagesCoeurWire.CLE.matches(cle)) throw SiteException(0, "Clé inconnue.")
-        porte.demande("DELETE", "$BASE/secrets/$cle")
+        porte.demande("DELETE", "$BASE/secrets/${adresse(cle)}")
     }
 
     /** `POST /redemarrer` (202) : Igor s'arrête proprement, Docker le relance. */
@@ -150,5 +150,10 @@ class ClientReglagesCoeur(private val porte: Porte) {
         return Enregistrement.Fait(v.filterKeys(ReglagesCoeurWire.CLE::matches), o.oui("redemarrageAttendu"))
     }
 
-    companion object { const val BASE = "/site/app/reglages/coeur" }
+    companion object {
+        const val BASE = "/site/app/reglages/coeur"
+
+        /** La porte des applications refuse « _ » dans l'adresse : « cle_modele » s'y écrit « cle-modele » (le site lit les deux). */
+        internal fun adresse(cle: String) = cle.replace('_', '-')
+    }
 }

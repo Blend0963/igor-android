@@ -29,12 +29,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.igor.commun.coeur.ChampReglage
+import work.igor.commun.coeur.ClientLienHa
 import work.igor.commun.coeur.ClientReglagesCoeur
+import work.igor.commun.coeur.EtatLienHa
 import work.igor.commun.coeur.Enregistrement
 import work.igor.commun.coeur.TypeReglage
 import work.igor.telephone.IgorColors
@@ -62,10 +66,15 @@ class ReglagesCoeurActions(
     val onHistorique: (Boolean) -> Unit = {},
     val onRevenir: (Int) -> Unit = {},
     val onActualiser: () -> Unit = {},
+    val onCodeHa: () -> Unit = {},
+    val onFermeCodeHa: () -> Unit = {},
+    val onDelierHa: () -> Unit = {},
+    val onFermeDelierHa: () -> Unit = {},
+    val onConfirmeDelierHa: () -> Unit = {},
 )
 
 @Composable
-fun ReglagesCoeurVue(e: ReglagesCoeurEtat, a: ReglagesCoeurActions, zone: ZoneId) {
+fun ReglagesCoeurVue(e: ReglagesCoeurEtat, a: ReglagesCoeurActions, zone: ZoneId, maintenant: Long = System.currentTimeMillis()) {
     Box(Modifier.fillMaxSize()) {
         PageCoeur {
             EnteteCoeur("Réglages du cœur", a.onRetour) {
@@ -86,6 +95,7 @@ fun ReglagesCoeurVue(e: ReglagesCoeurEtat, a: ReglagesCoeurActions, zone: ZoneId
                     }
                     r == null -> Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
                     else -> {
+                        e.lienHa?.let { SectionHomeAssistant(it, e.occupe, a, zone); Section("Réglages") }
                         r.familles().forEach { (famille, champs) ->
                             val ouverte = e.famille == famille
                             val modifies = champs.count { it.cle in e.brouillon }
@@ -140,6 +150,22 @@ fun ReglagesCoeurVue(e: ReglagesCoeurEtat, a: ReglagesCoeurActions, zone: ZoneId
                 DeuxBoutons("Garder", a.onFermeSecret, "Effacer", a.onConfirmeEffaceSecret, SorteBouton.DANGER, !e.occupe)
             }
         }
+        e.codeHa?.let { c ->
+            Feuille(a.onFermeCodeHa) {
+                TitreFeuille("Code d'appairage", "Dans Home Assistant : Paramètres → Appareils et services → Igor → Reconfigurer, puis tapez ce code.")
+                Text(c.code, style = txt.copy(fontSize = 44.sp, fontWeight = FontWeight.Medium, letterSpacing = 4.sp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp), textAlign = TextAlign.Center, maxLines = 1)
+                val reste = c.reste(maintenant)
+                Text(if (reste != null) "Valable encore $reste, une seule fois." else "Ce code a expiré : demandez-en un autre.",
+                    style = txt.copy(fontSize = 14.sp, color = if (reste != null) IgorColors.pale else IgorColors.ambre),
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                DeuxBoutons("Fermer", a.onFermeCodeHa, "Nouveau code", a.onCodeHa, droiteActif = !e.occupe)
+            }
+        }
+        if (e.delierHa) Feuille(a.onFermeDelierHa) {
+            TitreFeuille("Délier Home Assistant ?", "Home Assistant ne pourra plus parler à Igor (Assist, voix) tant qu'un nouvel appairage n'est pas fait.")
+            DeuxBoutons("Garder", a.onFermeDelierHa, "Délier", a.onConfirmeDelierHa, SorteBouton.DANGER, !e.occupe)
+        }
         if (e.historique) e.reglages?.historique?.let { h ->
             Feuille({ a.onHistorique(false) }) {
                 TitreFeuille("Historique", "Les dix derniers états. Revenir à l'un d'eux ne touche pas aux clés.")
@@ -157,6 +183,28 @@ fun ReglagesCoeurVue(e: ReglagesCoeurEtat, a: ReglagesCoeurActions, zone: ZoneId
             }
         }
     }
+}
+
+/** Le lien avec Home Assistant (K1) : lié ou non, un code d'appairage, délier. */
+@Composable
+private fun SectionHomeAssistant(l: EtatLienHa, occupe: Boolean, a: ReglagesCoeurActions, zone: ZoneId) {
+    Section("Home Assistant")
+    Carte {
+        Text(if (l.lie) "Lié" else "Pas lié", style = txt.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (l.lie) vert else IgorColors.ambre))
+        val details = listOfNotNull(
+            l.lieA?.let { "depuis le ${Heures.long(it, zone)}" },
+            l.vuA?.let { "vu le ${Heures.long(it, zone)}" },
+        )
+        Text(if (l.lie) details.joinToString(" · ").ifEmpty { "Home Assistant parle à Igor avec son propre jeton." }
+            else "Home Assistant ne parle pas encore à Igor : créez un code et tapez-le dans Home Assistant.",
+            style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 2.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Bouton(if (l.lie) "Refaire l'appairage" else "Code d'appairage", a.onCodeHa, Modifier.weight(1f), actif = !occupe)
+            if (l.lie) Bouton("Délier", a.onDelierHa, Modifier.weight(1f), SorteBouton.DANGER, actif = !occupe)
+        }
+    }
+    Text("Un nouveau code remplace l'ancien ; un appairage fait remplace le précédent. " + GardeRegle.PHRASE,
+        style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
 }
 
 @Composable
@@ -200,7 +248,16 @@ fun ReglagesCoeurPage(activity: FragmentActivity?, onRetour: () -> Unit) {
     fun lis() {
         scope.launch { appelCoeur(ctx) { ClientReglagesCoeur(it.porte()).lit() }.fold({ e = e.copy(reglages = it, probleme = null) }, { e = e.copy(probleme = it.enMots()) }) }
     }
-    LaunchedEffect(Unit) { lis() }
+    fun lisHa() {
+        // Un site sans le lien (ancien) : la section ne s'affiche pas, rien d'autre ne change.
+        scope.launch { appelCoeur(ctx) { ClientLienHa(it.porte()).etat() }.fold({ e = e.copy(lienHa = it) }, { e = e.copy(lienHa = null) }) }
+    }
+    LaunchedEffect(Unit) { lis(); lisHa() }
+    // Le temps qui reste au code d'appairage, rafraîchi chaque seconde tant qu'il est montré.
+    var maintenant by remember { mutableStateOf(System.currentTimeMillis()) }
+    if (e.codeHa != null) LaunchedEffect(e.codeHa) {
+        while (true) { maintenant = System.currentTimeMillis(); delay(1_000) }
+    }
     // Ni capture ni miniature des tâches tant qu'une clé se tape.
     if (e.secret != null && activity != null) DisposableEffect(Unit) {
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -208,8 +265,8 @@ fun ReglagesCoeurPage(activity: FragmentActivity?, onRetour: () -> Unit) {
     }
     BackHandler(enabled = e.secret != null || e.secretEfface != null || e.historique) { e = e.fermeSecret().copy(historique = false) }
 
-    fun garde(question: String, action: () -> Unit) {
-        if (activity == null) action() else gardien.protege(activity, question, refus, action = action)
+    fun garde(question: String, dejaConfirme: Boolean = false, action: () -> Unit) {
+        if (activity == null) action() else gardien.protege(activity, question, refus, dejaConfirme, action)
     }
 
     fun applique(f: Enregistrement.Fait, dit: String) {
@@ -287,6 +344,28 @@ fun ReglagesCoeurPage(activity: FragmentActivity?, onRetour: () -> Unit) {
                 }
             }
         },
-    ), zone)
+        onCodeHa = {
+            garde("Créer un code d'appairage pour Home Assistant ?") {
+                e = e.copy(occupe = true)
+                scope.launch {
+                    appelCoeur(ctx) { ClientLienHa(it.porte()).nouveauCode() }
+                        .fold({ e = e.copy(occupe = false, codeHa = it, dit = null) }, { e = e.copy(occupe = false, dit = it.enMots()) })
+                }
+            }
+        },
+        onFermeCodeHa = { e = e.copy(codeHa = null); lisHa() },
+        onDelierHa = { e = e.copy(delierHa = true) },
+        onFermeDelierHa = { e = e.copy(delierHa = false) },
+        onConfirmeDelierHa = {
+            e = e.copy(delierHa = false)
+            garde("Délier Home Assistant ?", dejaConfirme = true) {
+                e = e.copy(occupe = true)
+                scope.launch {
+                    appelCoeur(ctx) { ClientLienHa(it.porte()).delie() }
+                        .fold({ e = e.delieHa().copy(occupe = false, dit = "Home Assistant est délié.") }, { e = e.copy(occupe = false, dit = it.enMots()) })
+                }
+            }
+        },
+    ), zone, maintenant)
     GardienHote(gardien, activity, refus)
 }

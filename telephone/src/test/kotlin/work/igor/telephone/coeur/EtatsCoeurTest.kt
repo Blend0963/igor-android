@@ -123,6 +123,23 @@ class EtatsCoeurTest {
         assertEquals(listOf("m-1"), e.copy(categorie = "identity").groupes().flatMap { it.second }.map { it.id })
     }
 
+    @Test fun `a corrected fact takes the new id from the site, even when it is open`() {
+        val e = MemoireEtat(vue = MemoireVue(faits, 0, emptyList()), ouvert = "m-2").corriger("m-2")
+        val c = e.corrige("m-2", "m-9", " Vous préférez 18 °C la nuit. ", "preference")
+        assertEquals(listOf("m-1", "m-9", "m-3"), c.vue!!.faits.map { it.id })
+        assertEquals("Vous préférez 18 °C la nuit.", c.vue!!.faits[1].texte)
+        assertEquals("m-9", c.ouvert)
+        assertNull(c.feuille)
+    }
+
+    @Test fun `the stream's title renames the thread, its state shows while Igor works, and goes at the end`() {
+        val (e1, _) = ouvert.tape("Et la porte ?").envoi(10)
+        val e2 = e1.recoit(EvenementFil.Titre("Porte du garage")).recoit(EvenementFil.Etat("Je cherche dans l'historique"))
+        assertEquals("Porte du garage", e2.fil!!.titre)
+        assertEquals("Je cherche dans l'historique", e2.etat)
+        assertNull(e2.recoit(EvenementFil.Fin("Fermée."), 20).etat)
+    }
+
     @Test fun `forgetting a fact has the original message ticked by default, erasing all asks the word`() {
         val e = MemoireEtat(vue = MemoireVue(faits, 0, emptyList()))
         assertEquals(FeuilleMemoire.Effacer("m-1", message = true), e.effacer("m-1").feuille)
