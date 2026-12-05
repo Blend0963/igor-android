@@ -10,10 +10,10 @@ enum class NiveauIgor(val mot: String, val nom: String) { Discret("discret", "Di
 
 /** Les sortes de message réglables une à une (voix haute ou écrit seulement). */
 enum class SorteIgor(val mot: String, val nom: String, val detail: String) {
-    Alerte("alertes", "Alertes", "moteur qui chauffe, défaut moteur, charge"),
+    Alerte("alertes", "Alertes", "moteur qui chauffe, défaut moteur, charge, alarme de la maison"),
     Conseil("conseils", "Conseils", "pause, carburant, batterie, météo"),
     Bilan("bilans", "Bilans", "démarrage, arrivée, 0-100"),
-    Maison("maison", "Maison", "alarme, porte, colis, sonnette, messages"),
+    Maison("maison", "Maison", "porte, colis, sonnette, messages"),
 }
 
 enum class Rendu(val mot: String, val nom: String) { Voix("voix", "Voix haute"), Ecrit("ecrit", "Écrit seulement") }

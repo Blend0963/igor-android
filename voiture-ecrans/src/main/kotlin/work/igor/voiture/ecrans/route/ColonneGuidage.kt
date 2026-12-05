@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -250,19 +251,20 @@ private fun Chiffres(valeur: String, unite: String = "", suite: Pair<String, Str
     )
 }
 
-/** « étape Boulangerie du Marché · 18:02 ». */
+/** « étape Boulangerie du Marché · 18:02 » : le nom se coupe par « … » si la place manque, l'heure reste entière. */
 @Composable
 fun LigneEtape(e: VueEtape) {
+    val style = TextStyle(color = Couleurs.texte, fontSize = 14.sp, fontFamily = Barlow)
     Row(verticalAlignment = Alignment.CenterVertically) {
         PictoRoute("flag-variant", Couleurs.violet, 18.dp)
         Text(
             buildAnnotatedString {
                 append("étape ")
                 withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(e.nom) }
-                if (e.heure.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale)) { append(" · ${e.heure}") }
             },
-            Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.texte, fontSize = 14.sp, fontFamily = Barlow),
+            Modifier.padding(start = 6.dp).weight(1f, fill = false), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = style,
         )
+        if (e.heure.isNotEmpty()) Text(" · ${e.heure}", maxLines = 1, softWrap = false, style = style.copy(color = Couleurs.pale))
     }
 }
 

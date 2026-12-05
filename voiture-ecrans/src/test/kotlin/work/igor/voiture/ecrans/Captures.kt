@@ -143,6 +143,11 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         FaussesPortes(voiture, lien, telephone = Jeu.TELEPHONE, route = route)
     @Test fun routeSansItineraire() { capture(tel(JeuRoute.route())) }
     @Test fun routeGuidee() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE))) }
+    /** Un nom d'étape trop long : coupé par « … », l'heure reste entière. */
+    @Test fun routeEtapeLongue() {
+        val g = JeuRoute.GUIDEE
+        capture(tel(JeuRoute.route(g.copy(reste = g.reste!!.copy(etape = g.reste!!.etape!!.copy(nom = "Boulangerie-pâtisserie de la place du Grand Marché"))))))
+    }
     @Test fun routeJonction() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE, JeuRoute.JONCTION))) }
     @Test fun routeMoteurSport() { capture(tel(JeuRoute.route(avant = { JeuRoute.pousse(it) }))) }
     @Test fun routeItineraires() { capture(tel(JeuRoute.route(JeuRoute.ITINERAIRES))) }

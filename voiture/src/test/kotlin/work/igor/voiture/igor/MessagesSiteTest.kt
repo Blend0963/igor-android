@@ -74,7 +74,8 @@ class MessagesSiteTest {
         val a = MessagesSite.versIgor(MessagesSite.lit(json(sorte = "alarme", titre = "Alarme de la maison déclenchée", urgence = "alerte"))!!, t0)!!
         assertEquals(Urgence.Alerte, a.urgence)
         assertEquals(Forme.Alerte, a.forme)
-        assertEquals(SorteIgor.Maison, a.sorte)
+        // L'alarme suit le réglage des alertes (voix haute par défaut), pas celui de la maison.
+        assertEquals(SorteIgor.Alerte, a.sorte)
         assertNotNull(a.phrase)
         val c = MessagesSite.versIgor(MessagesSite.lit(json(sorte = "conseil", titre = "Consommation plus haute que d'habitude", urgence = "conseil"))!!, t0)!!
         assertEquals(SorteIgor.Conseil, c.sorte)
@@ -82,6 +83,27 @@ class MessagesSiteTest {
         assertFalse(c.toutDeSuite)
         val al = MessagesSite.versIgor(MessagesSite.lit(json(sorte = "alerte", titre = "Verglas annoncé sur votre route", urgence = "alerte"))!!, t0)!!
         assertEquals(SorteIgor.Alerte, al.sorte)
+    }
+
+    @Test fun `alarme et alerte sous les alertes, sonnette, ouverture et colis sous la maison`() {
+        fun sorte(s: String, u: String = "alerte") = MessagesSite.versIgor(MessagesSite.lit(json(sorte = s, titre = "Titre", urgence = u))!!, t0)!!.sorte
+        assertEquals(SorteIgor.Alerte, sorte("alarme"))
+        assertEquals(SorteIgor.Alerte, sorte("alerte"))
+        for (s in listOf("sonnette", "ouverture", "colis")) assertEquals(s, SorteIgor.Maison, sorte(s, "info"))
+    }
+
+    @Test fun `par défaut l'alarme se dit, la sonnette s'écrit, réglée, l'alarme suit les alertes`() {
+        fun dit(sorte: String, urgence: String, r: ReglagesIgor = ReglagesIgor()): String? {
+            val igor = IgorRoute(r)
+            igor.ajoute(MessagesSite.versIgor(MessagesSite.lit(json(sorte = sorte, titre = "Titre $sorte", urgence = urgence))!!, t0)!!)
+            return igor.avance(EntreeIgor(maintenant = t0, minuteDuJour = 12 * 60, jour = 20_000, moteurTourne = true, vitesseKmh = 80.0)).aDire?.texte
+        }
+        assertEquals("Titre alarme", dit("alarme", "alerte"))
+        assertEquals("Titre alerte", dit("alerte", "alerte"))
+        assertNull(dit("sonnette", "conseil"))
+        assertNull(dit("alarme", "alerte", ReglagesIgor().avec(SorteIgor.Alerte, Rendu.Ecrit)))
+        assertEquals("Titre alarme", dit("alarme", "alerte", ReglagesIgor().avec(SorteIgor.Maison, Rendu.Ecrit).avec(SorteIgor.Alerte, Rendu.Voix)))
+        assertEquals("Titre sonnette", dit("sonnette", "conseil", ReglagesIgor().avec(SorteIgor.Maison, Rendu.Voix)))
     }
 
     @Test fun `une information du site ne parle pas`() {

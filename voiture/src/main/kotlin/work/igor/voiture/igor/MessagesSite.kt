@@ -51,7 +51,8 @@ object MessagesSite {
         if (m.expire <= maintenant) return null
         val sorte = when (m.sorte) {
             SorteSite.Conseil -> SorteIgor.Conseil
-            SorteSite.Alerte -> SorteIgor.Alerte
+            // L'alarme de la maison suit le réglage des alertes (voix haute par défaut), pas celui de la maison.
+            SorteSite.Alerte, SorteSite.Alarme -> SorteIgor.Alerte
             else -> SorteIgor.Maison
         }
         val forme = when (m.urgence) { Urgence.Alerte -> Forme.Alerte; Urgence.Conseil -> Forme.Encart; Urgence.Info -> Forme.Bulle }
