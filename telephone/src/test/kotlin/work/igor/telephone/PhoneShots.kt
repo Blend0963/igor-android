@@ -27,7 +27,7 @@ import work.igor.telephone.actions.CarPhoneView
 
 /** « Ce qu'Igor peut faire sur ce téléphone » (téléphone seulement), long pour la montrer entière. */
 class AbilitiesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 4700))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 5400))
 
     private val off = AbilitiesInfo(
         rows = Capability.entries.map { AbilityRow(it, on = false, granted = false) },
@@ -48,7 +48,7 @@ class AbilitiesShots {
                 }
             },
             triggers = mapOf(Trigger.Car to true, Trigger.Charger to true, Trigger.HomeWifi to false, Trigger.Home to true),
-            carName = "Voiture", homeSsid = "Maison", connection = false,
+            carName = "Voiture", carAddress = "00:11:22:33:44:55", homeSsid = "Maison", connection = false,
         ), AbilitiesActions())
     }
 
@@ -59,7 +59,7 @@ class AbilitiesShots {
 
     /** Le socle : les trajets en voiture allumés, la position pas encore permise, l'affichage par-dessus à accorder. */
     @Test fun socle() = paparazzi.snapshot {
-        AbilitiesView(off.copy(triggers = Trigger.entries.associateWith { it == Trigger.Car }, carName = "Voiture", dockTrips = true), AbilitiesActions())
+        AbilitiesView(off.copy(triggers = Trigger.entries.associateWith { it == Trigger.Car }, carName = "Voiture", carAddress = "00:11:22:33:44:55", dockTrips = true), AbilitiesActions())
     }
 
     /** La télécommande allumée sans le déclencheur « voiture » : l'écran dit qu'il le faut aussi. */

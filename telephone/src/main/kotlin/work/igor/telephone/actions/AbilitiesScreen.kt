@@ -33,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.Capability
+import work.igor.commun.explorer.Socle
 import work.igor.commun.Trigger
 import work.igor.telephone.Barlow
 import work.igor.telephone.IgorColors
@@ -59,6 +60,10 @@ data class AbilitiesInfo(
     val dockTrips: Boolean = false,
     val location: Boolean = false,
     val overlay: Boolean = false,
+    /** L'adresse MAC de l'appareil choisi, montrée avec son nom pour le vérifier. */
+    val carAddress: String? = null,
+    /** Le socle : aussi posé sur un chargeur sans fil pendant que la voiture tourne (allumé au départ). */
+    val dockWireless: Boolean = true,
 )
 
 /** Une ligne du choix des applications ignorées : son nom pour la personne, son paquet, ignorée ou non. */
@@ -75,6 +80,7 @@ class AbilitiesActions(
     val onIgnored: () -> Unit = {},
     val onDockTrips: (Boolean) -> Unit = {},
     val onGrantLocation: () -> Unit = {},
+    val onDockWireless: (Boolean) -> Unit = {},
     val onOverlay: () -> Unit = {},
     val onBack: () -> Unit = {},
 )
@@ -148,7 +154,7 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
             for (t in Trigger.entries) {
                 val on = info.triggers[t] == true
                 val detail = when (t) {
-                    Trigger.Car -> info.carName?.let { "Le Bluetooth se connecte à « $it »." } ?: "Choisissez l'appareil Bluetooth de la voiture."
+                    Trigger.Car -> Socle.appareil(info.carName, info.carAddress)?.let { "Le Bluetooth se connecte à $it." } ?: "Choisissez l'appareil Bluetooth de la voiture."
                     Trigger.Charger -> "Branché ou débranché."
                     Trigger.HomeWifi -> info.homeSsid?.let { "Wi-Fi « $it »." } ?: "Choisissez le Wi-Fi de la maison (celui où vous êtes)."
                     Trigger.Home -> "Déduit du Wi-Fi de la maison : arrivée dès qu'il est là, départ après 5 minutes sans lui."
@@ -172,8 +178,13 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                 detail = "Téléphone branché et connecté au Bluetooth de la voiture : le trajet s'enregistre (une position par seconde en roulant) et part vers Igor ; " +
                     "il s'arrête 3 minutes après le débranchement. Explorer le montre en mode trajet. Rien ne reste sur le téléphone plus de 30 jours.")
             if (info.dockTrips) {
-                if (info.carName == null) {
-                    Warn("Choisissez l'appareil Bluetooth de la voiture.")
+                Toggle("Ou posé sur un chargeur sans fil pendant que la voiture tourne", info.dockWireless, actions.onDockWireless,
+                    detail = "Sans le Bluetooth : le téléphone charge sans fil et Igor dit que votre voiture tourne (l'autoradio le lui apprend).")
+                Socle.appareil(info.carName, info.carAddress)?.let {
+                    Text("Appareil Bluetooth de la voiture : $it", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                }
+                if (info.carName == null && info.carAddress == null) {
+                    if (!info.dockWireless) Warn("Choisissez l'appareil Bluetooth de la voiture.")
                     Link("Choisir l'appareil de la voiture", actions.onChooseCar)
                 }
                 if (!info.location) {

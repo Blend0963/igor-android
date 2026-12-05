@@ -101,4 +101,21 @@ class EventStreamTest {
         assertEquals(JsonPrimitive(40), e.state.attributes["current_position"])
         assertEquals(null, p.feed(""))
     }
+
+    private fun voiture(data: String): Event? {
+        val p = SseParser()
+        p.feed("event: voiture"); p.feed("data: $data")
+        return p.feed("")
+    }
+
+    @Test fun `the car running or not (event voiture) is read strictly`() {
+        assertEquals(Event.Voiture(true, 1_764_770_000_000), voiture("""{"marche":true,"a":1764770000000}"""))
+        assertEquals(Event.Voiture(false, 0), voiture("""{"marche":false,"a":0}"""))
+        // Strictement : un booléen, un instant entier positif, rien d'autre.
+        for (faux in listOf(
+            """{"marche":"true","a":1}""", """{"marche":1,"a":1}""", """{"marche":true}""", """{"a":1}""",
+            """{"marche":true,"a":-1}""", """{"marche":true,"a":1.5}""", """{"marche":true,"a":"1"}""",
+            """{"marche":true,"a":1,"autre":2}""", """[true,1]""", "pas du json", "",
+        )) assertEquals(faux, null, voiture(faux))
+    }
 }

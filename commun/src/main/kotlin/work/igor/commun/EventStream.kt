@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 /** How a long request is opened (HttpURLConnection on the phone, a script in tests). */
@@ -36,13 +37,15 @@ sealed interface Event {
     data class Phone(val state: PhoneState) : Event
     /** Le guidage du téléphone, comme l'autoradio le suit (une trame entière, lue strictement). */
     data class Guidage(val trame: work.igor.commun.guidage.TrameGuidage) : Event
+    /** La voiture du même propriétaire tourne ou non, depuis [a] (ms, l'heure du site) : `event: voiture`. */
+    data class Voiture(val marche: Boolean, val a: Long) : Event
 }
 
 /**
  * Server-sent events, line by line (/site/app/evenements): `event: etat` with
  * the state as JSON, `event: relire`, comments (`: …`) to keep the line open;
  * for the permanent connection, `event: message`, `event: ordre`, `event: position`,
- * `event: action`, `event: telephone` and `event: guidage`.
+ * `event: action`, `event: telephone`, `event: guidage` and `event: voiture`.
  * Anything malformed is skipped.
  */
 class SseParser {
@@ -80,11 +83,23 @@ class SseParser {
             "telephone" -> obj(d)?.let(PhoneStateWire::read)?.let(Event::Phone)
             // Une trame illisible (clé inconnue, borne passée, plus de 8 Ko) est ignorée : le flux continue.
             "guidage" -> work.igor.commun.guidage.TrameGuidageWire.lire(d)?.let(Event::Guidage)
+            "voiture" -> obj(d)?.let(::voiture)
             else -> null
         }
     }
 
     private fun obj(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+
+    /** `{"marche": true|false, "a": <ms>}`, strictement : un vrai booléen, un instant entier positif, aucune autre clé. */
+    private fun voiture(o: JsonObject): Event.Voiture? {
+        if (o.keys != setOf("marche", "a")) return null
+        val m = o["marche"] as? JsonPrimitive ?: return null
+        val a = o["a"] as? JsonPrimitive ?: return null
+        if (m.isString || a.isString) return null
+        val marche = m.booleanOrNull ?: return null
+        val instant = a.content.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+        return Event.Voiture(marche, instant)
+    }
 
     private fun state(text: String): EntityState? {
         val o = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null

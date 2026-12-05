@@ -84,6 +84,7 @@ class AbilitiesActivity : ComponentActivity() {
                 carName = ctx.carName, homeSsid = ctx.homeSsid, connection = Store(applicationContext).connection,
                 ignoredCount = Abilities.ignoredApps(ctx).packages.size,
                 dockTrips = Abilities.dockTrips(ctx), location = LocationAccess.any(ctx), overlay = Abilities.overlayGranted(ctx),
+                carAddress = ctx.carAddress, dockWireless = Abilities.dockWireless(ctx),
             )
             Box(Modifier.fillMaxSize()) {
                 AbilitiesView(info, AbilitiesActions(
@@ -104,6 +105,7 @@ class AbilitiesActivity : ComponentActivity() {
                         changed()
                     },
                     onGrantLocation = { dockLocation.launch(LocationAccess.foreground) },
+                    onDockWireless = { on -> Abilities.setDockWireless(ctx, on); changed() },
                     onOverlay = { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) },
                     onBack = ::finish,
                 ))

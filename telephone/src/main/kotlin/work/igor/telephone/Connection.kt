@@ -199,6 +199,8 @@ class ConnectionService : Service() {
                 is Event.Action -> work.igor.telephone.actions.PhoneActions.handle(this@ConnectionService, e.request)
                 // L'autoradio : l'état du téléphone du propriétaire, pour son écran « Téléphone ».
                 is Event.Phone -> work.igor.telephone.actions.RemotePhone.update(e.state)
+                // La voiture du même propriétaire tourne ou non : le socle sur un chargeur sans fil (SocleLink).
+                is Event.Voiture -> work.igor.telephone.socle.SocleLink.voitureEnMarche(e.marche)
                 // La batterie et l'écran : DeviceStateReporter (PositionLink), à chaque changement notable.
                 else -> {}
             }
