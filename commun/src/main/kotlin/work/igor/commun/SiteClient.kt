@@ -1,5 +1,8 @@
 package work.igor.commun
 
+import work.igor.commun.guidage.Recu
+import work.igor.commun.guidage.TrameGuidage
+import work.igor.commun.guidage.TrameGuidageWire
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -440,6 +443,20 @@ class SiteClient(
 
     /** The call and the music, for the car radio (contrat § 4, `POST /telephone`); 429 under 1 s. */
     suspend fun sendPhoneState(s: PhoneState): Delivery = delivery(signed("POST", "/site/app/telephone", PhoneStateWire.body(s)))
+
+    /**
+     * Le guidage, pour l'autoradio (`POST /site/app/guidage`, une trame par seconde au plus : 429 en dessous).
+     * La réponse `{ ok, recu }` dit combien d'autoradios écoutent ; un refus, un autre téléphone qui guide (409),
+     * une réponse illisible ou une trame hors du contrat (jamais envoyée) comptent zéro : le téléphone garde la voix.
+     * Une panne du réseau se lève comme pour les envois voisins.
+     */
+    suspend fun sendGuidage(t: TrameGuidage): Recu {
+        val body = TrameGuidageWire.body(t) ?: return Recu(0, Delivery.Failed("Trame de guidage hors du contrat."))
+        val a = signed("POST", "/site/app/guidage", body)
+        if (a.status == 409) return Recu(0, Delivery.Failed("Un autre téléphone guide déjà."))
+        val envoi = delivery(a)
+        return if (envoi == Delivery.Done) Recu(TrameGuidageWire.recu(a.body), envoi) else Recu(0, envoi)
+    }
 
     /**
      * The car radio drives the owner's phone (contrat § 5, `POST /telecommande`):

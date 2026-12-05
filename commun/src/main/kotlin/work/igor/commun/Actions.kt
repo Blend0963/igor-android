@@ -10,6 +10,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import work.igor.commun.guidage.GesteTrajet
+import work.igor.commun.guidage.GesteTrajetWire
 
 /*
  * What Igor may ask the phone (contrat téléphone-IA, § 2 and 3): the closed
@@ -63,7 +65,12 @@ enum class ActionName(val wire: String, val capability: Capability?, val remote:
     MediaState("medias_etat", Capability.Media, true),
     Torch("lampe", Capability.Torch),
     OpenApp("application_ouvrir", Capability.Apps),
-    State("etat", null);
+    State("etat", null),
+    /** Le trajet demandé par l'autoradio (guidage, contrat § 5.3) : y aller, une étape, choisir un itinéraire, arrêter. */
+    TrajetAller(GesteTrajetWire.ALLER, Capability.Remote, true),
+    TrajetEtape(GesteTrajetWire.ETAPE, Capability.Remote, true),
+    TrajetChoisir(GesteTrajetWire.CHOISIR, Capability.Remote, true),
+    TrajetArreter(GesteTrajetWire.ARRETER, Capability.Remote, true);
 
     companion object {
         fun of(w: String?): ActionName? = entries.firstOrNull { it.wire == w }
@@ -109,6 +116,15 @@ sealed interface PhoneAction {
     data class Torch(val on: Boolean) : PhoneAction { override val name get() = ActionName.Torch }
     data class OpenApp(val label: String) : PhoneAction { override val name get() = ActionName.OpenApp }
     data object State : PhoneAction { override val name get() = ActionName.State }
+    /** Un geste de l'autoradio sur le trajet (les quatre actions `trajet_*`). */
+    data class Trajet(val geste: GesteTrajet) : PhoneAction {
+        override val name get() = when (geste) {
+            is GesteTrajet.Aller -> ActionName.TrajetAller
+            is GesteTrajet.Etape -> ActionName.TrajetEtape
+            is GesteTrajet.Choisir -> ActionName.TrajetChoisir
+            GesteTrajet.Arreter -> ActionName.TrajetArreter
+        }
+    }
 }
 
 /** `event: action` as read: `action` null when it is not one of the contract (answered `invalide`, never guessed). */
@@ -195,6 +211,8 @@ object Actions {
         ActionName.Torch -> a.only("allumee") { PhoneAction.Torch(a.bool("allumee") ?: fail()) }
         ActionName.OpenApp -> a.only("nom") { PhoneAction.OpenApp(a.text("nom", 40)!!) }
         ActionName.State -> a.only { PhoneAction.State }
+        ActionName.TrajetAller, ActionName.TrajetEtape, ActionName.TrajetChoisir, ActionName.TrajetArreter ->
+            GesteTrajetWire.lire(n.wire, a.o)?.let(PhoneAction::Trajet)
     }
 
     /** The name and the arguments, as the contract writes them (the car radio's remote sends them). */
@@ -226,6 +244,7 @@ object Actions {
             is PhoneAction.Media -> put("commande", a.command.wire)
             is PhoneAction.Torch -> put("allumee", a.on)
             is PhoneAction.OpenApp -> put("nom", a.label)
+            is PhoneAction.Trajet -> return GesteTrajetWire.ecrire(a.geste)
             PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall, PhoneAction.NextAlarm, PhoneAction.MediaState, PhoneAction.State -> {}
         }
         return a.name.wire to JsonObject(m)

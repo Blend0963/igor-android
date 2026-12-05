@@ -222,6 +222,8 @@ interface LinkHandler {
     suspend fun order(o: DeviceOrder)
     /** A position relayed by the site (the car's head unit receives the phone's). */
     fun position(from: String, fix: Fix) {}
+    /** Le guidage du téléphone, relayé par le site (l'autoradio l'affiche et le dit) ; rien à acquitter. */
+    fun guidage(t: work.igor.commun.guidage.TrameGuidage) {}
     /** The rest: Opened, the states, Reload. */
     fun other(e: Event) {}
 }
@@ -274,6 +276,7 @@ class DeviceLink(
             }
             is Event.Ignored -> acks.add(e.id)
             is Event.Position -> { safely { handler.position(e.from, e.fix) }; return }
+            is Event.Guidage -> { safely { handler.guidage(e.trame) }; return }
             else -> { handler.other(e); return }
         }
         // Acquitter seulement quand un id arrive (ou à l'ouverture) : un /recu en échec n'est pas
