@@ -1,0 +1,129 @@
+package work.igor.telephone.coeur
+
+import work.igor.commun.coeur.Etape
+import work.igor.commun.coeur.EvenementFil
+import work.igor.commun.coeur.Fil
+import work.igor.commun.coeur.FilResume
+import work.igor.commun.coeur.ImageJointe
+import work.igor.commun.coeur.Images
+import work.igor.commun.coeur.MemoireFil
+import work.igor.commun.coeur.MessageFil
+import work.igor.commun.coeur.ModeFil
+import work.igor.commun.coeur.Piece
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+/*
+ * Les fils dans l'application (croquis 70, écrans 10 à 17, version téléphone) : l'état pur de la liste et d'un fil
+ * ouvert, lu par les écrans et les essais. Rien d'Android ici.
+ */
+
+enum class FiltreFils { TOUS, CODE }
+
+sealed interface FeuilleFils {
+    /** Créer : nom (facultatif), mémoire (« fil seul » par défaut), Igor Code (propriétaire seulement). */
+    data class Creer(val titre: String, val memoire: MemoireFil, val code: Boolean) : FeuilleFils
+    data class Menu(val id: String) : FeuilleFils
+    data class Renommer(val id: String, val texte: String) : FeuilleFils
+    data class Supprimer(val id: String) : FeuilleFils
+}
+
+data class FilsEtat(
+    val fils: List<FilResume>? = null,
+    val probleme: String? = null,
+    val recherche: String = "",
+    val filtre: FiltreFils = FiltreFils.TOUS,
+    val feuille: FeuilleFils? = null,
+    val dit: String? = null,
+    val occupe: Boolean = false,
+) {
+    fun creer() = copy(feuille = FeuilleFils.Creer("", MemoireFil.SEULE, false), dit = null)
+    fun fil(id: String) = fils?.firstOrNull { it.id == id }
+
+    /** Aujourd'hui, Cette semaine (7 jours), Plus anciens ; les plus récents d'abord. */
+    fun groupes(maintenant: Long, zone: ZoneId): List<Pair<String, List<FilResume>>> {
+        val l = (fils ?: emptyList()).filter { filtre == FiltreFils.TOUS || it.mode == ModeFil.CODE }.sortedByDescending { it.maj }
+        val jour = Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate()
+        val g = l.groupBy {
+            val d = Instant.ofEpochMilli(it.maj).atZone(zone).toLocalDate()
+            when {
+                !d.isBefore(jour) -> "Aujourd'hui"
+                ChronoUnit.DAYS.between(d, jour) < 7 -> "Cette semaine"
+                else -> "Plus anciens"
+            }
+        }
+        return listOf("Aujourd'hui", "Cette semaine", "Plus anciens").mapNotNull { t -> g[t]?.let { t to it } }
+    }
+}
+
+/** Ce qui part : le texte et les images (jamais gardées après l'envoi). */
+class EnvoiFil(val texte: String, val images: List<ImageJointe>) {
+    override fun toString() = "EnvoiFil(${texte.length} caractères, ${images.size} images)"
+}
+
+data class FilEtat(
+    val id: String,
+    val fil: Fil? = null,
+    val probleme: String? = null,
+    val saisie: String = "",
+    val images: List<ImageJointe> = emptyList(),
+    val enCours: Boolean = false,
+    val etapes: List<Etape> = emptyList(),
+    val partiel: String = "",
+    /** Le dernier refus ou la panne, dit sous la conversation. */
+    val erreur: String? = null,
+    /** La réponse a été coupée : son texte est gardé, « Reprendre » est proposé. */
+    val coupe: Boolean = false,
+    val dit: String? = null,
+    /** Le dernier texte envoyé, rendu à la saisie s'il n'est pas parti. */
+    private val envoye: String = "",
+) {
+    fun tape(t: String) = copy(saisie = t.take(Images.TEXTE_MAX))
+
+    fun ajoute(img: ImageJointe): FilEtat {
+        val pb = Images.probleme(images + img)
+        return if (pb != null) copy(dit = pb) else copy(images = images + img, dit = null)
+    }
+
+    fun retire(index: Int) = copy(images = images.filterIndexed { i, _ -> i != index })
+
+    /** « Envoyer » : le message s'affiche tout de suite, la saisie se vide ; rien ne part s'il n'y a rien. */
+    fun envoi(maintenant: Long): Pair<FilEtat, EnvoiFil?> {
+        if (enCours) return this to null
+        val q = Images.question(saisie, images) ?: return this to null
+        val f = fil ?: return this to null
+        val moi = MessageFil(true, q, maintenant, pieces = images.mapIndexed { i, im -> Piece("image ${i + 1}", im.type) })
+        return copy(
+            fil = f.copy(messages = f.messages + moi), saisie = "", images = emptyList(), enCours = true,
+            etapes = emptyList(), partiel = "", erreur = null, coupe = false, dit = null, envoye = saisie,
+        ) to EnvoiFil(q, images)
+    }
+
+    fun recoit(e: EvenementFil, maintenant: Long = 0): FilEtat = when (e) {
+        is EvenementFil.Etape -> copy(etapes = (etapes + Etape(e.outil, e.resume)).takeLast(30))
+        is EvenementFil.Texte -> copy(partiel = (partiel + e.morceau).take(200_000))
+        is EvenementFil.Fin -> termine(e.texte.ifEmpty { partiel }, maintenant).copy(coupe = false)
+        is EvenementFil.Erreur -> panne(e.message, maintenant)
+    }
+
+    /** Le réseau est tombé, ou le site a refusé : rien n'est perdu. */
+    fun panne(message: String, maintenant: Long = 0): FilEtat {
+        if (partiel.isNotEmpty()) return termine(partiel, maintenant).copy(erreur = message, coupe = true)
+        val f = fil
+        // Rien d'écrit : le message n'est pas parti ; il revient dans la saisie.
+        val sans = if (f != null && f.messages.lastOrNull()?.deMoi == true) f.copy(messages = f.messages.dropLast(1)) else f
+        return copy(fil = sans, enCours = false, etapes = emptyList(), erreur = message, saisie = envoye.ifEmpty { saisie })
+    }
+
+    /** « Arrêter » : ce qui est écrit reste. */
+    fun arrete(maintenant: Long) = if (partiel.isNotEmpty()) termine(partiel, maintenant).copy(coupe = true) else copy(enCours = false, etapes = emptyList())
+
+    private fun termine(texte: String, maintenant: Long): FilEtat {
+        val f = fil ?: return copy(enCours = false)
+        val m = MessageFil(false, texte, maintenant, etapes)
+        return copy(fil = f.copy(messages = f.messages + m), enCours = false, partiel = "", etapes = emptyList(), envoye = "")
+    }
+
+    override fun toString() = "FilEtat($id, ${fil?.messages?.size ?: 0} messages, saisie=${saisie.length}, images=${images.size}, enCours=$enCours)"
+}

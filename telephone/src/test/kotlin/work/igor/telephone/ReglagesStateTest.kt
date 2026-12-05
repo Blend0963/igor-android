@@ -14,7 +14,7 @@ class ReglagesStateTest {
     private val keys = listOf(
         ServiceKey("traffic_key", "TomTom", "Carte", false),
         ServiceKey("mapbox_public_token", "Mapbox (jeton public)", "Carte", true),
-        ServiceKey("tavily_key", "Tavily", "Recherche", true),
+        ServiceKey("sncf_key", "SNCF", "Transports", true),
     )
     private val start = ReglagesUi(lockSet = true, keys = keys)
 
@@ -28,7 +28,7 @@ class ReglagesStateTest {
         // Sans champ ouvert, rien n'est tapé.
         assertEquals("", start.type(secret).typed)
         // Rouvrir : vide.
-        assertEquals("", typing.replace("tavily_key").typed)
+        assertEquals("", typing.replace("sncf_key").typed)
     }
 
     @Test fun `sending takes the value out of the state at once`() {
@@ -46,18 +46,18 @@ class ReglagesStateTest {
         assertEquals("mapbox_public_token", next.editing)
         assertTrue(next.said!!.contains("pk."))
         assertFalse(next.said!!.contains("sk.pas-public"))
-        val (empty, none) = start.replace("tavily_key").send()
+        val (empty, none) = start.replace("sncf_key").send()
         assertNull(none)
         assertTrue(empty.said!!.startsWith("Saisissez"))
     }
 
     @Test fun `erasing asks first, then sends null`() {
-        val asking = start.replace("tavily_key").type(secret).askClear("tavily_key")
+        val asking = start.replace("sncf_key").type(secret).askClear("sncf_key")
         assertEquals("", asking.typed)
-        assertEquals("tavily_key", asking.clearing)
+        assertEquals("sncf_key", asking.clearing)
         val (next, s) = asking.confirmClear()
         assertNull(next.clearing)
-        assertEquals("tavily_key", s!!.name)
+        assertEquals("sncf_key", s!!.name)
         assertNull(s.value)
         // Sans confirmation demandée, rien ne part.
         assertNull(start.confirmClear().second)
@@ -70,8 +70,8 @@ class ReglagesStateTest {
         assertFalse(done.busy)
         assertTrue(done.keys!!.first { it.name == "traffic_key" }.set)
         assertEquals("TomTom : clé remplacée.", done.said)
-        val erased = done.sent(KeyState("tavily_key", false), erased = true)
-        assertFalse(erased.keys!!.first { it.name == "tavily_key" }.set)
+        val erased = done.sent(KeyState("sncf_key", false), erased = true)
+        assertFalse(erased.keys!!.first { it.name == "sncf_key" }.set)
         assertEquals("Tavily : clé effacée.", erased.said)
         assertEquals("Cet appareil n'est pas administrateur.", busy.failed("Cet appareil n'est pas administrateur.").said)
         assertEquals("Rien n'a été envoyé.", busy.notSent().said)
