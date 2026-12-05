@@ -252,7 +252,7 @@ private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?
             Eye(12.dp)
             Text("  Igor" + (if (m.a > 0) " · " + java.time.Instant.ofEpochMilli(m.a).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) } else ""), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
         }
-        if (m.etapes.isNotEmpty()) Text(m.etapes.joinToString(" · ") { it.outil }, style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
+        if (m.etapes.isNotEmpty()) Text(m.etapes.joinToString(" · ") { it.resume.ifBlank { it.outil } }.take(300), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
         Text(m.texte, style = txt.copy(fontSize = 15.sp, lineHeight = 22.sp), modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Copier", style = txt.copy(fontSize = 12.sp, color = IgorColors.pale), modifier = Modifier.clickable(role = Role.Button) { a.onCopier(m.texte) }.padding(vertical = 4.dp))
@@ -274,7 +274,7 @@ private fun EnTravail(e: FilEtat) {
         }
         e.etapes.forEachIndexed { i, s ->
             val derniere = i == e.etapes.lastIndex && e.partiel.isEmpty()
-            Text((if (derniere) "⋯  " else "✓  ") + s.outil + (if (s.resume.isNotBlank()) " · ${s.resume}" else ""),
+            Text((if (derniere) "⋯  " else "✓  ") + s.resume.ifBlank { s.outil },
                 style = txt.copy(fontSize = 13.sp, color = if (derniere) IgorColors.texte else IgorColors.sourd), modifier = Modifier.padding(start = 4.dp, top = 3.dp))
         }
         if (e.partiel.isNotEmpty()) Text(e.partiel, style = txt.copy(fontSize = 15.sp, lineHeight = 22.sp), modifier = Modifier.padding(top = 6.dp))
