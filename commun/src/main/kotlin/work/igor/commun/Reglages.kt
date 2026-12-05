@@ -21,9 +21,9 @@ data class ServiceKey(val name: String, val label: String, val group: String, va
 data class KeyState(val name: String, val set: Boolean)
 
 object ReglagesWire {
-    /** La liste fermée (celle de cles-geo.sh). */
+    /** La liste fermée (celle de cles-geo.sh). Tavily retirée (6 décembre 2026) : la recherche web passe par Mistral. */
     val NAMES = listOf(
-        "mapbox_public_token", "mapbox_token", "traffic_key", "here_key", "foursquare_key", "tavily_key",
+        "mapbox_public_token", "mapbox_token", "traffic_key", "here_key", "foursquare_key",
         "prim_key", "sncf_key", "nextcloud_url", "nextcloud_user", "nextcloud_password", "nextcloud_photos",
     )
 

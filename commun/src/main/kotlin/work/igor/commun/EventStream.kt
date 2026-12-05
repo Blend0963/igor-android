@@ -11,6 +11,9 @@ import kotlinx.serialization.json.contentOrNull
 interface StreamTransport {
     /** Opens a GET; its lines are read until the site closes it or the collector stops (which must close it). */
     suspend fun open(url: String, headers: Map<String, String>): StreamAnswer
+    /** Envoie un corps (POST, JSON) et lit la réponse en flux (la réponse d'Igor dans un fil) ; sans lui, pas de flux. */
+    suspend fun post(url: String, headers: Map<String, String>, body: ByteArray): StreamAnswer =
+        throw SiteException(0, "Pas de flux sur cet appareil.")
 }
 
 /** The status, the body when refused, the lines when open, and how to let the connection go (at once, any time, more than once). */
