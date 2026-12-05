@@ -158,6 +158,27 @@ class SiteClient(
     /** La porte signée, pour les clients écrits hors d'ici (Porte.kt) : la voiture, les mises à jour, le lieu touché. */
     fun porte(): Porte = Porte { m, p, b -> signed(m, p, b) }
 
+    /**
+     * Le flux signé d'un envoi (`POST`, la réponse en `text/event-stream`) : la réponse d'Igor dans un fil (K3).
+     * L'horloge du site est apprise au besoin, comme pour les autres appels ; la réponse est rendue telle quelle.
+     */
+    fun porteFlux(): work.igor.commun.coeur.PorteFlux = work.igor.commun.coeur.PorteFlux { m, p, b ->
+        val s = stream ?: throw SiteException(0, "Pas de flux sur cet appareil.")
+        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        val corps = b ?: ByteArray(0)
+        var a: StreamAnswer? = null
+        for (attempt in 0..1) {
+            val headers = Protocol.headers(signer, id, m, site.host, p, corps, clock() + clockOffset) + mapOf("Content-Type" to "application/json")
+            val r = s.post(site.base + p, headers, corps)
+            val serverTime = if (r.status == 401) clockRefusal(r.body) else null
+            a = r
+            if (serverTime == null || attempt == 1) break
+            r.close()
+            clockOffset = serverTime - clock()
+        }
+        a!!
+    }
+
     /** Le jeton public de Mapbox et le style, pour Explorer (le rôle doit avoir droit à la carte). */
     suspend fun carte(): CarteMapbox {
         val a = signed("GET", "/site/app/geo/mapbox", null)
@@ -382,9 +403,20 @@ class SiteClient(
         }
     }
 
-    suspend fun ask(text: String): Reply {
-        val a = signed("POST", "/site/app/igor/ask", JsonObject(mapOf("text" to JsonPrimitive(text))).toString().toByteArray())
+    /**
+     * Une question à Igor ; [images] (contrat K3 : 4 au plus, 8 Mo en tout, JPEG, PNG ou WebP) vérifiées avant
+     * l'envoi. Sans image, le corps reste celui d'avant.
+     */
+    suspend fun ask(text: String, images: List<work.igor.commun.coeur.ImageJointe> = emptyList()): Reply {
+        work.igor.commun.coeur.Images.probleme(images)?.let { throw SiteException(0, it) }
+        val body = JsonObject(buildMap {
+            put("text", JsonPrimitive(text))
+            if (images.isNotEmpty()) put("images", work.igor.commun.coeur.Images.json(images))
+        })
+        val a = signed("POST", "/site/app/igor/ask", body.toString().toByteArray())
         when (a.status) {
+            413 -> throw SiteException(413, "Les images sont trop lourdes (8 Mo en tout au plus).")
+            415 -> throw SiteException(415, "Seules les photos JPEG, PNG ou WebP passent.")
             429 -> throw SiteException(429, "Trop de questions : attendez une minute.")
             502 -> throw SiteException(502, "Igor ne répond pas.")
         }

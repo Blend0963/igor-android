@@ -222,6 +222,12 @@ class ConversionsTest {
         assertFalse(Tuiles.ouvreMaj(ButtonSpec("Mises à jour", "mdi:update", ButtonAction.Service("script.turn_on", emptyList(), null)), permis = true))
     }
 
+    @Test fun `the Discussions tile opens the threads, never a service button`() {
+        assertTrue(Tuiles.ouvreFils(ButtonSpec("Discussions", "mdi:message-text", ButtonAction.Elsewhere)))
+        assertFalse(Tuiles.ouvreFils(ButtonSpec("Discussions", "mdi:message-text", ButtonAction.Service("script.turn_on", emptyList(), null))))
+        assertFalse(Tuiles.ouvreFils(ButtonSpec("Mises à jour", "mdi:update", ButtonAction.Elsewhere)))
+    }
+
     @Test fun `l'ancien ecran d'accueil est le lanceur d'origine, jamais Igor ni l'ecran de secours d'Android`() {
         val nous = "work.igor.telephone"
         assertEquals(

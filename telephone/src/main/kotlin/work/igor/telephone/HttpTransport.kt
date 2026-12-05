@@ -48,8 +48,11 @@ class HttpTransport(private val readTimeoutMs: Int = 30_000) : Transport {
         c.instanceFollowRedirects = false
         c.connectTimeout = 10_000
         c.readTimeout = readTimeoutMs
-        c.requestMethod = method
+        // HttpURLConnection ne sait pas envoyer PATCH (les fils, la mémoire, les rappels) : un POST qui le dit dans
+        // X-HTTP-Method-Override. La signature porte « PATCH » : le site remet la méthode avant de la vérifier.
+        c.requestMethod = if (method == "PATCH") "POST" else method
         headers.forEach(c::setRequestProperty)
+        if (method == "PATCH") c.setRequestProperty("X-HTTP-Method-Override", "PATCH")
         try {
             if (body != null) {
                 c.doOutput = true
@@ -131,6 +134,47 @@ class HttpStreamTransport : work.igor.commun.StreamTransport {
         if (status != HttpURLConnection.HTTP_OK) {
             val body = try { withContext(Dispatchers.IO) { c.errorStream?.use { readBounded(it) } ?: "" } } finally { close() }
             return work.igor.commun.StreamAnswer(status, body, kotlinx.coroutines.flow.emptyFlow(), close)
+        }
+        val lines = kotlinx.coroutines.flow.callbackFlow {
+            val reader = launch(Dispatchers.IO) {
+                try {
+                    c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
+                        while (true) send(r.boundedLine(256 * 1024) ?: break)
+                    }
+                    channel.close()
+                } catch (e: Exception) {
+                    channel.close(e)
+                }
+            }
+            awaitClose { close(); reader.cancel() }
+        }
+        return work.igor.commun.StreamAnswer(200, "", lines, close)
+    }
+
+    /**
+     * Un envoi dont la réponse arrive en flux (la réponse d'Igor dans un fil) : comme [open], avec un corps JSON.
+     * Igor peut réfléchir longtemps entre deux étapes : 120 s de silence au plus.
+     */
+    override suspend fun post(url: String, headers: Map<String, String>, body: ByteArray): work.igor.commun.StreamAnswer {
+        val c = URL(url).openConnection()
+        require(c is HttpsURLConnection) { "https seulement" }
+        c.instanceFollowRedirects = false
+        c.connectTimeout = 10_000
+        c.readTimeout = 120_000
+        c.requestMethod = "POST"
+        c.setRequestProperty("Accept", "text/event-stream")
+        headers.forEach(c::setRequestProperty)
+        c.doOutput = true
+        c.setFixedLengthStreamingMode(body.size)
+        val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val close = { if (closed.compareAndSet(false, true)) runCatching { c.disconnect() } ; Unit }
+        val status = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            try { c.outputStream.use { it.write(body) }; c.responseCode } catch (e: Exception) { close(); throw e }
+        }
+        if (!kotlinx.coroutines.currentCoroutineContext().isActive) { close(); throw kotlinx.coroutines.CancellationException("écran quitté") }
+        if (status != HttpURLConnection.HTTP_OK) {
+            val text = try { withContext(Dispatchers.IO) { c.errorStream?.use { readBounded(it) } ?: "" } } finally { close() }
+            return work.igor.commun.StreamAnswer(status, text, kotlinx.coroutines.flow.emptyFlow(), close)
         }
         val lines = kotlinx.coroutines.flow.callbackFlow {
             val reader = launch(Dispatchers.IO) {

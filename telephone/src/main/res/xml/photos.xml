@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Les photos prises pour Igor, le temps de les lire (effacées aussitôt). -->
+<paths>
+    <cache-path name="photos" path="photos/" />
+</paths>

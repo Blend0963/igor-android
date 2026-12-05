@@ -193,7 +193,7 @@
         <!-- L'écran « Téléphone » de l'autoradio (rôle autoradio seulement). -->
         <activity android:name=".actions.CarPhoneActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
-        <!-- « Partager → Igor » : un texte ou un lien ouvre la question à Igor, pré-remplie (aucune image pour l'instant). -->
+        <!-- « Partager → Igor » : un texte ou un lien ouvre la question à Igor, pré-remplie ; une à quatre images vont à la conversation. -->
         <activity android:name=".actions.ShareActivity" android:exported="true" android:label="Igor" android:excludeFromRecents="true"
             android:noHistory="true" android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
@@ -201,7 +201,18 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
         </activity>
+        <!-- La photo prise pour Igor : un fichier du cache (photos/), prêté à l'appareil photo le temps de la prise. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.photos"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photos" />
+        </provider>
         <!-- L'administration de l'appareil, pour éteindre l'écran seulement (force-lock). -->
         <receiver android:name=".IgorAdminReceiver" android:exported="true" android:label="Igor"
             android:permission="android.permission.BIND_DEVICE_ADMIN">

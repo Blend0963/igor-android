@@ -1,0 +1,236 @@
+package work.igor.commun.coeur
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import work.igor.commun.Porte
+import work.igor.commun.SiteException
+import java.util.Base64
+
+/*
+ * Les fils (contrat K3, `/site/app/fils`, appareil administrateur du propriétaire). Une personne ne voit que ses fils :
+ * un autre identifiant répond 404, dit « Ce fil n'existe plus. ». La réponse d'Igor arrive en flux
+ * (`text/event-stream` : `etape`, `texte`, `fin`, `erreur`) ; sans flux (site ou appareil plus ancien), le corps entier
+ * est lu à la fin, avec les mêmes évènements.
+ */
+
+enum class ModeFil(val cle: String) { FIL("fil"), CODE("code") }
+
+/** La mémoire d'un fil, choisie à la création : « fil seul » par défaut (choix du 5 décembre). */
+enum class MemoireFil(val cle: String) { SEULE("seule"), PARTAGEE("partagee") }
+
+data class ProjetRef(val id: String, val nom: String)
+
+data class FilResume(
+    val id: String, val titre: String, val maj: Long, val mode: ModeFil, val memoire: MemoireFil,
+    val projet: ProjetRef?, val enCours: Boolean, val extrait: String,
+)
+
+/** Ce qu'Igor a fait pendant qu'il travaillait, en mots simples (« Historique : porte du garage »). */
+data class Etape(val outil: String, val resume: String)
+
+data class Piece(val nom: String, val type: String)
+
+data class MessageFil(val deMoi: Boolean, val texte: String, val a: Long, val etapes: List<Etape> = emptyList(), val pieces: List<Piece> = emptyList())
+
+data class Fil(val id: String, val titre: String, val mode: ModeFil, val memoire: MemoireFil, val projet: ProjetRef?, val messages: List<MessageFil>)
+
+/** Une image à joindre (photo, capture) : son type et ses octets, jamais montrés dans un toString. */
+class ImageJointe(val type: String, val octets: ByteArray) {
+    override fun toString() = "ImageJointe($type, ${octets.size} octets)"
+}
+
+/** Les règles des images (K3) : 4 au plus, 8 Mo en tout, JPEG, PNG ou WebP. Vérifiées avant tout envoi. */
+object Images {
+    const val MAX = 4
+    const val MAX_OCTETS = 8 * 1024 * 1024
+    val TYPES = setOf("image/jpeg", "image/png", "image/webp")
+
+    fun probleme(images: List<ImageJointe>): String? = when {
+        images.size > MAX -> "$MAX images au plus."
+        images.any { it.type !in TYPES } -> "Seules les photos JPEG, PNG ou WebP passent."
+        images.sumOf { it.octets.size.toLong() } > MAX_OCTETS -> "Les images sont trop lourdes (8 Mo en tout au plus)."
+        images.any { it.octets.isEmpty() } -> "Une image est vide."
+        else -> null
+    }
+
+    /** Une image de plus passe-t-elle encore ? */
+    fun accepte(deja: List<ImageJointe>, nouvelle: ImageJointe): Boolean = probleme(deja + nouvelle) == null
+
+    /** Le texte envoyé : la question, ou « Qu'est-ce que c'est ? » pour une image seule (comme le panneau d'origine). */
+    fun question(texte: String, images: List<ImageJointe>): String? {
+        val t = texte.trim().take(TEXTE_MAX)
+        return if (t.isEmpty()) (if (images.isEmpty()) null else "Qu'est-ce que c'est ?") else t
+    }
+
+    fun json(images: List<ImageJointe>): JsonArray = JsonArray(images.map {
+        JsonObject(mapOf("type" to JsonPrimitive(it.type), "donnees" to JsonPrimitive(Base64.getEncoder().encodeToString(it.octets))))
+    })
+
+    const val TEXTE_MAX = 20_000
+}
+
+sealed interface EvenementFil {
+    data class Etape(val outil: String, val resume: String) : EvenementFil
+    data class Texte(val morceau: String) : EvenementFil
+    data class Fin(val texte: String) : EvenementFil
+    data class Erreur(val message: String) : EvenementFil
+}
+
+/** Lit le flux d'une réponse ligne à ligne : un évènement par bloc `data:` complet ; le reste est ignoré. */
+class LecteurFlux {
+    private val data = StringBuilder()
+
+    fun lis(ligne: String): EvenementFil? {
+        when {
+            ligne.isEmpty() -> return fin()
+            ligne.startsWith(":") -> {}
+            ligne.startsWith("data:") -> {
+                if (data.isNotEmpty()) data.append('\n')
+                data.append(ligne.removePrefix("data:").removePrefix(" "))
+                // Un flux fou ne remplit pas la mémoire du téléphone.
+                if (data.length > MAX) data.setLength(0)
+            }
+        }
+        return null
+    }
+
+    private fun fin(): EvenementFil? {
+        val d = data.toString()
+        data.setLength(0)
+        if (d.isEmpty()) return null
+        val o = runCatching { CoeurWire.json.parseToJsonElement(d) as? JsonObject }.getOrNull() ?: return null
+        return when (o.texte("type")) {
+            "etape" -> EvenementFil.Etape(o.texte("outil", 80) ?: "", o.texte("resume", 300) ?: "")
+            "texte" -> o.texte("morceau")?.let(EvenementFil::Texte)
+            "fin" -> EvenementFil.Fin(o.texte("texte", 200_000) ?: "")
+            "erreur" -> EvenementFil.Erreur(o.texte("message", 300)?.ifBlank { null } ?: "Igor n'a pas pu répondre.")
+            else -> null
+        }
+    }
+
+    private companion object { const val MAX = 512 * 1024 }
+}
+
+class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) {
+    /** `GET /fils?q=&n=` : les fils de la personne, les plus récents d'abord. */
+    suspend fun liste(q: String? = null, n: Int = 50): List<FilResume> {
+        val params = listOfNotNull(q?.trim()?.takeIf { it.isNotEmpty() }?.let { "q=${CoeurWire.q(it.take(200))}" }, "n=${n.coerceIn(1, 200)}")
+        val o = CoeurWire.objet(porte.demande("GET", "$BASE?${params.joinToString("&")}"))
+        val fils = o["fils"] as? JsonArray ?: CoeurWire.illisible()
+        return fils.mapNotNull { (it as? JsonObject)?.let(::resume) }
+    }
+
+    /** `POST /fils` : un fil neuf ; seul ce qui est choisi part (le site met ses défauts : fil, mémoire du fil seul). */
+    suspend fun cree(titre: String? = null, mode: ModeFil? = null, memoire: MemoireFil? = null): String {
+        val corps = CoeurWire.corps(
+            "titre" to titre?.trim()?.takeIf { it.isNotEmpty() }?.take(TITRE_MAX)?.let(::JsonPrimitive),
+            "mode" to mode?.cle?.let(::JsonPrimitive),
+            "memoire" to memoire?.cle?.let(::JsonPrimitive),
+        )
+        val o = CoeurWire.objet(porte.demande("POST", BASE, corps))
+        return o.texte("id")?.takeIf { CoeurWire.ID.matches(it) } ?: CoeurWire.illisible()
+    }
+
+    /** `GET /fils/:id`. */
+    suspend fun lit(id: String): Fil {
+        val o = CoeurWire.objet(porte.demande("GET", "$BASE/${CoeurWire.id(id)}", introuvable = PARTI))
+        val messages = o["messages"] as? JsonArray ?: CoeurWire.illisible()
+        return Fil(
+            id = o.texte("id")?.takeIf { CoeurWire.ID.matches(it) } ?: id,
+            titre = o.texte("titre", TITRE_MAX) ?: "",
+            mode = mode(o.texte("mode")), memoire = memoire(o.texte("memoire")), projet = projet(o["projet"]),
+            messages = messages.mapNotNull { (it as? JsonObject)?.let(::message) },
+        )
+    }
+
+    /**
+     * `PATCH /fils/:id` : renommer (120 caractères, jamais vide), ranger dans un projet ([projet] vide : le sortir),
+     * le modèle et la réflexion (propriétaire seulement : 403 sinon).
+     */
+    suspend fun modifie(id: String, titre: String? = null, projet: String? = null, modele: String? = null, effort: String? = null) {
+        val t = titre?.trim()
+        if (t != null && t.isEmpty()) throw SiteException(0, "Donnez un nom au fil.")
+        if (projet != null && projet.isNotEmpty()) CoeurWire.id(projet)
+        val corps = CoeurWire.corps(
+            "titre" to t?.take(TITRE_MAX)?.let(::JsonPrimitive),
+            "projet" to projet?.let { if (it.isEmpty()) JsonNull else JsonPrimitive(it) },
+            "modele" to modele?.trim()?.take(100)?.let(::JsonPrimitive),
+            "effort" to effort?.trim()?.take(40)?.let(::JsonPrimitive),
+        )
+        porte.demande("PATCH", "$BASE/${CoeurWire.id(id)}", corps, PARTI)
+    }
+
+    suspend fun supprime(id: String) { porte.demande("DELETE", "$BASE/${CoeurWire.id(id)}", introuvable = PARTI) }
+
+    /** `POST /fils/:id/arreter` : Igor s'arrête ; ce qu'il a écrit reste. */
+    suspend fun arrete(id: String) { porte.demande("POST", "$BASE/${CoeurWire.id(id)}/arreter", "{}".toByteArray(), PARTI) }
+
+    /**
+     * `POST /fils/:id/message` : la réponse, évènement par évènement. Jamais d'exception pour un refus du site ou des
+     * images refusées : un [EvenementFil.Erreur] en mots, et rien n'est envoyé quand le problème se voit avant.
+     * Une panne du réseau, elle, se lève (à qui écoute de garder le message dans la saisie).
+     */
+    fun envoie(id: String, texte: String, images: List<ImageJointe> = emptyList()): Flow<EvenementFil> = flow {
+        Images.probleme(images)?.let { emit(EvenementFil.Erreur(it)); return@flow }
+        val q = Images.question(texte, images) ?: run { emit(EvenementFil.Erreur("Écrivez quelque chose ou joignez une image.")); return@flow }
+        val chemin = "$BASE/${CoeurWire.id(id)}/message"
+        val corps = JsonObject(buildMap {
+            put("texte", JsonPrimitive(q))
+            if (images.isNotEmpty()) put("images", Images.json(images))
+        }).toString().toByteArray()
+        val lecteur = LecteurFlux()
+        val f = flux
+        if (f == null) {
+            val a = porte.appel("POST", chemin, corps)
+            if (a.status != 200) { emit(EvenementFil.Erreur(CoeurWire.refus(a.status, PARTI))); return@flow }
+            (a.body.lines() + "").forEach { l -> lecteur.lis(l)?.let { emit(it) } }
+            return@flow
+        }
+        val a = f.flux("POST", chemin, corps)
+        try {
+            if (a.status != 200) { emit(EvenementFil.Erreur(CoeurWire.refus(a.status, PARTI))); return@flow }
+            a.lines.collect { l -> lecteur.lis(l)?.let { emit(it) } }
+            lecteur.lis("")?.let { emit(it) }
+        } finally {
+            a.close()
+        }
+    }
+
+    private fun mode(s: String?) = if (s == "code") ModeFil.CODE else ModeFil.FIL
+    private fun memoire(s: String?) = if (s == "partagee") MemoireFil.PARTAGEE else MemoireFil.SEULE
+
+    private fun projet(e: JsonElement?): ProjetRef? {
+        val o = e as? JsonObject ?: return null
+        val id = o.texte("id")?.takeIf { CoeurWire.ID.matches(it) } ?: return null
+        return ProjetRef(id, o.texte("nom", 120) ?: id)
+    }
+
+    private fun resume(o: JsonObject): FilResume? {
+        val id = o.texte("id")?.takeIf { CoeurWire.ID.matches(it) && !it.contains("..") } ?: return null
+        return FilResume(
+            id = id, titre = o.texte("titre", TITRE_MAX)?.ifBlank { null } ?: "Fil sans nom", maj = o.long("maj") ?: 0,
+            mode = mode(o.texte("mode")), memoire = memoire(o.texte("memoire")), projet = projet(o["projet"]),
+            enCours = o.oui("enCours"), extrait = o.texte("extrait", 300) ?: "",
+        )
+    }
+
+    private fun message(o: JsonObject): MessageFil? {
+        val deMoi = when (o.texte("role")) { "user" -> true; "assistant" -> false; else -> return null }
+        return MessageFil(
+            deMoi = deMoi, texte = o.texte("texte", 200_000) ?: "", a = o.long("a") ?: 0,
+            etapes = o.objets("etapes").map { Etape(it.texte("outil", 80) ?: "", it.texte("resume", 300) ?: "") },
+            pieces = o.objets("pieces").mapNotNull { p -> p.texte("nom", 200)?.let { Piece(it, p.texte("type", 100) ?: "") } },
+        )
+    }
+
+    companion object {
+        const val BASE = "/site/app/fils"
+        const val TITRE_MAX = 120
+        private const val PARTI = "Ce fil n'existe plus."
+    }
+}

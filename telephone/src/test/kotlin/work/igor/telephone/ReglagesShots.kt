@@ -16,7 +16,6 @@ class ReglagesShots {
         ServiceKey("traffic_key", "TomTom", "Carte", false),
         ServiceKey("here_key", "HERE", "Carte", false),
         ServiceKey("foursquare_key", "Foursquare", "Lieux et recherche", true),
-        ServiceKey("tavily_key", "Tavily", "Lieux et recherche", false),
         ServiceKey("prim_key", "PRIM (Île-de-France Mobilités)", "Transports", true),
         ServiceKey("sncf_key", "SNCF", "Transports", false),
         ServiceKey("nextcloud_url", "Nextcloud (adresse)", "Nextcloud", true),
