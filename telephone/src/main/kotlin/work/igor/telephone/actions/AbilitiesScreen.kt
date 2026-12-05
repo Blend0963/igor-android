@@ -170,7 +170,7 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
             }
             Text("Android ne donne le nom du Wi-Fi qu'avec l'accès à la position (« Toujours autoriser » pour qu'il le donne application fermée). Igor ne s'en sert pas pour autre chose.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 8.dp))
-            Text("Ces déclencheurs deviennent des capteurs dans Home Assistant : on peut y attacher des consignes.",
+            Text("Ces déclencheurs sont envoyés à Igor : on peut y attacher des consignes.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
 
             Section("Mes trajets en voiture")

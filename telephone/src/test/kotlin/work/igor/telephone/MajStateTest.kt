@@ -2,6 +2,7 @@ package work.igor.telephone
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -78,8 +79,8 @@ class MajStateTest {
 
     @Test fun `every refusal before preparing says why, and nothing goes`() {
         fun refus(ui: MajUi) = ui.demandeIgor().also { assertNull(it.second); assertFalse(it.first.occupe) }.first
-        // Sans verrou, sans lecture : rien.
-        assertNull(MajUi(lockSet = false).lu(tout(), 0).demandeIgor().second)
+        // Sans lecture : rien (sans verrou, la demande part : le verrou est un choix).
+        assertEquals(MajDemande.PrepareIgor, MajUi(lockSet = false).lu(tout(), 0).demandeIgor().second)
         assertNull(MajUi(lockSet = true).demandeIgor().second)
         // Déjà à jour.
         assertTrue(refus(depart.lu(tout(igor(disponible = "0.66.1")), 0)).dit!!.contains("déjà à jour"))
@@ -139,9 +140,6 @@ class MajStateTest {
         val refuse = feuille.confirmeIgor().first.verrouRefuse()
         assertFalse(refuse.occupe); assertNull(refuse.suivi); assertNull(refuse.pretIgor); assertEquals(MajUi.RIEN, refuse.dit)
         assertEquals("Empreinte annulée.", feuille.confirmeIgor().first.verrouRefuse("Empreinte annulée.").dit)
-        // Le verrou retiré entre-temps : l'écran l'exige de nouveau, la feuille est oubliée.
-        val sans = feuille.sansVerrou()
-        assertFalse(sans.lockSet); assertNull(sans.pretIgor); assertFalse(sans.occupe)
     }
 
     @Test fun `once launched the screen follows the request, through the silence, to the end`() {
@@ -229,11 +227,11 @@ class MajStateTest {
         }
         // Une construction locale (pas une version publiée) : l'annonce est montrée.
         assertTrue(MajUi(lockSet = true, surCeTelephone = "0.0.0-abc1234").lu(tout(), 0).apkNouveau)
-        // Lien non vérifié, publication inconnue, pas de verrou : rien à ouvrir.
+        // Lien non vérifié, publication inconnue : rien à ouvrir ; sans verrou, la page s'ouvre.
         assertNull(depart.lu(tout(apk = MajApplication("1.0.8", h, null)), 0).telecharge().second)
         assertNull(depart.lu(tout(apk = null), 0).telecharge().second)
         assertFalse(depart.lu(tout(apk = null), 0).apkNouveau)
-        assertNull(depart.copy(lockSet = false).telecharge().second)
+        assertNotNull(depart.copy(lockSet = false).telecharge().second)
     }
 
     // ── Home Assistant ─────────────────────────────────────────────────────────
@@ -241,7 +239,7 @@ class MajStateTest {
     @Test fun `the house page opens and reads its list`() {
         val (ui, demande) = depart.ouvreMaison()
         assertEquals(MajEcran.Maison, ui.ecran); assertEquals(MajDemande.RelitMaison, demande)
-        assertNull(MajUi(lockSet = false).ouvreMaison().second)
+        assertEquals(MajDemande.RelitMaison, MajUi(lockSet = false).ouvreMaison().second)
         val illisible = ui.maisonIllisible("Home Assistant ne répond pas.")
         assertEquals("Home Assistant ne répond pas.", illisible.problemeMaison)
         assertNull(illisible.maisonLue(MajMaisonVue(h, 0, emptyList())).problemeMaison)
@@ -270,7 +268,7 @@ class MajStateTest {
         val fige = depart.demandeUne("update.fige")
         assertNull(fige.second); assertEquals("Nom de fige : ne s'installe pas depuis Home Assistant.", fige.first.dit)
         assertNull(depart.demandeUne("update.inconnue").second)
-        assertNull(depart.copy(lockSet = false).demandeUne("update.carte").second)
+        assertNotNull(depart.copy(lockSet = false).demandeUne("update.carte").second)
         assertNull(MajUi(lockSet = true).demandeUne("update.carte").second)
     }
 
@@ -283,7 +281,7 @@ class MajStateTest {
         val reste = depart.maisonLue(MajMaisonVue(h, 0, listOf(ligne("coeur", "coeur"), ligne("systeme", "systeme")))).demandeTout()
         assertNull(reste.second); assertTrue(reste.first.dit!!.contains("un par un")); assertFalse(reste.first.occupe)
         assertNull(MajUi(lockSet = true).demandeTout().second)
-        assertNull(depart.copy(lockSet = false).demandeTout().second)
+        assertNotNull(depart.copy(lockSet = false).demandeTout().second)
     }
 
     @Test fun `the backup is asked only when the switch is on and a line offers it`() {
@@ -366,12 +364,15 @@ class MajStateTest {
         assertFalse(depart.demandeNotes("update.carte").first.retour().second)
     }
 
-    @Test fun `without a lock nothing is asked of the site`() {
-        val sans = MajUi(lockSet = false)
-        assertNull(sans.verifie().second)
-        assertNull(sans.demandeIgor().second)
-        assertNull(sans.ouvreMaison().second)
-        assertNull(sans.demandeNotes("update.carte").second)
+    @Test fun `without a lock, everything works the same, the sheet being the confirmation`() {
+        val sans = depart.copy(lockSet = false)
+        assertEquals(MajDemande.Relit, sans.verifie().second)
+        assertEquals(MajDemande.PrepareIgor, sans.demandeIgor().second)
+        assertEquals(MajDemande.RelitMaison, sans.ouvreMaison().second)
+        assertEquals(MajDemande.Notes("update.carte"), sans.demandeNotes("update.carte").second)
+        // « Mettre à jour maintenant » sur la feuille : le geste part vers la garde (sans verrou : il passe, la feuille ayant confirmé).
+        val feuille = sans.igorPret(PretIgor(jeton, "0.66.1", "0.67.0", 120))
+        assertTrue(feuille.confirmeIgor().second is MajDemande.Verrou)
     }
 
     @Test fun `a reading that fails says why, and a later one clears it`() {

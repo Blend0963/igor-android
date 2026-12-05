@@ -58,7 +58,7 @@ class ExplorerShots {
     }
 
     /** Un panneau à venir (la place est prête). */
-    @Test fun panneauAVenir() = paparazzi.snapshot { Ecran(ExplorerEtat().also { it.panneaux.ouvre(Panneau.LIEUX) }) }
+    @Test fun panneauLieux() = paparazzi.snapshot { Ecran(ExplorerEtat().also { it.panneaux.ouvre(Panneau.LIEUX) }) }
 
     /** Croquis 59, image 8 : la place du mode trajet (socle). */
     @Test fun modeTrajet() = paparazzi.snapshot { Ecran(ExplorerEtat().also { it.passeEnMode(ModeExplorer.TRAJET); it.trajetEnCours.horsLigne.value = true }) }

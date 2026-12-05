@@ -68,6 +68,9 @@ fun arrange(columns: List<List<Card>>, slots: Int): List<List<Card>> {
 enum class LockMode { None, Code, Biometric }
 
 /** The application's lock: a code kept salted and stretched (never the code), asked at opening and after five minutes away. */
+/** Ce qu'un geste sensible demande avant de partir. */
+enum class Garde { Code, Empreinte, Confirmation, Passe }
+
 object LockRules {
     const val AWAY_MS = 5 * 60_000L
     private val random = SecureRandom()
@@ -89,6 +92,17 @@ object LockRules {
         unlockedAt == null -> true
         awayAt == null -> false
         else -> now - awayAt > AWAY_MS
+    }
+
+    /**
+     * Ce qui garde un geste sensible (mises à jour, appareils, réglages d'Igor) : le verrou est un choix.
+     * Avec un verrou, il est redemandé ; sans verrou, une confirmation à l'écran, sauf si le geste vient
+     * d'en avoir une ([dejaConfirme] : la feuille d'une mise à jour, « Effacer vraiment », le second toucher de « Révoquer »).
+     */
+    fun garde(mode: LockMode, dejaConfirme: Boolean): Garde = when (mode) {
+        LockMode.Code -> Garde.Code
+        LockMode.Biometric -> Garde.Empreinte
+        LockMode.None -> if (dejaConfirme) Garde.Passe else Garde.Confirmation
     }
 
     /** How long to wait after so many wrong codes in a row. */

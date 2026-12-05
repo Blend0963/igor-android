@@ -44,12 +44,3 @@ fun TitrePanneau(t: String) {
     Texte(t, Couleurs.texte, 21.sp)
     Spacer(Modifier.height(10.dp))
 }
-
-/** Ce qu'un panneau pas encore construit montre. */
-@Composable
-fun PanneauAVenir(titre: String, quoi: String) {
-    TitrePanneau(titre)
-    Texte(quoi, Couleurs.pale, 15.sp)
-    Spacer(Modifier.height(6.dp))
-    Texte("À venir.", Couleurs.sourd, 13.sp)
-}

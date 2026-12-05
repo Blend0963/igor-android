@@ -38,5 +38,6 @@ class ReglagesShots {
         ReglagesView(ReglagesUi(lockSet = true, problem = "Le site n'a pas encore les réglages : mettez Igor à jour."), ReglagesActions())
     }
 
-    @Test fun sansVerrou() = paparazzi.snapshot { ReglagesView(ReglagesUi(lockSet = false), ReglagesActions()) }
+    /** Sans verrou (il est un choix) : les clés sont là ; un envoi demande une confirmation à l'écran. */
+    @Test fun sansVerrou() = paparazzi.snapshot { ReglagesView(ReglagesUi(lockSet = false, keys = keys), ReglagesActions()) }
 }
