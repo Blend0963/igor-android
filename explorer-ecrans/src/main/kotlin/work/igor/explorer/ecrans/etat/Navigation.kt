@@ -49,6 +49,7 @@ import work.igor.commun.explorer.guidage.Releve
 import work.igor.commun.explorer.guidage.SorteAnnonce
 import work.igor.commun.explorer.guidage.SourceGuidage
 import work.igor.commun.explorer.guidage.StationService
+import work.igor.commun.explorer.guidage.StationTrajet
 import work.igor.commun.explorer.guidage.Stations
 import work.igor.commun.explorer.guidage.TriStations
 import work.igor.explorer.ecrans.carte.Carte
@@ -142,6 +143,9 @@ class Navigation(
     private var minuteur: Job? = null
     private var recalcul = false
     private var stationsRecues: Triple<List<StationService>, List<StationService>?, PointGeo>? = null
+    /** Pendant le guidage, la seule source de la couche STATIONS : celles du trajet, gardées tant que la réponse suivante n'est pas là. */
+    private var stationsTrajet: List<StationTrajet> = emptyList()
+    private var stationsVues: List<PointCarte>? = null
 
     suspend fun suis() = coroutineScope {
         reprendsLesReglages()
@@ -405,6 +409,7 @@ class Navigation(
         it_.choix.value = emptyList(); options = emptyList()
         carte.lignes(Couche.ITINERAIRE, emptyList()); carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
         carte.points(Couche.ALERTES, emptyList()); carte.points(Couche.STATIONS, emptyList())
+        stationsTrajet = emptyList(); stationsVues = null
         dessineDestination()
     }
 
@@ -510,8 +515,21 @@ class Navigation(
         if (force) {
             dessineDestination()
             carte.points(Couche.ALERTES, (long?.radars.orEmpty() + radarsOfficiels).take(60).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
-            carte.points(Couche.STATIONS, long?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s -> PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", etiquette = Choix.euros(s.gazole), forme = work.igor.commun.explorer.Famille.VOITURE) })
         }
+        dessineStations(p, a)
+    }
+
+    /**
+     * La couche STATIONS pendant le guidage, d'une seule source : les stations le long du trajet (route_along), les deux
+     * moins chères encore devant, redessinées avec la position. Un nouvel itinéraire attend sa réponse : les dernières restent.
+     */
+    private fun dessineStations(p: Parcours, a: Double) {
+        long?.stations?.let { stationsTrajet = it }
+        val devant = stationsTrajet.filter { s -> p.aLongDe(s.position, STATION_PRES_M)?.let { it >= a - STATION_PASSEE_M } ?: true }
+        val vues = devant.sortedBy { it.gazole }.take(2).mapIndexed { k, s -> PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", etiquette = Choix.euros(s.gazole), forme = work.igor.commun.explorer.Famille.VOITURE) }
+        if (vues == stationsVues) return
+        stationsVues = vues
+        carte.points(Couche.STATIONS, vues)
     }
 
     /** Par paliers (30, 55, 85, 115 km/h, 4 km/h d'hystérésis), plus près à 20 s d'un virage (le site, tick()). */
@@ -636,7 +654,8 @@ class Navigation(
         if (liste.isEmpty()) {
             stationsRecues = null; st.lignes.value = emptyList()
             st.note.value = erreur?.let { if (rp == null && rf == null) "Stations indisponibles : $it" else it } ?: "Aucune station trouvée autour."
-            carte.points(Couche.STATIONS, emptyList())
+            // Pendant le guidage, la carte garde les stations du trajet (une seule source).
+            if (!gu.actif.value) carte.points(Couche.STATIONS, emptyList())
             return@coroutineScope
         }
         stationsRecues = Triple(liste, lf, ici)
@@ -648,7 +667,8 @@ class Navigation(
         val (liste, prix, ici) = stationsRecues ?: return
         val l = Stations.lignes(liste, prix, ici, st.carburant.value, st.tri.value, ::surLeTrajet)
         st.lignes.value = l
-        if (!gu.actif.value || etat.panneaux.ouvert.value == Panneau.STATIONS)
+        // Pendant le guidage, la liste seulement : la carte garde les stations du trajet (une seule source).
+        if (!gu.actif.value)
             carte.points(Couche.STATIONS, l.mapIndexed { k, s -> PointCarte("station$k", s.station.position, if (s.moinsChere) PaletteExplorer.VERT else PaletteExplorer.BLEU, "gas-station", etiquette = s.prix?.let { s.prixTexte }, forme = work.igor.commun.explorer.Famille.VOITURE) })
     }
 
@@ -668,6 +688,9 @@ class Navigation(
 
     private companion object {
         const val VOIX = "voix"
+        /** Une station du trajet est « dessus » à moins de 1 km de la trace ; passée de plus de 50 m, elle s'efface. */
+        const val STATION_PRES_M = 1000.0
+        const val STATION_PASSEE_M = 50.0
         const val QUI_PARLE = "voix_qui"
         const val CARBURANT = "carburant"
         const val MODE = "mode"

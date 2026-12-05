@@ -62,6 +62,18 @@ object Soleil {
         return 90 - acos(cosZenith.coerceIn(-1.0, 1.0)) / RAD
     }
 
+    /** La luminosité de l'écran la nuit, sur le socle (de jour : 1, le plein). */
+    const val LUMINOSITE_NUIT = 0.3f
+
+    /**
+     * La luminosité de l'écran sur le socle, en mode trajet : pleine tant que le soleil est levé, [LUMINOSITE_NUIT]
+     * une fois couché (hauteur négative). Sans position : l'heure locale (la nuit de [work.igor.commun.Lumiere]).
+     */
+    fun luminositeSocle(instantMs: Long, ou: PointGeo?, heureLocale: Int): Float {
+        val nuit = if (ou != null) elevation(instantMs, ou) < 0 else work.igor.commun.Lumiere.preset(heureLocale) == "night"
+        return if (nuit) LUMINOSITE_NUIT else 1f
+    }
+
     private fun norm(d: Double) = d.mod(360.0)
     private fun julienEnMs(j: Double) = ((j - 2_440_587.5) * JOUR_MS).toLong()
 }

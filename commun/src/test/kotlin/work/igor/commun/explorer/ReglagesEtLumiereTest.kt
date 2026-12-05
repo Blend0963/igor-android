@@ -119,4 +119,13 @@ class ReglagesEtLumiereTest {
         assertFalse(Eclairage.NUIT.clair); assertFalse(Eclairage.CREPUSCULE.clair)
         assertNotNull(work.igor.commun.Lumiere.preset(12))
     }
+
+    @Test fun `on the dock the screen is full bright by day, dimmed at night`() {
+        assertEquals(1f, Soleil.luminositeSocle(ms(2026, 6, 21, 11, 50), paris, -1))
+        assertEquals(Soleil.LUMINOSITE_NUIT, Soleil.luminositeSocle(ms(2026, 12, 21, 23, 0), paris, -1))
+        // Sans position : l'heure locale.
+        assertEquals(1f, Soleil.luminositeSocle(0, null, 13))
+        assertEquals(Soleil.LUMINOSITE_NUIT, Soleil.luminositeSocle(0, null, 23))
+        assertEquals(0.3f, Soleil.LUMINOSITE_NUIT, 0.05f)
+    }
 }

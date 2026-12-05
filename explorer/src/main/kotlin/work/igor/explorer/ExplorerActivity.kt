@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,10 +41,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.mapbox.common.MapboxOptions
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.igor.commun.CarteMapbox as JetonCarte
 import work.igor.commun.SourceCarte
 import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.Soleil
 import work.igor.commun.explorer.SourceGeo
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.LiaisonCarte
@@ -120,6 +124,22 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
 
     @Composable
     private fun Ecran() {
+        // Sur le socle (un trajet s'enregistre) : l'écran reste allumé, en plein de jour, baissé la nuit ; revu chaque minute.
+        val socle by explorer.trajetEnCours.debut.collectAsState()
+        LaunchedEffect(socle != null) {
+            val w = window
+            if (socle == null) {
+                w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+                return@LaunchedEffect
+            }
+            w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            while (true) {
+                val l = Soleil.luminositeSocle(System.currentTimeMillis(), explorer.carte.position.value?.point, java.time.LocalTime.now().hour)
+                if (w.attributes.screenBrightness != l) w.attributes = w.attributes.apply { screenBrightness = l }
+                delay(60_000)
+            }
+        }
         Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
             when (val e = etat) {
                 Etat.Attente -> Message("Ouverture de la carte…")

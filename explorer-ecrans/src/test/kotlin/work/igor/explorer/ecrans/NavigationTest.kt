@@ -283,6 +283,35 @@ class NavigationTest {
         assertEquals(2, b.carte.points[Couche.STATIONS]!!.size)
     }
 
+    @Test fun `stations during guidance - one source (along the route), kept while a new route waits, the ones passed dropped`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(1_500); runCurrent()  // route_along, par la boucle
+        va(b, 2.0)
+        assertEquals(listOf("gazole0"), b.carte.points[Couche.STATIONS]!!.map { it.id })
+        // La recherche du panneau pendant le guidage remplit sa liste, pas la carte.
+        b.etat.stations.cherche(); runCurrent()
+        assertEquals(2, b.etat.stations.lignes.value.size)
+        assertEquals(listOf("gazole0"), b.carte.points[Couche.STATIONS]!!.map { it.id })
+        // Un nouvel itinéraire dont « ce qui longe » ne répond pas (encore) : les stations restent.
+        b.geo.refus["route_along"] = GeoException(502, "La carte (igor-geo) ne répond pas.")
+        val avant = b.geo.nombre("route")
+        advanceTimeBy(9_000); runCurrent()
+        repeat(6) { k ->
+            b.carte.recoit(PositionCarte(PointGeo(GeoFacticeGuidage.LAT0 + 0.001 * k, GeoFacticeGuidage.LON + 0.004), 90.0, 14.0, 5.0, T0 + testScheduler.currentTime))
+            advanceTimeBy(1_000); runCurrent()
+        }
+        assertEquals(avant + 1, b.geo.nombre("route"))
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals(listOf("gazole0"), b.carte.points[Couche.STATIONS]!!.map { it.id })
+        // La station passée (à 1 500 m) : elle s'efface avec la position.
+        va(b, 20.0)
+        advanceTimeBy(1_100); runCurrent()
+        va(b, 21.0)
+        assertTrue(b.carte.points[Couche.STATIONS]!!.isEmpty())
+    }
+
     private fun TestScope.stations(regle: (GeoFacticeGuidage) -> Unit): String? {
         val b = banc()
         regle(b.geo)
