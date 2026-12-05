@@ -219,4 +219,42 @@ class FileEnvoiTest {
         m.ecrit("file.index", null)
         assertNull(m.lit("file.index"))
     }
+
+    @Test fun `videe, la file ne garde rien, ni en attente, ni mis de cote, ni compteurs`() = runTest {
+        val m = FausseMemoire()
+        val f = FileEnvoi(m, horloge, maxElements = 2)
+        f.ajoute(geste(1)); f.ajoute(geste(2)); f.ajoute(geste(3))            // un perdu : la file est pleine
+        f.envoie(ClientVoiture(FaussePorte(refus(400, "requête refusée"), ok(), null))::element)
+        f.ajoute(trajet(4)); f.ajoute(Elements.defauts(DEFAUTS, "Car", t0))
+        f.envoie(ClientVoiture(FaussePorte(null))::element)
+        assertTrue(f.etat().enAttente > 0 && f.etat().refuses == 1 && f.perdus == 1 && f.etat().horsLigne)
+        f.vide()
+        assertEquals(work.igor.voiture.EtatFile(enAttente = 0, refuses = 0, dernierEnvoi = null, horsLigne = false), f.etat())
+        assertTrue(f.misDeCote().isEmpty())
+        assertEquals(0, f.perdus)
+        assertNull(f.arret)
+        assertTrue("rien ne reste dans la mémoire : ${m.cles.keys}", m.cles.isEmpty())
+        // Plus rien ne part, et la file sert de nouveau
+        val p = FaussePorte()
+        f.envoie(ClientVoiture(p)::element)
+        assertTrue(p.appels.isEmpty())
+        assertTrue(f.ajoute(geste(5)))
+        assertEquals(1, f.etat().enAttente)
+    }
+
+    @Test fun `videe, le dossier de la file est vide, meme d'un fichier orphelin`() = runTest {
+        val d = dossier.newFolder("oubli")
+        val f = FileEnvoi(d, horloge)
+        f.ajoute(trajet(1)); f.ajoute(geste(2))
+        f.envoie(ClientVoiture(FaussePorte(ok(), refus(400, "requête refusée")))::element)
+        // Un élément écrit juste avant un arrêt brutal : il n'est pas dans l'index
+        java.io.File(d, "file.e." + "%032x".format(9)).writeText(String(Charges.element(geste(9))))
+        java.io.File(d, "file.index.tmp").writeText("x")
+        f.vide()
+        assertEquals(emptyList<String>(), d.listFiles()!!.map { it.name })
+        val apres = FileEnvoi(d, horloge)
+        assertEquals(0, apres.etat().enAttente)
+        assertEquals(0, apres.etat().refuses)
+        assertNull(apres.etat().dernierEnvoi)
+    }
 }

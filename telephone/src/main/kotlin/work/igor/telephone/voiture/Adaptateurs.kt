@@ -33,6 +33,8 @@ import work.igor.voiture.obd.Elm327
 import work.igor.voiture.obd.Lecteur
 import work.igor.voiture.obd.LecteurDefauts
 import work.igor.voiture.obd.ObdProtocol
+import work.igor.voiture.obd.PidParser
+import work.igor.voiture.obd.PidRegistry
 import work.igor.voiture.obd.Scanner
 import java.io.IOException
 
@@ -76,9 +78,14 @@ class MoteurElm(
 
     override suspend fun litDefauts(): Defauts = defauts.lit()
 
+    /** 01 0C, demandé maintenant : pour juger un effacement quand la lecture en boucle n'a pas de régime récent. */
+    override suspend fun regime(): Double? = PidParser.parse(REGIME, elm.commande(PidRegistry.command(REGIME)))
+
     /** Moteur arrêté seulement (régime nul ou non lu, comme le dit le contrat) : sinon rien n'est envoyé à la voiture. */
     override suspend fun effaceDefauts(regime: Double?): Effacement =
         if (!OrdresObd.moteurArrete(regime)) OrdresObd.refus(horloge.maintenant()) else defauts.efface(regime)
+
+    private companion object { const val REGIME = 0x0C }
 }
 
 /** Les trajets, avec leur réglage : éteint, rien n'est compté et le trajet en cours se ferme. */
@@ -88,6 +95,7 @@ class TrajetsRegles(private val suivi: SuiviTrajets, private val actif: () -> Bo
     override fun termine(): Trajet? = suivi.termine()
     override val enCours: Trajet? get() = suivi.enCours
     override val dernier: Trajet? get() = suivi.dernier
+    override fun oublie() = suivi.oublie()
     private fun ferme(): Trajet? = if (suivi.enCours != null) suivi.termine() else null
 }
 
@@ -121,6 +129,9 @@ class EnvoyeurIgor(
     fun geste(g: Geste) { file.ajoute(Elements.geste(g, horloge.maintenant())) }
 
     override fun file(): EtatFile = file.etat()
+
+    /** « Oublier cet appareil » : la file est vidée, pour que rien de cette voiture ne parte vers le site appairé ensuite. */
+    fun oublie() { file.vide(); _joint.value = null }
 
     override suspend fun envoieFile(): EtatFile {
         val p = porte() ?: return file.etat()

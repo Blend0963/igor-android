@@ -6,9 +6,9 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import work.igor.voiture.EtatLiaison
+import work.igor.voiture.Masque
 import work.igor.voiture.android.Adaptateur
 import work.igor.voiture.android.Lien
-import work.igor.voiture.android.Masque
 import work.igor.voiture.android.Voiture
 
 /** Les adaptateurs déjà associés à l'autoradio, et l'essai de l'un d'eux. */

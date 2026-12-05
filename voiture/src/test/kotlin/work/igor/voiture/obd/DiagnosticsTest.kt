@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.voiture.CodeDefaut
 import work.igor.voiture.Moniteur
+import java.io.IOException
 
 /** Les défauts (essais d'obd2mqtt portés, `DiagnosticsTest`) et l'effacement refusé moteur tournant. */
 class DiagnosticsTest {
@@ -153,5 +154,36 @@ class DiagnosticsTest {
         assertTrue(DtcDescriptions.describe("P1351").contains("Peugeot"))
         assertTrue(DtcDescriptions.describe("U0100").contains("Réseau"))
         assertEquals("Allumage ou ratés d'allumage", DtcDescriptions.describe("P0399"))
+    }
+
+    @Test fun `une erreur de l'adaptateur aux modes 03 ou 07 leve une erreur au lieu de dire aucun code`() = runTest {
+        for (erreur in listOf("UNABLE TO CONNECT", "BUS ERROR", "CAN ERROR", "BUS INIT: ...ERROR", "SEARCHING...\rUNABLE TO CONNECT")) {
+            val au03 = FausseLiaison(mapOf("0101" to "41 01 00 07 65 00", "03" to erreur, "07" to "47 00"))
+            assertTrue("03 : $erreur", runCatching { lecteur(au03).lit() }.exceptionOrNull() is IOException)
+            val au07 = FausseLiaison(mapOf("0101" to "41 01 00 07 65 00", "03" to "43 00", "07" to erreur))
+            assertTrue("07 : $erreur", runCatching { lecteur(au07).lit() }.exceptionOrNull() is IOException)
+        }
+    }
+
+    @Test fun `un calculateur qui ne repond a rien leve une erreur`() = runTest {
+        // « NO DATA » aux trois demandes : le contact est coupé, ce n'est pas « aucun code »
+        assertTrue(runCatching { lecteur(FausseLiaison()).lit() }.exceptionOrNull() is IOException)
+    }
+
+    @Test fun `NO DATA d'un calculateur qui repond par ailleurs reste l'absence normale de codes`() = runTest {
+        // Le voyant est lu : « NO DATA » aux modes 03 et 07 veut dire « rien à signaler » (comme dans obd2mqtt)
+        val d = lecteur(FausseLiaison(mapOf("0101" to "41 01 00 07 65 00"))).lit()
+        assertEquals(false, d.voyant)
+        assertTrue(d.codes.isEmpty() && d.enAttente.isEmpty())
+        // Le mode 03 répond « aucun code » : « NO DATA » à 01 01 et au mode 07 (calculateur KWP ancien) n'est pas une erreur
+        val kwp = lecteur(FausseLiaison(mapOf("03" to "43 00 00 00 00 00 00"))).lit()
+        assertNull(kwp.voyant)
+        assertTrue(kwp.codes.isEmpty() && kwp.enAttente.isEmpty())
+    }
+
+    @Test fun `le message d'une panne d'effacement ne porte ni adresse Bluetooth ni adresse de site`() = runTest {
+        val panne = lecteur(FausseLiaison(repond = { throw IOException("socket aa:bb:cc:dd:ee:ff fermé par 192.0.2.7") })).efface(regime = 0.0)
+        assertFalse(panne.reussi)
+        assertEquals("Erreur : socket …:EE:FF fermé par (adresse)", panne.message)
     }
 }

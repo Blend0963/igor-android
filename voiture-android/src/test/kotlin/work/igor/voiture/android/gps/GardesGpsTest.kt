@@ -27,4 +27,10 @@ class GardesGpsTest {
     @Test fun `the permission action is Igor's own`() {
         assertTrue(GpsUsb.ACTION_ACCES.startsWith("work.igor."))
     }
+
+    @Test fun `la reponse a la demande d'acces n'est crue que si elle vise ce paquet`() {
+        assertTrue(GardesGps.accesPourNous("paquet.essai", "paquet.essai"))
+        assertFalse(GardesGps.accesPourNous(null, "paquet.essai"))
+        assertFalse(GardesGps.accesPourNous("autre.paquet", "paquet.essai"))
+    }
 }

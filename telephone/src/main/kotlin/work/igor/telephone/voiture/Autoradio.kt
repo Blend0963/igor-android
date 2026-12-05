@@ -151,6 +151,7 @@ object Autoradio {
         override fun recoit(m: work.igor.voiture.Mesure) = s.recoit(m)
         override fun tic() = s.tic()
         override fun termine() = s.termine()
+        override fun oublie() = s.oublie()
         override val enCours get() = s.enCours
         override val dernier get() = s.dernier
     }
@@ -204,10 +205,17 @@ object Autoradio {
         Voiture.ordre(ordre)
     }
 
-    /** L'appareil est oublié : le carnet gardé s'en va, plus rien ne part vers le site. La lecture de la voiture continue. */
+    /**
+     * L'appareil est oublié : le carnet gardé s'en va, et avec lui tout ce qui attendait de partir (la file d'envoi, le
+     * trajet en cours gardé, le dernier trajet) : rien de cette voiture n'ira au site auquel l'appareil sera appairé
+     * ensuite. La lecture de la voiture continue ; l'adaptateur choisi et les réglages restent (ils sont de la voiture).
+     */
     fun oublie() {
         runCatching { carnetGarde.oublie() }
         synchronized(this) { client = null; appairage = null }
+        runCatching { envoyeur.oublie() }
+        runCatching { Voiture.oublieTrajets(app) }
+        runCatching { Voiture.file(file.etat()) }
         _carnet.value = null
         _telephone.value = null
         majLien()

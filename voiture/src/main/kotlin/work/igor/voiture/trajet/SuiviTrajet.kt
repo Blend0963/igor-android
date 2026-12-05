@@ -97,6 +97,19 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         return aRendre.removeFirstOrNull()
     }
 
+    /**
+     * « Oublier cet appareil » : le trajet en cours, sa copie gardée et le dernier trajet s'en vont sans être rendus
+     * (ils ne partiront pas vers un autre site). Si le moteur tourne, un trajet neuf part à la mesure suivante.
+     */
+    fun oublie() {
+        courant = null
+        dernier = null
+        aRendre.clear()
+        moteurArreteDepuisMs = null
+        gardeA = null
+        memoire.ecrit(CLE, null)
+    }
+
     private fun part(a: Long) {
         // Le démarreur tire la batterie vers le bas une seconde ou deux juste avant que le moteur tourne
         val creux = tensions.minOfOrNull { it.second }?.takeIf { it < CREUX_MAX_V }

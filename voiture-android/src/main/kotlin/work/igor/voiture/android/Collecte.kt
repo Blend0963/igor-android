@@ -19,6 +19,7 @@ import work.igor.voiture.EtatVoiture
 import work.igor.voiture.Horloge
 import work.igor.voiture.Journal
 import work.igor.voiture.Liaison
+import work.igor.voiture.Masque
 import work.igor.voiture.Mesure
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -64,6 +65,8 @@ class Collecte(
     @Volatile private var calculateurVu = false
     @Volatile private var effacementEnAttente = false
     private var dernierEffacement: Effacement? = null
+    /** Quand le régime a été lu pour la dernière fois (temps écoulé : l'heure d'un autoradio peut être figée). */
+    @Volatile private var regimeVuA: Long? = null
 
     // ── Les demandes, de n'importe quel fil ─────────────────────────────────────────────────────────────────────────
 
@@ -164,6 +167,24 @@ class Collecte(
         }
     }
 
+    /**
+     * Le régime sur lequel juger un effacement : celui de la lecture en boucle s'il a moins de [REGIME_MAX_MS], sinon
+     * une lecture faite maintenant (01 0C). Si elle échoue : null, et la règle du contrat s'applique (inconnu = arrêté).
+     */
+    private suspend fun regimePourEffacer(moteur: MoteurObd): Double? {
+        val vu = etat.value.mesures[REGIME]
+        val a = regimeVuA
+        if (vu != null && a != null && horloge.ecoule() - a <= REGIME_MAX_MS) return vu.valeur
+        return try {
+            moteur.regime()
+        } catch (x: CancellationException) {
+            throw x
+        } catch (x: Exception) {
+            journal.note("Régime non lu avant l'effacement : ${x.message}")
+            null
+        }
+    }
+
     private suspend fun session(passe: Boolean) {
         val a = reglages.adaptateur ?: throw IllegalStateException("Aucun adaptateur Bluetooth choisi")
         while (relances.tryReceive().isSuccess) Unit
@@ -196,6 +217,7 @@ class Collecte(
                 val lues = HashMap<Int, Mesure>()
                 moteur.mesures().collect { m ->
                     lues[m.pid] = m
+                    if (m.pid == REGIME) regimeVuA = horloge.ecoule()
                     val fini = trajets?.let { t -> essaie { synchronized(verrouTrajets) { t.recoit(m) } } }
                     etat.update { it.copy(mesures = HashMap(lues), cycleMs = moteur.cycleMs()) }
                     publieTrajets()
@@ -205,6 +227,7 @@ class Collecte(
             }
         } finally {
             withContext(NonCancellable) { runCatching { liaison.ferme() } }
+            regimeVuA = null
             etat.update { it.copy(mesures = emptyMap(), protocole = null, cycleMs = null) }
         }
     }
@@ -238,7 +261,7 @@ class Collecte(
                 if (horloge.ecoule() - demande.a <= EFFACEMENT_MAX_MS) {
                     annonce("Effacement des défauts…")
                     val e = try {
-                        moteur.effaceDefauts(etat.value.mesures[REGIME]?.valeur)
+                        moteur.effaceDefauts(regimePourEffacer(moteur))
                     } catch (x: CancellationException) {
                         throw x
                     } catch (x: Exception) {
@@ -260,16 +283,15 @@ class Collecte(
     /**
      * Publie le compte rendu d'une tentative d'effacement. Les écrans attendent un compte rendu dont l'heure diffère du
      * précédent : il en porte toujours une nouvelle (même si l'horloge de l'autoradio n'a pas avancé), et il est publié
-     * même quand les défauts n'ont jamais été lus (un relevé vide le porte alors, comme dans la file).
+     * à part (`EtatVoiture.effacement`), même quand les défauts n'ont jamais été lus. Il ne fabrique jamais de relevé :
+     * sans lecture, les défauts restent « pas encore lus ».
      */
     private fun publieEffacement(brut: Effacement): Effacement {
-        val avant = listOfNotNull(etat.value.defauts?.effacement?.a, dernierEffacement?.a).maxOrNull()
+        val v = etat.value
+        val avant = listOfNotNull(v.effacement?.a, v.defauts?.effacement?.a, dernierEffacement?.a).maxOrNull()
         val e = if (avant != null && brut.a <= avant) brut.copy(a = avant + 1) else brut
         dernierEffacement = e
-        etat.update {
-            val d = it.defauts ?: Defauts(voyant = null, codes = emptyList(), enAttente = emptyList(), moniteurs = emptyList(), a = e.a, effacement = null)
-            it.copy(defauts = d.copy(effacement = e))
-        }
+        etat.update { it.copy(effacement = e, defauts = it.defauts?.copy(effacement = e)) }
         return e
     }
 
@@ -294,6 +316,13 @@ class Collecte(
         val fini = essaie { synchronized(verrouTrajets) { t.termine() } }
         publieTrajets()
         if (fini != null) depose { it.trajet(fini) }
+    }
+
+    /** « Oublier cet appareil » : le trajet en cours et le dernier trajet s'en vont, sans partir dans la file. */
+    fun oublieTrajets() {
+        val t = trajets ?: return
+        essaie { synchronized(verrouTrajets) { t.oublie() } }
+        publieTrajets()
     }
 
     private fun publieTrajets() {
@@ -355,6 +384,8 @@ class Collecte(
 
     companion object {
         const val REGIME = 0x0C
+        /** Au-delà, le régime de la lecture en boucle est trop vieux pour juger un effacement. */
+        const val REGIME_MAX_MS = 2_000L
         const val DEFAUTS_MS = 60_000L
         const val EFFACEMENT_MAX_MS = 2 * 60_000L
         const val TIC_MS = 10_000L

@@ -250,4 +250,23 @@ class SuiviTrajetTest {
         assertEquals(3600 / 832.0, suivi.enCours!!.fuelLitres, 0.01)
         assertEquals(3600 / 832.0 / 72 * 100, suivi.enCours!!.fuelL100!!, 0.01)
     }
+
+    @Test fun `oublie, ni trajet en cours, ni trajet garde, ni dernier trajet`() {
+        // Un trajet fini, puis un autre en cours
+        val t = roule(0, List(600) { 50.0 })
+        val arret = roule(t, List(2 * (SuiviTrajet.PAUSE_MS / 1000).toInt() + 2) { 0.0 }, regime = 0.0)
+        assertNotNull(suivi.dernier)
+        roule(arret, List(600) { 50.0 })
+        assertNotNull(suivi.enCours)
+        assertNotNull(memoire.lit(SuiviTrajet.CLE))
+
+        suivi.oublie()
+        assertNull(suivi.enCours)
+        assertNull(suivi.dernier)
+        assertNull(memoire.lit(SuiviTrajet.CLE))
+        assertNull(suivi.tic())
+        assertNull(suivi.termine())
+        // Une application relancée ne retrouve rien
+        assertNull(SuiviTrajet(memoire, horloge).let { it.enCours ?: it.dernier })
+    }
 }

@@ -53,6 +53,11 @@ data class EtatVoiture(
     val liaison: EtatLiaison, val adaptateur: String?, val protocole: String?, val cycleMs: Long?,
     val mesures: Map<Int, Mesure>, val defauts: Defauts?, val trajet: Trajet?, val dernierTrajet: Trajet?,
     val position: PositionVoiture?, val file: EtatFile, val message: String?,
+    /**
+     * Le compte rendu de la dernière tentative d'effacement, publié même quand les défauts n'ont jamais été lus : un
+     * effacement raté ne fabrique pas de relevé ([defauts] reste null, « pas encore lus »).
+     */
+    val effacement: Effacement? = null,
 ) {
     companion object {
         /** Avant tout démarrage : à l'arrêt, rien de lu, rien en attente. */

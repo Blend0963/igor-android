@@ -188,6 +188,7 @@ class CollecteTest {
         assertEquals(EtatLiaison.Lecture, b.liaison)
         assertTrue(b.moteur.appels.any { it.startsWith("efface") })
         assertEquals(true, b.etat.value.defauts?.effacement?.reussi)
+        assertEquals(b.etat.value.defauts?.effacement, b.etat.value.effacement)
         assertTrue(b.envoyeur!!.deposes.contains("effacement true"))
     }
 
@@ -202,8 +203,10 @@ class CollecteTest {
         advanceTimeBy(1_000)
         assertFalse(b.moteur.appels.any { it.startsWith("efface") })
         assertTrue(b.envoyeur!!.deposes.contains("effacement false"))
-        // Les écrans attendent ce compte rendu : il est publié même quand les défauts n'ont jamais été lus
-        assertEquals(false, b.etat.value.defauts?.effacement?.reussi)
+        // Les écrans attendent ce compte rendu : il est publié même quand les défauts n'ont jamais été lus…
+        assertEquals(false, b.etat.value.effacement?.reussi)
+        // … sans fabriquer un relevé : « pas encore lus », jamais « aucun défaut »
+        assertNull(b.etat.value.defauts)
         // La demande ne reste pas en attente : le moteur est de nouveau laissé tranquille
         b.moteur.calculateurMuet = false
         advanceTimeBy(60_000)
@@ -217,6 +220,8 @@ class CollecteTest {
         b.collecte.effaceDefauts()
         advanceTimeBy(500)
         assertTrue(b.moteur.appels.contains("efface(850.0)"))
+        // Le régime vient d'être lu par la boucle : il n'est pas redemandé
+        assertFalse(b.moteur.appels.contains("regime"))
         assertEquals(false, b.etat.value.defauts?.effacement?.reussi)
         assertEquals(1, b.etat.value.defauts?.codes?.size)
         assertTrue(b.envoyeur!!.deposes.contains("effacement false"))
@@ -361,5 +366,73 @@ class CollecteTest {
         assertFalse(b.etat.value.message!!.contains("00:11:22"))
         assertFalse(journal.lignes.value.any { it.contains("00:11:22") })
         assertTrue(journal.lignes.value.any { it.contains("…:44:55") })
+    }
+
+    @Test fun `un effacement dont la relecture echoue garde l'ancien releve`() = runTest {
+        val b = Banc(this)
+        b.moteur.regime = 0.0
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(1_000)
+        val avant = b.etat.value.defauts!!
+        assertEquals(1, avant.codes.size)
+        b.moteur.defautsEnPanne = true
+        b.collecte.effaceDefauts()
+        advanceTimeBy(500)
+        assertEquals(true, b.etat.value.effacement?.reussi)
+        // Rien n'a été relu : les codes d'avant restent montrés avec leur heure, pas « aucun défaut »
+        assertEquals(avant.codes, b.etat.value.defauts?.codes)
+        assertEquals(avant.a, b.etat.value.defauts?.a)
+    }
+
+    @Test fun `avant d'effacer, un regime jamais lu est demande au calculateur`() = runTest {
+        val b = Banc(this)
+        // La demande est servie dès la connexion, avant la première mesure ; le moteur tourne
+        b.collecte.effaceDefauts()
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(50)
+        assertTrue(b.moteur.appels.toString(), b.moteur.appels.containsAll(listOf("regime", "efface(850.0)")))
+        assertEquals(false, b.etat.value.effacement?.reussi)
+        assertEquals(1, b.moteur.codes.size)
+    }
+
+    @Test fun `avant d'effacer, un regime de plus de deux secondes est relu`() = runTest {
+        val b = Banc(this, heureFigee = true)
+        b.moteur.regime = 0.0
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(1_000)
+        assertEquals(0.0, b.etat.value.mesures[0x0C]?.valeur)
+        // La lecture traîne ; entre-temps, le moteur a démarré
+        b.moteur.gele = true
+        b.moteur.regime = 900.0
+        advanceTimeBy(Collecte.REGIME_MAX_MS + 500)
+        b.collecte.effaceDefauts()
+        advanceTimeBy(500)
+        assertTrue(b.moteur.appels.toString(), b.moteur.appels.containsAll(listOf("regime", "efface(900.0)")))
+        assertFalse(b.moteur.appels.contains("efface(0.0)"))
+        assertEquals(false, b.etat.value.effacement?.reussi)
+    }
+
+    @Test fun `si le regime ne se lit pas, la regle du contrat reste, inconnu vaut arrete`() = runTest {
+        val b = Banc(this)
+        b.moteur.regimeEnPanne = true
+        b.collecte.effaceDefauts()
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(50)
+        assertTrue(b.moteur.appels.toString(), b.moteur.appels.containsAll(listOf("regime", "efface(null)")))
+    }
+
+    @Test fun `oublier l'appareil efface le trajet en cours et le dernier trajet`() = runTest {
+        val b = Banc(this)
+        b.suivi!!.enCours = trajet(2_000, active = true)
+        b.suivi.dernier = trajet(1_000)
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(1_000)
+        assertNotNull(b.etat.value.trajet); assertNotNull(b.etat.value.dernierTrajet)
+        b.collecte.oublieTrajets()
+        assertEquals(1, b.suivi.oublis)
+        assertNull(b.etat.value.trajet); assertNull(b.etat.value.dernierTrajet)
+        advanceTimeBy(60_000)
+        assertNull(b.etat.value.trajet); assertNull(b.etat.value.dernierTrajet)
+        assertFalse(b.envoyeur!!.deposes.any { it.startsWith("trajet") })
     }
 }

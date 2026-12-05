@@ -1,6 +1,7 @@
 package work.igor.voiture.ecrans
 
 import work.igor.voiture.Defauts
+import work.igor.voiture.Effacement
 import work.igor.voiture.EtatFile
 import work.igor.voiture.EtatLiaison
 import work.igor.voiture.EtatVoiture
@@ -383,11 +384,16 @@ object ReglesEffacement {
     const val ATTENTE_MS = 45_000L
     const val AFFICHAGE_MS = 30_000L
 
-    /** Fait avancer l'effacement : le compte rendu de la voiture, le délai sans réponse, puis le retour au repos. */
-    fun suit(etat: EtatEffacement, defauts: Defauts?, maintenant: Long): EtatEffacement = when (etat) {
+    /**
+     * Le compte rendu de la dernière tentative : celui que la voiture publie à part (il existe même quand les défauts
+     * n'ont jamais été lus), sinon celui que porte le relevé ; le plus récent des deux.
+     */
+    fun compteRendu(e: EtatVoiture): Effacement? = listOfNotNull(e.effacement, e.defauts?.effacement).maxByOrNull { it.a }
+
+    /** Fait avancer l'effacement : le [compte] rendu de la voiture, le délai sans réponse, puis le retour au repos. */
+    fun suit(etat: EtatEffacement, compte: Effacement?, maintenant: Long): EtatEffacement = when (etat) {
         EtatEffacement.Repos -> etat
         is EtatEffacement.EnCours -> {
-            val compte = defauts?.effacement
             when {
                 compte != null && compte.a != etat.avant ->
                     if (compte.reussi) EtatEffacement.Reussi(compte.message.ifBlank { "Défauts effacés." }, maintenant)

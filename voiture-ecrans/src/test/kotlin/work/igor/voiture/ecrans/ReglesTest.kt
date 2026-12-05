@@ -173,17 +173,30 @@ class ReglesTest {
 
     @Test fun `l'effacement attend le compte rendu suivant puis revient au repos`() {
         val enCours = EtatEffacement.EnCours(t, avant = null)
-        assertEquals(enCours, ReglesEffacement.suit(enCours, Jeu.SAIN, t + 2_000))
-        val reussi = ReglesEffacement.suit(enCours, Jeu.efface(true, "Défauts effacés.").defauts, t + 3_000)
+        assertEquals(enCours, ReglesEffacement.suit(enCours, Jeu.SAIN.effacement, t + 2_000))
+        val reussi = ReglesEffacement.suit(enCours, ReglesEffacement.compteRendu(Jeu.efface(true, "Défauts effacés.")), t + 3_000)
         assertEquals(EtatEffacement.Reussi("Défauts effacés.", t + 3_000), reussi)
-        val rate = ReglesEffacement.suit(enCours, Jeu.efface(false, "Refusé par le calculateur.").defauts, t + 3_000)
+        val rate = ReglesEffacement.suit(enCours, ReglesEffacement.compteRendu(Jeu.efface(false, "Refusé par le calculateur.")), t + 3_000)
         assertEquals(EtatEffacement.Rate("Refusé par le calculateur.", t + 3_000), rate)
         // Un vieux compte rendu (celui d'avant la demande) n'est pas pris pour la réponse.
-        val vieux = Jeu.efface(true, "ancien", t - 86_400_000L).defauts
+        val vieux = ReglesEffacement.compteRendu(Jeu.efface(true, "ancien", t - 86_400_000L))
         assertEquals(EtatEffacement.EnCours(t, t - 86_400_000L), ReglesEffacement.suit(EtatEffacement.EnCours(t, t - 86_400_000L), vieux, t + 3_000))
         // Sans réponse : raté, dit simplement.
-        assertTrue(ReglesEffacement.suit(enCours, Jeu.SAIN, t + 46_000) is EtatEffacement.Rate)
+        assertTrue(ReglesEffacement.suit(enCours, Jeu.SAIN.effacement, t + 46_000) is EtatEffacement.Rate)
         assertEquals(EtatEffacement.Repos, ReglesEffacement.suit(reussi, null, t + 40_000))
         assertEquals(reussi, ReglesEffacement.suit(reussi, null, t + 10_000))
+    }
+
+    @Test fun `un effacement rate sans lecture ne fait pas dire aucun defaut`() {
+        // La voiture publie le compte rendu à part : les défauts restent « pas encore lus »
+        val e = Jeu.CONTACT.copy(defauts = null, effacement = work.igor.voiture.Effacement(false, "Le calculateur ne répond pas.", t + 2_000))
+        val rate = ReglesEffacement.suit(EtatEffacement.EnCours(t, avant = null), ReglesEffacement.compteRendu(e), t + 3_000)
+        assertEquals(EtatEffacement.Rate("Le calculateur ne répond pas.", t + 3_000), rate)
+        val bilan = Regles.bilan(e, emptySet(), t + 3_000)
+        assertEquals("Pas encore de lecture des défauts", bilan.titre)
+        assertEquals(listOf("non lu", "non lus"), bilan.points.take(2).map { it.detail })
+        // Le plus récent des deux comptes rendus compte (celui du relevé peut dater d'avant)
+        val deux = Jeu.efface(true, "ancien", t - 1_000).copy(effacement = work.igor.voiture.Effacement(false, "nouveau", t + 1_000))
+        assertEquals("nouveau", ReglesEffacement.compteRendu(deux)?.message)
     }
 }

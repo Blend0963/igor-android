@@ -54,6 +54,12 @@ class FauxMoteur(private val horloge: Horloge) : MoteurObd {
     var codes = listOf(CodeDefaut("P0000", "Code inventé"))
     val appels = ArrayList<String>()
     var scansForces = 0
+    /** La lecture en boucle ne donne plus rien (le calculateur traîne), sans tomber. */
+    var gele = false
+    /** La lecture du régime à la demande (01 0C) tombe. */
+    var regimeEnPanne = false
+    /** La lecture des défauts tombe. */
+    var defautsEnPanne = false
 
     override suspend fun reinitialise() { appels += "reinitialise" }
     override suspend fun tension(): Double? { appels += "tension"; return tension }
@@ -72,13 +78,23 @@ class FauxMoteur(private val horloge: Horloge) : MoteurObd {
         var n = 0
         while (true) {
             delay(100)
+            if (gele) continue
             if (tombeApres?.let { n >= it } == true) throw IOException("Liaison perdue")
             emit(Mesure(if (n % 2 == 0) 0x0C else 0x0D, if (n % 2 == 0) regime else 42.0, horloge.maintenant()))
             n++
         }
     }
     override fun cycleMs(): Long? = 200
-    override suspend fun litDefauts(): Defauts { appels += "defauts"; return Defauts(false, codes, emptyList(), emptyList(), horloge.maintenant(), null) }
+    override suspend fun litDefauts(): Defauts {
+        appels += "defauts"
+        if (defautsEnPanne) throw IOException("Lecture des codes ratée")
+        return Defauts(false, codes, emptyList(), emptyList(), horloge.maintenant(), null)
+    }
+    override suspend fun regime(): Double? {
+        appels += "regime"
+        if (regimeEnPanne) throw IOException("Pas de réponse à 010C")
+        return regime
+    }
     override suspend fun effaceDefauts(regime: Double?): Effacement {
         appels += "efface($regime)"
         val tourne = regime != null && regime > 0
@@ -90,6 +106,7 @@ class FauxMoteur(private val horloge: Horloge) : MoteurObd {
 class FauxTrajets : SuiviTrajets {
     var recues = 0
     var tics = 0
+    var oublis = 0
     /** Le trajet à rendre au prochain appel (il « vient de se fermer »). */
     var aRendre: Trajet? = null
     override var enCours: Trajet? = null
@@ -97,6 +114,7 @@ class FauxTrajets : SuiviTrajets {
     private fun rend(): Trajet? = aRendre.also { if (it != null) { dernier = it; aRendre = null } }
     override fun recoit(m: Mesure): Trajet? { recues++; return rend() }
     override fun tic(): Trajet? { tics++; return rend() }
+    override fun oublie() { oublis++; aRendre = null; enCours = null; dernier = null }
     override fun termine(): Trajet? = (aRendre ?: enCours?.copy(active = false)).also { aRendre = null; enCours = null; if (it != null) dernier = it }
 }
 

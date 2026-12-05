@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.voiture.Masque
 import work.igor.voiture.android.bluetooth.Adaptateurs
 import work.igor.voiture.android.bluetooth.Liaisons
 import work.igor.voiture.android.bluetooth.RechercheAdaptateurs

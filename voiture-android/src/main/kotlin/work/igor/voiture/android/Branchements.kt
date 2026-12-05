@@ -32,7 +32,10 @@ interface MoteurObd {
     fun mesures(): Flow<Mesure>
     /** La durée d'un cycle de lecture (`Lecteur.cycleMs`), null avant le premier. */
     fun cycleMs(): Long?
+    /** Lève une `IOException` quand rien n'a pu être lu : l'ancien relevé est alors gardé. */
     suspend fun litDefauts(): Defauts
+    /** Le régime demandé maintenant au calculateur (01 0C), hors de la lecture en boucle ; null s'il ne le donne pas. */
+    suspend fun regime(): Double?
     /** Efface les défauts ; refusé moteur tournant ([regime] : le dernier régime lu, null s'il n'est pas connu). */
     suspend fun effaceDefauts(regime: Double?): Effacement
 }
@@ -49,6 +52,8 @@ interface SuiviTrajets {
     fun termine(): Trajet?
     val enCours: Trajet?
     val dernier: Trajet?
+    /** « Oublier cet appareil » : le trajet en cours, sa copie gardée et le dernier trajet s'en vont, sans être rendus. */
+    fun oublie()
 }
 
 /**

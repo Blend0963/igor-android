@@ -13,4 +13,10 @@ internal object GardesGps {
 
     /** `registerReceiver` avec « exporté ou non » : à partir d'Android 13 (API 33). */
     fun ecouteDeclaree(sdk: Int): Boolean = sdk >= 33
+
+    /**
+     * La réponse à la demande d'accès ([GpsUsb.ACTION_ACCES]) vise-t-elle bien ce paquet, comme celle que l'application
+     * a préparée ? Avant Android 13 (ou sur un faux « Android 13 »), l'écoute ne peut pas se dire « non exportée ».
+     */
+    fun accesPourNous(paquetDeLIntention: String?, nous: String): Boolean = paquetDeLIntention == nous
 }

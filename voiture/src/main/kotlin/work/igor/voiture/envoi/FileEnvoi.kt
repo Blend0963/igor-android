@@ -67,6 +67,8 @@ class FileEnvoi(
     private var perdusTotal = 0
     private var dernierEnvoi: Long? = null
     private var horsLigne = false
+    /** Change à chaque [vide] : la réponse d'un envoi parti avant ne compte plus. */
+    private var generation = 0
 
     /** Pourquoi le dernier envoi s'est arrêté ; null s'il est allé au bout. */
     @Volatile var arret: ArretFile? = null
@@ -135,21 +137,39 @@ class FileEnvoi(
     }
 
     /**
+     * « Oublier cet appareil » : tout ce que la file garde s'en va (en attente, mis de côté, compteurs, fichiers), pour
+     * que rien de cette voiture ne parte vers le site auquel l'appareil sera appairé ensuite. Un envoi déjà parti ne se
+     * rattrape pas ; sa réponse ne remet rien dans la file.
+     */
+    fun vide() = synchronized(verrou) {
+        attente.keys.forEach { memoire.ecrit(CLE_E + it, null) }
+        cote.keys.forEach { memoire.ecrit(CLE_R + it, null) }
+        listOf(INDEX, INDEX_COTE, REFUSES, PERDUS, DERNIER).forEach { memoire.ecrit(it, null) }
+        attente.clear(); cote.clear()
+        octets = 0; refusesTotal = 0; perdusTotal = 0; dernierEnvoi = null; horsLigne = false
+        generation++
+        arret = null
+        // Dans un dossier : aussi ce que l'index ne connaît pas (un élément écrit juste avant un arrêt brutal).
+        (memoire as? MemoireDossier)?.vide()
+    }
+
+    /**
      * Rejoue la file : [poste] envoie un corps au site (`ClientVoiture::element`) et lève s'il n'y a pas de réseau.
      * À appeler quand le lien revient « en direct », puis de temps en temps tant qu'il reste des éléments.
      */
     suspend fun envoie(poste: suspend (ByteArray) -> Answer): EtatFile = unSeulEnvoi.withLock {
         while (true) {
-            val tete = synchronized(verrou) { attente.values.firstOrNull() } ?: break
+            val (tete, depart) = synchronized(verrou) { attente.values.firstOrNull()?.let { it to generation } } ?: break
             val reponse = try {
                 poste(tete.corps)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                synchronized(verrou) { horsLigne = true }
-                arret = ArretFile.HorsLigne
+                synchronized(verrou) { if (depart == generation) { horsLigne = true; arret = ArretFile.HorsLigne } }
                 return@withLock etat()
             }
+            // La file a été vidée pendant l'envoi : cette réponse n'est plus la sienne.
+            if (synchronized(verrou) { depart != generation }) return@withLock etat()
             synchronized(verrou) { horsLigne = false }
             val mot = ClientVoiture.mot(reponse.body)
             val stop: ArretFile? = when (reponse.status) {
@@ -236,6 +256,11 @@ class MemoireDossier(private val dossier: File) : Memoire {
         } catch (_: Exception) {
             // Disque plein ou dossier retiré : la file reste en mémoire vive, l'envoi continue.
         }
+    }
+
+    /** Efface tous les fichiers du dossier (il n'a pas de sous-dossier). */
+    @Synchronized fun vide() {
+        try { dossier.listFiles()?.forEach { if (it.isFile) it.delete() } } catch (_: Exception) { }
     }
 
     private companion object { val NOM = Regex("^[a-z0-9][a-z0-9._-]{0,80}$") }

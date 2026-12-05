@@ -91,4 +91,18 @@ class NmeaTest {
         assertEquals("\$GPGGA,1*00", lignes.last())
         assertEquals(true, lignes.all { it.length <= 200 })
     }
+
+    @Test fun `la table des satellites est bornee`() {
+        // Un préfixe qui n'est pas fait de deux majuscules n'entre pas
+        val bruit = NmeaAccumulator()
+        for (p in listOf("gp", "G1", "GPX", "P", "")) bruit.feed(avecSomme("${p}GSV,1,1,05"))
+        assertNull(bruit.inView)
+        // Huit constellations au plus : un récepteur déréglé (ou faux) ne remplit pas la mémoire
+        val acc = NmeaAccumulator()
+        for (a in 'A'..'Z') acc.feed(avecSomme("${a}ZGSV,1,1,01"))
+        assertEquals(8, acc.inView)
+        // Une constellation déjà connue est toujours mise à jour
+        acc.feed(avecSomme("AZGSV,1,1,04"))
+        assertEquals(11, acc.inView)
+    }
 }

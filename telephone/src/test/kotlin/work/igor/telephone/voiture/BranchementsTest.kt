@@ -127,7 +127,8 @@ class BranchementsTest {
     // ── Les trajets ─────────────────────────────────────────────────────────────────────────────────────────────────
 
     private class Suivi : SuiviTrajets {
-        var recues = 0; var tics = 0; var termines = 0
+        var recues = 0; var tics = 0; var termines = 0; var oublis = 0
+        override fun oublie() { oublis++; enCours = null; dernier = null }
         override var enCours: Trajet? = null
         override var dernier: Trajet? = null
         override fun recoit(m: Mesure): Trajet? { recues++; return null }
@@ -150,6 +151,36 @@ class BranchementsTest {
         assertNull(t.recoit(Mesure(0x0C, 850.0, 3)))
         assertNull(t.tic())
         assertEquals(1 to 1, s.recues to s.tics)
+    }
+
+    @Test fun `les trajets - oublier l'appareil efface le trajet en cours et le dernier, meme reglage eteint`() {
+        for (actif in listOf(true, false)) {
+            val s = Suivi().apply { enCours = trajet(active = true); dernier = trajet(active = false) }
+            val t = TrajetsRegles(s) { actif }
+            t.oublie()
+            assertEquals(1, s.oublis)
+            assertNull(t.enCours); assertNull(t.dernier)
+            assertEquals(0, s.termines)  // rien n'est rendu : rien ne part dans la file
+        }
+    }
+
+    @Test fun `oublier l'appareil vide la file - rien ne part vers le site appaire ensuite`() = runTest {
+        val h = Heure()
+        var site: Site? = Site().apply { coupe = true }
+        val e = EnvoyeurIgor({ site?.porte }, FileEnvoi(Mem(), h), { "Voiture d'essai" }, h)
+        e.trajet(trajet(active = false))
+        e.defauts(Defauts(false, emptyList(), emptyList(), emptyList(), h.maintenant(), null))
+        e.geste(Geste.Plein)
+        assertEquals(3, e.envoieFile().enAttente)
+        assertEquals(false, e.joint.value)
+        e.oublie()
+        assertEquals(0, e.file().enAttente)
+        assertNull(e.joint.value)
+        // Appairé à un autre site : il ne reçoit rien de ce qui attendait
+        val autre = Site { Answer(200, "{\"ok\":true,\"deja\":false}") }
+        site = autre
+        assertEquals(0, e.envoieFile().enAttente)
+        assertTrue(autre.appels.isEmpty())
     }
 
     // ── L'OBD ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -214,6 +245,15 @@ class BranchementsTest {
         assertTrue(m.effaceDefauts(0.0).reussi)
         assertTrue(m.effaceDefauts(null).reussi)
         assertEquals(2, liaison.recues.count { it == "04" })
+    }
+
+    @Test fun `le regime se lit a la demande, hors de la lecture en boucle`() = runTest {
+        val mem = Mem()
+        val tourne = Elm { c -> if (c == "010C") "41 0C 0D 48" else "OK" }
+        assertEquals(850.0, MoteurElm(tourne, journal, mem, Reglages(mem), Heure()).regime()!!, 0.0)
+        assertEquals(listOf("010C"), tourne.recues)
+        // Le calculateur ne le donne pas : inconnu
+        assertNull(MoteurElm(Elm { "NO DATA" }, journal, mem, Reglages(mem), Heure()).regime())
     }
 
     @Test fun `with nothing to read, the reading fails instead of spinning`() = runTest {

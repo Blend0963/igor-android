@@ -109,6 +109,16 @@ object Voiture {
     /** L'état de la file d'envoi, quand il change hors de la lecture (un geste du carnet noté lecture arrêtée, « Envoyer maintenant »). */
     fun file(f: EtatFile) = etatVivant.update { it.copy(file = f) }
 
+    /**
+     * « Oublier cet appareil » : le trajet en cours (et sa copie gardée) et le dernier trajet s'en vont, pour ne pas partir
+     * vers le site auquel l'appareil sera appairé ensuite. La lecture continue ; l'adaptateur et les réglages restent.
+     */
+    fun oublieTrajets(c: Context) {
+        val trajets = runCatching { branche(c)?.trajets }.getOrNull()
+        collecte?.oublieTrajets() ?: runCatching { trajets?.oublie() }
+        etatVivant.update { it.copy(trajet = null, dernierTrajet = null) }
+    }
+
     /** Une phrase à montrer et à noter au journal (un geste qui n'a pas pu se faire) ; jamais de secret ni d'adresse. */
     fun signale(message: String) = dit(message)
 

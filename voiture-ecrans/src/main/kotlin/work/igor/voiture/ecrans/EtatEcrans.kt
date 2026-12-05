@@ -115,7 +115,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
                 refus = blocage
                 return null
             }
-            effacement = EtatEffacement.EnCours(maintenant, voiture.defauts?.effacement?.a)
+            effacement = EtatEffacement.EnCours(maintenant, ReglesEffacement.compteRendu(voiture)?.a)
         }
         return c.geste
     }
@@ -126,7 +126,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
 
     /** Un nouvel état de la voiture, ou une seconde de plus : l'effacement avance, les courbes s'allongent. */
     fun recoit(voiture: EtatVoiture, moteur: MoteurUsine?, maintenant: Long) {
-        effacement = ReglesEffacement.suit(effacement, voiture.defauts, maintenant)
+        effacement = ReglesEffacement.suit(effacement, ReglesEffacement.compteRendu(voiture), maintenant)
         if (!Regles.enLecture(voiture)) return
         var change = false
         for (pid in COURBES) voiture.mesures[pid]?.let { if (historique.ajoute(it)) change = true }

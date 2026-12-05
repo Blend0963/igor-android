@@ -38,6 +38,7 @@ class ContratsTest {
     @Test fun `the starting state, stopped, nothing read, nothing waiting`() {
         val e = EtatVoiture.ARRET
         assertEquals(EtatLiaison.Arret, e.liaison)
+        assertNull(e.effacement)
         assertTrue(e.mesures.isEmpty())
         assertNull(e.defauts); assertNull(e.trajet); assertNull(e.dernierTrajet); assertNull(e.position); assertNull(e.message)
         assertEquals(EtatFile(enAttente = 0, refuses = 0, dernierEnvoi = null, horsLigne = false), e.file)

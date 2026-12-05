@@ -47,6 +47,8 @@ class GpsUsb(c: Context, private val memoire: Memoire, private val journal: Jour
     private var tache: Job? = null
     private var actif = false
     private var ecoute = false
+    /** L'écoute de la réponse d'accès a pu se dire « non exportée » (Android 13 et plus) ; sinon, on trie par le paquet. */
+    @Volatile private var accesNonExporte = false
     // La fenêtre d'accès d'Android est montrée une fois au plus par branchement.
     @Volatile private var demande = false
 
@@ -58,7 +60,7 @@ class GpsUsb(c: Context, private val memoire: Memoire, private val journal: Jour
                 // La réponse à la demande d'accès. On ne croit pas l'annonce (une autre application peut l'imiter) : on
                 // relit l'accès auprès d'Android, et une lecture en cours n'est jamais interrompue par elle. Refusé ou
                 // fenêtre fermée : pas redemandé avant un rebranchement.
-                ACTION_ACCES -> if (tache?.isActive != true) relance()
+                ACTION_ACCES -> if ((accesNonExporte || GardesGps.accesPourNous(intent.`package`, app.packageName)) && tache?.isActive != true) relance()
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> if (trouve() == null) {
                     tache?.cancel()
                     poste.oublieUsb(System.currentTimeMillis())
@@ -82,27 +84,31 @@ class GpsUsb(c: Context, private val memoire: Memoire, private val journal: Jour
             val filtre = IntentFilter().apply {
                 addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
                 addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
-                addAction(ACTION_ACCES)
             }
-            ecoute = runCatching { inscrit(filtre) }.isSuccess
+            // La réponse à la demande d'accès ne vient que d'Android, au nom de l'application : écoute non exportée.
+            ecoute = runCatching { inscrit(filtre, exporte = true); accesNonExporte = inscrit(IntentFilter(ACTION_ACCES), exporte = false) }
+                .onFailure { runCatching { app.unregisterReceiver(annonces) } }
+                .isSuccess
         }
         demande = false
         relance()
     }
 
-    // Les annonces USB viennent du système. « Exporté » ne se dit qu'à partir d'Android 13 ; un autoradio qui ment sur sa
-    // version n'a pas l'appel : l'ancien suit.
+    // Les annonces USB viennent du système. « Exporté » ou non ne se dit qu'à partir d'Android 13 ; un autoradio qui ment
+    // sur sa version n'a pas l'appel : l'ancien suit, et la réponse à la demande d'accès est alors triée par son paquet
+    // ([GardesGps.accesPourNous]).
     @SuppressLint("UnspecifiedRegisterReceiverFlag", "InlinedApi")
-    private fun inscrit(filtre: IntentFilter) {
+    private fun inscrit(filtre: IntentFilter, exporte: Boolean): Boolean {
         if (GardesGps.ecouteDeclaree(Build.VERSION.SDK_INT)) {
             try {
-                app.registerReceiver(annonces, filtre, Context.RECEIVER_EXPORTED)
-                return
+                app.registerReceiver(annonces, filtre, if (exporte) Context.RECEIVER_EXPORTED else Context.RECEIVER_NOT_EXPORTED)
+                return true
             } catch (e: NoSuchMethodError) {
                 // Faux « Android 13 ».
             }
         }
         app.registerReceiver(annonces, filtre)
+        return false
     }
 
     private fun arrete() {

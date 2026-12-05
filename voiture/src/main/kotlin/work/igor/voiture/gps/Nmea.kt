@@ -111,7 +111,11 @@ class NmeaAccumulator {
                 hdop = f[8].toDoubleOrNull()
                 altitude = if (quality > 0) f[9].toDoubleOrNull() else null
             }
-            "GSV" -> if (f.size > 3) f[3].toIntOrNull()?.let { inViewBy[f[0].dropLast(3)] = it }
+            "GSV" -> if (f.size > 3) f[3].toIntOrNull()?.let { n ->
+                // Deux majuscules (GP, GL, GA, BD, GN…) et peu de clés : un récepteur déréglé ne remplit pas la mémoire.
+                val emetteur = f[0].dropLast(3)
+                if (EMETTEUR.matches(emetteur) && (emetteur in inViewBy || inViewBy.size < EMETTEURS_MAX)) inViewBy[emetteur] = n
+            }
             "RMC" -> if (f.size > 9 && f[2] == "A") {
                 val lat = Nmea.coordinate(f[3], f[4]) ?: return null
                 val lon = Nmea.coordinate(f[5], f[6]) ?: return null
@@ -132,6 +136,11 @@ class NmeaAccumulator {
             }
         }
         return null
+    }
+
+    private companion object {
+        val EMETTEUR = Regex("^[A-Z]{2}$")
+        const val EMETTEURS_MAX = 8
     }
 }
 
