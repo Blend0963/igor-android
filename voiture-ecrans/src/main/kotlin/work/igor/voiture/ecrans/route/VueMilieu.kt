@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,13 +44,10 @@ import work.igor.voiture.conduite.Sens
 import work.igor.voiture.ecrans.Barlow
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Grand
-import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.Textes
 import work.igor.voiture.ecrans.Titre
 import work.igor.voiture.guidage.Milieu
-import work.igor.voiture.guidage.NiveauRadar
-import work.igor.voiture.guidage.PanneauRadar
 import work.igor.voiture.guidage.VueDuMilieu
 import work.igor.voiture.guidage.VueItineraires
 import work.igor.voiture.guidage.VueMilieu
@@ -116,13 +111,8 @@ object VueMilieuRegles {
     /** « 1 accélération forte », « 3 accélérations fortes », vide à zéro. */
     fun accelerations(n: Int): String = when { n <= 0 -> ""; n == 1 -> "1 accélération forte"; else -> "$n accélérations fortes" }
 
-    /** « 420 m » → « 420 » et « m » ; « ≈ 1,2 km » → « ≈ 1,2 » et « km ». */
-    fun coupeDistance(d: String): Pair<String, String> {
-        val i = d.lastIndexOf(' ')
-        return if (i > 0) d.substring(0, i) to d.substring(i + 1) else d to ""
-    }
-
-    fun couleur(n: NiveauRadar): Color = if (n == NiveauRadar.Rouge) Couleurs.rouge else Couleurs.ambre
+    /** « 420 m » → « 420 » et « m » ; « ≈ 1,2 km » → « ≈ 1,2 » et « km » (la même coupe que la colonne de guidage). */
+    fun coupeDistance(d: String): Pair<String, String> = work.igor.voiture.ecrans.route.coupeDistance(d)
 }
 
 @Composable
@@ -134,7 +124,7 @@ internal fun VueMilieuRoute(
     itineraires: @Composable (VueItineraires, Modifier) -> Unit = { _, _ -> },
     jonction: @Composable (Milieu.Jonction, Modifier) -> Unit = { _, _ -> },
     dernierTrajet: @Composable (Modifier) -> Unit = {},
-    radar: @Composable (VueRadar, Modifier) -> Unit = { r, m -> RadarEnGrand(r, m) },
+    radar: @Composable (VueRadar, Modifier) -> Unit = { r, m -> CadreRadar(r, m) },
 ) {
     // Le fondu ne joue qu'au changement de sorte : la dernière valeur de chaque sorte est gardée pour celle qui s'en va.
     val derniers = remember { mutableMapOf<KClass<out Milieu>, Milieu>() }
@@ -306,39 +296,5 @@ private fun Courbe(points: List<Double>, moyenne: Double?, modifier: Modifier) {
         moyenne?.let { m ->
             drawLine(Couleurs.vert.copy(alpha = 0.7f), Offset(0f, y(m)), Offset(size.width, y(m)), strokeWidth = 1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
         }
-    }
-}
-
-// ── Le radar en grand ──
-
-/** Le radar en grand : fond rouge au-dessus de la limite, ambre à la limite ou en dessous. */
-@Composable
-internal fun RadarEnGrand(r: VueRadar, modifier: Modifier = Modifier) {
-    val k = VueMilieuRegles.couleur(r.niveau)
-    CarteLiseree(k, modifier, fond = Couleurs.teinte(k, 0.1f).let { Color(it.red * 0.75f, it.green * 0.75f, it.blue * 0.75f) }, bord = k) {
-        Titre("radar")
-        Spacer(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            when (r.panneau) {
-                PanneauRadar.Limite -> Panneau(r.limite, 140)
-                PanneauRadar.Feu, PanneauRadar.PassageANiveau -> Box(
-                    Modifier.width(140.dp).aspectRatio(1f).clip(RoundedCornerShape(70.dp)).background(Couleurs.rouge).padding(15.dp).clip(RoundedCornerShape(55.dp)).background(Color(0xFFF7F4EE)),
-                    contentAlignment = Alignment.Center,
-                ) { work.igor.voiture.ecrans.Picto(Icone.Alerte, Couleurs.fond, 64.dp) }
-            }
-            Column(Modifier.padding(start = 26.dp)) {
-                Texte(r.quoi, 26, k, lignes = 1)
-                val (n, u) = VueMilieuRegles.coupeDistance(r.distance)
-                Grand(n, u, 72)
-            }
-        }
-        Canvas(Modifier.fillMaxWidth().padding(horizontal = 50.dp, vertical = 14.dp).height(12.dp)) {
-            val c = CornerRadius(6.dp.toPx())
-            drawRoundRect(Couleurs.trait, cornerRadius = c)
-            drawRoundRect(k, size = Size(size.width * r.barre.toFloat().coerceIn(0f, 1f), size.height), cornerRadius = c)
-        }
-        if (r.message.isNotEmpty()) Texte(r.message, 30, k, lignes = 1, centre = true, modifier = Modifier.fillMaxWidth())
-        r.note?.let { Texte(it, 14, Couleurs.pale, lignes = 1, centre = true, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) }
-        Spacer(Modifier.weight(1f))
     }
 }
