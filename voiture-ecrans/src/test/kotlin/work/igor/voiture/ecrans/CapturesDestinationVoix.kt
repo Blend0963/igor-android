@@ -125,14 +125,14 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
     ))
     private val bureau = DestinationTrame("Bureau", 48.85, 2.35)
     private val lieux = listOf(
-        LieuTrouve("Boulangerie du Marché", "12 place du Marché · Saint-Aubin", 48.1, 2.1, 2100),
-        LieuTrouve("Boulangerie Les Tilleuls", "4 avenue des Tilleuls · Saint-Aubin", 48.1, 2.1, 2900),
-        LieuTrouve("Boulangerie de la Gare", "1 rue de la Gare · Bréval", 48.1, 2.1, 5200),
-        LieuTrouve("Au Pain Doré", "zone des Peupliers · Bréval", 48.1, 2.1, 6000),
-        LieuTrouve("Boulangerie Martin", "3 rue Haute · Neauphlette", 48.1, 2.1, 7400),
-        LieuTrouve("Le Fournil des Prés", "route de Dreux · Saint-Aubin", 48.1, 2.1, 8100),
-        LieuTrouve("La Mie Câline du Centre", "place de l'Église · Bréval", 48.1, 2.1, 9300),
-        LieuTrouve("Boulangerie du Lavoir", "chemin du Lavoir · Lommoye", 48.1, 2.1, 11400),
+        LieuTrouve("Boulangerie du Marché", "12 place du Marché · Val-Songe", 48.1, 2.1, 2100),
+        LieuTrouve("Boulangerie Les Tilleuls", "4 avenue des Tilleuls · Val-Songe", 48.1, 2.1, 2900),
+        LieuTrouve("Boulangerie de la Gare", "1 rue de la Gare · Valfleury", 48.1, 2.1, 5200),
+        LieuTrouve("Au Pain Doré", "zone des Peupliers · Valfleury", 48.1, 2.1, 6000),
+        LieuTrouve("Boulangerie Martin", "3 rue Haute · Les Aulnaies", 48.1, 2.1, 7400),
+        LieuTrouve("Le Fournil des Prés", "route de Fontclaire · Val-Songe", 48.1, 2.1, 8100),
+        LieuTrouve("La Mie Câline du Centre", "place de l'Église · Valfleury", 48.1, 2.1, 9300),
+        LieuTrouve("Boulangerie du Lavoir", "chemin du Lavoir · Pré-Rêvé", 48.1, 2.1, 11400),
     )
     private val stations = listOf(
         StationTrouvee("Station de la Vallée", 48.1, 2.1, 4800, 1.689, false, true, 1),

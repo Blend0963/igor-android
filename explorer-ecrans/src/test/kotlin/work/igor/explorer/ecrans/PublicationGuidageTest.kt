@@ -165,8 +165,8 @@ class ConversionGuidageTest {
 
     @Test fun `the junction carries its sign - lanes, exit number, shields, places, the road that goes on`() {
         val r = itineraire(etapes = listOf(
-            pas(300, "STRAIGHT", ""","refs":["A 13","E 5"]"""),
-            pas(900, "MOTORWAY_EXIT_RIGHT", ""","text":"Prenez la sortie","refs":["N 154"],"to":"Évreux, Rouen","exit":"17""""),
+            pas(300, "STRAIGHT", ""","refs":["A 99","E 5"]"""),
+            pas(900, "MOTORWAY_EXIT_RIGHT", ""","text":"Prenez la sortie","refs":["N 999"],"to":"Saint-Imaginaire, Valombre","exit":"17""""),
         ).joinToString(","))
         val p = Parcours(r)
         val sortie = p.virages[1]
@@ -174,9 +174,9 @@ class ConversionGuidageTest {
         val t = ConversionGuidage.jonction(p, sortie, modele, 600.0, "s,s,s*r")
         assertEquals("s,s,s*r", t.codeVoies)
         assertEquals("17", t.sortieNumero)
-        assertEquals(listOf("N 154"), t.numeros)
-        assertEquals("Évreux, Rouen", t.vers)
-        assertEquals(listOf("A 13", "E 5"), t.route)
+        assertEquals(listOf("N 999"), t.numeros)
+        assertEquals("Saint-Imaginaire, Valombre", t.vers)
+        assertEquals(listOf("A 99", "E 5"), t.route)
         // Sans code de voies : rien d'inventé.
         assertNull(ConversionGuidage.jonction(p, sortie, modele, 600.0, null).codeVoies)
     }

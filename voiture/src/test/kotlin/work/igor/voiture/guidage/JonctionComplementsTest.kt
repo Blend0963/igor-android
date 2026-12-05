@@ -8,17 +8,17 @@ import work.igor.commun.guidage.VirageTrame
 /** La vue de jonction lit les compléments du contrat (jonction.codeVoies, sortieNumero, numeros, vers, route), le virage à défaut. */
 class JonctionComplementsTest {
     private val sortie = JonctionTrame(
-        "sortie_droite", 600, cote = "d", voies = 3, ville = "Rouen",
-        codeVoies = "s,s,s,r*r", sortieNumero = "17", numeros = listOf("N 154"), vers = "Évreux, Bernay", route = listOf("A 13", "E 5"),
+        "sortie_droite", 600, cote = "d", voies = 3, ville = "Valombre",
+        codeVoies = "s,s,s,r*r", sortieNumero = "17", numeros = listOf("N 999"), vers = "Saint-Imaginaire, Clairmont", route = listOf("A 99", "E 5"),
     )
 
     @Test fun `the exit sign is read from the junction itself`() {
         val v = JonctionModele.vue(sortie, 600.0, null)
-        assertEquals("sortie 17 · Évreux", v.mot)
+        assertEquals("sortie 17 · Saint-Imaginaire", v.mot)
         assertEquals(
             listOf(
-                PanneauJonction("", listOf("A 13", "E 5"), listOf("Rouen"), 0, false),
-                PanneauJonction("17", listOf("N 154"), listOf("Évreux · Bernay"), 1, true),
+                PanneauJonction("", listOf("A 99", "E 5"), listOf("Valombre"), 0, false),
+                PanneauJonction("17", listOf("N 999"), listOf("Saint-Imaginaire · Clairmont"), 1, true),
             ),
             v.panneaux,
         )
@@ -27,7 +27,7 @@ class JonctionComplementsTest {
 
     @Test fun `the junction wins over the turn, the turn fills what the junction lacks`() {
         val virage = VirageTrame("arrow-top-right", 600, "Prenez la sortie", direction = "Pontoise", numeros = listOf("D 14"), sortie = "12", voies = "s,r*r")
-        assertEquals("sortie 17 · Évreux", JonctionModele.vue(sortie, 600.0, virage).mot)
+        assertEquals("sortie 17 · Saint-Imaginaire", JonctionModele.vue(sortie, 600.0, virage).mot)
         assertEquals(4, JonctionModele.vue(sortie, 600.0, virage).voies.size)
         val nue = JonctionModele.vue(JonctionTrame("sortie_droite", 600, cote = "d"), 600.0, virage)
         assertEquals("sortie 12 · Pontoise", nue.mot)

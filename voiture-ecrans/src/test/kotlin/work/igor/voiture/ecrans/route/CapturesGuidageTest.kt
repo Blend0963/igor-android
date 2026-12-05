@@ -101,8 +101,8 @@ private val GUIDEE = TrameGuidage(
 )
 
 private val SORTIE = JonctionTrame(
-    "sortie_droite", 600, cote = "d", voies = 3, voiesSortie = 1, ville = "Rouen", suivant = VirageSuivant("arrow-right-top", "Tournez à droite", 800),
-    codeVoies = "s,s,s,r*r", sortieNumero = "17", numeros = listOf("N 154"), vers = "Évreux", route = listOf("A 13"),
+    "sortie_droite", 600, cote = "d", voies = 3, voiesSortie = 1, ville = "Valombre", suivant = VirageSuivant("arrow-right-top", "Tournez à droite", 800),
+    codeVoies = "s,s,s,r*r", sortieNumero = "17", numeros = listOf("N 999"), vers = "Saint-Imaginaire", route = listOf("A 99"),
 )
 private val ROND_POINT = JonctionTrame("rond_point", 180, cote = "d", branches = 5, sortie = 3, suivant = VirageSuivant("arrow-left-top", "Tournez à gauche", 220))
 
@@ -121,7 +121,7 @@ private fun vignette(id: String, depuis: Long = 2_000, prix: List<StationPrix>? 
 }
 
 private val PRIX_VALLEE = listOf(
-    StationPrix(48.91, 1.31, "12 place du Marché", "Saint-Aubin", mapOf("gazole" to 1.689, "e10" to 1.779, "sp98" to 1.899, "gplc" to 0.989), setOf("e85")),
+    StationPrix(48.91, 1.31, "12 place du Marché", "Val-Songe", mapOf("gazole" to 1.689, "e10" to 1.779, "sp98" to 1.899, "gplc" to 0.989), setOf("e85")),
 )
 
 private val RADAR_ROUGE = VueRadar(PanneauRadar.Limite, 90, "Radar fixe", "420 m", 0.58, "96 km/h · ralentissez de 6 km/h", NiveauRadar.Rouge, null)
@@ -177,7 +177,7 @@ abstract class CapturesGuidage(config: DeviceConfig) {
     @Test fun guideeStation() {
         val r = capture {
             Montage(
-                gauche = { ColonneGuidage(guidage(GUIDEE, AdresseVoiture(ville = "Saint-Aubin")), it) },
+                gauche = { ColonneGuidage(guidage(GUIDEE, AdresseVoiture(ville = "Val-Songe")), it) },
                 vignette = { Vignette(vignette(id(SorteFrise.Station, "Station de la Vallée"), prix = PRIX_VALLEE), onToucher = {}, onAjouterEtape = {}) },
                 vignetteX = FRISE.points.first { it.sorte == SorteFrise.Station }.x.toFloat(),
             )
@@ -188,7 +188,7 @@ abstract class CapturesGuidage(config: DeviceConfig) {
     }
 
     @Test fun jonctionSortie() {
-        val t = GUIDEE.copy(virage = VirageTrame("arrow-right-top", 600, "Sortie 17 · Évreux", rue = "A 13"), jonction = SORTIE, route = RouteTrame("A 13", 130))
+        val t = GUIDEE.copy(virage = VirageTrame("arrow-right-top", 600, "Sortie 17 · Saint-Imaginaire", rue = "A 99"), jonction = SORTIE, route = RouteTrame("A 99", 130))
         val jx = JonctionAffichee(SORTIE, 600.0)
         val r = capture {
             Montage(
@@ -206,7 +206,7 @@ abstract class CapturesGuidage(config: DeviceConfig) {
         val jx = JonctionAffichee(ROND_POINT, 180.0)
         capture {
             Montage(
-                gauche = { ColonneGuidage(guidage(t, AdresseVoiture(ville = "Saint-Aubin"), jx), it) },
+                gauche = { ColonneGuidage(guidage(t, AdresseVoiture(ville = "Val-Songe"), jx), it) },
                 milieu = { CadreJonction(JonctionModele.vue(ROND_POINT, 180.0, t.virage), it) },
                 frise = false,
             )
@@ -215,10 +215,10 @@ abstract class CapturesGuidage(config: DeviceConfig) {
 
     /** Sans la jonction au milieu : la sortie et ses écussons dans la colonne, la consigne longue qui défile. */
     @Test fun colonneSortieLongue() {
-        val t = GUIDEE.copy(virage = VirageTrame("arrow-top-right", 1_200, "Prenez la sortie 17 vers Évreux, Rouen et la zone d'activités des Peupliers",
-            direction = "Évreux, Rouen", numeros = listOf("N 154", "D 613"), sortie = "17", voies = "s,s,sb*b,b*b"))
+        val t = GUIDEE.copy(virage = VirageTrame("arrow-top-right", 1_200, "Prenez la sortie 17 vers Saint-Imaginaire, Valombre et la zone d'activités des Peupliers",
+            direction = "Saint-Imaginaire, Valombre", numeros = listOf("N 999", "D 999"), sortie = "17", voies = "s,s,sb*b,b*b"))
         val r = capture { Montage(gauche = { ColonneGuidage(guidage(t), it) }, milieu = { CadreJonction(JonctionModele.vue(SORTIE.copy(m = 1_200), 1_200.0, t.virage), it) }) }
-        assertTrue(r.textes.any { it == "direction Évreux, Rouen" })
+        assertTrue(r.textes.any { it == "direction Saint-Imaginaire, Valombre" })
     }
 
     @Test fun radarRouge() { capture { Montage(gauche = { ColonneGuidage(guidage(GUIDEE), it) }, milieu = { CadreRadar(RADAR_ROUGE, it) }) } }

@@ -87,7 +87,7 @@ class GuidageTest {
         assertEquals("Tournez à droite", Manoeuvres.dOsrm("turn", "right", "Rue de Paris").court)
         assertEquals("Tournez à droite sur Rue de Paris", Manoeuvres.dOsrm("turn", "right", "Rue de Paris").texte)
         assertEquals("Arrivée à destination, sur la gauche", Manoeuvres.dOsrm("arrive", "left", "").texte)
-        assertEquals("Partez par A 13", Manoeuvres.dOsrm("depart", null, "A 13").texte)
+        assertEquals("Partez par A 99", Manoeuvres.dOsrm("depart", null, "A 99").texte)
         assertEquals("Restez à gauche sur A 6", Manoeuvres.dOsrm("fork", "slight left", "A 6").texte)
     }
 
@@ -97,7 +97,7 @@ class GuidageTest {
         assertEquals("Tournez à droite, direction Pontoise", Manoeuvres.annonce(c, 20.0, true))
         assertEquals("direction Pontoise, Cergy", Manoeuvres.direction(c, "Tournez à droite"))
         assertEquals("direction Cergy", Manoeuvres.direction(c, "Sortie Pontoise"))
-        assertEquals("a", Manoeuvres.ecusson("A 13")); assertEquals("d", Manoeuvres.ecusson("D14")); assertEquals("", Manoeuvres.ecusson("X"))
+        assertEquals("a", Manoeuvres.ecusson("A 99")); assertEquals("d", Manoeuvres.ecusson("D14")); assertEquals("", Manoeuvres.ecusson("X"))
     }
 
     // --- la destination de l'autoradio ---

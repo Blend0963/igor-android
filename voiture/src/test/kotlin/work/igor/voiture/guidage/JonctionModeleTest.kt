@@ -119,9 +119,9 @@ class JonctionModeleTest {
 
     @Test fun `the words and the signs of an exit, a roundabout, a fork`() {
         val virage = VirageTrame("arrow-top-right", 600, "Prenez la sortie 12", direction = "Pontoise, Cergy / Beauvais", numeros = listOf("D 14", "N 184", "A 15"), sortie = "12", voies = "s,s,r*r")
-        val s = JonctionModele.vue(JonctionTrame("sortie_droite", 600, cote = "d", voies = 3, voiesSortie = 1, ville = "Rouen"), 580.0, virage)
+        val s = JonctionModele.vue(JonctionTrame("sortie_droite", 600, cote = "d", voies = 3, voiesSortie = 1, ville = "Valombre"), 580.0, virage)
         assertEquals("sortie 12 · Pontoise", s.mot); assertEquals("600 m", s.distance); assertNotNull(s.modele)
-        assertEquals(listOf(PanneauJonction("", emptyList(), listOf("Rouen"), 0, false), PanneauJonction("12", listOf("D 14", "N 184"), listOf("Pontoise · Cergy"), 1, true)), s.panneaux)
+        assertEquals(listOf(PanneauJonction("", emptyList(), listOf("Valombre"), 0, false), PanneauJonction("12", listOf("D 14", "N 184"), listOf("Pontoise · Cergy"), 1, true)), s.panneaux)
         assertEquals(listOf(false, false, true), s.voies.map { it.prendre })
         val g = JonctionModele.vue(JonctionTrame("sortie_gauche", 600, cote = "g"), 600.0, VirageTrame("arrow-top-left", 600, "Prenez la sortie"))
         assertEquals("", g.mot); assertEquals(listOf("sortie"), g.panneaux[0].textes); assertEquals(-1, g.panneaux[0].fleche); assertEquals(listOf("toutes directions"), g.panneaux[1].textes)

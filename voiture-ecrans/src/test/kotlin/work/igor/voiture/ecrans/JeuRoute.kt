@@ -50,8 +50,8 @@ object JeuRoute {
     val JONCTION = GUIDEE.copy(
         seq = 11,
         jonction = JonctionTrame(
-            "sortie_droite", 400, cote = "d", voies = 3, voiesSortie = 1, ville = "Rouen", suivant = VirageSuivant("arrow-right-top", "Tournez à droite", 800),
-            codeVoies = "s,s,s,r*r", sortieNumero = "17", numeros = listOf("N 154"), vers = "Évreux", route = listOf("A 13"),
+            "sortie_droite", 400, cote = "d", voies = 3, voiesSortie = 1, ville = "Valombre", suivant = VirageSuivant("arrow-right-top", "Tournez à droite", 800),
+            codeVoies = "s,s,s,r*r", sortieNumero = "17", numeros = listOf("N 999"), vers = "Saint-Imaginaire", route = listOf("A 99"),
         ),
     )
     val ITINERAIRES = TrameGuidage(
@@ -59,9 +59,9 @@ object JeuRoute {
         itineraires = OffreItineraires(
             T,
             listOf(
-                ChoixItineraire(33, 27.0, "par l'A 13", bouchonsMin = 6, peageEur = 2.4, peage = true),
-                ChoixItineraire(38, 24.5, "par la N 14"),
-                ChoixItineraire(41, 29.1, "par la D 6015", meteo = "averses"),
+                ChoixItineraire(33, 27.0, "par l'A 99", bouchonsMin = 6, peageEur = 2.4, peage = true),
+                ChoixItineraire(38, 24.5, "par la N 998"),
+                ChoixItineraire(41, 29.1, "par la D 9015", meteo = "averses"),
             ),
         ),
         meteoArrivee = MeteoArriveeTrame(9, "averses", "rainy"),
