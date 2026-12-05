@@ -1,0 +1,220 @@
+package work.igor.voiture.guidage
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import work.igor.commun.guidage.JonctionTrame
+import work.igor.commun.guidage.ResteTrame
+import work.igor.commun.guidage.RouteTrame
+import work.igor.commun.guidage.TrameGuidage
+import work.igor.commun.guidage.VirageSuivant
+import work.igor.commun.guidage.VirageTrame
+
+/** La colonne de guidage : ses états, la fraîcheur jugée à la réception, la vue prête à dessiner. */
+class EtatGuidageTest {
+    private fun etat() = EtatGuidage(Trames.UTC)
+    private val t0 = 5_000_000L
+
+    @Test fun `nothing received, where are we going`() {
+        val v = etat().vue(Ambiance(t0))
+        assertEquals(EtatColonne.SansItineraire, v.etat)
+        assertEquals("où allons-nous ?", v.titre)
+        assertNull(v.attente); assertFalse(v.frise); assertTrue(v.boutonsGps); assertNull(v.trame)
+    }
+
+    @Test fun `guided, the turn and the arrival ready to draw`() {
+        val e = etat()
+        assertTrue(e.recoit(Trames.guidee(1), t0))
+        val v = e.vue(Ambiance(t0 + 1000))
+        assertEquals(EtatColonne.Guide, v.etat); assertEquals("guidage", v.titre)
+        val g = v.virage!!
+        assertEquals("arrow-right-top", g.picto); assertEquals("300 m", g.distance); assertEquals("Tournez à droite", g.texte)
+        assertEquals("puis tournez à gauche · 150 m", g.puis); assertFalse(g.approx); assertFalse(g.continuez)
+        val a = v.arrivee!!
+        assertEquals("18:27", a.heure); assertEquals("14 km", a.reste); assertEquals(22, a.minutes)
+        assertEquals("+6 min", a.trafic); assertFalse(a.fluide); assertEquals("Maison", a.destination)
+        assertEquals(VueMeteo(7, "Pluie", "rainy"), v.meteoArrivee)
+        assertTrue(v.frise); assertNotNull(v.trame); assertEquals(t0, v.trameRecueA); assertNull(v.relaisVoulu)
+    }
+
+    @Test fun `distances in words as the original`() {
+        assertEquals("10 m", Mots.metres(4.0)); assertEquals("40 m", Mots.metres(44.0)); assertEquals("300 m", Mots.metres(320.0))
+        assertEquals("1,2 km", Mots.metres(1230.0)); assertEquals("1 km", Mots.metres(1000.0)); assertEquals("14 km", Mots.metres(14_200.0))
+    }
+
+    @Test fun `no jam reads fluide, no name reads a dash, a then already written is kept`() {
+        val e = etat()
+        e.recoit(TrameGuidage(seq = 1, a = 0, guide = true, virage = VirageTrame("arrow-up", 1200, "Continuez sur D 14", puis = "puis à gauche · 120 m", continuez = true, direction = "Pontoise"),
+            reste = ResteTrame(900, 20, Trames.A_18H27)), t0)
+        val v = e.vue(Ambiance(t0))
+        assertEquals("fluide", v.arrivee!!.trafic); assertTrue(v.arrivee!!.fluide); assertEquals("—", v.arrivee!!.destination); assertEquals(1, v.arrivee!!.minutes)
+        assertEquals("puis à gauche · 120 m", v.virage!!.puis); assertTrue(v.virage!!.continuez); assertEquals("1,2 km", v.virage!!.distance)
+        assertEquals("direction Pontoise", v.virage!!.direction)
+    }
+
+    @Test fun `a frame out of order is set aside, a restarted phone is heard after twenty seconds`() {
+        val e = etat()
+        assertTrue(e.recoit(Trames.guidee(10, m = 300), t0))
+        assertFalse(e.recoit(Trames.guidee(9, m = 900), t0 + 500))
+        assertFalse(e.recoit(Trames.guidee(10, m = 900), t0 + 600))
+        assertEquals("300 m", e.vue(Ambiance(t0 + 700)).virage!!.distance)
+        assertTrue(e.recoit(Trames.guidee(1, m = 900), t0 + 21_000))
+        assertEquals("900 m", e.vue(Ambiance(t0 + 21_000)).virage!!.distance)
+    }
+
+    @Test fun `a heartbeat saying not guided wipes the stale arrow`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        e.recoit(Trames.battement(2), t0 + 2000)
+        val v = e.vue(Ambiance(t0 + 2500))
+        assertEquals(EtatColonne.SansItineraire, v.etat); assertNull(v.virage); assertNull(v.attente)
+        assertNull(e.destination())
+    }
+
+    @Test fun `a destination set here with no guidance back is said after six seconds`() {
+        val e = etat()
+        e.destinationPosee("Gare", 48.8, 2.2, t0)
+        assertNull(e.vue(Ambiance(t0 + 5000)).attente)
+        val v = e.vue(Ambiance(t0 + 6500))
+        assertEquals(EtatColonne.SansItineraire, v.etat)
+        assertEquals("Destination : Gare — la carte du téléphone ne répond pas : ouvrez Igor sur le téléphone.", v.attente)
+        // Le téléphone, vivant, dit qu'il n'a rien : la destination posée ici reste, le message aussi.
+        e.recoit(Trames.battement(1), t0 + 7000)
+        assertNotNull(e.vue(Ambiance(t0 + 7500)).attente)
+        // Il la renvoie (il calcule) : plus de message.
+        e.recoit(Trames.battement(2).copy(destination = Trames.MAISON.copy(nom = "Gare")), t0 + 8000)
+        assertNull(e.vue(Ambiance(t0 + 20_000)).attente)
+        e.arrete()
+        assertNull(e.destination())
+    }
+
+    @Test fun `a refused gesture says to dock the phone at once`() {
+        val e = etat()
+        e.destinationPosee("Gare", 48.8, 2.2, t0)
+        e.gesteRefuse(t0 + 100)
+        assertEquals("Destination : Gare — posez le téléphone sur le socle : c'est sa carte qui calcule l'itinéraire.", e.vue(Ambiance(t0 + 200)).attente)
+    }
+
+    @Test fun `phone away and no trip, on the road with the street and the town`() {
+        val e = etat()
+        val v = e.vue(Ambiance(t0, telephonePresent = false, adresse = AdresseVoiture("Rue des Essais", "12", "Villeneuve", "95000")))
+        assertEquals(EtatColonne.SurLaRoute, v.etat); assertEquals("sur la route", v.titre)
+        assertEquals(VueSurLaRoute("12 Rue des Essais", "95000 Villeneuve"), v.surLaRoute)
+        assertEquals(VueSurLaRoute("Position inconnue", ""), e.vue(Ambiance(t0, telephonePresent = false)).surLaRoute)
+    }
+
+    @Test fun `silent twenty seconds while guided, the trip is cut and the relay is wanted`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        assertEquals(EtatColonne.Guide, e.vue(Ambiance(t0 + 19_000)).etat)
+        val v = e.vue(Ambiance(t0 + 20_000))
+        assertEquals(EtatColonne.Interrompu, v.etat); assertEquals("guidage interrompu", v.titre)
+        assertEquals("Vers Maison", v.interrompu!!.vers)
+        assertEquals("La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…).", v.interrompu!!.raison)
+        assertTrue(v.waze); assertFalse(v.frise); assertEquals(Trames.MAISON, v.relaisVoulu); assertNull(v.trame)
+        assertEquals("Le téléphone a quitté le socle : sa carte ne guide plus.", e.vue(Ambiance(t0 + 21_000, telephonePresent = false)).interrompu!!.raison)
+        assertEquals("L'autoradio calcule l'itinéraire pour reprendre le guidage…", e.vue(Ambiance(t0 + 21_000, relais = EtatRelais.Calcule)).interrompu!!.raison)
+        assertNull(e.vue(Ambiance(t0 + 21_000, relaisPermis = false)).relaisVoulu)
+    }
+
+    @Test fun `phone away but its frames still fresh, the guidance stays`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        assertEquals(EtatColonne.Guide, e.vue(Ambiance(t0 + 1000, telephonePresent = false)).etat)
+    }
+
+    @Test fun `offline or not paired, the vehicle only`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        val v = e.vue(Ambiance(t0 + 60_000, lien = Lien.HorsLigne))
+        assertEquals(EtatColonne.VehiculeSeul, v.etat); assertFalse(v.boutonsGps); assertFalse(v.frise); assertNull(v.relaisVoulu); assertNull(v.trame)
+        assertEquals(EtatColonne.VehiculeSeul, e.vue(Ambiance(t0, appaire = false)).etat)
+    }
+
+    @Test fun `the head unit guides alone, then the phone comes back`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        val relais = EtatRelais.Guide(Trames.guidee(0, m = 800, virage = VirageTrame("arrow-left-top", 800, "Tournez à gauche", rue = "Rue Neuve")))
+        val v = e.vue(Ambiance(t0 + 30_000, relais = relais, adresse = AdresseVoiture("Rue Vieille", ville = "Villeneuve")))
+        assertEquals(EtatColonne.Degrade, v.etat)
+        assertTrue(v.virage!!.approx); assertEquals("800 m", v.virage!!.distance); assertEquals("Rue Neuve", v.virage!!.puis)
+        assertEquals(VueDegrade("mode dégradé", "GPS de l'autoradio", "annonces un peu plus tôt, distances arrondies"), v.degrade)
+        assertTrue(v.waze); assertTrue(v.frise); assertEquals(relais.trame, v.trame); assertEquals(Trames.MAISON, v.relaisVoulu)
+        assertEquals(VuePlaque("Rue Vieille", "Villeneuve"), v.plaque)
+        // Hors ligne pendant qu'il guide : il continue (l'itinéraire est sur l'autoradio).
+        assertEquals(EtatColonne.Degrade, e.vue(Ambiance(t0 + 31_000, lien = Lien.HorsLigne, relais = relais)).etat)
+        e.recoit(Trames.guidee(2), t0 + 40_000)
+        val retour = e.vue(Ambiance(t0 + 40_000, relais = relais))
+        assertEquals(EtatColonne.Guide, retour.etat); assertNull(retour.relaisVoulu)
+        assertEquals("✓ téléphone sur le socle · sa carte reprend le guidage vers Maison", retour.bandeauRetour)
+        assertNotNull(e.vue(Ambiance(t0 + 45_000)).bandeauRetour)
+        e.recoit(Trames.guidee(3), t0 + 46_000)
+        assertNull(e.vue(Ambiance(t0 + 46_500)).bandeauRetour)
+    }
+
+    @Test fun `the relay failing leaves the cut trip`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        val v = e.vue(Ambiance(t0 + 30_000, relais = EtatRelais.Echec))
+        assertEquals(EtatColonne.Interrompu, v.etat)
+        assertEquals("La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…).", v.interrompu!!.raison)
+    }
+
+    @Test fun `arrival is shown, held eight seconds, then the idle block`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        e.recoit(TrameGuidage(seq = 2, a = 0, guide = true, destination = Trames.MAISON, virage = VirageTrame("flag-checkered", 0, "Vous êtes arrivé : Maison")), t0 + 2000)
+        val v = e.vue(Ambiance(t0 + 2000))
+        assertEquals(EtatColonne.Arrivee, v.etat); assertEquals("Vous êtes arrivé : Maison", v.arrive); assertFalse(v.frise)
+        e.recoit(Trames.battement(3), t0 + 4000)
+        assertEquals(EtatColonne.Arrivee, e.vue(Ambiance(t0 + 5000)).etat)
+        assertEquals(EtatColonne.SansItineraire, e.vue(Ambiance(t0 + 10_500)).etat)
+        // Loin de l'arrivée, le drapeau n'est que « plus de virage devant » : on guide encore.
+        val f = etat()
+        f.recoit(Trames.guidee(1, virage = VirageTrame("flag-checkered", 900, "Maison"), resteM = 900), t0)
+        assertEquals(EtatColonne.Guide, f.vue(Ambiance(t0)).etat)
+    }
+
+    @Test fun `while the junction view is on, the column tells what comes after`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        fun jx(modele: String) = JonctionAffichee(JonctionTrame(modele, 380, suivant = VirageSuivant("arrow-left-top", "Tournez à gauche", 220)), 180.0)
+        val v = e.vue(Ambiance(t0, jonction = jx("rond_point"))).virage!!
+        assertEquals("arrow-left-top", v.picto); assertEquals("400 m", v.distance); assertEquals("après le rond-point · Tournez à gauche", v.texte)
+        assertEquals("", v.puis); assertTrue(v.apresJonction)
+        assertEquals("après la sortie · Tournez à gauche", e.vue(Ambiance(t0, jonction = jx("sortie_droite"))).virage!!.texte)
+        assertEquals("après la sortie · Tournez à gauche", e.vue(Ambiance(t0, jonction = jx("echangeur"))).virage!!.texte)
+        assertEquals("après la bifurcation · Tournez à gauche", e.vue(Ambiance(t0, jonction = jx("bifurcation"))).virage!!.texte)
+        assertEquals("ensuite · Tournez à gauche", e.vue(Ambiance(t0, jonction = jx("carrefour"))).virage!!.texte)
+        // Dans la jonction (distance négative) : la distance du suivant seule.
+        assertEquals("200 m", e.vue(Ambiance(t0, jonction = jx("rond_point").copy(m = -30.0))).virage!!.distance)
+        // Sans suivant : le virage reste.
+        assertEquals("Tournez à droite", e.vue(Ambiance(t0, jonction = JonctionAffichee(JonctionTrame("carrefour", 100), 100.0))).virage!!.texte)
+    }
+
+    @Test fun `the plate takes the phone's street, the town from the head unit, and the limit is passed on`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1).copy(route = RouteTrame("Rue de la Trame", 50)), t0)
+        val v = e.vue(Ambiance(t0, adresse = AdresseVoiture("Rue du Capteur", ville = "Villeneuve")))
+        assertEquals(VuePlaque("Rue de la Trame", "Villeneuve"), v.plaque); assertEquals(50, v.limite)
+        e.recoit(Trames.guidee(2), t0 + 1000)
+        assertEquals(VuePlaque("Rue du Capteur", "Villeneuve"), e.vue(Ambiance(t0 + 1000, adresse = AdresseVoiture("Rue du Capteur", ville = "Villeneuve"))).plaque)
+        assertNull(e.vue(Ambiance(t0 + 1000)).plaque)
+    }
+
+    @Test fun `the next stop and its time`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1).let { it.copy(reste = it.reste!!.copy(etape = work.igor.commun.guidage.EtapeReste("Station", Trames.A_18H27 - 600_000))) }, t0)
+        assertEquals(VueEtape("Station", "18:17"), e.vue(Ambiance(t0)).etape)
+    }
+
+    @Test fun `off guidance, the fresh frame still feeds the middle`() {
+        val e = etat()
+        e.recoit(Trames.battement(1), t0)
+        assertNotNull(e.vue(Ambiance(t0 + 1000)).trame)
+        assertNull(e.vue(Ambiance(t0 + 21_000)).trame)
+    }
+}
