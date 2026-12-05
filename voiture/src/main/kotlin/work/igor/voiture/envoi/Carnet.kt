@@ -22,6 +22,10 @@ data class Carnet(
     val dernierTrajet: DernierTrajet?,
     /** Les gestes que le carnet propose (ceux que le site sait faire). */
     val gestes: List<Geste>,
+    /** La météo là où est la voiture ; null : le site n'en a pas (ou il est plus ancien). */
+    val meteo: Meteo? = null,
+    /** Le véhicule réglé sur le site (son nom, ses chiffres d'usine) ; null : rien n'est réglé. */
+    val vehicule: Vehicule? = null,
 )
 enum class EtatEcheance(val mot: String) { Ok("ok"), Bientot("bientot"), Depasse("depasse") }
 data class Echeance(val nom: String, val resteKm: Double?, val resteJours: Double?, val etat: EtatEcheance)
@@ -29,6 +33,10 @@ data class Echeance(val nom: String, val resteKm: Double?, val resteJours: Doubl
 data class Carburant(val moisEur: Double?, val mois: List<MoisCarburant>, val pleins: List<Plein>)
 data class MoisCarburant(val mois: String, val eur: Double?)
 data class Plein(val date: String?, val litres: Double?, val eur: Double?)
+/** [temp] en °C ; [condition] : le mot de Home Assistant (« cloudy », « snowy-rainy »…) ; l'un des deux au moins. [bientot] : « pluie vers 15 h », ou vide. */
+data class Meteo(val temp: Int?, val condition: String?, val bientot: String)
+/** Chaque champ est facultatif : null quand le site ne le donne pas. */
+data class Vehicule(val nom: String?, val chevaux: Int?, val regimePuissance: Int?, val coupleNm: Int?, val regimeCouple: Int?)
 data class DernierTrajet(val fin: Long?, val distanceKm: Double?, val dureeMin: Double?, val litres: Double?, val eur: Double?)
 
 /** Le décodage strict du carnet : listes fermées, bornes du contrat, rien de rendu tel quel. */
@@ -39,6 +47,9 @@ object CarnetWire {
     private const val LIMITE = 1e9
     private val MOIS = Regex("^\\d{4}-\\d{2}$")
     private val JOUR = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+    private val CONDITION = Regex("^[a-z][a-z-]{0,29}$")
+    private const val BIENTOT_MAX = 60
+    private const val NOM_MAX = 60
 
     /** null si ce n'est pas un carnet (`ok` absent ou faux, pas d'heure, pas un objet, trop gros). */
     fun lit(corps: String): Carnet? {
@@ -72,7 +83,27 @@ object CarnetWire {
             },
             gestes = ((o["gestes"] as? JsonArray) ?: JsonArray(emptyList())).take(Geste.entries.size * 2)
                 .mapNotNull { Geste.de(texte(it, 20)) }.filter { it != Geste.Reprendre }.distinct(),
+            meteo = (o["meteo"] as? JsonObject)?.let(::meteo),
+            vehicule = (o["vehicule"] as? JsonObject)?.let(::vehicule),
         )
+    }
+
+    /** Les bornes du site (site/voiture-meteo.ts) : sans température ni condition lisible, pas de météo. */
+    private fun meteo(o: JsonObject): Meteo? {
+        val temp = entier(o["temp"], -90, 70)
+        val condition = texteEntier(o["condition"], 30)?.takeIf { CONDITION.matches(it) }
+        if (temp == null && condition == null) return null
+        return Meteo(temp, condition, texteEntier(o["bientot"], BIENTOT_MAX).orEmpty())
+    }
+
+    /** Les bornes du site (voiture.json) : un champ hors bornes est absent ; rien de lisible, pas de véhicule. */
+    private fun vehicule(o: JsonObject): Vehicule? {
+        val v = Vehicule(
+            nom = texteEntier(o["nom"], NOM_MAX)?.trim()?.takeIf { it.isNotEmpty() },
+            chevaux = entier(o["chevaux"], 1, 2000), regimePuissance = entier(o["regime_puissance"], 100, 20_000),
+            coupleNm = entier(o["couple_nm"], 1, 5000), regimeCouple = entier(o["regime_couple"], 100, 20_000),
+        )
+        return v.takeIf { it != Vehicule(null, null, null, null, null) }
     }
 
     /** Le carnet réécrit dans la forme du site : pour le garder sur l'appareil. */
@@ -97,6 +128,15 @@ object CarnetWire {
             put("litres", n(t.litres)); put("eur", n(t.eur))
         } } ?: JsonNull)
         put("gestes", buildJsonArray { c.gestes.forEach { add(JsonPrimitive(it.mot)) } })
+        put("meteo", c.meteo?.let { m -> buildJsonObject {
+            put("temp", m.temp?.let(::JsonPrimitive) ?: JsonNull); put("condition", m.condition?.let(::JsonPrimitive) ?: JsonNull)
+            put("bientot", JsonPrimitive(m.bientot))
+        } } ?: JsonNull)
+        put("vehicule", c.vehicule?.let { v -> buildJsonObject {
+            v.nom?.let { put("nom", JsonPrimitive(it)) }
+            v.chevaux?.let { put("chevaux", JsonPrimitive(it)) }; v.regimePuissance?.let { put("regime_puissance", JsonPrimitive(it)) }
+            v.coupleNm?.let { put("couple_nm", JsonPrimitive(it)) }; v.regimeCouple?.let { put("regime_couple", JsonPrimitive(it)) }
+        } } ?: JsonNull)
     }
 
     private fun n(v: Double?): JsonElement = v?.let(::JsonPrimitive) ?: JsonNull
@@ -105,6 +145,12 @@ object CarnetWire {
     /** Un vrai nombre JSON, fini et vraisemblable ; un texte n'en est pas un. */
     private fun nombre(e: JsonElement?): Double? =
         primitif(e)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it.isFinite() && kotlin.math.abs(it) <= LIMITE }
+    /** Un nombre JSON entier, dans ses bornes ; « 12.5 », « "12" » et le hors bornes n'en sont pas. */
+    private fun entier(e: JsonElement?, min: Int, max: Int): Int? =
+        nombre(e)?.takeIf { it == Math.rint(it) && it >= min && it <= max }?.toInt()
+    /** Un texte pris en entier ou pas du tout : trop long ([max] points de code) ou avec un caractère de commande, il est écarté. */
+    private fun texteEntier(e: JsonElement?, max: Int): String? =
+        primitif(e)?.takeIf { it.isString }?.content?.takeIf { it.codePointCount(0, it.length) <= max && Charges.coupe(it, max) == it }
     private fun heure(e: JsonElement?): Long? = primitif(e)?.takeIf { !it.isString }?.longOrNull?.takeIf { it in 1..10_000_000_000_000L }
     private fun texte(e: JsonElement?, max: Int): String? =
         primitif(e)?.takeIf { it.isString }?.content?.takeIf { it.length <= 400 }?.let { Charges.coupe(it, max) }

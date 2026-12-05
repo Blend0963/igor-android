@@ -213,14 +213,14 @@ object Elements {
     }
 
     /**
-     * Le compte rendu d'un effacement, réussi ou refusé (moteur en marche). [d] : les défauts relus après, s'il y en a ;
-     * sans eux, un bloc vide porte le compte rendu (le site exige `last_clear`).
+     * Le compte rendu d'un effacement, réussi ou refusé (moteur en marche). [d] : les défauts relus, s'il y en a ; le
+     * compte rendu part avec eux. Sans eux, aucun relevé vide n'est inventé (il dirait « 0 code », ce qui n'a pas été
+     * lu) : seul l'appareil part, et le site note l'effacement sans rien envoyer à la maison.
      */
     fun effacement(d: Defauts?, e: Effacement, appareil: String, a: Long, douteuse: Boolean = Heures.douteuse(a)): Element {
         val nom = Charges.nomAppareil(appareil)
-        val avec = (d ?: Defauts(voyant = null, codes = emptyList(), enAttente = emptyList(), moniteurs = emptyList(), a = e.a, effacement = null))
-            .copy(effacement = e)
-        return Element(empreinte("effacement", nom, e.a), Sorte.Effacement, a, douteuse, diag(nom, avec))
+        val donnees = if (d != null) diag(nom, d.copy(effacement = e)) else Charges.objet("{\"device\":${Charges.texte(nom)}}")
+        return Element(empreinte("effacement", nom, e.a), Sorte.Effacement, a, douteuse, donnees)
     }
 
     /** Un geste du carnet (« plein fait », « vidange faite », « reprendre le trajet »). Chaque appui est un élément à lui. */

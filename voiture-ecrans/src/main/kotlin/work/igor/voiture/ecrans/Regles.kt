@@ -163,6 +163,21 @@ object Regles {
         else -> phraseLiaison(e.liaison)
     }
 
+    /**
+     * Les coupes propres de la météo du bandeau, de la plus courte à la plus longue : « 12 °C », « 12 °C · couvert »,
+     * « 12 °C · couvert · pluie vers 15 h ». Le bandeau montre la plus longue qui tient ([coupeMeteo]).
+     */
+    fun coupesMeteo(t: String?): List<String> {
+        val morceaux = t.orEmpty().split(SEPARATEUR).map { it.trim() }.filter { it.isNotEmpty() }
+        return morceaux.indices.map { morceaux.take(it + 1).joinToString(SEPARATEUR) }
+    }
+
+    /** Laquelle des coupes montrer, d'après leurs [largeurs] et la [place] : la plus longue qui tient, sinon la plus courte ; -1 sans météo. */
+    fun coupeMeteo(largeurs: List<Int>, place: Int): Int =
+        if (largeurs.isEmpty()) -1 else largeurs.indexOfLast { it <= place }.coerceAtLeast(0)
+
+    const val SEPARATEUR = " · "
+
     /** Combien des 16 pavés du régime sont allumés (350 tr/min par pavé). */
     fun pavesRegime(regime: Double?): Int = if (regime == null || regime <= 0) 0 else (regime / 350).roundToInt().coerceIn(1, 16)
 

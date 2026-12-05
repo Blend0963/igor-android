@@ -146,11 +146,22 @@ class ChargesTest {
         val d = Elements.defauts(DEFAUTS, "Car", 1_765_000_000_000)
         assertEquals(Sorte.Defauts, d.sorte)
         assertEquals(setOf("device", "diag"), d.donnees.keys)
-        // Sans relevé : un bloc vide porte le compte rendu, que le site exige.
-        val e = Elements.effacement(null, OrdresObd.refus(1_765_000_000_000), "Car", 1_765_000_000_000)
+        // Avec un relevé : il part avec le compte rendu de l'effacement.
+        val refus = OrdresObd.refus(1_765_000_000_000)
+        val e = Elements.effacement(DEFAUTS, refus, "Car", 1_765_000_000_000)
         val clear = e.donnees["diag"]!!.jsonObject["last_clear"]!!.jsonObject
         assertEquals("false", clear["success"]!!.jsonPrimitive.content)
+        assertEquals(1, e.donnees["diag"]!!.jsonObject["codes"]!!.jsonArray.size)
         assertEquals("effacement", objet(Charges.element(e))["kind"]!!.jsonPrimitive.content)
+        // Sans relevé : aucun relevé vide n'est inventé (il dirait « 0 code »). Le site note l'effacement sans `diag`.
+        val sans = Elements.effacement(null, refus, "Car", 1_765_000_000_000)
+        assertEquals("""{"device":"Car"}""", sans.donnees.toString())
+        assertEquals(Sorte.Effacement, sans.sorte)
+        val enveloppe = objet(Charges.element(sans))
+        assertEquals("effacement", enveloppe["kind"]!!.jsonPrimitive.content)
+        assertEquals(setOf("device"), enveloppe["data"]!!.jsonObject.keys)
+        // Le même effacement, relu ou non, garde son identifiant : le site ne le compte qu'une fois.
+        assertEquals(e.id, sans.id)
         val g = Elements.geste(Geste.FiltreGasoil, 1_765_000_000_000)
         assertEquals("{\"geste\":\"filtre-gasoil\"}", g.donnees.toString())
         assertNotEquals(g.id, Elements.geste(Geste.FiltreGasoil, 1_765_000_000_000).id)

@@ -86,6 +86,7 @@ object Jeu {
         ApplicationVue("boutique", "Applications", GenreApplication.Boutique), ApplicationVue("vehicule", "Véhicule", GenreApplication.Vehicule),
         ApplicationVue("android", "Réglages d'Android", GenreApplication.Reglages),
     )
+    const val METEO_BIENTOT = "12 °C · couvert · pluie vers 15 h"
     val MOTEUR = MoteurUsine(170, 4000, 370, 1500)
     val REGLAGES = ReglagesAutoradio(
         vehicule = "407",

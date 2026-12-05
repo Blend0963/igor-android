@@ -59,7 +59,7 @@ interface ReglagesVus {
 }
 
 data class ReglagesAutoradio(
-    /** Le nom court de la voiture, dans le bandeau (« 407 ») ; vide : rien. */
+    /** Le nom de la voiture, dans le bandeau (celui que le site donne) ; vide : rien. */
     val vehicule: String = "",
     /** Les appareils Bluetooth associés à l'autoradio. */
     val adaptateurs: List<AdaptateurVu> = emptyList(),
@@ -153,7 +153,10 @@ interface PortesAutoradio {
     val lien: StateFlow<EtatLien>
     val carnet: StateFlow<CarnetVu?>
     val telephone: StateFlow<TelephoneVu?>
-    /** La météo en une ligne (« 7 °C · couvert ») ; null : rien n'est montré. */
+    /**
+     * La météo en une ligne (« 7 °C · couvert », ou « 7 °C · couvert · pluie vers 15 h ») ; null : rien n'est montré.
+     * Le bandeau la coupe à un « · » quand la place manque.
+     */
     val meteo: StateFlow<String?>
     val reglages: ReglagesVus
     fun geste(g: GesteAutoradio)

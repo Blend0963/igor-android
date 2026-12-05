@@ -33,6 +33,22 @@ class ReglesTest {
         assertEquals("à l'instant", Textes.ilYA(t + 60_000, t))
     }
 
+    @Test fun `la meteo du bandeau se coupe a un separateur, jamais au milieu d'un mot`() {
+        assertEquals(listOf("12 °C", "12 °C · couvert", "12 °C · couvert · pluie vers 15 h"), Regles.coupesMeteo("12 °C · couvert · pluie vers 15 h"))
+        assertEquals(listOf("7 °C", "7 °C · couvert"), Regles.coupesMeteo("7 °C · couvert"))
+        assertEquals(listOf("brouillard"), Regles.coupesMeteo("  brouillard "))
+        assertTrue(Regles.coupesMeteo(null).isEmpty())
+        assertTrue(Regles.coupesMeteo("  ").isEmpty())
+        // La plus longue coupe qui tient dans la place ; la plus courte si aucune ne tient (elle finira par « … »).
+        val largeurs = listOf(40, 110, 230)
+        assertEquals(2, Regles.coupeMeteo(largeurs, 230))
+        assertEquals(1, Regles.coupeMeteo(largeurs, 229))
+        assertEquals(1, Regles.coupeMeteo(largeurs, 140))
+        assertEquals(0, Regles.coupeMeteo(largeurs, 100))
+        assertEquals(0, Regles.coupeMeteo(largeurs, 10))
+        assertEquals(-1, Regles.coupeMeteo(emptyList(), 500))
+    }
+
     @Test fun `hors lecture les ecrans de conduite ne montrent pas une vieille valeur`() {
         assertEquals(87.0, Regles.valeur(Jeu.LECTURE, Pids.VITESSE)!!, 0.0)
         for (e in listOf(Jeu.COUPEE, Jeu.MOTEUR_COUPE, Jeu.ARRET, Jeu.RECHERCHE)) assertNull(Regles.valeur(e, Pids.VITESSE))

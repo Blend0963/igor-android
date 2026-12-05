@@ -20,14 +20,17 @@ import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.EtatLien
 import work.igor.voiture.ecrans.GenreApplication
 import work.igor.voiture.ecrans.GesteCarnet
+import work.igor.voiture.ecrans.MoteurUsine
 import work.igor.voiture.envoi.Carburant
 import work.igor.voiture.envoi.Carnet
 import work.igor.voiture.envoi.DernierTrajet
 import work.igor.voiture.envoi.Echeance
 import work.igor.voiture.envoi.EtatEcheance
 import work.igor.voiture.envoi.Geste
+import work.igor.voiture.envoi.Meteo
 import work.igor.voiture.envoi.MoisCarburant
 import work.igor.voiture.envoi.Plein
+import work.igor.voiture.envoi.Vehicule
 import work.igor.voiture.ecrans.EtatEcheance as EtatVu
 
 /** Les conversions entre ce que l'application garde et ce que les écrans de l'autoradio lisent. Valeurs inventées. */
@@ -65,6 +68,53 @@ class ConversionsTest {
         // Un dernier trajet sans heure de fin : pas de trajet
         assertNull(Conversions.carnet(carnet.copy(dernierTrajet = carnet.dernierTrajet!!.copy(fin = null)), 1).dernierTrajet)
         assertNull(Conversions.carnet(carnet.copy(km = null, dernierTrajet = null), 1).km)
+    }
+
+    @Test fun `la meteo du bandeau - la temperature, la condition en francais, puis ce qui vient`() {
+        val t = 1_765_000_000_000
+        assertEquals("12 °C · couvert", Conversions.meteo(Meteo(12, "cloudy", ""), t, t))
+        assertEquals("12 °C · couvert · pluie vers 15 h", Conversions.meteo(Meteo(12, "cloudy", "pluie vers 15 h"), t, t))
+        assertEquals("-3 °C · neige", Conversions.meteo(Meteo(-3, "snowy", "  "), t, t))
+        val mots = mapOf(
+            "clear-night" to "dégagé", "sunny" to "ensoleillé", "partlycloudy" to "éclaircies", "cloudy" to "couvert", "fog" to "brouillard",
+            "rainy" to "pluie", "pouring" to "forte pluie", "snowy" to "neige", "snowy-rainy" to "pluie et neige",
+            "lightning" to "orage", "lightning-rainy" to "orage", "windy" to "vent", "hail" to "grêle",
+        )
+        for ((condition, mot) in mots) assertEquals("0 °C · $mot", Conversions.meteo(Meteo(0, condition, ""), t, t))
+        // Une condition inconnue ou absente : la température seule (et ce qui vient, s'il y en a).
+        assertEquals("12 °C", Conversions.meteo(Meteo(12, "exceptional", ""), t, t))
+        assertEquals("12 °C", Conversions.meteo(Meteo(12, null, ""), t, t))
+        assertEquals("12 °C · pluie vers 15 h", Conversions.meteo(Meteo(12, "tornade", "pluie vers 15 h"), t, t))
+        // Sans température : la condition seule ; rien de connu : rien, plutôt qu'un « bientôt » sans le présent.
+        assertEquals("brouillard", Conversions.meteo(Meteo(null, "fog", ""), t, t))
+        assertNull(Conversions.meteo(Meteo(null, "tornade", "pluie vers 15 h"), t, t))
+        assertNull(Conversions.meteo(null, t, t))
+    }
+
+    @Test fun `la meteo gardee de plus de trente minutes n'est plus montree`() {
+        val t = 1_765_000_000_000
+        val m = Meteo(12, "cloudy", "")
+        assertEquals("12 °C · couvert", Conversions.meteo(m, recu = t, maintenant = t + 30 * 60_000))
+        assertNull(Conversions.meteo(m, recu = t, maintenant = t + 30 * 60_000 + 1))
+        // Une horloge remise à l'heure en arrière : la copie n'est pas « du futur » pour autant, mais elle n'est pas montrée au-delà.
+        assertEquals("12 °C · couvert", Conversions.meteo(m, recu = t, maintenant = t - 60_000))
+        assertNull(Conversions.meteo(m, recu = t, maintenant = t - 31 * 60_000))
+    }
+
+    @Test fun `le vehicule du site - son nom, et le moteur seulement avec ses quatre chiffres`() {
+        val v = Vehicule("La Brouette", 90, 5000, 150, 2500)
+        assertEquals("La Brouette", Conversions.vehicule(v, regle = ""))
+        assertEquals(MoteurUsine(90, 5000, 150, 2500), Conversions.moteur(v))
+        // Un chiffre manque : rien n'est estimé.
+        assertNull(Conversions.moteur(v.copy(coupleNm = null)))
+        assertNull(Conversions.moteur(v.copy(chevaux = null)))
+        assertNull(Conversions.moteur(null))
+        // Sans nom donné par le site : celui réglé sur l'appareil, s'il y en a un.
+        assertEquals("Ma voiture", Conversions.vehicule(v.copy(nom = null), regle = "Ma voiture"))
+        assertEquals("", Conversions.vehicule(null, regle = ""))
+        // Le carnet les porte jusqu'ici.
+        val c = carnet.copy(meteo = Meteo(12, "cloudy", ""), vehicule = v)
+        assertEquals("La Brouette", Conversions.vehicule(c.vehicule, ""))
     }
 
     @Test fun `the owner's phone - nothing received is null, and only what the site says is shown`() {

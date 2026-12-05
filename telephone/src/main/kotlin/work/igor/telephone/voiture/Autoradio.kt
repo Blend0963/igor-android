@@ -66,6 +66,7 @@ import work.igor.voiture.ecrans.PortesAutoradio
 import work.igor.voiture.ecrans.ReglagesAutoradio
 import work.igor.voiture.ecrans.ReglagesVus
 import work.igor.voiture.ecrans.TelephoneVu
+import work.igor.voiture.envoi.Carnet
 import work.igor.voiture.envoi.CarnetGarde
 import work.igor.voiture.envoi.ClientVoiture
 import work.igor.voiture.envoi.FileEnvoi
@@ -122,6 +123,8 @@ object Autoradio {
     private val _carnet = MutableStateFlow<CarnetVu?>(null)
     private val _telephone = MutableStateFlow<TelephoneVu?>(null)
     private val _meteo = MutableStateFlow<String?>(null)
+    /** Le dernier carnet (reçu ou gardé) et l'heure de l'appareil à son arrivée : la météo et le véhicule en viennent. */
+    @Volatile private var dernierCarnet: Pair<Carnet, Long>? = null
     private val _reglages = MutableStateFlow(ReglagesAutoradio())
     private var essai: String? = null
     private var applications: List<ApplicationVue> = emptyList()
@@ -217,6 +220,8 @@ object Autoradio {
         runCatching { Voiture.oublieTrajets(app) }
         runCatching { Voiture.file(file.etat()) }
         _carnet.value = null
+        dernierCarnet = null
+        _meteo.value = null
         _telephone.value = null
         majLien()
         rafraichit()
@@ -245,7 +250,7 @@ object Autoradio {
         override val lien: StateFlow<EtatLien> = _lien.asStateFlow()
         override val carnet: StateFlow<CarnetVu?> = _carnet.asStateFlow()
         override val telephone: StateFlow<TelephoneVu?> = _telephone.asStateFlow()
-        /** Aucune route du contrat ne donne la météo à l'autoradio : rien n'est montré. */
+        /** La météo du carnet (là où est la voiture) ; rien si le site n'en a pas, ou si la copie gardée a plus de 30 minutes. */
         override val meteo: StateFlow<String?> = _meteo.asStateFlow()
         override val reglages: ReglagesVus = object : ReglagesVus { override val etat: StateFlow<ReglagesAutoradio> = _reglages.asStateFlow() }
         override fun geste(g: GesteAutoradio) = this@Autoradio.geste(g)
@@ -265,9 +270,9 @@ object Autoradio {
     private fun demarreSuivi() {
         if (suivi) return
         suivi = true
-        runCatching { carnetGarde.lit()?.let { (c, recu) -> _carnet.value = Conversions.carnet(c, recu) } }
-        runCatching { Voiture.file(file.etat()) }
         applications = litApplications()
+        runCatching { carnetGarde.lit()?.let { (c, recu) -> montreCarnet(c, recu) } }
+        runCatching { Voiture.file(file.etat()) }
         majLien()
         rafraichit()
         // La position choisie par l'arbitre (GPS USB, sinon le relais du téléphone), pour l'écran GPS.
@@ -294,6 +299,8 @@ object Autoradio {
         portee.launch {
             while (true) {
                 litCarnet()
+                // Le site n'a pas répondu depuis longtemps : la météo gardée finit par ne plus être montrée.
+                majMeteo()
                 delay(CARNET_MS)
             }
         }
@@ -314,7 +321,9 @@ object Autoradio {
                 val c = ClientVoiture(p).carnet()
                 val recu = System.currentTimeMillis()
                 carnetGarde.garde(c, recu)
-                _carnet.value = Conversions.carnet(c, recu)
+                montreCarnet(c, recu)
+                // Le nom et les chiffres du véhicule, sur le fil des écrans.
+                portee.launch { rafraichit() }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -322,6 +331,17 @@ object Autoradio {
             }
             gardeHeure()
         }
+    }
+
+    /** Le carnet aux écrans, et ce qu'il porte pour le bandeau et les réglages (la météo, le véhicule). */
+    private fun montreCarnet(c: Carnet, recu: Long) {
+        dernierCarnet = c to recu
+        _carnet.value = Conversions.carnet(c, recu)
+        majMeteo()
+    }
+
+    private fun majMeteo() {
+        _meteo.value = dernierCarnet?.let { (c, recu) -> Conversions.meteo(c.meteo, recu, System.currentTimeMillis()) }
     }
 
     // ── Les réglages que les écrans lisent ──────────────────────────────────────────────────────────────────────────
@@ -346,9 +366,10 @@ object Autoradio {
         if (!suivi) return
         val r = reglages
         val store = runCatching { Store(app) }.getOrNull()
+        val vehicule = dernierCarnet?.first?.vehicule
         _reglages.update { avant ->
             avant.copy(
-                vehicule = memoire.lit(Reglages.NOM).orEmpty(),
+                vehicule = Conversions.vehicule(vehicule, memoire.lit(Reglages.NOM).orEmpty()),
                 adaptateurs = Conversions.adaptateurs(connus(), r.adaptateur),
                 essaiLiaison = essai,
                 protocole = Conversions.numeroProtocole(r.protocole),
@@ -364,8 +385,8 @@ object Autoradio {
                 journal = Voiture.journal.lignes.value,
                 applications = applications,
                 version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull(),
-                // Les chiffres d'usine du moteur ne se règlent nulle part pour l'instant : rien n'est estimé.
-                moteur = null,
+                // Les chiffres d'usine du moteur viennent du site (carnet) ; sans les quatre, rien n'est estimé.
+                moteur = Conversions.moteur(vehicule),
             )
         }
     }

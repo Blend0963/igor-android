@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,12 +31,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -117,47 +124,102 @@ fun HoteAutoradio(
     }
 }
 
-/** Le bandeau : l'œil, la voiture et son état, les onglets, ce qui attend, la météo, l'heure. */
+/**
+ * Le bandeau : l'œil, la voiture et son état, les onglets, ce qui attend, la météo, l'heure.
+ *
+ * La météo tient sur une ligne et se coupe proprement : de ses coupes ([Regles.coupesMeteo]) est montrée la plus longue
+ * qui tient sans rien prendre à la gauche du bandeau (140 dp lui sont toujours laissés, comme avant). « · pluie vers
+ * 15 h » n'apparaît donc que si la place le permet ; sinon « 12 °C · couvert » reste entier.
+ */
 @Composable
 private fun Bandeau(v: Vue, meteo: String?) {
-    Row(Modifier.fillMaxWidth().height(CIBLE).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-      // À gauche : l'œil, la voiture, les onglets ; l'état de la voiture prend la place qui reste, pas plus.
-      Row(Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-        Oeil(26.dp)
-        Texte("Igor", 20, poids = FontWeight.Medium, modifier = Modifier.padding(start = 9.dp), lignes = 1)
-        val mot = listOf(v.reglages.vehicule, Regles.phraseBandeau(v.voiture)).filter { it.isNotEmpty() }.joinToString(" · ")
-        Texte(mot, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 9.dp).weight(1f, fill = false))
-        Row(Modifier.padding(start = 14.dp).fillMaxHeight()) {
-            for (o in Onglet.entries) {
-                val choisi = v.etat.onglet == o && !v.etat.plus
-                val trait = Modifier.drawBehind {
-                    // Le trait rouge sous l'onglet choisi.
-                    if (choisi) drawRoundRect(
-                        Couleurs.rouge, Offset(11.dp.toPx(), size.height - 11.dp.toPx()), Size(size.width - 22.dp.toPx(), 2.dp.toPx()), CornerRadius(1.dp.toPx()),
-                    )
-                }
-                Box(Modifier.fillMaxHeight().cible(o.nom) { v.etat.va(o) }.then(trait).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
-                    Texte(o.nom, 16, if (choisi) Couleurs.texte else Couleurs.sourd, lignes = 1)
+    val style = styleTexte(15, Couleurs.pale)
+    val mesureur = rememberTextMeasurer()
+    val densite = LocalDensity.current
+    val (coupes, largeurs) = remember(meteo, densite) {
+        val toutes = Regles.coupesMeteo(meteo)
+        val l = toutes.map { mesureur.measure(it, style, maxLines = 1, softWrap = false).size.width }
+        // Une première coupe plus large que la place garantie : elle seule est montrée, finie par « … ».
+        val une = l.isNotEmpty() && l.first() > with(densite) { METEO_MIN.roundToPx() }
+        if (une) toutes.take(1) to l.take(1) else toutes to l
+    }
+    Layout(
+        modifier = Modifier.fillMaxWidth().height(CIBLE).padding(horizontal = 16.dp),
+        content = {
+            // À gauche : l'œil, la voiture, les onglets ; l'état de la voiture prend la place qui reste, pas plus.
+            Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                Oeil(26.dp)
+                Texte("Igor", 20, poids = FontWeight.Medium, modifier = Modifier.padding(start = 9.dp), lignes = 1)
+                val mot = listOf(v.reglages.vehicule, Regles.phraseBandeau(v.voiture)).filter { it.isNotEmpty() }.joinToString(Regles.SEPARATEUR)
+                Texte(mot, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 9.dp).weight(1f, fill = false))
+                Row(Modifier.padding(start = 14.dp).fillMaxHeight()) {
+                    for (o in Onglet.entries) {
+                        val choisi = v.etat.onglet == o && !v.etat.plus
+                        val trait = Modifier.drawBehind {
+                            // Le trait rouge sous l'onglet choisi.
+                            if (choisi) drawRoundRect(
+                                Couleurs.rouge, Offset(11.dp.toPx(), size.height - 11.dp.toPx()), Size(size.width - 22.dp.toPx(), 2.dp.toPx()), CornerRadius(1.dp.toPx()),
+                            )
+                        }
+                        Box(Modifier.fillMaxHeight().cible(o.nom) { v.etat.va(o) }.then(trait).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
+                            Texte(o.nom, 16, if (choisi) Couleurs.texte else Couleurs.sourd, lignes = 1)
+                        }
+                    }
                 }
             }
+            // Hors ligne : dit, jamais bloquant. Ce qui attend part quand Igor répond.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val horsLigne = v.lien != EtatLien.EnDirect || v.voiture.file.horsLigne
+                if (horsLigne) {
+                    Picto(Icone.HorsLigne, Couleurs.ambre, 18.dp)
+                    Texte("hors ligne", 14, Couleurs.ambre, lignes = 1, modifier = Modifier.padding(start = 6.dp, end = 12.dp))
+                } else if (v.voiture.file.enAttente > 0) {
+                    Picto(Icone.Envoi, Couleurs.pale, 18.dp)
+                    Texte("${v.voiture.file.enAttente}", 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp, end = 12.dp))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (coupes.isNotEmpty()) {
+                    Picto(Icone.Meteo, Couleurs.pale, METEO_PICTO)
+                    if (coupes.size == 1) {
+                        Text(coupes[0], Modifier.padding(start = METEO_ECART), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+                    } else {
+                        // Le texte entier, posé dans la largeur de la coupe choisie : ce qui dépasse n'est pas dessiné.
+                        Box(Modifier.padding(start = METEO_ECART).clipToBounds()) {
+                            Text(coupes.last(), Modifier.wrapContentWidth(Alignment.Start, unbounded = true), maxLines = 1, softWrap = false, style = style)
+                        }
+                    }
+                }
+            }
+            Texte(Textes.heure(v.maintenant, v.zone), 28, poids = FontWeight.Light, lignes = 1, modifier = Modifier.padding(start = 16.dp))
+        },
+    ) { mesurables, c ->
+        val (gauche, attente, bloc, heure) = mesurables
+        val libre = c.copy(minWidth = 0, minHeight = 0)
+        val pHeure = heure.measure(libre)
+        val pAttente = attente.measure(libre)
+        val reste = (c.maxWidth - pHeure.width - pAttente.width).coerceAtLeast(0)
+        val marge = METEO_PICTO.roundToPx() + METEO_ECART.roundToPx()
+        // Ce qui reste une fois la gauche servie en entier ; jamais moins que les 140 dp que la météo a toujours eus.
+        val place = maxOf(reste - marge - gauche.maxIntrinsicWidth(c.maxHeight), METEO_MIN.roundToPx())
+        val choix = Regles.coupeMeteo(largeurs, place)
+        // Une seule coupe : la place, et « … » au bout s'il le faut. Plusieurs : la largeur exacte de celle qui est choisie.
+        val texte = if (largeurs.size == 1) place else largeurs.getOrElse(choix) { 0 }
+        val pBloc = bloc.measure(libre.copy(maxWidth = if (choix < 0) 0 else minOf(marge + texte, reste)))
+        val pGauche = gauche.measure(libre.copy(minWidth = reste - pBloc.width, maxWidth = reste - pBloc.width))
+        layout(c.maxWidth, c.maxHeight) {
+            var x = 0
+            for (p in listOf(pGauche, pAttente, pBloc, pHeure)) {
+                p.placeRelative(x, Alignment.CenterVertically.align(p.height, c.maxHeight))
+                x += p.width
+            }
         }
-      }
-        // Hors ligne : dit, jamais bloquant. Ce qui attend part quand Igor répond.
-        val horsLigne = v.lien != EtatLien.EnDirect || v.voiture.file.horsLigne
-        if (horsLigne) {
-            Picto(Icone.HorsLigne, Couleurs.ambre, 18.dp)
-            Texte("hors ligne", 14, Couleurs.ambre, lignes = 1, modifier = Modifier.padding(start = 6.dp, end = 12.dp))
-        } else if (v.voiture.file.enAttente > 0) {
-            Picto(Icone.Envoi, Couleurs.pale, 18.dp)
-            Texte("${v.voiture.file.enAttente}", 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp, end = 12.dp))
-        }
-        if (!meteo.isNullOrBlank()) {
-            Picto(Icone.Meteo, Couleurs.pale, 20.dp)
-            Texte(meteo, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 7.dp).widthIn(max = 140.dp))
-        }
-        Texte(Textes.heure(v.maintenant, v.zone), 28, poids = FontWeight.Light, lignes = 1, modifier = Modifier.padding(start = 16.dp))
     }
 }
+
+private val METEO_PICTO = 20.dp
+private val METEO_ECART = 7.dp
+private val METEO_MIN = 140.dp
 
 /** Le voile sous un panneau : le toucher ferme. */
 @Composable

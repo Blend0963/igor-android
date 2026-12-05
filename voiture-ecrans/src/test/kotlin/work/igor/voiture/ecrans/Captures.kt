@@ -101,6 +101,14 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     /** Le croquis tel quel : contact mis, rien ne tourne, téléphone absent. */
     @Test fun routeContact() { capture(FaussesPortes(Jeu.CONTACT)) }
     @Test fun routeArret() { capture(FaussesPortes(Jeu.ARRET, carnet = null, meteo = null)) }
+    /** La météo avec ce qui vient : la suite est montrée quand la place le permet (en direct)… */
+    @Test fun routeMeteoBientot() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, meteo = Jeu.METEO_BIENTOT)) }
+    /** … et retirée en entier, jamais coupée au milieu, quand le nom de la voiture et « hors ligne » prennent la place. */
+    @Test fun routeMeteoBientotSansPlace() {
+        val r = capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, meteo = Jeu.METEO_BIENTOT, reglages = Jeu.REGLAGES.copy(vehicule = "La Brouette de service")))
+        // Le nom de la voiture n'a rien cédé à la météo.
+        assertTrue(r.textes.any { it.startsWith("La Brouette de service · ") })
+    }
     @Test fun routeRecherche() { capture(FaussesPortes(Jeu.RECHERCHE)) }
     @Test fun routeMoteurCoupe() { capture(FaussesPortes(Jeu.MOTEUR_COUPE)) }
     @Test fun routeLiaisonCoupee() { capture(FaussesPortes(Jeu.COUPEE)) }

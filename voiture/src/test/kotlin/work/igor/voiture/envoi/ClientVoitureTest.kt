@@ -1,6 +1,8 @@
 package work.igor.voiture.envoi
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -125,6 +127,75 @@ class ClientVoitureTest {
         }
         try { ClientVoiture(FaussePorte(Answer(200, "{}"))).carnet(); fail("devait lever") } catch (e: SiteException) { assertEquals(200, e.status) }
         try { ClientVoiture(FaussePorte(null)).carnet(); fail("devait lever") } catch (e: SiteException) { assertEquals(0, e.status) }
+    }
+
+    @Test fun `la meteo et le vehicule du carnet, tels que le site les rend`() {
+        val c = CarnetWire.lit("""{"ok":true,"at":1765000000000,
+            "meteo":{"temp":12,"condition":"cloudy","bientot":"pluie vers 15 h"},
+            "vehicule":{"nom":"La Brouette","chevaux":90,"regime_puissance":5000,"couple_nm":150,"regime_couple":2500}}""")!!
+        assertEquals(Meteo(12, "cloudy", "pluie vers 15 h"), c.meteo)
+        assertEquals(Vehicule("La Brouette", 90, 5000, 150, 2500), c.vehicule)
+        // Chaque clé du véhicule est facultative ; la météo peut n'avoir que l'un des deux, et « bientôt » être vide.
+        val partiel = CarnetWire.lit("""{"ok":true,"at":1,"meteo":{"temp":null,"condition":"snowy-rainy","bientot":""},"vehicule":{"chevaux":90}}""")!!
+        assertEquals(Meteo(null, "snowy-rainy", ""), partiel.meteo)
+        assertEquals(Vehicule(null, 90, null, null, null), partiel.vehicule)
+        assertEquals(Meteo(-3, null, ""), CarnetWire.lit("""{"ok":true,"at":1,"meteo":{"temp":-3,"condition":null}}""")!!.meteo)
+    }
+
+    @Test fun `un site plus ancien ou un null - ni meteo ni vehicule, et le carnet reste lu`() {
+        val ancien = CarnetWire.lit(carnet)!!
+        assertNull(ancien.meteo)
+        assertNull(ancien.vehicule)
+        assertEquals(233_260.0, ancien.km!!, 0.0)
+        val nuls = CarnetWire.lit("""{"ok":true,"at":1,"meteo":null,"vehicule":null}""")!!
+        assertNull(nuls.meteo)
+        assertNull(nuls.vehicule)
+    }
+
+    @Test fun `la meteo et le vehicule sont lus strictement, rien n'est rendu tel quel`() {
+        fun meteo(json: String) = CarnetWire.lit("""{"ok":true,"at":1,"meteo":$json}""")!!.meteo
+        fun vehicule(json: String) = CarnetWire.lit("""{"ok":true,"at":1,"vehicule":$json}""")!!.vehicule
+        // Ni température ni condition lisibles : pas de météo, même avec un « bientôt ».
+        assertNull(meteo("""{"temp":"12","condition":"Cloudy","bientot":"pluie vers 15 h"}"""))
+        assertNull(meteo("""{"temp":200,"condition":"un mot avec des espaces"}"""))
+        assertNull(meteo(""""cloudy""""))
+        assertNull(meteo("""[12]"""))
+        // Une température hors du vraisemblable ou pas entière est écartée ; la condition reste.
+        assertEquals(Meteo(null, "rainy", ""), meteo("""{"temp":-91,"condition":"rainy","bientot":""}"""))
+        assertEquals(Meteo(null, "rainy", ""), meteo("""{"temp":12.5,"condition":"rainy"}"""))
+        // Un « bientôt » trop long, avec un caractère de commande, ou qui n'est pas un texte : vide.
+        assertEquals(Meteo(12, null, ""), meteo("""{"temp":12,"condition":null,"bientot":"${"p".repeat(61)}"}"""))
+        assertEquals(Meteo(12, null, ""), meteo("""{"temp":12,"bientot":"pluie\u0007"}"""))
+        assertEquals(Meteo(12, null, ""), meteo("""{"temp":12,"bientot":15}"""))
+        assertEquals(Meteo(12, null, "p".repeat(60)), meteo("""{"temp":12,"bientot":"${"p".repeat(60)}"}"""))
+        // Le véhicule : les bornes du site ; un chiffre hors bornes, à virgule ou en texte est absent.
+        assertEquals(Vehicule("La Brouette", null, null, 150, null),
+            vehicule("""{"nom":"  La Brouette ","chevaux":0,"regime_puissance":99,"couple_nm":150,"regime_couple":"2500"}"""))
+        assertEquals(Vehicule(null, 2000, 20000, 5000, 100),
+            vehicule("""{"nom":"${"n".repeat(61)}","chevaux":2000,"regime_puissance":20000,"couple_nm":5000,"regime_couple":100}"""))
+        assertEquals(Vehicule(null, null, null, null, 2500), vehicule("""{"nom":"a\u0000b","chevaux":90.5,"couple_nm":5001,"regime_couple":2500}"""))
+        // Rien de lisible : pas de véhicule.
+        assertNull(vehicule("""{}"""))
+        assertNull(vehicule("""{"nom":"   ","chevaux":-1}"""))
+        assertNull(vehicule(""""La Brouette""""))
+    }
+
+    @Test fun `le carnet garde hors ligne garde aussi la meteo et le vehicule`() {
+        val m = FausseMemoire()
+        val garde = CarnetGarde(m)
+        val c = CarnetWire.lit(carnet)!!.copy(meteo = Meteo(12, "cloudy", "pluie vers 15 h"), vehicule = Vehicule("La Brouette", 90, 5000, 150, 2500))
+        garde.garde(c, 1_765_000_005_000)
+        assertEquals(c to 1_765_000_005_000, CarnetGarde(m).lit())
+        val partiel = c.copy(meteo = Meteo(null, "fog", ""), vehicule = Vehicule(null, null, null, 150, null))
+        garde.garde(partiel, 3)
+        assertEquals(partiel to 3L, garde.lit())
+        // Les clés absentes du véhicule ne sont pas écrites en null : la forme du site.
+        assertEquals(setOf("couple_nm"), CarnetWire.ecrit(partiel)["vehicule"]!!.jsonObject.keys)
+        val sans = c.copy(meteo = null, vehicule = null)
+        garde.garde(sans, 4)
+        assertEquals(sans to 4L, garde.lit())
+        assertEquals(JsonNull, CarnetWire.ecrit(sans)["meteo"])
+        assertEquals(JsonNull, CarnetWire.ecrit(sans)["vehicule"])
     }
 
     @Test fun `the logbook kept for offline, with the hour it was received`() {

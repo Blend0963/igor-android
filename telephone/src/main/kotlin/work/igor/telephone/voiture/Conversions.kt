@@ -19,13 +19,17 @@ import work.igor.voiture.ecrans.GenreApplication
 import work.igor.voiture.ecrans.GesteCarnet
 import work.igor.voiture.ecrans.MesureReglee
 import work.igor.voiture.ecrans.MoisVu
+import work.igor.voiture.ecrans.MoteurUsine
 import work.igor.voiture.ecrans.MusiqueVue
 import work.igor.voiture.ecrans.PleinVu
 import work.igor.voiture.ecrans.TelephoneVu
 import work.igor.voiture.envoi.Carnet
 import work.igor.voiture.envoi.EtatEcheance
+import work.igor.voiture.envoi.Meteo
+import work.igor.voiture.envoi.Vehicule
 import work.igor.voiture.obd.ObdProtocol
 import work.igor.voiture.obd.PidRegistry
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import work.igor.voiture.ecrans.EtatEcheance as EtatVu
 
@@ -53,6 +57,46 @@ object Conversions {
         dernierTrajet = c.dernierTrajet?.let { t -> t.fin?.let { DernierTrajetVu(it, t.distanceKm, t.dureeMin?.roundToInt(), t.litres, t.eur) } },
         gestes = c.gestes.mapNotNull { g -> GesteCarnet.entries.firstOrNull { it.mot == g.mot } },
     )
+
+    /** Au-delà, la météo gardée avec le carnet n'est plus montrée : elle ne dit plus le temps qu'il fait. */
+    const val METEO_MAX_MS = 30 * 60_000L
+
+    /**
+     * La météo du bandeau : « 12 °C · couvert », suivie de « · pluie vers 15 h » quand le site l'annonce (le bandeau
+     * retire cette suite si la place manque). [recu] : l'heure de l'appareil quand le carnet est arrivé. null : rien
+     * à montrer (pas de météo, ni température ni condition connue, ou copie de plus de [METEO_MAX_MS]).
+     */
+    fun meteo(m: Meteo?, recu: Long, maintenant: Long): String? {
+        if (m == null || abs(maintenant - recu) > METEO_MAX_MS) return null
+        val present = listOfNotNull(m.temp?.let { "$it °C" }, motMeteo(m.condition))
+        if (present.isEmpty()) return null
+        return (present + listOfNotNull(m.bientot.trim().ifEmpty { null })).joinToString(" · ")
+    }
+
+    /** La condition de Home Assistant, en français ; null si elle n'est pas connue (la température est alors montrée seule). */
+    fun motMeteo(condition: String?): String? = when (condition) {
+        "clear-night" -> "dégagé"
+        "sunny" -> "ensoleillé"
+        "partlycloudy" -> "éclaircies"
+        "cloudy" -> "couvert"
+        "fog" -> "brouillard"
+        "rainy" -> "pluie"
+        "pouring" -> "forte pluie"
+        "snowy" -> "neige"
+        "snowy-rainy" -> "pluie et neige"
+        "lightning", "lightning-rainy" -> "orage"
+        "windy" -> "vent"
+        "hail" -> "grêle"
+        else -> null
+    }
+
+    /** Le nom de la voiture dans le bandeau : celui que le site donne, sinon celui réglé sur l'appareil ([regle]). */
+    fun vehicule(v: Vehicule?, regle: String): String = v?.nom?.takeIf { it.isNotBlank() } ?: regle
+
+    /** Les chiffres d'usine du moteur, seulement si le site donne les quatre : rien n'est estimé avec un chiffre deviné. */
+    fun moteur(v: Vehicule?): MoteurUsine? {
+        return MoteurUsine(v?.chevaux ?: return null, v.regimePuissance ?: return null, v.coupleNm ?: return null, v.regimeCouple ?: return null)
+    }
 
     /**
      * Le téléphone du propriétaire, d'après ce que le site pousse à l'autoradio (`event: telephone` : l'appel et la

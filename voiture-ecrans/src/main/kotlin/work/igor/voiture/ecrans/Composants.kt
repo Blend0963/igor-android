@@ -115,14 +115,14 @@ fun Texte(
     t: String, taille: Int = 15, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Normal,
     modifier: Modifier = Modifier, lignes: Int = Int.MAX_VALUE, centre: Boolean = false,
 ) {
-    Text(
-        t, modifier, maxLines = lignes, overflow = TextOverflow.Ellipsis,
-        style = TextStyle(
-            color = couleur, fontSize = taille.sp, fontWeight = poids, fontFamily = Barlow,
-            lineHeight = (taille * 1.22f).sp, textAlign = if (centre) TextAlign.Center else TextAlign.Start,
-        ),
-    )
+    Text(t, modifier, maxLines = lignes, overflow = TextOverflow.Ellipsis, style = styleTexte(taille, couleur, poids, centre))
 }
+
+/** Le style de [Texte], pour qui doit mesurer un texte avant de le poser. */
+fun styleTexte(taille: Int = 15, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Normal, centre: Boolean = false) = TextStyle(
+    color = couleur, fontSize = taille.sp, fontWeight = poids, fontFamily = Barlow,
+    lineHeight = (taille * 1.22f).sp, textAlign = if (centre) TextAlign.Center else TextAlign.Start,
+)
 
 /** Un grand chiffre et son unité, posés sur la même ligne de base. */
 @Composable
