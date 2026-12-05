@@ -16,7 +16,9 @@ object Filet {
     private const val PERIODE_MS = 15 * 60_000L  // le minimum du planificateur
 
     fun pose(c: Context) {
-        if (!Demarrage.filet(ReglagesVoiture(c).reglages.autoradio)) return
+        val r = ReglagesVoiture(c).reglages
+        // Coupé dans les réglages : il est retiré, et aucune ouverture de l'application ne le repose
+        if (!Demarrage.filet(r.autoradio, r.filet)) { if (r.autoradio) retire(c); return }
         val planificateur = c.getSystemService(JobScheduler::class.java) ?: return
         runCatching {
             if (planificateur.getPendingJob(TACHE) != null) return
@@ -33,7 +35,8 @@ object Filet {
 
 class AutoStartJobService : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
-        if (ReglagesVoiture(this).reglages.autoradio) Voiture.lance(applicationContext, Cause.Filet) else Filet.retire(this)
+        val r = ReglagesVoiture(this).reglages
+        if (Demarrage.filet(r.autoradio, r.filet)) Voiture.lance(applicationContext, Cause.Filet) else Filet.retire(this)
         return false
     }
 

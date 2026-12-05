@@ -38,8 +38,8 @@ object Demarrage {
         else -> Decision.Demarre(leveArret = false)
     }
 
-    /** Le filet de démarrage n'est posé que sur l'autoradio. */
-    fun filet(autoradio: Boolean): Boolean = autoradio
+    /** Le filet de démarrage n'est posé que sur l'autoradio, et seulement si son réglage est allumé. */
+    fun filet(autoradio: Boolean, voulu: Boolean = true): Boolean = autoradio && voulu
 
     const val ACTION_DEMARRER = "work.igor.action.DEMARRER"
     const val ACTION_ARRETER = "work.igor.action.ARRETER"

@@ -22,6 +22,8 @@ class Reglages(val memoire: Memoire) {
     var autoradio: Boolean get() = bool(AUTORADIO, false); set(v) = pose(AUTORADIO, v)
     /** Allumé d'origine : la lecture est faite pour tourner seule dans la voiture. */
     var demarrageAuto: Boolean get() = bool(DEMARRAGE, true); set(v) = pose(DEMARRAGE, v)
+    /** Allumé d'origine : la tâche de secours qui relance la lecture toutes les 15 min (autoradios sans annonce de démarrage). */
+    var filet: Boolean get() = bool(FILET, true); set(v) = pose(FILET, v)
     /** Coupé d'origine : un autoradio s'éteint avec le contact, la voiture n'est donc jamais interrogée garée. */
     var moteurAllumeSeulement: Boolean get() = bool(MOTEUR, false); set(v) = pose(MOTEUR, v)
     /** Coupé d'origine : seulement pour un autoradio avec un récepteur GPS sur son port USB. */
@@ -48,6 +50,7 @@ class Reglages(val memoire: Memoire) {
     companion object {
         const val AUTORADIO = "voiture.autoradio"
         const val DEMARRAGE = "voiture.demarrage"
+        const val FILET = "voiture.filet"
         const val MOTEUR = "voiture.moteur"
         const val GPS_USB = "voiture.gps-usb"
         const val NOM = "voiture.nom"

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import work.igor.commun.Porte
+import work.igor.voiture.EtatFile
 import work.igor.voiture.EtatLiaison
 import work.igor.voiture.EtatVoiture
 import work.igor.voiture.OrdreObd
@@ -104,6 +105,12 @@ object Voiture {
 
     /** La position choisie par l'arbitre du GPS (lot A4), pour les écrans ; null : aucune. */
     fun position(p: PositionVoiture?) = etatVivant.update { it.copy(position = p) }
+
+    /** L'état de la file d'envoi, quand il change hors de la lecture (un geste du carnet noté lecture arrêtée, « Envoyer maintenant »). */
+    fun file(f: EtatFile) = etatVivant.update { it.copy(file = f) }
+
+    /** Une phrase à montrer et à noter au journal (un geste qui n'a pas pu se faire) ; jamais de secret ni d'adresse. */
+    fun signale(message: String) = dit(message)
 
     internal fun dit(message: String) {
         journal.note(message)

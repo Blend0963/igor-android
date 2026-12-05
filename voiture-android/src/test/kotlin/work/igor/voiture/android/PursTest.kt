@@ -51,6 +51,9 @@ class PursTest {
         for (c in Cause.entries) assertTrue(c.name, decide(c, autoradio = false) is Decision.Rien)
         assertFalse(Demarrage.filet(autoradio = false))
         assertTrue(Demarrage.filet(autoradio = true))
+        // Coupé dans les réglages : il n'est plus posé, même sur l'autoradio
+        assertFalse(Demarrage.filet(autoradio = true, voulu = false))
+        assertFalse(Demarrage.filet(autoradio = false, voulu = true))
     }
 
     @Test fun `every cause starts the car radio, once`() {

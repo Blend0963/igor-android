@@ -159,9 +159,7 @@ class Collecte(
         while (reveils.tryReceive().isSuccess) Unit
         if (effacementEnAttente) {
             effacementEnAttente = false
-            val e = Effacement(reussi = false, message = message, a = horloge.maintenant())
-            dernierEffacement = e
-            etat.update { it.copy(defauts = it.defauts?.copy(effacement = e)) }
+            val e = publieEffacement(Effacement(reussi = false, message = message, a = horloge.maintenant()))
             depose { it.effacement(etat.value.defauts, e) }
         }
     }
@@ -216,7 +214,8 @@ class Collecte(
         suspend fun relit() {
             try {
                 val lu = moteur.litDefauts()
-                val d = if (lu.effacement == null && dernierEffacement != null) lu.copy(effacement = dernierEffacement) else lu
+                // Le compte rendu publié (avec son heure à lui) reste celui que les écrans ont vu
+                val d = if (dernierEffacement != null) lu.copy(effacement = dernierEffacement) else lu
                 etat.update { it.copy(defauts = d) }
                 val empreinte = empreinte(d)
                 if (reglages.memoire.lit(Reglages.DEFAUTS) != empreinte) {
@@ -245,11 +244,10 @@ class Collecte(
                     } catch (x: Exception) {
                         Effacement(reussi = false, message = "Erreur : ${Masque.nettoie(x.message ?: "liaison")}", a = horloge.maintenant())
                     }
-                    dernierEffacement = e
                     annonce(e.message)
                     relit()
-                    etat.update { it.copy(defauts = it.defauts?.copy(effacement = e)) }
-                    depose { it.effacement(etat.value.defauts, e) }
+                    val publie = publieEffacement(e)
+                    depose { it.effacement(etat.value.defauts, publie) }
                     effacementEnAttente = false
                     continue
                 }
@@ -257,6 +255,22 @@ class Collecte(
             }
             relit()
         }
+    }
+
+    /**
+     * Publie le compte rendu d'une tentative d'effacement. Les écrans attendent un compte rendu dont l'heure diffère du
+     * précédent : il en porte toujours une nouvelle (même si l'horloge de l'autoradio n'a pas avancé), et il est publié
+     * même quand les défauts n'ont jamais été lus (un relevé vide le porte alors, comme dans la file).
+     */
+    private fun publieEffacement(brut: Effacement): Effacement {
+        val avant = listOfNotNull(etat.value.defauts?.effacement?.a, dernierEffacement?.a).maxOrNull()
+        val e = if (avant != null && brut.a <= avant) brut.copy(a = avant + 1) else brut
+        dernierEffacement = e
+        etat.update {
+            val d = it.defauts ?: Defauts(voyant = null, codes = emptyList(), enAttente = emptyList(), moniteurs = emptyList(), a = e.a, effacement = null)
+            it.copy(defauts = d.copy(effacement = e))
+        }
+        return e
     }
 
     private fun empreinte(d: Defauts): String =

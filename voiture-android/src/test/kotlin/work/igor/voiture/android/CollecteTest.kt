@@ -17,14 +17,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.voiture.EtatLiaison
 import work.igor.voiture.EtatVoiture
+import work.igor.voiture.Horloge
 import work.igor.voiture.Liaison
 
 /** La machine d'états de la lecture, sur la JVM : fausse liaison, faux moteur, temps simulé. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CollecteTest {
-    private class Banc(scope: TestScope, envoi: Boolean = true, trajets: Boolean = true) {
+    private class Banc(scope: TestScope, envoi: Boolean = true, trajets: Boolean = true, heureFigee: Boolean = false) {
         val temps = { scope.testScheduler.currentTime }
-        val horloge = FausseHorloge(temps)
+        /** [heureFigee] : l'heure de l'appareil n'avance pas (un autoradio sans pile d'horloge), le temps écoulé si. */
+        val horloge: Horloge = if (!heureFigee) FausseHorloge(temps) else object : Horloge {
+            override fun maintenant(): Long = 1_700_000_000_000
+            override fun ecoule(): Long = temps()
+        }
         val journal = FauxJournal()
         val reglages = Reglages(FausseMemoire()).apply { adaptateur = Adaptateur("00:11:22:33:44:55", "Adaptateur d'essai", ble = false) }
         val etat = MutableStateFlow(EtatVoiture.ARRET)
@@ -197,6 +202,8 @@ class CollecteTest {
         advanceTimeBy(1_000)
         assertFalse(b.moteur.appels.any { it.startsWith("efface") })
         assertTrue(b.envoyeur!!.deposes.contains("effacement false"))
+        // Les écrans attendent ce compte rendu : il est publié même quand les défauts n'ont jamais été lus
+        assertEquals(false, b.etat.value.defauts?.effacement?.reussi)
         // La demande ne reste pas en attente : le moteur est de nouveau laissé tranquille
         b.moteur.calculateurMuet = false
         advanceTimeBy(60_000)
@@ -213,6 +220,25 @@ class CollecteTest {
         assertEquals(false, b.etat.value.defauts?.effacement?.reussi)
         assertEquals(1, b.etat.value.defauts?.codes?.size)
         assertTrue(b.envoyeur!!.deposes.contains("effacement false"))
+    }
+
+    @Test fun `each clearing attempt publishes a report with a new time, even when the clock stands still`() = runTest {
+        val b = Banc(this, heureFigee = true)
+        b.moteur.regime = 0.0
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(1_000)
+        b.collecte.effaceDefauts()
+        advanceTimeBy(500)
+        val premier = b.etat.value.defauts?.effacement
+        assertEquals(true, premier?.reussi)
+        b.collecte.effaceDefauts()
+        advanceTimeBy(500)
+        val second = b.etat.value.defauts?.effacement
+        assertEquals(2, b.moteur.appels.count { it.startsWith("efface") })
+        assertTrue("le second compte rendu doit porter une heure nouvelle", second!!.a > premier!!.a)
+        // La relecture d'une minute plus tard ne ramène pas l'ancienne heure
+        advanceTimeBy(61_000)
+        assertEquals(second.a, b.etat.value.defauts?.effacement?.a)
     }
 
     @Test fun `faults are read every minute and queued only when they change`() = runTest {
