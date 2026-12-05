@@ -45,5 +45,7 @@ class DevicesShots {
         DevicesView(DevicesUi(lockSet = true, list = list.copy(devices = listOf(pending)), me = me, now = now), DevicesActions())
     }
 
-    @Test fun sansVerrou() = paparazzi.snapshot { DevicesView(DevicesUi(lockSet = false), DevicesActions()) }
+    /** Sans verrou (il est un choix) : la liste est là ; un geste demande une confirmation à l'écran. */
+    @Test fun sansVerrou() = paparazzi.snapshot { DevicesView(DevicesUi(lockSet = false, list = list, me = me, now = now), DevicesActions()) }
+    @Test fun confirmation() = paparazzi.snapshot { ConfirmeGeste("Révoquer « Second téléphone » ?", {}, {}) }
 }

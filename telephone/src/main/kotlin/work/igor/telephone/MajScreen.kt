@@ -79,10 +79,10 @@ import java.time.ZoneId
  * Home Assistant. Tout passe par le site d'Igor (ClientMaj, sur la porte signée), jamais par Home Assistant.
  *
  * Garde-fous, comme ReglagesScreen.kt :
- * - sans verrou de l'application, l'écran ne montre rien et l'exige ;
- * - rien ne se lance d'un seul geste : « préparer » demande au site ce qui serait installé, la feuille montre
- *   exactement ce qu'il a rendu, puis le verrou est REDEMANDÉ, et seulement alors le jeton part (« lancer »,
- *   « installer ») ; le jeton ne vit que le temps de la feuille et du verrou, et n'est jamais montré ni journalisé ;
+ * - le verrou est un choix (6 décembre) : rien ne se lance d'un seul geste : « préparer » demande au site ce qui
+ *   serait installé, la feuille montre exactement ce qu'il a rendu (c'est la confirmation à l'écran), puis, si un
+ *   verrou est réglé, il est REDEMANDÉ ; seulement alors le jeton part (« lancer », « installer ») ; le jeton ne vit
+ *   que le temps de la feuille et du verrou, et n'est jamais montré ni journalisé ;
  * - l'APK : une annonce et l'ouverture de la page de la publication, jamais d'installation par l'application ;
  * - les notes de version sont du texte, jamais rendues autrement.
  *
@@ -128,7 +128,7 @@ enum class MajEcran { Ensemble, Maison }
 
 /** Ce que l'écran montre (lu par [MajView] ; tel quel dans les captures et les essais). */
 data class MajUi(
-    /** Un verrou est réglé (code ou empreinte) : sinon rien d'autre n'est montré. */
+    /** Un verrou est réglé (code ou empreinte) : il est redemandé après la feuille ; sinon la feuille suffit. */
     val lockSet: Boolean,
     /** La version de l'application sur ce téléphone. */
     val surCeTelephone: String? = null,
@@ -192,7 +192,7 @@ data class MajUi(
     fun maisonIllisible(pourquoi: String) = copy(problemeMaison = pourquoi)
 
     /** « Vérifier » : on relit tout, les anciens messages s'effacent. */
-    fun verifie(): Pair<MajUi, MajDemande?> = if (!lockSet) this to null else copy(dit = null, refusIgor = null) to MajDemande.Relit
+    fun verifie(): Pair<MajUi, MajDemande?> = copy(dit = null, refusIgor = null) to MajDemande.Relit
 
     fun basculeJournal() = copy(journalOuvert = !journalOuvert)
 
@@ -202,7 +202,7 @@ data class MajUi(
     fun demandeIgor(): Pair<MajUi, MajDemande?> {
         val i = igor
         return when {
-            !lockSet || occupe || i == null -> this to null
+            occupe || i == null -> this to null
             igorEnCours -> copy(dit = MajRegles.refus(409, "en cours")) to null
             i.service == "absent" -> copy(refusIgor = "service absent") to null
             i.service == "ancien" -> copy(refusIgor = "intervention") to null
@@ -257,12 +257,12 @@ data class MajUi(
     }
 
     /** « Télécharger » : la page de la publication s'ouvre dans le navigateur ; rien ne s'installe d'ici. */
-    fun telecharge(): Pair<MajUi, MajDemande?> = this to tout?.application?.lien?.takeIf { lockSet && apkNouveau }?.let(MajDemande::Ouvre)
+    fun telecharge(): Pair<MajUi, MajDemande?> = this to tout?.application?.lien?.takeIf { apkNouveau }?.let(MajDemande::Ouvre)
 
     // ── Home Assistant ─────────────────────────────────────────────────────────
 
     fun ouvreMaison(): Pair<MajUi, MajDemande?> =
-        if (!lockSet) this to null else copy(ecran = MajEcran.Maison, dit = null) to MajDemande.RelitMaison
+        copy(ecran = MajEcran.Maison, dit = null) to MajDemande.RelitMaison
 
     fun basculeSauvegarde() = copy(sauvegarde = !sauvegarde)
 
@@ -270,7 +270,7 @@ data class MajUi(
     fun demandeUne(id: String): Pair<MajUi, MajDemande?> {
         val l = maison?.lignes?.firstOrNull { it.id == id }
         return when {
-            !lockSet || occupe || l == null -> this to null
+            occupe || l == null -> this to null
             l.enCours -> copy(dit = "${l.nom} : ${MajRegles.raison("en cours")}.") to null
             !l.installable -> copy(dit = "${l.nom} : ${MajRegles.raison("non installable")}.") to null
             else -> copy(occupe = true, dit = null, toutDemande = false) to MajDemande.PrepareMaison(listOf(id))
@@ -281,7 +281,7 @@ data class MajUi(
     fun demandeTout(): Pair<MajUi, MajDemande?> {
         val ids = toutInstaller
         return when {
-            !lockSet || occupe || maison == null -> this to null
+            occupe || maison == null -> this to null
             ids.isEmpty() -> copy(dit = "Rien à installer d'un coup : le cœur et le système s'installent un par un, avec leur bouton.") to null
             else -> copy(occupe = true, dit = null, toutDemande = true) to MajDemande.PrepareMaison(ids)
         }
@@ -324,7 +324,7 @@ data class MajUi(
 
     fun demandeNotes(id: String): Pair<MajUi, MajDemande?> {
         val l = maison?.lignes?.firstOrNull { it.id == id && it.notes } ?: return this to null
-        return if (!lockSet) this to null else copy(notes = MajNotes(l.id, l.nom, null)) to MajDemande.Notes(l.id)
+        return copy(notes = MajNotes(l.id, l.nom, null)) to MajDemande.Notes(l.id)
     }
 
     /** Les notes arrivent : gardées seulement si ce sont celles de la feuille ouverte. */
@@ -342,9 +342,6 @@ data class MajUi(
 
     /** Le verrou n'a pas été ouvert : rien n'est parti, rien n'est gardé. */
     fun verrouRefuse(pourquoi: String? = null) = copy(occupe = false, dit = pourquoi ?: RIEN)
-
-    /** Le verrou a été retiré entre-temps. */
-    fun sansVerrou() = copy(lockSet = false, occupe = false, pretIgor = null, pretMaison = null, notes = null)
 
     /** « Annuler » sur une feuille. */
     fun annule() = copy(pretIgor = null, pretMaison = null, toutDemande = false, notes = null, dit = if (pretIgor != null || pretMaison != null) RIEN else dit)
@@ -436,17 +433,16 @@ fun MajView(ui: MajUi, actions: MajActions, zone: ZoneId = ZoneId.systemDefault(
     Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
-                Text(if (ui.ecran == MajEcran.Maison && ui.lockSet) "‹  Home Assistant" else "‹  Mises à jour", style = style.copy(fontSize = 20.sp),
+                Text(if (ui.ecran == MajEcran.Maison) "‹  Home Assistant" else "‹  Mises à jour", style = style.copy(fontSize = 20.sp),
                     modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp, horizontal = 2.dp))
                 when {
-                    !ui.lockSet -> SansVerrou(actions)
                     ui.ecran == MajEcran.Maison -> Maison(ui, actions)
                     else -> Ensemble(ui, actions, zone)
                 }
                 Spacer(Modifier.height(18.dp))
             }
         }
-        if (ui.lockSet && (ui.pretIgor != null || ui.pretMaison != null || ui.notes != null)) {
+        if ((ui.pretIgor != null || ui.pretMaison != null || ui.notes != null)) {
             // Le voile : toucher à côté annule.
             Box(Modifier.fillMaxSize().background(Color(0xB80C0B0A)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = actions.onAnnule))
             Feuille {
@@ -457,15 +453,6 @@ fun MajView(ui: MajUi, actions: MajActions, zone: ZoneId = ZoneId.systemDefault(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SansVerrou(actions: MajActions) {
-    Carte {
-        Text("Les mises à jour demandent le verrou de l'application (code ou empreinte), redemandé à chaque lancement : un téléphone perdu ne doit pas pouvoir redémarrer Igor ni la maison.",
-            style = style.copy(color = IgorColors.pale, fontSize = 15.sp, lineHeight = 20.sp))
-        Row(Modifier.padding(top = 11.dp)) { Bouton("Choisir un verrou", actions.onChooseLock, clair = true) }
     }
 }
 
@@ -732,7 +719,7 @@ private fun FeuilleIgor(p: PretIgor, actions: MajActions) {
     }
     Texte("Igor redémarre : une à trois minutes sans site, sans voix et sans écrans. Home Assistant n'est pas touché.", haut = 10)
     Texte("Si la nouvelle version ne répond pas, l'ancienne est remise toute seule.", haut = 6)
-    Text("Le verrou vous est redemandé · geste noté au journal", style = style.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 14.dp, bottom = 14.dp))
+    Text("Si vous avez mis un verrou, il vous est redemandé · geste noté au journal", style = style.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 14.dp, bottom = 14.dp))
     Large("Mettre à jour maintenant", actions.onConfirmeIgor)
     Large("Annuler", actions.onAnnule, clair = false)
 }
@@ -754,7 +741,7 @@ private fun FeuilleMaison(ui: MajUi, p: PretMaison, actions: MajActions) {
         style = style.copy(fontSize = 15.sp, color = IgorColors.ambre, lineHeight = 20.sp), modifier = Modifier.padding(top = 12.dp))
     if (p.refusees.isNotEmpty()) Texte("Laissé de côté : " + p.refusees.joinToString(" ; ") { r -> "${ui.maison?.lignes?.firstOrNull { it.id == r.id }?.nom ?: r.id} (${MajRegles.raison(r.raison)})" } + ".", haut = 12)
     if (ui.toutDemande) Texte("Le cœur et le système ne sont pas dans « tout installer » : ils redémarrent la maison et s'installent un par un.", haut = 12)
-    Text("${ui.sauvegardeDite} · le verrou vous est redemandé", style = style.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 12.dp, bottom = 14.dp))
+    Text("${ui.sauvegardeDite} · si vous avez mis un verrou, il vous est redemandé", style = style.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 12.dp, bottom = 14.dp))
     Large("Installer", actions.onConfirmeMaison)
     Large("Annuler", actions.onAnnule, clair = false)
 }
@@ -947,7 +934,8 @@ fun MajPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: () -> 
         when (AppLock.mode(activity)) {
             LockMode.Biometric -> AppLock.askBiometric(activity, { fait(geste) }) { ui = ui.verrouRefuse() }
             LockMode.Code -> enAttente = { fait(geste) }
-            LockMode.None -> ui = ui.sansVerrou()
+            // Sans verrou : la feuille, touchée, était la confirmation à l'écran.
+            LockMode.None -> fait(geste)
         }
     }
 
@@ -967,7 +955,7 @@ fun MajPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: () -> 
     }
     fun geste(suite: Pair<MajUi, MajDemande?>) { ui = suite.first; demande(suite.second) }
 
-    LaunchedEffect(ui.lockSet) { if (ui.lockSet) relit() }
+    LaunchedEffect(Unit) { relit() }
 
     // Le jeton d'une feuille vit deux minutes : passé ce temps, la feuille se ferme d'elle-même.
     val jeton = ui.pretIgor?.let { it.jeton to it.expireDansS } ?: ui.pretMaison?.let { it.jeton to it.expireDansS }
@@ -996,8 +984,8 @@ fun MajPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: () -> 
     }
 
     // Sur la page de la maison : la liste relue toutes les 5 s tant qu'une installation est en cours ou vient d'être lancée.
-    LaunchedEffect(ui.ecran, ui.lockSet) {
-        while (ui.lockSet && ui.ecran == MajEcran.Maison) {
+    LaunchedEffect(ui.ecran) {
+        while (ui.ecran == MajEcran.Maison) {
             delay(MajRegles.MAISON_TOUTES_LES_MS)
             if (ui.suitMaison(horloge())) appel(8_000) { it.maisonVue() }.onSuccess { ui = ui.maisonLue(it) }
         }

@@ -81,7 +81,7 @@ class SettingsActions(
     val onDevices: (() -> Unit)? = null,
     /** « Réglages d'Igor » (clés des services) : un téléphone administrateur seulement (ReglagesScreen.kt). */
     val onReglages: (() -> Unit)? = null,
-    /** « Mises à jour » (Igor, Home Assistant, l'application) : un téléphone administrateur seulement (MajScreen.kt). */
+    /** « Mises à jour » (Igor, la maison, l'application) : un téléphone administrateur seulement (MajScreen.kt). */
     val onMaj: (() -> Unit)? = null,
     /** « Ce qu'Igor peut faire sur ce téléphone » : un téléphone seulement (contrat téléphone-IA). */
     val onAbilities: (() -> Unit)? = null,
@@ -139,7 +139,8 @@ fun SettingsView(
             if (info.biometric) Choice("L'empreinte du téléphone", info.lock == LockMode.Biometric) { actions.onLock(LockMode.Biometric) }
             Text(
                 if (info.tablet && info.lock == LockMode.None) "Sans verrou, n'importe qui sort de la tablette : choisissez un code."
-                else "Demandé à l'ouverture et après cinq minutes ailleurs ; le volet et les widgets le demandent aussi.",
+                else "Facultatif. Demandé à l'ouverture et après cinq minutes ailleurs ; le volet et les widgets le demandent aussi. " +
+                    "Les mises à jour, les appareils et les réglages d'Igor le redemandent ; sans verrou, une confirmation à l'écran suffit.",
                 style = style.copy(color = if (info.tablet && info.lock == LockMode.None) IgorColors.ambre else IgorColors.sourd, fontSize = 13.sp),
                 modifier = Modifier.padding(top = 6.dp),
             )

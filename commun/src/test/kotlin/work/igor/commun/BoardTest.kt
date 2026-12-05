@@ -65,9 +65,31 @@ class BoardTest {
         val buttons = (Board.of(export()).view("systeme")!!.columns.flatten().single() as Card.Buttons).buttons
         assertEquals("Réglages", buttons[0].name)
         assertEquals(ButtonAction.Elsewhere, buttons[0].action)
-        assertEquals(ButtonAction.Edit, buttons.first { it.name == "Modifier" }.action)
+        // « Modifier » (l'éditeur de Home Assistant) et « Menu » (son volet) ne sont plus là.
+        assertTrue(buttons.none { it.name == "Modifier" || it.name == "Menu" })
         val igor = Board.of(export()).view("igor")!!.columns.flatten()
         assertEquals(ButtonAction.Journal, (igor[1] as Card.Buttons).buttons[1].action)
+    }
+
+    @Test fun `the pages of Home Assistant leave the buttons, but its updates`() {
+        val c = board("""[{"path":"a","cards":[{"type":"custom:igor-buttons-card","buttons":[
+            {"name":"Réglages","icon":"mdi:cog","navigate":"/config"},
+            {"name":"Automatisations","icon":"mdi:robot","navigate":"/config/automation/dashboard"},
+            {"name":"Mises à jour","icon":"mdi:update","navigate":"/config/updates"},
+            {"name":"Sauvegardes","icon":"mdi:backup-restore","navigate":"/hassio/backups"},
+            {"name":"Console","navigate":"/developer-tools/state"},
+            {"name":"Historique","navigate":"/history"},{"name":"Journal HA","navigate":"/logbook"},{"name":"Énergie","navigate":"/energy"},
+            {"name":"Profil","navigate":"/profile/general"},{"name":"Médias","navigate":"/media-browser/browser"},
+            {"name":"Tableaux","navigate":"/lovelace-maison/edit"},{"name":"Éditer","navigate":"/igor-mur/maison?edit=1"},
+            {"name":"Modifier","icon":"mdi:pencil","edit":true},{"name":"Menu","menu":true},
+            {"name":"Discussions","icon":"mdi:message-text","navigate":"/igor-fils"},
+            {"name":"Igor","icon":"mdi:history","journal":true},
+            {"name":"Café","service":"script.turn_on","target":{"entity_id":"script.cafe"}}
+        ]}]}]""").views[0].columns[0][0] as Card.Buttons
+        assertEquals(listOf("Mises à jour", "Discussions", "Igor", "Café"), c.buttons.map { it.name })
+        assertEquals(ButtonAction.Elsewhere, c.buttons[0].action)
+        assertEquals(ButtonAction.Elsewhere, c.buttons[1].action)
+        assertEquals(ButtonAction.Journal, c.buttons[2].action)
     }
 
     @Test fun `a button with a service calls it`() {

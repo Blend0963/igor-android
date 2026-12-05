@@ -107,8 +107,8 @@ class MajShots {
 
     @Test fun majVersionInconnue() = capture(depart.lu(tout(igor(disponible = null, lignes = emptyList()).copy(verifieeA = null), application = null, maison = MajMaisonResume(false, 0, 0)), 0))
 
-    /** Écran 7 : pas de verrou réglé. */
-    @Test fun majSansVerrou() = capture(MajUi(lockSet = false))
+    /** Écran 7 : pas de verrou réglé (il est un choix) : l'écran est le même, la feuille est la confirmation. */
+    @Test fun majSansVerrou() = capture(depart.copy(lockSet = false).igorPret(PretIgor(jeton, "0.66.1", "0.67.0", 120)))
 
     /** Le site n'a pas encore les mises à jour (404). */
     @Test fun majSiteTropAncien() = capture(MajUi(lockSet = true).illisible(MajRegles.refus(404, null)))
