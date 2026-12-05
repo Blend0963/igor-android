@@ -46,6 +46,8 @@ object PhoneActions {
             callLimit = Abilities.callLimit(ctx),
             onCall = { Abilities.keepCalls(ctx, it) },
             isEmergency = { CallsAbility.emergency(ctx, it) },
+            // « Capacité éteinte » ou « accès d'Android absent », dit en clair (jamais « pas de notification »).
+            refusal = { c -> work.igor.commun.Actions.refusCapacite(c, Abilities.wanted(ctx, c)) },
         ).also { dispatcher = it }
     }
 

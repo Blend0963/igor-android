@@ -43,6 +43,8 @@ class IgorApp : Application() {
         // La voiture (plan 7) : de quoi lire l'OBD, suivre les trajets et envoyer à Igor, posé avant que le service démarre
         // (il peut renaître sans écran). Rien n'est ouvert ici.
         work.igor.telephone.voiture.Autoradio.branche(this)
+        // L'écouteur de notifications (messages et musique) : Android l'oublie parfois après une mise à jour.
+        work.igor.telephone.actions.IgorNotificationListener.rebranche(ctx)
         SourceCarte.demande = {
             val client = Site.client(ctx) ?: throw SiteException(0, "Ouvrez d'abord Igor pour appairer ce téléphone.")
             client.carte()

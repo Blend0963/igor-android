@@ -285,6 +285,21 @@ class ActionDispatcherTest {
         assertEquals(listOf<PhoneAction>(PhoneAction.State), ran)
     }
 
+    @Test fun `le refus dit si la capacite est eteinte ou si Android n'a pas donne l'acces`() = runTest {
+        caps = emptySet()
+        var voulues = emptySet<Capability>()
+        val d = ActionDispatcher(
+            capabilities = { caps }, execute = { ActionOutcome.Ok(JsonObject(emptyMap())) }, reply = { id, o -> sent += id to o }, siteNow = { now },
+            refusal = { c -> Actions.refusCapacite(c, c in voulues) },
+        )
+        d.handle(action("notifications_lire", "{}"))
+        assertEquals("La capacité « Notifications » est éteinte dans Igor sur le téléphone.", (sent.last().second as ActionOutcome.Err).message)
+        voulues = setOf(Capability.Notifications)
+        d.handle(action("notifications_lire", "{}").copy(id = "b"))
+        assertEquals("L'accès aux notifications n'est pas accordé à Igor dans Android.", (sent.last().second as ActionOutcome.Err).message)
+        assertEquals("Android n'a pas accordé à Igor la permission pour « SMS ».", Actions.refusCapacite(Capability.Sms, voulue = true))
+    }
+
     @Test fun `ten SMS an hour, the eleventh refused with limite`() = runTest {
         val d = dispatcher()
         repeat(11) { i -> d.handle(action("sms_envoyer", """{"numero":"0612345678","texte":"m$i"}""").copy(id = "s$i")) }
