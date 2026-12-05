@@ -147,4 +147,44 @@ class SiteCrossTest {
         assertEquals("light.salon", (events[1] as Event.State).state.entityId)
         assertEquals(Event.Reload, events[2])
     } }
+
+    /** Les mises à jour (plan 7) : `ClientMaj` sur la porte signée, contre les vraies routes ; le dossier du banc est faux, rien ne s'installe. */
+    @Test fun `the updates are read, prepared and launched through the signed door, and closed to the tablet`() = runBlocking { withTimeout(60.seconds) {
+        val c = paired(code, "telephone")
+        assertTrue(c.me()!!.updates)
+        val maj = ClientMaj(c.porte())
+        val tout = maj.tout()
+        assertEquals("0.66.1", tout.igor.installee)
+        assertEquals("0.67.0", tout.igor.disponible)
+        assertEquals("pret", tout.igor.service)
+        assertTrue(!tout.igor.aJour)
+        assertEquals(null, tout.application)
+        assertTrue(tout.maison.joignable)
+        assertEquals(1, tout.maison.disponibles)
+        assertEquals("repos", maj.etatIgor().etat?.phase)
+        // La maison : la ligne, ses notes, la confirmation puis l'installation, par le seul chemin prévu.
+        val ligne = maj.maison().single()
+        assertEquals("update.un_module", ligne.id)
+        assertEquals("1.1.0", ligne.nouvelle)
+        assertTrue(maj.notes(ligne.id).contains("texte"))
+        val pretMaison = maj.prepareMaison(listOf(ligne.id))
+        assertEquals(listOf(ligne.id), pretMaison.lignes.map { it.id })
+        assertEquals(listOf(ligne.id), maj.installeMaison(pretMaison.jeton, sauvegarde = false).lancees)
+        val appels = loopback.send("GET", "https://$host/banc/calls", emptyMap(), null).body
+        assertTrue(appels, appels.contains("update.install update.un_module"))
+        // Igor : préparer, puis lancer ; la demande est déposée telle que le contrat la décrit, une seule fois.
+        val pret = maj.prepareIgor()
+        assertEquals("0.66.1" to "0.67.0", pret.de to pret.vers)
+        val lance = maj.lanceIgor(pret.jeton)
+        assertEquals("0.67.0", lance.vers)
+        val demande = Json.parseToJsonElement(loopback.send("GET", "https://$host/banc/demande", emptyMap(), null).body).jsonObject["demande"]!!.jsonPrimitive.content
+        assertEquals("{\"id\":\"${lance.id}\",\"vers\":\"0.67.0\"}\n", demande)
+        val rejoue = runCatching { maj.lanceIgor(pret.jeton) }.exceptionOrNull()
+        assertTrue(rejoue.toString(), rejoue is SiteException && rejoue.status in setOf(403, 409))
+        // La tablette : confirmée, mais pas administratrice ; fermé, et /me ne lui annonce rien.
+        val t = paired(codeTablette, "tablette")
+        assertTrue(!t.me()!!.updates)
+        val refus = runCatching { ClientMaj(t.porte()).tout() }.exceptionOrNull()
+        assertEquals(403, (refus as SiteException).status)
+    } }
 }
