@@ -46,6 +46,18 @@ class IgorRouteTest {
         assertFalse(o.parle)
     }
 
+    @Test fun `ecrit seulement , une alerte grave parle quand meme, une alerte ordinaire non`() {
+        // Décision d'assemblage (bloc p8) : « arrêtez-vous » se dit toujours, même réglé sur « écrit seulement ».
+        val r = IgorRoute(ReglagesIgor().avec(SorteIgor.Alerte, Rendu.Ecrit))
+        r.ajoute(alerte("grave"))
+        assertEquals("Attention grave", r.avance(e(t0)).aDire?.texte)
+        val r2 = IgorRoute(ReglagesIgor().avec(SorteIgor.Alerte, Rendu.Ecrit))
+        r2.ajoute(alerte("simple", grave = false))
+        val o = r2.avance(e(t0))
+        assertNotNull(o.encart)
+        assertNull(o.aDire)
+    }
+
     @Test fun `rien a moins de 500 m d'un virage ni pendant une consigne`() {
         val r = IgorRoute()
         r.ajoute(conseil("a"))

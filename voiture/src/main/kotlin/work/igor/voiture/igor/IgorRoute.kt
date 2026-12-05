@@ -147,7 +147,9 @@ class IgorRoute(reglages: ReglagesIgor = ReglagesIgor(), memoire: MemoireIgor = 
         nonLus += m
         val alerte = m.urgence == Urgence.Alerte
         if (!alerte) dernierMessage = a
-        val ditOk = m.phrase != null && reglages.rendu(m.sorte) == Rendu.Voix && (alerte || !(reglages.nuit && nuit(e.minuteDuJour)))
+        // Une alerte grave (« arrêtez-vous ») se dit toujours, même réglée sur « écrit seulement » (décision d'assemblage).
+        val enVoix = m.grave || reglages.rendu(m.sorte) == Rendu.Voix
+        val ditOk = m.phrase != null && enVoix && (alerte || !(reglages.nuit && nuit(e.minuteDuJour)))
         if (!ditOk) return null
         if (muet) { apresAppel += m; return null }
         return parle(m, a)
