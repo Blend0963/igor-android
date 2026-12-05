@@ -5,6 +5,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import work.igor.voiture.EtatVoiture
+import work.igor.voiture.ecrans.route.Carburant
+import work.igor.voiture.ecrans.route.EtatChercher
+import work.igor.voiture.ecrans.route.EtatStations
+import work.igor.voiture.guidage.SorteRecherche
 
 /** Les onglets du bandeau. */
 enum class Onglet(val nom: String) { Route("Route"), Telemetrie("Télémétrie"), Diagnostic("Diagnostic"), Carnet("Carnet"), Reglages("Réglages") }
@@ -15,7 +19,9 @@ enum class PageReglages(val nom: String, val parent: PageReglages?) {
     Obd("Voiture · OBD", Accueil),
     Adaptateur("Adaptateur", Obd), Protocole("Protocole", Obd), Mesures("Mesures", Obd), Defauts("Défauts", Obd), Moteur("Chiffres du moteur", Obd),
     Envoi("Envoi à Igor", Obd), Quand("Quand lire", Obd), Journal("Journal", Obd),
-    Gps("GPS", Accueil), Igor("Igor", Accueil), Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), APropos("À propos", Accueil);
+    Boite("Rapports de boîte", Obd),
+    Gps("GPS", Accueil), Igor("Igor", Accueil), Voix("Voix d'Igor", Igor), IgorRoute("Igor sur la route", Igor),
+    Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), Lanceurs("Lanceurs du bas", CetEcran), APropos("À propos", Accueil);
 
     /** Dans le menu « Voiture · OBD » (sa liste à gauche). */
     val dansObd: Boolean get() = this == Obd || parent == Obd
@@ -37,6 +43,27 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     var plus by mutableStateOf(false)
     /** Le panneau « Parler à Igor ». */
     var parler by mutableStateOf(false)
+    /** La fenêtre « Chercher » (une adresse, une étape), en plein écran ; null : fermée. */
+    var chercher by mutableStateOf<EtatChercher?>(null)
+        private set
+    /** La fenêtre « Stations », en plein écran ; null : fermée. */
+    var stations by mutableStateOf<EtatStations?>(null)
+        private set
+
+    fun ouvreChercher(sorte: SorteRecherche) {
+        stations = null
+        chercher = EtatChercher(sorte)
+    }
+
+    fun ouvreStations(guide: Boolean, carburant: Carburant) {
+        chercher = null
+        stations = EtatStations(guide, carburant)
+    }
+
+    fun fermeFenetres() {
+        chercher = null
+        stations = null
+    }
     var confirmation by mutableStateOf<Confirmation?>(null)
         private set
     /** Pourquoi le dernier geste n'est pas parti (« le moteur tourne ») ; effacé au geste suivant. */
@@ -51,6 +78,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     fun va(o: Onglet) {
         onglet = o
         plus = false
+        fermeFenetres()
         refus = null
         if (o == Onglet.Reglages) page = PageReglages.Accueil
     }
@@ -66,6 +94,8 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     fun retour(): Boolean {
         when {
             parler -> parler = false
+            chercher != null -> chercher = null
+            stations != null -> stations = null
             confirmation != null -> confirmation = null
             plus -> plus = false
             onglet == Onglet.Reglages && page.parent != null -> page = page.parent!!

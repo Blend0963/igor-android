@@ -91,4 +91,24 @@ class EtatEcransTest {
         e.recoit(Jeu.COUPEE, Jeu.MOTEUR, t + 2_000)
         assertEquals(avant, e.trace); assertEquals(1, e.historique.serie(Pids.REGIME).size)
     }
+
+    @Test fun `le retour ferme Chercher puis Stations avant de quitter l'onglet`() {
+        val e = EtatEcrans(Onglet.Carnet)
+        e.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Etape)
+        org.junit.Assert.assertNotNull(e.chercher)
+        e.ouvreStations(true, work.igor.voiture.ecrans.route.Carburant.Gazole)
+        org.junit.Assert.assertNull("une seule fenêtre à la fois", e.chercher)
+        org.junit.Assert.assertTrue(e.retour())
+        org.junit.Assert.assertNull(e.stations)
+        assertEquals(Onglet.Carnet, e.onglet)
+        org.junit.Assert.assertTrue(e.retour())
+        assertEquals(Onglet.Route, e.onglet)
+    }
+
+    @Test fun `changer d'onglet ferme les fenetres`() {
+        val e = EtatEcrans()
+        e.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination)
+        e.va(Onglet.Reglages)
+        org.junit.Assert.assertNull(e.chercher)
+    }
 }

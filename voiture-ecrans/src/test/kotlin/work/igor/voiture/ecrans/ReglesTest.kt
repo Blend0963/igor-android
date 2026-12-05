@@ -130,16 +130,6 @@ class ReglesTest {
         assertNull(Regles.trajet(Jeu.ARRET, null, Jeu.ZONE))
     }
 
-    @Test fun `reprendre le trajet est propose une minute et moins de huit heures apres l'arrivee`() {
-        val depart = t - 20_000
-        val e = Jeu.LECTURE.copy(trajet = Jeu.trajet(depart, t, true, 0.1), dernierTrajet = Jeu.trajet(depart - 4 * 3_600_000L, depart - 3_600_000L, false))
-        assertTrue(Regles.proposeReprise(e, true, t))
-        assertFalse(Regles.proposeReprise(e, false, t))
-        assertFalse(Regles.proposeReprise(e, true, t + 61_000))
-        assertFalse(Regles.proposeReprise(Jeu.LECTURE, true, t))   // parti depuis 24 min, arrêt de 28 h
-        assertFalse(Regles.proposeReprise(Jeu.CONTACT, true, t))
-    }
-
     @Test fun `la prochaine echeance est la plus pressee`() {
         assertEquals("Vidange", Regles.prochaineEcheance(Jeu.CARNET)!!.nom)
         assertEquals("8 800 km", Regles.resteEcheance(Regles.prochaineEcheance(Jeu.CARNET)!!))

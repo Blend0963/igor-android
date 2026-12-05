@@ -54,6 +54,10 @@ internal fun EcranReglages(v: Vue) {
                 PageReglages.Demarrage -> Demarrage(v)
                 PageReglages.CetEcran -> CetEcran(v)
                 PageReglages.APropos -> APropos(v)
+                PageReglages.Boite -> PageBoite(v)
+                PageReglages.Voix -> PageVoix(v)
+                PageReglages.IgorRoute -> PageIgor(v)
+                PageReglages.Lanceurs -> PageLanceurs(v)
                 PageReglages.Accueil -> Unit
             }
         }
@@ -120,6 +124,7 @@ private fun Liste(v: Vue, page: PageReglages) {
         Entree(PageReglages.Moteur, Icone.Chrono, if (v.reglages.moteur == null) "à régler" else ""),
         Entree(PageReglages.Envoi, Icone.Envoi, Regles.motFile(e.file, v.lien)),
         Entree(PageReglages.Quand, Icone.Horloge),
+        Entree(PageReglages.Boite, Icone.Moteur, if (v.reglages.rapportsManuels != null) "saisis" else if (v.reglages.rapportsAppris.isNotEmpty()) "appris" else ""),
         Entree(PageReglages.Journal, Icone.Journal),
     ) else listOf(
         Entree(PageReglages.Obd, Icone.Voiture), Entree(PageReglages.Gps, Icone.Gps), Entree(PageReglages.Igor, null),
@@ -412,6 +417,10 @@ private fun Igor(v: Vue) {
         LigneInterrupteur("Parler à Igor : micro des appels", v.allume(Interrupteur.MicroAppel), "réduction du bruit ; éteint : le micro brut") {
             v.geste(GesteAutoradio.Regler(Interrupteur.MicroAppel, it))
         }
+        Filet()
+        Ligne("Voix d'Igor", v.reglages.sensibilite.nom.lowercase() + " ›", onClick = { v.etat.ouvre(PageReglages.Voix) })
+        Filet()
+        Ligne("Igor sur la route", v.reglages.igor.niveau.nom.lowercase() + " ›", onClick = { v.etat.ouvre(PageReglages.IgorRoute) })
     }
     Boutons {
         Bouton("Verrou des réglages", Icone.Verrou) { v.geste(GesteAutoradio.Systeme(EcranSysteme.VerrouReglages)) }
@@ -447,6 +456,8 @@ private fun CetEcran(v: Vue) {
         Ligne("Plein écran", "toujours", hauteur = 46.dp)
         Filet()
         Ligne("Gabarits prévus", "1024 × 600 · 1280 × 720", hauteur = 46.dp)
+        Filet()
+        Ligne("Lanceurs du bas de Route", "›", onClick = { v.etat.ouvre(PageReglages.Lanceurs) })
     }
 }
 

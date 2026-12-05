@@ -319,19 +319,6 @@ object Regles {
         return null
     }
 
-    /**
-     * « Reprendre le trajet » : proposé une minute, quand la voiture repart moins de 8 h après l'arrivée du trajet
-     * d'avant (la règle d'avant), et seulement si le réglage est allumé.
-     */
-    fun proposeReprise(e: EtatVoiture, allume: Boolean, maintenant: Long): Boolean {
-        val t = e.trajet ?: return false
-        val d = e.dernierTrajet ?: return false
-        if (!allume || !t.active) return false
-        val depuisDepart = maintenant - t.startMs
-        val arret = t.startMs - d.endMs
-        return depuisDepart in 0 until 60_000 && arret in 0 until 8 * 3_600_000L
-    }
-
     /** L'échéance à dire en premier : une dépassée, sinon une proche, sinon celle qui a le moins de kilomètres devant elle. */
     fun prochaineEcheance(c: CarnetVu?): EcheanceVue? {
         val e = c?.echeances.orEmpty()

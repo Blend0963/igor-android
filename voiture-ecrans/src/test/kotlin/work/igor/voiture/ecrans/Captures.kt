@@ -27,8 +27,9 @@ import kotlin.math.sin
 /** Les portes des captures : des états posés, les gestes notés. Aucun réseau, aucun matériel. */
 class FaussesPortes(
     voiture: EtatVoiture, lien: EtatLien = EtatLien.EnDirect, carnet: CarnetVu? = Jeu.CARNET, telephone: TelephoneVu? = null,
-    meteo: String? = "7 °C · couvert", reglages: ReglagesAutoradio = Jeu.REGLAGES,
+    meteo: String? = "7 °C · couvert", reglages: ReglagesAutoradio = Jeu.REGLAGES, route: RouteVue = RouteVue(),
 ) : PortesAutoradio {
+    override val route = MutableStateFlow(route)
     override val voiture = MutableStateFlow(voiture)
     override val lien = MutableStateFlow(lien)
     override val carnet = MutableStateFlow(carnet)
@@ -37,7 +38,8 @@ class FaussesPortes(
     override val reglages = object : ReglagesVus { override val etat = MutableStateFlow(reglages) }
     val gestes = mutableListOf<GesteAutoradio>()
     override fun geste(g: GesteAutoradio) { gestes += g }
-    @Composable override fun Parler(onFerme: () -> Unit) = PanneauParler("Je vous écoute…", "« Combien de kilomètres avant la vidange ? »")
+    @Composable override fun Parler(onFerme: () -> Unit) =
+        work.igor.voiture.ecrans.parler.EcranParler(work.igor.voiture.ecrans.parler.EtatParler.Repond("La vidange est dans 8 800 km."), "17:00", onFerme, mouvementsReduits = true)
 }
 
 /** Ce que l'arbre de sémantique dit d'un écran dessiné : ses cibles tactiles, celles qui sont trop petites, ses textes. */
@@ -132,9 +134,27 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         sansErreurBloquante(r)
     }
     @Test fun routeReprise() {
-        val depart = Jeu.MAINTENANT - 20_000
-        val e = Jeu.LECTURE.copy(trajet = Jeu.trajet(depart, Jeu.MAINTENANT, true, 0.1), dernierTrajet = Jeu.trajet(depart - 4 * 3_600_000L, depart - 3_600_000L, false))
-        capture(FaussesPortes(e))
+        val pas = work.igor.voiture.trajet.PasReprise(null, work.igor.voiture.trajet.QuestionReprise(18, 42.5))
+        capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })))
+    }
+
+    // ── Route : le montage réel du bloc p8 (croquis 68 et 69), état calculé par PiloteRoute ──
+    private fun tel(route: RouteVue, voiture: EtatVoiture = Jeu.LECTURE, lien: EtatLien = EtatLien.EnDirect) =
+        FaussesPortes(voiture, lien, telephone = Jeu.TELEPHONE, route = route)
+    @Test fun routeSansItineraire() { capture(tel(JeuRoute.route())) }
+    @Test fun routeGuidee() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE))) }
+    @Test fun routeJonction() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE, JeuRoute.JONCTION))) }
+    @Test fun routeMoteurSport() { capture(tel(JeuRoute.route(avant = { JeuRoute.pousse(it) }))) }
+    @Test fun routeItineraires() { capture(tel(JeuRoute.route(JeuRoute.ITINERAIRES))) }
+    @Test fun routeEncartIgor() {
+        capture(tel(JeuRoute.route(JeuRoute.LOIN, avant = { it.igor(JeuRoute.message("m1", "conseil", "conseil", "Pause conseillée", "Deux heures de route : une aire dans 12 km."), JeuRoute.T) })))
+    }
+    @Test fun routeAlerte() {
+        capture(tel(JeuRoute.route(JeuRoute.LOIN, avant = { it.igor(JeuRoute.message("m2", "alerte", "alerte", "Alarme de la maison", "Le détecteur de l'entrée s'est déclenché."), JeuRoute.T) })))
+    }
+    @Test fun routeHorsLigneMontage() {
+        val r = capture(tel(JeuRoute.route(lien = EtatLien.HorsLigne), Jeu.HORS_LIGNE, EtatLien.HorsLigne))
+        sansErreurBloquante(r)
     }
 
     // ── Télémétrie (planche 2) ──
@@ -224,6 +244,14 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     @Test fun demarrage() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Demarrage)) }
     @Test fun cetEcran() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.CetEcran)) }
+    @Test fun boite() {
+        capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(rapportsAppris = listOf(8.1, 14.6, 22.9, 31.0, 39.8))), page(PageReglages.Boite))
+    }
+    @Test fun voix() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Voix)) }
+    @Test fun igorRoute() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.IgorRoute)) }
+    @Test fun lanceurs() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Lanceurs)) }
+    @Test fun chercher() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination) }) }
+    @Test fun stations() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreStations(false, work.igor.voiture.ecrans.route.Carburant.Gazole) }) }
     @Test fun aPropos() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.APropos)) }
 
     // ── Plus et Parler à Igor (planches 16 et 17) ──

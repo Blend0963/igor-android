@@ -37,7 +37,7 @@ object Jeu {
 
     fun trajet(debut: Long, fin: Long, actif: Boolean, km: Double = 55.9) = Trajet(
         id = debut, active = actif, startMs = debut, endMs = fin, distanceKm = km, drivingSeconds = (fin - debut) / 1000.0 * 0.9,
-        idleSeconds = (fin - debut) / 1000.0 * 0.1, maxSpeedKmh = 131.0, maxRpm = 3400.0, maxCoolantC = 91.0, fuelLitres = km * 0.1556,
+        idleSeconds = (fin - debut) / 1000.0 * 0.1, maxSpeedKmh = 131.0, maxRpm = 3400.0, maxCoolantC = 91.0, fuelLitres = km * 0.061,
         harshAccelerations = 1, harshBrakings = 0, overRevs = 0, coldOverRevs = 0, crankVoltage = 10.8,
         zeroTo100Seconds = null, eightyTo120Seconds = 47.1, fuelRateLh = 5.2, fuelL100 = 6.1,
     )
