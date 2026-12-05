@@ -32,6 +32,7 @@ import work.igor.commun.HaTileCard
 import work.igor.commun.JournalCard
 import work.igor.commun.MarkdownCard
 import work.igor.commun.NetCard
+import work.igor.commun.NetMapCard
 import work.igor.commun.NewsCard
 import work.igor.commun.NotificationsCard
 import work.igor.commun.PlanCard
@@ -42,6 +43,7 @@ import work.igor.commun.StandbyCard
 import work.igor.commun.TalkersCard
 import work.igor.commun.WifiCard
 import work.igor.commun.WifiScanCard
+import work.igor.commun.WorldMapCard
 import work.igor.telephone.Haptics
 import work.igor.telephone.IgorColors
 import work.igor.telephone.MdiIcon
@@ -70,6 +72,8 @@ fun SiteCardView(card: SiteCard, env: CardEnv) {
         is EntitiesCard -> EntitiesView(card, env)
         is HaTileCard -> HaTileView(card, env)
         is MarkdownCard -> MarkdownView(card, env)
+        is NetMapCard -> work.igor.telephone.cards.netmap.NetMapView(card, env)
+        is WorldMapCard -> work.igor.telephone.cards.worldmap.WorldMapView(card, env)
     }
 }
 

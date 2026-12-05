@@ -26,12 +26,16 @@ import work.igor.telephone.Haptics
 import work.igor.telephone.IgorColors
 import work.igor.telephone.MdiIcon
 
-/** Buttons: a service is called here; the journal, the editor and Home Assistant's pages open on the site (« ↗ »). */
+/**
+ * Buttons: a service is called here; Igor's journal, Home Assistant's updates (their screen) and what opens on the
+ * site say so (« ↗ »). Home Assistant's own pages and its editor never reach here (Board.kt leaves them out).
+ */
 @Composable
 fun ButtonsCard(card: Card.Buttons, env: CardEnv) {
     val view = LocalView.current
     // The tablet keeps only what acts in the house: nothing that opens elsewhere.
     val shown = if (env.tablet) card.buttons.filter { it.action is ButtonAction.Service } else card.buttons
+    if (shown.isEmpty()) return
     Frame(null) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             shown.chunked(3).forEach { line ->

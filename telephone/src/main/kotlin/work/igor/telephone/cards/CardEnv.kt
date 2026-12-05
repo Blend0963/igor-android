@@ -38,7 +38,7 @@ data class CardEnv(
     val onLong: (TileSpec) -> Unit = {},
     val onButton: (ButtonSpec) -> Unit = {},
     val onAsk: () -> Unit = {},
-    /** Opens this on the site (a card not yet drawn here, a page of Home Assistant). */
+    /** Opens the site (a card not drawn here, a button that opens elsewhere). */
     val onSite: () -> Unit = {},
     /** The tablet: no Igor, no site. */
     val tablet: Boolean = false,
