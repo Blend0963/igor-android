@@ -263,4 +263,9 @@ object Tuiles {
 
     /** La tuile « Mises à jour » du tableau Système (son icône la désigne) ouvre l'écran natif, si cet appareil y a droit. */
     fun ouvreMaj(b: ButtonSpec, permis: Boolean): Boolean = permis && b.action == ButtonAction.Elsewhere && b.icon == ICONE_MAJ
+
+    private const val ICONE_FILS = "mdi:message-text"
+
+    /** Le bouton « Discussions » d'un tableau (son icône le désigne) ouvre les fils d'Igor (lot T du cœur). */
+    fun ouvreFils(b: ButtonSpec): Boolean = b.action == ButtonAction.Elsewhere && b.icon == ICONE_FILS
 }

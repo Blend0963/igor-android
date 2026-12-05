@@ -72,7 +72,7 @@ class ReglagesStateTest {
         assertEquals("TomTom : clé remplacée.", done.said)
         val erased = done.sent(KeyState("sncf_key", false), erased = true)
         assertFalse(erased.keys!!.first { it.name == "sncf_key" }.set)
-        assertEquals("Tavily : clé effacée.", erased.said)
+        assertEquals("SNCF : clé effacée.", erased.said)
         assertEquals("Cet appareil n'est pas administrateur.", busy.failed("Cet appareil n'est pas administrateur.").said)
         assertEquals("Rien n'a été envoyé.", busy.notSent().said)
         assertFalse(busy.notSent().busy)

@@ -76,6 +76,8 @@ fun ConversationView(
     icons: Map<String, String>,
     /** The microphone's level for the bars (null: the recorder's own). */
     voice: VoiceLevel? = null,
+    /** Les images jointes et « Lire à voix haute » (lot T du cœur) ; null : la conversation d'avant. */
+    extras: ExtrasConversation? = null,
 ) {
     val live by Recorder.level.collectAsState()
     val heard = voice ?: live
@@ -103,6 +105,12 @@ fun ConversationView(
                                     modifier = Modifier.widthIn(max = cardWidth * 0.82f).clip(RoundedCornerShape(16.dp))
                                         .background(if (s.fromMe) IgorColors.carte2 else IgorColors.carte).padding(horizontal = 14.dp, vertical = 10.dp),
                                 )
+                                if (s.fromMe && s.pieces > 0) Text(if (s.pieces == 1) "1 image" else "${s.pieces} images", style = style.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
+                                if (!s.fromMe && !s.failed && extras != null && s.text.isNotBlank()) {
+                                    val lit = extras.lecture == s.text
+                                    Text(if (lit) "■ Arrêter la lecture" else "Lire à voix haute", style = style.copy(fontSize = 12.sp, color = IgorColors.pale),
+                                        modifier = Modifier.clickable(role = Role.Button) { extras.onLire(s.text) }.padding(top = 4.dp, bottom = 2.dp))
+                                }
                                 if (s.done.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     s.done.forEach { d ->
                                         Text(d, style = style.copy(fontSize = 13.sp, color = IgorColors.fond, fontWeight = FontWeight.Medium),
@@ -115,6 +123,13 @@ fun ConversationView(
                         if (busy != null) item {
                             Text(if (busy == Busy.Transcribing) "J'écoute ce que vous avez dit…" else "Igor réfléchit…", style = style.copy(color = IgorColors.pale, fontSize = 14.sp))
                         }
+                    }
+                }
+                if (extras != null && extras.images.isNotEmpty()) Row(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    extras.images.forEachIndexed { i, im ->
+                        Text("Image ${i + 1} · ${(im.octets.size + 1023) / 1024} Ko  ×", style = style.copy(fontSize = 12.sp),
+                            modifier = Modifier.semantics { contentDescription = "Retirer l'image ${i + 1}" }.clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                                .clickable(role = Role.Button) { extras.onRetire(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
                     }
                 }
                 Row(
@@ -137,8 +152,25 @@ fun ConversationView(
                         },
                         modifier = Modifier.weight(1f),
                     )
+                    if (extras != null && !recording) {
+                        Text("+", style = style.copy(fontSize = 24.sp, color = IgorColors.pale),
+                            modifier = Modifier.semantics { contentDescription = "Joindre une image" }.clickable(role = Role.Button, onClick = extras.onJoindre).padding(horizontal = 8.dp))
+                        Text("◉", style = style.copy(fontSize = 18.sp, color = IgorColors.pale),
+                            modifier = Modifier.semantics { contentDescription = "Prendre une photo" }.clickable(role = Role.Button, onClick = extras.onPhoto).padding(horizontal = 6.dp))
+                    }
                 }
             }
         }
     }
 }
+
+/** Ce que le lot T ajoute à la conversation : les images qui partiront avec la question, et la lecture à voix haute. */
+class ExtrasConversation(
+    val images: List<work.igor.commun.coeur.ImageJointe>,
+    val onJoindre: () -> Unit,
+    val onPhoto: () -> Unit,
+    val onRetire: (Int) -> Unit,
+    val onLire: (String) -> Unit,
+    /** La réponse en cours de lecture. */
+    val lecture: String?,
+)
