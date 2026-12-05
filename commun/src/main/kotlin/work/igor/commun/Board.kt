@@ -92,9 +92,11 @@ sealed interface ButtonAction {
     data class Service(val service: String, val entities: List<String>, val data: JsonObject?) : ButtonAction
     /** Igor's journal of what he heard and did. */
     data object Journal : ButtonAction
-    /** The editor of the dashboard. */
-    data object Edit : ButtonAction
-    /** A page of Home Assistant or of the site: opened on the site. */
+    /**
+     * Opened elsewhere (« ↗ »): Home Assistant's updates (the « Mises à jour » screen), a page that is not
+     * Home Assistant's, or a lock or the alarm (never called from a button). Home Assistant's own pages and
+     * its dashboard editor are left out: the application talks to the site, never to Home Assistant.
+     */
     data object Elsewhere : ButtonAction
 }
 
@@ -173,8 +175,10 @@ sealed interface Card {
         private fun button(e: JsonElement): ButtonSpec? {
             val o = e as? JsonObject ?: return null
             val service = o.str("service")?.takeIf(SERVICE::matches)
+            val icon = o.str("icon")?.takeIf(ICON::matches)
             val action = when {
-                o.bool("edit") -> ButtonAction.Edit
+                // Home Assistant's editor and side menu: nothing of it here.
+                o.bool("edit") || o.bool("menu") -> return null
                 o.bool("journal") -> ButtonAction.Journal
                 // Never from a button: a lock, the alarm, or Home Assistant's own services (which reach anything).
                 service != null && NEVER_TOUCHED.any(service::startsWith) -> ButtonAction.Elsewhere
@@ -188,11 +192,27 @@ sealed interface Card {
                     if (!ids.all(ENTITY::matches)) return null
                     ButtonAction.Service(service, ids, o["data"] as? JsonObject)
                 }
+                // A page of Home Assistant: left out, but its updates (the application's own screen).
+                o.str("navigate")?.let(::homeAssistantPage) == true && icon != UPDATE_ICON -> return null
                 else -> ButtonAction.Elsewhere
             }
-            return ButtonSpec(o.str("name") ?: "", o.str("icon")?.takeIf(ICON::matches), action)
+            return ButtonSpec(o.str("name") ?: "", icon, action)
         }
     }
+}
+
+/** The icon of Home Assistant's updates: the one page of it the application still opens (its « Mises à jour » screen). */
+internal const val UPDATE_ICON = "mdi:update"
+
+/** Home Assistant's own pages (as the site filters them): settings, add-ons, tools, history, logbook, energy, profile, media, an editor. */
+private val HA_PAGES = listOf("/config", "/hassio", "/developer-tools", "/history", "/logbook", "/energy", "/profile", "/media-browser")
+
+internal fun homeAssistantPage(path: String): Boolean {
+    val p = path.trim()
+    val bare = p.substringBefore('?').trimEnd('/')
+    if (HA_PAGES.any { bare == it || bare.startsWith("$it/") }) return true
+    if (bare.endsWith("/edit") || Regex("[?&]edit=1(&|$)").containsMatchIn(p)) return true
+    return false
 }
 
 /** Services a touch never calls, whatever a card says: a lock, the alarm, Home Assistant's own (which reach any entity). */

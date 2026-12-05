@@ -17,9 +17,11 @@ class SiteCardsTest {
     private fun card(json: String): Card = Card.of(Json.parseToJsonElement(json) as JsonObject)
     private fun all(b: Board) = b.views.flatMap { v -> v.columns.flatten() }
 
-    @Test fun `every card of the real admin board is drawn, but the network map and the world`() {
-        val unknown = all(export("igor-admin")).filterIsInstance<Card.Unknown>().map { it.type }.sorted()
-        assertEquals(listOf("custom:igor-map-card", "custom:igor-netmap-card"), unknown)
+    @Test fun `every card of the real admin board is drawn, the network map and the world too`() {
+        assertEquals(emptyList<Card>(), all(export("igor-admin")).filterIsInstance<Card.Unknown>())
+        val cards = all(export("igor-admin"))
+        assertEquals(NetMapCard(null, 10, emptyMap(), false), cards.filterIsInstance<NetMapCard>().single())
+        assertEquals(WorldMapCard(null, 15, 30, emptyMap(), true), cards.filterIsInstance<WorldMapCard>().single())
     }
 
     @Test fun `every card of the bank board is drawn`() {

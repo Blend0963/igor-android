@@ -143,7 +143,8 @@ internal fun readSite(type: String, o: JsonObject): Card? = when (type) {
         } ?: return null
         if (series.isEmpty()) null else HistoryCard(o.text("title", 200), series.take(8), ((o.number("hours_to_show") ?: 24.0).toInt()).coerceIn(1, 2160))
     }
-    else -> null
+    // Le schéma du réseau et la carte du monde : CartesReseau.kt.
+    else -> readNetworkMaps(type, o)
 }
 
 /** The bank card's other modes; null for the overview (read by [readMore]) or when malformed. */
