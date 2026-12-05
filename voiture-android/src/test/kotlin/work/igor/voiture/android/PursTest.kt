@@ -186,6 +186,10 @@ class PursTest {
         assertEquals("hôte (adresse) injoignable", Masque.nettoie("hôte 192.0.2.7 injoignable"))
         assertEquals("41 0C 0B B8⏎>", Masque.nettoie("41 0C 0B B8\r>"))
         assertEquals("14,1 V à 12:30:05", Masque.nettoie("14,1 V à 12:30:05"))
+        // Un nom d'hôte nu (sans « https:// ») : masqué aussi ; un nombre décimal ou une version, non.
+        assertEquals("Unable to resolve host (adresse) : no address", Masque.nettoie("Unable to resolve host igor.maison.example : no address"))
+        assertEquals("connexion à (adresse) refusée", Masque.nettoie("connexion à site-igor.example.org refusée"))
+        assertEquals("14.1 V · ELM327 v2.3", Masque.nettoie("14.1 V · ELM327 v2.3"))
         assertEquals(Masque.LONGUEUR, Masque.nettoie("x".repeat(2_000)).length)
     }
 

@@ -59,7 +59,7 @@ object PhoneActions {
     }
 
     /** Une action, déjà vérifiée (capacité annoncée, arguments du contrat). */
-    private fun execute(ctx: Context, a: PhoneAction): ActionOutcome = try {
+    private suspend fun execute(ctx: Context, a: PhoneAction): ActionOutcome = try {
         when (a) {
             is PhoneAction.Contacts -> ContactsAbility.run(ctx, a)
             is PhoneAction.Dial, PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall -> CallsAbility.run(ctx, a)

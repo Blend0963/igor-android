@@ -58,6 +58,9 @@ class Declencheurs(memoire: MemoireIgor = MemoireIgor()) {
     var memoire: MemoireIgor = memoire
         private set
 
+    /** Tout ce qui était gardé s'en va (l'appareil est oublié). */
+    fun oublie() { memoire = MemoireIgor() }
+
     private var codesBase: Set<String>? = null
     private val eau = ArrayDeque<Pair<Long, Double>>()
     private var eauDite: Double? = null

@@ -107,6 +107,9 @@ object RouteAutoradio {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var app: Context
     private lateinit var memoire: Memoire
+    /** Les derniers lieux : dans le stockage protégé par le verrou de l'appareil (comme le carnet), illisible avant le premier déverrouillage. */
+    private lateinit var lieux: Memoire
+    private var lieuxLus = false
     private lateinit var hote: HoteRoute
     private lateinit var pilote: PiloteRoute
     private lateinit var reprise: SuiviReprise
@@ -124,14 +127,17 @@ object RouteAutoradio {
     private var consigne = false
 
     /** Démarré avec les écrans de l'autoradio (une fois par processus). */
-    fun demarre(context: Context, m: Memoire, h: HoteRoute) {
+    fun demarre(context: Context, m: Memoire, lieuxProteges: Memoire, h: HoteRoute) {
         if (demarre) return
         app = context.applicationContext
         memoire = m
         hote = h
         val igor = IgorRoute(ReglagesIgor.lit(m.lit(CLE_IGOR)), MemoireIgor.lit(m.lit(CLE_IGOR_MEMOIRE)))
         pilote = PiloteRoute(igor, RapportAppris(m, manuels = m.lit(CLE_RAPPORTS)?.let(Boite::lit)), Consommation(m))
-        pilote.recents = Recents.lit(m.lit(CLE_RECENTS))
+        lieux = lieuxProteges
+        // Une ancienne copie dans le stockage lisible avant déverrouillage s'en va.
+        runCatching { m.ecrit(CLE_RECENTS, null) }
+        litLieux()
         reprise = SuiviReprise(m)
         voix = runCatching { VoixRoute(app, ::phraseDite) }.getOrNull()
         demarre = true
@@ -189,6 +195,7 @@ object RouteAutoradio {
     private fun tour() {
         val a = System.currentTimeMillis()
         val e = work.igor.voiture.android.Voiture.etat.value
+        litLieux()
         val r = hote.reglages()
         val lien = hote.lien()
         horsLigneDepuis = if (lien == EtatLien.EnDirect) null else horsLigneDepuis ?: a
@@ -226,7 +233,7 @@ object RouteAutoradio {
         val s = pilote.geste(g, a)
         s.trajet?.let(::envoieTrajet)
         s.prix?.let(::prixVignette)
-        if (g is GesteAutoradio.Trajet) memoire.ecrit(CLE_RECENTS, Recents.ecrit(pilote.recents))
+        if (g is GesteAutoradio.Trajet) { litLieux(); runCatching { lieux.ecrit(CLE_RECENTS, Recents.ecrit(pilote.recents)) } }
     }
 
     /** « Reprendre le trajet ? » : oui (le geste « reprendre » part dans la file), ou nouveau trajet. */
@@ -235,8 +242,24 @@ object RouteAutoradio {
         if (reprise.repond(oui)) hote.reprendre()
     }
 
-    /** « Oublier » les trajets : la reprise oublie aussi. */
-    fun oublie() { if (demarre) runCatching { reprise.oublie() } }
+    /** Relus une fois le stockage protégé lisible (après le premier déverrouillage). */
+    private fun litLieux() {
+        if (lieuxLus) return
+        val texte = runCatching { lieux.lit(CLE_RECENTS) }.getOrElse { return }
+        lieuxLus = true
+        pilote.recents = Recents.lit(texte)
+    }
+
+    /** L'appareil est oublié : les derniers lieux, la mémoire d'Igor et la reprise s'en vont. */
+    fun oublie() {
+        if (!demarre) return
+        pilote.recents = emptyList()
+        runCatching { lieux.ecrit(CLE_RECENTS, null) }
+        pilote.igorRoute.oublieMemoire()
+        memoireIgor = ""
+        runCatching { memoire.ecrit(CLE_IGOR_MEMOIRE, null) }
+        runCatching { reprise.oublie() }
+    }
 
     fun trajet(geste: GesteTrajet) = route(GesteAutoradio.Trajet(geste))
 

@@ -3,6 +3,7 @@ package work.igor.telephone.actions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -63,5 +64,40 @@ class TrajetDistantTest {
     @Test fun `an engine that fails or never answers - a failure, never a hang`() = runTest {
         assertEquals(ActionError.Failed, erreur(TrajetDistant.traite(aller, { { throw IllegalStateException("panne") } }, { true })))
         assertEquals(ActionError.Failed, erreur(TrajetDistant.traite(aller, { { delay(60_000); SuiteGeste.Fait } }, { true })))
+    }
+
+    @Test fun `phone out of the car - going, a stop and a choice are refused, stopping still goes`() = runTest {
+        val recus = mutableListOf<GesteTrajet>()
+        val moteur: suspend (GesteTrajet) -> SuiteGeste = { g -> recus += g; SuiteGeste.Fait }
+        var ouvertures = 0
+        for (g in listOf(aller, GesteTrajet.Etape(48.8, 2.2, "Relais"), GesteTrajet.Choisir(5, 0))) {
+            val o = TrajetDistant.traite(g, { moteur }, { ouvertures++; true }, enVoiture = { false }) as ActionOutcome.Err
+            assertEquals(ActionError.Refused, o.error); assertEquals(TrajetDistant.HORS_VOITURE, o.message)
+        }
+        assertTrue(TrajetDistant.traite(GesteTrajet.Arreter, { moteur }, { true }, enVoiture = { false }) is ActionOutcome.Ok)
+        assertEquals(listOf<GesteTrajet>(GesteTrajet.Arreter), recus); assertEquals(0, ouvertures)
+    }
+
+    @Test fun `six gestures a minute at most, stopping is never held back`() = runTest {
+        var t = 0L
+        val cadence = work.igor.commun.SmsLimit(TrajetDistant.GESTES_PAR_MINUTE, 60_000) { t }
+        val moteur: suspend (GesteTrajet) -> SuiteGeste = { SuiteGeste.Fait }
+        repeat(6) { assertTrue(TrajetDistant.traite(aller, { moteur }, { true }, cadence = cadence) is ActionOutcome.Ok) }
+        assertEquals(ActionError.Limit, erreur(TrajetDistant.traite(aller, { moteur }, { true }, cadence = cadence)))
+        assertTrue(TrajetDistant.traite(GesteTrajet.Arreter, { moteur }, { true }, cadence = cadence) is ActionOutcome.Ok)
+        t = 60_001
+        assertTrue(TrajetDistant.traite(aller, { moteur }, { true }, cadence = cadence) is ActionOutcome.Ok)
+    }
+
+    @Test fun `the whole gesture stays within ten seconds, opening included`() = runTest {
+        var moteur: (suspend (GesteTrajet) -> SuiteGeste)? = null
+        val debut = currentTime
+        val o = TrajetDistant.traite(aller, { moteur }, {
+            // Explorer met 7 s à s'ouvrir, puis son moteur 5 s à répondre : trop long en tout.
+            launch { delay(7_000); moteur = { delay(5_000); SuiteGeste.Fait } }
+            true
+        })
+        assertEquals(ActionError.Failed, erreur(o))
+        assertTrue(currentTime - debut <= TrajetDistant.BUDGET_MS)
     }
 }

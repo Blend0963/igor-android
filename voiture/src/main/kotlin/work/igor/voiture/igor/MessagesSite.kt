@@ -23,6 +23,7 @@ object MessagesSite {
     private const val CORPS_MAX = 4_096
     private val ID = Regex("^[A-Za-z0-9._:-]{1,64}$")
     private const val DE_MAX = 40
+    const val VIE_MAX_MS = 24 * 3_600_000L
 
     fun lit(corps: String): MessageSite? {
         if (corps.length > CORPS_MAX) return null
@@ -35,7 +36,8 @@ object MessagesSite {
         fun nombre(n: String): Long? = (o[n] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
         val id = texte("id")?.takeIf { ID.matches(it) } ?: return null
         val a = nombre("a") ?: return null
-        val expire = nombre("expire")?.takeIf { it > a } ?: return null
+        // Comme le site : 24 heures au plus.
+        val expire = nombre("expire")?.takeIf { it > a }?.coerceAtMost(a + VIE_MAX_MS) ?: return null
         val sorte = SorteSite.entries.firstOrNull { it.mot == texte("sorte") } ?: return null
         val urgence = Urgence.entries.firstOrNull { it.mot == texte("urgence") } ?: return null
         val titre = propre(texte("titre") ?: return null).takeIf { it.isNotEmpty() && it.length <= TITRE_MAX } ?: return null
@@ -43,8 +45,8 @@ object MessagesSite {
         return MessageSite(id, a, sorte, titre, corps, urgence, expire)
     }
 
-    /** Sans caractères de commande ni caractères invisibles ou bidi (comme le site), espaces resserrées. */
-    private fun propre(s: String): String = s.filterNot { Character.isISOControl(it) || work.igor.commun.guidage.TrameGuidageWire.invisible(it) }.replace(Regex("\\s+"), " ").trim()
+    /** Nettoyé comme la trame ([work.igor.commun.guidage.TrameGuidageWire.nettoye]), espaces resserrées. */
+    private fun propre(s: String): String = work.igor.commun.guidage.TrameGuidageWire.nettoye(s).replace(Regex("\\s+"), " ").trim()
 
     /** Le message d'Igor ; null s'il est déjà périmé. */
     fun versIgor(m: MessageSite, maintenant: Long): MessageIgor? {
@@ -71,7 +73,7 @@ object MessagesSite {
             lignes = if (m.texte.isEmpty()) emptyList() else listOf(LigneIgor(picto, Ton.Neutre, m.texte)),
             phrase = phrase,
             actions = listOf(if (m.urgence == Urgence.Alerte) ActionIgor.JaiCompris else ActionIgor.Fermer),
-            cree = maintenant, expire = m.expire, grave = false,
+            cree = maintenant, expire = minOf(m.expire, maintenant + VIE_MAX_MS), grave = false,
             toutDeSuite = m.sorte in TOUT_DE_SUITE, lignesALArret = m.sorte == SorteSite.Message,
             quand = "de la maison",
         )

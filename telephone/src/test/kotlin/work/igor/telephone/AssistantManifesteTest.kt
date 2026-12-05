@@ -64,6 +64,18 @@ class AssistantManifesteTest {
         assertFalse(AssistActivity.ouvre(appaire = false, role = null))
     }
 
+    @Test fun `it listens at once only for the system, a home screen or Igor itself, else it waits for a touch`() {
+        val lanceurs = setOf("com.android.launcher3", "com.exemple.lanceur")
+        fun aussitot(r: String?) = AssistActivity.ecouteAussitot(r, "work.igor.telephone", lanceurs)
+        assertTrue(aussitot("android"))
+        assertTrue(aussitot("com.android.systemui"))
+        assertTrue(aussitot("com.exemple.lanceur"))
+        assertTrue(aussitot("work.igor.telephone"))
+        assertFalse(aussitot("com.exemple.automatisation"))
+        assertFalse(aussitot(null))
+        assertFalse(aussitot(""))
+    }
+
     @Test fun `the three assistant services may start before the first unlock, and only they`() {
         for (s in listOf(".IgorVoiceService", ".IgorSessionService", ".IgorRecognitionService"))
             assertEquals(s, "true", named("service", s).attr("directBootAware"))

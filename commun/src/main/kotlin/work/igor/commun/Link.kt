@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import kotlin.math.abs
 
 /*
  * The permanent connection (plan 5): what the site sends a device on its
@@ -247,6 +248,8 @@ class DeviceLink(
     private val onSeen: (SeenIds) -> Unit = {},
 ) {
     private val acks = AckQueue()
+    private var voitureA = Long.MIN_VALUE
+    private val VOITURE_FRAIS_MS = 120_000L
     private val _status = MutableStateFlow(LinkStatus.Connecting)
     val status: StateFlow<LinkStatus> = _status.asStateFlow()
 
@@ -280,6 +283,11 @@ class DeviceLink(
             is Event.Position -> { safely { handler.position(e.from, e.fix) }; return }
             is Event.Guidage -> { safely { handler.guidage(e.trame) }; return }
             is Event.Igor -> { safely { handler.igor(e.message) }; return }
+            // La voiture tourne ou non : seulement frais (2 min, à l'heure du site) et jamais plus vieux que le précédent.
+            is Event.Voiture -> {
+                if (abs(source.siteNow() - e.a) <= VOITURE_FRAIS_MS && e.a >= voitureA) { voitureA = e.a; handler.other(e) }
+                return
+            }
             else -> { handler.other(e); return }
         }
         // Acquitter seulement quand un id arrive (ou à l'ouverture) : un /recu en échec n'est pas

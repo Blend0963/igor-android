@@ -57,6 +57,7 @@ class AskActivity : ComponentActivity() {
     /** « Partager → Igor » : le texte partagé, posé dans la question à relire (jamais envoyé seul). */
     private var shared: String? = null
     /** L'autoradio : la voix seulement (jamais de clavier), son micro et ses seuils (voir [Micro]). */
+    private var attendre = false
     private val autoradio by lazy { DeviceRules.car(Store(applicationContext).role) }
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -72,6 +73,7 @@ class AskActivity : ComponentActivity() {
         }
         House.client(this)
         shared = intent?.getStringExtra(EXTRA_SHARED)
+        attendre = prendAttente()
         // No veil: the window is the panel only, at the bottom; the application behind stays as it is,
         // and a touch elsewhere goes to it and closes the panel.
         window.setGravity(android.view.Gravity.BOTTOM)
@@ -123,6 +125,7 @@ class AskActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_SHARED)?.let { shared = it }
+        attendre = prendAttente()
         // Opened again while shown: listen again, unless Igor is answering.
         if (state !is AskState.Thinking) start()
     }
@@ -146,6 +149,8 @@ class AskActivity : ComponentActivity() {
             return
         }
         shared?.let { state = AskState.Typing(it); shared = null; return }
+        // Ouvert par une autre application (AssistActivity) : pas de micro sans un toucher.
+        if (attendre) { attendre = false; state = AskState.Failed(null, TOUCHEZ); return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -216,6 +221,14 @@ class AskActivity : ComponentActivity() {
     }
 
     companion object {
+        const val TOUCHEZ = "Touchez pour parler."
+        /** Posé par [AssistActivity] juste avant d'ouvrir le volet pour une autre application (heure d'horloge système). */
+        @Volatile var attendreToucher: Long = 0L
+        private fun prendAttente(): Boolean {
+            val a = attendreToucher
+            attendreToucher = 0L
+            return a != 0L && android.os.SystemClock.elapsedRealtime() - a < 5_000
+        }
         /** Le texte partagé par [work.igor.telephone.actions.ShareActivity] (l'activité n'est pas exportée : seule l'application le pose). */
         const val EXTRA_SHARED = "igor.partage"
     }

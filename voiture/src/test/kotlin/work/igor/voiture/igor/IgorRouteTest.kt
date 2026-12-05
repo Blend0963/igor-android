@@ -248,4 +248,16 @@ class IgorRouteTest {
         // Le même message relevé deux fois n'est pas repris.
         assertFalse(r.recoit(m, t0 + 31 * s))
     }
+
+    @Test fun `vingt messages en attente au plus, les alertes gardées d'abord, oublier efface la mémoire`() {
+        val r = IgorRoute()
+        repeat(30) { r.ajoute(conseil("c$it", t0 + it)) }
+        r.ajoute(alerte("a1"))
+        assertEquals(IgorRoute.GARDES_MAX, r.enAttente().size)
+        assertTrue(r.enAttente().any { it.cle == "a1" })
+        assertTrue("les plus anciens partent", r.enAttente().none { it.cle == "c0" })
+        val m = IgorRoute(memoire = MemoireIgor(creux = listOf(11.2)))
+        m.oublieMemoire()
+        assertEquals(MemoireIgor(), m.memoire)
+    }
 }

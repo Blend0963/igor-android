@@ -225,6 +225,8 @@ object Autoradio {
      */
     fun oublie() {
         runCatching { carnetGarde.oublie() }
+        // La route : les derniers lieux, la mémoire d'Igor sur la route et la reprise du trajet.
+        runCatching { RouteAutoradio.oublie() }
         synchronized(this) { client = null; appairage = null }
         runCatching { envoyeur.oublie() }
         runCatching { Voiture.oublieTrajets(app) }
@@ -303,7 +305,7 @@ object Autoradio {
         runCatching { carnetGarde.lit()?.let { (c, recu) -> montreCarnet(c, recu) } }
         runCatching { Voiture.file(file.etat()) }
         majLien()
-        RouteAutoradio.demarre(app, memoire, hoteRoute)
+        RouteAutoradio.demarre(app, memoire, MemoirePrefs(app, "route-lieux"), hoteRoute)
         rafraichit()
         suitMusique()
         // La position choisie par l'arbitre (GPS USB, sinon le relais du téléphone), pour l'écran GPS.
@@ -624,7 +626,7 @@ object Autoradio {
 }
 
 /** Une [Memoire] dans des préférences ordinaires de l'application (protégées par le verrou de l'appareil). */
-private class MemoirePrefs(c: Context, nom: String) : Memoire {
+internal class MemoirePrefs(c: Context, nom: String) : Memoire {
     private val prefs = c.applicationContext.getSharedPreferences(nom, Context.MODE_PRIVATE)
     override fun lit(cle: String): String? = prefs.getString(cle, null)
     override fun ecrit(cle: String, valeur: String?) {

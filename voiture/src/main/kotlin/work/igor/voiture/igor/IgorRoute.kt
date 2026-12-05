@@ -50,6 +50,9 @@ class IgorRoute(reglages: ReglagesIgor = ReglagesIgor(), memoire: MemoireIgor = 
     /** Ce qu'Igor garde d'une fois sur l'autre : à écrire dans la mémoire de l'application ([MemoireIgor.ecrit]). */
     val memoire: MemoireIgor get() = declencheurs.memoire
 
+    /** L'appareil est oublié : ce qu'Igor gardait de la voiture s'en va aussi. */
+    fun oublieMemoire() = declencheurs.oublie()
+
     private class Attente(val m: MessageIgor, var premiere: Long? = null)
     private class Affiche(val m: MessageIgor, val depuis: Long)
 
@@ -74,7 +77,16 @@ class IgorRoute(reglages: ReglagesIgor = ReglagesIgor(), memoire: MemoireIgor = 
         if (!vus.add(m.cle)) return false
         while (vus.size > VUS_GARDES) vus.remove(vus.first())
         file += Attente(m)
+        borne(file) { it.m }
         return true
+    }
+
+    /** [GARDES_MAX] au plus : partent d'abord les plus anciens qui ne sont pas des alertes. */
+    private fun <T> borne(l: MutableList<T>, m: (T) -> MessageIgor) {
+        while (l.size > GARDES_MAX) {
+            val i = l.indices.filter { m(l[it]).urgence != Urgence.Alerte }.minByOrNull { m(l[it]).cree } ?: l.indices.minBy { m(l[it]).cree }
+            l.removeAt(i)
+        }
     }
 
     /** Un message de l'événement `igor` du site. */
@@ -145,6 +157,7 @@ class IgorRoute(reglages: ReglagesIgor = ReglagesIgor(), memoire: MemoireIgor = 
         if (m.forme == Forme.Bulle) bulle = Affiche(m, a) else encart = Affiche(m, a)
         nonLus.removeAll { it.cle == m.cle }
         nonLus += m
+        borne(nonLus) { it }
         val alerte = m.urgence == Urgence.Alerte
         if (!alerte) dernierMessage = a
         // Une alerte grave (« arrêtez-vous ») se dit toujours, même réglée sur « écrit seulement » (décision d'assemblage).
@@ -195,6 +208,7 @@ class IgorRoute(reglages: ReglagesIgor = ReglagesIgor(), memoire: MemoireIgor = 
             ActionIgor.PlusTard -> {
                 if (m.lignes.any { it.picto == PictoIgor.Entretien }) declencheurs.reporteEntretien(jour)
                 file += Attente(m.copy(aLArret = true, cree = maintenant, expire = maxOf(m.expire, maintenant + PLUS_TARD_VIE_MS)))
+                borne(file) { it.m }
                 null
             }
             ActionIgor.GuiderStation, ActionIgor.GuiderAire, ActionIgor.VoirCarnet -> GesteIgor(action, m.station, m)
@@ -204,6 +218,8 @@ class IgorRoute(reglages: ReglagesIgor = ReglagesIgor(), memoire: MemoireIgor = 
 
     companion object {
         const val VIRAGE_M = 500.0
+        /** Messages en attente, et non lus, gardés au plus. */
+        const val GARDES_MAX = 20
         const val ALERTE_ATTENTE_MS = 10_000L
         const val CADENCE_MS = 5 * 60_000L
         const val CADENCE_BAVARD_MS = 60_000L

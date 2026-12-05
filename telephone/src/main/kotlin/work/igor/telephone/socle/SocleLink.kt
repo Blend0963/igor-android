@@ -114,6 +114,8 @@ object SocleLink : ConnectionListener {
     override fun onStatus(status: LinkStatus) {
         val avant = horsLigne
         lien = status == LinkStatus.Connected
+        // Le flux tombé, « la voiture tourne » n'est plus su : le site le redit à la réouverture du flux.
+        if (!lien) voitureEnMarche(false)
         if (avant != horsLigne) { publie(); notifie() }
         // Le réseau revient : ce qui attend part.
         if (status == LinkStatus.Connected) envoie()
@@ -167,6 +169,7 @@ object SocleLink : ConnectionListener {
         val c = app
         if (fermer && detecteur.enTrajet) evenement(detecteur.termine(System.currentTimeMillis()))
         scope?.cancel(); scope = null
+        marche = false
         c?.let { runCatching { it.unregisterReceiver(recepteur) } }
         coupePosition()
         SocleTrajets.termine = null

@@ -84,7 +84,18 @@ class TrameGuidageAllerRetourTest {
         val invisibles = listOf('\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E',
             '\u2060', '\u2061', '\u2062', '\u2063', '\u2064', '\u2066', '\u2067', '\u2068', '\u2069', '\uFEFF')
         for (c in invisibles) assertEquals("Rue de la Gare", TrameGuidageWire.propre("Rue ${c}de la$c Gare$c", 60))
-        assertEquals("Évreux", TrameGuidageWire.nettoye("\u202EÉvreux\u2069"))
+        assertEquals("Saint-Imaginaire", TrameGuidageWire.nettoye("\u202ESaint-Imaginaire\u2069"))
+    }
+
+    @Test fun `toute la categorie format, les separateurs de ligne et les caracteres tag sont retires`() {
+        // Trait d'union conditionnel, séparateur arabe (Cf), étiquettes « tag » (paires de substitution), début d'étiquette.
+        for (x in listOf("\u00AD", "\u061C", "\uDB40\uDC41", "\uDB40\uDC01", "\uDB40\uDC7F", "\uDB40\uDC00"))
+            assertEquals(x.map { "%04X".format(it.code) }.toString(), "Rue de la Gare", TrameGuidageWire.propre("Rue ${x}de la$x Gare$x", 60))
+        // Séparateurs de ligne et de paragraphe : une espace, comme un saut de ligne.
+        assertEquals("Rue de la Gare", TrameGuidageWire.nettoye("Rue\u2028de la\u2029Gare"))
+        // Une substitution seule (texte abîmé) s'en va ; un vrai caractère hors du plan de base reste.
+        assertEquals("Gare", TrameGuidageWire.nettoye("Ga\uD800re"))
+        assertEquals("Gare \uD83D\uDE97", TrameGuidageWire.nettoye("Gare \uD83D\uDE97"))
     }
 
     @Test fun `le battement hors guidage ne porte que v, seq, a et guide`() {
@@ -683,9 +694,9 @@ class TrameGuidageComplementsTest {
     }
 
     @Test fun `le panneau de la sortie - voies, numero, ecussons, lieux, route qui continue`() {
-        val j = jx(""","codeVoies":"s,s,sb*b,r*r","sortieNumero":"17","numeros":["N 154","A 13"],"vers":"Évreux, Rouen","route":["A 13","E 5"]""")!!
-        assertEquals("s,s,sb*b,r*r", j.codeVoies); assertEquals("17", j.sortieNumero); assertEquals(listOf("N 154", "A 13"), j.numeros)
-        assertEquals("Évreux, Rouen", j.vers); assertEquals(listOf("A 13", "E 5"), j.route)
+        val j = jx(""","codeVoies":"s,s,sb*b,r*r","sortieNumero":"17","numeros":["N 999","A 99"],"vers":"Saint-Imaginaire, Valombre","route":["A 99","E 5"]""")!!
+        assertEquals("s,s,sb*b,r*r", j.codeVoies); assertEquals("17", j.sortieNumero); assertEquals(listOf("N 999", "A 99"), j.numeros)
+        assertEquals("Saint-Imaginaire, Valombre", j.vers); assertEquals(listOf("A 99", "E 5"), j.route)
         // Textes nettoyés et coupés à leur borne ; vides : absents.
         val c = jx(""","codeVoies":"${"v".repeat(100)}","sortieNumero":"${"s".repeat(40)}","numeros":["${"n".repeat(60)}"],"vers":"${"d".repeat(200)}","route":["${"r".repeat(60)}"]""")!!
         assertEquals(64, c.codeVoies!!.length); assertEquals(12, c.sortieNumero!!.length); assertEquals(24, c.numeros.single().length)
@@ -697,9 +708,9 @@ class TrameGuidageComplementsTest {
         refuse(""""jonction":{"modele":"a","m":1,"numeros":["A","B","C","D","E"]}""")
         refuse(""""jonction":{"modele":"a","m":1,"numeros":["A",""]}""")
         refuse(""""jonction":{"modele":"a","m":1,"numeros":[13]}""")
-        refuse(""""jonction":{"modele":"a","m":1,"numeros":"A 13"}""")
+        refuse(""""jonction":{"modele":"a","m":1,"numeros":"A 99"}""")
         refuse(""""jonction":{"modele":"a","m":1,"route":["A","B","C"]}""")
-        refuse(""""jonction":{"modele":"a","m":1,"route":"A 13"}""")
+        refuse(""""jonction":{"modele":"a","m":1,"route":"A 99"}""")
         refuse(""""jonction":{"modele":"a","m":1,"route":[" "]}""")
         refuse(""""jonction":{"modele":"a","m":1,"route":null}""")
         refuse(""""jonction":{"modele":"a","m":1,"codeVoies":12}""")
@@ -730,7 +741,7 @@ class TrameGuidageComplementsTest {
 
     @Test fun `les complements font l'aller et retour`() {
         val t = COMPLETE.copy(
-            jonction = COMPLETE.jonction!!.copy(m = -80, codeVoies = "s,s,r*r", sortieNumero = "17", numeros = listOf("N 154"), vers = "Évreux", route = listOf("A 13")),
+            jonction = COMPLETE.jonction!!.copy(m = -80, codeVoies = "s,s,r*r", sortieNumero = "17", numeros = listOf("N 999"), vers = "Saint-Imaginaire", route = listOf("A 99")),
             itineraires = OffreItineraires(9, List(5) { ChoixItineraire(20 + it, 10.0, "Choix $it", peage = it % 2 == 0) }),
         )
         assertEquals(t, lire(String(TrameGuidageWire.body(t)!!)))

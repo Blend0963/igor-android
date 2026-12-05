@@ -14,6 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -54,6 +57,13 @@ internal object ParlerAutoradio {
             RouteAutoradio.tais()
             onDispose { enregistreur.stopQuietly() }
         }
+        // L'écran caché (autre application, veille) : le micro s'arrête et rien n'est envoyé.
+        val cycle = LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(cycle) {
+            val o = LifecycleEventObserver { _, ev -> if (ev == Lifecycle.Event.ON_STOP) { enregistreur.stopQuietly(); onFerme() } }
+            cycle.addObserver(o)
+            onDispose { cycle.removeObserver(o) }
+        }
         LaunchedEffect(Unit) { while (true) { heure = LocalTime.now().format(HEURE); delay(15_000) } }
         LaunchedEffect(tour) {
             if (!appaire) { etat = EtatParler.Echec("Cet autoradio n'est pas appairé à Igor."); delay(4_000); onFerme(); return@LaunchedEffect }
@@ -72,7 +82,7 @@ internal object ParlerAutoradio {
             etat = when {
                 reponse == null -> EtatParler.Echec("Igor n'a pas répondu.")
                 reponse.failed -> EtatParler.Echec(reponse.text)
-                else -> EtatParler.Repond(reponse.text, ouiNon = attendOuiNon(reponse.text))
+                else -> EtatParler.Repond(reponse.text, ouiNon = reecoute(attendOuiNon(reponse.text), tour))
             }
             val e = etat
             if (e is EtatParler.Repond) {
@@ -112,6 +122,11 @@ internal object ParlerAutoradio {
 
     private suspend fun demandePermis(demande: (List<String>, (Boolean) -> Unit) -> Unit): Boolean =
         suspendCancellableCoroutine { c -> demande(listOf(Manifest.permission.RECORD_AUDIO)) { ok -> if (c.isActive) c.resume(ok) } }
+
+    const val REECOUTES_MAX = 2
+
+    /** Réécouter après une question « oui ou non », [deja] réécoutes faites : deux au plus. */
+    internal fun reecoute(ouiNon: Boolean, deja: Int): Boolean = ouiNon && deja < REECOUTES_MAX
 
     /** Une question qui attend « oui » ou « non » (Igor finit par « ? » et propose : « Voulez-vous… ? »). */
     internal fun attendOuiNon(t: String): Boolean {

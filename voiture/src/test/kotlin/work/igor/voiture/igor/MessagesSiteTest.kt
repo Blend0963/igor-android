@@ -106,6 +106,17 @@ class MessagesSiteTest {
         assertEquals("Titre sonnette", dit("sonnette", "conseil", ReglagesIgor().avec(SorteIgor.Maison, Rendu.Voix)))
     }
 
+    @Test fun `une échéance au-delà de 24 heures est ramenée à 24 heures, comme le site`() {
+        val loin = MessagesSite.lit(json(expire = t0 + 30L * 24 * 3_600_000))!!
+        assertTrue(loin.expire <= loin.a + 24 * 3_600_000L)
+        assertTrue(MessagesSite.versIgor(loin, t0)!!.expire <= t0 + 24 * 3_600_000L)
+    }
+
+    @Test fun `les caracteres tag et de format sont retires du titre et du texte`() {
+        val m = MessagesSite.lit(json(titre = "Colis\uDB40\uDC41 livré\u00AD", texte = "Devant\u2028la porte"))!!
+        assertEquals("Colis livré", m.titre); assertEquals("Devant la porte", m.texte)
+    }
+
     @Test fun `une information du site ne parle pas`() {
         val i = MessagesSite.versIgor(MessagesSite.lit(json(sorte = "maison", titre = "Le lave-linge a fini", urgence = "info"))!!, t0)!!
         assertNull(i.phrase)

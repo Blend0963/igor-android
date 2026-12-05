@@ -26,4 +26,11 @@ class RouteAutoradioTest {
         assertFalse(ParlerAutoradio.attendOuiNon("Il fait 9 °C à l'arrivée."))
         assertFalse(ParlerAutoradio.attendOuiNon("Quelle heure est-il ?"))
     }
+
+    @Test fun `deux reecoutes oui ou non au plus`() {
+        assertTrue(ParlerAutoradio.reecoute(ouiNon = true, deja = 0))
+        assertTrue(ParlerAutoradio.reecoute(ouiNon = true, deja = 1))
+        assertFalse(ParlerAutoradio.reecoute(ouiNon = true, deja = 2))
+        assertFalse(ParlerAutoradio.reecoute(ouiNon = false, deja = 0))
+    }
 }

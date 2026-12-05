@@ -143,9 +143,9 @@ data class JonctionTrame(
     val codeVoies: String? = null,
     /** Le numéro de la sortie (« 17 », « 12a »). */
     val sortieNumero: String? = null,
-    /** Les écussons de la sortie (« A 13 », « N 154 »). */
+    /** Les écussons de la sortie (« A 99 », « N 999 »). */
     val numeros: List<String> = emptyList(),
-    /** Les lieux du panneau de la sortie (« Évreux, Rouen »). */
+    /** Les lieux du panneau de la sortie (« Saint-Imaginaire, Valombre »). */
     val vers: String? = null,
     /** Les numéros de la route qui continue (2 au plus), sur le panneau « toutes directions ». */
     val route: List<String> = emptyList(),
@@ -271,21 +271,35 @@ object TrameGuidageWire {
         return coupe.trimEnd()
     }
 
-    internal fun nettoye(s: String): String {
-        val b = StringBuilder(s.length)
-        for (c in s.replace("\r\n", "\n")) when {
-            c == '\n' || c == '\r' || c == '\t' -> b.append(' ')
-            c.isISOControl() || invisible(c) -> {}
-            else -> b.append(c)
+    /**
+     * Le texte nettoyé, par point de code (les paires de substitution entières) : sauts de ligne, tabulations et
+     * séparateurs de ligne ou de paragraphe (U+2028, U+2029) en espaces ; retirés : les caractères de contrôle, toute
+     * la catégorie « format » (invisibles, sens d'écriture, trait d'union conditionnel…), les caractères « tag »
+     * U+E0000 à U+E007F et les substitutions seules.
+     */
+    fun nettoye(s: String): String {
+        val t = s.replace("\r\n", "\n")
+        val b = StringBuilder(t.length)
+        var i = 0
+        while (i < t.length) {
+            val cp = t.codePointAt(i)
+            i += Character.charCount(cp)
+            when {
+                cp == '\n'.code || cp == '\r'.code || cp == '\t'.code || cp == 0x2028 || cp == 0x2029 -> b.append(' ')
+                Character.isISOControl(cp) || invisible(cp) -> {}
+                else -> b.appendCodePoint(cp)
+            }
         }
         return b.toString().trim()
     }
 
     /**
-     * Les caractères invisibles et de sens d'écriture (bidi), retirés comme le site les retire : U+200B à U+200F,
-     * U+202A à U+202E, U+2060 à U+2069, U+FEFF. Un texte ne peut donc pas se cacher ni se retourner à l'écran.
+     * Les caractères qui ne se voient pas ou retournent l'écriture : la catégorie « format » d'Unicode (dont U+200B à
+     * U+200F, U+202A à U+202E, U+2060 à U+2069, U+FEFF), les caractères « tag » U+E0000 à U+E007F, et une substitution
+     * seule. Un texte ne peut donc pas se cacher ni se retourner à l'écran.
      */
-    fun invisible(c: Char): Boolean = c in '\u200B'..'\u200F' || c in '\u202A'..'\u202E' || c in '\u2060'..'\u2069' || c == '\uFEFF'
+    fun invisible(cp: Int): Boolean = Character.getType(cp) == Character.FORMAT.toInt() || cp in 0xE0000..0xE007F ||
+        Character.getType(cp) == Character.SURROGATE.toInt() || cp in 0x200B..0x200F || cp in 0x202A..0x202E || cp in 0x2060..0x2069 || cp == 0xFEFF
 
     /**
      * Le corps à envoyer : textes nettoyés et coupés ; trop gros, il perd ses points devant les plus lointains
