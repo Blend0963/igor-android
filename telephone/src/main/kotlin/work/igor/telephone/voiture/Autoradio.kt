@@ -29,7 +29,6 @@ import work.igor.commun.Porte
 import work.igor.commun.Results
 import work.igor.commun.Saved
 import work.igor.commun.SiteClient
-import work.igor.telephone.AskActivity
 import work.igor.telephone.Connection
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.House
@@ -68,6 +67,10 @@ import work.igor.voiture.ecrans.Interrupteur
 import work.igor.voiture.ecrans.PortesAutoradio
 import work.igor.voiture.ecrans.ReglagesAutoradio
 import work.igor.voiture.ecrans.ReglagesVus
+import work.igor.voiture.ecrans.RouteVue
+import work.igor.voiture.ecrans.route.ChercheurLieux
+import work.igor.voiture.envoi.Geste
+import work.igor.voiture.igor.EcheanceIgor
 import work.igor.voiture.ecrans.TelephoneVu
 import work.igor.voiture.envoi.Carnet
 import work.igor.voiture.envoi.ArretFile
@@ -268,14 +271,27 @@ object Autoradio {
         override val reglages: ReglagesVus = object : ReglagesVus { override val etat: StateFlow<ReglagesAutoradio> = _reglages.asStateFlow() }
         override fun geste(g: GesteAutoradio) = this@Autoradio.geste(g)
 
-        /** La voix : le volet d'Igor (AskActivity), le même que sur le téléphone, ouvert par-dessus les écrans. */
+        /** La voix : l'écran plein « Parler à Igor », sur le micro de l'autoradio ; la réponse se dit par la voix de la route. */
         @Composable override fun Parler(onFerme: () -> Unit) {
-            LaunchedEffect(Unit) {
-                if (appaire()) runCatching { app.startActivity(Intent(app, AskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                else Voiture.signale("Cet autoradio n'est pas appairé à Igor.")
-                onFerme()
-            }
+            ParlerAutoradio.Ecran(appaire(), _reglages.value.sensibilite, { p, suite -> ecran?.demande(p, suite) ?: suite(false) }, onFerme)
         }
+
+        override val route: StateFlow<RouteVue> get() = RouteAutoradio.route
+        override val geo: ChercheurLieux get() = RouteAutoradio.chercheur
+    }
+
+    /** Ce que la route demande au reste de l'autoradio. */
+    private val hoteRoute = object : HoteRoute {
+        override fun client(): SiteClient? = this@Autoradio.client()
+        override fun lien(): EtatLien = _lien.value
+        override fun reglages(): ReglagesAutoradio = _reglages.value
+        override fun telephonePresent(): Boolean = _telephone.value?.present == true
+        override fun proposeReprise(): Boolean = memoire.lit(CLE_REPRENDRE) != "0"
+        override fun echeances(): List<EcheanceIgor> = Conversions.echeancesIgor(_carnet.value)
+        override fun prixLitre(): Double? = Conversions.prixLitre(_carnet.value)
+        override fun reprendre() { envoyeur.geste(Geste.Reprendre); envoieFile() }
+        override fun signale(texte: String) = Voiture.signale(texte)
+        override fun change() = rafraichit()
     }
 
     // ── Le suivi, tant que le processus vit (démarré avec les écrans) ───────────────────────────────────────────────
@@ -287,6 +303,7 @@ object Autoradio {
         runCatching { carnetGarde.lit()?.let { (c, recu) -> montreCarnet(c, recu) } }
         runCatching { Voiture.file(file.etat()) }
         majLien()
+        RouteAutoradio.demarre(app, memoire, hoteRoute)
         rafraichit()
         suitMusique()
         // La position choisie par l'arbitre (GPS USB, sinon le relais du téléphone), pour l'écran GPS.
@@ -435,7 +452,7 @@ object Autoradio {
                 chiffresIgor = igor,
                 moteur = ChiffresMoteur.fusion(locaux, igor),
                 refusCarnet = refusCarnet,
-            )
+            ).let(RouteAutoradio::reglages)
         }
     }
 
@@ -525,6 +542,21 @@ object Autoradio {
             is Suite.ChiffreMoteur -> memoire.ecrit(Conversions.cleChiffre(s.champ), s.valeur?.toString())
             Suite.ReprendreChiffres -> ChampMoteur.entries.forEach { memoire.ecrit(Conversions.cleChiffre(it), null) }
             is Suite.SansEffet -> Voiture.signale(s.raison)
+            // La route guidée (bloc p8).
+            is Suite.Trajet -> RouteAutoradio.trajet(s.geste)
+            is Suite.Route -> {
+                RouteAutoradio.route(s.geste)
+                if (s.geste is GesteAutoradio.ActionEncart && s.geste.action == work.igor.voiture.igor.ActionIgor.VoirCarnet) litCarnet()
+            }
+            is Suite.Voix -> RouteAutoradio.voix(s.mode)
+            is Suite.Waze -> RouteAutoradio.waze(s.lien)
+            is Suite.Reprise -> RouteAutoradio.reprise(s.oui)
+            is Suite.Lanceurs -> RouteAutoradio.lanceurs(s.barre)
+            is Suite.Sensibilite -> RouteAutoradio.sensibilite(s.sensibilite)
+            is Suite.ReglesIgor -> RouteAutoradio.reglesIgor(s.reglages)
+            is Suite.Rapports -> RouteAutoradio.rapports(s.k)
+            Suite.OublierRapports -> RouteAutoradio.oublieRapports()
+            is Suite.Carburant -> RouteAutoradio.carburant(s.carburant)
         }
         rafraichit()
     }
@@ -546,7 +578,7 @@ object Autoradio {
             Interrupteur.DemarrerAvecAutoradio, Interrupteur.DemarrerSeul -> reglages.demarrageAuto = allume
             Interrupteur.MoteurAllumeSeulement -> { reglages.moteurAllumeSeulement = allume; Voiture.reglagesChanges(app) }
             Interrupteur.Trajets -> garde(CLE_TRAJETS)
-            // Lu par les écrans eux-mêmes (`Regles.proposeReprise`).
+            // Lu par la route chaque seconde (`RouteAutoradio`, la question « Reprendre le trajet ? »).
             Interrupteur.ProposerReprendre -> garde(CLE_REPRENDRE)
             Interrupteur.GpsUsb -> { reglages.gpsUsb = allume; Voiture.reglagesChanges(app) }
             Interrupteur.ConnexionPermanente -> runCatching { Connection.setEnabled(app, allume) }

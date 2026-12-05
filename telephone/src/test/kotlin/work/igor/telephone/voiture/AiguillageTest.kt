@@ -113,4 +113,35 @@ class AiguillageTest {
         sansEffet(GesteAutoradio.ChiffreMoteur(ChampMoteur.RegimeCouple, 50))
         assertEquals(Suite.ReprendreChiffres, Aiguillage.suit(GesteAutoradio.ReprendreChiffresIgor, c.copy(appaire = false)))
     }
+
+    @Test fun `la route guidee, le trajet passe par le site, le reste reste sur l'autoradio`() {
+        val aller = work.igor.commun.guidage.GesteTrajet.Aller(48.9, 1.2, "Bureau")
+        assertEquals(Suite.Trajet(aller), Aiguillage.suit(GesteAutoradio.Trajet(aller), c))
+        sansEffet(GesteAutoradio.Trajet(aller), c.copy(appaire = false))
+        assertEquals(Suite.Voix(work.igor.commun.explorer.guidage.ModeVoix.MUET), Aiguillage.suit(GesteAutoradio.Voix(work.igor.commun.explorer.guidage.ModeVoix.MUET), c))
+        // Les gestes de l'écran Route qui ne quittent pas l'autoradio : le pilote les fait.
+        for (g in listOf(GesteAutoradio.PointFrise("p1"), GesteAutoradio.ToucheVignette, GesteAutoradio.BulleIgor, GesteAutoradio.OeilIgor, GesteAutoradio.Itineraire(2))) {
+            assertEquals(Suite.Route(g), Aiguillage.suit(g, c))
+        }
+        assertEquals(Suite.Reprise(true), Aiguillage.suit(GesteAutoradio.Reprise(true), c))
+    }
+
+    @Test fun `Waze s'ouvre seulement avec un lien de Waze`() {
+        assertEquals(Suite.Waze("https://waze.com/ul?ll=48.90000,1.20000&navigate=yes"), Aiguillage.suit(GesteAutoradio.Waze("https://waze.com/ul?ll=48.90000,1.20000&navigate=yes"), c))
+        assertEquals(Suite.Waze("https://waze.com/ul"), Aiguillage.suit(GesteAutoradio.Waze("https://waze.com/ul"), c))
+        for (faux in listOf("https://exemple.org/ul", "intent://waze.com/ul", "https://waze.com.exemple.org/ul", "http://waze.com/ul")) sansEffet(GesteAutoradio.Waze(faux))
+    }
+
+    @Test fun `les reglages de la route, lanceurs, voix, Igor, rapports, carburant`() {
+        val barre = work.igor.voiture.ecrans.lanceurs.BarreLanceurs.parDefaut(emptyList())
+        assertEquals(Suite.Lanceurs(barre), Aiguillage.suit(GesteAutoradio.Lanceurs(barre), c))
+        val s = work.igor.voiture.ecrans.parler.Sensibilite.PlusSensible
+        assertEquals(Suite.Sensibilite(s), Aiguillage.suit(GesteAutoradio.ReglerSensibilite(s), c))
+        assertEquals(Suite.Rapports(listOf(8.0, 15.5, 23.0)), Aiguillage.suit(GesteAutoradio.Rapports(listOf(8.0, 15.5, 23.0)), c))
+        assertEquals(Suite.Rapports(null), Aiguillage.suit(GesteAutoradio.Rapports(null), c))
+        sansEffet(GesteAutoradio.Rapports(listOf(15.0, 8.0)))
+        assertEquals(Suite.OublierRapports, Aiguillage.suit(GesteAutoradio.OublierRapports, c))
+        val k = work.igor.voiture.ecrans.route.Carburant.Gazole
+        assertEquals(Suite.Carburant(k), Aiguillage.suit(GesteAutoradio.ChoisirCarburant(k), c))
+    }
 }

@@ -191,6 +191,9 @@ class ConnectionService : Service() {
         override fun position(from: String, fix: Fix) {
             Connection.listeners.forEach { runCatching { it.onPosition(this@ConnectionService, from, fix) } }
         }
+        // La route guidée de l'autoradio (bloc p8) : ignorées tant que ses écrans n'ont pas démarré la route (le téléphone).
+        override fun guidage(t: work.igor.commun.guidage.TrameGuidage) = work.igor.telephone.voiture.RouteAutoradio.guidage(t)
+        override fun igor(message: kotlinx.serialization.json.JsonObject) = work.igor.telephone.voiture.RouteAutoradio.igor(message)
         override fun other(e: Event) {
             when (e) {
                 // Les états servent aussi à l'écran, s'il est ouvert (le magasin de la maison est le même).

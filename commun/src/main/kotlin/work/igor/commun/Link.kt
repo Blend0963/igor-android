@@ -224,6 +224,8 @@ interface LinkHandler {
     fun position(from: String, fix: Fix) {}
     /** Le guidage du téléphone, relayé par le site (l'autoradio l'affiche et le dit) ; rien à acquitter. */
     fun guidage(t: work.igor.commun.guidage.TrameGuidage) {}
+    /** Un message d'Igor pour l'autoradio (objet brut, à lire strictement) ; rien à acquitter. */
+    fun igor(message: kotlinx.serialization.json.JsonObject) {}
     /** The rest: Opened, the states, Reload. */
     fun other(e: Event) {}
 }
@@ -277,6 +279,7 @@ class DeviceLink(
             is Event.Ignored -> acks.add(e.id)
             is Event.Position -> { safely { handler.position(e.from, e.fix) }; return }
             is Event.Guidage -> { safely { handler.guidage(e.trame) }; return }
+            is Event.Igor -> { safely { handler.igor(e.message) }; return }
             else -> { handler.other(e); return }
         }
         // Acquitter seulement quand un id arrive (ou à l'ouverture) : un /recu en échec n'est pas

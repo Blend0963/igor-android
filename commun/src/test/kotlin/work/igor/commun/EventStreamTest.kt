@@ -118,4 +118,17 @@ class EventStreamTest {
             """{"marche":true,"a":1,"autre":2}""", """[true,1]""", "pas du json", "",
         )) assertEquals(faux, null, voiture(faux))
     }
+
+    private fun igor(data: String): Event? {
+        val p = SseParser()
+        p.feed("event: igor"); p.feed("data: $data")
+        return p.feed("")
+    }
+
+    @Test fun `a message from Igor for the car radio (event igor) is passed on as an object`() {
+        val e = igor("""{"id":"m1","a":1,"sorte":"conseil","titre":"Pause","texte":"","urgence":"conseil","expire":2}""") as Event.Igor
+        assertEquals(JsonPrimitive("m1"), e.message["id"])
+        // L'autoradio le lit strictement ensuite (MessagesSite) ; ici, seul un objet passe.
+        for (faux in listOf("[1]", "pas du json", "\"texte\"", "")) assertEquals(faux, null, igor(faux))
+    }
 }

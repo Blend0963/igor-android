@@ -1,6 +1,11 @@
 package work.igor.telephone.voiture
 
+import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.commun.guidage.GesteTrajet
+import work.igor.voiture.conduite.Boite
 import work.igor.voiture.ecrans.ChampMoteur
+import work.igor.voiture.ecrans.lanceurs.BarreLanceurs
+import work.igor.voiture.igor.ReglagesIgor
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.EcranSysteme
 import work.igor.voiture.ecrans.GesteAutoradio
@@ -49,6 +54,25 @@ sealed interface Suite {
     /** Le lanceur d'origine de l'autoradio (la sortie quand Igor est l'écran d'accueil). */
     data object AncienAccueil : Suite
     data class SansEffet(val raison: String) : Suite
+
+    // ── La route guidée (bloc p8) ──
+    /** Un geste de trajet pour le téléphone, par la télécommande du site. */
+    data class Trajet(val geste: GesteTrajet) : Suite
+    /** Le cran de la voix du guidage (réglage de l'autoradio). */
+    data class Voix(val mode: ModeVoix) : Suite
+    /** Waze, avec ce lien (vérifié : celui de Waze). */
+    data class Waze(val lien: String) : Suite
+    /** Un geste de l'écran Route que le pilote fait lui-même (frise, vignette, itinéraire, Igor). */
+    data class Route(val geste: GesteAutoradio) : Suite
+    /** « Reprendre le trajet ? » : oui, ou nouveau trajet. */
+    data class Reprise(val oui: Boolean) : Suite
+    data class Lanceurs(val barre: BarreLanceurs) : Suite
+    data class Sensibilite(val sensibilite: work.igor.voiture.ecrans.parler.Sensibilite) : Suite
+    data class ReglesIgor(val reglages: ReglagesIgor) : Suite
+    /** Les rapports saisis (null : revenir à l'apprentissage). */
+    data class Rapports(val k: List<Double>?) : Suite
+    data object OublierRapports : Suite
+    data class Carburant(val carburant: work.igor.voiture.ecrans.route.Carburant) : Suite
 }
 
 /**
@@ -97,5 +121,21 @@ object Aiguillage {
         is GesteAutoradio.ChiffreMoteur ->
             if (g.valeur?.let(g.champ::valide) == false) Suite.SansEffet("${g.champ.nom} : ${g.champ.bornes}.") else Suite.ChiffreMoteur(g.champ, g.valeur)
         GesteAutoradio.ReprendreChiffresIgor -> Suite.ReprendreChiffres
+        // La route guidée : le trajet part au téléphone par le site ; le reste se fait sur l'autoradio.
+        is GesteAutoradio.Trajet -> if (c.appaire) Suite.Trajet(g.geste) else Suite.SansEffet(NON_APPAIRE)
+        is GesteAutoradio.Voix -> Suite.Voix(g.mode)
+        is GesteAutoradio.Waze -> if (lienWaze(g.lien)) Suite.Waze(g.lien) else Suite.SansEffet("Ce lien n'est pas celui de Waze.")
+        is GesteAutoradio.PointFrise, GesteAutoradio.ToucheVignette, is GesteAutoradio.Itineraire, GesteAutoradio.BulleIgor, GesteAutoradio.OeilIgor,
+        is GesteAutoradio.ActionEncart -> Suite.Route(g)
+        is GesteAutoradio.Reprise -> Suite.Reprise(g.oui)
+        is GesteAutoradio.Lanceurs -> Suite.Lanceurs(g.barre)
+        is GesteAutoradio.ReglerSensibilite -> Suite.Sensibilite(g.sensibilite)
+        is GesteAutoradio.ReglerIgor -> Suite.ReglesIgor(g.reglages)
+        is GesteAutoradio.Rapports -> if (g.k == null || Boite.valide(g.k) != null) Suite.Rapports(g.k) else Suite.SansEffet("Rapports : 1 à ${Boite.RAPPORTS_MAX} nombres croissants.")
+        GesteAutoradio.OublierRapports -> Suite.OublierRapports
+        is GesteAutoradio.ChoisirCarburant -> Suite.Carburant(g.carburant)
     }
+
+    /** Un lien de Waze, et rien d'autre : `https://waze.com/ul`, avec ou sans paramètres. */
+    fun lienWaze(l: String): Boolean = l == "https://waze.com/ul" || l.startsWith("https://waze.com/ul?")
 }

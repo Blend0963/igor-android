@@ -229,6 +229,16 @@ object Conversions {
             else -> GenreApplication.Autre
         }
     }
+
+    /** Les échéances du carnet, pour Igor sur la route (« vidange dans 800 km »). */
+    fun echeancesIgor(c: work.igor.voiture.ecrans.CarnetVu?): List<work.igor.voiture.igor.EcheanceIgor> =
+        c?.echeances.orEmpty().map { work.igor.voiture.igor.EcheanceIgor(it.nom, it.resteKm?.toDouble(), it.resteJours?.toDouble()) }
+
+    /** Le prix du litre du dernier plein dont on connaît les litres et le montant ; null : aucun. */
+    fun prixLitre(c: work.igor.voiture.ecrans.CarnetVu?): Double? = c?.pleins.orEmpty()
+        .filter { (it.litres ?: 0.0) > 0.0 && (it.eur ?: 0.0) > 0.0 }
+        .maxByOrNull { it.date }
+        ?.let { it.eur!! / it.litres!! }
 }
 
 /**

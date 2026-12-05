@@ -37,6 +37,11 @@ sealed interface Event {
     data class Phone(val state: PhoneState) : Event
     /** Le guidage du téléphone, comme l'autoradio le suit (une trame entière, lue strictement). */
     data class Guidage(val trame: work.igor.commun.guidage.TrameGuidage) : Event
+    /**
+     * Un message d'Igor pour l'autoradio (`event: igor`, `{id, a, sorte, titre, texte, urgence, expire}`) : l'objet
+     * brut, que l'autoradio lit strictement (`MessagesSite`).
+     */
+    data class Igor(val message: JsonObject) : Event
     /** La voiture du même propriétaire tourne ou non, depuis [a] (ms, l'heure du site) : `event: voiture`. */
     data class Voiture(val marche: Boolean, val a: Long) : Event
 }
@@ -45,7 +50,7 @@ sealed interface Event {
  * Server-sent events, line by line (/site/app/evenements): `event: etat` with
  * the state as JSON, `event: relire`, comments (`: …`) to keep the line open;
  * for the permanent connection, `event: message`, `event: ordre`, `event: position`,
- * `event: action`, `event: telephone`, `event: guidage` and `event: voiture`.
+ * `event: action`, `event: telephone`, `event: guidage`, `event: voiture` and `event: igor`.
  * Anything malformed is skipped.
  */
 class SseParser {
@@ -84,6 +89,7 @@ class SseParser {
             // Une trame illisible (clé inconnue, borne passée, plus de 8 Ko) est ignorée : le flux continue.
             "guidage" -> work.igor.commun.guidage.TrameGuidageWire.lire(d)?.let(Event::Guidage)
             "voiture" -> obj(d)?.let(::voiture)
+            "igor" -> obj(d)?.let(Event::Igor)
             else -> null
         }
     }

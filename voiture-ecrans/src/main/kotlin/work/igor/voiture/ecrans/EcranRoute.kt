@@ -275,7 +275,11 @@ internal fun lignesVehicule(v: Vue): List<LigneVehicule> {
 private fun Milieu(v: Vue, r: RouteVue, modifier: Modifier) {
     val encart = r.igor.encart
     if (encart != null) {
-        EncartIgor(encart, r.igor.encartReste, modifier) { a -> v.geste(GesteAutoradio.ActionEncart(encart.cle, a)) }
+        EncartIgor(encart, r.igor.encartReste, modifier) { a ->
+            v.geste(GesteAutoradio.ActionEncart(encart.cle, a))
+            // « Voir le carnet » : l'onglet Carnet (l'hôte le relit).
+            if (a == work.igor.voiture.igor.ActionIgor.VoirCarnet) v.etat.va(Onglet.Carnet)
+        }
         return
     }
     VueMilieuRoute(

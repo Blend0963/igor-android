@@ -242,4 +242,22 @@ class ConversionsTest {
         assertEquals(CibleMusique.Telephone, Conversions.cibleMusique(null, null, appaire = true))
         assertEquals(CibleMusique.Aucune, Conversions.cibleMusique(null, tel, appaire = false))
     }
+
+    @Test
+    fun `le carnet donne les échéances d'Igor et le prix du litre du dernier plein complet`() {
+        val c = work.igor.voiture.ecrans.CarnetVu(
+            a = 0, km = 1000,
+            echeances = listOf(work.igor.voiture.ecrans.EcheanceVue("Vidange", 800, null, work.igor.voiture.ecrans.EtatEcheance.Bientot)),
+            moisEur = null, mois = emptyList(),
+            pleins = listOf(
+                work.igor.voiture.ecrans.PleinVu("2026-11-25", 40.0, null),
+                work.igor.voiture.ecrans.PleinVu("2026-11-02", 50.0, 90.0),
+            ),
+            dernierTrajet = null, gestes = emptyList(),
+        )
+        assertEquals(listOf(work.igor.voiture.igor.EcheanceIgor("Vidange", 800.0, null)), Conversions.echeancesIgor(c))
+        assertEquals(1.8, Conversions.prixLitre(c)!!, 1e-9)
+        assertEquals(emptyList<Any>(), Conversions.echeancesIgor(null))
+        assertNull(Conversions.prixLitre(c.copy(pleins = listOf(work.igor.voiture.ecrans.PleinVu("2026-11-25", 0.0, 10.0)))))
+    }
 }
