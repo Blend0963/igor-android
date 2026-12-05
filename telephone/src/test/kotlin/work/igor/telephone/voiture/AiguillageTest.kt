@@ -84,13 +84,11 @@ class AiguillageTest {
         sansEffet(GesteAutoradio.IgnorerCode("n'importe quoi", true))
     }
 
-    @Test fun `every switch is followed, except the home screen which belongs to the tablet`() {
-        for (i in Interrupteur.entries) {
-            val s = Aiguillage.suit(GesteAutoradio.Regler(i, true), c)
-            if (i == Interrupteur.EcranAccueil) assertTrue(s is Suite.SansEffet) else assertEquals(Suite.Regler(i, true), s)
-        }
-        // L'éteindre ne gêne personne : suivi (il n'a jamais été allumé)
+    @Test fun `every switch is followed, the home screen of the car radio included`() {
+        for (i in Interrupteur.entries) assertEquals(Suite.Regler(i, true), Aiguillage.suit(GesteAutoradio.Regler(i, true), c))
         assertEquals(Suite.Regler(Interrupteur.EcranAccueil, false), Aiguillage.suit(GesteAutoradio.Regler(Interrupteur.EcranAccueil, false), c))
+        // La sortie vers le lanceur d'origine marche toujours, même sans appairage
+        assertEquals(Suite.AncienAccueil, Aiguillage.suit(GesteAutoradio.AncienAccueil, c.copy(appaire = false)))
     }
 
     @Test fun `every gesture of the logbook has its word in the contract`() {

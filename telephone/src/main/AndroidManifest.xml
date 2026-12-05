@@ -57,6 +57,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- L'autoradio : son lanceur d'origine, la sortie quand Igor est l'écran d'accueil. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
     </queries>
     <!-- Sans GPS (tablette), l'application s'installe quand même. -->
     <uses-feature android:name="android.hardware.location" android:required="false" />

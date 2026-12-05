@@ -39,6 +39,13 @@ import work.igor.voiture.ecrans.EtatEcheance as EtatVu
  * (ConversionsTest).
  */
 object Conversions {
+    /**
+     * Le lanceur d'origine parmi les écrans d'accueil d'Android ([candidats] : paquet et activité) : ni Igor ([nous]),
+     * ni l'écran de secours des réglages d'Android (`FallbackHome`, qui ne lance rien) ; null s'il n'y en a pas.
+     */
+    fun ancienAccueil(candidats: List<Pair<String, String>>, nous: String): Pair<String, String>? =
+        candidats.firstOrNull { (paquet, activite) -> paquet != nous && !activite.endsWith(".FallbackHome") }
+
     /** Le carnet reçu du site, pour les écrans ; [recu] : l'heure de l'appareil quand la copie est arrivée. */
     fun carnet(c: Carnet, recu: Long): CarnetVu = CarnetVu(
         a = recu,

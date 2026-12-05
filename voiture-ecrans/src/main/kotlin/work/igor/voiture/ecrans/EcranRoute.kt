@@ -194,7 +194,9 @@ internal fun EcranPlus(v: Vue) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
         val hauteur = ((maxHeight - 20.dp) / 3).coerceAtLeast(CIBLE)
         val tuiles: List<Pair<ApplicationVue?, String>> =
-            listOf<Pair<ApplicationVue?, String>>(null to "Téléphone") + v.reglages.applications.map { it to it.nom } + listOf(null to "Retour")
+            listOf<Pair<ApplicationVue?, String>>(null to "Téléphone") + v.reglages.applications.map { it to it.nom } +
+                // Igor est l'écran d'accueil : la sortie vers le lanceur d'origine reste toujours à portée.
+                (if (v.allume(Interrupteur.EcranAccueil)) listOf(null to ANCIEN_ACCUEIL) else emptyList()) + listOf(null to "Retour")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (rang in tuiles.chunked(5)) {
                 Row(Modifier.fillMaxWidth().height(hauteur), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -203,6 +205,7 @@ internal fun EcranPlus(v: Vue) {
                         when {
                             a != null -> Tuile(nom, m, icone(a.genre), centre = true) { v.geste(GesteAutoradio.OuvrirApplication(a.id)) }
                             nom == "Retour" -> Tuile(nom, m, Icone.Retour, centre = true) { v.etat.plus = false }
+                            nom == ANCIEN_ACCUEIL -> Tuile(nom, m, Icone.Ecran, centre = true) { v.geste(GesteAutoradio.AncienAccueil) }
                             else -> Tuile(nom, m, Icone.Telephone, centre = true) { v.geste(GesteAutoradio.OuvrirTelephone) }
                         }
                     }
@@ -212,3 +215,5 @@ internal fun EcranPlus(v: Vue) {
         }
     }
 }
+
+private const val ANCIEN_ACCUEIL = "Ancien écran d'accueil"

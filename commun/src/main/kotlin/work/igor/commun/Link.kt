@@ -351,8 +351,11 @@ object DeviceRules {
     /** « Relais GPS »: the car radio only. */
     fun relaysGps(role: String?): Boolean = role == CAR
 
-    /** The application as Android's home screen: the tablet only, and only once the person asked for it. */
-    fun homeScreen(role: String?, wanted: Boolean): Boolean = role == TABLET && wanted
+    /**
+     * L'application comme écran d'accueil d'Android : la tablette et l'autoradio, et seulement à la demande. L'autoradio
+     * garde une sortie vers son lanceur d'origine (« Plus », « Ancien écran d'accueil »).
+     */
+    fun homeScreen(role: String?, wanted: Boolean): Boolean = (role == TABLET || role == CAR) && wanted
 
     /** Full screen, always on, the way out behind the eye and the lock. */
     fun kiosk(role: String?): Boolean = role == TABLET

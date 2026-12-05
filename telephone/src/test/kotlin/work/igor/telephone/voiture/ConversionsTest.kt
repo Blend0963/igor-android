@@ -216,4 +216,14 @@ class ConversionsTest {
         // Un bouton qui appelle un service reste un bouton de service, quelle que soit son icône
         assertFalse(Tuiles.ouvreMaj(ButtonSpec("Mises à jour", "mdi:update", ButtonAction.Service("script.turn_on", emptyList(), null)), permis = true))
     }
+
+    @Test fun `l'ancien ecran d'accueil est le lanceur d'origine, jamais Igor ni l'ecran de secours d'Android`() {
+        val nous = "work.igor.telephone"
+        assertEquals(
+            "org.exemple.lanceur" to "org.exemple.lanceur.Accueil",
+            Conversions.ancienAccueil(listOf(nous to "$nous.Accueil", "com.android.settings" to "com.android.settings.FallbackHome", "org.exemple.lanceur" to "org.exemple.lanceur.Accueil"), nous),
+        )
+        assertNull(Conversions.ancienAccueil(listOf(nous to "$nous.Accueil", "com.android.settings" to "com.android.settings.FallbackHome"), nous))
+        assertNull(Conversions.ancienAccueil(emptyList(), nous))
+    }
 }

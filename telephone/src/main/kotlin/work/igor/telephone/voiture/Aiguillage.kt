@@ -42,6 +42,8 @@ sealed interface Suite {
     data class Musique(val commande: CommandeMusique) : Suite
     data class Application(val id: String) : Suite
     data class Systeme(val ecran: EcranSysteme) : Suite
+    /** Le lanceur d'origine de l'autoradio (la sortie quand Igor est l'écran d'accueil). */
+    data object AncienAccueil : Suite
     data class SansEffet(val raison: String) : Suite
 }
 
@@ -78,15 +80,14 @@ object Aiguillage {
             }
         }
         is GesteAutoradio.IgnorerCode -> if (Conversions.codeValide(g.code)) Suite.Ignorer(g.code, g.ignore) else Suite.SansEffet("Ce n'est pas un code défaut.")
-        is GesteAutoradio.Regler ->
-            // L'écran d'accueil d'Android est réservé à la tablette (règle `DeviceRules.homeScreen`, et son verrou obligatoire).
-            if (g.interrupteur == Interrupteur.EcranAccueil && g.allume) Suite.SansEffet("L'écran d'accueil d'Igor n'existe pas encore pour l'autoradio.")
-            else Suite.Regler(g.interrupteur, g.allume)
+        // L'écran d'accueil compris (`DeviceRules.homeScreen`) : la sortie vers le lanceur d'origine reste dans « Plus ».
+        is GesteAutoradio.Regler -> Suite.Regler(g.interrupteur, g.allume)
         is GesteAutoradio.Carnet -> Geste.de(g.geste.mot)?.let { Suite.Carnet(it) } ?: Suite.SansEffet("Ce geste n'existe pas dans le carnet.")
         is GesteAutoradio.Musique -> if (c.appaire) Suite.Musique(g.commande) else Suite.SansEffet(NON_APPAIRE)
         is GesteAutoradio.OuvrirApplication -> if (g.id in c.applications) Suite.Application(g.id) else Suite.SansEffet("Cette application n'est pas dans la liste.")
         GesteAutoradio.OuvrirTelephone -> if (c.appaire) Suite.Telephone else Suite.SansEffet(NON_APPAIRE)
         is GesteAutoradio.Systeme -> Suite.Systeme(g.ecran)
         GesteAutoradio.OublierAppareil -> if (c.appaire) Suite.Oublier else Suite.SansEffet(NON_APPAIRE)
+        GesteAutoradio.AncienAccueil -> Suite.AncienAccueil
     }
 }

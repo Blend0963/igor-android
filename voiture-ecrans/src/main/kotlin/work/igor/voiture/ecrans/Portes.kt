@@ -148,6 +148,8 @@ sealed interface GesteAutoradio {
     data object OuvrirTelephone : GesteAutoradio
     data class Systeme(val ecran: EcranSysteme) : GesteAutoradio
     data object OublierAppareil : GesteAutoradio
+    /** Ouvrir le lanceur d'origine de l'autoradio (la sortie quand Igor est son écran d'accueil). */
+    data object AncienAccueil : GesteAutoradio
 }
 
 /** Tout ce que les écrans demandent au reste : ils ne voient ni Bluetooth ni réseau. */

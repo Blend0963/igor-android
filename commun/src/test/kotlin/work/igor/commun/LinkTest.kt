@@ -398,9 +398,11 @@ class SiteLinkTest {
 }
 
 class DeviceRulesTest {
-    @Test fun `the home screen is offered to the tablet only, and only when asked`() {
+    @Test fun `the home screen is offered to the tablet and the car radio, and only when asked`() {
         assertTrue(DeviceRules.homeScreen("tablette", wanted = true))
         assertFalse(DeviceRules.homeScreen("tablette", wanted = false))
+        assertTrue(DeviceRules.homeScreen("autoradio", wanted = true))
+        assertFalse(DeviceRules.homeScreen("autoradio", wanted = false))
         assertFalse(DeviceRules.homeScreen("telephone", wanted = true))
         assertFalse(DeviceRules.homeScreen(null, wanted = true))
         assertTrue(DeviceRules.kiosk("tablette"))

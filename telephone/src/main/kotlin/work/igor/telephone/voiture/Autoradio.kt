@@ -33,6 +33,7 @@ import work.igor.telephone.AskActivity
 import work.igor.telephone.Connection
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.House
+import work.igor.telephone.Kiosk
 import work.igor.telephone.Notices
 import work.igor.telephone.Site
 import work.igor.telephone.Store
@@ -370,6 +371,21 @@ object Autoradio {
         if (runCatching { Notices.allowed(app) }.getOrDefault(false)) add(Interrupteur.Notifications)
         if (r.filet) add(Interrupteur.FiletDeSecurite)
         if (ecranAllume()) add(Interrupteur.EcranAllume)
+        if (runCatching { Store(app).homeWanted && Kiosk.homeEnabled(app) }.getOrDefault(false)) add(Interrupteur.EcranAccueil)
+    }
+
+    /** Le lanceur d'origine, ouvert par son nom : la sortie quand Igor est l'écran d'accueil (un plantage ne bloque jamais l'écran). */
+    private fun ancienAccueil() {
+        val pm = app.packageManager
+        val accueils = runCatching {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+                .mapNotNull { it.activityInfo }.map { it.packageName to it.name }
+        }.getOrDefault(emptyList())
+        val (paquet, activite) = Conversions.ancienAccueil(accueils, app.packageName)
+            ?: run { Voiture.signale("Aucun autre écran d'accueil sur cet autoradio."); return }
+        runCatching {
+            app.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setClassName(paquet, activite).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Voiture.signale("L'ancien écran d'accueil ne s'ouvre pas.") }
     }
 
     private fun rafraichit() {
@@ -478,6 +494,7 @@ object Autoradio {
             // Seulement une application de la liste montrée (l'aiguillage l'a vérifié), par son entrée du lanceur.
             is Suite.Application -> runCatching { app.packageManager.getLaunchIntentForPackage(s.id)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             is Suite.Systeme -> systeme(s.ecran)
+            Suite.AncienAccueil -> ancienAccueil()
             is Suite.SansEffet -> Voiture.signale(s.raison)
         }
         rafraichit()
@@ -508,8 +525,11 @@ object Autoradio {
             Interrupteur.Notifications -> ecran?.notifications()
             // `Voiture.role` le pose ou le retire d'après le réglage.
             Interrupteur.FiletDeSecurite -> { reglages.filet = allume; runCatching { Voiture.role(app, reglages.autoradio) } }
-            // Éteindre un écran d'accueil jamais allumé : rien à faire (l'allumer est refusé par l'aiguillage).
-            Interrupteur.EcranAccueil -> Unit
+            // L'alias « écran d'accueil » d'Android (le même que la tablette) ; Android demande ensuite lequel garder.
+            Interrupteur.EcranAccueil -> {
+                runCatching { Kiosk.setWanted(app, allume) }
+                if (allume) runCatching { app.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
             Interrupteur.EcranAllume -> garde(CLE_ECRAN)
         }
     }
