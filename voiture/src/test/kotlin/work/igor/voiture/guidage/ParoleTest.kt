@@ -46,6 +46,23 @@ class ParoleTest {
         assertEquals(true, p.encoreBonne(dite, t0, t0 + 5000)); assertEquals(false, p.encoreBonne(dite, t0, t0 + 9000))
     }
 
+    @Test fun `the age counts the wait on the phone before the frame left`() {
+        // La trame part du téléphone à 1 000 (son heure) ; la phrase y était née plus tôt.
+        fun ne(id: Long, a: Long?, sorte: SortePhrase = SortePhrase.Virage) = Trames.guidee(id).copy(dire = PhraseTrame(id, sorte, "Tournez à droite", a))
+        val p = parole()
+        // Née 5 s avant la trame, reçue il y a 4 s : 9 s, trop vieille pour un virage.
+        assertNull(p.entend(ne(1, -4_000), t0, t0 + 4_000, ModeVoix.TOUT))
+        // Née 1 s avant : 5 s, encore bonne ; et l'attente derrière une autre phrase compte aussi.
+        val dite = p.entend(ne(2, 0), t0, t0 + 4_000, ModeVoix.TOUT)!!
+        assertEquals(1_000, dite.avanceMs)
+        assertEquals(true, p.encoreBonne(dite, t0, t0 + 7_000)); assertEquals(false, p.encoreBonne(dite, t0, t0 + 7_100))
+        // Sans naissance, ou une naissance « après » la trame (horloge bizarre) : l'âge part de la réception.
+        assertEquals(0, p.entend(ne(3, null), t0, t0 + 7_000, ModeVoix.TOUT)!!.avanceMs)
+        assertEquals(0, p.entend(ne(4, 50_000), t0, t0 + 7_000, ModeVoix.TOUT)!!.avanceMs)
+        // Une alerte née 25 s avant la trame, reçue il y a 6 s : 31 s, plus dite.
+        assertNull(p.entend(ne(5, -24_000, SortePhrase.Alerte), t0, t0 + 6_000, ModeVoix.TOUT))
+    }
+
     @Test fun `three notches, all, alerts only, mute`() {
         val p = parole()
         assertNull(p.entend(trame(1, 2), t0, t0, ModeVoix.ALERTES))
