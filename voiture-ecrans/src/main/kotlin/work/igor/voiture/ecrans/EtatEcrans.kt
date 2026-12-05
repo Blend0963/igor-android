@@ -1,0 +1,154 @@
+package work.igor.voiture.ecrans
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import work.igor.voiture.EtatVoiture
+
+/** Les onglets du bandeau. */
+enum class Onglet(val nom: String) { Route("Route"), Telemetrie("Télémétrie"), Diagnostic("Diagnostic"), Carnet("Carnet"), Reglages("Réglages") }
+
+/** Les pages des réglages ; [parent] est celle où « retour » ramène. */
+enum class PageReglages(val nom: String, val parent: PageReglages?) {
+    Accueil("Réglages", null),
+    Obd("Voiture · OBD", Accueil),
+    Adaptateur("Adaptateur", Obd), Protocole("Protocole", Obd), Mesures("Mesures", Obd), Defauts("Défauts", Obd),
+    Envoi("Envoi à Igor", Obd), Quand("Quand lire", Obd), Journal("Journal", Obd),
+    Gps("GPS", Accueil), Igor("Igor", Accueil), Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), APropos("À propos", Accueil);
+
+    /** Dans le menu « Voiture · OBD » (sa liste à gauche). */
+    val dansObd: Boolean get() = this == Obd || parent == Obd
+}
+
+/** Ce qu'on demande avant un geste qui ne se défait pas. */
+data class Confirmation(val geste: GesteAutoradio, val titre: String, val detail: String, val bouton: String)
+
+/**
+ * L'état des écrans de l'autoradio : où l'on est, ce qui attend une confirmation, l'effacement en cours, les courbes.
+ * Rien d'Android : il s'essaie sur la JVM, et les captures le posent dans l'état voulu.
+ */
+class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglages.Accueil) {
+    var onglet by mutableStateOf(onglet)
+        private set
+    var page by mutableStateOf(page)
+        private set
+    /** L'écran « Plus » (toutes les applications), par-dessus l'onglet. */
+    var plus by mutableStateOf(false)
+    /** Le panneau « Parler à Igor ». */
+    var parler by mutableStateOf(false)
+    var confirmation by mutableStateOf<Confirmation?>(null)
+        private set
+    /** Pourquoi le dernier geste n'est pas parti (« le moteur tourne ») ; effacé au geste suivant. */
+    var refus by mutableStateOf<String?>(null)
+    var effacement by mutableStateOf<EtatEffacement>(EtatEffacement.Repos)
+
+    val historique = HistoriqueMesures()
+    /** Change à chaque point ajouté aux courbes : les écrans se redessinent. */
+    var trace by mutableIntStateOf(0)
+        private set
+
+    fun va(o: Onglet) {
+        onglet = o
+        plus = false
+        refus = null
+        if (o == Onglet.Reglages) page = PageReglages.Accueil
+    }
+
+    fun ouvre(p: PageReglages) {
+        onglet = Onglet.Reglages
+        page = p
+        plus = false
+        refus = null
+    }
+
+    /** Le retour d'Android : ferme ce qui est ouvert, remonte d'un cran ; false : plus rien à fermer (on est sur Route). */
+    fun retour(): Boolean {
+        when {
+            parler -> parler = false
+            confirmation != null -> confirmation = null
+            plus -> plus = false
+            onglet == Onglet.Reglages && page.parent != null -> page = page.parent!!
+            onglet != Onglet.Route -> onglet = Onglet.Route
+            else -> return false
+        }
+        return true
+    }
+
+    /**
+     * Un geste demandé par un écran. Rend le geste à envoyer tout de suite, ou null : il attend une confirmation
+     * (effacer les défauts, un geste du carnet, oublier l'appareil) ou il est refusé ([refus] dit pourquoi).
+     */
+    fun demande(g: GesteAutoradio, voiture: EtatVoiture): GesteAutoradio? {
+        refus = null
+        return when (g) {
+            GesteAutoradio.EffacerDefauts -> {
+                val blocage = Regles.blocageEffacement(voiture)
+                if (blocage != null) refus = blocage
+                else if (effacement !is EtatEffacement.EnCours) {
+                    confirmation = Confirmation(
+                        g, "Effacer les défauts ?",
+                        "Contact mis, moteur arrêté. Les codes enregistrés et les contrôles antipollution repartent de zéro.", "Effacer",
+                    )
+                }
+                null
+            }
+            is GesteAutoradio.Carnet -> {
+                confirmation = Confirmation(g, "${nomGeste(g.geste)} ?", "Noté dans le carnet de la voiture. Sans réseau, l'envoi attend et part plus tard.", "Noter")
+                null
+            }
+            GesteAutoradio.OublierAppareil -> {
+                confirmation = Confirmation(g, "Oublier cet appareil ?", "L'autoradio ne sera plus relié à Igor : il faudra l'appairer de nouveau.", "Oublier")
+                null
+            }
+            else -> g
+        }
+    }
+
+    /** « Oui » sur la confirmation : rend le geste à envoyer, ou null si ce n'est plus possible (le moteur a démarré entre-temps). */
+    fun confirme(voiture: EtatVoiture, maintenant: Long): GesteAutoradio? {
+        val c = confirmation ?: return null
+        confirmation = null
+        if (c.geste == GesteAutoradio.EffacerDefauts) {
+            val blocage = Regles.blocageEffacement(voiture)
+            if (blocage != null) {
+                refus = blocage
+                return null
+            }
+            effacement = EtatEffacement.EnCours(maintenant, ReglesEffacement.compteRendu(voiture)?.a)
+        }
+        return c.geste
+    }
+
+    fun annule() {
+        confirmation = null
+    }
+
+    /** Un nouvel état de la voiture, ou une seconde de plus : l'effacement avance, les courbes s'allongent. */
+    fun recoit(voiture: EtatVoiture, moteur: MoteurUsine?, maintenant: Long) {
+        effacement = ReglesEffacement.suit(effacement, ReglesEffacement.compteRendu(voiture), maintenant)
+        if (!Regles.enLecture(voiture)) return
+        var change = false
+        for (pid in COURBES) voiture.mesures[pid]?.let { if (historique.ajoute(it)) change = true }
+        val regime = voiture.mesures[Pids.REGIME]
+        if (regime != null) {
+            Regles.puissance(voiture, moteur)?.let { if (historique.ajoute(HistoriqueMesures.PUISSANCE, regime.a, it)) change = true }
+        }
+        voiture.mesures[Pids.COLLECTEUR]?.let { if (historique.ajoute(HistoriqueMesures.TURBO_BAR, it.a, it.valeur / 100)) change = true }
+        if (change) trace++
+    }
+
+    companion object {
+        private val COURBES = listOf(Pids.REGIME, Pids.VITESSE, Pids.CHARGE)
+
+        fun nomGeste(g: GesteCarnet): String = when (g) {
+            GesteCarnet.Plein -> "Plein fait"
+            GesteCarnet.Vidange -> "Vidange faite"
+            GesteCarnet.FiltreGasoil -> "Filtre gasoil"
+            GesteCarnet.FiltreAir -> "Filtre à air"
+            GesteCarnet.Distribution -> "Distribution"
+            GesteCarnet.Controle -> "Contrôle tech."
+            GesteCarnet.Reprendre -> "Reprendre le trajet"
+        }
+    }
+}

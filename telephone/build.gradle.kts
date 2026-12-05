@@ -52,6 +52,10 @@ android {
 
 dependencies {
     implementation(project(":commun"))
+    // L'autoradio (plan 7) : toujours dans l'APK, allumé seulement pour le rôle « autoradio ».
+    implementation(project(":voiture"))
+    implementation(project(":voiture-android"))
+    implementation(project(":voiture-ecrans"))
     // Explorer (la carte, moteur de Mapbox) : seulement quand il est construit (jeton de téléchargement de Mapbox donné).
     if (findProject(":explorer") != null) implementation(project(":explorer"))
     implementation(libs.androidx.core.ktx)

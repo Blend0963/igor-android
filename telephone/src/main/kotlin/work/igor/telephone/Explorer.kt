@@ -40,6 +40,9 @@ class IgorApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val ctx = applicationContext
+        // La voiture (plan 7) : de quoi lire l'OBD, suivre les trajets et envoyer à Igor, posé avant que le service démarre
+        // (il peut renaître sans écran). Rien n'est ouvert ici.
+        work.igor.telephone.voiture.Autoradio.branche(this)
         SourceCarte.demande = {
             val client = Site.client(ctx) ?: throw SiteException(0, "Ouvrez d'abord Igor pour appairer ce téléphone.")
             client.carte()

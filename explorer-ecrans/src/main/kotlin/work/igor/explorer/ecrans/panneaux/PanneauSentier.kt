@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,11 +29,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.DemandeWiki
+import work.igor.commun.explorer.Fiches
 import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.PageWiki
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.Profil
 import work.igor.commun.explorer.SourceIgor
 import work.igor.commun.explorer.Sentiers
+import work.igor.commun.explorer.pageWiki
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.Panneau
 import work.igor.explorer.ecrans.etat.basculeGarde
@@ -40,6 +45,7 @@ import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
 import work.igor.explorer.ecrans.ui.Interrupteur
 import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.PuceChercher
 import work.igor.explorer.ecrans.ui.Section
 import work.igor.explorer.ecrans.ui.Sorties
 import work.igor.explorer.ecrans.ui.Texte
@@ -166,7 +172,17 @@ private fun Fiche(etat: ExplorerEtat, ctx: ContexteExplorer) {
             premierPrincipal = false,
         )
     } else {
-        val wiki = info?.infos?.get("wikipedia")?.let(::lienWikipedia)
+        // Wikipédia : l'article en français s'il existe (igor-geo, place/wiki) ; pendant la recherche, ou si rien ne
+        // vient, l'ancien lien (l'article que nomme l'étiquette, dans sa langue).
+        val etiquette = info?.infos?.get("wikipedia")?.trim()?.takeIf { it.isNotEmpty() }
+        val demande = info?.infos?.get("wikidata")?.trim()?.takeIf { it.isNotEmpty() }.let { q ->
+            if (etiquette != null || q != null) DemandeWiki(etiquette, q, null, null) else null
+        }
+        val trouve by produceState<Pair<DemandeWiki?, PageWiki?>>(null to null, demande) { value = demande to ctx.igor.pageWiki(demande) }
+        val page = trouve.second.takeIf { trouve.first == demande }
+        val wiki = page?.url ?: etiquette?.let(::lienWikipedia)
+        val libelle = Fiches.libelleWiki(page)
+        val ouvreWiki: () -> Unit = { wiki?.let { Sorties.ouvre(contexte, ctx.actions, it) } }
         val site = info?.infos?.get("website")?.takeIf { it.startsWith("http") }
         val dejaGarde = gardees.any { it.nom == s.titre().take(60) }
         val b = buildList {
@@ -179,11 +195,13 @@ private fun Fiche(etat: ExplorerEtat, ctx: ContexteExplorer) {
                 if (depart != null && mes.garde(nom, depart) == null)
                     etat.basculeGarde(Lieu("sentier:${choisi?.id.orEmpty().take(24)}", depart, "route", "hiking", nom, 3))
             })
-            if (wiki != null) add(Triple("Wikipédia", "wikipedia") { Sorties.ouvre(contexte, ctx.actions, wiki) })
-            else if (site != null) add(Triple("Site", "web") { Sorties.ouvre(contexte, ctx.actions, site) })
+            // Un article qui n'est pas en français : son libellé est trop long pour un bouton, il va dessous.
+            if (wiki != null && page?.repli != true) add(Triple(libelle, Fiches.PICTO_WIKI, ouvreWiki))
+            else if (wiki == null && site != null) add(Triple("Site", "web") { Sorties.ouvre(contexte, ctx.actions, site) })
             add(Triple("Igor prépare", "chart-areaspline", prepare))
         }
         Boutons(*b.toTypedArray())
+        if (wiki != null && page?.repli == true) PuceChercher(libelle, null, Fiches.PICTO_WIKI, Modifier.padding(top = 8.dp), ouvreWiki)
     }
     Spacer(Modifier.height(4.dp))
 }
@@ -193,7 +211,7 @@ private fun va(etat: ExplorerEtat, p: PointGeo, nom: String) {
     etat.panneaux.ouvre(Panneau.ITINERAIRES)
 }
 
-/** « fr:Tour du Mont-Blanc » → l'article. */
+/** « fr:Tour du Mont-Blanc » → l'article : l'ancien lien, quand igor-geo n'a pas (encore) donné le sien. */
 internal fun lienWikipedia(v: String): String? {
     val (langue, titre) = v.split(':', limit = 2).let { if (it.size == 2 && it[0].length in 2..3) it[0] to it[1] else "fr" to v }
     if (titre.isBlank() || !langue.all { it.isLetter() }) return null

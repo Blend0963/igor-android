@@ -106,6 +106,8 @@ class Navigation(
     private val horloge: () -> Long = System::currentTimeMillis,
     private val heure: (Long) -> String = { Formats.heure(it) },
     private val prochainDepart: (suspend () -> ProchainDepart?)? = SourceGuidage.prochainDepart,
+    /** Le guidage publié à l'autoradio (PublicationGuidage.kt) : il ne fait rien tant que le téléphone n'est pas dans la voiture. */
+    private val publication: PublicationGuidage = PublicationGuidage(etat, horloge = horloge),
 ) {
     private val it_ = etat.itineraires
     private val gu = etat.guidage
@@ -143,6 +145,16 @@ class Navigation(
 
     suspend fun suis() = coroutineScope {
         reprendsLesReglages()
+        // L'autoradio : ce qu'il lit du guidage en voiture, la voix qui lui est laissée tant qu'il écoute, ses gestes.
+        publication.source = {
+            val g = guide; val p = dernier; val pl = g?.derniere
+            if (g == null || p == null || pl == null || option?.route?.mode != "car") null
+            else GuidageVu(g.parcours, pl.a, p.point, vitesse, g.destination, gu.restant.value, gu.limitation.value?.kmh, gu.radar.value,
+                (long?.radars.orEmpty() + radarsOfficiels).distinctBy { "%.4f,%.4f".format(it.position.lat, it.position.lon) }, long?.stations.orEmpty(), g.meteo)
+        }
+        publication.auTelephone = ::disIci
+        publication.pret = { geo != null }
+        launch { publication.suis() }
         launch { etat.voix.mode.drop(1).collect { memoire.ecris(VOIX, it.cle) } }
         launch { etat.voix.choix.drop(1).collect { memoire.ecris(QUI_PARLE, it.cle) } }
         launch { st.carburant.drop(1).collect { memoire.ecris(CARBURANT, it.cle) } }
@@ -240,8 +252,9 @@ class Navigation(
         // Sans choix ni geste, le premier part au bout de 12 s (comme sur le site), si la feuille est toujours ouverte.
         val gestes = it_.gestes
         minuteur = launch {
-            delay(Choix.DELAI_CHOIX_MS)
-            if (etat.panneaux.ouvert.value == Panneau.ITINERAIRES && !gu.actif.value && it_.gestes == gestes) pars(it_.choisi.value)
+            // L'autoradio peut choisir aussi : on lui laisse 25 s ; sur l'écran déporté, la feuille n'est pas montrée.
+            delay(if (publication.ecoute) PublicationGuidage.DELAI_CHOIX_MS else Choix.DELAI_CHOIX_MS)
+            if ((etat.panneaux.ouvert.value == Panneau.ITINERAIRES || publication.deporte) && !gu.actif.value && it_.gestes == gestes) pars(it_.choisi.value)
         }
         // Les radars et le gazole sur chaque chemin, la météo de chacun : quand ils arrivent.
         opts.forEachIndexed { i, o ->
@@ -324,8 +337,8 @@ class Navigation(
         val opts = options
         if (opts.isEmpty()) return
         val i = it_.choisi.value.coerceIn(opts.indices)
-        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f, lisere = PaletteExplorer.LISERE_AUTRES_ITINERAIRES) })
-        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("choisi", opts[i].route.trace, PaletteExplorer.BLEU, 7f, halo = true, lisere = PaletteExplorer.LISERE_ITINERAIRE)))
+        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f) })
+        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("choisi", opts[i].route.trace, PaletteExplorer.BLEU, 7f, halo = true)))
         dessineDestination()
         val l = long?.takeIf { i == 0 }
         carte.points(Couche.ALERTES, l?.radars.orEmpty().take(30).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
@@ -491,7 +504,7 @@ class Navigation(
         val g = guide ?: return
         dessineA = horloge(); dessineDe = a
         val p = g.parcours
-        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("route", if (a > 0) p.aVenir(a) else p.trace, PaletteExplorer.BLEU, 7f, halo = true, lisere = PaletteExplorer.LISERE_ITINERAIRE)))
+        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("route", if (a > 0) p.aVenir(a) else p.trace, PaletteExplorer.BLEU, 7f, halo = true)))
         // Le trajet parcouru, pâli (liveCut « pâle ») : la couleur de la route, éteinte.
         carte.lignes(Couche.ITINERAIRES_AUTRES, if (a > 20) listOf(LigneCarte("parcouru", p.parcouru(a), BLEU_PALI, 6f)) else emptyList())
         if (force) {
@@ -556,7 +569,10 @@ class Navigation(
 
     private fun montre(texte: String, ms: Long) { gu.message.value = texte; messageJusqua = horloge() + ms }
 
-    private fun dis(a: Annonce) { if (etat.voix.mode.value.dit(a.sorte)) parleur.dis(a.texte) }
+    /** Tant qu'un autoradio écoute, c'est lui qui parle (la phrase part dans la trame) ; sinon le téléphone. */
+    private fun dis(a: Annonce) { if (!publication.dis(a)) disIci(a) }
+
+    private fun disIci(a: Annonce) { if (etat.voix.mode.value.dit(a.sorte)) parleur.dis(a.texte) }
 
     // --- partir à l'heure, la voiture garée ---
     private suspend fun regardeLeDepart() {

@@ -155,7 +155,7 @@ class EpinglesTest {
 
     @Test fun `the layers of a point layer - pins, badge, price tag, casing, text along the line`() {
         val e = calque(CalquesPoints.epingles("x-epingle", "x", false))
-        assertEquals("""["!=",["get","forme"],""]""", e["filter"].toString())
+        assertEquals("""["!=",["get","forme"],""]""", e["filter"].toString()); assertNull(e["minzoom"])
         assertEquals("bottom", e.layout("icon-anchor")!!.jsonPrimitive.content)
         assertTrue(e.layout("icon-size").toString().contains("""["==",["get","forme"],"voiture"]"""))
         val i = calque(CalquesPoints.insignes("x-insigne", "x", gras = true))

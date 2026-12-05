@@ -1,0 +1,386 @@
+package work.igor.voiture.guidage
+
+import work.igor.commun.guidage.DestinationTrame
+import work.igor.commun.guidage.JonctionTrame
+import work.igor.commun.guidage.TrameGuidage
+import java.time.ZoneId
+
+/*
+ * La colonne de guidage de l'autoradio (igor-guide-card `big: true` de l'original) : la machine d'états et la vue
+ * prête à dessiner. Pur Kotlin : on lui donne les trames reçues (avec l'heure de RÉCEPTION, horloge de l'autoradio)
+ * et, à chaque battement, ce que l'hôte sait (lien, téléphone, adresse, jonction à l'écran, mode dégradé).
+ *
+ * Branchement (hôte) :
+ *   flux `guidage`      → etat.recoit(trame, maintenant)
+ *   toutes les secondes → val v = etat.vue(Ambiance(maintenant, lien, …))
+ *   v.relaisVoulu       → non nul : le mode dégradé doit tourner vers cette destination (ModeDegrade) ; nul : l'arrêter
+ *   v.trame             → la trame qui nourrit Frise, VueMilieu (celle du téléphone, ou celle du mode dégradé)
+ */
+
+enum class Lien { EnLigne, HorsLigne }
+
+/** Les états de la colonne. */
+enum class EtatColonne {
+    /** « Où allons-nous ? » */
+    SansItineraire,
+    /** Guidé par le téléphone. */
+    Guide,
+    /** Téléphone absent, pas de trajet : « sur la route ». */
+    SurLaRoute,
+    /** Une destination était en cours et le téléphone est parti ou s'est tu. */
+    Interrompu,
+    /** L'autoradio guide seul, sur son propre GPS. */
+    Degrade,
+    /** Hors ligne ou non appairé : les informations du véhicule seulement. */
+    VehiculeSeul,
+    /** Arrivé. */
+    Arrivee,
+}
+
+/** Où est la voiture, d'après l'autoradio (géocodage inverse fourni par l'hôte). */
+data class AdresseVoiture(val rue: String = "", val numero: String = "", val ville: String = "", val codePostal: String = "")
+
+/** La jonction que le milieu de l'écran montre en ce moment ([m] : la distance prolongée, négative une fois dedans). */
+data class JonctionAffichee(val jonction: JonctionTrame, val m: Double)
+
+/** Où en est le mode dégradé (ModeDegrade), vu de la colonne. */
+sealed interface EtatRelais {
+    data object Inactif : EtatRelais
+    /** L'itinéraire de secours est demandé. */
+    data object Calcule : EtatRelais
+    /** Il n'est pas venu : « guidage interrompu », comme avant. */
+    data object Echec : EtatRelais
+    /** L'autoradio guide : sa trame, de la même forme que celle du téléphone. */
+    data class Guide(val trame: TrameGuidage) : EtatRelais
+}
+
+/** Ce que l'hôte sait à l'instant. */
+data class Ambiance(
+    val maintenant: Long,
+    val lien: Lien = Lien.EnLigne,
+    val appaire: Boolean = true,
+    /** Le téléphone est dans la voiture (déclencheur `voiture`). */
+    val telephonePresent: Boolean = true,
+    val adresse: AdresseVoiture? = null,
+    val jonction: JonctionAffichee? = null,
+    val relais: EtatRelais = EtatRelais.Inactif,
+    /** Le mode dégradé est permis (réglage, GPS de l'autoradio présent). */
+    val relaisPermis: Boolean = true,
+)
+
+/** Une voie de la barre des voies : à prendre ou non, et son sens (-1 gauche, 0 tout droit, 1 droite). */
+data class VoieFleche(val prendre: Boolean, val sens: Int)
+
+/** Le prochain virage, prêt à dessiner. */
+data class VueVirage(
+    /** Un nom de la liste fermée (`arrow-right-top`…). */
+    val picto: String,
+    /** « 300 m », « 1,2 km » ; vide quand elle n'a pas de sens. */
+    val distance: String,
+    /** Mode dégradé : un « ≈ » petit devant la distance. */
+    val approx: Boolean,
+    /** La consigne, sur une ligne (elle défile si elle est trop longue, jamais coupée). */
+    val texte: String,
+    /** « puis tournez à gauche · 150 m » ; en mode dégradé, à défaut, la rue du virage ; vide sinon. */
+    val puis: String,
+    val rue: String,
+    /** « direction Pontoise » : les lieux du panneau. */
+    val direction: String,
+    val numeros: List<String>,
+    val sortie: String,
+    val voies: List<VoieFleche>,
+    val voiesM: Int?,
+    /** Loin du virage : « Continuez », flèche vers le haut. */
+    val continuez: Boolean,
+    /** La colonne dit ce qui vient APRÈS la jonction montrée au milieu. */
+    val apresJonction: Boolean,
+)
+
+/** La grille « arrivée, reste, trafic, destination ». */
+data class VueArrivee(
+    val heure: String,
+    val reste: String,
+    val minutes: Int,
+    val bouchonsMin: Int,
+    /** « fluide » ou « +6 min ». */
+    val trafic: String,
+    val fluide: Boolean,
+    /** Le nom de la destination, ou « — ». */
+    val destination: String,
+)
+
+/** La prochaine étape : son nom et l'heure où l'on y sera. */
+data class VueEtape(val nom: String, val heure: String)
+
+/** La plaque de rue (bleue) et le panneau de ville (blanc liseré de rouge). */
+data class VuePlaque(val rue: String, val ville: String)
+
+/** La météo à l'arrivée. */
+data class VueMeteo(val temperature: Int, val texte: String, val condition: String?)
+
+/** « sur la route » : la rue (avec son numéro) et la ville. */
+data class VueSurLaRoute(val rue: String, val ville: String)
+
+/** « guidage interrompu ». */
+data class VueInterrompu(val vers: String, val raison: String, val reposez: String)
+
+/** Le mode dégradé : son étiquette et son encadré. */
+data class VueDegrade(val etiquette: String, val source: String, val note: String)
+
+/** Tout ce que la colonne montre. Un seul des blocs est rempli, selon [etat]. */
+data class VueGuidage(
+    val etat: EtatColonne,
+    /** Le titre du bloc (« où allons-nous ? », « guidage », « sur la route », « guidage interrompu »), vide en véhicule seul. */
+    val titre: String,
+    val virage: VueVirage? = null,
+    val arrivee: VueArrivee? = null,
+    val etape: VueEtape? = null,
+    val plaque: VuePlaque? = null,
+    /** La limite de la route (km/h), pour le panneau de la carte vitesse. */
+    val limite: Int? = null,
+    val meteoArrivee: VueMeteo? = null,
+    /** Sans itinéraire : l'encadré ambre « Destination : X — … ». */
+    val attente: String? = null,
+    val surLaRoute: VueSurLaRoute? = null,
+    val interrompu: VueInterrompu? = null,
+    val degrade: VueDegrade? = null,
+    /** Arrivée : « Vous êtes arrivé : Maison ». */
+    val arrive: String? = null,
+    /** Le bandeau vert de 6 s : « ✓ téléphone sur le socle · sa carte reprend le guidage vers X ». */
+    val bandeauRetour: String? = null,
+    /** La frise « devant vous » se montre. */
+    val frise: Boolean = false,
+    /** La rangée des boutons du GPS se montre (retirée hors ligne). */
+    val boutonsGps: Boolean = true,
+    /** « Continuer avec Waze » est proposé (à montrer seulement si Waze est installé). */
+    val waze: Boolean = false,
+    /** Le mode dégradé doit tourner vers cette destination ; nul : il doit être arrêté. */
+    val relaisVoulu: DestinationTrame? = null,
+    /** La trame fraîche du téléphone (guidée ou non), ou celle du mode dégradé ; nulle quand elle est périmée : pour Frise, VueMilieu, Parole. */
+    val trame: TrameGuidage? = null,
+    /** L'heure de réception de [trame] (horloge de l'autoradio). */
+    val trameRecueA: Long = 0,
+)
+
+class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
+    private class EnCours(val nom: String?, val destination: DestinationTrame?, val locale: Boolean, val depuis: Long)
+
+    /** La dernière trame acceptée et l'heure de sa réception. */
+    var trame: TrameGuidage? = null; private set
+    var recueA: Long = 0; private set
+
+    private var enCours: EnCours? = null
+    private var refuseA: Long? = null
+    private var arriveA: Long? = null
+    private var arriveTexte = ""
+    private var etaitDegrade = false
+    private var retourA: Long? = null
+    private var retourVers = ""
+
+    /**
+     * Une trame du flux. Faux : écartée, parce qu'elle arrive dans le désordre (`seq` plus petit ou égal à la dernière).
+     * Un `seq` qui repart de plus bas est accepté quand la dernière trame a plus de 20 s (l'application du téléphone
+     * a été relancée).
+     */
+    fun recoit(t: TrameGuidage, maintenant: Long): Boolean {
+        val d = trame
+        if (d != null && t.seq <= d.seq && maintenant - recueA < Mots.FRAICHEUR_MS) return false
+        trame = t; recueA = maintenant
+        val e = enCours
+        when {
+            t.guide || t.destination != null -> {
+                val dest = t.destination ?: e?.destination
+                val nom = t.destination?.nom ?: e?.nom
+                val meme = e != null && !e.locale && e.nom == nom
+                enCours = EnCours(nom, dest, false, if (meme) e!!.depuis else e?.takeIf { it.nom == nom }?.depuis ?: maintenant)
+                refuseA = null
+            }
+            // Le téléphone vivant dit qu'il n'a pas de trajet : la destination venue de lui tombe (arrivée, Stop sur le
+            // téléphone) ; celle qu'on vient de poser ici reste (il ne l'a pas encore reçue, ou ne la prend pas).
+            e != null && !e.locale -> enCours = null
+        }
+        val v = t.virage
+        if (t.guide && v != null && v.picto == PICTO_ARRIVEE && (t.reste == null || t.reste!!.m < ARRIVEE_M)) {
+            if (arriveA == null) { arriveA = maintenant; arriveTexte = v.texte }
+        } else if (t.guide && v != null) arriveA = null
+        return true
+    }
+
+    /** L'autoradio vient d'envoyer `trajet_aller` : la destination est posée ici, on attend le guidage en retour. */
+    fun destinationPosee(nom: String, lat: Double, lon: Double, maintenant: Long) {
+        enCours = EnCours(nom, DestinationTrame(nom, lat, lon), true, maintenant)
+        refuseA = null; arriveA = null
+    }
+
+    /** La télécommande a répondu `hors_ligne` ou `refuse` : le message vient tout de suite, sans attendre 6 s. */
+    fun gesteRefuse(maintenant: Long) { if (enCours != null) refuseA = maintenant }
+
+    /** Stop (ou l'arrivée du mode dégradé) : plus de destination. */
+    fun arrete() { enCours = null; refuseA = null }
+
+    /** La destination en cours (pour Waze, pour l'en-tête des itinéraires), ou nul. */
+    fun destination(): DestinationTrame? = enCours?.destination
+    fun nomDestination(): String? = enCours?.nom
+
+    fun fraiche(maintenant: Long): Boolean = trame != null && maintenant - recueA < Mots.FRAICHEUR_MS
+
+    /** Guidé par le téléphone, à l'instant (trame fraîche, `guide` vrai, un virage). */
+    fun guide(maintenant: Long): Boolean = fraiche(maintenant) && trame!!.guide && trame!!.virage != null
+
+    /** La vue du moment. À appeler à chaque trame et au moins toutes les 2 s (le silence est une nouvelle). */
+    fun vue(a: Ambiance): VueGuidage {
+        val v = vueSansTrame(a)
+        // Hors guidage aussi, la trame fraîche nourrit le milieu (un radar, une offre d'itinéraires).
+        return if (v.trame == null && v.etat != EtatColonne.VehiculeSeul && fraiche(a.maintenant)) v.copy(trame = trame, trameRecueA = recueA) else v
+    }
+
+    private fun vueSansTrame(a: Ambiance): VueGuidage {
+        val relaisGuide = a.relais as? EtatRelais.Guide
+        if (!a.appaire || (a.lien == Lien.HorsLigne && relaisGuide == null)) {
+            // Hors ligne : rien ne vient, de personne ; le silence n'est pas jugé, le mode dégradé pas lancé.
+            return VueGuidage(EtatColonne.VehiculeSeul, "", boutonsGps = false)
+        }
+        val now = a.maintenant
+        val frais = fraiche(now)
+        val t = trame.takeIf { frais }
+        val guideT = t?.takeIf { it.guide && it.virage != null }
+        val e = enCours
+        val limite = t?.route?.limite
+        val meteo = t?.meteoArrivee?.let { VueMeteo(it.temp, it.texte, it.condition) }
+
+        // Le téléphone s'est tu en plein guidage (ou hors ligne pendant que l'autoradio guide déjà).
+        val silencieux = (!frais && trame?.guide == true) || (relaisGuide != null && a.lien == Lien.HorsLigne)
+        var g = guideT
+        var degrade = false
+        var relaisVoulu: DestinationTrame? = null
+        if (silencieux && e != null) {
+            relaisVoulu = e.destination.takeIf { a.relaisPermis }
+            if (relaisGuide != null && relaisVoulu != null) { g = relaisGuide.trame; degrade = true }
+        }
+        if (guideT != null && etaitDegrade) {
+            retourA = now
+            retourVers = e?.nom?.takeIf { it != "destination" }.orEmpty()
+        }
+        etaitDegrade = degrade
+        val bandeau = retourA?.takeIf { now - it < RETOUR_MS }?.let {
+            "✓ téléphone sur le socle · sa carte reprend le guidage" + if (retourVers.isNotEmpty()) " vers $retourVers" else ""
+        }
+
+        arriveA?.let { quand ->
+            val encore = guideT == null || guideT.virage!!.picto == PICTO_ARRIVEE
+            if (!degrade && encore && now - quand < ARRIVEE_TENUE_MS) {
+                return VueGuidage(EtatColonne.Arrivee, "guidage", arrive = arriveTexte, limite = limite, meteoArrivee = meteo, bandeauRetour = bandeau)
+            }
+        }
+
+        if (g != null) {
+            val plaque = plaque(if (degrade) null else t?.route?.rue, a.adresse)
+            return VueGuidage(
+                etat = if (degrade) EtatColonne.Degrade else EtatColonne.Guide,
+                titre = "guidage",
+                virage = virage(g, degrade, a.jonction.takeIf { !degrade }),
+                arrivee = arrivee(g, e?.nom),
+                etape = g.reste?.etape?.let { VueEtape(it.nom, Mots.heure(it.arrivee, fuseau)) },
+                plaque = plaque,
+                limite = if (degrade) g.route?.limite else limite,
+                meteoArrivee = if (degrade) null else meteo,
+                degrade = if (degrade) VueDegrade("mode dégradé", "GPS de l'autoradio", "annonces un peu plus tôt, distances arrondies") else null,
+                bandeauRetour = bandeau,
+                frise = true,
+                waze = degrade,
+                relaisVoulu = relaisVoulu,
+                trame = g,
+                trameRecueA = if (degrade) now else recueA,
+            )
+        }
+
+        val absent = !a.telephonePresent
+        val parti = absent || silencieux
+        if (parti && e != null) {
+            val raison = when {
+                a.relais == EtatRelais.Calcule && relaisVoulu != null -> "L'autoradio calcule l'itinéraire pour reprendre le guidage…"
+                absent -> "Le téléphone a quitté le socle : sa carte ne guide plus."
+                else -> "La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…)."
+            }
+            val vers = "Vers " + (e.nom?.takeIf { it.isNotBlank() && it != "destination" } ?: "votre destination")
+            return VueGuidage(EtatColonne.Interrompu, "guidage interrompu", interrompu = VueInterrompu(vers, raison, "⇣ reposez le téléphone : le guidage reprend"),
+                limite = limite, waze = true, relaisVoulu = relaisVoulu, bandeauRetour = bandeau)
+        }
+        if (parti) {
+            return VueGuidage(EtatColonne.SurLaRoute, "sur la route", surLaRoute = surLaRoute(a.adresse), limite = limite, bandeauRetour = bandeau)
+        }
+
+        // Une destination choisie ici, et pas de guidage en retour : dit, pas tu. Rien tant que le téléphone, vivant,
+        // montre qu'il l'a reçue (il la renvoie, ou il propose ses itinéraires).
+        var attente: String? = null
+        if (e != null) {
+            val recue = t != null && (t.destination != null || t.itineraires != null)
+            if (!recue && (refuseA != null || now - e.depuis > ATTENTE_MS)) {
+                attente = "Destination : " + (e.nom ?: "") + " — " + if (refuseA != null) ATTENTE_SOCLE else ATTENTE_NE_REPOND_PAS
+            }
+        }
+        return VueGuidage(EtatColonne.SansItineraire, "où allons-nous ?", attente = attente, limite = limite, meteoArrivee = meteo, bandeauRetour = bandeau)
+    }
+
+    private fun virage(g: TrameGuidage, degrade: Boolean, jx: JonctionAffichee?): VueVirage {
+        val v = g.virage!!
+        val suivant = jx?.jonction?.suivant
+        if (suivant != null) {
+            // La vue de jonction est au milieu : la colonne dit ce qui vient après, jusqu'à ce que la voiture soit passée.
+            val modele = jx.jonction.modele
+            val apres = when {
+                modele == "rond_point" -> "après le rond-point"
+                modele.startsWith("sortie") || modele.startsWith("echangeur") -> "après la sortie"
+                modele == "bifurcation" -> "après la bifurcation"
+                else -> "ensuite"
+            }
+            return VueVirage(suivant.picto, Mots.metres(maxOf(0.0, jx.m) + suivant.m), false, "$apres · ${suivant.texte}", "", "", "", emptyList(), "",
+                emptyList(), null, false, true)
+        }
+        var puis = v.puis.orEmpty()
+        if (puis.isNotEmpty()) {
+            if (!puis.startsWith("puis ")) puis = "puis " + Mots.minuscule(puis)
+            if (v.puisM != null && " · " !in puis) puis += " · " + Mots.metres(v.puisM!!.toDouble())
+        } else if (degrade && !v.continuez) puis = v.rue.orEmpty()
+        return VueVirage(
+            picto = v.picto, distance = Mots.metres(v.m.toDouble()), approx = degrade, texte = v.texte, puis = puis, rue = v.rue.orEmpty(),
+            direction = v.direction?.let { if (it.startsWith("direction ")) it else "direction $it" }.orEmpty(), numeros = v.numeros, sortie = v.sortie.orEmpty(),
+            voies = JonctionModele.voies(v.voies), voiesM = v.voiesM, continuez = v.continuez, apresJonction = false,
+        )
+    }
+
+    private fun arrivee(g: TrameGuidage, nom: String?): VueArrivee? {
+        val r = g.reste ?: return null
+        val bouchons = r.bouchonsMin ?: 0
+        val dest = (g.destination?.nom ?: nom)?.takeIf { it.isNotBlank() && it != "destination" } ?: "—"
+        return VueArrivee(Mots.heure(r.arrivee, fuseau), Mots.metres(r.m.toDouble()), Mots.minutes(r.s.toDouble()), bouchons,
+            if (bouchons > 0) "+$bouchons min" else "fluide", bouchons <= 0, dest)
+    }
+
+    /** La rue vient du téléphone (trame fraîche), sinon de l'adresse de l'autoradio ; la ville, de cette adresse. */
+    private fun plaque(rueTelephone: String?, adresse: AdresseVoiture?): VuePlaque? {
+        val rue = rueTelephone?.takeIf { it.isNotBlank() } ?: adresse?.rue.orEmpty()
+        return if (rue.isBlank()) null else VuePlaque(rue, adresse?.ville.orEmpty())
+    }
+
+    private fun surLaRoute(a: AdresseVoiture?): VueSurLaRoute {
+        val rue = a?.rue.orEmpty()
+        if (rue.isBlank()) return VueSurLaRoute("Position inconnue", "")
+        val numero = a!!.numero.takeIf { it.isNotBlank() && !rue.first().isDigit() }?.let { "$it " }.orEmpty()
+        return VueSurLaRoute(numero + rue, listOf(a.codePostal, a.ville).filter { it.isNotBlank() }.joinToString(" "))
+    }
+
+    companion object {
+        const val PICTO_ARRIVEE = "flag-checkered"
+        /** À moins de 40 m, sans virage devant : arrivé. */
+        const val ARRIVEE_M = 40
+        /** L'arrivée reste montrée 8 s (ajout : l'original retombait tout de suite sur « Où allons-nous ? »). */
+        const val ARRIVEE_TENUE_MS = 8_000L
+        /** Une destination posée ici, sans guidage en retour : dit au bout de 6 s. */
+        const val ATTENTE_MS = 6_000L
+        /** Le bandeau du retour du téléphone. */
+        const val RETOUR_MS = 6_000L
+        const val ATTENTE_SOCLE = "posez le téléphone sur le socle : c'est sa carte qui calcule l'itinéraire."
+        const val ATTENTE_NE_REPOND_PAS = "la carte du téléphone ne répond pas : ouvrez Igor sur le téléphone."
+    }
+}

@@ -11,43 +11,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PaletteFormatsStylesTest {
-    // --- la palette : le croquis 59, et pour la nuit la palette « E. Atelier » du croquis 65 ---
-    @Test fun `the Atelier night (croquis 65, E) and the croquis 59 day`() {
-        val n = PaletteExplorer.NUIT
-        assertEquals("#0B0B0A", n.sol); assertEquals("#10100F", n.ilot); assertEquals("#1F1E1C", n.batimentHaut); assertEquals("#191817", n.batiment)
-        assertEquals("#131211", n.batimentCote)
-        assertEquals("#6F6A62", n.rue); assertEquals("#A8A195", n.grandAxe); assertEquals("#E2A94A", n.autoroute); assertEquals("#857F73", n.rail)
-        assertEquals("#153A22", n.vegetation); assertEquals("#3FA052", n.arbres); assertEquals("#104A75", n.eau); assertEquals("#DCD6CA", n.nom)
-        assertEquals("#E9E4DA", PaletteExplorer.JOUR.sol); assertEquals("#EAC27A", PaletteExplorer.JOUR.autoroute)
-        assertEquals("#B9CDD4", PaletteExplorer.JOUR.eau); assertEquals("#E6E0D6", PaletteExplorer.JOUR.batimentHaut)
+    // --- la palette du croquis 59 ---
+    @Test fun `the croquis 59 colours, night and day`() {
+        assertEquals("#181715", PaletteExplorer.NUIT.sol); assertEquals("#E9E4DA", PaletteExplorer.JOUR.sol)
+        assertEquals("#6B5530", PaletteExplorer.NUIT.autoroute); assertEquals("#EAC27A", PaletteExplorer.JOUR.autoroute)
+        assertEquals("#17242B", PaletteExplorer.NUIT.eau); assertEquals("#B9CDD4", PaletteExplorer.JOUR.eau)
+        assertEquals("#302D29", PaletteExplorer.NUIT.batimentHaut); assertEquals("#E6E0D6", PaletteExplorer.JOUR.batimentHaut)
         assertEquals("#6CC4F5", PaletteExplorer.NUIT.itineraire); assertEquals("#2F8FD0", PaletteExplorer.JOUR.itineraire)
         assertEquals("#E0372F", PaletteExplorer.TRACE); assertEquals("#E2A94A", PaletteExplorer.ALERTE); assertEquals("#5CC28F", PaletteExplorer.BON)
         assertEquals("#6B665E", PaletteExplorer.AUTRES_ITINERAIRES)
         assertEquals("#1B1A18", PaletteExplorer.CARTE)
-        // Le liseré sombre de l'itinéraire, pour qu'il se détache des routes claires.
-        assertEquals("#0E2E42", PaletteExplorer.LISERE_ITINERAIRE)
     }
 
     @Test fun `every colour is plain hex`() {
         val hex = Regex("^#[0-9A-F]{6}$")
-        for (p in listOf(PaletteExplorer.NUIT, PaletteExplorer.JOUR)) { assertEquals(14, p.toutes().size); for (c in p.toutes()) assertTrue(c, hex.matches(c)) }
+        for (p in listOf(PaletteExplorer.NUIT, PaletteExplorer.JOUR)) for (c in p.toutes()) assertTrue(c, hex.matches(c))
         for (c in PaletteExplorer.application()) assertTrue(c, hex.matches(c))
-        for (c in listOf(PaletteExplorer.LISERE_ITINERAIRE, PaletteExplorer.LISERE_AUTRES_ITINERAIRES)) assertTrue(c, hex.matches(c))
     }
 
-    @Test fun `Igor's theme - Mapbox Standard in the Atelier colours, night only, colours kept, no Mapbox place labels`() {
+    @Test fun `Igor's theme - Mapbox Standard in Igor's black, night only, no Mapbox place labels`() {
         for (e in Eclairage.entries) {
             val c = PaletteExplorer.configStandard(ThemeCarte.IGOR, e).toMap()
-            assertEquals("night", c["lightPreset"])
-            // « monochrome » ôterait leur couleur aux arbres : le thème qui garde les couleurs.
-            assertEquals("default", c["theme"])
-            assertEquals("#0B0B0A", c["colorLand"]); assertEquals("#104A75", c["colorWater"]); assertEquals("#153A22", c["colorGreenspace"])
-            assertEquals("#6F6A62", c["colorRoads"]); assertEquals("#A8A195", c["colorTrunks"]); assertEquals("#E2A94A", c["colorMotorways"])
-            assertEquals("#1F1E1C", c["colorBuildings"]); assertEquals("#DCD6CA", c["colorPlaceLabels"]); assertEquals("#DCD6CA", c["colorRoadLabels"])
-            for (k in listOf("colorCommercial", "colorEducation", "colorMedical", "colorIndustrial")) assertEquals("#10100F", c[k])
+            assertEquals("night", c["lightPreset"]); assertEquals("monochrome", c["theme"])
+            assertEquals("#181715", c["colorLand"]); assertEquals("#17242B", c["colorWater"]); assertEquals("#302D29", c["colorBuildings"])
+            assertEquals("#2B2925", c["colorRoads"]); assertEquals("#3E3831", c["colorTrunks"]); assertEquals("#6B5530", c["colorMotorways"])
             assertEquals(false, c["showPointOfInterestLabels"]); assertEquals(false, c["showTransitLabels"])
-            // Aucun réglage inventé pour les arbres ni le rail.
-            assertTrue(c.keys.none { it.contains("Tree", ignoreCase = true) || it.contains("Rail", ignoreCase = true) })
+            assertEquals(13, c.size)
         }
     }
 

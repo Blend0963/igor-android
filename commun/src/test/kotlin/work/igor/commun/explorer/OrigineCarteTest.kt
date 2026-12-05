@@ -12,15 +12,6 @@ class OrigineCarteTest {
     private fun lieu(nom: String, sorte: String, m: Double, id: String = nom) = Lieu(id, pres(m), sorte, sorte, nom, 3)
 
     // --- les transports ---
-    @Test fun `the badge's disc grows with the badge and the zoom`() {
-        assertEquals(7.6f, Gares.rayon("M", 12.5), 0.01f)          // 6 + 1,6 × 1
-        assertEquals(10.4f, Gares.rayon("M", 16.0), 0.01f)         // 8 + 2,4 × 1
-        assertEquals(10.8f, Gares.rayon("T3a", 12.5), 0.01f)       // 6 + 1,6 × 3
-        assertEquals(15.2f, Gares.rayon("T3a", 16.0), 0.01f)
-        assertEquals(15.2f, Gares.rayon("T3a", 19.0), 0.01f)       // pas plus gros au-delà
-        assertTrue(Gares.rayon("A", 14.0) in 7.6f..10.4f)
-    }
-
     @Test fun `dark ink on the light colours of the site, white on the others`() {
         assertEquals("#1B1F29", Gares.encre("#FFCE00")); assertEquals("#1B1F29", Gares.encre("#ffce00")); assertEquals("#1B1F29", Gares.encre("#98D4E2"))
         assertEquals("#FFFFFF", Gares.encre("#E3051C")); assertEquals("#FFFFFF", Gares.encre("#003CA6"))

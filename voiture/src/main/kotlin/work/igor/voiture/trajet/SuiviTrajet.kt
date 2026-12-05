@@ -1,0 +1,335 @@
+package work.igor.voiture.trajet
+
+import work.igor.voiture.Horloge
+import work.igor.voiture.Memoire
+import work.igor.voiture.Mesure
+import work.igor.voiture.Trajet
+import work.igor.voiture.obd.PidRegistry
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Fait les trajets à partir des mesures : un trajet part quand le moteur tourne (régime au-dessus de
+ * [REGIME_TOURNANT]) et finit après [PAUSE_MS] moteur arrêté, ou sans mesure (l'autoradio s'éteint souvent avec
+ * le contact, avant qu'on ait vu le moteur s'arrêter). Un arrêt plus court (calage, arrêt minute) est une pause :
+ * le trajet continue quand le moteur repart. Porté du `TripTracker` d'obd2mqtt, avec la garde du trajet en cours
+ * (`TripStore`, et ce que faisait le service autour) dans la [Memoire].
+ *
+ * [recoit], [tic] et [termine] rendent le trajet **qui vient de se fermer**, une seule fois : c'est lui qui part
+ * dans la file d'envoi. Un trajet gardé retrouvé trop tard au démarrage (application arrêtée plus longtemps que la
+ * pause) est fermé là où il s'était arrêté et rendu au premier [tic] ou [recoit] : il n'est jamais perdu.
+ *
+ * Les heures sont celles des mesures ([Mesure.a]) ; [horloge] ne sert qu'au démarrage et à [tic].
+ * Pas fait pour plusieurs fils : l'appeler depuis une seule coroutine.
+ */
+class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
+
+    private var courant: Constructeur? = null
+    private var derniereMesureMs = 0L
+    private var moteurArreteDepuisMs: Long? = null
+    /** Les tensions des dernières secondes avant le départ du moteur, pour le creux au démarreur. */
+    private val tensions = ArrayDeque<Pair<Long, Double>>()
+    /** Les dernières valeurs lues, toutes mesures confondues. */
+    private val valeurs = mutableMapOf<Int, Double>()
+    private val aRendre = ArrayDeque<Trajet>()
+    private var gardeA: Long? = null
+
+    /** Le dernier trajet fini, à montrer jusqu'au départ du suivant. */
+    var dernier: Trajet? = null
+        private set
+
+    /** Le trajet en cours (à l'heure de la dernière mesure), null entre deux trajets. */
+    val enCours: Trajet?
+        get() = courant?.trajet(derniereMesureMs, active = true, enPause = moteurArreteDepuisMs != null)
+
+    init {
+        // L'application a été arrêtée avec le contact pendant un arrêt : le trajet continue s'il est encore dans la pause
+        memoire.lit(CLE)?.let(GardeTrajet::decode)?.let { garde ->
+            if (horloge.maintenant() - garde.endMs in 0..PAUSE_MS) {
+                courant = Constructeur.depuis(garde)
+                derniereMesureMs = garde.endMs
+                moteurArreteDepuisMs = garde.endMs
+                gardeA = garde.endMs
+            } else {
+                // Trop tard (ou l'heure a reculé) : il s'est fini là où il s'était arrêté
+                courant = Constructeur.depuis(garde)
+                ferme(garde.endMs)
+            }
+        }
+        if (courant == null) memoire.ecrit(CLE, null)
+    }
+
+    /** Une mesure lue. Rend le trajet qui vient de se fermer, s'il y en a un. */
+    fun recoit(m: Mesure): Trajet? {
+        // Plus de mesure depuis longtemps : ce trajet s'est fini quand les données se sont arrêtées
+        if (courant != null && m.a - derniereMesureMs > PAUSE_MS) ferme(derniereMesureMs)
+        derniereMesureMs = m.a
+        valeurs[m.pid] = m.valeur
+
+        if (m.pid == PidRegistry.ADAPTER_VOLTAGE) {
+            tensions.addLast(m.a to m.valeur)
+            while (tensions.first().first < m.a - FENETRE_DEMARREUR_MS) tensions.removeFirst()
+        }
+
+        if (m.pid == REGIME) {
+            if (m.valeur >= REGIME_TOURNANT) {
+                moteurArreteDepuisMs = null
+                if (courant == null) part(m.a)
+            } else {
+                val depuis = moteurArreteDepuisMs ?: m.a.also { moteurArreteDepuisMs = it }
+                if (courant != null && m.a - depuis >= PAUSE_MS) ferme(depuis)
+            }
+        }
+        courant?.recoit(m.pid, m.valeur, m.a, valeurs)
+        garde(m.a)
+        return aRendre.removeFirstOrNull()
+    }
+
+    /** À appeler de temps en temps, même sans mesure (liaison coupée) : ferme le trajet resté sans mesure plus que la pause. */
+    fun tic(): Trajet? {
+        if (courant != null && horloge.maintenant() - derniereMesureMs > PAUSE_MS) ferme(derniereMesureMs)
+        return aRendre.removeFirstOrNull()
+    }
+
+    /** L'arrêt demandé par l'utilisateur : ferme le trajet en cours à la dernière mesure. */
+    fun termine(): Trajet? {
+        if (courant != null) ferme(derniereMesureMs)
+        return aRendre.removeFirstOrNull()
+    }
+
+    /**
+     * « Oublier cet appareil » : le trajet en cours, sa copie gardée et le dernier trajet s'en vont sans être rendus
+     * (ils ne partiront pas vers un autre site). Si le moteur tourne, un trajet neuf part à la mesure suivante.
+     */
+    fun oublie() {
+        courant = null
+        dernier = null
+        aRendre.clear()
+        moteurArreteDepuisMs = null
+        gardeA = null
+        memoire.ecrit(CLE, null)
+    }
+
+    private fun part(a: Long) {
+        // Le démarreur tire la batterie vers le bas une seconde ou deux juste avant que le moteur tourne
+        val creux = tensions.minOfOrNull { it.second }?.takeIf { it < CREUX_MAX_V }
+        courant = Constructeur(a, creux)
+    }
+
+    private fun ferme(fin: Long) {
+        val c = courant ?: return
+        courant = null
+        moteurArreteDepuisMs = null
+        gardeA = null
+        memoire.ecrit(CLE, null)
+        // Quelques secondes de ralenti ne font pas un trajet (moteur lancé puis coupé, raté de l'adaptateur)
+        val fini = c.trajet(max(fin, c.departMs), active = false)
+        if (fini.distanceKm >= TRAJET_MIN_KM || fini.durationSeconds >= TRAJET_MIN_SECONDES) {
+            dernier = fini
+            aRendre.addLast(fini)
+        }
+    }
+
+    /** Le trajet en cours est gardé toutes les quelques secondes (peu coûteux), oublié une fois fini. */
+    private fun garde(a: Long) {
+        val c = courant ?: return
+        val precedent = gardeA
+        if (precedent == null || a - precedent >= GARDE_MS || a < precedent) {
+            memoire.ecrit(CLE, GardeTrajet.encode(c.trajet(a, active = true)))
+            gardeA = a
+        }
+    }
+
+    private class Constructeur(val departMs: Long, val creuxDemarreur: Double?) {
+        var distanceKm = 0.0
+        var secondesRoulees = 0.0
+        var secondesRalenti = 0.0
+        var vitesseMax = 0.0
+        var regimeMax = 0.0
+        var eauMax: Double? = null
+        var litres = 0.0
+        var accelerations = 0
+        var freinages = 0
+        var surregimes = 0
+        var surregimesAFroid = 0
+        var zeroCent: Double? = null
+        var quatreVingtCentVingt: Double? = null
+        var debitLh: Double? = null
+
+        private var derniereVitesse: Pair<Long, Double>? = null
+        private var dernierDebitMs: Long? = null
+        private var derniereAccelerationMs: Long? = null
+        private var dernierFreinageMs: Long? = null
+        private var enSurregime = false
+        private var enSurregimeAFroid = false
+        /** 0-100 : l'instant où la voiture a quitté l'arrêt, oublié si elle ralentit en route. */
+        private var lanceMs: Double? = null
+        private var lancePointe = 0.0
+        private var depuis80Ms: Double? = null
+        /** La vitesse d'il y a une seconde ou plus, pour mesurer les accélérations sur une fenêtre stable. */
+        private val fenetre = ArrayDeque<Pair<Long, Double>>()
+
+        fun recoit(pid: Int, valeur: Double, t: Long, valeurs: Map<Int, Double>) {
+            when (pid) {
+                VITESSE -> vitesse(valeur, t, valeurs)
+                REGIME -> {
+                    regimeMax = max(regimeMax, valeur)
+                    val eau = valeurs[EAU]
+                    val froid = eau != null && eau < MOTEUR_FROID_C
+                    // Chaque dépassement compte une fois, pas chaque mesure au-dessus du seuil
+                    if (valeur > SURREGIME) { if (!enSurregime) surregimes++; enSurregime = true }
+                    else if (valeur < SURREGIME - 300) enSurregime = false
+                    if (froid && valeur > SURREGIME_A_FROID) { if (!enSurregimeAFroid) surregimesAFroid++; enSurregimeAFroid = true }
+                    else if (valeur < SURREGIME_A_FROID - 300) enSurregimeAFroid = false
+                }
+                EAU -> eauMax = max(eauMax ?: valeur, valeur)
+                DEBIT_AIR -> debitAir(valeur, t, valeurs)
+            }
+        }
+
+        private fun vitesse(v: Double, t: Long, valeurs: Map<Int, Double>) {
+            val avant = derniereVitesse
+            derniereVitesse = t to v
+            vitesseMax = max(vitesseMax, v)
+            if (avant != null) {
+                val dt = (t - avant.first) / 1000.0
+                if (dt in 0.0..TROU_MAX_S) {
+                    distanceKm += (avant.second + v) / 2 * dt / 3600
+                    val moteurTourne = (valeurs[REGIME] ?: 0.0) >= REGIME_TOURNANT
+                    if (v < 1 && avant.second < 1) { if (moteurTourne) secondesRalenti += dt } else secondesRoulees += dt
+                    chronos(avant.first, avant.second, t, v)
+                }
+            }
+            evenements(t, v)
+        }
+
+        private fun evenements(t: Long, v: Double) {
+            fenetre.addLast(t to v)
+            while (fenetre.size > 2 && t - fenetre[1].first >= 1000) fenetre.removeFirst()
+            val (t0, v0) = fenetre.first()
+            val dt = (t - t0) / 1000.0
+            if (dt < 0.8 || dt > 3) return
+            val acceleration = (v - v0) / 3.6 / dt  // m/s²
+            if (acceleration > ACCELERATION_BRUSQUE && passe(derniereAccelerationMs, t)) { accelerations++; derniereAccelerationMs = t }
+            if (acceleration < -FREINAGE_BRUSQUE && passe(dernierFreinageMs, t)) { freinages++; dernierFreinageMs = t }
+        }
+
+        private fun passe(dernier: Long?, t: Long) = dernier == null || t - dernier > ANTI_REBOND_MS
+
+        /** 0-100 et 80-120 km/h ; l'instant de passage est interpolé entre deux mesures. */
+        private fun chronos(t0: Long, v0: Double, t1: Long, v1: Double) {
+            fun passage(cible: Double) = t0 + (t1 - t0) * ((cible - v0) / (v1 - v0))
+
+            if (v1 <= ARRET_KMH) { lanceMs = null; lancePointe = 0.0 }
+            else if (v0 <= ARRET_KMH) { lanceMs = passage(ARRET_KMH); lancePointe = v1 }
+            lanceMs?.let { depart ->
+                if (v1 < lancePointe - 5) lanceMs = null  // pied levé : pas un départ à fond
+                else {
+                    lancePointe = max(lancePointe, v1)
+                    if (v0 < 100 && v1 >= 100) {
+                        val s = (passage(100.0) - depart) / 1000
+                        zeroCent = min(zeroCent ?: s, s)
+                        lanceMs = null
+                    }
+                }
+            }
+
+            if (v0 < 80 && v1 >= 80) depuis80Ms = passage(80.0)
+            if (v1 < 78) depuis80Ms = null
+            depuis80Ms?.let { depart ->
+                if (v0 < 120 && v1 >= 120) {
+                    val s = (passage(120.0) - depart) / 1000
+                    quatreVingtCentVingt = min(quatreVingtCentVingt ?: s, s)
+                    depuis80Ms = null
+                }
+            }
+        }
+
+        /**
+         * Le gazole d'après le débit d'air : carburant = air / rapport air-carburant. La sonde lambda à large bande
+         * donne le rapport quand elle n'est pas saturée (λ < 1,95) ; sinon il est estimé d'après la charge (très
+         * pauvre au ralenti, environ 20:1 à pleine charge). À ±15 % près ; le carnet corrige d'après les pleins.
+         */
+        private fun debitAir(grammesParSeconde: Double, t: Long, valeurs: Map<Int, Double>) {
+            val lambda = valeurs[PidRegistry.LAMBDA]
+            val charge = valeurs[CHARGE] ?: 30.0
+            val rapport = if (lambda != null && lambda in 0.7..1.95) STOECHIOMETRIE_GAZOLE * lambda
+            else max(18.0, 75 - 0.55 * charge)
+            val carburant = if ((valeurs[REGIME] ?: 0.0) >= REGIME_TOURNANT) grammesParSeconde / rapport else 0.0
+            debitLh = carburant * 3600 / GAZOLE_G_PAR_L
+            dernierDebitMs?.let { avant ->
+                val dt = (t - avant) / 1000.0
+                if (dt in 0.0..TROU_MAX_S) litres += carburant * dt / GAZOLE_G_PAR_L
+            }
+            dernierDebitMs = t
+        }
+
+        fun trajet(a: Long, active: Boolean, enPause: Boolean = false): Trajet {
+            val vitesse = derniereVitesse?.second ?: 0.0
+            val debit = if (active) debitLh else null
+            return Trajet(
+                id = departMs, active = active, startMs = departMs, endMs = a,
+                distanceKm = distanceKm, drivingSeconds = secondesRoulees, idleSeconds = secondesRalenti,
+                maxSpeedKmh = vitesseMax, maxRpm = regimeMax, maxCoolantC = eauMax, fuelLitres = litres,
+                harshAccelerations = accelerations, harshBrakings = freinages,
+                overRevs = surregimes, coldOverRevs = surregimesAFroid, crankVoltage = creuxDemarreur,
+                zeroTo100Seconds = zeroCent, eightyTo120Seconds = quatreVingtCentVingt,
+                fuelRateLh = debit,
+                fuelL100 = if (debit != null && vitesse >= 5) debit / vitesse * 100 else null,
+                paused = enPause,
+            )
+        }
+
+        companion object {
+            fun depuis(t: Trajet) = Constructeur(t.startMs, t.crankVoltage).apply {
+                distanceKm = t.distanceKm
+                secondesRoulees = t.drivingSeconds
+                secondesRalenti = t.idleSeconds
+                vitesseMax = t.maxSpeedKmh
+                regimeMax = t.maxRpm
+                eauMax = t.maxCoolantC
+                litres = t.fuelLitres
+                accelerations = t.harshAccelerations
+                freinages = t.harshBrakings
+                surregimes = t.overRevs
+                surregimesAFroid = t.coldOverRevs
+                zeroCent = t.zeroTo100Seconds
+                quatreVingtCentVingt = t.eightyTo120Seconds
+            }
+        }
+    }
+
+    companion object {
+        /** La clé du trajet en cours dans la [Memoire]. */
+        const val CLE = "trajet.enCours"
+
+        private const val VITESSE = 0x0D
+        private const val REGIME = 0x0C
+        private const val CHARGE = 0x04
+        private const val EAU = 0x05
+        private const val DEBIT_AIR = 0x10
+
+        const val REGIME_TOURNANT = 300.0
+        /** Le plus long arrêt (moteur coupé ou sans mesure) qui ne finit pas le trajet ; la même valeur côté carnet. */
+        const val PAUSE_MS = 3 * 60_000L
+        const val GARDE_MS = 10_000L
+        private const val FENETRE_DEMARREUR_MS = 20_000L
+        /** Au-dessus, la batterie n'a pas plongé : le démarrage n'a pas été vu (l'application s'est connectée après). */
+        private const val CREUX_MAX_V = 11.8
+        private const val TRAJET_MIN_KM = 0.3
+        private const val TRAJET_MIN_SECONDES = 120.0
+        /** Un trou plus long entre deux mesures n'est pas intégré (la liaison était perdue). */
+        private const val TROU_MAX_S = 5.0
+
+        const val ACCELERATION_BRUSQUE = 2.7   // m/s² : un 2.0 HDi à fond fait environ 3
+        const val FREINAGE_BRUSQUE = 3.5       // m/s²
+        private const val ANTI_REBOND_MS = 3_000L
+        const val SURREGIME = 3_800.0
+        const val SURREGIME_A_FROID = 2_500.0
+        const val MOTEUR_FROID_C = 60.0
+        private const val ARRET_KMH = 3.0
+
+        private const val STOECHIOMETRIE_GAZOLE = 14.5
+        private const val GAZOLE_G_PAR_L = 832.0
+    }
+}

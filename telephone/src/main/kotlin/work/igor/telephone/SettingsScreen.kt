@@ -55,6 +55,8 @@ data class SettingsInfo(
     val home: Boolean,
     val followBrightness: Boolean,
     val brightness: Int?,
+    /** « Me prévenir si Igor n'est plus l'assistant » (AssistantRappel.kt) ; null : la ligne n'est pas montrée (tablette, autoradio). */
+    val assistantReminder: Boolean? = null,
 )
 
 /** What the settings page can do. */
@@ -70,6 +72,7 @@ class SettingsActions(
     val onFollowBrightness: (Boolean) -> Unit = {},
     val onDisarm: (() -> Unit)? = null,
     val onAssistant: () -> Unit = {},
+    val onAssistantReminder: (Boolean) -> Unit = {},
     val onForget: () -> Unit = {},
     val onBack: () -> Unit = {},
     /** « Tableaux »: the boards of this device's role (croquis 53 §3). */
@@ -78,6 +81,8 @@ class SettingsActions(
     val onDevices: (() -> Unit)? = null,
     /** « Réglages d'Igor » (clés des services) : un téléphone administrateur seulement (ReglagesScreen.kt). */
     val onReglages: (() -> Unit)? = null,
+    /** « Mises à jour » (Igor, Home Assistant, l'application) : un téléphone administrateur seulement (MajScreen.kt). */
+    val onMaj: (() -> Unit)? = null,
     /** « Ce qu'Igor peut faire sur ce téléphone » : un téléphone seulement (contrat téléphone-IA). */
     val onAbilities: (() -> Unit)? = null,
 )
@@ -143,8 +148,10 @@ fun SettingsView(
             actions.onBoards?.let { Line("Tableaux", it) }
             actions.onDevices?.let { Line("Appareils", it) }
             actions.onReglages?.let { Line("Réglages d'Igor", it) }
+            actions.onMaj?.let { Line("Mises à jour", it) }
             actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }
             if (!info.tablet) Line("Igor comme assistant du téléphone", actions.onAssistant)
+            info.assistantReminder?.let { Toggle("Me prévenir si Igor n'est plus l'assistant", it, actions.onAssistantReminder) }
             actions.onDisarm?.let { Line("Désarmer l'alarme", it) }
             Line("Oublier cet appareil", actions.onForget, warn = true)
             Spacer(Modifier.height(22.dp))

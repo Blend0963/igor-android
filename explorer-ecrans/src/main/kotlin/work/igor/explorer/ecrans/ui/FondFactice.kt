@@ -13,7 +13,7 @@ import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.PaletteExplorer
 
 /**
- * Une carte dessinée (captures, et en attendant le moteur) : îlots, rues, eau, parc et ses arbres, voie ferrée, un grand axe, une autoroute,
+ * Une carte dessinée (captures, et en attendant le moteur) : îlots, rues, eau, parc, un grand axe, une autoroute,
  * aux couleurs de la palette ; le point rouge de la position. Rien de Mapbox.
  */
 @Composable
@@ -45,11 +45,6 @@ fun FondFactice(eclairage: Eclairage = Eclairage.NUIT, modifier: Modifier = Modi
             cubicTo(w * .55f, h * .43f, w * .3f, h * .31f, 0f, h * .35f); close()
         }, hex(p.eau))
         drawPath(Path().apply { moveTo(w * .08f, h * .58f); lineTo(w * .30f, h * .56f); lineTo(w * .33f, h * .70f); lineTo(w * .12f, h * .73f); close() }, hex(p.vegetation))
-        // Les arbres du parc, et une voie ferrée (croquis 65 : ils se distinguent des rues).
-        for ((ax, ay) in listOf(.13f to .61f, .19f to .60f, .25f to .59f, .16f to .66f, .23f to .65f, .28f to .67f, .18f to .70f))
-            drawCircle(hex(p.arbres), 7.dp.toPx(), Offset(w * ax, h * ay))
-        drawLine(hex(p.rail), Offset(-10f, h * .86f), Offset(w + 10f, h * .80f), 3.dp.toPx(),
-            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14.dp.toPx(), 6.dp.toPx())))
         drawPath(Path().apply { moveTo(w * .1f, h); cubicTo(w * .3f, h * .7f, w * .2f, h * .45f, w * .55f, h * .2f); cubicTo(w * .8f, h * .05f, w * .9f, 0f, w, -10f) },
             hex(p.grandAxe), style = Stroke(16.dp.toPx()))
         drawLine(hex(p.autoroute), Offset(-10f, h * .15f), Offset(w + 10f, h * .08f), 16.dp.toPx())

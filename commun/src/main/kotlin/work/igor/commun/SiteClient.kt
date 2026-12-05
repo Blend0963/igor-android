@@ -1,5 +1,8 @@
 package work.igor.commun
 
+import work.igor.commun.guidage.Recu
+import work.igor.commun.guidage.TrameGuidage
+import work.igor.commun.guidage.TrameGuidageWire
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -47,6 +50,10 @@ data class Me(
     val home: String? = null,
     /** The dashboards it may change: an administrator's only. */
     val edit: List<String> = emptyList(),
+    /** Le rôle a les droits de la voiture (l'autoradio) : mesures, file, carnet, ordres `obd`. Faux sur un site ancien. */
+    val vehicle: Boolean = false,
+    /** Les mises à jour : appareil administrateur confirmé, et le site les a branchées. Faux sur un site ancien. */
+    val updates: Boolean = false,
 )
 
 /** A dashboard the device may open. */
@@ -144,8 +151,12 @@ class SiteClient(
             home = o.str("home").takeIf { HOME.matches(it) },
             // Only an administrator edits, whatever the answer says.
             edit = if (admin) (o["edit"] as? JsonArray)?.let { names(it, BOARD) } ?: emptyList() else emptyList(),
+            vehicle = o.flag("vehicle"), updates = o.flag("updates"),
         )
     }
+
+    /** La porte signée, pour les clients écrits hors d'ici (Porte.kt) : la voiture, les mises à jour, le lieu touché. */
+    fun porte(): Porte = Porte { m, p, b -> signed(m, p, b) }
 
     /** Le jeton public de Mapbox et le style, pour Explorer (le rôle doit avoir droit à la carte). */
     suspend fun carte(): CarteMapbox {
@@ -434,6 +445,20 @@ class SiteClient(
     suspend fun sendPhoneState(s: PhoneState): Delivery = delivery(signed("POST", "/site/app/telephone", PhoneStateWire.body(s)))
 
     /**
+     * Le guidage, pour l'autoradio (`POST /site/app/guidage`, une trame par seconde au plus : 429 en dessous).
+     * La réponse `{ ok, recu }` dit combien d'autoradios écoutent ; un refus, un autre téléphone qui guide (409),
+     * une réponse illisible ou une trame hors du contrat (jamais envoyée) comptent zéro : le téléphone garde la voix.
+     * Une panne du réseau se lève comme pour les envois voisins.
+     */
+    suspend fun sendGuidage(t: TrameGuidage): Recu {
+        val body = TrameGuidageWire.body(t) ?: return Recu(0, Delivery.Failed("Trame de guidage hors du contrat."))
+        val a = signed("POST", "/site/app/guidage", body)
+        if (a.status == 409) return Recu(0, Delivery.Failed("Un autre téléphone guide déjà."))
+        val envoi = delivery(a)
+        return if (envoi == Delivery.Done) Recu(TrameGuidageWire.recu(a.body), envoi) else Recu(0, envoi)
+    }
+
+    /**
      * The car radio drives the owner's phone (contrat § 5, `POST /telecommande`):
      * the reduced list only, never sent otherwise.
      */
@@ -563,6 +588,8 @@ class SiteClient(
     private fun obj(text: String): JsonObject = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { JsonObject(emptyMap()) }
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull ?: ""
     private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull ?: false
+    /** Un vrai booléen JSON, rien d'autre ("true" entre guillemets ne vaut pas oui). */
+    private fun JsonObject.flag(k: String) = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false
 
     private fun toJson(v: Any?): JsonElement = when (v) {
         null -> JsonNull

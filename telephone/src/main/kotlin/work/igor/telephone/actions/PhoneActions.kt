@@ -71,6 +71,8 @@ object PhoneActions {
             is PhoneAction.Torch -> Torch.run(ctx, a)
             is PhoneAction.OpenApp -> AppsAbility.run(ctx, a)
             PhoneAction.State -> StateAbility.run(ctx)
+            // Le trajet demandé par l'autoradio : au moteur du guidage d'Explorer (TrajetDistant.kt).
+            is PhoneAction.Trajet -> TrajetDistant.run(ctx, a)
         }
     } catch (_: SecurityException) {
         // Une permission retirée depuis : la capacité n'est plus annoncée au prochain état.

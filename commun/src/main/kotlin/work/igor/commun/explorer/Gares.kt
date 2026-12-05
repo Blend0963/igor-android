@@ -35,20 +35,53 @@ object Gares {
     /** Faut-il demander les carreaux ? Le calque des lignes (dès 9,5), ou les stations avec les lieux (dès 12,5). */
     fun voulu(calque: Boolean, stations: Boolean, zoom: Double): Boolean = (calque && zoom >= ZOOM_LIGNES) || (stations && zoom >= ZOOM_STATIONS)
 
+    /** Jamais plus de stations dessinées à la fois (les plus proches du centre de la vue). */
+    const val MAX_STATIONS = 300
+    /** Sous une station, de près : trois lignes au plus, puis « +N ». */
+    const val MAX_LIGNES_DESSOUS = 3
+
     /**
-     * Le rayon de la pastille d'une station selon son insigne et le zoom (le site : 6 + 1,6 par caractère au zoom
-     * 12,5 ; 8 + 2,4 par caractère au zoom 16).
+     * Le pictogramme de l'épingle d'une station selon son mode : métro, tram, bus ; le train pour le RER, le
+     * Transilien, les trains et tout mode inconnu.
      */
-    fun rayon(insigne: String, zoom: Double): Float {
-        val n = insigne.length
-        val t = ((zoom - ZOOM_STATIONS) / (16 - ZOOM_STATIONS)).coerceIn(0.0, 1.0)
-        return ((6 + 1.6 * n) * (1 - t) + (8 + 2.4 * n) * t).toFloat()
+    fun picto(mode: String): String = when (mode) { "subway" -> "subway-variant"; "tram" -> "tram"; "bus" -> "bus"; else -> "train" }
+
+    /** Le zoom à partir duquel une station se montre : 12,5 pour les gares, le métro, le RER, le tram ; 15 pour les bus. */
+    fun zoomMin(mode: String): Double = if (mode == "bus") ZOOM_BUS else ZOOM_STATIONS
+
+    /**
+     * Les stations à dessiner maintenant : celles que ce zoom montre ([zoomMin]), dans la vue élargie d'une fois sa
+     * taille de chaque côté (la carte penchée voit plus loin), les [max] plus proches de son centre. Refait à chaque
+     * changement de zoom : une liste lue de près ne reste pas dessinée quand on s'éloigne.
+     */
+    fun aMontrer(stations: List<Station>, zoom: Double, vue: Vue?, max: Int = MAX_STATIONS): List<Station> {
+        val vues = stations.filter { zoom >= zoomMin(it.mode) }
+        if (vue == null) return vues.take(max)
+        val dx = vue.est - vue.ouest; val dy = vue.nord - vue.sud
+        val large = Vue(vue.ouest - dx, vue.sud - dy, vue.est + dx, vue.nord + dy)
+        val cx = (vue.ouest + vue.est) / 2; val cy = (vue.sud + vue.nord) / 2
+        val dedans = vues.filter { large.contient(it.position) }
+        if (dedans.size <= max) return dedans
+        return dedans.sortedBy { (it.position.lon - cx) * (it.position.lon - cx) + (it.position.lat - cy) * (it.position.lat - cy) }.take(max)
+    }
+
+    /**
+     * Ce qui s'écrit sous l'épingle d'une station, de près seulement (zoom 15,2) : ses lignes, trois au plus, puis
+     * « +N » (« 1 · 4 · 7 +2 »). Rien de plus loin, rien si la station n'a pas de ligne connue.
+     */
+    fun lignesDessous(s: Station, zoom: Double, max: Int = MAX_LIGNES_DESSOUS): String? {
+        if (zoom < ZOOM_REFS) return null
+        val refs = s.lignes.map { it.ref.trim() }.filter { it.isNotEmpty() }.distinct()
+            .ifEmpty { (if ('·' in s.refs) s.refs.split('·') else s.refs.split(' ')).map { it.trim() }.filter { it.isNotEmpty() }.distinct() }
+        if (refs.isEmpty()) return null
+        val vus = refs.take(max.coerceAtLeast(1)).joinToString(" · ")
+        return if (refs.size > max) "$vus +${refs.size - max}" else vus
     }
 
     /** L'encre de l'insigne : sombre sur les couleurs claires du site (le jaune du métro 1…), blanche sinon. */
     fun encre(couleur: String): String = if (couleur.uppercase() in CLAIRES) "#1B1F29" else "#FFFFFF"
 
-    /** Ce qui s'écrit sous la pastille : toutes les lignes de la station, de près seulement. */
+    /** Toutes les lignes de la station, de près seulement (la pastille du site ; la carte écrit [lignesDessous]). */
     fun refs(s: Station, zoom: Double): String? = s.refs.takeIf { it.isNotBlank() && zoom >= ZOOM_REFS }
 
     /** Le numéro d'une ligne écrit le long d'elle, à partir du zoom 13. */
@@ -157,6 +190,15 @@ object Gares {
         }
         return DessinTransports(tuiles.flatMap { it.lignes }, stations)
     }
+
+    /**
+     * Les paliers de zoom où la carte change ce qu'elle dessine (lignes, stations, numéros, bus, noms ; incidents) :
+     * le moteur prévient les écrans dès qu'un palier est franchi, sans attendre la fin du geste.
+     */
+    val PALIERS = listOf(ZOOM_LIGNES, Alertes.ZOOM_INCIDENTS, ZOOM_STATIONS, ZOOM_NUMEROS, Alertes.ZOOM_TOUS_INCIDENTS, ZOOM_BUS, ZOOM_REFS).sorted()
+
+    /** Le palier d'un zoom : combien de seuils il a passés (0 : sous tous). */
+    fun palier(zoom: Double): Int = PALIERS.count { zoom >= it }
 
     /** L'identifiant d'une station sur la carte (pour la retrouver quand on la touche). */
     fun id(s: Station): String = "%.5f,%.5f,%s".format(java.util.Locale.ROOT, s.position.lat, s.position.lon, s.badge)

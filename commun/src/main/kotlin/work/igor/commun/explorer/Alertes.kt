@@ -35,6 +35,31 @@ object Alertes {
         else -> PaletteExplorer.AMBRE to "alert-circle-outline"
     }
 
+    /** Sous ce zoom (vue large), aucun incident n'est dessiné. */
+    const val ZOOM_INCIDENTS = 10.0
+    /** À partir de ce zoom, tous les incidents ; entre les deux, seulement ceux des grands axes. */
+    const val ZOOM_TOUS_INCIDENTS = 13.0
+    /** Jamais plus d'incidents dessinés à la fois. */
+    const val MAX_INCIDENTS = 40
+    private val GRAND_AXE = Regex("^[AN] ?\\d+.*", RegexOption.IGNORE_CASE)
+
+    /**
+     * Un incident qui compte en vue large : sur une autoroute ou une nationale (« A86 », « N 13 »), un accident, ou
+     * un retard d'au moins cinq minutes. Une rue fermée pour travaux n'en est pas un.
+     */
+    fun important(i: Incident): Boolean = i.routes.any { GRAND_AXE.matches(it.trim()) } || i.sorte == "accident" || i.retardS >= 300
+
+    /**
+     * Les incidents à dessiner à ce zoom : aucun en vue large (sous 10), ceux des grands axes jusqu'à 13, tous
+     * ensuite ; [MAX_INCIDENTS] au plus, les importants d'abord. Sans zoom connu : comme de près.
+     */
+    fun aDessiner(incidents: List<Incident>, zoom: Double?): List<Incident> {
+        val z = zoom ?: ZOOM_TOUS_INCIDENTS
+        if (z < ZOOM_INCIDENTS) return emptyList()
+        val vus = if (z < ZOOM_TOUS_INCIDENTS) incidents.filter(::important) else incidents
+        return vus.sortedBy { if (important(it)) 0 else 1 }.take(MAX_INCIDENTS)
+    }
+
     /** Les points d'intérêt de la carte (GPS_POI), leur nom et leur genre pour la couleur et le pictogramme. */
     val SORTES_POI: Map<String, Pair<String, String>> = mapOf(
         "fuel" to ("Stations-service" to "fuel"), "charging" to ("Bornes de recharge" to "charging_station"), "parking" to ("Parkings" to "parking"),

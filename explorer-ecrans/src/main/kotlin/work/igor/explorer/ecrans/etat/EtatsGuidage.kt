@@ -139,6 +139,8 @@ class EtatGuidage {
     /** La pastille de pause, après 1 h 50 de route. */
     val pause = MutableStateFlow<String?>(null)
     val nomDestination = MutableStateFlow("")
+    /** Un autoradio reçoit le guidage (PublicationGuidage) : il affiche et il parle ; sur le socle, le téléphone ne montre que la carte. */
+    val autoradioEcoute = MutableStateFlow(false)
 
     /** « Partir à l'heure » (sensor.igor_prochain_depart), hors guidage ; [departFerme] : l'heure de départ refusée. */
     val depart = MutableStateFlow<ProchainDepart?>(null)

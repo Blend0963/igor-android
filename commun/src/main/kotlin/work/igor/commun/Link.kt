@@ -56,6 +56,8 @@ sealed interface DeviceOrder {
     data class Link(val url: String) : DeviceOrder
     /** A text to copy on the phone (1000 characters at most). */
     data class Text(val text: String) : DeviceOrder
+    /** La voiture (plan 7) : « effacer » ou « relire » les défauts ([OBD_VALUES]) ; suivi par l'autoradio seulement. */
+    data class Obd(val value: String) : DeviceOrder
 
     /** In words, for the person (the notification that brings Igor in front). */
     val label: String get() = when (this) {
@@ -69,9 +71,13 @@ sealed interface DeviceOrder {
         }
         is Link -> "Ouvrir un lien"
         is Text -> "Un texte d'Igor"
+        is Obd -> if (value == "effacer") "Effacer les défauts de la voiture" else "Relire les défauts de la voiture"
     }
 
     companion object {
+        /** Ce que l'ordre `obd` sait demander, et rien d'autre. */
+        val OBD_VALUES = setOf("effacer", "relire")
+
         /** Older than two minutes (an « allume l'écran » of the evening must not fall in the night), or too far ahead: not followed. */
         fun fresh(at: Long, siteNow: Long): Boolean = siteNow - at <= 120_000 && at - siteNow <= 5 * 60_000
 
@@ -118,6 +124,7 @@ internal object Inbox {
             "ouvrir" -> OpenTarget.parse(o.str("value"))?.let(DeviceOrder::Open)
             "lien" -> DeviceOrder.safeLink(o.str("value"))?.let(DeviceOrder::Link)
             "texte" -> o.str("value")?.takeIf { it.length <= 1_000 }?.let { plain(it, 1_000) }?.takeIf { it.isNotEmpty() }?.let(DeviceOrder::Text)
+            "obd" -> o.str("value")?.takeIf { it in DeviceOrder.OBD_VALUES }?.let(DeviceOrder::Obd)
             else -> null
         }
         return order?.let { Event.Order(id, at, it) } ?: Event.Ignored(id)
@@ -215,6 +222,8 @@ interface LinkHandler {
     suspend fun order(o: DeviceOrder)
     /** A position relayed by the site (the car's head unit receives the phone's). */
     fun position(from: String, fix: Fix) {}
+    /** Le guidage du téléphone, relayé par le site (l'autoradio l'affiche et le dit) ; rien à acquitter. */
+    fun guidage(t: work.igor.commun.guidage.TrameGuidage) {}
     /** The rest: Opened, the states, Reload. */
     fun other(e: Event) {}
 }
@@ -267,6 +276,7 @@ class DeviceLink(
             }
             is Event.Ignored -> acks.add(e.id)
             is Event.Position -> { safely { handler.position(e.from, e.fix) }; return }
+            is Event.Guidage -> { safely { handler.guidage(e.trame) }; return }
             else -> { handler.other(e); return }
         }
         // Acquitter seulement quand un id arrive (ou à l'ouverture) : un /recu en échec n'est pas
@@ -328,6 +338,15 @@ object DeviceRules {
 
     /** The « Téléphone » screen that drives the owner's phone (`phone: "telecommande"`): the car radio only. */
     fun phoneRemote(role: String?): Boolean = role == CAR
+
+    /** Les écrans de la voiture et la lecture OBD (plan 7) : l'autoradio seulement ; rien ne démarre ailleurs. */
+    fun car(role: String?): Boolean = role == CAR
+
+    /**
+     * « Mises à jour » (plan 7) : un appareil administrateur, jamais la tablette ni l'autoradio, même administrateurs.
+     * Le site décide en dernier (403 pour tout appareil non administrateur ou non confirmé).
+     */
+    fun updates(role: String?, admin: Boolean): Boolean = admin && role != TABLET && role != CAR
 
     /** « Relais GPS »: the car radio only. */
     fun relaysGps(role: String?): Boolean = role == CAR

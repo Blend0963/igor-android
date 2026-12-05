@@ -34,13 +34,15 @@ sealed interface Event {
     data class Action(val request: ActionRequest) : Event
     /** The owner's phone, as the car radio follows it (contrat § 4). */
     data class Phone(val state: PhoneState) : Event
+    /** Le guidage du téléphone, comme l'autoradio le suit (une trame entière, lue strictement). */
+    data class Guidage(val trame: work.igor.commun.guidage.TrameGuidage) : Event
 }
 
 /**
  * Server-sent events, line by line (/site/app/evenements): `event: etat` with
  * the state as JSON, `event: relire`, comments (`: …`) to keep the line open;
  * for the permanent connection, `event: message`, `event: ordre`, `event: position`,
- * `event: action` and `event: telephone`.
+ * `event: action`, `event: telephone` and `event: guidage`.
  * Anything malformed is skipped.
  */
 class SseParser {
@@ -76,6 +78,8 @@ class SseParser {
             "position" -> obj(d)?.let(Inbox::position)
             "action" -> obj(d)?.let(Actions::request)?.let(Event::Action)
             "telephone" -> obj(d)?.let(PhoneStateWire::read)?.let(Event::Phone)
+            // Une trame illisible (clé inconnue, borne passée, plus de 8 Ko) est ignorée : le flux continue.
+            "guidage" -> work.igor.commun.guidage.TrameGuidageWire.lire(d)?.let(Event::Guidage)
             else -> null
         }
     }

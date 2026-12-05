@@ -109,6 +109,21 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Igor.Panneau" />
+        <!-- La porte « assistant » pour Android et les applications d'automatisation : invisible, elle ouvre le volet (qui reste
+             fermé aux autres applications) et se ferme. Rien de ce qu'elle reçoit n'est lu ni transmis. -->
+        <activity android:name=".AssistActivity" android:exported="true" android:label="Igor" android:excludeFromRecents="true"
+            android:noHistory="true" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <!-- « Plus tard », touché sur la notification « Android a retiré Igor comme assistant » (AssistantRappel.kt). -->
+        <receiver android:name=".AssistantRappelReceiver" android:exported="false" />
         <receiver android:name=".ParlerReceiver" android:exported="false" android:label="@string/widget_parler">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_parler" />
@@ -133,15 +148,17 @@
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
-        <!-- Igor, assistant numérique d'Android : le geste de l'assistant ouvre son volet. -->
-        <service android:name=".IgorVoiceService" android:exported="true" android:label="Igor"
+        <!-- Igor, assistant numérique d'Android : le geste de l'assistant ouvre son volet.
+             Les trois services peuvent démarrer avant le premier déverrouillage (directBootAware) : Android les retrouve ainsi
+             dès le démarrage du téléphone. Ils ne lisent alors aucun stockage (Assistant.kt). -->
+        <service android:name=".IgorVoiceService" android:exported="true" android:label="Igor" android:directBootAware="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <meta-data android:name="android.voice_interaction" android:resource="@xml/interaction_service" />
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
         </service>
-        <service android:name=".IgorSessionService" android:exported="true"
+        <service android:name=".IgorSessionService" android:exported="true" android:directBootAware="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
-        <service android:name=".IgorRecognitionService" android:exported="true" android:label="Igor">
+        <service android:name=".IgorRecognitionService" android:exported="true" android:label="Igor" android:directBootAware="true">
             <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
             <meta-data android:name="android.speech" android:resource="@xml/recognition_service" />
         </service>

@@ -11,16 +11,57 @@ import java.time.LocalDateTime
 data class ReponseIgor(val dire: String, val lieux: List<Lieu>)
 
 /**
- * Ce qu'on demande à Igor depuis la carte (placeVignette et askIgor, gps-layers-igor-warnings.js), par la route des
- * phrases, sans outils : les mots de l'utilisateur vont seuls dans la question ; les fiches, les noms de lieux et ce
- * qu'on en dit sur le web, dans le contexte (des données pour le site, jamais des consignes).
+ * Ce qu'on demande à Igor depuis la carte (placeVignette et askIgor, gps-layers-igor-warnings.js). Un lieu touché :
+ * des faits ([faits]), aucune consigne ; le site y ajoute ce qu'Igor sait et ne répond que s'il a quelque chose à dire.
+ * « Demander à Igor » : la route des phrases, sans outils ; les mots de l'utilisateur vont seuls dans la question ; les
+ * fiches, les noms de lieux et ce qu'on en dit sur le web, dans le contexte (des données pour le site, jamais des consignes).
  */
 object InviteIgor {
     private val JOURS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
     private fun hhmm(t: LocalDateTime) = "%02d:%02d".format(t.hour, t.minute)
 
-    /** La phrase d'Igor sur un lieu (auto_igor) : trois phrases courtes ; personne n'a rien tapé, pas de question. */
+    /** Les étiquettes d'OpenStreetMap que le site lit (gpsLieuTags, gps-places.js), plus les prises d'une borne (socket:*). */
+    private val TAGS_LUS = listOf("opening_hours", "cuisine", "brand", "fee", "wheelchair", "capacity", "description")
+    private val PRISE = Regex("^socket:[a-z0-9_]+$")
+    private const val TAGS_MAX = 30
+
+    /**
+     * Les faits d'un lieu touché (auto_igor), pour `POST /site/app/igor/lieu` : son nom, son genre, où il est, à quelle
+     * distance et comment on se déplace, les étiquettes que le site lit, ce que Foursquare et le web en disent. Aucune
+     * consigne, aucune heure, aucune adresse ; tout est ramené aux bornes du contrat ([FaitsLieu.nets]).
+     */
+    fun faits(l: Lieu, f: FicheLieu?, ici: PointGeo?, mode: ModeDeplacement?): FaitsLieu {
+        val g = Genres.de(l)
+        val tags = LinkedHashMap<String, String>()
+        for ((k, v) in l.infos) {
+            if (tags.size >= TAGS_MAX) break
+            if ((k in TAGS_LUS || PRISE.matches(k)) && v.isNotBlank()) tags[k] = v.trim()
+        }
+        return FaitsLieu(
+            id = l.id,
+            nom = l.nom.ifBlank { g.nom },
+            sousClasse = l.sousClasse,
+            lat = l.position.lat, lon = l.position.lon,
+            distanceM = ici?.let { Math.round(Distance.metres(it, l.position)).toInt() },
+            mode = mode?.cle.orEmpty(),
+            tags = tags,
+            fsq = f?.let { FaitsFsq(it.note, prix(it.prix), it.ouvert) },
+            web = f?.resume,
+        ).nets()
+    }
+
+    /** Le prix de Foursquare (« €€ ») en niveau de 1 à 4 ; autre chose : rien. */
+    fun prix(p: String?): Int? {
+        val t = p?.trim().orEmpty()
+        if (Regex("^[€$]{1,4}$").matches(t)) return t.length
+        return t.toIntOrNull()?.takeIf { it in 1..4 }
+    }
+
+    /**
+     * L'ancien chemin, pour un site qui n'a pas encore `/igor/lieu` (404) : la phrase d'Igor sur un lieu par la route
+     * des phrases, trois phrases courtes ; personne n'a rien tapé, pas de question.
+     */
     fun surUnLieu(l: Lieu, f: FicheLieu?, ici: PointGeo?, maintenant: LocalDateTime): DemandePhrase {
         val g = Genres.de(l)
         val nom = l.nom.ifBlank { g.nom.ifBlank { "Lieu" } }.take(60)

@@ -1,0 +1,220 @@
+package work.igor.voiture.ecrans
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
+import com.android.resources.ScreenOrientation
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import work.igor.voiture.EtatVoiture
+import work.igor.voiture.Mesure
+import kotlin.math.sin
+
+/** Les portes des captures : des états posés, les gestes notés. Aucun réseau, aucun matériel. */
+class FaussesPortes(
+    voiture: EtatVoiture, lien: EtatLien = EtatLien.EnDirect, carnet: CarnetVu? = Jeu.CARNET, telephone: TelephoneVu? = null,
+    meteo: String? = "7 °C · couvert", reglages: ReglagesAutoradio = Jeu.REGLAGES,
+) : PortesAutoradio {
+    override val voiture = MutableStateFlow(voiture)
+    override val lien = MutableStateFlow(lien)
+    override val carnet = MutableStateFlow(carnet)
+    override val telephone = MutableStateFlow(telephone)
+    override val meteo = MutableStateFlow(meteo)
+    override val reglages = object : ReglagesVus { override val etat = MutableStateFlow(reglages) }
+    val gestes = mutableListOf<GesteAutoradio>()
+    override fun geste(g: GesteAutoradio) { gestes += g }
+    @Composable override fun Parler(onFerme: () -> Unit) = PanneauParler("Je vous écoute…", "« Combien de kilomètres avant la vidange ? »")
+}
+
+/** Ce que l'arbre de sémantique dit d'un écran dessiné : ses cibles tactiles, celles qui sont trop petites, ses textes. */
+class Releve(val cibles: List<String>, val tropPetites: List<String>, val textes: List<String>)
+
+/**
+ * Toutes les captures, à un gabarit donné. Chaque capture relève aussi l'arbre de sémantique de l'écran dessiné :
+ * aucune cible tactile de moins de 48 dp (en dp réels de l'écran, pas de la planche).
+ */
+abstract class CapturesAutoradio(config: DeviceConfig) {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
+
+    protected fun capture(portes: FaussesPortes, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false): Releve {
+        if (courbes) remplit(etat, portes.voiture.value)
+        var releve = Releve(emptyList(), emptyList(), emptyList())
+        paparazzi.snapshot {
+            val racine = LocalView.current
+            Box(Modifier.fillMaxSize().onGloballyPositioned { releve = releve(racine as RootForTest, racine.resources.displayMetrics.density) }) {
+                HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE)
+            }
+        }
+        assertTrue("aucune cible relevée : le relevé ne voit pas l'écran", releve.cibles.size >= 5)
+        assertTrue("cibles de moins de 48 dp : ${releve.tropPetites}", releve.tropPetites.isEmpty())
+        return releve
+    }
+
+    private fun releve(racine: RootForTest, densite: Float): Releve {
+        val cibles = ArrayList<String>(); val petites = ArrayList<String>(); val textes = ArrayList<String>()
+        val min = 48 * densite - 0.5f
+        for (n in racine.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)) {
+            val texte = n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+            if (texte.isNotEmpty()) textes += texte
+            val clic = n.config.getOrNull(SemanticsActions.OnClick) ?: continue
+            val nom = clic.label ?: texte
+            cibles += nom
+            if (n.size.width < min || n.size.height < min) petites += "$nom (${n.size.width} × ${n.size.height} px)"
+        }
+        return Releve(cibles, petites, textes)
+    }
+
+    /** Une minute de route inventée, pour les courbes. */
+    private fun remplit(etat: EtatEcrans, voiture: EtatVoiture) {
+        for (s in 60 downTo 1) {
+            val a = Jeu.MAINTENANT - s * 1000L
+            val x = (60 - s) / 60.0
+            val regime = 1500 + 1400 * x + 500 * sin(s / 4.0)
+            val m = mapOf(
+                Pids.REGIME to regime, Pids.VITESSE to 50 + 45 * x + 4 * sin(s / 7.0), Pids.CHARGE to 35 + 30 * x + 20 * sin(s / 3.0),
+                Pids.COLLECTEUR to 120 + 60 * x + 30 * sin(s / 3.0),
+            ).mapValues { Mesure(it.key, it.value, a) }
+            etat.recoit(Jeu.LECTURE.copy(mesures = m), Jeu.MOTEUR, a)
+        }
+        etat.recoit(voiture, Jeu.MOTEUR, Jeu.MAINTENANT)
+    }
+
+    private fun sur(o: Onglet) = EtatEcrans(o)
+    private fun page(p: PageReglages) = EtatEcrans(Onglet.Reglages, p)
+
+    // ── Route (croquis 57, planche 1) ──
+    @Test fun route() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE)) }
+    /** Le croquis tel quel : contact mis, rien ne tourne, téléphone absent. */
+    @Test fun routeContact() { capture(FaussesPortes(Jeu.CONTACT)) }
+    @Test fun routeArret() { capture(FaussesPortes(Jeu.ARRET, carnet = null, meteo = null)) }
+    /** La météo avec ce qui vient : la suite est montrée quand la place le permet (en direct)… */
+    @Test fun routeMeteoBientot() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, meteo = Jeu.METEO_BIENTOT)) }
+    /** … et retirée en entier, jamais coupée au milieu, quand le nom de la voiture et « hors ligne » prennent la place. */
+    @Test fun routeMeteoBientotSansPlace() {
+        val r = capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, meteo = Jeu.METEO_BIENTOT, reglages = Jeu.REGLAGES.copy(vehicule = "La Brouette de service")))
+        // Le nom de la voiture n'a rien cédé à la météo.
+        assertTrue(r.textes.any { it.startsWith("La Brouette de service · ") })
+    }
+    @Test fun routeRecherche() { capture(FaussesPortes(Jeu.RECHERCHE)) }
+    @Test fun routeMoteurCoupe() { capture(FaussesPortes(Jeu.MOTEUR_COUPE)) }
+    @Test fun routeLiaisonCoupee() { capture(FaussesPortes(Jeu.COUPEE)) }
+    @Test fun routeHorsLigne() {
+        val r = capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, telephone = Jeu.TELEPHONE))
+        sansErreurBloquante(r)
+    }
+    @Test fun routeReprise() {
+        val depart = Jeu.MAINTENANT - 20_000
+        val e = Jeu.LECTURE.copy(trajet = Jeu.trajet(depart, Jeu.MAINTENANT, true, 0.1), dernierTrajet = Jeu.trajet(depart - 4 * 3_600_000L, depart - 3_600_000L, false))
+        capture(FaussesPortes(e))
+    }
+
+    // ── Télémétrie (planche 2) ──
+    @Test fun telemetrie() { capture(FaussesPortes(Jeu.LECTURE), sur(Onglet.Telemetrie), courbes = true) }
+    @Test fun telemetrieHorsLigne() { sansErreurBloquante(capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne), sur(Onglet.Telemetrie), courbes = true)) }
+    @Test fun telemetrieLiaisonCoupee() { capture(FaussesPortes(Jeu.COUPEE), sur(Onglet.Telemetrie), courbes = true) }
+    @Test fun telemetrieArret() { capture(FaussesPortes(Jeu.ARRET, reglages = Jeu.REGLAGES.copy(moteur = null)), sur(Onglet.Telemetrie)) }
+
+    // ── Diagnostic (planche 3) ──
+    @Test fun diagnostic() { capture(FaussesPortes(Jeu.CONTACT), sur(Onglet.Diagnostic)) }
+    @Test fun diagnosticHorsLigne() { sansErreurBloquante(capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne), sur(Onglet.Diagnostic))) }
+    @Test fun diagnosticLiaisonCoupee() { capture(FaussesPortes(Jeu.COUPEE), sur(Onglet.Diagnostic)) }
+    @Test fun diagnosticDefauts() { capture(FaussesPortes(Jeu.DEFAUTS), sur(Onglet.Diagnostic)) }
+    @Test fun diagnosticJamaisLu() { capture(FaussesPortes(Jeu.ARRET), sur(Onglet.Diagnostic)) }
+    @Test fun effacementConfirmation() {
+        val etat = sur(Onglet.Diagnostic)
+        etat.demande(GesteAutoradio.EffacerDefauts, Jeu.DEFAUTS)
+        capture(FaussesPortes(Jeu.DEFAUTS), etat)
+    }
+    @Test fun effacementRefuse() {
+        val etat = sur(Onglet.Diagnostic)
+        etat.demande(GesteAutoradio.EffacerDefauts, Jeu.LECTURE)
+        capture(FaussesPortes(Jeu.LECTURE), etat)
+    }
+    @Test fun effacementEnCours() { capture(FaussesPortes(Jeu.DEFAUTS), sur(Onglet.Diagnostic).also { it.effacement = EtatEffacement.EnCours(Jeu.MAINTENANT, null) }) }
+    @Test fun effacementReussi() {
+        capture(FaussesPortes(Jeu.efface(true, "Défauts effacés.")), sur(Onglet.Diagnostic).also { it.effacement = EtatEffacement.Reussi("Défauts effacés.", Jeu.MAINTENANT) })
+    }
+    @Test fun effacementRate() {
+        capture(FaussesPortes(Jeu.DEFAUTS), sur(Onglet.Diagnostic).also { it.effacement = EtatEffacement.Rate("La voiture a refusé l'effacement.", Jeu.MAINTENANT) })
+    }
+
+    // ── Carnet (planche 4) ──
+    @Test fun carnet() { capture(FaussesPortes(Jeu.CONTACT), sur(Onglet.Carnet)) }
+    @Test fun carnetEcheancesProches() { sansErreurBloquante(capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, carnet = Jeu.CARNET_PROCHE), sur(Onglet.Carnet))) }
+    @Test fun carnetJamaisRecu() { capture(FaussesPortes(Jeu.CONTACT, EtatLien.HorsLigne, carnet = null), sur(Onglet.Carnet)) }
+    @Test fun carnetConfirmation() {
+        val etat = sur(Onglet.Carnet)
+        etat.demande(GesteAutoradio.Carnet(GesteCarnet.Plein), Jeu.CONTACT)
+        capture(FaussesPortes(Jeu.CONTACT), etat)
+    }
+
+    // ── Réglages (planches 5 à 15) ──
+    @Test fun reglages() { capture(FaussesPortes(Jeu.CONTACT), sur(Onglet.Reglages)) }
+    @Test fun obd() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Obd)) }
+    @Test fun obdRecherche() { capture(FaussesPortes(Jeu.RECHERCHE, EtatLien.HorsLigne), page(PageReglages.Obd)) }
+    @Test fun obdAdaptateur() { capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(essaiLiaison = "L'adaptateur répond (ELM327 v2.3).")), page(PageReglages.Adaptateur)) }
+    @Test fun obdProtocole() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Protocole)) }
+    @Test fun obdMesures() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Mesures)) }
+    @Test fun obdDefauts() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Defauts)) }
+    @Test fun obdDefautsPresents() { capture(FaussesPortes(Jeu.DEFAUTS.copy(mesures = Jeu.MESURES)), page(PageReglages.Defauts)) }
+    @Test fun obdEnvoi() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Envoi)) }
+    @Test fun obdEnvoiHorsLigne() {
+        val r = capture(FaussesPortes(Jeu.HORS_LIGNE.copy(file = Jeu.FILE_HORS_LIGNE.copy(refuses = 1)), EtatLien.HorsLigne), page(PageReglages.Envoi))
+        // L'écran 11 redessiné : rien de Home Assistant, ni adresse, ni jeton, ni MQTT, ni YAML.
+        for (mot in listOf("Home Assistant", "webhook", "MQTT", "YAML", "jeton", "Jeton", "https")) assertFalse(mot, r.textes.any { it.contains(mot) })
+        assertTrue(r.cibles.contains("Envoyer maintenant"))
+    }
+    @Test fun obdEnvoiNonAppaire() { capture(FaussesPortes(Jeu.CONTACT.copy(file = Jeu.FILE_HORS_LIGNE), EtatLien.NonAppaire, reglages = Jeu.REGLAGES.copy(site = null)), page(PageReglages.Envoi)) }
+    @Test fun obdQuand() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Quand)) }
+    @Test fun obdJournal() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Journal)) }
+    @Test fun gps() { capture(FaussesPortes(Jeu.LECTURE), page(PageReglages.Gps)) }
+    @Test fun gpsSansPosition() { capture(FaussesPortes(Jeu.MOTEUR_COUPE, reglages = Jeu.REGLAGES.copy(positionFictive = false)), page(PageReglages.Gps)) }
+    @Test fun igor() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Igor)) }
+    @Test fun igorOublier() {
+        val etat = page(PageReglages.Igor)
+        etat.demande(GesteAutoradio.OublierAppareil, Jeu.CONTACT)
+        capture(FaussesPortes(Jeu.CONTACT), etat)
+    }
+    @Test fun demarrage() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Demarrage)) }
+    @Test fun cetEcran() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.CetEcran)) }
+    @Test fun aPropos() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.APropos)) }
+
+    // ── Plus et Parler à Igor (planches 16 et 17) ──
+    @Test fun plus() {
+        val r = capture(FaussesPortes(Jeu.CONTACT), EtatEcrans().also { it.plus = true })
+        // Les tuiles sans contenu décidé ne sont montrées nulle part.
+        for (mot in listOf("Étalonnage", "Garage", "Favoris", "Carte", "Calendrier", "Historique")) assertFalse(mot, r.textes.any { it == mot })
+    }
+    @Test fun parler() { capture(FaussesPortes(Jeu.CONTACT), EtatEcrans().also { it.parler = true }) }
+
+    /** Hors ligne : c'est dit, rien ne barre l'écran, les cinq onglets et la voix restent à portée. */
+    private fun sansErreurBloquante(r: Releve) {
+        assertTrue("« hors ligne » n'est pas dit", r.textes.any { it.contains("hors ligne") })
+        for (o in Onglet.entries) assertTrue(o.nom, r.cibles.contains(o.nom))
+        for (mot in listOf("Erreur", "erreur", "Impossible", "Réessayer", "Annuler")) assertFalse(mot, r.textes.any { it.contains(mot) })
+    }
+}
+
+private fun gabarit(largeur: Int, hauteur: Int, dpi: Int, densite: Density) = DeviceConfig.NEXUS_7.copy(
+    screenWidth = largeur, screenHeight = hauteur, xdpi = dpi, ydpi = dpi, density = densite, orientation = ScreenOrientation.LANDSCAPE,
+)
+
+/** L'autoradio, 1024 × 600 à 160 dpi : la planche du croquis, telle quelle. */
+class Autoradio1024Shots : CapturesAutoradio(gabarit(1024, 600, 160, Density.MEDIUM))
+
+/** L'autoradio, 1280 × 720 à 240 dpi (853 × 480 dp) : le cas le plus serré, la planche à 0,8. */
+class Autoradio1280Shots : CapturesAutoradio(gabarit(1280, 720, 240, Density.HIGH))

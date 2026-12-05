@@ -35,7 +35,7 @@ import work.igor.explorer.ecrans.panneaux.EnTeteTrajet
 /**
  * L'écran d'Explorer (croquis 59, image 1) par-dessus la carte : la recherche (maison, « Où allez-vous ? », l'œil),
  * les boutons ronds (Nord, 3D, position), la barre du bas et ses panneaux. En mode trajet (socle), l'en-tête et la
- * barre du trajet à la place.
+ * barre du trajet à la place ; et quand un autoradio reçoit le guidage, la carte seule (EcranDeporte.kt).
  *
  * [vueCarte] dessine la carte (le MapView de Mapbox dans l'application, FondFactice dans les captures).
  * [margeCoins] : la marge qui garde les boutons hors des coins arrondis (margeDesCoins() dans l'application).
@@ -46,8 +46,10 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
     val ouvert by etat.panneaux.ouvert.collectAsState()
     val guidage by etat.guidage.actif.collectAsState()
     val depart by etat.guidage.depart.collectAsState()
+    // Sur le socle, tant qu'un autoradio reçoit le guidage : la carte seule (EcranDeporte.kt).
+    val deporte = ecranDeporte(etat)
     MoteurGuidage(etat, ctx)
-    BackHandler(enabled = ouvert != null) { etat.panneaux.retour() }
+    BackHandler(enabled = ouvert != null && !deporte) { etat.panneaux.retour() }
     // Chercher, la fiche des lieux, les lieux d'Igor, la maison et les avertissements (sans igor-geo : rien).
     val contexte = LocalContext.current
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte)).suis() } }
@@ -59,6 +61,10 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
         val largeurPanneau = if (large) 560.dp else maxWidth
         val hauteurPanneau = maxHeight * 0.8f
         val haut = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 8.dp)
+        if (deporte) {
+            EcranDeporte(etat, margeCoins)
+            return@BoxWithConstraints
+        }
         if (mode == ModeExplorer.TRAJET) {
             EnTeteTrajet(etat, haut.widthIn(max = largeurMax))
             BarreTrajet(etat, ctx, Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau))

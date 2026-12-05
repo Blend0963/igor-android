@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
@@ -52,6 +54,21 @@ private val ICI = PointGeo(48.8566, 2.3522)
 private fun EcranC(etat: ExplorerEtat) = CompositionLocalProvider(HeureChercher provides HEURE) {
     Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
         EcranExplorer(etat, ContexteExplorer(null, CarteFactice(), RienC, igor = null)) { FondFactice(Eclairage.NUIT) }
+    }
+}
+
+/**
+ * La fiche seule, avec l'article de Wikipédia qu'igor-geo a trouvé dans une autre langue (le libellé le plus long) et
+ * sans phrase d'Igor (il n'a rien à dire : pas de bulle). L'article arrive après la première image : l'écran entier ne le montrerait pas.
+ */
+@Composable
+private fun FicheWiki() = Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+    androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+        val page = work.igor.commun.explorer.PageWiki("de", "Exemple", "https://de.wikipedia.org/wiki/Exemple", "", repli = true)
+        work.igor.explorer.ecrans.panneaux.VueLieu(
+            work.igor.commun.explorer.Fiches.vue(ZINC, FicheLieu(note = 8.8, prix = "€€", ouvert = true, categorie = "Bistrot"), ICI, HEURE, page),
+            SorteFiche.LIEU, PhraseIgor.Aucune, false, null, null, null, null, null, false,
+        )
     }
 }
 
@@ -158,6 +175,8 @@ class ChercherShots {
     @Test fun rechercheCategorie() = paparazzi.snapshot { EcranC(etatCategorie()) }
     /** Croquis 59, image 3 : la fiche d'un lieu et la phrase d'Igor. */
     @Test fun ficheLieu() = paparazzi.snapshot { EcranC(etatFiche()) }
+    /** Wikipédia quand l'article n'existe pas en français : le bouton dit sa langue ; Igor n'a rien à dire : pas de bulle. */
+    @Test fun ficheLieuWikiPasEnFrancais() = paparazzi.snapshot { FicheWiki() }
     @Test fun fichePoint() = paparazzi.snapshot { EcranC(etatCePoint()) }
     @Test fun ficheIncident() = paparazzi.snapshot { EcranC(etatIncident()) }
     @Test fun ficheMaison() = paparazzi.snapshot { EcranC(etatMaison()) }

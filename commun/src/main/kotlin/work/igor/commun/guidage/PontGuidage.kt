@@ -1,0 +1,27 @@
+package work.igor.commun.guidage
+
+/** Ce qu'un geste de l'autoradio sur le trajet a donné sur le téléphone. */
+sealed interface SuiteGeste {
+    data object Fait : SuiteGeste
+    /** Refusé, et pourquoi (une phrase que l'autoradio peut montrer). */
+    data class Refuse(val raison: String) : SuiteGeste
+}
+
+/**
+ * Le pont du guidage entre l'application (module telephone : le site, le Bluetooth de la voiture, la télécommande)
+ * et Explorer (explorer-ecrans : le moteur du guidage), dans la même application et sans dépendance de l'un à
+ * l'autre — comme SocleTrajets et SourceGuidage. Rien d'Android.
+ */
+object PontGuidage {
+    /**
+     * Branché par l'application : l'envoi signé de la trame (`SiteClient.sendGuidage`). Une panne du réseau se lève ;
+     * qui appelle la compte comme zéro autoradio. Null : l'appareil n'est pas appairé, rien n'est publié.
+     */
+    @Volatile var envoie: (suspend (TrameGuidage) -> Recu)? = null
+
+    /** Branché par l'application : le téléphone est dans la voiture (déclencheur « voiture ») et peut être piloté par l'autoradio. */
+    @Volatile var enVoiture: () -> Boolean = { false }
+
+    /** Branché par Explorer tant que son moteur tourne : ce que l'autoradio demande pour le trajet. Null : Explorer n'est pas ouvert. */
+    @Volatile var gestes: (suspend (GesteTrajet) -> SuiteGeste)? = null
+}

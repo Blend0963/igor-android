@@ -73,8 +73,11 @@ import work.igor.telephone.position.PositionLink
 import work.igor.telephone.position.PositionSender
 import work.igor.telephone.position.PositionSettings
 import work.igor.telephone.position.RelaySettings
+import work.igor.telephone.voiture.Autoradio
+import work.igor.telephone.voiture.Tuiles
+import androidx.compose.foundation.layout.fillMaxWidth
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -89,6 +92,28 @@ class MainActivity : FragmentActivity() {
         // Refused twice, Android no longer asks: its own page then.
         if (!granted && android.os.Build.VERSION.SDK_INT >= 33 && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) openNotificationSettings()
         settingsTick++
+    }
+    /** L'autoradio demande des permissions (Bluetooth, recherche) depuis ses écrans : la réponse revient à qui a demandé. */
+    private var permissionsSuite: ((Boolean) -> Unit)? = null
+    private val permissionsVoiture = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        val suite = permissionsSuite
+        permissionsSuite = null
+        suite?.invoke(r.isNotEmpty() && r.values.all { it })
+    }
+    /** « Oublier cet appareil », posé par l'écran appairé (les écrans de l'autoradio le demandent aussi). */
+    private var forget: (() -> Unit)? = null
+    /** Ce que les écrans de l'autoradio demandent à l'activité. */
+    private val ecranAutoradio = object : Autoradio.Ecran {
+        override fun demande(permissions: List<String>, suite: (Boolean) -> Unit) {
+            // Une demande à la fois : la précédente est comptée refusée.
+            permissionsSuite?.invoke(false)
+            permissionsSuite = suite
+            runCatching { permissionsVoiture.launch(permissions.toTypedArray()) }.onFailure { permissionsSuite = null; suite(false) }
+        }
+        // Derrière le verrou de l'application, s'il y en a un (comme la sortie de la tablette).
+        override fun reglages() { if (AppLock.mode(this@MainActivity) == LockMode.None) screen = Screen.Settings else exitAsked = true }
+        override fun notifications() = askNotifications()
+        override fun oublie() { forget?.invoke() }
     }
     /** An order of Igor « accueil »: back to the landing board. */
     private var homeTick by mutableStateOf(0)
@@ -106,10 +131,12 @@ class MainActivity : FragmentActivity() {
         locked = AppLock.mustAsk(this)
         // Counted once per start, paired or not: pairing then only asks the house to follow (ensure).
         House.shown(this)
+        Autoradio.ecran = ecranAutoradio
     }
 
     override fun onStop() {
         AppLock.away()
+        if (Autoradio.ecran === ecranAutoradio) Autoradio.ecran = null
         Orders.visible.decrementAndGet()
         House.hidden()
         if (recorder.recording) { recorder.stopQuietly(); recording = false }
@@ -119,6 +146,7 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         settingsTick++
+        Autoradio.revient()
         // The widgets read again each time the application is opened.
         if (Store(applicationContext).saved != null && !locked) lifecycleScope.launch { WidgetData.refreshAll(applicationContext) }
     }
@@ -188,9 +216,14 @@ class MainActivity : FragmentActivity() {
         // Turned on in the settings: the connection runs again (the process may have been closed).
         Connection.start(this)
         Kiosk.apply(this)
+        // Le rôle gardé : l'autoradio pose (ou retire) ses démarrages dès l'ouverture, sans attendre le site.
+        if (store.saved != null) Autoradio.role(this, store.role)
         setContent {
             var paired by remember { mutableStateOf(store.saved != null) }
+            // L'autoradio non appairé (oublié, ou son appairage perdu) : ses écrans marchent sans le site ; l'appairage se demande.
+            var appairer by remember { mutableStateOf(false) }
             when {
+                !paired && !appairer && Autoradio.etaitAutoradio(applicationContext) -> NonAppaire { appairer = true }
                 !paired -> {
                     val pairing = remember { Pairing(DeviceKey.signer(), { HttpTransport() }, save = { store.save(it); store.pending = null }, pause = { delay(it) }) }
                     PairingScreen(pairing, store) { paired = true; House.ensure(this); House.reload(this) }
@@ -200,11 +233,40 @@ class MainActivity : FragmentActivity() {
                     BackHandler { exitAsked = false }
                     Unlock { exitAsked = false; screen = Screen.Settings }
                 }
-                else -> Paired(onForget = {
-                    Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
-                    House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); paired = false
-                })
+                else -> {
+                    val oublie = {
+                        Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
+                        House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
+                        screen = Screen.Board; appairer = false; paired = false
+                    }
+                    forget = oublie
+                    Paired(onForget = oublie)
+                }
             }
+        }
+    }
+
+    /** L'autoradio sans appairage : la voiture se lit et s'affiche quand même ; une bande, en haut, mène à l'appairage. */
+    @Composable
+    private fun NonAppaire(onAppairer: () -> Unit) {
+        val portes = remember { Autoradio.portes(applicationContext) }
+        val reglages by portes.reglages.etat.collectAsState()
+        val allume = work.igor.voiture.ecrans.Interrupteur.EcranAllume in reglages.allumes
+        LaunchedEffect(allume) {
+            val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if (allume) window.addFlags(keep) else window.clearFlags(keep)
+        }
+        Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding()) {
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().background(IgorColors.carte).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAppairer)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Cet autoradio n'est pas appairé à Igor.", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.weight(1f))
+                Text("Appairer", style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 16.sp),
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2).padding(horizontal = 14.dp, vertical = 6.dp))
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { work.igor.voiture.ecrans.HoteAutoradio(portes) }
         }
     }
 
@@ -267,6 +329,8 @@ class MainActivity : FragmentActivity() {
         var sheet by remember { mutableStateOf<TileSpec?>(null) }
         var notice by remember { mutableStateOf<String?>(null) }
         var typed by remember { mutableStateOf("") }
+        // « Mises à jour » s'ouvre des réglages ou de la tuile du tableau : le retour y ramène.
+        var majDepuis by remember { mutableStateOf(Screen.Settings) }
         val lines by House.talk.lines.collectAsState()
         val busy by House.talk.busy.collectAsState()
         val tablet = me?.views != null
@@ -276,6 +340,11 @@ class MainActivity : FragmentActivity() {
         val fills = tablet || DeviceRules.fillsScreen(me?.role ?: Store(applicationContext).role)
         // La tablette (avec ou sans vues) : ni lien vers le site, ni texte d'erreur ; un point quand la maison n'est pas en direct.
         val wall = tablet || kiosk
+        // L'autoradio (plan 7) : ses propres écrans à la place du tableau, dès que l'application sait les servir
+        // (Autoradio.portes).
+        val autoradio = if (DeviceRules.car(me?.role ?: Store(applicationContext).role)) remember { Autoradio.portes(applicationContext) } else null
+        // « Garder l'écran allumé » se règle dans les écrans de l'autoradio.
+        val ecranAllume = autoradio?.reglages?.etat?.collectAsState()?.value?.allumes?.contains(work.igor.voiture.ecrans.Interrupteur.EcranAllume)
         val linkStatus by Connection.status.collectAsState()
         val brightness by Orders.brightness.collectAsState()
         val followBrightness by Orders.followBrightness.collectAsState()
@@ -283,6 +352,8 @@ class MainActivity : FragmentActivity() {
             val role = me?.role ?: return@LaunchedEffect
             Store(applicationContext).role = role
             Kiosk.apply(this@MainActivity)
+            // L'autoradio : son service et ses démarrages suivent le rôle que le site donne.
+            Autoradio.role(this@MainActivity, role)
         }
         LaunchedEffect(tablet, screen) { if (tablet && screen == Screen.Talk) screen = Screen.Board }
         LaunchedEffect(homeTick) { if (homeTick > 0) { trail = null; sheet = null } }
@@ -291,10 +362,10 @@ class MainActivity : FragmentActivity() {
             House.store.notices.collect { n -> Haptics.refused(view); notice = n; delay(3_500); if (notice == n) notice = null }
         }
         val fullScreen = (tablet || kiosk || fills) && screen == Screen.Board
-        LaunchedEffect(fullScreen) {
+        LaunchedEffect(fullScreen, ecranAllume) {
             // The tablet: its screen stays on, nothing around it (the compat controller keeps to each Android's way).
             val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            if (fullScreen) window.addFlags(keep) else window.clearFlags(keep)
+            if (fullScreen && ecranAllume != false) window.addFlags(keep) else window.clearFlags(keep)
             androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
                 if (fullScreen) {
                     hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -353,7 +424,11 @@ class MainActivity : FragmentActivity() {
                 }
             },
             onLong = { t -> if (t.entity != null && states[t.entity] != null) sheet = t },
-            onButton = { b -> button(b, scope, openSite, ::say) },
+            onButton = { b ->
+                // La tuile « Mises à jour » du tableau Système : l'écran natif, pour qui y a droit ; sinon le site, comme avant.
+                val maj = DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall
+                if (Tuiles.ouvreMaj(b, maj)) { majDepuis = Screen.Board; screen = Screen.Maj } else button(b, scope, openSite, ::say)
+            },
             onAsk = { if (!tablet) screen = Screen.Talk },
             onSite = openSite,
             onCall = { call -> scope.launch { House.run(this@MainActivity, call) } },
@@ -369,6 +444,8 @@ class MainActivity : FragmentActivity() {
         Box(Modifier.fillMaxSize().background(IgorColors.fond).then(exitCorner)) {
             val b = board
             when {
+                // Avant le tableau : les écrans de la voiture lisent la mémoire de l'application, ils marchent sans le site.
+                autoradio != null && screen == Screen.Board -> work.igor.voiture.ecrans.HoteAutoradio(autoradio)
                 b == null -> Waiting(problem) { House.reload(this@MainActivity) }
                 tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true)
                 screen == Screen.Talk -> ConversationView(
@@ -390,6 +467,7 @@ class MainActivity : FragmentActivity() {
                         admin = IgorAdmin.active(ctx),
                         tablet = kiosk, home = st.homeWanted && Kiosk.homeEnabled(ctx),
                         followBrightness = followBrightness, brightness = brightness,
+                        assistantReminder = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.previent(ctx) else null,
                     )
                     SettingsView(info, SettingsActions(
                         onLock = { m ->
@@ -419,12 +497,15 @@ class MainActivity : FragmentActivity() {
                         onFollowBrightness = { on -> Orders.setFollowBrightness(ctx, on) },
                         onDisarm = if (me?.disarm == true) ({ startActivity(Intent(ctx, DisarmActivity::class.java)) }) else null,
                         onAssistant = { open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                        onAssistantReminder = { on -> AssistantRappel.previent(ctx, on); settingsTick++ },
                         onForget = onForget,
                         onBack = { screen = Screen.Board },
                         onBoards = if (tablet) null else ({ screen = Screen.Boards }),
                         onDevices = if (me?.admin == true && !wall) ({ screen = Screen.Devices }) else null,
                         // Réglages d'Igor : le téléphone administrateur seulement, jamais la tablette ni l'autoradio.
                         onReglages = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Reglages }) else null,
+                        // Mises à jour : le téléphone administrateur seulement, et seulement si le site les a (un site ancien ne dit rien).
+                        onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ majDepuis = Screen.Settings; screen = Screen.Maj }) else null,
                         onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
                     ), positionAndCar = {
                         val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
@@ -440,6 +521,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })
                 screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Reglages -> ReglagesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
+                screen == Screen.Maj -> MajPage(this@MainActivity, onBack = { screen = majDepuis }, onChooseLock = { screen = Screen.Settings })
                 else -> key(here?.board) { BoardView(
                     shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,
@@ -467,6 +549,8 @@ class MainActivity : FragmentActivity() {
                     },
                 ) }
             }
+            // Igor n'est plus l'assistant d'Android alors qu'il l'a été : le message, par-dessus (AssistantRappel.kt).
+            AssistantRappelMessage(me?.role ?: Store(applicationContext).role, Modifier.align(Alignment.TopCenter))
             // The long press: the options, over the board.
             val spec = sheet
             val st = spec?.entity?.let(states::get)

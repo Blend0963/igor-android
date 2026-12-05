@@ -154,12 +154,15 @@ fun EtiquettePrix(t: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** La pastille d'une station : la couleur de sa première ligne, bordée de blanc, l'insigne dedans. */
+/**
+ * Une station telle que la carte la pose : l'épingle des transports (le panneau), le pictogramme de son mode, à la
+ * taille des autres épingles ; ses lignes dessous (de près seulement : Gares.lignesDessous).
+ */
 @Composable
-fun PastilleStation(insigne: String, couleur: String, zoom: Double = 16.0, modifier: Modifier = Modifier) {
-    val r = Gares.rayon(insigne, zoom)
-    Box(modifier.size((r * 2).dp).clip(CircleShape).background(hex(couleur)).border(1.8.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
-        Texte(insigne, hex(Gares.encre(couleur)), 12.5.sp, poids = FontWeight.Medium)
+fun EpingleStation(mode: String, lignes: String?, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Epingle(Famille.TRANSPORT, Gares.picto(mode), 30.dp)
+        if (lignes != null) Texte(lignes, Couleurs.texte, 11.5.sp, lignes = 1)
     }
 }
 
@@ -189,12 +192,13 @@ fun PlancheEpingles(modifier: Modifier = Modifier) {
                 Epingle(Famille.VOITURE, "gas-station", 67.5.dp)
             }
         }
-        Texte("Les stations : la couleur de la première ligne, l'insigne dedans", Couleurs.sourd, 12.sp)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            PastilleStation("M", "#FFCE00")
-            PastilleStation("A", "#E3051C")
-            PastilleStation("T3a", "#F28E42")
-            PastilleStation("L", "#CEADD2")
+        Texte("Les stations : une épingle des transports, ses lignes dessous de près (3 au plus)", Couleurs.sourd, 12.sp)
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            EpingleStation("subway", "1 · 4 · 7 +2")
+            EpingleStation("rer", "A · L")
+            EpingleStation("tram", "T3a")
+            EpingleStation("bus", "141 · 163")
+            EpingleStation("bus", null)
         }
     }
 }
