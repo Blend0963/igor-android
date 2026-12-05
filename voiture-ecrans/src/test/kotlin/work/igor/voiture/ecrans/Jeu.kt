@@ -87,9 +87,9 @@ object Jeu {
         ApplicationVue("android", "Réglages d'Android", GenreApplication.Reglages),
     )
     const val METEO_BIENTOT = "12 °C · couvert · pluie vers 15 h"
-    val MOTEUR = MoteurUsine(170, 4000, 370, 1500)
+    val MOTEUR = MoteurUsine(150, 4000, 340, 1750)
     val REGLAGES = ReglagesAutoradio(
-        vehicule = "407",
+        vehicule = "Ma voiture",
         adaptateurs = listOf(
             AdaptateurVu("a", "ELM327 mini", "Classique · 00:1D:…", true), AdaptateurVu("b", "OBDII", "BLE", false),
             AdaptateurVu("c", "Téléphone", "pas un adaptateur", false),

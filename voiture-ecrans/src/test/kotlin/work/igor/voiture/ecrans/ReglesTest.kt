@@ -180,13 +180,13 @@ class ReglesTest {
     @Test fun `le couple et la puissance sont ceux du calculateur sinon une estimation sinon rien`() {
         assertNull(Regles.couple(Jeu.LECTURE, null))
         val estime = Regles.couple(Jeu.LECTURE, Jeu.MOTEUR)!!
-        assertTrue(estime > 100 && estime < 370)
+        assertTrue(estime > 100 && estime < 340)
         assertEquals(estime * 2150 / 7023, Regles.puissance(Jeu.LECTURE, Jeu.MOTEUR)!!, 0.001)
         val reel = Jeu.LECTURE.copy(mesures = Jeu.MESURES + mapOf(Pids.COUPLE_REEL to Mesure(Pids.COUPLE_REEL, 50.0, t), Pids.COUPLE_REFERENCE to Mesure(Pids.COUPLE_REFERENCE, 400.0, t)))
         assertEquals(200.0, Regles.couple(reel, null)!!, 0.001)
         // La courbe d'usine passe par ses deux chiffres.
-        assertEquals(370.0, Regles.coupleUsine(Jeu.MOTEUR, 1500.0), 0.001)
-        assertEquals(170.0, Regles.coupleUsine(Jeu.MOTEUR, 4000.0) * 4000 / 7023, 0.001)
+        assertEquals(340.0, Regles.coupleUsine(Jeu.MOTEUR, 1750.0), 0.001)
+        assertEquals(150.0, Regles.coupleUsine(Jeu.MOTEUR, 4000.0) * 4000 / 7023, 0.001)
     }
 
     @Test fun `les paves du regime`() {
