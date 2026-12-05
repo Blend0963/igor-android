@@ -50,9 +50,12 @@ import work.igor.commun.Delivery
  *                    etape ? { nom ! texte(60), arrivee ! ms } }
  *   route ?        { rue ? texte(60), limite ? entier 5 à 150 }            (objet vide permis)
  *   radar ?        { m ! mètres, quoi ! texte(40), limite ? entier 5 à 150, sansVitesse ? booléen (absent = faux) }
- *   jonction ?     { modele ! chaîne ^[a-z0-9_]{1,32}$ (refusée sinon), m ! mètres, cote ? "g" | "d",
- *                    voies ? entier 1 à 12, voiesSortie ? entier 0 à 12, branches ? entier 0 à 12, sortie ? entier 0 à 12,
+ *   jonction ?     { modele ! chaîne ^[a-z0-9_]{1,32}$ (refusée sinon), m ! entier -200 à 10 000 000 (négatif : dedans),
+ *                    cote ? "g" | "d", voies ? entier 1 à 12, voiesSortie ? entier 0 à 12, branches ? entier 0 à 12, sortie ? entier 0 à 12,
  *                    angle ? entier -360 à 360, bras ? liste de 12 au plus d'entiers -360 à 360, ville ? texte(40),
+ *                    codeVoies ? texte(64) (le code des voies, même forme que virage.voies), sortieNumero ? texte(12),
+ *                    numeros ? liste de 4 au plus de texte(24) (les écussons de la sortie), vers ? texte(80) (les lieux du panneau),
+ *                    route ? liste de 2 au plus de texte(24) (les numéros de la route qui continue),
  *                    suivant ? { picto ! liste fermée, texte ! texte(160), m ! mètres } }
  *   devant ?       liste de 24 points au plus (absent = vide). Chaque point :
  *                    t ! "c" | "f" | "j" | "p" | "w" | "e",  m ! entier -10 000 000 à 10 000 000,  nom ! texte(40)
@@ -64,10 +67,15 @@ import work.igor.commun.Delivery
  *                      "w" météo   : long ? mètres ; sorte ? "rain" | "snow" | "ice" | "fog" | "storm" | "wind" ; conseil ? texte(60)
  *                      "e" étape   : rien d'autre
  *   meteoArrivee ? { temp ! entier -80 à 60, texte ! texte(40), condition ? chaîne ^[a-z0-9-]{1,24}$ (refusée sinon) }
- *   itineraires ?  { a ! ms (date de l'offre, que `trajet_choisir` renvoie), choix ! liste de 1 à 4 de
+ *   itineraires ?  { a ! ms (date de l'offre, que `trajet_choisir` renvoie), choix ! liste de 1 à 5 de
  *                    { min ! entier 0 à 14 400, km ! nombre 0 à 10 000, nom ! texte(40), bouchonsMin ? entier 0 à 1440,
- *                      peageEur ? nombre 0 à 1000, totalEur ? nombre 0 à 10 000, estime ? booléen, zfe ? booléen, meteo ? texte(40) } }
- *   dire ?         { id ! entier 0 à 9 007 199 254 740 991, sorte ! "virage" | "alerte" | "info", texte ! texte(300) }
+ *                      peageEur ? nombre 0 à 1000, totalEur ? nombre 0 à 10 000, estime ? booléen, zfe ? booléen,
+ *                      peage ? booléen (absent = faux : l'itinéraire passe par un péage), meteo ? texte(40) } }
+ *   dire ?         { id ! entier 0 à 9 007 199 254 740 991, sorte ! "virage" | "alerte" | "info", texte ! texte(300),
+ *                    a ! ms (l'heure de naissance de la phrase, horloge du téléphone, comme `a` de la trame) }
+ *
+ * Compléments du 5 décembre (jonction.m négatif, codeVoies, sortieNumero, numeros, vers, route, choix[].peage, 5 choix,
+ * dire.a) : tous facultatifs sauf dire.a ; une trame qui ne les porte pas reste lue.
  *
  * La réponse du site : 200 { ok: true, recu: n } (n entier ≥ 0 : les autoradios du même propriétaire
  * dont le flux est ouvert). Tout le reste compte zéro autoradio : le téléphone garde la voix.
@@ -75,7 +83,7 @@ import work.igor.commun.Delivery
  * Les gestes de l'autoradio (télécommande, `POST /site/app/telecommande`, arguments stricts) :
  *   trajet_aller   { lat !, lon !, nom ! chaîne de 1 à 60 caractères une fois nettoyée (trop longue : refusée) }
  *   trajet_etape   les mêmes
- *   trajet_choisir { a ! ms (la date de l'offre), n ! entier 0 à 3 }
+ *   trajet_choisir { a ! ms (la date de l'offre), n ! entier 0 à 4 }
  *   trajet_arreter {}
  */
 
@@ -131,6 +139,16 @@ data class JonctionTrame(
     val bras: List<Int> = emptyList(),
     val ville: String? = null,
     val suivant: VirageSuivant? = null,
+    /** Le code des voies à la jonction (même forme que [VirageTrame.voies]) ; absent : celui du virage. */
+    val codeVoies: String? = null,
+    /** Le numéro de la sortie (« 17 », « 12a »). */
+    val sortieNumero: String? = null,
+    /** Les écussons de la sortie (« A 13 », « N 154 »). */
+    val numeros: List<String> = emptyList(),
+    /** Les lieux du panneau de la sortie (« Évreux, Rouen »). */
+    val vers: String? = null,
+    /** Les numéros de la route qui continue (2 au plus), sur le panneau « toutes directions ». */
+    val route: List<String> = emptyList(),
 )
 
 /** Les sortes de points de la frise « devant vous », et leur lettre dans la trame. */
@@ -173,6 +191,8 @@ data class ChoixItineraire(
     val estime: Boolean = false,
     val zfe: Boolean = false,
     val meteo: String? = null,
+    /** L'itinéraire passe par un péage (même sans prix connu). */
+    val peage: Boolean = false,
 )
 
 /** L'offre d'itinéraires, datée ([a], ms) : c'est cette date que le choix de l'autoradio renvoie. */
@@ -185,8 +205,11 @@ enum class SortePhrase(val mot: String) {
     companion object { fun de(mot: String?): SortePhrase? = entries.firstOrNull { it.mot == mot } }
 }
 
-/** La phrase à dire, une fois ([id] la distingue de la précédente). */
-data class PhraseTrame(val id: Long, val sorte: SortePhrase, val texte: String)
+/**
+ * La phrase à dire, une fois ([id] la distingue de la précédente). [a] : son heure de naissance (ms, horloge du téléphone).
+ * Obligatoire dans la trame : à l'écriture, une phrase sans heure prend celle de la trame ; à la lecture, elle est toujours là.
+ */
+data class PhraseTrame(val id: Long, val sorte: SortePhrase, val texte: String, val a: Long? = null)
 
 /** La trame entière. `guide` faux avec seulement `v`, `seq`, `a` : le battement hors guidage. */
 data class TrameGuidage(
@@ -218,7 +241,10 @@ object TrameGuidageWire {
     const val MAX_ETAPES = 8
     const val MAX_NUMEROS = 4
     const val MAX_BRAS = 12
-    const val MAX_CHOIX = 4
+    const val MAX_CHOIX = 5
+    const val MAX_ROUTE = 2
+    /** Une jonction se tient encore un peu une fois dedans (le rond-point jusqu'à sa sortie). */
+    const val MIN_JONCTION_M = -200
     const val MAX_SEQ = 9_007_199_254_740_991L
     const val MAX_MS = 9_999_999_999_999L
     const val MAX_METRES = 10_000_000
@@ -342,6 +368,10 @@ object TrameGuidageWire {
                 n("branches", j.branches); n("sortie", j.sortie); n("angle", j.angle)
                 if (j.bras.isNotEmpty()) o("bras", JsonArray(j.bras.map { JsonPrimitive(it) }))
                 tf("ville", j.ville, 40)
+                tf("codeVoies", j.codeVoies, 64); tf("sortieNumero", j.sortieNumero, 12)
+                if (j.numeros.isNotEmpty()) o("numeros", JsonArray(j.numeros.map { JsonPrimitive(propre(it, 24)) }))
+                tf("vers", j.vers, 80)
+                if (j.route.isNotEmpty()) o("route", JsonArray(j.route.map { JsonPrimitive(propre(it, 24)) }))
                 o("suivant", j.suivant?.let { s -> objet { brut("picto", s.picto); t("texte", s.texte, 160); n("m", s.m) } })
             }
         })
@@ -358,12 +388,12 @@ object TrameGuidageWire {
                 o("choix", JsonArray(i.choix.map { c ->
                     objet {
                         n("min", c.min); n("km", c.km); n("bouchonsMin", c.bouchonsMin); t("nom", c.nom, 40); n("peageEur", c.peageEur)
-                        n("totalEur", c.totalEur); b("estime", c.estime); b("zfe", c.zfe); tf("meteo", c.meteo, 40)
+                        n("totalEur", c.totalEur); b("estime", c.estime); b("zfe", c.zfe); if (c.peage) b("peage", true); tf("meteo", c.meteo, 40)
                     }
                 }))
             }
         })
-        o("dire", t.dire?.let { d -> objet { n("id", d.id); brut("sorte", d.sorte.mot); t("texte", d.texte, 300) } })
+        o("dire", t.dire?.let { d -> objet { n("id", d.id); brut("sorte", d.sorte.mot); t("texte", d.texte, 300); n("a", d.a ?: t.a) } })
     }
 
     /* ----- La lecture stricte. ----- */
@@ -435,6 +465,13 @@ object TrameGuidageWire {
         }
 
         fun objets(k: String, max: Int): List<JsonObject>? = liste(k, max)?.map { it as? JsonObject ?: throw Refus() }
+
+        /** Une liste de textes : chaque élément est une chaîne, nettoyée et coupée ; un élément vide refuse tout. */
+        fun textes(k: String, max: Int, n: Int): List<String>? = liste(k, max)?.map { e ->
+            val p = e as? JsonPrimitive ?: throw Refus()
+            if (!p.isString) throw Refus()
+            propre(p.content, n).ifEmpty { throw Refus() }
+        }
     }
 
     private fun decode(o: JsonObject): TrameGuidage? = try { trame(o) } catch (_: Refus) { null }
@@ -464,7 +501,9 @@ object TrameGuidageWire {
             },
             itineraires = c.objet("itineraires")?.let(::offre),
             dire = c.objet("dire")?.let {
-                Champs(it, "id", "sorte", "texte").run { PhraseTrame(entier("id", 0, MAX_SEQ).oblige(), SortePhrase.de(chaine("sorte")).oblige(), texte("texte", 300).oblige()) }
+                Champs(it, "id", "sorte", "texte", "a").run {
+                    PhraseTrame(entier("id", 0, MAX_SEQ).oblige(), SortePhrase.de(chaine("sorte")).oblige(), texte("texte", 300).oblige(), ms("a").oblige())
+                }
             },
         )
     }
@@ -480,11 +519,7 @@ object TrameGuidageWire {
             VirageTrame(
                 picto = picto(this), m = metres("m").oblige(), texte = texte("texte", 160).oblige(), puis = texte("puis", 80), puisM = metres("puisM"),
                 rue = texte("rue", 60), direction = texte("direction", 80),
-                numeros = liste("numeros", MAX_NUMEROS)?.map { e ->
-                    val p = e as? JsonPrimitive ?: refus()
-                    if (!p.isString) refus()
-                    propre(p.content, 24).ifEmpty { refus() }
-                } ?: emptyList(),
+                numeros = textes("numeros", MAX_NUMEROS, 24) ?: emptyList(),
                 sortie = texte("sortie", 12), voies = texte("voies", 64), voiesM = metres("voiesM"), continuez = bool("continuez") ?: false,
             )
         }
@@ -497,15 +532,18 @@ object TrameGuidageWire {
     }
 
     private fun jonction(o: JsonObject): JonctionTrame =
-        Champs(o, "modele", "m", "cote", "voies", "voiesSortie", "branches", "sortie", "angle", "bras", "ville", "suivant").run {
+        Champs(o, "modele", "m", "cote", "voies", "voiesSortie", "branches", "sortie", "angle", "bras", "ville", "suivant",
+            "codeVoies", "sortieNumero", "numeros", "vers", "route").run {
             JonctionTrame(
-                modele = chaine("modele")?.takeIf(MODELE::matches).oblige(), m = metres("m").oblige(),
+                modele = chaine("modele")?.takeIf(MODELE::matches).oblige(), m = petit("m", MIN_JONCTION_M, MAX_METRES).oblige(),
                 cote = chaine("cote")?.also { if (it != "g" && it != "d") refus() },
                 voies = petit("voies", 1, 12), voiesSortie = petit("voiesSortie", 0, 12), branches = petit("branches", 0, 12), sortie = petit("sortie", 0, 12),
                 angle = petit("angle", -360, 360),
                 bras = liste("bras", MAX_BRAS)?.map { e -> Champs(JsonObject(mapOf("x" to e)), "x").petit("x", -360, 360).oblige() } ?: emptyList(),
                 ville = texte("ville", 40),
                 suivant = objet("suivant")?.let { Champs(it, "picto", "texte", "m").run { VirageSuivant(picto(this), texte("texte", 160).oblige(), metres("m").oblige()) } },
+                codeVoies = texte("codeVoies", 64), sortieNumero = texte("sortieNumero", 12), numeros = textes("numeros", MAX_NUMEROS, 24) ?: emptyList(),
+                vers = texte("vers", 80), route = textes("route", MAX_ROUTE, 24) ?: emptyList(),
             )
         }
 
@@ -529,10 +567,11 @@ object TrameGuidageWire {
 
     private fun offre(o: JsonObject): OffreItineraires = Champs(o, "a", "choix").run {
         val choix = objets("choix", MAX_CHOIX).oblige().map {
-            Champs(it, "min", "km", "bouchonsMin", "nom", "peageEur", "totalEur", "estime", "zfe", "meteo").run {
+            Champs(it, "min", "km", "bouchonsMin", "nom", "peageEur", "totalEur", "estime", "zfe", "peage", "meteo").run {
                 ChoixItineraire(
                     petit("min", 0, 14_400).oblige(), nombre("km", 0.0, 10_000.0).oblige(), texte("nom", 40).oblige(), petit("bouchonsMin", 0, 1440),
                     nombre("peageEur", 0.0, 1_000.0), nombre("totalEur", 0.0, 10_000.0), bool("estime") ?: false, bool("zfe") ?: false, texte("meteo", 40),
+                    bool("peage") ?: false,
                 )
             }
         }

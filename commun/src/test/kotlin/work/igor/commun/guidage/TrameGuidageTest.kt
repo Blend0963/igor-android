@@ -76,7 +76,7 @@ private val COMPLETE = TrameGuidage(
     ),
     meteoArrivee = MeteoArriveeTrame(7, "pluie", "rainy"),
     itineraires = OffreItineraires(1_796_480_000_000, listOf(ChoixItineraire(38, 21.7, "Le plus rapide", 0, 3.4, 6.1, false, false, "pluie vers 18 h"))),
-    dire = PhraseTrame(87, SortePhrase.Virage, "Dans 400 mètres, tournez à droite"),
+    dire = PhraseTrame(87, SortePhrase.Virage, "Dans 400 mètres, tournez à droite", 1_796_479_999_000),
 )
 
 class TrameGuidageAllerRetourTest {
@@ -114,7 +114,7 @@ class TrameGuidageAllerRetourTest {
                           { "t": "e", "m": 6000, "nom": "Total" } ],
               "meteoArrivee": { "temp": 7, "texte": "pluie", "condition": "rainy" },
               "itineraires": { "a": 1796480000000, "choix": [ { "min": 38, "km": 21.7, "bouchonsMin": 0, "nom": "Le plus rapide", "peageEur": 3.4, "totalEur": 6.1, "estime": false, "zfe": false, "meteo": "pluie vers 18 h" } ] },
-              "dire": { "id": 87, "sorte": "virage", "texte": "Dans 400 mètres, tournez à droite" } }""",
+              "dire": { "id": 87, "sorte": "virage", "texte": "Dans 400 mètres, tournez à droite", "a": 1796479999000 } }""",
         )
         assertEquals(COMPLETE, t)
     }
@@ -133,11 +133,11 @@ class TrameGuidageAllerRetourTest {
     }
 
     @Test fun `guide faux accepte une offre d'itineraires et une phrase`() {
-        val t = lire(avec(""""itineraires":{"a":9,"choix":[{"min":1,"km":0.4,"nom":"Le seul"}]},"dire":{"id":1,"sorte":"alerte","texte":"Radar"}""", guide = false))!!
+        val t = lire(avec(""""itineraires":{"a":9,"choix":[{"min":1,"km":0.4,"nom":"Le seul"}]},"dire":{"id":1,"sorte":"alerte","texte":"Radar","a":1}""", guide = false))!!
         assertFalse(t.guide)
         assertEquals(ChoixItineraire(1, 0.4, "Le seul"), t.itineraires!!.choix.single())
         assertEquals(SortePhrase.Alerte, t.dire!!.sorte)
-        assertEquals(SortePhrase.Info, lire(avec(""""dire":{"id":1,"sorte":"info","texte":"x"}"""))!!.dire!!.sorte)
+        assertEquals(SortePhrase.Info, lire(avec(""""dire":{"id":1,"sorte":"info","texte":"x","a":1}"""))!!.dire!!.sorte)
     }
 }
 
@@ -173,7 +173,7 @@ class TrameGuidageStricteTest {
         refuse(""""meteoArrivee":{"temp":1,"texte":"A","x":1}""")
         refuse(""""itineraires":{"a":1,"choix":[{"min":1,"km":1,"nom":"A"}],"x":1}""")
         refuse(""""itineraires":{"a":1,"choix":[{"min":1,"km":1,"nom":"A","x":1}]}""")
-        refuse(""""dire":{"id":1,"sorte":"virage","texte":"A","x":1}""")
+        refuse(""""dire":{"id":1,"sorte":"virage","texte":"A","a":1,"x":1}""")
     }
 
     @Test fun `null et les mauvais types sont refuses`() {
@@ -327,10 +327,10 @@ class TrameGuidageStricteTest {
         refuse(""""meteoArrivee":{"temp":1,"texte":"A","condition":"${"a".repeat(25)}"}""")
     }
 
-    @Test fun `l'offre d'itineraires, de 1 a 4`() {
-        val c = """{"min":14400,"km":10000,"nom":"A","bouchonsMin":1440,"peageEur":1000,"totalEur":10000,"estime":true,"zfe":true,"meteo":"B"}"""
-        assertEquals(4, lire(avec(""""itineraires":{"a":1,"choix":[${List(4) { c }.joinToString(",")}]}"""))!!.itineraires!!.choix.size)
-        refuse(""""itineraires":{"a":1,"choix":[${List(5) { c }.joinToString(",")}]}""")
+    @Test fun `l'offre d'itineraires, de 1 a 5`() {
+        val c = """{"min":14400,"km":10000,"nom":"A","bouchonsMin":1440,"peageEur":1000,"totalEur":10000,"estime":true,"zfe":true,"peage":true,"meteo":"B"}"""
+        assertEquals(5, lire(avec(""""itineraires":{"a":1,"choix":[${List(5) { c }.joinToString(",")}]}"""))!!.itineraires!!.choix.size)
+        refuse(""""itineraires":{"a":1,"choix":[${List(6) { c }.joinToString(",")}]}""")
         refuse(""""itineraires":{"a":1,"choix":[]}""")
         refuse(""""itineraires":{"a":1}""")
         refuse(""""itineraires":{"choix":[$c]}""")
@@ -352,18 +352,18 @@ class TrameGuidageStricteTest {
     }
 
     @Test fun `la phrase a dire`() {
-        accepte(""""dire":{"id":0,"sorte":"virage","texte":"A"}""")
-        refuse(""""dire":{"sorte":"virage","texte":"A"}""")
-        refuse(""""dire":{"id":-1,"sorte":"virage","texte":"A"}""")
-        refuse(""""dire":{"id":1.5,"sorte":"virage","texte":"A"}""")
-        refuse(""""dire":{"id":1,"texte":"A"}""")
-        refuse(""""dire":{"id":1,"sorte":"chanson","texte":"A"}""")
-        refuse(""""dire":{"id":1,"sorte":"virage"}""")
-        refuse(""""dire":{"id":1,"sorte":"virage","texte":" \n "}""")
+        accepte(""""dire":{"id":0,"sorte":"virage","texte":"A","a":0}""")
+        refuse(""""dire":{"sorte":"virage","texte":"A","a":1}""")
+        refuse(""""dire":{"id":-1,"sorte":"virage","texte":"A","a":1}""")
+        refuse(""""dire":{"id":1.5,"sorte":"virage","texte":"A","a":1}""")
+        refuse(""""dire":{"id":1,"texte":"A","a":1}""")
+        refuse(""""dire":{"id":1,"sorte":"chanson","texte":"A","a":1}""")
+        refuse(""""dire":{"id":1,"sorte":"virage","a":1}""")
+        refuse(""""dire":{"id":1,"sorte":"virage","texte":" \n ","a":1}""")
     }
 
     @Test fun `les textes sont nettoyes et coupes a leur borne`() {
-        val t = lire(avec(""""destination":{"nom":"  Mai\u0007son\tbleue\r\nici ","lat":1,"lon":2},"virage":{"picto":"arrow-up","m":1,"texte":"${"t".repeat(500)}","puis":"${"p".repeat(200)}","rue":"   ","direction":"${"d".repeat(200)}","numeros":["${"n".repeat(60)}"],"sortie":"${"s".repeat(40)}","voies":"${"v".repeat(100)}"},"dire":{"id":1,"sorte":"virage","texte":"${"x".repeat(900)}"},"radar":{"m":1,"quoi":"${"q".repeat(90)}"},"devant":[{"t":"w","m":1,"nom":"${"n".repeat(90)}","conseil":"${"c".repeat(90)}"}],"meteoArrivee":{"temp":1,"texte":"${"m".repeat(90)}"},"route":{"rue":"${"r".repeat(90)}"},"jonction":{"modele":"a","m":1,"ville":"${"v".repeat(90)}"}"""))!!
+        val t = lire(avec(""""destination":{"nom":"  Mai\u0007son\tbleue\r\nici ","lat":1,"lon":2},"virage":{"picto":"arrow-up","m":1,"texte":"${"t".repeat(500)}","puis":"${"p".repeat(200)}","rue":"   ","direction":"${"d".repeat(200)}","numeros":["${"n".repeat(60)}"],"sortie":"${"s".repeat(40)}","voies":"${"v".repeat(100)}"},"dire":{"id":1,"sorte":"virage","texte":"${"x".repeat(900)}","a":1},"radar":{"m":1,"quoi":"${"q".repeat(90)}"},"devant":[{"t":"w","m":1,"nom":"${"n".repeat(90)}","conseil":"${"c".repeat(90)}"}],"meteoArrivee":{"temp":1,"texte":"${"m".repeat(90)}"},"route":{"rue":"${"r".repeat(90)}"},"jonction":{"modele":"a","m":1,"ville":"${"v".repeat(90)}"}"""))!!
         assertEquals("Maison bleue ici", t.destination!!.nom)
         assertEquals(160, t.virage!!.texte.length)
         assertEquals(80, t.virage!!.puis!!.length)
@@ -389,7 +389,7 @@ class TrameGuidageStricteTest {
     }
 
     @Test fun `une trame de plus de 8 Ko est refusee, a la lecture`() {
-        val juste = """{"v":1,"seq":1,"a":1,"guide":true,"dire":{"id":1,"sorte":"info","texte":"A"}}"""
+        val juste = """{"v":1,"seq":1,"a":1,"guide":true,"dire":{"id":1,"sorte":"info","texte":"A","a":1}}"""
         assertNotNull(lire(juste))
         // Les mêmes champs, valides un à un, mais 8 Ko passés (des espaces suffisent : c'est le corps qui compte).
         val grosse = juste.dropLast(1) + " ".repeat(TrameGuidageWire.MAX_OCTETS) + "}"
@@ -427,7 +427,7 @@ class TrameGuidageEcritureTest {
 
     @Test fun `trop grosse, la trame perd ses points les plus lointains, jamais le virage`() {
         val points = List(24) { PointDevant(SortePoint.Meteo, 1_000 * (it + 1), "é".repeat(40), long = 5_000, sorte = "rain", conseil = "\"".repeat(60)) }
-        val t = COMPLETE.copy(devant = points, dire = PhraseTrame(1, SortePhrase.Info, "€".repeat(300)), virage = COMPLETE.virage!!.copy(texte = "€".repeat(160), direction = "€".repeat(80)))
+        val t = COMPLETE.copy(devant = points, dire = PhraseTrame(1, SortePhrase.Info, "€".repeat(300), 5), virage = COMPLETE.virage!!.copy(texte = "€".repeat(160), direction = "€".repeat(80)))
         val corps = TrameGuidageWire.body(t)!!
         assertTrue(corps.size <= TrameGuidageWire.MAX_OCTETS)
         val lu = lire(String(corps))!!
@@ -475,6 +475,8 @@ class GesteTrajetTest {
         fun lu(nom: String, a: String) = GesteTrajetWire.lire(nom, args(a))
         assertEquals(GesteTrajet.Aller(90.0, -180.0, "A"), lu("trajet_aller", """{"lat":90,"lon":-180,"nom":" A\u0007 "}"""))
         assertEquals(GesteTrajet.Choisir(0, 3), lu("trajet_choisir", """{"a":0,"n":3}"""))
+        // Cinq itinéraires au plus : le cinquième se choisit.
+        assertEquals(GesteTrajet.Choisir(0, 4), lu("trajet_choisir", """{"a":0,"n":4}"""))
         for ((nom, a) in listOf(
             "trajet_aller" to """{"lat":1,"lon":2}""", "trajet_aller" to """{"lat":1,"nom":"A"}""", "trajet_aller" to """{"lon":1,"nom":"A"}""",
             "trajet_aller" to """{"lat":90.5,"lon":2,"nom":"A"}""", "trajet_aller" to """{"lat":1,"lon":-181,"nom":"A"}""",
@@ -482,7 +484,7 @@ class GesteTrajetTest {
             "trajet_aller" to """{"lat":1,"lon":2,"nom":"${"n".repeat(61)}"}""", "trajet_aller" to """{"lat":1,"lon":2,"nom":12}""",
             "trajet_aller" to """{"lat":1,"lon":2,"nom":"A","x":1}""", "trajet_aller" to """{"lat":null,"lon":2,"nom":"A"}""",
             "trajet_etape" to """{"lat":1,"lon":2}""", "trajet_etape" to """{"lat":1,"lon":2,"nom":"A","via":true}""",
-            "trajet_choisir" to """{"a":1}""", "trajet_choisir" to """{"n":1}""", "trajet_choisir" to """{"a":1,"n":4}""",
+            "trajet_choisir" to """{"a":1}""", "trajet_choisir" to """{"n":1}""", "trajet_choisir" to """{"a":1,"n":5}""",
             "trajet_choisir" to """{"a":1,"n":-1}""", "trajet_choisir" to """{"a":-1,"n":0}""", "trajet_choisir" to """{"a":1,"n":0.5}""",
             "trajet_choisir" to """{"a":"1","n":0}""", "trajet_choisir" to """{"a":1,"n":0,"x":1}""", "trajet_choisir" to """{"a":10000000000000,"n":0}""",
             "trajet_arreter" to """{"tout":true}""", "trajet_detruire" to "{}", "appeler" to """{"numero":"0612345678"}""",
@@ -547,7 +549,7 @@ class GuidageFluxTest {
         assertNull(evenement("guidage", "pas du json"))
         assertNull(evenement("guidage", """{"v":2,"seq":7,"a":1,"guide":false}"""))
         assertNull(evenement("guidage", """{"v":1,"seq":7,"a":1,"guide":false,"espion":true}"""))
-        assertNull(evenement("guidage", """{"v":1,"seq":7,"a":1,"guide":true,"dire":{"id":1,"sorte":"info","texte":"${"x".repeat(9000)}"}}"""))
+        assertNull(evenement("guidage", """{"v":1,"seq":7,"a":1,"guide":true,"dire":{"id":1,"sorte":"info","texte":"${"x".repeat(9000)}","a":1}}"""))
         assertEquals(Event.Guidage(BATTEMENT.copy(seq = 8)), evenement("guidage", """{"v":1,"seq":8,"a":1796480000000,"guide":false}"""))
     }
 
@@ -645,5 +647,90 @@ class GuidageEnvoiTest {
         assertEquals("trajet_aller", envoye["nom"]!!.jsonPrimitive.content)
         assertEquals(JsonObject(mapOf("lat" to JsonPrimitive(48.9), "lon" to JsonPrimitive(2.3), "nom" to JsonPrimitive("Maison"))), envoye["arguments"])
         assertEquals(ActionError.Offline, (c.remote(PhoneAction.Trajet(GesteTrajet.Arreter)) as ActionOutcome.Err).error)
+    }
+}
+
+/** Les compléments du 5 décembre (inventaire § 9) : mêmes noms et mêmes bornes que le site (lot S2). */
+class TrameGuidageComplementsTest {
+    private fun refuse(champ: String) = assertNull(champ, lire(avec(champ)))
+    private fun jx(plus: String) = lire(avec(""""jonction":{"modele":"sortie_droite","m":600$plus}"""))?.jonction
+
+    @Test fun `une trame d'avant les complements reste lue`() {
+        val t = lire(avec(""""jonction":{"modele":"rond_point","m":5,"sortie":2},"itineraires":{"a":1,"choix":[{"min":1,"km":1,"nom":"A"}]}"""))!!
+        assertEquals(JonctionTrame("rond_point", 5, sortie = 2), t.jonction)
+        assertNull(t.jonction!!.codeVoies); assertNull(t.jonction!!.sortieNumero); assertNull(t.jonction!!.vers)
+        assertTrue(t.jonction!!.numeros.isEmpty()); assertTrue(t.jonction!!.route.isEmpty())
+        assertFalse(t.itineraires!!.choix.single().peage)
+    }
+
+    @Test fun `la distance de la jonction descend jusqu'a -200 m, une fois dedans`() {
+        assertEquals(-200, lire(avec(""""jonction":{"modele":"rond_point","m":-200}"""))!!.jonction!!.m)
+        assertEquals(-1, lire(avec(""""jonction":{"modele":"rond_point","m":-1}"""))!!.jonction!!.m)
+        assertEquals(10_000_000, lire(avec(""""jonction":{"modele":"rond_point","m":10000000}"""))!!.jonction!!.m)
+        refuse(""""jonction":{"modele":"rond_point","m":-201}""")
+        refuse(""""jonction":{"modele":"rond_point","m":10000001}""")
+        refuse(""""jonction":{"modele":"rond_point","m":-1.5}""")
+        // Les autres distances restent positives.
+        refuse(""""virage":{"picto":"arrow-up","m":-1,"texte":"A"}""")
+        refuse(""""jonction":{"modele":"a","m":1,"suivant":{"picto":"arrow-up","texte":"A","m":-1}}""")
+    }
+
+    @Test fun `le panneau de la sortie - voies, numero, ecussons, lieux, route qui continue`() {
+        val j = jx(""","codeVoies":"s,s,sb*b,r*r","sortieNumero":"17","numeros":["N 154","A 13"],"vers":"Évreux, Rouen","route":["A 13","E 5"]""")!!
+        assertEquals("s,s,sb*b,r*r", j.codeVoies); assertEquals("17", j.sortieNumero); assertEquals(listOf("N 154", "A 13"), j.numeros)
+        assertEquals("Évreux, Rouen", j.vers); assertEquals(listOf("A 13", "E 5"), j.route)
+        // Textes nettoyés et coupés à leur borne ; vides : absents.
+        val c = jx(""","codeVoies":"${"v".repeat(100)}","sortieNumero":"${"s".repeat(40)}","numeros":["${"n".repeat(60)}"],"vers":"${"d".repeat(200)}","route":["${"r".repeat(60)}"]""")!!
+        assertEquals(64, c.codeVoies!!.length); assertEquals(12, c.sortieNumero!!.length); assertEquals(24, c.numeros.single().length)
+        assertEquals(80, c.vers!!.length); assertEquals(24, c.route.single().length)
+        val vide = jx(""","codeVoies":" ","sortieNumero":"\t","vers":"  """")!!
+        assertNull(vide.codeVoies); assertNull(vide.sortieNumero); assertNull(vide.vers)
+        // Les listes : 4 écussons, 2 numéros de route, aucun élément vide, que des chaînes.
+        assertEquals(4, jx(""","numeros":["A","B","C","D"]""")!!.numeros.size)
+        refuse(""""jonction":{"modele":"a","m":1,"numeros":["A","B","C","D","E"]}""")
+        refuse(""""jonction":{"modele":"a","m":1,"numeros":["A",""]}""")
+        refuse(""""jonction":{"modele":"a","m":1,"numeros":[13]}""")
+        refuse(""""jonction":{"modele":"a","m":1,"numeros":"A 13"}""")
+        refuse(""""jonction":{"modele":"a","m":1,"route":["A","B","C"]}""")
+        refuse(""""jonction":{"modele":"a","m":1,"route":"A 13"}""")
+        refuse(""""jonction":{"modele":"a","m":1,"route":[" "]}""")
+        refuse(""""jonction":{"modele":"a","m":1,"route":null}""")
+        refuse(""""jonction":{"modele":"a","m":1,"codeVoies":12}""")
+        refuse(""""jonction":{"modele":"a","m":1,"sortieNumero":17}""")
+        refuse(""""jonction":{"modele":"a","m":1,"vers":["A"]}""")
+    }
+
+    @Test fun `un itineraire dit s'il passe par un peage`() {
+        fun choix(x: String) = lire(avec(""""itineraires":{"a":1,"choix":[{"min":1,"km":1,"nom":"A"$x}]}"""))?.itineraires?.choix?.single()
+        assertTrue(choix(""","peage":true""")!!.peage)
+        assertFalse(choix(""","peage":false""")!!.peage)
+        assertNull(choix(""","peage":"oui""""))
+        assertNull(choix(""","peage":1"""))
+        assertNull(choix(""","peage":null"""))
+    }
+
+    @Test fun `la phrase porte son heure de naissance, obligatoire`() {
+        assertEquals(1_796_479_999_000, lire(avec(""""dire":{"id":1,"sorte":"virage","texte":"A","a":1796479999000}"""))!!.dire!!.a)
+        refuse(""""dire":{"id":1,"sorte":"virage","texte":"A"}""")
+        refuse(""""dire":{"id":1,"sorte":"virage","texte":"A","a":-1}""")
+        refuse(""""dire":{"id":1,"sorte":"virage","texte":"A","a":10000000000000}""")
+        refuse(""""dire":{"id":1,"sorte":"virage","texte":"A","a":"1"}""")
+        refuse(""""dire":{"id":1,"sorte":"virage","texte":"A","a":1.5}""")
+        // Écrite sans heure, la phrase prend celle de la trame : ce qui part est toujours lisible.
+        val t = BATTEMENT.copy(guide = true, dire = PhraseTrame(3, SortePhrase.Alerte, "Radar"))
+        assertEquals(PhraseTrame(3, SortePhrase.Alerte, "Radar", BATTEMENT.a), lire(String(TrameGuidageWire.body(t)!!))!!.dire)
+    }
+
+    @Test fun `les complements font l'aller et retour`() {
+        val t = COMPLETE.copy(
+            jonction = COMPLETE.jonction!!.copy(m = -80, codeVoies = "s,s,r*r", sortieNumero = "17", numeros = listOf("N 154"), vers = "Évreux", route = listOf("A 13")),
+            itineraires = OffreItineraires(9, List(5) { ChoixItineraire(20 + it, 10.0, "Choix $it", peage = it % 2 == 0) }),
+        )
+        assertEquals(t, lire(String(TrameGuidageWire.body(t)!!)))
+        // Un choix sans péage n'écrit pas la clé (le site d'avant la lit encore).
+        assertFalse(String(TrameGuidageWire.body(COMPLETE)!!).contains("peage\""))
+        assertNull(TrameGuidageWire.body(COMPLETE.copy(jonction = COMPLETE.jonction!!.copy(m = -201))))
+        assertNull(TrameGuidageWire.body(COMPLETE.copy(itineraires = OffreItineraires(9, List(6) { ChoixItineraire(1, 1.0, "A") }))))
+        assertNull(TrameGuidageWire.body(COMPLETE.copy(jonction = COMPLETE.jonction!!.copy(route = listOf("A", "B", "C")))))
     }
 }
