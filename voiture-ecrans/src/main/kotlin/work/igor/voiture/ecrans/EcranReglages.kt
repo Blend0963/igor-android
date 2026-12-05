@@ -46,6 +46,7 @@ internal fun EcranReglages(v: Vue) {
                 PageReglages.Mesures -> Mesures(v)
                 PageReglages.Defauts -> Defauts(v)
                 PageReglages.Envoi -> Envoi(v)
+                PageReglages.Moteur -> PageMoteur(v)
                 PageReglages.Quand -> Quand(v)
                 PageReglages.Journal -> Journal(v)
                 PageReglages.Gps -> Gps(v)
@@ -116,6 +117,7 @@ private fun Liste(v: Vue, page: PageReglages) {
         Entree(PageReglages.Protocole, Icone.Protocole, if (v.reglages.protocole == null) "auto" else "forcé"),
         Entree(PageReglages.Mesures, Icone.Jauge, "${v.reglages.mesures.size}"),
         Entree(PageReglages.Defauts, Icone.Moteur, e.defauts?.let { d -> "${(d.codes + d.enAttente).map { it.code }.toSet().count { it !in v.ignores }}" } ?: ""),
+        Entree(PageReglages.Moteur, Icone.Chrono, if (v.reglages.moteur == null) "à régler" else ""),
         Entree(PageReglages.Envoi, Icone.Envoi, Regles.motFile(e.file, v.lien)),
         Entree(PageReglages.Quand, Icone.Horloge),
         Entree(PageReglages.Journal, Icone.Journal),
@@ -144,7 +146,7 @@ private fun Liste(v: Vue, page: PageReglages) {
 }
 
 @Composable
-private fun Entete(titre: String, aide: String, suite: String = "") {
+internal fun Entete(titre: String, aide: String, suite: String = "") {
     Row(verticalAlignment = Alignment.Bottom) {
         Texte(titre, 22, lignes = 1)
         if (suite.isNotEmpty()) Texte(suite, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp, bottom = 2.dp))
@@ -153,7 +155,7 @@ private fun Entete(titre: String, aide: String, suite: String = "") {
 }
 
 @Composable
-private fun Boutons(contenu: @Composable () -> Unit) {
+internal fun Boutons(contenu: @Composable () -> Unit) {
     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { contenu() }
 }
 

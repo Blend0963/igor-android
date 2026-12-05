@@ -3,6 +3,7 @@ package work.igor.telephone.voiture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.voiture.ecrans.ChampMoteur
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.EcranSysteme
 import work.igor.voiture.ecrans.GesteAutoradio
@@ -102,5 +103,13 @@ class AiguillageTest {
         assertEquals(Suite.Application("org.exemple.cartes"), Aiguillage.suit(GesteAutoradio.OuvrirApplication("org.exemple.cartes"), c))
         sansEffet(GesteAutoradio.OuvrirApplication("org.exemple.ailleurs"))
         for (e in EcranSysteme.entries) assertEquals(Suite.Systeme(e), Aiguillage.suit(GesteAutoradio.Systeme(e), c))
+    }
+
+    @Test fun `les chiffres du moteur se reglent dans leurs bornes, et Igor les reprend`() {
+        assertEquals(Suite.ChiffreMoteur(ChampMoteur.Chevaux, 150), Aiguillage.suit(GesteAutoradio.ChiffreMoteur(ChampMoteur.Chevaux, 150), c))
+        assertEquals(Suite.ChiffreMoteur(ChampMoteur.Couple, null), Aiguillage.suit(GesteAutoradio.ChiffreMoteur(ChampMoteur.Couple, null), c))
+        sansEffet(GesteAutoradio.ChiffreMoteur(ChampMoteur.Chevaux, 5000))
+        sansEffet(GesteAutoradio.ChiffreMoteur(ChampMoteur.RegimeCouple, 50))
+        assertEquals(Suite.ReprendreChiffres, Aiguillage.suit(GesteAutoradio.ReprendreChiffresIgor, c.copy(appaire = false)))
     }
 }

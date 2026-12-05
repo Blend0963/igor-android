@@ -15,6 +15,7 @@ import work.igor.commun.MediaInfo
 import work.igor.commun.PhoneState
 import work.igor.voiture.android.Adaptateur
 import work.igor.voiture.android.Lien
+import work.igor.voiture.ecrans.ChampMoteur
 import work.igor.voiture.ecrans.CodeIgnore
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.EtatLien
@@ -109,6 +110,9 @@ class ConversionsTest {
         assertNull(Conversions.moteur(v.copy(coupleNm = null)))
         assertNull(Conversions.moteur(v.copy(chevaux = null)))
         assertNull(Conversions.moteur(null))
+        // Les chiffres du carnet, champ par champ (pour ne remplir que les champs vides de l'autoradio), dans leurs bornes
+        assertEquals(mapOf(ChampMoteur.Chevaux to 90, ChampMoteur.RegimePuissance to 5000, ChampMoteur.RegimeCouple to 2500), Conversions.chiffresIgor(v.copy(coupleNm = 9_999)))
+        assertEquals(emptyMap<ChampMoteur, Int>(), Conversions.chiffresIgor(null))
         // Sans nom donné par le site : celui réglé sur l'appareil, s'il y en a un.
         assertEquals("Ma voiture", Conversions.vehicule(v.copy(nom = null), regle = "Ma voiture"))
         assertEquals("", Conversions.vehicule(null, regle = ""))

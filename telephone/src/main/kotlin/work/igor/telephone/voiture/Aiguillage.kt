@@ -1,5 +1,6 @@
 package work.igor.telephone.voiture
 
+import work.igor.voiture.ecrans.ChampMoteur
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.EcranSysteme
 import work.igor.voiture.ecrans.GesteAutoradio
@@ -42,6 +43,9 @@ sealed interface Suite {
     data class Musique(val commande: CommandeMusique) : Suite
     data class Application(val id: String) : Suite
     data class Systeme(val ecran: EcranSysteme) : Suite
+    /** Un chiffre d'usine réglé ici (null : effacé), et l'oubli de tous ceux réglés ici. */
+    data class ChiffreMoteur(val champ: ChampMoteur, val valeur: Int?) : Suite
+    data object ReprendreChiffres : Suite
     /** Le lanceur d'origine de l'autoradio (la sortie quand Igor est l'écran d'accueil). */
     data object AncienAccueil : Suite
     data class SansEffet(val raison: String) : Suite
@@ -89,5 +93,8 @@ object Aiguillage {
         is GesteAutoradio.Systeme -> Suite.Systeme(g.ecran)
         GesteAutoradio.OublierAppareil -> if (c.appaire) Suite.Oublier else Suite.SansEffet(NON_APPAIRE)
         GesteAutoradio.AncienAccueil -> Suite.AncienAccueil
+        is GesteAutoradio.ChiffreMoteur ->
+            if (g.valeur?.let(g.champ::valide) == false) Suite.SansEffet("${g.champ.nom} : ${g.champ.bornes}.") else Suite.ChiffreMoteur(g.champ, g.valeur)
+        GesteAutoradio.ReprendreChiffresIgor -> Suite.ReprendreChiffres
     }
 }

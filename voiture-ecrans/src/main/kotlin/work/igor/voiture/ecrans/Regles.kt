@@ -413,11 +413,15 @@ object Regles {
      */
     fun coupleUsine(m: MoteurUsine, regime: Double): Double {
         val coupleAPuissance = m.chevaux * 7023.0 / m.regimePuissance
+        // Le plateau du couple maximal : du régime de couple à sa fin (réglable), toujours avant la puissance maximale
+        // (la courbe passe par elle).
+        val finPlateau = maxOf(m.regimeCouple, minOf(m.finPlateau ?: ChiffresMoteur.FIN_PLATEAU_DEFAUT, m.regimePuissance - 1))
         return when {
             regime <= 0 -> 0.0
             regime < m.regimeCouple -> m.coupleNm * (0.45 + 0.55 * regime / m.regimeCouple)
+            regime <= finPlateau -> m.coupleNm.toDouble()
             regime <= m.regimePuissance ->
-                m.coupleNm + (coupleAPuissance - m.coupleNm) * (regime - m.regimeCouple) / (m.regimePuissance - m.regimeCouple).coerceAtLeast(1)
+                m.coupleNm + (coupleAPuissance - m.coupleNm) * (regime - finPlateau) / (m.regimePuissance - finPlateau).coerceAtLeast(1)
             else -> coupleAPuissance * (1 - (regime - m.regimePuissance) / m.regimePuissance).coerceAtLeast(0.0)
         }
     }

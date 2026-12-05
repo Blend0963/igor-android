@@ -58,6 +58,8 @@ import work.igor.voiture.android.gps.GpsUsb
 import work.igor.voiture.android.gps.PositionFictive
 import work.igor.voiture.ecrans.ApplicationVue
 import work.igor.voiture.ecrans.CarnetVu
+import work.igor.voiture.ecrans.ChampMoteur
+import work.igor.voiture.ecrans.ChiffresMoteur
 import work.igor.voiture.ecrans.EcranSysteme
 import work.igor.voiture.ecrans.EtatLien
 import work.igor.voiture.ecrans.GenreApplication
@@ -393,6 +395,8 @@ object Autoradio {
         val r = reglages
         val store = runCatching { Store(app) }.getOrNull()
         val vehicule = dernierCarnet?.first?.vehicule
+        val locaux = Conversions.chiffresLocaux(memoire::lit)
+        val igor = Conversions.chiffresIgor(vehicule)
         _reglages.update { avant ->
             avant.copy(
                 vehicule = Conversions.vehicule(vehicule, memoire.lit(Reglages.NOM).orEmpty()),
@@ -411,8 +415,10 @@ object Autoradio {
                 journal = Voiture.journal.lignes.value,
                 applications = applications,
                 version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull(),
-                // Les chiffres d'usine du moteur viennent du site (carnet) ; sans les quatre, rien n'est estimé.
-                moteur = Conversions.moteur(vehicule),
+                // Les chiffres d'usine : ceux réglés ici, sinon ceux du carnet ; sans les quatre, rien n'est estimé.
+                chiffresLocaux = locaux,
+                chiffresIgor = igor,
+                moteur = ChiffresMoteur.fusion(locaux, igor),
                 refusCarnet = refusCarnet,
             )
         }
@@ -495,6 +501,9 @@ object Autoradio {
             is Suite.Application -> runCatching { app.packageManager.getLaunchIntentForPackage(s.id)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             is Suite.Systeme -> systeme(s.ecran)
             Suite.AncienAccueil -> ancienAccueil()
+            // Gardés sur l'autoradio (avec ses autres réglages) : ils restent quand l'appareil est oublié.
+            is Suite.ChiffreMoteur -> memoire.ecrit(Conversions.cleChiffre(s.champ), s.valeur?.toString())
+            Suite.ReprendreChiffres -> ChampMoteur.entries.forEach { memoire.ecrit(Conversions.cleChiffre(it), null) }
             is Suite.SansEffet -> Voiture.signale(s.raison)
         }
         rafraichit()

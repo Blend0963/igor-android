@@ -13,7 +13,7 @@ enum class Onglet(val nom: String) { Route("Route"), Telemetrie("Télémétrie")
 enum class PageReglages(val nom: String, val parent: PageReglages?) {
     Accueil("Réglages", null),
     Obd("Voiture · OBD", Accueil),
-    Adaptateur("Adaptateur", Obd), Protocole("Protocole", Obd), Mesures("Mesures", Obd), Defauts("Défauts", Obd),
+    Adaptateur("Adaptateur", Obd), Protocole("Protocole", Obd), Mesures("Mesures", Obd), Defauts("Défauts", Obd), Moteur("Chiffres du moteur", Obd),
     Envoi("Envoi à Igor", Obd), Quand("Quand lire", Obd), Journal("Journal", Obd),
     Gps("GPS", Accueil), Igor("Igor", Accueil), Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), APropos("À propos", Accueil);
 

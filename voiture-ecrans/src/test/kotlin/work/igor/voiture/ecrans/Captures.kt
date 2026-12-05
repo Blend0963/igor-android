@@ -176,6 +176,14 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun obdMesures() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Mesures)) }
     @Test fun obdDefauts() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Defauts)) }
     @Test fun obdDefautsPresents() { capture(FaussesPortes(Jeu.DEFAUTS.copy(mesures = Jeu.MESURES)), page(PageReglages.Defauts)) }
+    /** Les chiffres d'usine : deux réglés ici, les autres pris du carnet (en gris). */
+    @Test fun obdMoteur() {
+        val r = Jeu.REGLAGES.copy(
+            chiffresLocaux = mapOf(ChampMoteur.Chevaux to 120, ChampMoteur.FinPlateau to 3000),
+            chiffresIgor = mapOf(ChampMoteur.Chevaux to 110, ChampMoteur.RegimePuissance to 4200, ChampMoteur.Couple to 280, ChampMoteur.RegimeCouple to 1800),
+        )
+        capture(FaussesPortes(Jeu.CONTACT, reglages = r), page(PageReglages.Moteur))
+    }
     @Test fun obdEnvoi() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Envoi)) }
     @Test fun obdEnvoiHorsLigne() {
         val r = capture(FaussesPortes(Jeu.HORS_LIGNE.copy(file = Jeu.FILE_HORS_LIGNE.copy(refuses = 1)), EtatLien.HorsLigne), page(PageReglages.Envoi))

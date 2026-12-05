@@ -10,6 +10,8 @@ import work.igor.voiture.android.Lien
 import work.igor.voiture.android.Niveaux
 import work.igor.voiture.ecrans.AdaptateurVu
 import work.igor.voiture.ecrans.CarnetVu
+import work.igor.voiture.ecrans.ChampMoteur
+import work.igor.voiture.ecrans.ChiffresMoteur
 import work.igor.voiture.ecrans.CodeIgnore
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.DernierTrajetVu
@@ -101,9 +103,20 @@ object Conversions {
     fun vehicule(v: Vehicule?, regle: String): String = v?.nom?.takeIf { it.isNotBlank() } ?: regle
 
     /** Les chiffres d'usine du moteur, seulement si le site donne les quatre : rien n'est estimé avec un chiffre deviné. */
-    fun moteur(v: Vehicule?): MoteurUsine? {
-        return MoteurUsine(v?.chevaux ?: return null, v.regimePuissance ?: return null, v.coupleNm ?: return null, v.regimeCouple ?: return null)
+    fun moteur(v: Vehicule?): MoteurUsine? = ChiffresMoteur.fusion(emptyMap(), chiffresIgor(v))
+
+    /** Les chiffres d'usine du carnet, champ par champ (ceux hors bornes sont laissés) : ils ne remplissent que les champs vides de l'autoradio. */
+    fun chiffresIgor(v: Vehicule?): Map<ChampMoteur, Int> {
+        if (v == null) return emptyMap()
+        return listOf(ChampMoteur.Chevaux to v.chevaux, ChampMoteur.RegimePuissance to v.regimePuissance, ChampMoteur.Couple to v.coupleNm, ChampMoteur.RegimeCouple to v.regimeCouple)
+            .mapNotNull { (c, n) -> n?.takeIf(c::valide)?.let { c to it } }.toMap()
     }
+
+    /** Les chiffres réglés sur l'autoradio, gardés champ par champ (`usine.<champ>`) ; un texte abîmé ou hors bornes est laissé. */
+    fun chiffresLocaux(lit: (String) -> String?): Map<ChampMoteur, Int> =
+        ChampMoteur.entries.mapNotNull { c -> lit(cleChiffre(c))?.toIntOrNull()?.takeIf(c::valide)?.let { c to it } }.toMap()
+
+    fun cleChiffre(c: ChampMoteur): String = "usine." + c.name
 
     /**
      * Le téléphone du propriétaire, d'après ce que le site pousse à l'autoradio (`event: telephone` : l'appel et la

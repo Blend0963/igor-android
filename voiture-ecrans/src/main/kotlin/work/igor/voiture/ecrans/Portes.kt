@@ -91,6 +91,9 @@ data class ReglagesAutoradio(
     val version: String? = null,
     /** Les chiffres d'usine du moteur, pour la courbe et les estimations ; null : rien n'est estimé. */
     val moteur: MoteurUsine? = null,
+    /** Les chiffres d'usine réglés sur l'autoradio, et ceux du carnet d'Igor (qui ne remplissent que les champs vides). */
+    val chiffresLocaux: Map<ChampMoteur, Int> = emptyMap(),
+    val chiffresIgor: Map<ChampMoteur, Int> = emptyMap(),
     /** Pourquoi la dernière lecture du carnet a échoué (503, 403, 502, hors ligne…) ; null : lue, ou pas encore essayée. */
     val refusCarnet: ArretFile? = null,
 )
@@ -98,7 +101,8 @@ data class ReglagesAutoradio(
 data class AdaptateurVu(val id: String, val nom: String, val detail: String, val choisi: Boolean)
 data class MesureReglee(val pid: Int, val nom: String, val unite: String, val rapide: Boolean)
 data class CodeIgnore(val code: String, val depuis: Long?)
-data class MoteurUsine(val chevaux: Int, val regimePuissance: Int, val coupleNm: Int, val regimeCouple: Int)
+/** [finPlateau] : le régime où le couple maximal commence à baisser ; null : 2 750 tr/min. */
+data class MoteurUsine(val chevaux: Int, val regimePuissance: Int, val coupleNm: Int, val regimeCouple: Int, val finPlateau: Int? = null)
 
 enum class Interrupteur {
     /** Quand lire. */
@@ -148,6 +152,10 @@ sealed interface GesteAutoradio {
     data object OuvrirTelephone : GesteAutoradio
     data class Systeme(val ecran: EcranSysteme) : GesteAutoradio
     data object OublierAppareil : GesteAutoradio
+    /** Un chiffre d'usine réglé sur l'autoradio ; null : effacé (celui d'Igor revient). */
+    data class ChiffreMoteur(val champ: ChampMoteur, val valeur: Int?) : GesteAutoradio
+    /** Oublier les chiffres réglés ici : ceux du carnet d'Igor reviennent. */
+    data object ReprendreChiffresIgor : GesteAutoradio
     /** Ouvrir le lanceur d'origine de l'autoradio (la sortie quand Igor est son écran d'accueil). */
     data object AncienAccueil : GesteAutoradio
 }
