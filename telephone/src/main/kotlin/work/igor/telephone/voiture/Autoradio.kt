@@ -108,6 +108,7 @@ object Autoradio {
     private const val CLE_REPRENDRE = "voiture.reprendre"
     private const val CLE_ECRAN = "ecran.allume"
     private const val CLE_IGNORES = "defauts.ignores"
+    private const val CLE_MICRO = "micro.appel"
     private const val CARNET_MS = 5 * 60_000L
     private const val APPLICATIONS_MAX = 40
 
@@ -231,6 +232,9 @@ object Autoradio {
         majLien()
         rafraichit()
     }
+
+    /** « Micro des appels » pour « Parler à Igor » (allumé d'origine) ; lu sans les écrans (le volet de la voix). */
+    fun microAppel(ctx: Context): Boolean = runCatching { ReglagesVoiture(ctx).lit(CLE_MICRO) != "0" }.getOrDefault(true)
 
     /** « Garder l'écran allumé » (allumé d'origine). */
     fun ecranAllume(): Boolean = memoire.lit(CLE_ECRAN) != "0"
@@ -373,6 +377,7 @@ object Autoradio {
         if (runCatching { Notices.allowed(app) }.getOrDefault(false)) add(Interrupteur.Notifications)
         if (r.filet) add(Interrupteur.FiletDeSecurite)
         if (ecranAllume()) add(Interrupteur.EcranAllume)
+        if (memoire.lit(CLE_MICRO) != "0") add(Interrupteur.MicroAppel)
         if (runCatching { Store(app).homeWanted && Kiosk.homeEnabled(app) }.getOrDefault(false)) add(Interrupteur.EcranAccueil)
     }
 
@@ -540,6 +545,8 @@ object Autoradio {
                 if (allume) runCatching { app.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
             Interrupteur.EcranAllume -> garde(CLE_ECRAN)
+            // Lu par le volet de la voix à chaque écoute.
+            Interrupteur.MicroAppel -> garde(CLE_MICRO)
         }
     }
 

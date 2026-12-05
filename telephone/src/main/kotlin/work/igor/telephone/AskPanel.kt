@@ -87,6 +87,8 @@ fun AskPanel(
     pop: Boolean = false,
     /** Le bouton clavier : écrire la question au lieu de la dire (l'écoute s'arrête). */
     onKeyboard: () -> Unit = {},
+    /** Le bouton clavier est montré (pas sur l'autoradio : la voix seulement). */
+    clavier: Boolean = true,
 ) {
     // In a capture (no clock), everything is drawn as it ends.
     val still = LocalInspectionMode.current
@@ -114,7 +116,7 @@ fun AskPanel(
             if (state is AskState.Listening || state is AskState.Thinking) VoiceBars(voice, active = state is AskState.Listening)
             Spacer(Modifier.weight(1f))
             // À côté de l'œil : écrire plutôt que parler (pas pendant qu'Igor réfléchit, ni quand on écrit déjà).
-            if (state !is AskState.Thinking && state !is AskState.Typing) Box(
+            if (clavier && state !is AskState.Thinking && state !is AskState.Typing) Box(
                 Modifier.size(48.dp).clip(CircleShape).background(IgorColors.carte)
                     .semantics { contentDescription = "Écrire au clavier" }.clickable(role = Role.Button, onClick = onKeyboard),
                 contentAlignment = Alignment.Center,

@@ -106,7 +106,7 @@ object Jeu {
         ignores = listOf(CodeIgnore("P1351", MAINTENANT - 16 * 86_400_000L)),
         allumes = setOf(
             Interrupteur.DemarrerAvecAutoradio, Interrupteur.Trajets, Interrupteur.ProposerReprendre, Interrupteur.ConnexionPermanente,
-            Interrupteur.Notifications, Interrupteur.DemarrerSeul, Interrupteur.FiletDeSecurite, Interrupteur.EcranAccueil, Interrupteur.EcranAllume,
+            Interrupteur.Notifications, Interrupteur.DemarrerSeul, Interrupteur.FiletDeSecurite, Interrupteur.EcranAccueil, Interrupteur.EcranAllume, Interrupteur.MicroAppel,
         ),
         positionFictive = true, gpsUsb = null, batterieIgnoree = false,
         site = "igor.exemple", appareil = "Autoradio", role = "autoradio",

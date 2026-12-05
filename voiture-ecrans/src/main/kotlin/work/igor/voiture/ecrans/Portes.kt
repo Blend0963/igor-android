@@ -109,8 +109,8 @@ enum class Interrupteur {
     DemarrerAvecAutoradio, MoteurAllumeSeulement, Trajets, ProposerReprendre,
     /** GPS. */
     GpsUsb,
-    /** Igor. */
-    ConnexionPermanente, Notifications,
+    /** Igor. [MicroAppel] : « Parler à Igor » écoute par le micro des appels (réduction du bruit). */
+    ConnexionPermanente, Notifications, MicroAppel,
     /** Démarrage. */
     DemarrerSeul, FiletDeSecurite, EcranAccueil,
     /** Cet écran. */

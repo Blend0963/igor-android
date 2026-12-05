@@ -408,6 +408,10 @@ private fun Igor(v: Vue) {
         Ligne("État", mot, couleurValeur = k, hauteur = 46.dp)
         Filet()
         LigneInterrupteur("Notifications d'Igor", v.allume(Interrupteur.Notifications)) { v.geste(GesteAutoradio.Regler(Interrupteur.Notifications, it)) }
+        Filet()
+        LigneInterrupteur("Parler à Igor : micro des appels", v.allume(Interrupteur.MicroAppel), "réduction du bruit ; éteint : le micro brut") {
+            v.geste(GesteAutoradio.Regler(Interrupteur.MicroAppel, it))
+        }
     }
     Boutons {
         Bouton("Verrou des réglages", Icone.Verrou) { v.geste(GesteAutoradio.Systeme(EcranSysteme.VerrouReglages)) }
