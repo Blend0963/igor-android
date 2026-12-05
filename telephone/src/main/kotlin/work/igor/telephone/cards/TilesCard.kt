@@ -70,7 +70,7 @@ fun TilesCard(card: Card.Tiles, env: CardEnv, width: Dp) {
 fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifier, fill: Boolean = false) {
     val view = LocalView.current
     val state = t.entity?.let(env.states::get)
-    val look = if (t.alarm) work.igor.commun.TileLook(false, null, "sur le site") else tileLook(t, state)
+    val look = if (t.alarm) work.igor.commun.TileLook(false, null, if (env.tablet) "sur le téléphone" else "régler") else tileLook(t, state)
     val name = t.name ?: state?.name ?: t.entity ?: ""
     // Croquis 54, choix B (comme le site) : allumée, la tuile se teinte de sa couleur, son bord et son icône la prennent ;
     // les lettres restent claires. Plus de tuile blanche.

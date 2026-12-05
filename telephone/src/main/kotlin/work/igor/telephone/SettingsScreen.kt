@@ -81,6 +81,8 @@ class SettingsActions(
     val onDevices: (() -> Unit)? = null,
     /** « Réglages d'Igor » (clés des services) : un téléphone administrateur seulement (ReglagesScreen.kt). */
     val onReglages: (() -> Unit)? = null,
+    /** « Réglages du cœur » (contrat K2, et le lien avec Home Assistant) : un téléphone administrateur seulement. */
+    val onReglagesCoeur: (() -> Unit)? = null,
     /** « Mises à jour » (Igor, la maison, l'application) : un téléphone administrateur seulement (MajScreen.kt). */
     val onMaj: (() -> Unit)? = null,
     /** « Ce qu'Igor peut faire sur ce téléphone » : un téléphone seulement (contrat téléphone-IA). */
@@ -149,6 +151,7 @@ fun SettingsView(
             actions.onBoards?.let { Line("Tableaux", it) }
             actions.onDevices?.let { Line("Appareils", it) }
             actions.onReglages?.let { Line("Réglages d'Igor", it) }
+            actions.onReglagesCoeur?.let { Line("Réglages du cœur", it) }
             actions.onMaj?.let { Line("Mises à jour", it) }
             actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }
             if (!info.tablet) Line("Igor comme assistant du téléphone", actions.onAssistant)
