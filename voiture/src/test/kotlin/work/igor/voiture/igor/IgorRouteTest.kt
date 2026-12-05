@@ -185,7 +185,7 @@ class IgorRouteTest {
 
     @Test fun `guider rend l'action et la station a l'hote`() {
         val r = IgorRoute()
-        val st = StationRoute("Aire de la Vallée", 1.689, 5.0, 0.0, 48.0, 1.0)
+        val st = StationRoute("Aire de la Vallée", 1.689, 5.0, 0.0, 48.84, 2.34)
         r.ajoute(conseil("plein").copy(actions = listOf(ActionIgor.GuiderStation, ActionIgor.PlusTard), station = st))
         r.avance(e(t0))
         val g = r.action("plein", ActionIgor.GuiderStation, t0 + s)!!

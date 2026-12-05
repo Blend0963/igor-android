@@ -115,7 +115,7 @@ class AiguillageTest {
     }
 
     @Test fun `la route guidee, le trajet passe par le site, le reste reste sur l'autoradio`() {
-        val aller = work.igor.commun.guidage.GesteTrajet.Aller(48.9, 1.2, "Bureau")
+        val aller = work.igor.commun.guidage.GesteTrajet.Aller(48.85, 2.35, "Bureau")
         assertEquals(Suite.Trajet(aller), Aiguillage.suit(GesteAutoradio.Trajet(aller), c))
         sansEffet(GesteAutoradio.Trajet(aller), c.copy(appaire = false))
         assertEquals(Suite.Voix(work.igor.commun.explorer.guidage.ModeVoix.MUET), Aiguillage.suit(GesteAutoradio.Voix(work.igor.commun.explorer.guidage.ModeVoix.MUET), c))
@@ -127,7 +127,7 @@ class AiguillageTest {
     }
 
     @Test fun `Waze s'ouvre seulement avec un lien de Waze`() {
-        assertEquals(Suite.Waze("https://waze.com/ul?ll=48.90000,1.20000&navigate=yes"), Aiguillage.suit(GesteAutoradio.Waze("https://waze.com/ul?ll=48.90000,1.20000&navigate=yes"), c))
+        assertEquals(Suite.Waze("https://waze.com/ul?ll=48.85000,2.35000&navigate=yes"), Aiguillage.suit(GesteAutoradio.Waze("https://waze.com/ul?ll=48.85000,2.35000&navigate=yes"), c))
         assertEquals(Suite.Waze("https://waze.com/ul"), Aiguillage.suit(GesteAutoradio.Waze("https://waze.com/ul"), c))
         for (faux in listOf("https://exemple.org/ul", "intent://waze.com/ul", "https://waze.com.exemple.org/ul", "http://waze.com/ul")) sansEffet(GesteAutoradio.Waze(faux))
     }

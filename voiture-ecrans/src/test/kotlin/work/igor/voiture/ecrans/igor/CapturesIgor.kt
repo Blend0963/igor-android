@@ -80,7 +80,7 @@ abstract class CapturesIgor(config: DeviceConfig) {
         crankVoltage = creux, zeroTo100Seconds = z, eightyTo120Seconds = null, fuelRateLh = null, fuelL100 = null, paused = pause, best0to100Seconds = 9.6,
     )
 
-    private val stations = listOf(StationRoute("Aire de la Vallée", 1.689, 5.0, 0.0, 48.0, 1.0))
+    private val stations = listOf(StationRoute("Aire de la Vallée", 1.689, 5.0, 0.0, 48.84, 2.34))
 
     // ── Les écrans ──
 

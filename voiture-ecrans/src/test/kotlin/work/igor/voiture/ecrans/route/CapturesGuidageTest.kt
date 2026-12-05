@@ -80,19 +80,19 @@ private fun hm(h: Int, m: Int) = ZonedDateTime.of(2026, 12, 5, h, m, 0, 0, UTC).
 
 private val DEVANT = listOf(
     PointDevant(SortePoint.Radar, 2_100, "Radar fixe 90"),
-    PointDevant(SortePoint.Station, 4_800, "Station de la Vallée", prix = 1.689, lat = 48.91, lon = 1.31),
+    PointDevant(SortePoint.Station, 4_800, "Station de la Vallée", prix = 1.689, lat = 48.86, lon = 2.36),
     PointDevant(SortePoint.Bouchon, 7_000, "+6 min", long = 2_400, niveau = 2),
     PointDevant(SortePoint.Bouchon, 9_400, "ralenti", long = 700, niveau = 1),
     PointDevant(SortePoint.Radar, 10_600, "Radar fixe 110"),
     PointDevant(SortePoint.Peage, 12_000, "péage"),
-    PointDevant(SortePoint.Station, 14_200, "Relais des Peupliers", prix = 1.712, lat = 48.95, lon = 1.2),
+    PointDevant(SortePoint.Station, 14_200, "Relais des Peupliers", prix = 1.712, lat = 48.87, lon = 2.33),
     PointDevant(SortePoint.Meteo, 16_000, "Forte pluie", long = 12_000, sorte = "rain", conseil = "distances de freinage doublées"),
     PointDevant(SortePoint.Etape, 19_500, "Boulangerie du Marché"),
 )
 
 private val GUIDEE = TrameGuidage(
     seq = 10, a = T0, guide = true,
-    destination = DestinationTrame("Bureau", 48.9, 1.2),
+    destination = DestinationTrame("Bureau", 48.85, 2.35),
     virage = VirageTrame("arrow-right-top", 300, "Tournez à droite", puis = "puis tournez à gauche", puisM = 150, rue = "Avenue des Tilleuls", voies = "s,s,r*r", voiesM = 250),
     reste = ResteTrame(27_000, 33 * 60, hm(18, 27), bouchonsMin = 6, etape = EtapeReste("Boulangerie du Marché", hm(18, 2))),
     route = RouteTrame("Rue de la République", 90),
@@ -121,7 +121,7 @@ private fun vignette(id: String, depuis: Long = 2_000, prix: List<StationPrix>? 
 }
 
 private val PRIX_VALLEE = listOf(
-    StationPrix(48.91, 1.31, "12 place du Marché", "Val-Songe", mapOf("gazole" to 1.689, "e10" to 1.779, "sp98" to 1.899, "gplc" to 0.989), setOf("e85")),
+    StationPrix(48.86, 2.36, "12 place du Marché", "Val-Songe", mapOf("gazole" to 1.689, "e10" to 1.779, "sp98" to 1.899, "gplc" to 0.989), setOf("e85")),
 )
 
 private val RADAR_ROUGE = VueRadar(PanneauRadar.Limite, 90, "Radar fixe", "420 m", 0.58, "96 km/h · ralentissez de 6 km/h", NiveauRadar.Rouge, null)

@@ -28,14 +28,14 @@ object JeuRoute {
 
     val DEVANT = listOf(
         PointDevant(SortePoint.Radar, 2_100, "Radar fixe 90"),
-        PointDevant(SortePoint.Station, 4_800, "Station de la Vallée", prix = 1.689, lat = 48.91, lon = 1.31),
+        PointDevant(SortePoint.Station, 4_800, "Station de la Vallée", prix = 1.689, lat = 48.86, lon = 2.36),
         PointDevant(SortePoint.Bouchon, 7_000, "+6 min", long = 2_400, niveau = 2),
         PointDevant(SortePoint.Radar, 10_600, "Radar fixe 110"),
         PointDevant(SortePoint.Peage, 12_000, "péage"),
         PointDevant(SortePoint.Meteo, 16_000, "Forte pluie", long = 8_000, sorte = "rain", conseil = "distances de freinage doublées"),
         PointDevant(SortePoint.Etape, 19_500, "Boulangerie du Marché"),
     )
-    val BUREAU = DestinationTrame("Bureau", 48.9, 1.2)
+    val BUREAU = DestinationTrame("Bureau", 48.85, 2.35)
 
     val GUIDEE = TrameGuidage(
         seq = 10, a = T, guide = true, destination = BUREAU,

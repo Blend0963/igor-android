@@ -63,7 +63,7 @@ class PiloteRouteTest {
 
     @Test fun `aller quelque part pose la destination et la garde dans les derniers lieux`() {
         val p = PiloteRoute(zone = Jeu.ZONE)
-        val s = p.geste(GesteAutoradio.Trajet(GesteTrajet.Aller(48.9, 1.2, "Bureau")), T)
+        val s = p.geste(GesteAutoradio.Trajet(GesteTrajet.Aller(48.85, 2.35, "Bureau")), T)
         assertTrue(s.trajet is GesteTrajet.Aller)
         assertEquals("Bureau", p.recents.first().nom)
         assertEquals("Bureau", p.guidage.nomDestination())

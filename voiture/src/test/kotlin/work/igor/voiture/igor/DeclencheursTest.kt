@@ -188,9 +188,9 @@ class DeclencheursTest {
     }
 
     private val stations = listOf(
-        StationRoute("Aire de la Vallée", 1.689, 5.0, 0.0, 48.0, 1.0),
-        StationRoute("Relais du Pont", 1.649, 12.0, 4.0, 48.1, 1.1),
-        StationRoute("Station du Bourg", 1.599, 20.0, 9.0, 48.2, 1.2),
+        StationRoute("Aire de la Vallée", 1.689, 5.0, 0.0, 48.84, 2.34),
+        StationRoute("Relais du Pont", 1.649, 12.0, 4.0, 48.85, 2.35),
+        StationRoute("Station du Bourg", 1.599, 20.0, 9.0, 48.86, 2.36),
     )
 
     @Test fun `carburant bas, la moins chere sur la route selon le detour accepte`() {
