@@ -275,11 +275,17 @@ object TrameGuidageWire {
         val b = StringBuilder(s.length)
         for (c in s.replace("\r\n", "\n")) when {
             c == '\n' || c == '\r' || c == '\t' -> b.append(' ')
-            c.isISOControl() -> {}
+            c.isISOControl() || invisible(c) -> {}
             else -> b.append(c)
         }
         return b.toString().trim()
     }
+
+    /**
+     * Les caractères invisibles et de sens d'écriture (bidi), retirés comme le site les retire : U+200B à U+200F,
+     * U+202A à U+202E, U+2060 à U+2069, U+FEFF. Un texte ne peut donc pas se cacher ni se retourner à l'écran.
+     */
+    fun invisible(c: Char): Boolean = c in '\u200B'..'\u200F' || c in '\u202A'..'\u202E' || c in '\u2060'..'\u2069' || c == '\uFEFF'
 
     /**
      * Le corps à envoyer : textes nettoyés et coupés ; trop gros, il perd ses points devant les plus lointains

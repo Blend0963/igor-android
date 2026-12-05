@@ -80,6 +80,13 @@ private val COMPLETE = TrameGuidage(
 )
 
 class TrameGuidageAllerRetourTest {
+    @Test fun `les caracteres invisibles et bidi sont retires des textes, comme sur le site`() {
+        val invisibles = listOf('\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E',
+            '\u2060', '\u2061', '\u2062', '\u2063', '\u2064', '\u2066', '\u2067', '\u2068', '\u2069', '\uFEFF')
+        for (c in invisibles) assertEquals("Rue de la Gare", TrameGuidageWire.propre("Rue ${c}de la$c Gare$c", 60))
+        assertEquals("Évreux", TrameGuidageWire.nettoye("\u202EÉvreux\u2069"))
+    }
+
     @Test fun `le battement hors guidage ne porte que v, seq, a et guide`() {
         val corps = String(TrameGuidageWire.body(BATTEMENT)!!)
         assertEquals("""{"v":1,"seq":7,"a":1796480000000,"guide":false}""", corps)

@@ -40,6 +40,12 @@ class MessagesSiteTest {
         assertEquals("Portail ouvert", m.titre)
     }
 
+    @Test fun `les caracteres invisibles et bidi sont retires, comme sur le site`() {
+        val m = MessagesSite.lit(json(titre = "Por\\u200btail\\u202e ou\\u2066vert\\ufeff", texte = "co\\u200flis\\u2069 \\u2060là"))!!
+        assertEquals("Portail ouvert", m.titre)
+        assertEquals("colis là", m.texte)
+    }
+
     @Test fun `un message perime est jete, un bon devient un message d'Igor`() {
         val m = MessagesSite.lit(json())!!
         assertNull(MessagesSite.versIgor(m, t0 + 600_001))

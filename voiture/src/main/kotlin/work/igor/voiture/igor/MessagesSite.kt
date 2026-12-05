@@ -43,8 +43,8 @@ object MessagesSite {
         return MessageSite(id, a, sorte, titre, corps, urgence, expire)
     }
 
-    /** Sans caractères de commande, espaces resserrées. */
-    private fun propre(s: String): String = s.filterNot { Character.isISOControl(it) }.replace(Regex("\\s+"), " ").trim()
+    /** Sans caractères de commande ni caractères invisibles ou bidi (comme le site), espaces resserrées. */
+    private fun propre(s: String): String = s.filterNot { Character.isISOControl(it) || work.igor.commun.guidage.TrameGuidageWire.invisible(it) }.replace(Regex("\\s+"), " ").trim()
 
     /** Le message d'Igor ; null s'il est déjà périmé. */
     fun versIgor(m: MessageSite, maintenant: Long): MessageIgor? {
