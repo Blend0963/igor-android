@@ -158,8 +158,27 @@ class ConversionGuidageTest {
         val t = ConversionGuidage.jonction(p, rond, ConversionGuidage.modele(p, rond, null, false)!!, 380.0)
         assertEquals("rond_point", t.modele); assertEquals(380, t.m); assertEquals(3, t.sortie); assertNull(t.voies); assertTrue(t.bras.isEmpty()); assertNull(t.ville)
         assertEquals("arrow-top-right", t.suivant!!.picto); assertEquals(400, t.suivant!!.m)
-        // Une fois dans la jonction : zéro (la trame n'a pas de distance négative).
-        assertEquals(0, ConversionGuidage.jonction(p, rond, ConversionGuidage.modele(p, rond, null, false)!!, -40.0).m)
+        // Une fois dans la jonction : la distance devient négative (le rond-point se tient jusqu'à sa sortie), jusqu'à −200 m.
+        assertEquals(-40, ConversionGuidage.jonction(p, rond, ConversionGuidage.modele(p, rond, null, false)!!, -40.0).m)
+        assertEquals(-200, ConversionGuidage.jonction(p, rond, ConversionGuidage.modele(p, rond, null, false)!!, -900.0).m)
+    }
+
+    @Test fun `the junction carries its sign - lanes, exit number, shields, places, the road that goes on`() {
+        val r = itineraire(etapes = listOf(
+            pas(300, "STRAIGHT", ""","refs":["A 99","E 5"]"""),
+            pas(900, "MOTORWAY_EXIT_RIGHT", ""","text":"Prenez la sortie","refs":["N 999"],"to":"Saint-Imaginaire, Valombre","exit":"17""""),
+        ).joinToString(","))
+        val p = Parcours(r)
+        val sortie = p.virages[1]
+        val modele = ConversionGuidage.modele(p, sortie, null, true)!!
+        val t = ConversionGuidage.jonction(p, sortie, modele, 600.0, "s,s,s*r")
+        assertEquals("s,s,s*r", t.codeVoies)
+        assertEquals("17", t.sortieNumero)
+        assertEquals(listOf("N 999"), t.numeros)
+        assertEquals("Saint-Imaginaire, Valombre", t.vers)
+        assertEquals(listOf("A 99", "E 5"), t.route)
+        // Sans code de voies : rien d'inventé.
+        assertNull(ConversionGuidage.jonction(p, sortie, modele, 600.0, null).codeVoies)
     }
 
     @Test fun `what lies ahead - cameras, cheap fuel, jams, tolls, weather, stops, by distance`() {
@@ -209,19 +228,20 @@ class ConversionGuidageTest {
             ChoixVu(Option("Sans péage", emptyList(), false, itineraire()), Choix.cout(itineraire(), null)),
         ) + (1..4).map { ChoixVu(Option("Autre $it", emptyList(), false, itineraire())) })!!
         assertEquals(1_796_480_000_000, o.a)
-        assertEquals(4, o.choix.size)
+        assertEquals(5, o.choix.size)
+        assertTrue(o.choix[0].peage)
         o.choix[0].let {
             assertEquals(38, it.min); assertEquals(21.7, it.km, 1e-9); assertEquals("Le plus rapide", it.nom); assertEquals(6, it.bouchonsMin)
             assertEquals(3.4, it.peageEur!!, 1e-9); assertEquals(cout!!.total!!, it.totalEur!!, 0.006); assertFalse(it.estime); assertTrue(it.zfe); assertEquals("pluie vers 18:00", it.meteo)
         }
         // Sans péage ni prix du litre connu : ni péage, ni total inventés.
-        o.choix[1].let { assertNull(it.peageEur); assertNull(it.totalEur); assertNull(it.bouchonsMin); assertFalse(it.zfe) }
+        o.choix[1].let { assertNull(it.peageEur); assertNull(it.totalEur); assertNull(it.bouchonsMin); assertFalse(it.zfe); assertFalse(it.peage) }
         assertNull(ConversionGuidage.offre(1, emptyList()))
     }
 
     @Test fun `the sentence - its kind`() {
         assertEquals(SortePhrase.Virage, ConversionGuidage.phrase(4, Annonce("Tournez à droite", SorteAnnonce.VIRAGE)).sorte)
-        ConversionGuidage.phrase(5, Annonce("Radar fixe à 400 mètres", SorteAnnonce.ALERTE)).let { assertEquals(SortePhrase.Alerte, it.sorte); assertEquals(5, it.id) }
+        ConversionGuidage.phrase(5, Annonce("Radar fixe à 400 mètres", SorteAnnonce.ALERTE), 1_796_480_000_000).let { assertEquals(SortePhrase.Alerte, it.sorte); assertEquals(5, it.id); assertEquals(1_796_480_000_000, it.a) }
     }
 }
 
@@ -342,7 +362,7 @@ class PublicationGuidageTest {
         assertFalse(b.envoi(0)!!.virage!!.continuez)
         // Le virage passé : la jonction reste 30 m, le temps d'en sortir, puis s'en va.
         b.guidage = vu(r, 1020.0)
-        b.envoi(0, apres = 1_100)!!.let { assertTrue(it.virage!!.continuez); assertEquals("carrefour", it.jonction!!.modele); assertEquals(0, it.jonction!!.m) }
+        b.envoi(0, apres = 1_100)!!.let { assertTrue(it.virage!!.continuez); assertEquals("carrefour", it.jonction!!.modele); assertEquals(-20, it.jonction!!.m) }
         b.guidage = vu(r, 1040.0)
         assertNull(b.envoi(0, apres = 1_100)!!.jonction)
     }
@@ -359,6 +379,8 @@ class PublicationGuidageTest {
         b.t += 1_100
         val t1 = b.p.tic()!!
         assertEquals("Dans 400 mètres, tournez à droite", t1.dire!!.texte); assertEquals(SortePhrase.Virage, t1.dire!!.sorte)
+        // Sa naissance : l'heure où elle a été confiée, pas celle de la trame (l'autoradio en juge l'âge).
+        assertEquals(t1.a - 1_100, t1.dire!!.a)
         b.p.resultat(1)
         b.t += 1_100
         val t2 = b.p.tic()!!

@@ -359,11 +359,11 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
     private fun itineraires(o: work.igor.commun.guidage.OffreItineraires, e: EntreeMilieu, t: Long): VueItineraires {
         val reste = max(0, 25 - ((t - offre!!.second) / 1000.0).roundToInt())
         fun euros(v: Double, estime: Boolean) = (if (estime) "≈ " else "") + Mots.virgule(v, 2) + " €"
-        val options = o.choix.take(4).mapIndexed { i, c ->
+        val options = o.choix.take(work.igor.commun.guidage.TrameGuidageWire.MAX_CHOIX).mapIndexed { i, c ->
             val bouchons = c.bouchonsMin ?: 0
             val detail = listOf(
                 Mots.metres(c.km * 1000),
-                c.peageEur?.takeIf { it > 0 }?.let { "péage " + euros(it, c.estime) }.orEmpty(),
+                c.peageEur?.takeIf { it > 0 }?.let { "péage " + euros(it, c.estime) } ?: if (c.peage) "péage" else "",
                 if (c.zfe) "ZFE" else "",
                 c.totalEur?.takeIf { it > 0 }?.let { "total " + euros(it, c.estime) }.orEmpty(),
                 c.meteo.orEmpty(),

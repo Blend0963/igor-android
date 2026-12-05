@@ -9,8 +9,9 @@ import work.igor.commun.guidage.TrameGuidage
  * (`dire`) et c'est l'autoradio qui la dit. Règles :
  *   - une phrase est dite UNE fois (son `id` la distingue) ; l'`id` de la toute première trame reçue après le
  *     lancement n'est pas dit (c'est une vieille phrase, comme la valeur trouvée au chargement dans l'original) ;
- *   - âge maximal, à l'horloge de l'autoradio, depuis la réception de la trame qui l'a apportée : 8 s pour un virage
- *     (une phrase « à 40 m » dite tard ment), 30 s pour le reste ;
+ *   - âge maximal : 8 s pour un virage (une phrase « à 40 m » dite tard ment), 30 s pour le reste. L'âge, c'est
+ *     l'attente sur le téléphone (`trame.a − dire.a`, deux heures du téléphone : pas de décalage d'horloge) plus le
+ *     temps depuis la réception de la trame, à l'horloge de l'autoradio ;
  *   - trois crans d'après `dire.sorte` : tout ; alertes (tout sauf les virages) ; muet (rien, virages compris) ;
  *   - les annonces de la maison sont dites ici aussi, sauf muet ou annonces coupées ;
  *   - les phrases propres à Igor (« Le téléphone ne guide plus… ») suivent l'interrupteur des annonces, pas le muet.
@@ -18,8 +19,8 @@ import work.igor.commun.guidage.TrameGuidage
 
 enum class OrigineParole { Telephone, Maison, Igor, Relais }
 
-/** Une phrase à dire maintenant. */
-data class PhraseADire(val texte: String, val sorte: SortePhrase, val origine: OrigineParole)
+/** Une phrase à dire maintenant. [avanceMs] : ce qu'elle a attendu sur le téléphone avant que sa trame parte. */
+data class PhraseADire(val texte: String, val sorte: SortePhrase, val origine: OrigineParole, val avanceMs: Long = 0)
 
 class Parole {
     private var premiere = true
@@ -39,12 +40,13 @@ class Parole {
         if (etaitPremiere) return null
         val texte = d.texte.trim()
         if (texte.isEmpty() || !permis(d.sorte, mode)) return null
-        if (maintenant - recueA > ageMax(d.sorte)) return null
-        return PhraseADire(texte, d.sorte, OrigineParole.Telephone)
+        val avance = d.a?.let { trame.a - it }?.takeIf { it > 0 } ?: 0L
+        if (avance + maintenant - recueA > ageMax(d.sorte)) return null
+        return PhraseADire(texte, d.sorte, OrigineParole.Telephone, avance)
     }
 
     /** La phrase est-elle encore bonne à dire à [maintenant] (elle a attendu derrière une autre) ? */
-    fun encoreBonne(p: PhraseADire, recueA: Long, maintenant: Long): Boolean = maintenant - recueA <= ageMax(p.sorte)
+    fun encoreBonne(p: PhraseADire, recueA: Long, maintenant: Long): Boolean = p.avanceMs + maintenant - recueA <= ageMax(p.sorte)
 
     /** Une annonce de la maison (son texte, reçue à [recueA]) : dite une fois, si elle a moins de 30 s. */
     fun maison(texte: String, recueA: Long, maintenant: Long, mode: ModeVoix, annonces: Boolean): PhraseADire? {

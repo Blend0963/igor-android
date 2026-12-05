@@ -27,8 +27,9 @@ import kotlin.math.sin
 /** Les portes des captures : des états posés, les gestes notés. Aucun réseau, aucun matériel. */
 class FaussesPortes(
     voiture: EtatVoiture, lien: EtatLien = EtatLien.EnDirect, carnet: CarnetVu? = Jeu.CARNET, telephone: TelephoneVu? = null,
-    meteo: String? = "7 °C · couvert", reglages: ReglagesAutoradio = Jeu.REGLAGES,
+    meteo: String? = "7 °C · couvert", reglages: ReglagesAutoradio = Jeu.REGLAGES, route: RouteVue = RouteVue(),
 ) : PortesAutoradio {
+    override val route = MutableStateFlow(route)
     override val voiture = MutableStateFlow(voiture)
     override val lien = MutableStateFlow(lien)
     override val carnet = MutableStateFlow(carnet)
@@ -37,7 +38,8 @@ class FaussesPortes(
     override val reglages = object : ReglagesVus { override val etat = MutableStateFlow(reglages) }
     val gestes = mutableListOf<GesteAutoradio>()
     override fun geste(g: GesteAutoradio) { gestes += g }
-    @Composable override fun Parler(onFerme: () -> Unit) = PanneauParler("Je vous écoute…", "« Combien de kilomètres avant la vidange ? »")
+    @Composable override fun Parler(onFerme: () -> Unit) =
+        work.igor.voiture.ecrans.parler.EcranParler(work.igor.voiture.ecrans.parler.EtatParler.Repond("La vidange est dans 8 800 km."), "17:00", onFerme, mouvementsReduits = true)
 }
 
 /** Ce que l'arbre de sémantique dit d'un écran dessiné : ses cibles tactiles, celles qui sont trop petites, ses textes. */
@@ -101,6 +103,21 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     /** Le croquis tel quel : contact mis, rien ne tourne, téléphone absent. */
     @Test fun routeContact() { capture(FaussesPortes(Jeu.CONTACT)) }
     @Test fun routeArret() { capture(FaussesPortes(Jeu.ARRET, carnet = null, meteo = null)) }
+    /** Sans l'accès aux notifications de l'autoradio, la tuile musique y mène. */
+    @Test fun routeMusiqueSansAcces() {
+        val r = capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(accesMusique = false)))
+        assertTrue(r.cibles.contains("Autoriser Igor à voir la musique"))
+    }
+    /** La musique de l'autoradio même (elle joue) passe avant celle du téléphone. */
+    @Test fun routeMusiqueLocale() {
+        val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(musiqueLocale = MusiqueVue("Lecteur inventé", "Un morceau d'ici", "Un groupe inventé", true))))
+        assertTrue(r.textes.any { it == "Un morceau d'ici" })
+    }
+    /** Le carnet refusé par le site : la raison à la place de « pas encore reçu ». */
+    @Test fun routeCarnetRefuse() {
+        val r = capture(FaussesPortes(Jeu.CONTACT, carnet = null, reglages = Jeu.REGLAGES.copy(refusCarnet = work.igor.voiture.envoi.ArretFile.NonAutorise)))
+        assertTrue(r.textes.any { it == "carnet : pas autorisé (403)" })
+    }
     /** La météo avec ce qui vient : la suite est montrée quand la place le permet (en direct)… */
     @Test fun routeMeteoBientot() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, meteo = Jeu.METEO_BIENTOT)) }
     /** … et retirée en entier, jamais coupée au milieu, quand le nom de la voiture et « hors ligne » prennent la place. */
@@ -117,9 +134,32 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         sansErreurBloquante(r)
     }
     @Test fun routeReprise() {
-        val depart = Jeu.MAINTENANT - 20_000
-        val e = Jeu.LECTURE.copy(trajet = Jeu.trajet(depart, Jeu.MAINTENANT, true, 0.1), dernierTrajet = Jeu.trajet(depart - 4 * 3_600_000L, depart - 3_600_000L, false))
-        capture(FaussesPortes(e))
+        val pas = work.igor.voiture.trajet.PasReprise(null, work.igor.voiture.trajet.QuestionReprise(18, 42.5))
+        capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })))
+    }
+
+    // ── Route : le montage réel du bloc p8 (croquis 68 et 69), état calculé par PiloteRoute ──
+    private fun tel(route: RouteVue, voiture: EtatVoiture = Jeu.LECTURE, lien: EtatLien = EtatLien.EnDirect) =
+        FaussesPortes(voiture, lien, telephone = Jeu.TELEPHONE, route = route)
+    @Test fun routeSansItineraire() { capture(tel(JeuRoute.route())) }
+    @Test fun routeGuidee() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE))) }
+    /** Un nom d'étape trop long : coupé par « … », l'heure reste entière. */
+    @Test fun routeEtapeLongue() {
+        val g = JeuRoute.GUIDEE
+        capture(tel(JeuRoute.route(g.copy(reste = g.reste!!.copy(etape = g.reste!!.etape!!.copy(nom = "Boulangerie-pâtisserie de la place du Grand Marché"))))))
+    }
+    @Test fun routeJonction() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE, JeuRoute.JONCTION))) }
+    @Test fun routeMoteurSport() { capture(tel(JeuRoute.route(avant = { JeuRoute.pousse(it) }))) }
+    @Test fun routeItineraires() { capture(tel(JeuRoute.route(JeuRoute.ITINERAIRES))) }
+    @Test fun routeEncartIgor() {
+        capture(tel(JeuRoute.route(JeuRoute.LOIN, avant = { it.igor(JeuRoute.message("m1", "conseil", "conseil", "Pause conseillée", "Deux heures de route : une aire dans 12 km."), JeuRoute.T) })))
+    }
+    @Test fun routeAlerte() {
+        capture(tel(JeuRoute.route(JeuRoute.LOIN, avant = { it.igor(JeuRoute.message("m2", "alerte", "alerte", "Alarme de la maison", "Le détecteur de l'entrée s'est déclenché."), JeuRoute.T) })))
+    }
+    @Test fun routeHorsLigneMontage() {
+        val r = capture(tel(JeuRoute.route(lien = EtatLien.HorsLigne), Jeu.HORS_LIGNE, EtatLien.HorsLigne))
+        sansErreurBloquante(r)
     }
 
     // ── Télémétrie (planche 2) ──
@@ -171,12 +211,30 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun obdMesures() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Mesures)) }
     @Test fun obdDefauts() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Defauts)) }
     @Test fun obdDefautsPresents() { capture(FaussesPortes(Jeu.DEFAUTS.copy(mesures = Jeu.MESURES)), page(PageReglages.Defauts)) }
+    /** Les chiffres d'usine : deux réglés ici, les autres pris du carnet (en gris). */
+    @Test fun obdMoteur() {
+        val r = Jeu.REGLAGES.copy(
+            chiffresLocaux = mapOf(ChampMoteur.Chevaux to 120, ChampMoteur.FinPlateau to 3000),
+            chiffresIgor = mapOf(ChampMoteur.Chevaux to 110, ChampMoteur.RegimePuissance to 4200, ChampMoteur.Couple to 280, ChampMoteur.RegimeCouple to 1800),
+        )
+        capture(FaussesPortes(Jeu.CONTACT, reglages = r), page(PageReglages.Moteur))
+    }
     @Test fun obdEnvoi() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Envoi)) }
     @Test fun obdEnvoiHorsLigne() {
         val r = capture(FaussesPortes(Jeu.HORS_LIGNE.copy(file = Jeu.FILE_HORS_LIGNE.copy(refuses = 1)), EtatLien.HorsLigne), page(PageReglages.Envoi))
         // L'écran 11 redessiné : rien de Home Assistant, ni adresse, ni jeton, ni MQTT, ni YAML.
         for (mot in listOf("Home Assistant", "webhook", "MQTT", "YAML", "jeton", "Jeton", "https")) assertFalse(mot, r.textes.any { it.contains(mot) })
         assertTrue(r.cibles.contains("Envoyer maintenant"))
+    }
+    /** Le site refuse (non réglé sur la VM) : la raison est dite en clair, dans l'envoi comme pour le carnet ; ni adresse ni jeton. */
+    @Test fun obdEnvoiRefuse() {
+        val r = capture(
+            FaussesPortes(Jeu.CONTACT.copy(file = Jeu.FILE_HORS_LIGNE.copy(horsLigne = false, arret = work.igor.voiture.envoi.ArretFile.NonRegle)), carnet = null,
+                reglages = Jeu.REGLAGES.copy(refusCarnet = work.igor.voiture.envoi.ArretFile.NonRegle)),
+            page(PageReglages.Envoi),
+        )
+        assertTrue(r.textes.any { it.contains("non réglé sur la VM d'Igor (503)") })
+        for (mot in listOf("https", "jeton", "Jeton")) assertFalse(mot, r.textes.any { it.contains(mot) })
     }
     @Test fun obdEnvoiNonAppaire() { capture(FaussesPortes(Jeu.CONTACT.copy(file = Jeu.FILE_HORS_LIGNE), EtatLien.NonAppaire, reglages = Jeu.REGLAGES.copy(site = null)), page(PageReglages.Envoi)) }
     @Test fun obdQuand() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Quand)) }
@@ -191,6 +249,14 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     @Test fun demarrage() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Demarrage)) }
     @Test fun cetEcran() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.CetEcran)) }
+    @Test fun boite() {
+        capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(rapportsAppris = listOf(8.1, 14.6, 22.9, 31.0, 39.8))), page(PageReglages.Boite))
+    }
+    @Test fun voix() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Voix)) }
+    @Test fun igorRoute() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.IgorRoute)) }
+    @Test fun lanceurs() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Lanceurs)) }
+    @Test fun chercher() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination) }) }
+    @Test fun stations() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreStations(false, work.igor.voiture.ecrans.route.Carburant.Gazole) }) }
     @Test fun aPropos() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.APropos)) }
 
     // ── Plus et Parler à Igor (planches 16 et 17) ──

@@ -53,9 +53,16 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <!-- « Ouvrir une application » : les applications du lanceur seulement (Android 11 et plus). -->
     <queries>
+        <!-- L'autoradio : « Continuer avec Waze » (lien waze.com/ul ouvert dans Waze seulement). -->
+        <package android:name="com.waze" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- L'autoradio : son lanceur d'origine, la sortie quand Igor est l'écran d'accueil. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
     <!-- Sans GPS (tablette), l'application s'installe quand même. -->

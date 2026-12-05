@@ -229,13 +229,25 @@ object ConversionGuidage {
         }
     }
 
-    /** La jonction dans la trame. [m] : la distance au point de la jonction (zéro une fois qu'on y est : la trame n'a pas de négatif). */
-    fun jonction(p: Parcours, v: Virage, j: ModeleJonction, m: Double): JonctionTrame {
+    /**
+     * La jonction dans la trame. [m] : la distance au point de la jonction, négative une fois dedans (le rond-point se
+     * tient jusqu'à sa sortie), jusqu'à −200 m. [code] : le code des voies à la jonction. Le panneau vient de la
+     * consigne : numéro de sortie, écussons, lieux ; la route qui continue, de la manœuvre d'avant.
+     */
+    fun jonction(p: Parcours, v: Virage, j: ModeleJonction, m: Double, code: String? = null): JonctionTrame {
         val n = p.suivant(v)
+        val c = v.consigne
+        fun numeros(l: List<String>, max: Int) = l.map { it.trim().take(24) }.filter { it.isNotEmpty() }.take(max)
         return JonctionTrame(
-            modele = j.modele, m = metres(max(0.0, m)), cote = j.cote, voies = j.voies.takeIf { it in 1..12 }, voiesSortie = j.voiesSortie.coerceIn(0, 12),
+            modele = j.modele, m = if (m.isFinite()) m.roundToInt().coerceIn(TrameGuidageWire.MIN_JONCTION_M, TrameGuidageWire.MAX_METRES) else 0,
+            cote = j.cote, voies = j.voies.takeIf { it in 1..12 }, voiesSortie = j.voiesSortie.coerceIn(0, 12),
             sortie = j.sortie, angle = j.angle,
             suivant = n?.let { VirageSuivant(picto(it.consigne.picto), nom(it.consigne.court, nom(it.consigne.texte, "Continuez")), metres(it.a - v.a)) },
+            codeVoies = code?.takeIf { it.length <= 64 },
+            sortieNumero = c.sortie.trim().take(12).ifEmpty { null },
+            numeros = numeros(c.numeros, TrameGuidageWire.MAX_NUMEROS),
+            vers = c.direction.trim().take(80).ifEmpty { null },
+            route = numeros(p.virages.lastOrNull { it.a < v.a }?.consigne?.numeros.orEmpty(), TrameGuidageWire.MAX_ROUTE),
         )
     }
 
@@ -290,7 +302,7 @@ object ConversionGuidage {
 
     private fun centimes(v: Double, max: Double): Double? = v.takeIf { it.isFinite() && it >= 0 }?.let { min(max, (it * 100).roundToInt() / 100.0) }
 
-    /** L'offre d'itinéraires datée [a] (publishRoutes) : 4 au plus, dans l'ordre de la feuille. */
+    /** L'offre d'itinéraires datée [a] (publishRoutes) : 5 au plus, dans l'ordre de la feuille ; [ChoixItineraire.peage] : il passe par un péage. */
     fun offre(a: Long, choix: List<ChoixVu>): OffreItineraires? = choix.take(TrameGuidageWire.MAX_CHOIX).map { c ->
         val r = c.option.route
         ChoixItineraire(
@@ -298,10 +310,13 @@ object ConversionGuidage {
             nom = nom(c.option.libelle, "Itinéraire"), bouchonsMin = c.bouchonsMin.takeIf { it > 0 }?.coerceAtMost(1440),
             peageEur = c.cout?.peage?.takeIf { it > 0 }?.let { centimes(it, 1000.0) }, totalEur = c.cout?.total?.let { centimes(it, 10_000.0) },
             estime = c.cout?.estime ?: false, zfe = r.zfe.isNotEmpty(), meteo = c.meteo?.trim()?.ifEmpty { null },
+            peage = r.peages.isNotEmpty(),
         )
     }.takeIf { it.isNotEmpty() }?.let { OffreItineraires(a, it) }
 
-    fun phrase(id: Long, a: Annonce): PhraseTrame = PhraseTrame(id, if (a.sorte == SorteAnnonce.VIRAGE) SortePhrase.Virage else SortePhrase.Alerte, a.texte)
+    /** La phrase à dire ; [naissance] : l'heure où elle a été confiée (l'autoradio en juge l'âge). */
+    fun phrase(id: Long, a: Annonce, naissance: Long? = null): PhraseTrame =
+        PhraseTrame(id, if (a.sorte == SorteAnnonce.VIRAGE) SortePhrase.Virage else SortePhrase.Alerte, a.texte, naissance?.coerceIn(0, TrameGuidageWire.MAX_MS))
 }
 
 /**
@@ -440,7 +455,7 @@ class PublicationGuidage(
         val phrase = phrases.firstOrNull()
         val cle = cle(trame)
         if (!cadence.due(t, trame.guide, cle, presse = phrase != null)) return null
-        val dire = phrase?.let { phrases.removeFirst(); idPhrase = max(idPhrase + 1, t); ConversionGuidage.phrase(idPhrase, it.annonce) }
+        val dire = phrase?.let { phrases.removeFirst(); idPhrase = max(idPhrase + 1, t); ConversionGuidage.phrase(idPhrase, it.annonce, it.depuis) }
         return trame.copy(seq = cadence.envoie(t, cle), a = t, dire = dire).also { enVol = it; enVolPhrase = phrase?.annonce; enVolDepuis = t }
     }
 
@@ -485,7 +500,7 @@ class PublicationGuidage(
         val d = v.a - g.a
         if (d <= ConversionGuidage.revelationJonction(g.vitesse)) jonctionsMontrees += v.a
         if (v.a !in jonctionsMontrees || d <= -100) return null
-        return modele(v)?.let { ConversionGuidage.jonction(p, v, it, d) }
+        return modele(v)?.let { ConversionGuidage.jonction(p, v, it, d, code.takeIf { v === prochain }) }
     }
 
     /** L'offre : tant que la feuille des itinéraires propose des choix en voiture, hors guidage ; sa date ne change que si les choix changent. */

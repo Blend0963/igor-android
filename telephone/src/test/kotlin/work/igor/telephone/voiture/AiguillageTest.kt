@@ -3,6 +3,7 @@ package work.igor.telephone.voiture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.voiture.ecrans.ChampMoteur
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.EcranSysteme
 import work.igor.voiture.ecrans.GesteAutoradio
@@ -44,7 +45,8 @@ class AiguillageTest {
     @Test fun `what needs Igor says so when the device is not paired`() {
         val seul = c.copy(appaire = false)
         sansEffet(GesteAutoradio.EnvoyerMaintenant, seul)
-        sansEffet(GesteAutoradio.Musique(CommandeMusique.Suivant), seul)
+        // La musique peut jouer sur l'autoradio même : suivie sans appairage (Autoradio choisit la session)
+        assertEquals(Suite.Musique(CommandeMusique.Suivant), Aiguillage.suit(GesteAutoradio.Musique(CommandeMusique.Suivant), seul))
         sansEffet(GesteAutoradio.OuvrirTelephone, seul)
         sansEffet(GesteAutoradio.OublierAppareil, seul)
         assertEquals(Suite.Envoyer, Aiguillage.suit(GesteAutoradio.EnvoyerMaintenant, c))
@@ -84,13 +86,11 @@ class AiguillageTest {
         sansEffet(GesteAutoradio.IgnorerCode("n'importe quoi", true))
     }
 
-    @Test fun `every switch is followed, except the home screen which belongs to the tablet`() {
-        for (i in Interrupteur.entries) {
-            val s = Aiguillage.suit(GesteAutoradio.Regler(i, true), c)
-            if (i == Interrupteur.EcranAccueil) assertTrue(s is Suite.SansEffet) else assertEquals(Suite.Regler(i, true), s)
-        }
-        // L'éteindre ne gêne personne : suivi (il n'a jamais été allumé)
+    @Test fun `every switch is followed, the home screen of the car radio included`() {
+        for (i in Interrupteur.entries) assertEquals(Suite.Regler(i, true), Aiguillage.suit(GesteAutoradio.Regler(i, true), c))
         assertEquals(Suite.Regler(Interrupteur.EcranAccueil, false), Aiguillage.suit(GesteAutoradio.Regler(Interrupteur.EcranAccueil, false), c))
+        // La sortie vers le lanceur d'origine marche toujours, même sans appairage
+        assertEquals(Suite.AncienAccueil, Aiguillage.suit(GesteAutoradio.AncienAccueil, c.copy(appaire = false)))
     }
 
     @Test fun `every gesture of the logbook has its word in the contract`() {
@@ -104,5 +104,44 @@ class AiguillageTest {
         assertEquals(Suite.Application("org.exemple.cartes"), Aiguillage.suit(GesteAutoradio.OuvrirApplication("org.exemple.cartes"), c))
         sansEffet(GesteAutoradio.OuvrirApplication("org.exemple.ailleurs"))
         for (e in EcranSysteme.entries) assertEquals(Suite.Systeme(e), Aiguillage.suit(GesteAutoradio.Systeme(e), c))
+    }
+
+    @Test fun `les chiffres du moteur se reglent dans leurs bornes, et Igor les reprend`() {
+        assertEquals(Suite.ChiffreMoteur(ChampMoteur.Chevaux, 150), Aiguillage.suit(GesteAutoradio.ChiffreMoteur(ChampMoteur.Chevaux, 150), c))
+        assertEquals(Suite.ChiffreMoteur(ChampMoteur.Couple, null), Aiguillage.suit(GesteAutoradio.ChiffreMoteur(ChampMoteur.Couple, null), c))
+        sansEffet(GesteAutoradio.ChiffreMoteur(ChampMoteur.Chevaux, 5000))
+        sansEffet(GesteAutoradio.ChiffreMoteur(ChampMoteur.RegimeCouple, 50))
+        assertEquals(Suite.ReprendreChiffres, Aiguillage.suit(GesteAutoradio.ReprendreChiffresIgor, c.copy(appaire = false)))
+    }
+
+    @Test fun `la route guidee, le trajet passe par le site, le reste reste sur l'autoradio`() {
+        val aller = work.igor.commun.guidage.GesteTrajet.Aller(48.85, 2.35, "Bureau")
+        assertEquals(Suite.Trajet(aller), Aiguillage.suit(GesteAutoradio.Trajet(aller), c))
+        sansEffet(GesteAutoradio.Trajet(aller), c.copy(appaire = false))
+        assertEquals(Suite.Voix(work.igor.commun.explorer.guidage.ModeVoix.MUET), Aiguillage.suit(GesteAutoradio.Voix(work.igor.commun.explorer.guidage.ModeVoix.MUET), c))
+        // Les gestes de l'écran Route qui ne quittent pas l'autoradio : le pilote les fait.
+        for (g in listOf(GesteAutoradio.PointFrise("p1"), GesteAutoradio.ToucheVignette, GesteAutoradio.BulleIgor, GesteAutoradio.OeilIgor, GesteAutoradio.Itineraire(2))) {
+            assertEquals(Suite.Route(g), Aiguillage.suit(g, c))
+        }
+        assertEquals(Suite.Reprise(true), Aiguillage.suit(GesteAutoradio.Reprise(true), c))
+    }
+
+    @Test fun `Waze s'ouvre seulement avec un lien de Waze`() {
+        assertEquals(Suite.Waze("https://waze.com/ul?ll=48.85000,2.35000&navigate=yes"), Aiguillage.suit(GesteAutoradio.Waze("https://waze.com/ul?ll=48.85000,2.35000&navigate=yes"), c))
+        assertEquals(Suite.Waze("https://waze.com/ul"), Aiguillage.suit(GesteAutoradio.Waze("https://waze.com/ul"), c))
+        for (faux in listOf("https://exemple.org/ul", "intent://waze.com/ul", "https://waze.com.exemple.org/ul", "http://waze.com/ul")) sansEffet(GesteAutoradio.Waze(faux))
+    }
+
+    @Test fun `les reglages de la route, lanceurs, voix, Igor, rapports, carburant`() {
+        val barre = work.igor.voiture.ecrans.lanceurs.BarreLanceurs.parDefaut(emptyList())
+        assertEquals(Suite.Lanceurs(barre), Aiguillage.suit(GesteAutoradio.Lanceurs(barre), c))
+        val s = work.igor.voiture.ecrans.parler.Sensibilite.PlusSensible
+        assertEquals(Suite.Sensibilite(s), Aiguillage.suit(GesteAutoradio.ReglerSensibilite(s), c))
+        assertEquals(Suite.Rapports(listOf(8.0, 15.5, 23.0)), Aiguillage.suit(GesteAutoradio.Rapports(listOf(8.0, 15.5, 23.0)), c))
+        assertEquals(Suite.Rapports(null), Aiguillage.suit(GesteAutoradio.Rapports(null), c))
+        sansEffet(GesteAutoradio.Rapports(listOf(15.0, 8.0)))
+        assertEquals(Suite.OublierRapports, Aiguillage.suit(GesteAutoradio.OublierRapports, c))
+        val k = work.igor.voiture.ecrans.route.Carburant.Gazole
+        assertEquals(Suite.Carburant(k), Aiguillage.suit(GesteAutoradio.ChoisirCarburant(k), c))
     }
 }

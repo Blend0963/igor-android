@@ -91,6 +91,10 @@ object Abilities {
     fun dockTrips(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-trajets", false)
     fun setDockTrips(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("socle-trajets", on).apply() }
 
+    /** Le socle aussi sur un chargeur sans fil pendant que la voiture tourne (dit par le site) ; allumé au départ. */
+    fun dockWireless(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-sans-fil", true)
+    fun setDockWireless(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("socle-sans-fil", on).apply() }
+
     /** « Afficher par-dessus les autres applications » : Explorer s'ouvre seul quand un trajet commence. */
     fun overlayGranted(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 

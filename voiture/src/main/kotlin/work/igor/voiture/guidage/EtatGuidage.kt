@@ -68,7 +68,7 @@ data class Ambiance(
     val relaisPermis: Boolean = true,
 )
 
-/** Une voie de la barre des voies : à prendre ou non, et son sens (-1 gauche, 0 tout droit, 1 droite). */
+/** Une voie de la barre des voies : à prendre ou non, et son sens (-1 gauche, 0 tout droit, 1 droite, [JonctionModele.DEMI_TOUR] demi-tour). */
 data class VoieFleche(val prendre: Boolean, val sens: Int)
 
 /** Le prochain virage, prêt à dessiner. */

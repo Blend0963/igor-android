@@ -378,4 +378,18 @@ class TrajetsEtatTest {
         assertTrue(c.lignes[Couche.TRACE]!!.isEmpty())
         assertNull(e.trajetEnCours.debut.value)
     }
+
+    @Test fun `on the remote screen (a car radio listens) the recorded trace is not drawn, the trip still records`() = runTest {
+        val enCours = MutableStateFlow<TrajetEnCoursInfo?>(null)
+        val e = ExplorerEtat()
+        val c = CarteFactice()
+        lance(e, c, null, enCours)
+        e.guidage.autoradioEcoute.value = true
+        enCours.value = TrajetEnCoursInfo(1_000, 12_400.0, listOf(defense, PointGeo(48.9, 2.3)), horsLigne = false); runCurrent()
+        assertEquals(ModeExplorer.TRAJET, e.mode.value)
+        assertEquals(2, e.trajetEnCours.trace.value.size)
+        assertTrue(c.lignes[Couche.TRACE]!!.isEmpty())
+        e.guidage.autoradioEcoute.value = false; runCurrent()
+        assertEquals("#E0372F", c.lignes[Couche.TRACE]!!.single().couleur)
+    }
 }

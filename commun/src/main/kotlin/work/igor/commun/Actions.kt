@@ -134,6 +134,21 @@ data class ActionRequest(val id: String, val wireName: String?, val action: Phon
 
 /** Reading and writing the actions' arguments, strictly: an unknown key, a wrong type, a bound passed is invalid. */
 object Actions {
+    /** Le nom d'une capacité, tel que l'écran « Capacités » le montre. */
+    fun nomCapacite(c: Capability): String = when (c) {
+        Capability.Contacts -> "Contacts"; Capability.Calls -> "Appels"; Capability.CallLog -> "Journal des appels"
+        Capability.Sms -> "SMS"; Capability.Notifications -> "Notifications"; Capability.Sound -> "Son"
+        Capability.Timer -> "Minuteur"; Capability.Calendar -> "Agenda"; Capability.Media -> "Musique"
+        Capability.Torch -> "Lampe"; Capability.Apps -> "Applications"; Capability.Remote -> "Télécommande"
+    }
+
+    /** Pourquoi une capacité n'est pas là : éteinte dans Igor ([voulue] faux), sinon l'accès d'Android manque. */
+    fun refusCapacite(c: Capability, voulue: Boolean): String = when {
+        !voulue -> "La capacité « ${nomCapacite(c)} » est éteinte dans Igor sur le téléphone."
+        c == Capability.Notifications || c == Capability.Media -> "L'accès aux notifications n'est pas accordé à Igor dans Android."
+        else -> "Android n'a pas accordé à Igor la permission pour « ${nomCapacite(c)} »."
+    }
+
     /** The longest life of a request (contrat § 2: `expire = at + 20000`). */
     const val LIFE_MS = 20_000L
     /** A request dated further ahead than this (site's clock) is refused: its life would be stretched. */
@@ -418,6 +433,8 @@ class ActionDispatcher(
     private val onCall: (SmsLimit) -> Unit = {},
     /** Android's own emergency numbers (the fixed list is always checked). */
     private val isEmergency: (String) -> Boolean = { false },
+    /** Pourquoi une capacité n'est pas annoncée (éteinte, ou accès d'Android absent), dit en clair ([Actions.refusCapacite]). */
+    private val refusal: (Capability) -> String = { "Capacité éteinte sur le téléphone, ou permission d'Android absente." },
 ) {
     suspend fun handle(r: ActionRequest) {
         if (r.action != null && r.expired(siteNow())) return
@@ -430,7 +447,7 @@ class ActionDispatcher(
         val a = r.action ?: return ActionOutcome.Err(ActionError.Invalid, "Action ou arguments hors du contrat.")
         if (r.at > siteNow() + Actions.AHEAD_MS) return ActionOutcome.Err(ActionError.Invalid, "Demande datée dans le futur.")
         val cap = a.name.capability
-        if (cap != null && cap !in capabilities()) return ActionOutcome.Err(ActionError.Refused, "Capacité éteinte sur le téléphone, ou permission d'Android absente.")
+        if (cap != null && cap !in capabilities()) return ActionOutcome.Err(ActionError.Refused, refusal(cap))
         if (a is PhoneAction.Dial) {
             if (CallGuard.emergency(a.number) || runCatching { isEmergency(a.number) }.getOrDefault(true)) {
                 return ActionOutcome.Err(ActionError.Refused, CallGuard.EMERGENCY_REFUSAL)

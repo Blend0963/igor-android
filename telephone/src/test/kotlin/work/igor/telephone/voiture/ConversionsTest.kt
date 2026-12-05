@@ -15,7 +15,9 @@ import work.igor.commun.MediaInfo
 import work.igor.commun.PhoneState
 import work.igor.voiture.android.Adaptateur
 import work.igor.voiture.android.Lien
+import work.igor.voiture.ecrans.ChampMoteur
 import work.igor.voiture.ecrans.CodeIgnore
+import work.igor.voiture.ecrans.MusiqueVue
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.EtatLien
 import work.igor.voiture.ecrans.GenreApplication
@@ -109,6 +111,9 @@ class ConversionsTest {
         assertNull(Conversions.moteur(v.copy(coupleNm = null)))
         assertNull(Conversions.moteur(v.copy(chevaux = null)))
         assertNull(Conversions.moteur(null))
+        // Les chiffres du carnet, champ par champ (pour ne remplir que les champs vides de l'autoradio), dans leurs bornes
+        assertEquals(mapOf(ChampMoteur.Chevaux to 90, ChampMoteur.RegimePuissance to 5000, ChampMoteur.RegimeCouple to 2500), Conversions.chiffresIgor(v.copy(coupleNm = 9_999)))
+        assertEquals(emptyMap<ChampMoteur, Int>(), Conversions.chiffresIgor(null))
         // Sans nom donné par le site : celui réglé sur l'appareil, s'il y en a un.
         assertEquals("Ma voiture", Conversions.vehicule(v.copy(nom = null), regle = "Ma voiture"))
         assertEquals("", Conversions.vehicule(null, regle = ""))
@@ -215,5 +220,44 @@ class ConversionsTest {
         assertFalse(Tuiles.ouvreMaj(ButtonSpec("Sauvegardes", "mdi:backup-restore", ButtonAction.Elsewhere), permis = true))
         // Un bouton qui appelle un service reste un bouton de service, quelle que soit son icône
         assertFalse(Tuiles.ouvreMaj(ButtonSpec("Mises à jour", "mdi:update", ButtonAction.Service("script.turn_on", emptyList(), null)), permis = true))
+    }
+
+    @Test fun `l'ancien ecran d'accueil est le lanceur d'origine, jamais Igor ni l'ecran de secours d'Android`() {
+        val nous = "work.igor.telephone"
+        assertEquals(
+            "org.exemple.lanceur" to "org.exemple.lanceur.Accueil",
+            Conversions.ancienAccueil(listOf(nous to "$nous.Accueil", "com.android.settings" to "com.android.settings.FallbackHome", "org.exemple.lanceur" to "org.exemple.lanceur.Accueil"), nous),
+        )
+        assertNull(Conversions.ancienAccueil(listOf(nous to "$nous.Accueil", "com.android.settings" to "com.android.settings.FallbackHome"), nous))
+        assertNull(Conversions.ancienAccueil(emptyList(), nous))
+    }
+
+    @Test fun `la musique se commande la ou elle est montree - sur l'autoradio, sinon sur le telephone`() {
+        val locale = MusiqueVue("Lecteur", "Morceau d'ici", null, true)
+        val tel = MusiqueVue("Musique", "Morceau du téléphone", null, true)
+        assertEquals(CibleMusique.Locale, Conversions.cibleMusique(locale, tel, appaire = true))
+        assertEquals(CibleMusique.Telephone, Conversions.cibleMusique(locale.copy(joue = false), tel, appaire = true))
+        assertEquals(CibleMusique.Locale, Conversions.cibleMusique(locale.copy(joue = false), null, appaire = false))
+        assertEquals(CibleMusique.Locale, Conversions.cibleMusique(locale.copy(joue = false), tel.copy(joue = false), appaire = true))
+        assertEquals(CibleMusique.Telephone, Conversions.cibleMusique(null, null, appaire = true))
+        assertEquals(CibleMusique.Aucune, Conversions.cibleMusique(null, tel, appaire = false))
+    }
+
+    @Test
+    fun `le carnet donne les échéances d'Igor et le prix du litre du dernier plein complet`() {
+        val c = work.igor.voiture.ecrans.CarnetVu(
+            a = 0, km = 1000,
+            echeances = listOf(work.igor.voiture.ecrans.EcheanceVue("Vidange", 800, null, work.igor.voiture.ecrans.EtatEcheance.Bientot)),
+            moisEur = null, mois = emptyList(),
+            pleins = listOf(
+                work.igor.voiture.ecrans.PleinVu("2026-11-25", 40.0, null),
+                work.igor.voiture.ecrans.PleinVu("2026-11-02", 50.0, 90.0),
+            ),
+            dernierTrajet = null, gestes = emptyList(),
+        )
+        assertEquals(listOf(work.igor.voiture.igor.EcheanceIgor("Vidange", 800.0, null)), Conversions.echeancesIgor(c))
+        assertEquals(1.8, Conversions.prixLitre(c)!!, 1e-9)
+        assertEquals(emptyList<Any>(), Conversions.echeancesIgor(null))
+        assertNull(Conversions.prixLitre(c.copy(pleins = listOf(work.igor.voiture.ecrans.PleinVu("2026-11-25", 0.0, 10.0)))))
     }
 }

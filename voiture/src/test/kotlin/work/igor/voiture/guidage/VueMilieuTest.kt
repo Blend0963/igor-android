@@ -66,6 +66,11 @@ class VueMilieuTest {
         assertEquals(VueOption("1 h 05", "itinéraire 2", "30 km · péage ≈ 2,00 €", "+6 min", false, false), v.options[1])
         assertEquals("sans choix, le premier est pris dans 15 s", (m.vue(entree(t0 + 10_000, tr.copy(seq = 2))).milieu as Milieu.Itineraires).vue.note)
         assertNull(m.choisit(5, tr, t0 + 11_000))
+        // Cinq choix au plus (le téléphone en envoie cinq) ; un péage sans prix connu se dit quand même.
+        val cinq = OffreItineraires(778, (1..5).map { ChoixItineraire(30 + it, 20.0, "Choix $it", peage = it == 5) })
+        val v5 = (VueMilieu().vue(entree(t0, Trames.battement(1).copy(destination = Trames.MAISON, itineraires = cinq))).milieu as Milieu.Itineraires).vue
+        assertEquals(5, v5.options.size)
+        assertEquals("20 km · péage", v5.options[4].detail); assertEquals("20 km", v5.options[3].detail)
         assertEquals(GesteTrajet.Choisir(777, 1), m.choisit(1, tr, t0 + 11_000))
         assertEquals(Milieu.TrajetEnCours, m.vue(entree(t0 + 12_000, tr.copy(seq = 3))).milieu)
     }

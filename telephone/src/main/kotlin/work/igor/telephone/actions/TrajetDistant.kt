@@ -6,7 +6,6 @@ import android.content.Intent
 import android.provider.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.ActionError
@@ -14,6 +13,7 @@ import work.igor.commun.ActionOutcome
 import work.igor.commun.Capability
 import work.igor.commun.Delivery
 import work.igor.commun.PhoneAction
+import work.igor.commun.SmsLimit
 import work.igor.commun.explorer.SocleTrajets
 import work.igor.commun.guidage.GesteTrajet
 import work.igor.commun.guidage.PontGuidage
@@ -38,6 +38,12 @@ object TrajetDistant {
     const val ATTENTE_MS = 8_000L
     const val PAS_MS = 200L
     const val SANS_EXPLORER = "La carte du téléphone ne répond pas : ouvrez Igor sur le téléphone."
+    const val HORS_VOITURE = "Le téléphone n'est pas dans la voiture."
+    /** Le geste entier, ouverture d'Explorer comprise (le répartiteur en laisse 12). */
+    const val BUDGET_MS = 10_000L
+    const val GESTES_PAR_MINUTE = 6
+    /** Six gestes `trajet_*` par minute au plus (« arrêter » n'est jamais retenu). */
+    private val cadence = SmsLimit(GESTES_PAR_MINUTE, 60_000)
 
     /**
      * À appeler une fois au démarrage de l'application, à côté de SourceGeo : l'envoi signé de la trame, et « le
@@ -63,20 +69,35 @@ object TrajetDistant {
         }
     }
 
-    /** Une action `trajet_*` déjà vérifiée (capacité, arguments) : exécutée en moins de 12 s, hors du fil principal. */
-    fun run(ctx: Context, a: PhoneAction.Trajet): ActionOutcome = runBlocking {
-        traite(a.geste, pont = { PontGuidage.gestes }, ouvre = { ouvreExplorer(ctx.applicationContext) })
-    }
+    /** Une action `trajet_*` déjà vérifiée (capacité, arguments) : exécutée en moins de 10 s, hors du fil principal. */
+    suspend fun run(ctx: Context, a: PhoneAction.Trajet): ActionOutcome =
+        traite(a.geste, pont = { PontGuidage.gestes }, ouvre = { ouvreExplorer(ctx.applicationContext) }, enVoiture = { PontGuidage.enVoiture() }, cadence = cadence)
 
     /**
      * La logique, sans Android : [pont] rend le moteur d'Explorer s'il tourne, [ouvre] tente d'ouvrir Explorer et dit
-     * s'il a pu le demander.
+     * s'il a pu le demander, [enVoiture] dit si le téléphone est dans la voiture (sinon seul « arrêter » passe),
+     * [cadence] retient les gestes au-delà de six par minute. Le tout tient en [BUDGET_MS].
      */
     internal suspend fun traite(
         g: GesteTrajet,
         pont: () -> (suspend (GesteTrajet) -> SuiteGeste)?,
         ouvre: () -> Boolean,
         attenteMs: Long = ATTENTE_MS,
+        enVoiture: () -> Boolean = { true },
+        cadence: SmsLimit? = null,
+    ): ActionOutcome {
+        if (g != GesteTrajet.Arreter) {
+            if (!runCatching(enVoiture).getOrDefault(false)) return ActionOutcome.Err(ActionError.Refused, HORS_VOITURE)
+            if (cadence != null && cadence.take() == null) return ActionOutcome.Err(ActionError.Limit, "Six demandes de trajet par minute : c'est la limite.")
+        }
+        return withTimeoutOrNull(BUDGET_MS) { traiteDans(g, pont, ouvre, attenteMs) } ?: ActionOutcome.Err(ActionError.Failed, SANS_EXPLORER)
+    }
+
+    private suspend fun traiteDans(
+        g: GesteTrajet,
+        pont: () -> (suspend (GesteTrajet) -> SuiteGeste)?,
+        ouvre: () -> Boolean,
+        attenteMs: Long,
     ): ActionOutcome {
         var moteur = pont()
         if (moteur == null) when (g) {

@@ -37,7 +37,7 @@ object Jeu {
 
     fun trajet(debut: Long, fin: Long, actif: Boolean, km: Double = 55.9) = Trajet(
         id = debut, active = actif, startMs = debut, endMs = fin, distanceKm = km, drivingSeconds = (fin - debut) / 1000.0 * 0.9,
-        idleSeconds = (fin - debut) / 1000.0 * 0.1, maxSpeedKmh = 131.0, maxRpm = 3400.0, maxCoolantC = 91.0, fuelLitres = km * 0.1556,
+        idleSeconds = (fin - debut) / 1000.0 * 0.1, maxSpeedKmh = 131.0, maxRpm = 3400.0, maxCoolantC = 91.0, fuelLitres = km * 0.061,
         harshAccelerations = 1, harshBrakings = 0, overRevs = 0, coldOverRevs = 0, crankVoltage = 10.8,
         zeroTo100Seconds = null, eightyTo120Seconds = 47.1, fuelRateLh = 5.2, fuelL100 = 6.1,
     )
@@ -87,9 +87,9 @@ object Jeu {
         ApplicationVue("android", "Réglages d'Android", GenreApplication.Reglages),
     )
     const val METEO_BIENTOT = "12 °C · couvert · pluie vers 15 h"
-    val MOTEUR = MoteurUsine(170, 4000, 370, 1500)
+    val MOTEUR = MoteurUsine(150, 4000, 340, 1750)
     val REGLAGES = ReglagesAutoradio(
-        vehicule = "407",
+        vehicule = "Ma voiture",
         adaptateurs = listOf(
             AdaptateurVu("a", "ELM327 mini", "Classique · 00:1D:…", true), AdaptateurVu("b", "OBDII", "BLE", false),
             AdaptateurVu("c", "Téléphone", "pas un adaptateur", false),
@@ -106,7 +106,7 @@ object Jeu {
         ignores = listOf(CodeIgnore("P1351", MAINTENANT - 16 * 86_400_000L)),
         allumes = setOf(
             Interrupteur.DemarrerAvecAutoradio, Interrupteur.Trajets, Interrupteur.ProposerReprendre, Interrupteur.ConnexionPermanente,
-            Interrupteur.Notifications, Interrupteur.DemarrerSeul, Interrupteur.FiletDeSecurite, Interrupteur.EcranAccueil, Interrupteur.EcranAllume,
+            Interrupteur.Notifications, Interrupteur.DemarrerSeul, Interrupteur.FiletDeSecurite, Interrupteur.EcranAccueil, Interrupteur.EcranAllume, Interrupteur.MicroAppel,
         ),
         positionFictive = true, gpsUsb = null, batterieIgnoree = false,
         site = "igor.exemple", appareil = "Autoradio", role = "autoradio",

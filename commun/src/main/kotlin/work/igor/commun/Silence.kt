@@ -11,8 +11,18 @@ class Silence(
     private val pauseMs: Long = 1_200,
     private val nothingMs: Long = 6_000,
     private val longestMs: Long = 20_000,
+    /** Une voix monte au moins de ce facteur au-dessus du bruit… */
+    private val facteur: Double = 2.5,
+    /** … et d'autant au-dessus, et jamais sous [plancher]. */
+    private val marge: Double = 500.0,
+    private val plancher: Double = 700.0,
 ) {
     enum class Verdict { Go, Done, Nothing }
+
+    companion object {
+        /** L'autoradio : son micro est faible (souvent loin, derrière le tableau de bord) ; facteur 1,8, plancher 300. */
+        fun voiture() = Silence(facteur = 1.8, marge = 300.0, plancher = 300.0)
+    }
 
     private var start = -1L
     private var last = -1L
@@ -21,8 +31,9 @@ class Silence(
     private var quietSince = -1L
     private var heard = false
 
-    private fun loud(): Double = maxOf(floor * 2.5, floor + 500, 700.0)
-    private fun quiet(): Double = maxOf(floor * 1.6, floor + 250)
+    private fun loud(): Double = maxOf(floor * facteur, floor + marge, plancher)
+    // Le retour au calme : un peu plus de la moitié du chemin vers la voix (1,6 et 250 pour le téléphone).
+    private fun quiet(): Double = maxOf(floor * (1 + (facteur - 1) * 0.4), floor + marge / 2)
 
     fun feed(amplitude: Int, atMs: Long): Verdict {
         val a = amplitude.coerceAtLeast(0).toDouble()

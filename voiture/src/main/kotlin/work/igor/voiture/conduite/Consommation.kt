@@ -1,0 +1,131 @@
+package work.igor.voiture.conduite
+
+import work.igor.voiture.Memoire
+import work.igor.voiture.Trajet
+import java.util.Locale
+
+/*
+ * La consommation de la carte de vitesse et du Carnet (croquis 68, question 7) : L/100 de l'instant (L/h à l'arrêt),
+ * moyenne du trajet, moyenne depuis le dernier plein. Le débit de gazole vient du trajet en cours
+ * ([work.igor.voiture.trajet.SuiviTrajet] : débit d'air et rapport air-carburant, `Trajet.fuelRateLh`) ; ici on le
+ * met en mots. [correction] : le facteur appris des pleins (1 sans lui), appliqué partout.
+ *
+ * Branchement : `trajetFini(t)` pour chaque trajet fermé (celui que rend SuiviTrajet), `plein(…)` quand le carnet
+ * dit « plein fait » (heure, et compteur s'il est connu). Pas fait pour plusieurs fils.
+ */
+
+enum class UniteConso(val mot: String) { L100("L/100"), Lh("L/h") }
+
+/** La consommation de l'instant : en L/100 en roulant, en L/h sous [Consommation.VITESSE_MIN] km/h. */
+data class ConsoInstant(val valeur: Double, val unite: UniteConso) {
+    /** « 5,4 ». */
+    val texte: String get() = Consommation.texte(valeur)
+}
+
+/** Un plein fait à l'heure [a], au compteur [compteurKm] s'il est connu. */
+data class PleinFait(val a: Long, val compteurKm: Double? = null)
+
+class Consommation(private val memoire: Memoire? = null, var correction: Double = 1.0) {
+    /** Le résumé d'un trajet fini : ce qu'il faut pour la moyenne depuis le plein. */
+    private data class Fini(val id: Long, val debut: Long, val fin: Long, val km: Double, val litres: Double)
+
+    private val finis = ArrayDeque<Fini>()
+
+    var dernierPlein: PleinFait? = null
+        private set
+
+    init { memoire?.lit(CLE)?.let(::relit) }
+
+    private val k: Double get() = correction.takeIf { it.isFinite() && it > 0.3 && it < 3 } ?: 1.0
+
+    /** L/100 en roulant (5 km/h et plus), L/h à l'arrêt ; null sans débit connu. */
+    fun instant(enCours: Trajet?, vitesseKmh: Double?): ConsoInstant? {
+        val debit = enCours?.fuelRateLh?.takeIf { it.isFinite() && it >= 0 } ?: return null
+        val v = vitesseKmh?.takeIf { it.isFinite() } ?: 0.0
+        return if (v >= VITESSE_MIN) ConsoInstant((debit * k / v * 100).coerceAtMost(L100_MAX), UniteConso.L100)
+        else ConsoInstant(debit * k, UniteConso.Lh)
+    }
+
+    /** La moyenne du trajet, en L/100, après un kilomètre ; null avant. */
+    fun moyenneTrajet(t: Trajet?): Double? = t?.litresPer100Km?.let { it * k }
+
+    /** Un plein vient d'être fait (ou le carnet l'apprend en retard) : les trajets d'avant ne comptent plus. */
+    fun plein(p: PleinFait) {
+        if (dernierPlein.let { it != null && it.a > p.a }) return
+        dernierPlein = p
+        finis.removeAll { it.fin <= p.a }
+        garde()
+    }
+
+    /** Un trajet fermé ; le même trajet reçu deux fois remplace le premier. */
+    fun trajetFini(t: Trajet) {
+        if (dernierPlein.let { it != null && t.endMs <= it.a }) return
+        finis.removeAll { it.id == t.id }
+        finis.addLast(Fini(t.id, t.startMs, t.endMs, t.distanceKm.coerceAtLeast(0.0), t.fuelLitres.coerceAtLeast(0.0)))
+        while (finis.size > TRAJETS_MAX) finis.removeFirst()
+        garde()
+    }
+
+    /**
+     * La moyenne depuis le dernier plein, en L/100, trajet en cours compris ; null sans plein ou avant [DISTANCE_MIN_KM].
+     * [compteurKm] : le compteur d'aujourd'hui (le carnet) ; avec celui du plein, il donne la distance plutôt que l'intégration.
+     */
+    fun moyenneDepuisPlein(enCours: Trajet?, compteurKm: Double? = null): Double? {
+        val p = dernierPlein ?: return null
+        val tous = finis.toMutableList()
+        if (enCours != null && tous.none { it.id == enCours.id }) tous += Fini(enCours.id, enCours.startMs, enCours.endMs, enCours.distanceKm, enCours.fuelLitres)
+        var km = 0.0; var litres = 0.0
+        for (f in tous) {
+            val part = when {
+                f.debut >= p.a -> 1.0
+                f.fin <= p.a -> 0.0
+                else -> (f.fin - p.a).toDouble() / (f.fin - f.debut)
+            }
+            km += f.km * part; litres += f.litres * part
+        }
+        val parCompteur = if (p.compteurKm != null && compteurKm != null) compteurKm - p.compteurKm else null
+        val distance = parCompteur?.takeIf { it >= DISTANCE_MIN_KM && it >= km * 0.5 } ?: km
+        if (distance < DISTANCE_MIN_KM) return null
+        return litres * k / distance * 100
+    }
+
+    private fun garde() { memoire?.ecrit(CLE, souvenir()) }
+
+    /** Une ligne pour le plein, une par trajet ; les nombres à la façon de Kotlin (point décimal). */
+    private fun souvenir(): String = buildString {
+        dernierPlein?.let { append("plein=").append(it.a).append(',').append(it.compteurKm?.toString().orEmpty()).append('\n') }
+        for (f in finis) append("trajet=${f.id},${f.debut},${f.fin},${f.km},${f.litres}\n")
+    }
+
+    private fun relit(s: String) {
+        for (ligne in s.lines()) {
+            val (cle, valeur) = ligne.split('=', limit = 2).takeIf { it.size == 2 } ?: continue
+            val v = valeur.split(',')
+            when (cle) {
+                "plein" -> {
+                    val a = v.getOrNull(0)?.toLongOrNull() ?: continue
+                    dernierPlein = PleinFait(a, v.getOrNull(1)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 })
+                }
+                "trajet" -> {
+                    if (v.size != 5) continue
+                    val id = v[0].toLongOrNull(); val debut = v[1].toLongOrNull(); val fin = v[2].toLongOrNull()
+                    val km = v[3].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }; val l = v[4].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+                    if (id == null || debut == null || fin == null || km == null || l == null || fin < debut) continue
+                    if (finis.size < TRAJETS_MAX) finis.addLast(Fini(id, debut, fin, km, l))
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val CLE = "conduite.conso"
+        const val VITESSE_MIN = 5.0
+        /** Au lever de pied à basse vitesse, les L/100 s'envolent : bornés pour l'affichage. */
+        const val L100_MAX = 99.9
+        const val DISTANCE_MIN_KM = 10.0
+        const val TRAJETS_MAX = 500
+
+        /** « 5,9 » ; « — » sans valeur. */
+        fun texte(v: Double?): String = if (v == null || !v.isFinite()) "—" else String.format(Locale.ROOT, "%.1f", v).replace('.', ',')
+    }
+}

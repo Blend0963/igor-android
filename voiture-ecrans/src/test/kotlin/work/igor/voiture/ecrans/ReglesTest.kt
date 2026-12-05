@@ -9,6 +9,7 @@ import org.junit.Test
 import work.igor.voiture.CodeDefaut
 import work.igor.voiture.EtatLiaison
 import work.igor.voiture.Mesure
+import work.igor.voiture.envoi.ArretFile
 
 class ReglesTest {
     private val t = Jeu.MAINTENANT
@@ -129,16 +130,6 @@ class ReglesTest {
         assertNull(Regles.trajet(Jeu.ARRET, null, Jeu.ZONE))
     }
 
-    @Test fun `reprendre le trajet est propose une minute et moins de huit heures apres l'arrivee`() {
-        val depart = t - 20_000
-        val e = Jeu.LECTURE.copy(trajet = Jeu.trajet(depart, t, true, 0.1), dernierTrajet = Jeu.trajet(depart - 4 * 3_600_000L, depart - 3_600_000L, false))
-        assertTrue(Regles.proposeReprise(e, true, t))
-        assertFalse(Regles.proposeReprise(e, false, t))
-        assertFalse(Regles.proposeReprise(e, true, t + 61_000))
-        assertFalse(Regles.proposeReprise(Jeu.LECTURE, true, t))   // parti depuis 24 min, arrêt de 28 h
-        assertFalse(Regles.proposeReprise(Jeu.CONTACT, true, t))
-    }
-
     @Test fun `la prochaine echeance est la plus pressee`() {
         assertEquals("Vidange", Regles.prochaineEcheance(Jeu.CARNET)!!.nom)
         assertEquals("8 800 km", Regles.resteEcheance(Regles.prochaineEcheance(Jeu.CARNET)!!))
@@ -159,16 +150,33 @@ class ReglesTest {
         assertEquals("à jour", Regles.motFile(Jeu.FILE_VIDE, EtatLien.EnDirect))
     }
 
+    @Test fun `un refus du site se dit en clair dans l'envoi et a la place du carnet`() {
+        val refusee = Jeu.FILE_VIDE.copy(enAttente = 2, arret = ArretFile.NonRegle)
+        assertEquals("refusé : non réglé sur la VM d'Igor (503) · 2 envois en attente", Regles.phraseFile(refusee, EtatLien.EnDirect).texte)
+        assertEquals("refusé", Regles.motFile(refusee.copy(enAttente = 0), EtatLien.EnDirect))
+        assertEquals("● refusé : pas autorisé (403)", Regles.etatIgor(refusee.copy(arret = ArretFile.NonAutorise), EtatLien.EnDirect).texte)
+        assertEquals(Niveau.Alerte, Regles.etatIgor(refusee, EtatLien.EnDirect).niveau)
+        // Hors ligne reste « hors ligne », sans alerte ; un envoi allé au bout efface la raison
+        assertEquals("● hors ligne", Regles.etatIgor(Jeu.FILE_HORS_LIGNE.copy(arret = ArretFile.HorsLigne), EtatLien.HorsLigne).texte)
+        assertEquals("● en direct", Regles.etatIgor(Jeu.FILE_VIDE, EtatLien.EnDirect).texte)
+        assertEquals("● appareil non appairé", Regles.etatIgor(refusee, EtatLien.NonAppaire).texte)
+        // Le carnet : la raison remplace « pas encore reçu »
+        assertEquals("carnet pas encore reçu d'Igor", Regles.phraseCarnet(null))
+        assertEquals("carnet : maison injoignable (502)", Regles.phraseCarnet(ArretFile.MaisonInjoignable))
+        assertEquals("carnet : site d'Igor trop ancien (404)", Regles.phraseCarnet(ArretFile.SiteTropAncien))
+        assertEquals("carnet : hors ligne", Regles.phraseCarnet(ArretFile.HorsLigne))
+    }
+
     @Test fun `le couple et la puissance sont ceux du calculateur sinon une estimation sinon rien`() {
         assertNull(Regles.couple(Jeu.LECTURE, null))
         val estime = Regles.couple(Jeu.LECTURE, Jeu.MOTEUR)!!
-        assertTrue(estime > 100 && estime < 370)
+        assertTrue(estime > 100 && estime < 340)
         assertEquals(estime * 2150 / 7023, Regles.puissance(Jeu.LECTURE, Jeu.MOTEUR)!!, 0.001)
         val reel = Jeu.LECTURE.copy(mesures = Jeu.MESURES + mapOf(Pids.COUPLE_REEL to Mesure(Pids.COUPLE_REEL, 50.0, t), Pids.COUPLE_REFERENCE to Mesure(Pids.COUPLE_REFERENCE, 400.0, t)))
         assertEquals(200.0, Regles.couple(reel, null)!!, 0.001)
         // La courbe d'usine passe par ses deux chiffres.
-        assertEquals(370.0, Regles.coupleUsine(Jeu.MOTEUR, 1500.0), 0.001)
-        assertEquals(170.0, Regles.coupleUsine(Jeu.MOTEUR, 4000.0) * 4000 / 7023, 0.001)
+        assertEquals(340.0, Regles.coupleUsine(Jeu.MOTEUR, 1750.0), 0.001)
+        assertEquals(150.0, Regles.coupleUsine(Jeu.MOTEUR, 4000.0) * 4000 / 7023, 0.001)
     }
 
     @Test fun `les paves du regime`() {
@@ -214,5 +222,41 @@ class ReglesTest {
         // Le plus récent des deux comptes rendus compte (celui du relevé peut dater d'avant)
         val deux = Jeu.efface(true, "ancien", t - 1_000).copy(effacement = work.igor.voiture.Effacement(false, "nouveau", t + 1_000))
         assertEquals("nouveau", ReglesEffacement.compteRendu(deux)?.message)
+    }
+
+    @Test fun `un chrono se montre avec le meilleur temps de la voiture`() {
+        assertEquals("—", Regles.chrono(null, null))
+        assertEquals("9,8 s", Regles.chrono(9.84, null))
+        assertEquals("meilleur 8,9 s", Regles.chrono(null, 8.91))
+        assertEquals("9,8 s · meilleur 8,9", Regles.chrono(9.84, 8.91))
+        // Le trajet en cours a fait le meilleur temps
+        assertEquals("8,9 s · meilleur", Regles.chrono(8.91, 8.91))
+    }
+
+    @Test fun `le turbo est relatif a l'air du dehors et jamais negatif`() {
+        fun avec(vararg m: Pair<Int, Double>) = Jeu.LECTURE.copy(mesures = Jeu.MESURES + m.associate { (pid, v) -> pid to Mesure(pid, v, t) })
+        // Sans baromètre : 101,3 kPa
+        assertEquals(0.607, Regles.turboBar(Jeu.LECTURE)!!, 0.001)
+        // Avec le baromètre (PID 0x33)
+        assertEquals(0.70, Regles.turboBar(avec(Pids.BAROMETRE to 92.0))!!, 0.001)
+        // Au ralenti, le collecteur est sous l'air du dehors : 0, pas un nombre négatif
+        assertEquals(0.0, Regles.turboBar(avec(Pids.COLLECTEUR to 98.0))!!, 0.0)
+        assertNull(Regles.turboBar(Jeu.COUPEE))
+        // Les jauges : 2 bar relatifs pour le turbo, 1 800 bar pour la rampe (comme l'original)
+        assertEquals(0.3035f, Regles.partTurbo(0.607), 0.001f)
+        assertEquals(1f, Regles.partTurbo(2.4), 0f)
+        assertEquals(840.0, Regles.rampeBar(Jeu.LECTURE)!!, 0.001)
+        assertEquals(840f / 1800f, Regles.partRampe(840.0), 0.001f)
+        assertEquals(0f, Regles.partRampe(null), 0f)
+    }
+
+    @Test fun `la musique qui joue sur l'autoradio passe avant celle du telephone`() {
+        val locale = MusiqueVue("Lecteur", "Morceau d'ici", null, true)
+        val tel = MusiqueVue("Musique", "Morceau du téléphone", null, true)
+        assertEquals(locale, Regles.musique(locale, tel))
+        assertEquals(tel, Regles.musique(locale.copy(joue = false), tel))
+        assertEquals(locale.copy(joue = false), Regles.musique(locale.copy(joue = false), tel.copy(joue = false)))
+        assertEquals(tel, Regles.musique(null, tel))
+        assertNull(Regles.musique(null, null))
     }
 }

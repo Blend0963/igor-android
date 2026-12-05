@@ -2,7 +2,16 @@ package work.igor.voiture.ecrans
 
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.commun.guidage.GesteTrajet
 import work.igor.voiture.EtatVoiture
+import work.igor.voiture.ecrans.lanceurs.BarreLanceurs
+import work.igor.voiture.ecrans.parler.Sensibilite
+import work.igor.voiture.ecrans.route.Carburant
+import work.igor.voiture.ecrans.route.ChercheurLieux
+import work.igor.voiture.envoi.ArretFile
+import work.igor.voiture.igor.ReglagesIgor
 
 /*
  * Ce que les écrans de l'autoradio demandent au reste (plan 7, lot A5). Ils ne voient ni Bluetooth ni réseau : ils
@@ -90,20 +99,46 @@ data class ReglagesAutoradio(
     val version: String? = null,
     /** Les chiffres d'usine du moteur, pour la courbe et les estimations ; null : rien n'est estimé. */
     val moteur: MoteurUsine? = null,
+    /** La musique qui joue sur l'autoradio même (Deezer, radio…), lue par l'accès aux notifications ; null : aucune. */
+    val musiqueLocale: MusiqueVue? = null,
+    /** Igor a l'accès aux notifications de l'autoradio (sans lui, sa musique n'est pas visible). */
+    val accesMusique: Boolean = true,
+    /** Les chiffres d'usine réglés sur l'autoradio, et ceux du carnet d'Igor (qui ne remplissent que les champs vides). */
+    val chiffresLocaux: Map<ChampMoteur, Int> = emptyMap(),
+    val chiffresIgor: Map<ChampMoteur, Int> = emptyMap(),
+    /** Pourquoi la dernière lecture du carnet a échoué (503, 403, 502, hors ligne…) ; null : lue, ou pas encore essayée. */
+    val refusCarnet: ArretFile? = null,
+    /** Les lanceurs du bas de Route, gardés par l'hôte ; null : jamais réglés (la barre par défaut). */
+    val lanceurs: BarreLanceurs? = null,
+    /** La sensibilité du micro de « Parler à Igor ». */
+    val sensibilite: Sensibilite = Sensibilite.Automatique,
+    /** Igor sur la route : niveau, voix haute ou écrit par sorte, sous-titres, nuit, détour. */
+    val igor: ReglagesIgor = ReglagesIgor(),
+    /** Les rapports de boîte saisis à la main (km/h pour 1 000 tr/min) ; null : appris en roulant. */
+    val rapportsManuels: List<Double>? = null,
+    /** Les rapports appris jusqu'ici (pour la page des réglages). */
+    val rapportsAppris: List<Double> = emptyList(),
+    /** Le cran de la voix du guidage (bouton Voix de la barre du GPS). */
+    val voix: ModeVoix = ModeVoix.TOUT,
+    /** Waze est installé sur l'autoradio (« Continuer avec Waze »). */
+    val wazeInstalle: Boolean = false,
+    /** Le carburant choisi dans Stations. */
+    val carburant: Carburant = Carburant.Gazole,
 )
 
 data class AdaptateurVu(val id: String, val nom: String, val detail: String, val choisi: Boolean)
 data class MesureReglee(val pid: Int, val nom: String, val unite: String, val rapide: Boolean)
 data class CodeIgnore(val code: String, val depuis: Long?)
-data class MoteurUsine(val chevaux: Int, val regimePuissance: Int, val coupleNm: Int, val regimeCouple: Int)
+/** [finPlateau] : le régime où le couple maximal commence à baisser ; null : 2 750 tr/min. */
+data class MoteurUsine(val chevaux: Int, val regimePuissance: Int, val coupleNm: Int, val regimeCouple: Int, val finPlateau: Int? = null)
 
 enum class Interrupteur {
     /** Quand lire. */
     DemarrerAvecAutoradio, MoteurAllumeSeulement, Trajets, ProposerReprendre,
     /** GPS. */
     GpsUsb,
-    /** Igor. */
-    ConnexionPermanente, Notifications,
+    /** Igor. [MicroAppel] : « Parler à Igor » écoute par le micro des appels (réduction du bruit). */
+    ConnexionPermanente, Notifications, MicroAppel,
     /** Démarrage. */
     DemarrerSeul, FiletDeSecurite, EcranAccueil,
     /** Cet écran. */
@@ -115,7 +150,7 @@ data class ApplicationVue(val id: String, val nom: String, val genre: GenreAppli
 enum class GenreApplication { Navigation, Musique, Radio, Video, Son, Vehicule, Navigateur, Boutique, Reglages, Autre }
 
 /** Les écrans d'Android que l'autoradio ouvre à la demande. */
-enum class EcranSysteme { Bluetooth, OptionsDeveloppeurs, EconomieBatterie, VerrouReglages }
+enum class EcranSysteme { Bluetooth, OptionsDeveloppeurs, EconomieBatterie, VerrouReglages, AccesNotifications }
 
 /** Liste fermée des gestes. Les écrans demandent eux-mêmes la confirmation de ceux qui ne se défont pas. */
 sealed interface GesteAutoradio {
@@ -145,6 +180,42 @@ sealed interface GesteAutoradio {
     data object OuvrirTelephone : GesteAutoradio
     data class Systeme(val ecran: EcranSysteme) : GesteAutoradio
     data object OublierAppareil : GesteAutoradio
+    /** Un chiffre d'usine réglé sur l'autoradio ; null : effacé (celui d'Igor revient). */
+    data class ChiffreMoteur(val champ: ChampMoteur, val valeur: Int?) : GesteAutoradio
+    /** Oublier les chiffres réglés ici : ceux du carnet d'Igor reviennent. */
+    data object ReprendreChiffresIgor : GesteAutoradio
+    /** Ouvrir le lanceur d'origine de l'autoradio (la sortie quand Igor est son écran d'accueil). */
+    data object AncienAccueil : GesteAutoradio
+
+    // ── La route (bloc p8) ──
+    /** Un geste du trajet pour la carte du téléphone (télécommande signée par le site) : y aller, étape, choix, arrêt. */
+    data class Trajet(val geste: GesteTrajet) : GesteAutoradio
+    /** Le cran de la voix du guidage. */
+    data class Voix(val mode: ModeVoix) : GesteAutoradio
+    /** Ouvrir Waze sur l'autoradio, avec ce lien (`Boutons.lienWaze`). */
+    data class Waze(val lien: String) : GesteAutoradio
+    /** Un point de la frise touché (sa vignette s'ouvre ou se ferme). */
+    data class PointFrise(val id: String) : GesteAutoradio
+    /** La vignette ouverte touchée : elle reste 6 s de plus. */
+    data object ToucheVignette : GesteAutoradio
+    /** L'itinéraire de rang [n] de l'offre du téléphone. */
+    data class Itineraire(val n: Int) : GesteAutoradio
+    /** La bulle d'Igor touchée (elle s'ouvre en encart), ou l'œil touché (le dernier message non lu). */
+    data object BulleIgor : GesteAutoradio
+    data object OeilIgor : GesteAutoradio
+    /** Une action de l'encart d'Igor ([cle] : celle du message). */
+    data class ActionEncart(val cle: String, val action: work.igor.voiture.igor.ActionIgor) : GesteAutoradio
+    /** « Reprendre le trajet ? » : oui, ou nouveau trajet. */
+    data class Reprise(val oui: Boolean) : GesteAutoradio
+    /** Les lanceurs du bas réglés. */
+    data class Lanceurs(val barre: BarreLanceurs) : GesteAutoradio
+    data class ReglerSensibilite(val sensibilite: Sensibilite) : GesteAutoradio
+    data class ReglerIgor(val reglages: ReglagesIgor) : GesteAutoradio
+    /** Les rapports saisis à la main ; null : retour à l'apprentissage. */
+    data class Rapports(val k: List<Double>?) : GesteAutoradio
+    /** Oublier les rapports appris (autre voiture, boîte changée). */
+    data object OublierRapports : GesteAutoradio
+    data class ChoisirCarburant(val carburant: Carburant) : GesteAutoradio
 }
 
 /** Tout ce que les écrans demandent au reste : ils ne voient ni Bluetooth ni réseau. */
@@ -160,6 +231,13 @@ interface PortesAutoradio {
     val meteo: StateFlow<String?>
     val reglages: ReglagesVus
     fun geste(g: GesteAutoradio)
-    /** Le panneau de la voix, fourni par l'application : posé en bas de l'écran, sur un voile. */
+    /** L'écran de la voix, fourni par l'application : en plein écran (« Parler à Igor », croquis 68 écran 7). */
     @Composable fun Parler(onFerme: () -> Unit)
+    /** Le guidage, la conduite et Igor sur la route, recalculés chaque seconde par l'hôte ([work.igor.voiture.ecrans.route.PiloteRoute]). */
+    val route: StateFlow<RouteVue> get() = ROUTE_IMMOBILE
+    /** Chercher et Stations par la porte geo signée du site ; null : rien n'est demandé (captures, non appairé). */
+    val geo: ChercheurLieux? get() = null
 }
+
+/** La route d'un hôte qui ne la calcule pas : rien de guidé. */
+private val ROUTE_IMMOBILE: StateFlow<RouteVue> = MutableStateFlow(RouteVue())

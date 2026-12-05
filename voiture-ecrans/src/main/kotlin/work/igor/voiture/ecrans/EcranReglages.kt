@@ -46,6 +46,7 @@ internal fun EcranReglages(v: Vue) {
                 PageReglages.Mesures -> Mesures(v)
                 PageReglages.Defauts -> Defauts(v)
                 PageReglages.Envoi -> Envoi(v)
+                PageReglages.Moteur -> PageMoteur(v)
                 PageReglages.Quand -> Quand(v)
                 PageReglages.Journal -> Journal(v)
                 PageReglages.Gps -> Gps(v)
@@ -53,6 +54,10 @@ internal fun EcranReglages(v: Vue) {
                 PageReglages.Demarrage -> Demarrage(v)
                 PageReglages.CetEcran -> CetEcran(v)
                 PageReglages.APropos -> APropos(v)
+                PageReglages.Boite -> PageBoite(v)
+                PageReglages.Voix -> PageVoix(v)
+                PageReglages.IgorRoute -> PageIgor(v)
+                PageReglages.Lanceurs -> PageLanceurs(v)
                 PageReglages.Accueil -> Unit
             }
         }
@@ -116,8 +121,10 @@ private fun Liste(v: Vue, page: PageReglages) {
         Entree(PageReglages.Protocole, Icone.Protocole, if (v.reglages.protocole == null) "auto" else "forcé"),
         Entree(PageReglages.Mesures, Icone.Jauge, "${v.reglages.mesures.size}"),
         Entree(PageReglages.Defauts, Icone.Moteur, e.defauts?.let { d -> "${(d.codes + d.enAttente).map { it.code }.toSet().count { it !in v.ignores }}" } ?: ""),
+        Entree(PageReglages.Moteur, Icone.Chrono, if (v.reglages.moteur == null) "à régler" else ""),
         Entree(PageReglages.Envoi, Icone.Envoi, Regles.motFile(e.file, v.lien)),
         Entree(PageReglages.Quand, Icone.Horloge),
+        Entree(PageReglages.Boite, Icone.Moteur, if (v.reglages.rapportsManuels != null) "saisis" else if (v.reglages.rapportsAppris.isNotEmpty()) "appris" else ""),
         Entree(PageReglages.Journal, Icone.Journal),
     ) else listOf(
         Entree(PageReglages.Obd, Icone.Voiture), Entree(PageReglages.Gps, Icone.Gps), Entree(PageReglages.Igor, null),
@@ -144,7 +151,7 @@ private fun Liste(v: Vue, page: PageReglages) {
 }
 
 @Composable
-private fun Entete(titre: String, aide: String, suite: String = "") {
+internal fun Entete(titre: String, aide: String, suite: String = "") {
     Row(verticalAlignment = Alignment.Bottom) {
         Texte(titre, 22, lignes = 1)
         if (suite.isNotEmpty()) Texte(suite, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp, bottom = 2.dp))
@@ -153,7 +160,7 @@ private fun Entete(titre: String, aide: String, suite: String = "") {
 }
 
 @Composable
-private fun Boutons(contenu: @Composable () -> Unit) {
+internal fun Boutons(contenu: @Composable () -> Unit) {
     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { contenu() }
 }
 
@@ -299,13 +306,15 @@ private fun Defauts(v: Vue) {
 private fun Envoi(v: Vue) {
     val f = v.voiture.file
     Entete("Envoi à Igor", "Les mesures partent au site d'Igor quand il répond. Ce qui ne doit pas se perdre (trajets, défauts, gestes du carnet) attend ici, même sans réseau.")
-    val (etat, k) = when {
-        v.lien == EtatLien.NonAppaire -> "● appareil non appairé" to Couleurs.ambre
-        v.lien == EtatLien.HorsLigne || f.horsLigne -> "● hors ligne" to Couleurs.ambre
-        else -> "● en direct" to Couleurs.vert
-    }
+    val etat = Regles.etatIgor(f, v.lien)
+    val k = when (etat.niveau) { Niveau.Ok -> Couleurs.vert; Niveau.Alerte -> Couleurs.rouge; else -> Couleurs.ambre }
     Groupe {
-        Ligne("Igor", etat, couleurValeur = k, hauteur = 50.dp)
+        Ligne("Igor", etat.texte, couleurValeur = k, hauteur = 50.dp)
+        Filet()
+        Ligne(
+            "Carnet", v.reglages.refusCarnet?.let { "refusé : ${it.phrase}" } ?: v.carnet?.let { "reçu ${Textes.ilYA(it.a, v.maintenant)}" } ?: "pas encore reçu",
+            couleurValeur = if (v.reglages.refusCarnet != null) Couleurs.ambre else Couleurs.pale, hauteur = 50.dp,
+        )
         Filet()
         Ligne(
             "En attente", when (f.enAttente) { 0 -> "rien"; 1 -> "1 envoi"; else -> "${f.enAttente} envois" },
@@ -324,6 +333,7 @@ private fun Envoi(v: Vue) {
     }
     val note = when {
         v.lien == EtatLien.NonAppaire -> "L'autoradio n'est pas relié à Igor : la voiture est lue quand même, et ce qui doit partir attend."
+        etat.niveau == Niveau.Alerte -> "Igor refuse pour l'instant : rien n'est perdu, la file attend et repartira quand le site sera réglé."
         v.lien == EtatLien.HorsLigne || f.horsLigne -> "Sans réseau, rien n'est perdu : les écrans lisent la voiture, et la file part au retour d'Igor."
         f.enAttente == 0 -> "Tout est envoyé."
         else -> ""
@@ -403,6 +413,14 @@ private fun Igor(v: Vue) {
         Ligne("État", mot, couleurValeur = k, hauteur = 46.dp)
         Filet()
         LigneInterrupteur("Notifications d'Igor", v.allume(Interrupteur.Notifications)) { v.geste(GesteAutoradio.Regler(Interrupteur.Notifications, it)) }
+        Filet()
+        LigneInterrupteur("Parler à Igor : micro des appels", v.allume(Interrupteur.MicroAppel), "réduction du bruit ; éteint : le micro brut") {
+            v.geste(GesteAutoradio.Regler(Interrupteur.MicroAppel, it))
+        }
+        Filet()
+        Ligne("Voix d'Igor", v.reglages.sensibilite.nom.lowercase() + " ›", onClick = { v.etat.ouvre(PageReglages.Voix) })
+        Filet()
+        Ligne("Igor sur la route", v.reglages.igor.niveau.nom.lowercase() + " ›", onClick = { v.etat.ouvre(PageReglages.IgorRoute) })
     }
     Boutons {
         Bouton("Verrou des réglages", Icone.Verrou) { v.geste(GesteAutoradio.Systeme(EcranSysteme.VerrouReglages)) }
@@ -438,6 +456,8 @@ private fun CetEcran(v: Vue) {
         Ligne("Plein écran", "toujours", hauteur = 46.dp)
         Filet()
         Ligne("Gabarits prévus", "1024 × 600 · 1280 × 720", hauteur = 46.dp)
+        Filet()
+        Ligne("Lanceurs du bas de Route", "›", onClick = { v.etat.ouvre(PageReglages.Lanceurs) })
     }
 }
 

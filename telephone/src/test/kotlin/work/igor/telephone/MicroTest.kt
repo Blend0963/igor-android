@@ -1,0 +1,23 @@
+package work.igor.telephone
+
+import android.media.MediaRecorder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Le micro de « Parler à Igor » : la source, et ce qui se passe quand rien n'est entendu, sur l'autoradio et ailleurs. */
+class MicroTest {
+    @Test fun `l'autoradio ecoute par le micro des appels, avec repli sur le micro brut`() {
+        assertEquals(listOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.MIC), Micro.sources(autoradio = true, appel = true))
+        assertEquals(listOf(MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION), Micro.sources(autoradio = true, appel = false))
+        // Le téléphone garde la reconnaissance vocale, quel que soit le réglage (il est celui de l'autoradio)
+        assertEquals(listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION), Micro.sources(autoradio = false, appel = true))
+    }
+
+    @Test fun `sur l'autoradio, jamais de clavier - reecouter ou fermer`() {
+        val s = Micro.repli(autoradio = true, raison = "Je n'ai rien entendu.")
+        assertTrue(s is AskState.Failed)
+        assertEquals("Je n'ai rien entendu. Touchez l'œil pour réécouter, ou glissez vers le bas pour fermer.", (s as AskState.Failed).reason)
+        assertEquals(AskState.Typing(""), Micro.repli(autoradio = false, raison = "Je n'ai rien entendu."))
+    }
+}

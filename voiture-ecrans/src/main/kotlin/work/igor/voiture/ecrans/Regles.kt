@@ -7,6 +7,8 @@ import work.igor.voiture.EtatLiaison
 import work.igor.voiture.EtatVoiture
 import work.igor.voiture.Mesure
 import work.igor.voiture.SourceGps
+import work.igor.voiture.derive.Derive
+import work.igor.voiture.envoi.ArretFile
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.abs
@@ -23,6 +25,8 @@ object Pids {
     const val CHARGE = 0x04
     const val EAU = 0x05
     const val COLLECTEUR = 0x0B
+    /** La pression de l'air du dehors (kPa). */
+    const val BAROMETRE = 0x33
     const val REGIME = 0x0C
     const val VITESSE = 0x0D
     const val ADMISSION = 0x0F
@@ -130,10 +134,51 @@ object Regles {
 
     fun lambda(e: EtatVoiture): Double? = valeur(e, Pids.LAMBDA) ?: valeur(e, Pids.LAMBDA_BIS)
 
-    /** La pression du collecteur (absolue), en bar. */
-    fun turboBar(e: EtatVoiture): Double? = valeur(e, Pids.COLLECTEUR)?.let { it / 100 }
+    /**
+     * Le turbo en bar relatifs (`Derive.turboBar` : le collecteur moins le baromètre, sinon 101,3 kPa), jamais sous 0 :
+     * au ralenti, le collecteur est un peu sous l'air du dehors.
+     */
+    fun turboBar(e: EtatVoiture): Double? = turboBar(e.mesures).takeIf { enLecture(e) }
 
+    /** Le même, d'après des mesures seules (les courbes de la télémétrie). */
+    fun turboBar(mesures: Map<Int, Mesure>): Double? = Derive.turboBar(Derive.valeurs(mesures))?.coerceAtLeast(0.0)
+
+    /** La rampe d'injection en bar (la formule de l'original). */
     fun rampeBar(e: EtatVoiture): Double? = valeur(e, Pids.RAMPE)?.let { it / 100 }
+
+    /** L'échelle du turbo : 2 bar relatifs. */
+    const val TURBO_MAX_BAR = 2.0
+    /** L'échelle de la rampe, comme l'original : 1 800 bar. */
+    const val RAMPE_MAX_BAR = 1800.0
+
+    /** La part de la jauge du turbo (0 à 1). */
+    fun partTurbo(bar: Double?): Float = ((bar ?: 0.0) / TURBO_MAX_BAR).coerceIn(0.0, 1.0).toFloat()
+
+    /** La part de la jauge de la rampe (0 à 1). */
+    fun partRampe(bar: Double?): Float = ((bar ?: 0.0) / RAMPE_MAX_BAR).coerceIn(0.0, 1.0).toFloat()
+
+    /**
+     * Un chrono (0-100, 80-120) du trajet et le meilleur de la voiture : « 9,8 s · meilleur 8,9 » ; « 8,9 s · meilleur »
+     * quand le trajet a fait le meilleur ; « meilleur 8,9 s » quand le trajet n'en a pas encore.
+     */
+    fun chrono(courant: Double?, meilleur: Double?): String {
+        val c = courant?.let { Textes.nombre(it, 1) }
+        val m = meilleur?.let { Textes.nombre(it, 1) }
+        return when {
+            c == null && m == null -> Textes.VIDE
+            c == null -> "meilleur $m s"
+            m == null -> "$c s"
+            c == m -> "$c s · meilleur"
+            else -> "$c s · meilleur $m"
+        }
+    }
+
+    /** La musique montrée : celle qui joue sur l'autoradio, sinon celle qui joue sur le téléphone, sinon ce qu'il y a. */
+    fun musique(locale: MusiqueVue?, telephone: MusiqueVue?): MusiqueVue? = when {
+        locale?.joue == true -> locale
+        telephone?.joue == true -> telephone
+        else -> locale ?: telephone
+    }
 
     /** Régime nul ou absent : le moteur est arrêté (la condition de l'effacement). */
     fun moteurTourne(e: EtatVoiture): Boolean = enLecture(e) && (e.mesures[Pids.REGIME]?.valeur ?: 0.0) > 0
@@ -274,19 +319,6 @@ object Regles {
         return null
     }
 
-    /**
-     * « Reprendre le trajet » : proposé une minute, quand la voiture repart moins de 8 h après l'arrivée du trajet
-     * d'avant (la règle d'avant), et seulement si le réglage est allumé.
-     */
-    fun proposeReprise(e: EtatVoiture, allume: Boolean, maintenant: Long): Boolean {
-        val t = e.trajet ?: return false
-        val d = e.dernierTrajet ?: return false
-        if (!allume || !t.active) return false
-        val depuisDepart = maintenant - t.startMs
-        val arret = t.startMs - d.endMs
-        return depuisDepart in 0 until 60_000 && arret in 0 until 8 * 3_600_000L
-    }
-
     /** L'échéance à dire en premier : une dépassée, sinon une proche, sinon celle qui a le moins de kilomètres devant elle. */
     fun prochaineEcheance(c: CarnetVu?): EcheanceVue? {
         val e = c?.echeances.orEmpty()
@@ -314,6 +346,9 @@ object Regles {
         EtatEcheance.Depasse -> Niveau.Alerte
     }
 
+    /** Le site a refusé le dernier envoi (autre chose que « hors ligne ») : la raison, en clair ; null sinon. */
+    private fun refus(f: EtatFile): String? = f.arret?.takeIf { it != ArretFile.HorsLigne }?.let { "refusé : ${it.phrase}" }
+
     /** La file vers Igor, en une phrase. Hors ligne n'est jamais une erreur : ce qui attend partira. */
     fun phraseFile(f: EtatFile, lien: EtatLien): PhraseFile {
         val attente = when (f.enAttente) {
@@ -323,6 +358,7 @@ object Regles {
         }
         return when {
             lien == EtatLien.NonAppaire -> PhraseFile(listOfNotNull("appareil non appairé", attente).joinToString(" · "), Niveau.Surveiller)
+            refus(f) != null -> PhraseFile(listOfNotNull(refus(f), attente).joinToString(" · "), Niveau.Surveiller)
             lien == EtatLien.HorsLigne || f.horsLigne -> PhraseFile(listOfNotNull("hors ligne", attente).joinToString(" · "), Niveau.Surveiller)
             attente != null -> PhraseFile(attente, Niveau.Surveiller)
             else -> PhraseFile("tout est envoyé", Niveau.Ok)
@@ -332,9 +368,21 @@ object Regles {
     /** Le mot court de la file, pour la liste des réglages. */
     fun motFile(f: EtatFile, lien: EtatLien): String = when {
         f.enAttente > 0 -> "${f.enAttente} en attente"
+        refus(f) != null -> "refusé"
         lien != EtatLien.EnDirect || f.horsLigne -> "hors ligne"
         else -> "à jour"
     }
+
+    /** La ligne « Igor » de « Envoi à Igor » : le refus du site (en rouge) passe avant « hors ligne ». */
+    fun etatIgor(f: EtatFile, lien: EtatLien): PhraseFile = when {
+        lien == EtatLien.NonAppaire -> PhraseFile("● appareil non appairé", Niveau.Surveiller)
+        refus(f) != null -> PhraseFile("● ${refus(f)}", Niveau.Alerte)
+        lien == EtatLien.HorsLigne || f.horsLigne -> PhraseFile("● hors ligne", Niveau.Surveiller)
+        else -> PhraseFile("● en direct", Niveau.Ok)
+    }
+
+    /** À la place de la prochaine échéance quand le carnet n'a jamais été reçu : pourquoi, si le site l'a dit. */
+    fun phraseCarnet(refus: ArretFile?): String = if (refus == null) "carnet pas encore reçu d'Igor" else "carnet : ${refus.phrase}"
 
     /** D'où vient la position, en une ligne. */
     fun phrasePosition(e: EtatVoiture, maintenant: Long): String {
@@ -359,11 +407,15 @@ object Regles {
      */
     fun coupleUsine(m: MoteurUsine, regime: Double): Double {
         val coupleAPuissance = m.chevaux * 7023.0 / m.regimePuissance
+        // Le plateau du couple maximal : du régime de couple à sa fin (réglable), toujours avant la puissance maximale
+        // (la courbe passe par elle).
+        val finPlateau = maxOf(m.regimeCouple, minOf(m.finPlateau ?: ChiffresMoteur.FIN_PLATEAU_DEFAUT, m.regimePuissance - 1))
         return when {
             regime <= 0 -> 0.0
             regime < m.regimeCouple -> m.coupleNm * (0.45 + 0.55 * regime / m.regimeCouple)
+            regime <= finPlateau -> m.coupleNm.toDouble()
             regime <= m.regimePuissance ->
-                m.coupleNm + (coupleAPuissance - m.coupleNm) * (regime - m.regimeCouple) / (m.regimePuissance - m.regimeCouple).coerceAtLeast(1)
+                m.coupleNm + (coupleAPuissance - m.coupleNm) * (regime - finPlateau) / (m.regimePuissance - finPlateau).coerceAtLeast(1)
             else -> coupleAPuissance * (1 - (regime - m.regimePuissance) / m.regimePuissance).coerceAtLeast(0.0)
         }
     }

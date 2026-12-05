@@ -34,13 +34,30 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
     private val aRendre = ArrayDeque<Trajet>()
     private var gardeA: Long? = null
 
-    /** Le dernier trajet fini, à montrer jusqu'au départ du suivant. */
+    /** Le dernier trajet fini, à montrer jusqu'au départ du suivant (avec les meilleurs temps d'aujourd'hui). */
     var dernier: Trajet? = null
+        get() = field?.let(::avecMeilleurs)
         private set
 
     /** Le trajet en cours (à l'heure de la dernière mesure), null entre deux trajets. */
     val enCours: Trajet?
-        get() = courant?.trajet(derniereMesureMs, active = true, enPause = moteurArreteDepuisMs != null)
+        get() = courant?.trajet(derniereMesureMs, active = true, enPause = moteurArreteDepuisMs != null)?.let(::avecMeilleurs)
+
+    /** Les meilleurs 0-100 et 80-120 de la voiture, d'un trajet à l'autre (gardés dans la [Memoire]). */
+    private var meilleur0100: Double? = memoire.lit(CLE_MEILLEUR_0100)?.toDoubleOrNull()?.takeIf { it > 0 }
+    private var meilleur80120: Double? = memoire.lit(CLE_MEILLEUR_80120)?.toDoubleOrNull()?.takeIf { it > 0 }
+
+    private fun avecMeilleurs(t: Trajet) = t.copy(best0to100Seconds = meilleur0100, best80to120Seconds = meilleur80120)
+
+    /** Un chrono vient d'être mesuré : il devient le meilleur s'il bat l'ancien. */
+    private fun retientMeilleurs(c: Constructeur) {
+        c.zeroCent?.let { s ->
+            if (meilleur0100.let { it == null || s < it }) { meilleur0100 = s; memoire.ecrit(CLE_MEILLEUR_0100, s.toString()) }
+        }
+        c.quatreVingtCentVingt?.let { s ->
+            if (meilleur80120.let { it == null || s < it }) { meilleur80120 = s; memoire.ecrit(CLE_MEILLEUR_80120, s.toString()) }
+        }
+    }
 
     init {
         // L'application a été arrêtée avec le contact pendant un arrêt : le trajet continue s'il est encore dans la pause
@@ -80,7 +97,10 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
                 if (courant != null && m.a - depuis >= PAUSE_MS) ferme(depuis)
             }
         }
-        courant?.recoit(m.pid, m.valeur, m.a, valeurs)
+        courant?.let { c ->
+            c.recoit(m.pid, m.valeur, m.a, valeurs)
+            if (m.pid == VITESSE) retientMeilleurs(c)
+        }
         garde(m.a)
         return aRendre.removeFirstOrNull()
     }
@@ -163,9 +183,9 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         private var enSurregime = false
         private var enSurregimeAFroid = false
         /** 0-100 : l'instant où la voiture a quitté l'arrêt, oublié si elle ralentit en route. */
-        private var lanceMs: Double? = null
-        private var lancePointe = 0.0
-        private var depuis80Ms: Double? = null
+        private val lance = Elan()
+        /** 80-120 : l'instant du passage à 80 km/h. */
+        private val depuis80 = Elan()
         /** La vitesse d'il y a une seconde ou plus, pour mesurer les accélérations sur une fenêtre stable. */
         private val fenetre = ArrayDeque<Pair<Long, Double>>()
 
@@ -220,27 +240,25 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         private fun chronos(t0: Long, v0: Double, t1: Long, v1: Double) {
             fun passage(cible: Double) = t0 + (t1 - t0) * ((cible - v0) / (v1 - v0))
 
-            if (v1 <= ARRET_KMH) { lanceMs = null; lancePointe = 0.0 }
-            else if (v0 <= ARRET_KMH) { lanceMs = passage(ARRET_KMH); lancePointe = v1 }
-            lanceMs?.let { depart ->
-                if (v1 < lancePointe - 5) lanceMs = null  // pied levé : pas un départ à fond
-                else {
-                    lancePointe = max(lancePointe, v1)
-                    if (v0 < 100 && v1 >= 100) {
-                        val s = (passage(100.0) - depart) / 1000
-                        zeroCent = min(zeroCent ?: s, s)
-                        lanceMs = null
-                    }
+            if (v1 <= ARRET_KMH) lance.annule()
+            else if (v0 <= ARRET_KMH) lance.part(passage(ARRET_KMH), v1)
+            lance.departMs?.let { depart ->
+                // Pied levé : pas un départ à fond (un passage de vitesse, court et peu profond, est toléré)
+                if (!lance.suit(t1, v1)) lance.annule()
+                else if (v0 < 100 && v1 >= 100) {
+                    val s = (passage(100.0) - depart) / 1000
+                    zeroCent = min(zeroCent ?: s, s)
+                    lance.annule()
                 }
             }
 
-            if (v0 < 80 && v1 >= 80) depuis80Ms = passage(80.0)
-            if (v1 < 78) depuis80Ms = null
-            depuis80Ms?.let { depart ->
-                if (v0 < 120 && v1 >= 120) {
+            if (depuis80.departMs == null && v0 < 80 && v1 >= 80) depuis80.part(passage(80.0), v1)
+            depuis80.departMs?.let { depart ->
+                if (!depuis80.suit(t1, v1)) depuis80.annule()
+                else if (v0 < 120 && v1 >= 120) {
                     val s = (passage(120.0) - depart) / 1000
                     quatreVingtCentVingt = min(quatreVingtCentVingt ?: s, s)
-                    depuis80Ms = null
+                    depuis80.annule()
                 }
             }
         }
@@ -299,9 +317,38 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         }
     }
 
+    /**
+     * Une montée en vitesse chronométrée. Un passage de vitesse fait baisser la vitesse un instant : une baisse d'au
+     * plus [BAISSE_MAX_KMH] sous la pointe, pendant au plus [BAISSE_MAX_MS], ne rompt pas l'élan ; au-delà, c'est le
+     * pied levé.
+     */
+    internal class Elan {
+        var departMs: Double? = null
+            private set
+        private var pointe = 0.0
+        private var baisseDepuis: Long? = null
+
+        fun part(depart: Double, v: Double) { departMs = depart; pointe = v; baisseDepuis = null }
+        fun annule() { departMs = null; pointe = 0.0; baisseDepuis = null }
+
+        /** La vitesse [v] à l'instant [t] ; false : l'élan est rompu. */
+        fun suit(t: Long, v: Double): Boolean {
+            if (v >= pointe) { pointe = v; baisseDepuis = null; return true }
+            if (v < pointe - BAISSE_MAX_KMH) return false
+            val depuis = baisseDepuis ?: t.also { baisseDepuis = it }
+            return t - depuis <= BAISSE_MAX_MS
+        }
+    }
+
     companion object {
         /** La clé du trajet en cours dans la [Memoire]. */
         const val CLE = "trajet.enCours"
+        /** Les meilleurs temps de la voiture : ils restent quand l'appareil est oublié (ils sont de la voiture). */
+        const val CLE_MEILLEUR_0100 = "trajet.meilleur.0100"
+        const val CLE_MEILLEUR_80120 = "trajet.meilleur.80120"
+        /** Le passage de vitesse toléré pendant un chrono. */
+        const val BAISSE_MAX_KMH = 8.0
+        const val BAISSE_MAX_MS = 1_500L
 
         private const val VITESSE = 0x0D
         private const val REGIME = 0x0C

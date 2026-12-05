@@ -1,0 +1,397 @@
+package work.igor.telephone.voiture
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import work.igor.commun.ActionOutcome
+import work.igor.commun.PhoneAction
+import work.igor.commun.SiteClient
+import work.igor.commun.explorer.Itineraire
+import work.igor.commun.explorer.Lecture
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.RaisonGeo
+import work.igor.commun.explorer.RegleRecherche
+import work.igor.commun.explorer.guidage.LectureGuidage
+import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.commun.explorer.guidage.Radar
+import work.igor.commun.explorer.guidage.Releve
+import work.igor.commun.guidage.GesteTrajet
+import work.igor.commun.guidage.TrameGuidage
+import work.igor.voiture.EtatVoiture
+import work.igor.voiture.Memoire
+import work.igor.voiture.SourceGps
+import work.igor.voiture.conduite.Boite
+import work.igor.voiture.conduite.Consommation
+import work.igor.voiture.conduite.RapportAppris
+import work.igor.voiture.ecrans.EtatLien
+import work.igor.voiture.ecrans.GesteAutoradio
+import work.igor.voiture.ecrans.Pids
+import work.igor.voiture.ecrans.ReglagesAutoradio
+import work.igor.voiture.ecrans.Regles
+import work.igor.voiture.ecrans.RouteVue
+import work.igor.voiture.ecrans.lanceurs.BarreLanceurs
+import work.igor.voiture.ecrans.parler.Sensibilite
+import work.igor.voiture.ecrans.route.Carburant
+import work.igor.voiture.ecrans.route.ChercheurLieux
+import work.igor.voiture.ecrans.route.EntreeRoute
+import work.igor.voiture.ecrans.route.LieuTrouve
+import work.igor.voiture.ecrans.route.PiloteRoute
+import work.igor.voiture.ecrans.route.PrixStations
+import work.igor.voiture.ecrans.route.ReponseGeo
+import work.igor.voiture.guidage.DemandePrix
+import work.igor.voiture.guidage.DemandeRelais
+import work.igor.voiture.guidage.LieuChoisi
+import work.igor.voiture.guidage.ServicesRelais
+import work.igor.voiture.igor.EcheanceIgor
+import work.igor.voiture.igor.IgorRoute
+import work.igor.voiture.igor.MemoireIgor
+import work.igor.voiture.igor.ReglagesIgor
+import work.igor.voiture.igor.StationRoute
+import work.igor.voiture.trajet.PasReprise
+import work.igor.voiture.trajet.SuiviReprise
+
+/** Ce que la route demande au reste de l'autoradio ([Autoradio]). */
+interface HoteRoute {
+    fun client(): SiteClient?
+    fun lien(): EtatLien
+    fun reglages(): ReglagesAutoradio
+    fun telephonePresent(): Boolean
+    /** Le réglage « Proposer de reprendre le trajet ». */
+    fun proposeReprise(): Boolean
+    fun echeances(): List<EcheanceIgor>
+    /** Le prix du litre du dernier plein du carnet, s'il est connu. */
+    fun prixLitre(): Double?
+    /** Déposer le geste « reprendre » dans la file du carnet (la reprise du trajet). */
+    fun reprendre()
+    fun signale(texte: String)
+    /** Les réglages de la route ont changé : les écrans les relisent. */
+    fun change()
+}
+
+/**
+ * La route guidée sur l'autoradio (assemblage du bloc p8) : le pilote de l'écran Route ([PiloteRoute]) nourri par le
+ * flux du site (trame de guidage, messages d'Igor), la voiture et l'heure ; la voix ; Chercher et Stations par la porte
+ * geo signée ; Waze ; les réglages de la route. Ici, seulement Android et le réseau : la logique est dans le pilote.
+ */
+@SuppressLint("StaticFieldLeak")
+object RouteAutoradio {
+    private const val CLE_VOIX = "route.voix"
+    private const val CLE_LANCEURS = "route.lanceurs"
+    private const val CLE_SENSIBILITE = "route.sensibilite"
+    private const val CLE_IGOR = "igor.reglages"
+    private const val CLE_IGOR_MEMOIRE = "igor.memoire"
+    private const val CLE_RAPPORTS = "route.rapports"
+    private const val CLE_CARBURANT = "route.carburant"
+    private const val CLE_RECENTS = "route.recents"
+    private const val STATIONS_MS = 5 * 60_000L
+    private const val GPS_FRAIS_MS = 10_000L
+
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var app: Context
+    private lateinit var memoire: Memoire
+    /** Les derniers lieux : dans le stockage protégé par le verrou de l'appareil (comme le carnet), illisible avant le premier déverrouillage. */
+    private lateinit var lieux: Memoire
+    private var lieuxLus = false
+    private lateinit var hote: HoteRoute
+    private lateinit var pilote: PiloteRoute
+    private lateinit var reprise: SuiviReprise
+    private var voix: VoixRoute? = null
+    @Volatile private var demarre = false
+
+    private val _route = MutableStateFlow(RouteVue())
+    val route: StateFlow<RouteVue> = _route.asStateFlow()
+
+    private var dernierFini: Long? = null
+    private var horsLigneDepuis: Long? = null
+    private var stations: List<StationRoute>? = null
+    private var stationsA = 0L
+    private var memoireIgor = ""
+    private var consigne = false
+
+    /** Démarré avec les écrans de l'autoradio (une fois par processus). */
+    fun demarre(context: Context, m: Memoire, lieuxProteges: Memoire, h: HoteRoute) {
+        if (demarre) return
+        app = context.applicationContext
+        memoire = m
+        hote = h
+        val igor = IgorRoute(ReglagesIgor.lit(m.lit(CLE_IGOR)), MemoireIgor.lit(m.lit(CLE_IGOR_MEMOIRE)))
+        pilote = PiloteRoute(igor, RapportAppris(m, manuels = m.lit(CLE_RAPPORTS)?.let(Boite::lit)), Consommation(m))
+        lieux = lieuxProteges
+        // Une ancienne copie dans le stockage lisible avant déverrouillage s'en va.
+        runCatching { m.ecrit(CLE_RECENTS, null) }
+        litLieux()
+        reprise = SuiviReprise(m)
+        voix = runCatching { VoixRoute(app, ::phraseDite) }.getOrNull()
+        demarre = true
+        portee.launch { work.igor.voiture.android.Voiture.etat.collect(::voiture) }
+        portee.launch {
+            while (true) {
+                runCatching { tour() }
+                delay(1_000)
+            }
+        }
+    }
+
+    // ── Le flux du site ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Une trame de guidage du téléphone (relayée par le site). */
+    fun guidage(t: TrameGuidage) {
+        if (!demarre) return
+        portee.launch {
+            val p = pilote.guidage(t, System.currentTimeMillis(), modeVoix()) ?: return@launch
+            consigne = true
+            voix?.dit(p.texte, "guidage:${t.seq}")
+        }
+    }
+
+    /** Un message d'Igor pour l'autoradio (`event: igor`). */
+    fun igor(o: JsonObject) {
+        if (!demarre) return
+        portee.launch { pilote.igor(o, System.currentTimeMillis()) }
+    }
+
+    private fun phraseDite(cle: String) {
+        portee.launch {
+            if (cle.startsWith("igor:")) pilote.voixFinie(System.currentTimeMillis()) else consigne = false
+        }
+    }
+
+    // ── La voiture, à chaque état ──────────────────────────────────────────────────────────────────────────────────
+
+    private fun voiture(e: EtatVoiture) {
+        val a = System.currentTimeMillis()
+        pilote.mesure(e, a)
+        reprise.allure(a, Regles.valeur(e, Pids.VITESSE), null)
+        val d = e.dernierTrajet
+        if (d != null && !d.active && d.id != dernierFini) {
+            if (dernierFini != null) {
+                reprise.trajetFini(d)
+                pilote.consommation.trajetFini(d)
+            }
+            dernierFini = d.id
+        }
+    }
+
+    // ── La seconde ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun tour() {
+        val a = System.currentTimeMillis()
+        val e = work.igor.voiture.android.Voiture.etat.value
+        litLieux()
+        val r = hote.reglages()
+        val lien = hote.lien()
+        horsLigneDepuis = if (lien == EtatLien.EnDirect) null else horsLigneDepuis ?: a
+        val pas: PasReprise? = if (hote.proposeReprise() && (Regles.enLecture(e) || e.trajet != null || e.dernierTrajet != null))
+            runCatching { reprise.pas(a, e.trajet?.takeIf { it.active }, pilote.guidage.guide(a), null) }.getOrNull() else null
+        if (pas?.envoyerReprise == true) hote.reprendre()
+        val gps = e.position?.takeIf { it.source == SourceGps.Usb || it.source == SourceGps.Autoradio }?.takeIf { a - it.a < GPS_FRAIS_MS }
+        val releve = gps?.let { Releve(PointGeo(it.lat, it.lon), null, (Regles.valeur(e, Pids.VITESSE) ?: 0.0) / 3.6, null, it.a) }
+        val t = pilote.tour(
+            EntreeRoute(
+                maintenant = a, voiture = e, lien = lien, telephonePresent = hote.telephonePresent(), releve = releve,
+                voix = modeVoix(), wazeInstalle = r.wazeInstalle, largeurPx = app.resources.displayMetrics.widthPixels,
+                relaisPermis = releve != null, prixLitre = hote.prixLitre(), moteur = r.moteur, reprise = pas, horsLigneDepuis = horsLigneDepuis,
+                echeances = hote.echeances(), stations = stations, consigneEnCours = consigne,
+            ),
+        )
+        _route.value = t.vue
+        for (p in t.aDire) voix?.dit(p.texte, "relais:$a:${p.texte.hashCode()}")
+        t.igorADire?.let { voix?.dit(it.texte, "igor:${it.cle}") }
+        if (t.relais.demandes.isNotEmpty()) portee.launch { runCatching { pilote.degrade.sert(t.relais, relais, System::currentTimeMillis) } }
+        if (t.relais.arrive) hote.change()
+        // La mémoire d'Igor (creux de batterie, jours faibles…) gardée d'un lancement à l'autre.
+        val mi = pilote.igorRoute.memoire.ecrit()
+        if (mi != memoireIgor) { memoireIgor = mi; memoire.ecrit(CLE_IGOR_MEMOIRE, mi) }
+        // Les stations devant vous, pour Igor (« la moins chère sur la route ») : toutes les 5 minutes en roulant.
+        if (lien == EtatLien.EnDirect && Regles.moteurTourne(e) && a - stationsA > STATIONS_MS) { stationsA = a; chercheStationsIgor(r.carburant) }
+    }
+
+    // ── Les gestes de l'écran Route ─────────────────────────────────────────────────────────────────────────────────
+
+    /** Un geste de l'écran Route : le pilote le fait, puis ce qu'il reste part au téléphone ou à igor-geo. */
+    fun route(g: GesteAutoradio) {
+        if (!demarre) return
+        val a = System.currentTimeMillis()
+        val s = pilote.geste(g, a)
+        s.trajet?.let(::envoieTrajet)
+        s.prix?.let(::prixVignette)
+        if (g is GesteAutoradio.Trajet) { litLieux(); runCatching { lieux.ecrit(CLE_RECENTS, Recents.ecrit(pilote.recents)) } }
+    }
+
+    /** « Reprendre le trajet ? » : oui (le geste « reprendre » part dans la file), ou nouveau trajet. */
+    fun reprise(oui: Boolean) {
+        if (!demarre) return
+        if (reprise.repond(oui)) hote.reprendre()
+    }
+
+    /** Relus une fois le stockage protégé lisible (après le premier déverrouillage). */
+    private fun litLieux() {
+        if (lieuxLus) return
+        val texte = runCatching { lieux.lit(CLE_RECENTS) }.getOrElse { return }
+        lieuxLus = true
+        pilote.recents = Recents.lit(texte)
+    }
+
+    /** L'appareil est oublié : les derniers lieux, la mémoire d'Igor et la reprise s'en vont. */
+    fun oublie() {
+        if (!demarre) return
+        pilote.recents = emptyList()
+        runCatching { lieux.ecrit(CLE_RECENTS, null) }
+        pilote.igorRoute.oublieMemoire()
+        memoireIgor = ""
+        runCatching { memoire.ecrit(CLE_IGOR_MEMOIRE, null) }
+        runCatching { reprise.oublie() }
+    }
+
+    fun trajet(geste: GesteTrajet) = route(GesteAutoradio.Trajet(geste))
+
+    private fun envoieTrajet(geste: GesteTrajet) {
+        portee.launch(Dispatchers.IO) {
+            val c = hote.client() ?: run { hote.signale("Cet autoradio n'est pas appairé à Igor."); return@launch }
+            val r = try { c.remote(PhoneAction.Trajet(geste)) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (r !is ActionOutcome.Ok) {
+                withContext(Dispatchers.Main) { pilote.guidage.gesteRefuse(System.currentTimeMillis()) }
+                hote.signale("Le téléphone n'a pas répondu.")
+            }
+        }
+    }
+
+    fun waze(lien: String) {
+        if (!Aiguillage.lienWaze(lien)) return
+        runCatching { app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lien)).setPackage(WAZE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { hote.signale("Waze n'est pas installé sur cet autoradio.") }
+    }
+
+    /** Waze est-il installé (voir `<queries>` du manifeste) ? */
+    fun wazeInstalle(): Boolean = runCatching { app.packageManager.getPackageInfo(WAZE, 0); true }.getOrDefault(false)
+
+    private const val WAZE = "com.waze"
+
+    // ── Les réglages de la route, gardés sur l'autoradio ────────────────────────────────────────────────────────────
+
+    fun modeVoix(): ModeVoix = runCatching { ModeVoix.valueOf(memoire.lit(CLE_VOIX) ?: "TOUT") }.getOrDefault(ModeVoix.TOUT)
+    fun voix(m: ModeVoix) { memoire.ecrit(CLE_VOIX, m.name); if (m == ModeVoix.MUET) voix?.coupe() }
+    fun lanceurs(b: BarreLanceurs) = memoire.ecrit(CLE_LANCEURS, BarreLanceurs.ecrit(b))
+    fun sensibilite(s: Sensibilite) = memoire.ecrit(CLE_SENSIBILITE, s.mot)
+    fun sensibilite(): Sensibilite = Sensibilite.de(if (::memoire.isInitialized) memoire.lit(CLE_SENSIBILITE) else null)
+    fun reglesIgor(r: ReglagesIgor) { memoire.ecrit(CLE_IGOR, r.ecrit()); if (demarre) pilote.igorRoute.reglages = r }
+    fun rapports(k: List<Double>?) { memoire.ecrit(CLE_RAPPORTS, k?.let(Boite::texte)); if (demarre) pilote.rapports.manuels = k }
+    fun oublieRapports() { if (demarre) pilote.rapports.oublie() }
+    fun carburant(k: Carburant) = memoire.ecrit(CLE_CARBURANT, k.code)
+
+    /** Les réglages de la route, pour les écrans. */
+    fun reglages(r: ReglagesAutoradio): ReglagesAutoradio {
+        if (!::memoire.isInitialized) return r
+        return r.copy(
+            lanceurs = BarreLanceurs.lit(memoire.lit(CLE_LANCEURS)),
+            sensibilite = Sensibilite.de(memoire.lit(CLE_SENSIBILITE)),
+            igor = ReglagesIgor.lit(memoire.lit(CLE_IGOR)),
+            rapportsManuels = memoire.lit(CLE_RAPPORTS)?.let(Boite::lit),
+            rapportsAppris = if (demarre) pilote.rapports.appris else emptyList(),
+            voix = modeVoix(),
+            wazeInstalle = wazeInstalle(),
+            carburant = Carburant.entries.firstOrNull { it.code == memoire.lit(CLE_CARBURANT) } ?: Carburant.Gazole,
+        )
+    }
+
+    /** La voix de la route se tait (Parler à Igor s'ouvre). */
+    fun tais() { voix?.coupe() }
+
+    /** Une phrase d'Igor à voix haute (la réponse de « Parler à Igor »). */
+    fun dit(texte: String) { voix?.dit(texte, "reponse:${texte.hashCode()}") }
+
+    // ── igor-geo, par la porte signée ───────────────────────────────────────────────────────────────────────────────
+
+    private fun ici(): PointGeo? = work.igor.voiture.android.Voiture.etat.value.position?.let { PointGeo(it.lat, it.lon) }
+
+    private suspend fun geo(service: String, corps: JsonObject): Result<JsonObject> = withContext(Dispatchers.IO) {
+        val c = hote.client() ?: return@withContext Result.failure(IllegalStateException("Cet autoradio n'est pas appairé à Igor."))
+        try { Result.success(c.geo().appel(service, corps)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+    }
+
+    private fun raison(x: Throwable?): String = when (x) {
+        null -> "igor-geo n'a pas répondu."
+        is IllegalStateException -> x.message ?: "Cet autoradio n'est pas appairé à Igor."
+        else -> RaisonGeo.de(x)
+    }
+
+    /** Chercher et Stations : jamais d'exception, un refus dit en clair. */
+    val chercheur = object : ChercheurLieux {
+        override suspend fun lieux(texte: String): ReponseGeo<List<LieuTrouve>> {
+            val ici = ici()
+            val r = geo("car_search", RegleRecherche.demande(texte, ici))
+            return r.getOrNull()?.let { GeoRoute.lieux(it, ici) } ?: ReponseGeo.Refus(raison(r.exceptionOrNull()))
+        }
+
+        override suspend fun stations(carburant: Carburant): ReponseGeo<PrixStations> = coroutineScope {
+            val ici = ici() ?: return@coroutineScope ReponseGeo.Refus("Position de la voiture inconnue.")
+            val proches = async { geo("car_nearby", buildJsonObject { put("kind", "fuel"); put("count", 15); put("latitude", ici.lat); put("longitude", ici.lon) }) }
+            val prix = async { geo("car_fuel", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 15) }) }
+            val rp = proches.await(); val rf = prix.await()
+            if (rp.isFailure && rf.isFailure) return@coroutineScope ReponseGeo.Refus(raison(rp.exceptionOrNull()))
+            GeoRoute.stations(rp.getOrNull(), rf.getOrNull(), ici, carburant, System.currentTimeMillis())
+        }
+    }
+
+    private fun prixVignette(d: DemandePrix) {
+        portee.launch {
+            val r = geo("car_fuel", buildJsonObject { put("latitude", d.lat); put("longitude", d.lon); put("radius_km", d.rayonKm) })
+            pilote.prixRecus(d, r.getOrNull()?.let(GeoRoute::prixVignette))
+        }
+    }
+
+    private fun chercheStationsIgor(k: Carburant) {
+        val ici = ici() ?: return
+        portee.launch {
+            val r = geo("car_fuel", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon); put("radius_km", 15) })
+            stations = r.getOrNull()?.let { GeoRoute.stationsIgor(it, ici, k) }
+        }
+    }
+
+    /** Le mode dégradé (sans téléphone) : l'itinéraire et les radars, par igor-geo. */
+    private val relais = object : ServicesRelais {
+        override suspend fun itineraire(d: DemandeRelais.Itineraire): Itineraire? {
+            fun p(x: PointGeo) = JsonArray(listOf(JsonPrimitive(x.lat), JsonPrimitive(x.lon)))
+            val corps = buildJsonObject {
+                put("from", p(d.de)); put("to", p(d.vers)); put("via", JsonArray(d.etapes.take(3).map(::p)))
+                put("route_type", "fastest"); put("mode", "car")
+                d.cap?.let { put("heading", it) }
+            }
+            return geo("route", corps).getOrNull()?.let { runCatching { Lecture.itineraires(it).routes.firstOrNull() }.getOrNull() }
+        }
+
+        override suspend fun radars(d: DemandeRelais.Radars): List<Radar>? =
+            geo("car_cameras", buildJsonObject { put("latitude", d.autour.lat); put("longitude", d.autour.lon); put("radius_km", d.rayonKm) })
+                .getOrNull()?.let(LectureGuidage::radars)
+    }
+}
+
+/** Les derniers lieux, gardés en texte (« nom\tlat\tlon\tdétail » par ligne). */
+internal object Recents {
+    fun ecrit(l: List<LieuChoisi>): String = l.joinToString("\n") { listOf(it.nom, it.lat, it.lon, it.detail).joinToString("\t") { x -> x.toString().replace('\t', ' ').replace('\n', ' ') } }
+    fun lit(s: String?): List<LieuChoisi> = s.orEmpty().lines().mapNotNull { l ->
+        val p = l.split('\t')
+        if (p.size < 3) return@mapNotNull null
+        val lat = p[1].toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: return@mapNotNull null
+        val lon = p[2].toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: return@mapNotNull null
+        LieuChoisi(p[0].take(60), lat, lon, p.getOrElse(3) { "" }.take(80))
+    }.take(work.igor.voiture.guidage.LieuxRecents.GARDES)
+}

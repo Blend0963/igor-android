@@ -59,7 +59,7 @@ class LiaisonClassique(private val appareil: BluetoothDevice, private val journa
                 return@withContext
             } catch (e: IOException) {
                 runCatching { s.close() }
-                journal.note("Socket ${f.nom} : échec (${e.message})")
+                journal.note("Socket ${f.nom} : échec (${e.javaClass.simpleName})")
                 derniere = e
             }
         }

@@ -123,6 +123,31 @@ class MainActivity : FragmentActivity() {
     private var exitAsked by mutableStateOf(false)
     /** Read the settings again (back from Android's own pages). */
     private var settingsTick by mutableStateOf(0)
+    /** Le plein écran est voulu (tablette, autoradio) : les barres d'Android sont recachées dès qu'elles reviennent. */
+    private var pleinEcranVoulu = false
+    private val recache = Runnable { if (pleinEcranVoulu) cacheBarres() }
+
+    /** Cache les barres d'Android ; un glissement depuis le bord les montre un instant, puis elles repartent. */
+    private fun cacheBarres() {
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    /** Le plein écran suit l'écran montré ; voulu, il est tenu (focus, retour devant, barres revenues). */
+    private fun pleinEcran(voulu: Boolean) {
+        pleinEcranVoulu = voulu
+        window.decorView.removeCallbacks(recache)
+        if (voulu) cacheBarres()
+        else androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Un dialogue d'Android, le volet des notifications ou une autre fenêtre a fait revenir les barres.
+        if (hasFocus && pleinEcranVoulu) cacheBarres()
+    }
 
     override fun onStart() {
         super.onStart()
@@ -145,6 +170,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (pleinEcranVoulu) cacheBarres()
         settingsTick++
         Autoradio.revient()
         // The widgets read again each time the application is opened.
@@ -213,6 +239,17 @@ class MainActivity : FragmentActivity() {
                 window.attributes = window.attributes.apply { screenBrightness = v }
             }
         }
+        // Android 11 et moins (les autoradios qui se disent « Android 13 ») : les barres revenues sans geste (le système
+        // de l'autoradio les rappelle) sont recachées après 2 s.
+        if (android.os.Build.VERSION.SDK_INT <= 30) {
+            @Suppress("DEPRECATION")
+            window.decorView.setOnSystemUiVisibilityChangeListener { v ->
+                if (pleinEcranVoulu && (v and android.view.View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) {
+                    window.decorView.removeCallbacks(recache)
+                    window.decorView.postDelayed(recache, 2_000)
+                }
+            }
+        }
         // Turned on in the settings: the connection runs again (the process may have been closed).
         Connection.start(this)
         Kiosk.apply(this)
@@ -255,6 +292,11 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(allume) {
             val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
             if (allume) window.addFlags(keep) else window.clearFlags(keep)
+        }
+        // L'autoradio non appairé est en plein écran comme l'autre (« Cet écran » : plein écran, toujours).
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            pleinEcran(true)
+            onDispose { pleinEcran(false) }
         }
         Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding()) {
             androidx.compose.foundation.layout.Row(
@@ -366,12 +408,8 @@ class MainActivity : FragmentActivity() {
             // The tablet: its screen stays on, nothing around it (the compat controller keeps to each Android's way).
             val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
             if (fullScreen && ecranAllume != false) window.addFlags(keep) else window.clearFlags(keep)
-            androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
-                if (fullScreen) {
-                    hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                    systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                } else show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            }
+            // Tenu ensuite : recaché au retour du focus, au retour devant, et (Android 11 et moins) 2 s après leur retour.
+            pleinEcran(fullScreen)
         }
         // The way out of the tablet: the eye held 5 s, then the application's lock (none chosen: straight to the settings).
         val exit = { if (AppLock.mode(this@MainActivity) == LockMode.None) screen = Screen.Settings else exitAsked = true }

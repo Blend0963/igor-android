@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import work.igor.commun.Answer
+import work.igor.commun.SiteException
 import work.igor.voiture.EtatFile
 import work.igor.voiture.Horloge
 import work.igor.voiture.Memoire
@@ -11,22 +12,38 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/** Pourquoi le dernier envoi de la file s'est arrêté avant la fin. */
-enum class ArretFile {
+/** Pourquoi le dernier envoi de la file (ou la dernière lecture du carnet) s'est arrêté avant la fin. [phrase] : en clair, sans adresse ni jeton. */
+enum class ArretFile(val phrase: String) {
     /** Le site ne répond pas (pas de réseau). */
-    HorsLigne,
+    HorsLigne("hors ligne"),
     /** L'appareil n'est plus reconnu, ou son rôle n'a pas la voiture (401, 403). */
-    NonAutorise,
+    NonAutorise("pas autorisé (403)"),
     /** Le quota du site (429) : on reprendra plus tard. */
-    TropTot,
+    TropTot("trop de demandes, nouvel essai plus tard (429)"),
     /** La maison ne répond pas au site (502). */
-    MaisonInjoignable,
+    MaisonInjoignable("maison injoignable (502)"),
     /** Le site n'est pas réglé pour la voiture (503). */
-    NonRegle,
+    NonRegle("non réglé sur la VM d'Igor (503)"),
     /** Le site ne connaît pas la route (404) : il est trop ancien. */
-    SiteTropAncien,
+    SiteTropAncien("site d'Igor trop ancien (404)"),
     /** Une réponse inattendue : on garde et on réessaiera. */
-    Autre,
+    Autre("réponse inattendue du site"),
+    ;
+
+    companion object {
+        /** Le statut d'un refus du site (hors 200). */
+        fun deStatut(status: Int): ArretFile = when (status) {
+            401, 403 -> NonAutorise
+            404 -> SiteTropAncien
+            429 -> TropTot
+            502 -> MaisonInjoignable
+            503 -> NonRegle
+            else -> Autre
+        }
+
+        /** L'erreur d'une lecture (le carnet) : un refus du site garde son statut ; toute autre erreur est « hors ligne ». */
+        fun de(e: Exception): ArretFile = if (e is SiteException) deStatut(e.status) else HorsLigne
+    }
 }
 
 /** Un élément mis de côté : le site l'a refusé pour de bon, le renvoyer ne servirait à rien. */
@@ -123,7 +140,7 @@ class FileEnvoi(
         true
     }
 
-    fun etat(): EtatFile = synchronized(verrou) { EtatFile(enAttente = attente.size, refuses = refusesTotal, dernierEnvoi = dernierEnvoi, horsLigne = horsLigne) }
+    fun etat(): EtatFile = synchronized(verrou) { EtatFile(enAttente = attente.size, refuses = refusesTotal, dernierEnvoi = dernierEnvoi, horsLigne = horsLigne, arret = arret) }
 
     /** Les éléments mis de côté (les 50 derniers). */
     fun refuses(): List<Element> = synchronized(verrou) { cote.values.map { it.element } }
@@ -178,11 +195,7 @@ class FileEnvoi(
                 409 -> { refuse(tete, "trop tard"); null }
                 413 -> { refuse(tete, "trop gros"); null }
                 404 -> if (mot == "geste inconnu") { refuse(tete, "geste inconnu du site"); null } else ArretFile.SiteTropAncien
-                401, 403 -> ArretFile.NonAutorise
-                429 -> ArretFile.TropTot
-                502 -> ArretFile.MaisonInjoignable
-                503 -> ArretFile.NonRegle
-                else -> ArretFile.Autre
+                else -> ArretFile.deStatut(reponse.status)
             }
             if (stop != null) { arret = stop; return@withLock etat() }
         }

@@ -101,4 +101,34 @@ class EventStreamTest {
         assertEquals(JsonPrimitive(40), e.state.attributes["current_position"])
         assertEquals(null, p.feed(""))
     }
+
+    private fun voiture(data: String): Event? {
+        val p = SseParser()
+        p.feed("event: voiture"); p.feed("data: $data")
+        return p.feed("")
+    }
+
+    @Test fun `the car running or not (event voiture) is read strictly`() {
+        assertEquals(Event.Voiture(true, 1_764_770_000_000), voiture("""{"marche":true,"a":1764770000000}"""))
+        assertEquals(Event.Voiture(false, 0), voiture("""{"marche":false,"a":0}"""))
+        // Strictement : un booléen, un instant entier positif, rien d'autre.
+        for (faux in listOf(
+            """{"marche":"true","a":1}""", """{"marche":1,"a":1}""", """{"marche":true}""", """{"a":1}""",
+            """{"marche":true,"a":-1}""", """{"marche":true,"a":1.5}""", """{"marche":true,"a":"1"}""",
+            """{"marche":true,"a":1,"autre":2}""", """[true,1]""", "pas du json", "",
+        )) assertEquals(faux, null, voiture(faux))
+    }
+
+    private fun igor(data: String): Event? {
+        val p = SseParser()
+        p.feed("event: igor"); p.feed("data: $data")
+        return p.feed("")
+    }
+
+    @Test fun `a message from Igor for the car radio (event igor) is passed on as an object`() {
+        val e = igor("""{"id":"m1","a":1,"sorte":"conseil","titre":"Pause","texte":"","urgence":"conseil","expire":2}""") as Event.Igor
+        assertEquals(JsonPrimitive("m1"), e.message["id"])
+        // L'autoradio le lit strictement ensuite (MessagesSite) ; ici, seul un objet passe.
+        for (faux in listOf("[1]", "pas du json", "\"texte\"", "")) assertEquals(faux, null, igor(faux))
+    }
 }

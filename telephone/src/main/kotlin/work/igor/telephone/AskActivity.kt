@@ -35,7 +35,9 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import work.igor.commun.DeviceRules
 import work.igor.commun.Silence
+import work.igor.telephone.voiture.Autoradio
 
 /**
  * The bottom panel, over whatever application is open (croquis 50, A): a
@@ -54,9 +56,12 @@ class AskActivity : ComponentActivity() {
     private var listening: Job? = null
     /** « Partager → Igor » : le texte partagé, posé dans la question à relire (jamais envoyé seul). */
     private var shared: String? = null
+    /** L'autoradio : la voix seulement (jamais de clavier), son micro et ses seuils (voir [Micro]). */
+    private var attendre = false
+    private val autoradio by lazy { DeviceRules.car(Store(applicationContext).role) }
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) listen() else state = AskState.Typing("")
+        if (granted) listen() else state = Micro.repli(autoradio, "Le micro n'est pas autorisé pour Igor.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,6 +73,7 @@ class AskActivity : ComponentActivity() {
         }
         House.client(this)
         shared = intent?.getStringExtra(EXTRA_SHARED)
+        attendre = prendAttente()
         // No veil: the window is the panel only, at the bottom; the application behind stays as it is,
         // and a touch elsewhere goes to it and closes the panel.
         window.setGravity(android.view.Gravity.BOTTOM)
@@ -103,6 +109,7 @@ class AskActivity : ComponentActivity() {
                         voice = voice,
                         pop = true,
                         onKeyboard = ::typeInstead,
+                        clavier = !autoradio,
                     )
                 }
             }
@@ -118,6 +125,7 @@ class AskActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_SHARED)?.let { shared = it }
+        attendre = prendAttente()
         // Opened again while shown: listen again, unless Igor is answering.
         if (state !is AskState.Thinking) start()
     }
@@ -141,6 +149,8 @@ class AskActivity : ComponentActivity() {
             return
         }
         shared?.let { state = AskState.Typing(it); shared = null; return }
+        // Ouvert par une autre application (AssistActivity) : pas de micro sans un toucher.
+        if (attendre) { attendre = false; state = AskState.Failed(null, TOUCHEZ); return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -148,21 +158,21 @@ class AskActivity : ComponentActivity() {
     private fun listen() {
         listening?.cancel()
         try {
-            recorder.start { send() }
+            recorder.start(Micro.sources(autoradio, Autoradio.microAppel(applicationContext))) { send() }
         } catch (_: Exception) {
-            state = AskState.Typing("")
+            state = Micro.repli(autoradio, "Le micro ne répond pas.")
             return
         }
         state = AskState.Listening("")
         listening = lifecycleScope.launch {
-            val silence = Silence()
+            val silence = Micro.silence(autoradio)
             val t0 = SystemClock.elapsedRealtime()
             while (recorder.recording) {
                 delay(100)
                 when (silence.feed(recorder.amplitude(), SystemClock.elapsedRealtime() - t0)) {
                     Silence.Verdict.Go -> {}
                     Silence.Verdict.Done -> { send(); return@launch }
-                    Silence.Verdict.Nothing -> { recorder.stopQuietly(); state = AskState.Typing(""); return@launch }
+                    Silence.Verdict.Nothing -> { recorder.stopQuietly(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return@launch }
                 }
             }
         }
@@ -170,6 +180,7 @@ class AskActivity : ComponentActivity() {
 
     /** Le bouton clavier : l'écoute s'arrête (rien d'enregistré n'est envoyé), le champ s'ouvre avec le clavier. */
     private fun typeInstead() {
+        if (autoradio) return
         closing?.cancel()
         listening?.cancel()
         recorder.stopQuietly()
@@ -179,7 +190,7 @@ class AskActivity : ComponentActivity() {
     /** The sentence is over: to the site, transcribed, then asked. */
     private fun send() {
         listening?.cancel()
-        val audio = recorder.stop() ?: run { state = AskState.Typing(""); return }
+        val audio = recorder.stop() ?: run { state = Micro.repli(autoradio, "C'était trop court."); return }
         state = AskState.Thinking("…")
         lifecycleScope.launch {
             House.talk.spoken(audio, Recorder.MIME)
@@ -200,7 +211,7 @@ class AskActivity : ComponentActivity() {
         val answer = lines.lastOrNull()
         val question = lines.getOrNull(lines.size - 2)?.takeIf { it.fromMe }?.text
         state = when {
-            answer == null -> AskState.Typing("")
+            answer == null -> Micro.repli(autoradio, "Igor n'a pas répondu.")
             answer.failed -> AskState.Failed(question, answer.text)
             else -> AskState.Answered(question ?: "", answer.text, answer.done)
         }
@@ -210,6 +221,14 @@ class AskActivity : ComponentActivity() {
     }
 
     companion object {
+        const val TOUCHEZ = "Touchez pour parler."
+        /** Posé par [AssistActivity] juste avant d'ouvrir le volet pour une autre application (heure d'horloge système). */
+        @Volatile var attendreToucher: Long = 0L
+        private fun prendAttente(): Boolean {
+            val a = attendreToucher
+            attendreToucher = 0L
+            return a != 0L && android.os.SystemClock.elapsedRealtime() - a < 5_000
+        }
         /** Le texte partagé par [work.igor.telephone.actions.ShareActivity] (l'activité n'est pas exportée : seule l'application le pose). */
         const val EXTRA_SHARED = "igor.partage"
     }

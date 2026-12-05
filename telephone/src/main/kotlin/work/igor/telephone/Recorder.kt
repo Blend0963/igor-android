@@ -33,33 +33,42 @@ class Recorder(private val context: Context) {
         return a
     }
 
-    fun start(onLimit: () -> Unit) {
+    /**
+     * Records from the first of [sources] that works (`MediaRecorder.AudioSource`; the car radio's call microphone may
+     * not exist): each one refused is released and the next is tried; none at all, the last error is thrown.
+     */
+    fun start(sources: List<Int> = listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION), onLimit: () -> Unit) {
         stopQuietly()
         meter = VoiceMeter()
         // A recording left by a process killed half-way is not kept either.
         context.cacheDir.listFiles { f -> f.name.startsWith("voix") && f.name.endsWith(".m4a") }?.forEach { it.delete() }
-        val f = File.createTempFile("voix", ".m4a", context.cacheDir)
-        file = f
-        val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
-        try {
-        r.setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-        r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        r.setAudioChannels(1)
-        r.setAudioSamplingRate(16_000)
-        r.setAudioEncodingBitRate(32_000)
-        r.setMaxDuration(30_000)
-        r.setOutputFile(f.absolutePath)
-        r.setOnInfoListener { _, what, _ -> if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onLimit() }
-            r.prepare()
-            r.start()
-            recorder = r
-        } catch (e: Exception) {
-            r.release()
-            f.delete()
-            file = null
-            throw e
+        var erreur: Exception? = null
+        for (source in sources.ifEmpty { listOf(MediaRecorder.AudioSource.MIC) }) {
+            val f = File.createTempFile("voix", ".m4a", context.cacheDir)
+            val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+            try {
+                r.setAudioSource(source)
+                r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                r.setAudioChannels(1)
+                r.setAudioSamplingRate(16_000)
+                r.setAudioEncodingBitRate(32_000)
+                r.setMaxDuration(30_000)
+                r.setOutputFile(f.absolutePath)
+                r.setOnInfoListener { _, what, _ -> if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onLimit() }
+                r.prepare()
+                r.start()
+                recorder = r
+                file = f
+                return
+            } catch (e: Exception) {
+                runCatching { r.release() }
+                f.delete()
+                erreur = e
+            }
         }
+        file = null
+        throw erreur ?: IllegalStateException("aucun micro")
     }
 
     /** The recording, or null when too short to hold a word; the file is gone either way. */

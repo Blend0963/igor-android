@@ -84,10 +84,31 @@ class EtatEcransTest {
         val e = EtatEcrans()
         e.recoit(Jeu.LECTURE, Jeu.MOTEUR, t)
         assertEquals(1, e.historique.serie(Pids.REGIME).size); assertEquals(1, e.historique.serie(HistoriqueMesures.PUISSANCE).size)
-        assertEquals(1.62, e.historique.serie(HistoriqueMesures.TURBO_BAR).single().second, 0.001)
+        // Le turbo relatif : 162 kPa absolus moins 101,3 kPa (sans baromètre)
+        assertEquals(0.607, e.historique.serie(HistoriqueMesures.TURBO_BAR).single().second, 0.001)
         val avant = e.trace
         e.recoit(Jeu.LECTURE, Jeu.MOTEUR, t + 1_000)   // la même lecture : rien de plus
         e.recoit(Jeu.COUPEE, Jeu.MOTEUR, t + 2_000)
         assertEquals(avant, e.trace); assertEquals(1, e.historique.serie(Pids.REGIME).size)
+    }
+
+    @Test fun `le retour ferme Chercher puis Stations avant de quitter l'onglet`() {
+        val e = EtatEcrans(Onglet.Carnet)
+        e.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Etape)
+        org.junit.Assert.assertNotNull(e.chercher)
+        e.ouvreStations(true, work.igor.voiture.ecrans.route.Carburant.Gazole)
+        org.junit.Assert.assertNull("une seule fenêtre à la fois", e.chercher)
+        org.junit.Assert.assertTrue(e.retour())
+        org.junit.Assert.assertNull(e.stations)
+        assertEquals(Onglet.Carnet, e.onglet)
+        org.junit.Assert.assertTrue(e.retour())
+        assertEquals(Onglet.Route, e.onglet)
+    }
+
+    @Test fun `changer d'onglet ferme les fenetres`() {
+        val e = EtatEcrans()
+        e.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination)
+        e.va(Onglet.Reglages)
+        org.junit.Assert.assertNull(e.chercher)
     }
 }

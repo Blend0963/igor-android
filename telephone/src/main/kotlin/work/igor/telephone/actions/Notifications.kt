@@ -38,12 +38,29 @@ internal class Kept(val entry: NotificationEntry, val pkg: String, val reply: Pa
  * système (services, chargement, VPN, musique) : voir [NotificationFilter].
  */
 class IgorNotificationListener : NotificationListenerService() {
-    override fun onListenerConnected() { instance = WeakReference(this) }
+    override fun onListenerConnected() {
+        instance = WeakReference(this)
+        // Celles déjà là (le processus a pu renaître, l'application être mise à jour) : relues, pas seulement les suivantes.
+        relit()
+    }
     override fun onListenerDisconnected() { instance = null }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        // L'accès sert aussi à la musique : rien n'est retenu tant que la capacité « notifications » n'est pas allumée.
-        if (!Abilities.phone(this) || !Abilities.wanted(this, Capability.Notifications)) { forgetAll(); return }
+        if (!retient()) { forgetAll(); return }
+        garde(sbn)
+    }
+
+    /** L'accès sert aussi à la musique : rien n'est retenu tant que la capacité « notifications » n'est pas allumée. */
+    private fun retient(): Boolean = Abilities.phone(this) && Abilities.wanted(this, Capability.Notifications)
+
+    /** Relit les notifications présentes dans Android (à la connexion et à chaque lecture demandée par Igor). */
+    fun relit() {
+        if (!retient()) { forgetAll(); return }
+        val presentes = runCatching { activeNotifications?.toList() }.getOrNull() ?: return
+        presentes.sortedBy { it.postTime }.forEach { runCatching { garde(it) } }
+    }
+
+    private fun garde(sbn: StatusBarNotification) {
         val n = sbn.notification
         val x = n.extras
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
@@ -108,13 +125,32 @@ class IgorNotificationListener : NotificationListenerService() {
         }.getOrDefault(pkg)
 
         fun component(ctx: Context) = ComponentName(ctx, IgorNotificationListener::class.java)
+
+        /**
+         * Demande à Android de rebrancher l'écouteur (au démarrage, après une mise à jour, ou quand il n'est pas branché
+         * alors que l'accès est accordé : Android l'oublie parfois après une mise à jour).
+         */
+        fun rebranche(ctx: Context) {
+            if (instance?.get() != null || !Abilities.listenerGranted(ctx)) return
+            runCatching { NotificationListenerService.requestRebind(component(ctx)) }
+        }
     }
 }
 
 /** Notifications : lire les dernières, répondre par la réponse rapide, effacer. */
 object NotificationsAbility {
     fun run(ctx: Context, a: PhoneAction): ActionOutcome = when (a) {
-        is PhoneAction.ReadNotifications -> ok(Results.notifications(IgorNotificationListener.visible(ctx, a.app).take(a.limit).map { it.entry }))
+        is PhoneAction.ReadNotifications -> {
+            // Relues dans Android à chaque demande : celles d'avant le démarrage de l'écouteur comptent aussi.
+            val l = IgorNotificationListener.instance?.get()
+            if (l == null) {
+                IgorNotificationListener.rebranche(ctx)
+                err(ActionError.Refused, "L'écouteur de notifications d'Igor n'est pas branché : rouvrez Igor, ou retirez puis redonnez l'accès aux notifications.")
+            } else {
+                runCatching { l.relit() }
+                ok(Results.notifications(IgorNotificationListener.visible(ctx, a.app).take(a.limit).map { it.entry }))
+            }
+        }
         is PhoneAction.ReplyNotification -> reply(ctx, a)
         is PhoneAction.ClearNotifications -> clear(ctx, a.app)
         else -> err(ActionError.Invalid)

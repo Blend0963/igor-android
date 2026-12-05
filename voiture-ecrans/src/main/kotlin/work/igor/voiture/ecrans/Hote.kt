@@ -46,6 +46,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import work.igor.voiture.EtatVoiture
+import work.igor.voiture.ecrans.igor.BandeauIgor
+import work.igor.voiture.ecrans.igor.OeilIgor
+import work.igor.voiture.ecrans.igor.fondBandeauIgor
+import work.igor.voiture.ecrans.igor.occupeBandeau
+import work.igor.voiture.ecrans.route.CarteVitesseRegles
+import work.igor.voiture.ecrans.route.Chercher
+import work.igor.voiture.ecrans.route.Stations
+import work.igor.voiture.igor.SortieIgor
 import java.util.TimeZone
 
 /** Ce qu'un écran reçoit : des copies d'états, l'heure, et où rendre ses gestes. Jamais le réseau. */
@@ -76,6 +84,7 @@ fun HoteAutoradio(
     val telephone by portes.telephone.collectAsState()
     val meteo by portes.meteo.collectAsState()
     val reglages by portes.reglages.etat.collectAsState()
+    val route by portes.route.collectAsState()
 
     var maintenant by remember { mutableLongStateOf(horloge()) }
     LaunchedEffect(Unit) {
@@ -92,18 +101,18 @@ fun HoteAutoradio(
         }
     }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
-        BackHandler(enabled = etat.parler || etat.confirmation != null || etat.plus || etat.onglet != Onglet.Route) { etat.retour() }
+        BackHandler(enabled = etat.parler || etat.chercher != null || etat.stations != null || etat.confirmation != null || etat.plus || etat.onglet != Onglet.Route) { etat.retour() }
     }
 
     val vue = Vue(voiture, lien, carnet, telephone, reglages, maintenant, zone, etat) { g -> etat.demande(g, voiture)?.let(portes::geste) }
     Planche {
         Column(Modifier.fillMaxSize()) {
-            Bandeau(vue, meteo)
+            Bandeau(vue, meteo, route.igor)
             Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when {
                     etat.plus -> EcranPlus(vue)
-                    etat.onglet == Onglet.Route -> EcranRoute(vue)
+                    etat.onglet == Onglet.Route -> EcranRoute(vue, route)
                     etat.onglet == Onglet.Telemetrie -> EcranTelemetrie(vue)
                     etat.onglet == Onglet.Diagnostic -> EcranDiagnostic(vue)
                     etat.onglet == Onglet.Carnet -> EcranCarnet(vue)
@@ -111,15 +120,32 @@ fun HoteAutoradio(
                 }
             }
         }
+        // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
+        etat.chercher?.let { c ->
+            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+                Chercher(
+                    c, voiture.mesures[Pids.VITESSE]?.valeur?.takeIf { Regles.enLecture(voiture) }, guide(route),
+                    onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) },
+                    onVoix = { etat.fermeFenetres(); etat.parler = true }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
+                )
+            }
+        }
+        etat.stations?.let { st ->
+            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+                Stations(
+                    st, guide(route), maintenant,
+                    onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() },
+                    chercheur = portes.geo, onCarburant = { vue.geste(GesteAutoradio.ChoisirCarburant(it)) },
+                )
+            }
+        }
         etat.refus?.let { Refus(it) { etat.refus = null } }
         etat.confirmation?.let { c ->
             Confirme(c, onNon = { etat.annule() }, onOui = { etat.confirme(voiture, horloge())?.let(portes::geste) })
         }
+        // Parler à Igor : en plein écran (croquis 68, écran 7).
         if (etat.parler) {
-            Voile("Fermer la voix") { etat.parler = false }
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                Box(Modifier.widthIn(max = 720.dp)) { portes.Parler { etat.parler = false } }
-            }
+            Box(Modifier.fillMaxSize().background(Couleurs.fond)) { portes.Parler { etat.parler = false } }
         }
     }
 }
@@ -132,7 +158,7 @@ fun HoteAutoradio(
  * 15 h » n'apparaît donc que si la place le permet ; sinon « 12 °C · couvert » reste entier.
  */
 @Composable
-private fun Bandeau(v: Vue, meteo: String?) {
+private fun Bandeau(v: Vue, meteo: String?, igor: SortieIgor) {
     val style = styleTexte(15, Couleurs.pale)
     val mesureur = rememberTextMeasurer()
     val densite = LocalDensity.current
@@ -144,25 +170,31 @@ private fun Bandeau(v: Vue, meteo: String?) {
         if (une) toutes.take(1) to l.take(1) else toutes to l
     }
     Layout(
-        modifier = Modifier.fillMaxWidth().height(CIBLE).padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth().height(CIBLE).fondBandeauIgor(igor.bandeauRougi).padding(horizontal = 16.dp),
         content = {
             // À gauche : l'œil, la voiture, les onglets ; l'état de la voiture prend la place qui reste, pas plus.
             Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                Oeil(26.dp)
+                OeilIgor(igor, 26.dp) { v.geste(GesteAutoradio.OeilIgor) }
                 Texte("Igor", 20, poids = FontWeight.Medium, modifier = Modifier.padding(start = 9.dp), lignes = 1)
-                val mot = listOf(v.reglages.vehicule, Regles.phraseBandeau(v.voiture)).filter { it.isNotEmpty() }.joinToString(Regles.SEPARATEUR)
-                Texte(mot, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 9.dp).weight(1f, fill = false))
-                Row(Modifier.padding(start = 14.dp).fillMaxHeight()) {
-                    for (o in Onglet.entries) {
-                        val choisi = v.etat.onglet == o && !v.etat.plus
-                        val trait = Modifier.drawBehind {
-                            // Le trait rouge sous l'onglet choisi.
-                            if (choisi) drawRoundRect(
-                                Couleurs.rouge, Offset(11.dp.toPx(), size.height - 11.dp.toPx()), Size(size.width - 22.dp.toPx(), 2.dp.toPx()), CornerRadius(1.dp.toPx()),
-                            )
-                        }
-                        Box(Modifier.fillMaxHeight().cible(o.nom) { v.etat.va(o) }.then(trait).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
-                            Texte(o.nom, 16, if (choisi) Couleurs.texte else Couleurs.sourd, lignes = 1)
+                // Une bulle d'Igor, ou « Igor parle », prend la place de l'état de la voiture et des onglets le temps qu'il faut.
+                if (igor.occupeBandeau()) {
+                    BandeauIgor(igor, Modifier.weight(1f)) { v.geste(GesteAutoradio.BulleIgor) }
+                } else {
+                    val mot = listOf(v.reglages.vehicule, Regles.phraseBandeau(v.voiture), CarteVitesseRegles.motBandeau(v.voiture))
+                        .filter { it.isNotEmpty() }.joinToString(Regles.SEPARATEUR)
+                    Texte(mot, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 9.dp).weight(1f, fill = false))
+                    Row(Modifier.padding(start = 14.dp).fillMaxHeight()) {
+                        for (o in Onglet.entries) {
+                            val choisi = v.etat.onglet == o && !v.etat.plus
+                            val trait = Modifier.drawBehind {
+                                // Le trait rouge sous l'onglet choisi.
+                                if (choisi) drawRoundRect(
+                                    Couleurs.rouge, Offset(11.dp.toPx(), size.height - 11.dp.toPx()), Size(size.width - 22.dp.toPx(), 2.dp.toPx()), CornerRadius(1.dp.toPx()),
+                                )
+                            }
+                            Box(Modifier.fillMaxHeight().cible(o.nom) { v.etat.va(o) }.then(trait).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
+                                Texte(o.nom, 16, if (choisi) Couleurs.texte else Couleurs.sourd, lignes = 1)
+                            }
                         }
                     }
                 }

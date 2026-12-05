@@ -10,6 +10,8 @@ import work.igor.voiture.android.Lien
 import work.igor.voiture.android.Niveaux
 import work.igor.voiture.ecrans.AdaptateurVu
 import work.igor.voiture.ecrans.CarnetVu
+import work.igor.voiture.ecrans.ChampMoteur
+import work.igor.voiture.ecrans.ChiffresMoteur
 import work.igor.voiture.ecrans.CodeIgnore
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.DernierTrajetVu
@@ -22,6 +24,7 @@ import work.igor.voiture.ecrans.MoisVu
 import work.igor.voiture.ecrans.MoteurUsine
 import work.igor.voiture.ecrans.MusiqueVue
 import work.igor.voiture.ecrans.PleinVu
+import work.igor.voiture.ecrans.Regles
 import work.igor.voiture.ecrans.TelephoneVu
 import work.igor.voiture.envoi.Carnet
 import work.igor.voiture.envoi.EtatEcheance
@@ -38,7 +41,27 @@ import work.igor.voiture.ecrans.EtatEcheance as EtatVu
  * dans la forme que les écrans lisent (lot A5). Rien ici ne lit le réseau ni l'heure : tout est donné, tout est essayé
  * (ConversionsTest).
  */
+/** Où va une commande de musique. */
+enum class CibleMusique { Locale, Telephone, Aucune }
+
 object Conversions {
+    /** La commande va à la musique montrée (`Regles.musique`) : celle de l'autoradio, sinon celle du téléphone (appairé). */
+    fun cibleMusique(locale: MusiqueVue?, telephone: MusiqueVue?, appaire: Boolean): CibleMusique {
+        val montree = Regles.musique(locale, telephone)
+        return when {
+            locale != null && montree === locale -> CibleMusique.Locale
+            appaire -> CibleMusique.Telephone
+            else -> CibleMusique.Aucune
+        }
+    }
+
+    /**
+     * Le lanceur d'origine parmi les écrans d'accueil d'Android ([candidats] : paquet et activité) : ni Igor ([nous]),
+     * ni l'écran de secours des réglages d'Android (`FallbackHome`, qui ne lance rien) ; null s'il n'y en a pas.
+     */
+    fun ancienAccueil(candidats: List<Pair<String, String>>, nous: String): Pair<String, String>? =
+        candidats.firstOrNull { (paquet, activite) -> paquet != nous && !activite.endsWith(".FallbackHome") }
+
     /** Le carnet reçu du site, pour les écrans ; [recu] : l'heure de l'appareil quand la copie est arrivée. */
     fun carnet(c: Carnet, recu: Long): CarnetVu = CarnetVu(
         a = recu,
@@ -94,9 +117,20 @@ object Conversions {
     fun vehicule(v: Vehicule?, regle: String): String = v?.nom?.takeIf { it.isNotBlank() } ?: regle
 
     /** Les chiffres d'usine du moteur, seulement si le site donne les quatre : rien n'est estimé avec un chiffre deviné. */
-    fun moteur(v: Vehicule?): MoteurUsine? {
-        return MoteurUsine(v?.chevaux ?: return null, v.regimePuissance ?: return null, v.coupleNm ?: return null, v.regimeCouple ?: return null)
+    fun moteur(v: Vehicule?): MoteurUsine? = ChiffresMoteur.fusion(emptyMap(), chiffresIgor(v))
+
+    /** Les chiffres d'usine du carnet, champ par champ (ceux hors bornes sont laissés) : ils ne remplissent que les champs vides de l'autoradio. */
+    fun chiffresIgor(v: Vehicule?): Map<ChampMoteur, Int> {
+        if (v == null) return emptyMap()
+        return listOf(ChampMoteur.Chevaux to v.chevaux, ChampMoteur.RegimePuissance to v.regimePuissance, ChampMoteur.Couple to v.coupleNm, ChampMoteur.RegimeCouple to v.regimeCouple)
+            .mapNotNull { (c, n) -> n?.takeIf(c::valide)?.let { c to it } }.toMap()
     }
+
+    /** Les chiffres réglés sur l'autoradio, gardés champ par champ (`usine.<champ>`) ; un texte abîmé ou hors bornes est laissé. */
+    fun chiffresLocaux(lit: (String) -> String?): Map<ChampMoteur, Int> =
+        ChampMoteur.entries.mapNotNull { c -> lit(cleChiffre(c))?.toIntOrNull()?.takeIf(c::valide)?.let { c to it } }.toMap()
+
+    fun cleChiffre(c: ChampMoteur): String = "usine." + c.name
 
     /**
      * Le téléphone du propriétaire, d'après ce que le site pousse à l'autoradio (`event: telephone` : l'appel et la
@@ -195,6 +229,16 @@ object Conversions {
             else -> GenreApplication.Autre
         }
     }
+
+    /** Les échéances du carnet, pour Igor sur la route (« vidange dans 800 km »). */
+    fun echeancesIgor(c: work.igor.voiture.ecrans.CarnetVu?): List<work.igor.voiture.igor.EcheanceIgor> =
+        c?.echeances.orEmpty().map { work.igor.voiture.igor.EcheanceIgor(it.nom, it.resteKm?.toDouble(), it.resteJours?.toDouble()) }
+
+    /** Le prix du litre du dernier plein dont on connaît les litres et le montant ; null : aucun. */
+    fun prixLitre(c: work.igor.voiture.ecrans.CarnetVu?): Double? = c?.pleins.orEmpty()
+        .filter { (it.litres ?: 0.0) > 0.0 && (it.eur ?: 0.0) > 0.0 }
+        .maxByOrNull { it.date }
+        ?.let { it.eur!! / it.litres!! }
 }
 
 /**

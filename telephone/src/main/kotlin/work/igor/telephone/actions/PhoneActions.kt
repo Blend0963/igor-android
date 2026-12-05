@@ -46,6 +46,8 @@ object PhoneActions {
             callLimit = Abilities.callLimit(ctx),
             onCall = { Abilities.keepCalls(ctx, it) },
             isEmergency = { CallsAbility.emergency(ctx, it) },
+            // « Capacité éteinte » ou « accès d'Android absent », dit en clair (jamais « pas de notification »).
+            refusal = { c -> work.igor.commun.Actions.refusCapacite(c, Abilities.wanted(ctx, c)) },
         ).also { dispatcher = it }
     }
 
@@ -57,7 +59,7 @@ object PhoneActions {
     }
 
     /** Une action, déjà vérifiée (capacité annoncée, arguments du contrat). */
-    private fun execute(ctx: Context, a: PhoneAction): ActionOutcome = try {
+    private suspend fun execute(ctx: Context, a: PhoneAction): ActionOutcome = try {
         when (a) {
             is PhoneAction.Contacts -> ContactsAbility.run(ctx, a)
             is PhoneAction.Dial, PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall -> CallsAbility.run(ctx, a)

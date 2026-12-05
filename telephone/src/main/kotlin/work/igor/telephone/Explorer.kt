@@ -43,6 +43,8 @@ class IgorApp : Application() {
         // La voiture (plan 7) : de quoi lire l'OBD, suivre les trajets et envoyer à Igor, posé avant que le service démarre
         // (il peut renaître sans écran). Rien n'est ouvert ici.
         work.igor.telephone.voiture.Autoradio.branche(this)
+        // L'écouteur de notifications (messages et musique) : Android l'oublie parfois après une mise à jour.
+        work.igor.telephone.actions.IgorNotificationListener.rebranche(ctx)
         SourceCarte.demande = {
             val client = Site.client(ctx) ?: throw SiteException(0, "Ouvrez d'abord Igor pour appairer ce téléphone.")
             client.carte()
@@ -50,6 +52,9 @@ class IgorApp : Application() {
         // igor-geo pour Explorer (lieux, itinéraires, transports…, et les tuiles du fond d'Igor, signées).
         // Le client est relu à chaque ouverture : un appairage refait est pris tel quel.
         SourceGeo.ouvre = { Site.client(ctx)?.geo() }
+        // Le guidage vers l'autoradio : la trame part signée au site, quand le téléphone est dans la voiture (et que la
+        // télécommande est permise) ; les gestes `trajet_*` de l'autoradio arrivent au moteur d'Explorer par le même pont.
+        work.igor.telephone.actions.TrajetDistant.branche(ctx)
         // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor », « Igor prépare » une randonnée) et la maison
         // (zone.home, zones, présence).
         SourceIgor.ouvre = { Site.client(ctx)?.let(::IgorDuSite) }

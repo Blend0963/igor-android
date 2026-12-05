@@ -44,4 +44,13 @@ class SilenceTest {
     @Test fun `talking on and on ends at the limit`() {
         assertEquals(Silence.Verdict.Done to 20_100L, run(Silence(), 300 to 600L, 5000 to 30_000L))
     }
+
+    @Test fun `dans la voiture, un micro faible entend une voix basse que le telephone n'entendrait pas`() {
+        // Bruit de 200, voix à 600 : sous le seuil du téléphone (200 + 500 et 700 au moins), au-dessus de celui de la voiture
+        assertEquals(Silence.Verdict.Nothing, run(Silence(), 200 to 600L, 600 to 1500L, 200 to 6000L).first)
+        assertEquals(Silence.Verdict.Done, run(Silence.voiture(), 200 to 600L, 600 to 1500L, 200 to 3000L).first)
+        // Moteur tournant (bruit de 3000) : la voix doit monter de 1,8 fois au moins
+        assertEquals(Silence.Verdict.Nothing, run(Silence.voiture(), 3000 to 600L, 4800 to 1500L, 3000 to 6000L).first)
+        assertEquals(Silence.Verdict.Done, run(Silence.voiture(), 3000 to 600L, 6000 to 1500L, 3000 to 3000L).first)
+    }
 }

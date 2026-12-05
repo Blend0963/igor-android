@@ -180,7 +180,8 @@ class SuiviTrajetTest {
         val trajet = suivi.enCours!!
         val relu = GardeTrajet.decode(GardeTrajet.encode(trajet))!!
 
-        assertEquals(trajet.copy(fuelRateLh = null, fuelL100 = null, paused = false), relu)
+        // Les meilleurs temps ne sont pas dans la garde du trajet : ils ont leurs propres clés
+        assertEquals(trajet.copy(fuelRateLh = null, fuelL100 = null, paused = false, best0to100Seconds = null, best80to120Seconds = null), relu)
         assertNull(GardeTrajet.decode("abîmé"))
         assertTrue(t > 0)
     }
@@ -268,5 +269,65 @@ class SuiviTrajetTest {
         assertNull(suivi.termine())
         // Une application relancée ne retrouve rien
         assertNull(SuiviTrajet(memoire, horloge).let { it.enCours ?: it.dernier })
+    }
+
+    // ── 0-100 et 80-120 : un passage de vitesse ne rompt pas l'élan ; le meilleur temps est gardé ────────────────
+
+    /** Départ arrêté, 0 → 50 km/h, [creux] (le passage de vitesse), puis 60 → 120 km/h ; une mesure par 500 ms. */
+    private fun departAvecPassage(de: Long, creux: List<Double>, s: SuiviTrajet = suivi): Long {
+        var t = roule(de, List(4) { 0.0 }, s = s)
+        t = roule(t, (1..5).map { it * 10.0 }, s = s)
+        t = roule(t, creux, s = s)
+        return roule(t, (6..12).map { it * 10.0 }, s = s)
+    }
+
+    @Test fun `un passage de vitesse (baisse de 4 km par heure pendant 1 s) ne rompt pas le 0-100`() {
+        departAvecPassage(0, listOf(46.0, 46.0))
+        // 3 km/h à 1,65 s, 100 km/h à 7,5 s : le passage de vitesse est compté dans le temps
+        assertEquals(5.85, suivi.enCours!!.zeroTo100Seconds!!, 0.05)
+    }
+
+    @Test fun `une baisse de plus de 8 km par heure rompt le 0-100`() {
+        departAvecPassage(0, listOf(41.0))
+        assertNull(suivi.enCours!!.zeroTo100Seconds)
+    }
+
+    @Test fun `une baisse qui dure plus de 1,5 s rompt le 0-100`() {
+        departAvecPassage(0, List(5) { 46.0 })
+        assertNull(suivi.enCours!!.zeroTo100Seconds)
+    }
+
+    @Test fun `un passage de vitesse entre 80 et 120 ne rompt pas le 80-120`() {
+        var t = roule(0, List(4) { 70.0 })
+        t = roule(t, listOf(80.0, 90.0, 85.0, 84.0, 100.0, 110.0, 120.0))
+        assertEquals(3.0, suivi.enCours!!.eightyTo120Seconds!!, 0.05)
+        // Une vraie baisse (pied levé) rompt le chrono
+        val autre = SuiviTrajet(FausseMemoire(), horloge)
+        t = roule(t, List(4) { 70.0 }, s = autre)
+        roule(t, listOf(80.0, 90.0, 75.0, 100.0, 110.0, 120.0), s = autre)
+        // Le chrono repart du nouveau passage à 80 km/h (entre 75 et 100), pas du premier
+        assertEquals(1.4, autre.enCours!!.eightyTo120Seconds!!, 0.05)
+    }
+
+    @Test fun `le meilleur 0-100 et le meilleur 80-120 sont gardes d'un trajet a l'autre`() {
+        // Premier trajet : 0-100 en 4,85 s
+        var t = roule(0, List(4) { 0.0 })
+        t = roule(t, (1..12).map { it * 10.0 })
+        assertEquals(4.85, suivi.enCours!!.best0to100Seconds!!, 0.05)
+        t = roule(t, List(300) { 120.0 })
+        t = roule(t, List(400) { 0.0 }, regime = 0.0)
+        assertNull(suivi.enCours)
+        // Le dernier trajet le montre aussi
+        assertEquals(4.85, suivi.dernier!!.best0to100Seconds!!, 0.05)
+
+        // L'application relancée : le second trajet est plus lent, le meilleur reste celui du premier
+        val relance = SuiviTrajet(memoire, horloge)
+        t = roule(t, List(4) { 0.0 }, s = relance)
+        roule(t, (1..24).map { it * 5.0 }, s = relance)
+        val second = relance.enCours!!
+        assertEquals(9.7, second.zeroTo100Seconds!!, 0.05)
+        assertEquals(4.85, second.best0to100Seconds!!, 0.05)
+        assertEquals(2.0, second.best80to120Seconds!!, 0.05)
+        assertEquals(4.0, second.eightyTo120Seconds!!, 0.05)
     }
 }

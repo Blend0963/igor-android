@@ -124,7 +124,7 @@ class Collecte(
                 moteurCoupe = true
                 tension = e.tension
             } catch (e: Exception) {
-                journal.note("ERREUR ${e.javaClass.simpleName} : ${e.message}")
+                journal.note("ERREUR ${e.javaClass.simpleName}")
                 if (passe) echoueDemandes("Le calculateur ne répond pas : mettez le contact puis réessayez.")
                 if (calculateurVu) { moteurCoupe = false; echecs = 0 }
                 erreur = Masque.nettoie(e.message ?: e.javaClass.simpleName).take(80)
@@ -180,7 +180,7 @@ class Collecte(
         } catch (x: CancellationException) {
             throw x
         } catch (x: Exception) {
-            journal.note("Régime non lu avant l'effacement : ${x.message}")
+            journal.note("Régime non lu avant l'effacement : ${x.javaClass.simpleName}")
             null
         }
     }
@@ -248,7 +248,7 @@ class Collecte(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                journal.note("Lecture des défauts ratée : ${e.message}")
+                journal.note("Lecture des défauts ratée : ${e.javaClass.simpleName}")
             }
         }
         relit()

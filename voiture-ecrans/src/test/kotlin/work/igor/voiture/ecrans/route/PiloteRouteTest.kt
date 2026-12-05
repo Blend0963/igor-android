@@ -1,0 +1,80 @@
+package work.igor.voiture.ecrans.route
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.commun.guidage.GesteTrajet
+import work.igor.voiture.ecrans.EtatLien
+import work.igor.voiture.ecrans.GesteAutoradio
+import work.igor.voiture.ecrans.Jeu
+import work.igor.voiture.ecrans.JeuRoute
+import work.igor.voiture.ecrans.JeuRoute.T
+import work.igor.voiture.guidage.EtatColonne
+import work.igor.voiture.guidage.Milieu
+
+class PiloteRouteTest {
+    @Test fun `sans trame, ou allons-nous, ni frise ni vignette`() {
+        val r = JeuRoute.route()
+        assertEquals(EtatColonne.SansItineraire, r.guidage.etat)
+        assertNull(r.frise)
+        assertTrue(r.boutons.visible)
+        assertNull(r.horsLigne)
+    }
+
+    @Test fun `guidee, la colonne guide, la frise et Stop sont la`() {
+        val r = JeuRoute.route(JeuRoute.GUIDEE)
+        assertEquals(EtatColonne.Guide, r.guidage.etat)
+        assertNotNull(r.frise)
+        assertTrue(r.boutons.boutons.first { it.nom == "stop" }.actif)
+        assertNotNull("le trajet en cours fait la croisière", r.croisiere)
+    }
+
+    @Test fun `les itineraires du telephone vont au milieu, le choix part en geste`() {
+        val p = PiloteRoute(zone = Jeu.ZONE)
+        p.guidage(JeuRoute.ITINERAIRES, T, ModeVoix.TOUT)
+        val r = p.tour(EntreeRoute(T, Jeu.LECTURE)).vue
+        assertTrue(r.milieu.milieu is Milieu.Itineraires)
+        val s = p.geste(GesteAutoradio.Itineraire(1), T)
+        assertTrue(s.trajet is GesteTrajet.Choisir)
+    }
+
+    @Test fun `un message d'Igor deja vu est ignore, un perime jete`() {
+        val p = PiloteRoute(zone = Jeu.ZONE)
+        val m = JeuRoute.message("m1", "conseil", "conseil", "Pause conseillée", "Deux heures de route.")
+        assertTrue(p.igor(m, T))
+        assertFalse(p.igor(m, T))
+        val perime = JeuRoute.message("m2", "conseil", "conseil", "Vieux", "")
+        assertFalse(p.igor(perime, T + 3_600_000L))
+    }
+
+    @Test fun `un encart d'Igor remplace le milieu`() {
+        val r = JeuRoute.route(avant = { it.igor(JeuRoute.message("m1", "conseil", "conseil", "Pause conseillée", "Deux heures de route."), T) })
+        assertNotNull(r.igor.encart)
+    }
+
+    @Test fun `hors ligne, l encart le dit, et non appaire aussi`() {
+        assertEquals(true, JeuRoute.route(lien = EtatLien.HorsLigne).horsLigne?.appaire)
+        assertEquals(false, JeuRoute.route(lien = EtatLien.NonAppaire).horsLigne?.appaire)
+    }
+
+    @Test fun `aller quelque part pose la destination et la garde dans les derniers lieux`() {
+        val p = PiloteRoute(zone = Jeu.ZONE)
+        val s = p.geste(GesteAutoradio.Trajet(GesteTrajet.Aller(48.85, 2.35, "Bureau")), T)
+        assertTrue(s.trajet is GesteTrajet.Aller)
+        assertEquals("Bureau", p.recents.first().nom)
+        assertEquals("Bureau", p.guidage.nomDestination())
+        p.geste(GesteAutoradio.Trajet(GesteTrajet.Arreter), T)
+        assertNull(p.guidage.nomDestination())
+    }
+
+    @Test fun `une poussee franche montre le moteur`() {
+        val p = PiloteRoute(zone = Jeu.ZONE)
+        JeuRoute.pousse(p)
+        val r = p.tour(EntreeRoute(T, Jeu.LECTURE, moteur = Jeu.MOTEUR)).vue
+        assertTrue("milieu : ${r.milieu.milieu}", r.milieu.milieu is Milieu.Moteur)
+    }
+}
