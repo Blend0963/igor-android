@@ -215,4 +215,13 @@ class ReglesTest {
         val deux = Jeu.efface(true, "ancien", t - 1_000).copy(effacement = work.igor.voiture.Effacement(false, "nouveau", t + 1_000))
         assertEquals("nouveau", ReglesEffacement.compteRendu(deux)?.message)
     }
+
+    @Test fun `un chrono se montre avec le meilleur temps de la voiture`() {
+        assertEquals("—", Regles.chrono(null, null))
+        assertEquals("9,8 s", Regles.chrono(9.84, null))
+        assertEquals("meilleur 8,9 s", Regles.chrono(null, 8.91))
+        assertEquals("9,8 s · meilleur 8,9", Regles.chrono(9.84, 8.91))
+        // Le trajet en cours a fait le meilleur temps
+        assertEquals("8,9 s · meilleur", Regles.chrono(8.91, 8.91))
+    }
 }

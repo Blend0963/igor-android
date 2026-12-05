@@ -109,6 +109,9 @@ data class Trajet(
     val fuelL100: Double?,
     /** Moteur arrêté depuis peu : le trajet peut encore reprendre. */
     val paused: Boolean = false,
+    /** Les meilleurs temps de la voiture, tous trajets confondus (gardés sur l'appareil, jamais envoyés). */
+    val best0to100Seconds: Double? = null,
+    val best80to120Seconds: Double? = null,
 ) {
     /** Du départ à l'arrivée, arrêts compris. */
     val durationSeconds: Double get() = (endMs - startMs) / 1000.0

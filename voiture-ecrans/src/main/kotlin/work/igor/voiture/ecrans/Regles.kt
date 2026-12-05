@@ -135,6 +135,22 @@ object Regles {
 
     fun rampeBar(e: EtatVoiture): Double? = valeur(e, Pids.RAMPE)?.let { it / 100 }
 
+    /**
+     * Un chrono (0-100, 80-120) du trajet et le meilleur de la voiture : « 9,8 s · meilleur 8,9 » ; « 8,9 s · meilleur »
+     * quand le trajet a fait le meilleur ; « meilleur 8,9 s » quand le trajet n'en a pas encore.
+     */
+    fun chrono(courant: Double?, meilleur: Double?): String {
+        val c = courant?.let { Textes.nombre(it, 1) }
+        val m = meilleur?.let { Textes.nombre(it, 1) }
+        return when {
+            c == null && m == null -> Textes.VIDE
+            c == null -> "meilleur $m s"
+            m == null -> "$c s"
+            c == m -> "$c s · meilleur"
+            else -> "$c s · meilleur $m"
+        }
+    }
+
     /** Régime nul ou absent : le moteur est arrêté (la condition de l'effacement). */
     fun moteurTourne(e: EtatVoiture): Boolean = enLecture(e) && (e.mesures[Pids.REGIME]?.valeur ?: 0.0) > 0
 

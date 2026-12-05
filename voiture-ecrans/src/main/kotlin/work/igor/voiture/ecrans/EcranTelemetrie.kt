@@ -92,7 +92,10 @@ internal fun EcranTelemetrie(v: Vue) {
         Row(Modifier.fillMaxWidth().height(128.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val m = Modifier.weight(1f).fillMaxHeight()
             val t = e.trajet ?: e.dernierTrajet
-            Tableau("Chronos", m, "0 → 100" to secondes(t?.zeroTo100Seconds), "80 → 120" to secondes(t?.eightyTo120Seconds))
+            Tableau(
+                "Chronos", m, "0 → 100" to Regles.chrono(t?.zeroTo100Seconds, t?.best0to100Seconds),
+                "80 → 120" to Regles.chrono(t?.eightyTo120Seconds, t?.best80to120Seconds),
+            )
             Tableau("Températures", m, "eau" to unite(Regles.valeur(e, Pids.EAU), 0, "°C"), "admission" to unite(Regles.valeur(e, Pids.ADMISSION), 0, "°C"))
             Tableau("Turbo", m, "maintenant" to unite(Regles.turboBar(e), 2, "bar"), "max sur 60 s" to unite(v.etat.historique.max(HistoriqueMesures.TURBO_BAR), 2, "bar"))
             Tableau("Électricité · mélange", m, "batterie" to unite(Regles.tension(e), 1, "V"), "lambda" to Textes.nombre(Regles.lambda(e), 2))
@@ -100,7 +103,6 @@ internal fun EcranTelemetrie(v: Vue) {
     }
 }
 
-private fun secondes(s: Double?): String = if (s == null) Textes.VIDE else "${Textes.nombre(s, 1)} s"
 private fun unite(v: Double?, decimales: Int, u: String): String = if (v == null) Textes.VIDE else "${Textes.nombre(v, decimales)} $u"
 
 private class Serie(val nom: String, val cle: Int, val couleur: Color, val max: (MoteurUsine?) -> Double)
