@@ -7,6 +7,7 @@ import work.igor.voiture.EtatLiaison
 import work.igor.voiture.EtatVoiture
 import work.igor.voiture.Mesure
 import work.igor.voiture.SourceGps
+import work.igor.voiture.derive.Derive
 import work.igor.voiture.envoi.ArretFile
 import java.util.Calendar
 import java.util.TimeZone
@@ -24,6 +25,8 @@ object Pids {
     const val CHARGE = 0x04
     const val EAU = 0x05
     const val COLLECTEUR = 0x0B
+    /** La pression de l'air du dehors (kPa). */
+    const val BAROMETRE = 0x33
     const val REGIME = 0x0C
     const val VITESSE = 0x0D
     const val ADMISSION = 0x0F
@@ -131,10 +134,28 @@ object Regles {
 
     fun lambda(e: EtatVoiture): Double? = valeur(e, Pids.LAMBDA) ?: valeur(e, Pids.LAMBDA_BIS)
 
-    /** La pression du collecteur (absolue), en bar. */
-    fun turboBar(e: EtatVoiture): Double? = valeur(e, Pids.COLLECTEUR)?.let { it / 100 }
+    /**
+     * Le turbo en bar relatifs (`Derive.turboBar` : le collecteur moins le baromètre, sinon 101,3 kPa), jamais sous 0 :
+     * au ralenti, le collecteur est un peu sous l'air du dehors.
+     */
+    fun turboBar(e: EtatVoiture): Double? = turboBar(e.mesures).takeIf { enLecture(e) }
 
+    /** Le même, d'après des mesures seules (les courbes de la télémétrie). */
+    fun turboBar(mesures: Map<Int, Mesure>): Double? = Derive.turboBar(Derive.valeurs(mesures))?.coerceAtLeast(0.0)
+
+    /** La rampe d'injection en bar (la formule de l'original). */
     fun rampeBar(e: EtatVoiture): Double? = valeur(e, Pids.RAMPE)?.let { it / 100 }
+
+    /** L'échelle du turbo : 2 bar relatifs. */
+    const val TURBO_MAX_BAR = 2.0
+    /** L'échelle de la rampe, comme l'original : 1 800 bar. */
+    const val RAMPE_MAX_BAR = 1800.0
+
+    /** La part de la jauge du turbo (0 à 1). */
+    fun partTurbo(bar: Double?): Float = ((bar ?: 0.0) / TURBO_MAX_BAR).coerceIn(0.0, 1.0).toFloat()
+
+    /** La part de la jauge de la rampe (0 à 1). */
+    fun partRampe(bar: Double?): Float = ((bar ?: 0.0) / RAMPE_MAX_BAR).coerceIn(0.0, 1.0).toFloat()
 
     /**
      * Un chrono (0-100, 80-120) du trajet et le meilleur de la voiture : « 9,8 s · meilleur 8,9 » ; « 8,9 s · meilleur »

@@ -38,11 +38,11 @@ internal fun EcranTelemetrie(v: Vue) {
             Compteur("Régime", Textes.nombre(Regles.valeur(e, Pids.REGIME)), "tr/min", Couleurs.rouge, m)
             Compteur("Vitesse", Textes.nombre(Regles.valeur(e, Pids.VITESSE)), "km/h", Couleurs.texte, m)
             Compteur("Charge", Textes.nombre(Regles.valeur(e, Pids.CHARGE)), "%", Couleurs.ambre, m)
-            Compteur("Turbo", Textes.nombre(Regles.turboBar(e), 2), "bar", Couleurs.bleu, m)
+            Compteur("Turbo", Textes.nombre(Regles.turboBar(e), 2), "bar", Couleurs.bleu, m, part = Regles.partTurbo(Regles.turboBar(e)))
             Compteur("Débit d'air", Textes.nombre(Regles.valeur(e, Pids.DEBIT_AIR), 1), "g/s", Couleurs.cyan, m)
             Compteur("Puissance ≈", Textes.nombre(Regles.puissance(e, moteur)), "ch", Couleurs.vert, m)
             Compteur("Couple ≈", Textes.nombre(Regles.couple(e, moteur)), "N·m", Couleurs.violet, m)
-            Compteur("Rampe", Textes.nombre(Regles.rampeBar(e)), "bar", Couleurs.pale, m)
+            Compteur("Rampe", Textes.nombre(Regles.rampeBar(e)), "bar", Couleurs.pale, m, part = Regles.partRampe(Regles.rampeBar(e)))
         }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Carte(Modifier.weight(5f).fillMaxHeight()) {
@@ -111,19 +111,23 @@ private val SERIES = listOf(
     Serie("régime", Pids.REGIME, Couleurs.rouge) { 5000.0 },
     Serie("vitesse", Pids.VITESSE, Couleurs.texte) { 180.0 },
     Serie("charge", Pids.CHARGE, Couleurs.ambre) { 100.0 },
-    Serie("turbo", HistoriqueMesures.TURBO_BAR, Couleurs.bleu) { 2.6 },
+    Serie("turbo", HistoriqueMesures.TURBO_BAR, Couleurs.bleu) { Regles.TURBO_MAX_BAR },
     Serie("puissance", HistoriqueMesures.PUISSANCE, Couleurs.vert) { (it?.chevaux ?: 200) * 1.1 },
 )
 
 @Composable
-private fun Compteur(nom: String, valeur: String, unite: String, k: Color, modifier: Modifier) {
+private fun Compteur(nom: String, valeur: String, unite: String, k: Color, modifier: Modifier, part: Float? = null) {
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(Couleurs.carte).padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Texte(nom, 14, Couleurs.pale, FontWeight.Medium, lignes = 1, modifier = Modifier.weight(1f))
             Texte(unite, 13, Couleurs.sourd, lignes = 1)
         }
         Grand(valeur, "", 28)
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(k))
+        if (part == null) Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(k))
+        else Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) {
+            // La jauge : la part de l'échelle (turbo sur 2 bar, rampe sur 1 800 bar)
+            Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(k))
+        }
     }
 }
 

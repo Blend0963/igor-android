@@ -84,7 +84,8 @@ class EtatEcransTest {
         val e = EtatEcrans()
         e.recoit(Jeu.LECTURE, Jeu.MOTEUR, t)
         assertEquals(1, e.historique.serie(Pids.REGIME).size); assertEquals(1, e.historique.serie(HistoriqueMesures.PUISSANCE).size)
-        assertEquals(1.62, e.historique.serie(HistoriqueMesures.TURBO_BAR).single().second, 0.001)
+        // Le turbo relatif : 162 kPa absolus moins 101,3 kPa (sans baromètre)
+        assertEquals(0.607, e.historique.serie(HistoriqueMesures.TURBO_BAR).single().second, 0.001)
         val avant = e.trace
         e.recoit(Jeu.LECTURE, Jeu.MOTEUR, t + 1_000)   // la même lecture : rien de plus
         e.recoit(Jeu.COUPEE, Jeu.MOTEUR, t + 2_000)

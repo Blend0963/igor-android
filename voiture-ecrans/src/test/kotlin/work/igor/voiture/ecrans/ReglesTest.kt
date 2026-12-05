@@ -242,4 +242,21 @@ class ReglesTest {
         // Le trajet en cours a fait le meilleur temps
         assertEquals("8,9 s · meilleur", Regles.chrono(8.91, 8.91))
     }
+
+    @Test fun `le turbo est relatif a l'air du dehors et jamais negatif`() {
+        fun avec(vararg m: Pair<Int, Double>) = Jeu.LECTURE.copy(mesures = Jeu.MESURES + m.associate { (pid, v) -> pid to Mesure(pid, v, t) })
+        // Sans baromètre : 101,3 kPa
+        assertEquals(0.607, Regles.turboBar(Jeu.LECTURE)!!, 0.001)
+        // Avec le baromètre (PID 0x33)
+        assertEquals(0.70, Regles.turboBar(avec(Pids.BAROMETRE to 92.0))!!, 0.001)
+        // Au ralenti, le collecteur est sous l'air du dehors : 0, pas un nombre négatif
+        assertEquals(0.0, Regles.turboBar(avec(Pids.COLLECTEUR to 98.0))!!, 0.0)
+        assertNull(Regles.turboBar(Jeu.COUPEE))
+        // Les jauges : 2 bar relatifs pour le turbo, 1 800 bar pour la rampe (comme l'original)
+        assertEquals(0.3035f, Regles.partTurbo(0.607), 0.001f)
+        assertEquals(1f, Regles.partTurbo(2.4), 0f)
+        assertEquals(840.0, Regles.rampeBar(Jeu.LECTURE)!!, 0.001)
+        assertEquals(840f / 1800f, Regles.partRampe(840.0), 0.001f)
+        assertEquals(0f, Regles.partRampe(null), 0f)
+    }
 }

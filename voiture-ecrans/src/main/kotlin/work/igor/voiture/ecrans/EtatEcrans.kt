@@ -134,7 +134,10 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         if (regime != null) {
             Regles.puissance(voiture, moteur)?.let { if (historique.ajoute(HistoriqueMesures.PUISSANCE, regime.a, it)) change = true }
         }
-        voiture.mesures[Pids.COLLECTEUR]?.let { if (historique.ajoute(HistoriqueMesures.TURBO_BAR, it.a, it.valeur / 100)) change = true }
+        // Le turbo relatif, comme le compteur (`Regles.turboBar`)
+        voiture.mesures[Pids.COLLECTEUR]?.let { c ->
+            Regles.turboBar(voiture.mesures)?.let { if (historique.ajoute(HistoriqueMesures.TURBO_BAR, c.a, it)) change = true }
+        }
         if (change) trace++
     }
 
