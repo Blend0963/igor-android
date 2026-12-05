@@ -103,6 +103,8 @@ data class VueJonction(
 
 object JonctionModele {
     const val LARGEUR_VOIE = 3.5
+    /** Le sens d'une voie de demi-tour (lettre « u » du téléphone), à côté de -1 gauche, 0 tout droit, 1 droite. */
+    const val DEMI_TOUR = 2
     /** Où se tient la jonction, devant la voiture (m). */
     const val J = 46.0
     private const val LW = LARGEUR_VOIE
@@ -354,19 +356,23 @@ object JonctionModele {
     /**
      * Le code des voies de l'original : des voies séparées par des virgules, chacune « flèches*à_suivre » (les
      * flèches sont des lettres ; `*x` : c'est la voie à prendre, dans le sens x). Sens : r, b, d à droite ; l, a, c à
-     * gauche ; le reste tout droit. Un code vide ou d'une autre forme ne donne aucune voie.
+     * gauche ; u demi-tour ([DEMI_TOUR]) ; le reste tout droit. Un code vide ou d'une autre forme ne donne aucune voie.
+     * C'est le code que le téléphone écrit (`ConversionGuidage.codeVoies` : s, l, r, a, b, c, d, u), le même alphabet que l'original.
      */
     fun voies(code: String?): List<VoieFleche> = code.orEmpty().split(",").filter { it.isNotEmpty() }.map { q ->
         val parts = q.split("*")
         val suivre = parts.getOrNull(1).orEmpty()
         val lettre = (suivre.ifEmpty { parts[0] }).firstOrNull()
-        VoieFleche(suivre.isNotEmpty(), when (lettre) { 'r', 'b', 'd' -> 1; 'l', 'a', 'c' -> -1; else -> 0 })
+        VoieFleche(suivre.isNotEmpty(), when (lettre) { 'r', 'b', 'd' -> 1; 'l', 'a', 'c' -> -1; 'u' -> DEMI_TOUR; else -> 0 })
     }
 
-    /** La vue de la jonction [j] à [m] mètres (distance prolongée) ; [virage] donne la sortie, les numéros, les lieux, les voies. */
+    /**
+     * La vue de la jonction [j] à [m] mètres (distance prolongée). La sortie, ses écussons, ses lieux, les voies et la
+     * route qui continue viennent de la jonction (compléments du contrat) ; à défaut, du [virage] (trames d'avant).
+     */
     fun vue(j: JonctionTrame, m: Double, virage: VirageTrame?): VueJonction {
         val gauche = j.cote == "g"
-        val voies = voies(virage?.voies)
+        val voies = voies(j.codeVoies ?: virage?.voies)
         val nom = j.modele
         val sortieOuEchangeur = nom.startsWith("sortie") || nom.startsWith("echangeur")
         val params = ParamsJonction(
@@ -375,13 +381,14 @@ object JonctionModele {
             angle = j.angle, bras = j.bras, sortie = j.sortie, branches = j.branches,
             voieAPrendre = if (nom == "preselection") voies.indexOfFirst { it.prendre } else null,
         ).let { if (nom == "preselection") it.copy(voies = null) else it }
-        val lieux = virage?.direction.orEmpty().removePrefix("direction ").split(Regex(",\\s*|\\s*/\\s*")).filter { it.isNotEmpty() }.take(2)
+        val lieux = (j.vers ?: virage?.direction).orEmpty().removePrefix("direction ").split(Regex(",\\s*|\\s*/\\s*")).filter { it.isNotEmpty() }.take(2)
         val villes = lieux.joinToString(" · ")
-        val numero = virage?.sortie.orEmpty()
+        val numero = (j.sortieNumero ?: virage?.sortie).orEmpty()
+        val ecussons = j.numeros.ifEmpty { virage?.numeros.orEmpty() }
         var panneaux = emptyList<PanneauJonction>()
         if (sortieOuEchangeur || nom.startsWith("bifurcation")) {
-            val sortie = PanneauJonction(if (nom == "bifurcation") "" else numero, virage?.numeros.orEmpty().take(2), listOf(villes.ifEmpty { "sortie" }), if (gauche) -1 else 1, true)
-            val suite = PanneauJonction("", emptyList(), listOf(j.ville ?: "toutes directions"), if (nom == "bifurcation") (if (gauche) 1 else -1) else 0, false)
+            val sortie = PanneauJonction(if (nom == "bifurcation") "" else numero, ecussons.take(2), listOf(villes.ifEmpty { "sortie" }), if (gauche) -1 else 1, true)
+            val suite = PanneauJonction("", j.route.take(2), listOf(j.ville ?: "toutes directions"), if (nom == "bifurcation") (if (gauche) 1 else -1) else 0, false)
             panneaux = if (gauche) listOf(sortie, suite) else listOf(suite, sortie)
         }
         val rang = j.sortie ?: 0

@@ -2,6 +2,8 @@ package work.igor.voiture.guidage
 
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.Geodesie
+import work.igor.commun.guidage.GesteTrajet
+import work.igor.commun.guidage.GesteTrajetWire
 import work.igor.commun.guidage.TrameGuidage
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -144,6 +146,18 @@ class Vignettes {
 
     companion object {
         const val DUREE_MS = 6_000L
+
+        /**
+         * « Ajouter en étape » (ajout du 5 décembre) : le geste pour la station [id] de la frise, avec sa position et son
+         * nom ; nul pour un autre point, une station sans position ou déjà passée (le bouton ne se montre pas).
+         */
+        fun etape(frise: VueFrise?, id: String): GesteTrajet.Etape? {
+            val p = frise?.points?.firstOrNull { it.id == id }?.takeIf { it.sorte == SorteFrise.Station && !it.passe } ?: return null
+            val s = p.source ?: return null
+            val lat = s.lat ?: return null
+            val lon = s.lon ?: return null
+            return GesteTrajet.Etape(lat, lon, s.nom.trim().ifEmpty { "Station" }.take(GesteTrajetWire.MAX_NOM).trim())
+        }
         /** Les carburants, dans l'ordre de l'original : clé d'igor-geo et nom montré. */
         val CARBURANTS: List<Pair<String, String>> = listOf("gazole" to "Gazole", "e10" to "SP95-E10", "sp95" to "SP95", "sp98" to "SP98", "e85" to "Superéthanol", "gplc" to "GPLc")
         val PICTOS_METEO: Map<String, String> = mapOf("sunny" to "weather-sunny", "clear-night" to "weather-night", "partlycloudy" to "weather-partly-cloudy",
