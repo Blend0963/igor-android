@@ -1,24 +1,508 @@
 package work.igor.telephone.voiture
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import work.igor.commun.ActionOutcome
 import work.igor.commun.DeviceOrder
+import work.igor.commun.DeviceRules
+import work.igor.commun.LinkStatus
+import work.igor.commun.PhoneAction
+import work.igor.commun.Porte
+import work.igor.commun.Results
+import work.igor.commun.Saved
+import work.igor.commun.SiteClient
+import work.igor.telephone.AskActivity
+import work.igor.telephone.Connection
+import work.igor.telephone.ConnectionListener
+import work.igor.telephone.House
+import work.igor.telephone.Notices
+import work.igor.telephone.Site
+import work.igor.telephone.Store
+import work.igor.telephone.actions.CarPhoneActivity
+import work.igor.telephone.actions.RemotePhone
+import work.igor.telephone.position.LocationAccess
+import work.igor.voiture.EtatVoiture
+import work.igor.voiture.Memoire
+import work.igor.voiture.android.Adaptateur
+import work.igor.voiture.android.Branchements
+import work.igor.voiture.android.FabriqueMoteur
+import work.igor.voiture.android.HorlogeAndroid
+import work.igor.voiture.android.Lien
+import work.igor.voiture.android.Reglages
+import work.igor.voiture.android.ReglagesVoiture
+import work.igor.voiture.android.SuiviTrajets
+import work.igor.voiture.android.Veille
+import work.igor.voiture.android.Voiture
+import work.igor.voiture.android.bluetooth.Adaptateurs
+import work.igor.voiture.android.bluetooth.RechercheAdaptateurs
+import work.igor.voiture.android.gps.GpsUsb
+import work.igor.voiture.android.gps.PositionFictive
+import work.igor.voiture.ecrans.ApplicationVue
+import work.igor.voiture.ecrans.CarnetVu
+import work.igor.voiture.ecrans.EcranSysteme
+import work.igor.voiture.ecrans.EtatLien
+import work.igor.voiture.ecrans.GenreApplication
+import work.igor.voiture.ecrans.GesteAutoradio
+import work.igor.voiture.ecrans.Interrupteur
 import work.igor.voiture.ecrans.PortesAutoradio
+import work.igor.voiture.ecrans.ReglagesAutoradio
+import work.igor.voiture.ecrans.ReglagesVus
+import work.igor.voiture.ecrans.TelephoneVu
+import work.igor.voiture.envoi.CarnetGarde
+import work.igor.voiture.envoi.ClientVoiture
+import work.igor.voiture.envoi.FileEnvoi
+import work.igor.voiture.envoi.OrdresObd
+import work.igor.voiture.gps.EtatGpsUsb
+import work.igor.voiture.obd.ChoixMesures
+import work.igor.voiture.trajet.SuiviTrajet
+import java.io.File
 
-/*
- * L'autoradio dans l'application (plan 7, § 5) : ce fichier est à l'assembleur. Le socle (A0) y pose les deux points
- * de branchement, déjà appelés par MainActivity et Orders ; tant qu'ils ne font rien, l'autoradio garde son tableau.
+/**
+ * L'autoradio dans l'application (plan 7, § 5) : l'assemblage. Il relie le service de la voiture (lot A3) à l'OBD et
+ * aux trajets (lot A1), à l'envoi à Igor (lot A2), au GPS (lot A4), et donne aux écrans (lot A5) leur `PortesAutoradio`.
  *
- * À l'assemblage : le vrai `PortesAutoradio` (`Voiture.etat` du lot A3, `ClientVoiture` et `CarnetGarde` du lot A2,
- * `ArbitreGps` et `PositionFictive` du lot A4, `PhoneLink`, `AskPanel`, le lanceur d'applications), et
- * `Voiture.porte = { Site.client(ctx)?.porte() }`.
+ * Tout ce qui touche la voiture marche sans le site (ni réseau ni appairage). Ce qui passe par le site passe par sa
+ * porte signée ; l'application ne parle jamais à Home Assistant. La logique (conversions, aiguillage des gestes,
+ * adaptateurs) est dans Conversions.kt, Aiguillage.kt et Adaptateurs.kt, essayée sans Android ; ici, seulement Android.
  */
+// Seul le contexte de l'application est gardé.
+@SuppressLint("StaticFieldLeak")
 object Autoradio {
-    /** Ce que les écrans de l'autoradio demandent au reste ; null : les écrans ne sont pas encore là, le tableau reste. */
-    @Suppress("UNUSED_PARAMETER")
-    fun portes(ctx: Context): PortesAutoradio? = null
+    /** Ce que seul l'écran (l'activité) sait faire ; posé par MainActivity tant qu'elle existe. */
+    interface Ecran {
+        /** Demande des permissions à l'utilisateur ; [suite] : toutes accordées ? */
+        fun demande(permissions: List<String>, suite: (Boolean) -> Unit)
+        /** Les réglages de l'application (derrière son verrou). */
+        fun reglages()
+        fun notifications()
+        /** « Oublier cet appareil », comme dans les réglages. */
+        fun oublie()
+    }
 
-    /** L'ordre `obd` du site (« effacer », « relire »), reçu par la connexion permanente : remis à `Voiture.ordre` à l'assemblage. */
-    @Suppress("UNUSED_PARAMETER")
+    @Volatile var ecran: Ecran? = null
+
+    private const val CLE_TRAJETS = "voiture.trajets"
+    private const val CLE_REPRENDRE = "voiture.reprendre"
+    private const val CLE_ECRAN = "ecran.allume"
+    private const val CLE_IGNORES = "defauts.ignores"
+    private const val CARNET_MS = 5 * 60_000L
+    private const val APPLICATIONS_MAX = 40
+
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var app: Context
+    private val memoire by lazy { ReglagesVoiture(app) }
+    private val reglages: Reglages get() = memoire.reglages
+    /** La file est dans le stockage lisible avant le déverrouillage, comme les réglages : la lecture démarre avec l'autoradio. */
+    private val file by lazy { FileEnvoi(File(app.createDeviceProtectedStorageContext().filesDir, "voiture-file"), HorlogeAndroid) }
+    private val envoyeur by lazy { EnvoyeurIgor({ porte() }, file, { reglages.nomVoiture }, HorlogeAndroid) }
+    private val gps by lazy { GpsUsb(app, memoire, Voiture.journal) }
+    private val recherche by lazy { RechercheAdaptateurs(app) }
+    /** Le carnet gardé : la seule donnée de la maison sur l'autoradio, dans le stockage protégé par le verrou de l'appareil. */
+    private val carnetGarde by lazy { CarnetGarde(MemoirePrefs(app, "voiture-carnet")) }
+
+    private val _lien = MutableStateFlow(EtatLien.HorsLigne)
+    private val _carnet = MutableStateFlow<CarnetVu?>(null)
+    private val _telephone = MutableStateFlow<TelephoneVu?>(null)
+    private val _meteo = MutableStateFlow<String?>(null)
+    private val _reglages = MutableStateFlow(ReglagesAutoradio())
+    private var essai: String? = null
+    private var applications: List<ApplicationVue> = emptyList()
+    private var suivi = false
+
+    // ── Le branchement, dans Application.onCreate ───────────────────────────────────────────────────────────────────
+
+    /**
+     * Appelé une fois par processus, par `IgorApp.onCreate` (le service de la voiture peut renaître sans écran). Rien
+     * n'est lu ni ouvert ici : seulement de quoi fabriquer les branchements quand la lecture démarre.
+     */
+    fun branche(application: Context) {
+        app = application.applicationContext
+        Voiture.porte = { porte() }
+        Voiture.branchements = { _ ->
+            Branchements(
+                moteur = FabriqueMoteur { liaison -> MoteurElm(liaison, Voiture.journal, memoire, reglages, HorlogeAndroid) },
+                trajets = TrajetsRegles(Trajets(SuiviTrajet(memoire, HorlogeAndroid))) { memoire.lit(CLE_TRAJETS) != "0" },
+                envoyeur = envoyeur,
+                gpsUsb = { actif -> gps.suit(actif) },
+            )
+        }
+    }
+
+    /** `SuiviTrajet` (lot A1) sous l'interface que le service attend (lot A3) : tel quel. */
+    private class Trajets(private val s: SuiviTrajet) : SuiviTrajets {
+        override fun recoit(m: work.igor.voiture.Mesure) = s.recoit(m)
+        override fun tic() = s.tic()
+        override fun termine() = s.termine()
+        override val enCours get() = s.enCours
+        override val dernier get() = s.dernier
+    }
+
+    // ── La porte signée du site ─────────────────────────────────────────────────────────────────────────────────────
+
+    private var client: SiteClient? = null
+    private var appairage: Saved? = null
+    private var decalage = 0L
+
+    /** Le client du site, gardé tant que l'appairage ne change pas (il apprend l'heure du site) ; null : non appairé, ou appareil encore verrouillé. */
+    @Synchronized private fun client(): SiteClient? = runCatching {
+        val saved = Store(app).saved
+        if (saved == null) { client = null; appairage = null; return@runCatching null }
+        if (saved != appairage || client == null) {
+            client = Site.client(app, readTimeoutMs = 10_000)
+            appairage = saved
+            decalage = client?.clockOffset ?: 0
+        }
+        client
+    }.getOrNull()
+
+    private fun porte(): Porte? = client()?.porte()
+
+    /** Ce que le client a appris de l'heure du site est gardé pour la fois suivante. */
+    @Synchronized private fun gardeHeure() {
+        val c = client ?: return
+        if (c.clockOffset != decalage) { decalage = c.clockOffset; runCatching { Site.keep(app, c) } }
+    }
+
+    private fun appaire(): Boolean = runCatching { Store(app).saved != null }.getOrDefault(false)
+
+    // ── Ce que l'application appelle ────────────────────────────────────────────────────────────────────────────────
+
+    /** Le site a dit le rôle (ou l'application le relit à l'ouverture) : hors du rôle « autoradio », rien ne démarre. */
+    fun role(ctx: Context, role: String?) {
+        if (role == null) return
+        val autoradio = DeviceRules.car(role)
+        runCatching { Voiture.role(ctx.applicationContext, autoradio) }
+        // L'économie de batterie : demandée une seule fois, à l'ouverture sur l'autoradio.
+        if (autoradio) runCatching { Veille.demandeUneFois(ctx.applicationContext) }
+    }
+
+    /** Cet appareil a-t-il été l'autoradio (gardé hors de l'appairage) : ses écrans marchent alors sans le site. */
+    fun etaitAutoradio(ctx: Context): Boolean = runCatching { ReglagesVoiture(ctx).reglages.autoradio }.getOrDefault(false)
+
+    /** L'ordre `obd` du site (« effacer », « relire »), reçu par la connexion permanente. */
     fun ordre(ctx: Context, o: DeviceOrder.Obd) {
+        val ordre = OrdresObd.lit("obd", o.value) ?: return
+        Voiture.journal.note("Ordre d'Igor : ${o.value}")
+        Voiture.ordre(ordre)
+    }
+
+    /** L'appareil est oublié : le carnet gardé s'en va, plus rien ne part vers le site. La lecture de la voiture continue. */
+    fun oublie() {
+        runCatching { carnetGarde.oublie() }
+        synchronized(this) { client = null; appairage = null }
+        _carnet.value = null
+        _telephone.value = null
+        majLien()
+        rafraichit()
+    }
+
+    /** « Garder l'écran allumé » (allumé d'origine). */
+    fun ecranAllume(): Boolean = memoire.lit(CLE_ECRAN) != "0"
+
+    /** L'écran revient devant : ce qui a pu changer dans Android (permissions, applications, batterie) est relu. */
+    fun revient() {
+        if (!suivi) return
+        applications = litApplications()
+        majLien()
+        rafraichit()
+    }
+
+    /** Les portes des écrans de l'autoradio. */
+    fun portes(ctx: Context): PortesAutoradio {
+        if (!::app.isInitialized) branche(ctx)
+        demarreSuivi()
+        return portes
+    }
+
+    private val portes = object : PortesAutoradio {
+        override val voiture: StateFlow<EtatVoiture> get() = Voiture.etat
+        override val lien: StateFlow<EtatLien> = _lien.asStateFlow()
+        override val carnet: StateFlow<CarnetVu?> = _carnet.asStateFlow()
+        override val telephone: StateFlow<TelephoneVu?> = _telephone.asStateFlow()
+        /** Aucune route du contrat ne donne la météo à l'autoradio : rien n'est montré. */
+        override val meteo: StateFlow<String?> = _meteo.asStateFlow()
+        override val reglages: ReglagesVus = object : ReglagesVus { override val etat: StateFlow<ReglagesAutoradio> = _reglages.asStateFlow() }
+        override fun geste(g: GesteAutoradio) = this@Autoradio.geste(g)
+
+        /** La voix : le volet d'Igor (AskActivity), le même que sur le téléphone, ouvert par-dessus les écrans. */
+        @Composable override fun Parler(onFerme: () -> Unit) {
+            LaunchedEffect(Unit) {
+                if (appaire()) runCatching { app.startActivity(Intent(app, AskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                else Voiture.signale("Cet autoradio n'est pas appairé à Igor.")
+                onFerme()
+            }
+        }
+    }
+
+    // ── Le suivi, tant que le processus vit (démarré avec les écrans) ───────────────────────────────────────────────
+
+    private fun demarreSuivi() {
+        if (suivi) return
+        suivi = true
+        runCatching { carnetGarde.lit()?.let { (c, recu) -> _carnet.value = Conversions.carnet(c, recu) } }
+        runCatching { Voiture.file(file.etat()) }
+        applications = litApplications()
+        majLien()
+        rafraichit()
+        // La position choisie par l'arbitre (GPS USB, sinon le relais du téléphone), pour l'écran GPS.
+        portee.launch { PositionFictive.poste(app).position.collect { Voiture.position(it) } }
+        portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
+        portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
+        portee.launch { recherche.trouves.collect { rafraichit() } }
+        portee.launch { RemotePhone.state.collect { _telephone.value = Conversions.telephone(it) } }
+        portee.launch { envoyeur.joint.collect { majLien() } }
+        portee.launch { House.me.collect { rafraichit() } }
+        Connection.register(object : ConnectionListener {
+            override fun onStatus(status: LinkStatus) {
+                majLien()
+                // Le lien est repassé « en direct » : la file part, le carnet est relu.
+                if (status == LinkStatus.Connected) { Voiture.reseau(); litCarnet() }
+            }
+        })
+        // Le réseau est revenu : la file part sans attendre son prochain tour.
+        runCatching {
+            app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { Voiture.reseau() }
+            })
+        }
+        portee.launch {
+            while (true) {
+                litCarnet()
+                delay(CARNET_MS)
+            }
+        }
+    }
+
+    private fun texteGps(e: EtatGpsUsb): String? = if (e is EtatGpsUsb.Arret) null else e.texte
+
+    private fun majLien() {
+        _lien.value = Conversions.lien(appaire(), Connection.status.value, envoyeur.joint.value)
+    }
+
+    /** Le carnet, relu sur le site ; s'il ne répond pas, la copie gardée reste montrée. */
+    private fun litCarnet() {
+        if (!DeviceRules.car(runCatching { Store(app).role }.getOrNull())) return
+        portee.launch(Dispatchers.IO) {
+            val p = porte() ?: return@launch
+            try {
+                val c = ClientVoiture(p).carnet()
+                val recu = System.currentTimeMillis()
+                carnetGarde.garde(c, recu)
+                _carnet.value = Conversions.carnet(c, recu)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Hors ligne, non réglé, site trop ancien : pas une erreur à l'écran
+            }
+            gardeHeure()
+        }
+    }
+
+    // ── Les réglages que les écrans lisent ──────────────────────────────────────────────────────────────────────────
+
+    private fun connus(): List<Adaptateur> =
+        (runCatching { Adaptateurs.associes(app) }.getOrDefault(emptyList()) + recherche.trouves.value).distinctBy { it.adresse }
+
+    private fun allumes(): Set<Interrupteur> = buildSet {
+        val r = reglages
+        if (r.demarrageAuto) { add(Interrupteur.DemarrerAvecAutoradio); add(Interrupteur.DemarrerSeul) }
+        if (r.moteurAllumeSeulement) add(Interrupteur.MoteurAllumeSeulement)
+        if (memoire.lit(CLE_TRAJETS) != "0") add(Interrupteur.Trajets)
+        if (memoire.lit(CLE_REPRENDRE) != "0") add(Interrupteur.ProposerReprendre)
+        if (r.gpsUsb) add(Interrupteur.GpsUsb)
+        if (runCatching { Store(app).connection }.getOrDefault(false)) add(Interrupteur.ConnexionPermanente)
+        if (runCatching { Notices.allowed(app) }.getOrDefault(false)) add(Interrupteur.Notifications)
+        if (r.filet) add(Interrupteur.FiletDeSecurite)
+        if (ecranAllume()) add(Interrupteur.EcranAllume)
+    }
+
+    private fun rafraichit() {
+        if (!suivi) return
+        val r = reglages
+        val store = runCatching { Store(app) }.getOrNull()
+        _reglages.update { avant ->
+            avant.copy(
+                vehicule = memoire.lit(Reglages.NOM).orEmpty(),
+                adaptateurs = Conversions.adaptateurs(connus(), r.adaptateur),
+                essaiLiaison = essai,
+                protocole = Conversions.numeroProtocole(r.protocole),
+                mesures = Conversions.mesures(ChoixMesures.connues(memoire), ChoixMesures.rapides(memoire)),
+                ignores = Conversions.ignores(memoire.lit(CLE_IGNORES)),
+                allumes = allumes(),
+                positionFictive = runCatching { LocationAccess.mockAppChosen(app) }.getOrDefault(false),
+                gpsUsb = texteGps(gps.etat.value),
+                batterieIgnoree = runCatching { Veille.dispensee(app) }.getOrDefault(false),
+                site = runCatching { store?.saved?.host }.getOrNull(),
+                appareil = House.me.value?.name,
+                role = runCatching { store?.role }.getOrNull(),
+                journal = Voiture.journal.lignes.value,
+                applications = applications,
+                version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull(),
+                // Les chiffres d'usine du moteur ne se règlent nulle part pour l'instant : rien n'est estimé.
+                moteur = null,
+            )
+        }
+    }
+
+    /** Les applications du lanceur de l'autoradio (celles qu'Android laisse voir, voir `<queries>` du manifeste), sans Igor. */
+    private fun litApplications(): List<ApplicationVue> = runCatching {
+        val pm = app.packageManager
+        val lanceur = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        pm.queryIntentActivities(lanceur, 0).asSequence()
+            .mapNotNull { it.activityInfo }
+            .filter { it.packageName != app.packageName }
+            .distinctBy { it.packageName }
+            .map { info ->
+                val nom = info.applicationInfo.loadLabel(pm).toString().take(30)
+                val genre = Conversions.genre(info.applicationInfo.category, info.packageName, nom)
+                ApplicationVue(info.packageName, nom, genre, raccourci = genre in setOf(GenreApplication.Navigation, GenreApplication.Musique, GenreApplication.Radio))
+            }
+            .sortedWith(compareByDescending<ApplicationVue> { it.raccourci }.thenBy { it.nom.lowercase() })
+            .take(APPLICATIONS_MAX).toList()
+    }.getOrDefault(emptyList())
+
+    // ── Les gestes ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun contexte() = Contexte(
+        appaire = appaire(),
+        adaptateurs = connus().map { it.adresse }.toSet() + listOfNotNull(reglages.adaptateur?.adresse),
+        adaptateurChoisi = reglages.adaptateur != null,
+        connues = ChoixMesures.connues(memoire),
+        rapides = ChoixMesures.rapides(memoire),
+        applications = applications.map { it.id }.toSet(),
+    )
+
+    private fun geste(g: GesteAutoradio) {
+        when (val s = Aiguillage.suit(g, contexte())) {
+            Suite.Demarrer -> avecPermissions(Permissions.lecture(Build.VERSION.SDK_INT), "Bluetooth non autorisé : accordez « Appareils à proximité » à Igor.") { Voiture.demarre(app) }
+            Suite.Arreter -> Voiture.arrete(app, parLUtilisateur = true)
+            Suite.Effacer -> Voiture.effaceDefauts()
+            Suite.Relire -> Voiture.relitDefauts()
+            Suite.Rescanner -> Voiture.rescanne()
+            Suite.Chercher -> avecPermissions(Permissions.recherche(Build.VERSION.SDK_INT), "La recherche Bluetooth n'est pas autorisée.") {
+                if (!recherche.disponible) Voiture.signale("Bluetooth indisponible sur cet appareil.")
+                else if (!recherche.allume) recherche.demandeAllumage()
+                else recherche.cherche()
+            }
+            Suite.Essayer -> reglages.adaptateur?.let { a ->
+                essai = "Essai en cours…"
+                portee.launch {
+                    essai = try { Adaptateurs.essaie(app, a) } catch (e: CancellationException) { throw e } catch (_: Exception) { "Échec de l'essai." }
+                    rafraichit()
+                }
+            }
+            Suite.Envoyer -> envoieFile()
+            Suite.Telephone -> runCatching { CarPhoneActivity.open(app) }
+            Suite.Oublier -> ecran?.oublie() ?: Voiture.signale("Ouvrez Igor pour oublier cet appareil.")
+            is Suite.Adaptateur -> connus().firstOrNull { it.adresse == s.id }?.let { a ->
+                reglages.adaptateur = a
+                // Un adaptateur classique trouvé par la recherche n'est pas encore associé : l'association répond elle-même au code d'usine.
+                if (!a.associe && !a.ble && a.lien != Lien.BLE) runCatching { recherche.associe(a.adresse) }
+                essai = null
+                Voiture.reglagesChanges(app)
+            }
+            is Suite.Protocole -> { reglages.protocole = s.nom; Voiture.reglagesChanges(app) }
+            is Suite.Mesures -> { ChoixMesures.garde(memoire, s.rapides, s.lentes); Voiture.reglagesChanges(app) }
+            is Suite.Ignorer -> memoire.ecrit(
+                CLE_IGNORES, Conversions.ecritIgnores(Conversions.ignore(Conversions.ignores(memoire.lit(CLE_IGNORES)), s.code, s.ignore, System.currentTimeMillis())),
+            )
+            is Suite.Regler -> regle(s.interrupteur, s.allume)
+            is Suite.Carnet -> { envoyeur.geste(s.geste); envoieFile() }
+            is Suite.Musique -> portee.launch(Dispatchers.IO) {
+                val c = client() ?: return@launch
+                val fait = try { c.remote(PhoneAction.Media(Conversions.commande(s.commande))) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                if (fait !is ActionOutcome.Ok) { Voiture.signale("Le téléphone n'a pas répondu."); return@launch }
+                // Ce qui joue maintenant, relu comme le fait l'écran « Téléphone »
+                val etat = try { c.remote(PhoneAction.MediaState) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                val media = (etat as? ActionOutcome.Ok)?.let { Results.readMedia(it.result) } ?: return@launch
+                RemotePhone.state.value?.let { RemotePhone.update(it.copy(media = media)) }
+            }
+            // Seulement une application de la liste montrée (l'aiguillage l'a vérifié), par son entrée du lanceur.
+            is Suite.Application -> runCatching { app.packageManager.getLaunchIntentForPackage(s.id)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            is Suite.Systeme -> systeme(s.ecran)
+            is Suite.SansEffet -> Voiture.signale(s.raison)
+        }
+        rafraichit()
+    }
+
+    /** La file part maintenant (elle part aussi seule, par le service) ; son état est recopié même lecture arrêtée. */
+    private fun envoieFile() {
+        runCatching { Voiture.file(file.etat()) }
+        portee.launch(Dispatchers.IO) {
+            val f = try { envoyeur.envoieFile() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+            Voiture.file(f)
+            gardeHeure()
+        }
+    }
+
+    private fun regle(i: Interrupteur, allume: Boolean) {
+        fun garde(cle: String) = memoire.ecrit(cle, if (allume) null else "0")
+        when (i) {
+            // Le même réglage, montré à deux endroits (« Quand lire » et « Démarrage »).
+            Interrupteur.DemarrerAvecAutoradio, Interrupteur.DemarrerSeul -> reglages.demarrageAuto = allume
+            Interrupteur.MoteurAllumeSeulement -> { reglages.moteurAllumeSeulement = allume; Voiture.reglagesChanges(app) }
+            Interrupteur.Trajets -> garde(CLE_TRAJETS)
+            // Lu par les écrans eux-mêmes (`Regles.proposeReprise`).
+            Interrupteur.ProposerReprendre -> garde(CLE_REPRENDRE)
+            Interrupteur.GpsUsb -> { reglages.gpsUsb = allume; Voiture.reglagesChanges(app) }
+            Interrupteur.ConnexionPermanente -> runCatching { Connection.setEnabled(app, allume) }
+            // Android décide : sa fenêtre ou sa page, ouverte par l'écran.
+            Interrupteur.Notifications -> ecran?.notifications()
+            // `Voiture.role` le pose ou le retire d'après le réglage.
+            Interrupteur.FiletDeSecurite -> { reglages.filet = allume; runCatching { Voiture.role(app, reglages.autoradio) } }
+            // Éteindre un écran d'accueil jamais allumé : rien à faire (l'allumer est refusé par l'aiguillage).
+            Interrupteur.EcranAccueil -> Unit
+            Interrupteur.EcranAllume -> garde(CLE_ECRAN)
+        }
+    }
+
+    private fun systeme(e: EcranSysteme) {
+        fun ouvre(action: String) = runCatching { app.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { Voiture.signale("Cet écran d'Android n'existe pas sur cet appareil.") }
+        when (e) {
+            EcranSysteme.Bluetooth -> ouvre(Settings.ACTION_BLUETOOTH_SETTINGS)
+            EcranSysteme.OptionsDeveloppeurs -> ouvre(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            EcranSysteme.EconomieBatterie -> runCatching { Veille.demande(app) }
+            // Les réglages de l'application, où se choisit son verrou.
+            EcranSysteme.VerrouReglages -> ecran?.reglages() ?: Voiture.signale("Ouvrez Igor pour ses réglages.")
+        }
+    }
+
+    /** Fait [suite] si les permissions sont là ; sinon les demande par l'écran, et dit [refus] si elles sont refusées. */
+    private fun avecPermissions(voulues: List<String>, refus: String, suite: () -> Unit) {
+        val manquantes = Permissions.manquantes(voulues) { app.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        if (manquantes.isEmpty()) { suite(); return }
+        val e = ecran ?: run { Voiture.signale(refus); return }
+        e.demande(manquantes) { accorde ->
+            if (accorde) suite() else Voiture.signale(refus)
+            rafraichit()
+        }
+    }
+}
+
+/** Une [Memoire] dans des préférences ordinaires de l'application (protégées par le verrou de l'appareil). */
+private class MemoirePrefs(c: Context, nom: String) : Memoire {
+    private val prefs = c.applicationContext.getSharedPreferences(nom, Context.MODE_PRIVATE)
+    override fun lit(cle: String): String? = prefs.getString(cle, null)
+    override fun ecrit(cle: String, valeur: String?) {
+        prefs.edit().apply { if (valeur == null) remove(cle) else putString(cle, valeur) }.apply()
     }
 }
