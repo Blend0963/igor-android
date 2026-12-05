@@ -1,0 +1,111 @@
+package work.igor.telephone.actions
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import work.igor.commun.ActionError
+import work.igor.commun.ActionOutcome
+import work.igor.commun.Capability
+import work.igor.commun.Delivery
+import work.igor.commun.PhoneAction
+import work.igor.commun.explorer.SocleTrajets
+import work.igor.commun.guidage.GesteTrajet
+import work.igor.commun.guidage.PontGuidage
+import work.igor.commun.guidage.Recu
+import work.igor.commun.guidage.SuiteGeste
+import work.igor.telephone.Explorer
+import work.igor.telephone.Site
+import work.igor.telephone.socle.SocleLink
+
+/**
+ * Le trajet piloté depuis l'autoradio (inventaire du 5 décembre 2026, § 5.3) : les quatre gestes `trajet_*` reçus par
+ * la télécommande vont au moteur du guidage d'Explorer, par le pont de `commun` ([PontGuidage]) ; et, dans l'autre
+ * sens, ce même pont reçoit de quoi publier le guidage ([branche]).
+ *
+ * C'est la carte du téléphone qui calcule : si Explorer n'est pas ouvert, « y aller » l'ouvre (comme le socle le
+ * fait, et seulement si Android le permet : « Afficher par-dessus les autres applications ») puis attend son moteur ;
+ * sinon l'autoradio reçoit un refus qui dit d'ouvrir Igor sur le téléphone. Une étape ou un choix sans Explorer sont
+ * refusés (il n'y a ni guidage ni offre) ; arrêter n'a rien à arrêter.
+ */
+object TrajetDistant {
+    /** Le temps laissé à Explorer pour s'ouvrir et lancer son moteur (la télécommande attend 12 s en tout). */
+    const val ATTENTE_MS = 8_000L
+    const val PAS_MS = 200L
+    const val SANS_EXPLORER = "La carte du téléphone ne répond pas : ouvrez Igor sur le téléphone."
+
+    /**
+     * À appeler une fois au démarrage de l'application, à côté de SourceGeo : l'envoi signé de la trame, et « le
+     * téléphone est dans la voiture » (déclencheur « voiture » connecté, capacité « télécommande » annoncée).
+     */
+    fun branche(ctx: Context) {
+        val app = ctx.applicationContext
+        PontGuidage.envoie = { t ->
+            withContext(Dispatchers.IO) {
+                val c = Site.client(app) ?: return@withContext Recu(0, Delivery.Failed("Ce téléphone n'est pas appairé."))
+                c.sendGuidage(t).also { Site.keep(app, c) }
+            }
+        }
+        var vuA = 0L
+        var permis = false
+        PontGuidage.enVoiture = {
+            if (!CarLink.connected.value) false else {
+                // Les réglages ne sont relus que toutes les 5 s (la publication regarde quatre fois par seconde).
+                val t = System.currentTimeMillis()
+                if (t - vuA > 5_000) { vuA = t; permis = runCatching { Capability.Remote in Abilities.announced(app) }.getOrDefault(false) }
+                permis
+            }
+        }
+    }
+
+    /** Une action `trajet_*` déjà vérifiée (capacité, arguments) : exécutée en moins de 12 s, hors du fil principal. */
+    fun run(ctx: Context, a: PhoneAction.Trajet): ActionOutcome = runBlocking {
+        traite(a.geste, pont = { PontGuidage.gestes }, ouvre = { ouvreExplorer(ctx.applicationContext) })
+    }
+
+    /**
+     * La logique, sans Android : [pont] rend le moteur d'Explorer s'il tourne, [ouvre] tente d'ouvrir Explorer et dit
+     * s'il a pu le demander.
+     */
+    internal suspend fun traite(
+        g: GesteTrajet,
+        pont: () -> (suspend (GesteTrajet) -> SuiteGeste)?,
+        ouvre: () -> Boolean,
+        attenteMs: Long = ATTENTE_MS,
+    ): ActionOutcome {
+        var moteur = pont()
+        if (moteur == null) when (g) {
+            is GesteTrajet.Aller -> {
+                if (!ouvre()) return ActionOutcome.Err(ActionError.Failed, SANS_EXPLORER)
+                moteur = withTimeoutOrNull(attenteMs) { var m = pont(); while (m == null) { delay(PAS_MS); m = pont() }; m }
+                    ?: return ActionOutcome.Err(ActionError.Failed, SANS_EXPLORER)
+            }
+            is GesteTrajet.Etape -> return ActionOutcome.Err(ActionError.Refused, "Pas de guidage en cours : choisissez d'abord une destination.")
+            is GesteTrajet.Choisir -> return ActionOutcome.Err(ActionError.Refused, "Ces itinéraires ne sont plus proposés.")
+            GesteTrajet.Arreter -> return ok()
+        }
+        val suite = withTimeoutOrNull(attenteMs) { runCatching { moteur(g) }.getOrNull() }
+        return when (suite) {
+            SuiteGeste.Fait -> ok()
+            is SuiteGeste.Refuse -> ActionOutcome.Err(ActionError.Refused, suite.raison)
+            null -> ActionOutcome.Err(ActionError.Failed, SANS_EXPLORER)
+        }
+    }
+
+    /**
+     * Explorer, en mode trajet si un trajet s'enregistre (le socle). Depuis l'arrière-plan, Android ne laisse ouvrir un
+     * écran qu'avec « Afficher par-dessus les autres applications » ; sans elle, on ne tente rien.
+     */
+    private fun ouvreExplorer(c: Context): Boolean {
+        if (!Explorer.present(c) || !Settings.canDrawOverlays(c)) return false
+        val i = Intent().setComponent(ComponentName(c.packageName, "work.igor.explorer.ExplorerActivity"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (SocleTrajets.enCours.value != null) i.putExtra(SocleLink.EXTRA_MODE, SocleLink.MODE_TRAJET)
+        return runCatching { c.startActivity(i) }.isSuccess
+    }
+}

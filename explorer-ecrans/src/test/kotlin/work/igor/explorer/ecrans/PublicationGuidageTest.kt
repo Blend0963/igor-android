@@ -1,0 +1,589 @@
+package work.igor.explorer.ecrans
+
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import work.igor.commun.explorer.Destination
+import work.igor.commun.explorer.Itineraire
+import work.igor.commun.explorer.Lecture
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.guidage.AlerteRadar
+import work.igor.commun.explorer.guidage.Annonce
+import work.igor.commun.explorer.guidage.Choix
+import work.igor.commun.explorer.guidage.MeteoPoint
+import work.igor.commun.explorer.guidage.MeteoTrajet
+import work.igor.commun.explorer.guidage.Option
+import work.igor.commun.explorer.guidage.Parcours
+import work.igor.commun.explorer.guidage.Radar
+import work.igor.commun.explorer.guidage.Restant
+import work.igor.commun.explorer.guidage.SorteAnnonce
+import work.igor.commun.explorer.guidage.StationTrajet
+import work.igor.commun.explorer.guidage.ZoneMeteo
+import work.igor.commun.guidage.GesteTrajet
+import work.igor.commun.guidage.SortePhrase
+import work.igor.commun.guidage.SortePoint
+import work.igor.commun.guidage.SuiteGeste
+import work.igor.commun.guidage.TrameGuidage
+import work.igor.commun.guidage.TrameGuidageWire
+import work.igor.explorer.ecrans.carte.CameraCarte
+import work.igor.explorer.ecrans.etat.CadenceGuidage
+import work.igor.explorer.ecrans.etat.ChoixVu
+import work.igor.explorer.ecrans.etat.ConversionGuidage
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.GuidageVu
+import work.igor.explorer.ecrans.etat.PublicationGuidage
+import work.igor.explorer.ecrans.etat.RepliGuidage
+
+/** Un trajet tout droit vers le nord : un point tous les 100 m ([PAS]). Valeurs neutres, inventées. */
+private const val LAT0 = 48.80
+private const val LON = 2.30
+private const val PAS = 0.0008993
+
+private fun pt(i: Double) = PointGeo(LAT0 + i * PAS, LON)
+
+private fun itineraire(points: Int = 31, etapes: String = "", plus: String = "", duree: Int = 300): Itineraire {
+    val pts = (0 until points).joinToString(",") { "[$LON,${LAT0 + it * PAS}]" }
+    val t = """{"enabled":true,"ok":true,"source":"tomtom","routes":[{"coords":[$pts],"distance":${(points - 1) * 100},"duration":$duree,"mode":"car","steps":[$etapes]$plus}]}"""
+    return Lecture.itineraires(Json.parseToJsonElement(t)).routes.single()
+}
+
+private fun pas(a: Int, manoeuvre: String, plus: String = "") = """{"at":$a,"loc":[$LON,${LAT0 + a / 100.0 * PAS}],"maneuver":"$manoeuvre"$plus}"""
+
+private val DEST = Destination(pt(30.0), "Pontoise", emptyList(), emptyList())
+
+private fun vu(
+    r: Itineraire, a: Double, vitesse: Double = 13.9, destination: Destination = DEST, restant: Restant? = null, limite: Int? = null, alerte: AlerteRadar? = null,
+    radars: List<Radar> = emptyList(), stations: List<StationTrajet> = emptyList(), meteo: MeteoTrajet? = null,
+) = GuidageVu(Parcours(r), a, pt(a / 100), vitesse, destination, restant, limite, alerte, radars, stations, meteo)
+
+class ConversionGuidageTest {
+    private val droite = pas(1000, "TURN_RIGHT", ""","text":"Tournez à droite sur la rue de Pontoise","road":"Rue de Pontoise","refs":["D 14"],"to":"Pontoise, Cergy","exit":"12"""")
+
+    @Test fun `the turn - picture, metres, short text, street, sign, numbers, exit`() {
+        val r = itineraire(etapes = droite + "," + pas(1150, "TURN_LEFT") + "," + pas(3000, "ARRIVE"))
+        val v = ConversionGuidage.virage(vu(r, 700.0), revele = true)
+        assertEquals("arrow-right-top", v.picto)
+        assertEquals(300, v.m)
+        assertEquals("Tournez à droite", v.texte)
+        assertEquals("puis tournez à gauche", v.puis)
+        assertEquals(150, v.puisM)
+        assertEquals("Rue de Pontoise", v.rue)
+        assertEquals("Pontoise, Cergy", v.direction)
+        assertEquals(listOf("D 14"), v.numeros)
+        assertEquals("12", v.sortie)
+        assertFalse(v.continuez)
+        assertNull(v.voies)
+    }
+
+    @Test fun `far from the turn - go on, arrow up, nothing of the manoeuvre yet`() {
+        val r = itineraire(etapes = pas(0, "DEPART", ""","road":"Avenue du Parc"""") + "," + pas(100, "TURN_LEFT", ""","road":"Avenue du Parc"""") + "," + droite)
+        val v = ConversionGuidage.virage(vu(r, 300.0), revele = false)
+        assertEquals("arrow-up", v.picto)
+        assertEquals(700, v.m)
+        assertEquals("Continuez sur Avenue du Parc", v.texte)
+        assertTrue(v.continuez)
+        assertNull(v.puis); assertNull(v.rue); assertNull(v.direction); assertNull(v.sortie)
+        // La distance où le virage se montre : 150 à 600 m selon la vitesse (gpsReveal).
+        assertEquals(150.0, ConversionGuidage.revelation(5.0), 1e-9)
+        assertEquals(194.6, ConversionGuidage.revelation(13.9), 1e-6)
+        assertEquals(264.0, ConversionGuidage.revelation(22.0), 1e-9)
+        assertEquals(576.0, ConversionGuidage.revelation(36.0), 1e-9)
+    }
+
+    @Test fun `no manoeuvre ahead - the flag and what is left`() {
+        val r = itineraire(etapes = droite)
+        val v = ConversionGuidage.virage(vu(r, 2000.0), revele = true)
+        assertEquals("flag-checkered", v.picto)
+        assertEquals(1000, v.m)
+        assertEquals("Pontoise", v.texte)
+    }
+
+    @Test fun `the lanes - the original's code and how far they begin`() {
+        val voies = ""","lanes":[{"start":8,"end":10,"lanes":[{"dirs":["STRAIGHT"]},{"dirs":["STRAIGHT","SLIGHT_RIGHT"],"follow":"SLIGHT_RIGHT"},{"dirs":["RIGHT"],"follow":"RIGHT"}]}]"""
+        val r = itineraire(etapes = droite, plus = voies)
+        val v = ConversionGuidage.virage(vu(r, 500.0), revele = true)
+        assertEquals("s,sb*b,r*r", v.voies)
+        assertEquals(300, v.voiesM)
+    }
+
+    @Test fun `what is left, the road and its limit`() {
+        val r = itineraire(etapes = pas(0, "DEPART", ""","road":"Avenue du Parc"""") + "," + pas(200, "TURN_LEFT") + "," + droite)
+        val t = ConversionGuidage.reste(Restant(14_200.4, 1320.2, 1_796_481_320_000, 6, "Relais" to 1_796_480_700_000))
+        assertEquals(14_200, t.m); assertEquals(1320, t.s); assertEquals(1_796_481_320_000, t.arrivee); assertEquals(6, t.bouchonsMin)
+        assertEquals("Relais", t.etape!!.nom); assertEquals(1_796_480_700_000, t.etape!!.arrivee)
+        assertNull(ConversionGuidage.reste(Restant(10.0, 5.0, 1, 0, null)).bouchonsMin)
+        // La rue : celle de la dernière manœuvre passée ; rien si elle n'en dit pas (jamais une rue d'avant).
+        assertEquals("Avenue du Parc", ConversionGuidage.route(vu(r, 100.0, limite = 50)).rue)
+        assertEquals(50, ConversionGuidage.route(vu(r, 100.0, limite = 50)).limite)
+        assertNull(ConversionGuidage.route(vu(r, 400.0, limite = 180)).rue)
+        assertNull(ConversionGuidage.route(vu(r, 400.0, limite = 180)).limite)
+    }
+
+    @Test fun `the camera in reach, kept until it is passed`() {
+        val r = itineraire(etapes = droite)
+        val radar = Radar("r1", pt(20.0), "Radar fixe", false)
+        val alerte = AlerteRadar(radar, 420.0, 80, "Radar fixe · 80", "", 0.2, true)
+        val (t, id) = ConversionGuidage.radar(vu(r, 1580.0, alerte = alerte, radars = listOf(radar)), null)!!
+        assertEquals(420, t.m); assertEquals("Radar fixe", t.quoi); assertEquals(80, t.limite); assertFalse(t.sansVitesse); assertEquals("r1", id)
+        // La voiture ralentit (plus d'alerte côté téléphone) : le radar annoncé reste, jusqu'à son passage.
+        val tenu = ConversionGuidage.radar(vu(r, 1700.0, limite = 80, radars = listOf(radar)), "r1")!!.first
+        assertEquals(300, tenu.m); assertEquals(80, tenu.limite)
+        assertNull(ConversionGuidage.radar(vu(r, 2010.0, radars = listOf(radar)), "r1"))
+        assertNull(ConversionGuidage.radar(vu(r, 1700.0, radars = listOf(radar)), null))
+    }
+
+    @Test fun `the junction's model, from the route (roundabout, exit, fork, turn with lanes)`() {
+        val r = itineraire(etapes = listOf(
+            pas(500, "ROUNDABOUT_RIGHT", ""","exit":"3","angle":95"""), pas(900, "MOTORWAY_EXIT_RIGHT", ""","text":"Prenez la sortie""""),
+            pas(1300, "KEEP_LEFT"), pas(1800, "TURN_LEFT"), pas(2200, "STRAIGHT"), pas(2500, "MAKE_UTURN"), pas(2800, "ENTER_MOTORWAY"),
+        ).joinToString(","))
+        val p = Parcours(r)
+        val (rond, sortie, patte, gauche, droit) = p.virages
+        val demi = p.virages[5]; val insertion = p.virages[6]
+        ConversionGuidage.modele(p, rond, null, false)!!.let { assertEquals("rond_point", it.modele); assertEquals(3, it.sortie); assertEquals(95, it.angle); assertEquals("d", it.cote) }
+        // Une sortie suivie de près (moins de 700 m) d'un « restez à… » : un échangeur, du côté de ce qui suit.
+        ConversionGuidage.modele(p, sortie, null, false)!!.let { assertEquals("echangeur", it.modele); assertEquals("g", it.cote); assertEquals(3, it.voies) }
+        ConversionGuidage.modele(p, patte, null, false)!!.let { assertEquals("patte_oie", it.modele); assertEquals(-30, it.angle) }
+        ConversionGuidage.modele(p, patte, null, true)!!.let { assertEquals("bifurcation", it.modele); assertEquals(4, it.voies) }
+        ConversionGuidage.modele(p, gauche, null, false)!!.let { assertEquals("carrefour", it.modele); assertEquals(-90, it.angle); assertEquals("g", it.cote) }
+        ConversionGuidage.modele(p, gauche, "l*l,s,s", false)!!.let { assertEquals("preselection", it.modele); assertEquals(3, it.voies); assertEquals(1, it.voiesSortie) }
+        assertNull(ConversionGuidage.modele(p, droit, null, false))
+        assertEquals("demi_tour", ConversionGuidage.modele(p, demi, null, false)!!.modele)
+        assertEquals("insertion", ConversionGuidage.modele(p, insertion, null, false)!!.modele)
+        val t = ConversionGuidage.jonction(p, rond, ConversionGuidage.modele(p, rond, null, false)!!, 380.0)
+        assertEquals("rond_point", t.modele); assertEquals(380, t.m); assertEquals(3, t.sortie); assertNull(t.voies); assertTrue(t.bras.isEmpty()); assertNull(t.ville)
+        assertEquals("arrow-top-right", t.suivant!!.picto); assertEquals(400, t.suivant!!.m)
+        // Une fois dans la jonction : zéro (la trame n'a pas de distance négative).
+        assertEquals(0, ConversionGuidage.jonction(p, rond, ConversionGuidage.modele(p, rond, null, false)!!, -40.0).m)
+    }
+
+    @Test fun `what lies ahead - cameras, cheap fuel, jams, tolls, weather, stops, by distance`() {
+        val r = itineraire(points = 401, etapes = droite, duree = 2400, plus =
+            ""","jams":[{"start":10,"end":28,"level":2,"delay":360},{"start":60,"end":70,"level":1,"delay":20}],"tolls":[[2,120]]""")
+        val meteo = MeteoTrajet(listOf(ZoneMeteo(9_000.0, 21_000.0, "rain", "Forte pluie", "distances doublées", null, 7.0), ZoneMeteo(0.0, 800.0, "fog", "Brouillard", "", null, null)), null)
+        val stations = listOf(StationTrajet(pt(51.0), "Relais", 1.689, null), StationTrajet(pt(80.0), "Total", 1.799, null), StationTrajet(pt(60.0), "Halte", 1.749, null),
+            StationTrajet(PointGeo(LAT0 + 55 * PAS, LON + 0.02), "Loin du tracé", 1.2, null))
+        val radars = listOf(Radar("a", pt(23.0), "Radar fixe", false), Radar("b", pt(300.0), "Radar tronçon", false), Radar("c", pt(5.0), "Feu rouge", true))
+        val dest = DEST.copy(position = pt(400.0), etapes = listOf(Destination(pt(60.0), "Relais du Pont", emptyList(), emptyList())))
+        val d = ConversionGuidage.devant(vu(r, 1500.0, destination = dest, radars = radars, stations = stations, meteo = meteo))
+        assertEquals(d.sortedBy { it.m }, d)
+        // Le péage qu'on vient de passer (à 200 m du départ) est gardé, derrière.
+        assertEquals(-1300, d.first().m); assertEquals(SortePoint.Peage, d.first().t)
+        assertEquals(listOf(10_500), d.filter { it.t == SortePoint.Peage && it.m > 0 }.map { it.m })
+        // Le bouchon commencé derrière : à zéro, pour ce qu'il en reste ; le ralentissement, de niveau 1.
+        val bouchon = d.first { it.t == SortePoint.Bouchon }
+        assertEquals(0, bouchon.m); assertEquals(1300, bouchon.long); assertEquals(2, bouchon.niveau); assertEquals("+6 min", bouchon.nom)
+        d.last { it.t == SortePoint.Bouchon }.let { assertEquals(4500, it.m); assertEquals(1000, it.long); assertEquals(1, it.niveau); assertEquals("ralenti", it.nom) }
+        // Les radars : devant, à moins de 15 km ; ni celui qui est passé, ni celui à 28 km.
+        assertEquals(listOf("Radar fixe"), d.filter { it.t == SortePoint.Radar }.map { it.nom })
+        assertEquals(800, d.first { it.t == SortePoint.Radar }.m)
+        // Les deux stations les moins chères au bord du tracé, avec leur prix et où elles sont.
+        val f = d.filter { it.t == SortePoint.Station }
+        assertEquals(listOf("Relais", "Halte"), f.map { it.nom })
+        assertEquals(1.689, f[0].prix!!, 1e-9); assertEquals(3600, f[0].m); assertNotNull(f[0].lat); assertNotNull(f[0].lon)
+        // La météo : la zone à venir, sa longueur, sa sorte, son conseil ; la zone passée n'y est plus.
+        val w = d.single { it.t == SortePoint.Meteo }
+        assertEquals(7500, w.m); assertEquals(12_000, w.long); assertEquals("rain", w.sorte); assertEquals("Forte pluie", w.nom); assertEquals("distances doublées", w.conseil)
+        d.single { it.t == SortePoint.Etape }.let { assertEquals(4500, it.m); assertEquals("Relais du Pont", it.nom) }
+        // Rien au-delà de 30 km ; 24 points au plus.
+        assertTrue(d.all { it.m <= 30_000 })
+        val beaucoup = (1..40).map { Radar("r$it", pt(16.0 + it), "Radar", false) }
+        assertEquals(24, ConversionGuidage.devant(vu(r, 1500.0, destination = dest, radars = beaucoup)).size)
+    }
+
+    @Test fun `the weather on arrival and the routes offered`() {
+        val arrivee = MeteoPoint(pt(30.0), null, 6.6, "Pluie", null, "", "", null, null, null)
+        ConversionGuidage.meteoArrivee(MeteoTrajet(emptyList(), arrivee))!!.let { assertEquals(7, it.temp); assertEquals("pluie", it.texte); assertNull(it.condition) }
+        assertNull(ConversionGuidage.meteoArrivee(MeteoTrajet(emptyList(), arrivee.copy(temperature = null))))
+        assertNull(ConversionGuidage.meteoArrivee(null))
+
+        val r = itineraire().copy(distanceM = 21_740.0, dureeS = 2290.0, retardS = 370.0, peageEur = 3.4, peages = listOf(work.igor.commun.explorer.Portion(2, 9)), zfe = listOf(work.igor.commun.explorer.Portion(20, 25)))
+        val cout = Choix.cout(r, 1.7)
+        val o = ConversionGuidage.offre(1_796_480_000_000, listOf(
+            ChoixVu(Option("Le plus rapide", emptyList(), false, r), cout, null, meteo = "pluie vers 18:00"),
+            ChoixVu(Option("Sans péage", emptyList(), false, itineraire()), Choix.cout(itineraire(), null)),
+        ) + (1..4).map { ChoixVu(Option("Autre $it", emptyList(), false, itineraire())) })!!
+        assertEquals(1_796_480_000_000, o.a)
+        assertEquals(4, o.choix.size)
+        o.choix[0].let {
+            assertEquals(38, it.min); assertEquals(21.7, it.km, 1e-9); assertEquals("Le plus rapide", it.nom); assertEquals(6, it.bouchonsMin)
+            assertEquals(3.4, it.peageEur!!, 1e-9); assertEquals(cout!!.total!!, it.totalEur!!, 0.006); assertFalse(it.estime); assertTrue(it.zfe); assertEquals("pluie vers 18:00", it.meteo)
+        }
+        // Sans péage ni prix du litre connu : ni péage, ni total inventés.
+        o.choix[1].let { assertNull(it.peageEur); assertNull(it.totalEur); assertNull(it.bouchonsMin); assertFalse(it.zfe) }
+        assertNull(ConversionGuidage.offre(1, emptyList()))
+    }
+
+    @Test fun `the sentence - its kind`() {
+        assertEquals(SortePhrase.Virage, ConversionGuidage.phrase(4, Annonce("Tournez à droite", SorteAnnonce.VIRAGE)).sorte)
+        ConversionGuidage.phrase(5, Annonce("Radar fixe à 400 mètres", SorteAnnonce.ALERTE)).let { assertEquals(SortePhrase.Alerte, it.sorte); assertEquals(5, it.id) }
+    }
+}
+
+class CadenceGuidageTest {
+    @Test fun `at once on a change, never twice within a second, every 2 s guiding, every 5 s otherwise, seq grows`() {
+        val c = CadenceGuidage()
+        val t0 = 1_796_480_000_000
+        assertTrue(c.due(t0, true, "a"))
+        val s1 = c.envoie(t0, "a")
+        // Le virage change 300 ms après : pas avant que la seconde soit passée.
+        assertFalse(c.due(t0 + 300, true, "b"))
+        assertFalse(c.due(t0 + 1_000, true, "b"))
+        assertTrue(c.due(t0 + 1_100, true, "b"))
+        val s2 = c.envoie(t0 + 1_100, "b")
+        // Rien ne change : toutes les 2 s en guidage.
+        assertFalse(c.due(t0 + 3_000, true, "b"))
+        assertTrue(c.due(t0 + 3_100, true, "b"))
+        val s3 = c.envoie(t0 + 3_100, "b")
+        // Hors guidage : le battement, toutes les 5 s.
+        assertTrue(c.due(t0 + 4_300, false, "h"))
+        val s4 = c.envoie(t0 + 4_300, "h")
+        assertFalse(c.due(t0 + 9_200, false, "h"))
+        assertTrue(c.due(t0 + 9_300, false, "h"))
+        // Une phrase qui attend part dès que la seconde est passée.
+        assertFalse(c.due(t0 + 5_000, false, "h", presse = true))
+        assertTrue(c.due(t0 + 5_400, false, "h", presse = true))
+        assertTrue(s1 < s2 && s2 < s3 && s3 < s4)
+        // L'horloge recule (remise à l'heure) : seq croît quand même.
+        assertTrue(c.envoie(t0 - 60_000, "h") > s4)
+    }
+}
+
+class RepliGuidageTest {
+    @Test fun `two sends in a row to switch, one lost send changes nothing`() {
+        val r = RepliGuidage()
+        assertFalse(r.ecoute)
+        assertFalse(r.note(1)); assertFalse(r.ecoute)
+        assertTrue(r.note(2)); assertTrue(r.ecoute)
+        // Un envoi perdu : l'autoradio garde l'écran et la voix.
+        assertFalse(r.note(0)); assertTrue(r.ecoute)
+        assertFalse(r.note(1)); assertTrue(r.ecoute)
+        assertFalse(r.note(0)); assertTrue(r.note(0)); assertFalse(r.ecoute)
+        // Un seul envoi reçu entre deux échecs ne suffit pas.
+        assertFalse(r.note(1)); assertFalse(r.note(0)); assertFalse(r.note(1)); assertFalse(r.ecoute)
+        r.note(1)
+        assertTrue(r.ecoute)
+        assertTrue(r.oublie()); assertFalse(r.ecoute)
+    }
+}
+
+class PublicationGuidageTest {
+    private class Banc {
+        var t = 1_796_480_000_000
+        var voiture = true
+        val etat = ExplorerEtat()
+        var guidage: GuidageVu? = null
+        val telephone = mutableListOf<String>()
+        val p = PublicationGuidage(etat, envoi = { { _: TrameGuidage -> throw IllegalStateException("pas d'envoi dans ces essais") } }, enVoiture = { voiture }, horloge = { t }).also {
+            it.source = { guidage }
+            it.auTelephone = { a -> telephone += a.texte }
+        }
+
+        /** Un envoi et sa réponse. */
+        fun envoi(recu: Int, apres: Long = 2_000): TrameGuidage? { t += apres; return p.tic()?.also { p.resultat(recu) } }
+        fun ecoute() { envoi(1, apres = 5_000); envoi(1, apres = 5_000) }
+        fun offre() {
+            etat.itineraires.destination.value = DEST
+            etat.itineraires.choix.value = listOf(ChoixVu(Option("Le plus rapide", emptyList(), false, itineraire())), ChoixVu(Option("Le plus court", emptyList(), true, itineraire(duree = 400))))
+        }
+    }
+
+    @Test fun `out of the car nothing leaves, in the car the heartbeat every 5 s`() {
+        val b = Banc()
+        b.voiture = false
+        assertNull(b.p.tic())
+        b.voiture = true
+        val t1 = b.p.tic()!!
+        assertFalse(t1.guide); assertNull(t1.virage); assertNull(t1.destination); assertNull(t1.itineraires); assertEquals(b.t, t1.a)
+        assertEquals("""{"v":1,"seq":${t1.seq},"a":${b.t},"guide":false}""", String(TrameGuidageWire.body(t1)!!))
+        // Tant que la réponse n'est pas là, rien d'autre ne part.
+        b.t += 2_000; assertNull(b.p.tic())
+        b.p.resultat(1)
+        b.t += 2_900; assertNull(b.p.tic())
+        b.t += 100
+        val t2 = b.p.tic()!!
+        assertTrue(t2.seq > t1.seq)
+    }
+
+    @Test fun `guiding - the whole frame, readable by the strict reader, every 2 s`() {
+        val b = Banc()
+        val r = itineraire(etapes = pas(1000, "TURN_RIGHT", ""","road":"Rue de Pontoise"""") + "," + pas(3000, "ARRIVE"), plus = ""","tolls":[[20,25]]""")
+        b.guidage = vu(r, 900.0, restant = Restant(2100.0, 210.0, b.t + 210_000, 0, null), limite = 50)
+        val t = b.p.tic()!!
+        assertTrue(t.guide)
+        assertEquals("Pontoise", t.destination!!.nom)
+        assertEquals("arrow-right-top", t.virage!!.picto); assertEquals(100, t.virage!!.m)
+        assertEquals(2100, t.reste!!.m); assertEquals(50, t.route!!.limite)
+        assertEquals("carrefour", t.jonction!!.modele); assertEquals(100, t.jonction!!.m)
+        assertEquals(listOf(SortePoint.Peage, SortePoint.Peage), t.devant.map { it.t })
+        assertEquals(t, TrameGuidageWire.lire(String(TrameGuidageWire.body(t)!!)))
+        b.p.resultat(0)
+        b.t += 1_900; assertNull(b.p.tic())
+        b.t += 100; assertNotNull(b.p.tic())
+    }
+
+    @Test fun `the turn shows about 12 s before, then stays shown, a new turn leaves at once`() {
+        val b = Banc()
+        val r = itineraire(etapes = pas(1000, "TURN_RIGHT") + "," + pas(2000, "TURN_LEFT"))
+        b.guidage = vu(r, 300.0)
+        val loin = b.envoi(0)!!
+        assertTrue(loin.virage!!.continuez); assertNull(loin.jonction)
+        b.guidage = vu(r, 850.0)
+        // Le virage se révèle (150 m, moins de 195 m à 50 km/h) : la trame part dès la seconde passée, sans attendre 2 s.
+        val pres = b.envoi(0, apres = 1_100)!!
+        assertFalse(pres.virage!!.continuez); assertEquals("arrow-right-top", pres.virage!!.picto); assertEquals("carrefour", pres.jonction!!.modele)
+        // À l'arrêt devant le virage (la portée rétrécit) : il reste montré.
+        b.guidage = vu(r, 860.0, vitesse = 0.0)
+        assertFalse(b.envoi(0)!!.virage!!.continuez)
+        // Le virage passé : la jonction reste 30 m, le temps d'en sortir, puis s'en va.
+        b.guidage = vu(r, 1020.0)
+        b.envoi(0, apres = 1_100)!!.let { assertTrue(it.virage!!.continuez); assertEquals("carrefour", it.jonction!!.modele); assertEquals(0, it.jonction!!.m) }
+        b.guidage = vu(r, 1040.0)
+        assertNull(b.envoi(0, apres = 1_100)!!.jonction)
+    }
+
+    @Test fun `a car radio listens - the phone is silent, the sentence leaves once in a frame`() {
+        val b = Banc()
+        // Personne n'écoute encore : au téléphone de parler.
+        assertFalse(b.p.dis(Annonce("Tournez à droite", SorteAnnonce.VIRAGE)))
+        b.ecoute()
+        assertTrue(b.p.ecoute); assertTrue(b.etat.guidage.autoradioEcoute.value)
+        assertTrue(b.p.dis(Annonce("Dans 400 mètres, tournez à droite", SorteAnnonce.VIRAGE)))
+        assertTrue(b.p.dis(Annonce("Radar fixe à 300 mètres", SorteAnnonce.ALERTE)))
+        // Elle part dès la seconde passée (sans attendre le battement), une par trame, avec un numéro qui croît.
+        b.t += 1_100
+        val t1 = b.p.tic()!!
+        assertEquals("Dans 400 mètres, tournez à droite", t1.dire!!.texte); assertEquals(SortePhrase.Virage, t1.dire!!.sorte)
+        b.p.resultat(1)
+        b.t += 1_100
+        val t2 = b.p.tic()!!
+        assertEquals("Radar fixe à 300 mètres", t2.dire!!.texte); assertEquals(SortePhrase.Alerte, t2.dire!!.sorte)
+        assertTrue(t2.dire!!.id > t1.dire!!.id)
+        b.p.resultat(1)
+        assertNull(b.envoi(1, apres = 5_000)!!.dire)
+        assertTrue(b.telephone.isEmpty())
+    }
+
+    @Test fun `the frame reached nobody - the phone says the sentence itself, twice in a row, it takes voice and screen back`() {
+        val b = Banc()
+        b.ecoute()
+        b.p.dis(Annonce("Tournez à droite", SorteAnnonce.VIRAGE))
+        assertNotNull(b.envoi(0, apres = 1_100)!!.dire)
+        assertEquals(listOf("Tournez à droite"), b.telephone)
+        // Un envoi perdu ne change pas qui parle ni ce que l'écran montre.
+        assertTrue(b.p.ecoute)
+        b.p.dis(Annonce("Radar fixe", SorteAnnonce.ALERTE)); b.p.dis(Annonce("Péage dans 2 kilomètres", SorteAnnonce.ALERTE))
+        b.envoi(0, apres = 1_100)
+        // Deuxième échec de suite : le téléphone reprend, et dit ce qui attendait.
+        assertFalse(b.p.ecoute); assertFalse(b.etat.guidage.autoradioEcoute.value)
+        assertEquals(listOf("Tournez à droite", "Radar fixe", "Péage dans 2 kilomètres"), b.telephone)
+        assertFalse(b.p.dis(Annonce("Tournez à gauche", SorteAnnonce.VIRAGE)))
+    }
+
+    @Test fun `no answer to a send - counted lost after 4 s, leaving the car gives the phone back at once`() {
+        val b = Banc()
+        b.ecoute()
+        b.t += 5_000
+        assertNotNull(b.p.tic())
+        b.t += 3_900; assertNull(b.p.tic())
+        b.t += 1_100
+        // La réponse n'est jamais venue : un envoi perdu, et le suivant part.
+        assertNotNull(b.p.tic())
+        b.p.resultat(1)
+        assertTrue(b.p.ecoute)
+        b.voiture = false
+        assertNull(b.p.tic())
+        assertFalse(b.p.ecoute); assertFalse(b.etat.guidage.autoradioEcoute.value)
+    }
+
+    @Test fun `an old sentence is not said late`() {
+        val b = Banc()
+        b.ecoute()
+        b.p.dis(Annonce("Tournez à droite", SorteAnnonce.VIRAGE))
+        assertNull(b.envoi(1, apres = 9_000)!!.dire)
+    }
+
+    @Test fun `the routes offered - dated once, sent at once, gone when guiding`() {
+        val b = Banc()
+        b.envoi(1)
+        b.offre()
+        val t1 = b.envoi(1, apres = 1_100)!!
+        assertFalse(t1.guide)
+        assertEquals(listOf("Le plus rapide", "Le plus court"), t1.itineraires!!.choix.map { it.nom })
+        assertEquals("Pontoise", t1.destination!!.nom)
+        val date = t1.itineraires!!.a
+        assertEquals(b.t, date)
+        // Le coût ou la météo d'un choix arrive : la même offre (même date), renvoyée tout de suite.
+        b.etat.itineraires.choix.value = b.etat.itineraires.choix.value.mapIndexed { i, c -> if (i == 0) c.copy(meteo = "pluie vers 18:00") else c }
+        val t2 = b.envoi(1, apres = 1_100)!!
+        assertEquals(date, t2.itineraires!!.a); assertEquals("pluie vers 18:00", t2.itineraires!!.choix[0].meteo)
+        // D'autres itinéraires (une étape en plus) : une autre offre, une autre date.
+        b.etat.itineraires.choix.value = b.etat.itineraires.choix.value.take(1)
+        assertTrue(b.envoi(1, apres = 1_100)!!.itineraires!!.a > date)
+        b.etat.guidage.actif.value = true
+        assertNull(b.envoi(1, apres = 1_100)!!.itineraires)
+        assertNull(b.p.offre)
+    }
+
+    @Test fun `the car radio's gestures - go, a stop only when guiding, choosing only the current offer, stopping`() {
+        val b = Banc()
+        val it = b.etat.itineraires
+        assertEquals(SuiteGeste.Fait, b.p.geste(GesteTrajet.Aller(48.9, 2.3, "Maison")))
+        assertEquals("Maison", it.destination.value!!.nom); assertEquals(48.9, it.destination.value!!.position.lat, 1e-9)
+        // Une étape hors guidage : refusée.
+        assertTrue(b.p.geste(GesteTrajet.Etape(48.85, 2.31, "Relais")) is SuiteGeste.Refuse)
+        assertTrue(it.destination.value!!.etapes.isEmpty())
+        // Choisir sans offre, puis dans une offre qui n'est plus la bonne : refusé.
+        assertTrue(b.p.geste(GesteTrajet.Choisir(1, 0)) is SuiteGeste.Refuse)
+        b.offre(); b.envoi(1)
+        val date = b.p.offre!!.a
+        assertTrue(b.p.geste(GesteTrajet.Choisir(date - 1, 0)) is SuiteGeste.Refuse)
+        assertTrue(b.p.geste(GesteTrajet.Choisir(date, 2)) is SuiteGeste.Refuse)
+        assertEquals(0, it.choisi.value)
+        assertEquals(SuiteGeste.Fait, b.p.geste(GesteTrajet.Choisir(date, 1)))
+        assertEquals(1, it.choisi.value)
+        // En guidage : l'étape est prise, l'offre n'est plus choisie.
+        b.etat.guidage.actif.value = true
+        assertEquals(SuiteGeste.Fait, b.p.geste(GesteTrajet.Etape(48.85, 2.31, "Relais")))
+        assertEquals(listOf("Relais"), it.destination.value!!.etapes.map { e -> e.nom })
+        assertTrue(b.p.geste(GesteTrajet.Choisir(date, 0)) is SuiteGeste.Refuse)
+        // Arrêter hors guidage (pendant le choix) : plus de destination.
+        b.etat.guidage.actif.value = false
+        assertEquals(SuiteGeste.Fait, b.p.geste(GesteTrajet.Arreter))
+        assertNull(it.destination.value)
+        // Sans igor-geo : y aller est refusé, avec la raison.
+        b.p.pret = { false }
+        assertTrue(b.p.geste(GesteTrajet.Aller(48.9, 2.3, "Maison")) is SuiteGeste.Refuse)
+        assertNull(it.destination.value)
+    }
+
+    @Test fun `on the dock with a car radio listening, a finger on a drawn route takes it`() {
+        val b = Banc()
+        b.offre()
+        val autre = itineraire().let { r -> r.copy(trace = r.trace.map { PointGeo(it.lat, it.lon + 0.01) }) }
+        b.etat.itineraires.choix.value = b.etat.itineraires.choix.value.mapIndexed { i, c -> if (i == 1) c.copy(option = c.option.copy(route = autre)) else c }
+        b.etat.carte.cameraBougee(CameraCarte(pt(10.0), 14.0, 0.0, 0.0), parLeDoigt = false)
+        val presDuSecond = PointGeo(LAT0 + 10 * PAS, LON + 0.0102)
+        // Pas sur le socle, ou personne n'écoute : ce n'est pas l'écran déporté.
+        assertFalse(b.p.touche(presDuSecond))
+        b.etat.trajetEnCours.debut.value = b.t
+        b.ecoute()
+        assertTrue(b.p.deporte)
+        b.envoi(1)
+        // Trop loin des tracés : rien.
+        assertFalse(b.p.touche(PointGeo(LAT0 + 10 * PAS, LON + 0.005)))
+        assertTrue(b.p.touche(presDuSecond))
+        assertEquals(1, b.etat.itineraires.choisi.value)
+    }
+}
+
+/** Un igor-geo réduit : le service route rend le trajet tout droit (3 km, un virage à droite à 1 km), le reste ne répond rien d'utile. */
+private class GeoReduit : work.igor.commun.explorer.Geo {
+    override val base = "https://exemple.invalid/site/app/geo/"
+    override suspend fun get(chemin: String, parametres: Map<String, String>): kotlinx.serialization.json.JsonElement = Json.parseToJsonElement("{}")
+    override suspend fun post(chemin: String, corps: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement = Json.parseToJsonElement("{}")
+    override suspend fun octets(chemin: String, parametres: Map<String, String>): ByteArray? = null
+    override fun entetes(methode: String, url: String): Map<String, String>? = null
+    override suspend fun appel(service: String, donnees: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject {
+        if (service != "route") return kotlinx.serialization.json.JsonObject(emptyMap())
+        val court = donnees["route_type"].toString().contains("shortest")
+        val pts = (0..30).joinToString(",") { "[$LON,${LAT0 + it * PAS}]" }
+        return Json.parseToJsonElement("""{"enabled":true,"ok":true,"source":"tomtom","routes":[{"coords":[$pts],"distance":${if (court) 2700 else 3000},"duration":${if (court) 400 else 300},"mode":"car",
+            "steps":[${pas(1000, "TURN_RIGHT", ""","road":"Rue de Pontoise"""")},${pas(3000, "ARRIVE")}]}]}""") as kotlinx.serialization.json.JsonObject
+    }
+}
+
+/** La publication branchée sur le vrai moteur (Navigation) : du geste de l'autoradio au guidage publié. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class PublicationDansLeMoteurTest {
+    private class Banc(val etat: ExplorerEtat, val carte: work.igor.explorer.ecrans.carte.CarteFactice, val trames: MutableList<TrameGuidage>, val dit: MutableList<String>, val p: PublicationGuidage) {
+        var recu = 1
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.banc(): Banc {
+        val etat = ExplorerEtat()
+        val carte = work.igor.explorer.ecrans.carte.CarteFactice()
+        val trames = mutableListOf<TrameGuidage>()
+        val dit = mutableListOf<String>()
+        val horloge = { testScheduler.currentTime + 1_796_480_000_000 }
+        lateinit var b: Banc
+        val p = PublicationGuidage(etat, envoi = { { t: TrameGuidage -> trames += t; if (b.recu < 0) throw java.io.IOException("réseau") else work.igor.commun.guidage.Recu(b.recu) } }, enVoiture = { true }, horloge = horloge)
+        b = Banc(etat, carte, trames, dit, p)
+        backgroundScope.launch { work.igor.explorer.ecrans.etat.LiaisonCarte(etat, carte).suis() }
+        backgroundScope.launch {
+            work.igor.explorer.ecrans.etat.Navigation(etat, GeoReduit(), carte, { dit += it }, object : work.igor.explorer.ecrans.etat.Memoire {
+                override fun lis(cle: String): String? = null
+                override fun ecris(cle: String, valeur: String) {}
+            }, horloge = horloge, heure = { "12:00" }, prochainDepart = null, publication = p).suis()
+        }
+        testScheduler.runCurrent()
+        return b
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.va(b: Banc, i: Double) {
+        b.carte.recoit(work.igor.explorer.ecrans.carte.PositionCarte(pt(i), 0.0, 50 / 3.6, 5.0, testScheduler.currentTime + 1_796_480_000_000))
+        testScheduler.runCurrent()
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.attends(ms: Long) { testScheduler.advanceTimeBy(ms); testScheduler.runCurrent() }
+
+    @Test fun `from the car radio - go, the offer comes, choose, the guidance is published and the phone stays silent`() = kotlinx.coroutines.test.runTest {
+        val b = banc()
+        va(b, 0.0)
+        // Le battement, deux fois reçu : un autoradio écoute.
+        attends(6_000)
+        assertTrue(b.trames.isNotEmpty() && b.trames.all { !it.guide })
+        assertTrue(b.etat.guidage.autoradioEcoute.value)
+        // Le geste arrive par le pont, comme le téléphone le reçoit de la télécommande.
+        val pont = work.igor.commun.guidage.PontGuidage.gestes!!
+        assertEquals(SuiteGeste.Fait, pont(GesteTrajet.Aller(LAT0 + 30 * PAS, LON, "Pontoise")))
+        attends(1_500)
+        val offre = b.trames.last().itineraires!!
+        assertEquals(listOf("Le plus rapide", "Le plus court"), offre.choix.map { it.nom })
+        assertEquals("Pontoise", b.trames.last().destination!!.nom)
+        // L'autoradio peut choisir : le premier ne part pas au bout de 12 s, mais de 25 s.
+        attends(14_000)
+        assertFalse(b.etat.guidage.actif.value)
+        assertTrue(pont(GesteTrajet.Choisir(offre.a - 5, 1)) is SuiteGeste.Refuse)
+        assertEquals(SuiteGeste.Fait, pont(GesteTrajet.Choisir(offre.a, 1)))
+        testScheduler.runCurrent()
+        assertTrue(b.etat.guidage.actif.value)
+        va(b, 8.6)
+        attends(1_500)
+        val t = b.trames.last()
+        assertTrue(t.guide); assertNull(t.itineraires)
+        assertEquals("arrow-right-top", t.virage!!.picto); assertEquals(140, t.virage!!.m)
+        assertEquals("Rue de Pontoise", t.virage!!.rue)
+        assertNotNull(t.reste)
+        // La phrase du virage est partie dans une trame ; le téléphone n'a rien dit.
+        assertTrue(b.trames.mapNotNull { it.dire }.any { it.texte.contains("droite") && it.sorte == SortePhrase.Virage })
+        assertTrue(b.dit.toString(), b.dit.isEmpty())
+        assertTrue(b.trames.zipWithNext().all { (x, y) -> y.seq > x.seq && y.a - x.a >= 1_000 })
+        // L'autoradio arrête.
+        assertEquals(SuiteGeste.Fait, pont(GesteTrajet.Arreter))
+        attends(1_500)
+        assertFalse(b.etat.guidage.actif.value)
+        assertFalse(b.trames.last().guide)
+    }
+
+    @Test fun `the network fails - counted as nobody, the phone speaks`() = kotlinx.coroutines.test.runTest {
+        val b = banc()
+        b.recu = -1
+        va(b, 0.0)
+        attends(11_000)
+        assertFalse(b.etat.guidage.autoradioEcoute.value)
+        b.etat.itineraires.allerVers(pt(30.0), "Pontoise"); testScheduler.runCurrent()
+        // Personne n'écoute : le premier part au bout de 12 s, comme avant.
+        attends(12_500)
+        assertTrue(b.etat.guidage.actif.value)
+        va(b, 8.6)
+        assertTrue(b.dit.toString(), b.dit.any { it.contains("droite") })
+        attends(3_000)
+        assertTrue(b.trames.none { it.dire != null })
+    }
+}
