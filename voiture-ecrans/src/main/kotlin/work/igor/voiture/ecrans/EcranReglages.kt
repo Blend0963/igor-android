@@ -299,13 +299,15 @@ private fun Defauts(v: Vue) {
 private fun Envoi(v: Vue) {
     val f = v.voiture.file
     Entete("Envoi à Igor", "Les mesures partent au site d'Igor quand il répond. Ce qui ne doit pas se perdre (trajets, défauts, gestes du carnet) attend ici, même sans réseau.")
-    val (etat, k) = when {
-        v.lien == EtatLien.NonAppaire -> "● appareil non appairé" to Couleurs.ambre
-        v.lien == EtatLien.HorsLigne || f.horsLigne -> "● hors ligne" to Couleurs.ambre
-        else -> "● en direct" to Couleurs.vert
-    }
+    val etat = Regles.etatIgor(f, v.lien)
+    val k = when (etat.niveau) { Niveau.Ok -> Couleurs.vert; Niveau.Alerte -> Couleurs.rouge; else -> Couleurs.ambre }
     Groupe {
-        Ligne("Igor", etat, couleurValeur = k, hauteur = 50.dp)
+        Ligne("Igor", etat.texte, couleurValeur = k, hauteur = 50.dp)
+        Filet()
+        Ligne(
+            "Carnet", v.reglages.refusCarnet?.let { "refusé : ${it.phrase}" } ?: v.carnet?.let { "reçu ${Textes.ilYA(it.a, v.maintenant)}" } ?: "pas encore reçu",
+            couleurValeur = if (v.reglages.refusCarnet != null) Couleurs.ambre else Couleurs.pale, hauteur = 50.dp,
+        )
         Filet()
         Ligne(
             "En attente", when (f.enAttente) { 0 -> "rien"; 1 -> "1 envoi"; else -> "${f.enAttente} envois" },
@@ -324,6 +326,7 @@ private fun Envoi(v: Vue) {
     }
     val note = when {
         v.lien == EtatLien.NonAppaire -> "L'autoradio n'est pas relié à Igor : la voiture est lue quand même, et ce qui doit partir attend."
+        etat.niveau == Niveau.Alerte -> "Igor refuse pour l'instant : rien n'est perdu, la file attend et repartira quand le site sera réglé."
         v.lien == EtatLien.HorsLigne || f.horsLigne -> "Sans réseau, rien n'est perdu : les écrans lisent la voiture, et la file part au retour d'Igor."
         f.enAttente == 0 -> "Tout est envoyé."
         else -> ""

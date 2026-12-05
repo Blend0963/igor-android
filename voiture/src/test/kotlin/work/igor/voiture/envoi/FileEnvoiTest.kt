@@ -45,10 +45,12 @@ class FileEnvoiTest {
         assertEquals(2, coupe.enAttente)
         assertTrue(coupe.horsLigne)
         assertEquals(ArretFile.HorsLigne, f.arret)
+        assertEquals(ArretFile.HorsLigne, coupe.arret)
         assertEquals(1, p.appels.size)
         val revenu = f.envoie(ClientVoiture(p)::element)
         assertEquals(0, revenu.enAttente)
         assertFalse(revenu.horsLigne)
+        assertNull(revenu.arret)
         // Le premier est renvoyé à l'identique (même identifiant : le site ne le fait qu'une fois).
         assertEquals(p.appels[0].third, p.appels[1].third)
     }
@@ -66,8 +68,30 @@ class FileEnvoiTest {
             assertEquals(0, etat.refuses)
             assertFalse(etat.horsLigne)
             assertEquals(arret, f.arret)
+            // La raison suit l'état de la file jusqu'aux écrans
+            assertEquals(arret, etat.arret)
             assertEquals(1, p.appels.size)
         }
+    }
+
+    @Test fun `la raison d'un refus se dit en clair, sans adresse ni jeton`() {
+        assertEquals(ArretFile.NonRegle, ArretFile.deStatut(503))
+        assertEquals(ArretFile.NonAutorise, ArretFile.deStatut(403))
+        assertEquals(ArretFile.NonAutorise, ArretFile.deStatut(401))
+        assertEquals(ArretFile.MaisonInjoignable, ArretFile.deStatut(502))
+        assertEquals(ArretFile.SiteTropAncien, ArretFile.deStatut(404))
+        assertEquals(ArretFile.TropTot, ArretFile.deStatut(429))
+        assertEquals(ArretFile.Autre, ArretFile.deStatut(500))
+        // Le carnet : un refus du site garde son statut, tout le reste est « hors ligne »
+        assertEquals(ArretFile.NonRegle, ArretFile.de(work.igor.commun.SiteException(503, "Le carnet n'est pas réglé sur le site.")))
+        assertEquals(ArretFile.HorsLigne, ArretFile.de(java.io.IOException("connexion refusée par 192.0.2.7")))
+        assertEquals(ArretFile.Autre, ArretFile.de(work.igor.commun.SiteException(200, "Le carnet reçu est illisible.")))
+        assertEquals("non réglé sur la VM d'Igor (503)", ArretFile.NonRegle.phrase)
+        assertEquals("pas autorisé (403)", ArretFile.NonAutorise.phrase)
+        assertEquals("maison injoignable (502)", ArretFile.MaisonInjoignable.phrase)
+        assertEquals("hors ligne", ArretFile.HorsLigne.phrase)
+        assertEquals("site d'Igor trop ancien (404)", ArretFile.SiteTropAncien.phrase)
+        for (a in ArretFile.entries) assertFalse(a.phrase, Regex("[0-9]+\\.[0-9]+\\.|https?:|/").containsMatchIn(a.phrase))
     }
 
     @Test fun `401 and 403 stop without losing anything`() = runTest {

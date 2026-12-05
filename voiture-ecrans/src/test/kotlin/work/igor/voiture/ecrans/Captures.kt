@@ -101,6 +101,11 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     /** Le croquis tel quel : contact mis, rien ne tourne, téléphone absent. */
     @Test fun routeContact() { capture(FaussesPortes(Jeu.CONTACT)) }
     @Test fun routeArret() { capture(FaussesPortes(Jeu.ARRET, carnet = null, meteo = null)) }
+    /** Le carnet refusé par le site : la raison à la place de « pas encore reçu ». */
+    @Test fun routeCarnetRefuse() {
+        val r = capture(FaussesPortes(Jeu.CONTACT, carnet = null, reglages = Jeu.REGLAGES.copy(refusCarnet = work.igor.voiture.envoi.ArretFile.NonAutorise)))
+        assertTrue(r.textes.any { it == "carnet : pas autorisé (403)" })
+    }
     /** La météo avec ce qui vient : la suite est montrée quand la place le permet (en direct)… */
     @Test fun routeMeteoBientot() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, meteo = Jeu.METEO_BIENTOT)) }
     /** … et retirée en entier, jamais coupée au milieu, quand le nom de la voiture et « hors ligne » prennent la place. */
@@ -177,6 +182,16 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         // L'écran 11 redessiné : rien de Home Assistant, ni adresse, ni jeton, ni MQTT, ni YAML.
         for (mot in listOf("Home Assistant", "webhook", "MQTT", "YAML", "jeton", "Jeton", "https")) assertFalse(mot, r.textes.any { it.contains(mot) })
         assertTrue(r.cibles.contains("Envoyer maintenant"))
+    }
+    /** Le site refuse (non réglé sur la VM) : la raison est dite en clair, dans l'envoi comme pour le carnet ; ni adresse ni jeton. */
+    @Test fun obdEnvoiRefuse() {
+        val r = capture(
+            FaussesPortes(Jeu.CONTACT.copy(file = Jeu.FILE_HORS_LIGNE.copy(horsLigne = false, arret = work.igor.voiture.envoi.ArretFile.NonRegle)), carnet = null,
+                reglages = Jeu.REGLAGES.copy(refusCarnet = work.igor.voiture.envoi.ArretFile.NonRegle)),
+            page(PageReglages.Envoi),
+        )
+        assertTrue(r.textes.any { it.contains("non réglé sur la VM d'Igor (503)") })
+        for (mot in listOf("https", "jeton", "Jeton")) assertFalse(mot, r.textes.any { it.contains(mot) })
     }
     @Test fun obdEnvoiNonAppaire() { capture(FaussesPortes(Jeu.CONTACT.copy(file = Jeu.FILE_HORS_LIGNE), EtatLien.NonAppaire, reglages = Jeu.REGLAGES.copy(site = null)), page(PageReglages.Envoi)) }
     @Test fun obdQuand() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Quand)) }

@@ -32,6 +32,7 @@ internal fun EcranCarnet(v: Vue) {
                 Carte(Modifier.fillMaxSize()) {
                     Titre("Carnet")
                     Texte("Le carnet n'a pas encore été reçu d'Igor", 26, poids = FontWeight.Light)
+                    v.reglages.refusCarnet?.let { Texte("Raison : ${it.phrase}", 18, Couleurs.ambre, modifier = Modifier.padding(top = 6.dp)) }
                     Texte(
                         "Il arrive dès que l'autoradio a du réseau, puis reste lisible sans. Les gestes de droite marchent déjà : ils attendent dans la file et partent plus tard.",
                         16, Couleurs.pale, modifier = Modifier.padding(top = 8.dp),

@@ -9,6 +9,7 @@ import org.junit.Test
 import work.igor.voiture.CodeDefaut
 import work.igor.voiture.EtatLiaison
 import work.igor.voiture.Mesure
+import work.igor.voiture.envoi.ArretFile
 
 class ReglesTest {
     private val t = Jeu.MAINTENANT
@@ -157,6 +158,23 @@ class ReglesTest {
         for (lien in EtatLien.entries) assertFalse(Regles.phraseFile(Jeu.FILE_HORS_LIGNE, lien).niveau == Niveau.Alerte)
         assertEquals("3 en attente", Regles.motFile(Jeu.FILE_HORS_LIGNE, EtatLien.HorsLigne))
         assertEquals("à jour", Regles.motFile(Jeu.FILE_VIDE, EtatLien.EnDirect))
+    }
+
+    @Test fun `un refus du site se dit en clair dans l'envoi et a la place du carnet`() {
+        val refusee = Jeu.FILE_VIDE.copy(enAttente = 2, arret = ArretFile.NonRegle)
+        assertEquals("refusé : non réglé sur la VM d'Igor (503) · 2 envois en attente", Regles.phraseFile(refusee, EtatLien.EnDirect).texte)
+        assertEquals("refusé", Regles.motFile(refusee.copy(enAttente = 0), EtatLien.EnDirect))
+        assertEquals("● refusé : pas autorisé (403)", Regles.etatIgor(refusee.copy(arret = ArretFile.NonAutorise), EtatLien.EnDirect).texte)
+        assertEquals(Niveau.Alerte, Regles.etatIgor(refusee, EtatLien.EnDirect).niveau)
+        // Hors ligne reste « hors ligne », sans alerte ; un envoi allé au bout efface la raison
+        assertEquals("● hors ligne", Regles.etatIgor(Jeu.FILE_HORS_LIGNE.copy(arret = ArretFile.HorsLigne), EtatLien.HorsLigne).texte)
+        assertEquals("● en direct", Regles.etatIgor(Jeu.FILE_VIDE, EtatLien.EnDirect).texte)
+        assertEquals("● appareil non appairé", Regles.etatIgor(refusee, EtatLien.NonAppaire).texte)
+        // Le carnet : la raison remplace « pas encore reçu »
+        assertEquals("carnet pas encore reçu d'Igor", Regles.phraseCarnet(null))
+        assertEquals("carnet : maison injoignable (502)", Regles.phraseCarnet(ArretFile.MaisonInjoignable))
+        assertEquals("carnet : site d'Igor trop ancien (404)", Regles.phraseCarnet(ArretFile.SiteTropAncien))
+        assertEquals("carnet : hors ligne", Regles.phraseCarnet(ArretFile.HorsLigne))
     }
 
     @Test fun `le couple et la puissance sont ceux du calculateur sinon une estimation sinon rien`() {

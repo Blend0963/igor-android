@@ -3,6 +3,7 @@ package work.igor.voiture.ecrans
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.flow.StateFlow
 import work.igor.voiture.EtatVoiture
+import work.igor.voiture.envoi.ArretFile
 
 /*
  * Ce que les écrans de l'autoradio demandent au reste (plan 7, lot A5). Ils ne voient ni Bluetooth ni réseau : ils
@@ -90,6 +91,8 @@ data class ReglagesAutoradio(
     val version: String? = null,
     /** Les chiffres d'usine du moteur, pour la courbe et les estimations ; null : rien n'est estimé. */
     val moteur: MoteurUsine? = null,
+    /** Pourquoi la dernière lecture du carnet a échoué (503, 403, 502, hors ligne…) ; null : lue, ou pas encore essayée. */
+    val refusCarnet: ArretFile? = null,
 )
 
 data class AdaptateurVu(val id: String, val nom: String, val detail: String, val choisi: Boolean)

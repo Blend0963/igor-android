@@ -7,6 +7,7 @@ import work.igor.voiture.EtatLiaison
 import work.igor.voiture.EtatVoiture
 import work.igor.voiture.Mesure
 import work.igor.voiture.SourceGps
+import work.igor.voiture.envoi.ArretFile
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.abs
@@ -330,6 +331,9 @@ object Regles {
         EtatEcheance.Depasse -> Niveau.Alerte
     }
 
+    /** Le site a refusé le dernier envoi (autre chose que « hors ligne ») : la raison, en clair ; null sinon. */
+    private fun refus(f: EtatFile): String? = f.arret?.takeIf { it != ArretFile.HorsLigne }?.let { "refusé : ${it.phrase}" }
+
     /** La file vers Igor, en une phrase. Hors ligne n'est jamais une erreur : ce qui attend partira. */
     fun phraseFile(f: EtatFile, lien: EtatLien): PhraseFile {
         val attente = when (f.enAttente) {
@@ -339,6 +343,7 @@ object Regles {
         }
         return when {
             lien == EtatLien.NonAppaire -> PhraseFile(listOfNotNull("appareil non appairé", attente).joinToString(" · "), Niveau.Surveiller)
+            refus(f) != null -> PhraseFile(listOfNotNull(refus(f), attente).joinToString(" · "), Niveau.Surveiller)
             lien == EtatLien.HorsLigne || f.horsLigne -> PhraseFile(listOfNotNull("hors ligne", attente).joinToString(" · "), Niveau.Surveiller)
             attente != null -> PhraseFile(attente, Niveau.Surveiller)
             else -> PhraseFile("tout est envoyé", Niveau.Ok)
@@ -348,9 +353,21 @@ object Regles {
     /** Le mot court de la file, pour la liste des réglages. */
     fun motFile(f: EtatFile, lien: EtatLien): String = when {
         f.enAttente > 0 -> "${f.enAttente} en attente"
+        refus(f) != null -> "refusé"
         lien != EtatLien.EnDirect || f.horsLigne -> "hors ligne"
         else -> "à jour"
     }
+
+    /** La ligne « Igor » de « Envoi à Igor » : le refus du site (en rouge) passe avant « hors ligne ». */
+    fun etatIgor(f: EtatFile, lien: EtatLien): PhraseFile = when {
+        lien == EtatLien.NonAppaire -> PhraseFile("● appareil non appairé", Niveau.Surveiller)
+        refus(f) != null -> PhraseFile("● ${refus(f)}", Niveau.Alerte)
+        lien == EtatLien.HorsLigne || f.horsLigne -> PhraseFile("● hors ligne", Niveau.Surveiller)
+        else -> PhraseFile("● en direct", Niveau.Ok)
+    }
+
+    /** À la place de la prochaine échéance quand le carnet n'a jamais été reçu : pourquoi, si le site l'a dit. */
+    fun phraseCarnet(refus: ArretFile?): String = if (refus == null) "carnet pas encore reçu d'Igor" else "carnet : ${refus.phrase}"
 
     /** D'où vient la position, en une ligne. */
     fun phrasePosition(e: EtatVoiture, maintenant: Long): String {

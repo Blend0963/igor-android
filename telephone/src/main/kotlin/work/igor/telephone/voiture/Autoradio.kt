@@ -67,6 +67,7 @@ import work.igor.voiture.ecrans.ReglagesAutoradio
 import work.igor.voiture.ecrans.ReglagesVus
 import work.igor.voiture.ecrans.TelephoneVu
 import work.igor.voiture.envoi.Carnet
+import work.igor.voiture.envoi.ArretFile
 import work.igor.voiture.envoi.CarnetGarde
 import work.igor.voiture.envoi.ClientVoiture
 import work.igor.voiture.envoi.FileEnvoi
@@ -221,6 +222,7 @@ object Autoradio {
         runCatching { Voiture.file(file.etat()) }
         _carnet.value = null
         dernierCarnet = null
+        refusCarnet = null
         _meteo.value = null
         _telephone.value = null
         majLien()
@@ -312,7 +314,10 @@ object Autoradio {
         _lien.value = Conversions.lien(appaire(), Connection.status.value, envoyeur.joint.value)
     }
 
-    /** Le carnet, relu sur le site ; s'il ne répond pas, la copie gardée reste montrée. */
+    /** Pourquoi la dernière lecture du carnet a échoué (montré en clair, jamais d'adresse) ; null : lue. */
+    @Volatile private var refusCarnet: ArretFile? = null
+
+    /** Le carnet, relu sur le site ; s'il ne répond pas, la copie gardée reste montrée et la raison est dite. */
     private fun litCarnet() {
         if (!DeviceRules.car(runCatching { Store(app).role }.getOrNull())) return
         portee.launch(Dispatchers.IO) {
@@ -321,13 +326,18 @@ object Autoradio {
                 val c = ClientVoiture(p).carnet()
                 val recu = System.currentTimeMillis()
                 carnetGarde.garde(c, recu)
+                refusCarnet = null
                 montreCarnet(c, recu)
                 // Le nom et les chiffres du véhicule, sur le fil des écrans.
                 portee.launch { rafraichit() }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Hors ligne, non réglé, site trop ancien : pas une erreur à l'écran
+            } catch (e: Exception) {
+                // Hors ligne, non réglé, site trop ancien : la raison est dite en clair (réglages « Envoi à Igor » et Route)
+                val raison = ArretFile.de(e)
+                if (raison != refusCarnet) Voiture.journal.note("Carnet non lu : ${raison.phrase}")
+                refusCarnet = raison
+                portee.launch { rafraichit() }
             }
             gardeHeure()
         }
@@ -387,6 +397,7 @@ object Autoradio {
                 version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull(),
                 // Les chiffres d'usine du moteur viennent du site (carnet) ; sans les quatre, rien n'est estimé.
                 moteur = Conversions.moteur(vehicule),
+                refusCarnet = refusCarnet,
             )
         }
     }

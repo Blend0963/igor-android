@@ -145,7 +145,7 @@ private fun CarteTrajet(v: Vue, modifier: Modifier) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp, vertical = 10.dp)) {
             Texte("prochaine échéance", 14, Couleurs.pale, lignes = 1)
             if (e != null) Texte("${e.nom} · ${Regles.resteEcheance(e)}", 26, Couleurs.de(Regles.niveau(e.etat)), androidx.compose.ui.text.font.FontWeight.Light, lignes = 1)
-            else Texte("carnet pas encore reçu d'Igor", 20, Couleurs.pale, lignes = 1)
+            else Texte(Regles.phraseCarnet(v.reglages.refusCarnet), 20, if (v.reglages.refusCarnet == null) Couleurs.pale else Couleurs.ambre, lignes = 1)
         }
     }
 }

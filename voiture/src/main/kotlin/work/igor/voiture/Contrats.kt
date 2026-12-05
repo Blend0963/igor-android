@@ -1,5 +1,6 @@
 package work.igor.voiture
 
+import work.igor.voiture.envoi.ArretFile
 import kotlin.math.max
 
 /*
@@ -70,7 +71,11 @@ data class EtatVoiture(
 }
 
 /** La file d'envoi à Igor : ce qui attend, ce qui a été mis de côté (refusé pour sa forme), le dernier envoi réussi. */
-data class EtatFile(val enAttente: Int, val refuses: Int, val dernierEnvoi: Long?, val horsLigne: Boolean)
+/** [arret] : pourquoi le dernier envoi s'est arrêté (null : allé au bout, ou pas encore d'essai). */
+data class EtatFile(
+    val enAttente: Int, val refuses: Int, val dernierEnvoi: Long?, val horsLigne: Boolean,
+    val arret: ArretFile? = null,
+)
 
 data class PositionVoiture(val source: SourceGps, val lat: Double, val lon: Double, val a: Long, val satellites: Int?)
 enum class SourceGps { Usb, Telephone, Autoradio, Aucune }
