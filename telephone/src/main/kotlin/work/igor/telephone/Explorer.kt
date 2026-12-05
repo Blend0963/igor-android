@@ -52,6 +52,9 @@ class IgorApp : Application() {
         // igor-geo pour Explorer (lieux, itinéraires, transports…, et les tuiles du fond d'Igor, signées).
         // Le client est relu à chaque ouverture : un appairage refait est pris tel quel.
         SourceGeo.ouvre = { Site.client(ctx)?.geo() }
+        // Le guidage vers l'autoradio : la trame part signée au site, quand le téléphone est dans la voiture (et que la
+        // télécommande est permise) ; les gestes `trajet_*` de l'autoradio arrivent au moteur d'Explorer par le même pont.
+        work.igor.telephone.actions.TrajetDistant.branche(ctx)
         // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor », « Igor prépare » une randonnée) et la maison
         // (zone.home, zones, présence).
         SourceIgor.ouvre = { Site.client(ctx)?.let(::IgorDuSite) }
