@@ -168,13 +168,20 @@ private fun CarteTelephone(v: Vue, modifier: Modifier) {
 @Composable
 private fun CarteMessages(v: Vue, modifier: Modifier) {
     val t = v.telephone
-    val m = t?.musique
+    val m = Regles.musique(v.reglages.musiqueLocale, t?.musique)
+    // Sans l'accès aux notifications, la musique de l'autoradio (Deezer…) n'est pas visible : on le dit, et on y mène.
+    val autoriser = !v.reglages.accesMusique && m?.joue != true
     Carte(modifier) {
         Titre("Messages · ${t?.messages ?: 0}", if (t?.lectureAuto == true) "lecture auto" else "lecture auto coupée")
         Texte(t?.dernierMessage ?: "Aucun message récent", 16, if (t?.dernierMessage != null) Couleurs.texte else Couleurs.pale, lignes = 1)
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            if (autoriser) {
+                Column(Modifier.weight(1f).cible("Autoriser Igor à voir la musique") { v.geste(GesteAutoradio.Systeme(EcranSysteme.AccesNotifications)) }) {
+                    Texte("Musique", 14, Couleurs.pale, androidx.compose.ui.text.font.FontWeight.Medium, lignes = 1)
+                    Texte("Autoriser Igor à voir la musique ›", 17, Couleurs.ambre, lignes = 1)
+                }
+            } else Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Texte(listOfNotNull("Musique", m?.source).joinToString(" · "), 14, Couleurs.pale, androidx.compose.ui.text.font.FontWeight.Medium, lignes = 1)
                 Texte(m?.titre ?: "Pas de musique", 17, lignes = 1)
                 if (!m?.artiste.isNullOrBlank()) Texte(m!!.artiste!!, 14, Couleurs.pale, lignes = 1)

@@ -17,6 +17,7 @@ import work.igor.voiture.android.Adaptateur
 import work.igor.voiture.android.Lien
 import work.igor.voiture.ecrans.ChampMoteur
 import work.igor.voiture.ecrans.CodeIgnore
+import work.igor.voiture.ecrans.MusiqueVue
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.EtatLien
 import work.igor.voiture.ecrans.GenreApplication
@@ -229,5 +230,16 @@ class ConversionsTest {
         )
         assertNull(Conversions.ancienAccueil(listOf(nous to "$nous.Accueil", "com.android.settings" to "com.android.settings.FallbackHome"), nous))
         assertNull(Conversions.ancienAccueil(emptyList(), nous))
+    }
+
+    @Test fun `la musique se commande la ou elle est montree - sur l'autoradio, sinon sur le telephone`() {
+        val locale = MusiqueVue("Lecteur", "Morceau d'ici", null, true)
+        val tel = MusiqueVue("Musique", "Morceau du téléphone", null, true)
+        assertEquals(CibleMusique.Locale, Conversions.cibleMusique(locale, tel, appaire = true))
+        assertEquals(CibleMusique.Telephone, Conversions.cibleMusique(locale.copy(joue = false), tel, appaire = true))
+        assertEquals(CibleMusique.Locale, Conversions.cibleMusique(locale.copy(joue = false), null, appaire = false))
+        assertEquals(CibleMusique.Locale, Conversions.cibleMusique(locale.copy(joue = false), tel.copy(joue = false), appaire = true))
+        assertEquals(CibleMusique.Telephone, Conversions.cibleMusique(null, null, appaire = true))
+        assertEquals(CibleMusique.Aucune, Conversions.cibleMusique(null, tel, appaire = false))
     }
 }

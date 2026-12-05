@@ -45,7 +45,8 @@ class AiguillageTest {
     @Test fun `what needs Igor says so when the device is not paired`() {
         val seul = c.copy(appaire = false)
         sansEffet(GesteAutoradio.EnvoyerMaintenant, seul)
-        sansEffet(GesteAutoradio.Musique(CommandeMusique.Suivant), seul)
+        // La musique peut jouer sur l'autoradio même : suivie sans appairage (Autoradio choisit la session)
+        assertEquals(Suite.Musique(CommandeMusique.Suivant), Aiguillage.suit(GesteAutoradio.Musique(CommandeMusique.Suivant), seul))
         sansEffet(GesteAutoradio.OuvrirTelephone, seul)
         sansEffet(GesteAutoradio.OublierAppareil, seul)
         assertEquals(Suite.Envoyer, Aiguillage.suit(GesteAutoradio.EnvoyerMaintenant, c))

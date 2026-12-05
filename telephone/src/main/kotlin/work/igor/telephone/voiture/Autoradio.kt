@@ -124,6 +124,8 @@ object Autoradio {
     /** Le carnet gardé : la seule donnée de la maison sur l'autoradio, dans le stockage protégé par le verrou de l'appareil. */
     private val carnetGarde by lazy { CarnetGarde(MemoirePrefs(app, "voiture-carnet")) }
 
+    /** La musique qui joue sur l'autoradio même (accès aux notifications d'Igor sur l'autoradio). */
+    private val musique by lazy { MusiqueLocale(app) { v -> _reglages.update { it.copy(musiqueLocale = v) } } }
     private val _lien = MutableStateFlow(EtatLien.HorsLigne)
     private val _carnet = MutableStateFlow<CarnetVu?>(null)
     private val _telephone = MutableStateFlow<TelephoneVu?>(null)
@@ -242,6 +244,8 @@ object Autoradio {
     /** L'écran revient devant : ce qui a pu changer dans Android (permissions, applications, batterie) est relu. */
     fun revient() {
         if (!suivi) return
+        // L'accès aux notifications a pu être accordé entre-temps (la tuile musique y mène).
+        suitMusique()
         applications = litApplications()
         majLien()
         rafraichit()
@@ -284,6 +288,7 @@ object Autoradio {
         runCatching { Voiture.file(file.etat()) }
         majLien()
         rafraichit()
+        suitMusique()
         // La position choisie par l'arbitre (GPS USB, sinon le relais du téléphone), pour l'écran GPS.
         portee.launch { PositionFictive.poste(app).position.collect { Voiture.position(it) } }
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
@@ -313,6 +318,11 @@ object Autoradio {
                 delay(CARNET_MS)
             }
         }
+    }
+
+    private fun suitMusique() {
+        val ok = runCatching { musique.suit() }.getOrDefault(false)
+        _reglages.update { it.copy(accesMusique = ok) }
     }
 
     private fun texteGps(e: EtatGpsUsb): String? = if (e is EtatGpsUsb.Arret) null else e.texte
@@ -493,14 +503,19 @@ object Autoradio {
             )
             is Suite.Regler -> regle(s.interrupteur, s.allume)
             is Suite.Carnet -> { envoyeur.geste(s.geste); envoieFile() }
-            is Suite.Musique -> portee.launch(Dispatchers.IO) {
-                val c = client() ?: return@launch
-                val fait = try { c.remote(PhoneAction.Media(Conversions.commande(s.commande))) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                if (fait !is ActionOutcome.Ok) { Voiture.signale("Le téléphone n'a pas répondu."); return@launch }
-                // Ce qui joue maintenant, relu comme le fait l'écran « Téléphone »
-                val etat = try { c.remote(PhoneAction.MediaState) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                val media = (etat as? ActionOutcome.Ok)?.let { Results.readMedia(it.result) } ?: return@launch
-                RemotePhone.state.value?.let { RemotePhone.update(it.copy(media = media)) }
+            is Suite.Musique -> when (Conversions.cibleMusique(_reglages.value.musiqueLocale, _telephone.value?.musique, appaire())) {
+                // La musique de l'autoradio même : ses commandes locales.
+                CibleMusique.Locale -> if (!runCatching { musique.commande(s.commande) }.getOrDefault(false)) Voiture.signale("Aucune musique sur l'autoradio.")
+                CibleMusique.Aucune -> Voiture.signale("Cet autoradio n'est pas appairé à Igor.")
+                CibleMusique.Telephone -> portee.launch(Dispatchers.IO) {
+                    val c = client() ?: return@launch
+                    val fait = try { c.remote(PhoneAction.Media(Conversions.commande(s.commande))) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                    if (fait !is ActionOutcome.Ok) { Voiture.signale("Le téléphone n'a pas répondu."); return@launch }
+                    // Ce qui joue maintenant, relu comme le fait l'écran « Téléphone »
+                    val etat = try { c.remote(PhoneAction.MediaState) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                    val media = (etat as? ActionOutcome.Ok)?.let { Results.readMedia(it.result) } ?: return@launch
+                    RemotePhone.state.value?.let { RemotePhone.update(it.copy(media = media)) }
+                }
             }
             // Seulement une application de la liste montrée (l'aiguillage l'a vérifié), par son entrée du lanceur.
             is Suite.Application -> runCatching { app.packageManager.getLaunchIntentForPackage(s.id)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
@@ -557,6 +572,8 @@ object Autoradio {
             EcranSysteme.Bluetooth -> ouvre(Settings.ACTION_BLUETOOTH_SETTINGS)
             EcranSysteme.OptionsDeveloppeurs -> ouvre(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
             EcranSysteme.EconomieBatterie -> runCatching { Veille.demande(app) }
+            // L'accès aux notifications : la musique de l'autoradio (et ses messages) se lit par lui.
+            EcranSysteme.AccesNotifications -> ouvre(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             // Les réglages de l'application, où se choisit son verrou.
             EcranSysteme.VerrouReglages -> ecran?.reglages() ?: Voiture.signale("Ouvrez Igor pour ses réglages.")
         }

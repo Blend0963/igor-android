@@ -173,6 +173,13 @@ object Regles {
         }
     }
 
+    /** La musique montrée : celle qui joue sur l'autoradio, sinon celle qui joue sur le téléphone, sinon ce qu'il y a. */
+    fun musique(locale: MusiqueVue?, telephone: MusiqueVue?): MusiqueVue? = when {
+        locale?.joue == true -> locale
+        telephone?.joue == true -> telephone
+        else -> locale ?: telephone
+    }
+
     /** Régime nul ou absent : le moteur est arrêté (la condition de l'effacement). */
     fun moteurTourne(e: EtatVoiture): Boolean = enLecture(e) && (e.mesures[Pids.REGIME]?.valeur ?: 0.0) > 0
 

@@ -87,7 +87,8 @@ object Aiguillage {
         // L'écran d'accueil compris (`DeviceRules.homeScreen`) : la sortie vers le lanceur d'origine reste dans « Plus ».
         is GesteAutoradio.Regler -> Suite.Regler(g.interrupteur, g.allume)
         is GesteAutoradio.Carnet -> Geste.de(g.geste.mot)?.let { Suite.Carnet(it) } ?: Suite.SansEffet("Ce geste n'existe pas dans le carnet.")
-        is GesteAutoradio.Musique -> if (c.appaire) Suite.Musique(g.commande) else Suite.SansEffet(NON_APPAIRE)
+        // La musique peut jouer sur l'autoradio même : l'appairage n'est demandé que pour celle du téléphone (Autoradio).
+        is GesteAutoradio.Musique -> Suite.Musique(g.commande)
         is GesteAutoradio.OuvrirApplication -> if (g.id in c.applications) Suite.Application(g.id) else Suite.SansEffet("Cette application n'est pas dans la liste.")
         GesteAutoradio.OuvrirTelephone -> if (c.appaire) Suite.Telephone else Suite.SansEffet(NON_APPAIRE)
         is GesteAutoradio.Systeme -> Suite.Systeme(g.ecran)

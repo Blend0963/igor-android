@@ -101,6 +101,16 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     /** Le croquis tel quel : contact mis, rien ne tourne, téléphone absent. */
     @Test fun routeContact() { capture(FaussesPortes(Jeu.CONTACT)) }
     @Test fun routeArret() { capture(FaussesPortes(Jeu.ARRET, carnet = null, meteo = null)) }
+    /** Sans l'accès aux notifications de l'autoradio, la tuile musique y mène. */
+    @Test fun routeMusiqueSansAcces() {
+        val r = capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(accesMusique = false)))
+        assertTrue(r.cibles.contains("Autoriser Igor à voir la musique"))
+    }
+    /** La musique de l'autoradio même (elle joue) passe avant celle du téléphone. */
+    @Test fun routeMusiqueLocale() {
+        val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(musiqueLocale = MusiqueVue("Lecteur inventé", "Un morceau d'ici", "Un groupe inventé", true))))
+        assertTrue(r.textes.any { it == "Un morceau d'ici" })
+    }
     /** Le carnet refusé par le site : la raison à la place de « pas encore reçu ». */
     @Test fun routeCarnetRefuse() {
         val r = capture(FaussesPortes(Jeu.CONTACT, carnet = null, reglages = Jeu.REGLAGES.copy(refusCarnet = work.igor.voiture.envoi.ArretFile.NonAutorise)))

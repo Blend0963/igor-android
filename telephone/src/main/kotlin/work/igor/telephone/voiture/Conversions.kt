@@ -24,6 +24,7 @@ import work.igor.voiture.ecrans.MoisVu
 import work.igor.voiture.ecrans.MoteurUsine
 import work.igor.voiture.ecrans.MusiqueVue
 import work.igor.voiture.ecrans.PleinVu
+import work.igor.voiture.ecrans.Regles
 import work.igor.voiture.ecrans.TelephoneVu
 import work.igor.voiture.envoi.Carnet
 import work.igor.voiture.envoi.EtatEcheance
@@ -40,7 +41,20 @@ import work.igor.voiture.ecrans.EtatEcheance as EtatVu
  * dans la forme que les écrans lisent (lot A5). Rien ici ne lit le réseau ni l'heure : tout est donné, tout est essayé
  * (ConversionsTest).
  */
+/** Où va une commande de musique. */
+enum class CibleMusique { Locale, Telephone, Aucune }
+
 object Conversions {
+    /** La commande va à la musique montrée (`Regles.musique`) : celle de l'autoradio, sinon celle du téléphone (appairé). */
+    fun cibleMusique(locale: MusiqueVue?, telephone: MusiqueVue?, appaire: Boolean): CibleMusique {
+        val montree = Regles.musique(locale, telephone)
+        return when {
+            locale != null && montree === locale -> CibleMusique.Locale
+            appaire -> CibleMusique.Telephone
+            else -> CibleMusique.Aucune
+        }
+    }
+
     /**
      * Le lanceur d'origine parmi les écrans d'accueil d'Android ([candidats] : paquet et activité) : ni Igor ([nous]),
      * ni l'écran de secours des réglages d'Android (`FallbackHome`, qui ne lance rien) ; null s'il n'y en a pas.

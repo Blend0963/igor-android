@@ -259,4 +259,14 @@ class ReglesTest {
         assertEquals(840f / 1800f, Regles.partRampe(840.0), 0.001f)
         assertEquals(0f, Regles.partRampe(null), 0f)
     }
+
+    @Test fun `la musique qui joue sur l'autoradio passe avant celle du telephone`() {
+        val locale = MusiqueVue("Lecteur", "Morceau d'ici", null, true)
+        val tel = MusiqueVue("Musique", "Morceau du téléphone", null, true)
+        assertEquals(locale, Regles.musique(locale, tel))
+        assertEquals(tel, Regles.musique(locale.copy(joue = false), tel))
+        assertEquals(locale.copy(joue = false), Regles.musique(locale.copy(joue = false), tel.copy(joue = false)))
+        assertEquals(tel, Regles.musique(null, tel))
+        assertNull(Regles.musique(null, null))
+    }
 }

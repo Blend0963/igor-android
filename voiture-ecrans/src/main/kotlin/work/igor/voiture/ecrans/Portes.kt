@@ -91,6 +91,10 @@ data class ReglagesAutoradio(
     val version: String? = null,
     /** Les chiffres d'usine du moteur, pour la courbe et les estimations ; null : rien n'est estimé. */
     val moteur: MoteurUsine? = null,
+    /** La musique qui joue sur l'autoradio même (Deezer, radio…), lue par l'accès aux notifications ; null : aucune. */
+    val musiqueLocale: MusiqueVue? = null,
+    /** Igor a l'accès aux notifications de l'autoradio (sans lui, sa musique n'est pas visible). */
+    val accesMusique: Boolean = true,
     /** Les chiffres d'usine réglés sur l'autoradio, et ceux du carnet d'Igor (qui ne remplissent que les champs vides). */
     val chiffresLocaux: Map<ChampMoteur, Int> = emptyMap(),
     val chiffresIgor: Map<ChampMoteur, Int> = emptyMap(),
@@ -122,7 +126,7 @@ data class ApplicationVue(val id: String, val nom: String, val genre: GenreAppli
 enum class GenreApplication { Navigation, Musique, Radio, Video, Son, Vehicule, Navigateur, Boutique, Reglages, Autre }
 
 /** Les écrans d'Android que l'autoradio ouvre à la demande. */
-enum class EcranSysteme { Bluetooth, OptionsDeveloppeurs, EconomieBatterie, VerrouReglages }
+enum class EcranSysteme { Bluetooth, OptionsDeveloppeurs, EconomieBatterie, VerrouReglages, AccesNotifications }
 
 /** Liste fermée des gestes. Les écrans demandent eux-mêmes la confirmation de ceux qui ne se défont pas. */
 sealed interface GesteAutoradio {
