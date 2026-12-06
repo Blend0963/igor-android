@@ -110,6 +110,28 @@ class EnvoyeurIgor(
     private val _joint = MutableStateFlow<Boolean?>(null)
     /** Le dernier envoi a-t-il atteint le site ; null : aucun essai encore. */
     val joint: StateFlow<Boolean?> = _joint.asStateFlow()
+    private val _echecs = MutableStateFlow(0)
+    /** Combien d'envois ont échoué d'affilée (hors ligne) ; 0 dès qu'un envoi passe ([GraceLien]). */
+    val echecs: StateFlow<Int> = _echecs.asStateFlow()
+    /** L'heure (écoulée) du premier échec de la série en cours ; null : aucun. */
+    @Volatile private var premierEchec: Long? = null
+
+    private fun note(arrive: Boolean) {
+        if (arrive) { _echecs.value = 0; premierEchec = null } else { if (premierEchec == null) premierEchec = horloge.ecoule(); _echecs.value += 1 }
+        _joint.value = arrive
+    }
+
+    /**
+     * L'état de la file, avec la même grâce que le lien : « hors ligne » seulement après [GraceLien.ECHECS] échecs
+     * d'affilée depuis [GraceLien.GRACE_MS] ; un envoi raté isolé n'allume plus le bandeau.
+     */
+    private fun etatTenu(): EtatFile {
+        val e = file.etat()
+        if (!e.horsLigne) return e
+        val depuis = premierEchec
+        val reel = _echecs.value >= GraceLien.ECHECS && depuis != null && horloge.ecoule() - depuis >= GraceLien.GRACE_MS
+        return if (reel) e else e.copy(horsLigne = false)
+    }
 
     override suspend fun direct(etat: EtatVoiture) {
         val p = porte() ?: return
@@ -118,7 +140,7 @@ class EnvoyeurIgor(
         cadence.envoye(t)
         val r = ClientVoiture(p).direct(Charges.mesures(etat, nom(), horloge.maintenant()))
         if (r == Envoi.TropTot) cadence.tropTot(horloge.ecoule())
-        _joint.value = !(r is Envoi.Echec && r.raison == "hors ligne")
+        note(!(r is Envoi.Echec && r.raison == "hors ligne"))
     }
 
     override fun trajet(t: Trajet) { Elements.trajet(t, nom(), horloge.maintenant())?.let(file::ajoute) }
@@ -131,13 +153,14 @@ class EnvoyeurIgor(
     /** Un recalage du kilométrage : mis dans la file ; rend l'identifiant de l'élément, ou null s'il n'y est pas entré. */
     fun kilometrage(km: Int): String? = Elements.kilometrage(km, horloge.maintenant())?.takeIf(file::ajoute)?.id
 
-    override fun file(): EtatFile = file.etat()
+    override fun file(): EtatFile = etatTenu()
 
     /** « Oublier cet appareil » : la file est vidée, pour que rien de cette voiture ne parte vers le site appairé ensuite. */
-    fun oublie() { file.vide(); _joint.value = null }
+    fun oublie() { file.vide(); _joint.value = null; _echecs.value = 0; premierEchec = null }
 
     override suspend fun envoieFile(): EtatFile {
         val p = porte() ?: return file.etat()
-        return file.envoie(ClientVoiture(p)::element).also { _joint.value = !it.horsLigne }
+        file.envoie(ClientVoiture(p)::element).also { note(!it.horsLigne) }
+        return etatTenu()
     }
 }

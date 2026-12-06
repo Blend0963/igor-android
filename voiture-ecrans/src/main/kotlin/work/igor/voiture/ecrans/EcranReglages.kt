@@ -392,6 +392,7 @@ private fun Gps(v: Vue) {
         LigneInterrupteur("Lire un GPS branché en USB", v.allume(Interrupteur.GpsUsb), "vitesse automatique (4800…115200)") { v.geste(GesteAutoradio.Regler(Interrupteur.GpsUsb, it)) }
     }
     Boutons { Bouton("Options pour les développeurs", Icone.Developpeur) { v.geste(GesteAutoradio.Systeme(EcranSysteme.OptionsDeveloppeurs)) } }
+    ReglageVoixGuidage(v)
 }
 
 @Composable

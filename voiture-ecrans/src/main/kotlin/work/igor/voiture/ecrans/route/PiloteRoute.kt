@@ -77,7 +77,7 @@ data class EntreeRoute(
     val moteur: MoteurUsine? = null,
     /** La reprise du trajet ([work.igor.voiture.trajet.SuiviReprise.pas]) ; null : rien à en dire. */
     val reprise: PasReprise? = null,
-    /** Depuis quand le lien avec le site est perdu ; null : inconnu. */
+    /** Depuis quand le lien avec le site est perdu ; null : inconnu. ([PiloteRoute.coupeDepuis], s'il est su, passe avant.) */
     val horsLigneDepuis: Long? = null,
     val echeances: List<EcheanceIgor> = emptyList(),
     /** Les stations devant vous (`car_fuel`), pour Igor ; null : pas demandées ou pas de réponse. */
@@ -129,6 +129,11 @@ class PiloteRoute(
     val vignettes = Vignettes()
     val parole = Parole()
     val degrade = ModeDegrade()
+    /**
+     * Depuis quand le lien de l'autoradio est coupé, délai de grâce compris (`GraceLien` : « en direct » est encore
+     * montré) ; null : il ne l'est pas, ou l'hôte ne le dit pas ([EntreeRoute.horsLigneDepuis] sert alors).
+     */
+    var coupeDepuis: Long? = null
     private val conseils = ConseilRapport()
 
     private var engage: Engage = Engage.Inconnu
@@ -184,7 +189,10 @@ class PiloteRoute(
         val vitesse = Regles.valeur(v, Pids.VITESSE)
         val appaire = e.lien != EtatLien.NonAppaire
         val lien = if (e.lien == EtatLien.EnDirect) Lien.EnLigne else Lien.HorsLigne
-        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, milieu.jonction, relais, e.relaisPermis)
+        // Coupé mais encore « en direct » : le délai de grâce du lien (`GraceLien`) court.
+        val coupe = coupeDepuis ?: e.horsLigneDepuis
+        val lienCoupe = e.lien == EtatLien.EnDirect && coupe != null
+        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, milieu.jonction, relais, e.relaisPermis, lienCoupe)
 
         // Le mode dégradé suit ce que la colonne voudrait relayer.
         val voulu = guidage.vue(ambiance()).relaisVoulu
@@ -221,12 +229,12 @@ class PiloteRoute(
         )
 
         val horsLigne = if (e.lien == EtatLien.EnDirect) null
-        else VueHorsLigne(appaire = appaire, depuisMs = e.horsLigneDepuis?.let { (a - it).coerceAtLeast(0) })
+        else VueHorsLigne(appaire = appaire, depuisMs = coupe?.let { (a - it).coerceAtLeast(0) })
 
         val vue = RouteVue(
             guidage = g, milieu = m, frise = f, vignette = vignette, boutons = boutons, rapport = engage, conseil = conseil, conso = conso,
             moyenne = moyenne, croisiere = croisiere, moteur = MoteurEnPlus(conseil, Regles.puissance(v, e.moteur), Regles.couple(v, e.moteur)),
-            igor = s, reprise = e.reprise?.question, pauses = pauses, horsLigne = horsLigne, recents = recents,
+            igor = s, reprise = e.reprise?.question, encartReprise = work.igor.voiture.trajet.Reprise.encart(e.reprise), pauses = pauses, horsLigne = horsLigne, recents = recents,
             meteoArrivee = g.meteoArrivee?.let { "${it.texte} à l'arrivée · ${it.temperature} °C" },
         )
         return TourRoute(vue, aDire, s.aDire, pas)

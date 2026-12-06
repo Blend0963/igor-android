@@ -33,7 +33,6 @@ import work.igor.commun.guidage.GesteTrajet
 import work.igor.voiture.ecrans.degrade.CarteVehicule
 import work.igor.voiture.ecrans.degrade.ColonneSansTelephone
 import work.igor.voiture.ecrans.degrade.EncartHorsLigne
-import work.igor.voiture.ecrans.degrade.EncartReprendre
 import work.igor.voiture.ecrans.degrade.LigneVehicule
 import work.igor.voiture.ecrans.degrade.PastillePauses
 import work.igor.voiture.ecrans.degrade.VueHorsLigne
@@ -71,7 +70,7 @@ import work.igor.voiture.guidage.Vignettes
  *   « guidage interrompu », le mode dégradé ; hors ligne, la carte du véhicule).
  * - Au milieu : la barre des boutons du GPS, puis la vue du milieu (trajet, moteur, radar, jonction, itinéraires) ou
  *   l'encart d'Igor quand il y en a un.
- * - À droite (270) : « Reprendre le trajet ? » s'il le faut, le téléphone, les messages et la musique ; hors ligne,
+ * - À droite (270) : le téléphone, les messages et la musique ; hors ligne,
  *   l'encart « Hors ligne » seul.
  * - La frise « devant vous » sous le milieu et la droite (sa vignette par-dessus), puis les lanceurs.
  */
@@ -95,16 +94,17 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
                         ColonneDroite(v, r, horsLigne, Modifier.width(DROITE).fillMaxHeight())
                     }
                     val frise = r.frise.takeIf { horsLigne == null && !r.milieu.friseCachee }
-                    if (frise != null) FriseRoute(frise, Modifier.fillMaxWidth().height(HAUTEUR_FRISE), choisi = r.vignette?.id) { v.geste(GesteAutoradio.PointFrise(it.id)) }
+                    if (frise != null) FriseRoute(frise, Modifier.fillMaxWidth().height(HAUTEUR_FRISE), choisi = r.vignette?.id) { v.geste(GesteAutoradio.PointFrise(it)) }
                 }
                 val vignette = r.vignette
-                val point = vignette?.let { g -> r.frise?.points?.firstOrNull { it.id == g.id } }
-                if (vignette != null && point != null && horsLigne == null && !r.milieu.friseCachee) {
-                    PoseVignette(point.x.toFloat()) { flecheX ->
+                val place = vignette?.let { g -> r.frise?.place(g.id) }
+                if (vignette != null && place != null && horsLigne == null && !r.milieu.friseCachee) {
+                    PoseVignette(place.toFloat()) { flecheX ->
                         val etape = Vignettes.etape(r.frise, vignette.id)
                         Vignette(
                             vignette, flecheX = flecheX, onToucher = { v.geste(GesteAutoradio.ToucheVignette) },
                             onAjouterEtape = etape?.let { g -> { v.geste(GesteAutoradio.Trajet(g)) } },
+                            onLigne = { v.geste(GesteAutoradio.PointFrise(it)) },
                         )
                     }
                 }
@@ -301,9 +301,6 @@ private fun ColonneDroite(v: Vue, r: RouteVue, horsLigne: VueHorsLigne?, modifie
         return
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        r.reprise?.let { q ->
-            EncartReprendre(q, onOui = { v.geste(GesteAutoradio.Reprise(true)) }, onNouveau = { v.geste(GesteAutoradio.Reprise(false)) }, modifier = Modifier.fillMaxWidth())
-        }
         CarteTelephone(v, Modifier.fillMaxWidth())
         CarteMessages(v, Modifier.fillMaxWidth().weight(1f))
     }

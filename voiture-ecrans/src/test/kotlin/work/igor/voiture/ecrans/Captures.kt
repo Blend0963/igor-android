@@ -161,7 +161,27 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     @Test fun routeReprise() {
         val pas = work.igor.voiture.trajet.PasReprise(null, work.igor.voiture.trajet.QuestionReprise(18, 42.5))
-        capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })))
+        val r = capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })))
+        assertTrue(r.cibles.containsAll(listOf("Oui", "Nouveau trajet")))
+    }
+    /** La question par-dessus la route guidée : la colonne des flèches (à gauche) reste visible. */
+    @Test fun repriseQuestionGuidee() {
+        val pas = work.igor.voiture.trajet.PasReprise(null, work.igor.voiture.trajet.QuestionReprise(52, 214.0, "Lyon", defautReprise = true))
+        val r = capture(tel(JeuRoute.route(JeuRoute.GUIDEE, entree = { it.copy(reprise = pas) })))
+        assertTrue(r.textes.contains("Reprendre le trajet vers Lyon ?"))
+    }
+    /** Le bandeau « Trajet repris » sur un autre onglet que la route (la question n'y était jamais vue). */
+    @Test fun repriseBandeauTelemetrie() {
+        val pas = work.igor.voiture.trajet.PasReprise(null, bandeau = work.igor.voiture.trajet.BandeauReprise(true, "1 pause · 12 min"))
+        val etat = EtatEcrans(Onglet.Telemetrie)
+        val r = capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })), etat)
+        assertTrue(r.textes.contains("Trajet repris")); assertTrue(r.cibles.contains("Nouveau trajet"))
+    }
+    /** La question hors ligne (sur une aire, souvent) : elle n'est plus cachée par l'encart « hors ligne ». */
+    @Test fun repriseHorsLigne() {
+        val pas = work.igor.voiture.trajet.PasReprise(null, work.igor.voiture.trajet.QuestionReprise(18, 42.5))
+        val r = capture(tel(JeuRoute.route(lien = EtatLien.HorsLigne, entree = { it.copy(reprise = pas) }), lien = EtatLien.HorsLigne))
+        assertTrue(r.cibles.containsAll(listOf("Oui", "Nouveau trajet")))
     }
 
     // ── Route : le montage réel du bloc p8 (croquis 68 et 69), état calculé par PiloteRoute ──

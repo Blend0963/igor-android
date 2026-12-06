@@ -1,6 +1,7 @@
 package work.igor.commun.explorer.guidage
 
 import work.igor.commun.explorer.PointGeo
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -16,34 +17,66 @@ data class MeteoTrajet(val zones: List<ZoneMeteo>, val arrivee: MeteoPoint?) {
     companion object { val PIRE = listOf("storm", "snow", "ice", "fog", "rain", "wind") }
 }
 
-/** La météo du trajet (route_weather), comme routeWeatherOf : un point tous les 40 km environ, à son heure de passage. */
+/**
+ * La météo du trajet (route_weather), comme routeWeatherOf : un point tous les 40 km environ, à son heure de passage.
+ * En guidage (croquis 79), [pointsSerres] : tous les 5 km sur les 30 premiers km (la frise), puis le reste du budget.
+ */
 object MeteoDuTrajet {
-    /** Les points demandés : [lat, lon, instant en secondes], de [depuis] à la fin, [n] au plus (12). */
-    fun points(p: Parcours, depuis: Double, maintenantS: Double, n: Int = 12): Pair<List<DoubleArray>, List<Double>> {
+    /** Le plafond de route_weather côté igor-geo (13 points sont refusés). */
+    const val MAX_POINTS = 12
+    /** Les 30 premiers km, relevés tous les 5 km. */
+    const val PRES_M = 30_000.0
+    const val PAS_PRES_M = 5_000.0
+
+    /** Les points demandés : [lat, lon, instant en secondes], de [depuis] à la fin, [n] au plus (12), régulièrement espacés. */
+    fun points(p: Parcours, depuis: Double, maintenantS: Double, n: Int = MAX_POINTS): Pair<List<DoubleArray>, List<Double>> {
         val reste = max(0.0, p.total - depuis)
-        val duree = if (p.duree > 0) p.duree else p.total / 20
         val k = max(2, min(n, (reste / 40_000).roundToInt() + 1))
-        val pts = mutableListOf<DoubleArray>(); val ds = mutableListOf<Double>()
-        for (j in 0 until k) {
-            val d = depuis + reste * j / (k - 1)
+        return releves(p, depuis, maintenantS, (0 until k).map { j -> depuis + reste * j / (k - 1) })
+    }
+
+    /**
+     * Les points du guidage : tous les 5 km sur les 30 premiers km après [depuis], puis le reste du trajet en autant de
+     * pas que le budget en laisse (5 km au moins), et toujours l'arrivée. 12 points au plus.
+     */
+    fun pointsSerres(p: Parcours, depuis: Double, maintenantS: Double): Pair<List<DoubleArray>, List<Double>> {
+        val reste = max(0.0, p.total - depuis)
+        val ds = mutableListOf<Double>()
+        var d = 0.0
+        while (d < min(PRES_M, reste) - 1) { ds += depuis + d; d += PAS_PRES_M }
+        if (reste <= PRES_M) ds += depuis + reste
+        else {
+            ds += depuis + PRES_M
+            val loin = reste - PRES_M
+            val k = ceil(loin / PAS_PRES_M).toInt().coerceIn(1, max(1, MAX_POINTS - ds.size))
+            for (j in 1..k) ds += depuis + PRES_M + loin * j / k
+        }
+        if (ds.size == 1) ds += depuis + reste
+        return releves(p, depuis, maintenantS, ds)
+    }
+
+    private fun releves(p: Parcours, depuis: Double, maintenantS: Double, ds: List<Double>): Pair<List<DoubleArray>, List<Double>> {
+        val duree = if (p.duree > 0) p.duree else p.total / 20
+        val pts = ds.map { d ->
             var m = 1
             while (m < p.cumuls.size - 1 && p.cumuls[m] < d) m++
             val q = p.trace[m]
-            ds += d
-            pts += doubleArrayOf(q.lat, q.lon, maintenantS + duree * max(0.0, d - depuis) / max(1.0, p.total))
+            doubleArrayOf(q.lat, q.lon, maintenantS + duree * max(0.0, d - depuis) / max(1.0, p.total))
         }
         return pts to ds
     }
 
-    /** Les réponses → zones (une zone va de mi-chemin du point d'avant à mi-chemin du suivant ; les mêmes se joignent). */
+    /**
+     * Les réponses → zones : un relevé vaut de mi-chemin du relevé d'avant à mi-chemin du suivant (les relevés serrés
+     * mettent la fin d'une zone à 2,5 km au plus de la vraie près de la voiture) ; les mêmes se joignent.
+     */
     fun zones(p: Parcours, depuis: Double, ds: List<Double>, reponse: List<MeteoPoint>): MeteoTrajet {
-        val reste = max(0.0, p.total - depuis)
-        val pas = if (ds.size > 1) reste / (ds.size - 1) else reste
         val zones = mutableListOf<ZoneMeteo>()
         reponse.forEachIndexed { i, q ->
             val sorte = q.danger ?: return@forEachIndexed
             val d = ds.getOrNull(i) ?: return@forEachIndexed
-            val a = max(depuis, d - pas / 2); val b = min(p.total, d + pas / 2)
+            val a = if (i == 0) depuis else max(depuis, (ds[i - 1] + d) / 2)
+            val b = ds.getOrNull(i + 1)?.let { min(p.total, (d + it) / 2) } ?: p.total
             val z = zones.lastOrNull()
             if (z != null && z.sorte == sorte && a <= z.b + 1) zones[zones.size - 1] = z.copy(b = b, temperature = listOfNotNull(z.temperature, q.temperature).minOrNull())
             else zones += ZoneMeteo(a, b, sorte, q.dangerNom, q.conseil, q.eta, q.temperature)

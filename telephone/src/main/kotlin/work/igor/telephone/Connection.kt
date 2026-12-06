@@ -171,12 +171,21 @@ class ConnectionService : Service() {
         // Le flux partagé avec l'écran : un seul par appareil (Live) ; les acquittements passent par le client.
         val source = object : LinkSource by client { override fun events() = Live.events(applicationContext) }
         val link = DeviceLink(source, Handler(), SeenIds.decode(store.seen), onSeen = { store.seen = it.encode() })
+        // Le flux perdu : les messages du téléphone poussés à l'autoradio ne sont plus tenus à jour. Ils ne sont oubliés
+        // qu'après le délai de grâce du lien (GraceLien) : une coupure courte (réseau mobile en roulant) ne les efface pas.
+        var oubli: Job? = null
         val watch = scope.launch {
             link.status.collect { s ->
                 Connection.setStatus(s)
-                if (s == LinkStatus.Connected) Site.keep(applicationContext, client)
-                // Le flux perdu : les messages du téléphone poussés à l'autoradio ne sont plus tenus à jour.
-                else work.igor.telephone.actions.RemotePhone.oublieMessages()
+                if (s == LinkStatus.Connected) {
+                    oubli?.cancel(); oubli = null
+                    Site.keep(applicationContext, client)
+                } else if (oubli?.isActive != true) {
+                    oubli = scope.launch {
+                        kotlinx.coroutines.delay(work.igor.telephone.voiture.GraceLien.GRACE_MS)
+                        work.igor.telephone.actions.RemotePhone.oublieMessages()
+                    }
+                }
             }
         }
         // Le signe de vie de l'autoradio (SigneDeVie) : son état, signé, toutes les 60 s tant que le flux est ouvert,
@@ -192,6 +201,7 @@ class ConnectionService : Service() {
         } finally {
             signe.cancel()
             watch.cancel()
+            oubli?.cancel()
             work.igor.telephone.actions.RemotePhone.oublieMessages()
             Site.keep(applicationContext, client)
         }

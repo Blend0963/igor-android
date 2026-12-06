@@ -61,6 +61,14 @@ class PiloteRouteTest {
         assertEquals(false, JeuRoute.route(lien = EtatLien.NonAppaire).horsLigne?.appaire)
     }
 
+    @Test fun `coupe mais dans le delai de grace, aucun encart hors ligne`() {
+        val r = JeuRoute.route(JeuRoute.GUIDEE, avant = { it.coupeDepuis = T - 5_000 })
+        assertNull(r.horsLigne)
+        assertEquals(EtatColonne.Guide, r.guidage.etat)
+        // La grâce écoulée, le lien dit « hors ligne » : l'encart dit depuis quand la coupure dure.
+        assertEquals(25_000L, JeuRoute.route(lien = EtatLien.HorsLigne, entree = { it.copy(horsLigneDepuis = T - 25_000) }).horsLigne?.depuisMs)
+    }
+
     @Test fun `aller quelque part pose la destination et la garde dans les derniers lieux`() {
         val p = PiloteRoute(zone = Jeu.ZONE)
         val s = p.geste(GesteAutoradio.Trajet(GesteTrajet.Aller(48.85, 2.35, "Bureau")), T)

@@ -68,6 +68,11 @@ data class Ambiance(
     val relais: EtatRelais = EtatRelais.Inactif,
     /** Le mode dégradé est permis (réglage, GPS de l'autoradio présent). */
     val relaisPermis: Boolean = true,
+    /**
+     * Le lien de l'autoradio avec le site est coupé depuis peu (délai de grâce, `GraceLien`) : [lien] dit encore
+     * « en ligne ». Le silence du téléphone vient alors de cette coupure, pas de lui : le mode dégradé n'est pas lancé.
+     */
+    val lienCoupe: Boolean = false,
 )
 
 /** Une voie de la barre des voies : toutes ses flèches, et celle à suivre quand elle est conseillée (croquis 78). */
@@ -266,7 +271,8 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         var degrade = false
         var relaisVoulu: DestinationTrame? = null
         if (silencieux && e != null) {
-            relaisVoulu = e.destination.takeIf { a.relaisPermis }
+            // Coupure courte de notre lien : on attend son retour plutôt que de partir en mode dégradé (déjà parti, il continue).
+            relaisVoulu = e.destination.takeIf { a.relaisPermis && (!a.lienCoupe || relaisGuide != null) }
             if (relaisGuide != null && relaisVoulu != null) { g = relaisGuide.trame; degrade = true }
         }
         if (guideT != null && etaitDegrade) {
@@ -310,6 +316,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         val parti = absent || silencieux
         if (parti && e != null) {
             val raison = when {
+                a.lienCoupe && relaisVoulu == null -> LIEN_COUPE
                 a.relais == EtatRelais.Calcule && relaisVoulu != null -> "L'autoradio calcule l'itinéraire pour reprendre le guidage…"
                 absent -> "Le téléphone a quitté le socle : sa carte ne guide plus."
                 else -> "La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…)."
@@ -393,6 +400,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         const val ATTENTE_MS = 6_000L
         /** Le bandeau du retour du téléphone. */
         const val RETOUR_MS = 6_000L
+        const val LIEN_COUPE = "La connexion à Igor est coupée : le guidage reprend dès son retour."
         const val ATTENTE_SOCLE = "posez le téléphone sur le socle : c'est sa carte qui calcule l'itinéraire."
         const val ATTENTE_NE_REPOND_PAS = "la carte du téléphone ne répond pas : ouvrez Igor sur le téléphone."
     }

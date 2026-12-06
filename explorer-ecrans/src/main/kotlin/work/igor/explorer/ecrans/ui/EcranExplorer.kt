@@ -103,6 +103,8 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
             BarreDuBas(ouvert, onOnglet = etat::onglet)
         }
     }
+    // « Reprendre le trajet ? » de l'autoradio, quand Explorer y est ouvert (rien sur un téléphone).
+    RepriseSurLaCarte()
     // « Arrêter le guidage ? » (Retour pendant le guidage), par-dessus tout, écran déporté compris.
     if (confirme && guidage) ConfirmeArret(onContinuer = etat.guidage::continueLeGuidage, onArreter = etat::arreteLeGuidage)
     }
