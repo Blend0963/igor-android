@@ -15,7 +15,7 @@ class ReglesTest {
     private val t = Jeu.MAINTENANT
 
     @Test fun `les nombres sont ecrits a la francaise`() {
-        assertEquals("233 260", Textes.entier(233_260))
+        assertEquals("123 456", Textes.entier(123_456))
         assertEquals("55,9", Textes.nombre(55.94, 1))
         assertEquals("9,67", Textes.nombre(9.666, 2))
         assertEquals("0,00", Textes.nombre(0.0, 2))

@@ -54,7 +54,7 @@ class ClientVoitureTest {
         assertTrue(lente.peutEnvoyer(5_010))
     }
 
-    private val carnet = """{ "ok": true, "at": 1765000000000, "km": 233260,
+    private val carnet = """{ "ok": true, "at": 1765000000000, "km": 123456,
       "echeances": [ { "nom": "Vidange", "reste_km": 8800, "reste_jours": null, "etat": "ok" },
                      { "nom": "Contrôle technique", "reste_km": null, "reste_jours": -3, "etat": "depasse" } ],
       "carburant": { "mois_eur": 0.0, "mois": [ { "mois": "2026-11", "eur": 164.0 } ],
@@ -67,7 +67,7 @@ class ClientVoitureTest {
         val c = ClientVoiture(p).carnet()
         assertEquals(Triple("GET", "/site/app/voiture/carnet", null), p.appels.single())
         assertEquals(1_765_000_000_000, c.a)
-        assertEquals(233_260.0, c.km!!, 0.0)
+        assertEquals(123_456.0, c.km!!, 0.0)
         assertEquals(Echeance("Vidange", 8_800.0, null, EtatEcheance.Ok), c.echeances[0])
         assertEquals(EtatEcheance.Depasse, c.echeances[1].etat)
         assertEquals(Carburant(0.0, listOf(MoisCarburant("2026-11", 164.0)), listOf(Plein("2026-11-25", 59.0, 117.41))), c.carburant)
@@ -76,7 +76,7 @@ class ClientVoitureTest {
     }
 
     @Test fun `absent or unreadable fields are null, nothing is invented`() {
-        val c = CarnetWire.lit("""{"ok":true,"at":1765000000000,"km":"233260","echeances":"non",
+        val c = CarnetWire.lit("""{"ok":true,"at":1765000000000,"km":"123456","echeances":"non",
             "carburant":{"mois_eur":null,"mois":[{"mois":"novembre","eur":1},{"mois":"2026-10","eur":"cher"}],"pleins":[{"date":"hier","litres":1e12}]},
             "dernier_trajet":null}""")!!
         assertNull(c.km)
@@ -146,7 +146,7 @@ class ClientVoitureTest {
         val ancien = CarnetWire.lit(carnet)!!
         assertNull(ancien.meteo)
         assertNull(ancien.vehicule)
-        assertEquals(233_260.0, ancien.km!!, 0.0)
+        assertEquals(123_456.0, ancien.km!!, 0.0)
         val nuls = CarnetWire.lit("""{"ok":true,"at":1,"meteo":null,"vehicule":null}""")!!
         assertNull(nuls.meteo)
         assertNull(nuls.vehicule)
