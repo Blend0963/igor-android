@@ -305,13 +305,22 @@ object ThemeCartePerso {
         return Math.round(hypot(a1 - a2, b1 - b2) * 1e3) / 1e3
     }
 
-    data class Controle(val nom: String, val ok: Boolean, val clarte: Double? = null, val teinte: Double? = null, val px: Double? = null, val seuil: Double, val parLisere: Boolean = false)
-    data class ControleVariante(val lisible: Boolean, val variante: String, val controles: List<Controle>, val limites: List<String>)
+    // Trois niveaux, comme la maquette (croquis 75) : 2 « lisible », 1 « limite »
+    // (on avertit), 0 « illisible en roulant » (on avertit fort). On n'agit JAMAIS.
+    val MOTS = listOf("illisible en roulant", "limite", "lisible")
+    private fun niveauLigne(clarte: Double, teinte: Double): Int =
+        if (clarte >= 3.0 || teinte >= 0.15) 2 else if (clarte >= 1.8 || teinte >= 0.08) 1 else 0
+    private fun niveauTexte(clarte: Double): Int = if (clarte >= 4.5) 2 else if (clarte >= 3.0) 1 else 0
 
-    private data class D(val clarte: Double, val teinte: Double, val ok: Boolean)
-    private fun distingue(avant: String, fond: String, seuil: Double): D {
+    data class Controle(val nom: String, val niveau: Int, val clarte: Double? = null, val teinte: Double? = null, val px: Double? = null, val seuil: Double, val parLisere: Boolean = false, val texte: Boolean = false) {
+        val ok: Boolean get() = niveau == 2
+    }
+    data class ControleVariante(val lisible: Boolean, val niveau: Int, val mot: String, val variante: String, val controles: List<Controle>, val limites: List<String>)
+
+    private data class D(val clarte: Double, val teinte: Double, val niveau: Int)
+    private fun distingue(avant: String, fond: String): D {
         val c = contraste(avant, fond); val t = ecartTeinte(avant, fond)
-        return D(c, t, c >= seuil || (c >= 1.0 && t >= 0.15))
+        return D(c, t, niveauLigne(c, t))
     }
 
     /** Juge le tracé, la position, les noms, les radars ; n'agit jamais, avertit (croquis 75, §4). */
@@ -337,33 +346,39 @@ object ThemeCartePerso {
         val controles = mutableListOf<Controle>()
 
         fun ajoute(nom: String, avant: String, fond: String, seuil: Double) {
-            var d = distingue(avant, fond, seuil)
+            var d = distingue(avant, fond)
             var parLisere = false
-            if (!d.ok && nom.startsWith("tracé") && traceBord != null) {
-                val d2 = distingue(traceBord, fond, seuil)
-                if (d2.ok) { d = d2; parLisere = true }
+            if (nom.startsWith("tracé") && traceBord != null) {
+                val d2 = distingue(traceBord, fond)
+                if (d2.niveau > d.niveau) { d = d2; parLisere = true }
             }
-            controles.add(Controle(nom, d.ok, d.clarte, d.teinte, seuil = seuil, parLisere = parLisere))
+            controles.add(Controle(nom, d.niveau, d.clarte, d.teinte, seuil = seuil, parLisere = parLisere))
         }
         ajoute("tracé / routes", trace, route, 3.0)
         ajoute("tracé / sol", trace, sol, 3.0)
         ajoute("position / routes", c["position"] ?: "#E0372F", route, 3.0)
-        ajoute("radars", c["radar"] ?: "#E0372F", route, 3.0)
+        // Les radars sont posés sur le fond : on les juge sur le sol (comme la maquette).
+        ajoute("radars", c["radar"] ?: "#E0372F", sol, 3.0)
         val halo = c["halo"] ?: "#000000"
-        for ((nomC, cle) in listOf("noms des lieux" to "city", "noms de l'eau" to "wlabel", "noms de la nature" to "glabel")) {
+        for ((nomC, cle, cleHalo) in listOf(Triple("noms des lieux", "city", "cityhalo"), Triple("noms de l'eau", "wlabel", "halo"), Triple("noms de la nature", "glabel", "halo"))) {
             val col = c[cle] ?: continue
-            val d = distingue(col, halo, 4.5)
-            controles.add(Controle(nomC, d.ok, d.clarte, d.teinte, seuil = 4.5))
+            val clarte = contraste(col, c[cleHalo] ?: halo)
+            controles.add(Controle(nomC, niveauTexte(clarte), clarte, seuil = 4.5, texte = true))
         }
-        tails["trace_px"]?.let { controles.add(Controle("épaisseur du tracé", it >= 6.0, px = it, seuil = 6.0)) }
+        tails["trace_px"]?.let {
+            val n = if (it >= 6.0) 2 else if (it >= 4.0) 1 else 0
+            controles.add(Controle("épaisseur du tracé", n, px = it, seuil = 6.0))
+        }
 
-        val limites = controles.filter { !it.ok }.map { it.nom }
-        return ControleVariante(limites.isEmpty(), variante, controles, limites)
+        val niveau = controles.minOfOrNull { it.niveau } ?: 2
+        val limites = controles.filter { it.niveau < 2 }.map { it.nom }
+        return ControleVariante(niveau == 2, niveau, MOTS[niveau], variante, controles, limites)
     }
 
-    data class ControleTheme(val lisible: Boolean, val variantes: Map<String, ControleVariante>)
+    data class ControleTheme(val lisible: Boolean, val niveau: Int, val mot: String, val variantes: Map<String, ControleVariante>)
     fun controleTheme(theme: Theme): ControleTheme {
         val par = VARIANTES.associateWith { controleLisibilite(theme, it) }
-        return ControleTheme(par.values.all { it.lisible }, par)
+        val niveau = par.values.minOfOrNull { it.niveau } ?: 2
+        return ControleTheme(niveau == 2, niveau, MOTS[niveau], par)
     }
 }
