@@ -37,7 +37,7 @@ private fun json(b: ByteArray) = Json.parseToJsonElement(String(b)).jsonObject
 class ActionDecodeTest {
     @Test fun `every action of the contract is known, with its capability`() {
         val names = ActionName.entries.map { it.wire }
-        assertEquals(26, names.size)
+        assertEquals(28, names.size)
         assertEquals(names.size, names.toSet().size)
         assertEquals(Capability.Calls, ActionName.of("appeler")!!.capability)
         assertEquals(Capability.CallLog, ActionName.of("appels_journal")!!.capability)
@@ -46,7 +46,7 @@ class ActionDecodeTest {
         assertNull(ActionName.of("formater_le_telephone"))
         assertEquals(
             setOf("contacts_chercher", "appeler", "appel_repondre", "appel_raccrocher", "appel_en_cours", "medias", "medias_etat", "appels_journal",
-                "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter"),
+                "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "message_repondre", "message_lu"),
             ActionName.entries.filter { it.remote }.map { it.wire }.toSet(),
         )
         assertEquals(
@@ -164,7 +164,7 @@ class ActionReplyTest {
         assertEquals("refuse", no["erreur"]!!.jsonPrimitive.content)
         assertEquals("Capacité éteinte", no["message"]!!.jsonPrimitive.content)
         assertNull(json(ActionReplyWire.body(AID, ActionOutcome.Err(ActionError.Invalid)))["message"])
-        assertEquals(listOf("hors_ligne", "delai", "refuse", "introuvable", "invalide", "limite", "echec"), ActionError.entries.map { it.wire })
+        assertEquals(listOf("hors_ligne", "delai", "refuse", "introuvable", "invalide", "limite", "echec", "pas_de_reponse"), ActionError.entries.map { it.wire })
     }
 
     @Test fun `an answer never passes the site's 64 KB`() {

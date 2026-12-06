@@ -39,7 +39,8 @@ class ReglagesTest {
     private val list = """{"ok":true,"keys":[
       {"name":"mapbox_public_token","label":"Mapbox (jeton public)","group":"Carte","set":true},
       {"name":"traffic_key","label":"TomTom","group":"Carte","set":false},
-      {"name":"tavily_key","label":"Tavily\u0007","group":"Recherche","set":true},
+      {"name":"foursquare_key","label":"Foursquare\u0007","group":"Recherche","set":true},
+      {"name":"tavily_key","label":"Tavily","group":"Recherche","set":true},
       {"name":"inventee","label":"Intrus","group":"Carte","set":true},
       {"name":"here_key","label":"HERE","group":"Carte","set":"oui"},
       {"name":"nextcloud_password","group":"Nextcloud","set":false},
@@ -55,12 +56,18 @@ class ReglagesTest {
         assertEquals(listOf(
             ServiceKey("mapbox_public_token", "Mapbox (jeton public)", "Carte", true),
             ServiceKey("traffic_key", "TomTom", "Carte", false),
-            ServiceKey("tavily_key", "Tavily", "Recherche", true),
+            ServiceKey("foursquare_key", "Foursquare", "Recherche", true),
+            // Tavily est retirée (la recherche web passe par Mistral) : une entrée du site ancien est laissée de côté.
             // Sans libellé : son nom.
             ServiceKey("nextcloud_password", "nextcloud_password", "Nextcloud", false),
         ), l)
         assertEquals(listOf("Carte", "Recherche", "Nextcloud"), ReglagesWire.groups(l).map { it.first })
         assertEquals(listOf("mapbox_public_token", "traffic_key"), ReglagesWire.groups(l)[0].second.map { it.name })
+    }
+
+    @Test fun `Tavily is no longer a key the application sends`() = runTest {
+        assertFalse("tavily_key" in ReglagesWire.NAMES)
+        try { client(KeysScripted()).reglageCle("tavily_key", "x"); fail() } catch (e: SiteException) { assertEquals("Clé inconnue.", e.message) }
     }
 
     @Test fun `a list that is not one is said, never half read`() = runTest {
@@ -81,18 +88,18 @@ class ReglagesTest {
         try { client(KeysScripted(404 to "{}")).reglagesCles(); fail() } catch (e: SiteException) {
             assertEquals(404, e.status); assertTrue(e.message!!.contains("mettez Igor à jour"))
         }
-        try { client(KeysScripted(404 to "Not found")).reglageCle("tavily_key", secret); fail() } catch (e: SiteException) {
+        try { client(KeysScripted(404 to "Not found")).reglageCle("foursquare_key", secret); fail() } catch (e: SiteException) {
             assertEquals(404, e.status); assertTrue(e.message!!.contains("mettez Igor à jour"))
         }
     }
 
     @Test fun `replacing a key sends its name and value, signed`() = runTest {
-        val t = KeysScripted(200 to """{"ok":true,"name":"tavily_key","set":true}""")
-        val s = client(t).reglageCle("tavily_key", secret)
-        assertEquals(KeyState("tavily_key", true), s)
+        val t = KeysScripted(200 to """{"ok":true,"name":"foursquare_key","set":true}""")
+        val s = client(t).reglageCle("foursquare_key", secret)
+        assertEquals(KeyState("foursquare_key", true), s)
         assertEquals("POST https://igor.example/site/app/reglages/cles", t.calls.single())
         val b = body(t.bodies[0])
-        assertEquals("tavily_key", b["name"]!!.jsonPrimitive.content)
+        assertEquals("foursquare_key", b["name"]!!.jsonPrimitive.content)
         assertEquals(secret, b["value"]!!.jsonPrimitive.content)
         assertEquals("application/json", t.headers[0]["Content-Type"])
         assertFalse(s.toString().contains(secret))
@@ -105,8 +112,8 @@ class ReglagesTest {
     }
 
     @Test fun `an answer about another key, or unreadable, is refused`() = runTest {
-        for (b in listOf("""{"ok":true,"name":"here_key","set":true}""", """{"ok":true,"name":"tavily_key"}""", """{"ok":false,"name":"tavily_key","set":true}""", "rien")) {
-            try { client(KeysScripted(200 to b)).reglageCle("tavily_key", secret); fail(b) } catch (e: SiteException) {
+        for (b in listOf("""{"ok":true,"name":"here_key","set":true}""", """{"ok":true,"name":"foursquare_key"}""", """{"ok":false,"name":"foursquare_key","set":true}""", "rien")) {
+            try { client(KeysScripted(200 to b)).reglageCle("foursquare_key", secret); fail(b) } catch (e: SiteException) {
                 assertEquals("Réponse du site illisible.", e.message)
             }
         }
@@ -116,14 +123,14 @@ class ReglagesTest {
         val t = KeysScripted()
         val c = client(t)
         val bad = listOf(
-            "inventee" to "x", "tavily_key" to "", "tavily_key" to "a".repeat(513), "tavily_key" to "deux\nlignes", "tavily_key" to "tab\tulation",
+            "inventee" to "x", "foursquare_key" to "", "foursquare_key" to "a".repeat(513), "foursquare_key" to "deux\nlignes", "foursquare_key" to "tab\tulation",
             "mapbox_public_token" to "sk.abc", "nextcloud_url" to "http://nuage.example",
         )
         for ((n, v) in bad) {
             try { c.reglageCle(n, v); fail("$n") } catch (e: SiteException) { assertEquals(0, e.status); assertFalse(e.message!!.contains(v.ifEmpty { "\u0000" })) }
         }
         assertEquals(0, t.calls.size)
-        assertNull(ReglagesWire.problem("tavily_key", "a".repeat(512)))
+        assertNull(ReglagesWire.problem("foursquare_key", "a".repeat(512)))
         assertNull(ReglagesWire.problem("mapbox_public_token", "pk.abc"))
         assertNull(ReglagesWire.problem("nextcloud_url", "https://nuage.example"))
     }
@@ -131,13 +138,13 @@ class ReglagesTest {
     @Test fun `the value is in no exception, even when the site repeats it`() = runTest {
         val echo = """{"ok":false,"error":"bad value $secret"}"""
         for (status in listOf(400, 401, 403, 404, 429, 500, 502, 503)) {
-            try { client(KeysScripted(status to echo)).reglageCle("tavily_key", secret); fail("$status") } catch (e: SiteException) {
+            try { client(KeysScripted(status to echo)).reglageCle("foursquare_key", secret); fail("$status") } catch (e: SiteException) {
                 assertEquals(status, e.status)
                 val all = listOf(e.message, e.error, e.toString(), e.stackTraceToString()).joinToString(" ")
                 assertFalse("$status : $all", all.contains(secret))
             }
         }
-        try { client(KeysScripted(200 to """{"ok":true,"name":"x","value":"$secret"}""")).reglageCle("tavily_key", secret); fail() } catch (e: SiteException) {
+        try { client(KeysScripted(200 to """{"ok":true,"name":"x","value":"$secret"}""")).reglageCle("foursquare_key", secret); fail() } catch (e: SiteException) {
             assertFalse(e.stackTraceToString().contains(secret))
         }
     }

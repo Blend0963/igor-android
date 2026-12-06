@@ -55,9 +55,12 @@ class IgorApp : Application() {
         // Le guidage vers l'autoradio : la trame part signée au site, quand le téléphone est dans la voiture (et que la
         // télécommande est permise) ; les gestes `trajet_*` de l'autoradio arrivent au moteur d'Explorer par le même pont.
         work.igor.telephone.actions.TrajetDistant.branche(ctx)
+        // Le guidage qui continue sans l'écran d'Explorer : la notification « Guidage en cours », l'arrêt hors de la voiture.
+        work.igor.telephone.guidage.GuidageNotification.branche(ctx)
         // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor », « Igor prépare » une randonnée) et la maison
         // (zone.home, zones, présence).
-        SourceIgor.ouvre = { Site.client(ctx)?.let(::IgorDuSite) }
+        // Sur l'autoradio (rôle voiture), le repli court est coupé à 120 caractères.
+        SourceIgor.ouvre = { Site.client(ctx)?.let { IgorDuSite(it, court = work.igor.commun.DeviceRules.car(Store(ctx).role)) } }
         // « Partir à l'heure » : le capteur du prochain départ, s'il est lisible par ce téléphone (son rôle).
         SourceGuidage.prochainDepart = {
             Site.client(ctx)?.states()?.firstOrNull { it.entityId == "sensor.igor_prochain_depart" }

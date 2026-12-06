@@ -16,7 +16,6 @@ class ReglagesShots {
         ServiceKey("traffic_key", "TomTom", "Carte", false),
         ServiceKey("here_key", "HERE", "Carte", false),
         ServiceKey("foursquare_key", "Foursquare", "Lieux et recherche", true),
-        ServiceKey("tavily_key", "Tavily", "Lieux et recherche", false),
         ServiceKey("prim_key", "PRIM (Île-de-France Mobilités)", "Transports", true),
         ServiceKey("sncf_key", "SNCF", "Transports", false),
         ServiceKey("nextcloud_url", "Nextcloud (adresse)", "Nextcloud", true),
@@ -38,5 +37,6 @@ class ReglagesShots {
         ReglagesView(ReglagesUi(lockSet = true, problem = "Le site n'a pas encore les réglages : mettez Igor à jour."), ReglagesActions())
     }
 
-    @Test fun sansVerrou() = paparazzi.snapshot { ReglagesView(ReglagesUi(lockSet = false), ReglagesActions()) }
+    /** Sans verrou (il est un choix) : les clés sont là ; un envoi demande une confirmation à l'écran. */
+    @Test fun sansVerrou() = paparazzi.snapshot { ReglagesView(ReglagesUi(lockSet = false, keys = keys), ReglagesActions()) }
 }

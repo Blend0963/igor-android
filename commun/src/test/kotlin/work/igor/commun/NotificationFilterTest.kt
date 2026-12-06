@@ -98,3 +98,20 @@ class NotificationFilterTest {
         assertEquals(rows.size, rows.map { it.first }.toSet().size)
     }
 }
+
+/** Retour de route n° 7 : un résumé de groupe seul (le message n'est que là) est gardé ; avec ses enfants, il ne l'est pas. */
+class ResumeSeulTest {
+    private val resume = PostedNotification("com.exemple.messagerie", false, true, true, false, "msg", "Paul", "On mange à 20 h ?", group = "g1")
+    private val enfant = resume.copy(groupSummary = false)
+
+    @Test fun `un resume seul dans son groupe est garde, accompagne il ne l'est pas`() {
+        assertTrue(NotificationFilter.seulDeSonGroupe(resume, listOf(resume)))
+        assertTrue(NotificationFilter.keeps(resume, ME, emptySet(), seulDeSonGroupe = true))
+        assertFalse(NotificationFilter.seulDeSonGroupe(resume, listOf(resume, enfant)))
+        assertFalse(NotificationFilter.keeps(resume, ME, emptySet()))
+        // Un enfant d'une autre application ne compte pas.
+        assertTrue(NotificationFilter.seulDeSonGroupe(resume, listOf(resume, enfant.copy(pkg = "autre"))))
+        // Sans groupe : jamais « seul » (rien à quoi le rattacher).
+        assertFalse(NotificationFilter.seulDeSonGroupe(resume.copy(group = null), listOf(resume.copy(group = null))))
+    }
+}

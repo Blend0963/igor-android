@@ -62,7 +62,7 @@ object Jeu {
         CONTACT.copy(defauts = SAIN.copy(codes = emptyList(), effacement = Effacement(reussi, message, a)))
 
     val CARNET = CarnetVu(
-        a = MAINTENANT - 3_600_000L, km = 233_260,
+        a = MAINTENANT - 3_600_000L, km = 123_456,
         echeances = listOf(
             EcheanceVue("Vidange", 8_800, null, EtatEcheance.Ok), EcheanceVue("CT", null, 593, EtatEcheance.Ok),
             EcheanceVue("Filtre à air", 38_800, null, EtatEcheance.Ok), EcheanceVue("Filtre gasoil", 59_000, null, EtatEcheance.Ok),

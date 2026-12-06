@@ -128,6 +128,9 @@ class EnvoyeurIgor(
     /** Un geste du carnet : mis dans la file, il part quand Igor répond. */
     fun geste(g: Geste) { file.ajoute(Elements.geste(g, horloge.maintenant())) }
 
+    /** Un recalage du kilométrage : mis dans la file ; rend l'identifiant de l'élément, ou null s'il n'y est pas entré. */
+    fun kilometrage(km: Int): String? = Elements.kilometrage(km, horloge.maintenant())?.takeIf(file::ajoute)?.id
+
     override fun file(): EtatFile = file.etat()
 
     /** « Oublier cet appareil » : la file est vidée, pour que rien de cette voiture ne parte vers le site appairé ensuite. */

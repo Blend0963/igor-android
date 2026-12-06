@@ -91,7 +91,7 @@ object AssistantRegles {
 
 object AssistantRappel {
     private const val PREFS = "igor-assistant"
-    private const val NOTIF_ID = 30
+    private const val NOTIF_ID = Notices.ASSISTANT_RAPPEL_ID
     /** Le canal « Igor » (ses messages), créé par [Notices.channels]. */
     private const val CANAL = "igor"
     internal const val ACTION_PLUS_TARD = "work.igor.telephone.ASSISTANT_PLUS_TARD"

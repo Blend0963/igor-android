@@ -37,8 +37,11 @@ data class Cout(val litres: Double, val prixLitre: Double?, val carburant: Doubl
 object Choix {
     /** La consommation par défaut du site (consumption), en L/100 km. */
     const val CONSOMMATION = 6.5
-    /** Sans choix, le premier part au bout de 12 s (25 s quand l'autoradio peut aussi choisir). */
-    const val DELAI_CHOIX_MS = 12_000L
+    /**
+     * Le départ automatique du téléphone : le choisi (le premier sans geste, sinon le dernier touché) part au bout de
+     * 10 s, compté à l'écran (le site : 12 s, sans compte ; 25 s quand l'autoradio peut aussi choisir).
+     */
+    const val DELAI_CHOIX_MS = 10_000L
 
     /** En voiture : le plus rapide, le plus court, sans autoroute, sans péage, sans ZFE (sauf ce qu'on évite déjà). */
     fun demandes(evites: List<String>): List<Demande> {

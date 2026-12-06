@@ -81,6 +81,10 @@ import work.igor.voiture.envoi.OrdresObd
 import work.igor.voiture.gps.EtatGpsUsb
 import work.igor.voiture.obd.ChoixMesures
 import work.igor.voiture.trajet.SuiviTrajet
+import work.igor.voiture.trajet.KmVivant
+import work.igor.voiture.trajet.KmVu
+import work.igor.voiture.trajet.SortRecalage
+import work.igor.voiture.envoi.EtatElement
 import java.io.File
 
 /**
@@ -112,6 +116,8 @@ object Autoradio {
     private const val CLE_ECRAN = "ecran.allume"
     private const val CLE_IGNORES = "defauts.ignores"
     private const val CLE_MICRO = "micro.appel"
+    /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
+    private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
     private const val CARNET_MS = 5 * 60_000L
     private const val APPLICATIONS_MAX = 40
 
@@ -124,6 +130,19 @@ object Autoradio {
     private val envoyeur by lazy { EnvoyeurIgor({ porte() }, file, { reglages.nomVoiture }, HorlogeAndroid) }
     private val gps by lazy { GpsUsb(app, memoire, Voiture.journal) }
     private val recherche by lazy { RechercheAdaptateurs(app) }
+    /**
+     * Le kilométrage vivant : celui du carnet, plus la distance que le suivi des trajets a intégrée depuis ; un recalage
+     * saisi ici compte tout de suite. Gardé avec les réglages de la voiture (la lecture démarre avant le déverrouillage).
+     */
+    private val kmVivant by lazy {
+        KmVivant(memoire) { id ->
+            when (file.etatDe(id)) {
+                EtatElement.EnAttente -> SortRecalage.EnAttente
+                EtatElement.MisDeCote -> SortRecalage.MisDeCote
+                EtatElement.Parti -> SortRecalage.Fait
+            }
+        }
+    }
     /** Le carnet gardé : la seule donnée de la maison sur l'autoradio, dans le stockage protégé par le verrou de l'appareil. */
     private val carnetGarde by lazy { CarnetGarde(MemoirePrefs(app, "voiture-carnet")) }
 
@@ -152,18 +171,19 @@ object Autoradio {
         Voiture.branchements = { _ ->
             Branchements(
                 moteur = FabriqueMoteur { liaison -> MoteurElm(liaison, Voiture.journal, memoire, reglages, HorlogeAndroid) },
-                trajets = TrajetsRegles(Trajets(SuiviTrajet(memoire, HorlogeAndroid))) { memoire.lit(CLE_TRAJETS) != "0" },
+                trajets = TrajetsRegles(Trajets(SuiviTrajet(memoire, HorlogeAndroid), kmVivant)) { memoire.lit(CLE_TRAJETS) != "0" },
                 envoyeur = envoyeur,
                 gpsUsb = { actif -> gps.suit(actif) },
             )
         }
     }
 
-    /** `SuiviTrajet` (lot A1) sous l'interface que le service attend (lot A3) : tel quel. */
-    private class Trajets(private val s: SuiviTrajet) : SuiviTrajets {
-        override fun recoit(m: work.igor.voiture.Mesure) = s.recoit(m)
-        override fun tic() = s.tic()
-        override fun termine() = s.termine()
+    /** `SuiviTrajet` (lot A1) sous l'interface que le service attend (lot A3), qui donne aussi la distance au kilométrage vivant. */
+    private class Trajets(private val s: SuiviTrajet, private val km: KmVivant) : SuiviTrajets {
+        override fun recoit(m: work.igor.voiture.Mesure) = s.recoit(m).also { compte() }
+        override fun tic() = s.tic().also { compte() }
+        override fun termine() = s.termine().also { compte() }
+        private fun compte() { runCatching { km.suit(listOfNotNull(s.enCours, s.dernier)) } }
         override fun oublie() = s.oublie()
         override val enCours get() = s.enCours
         override val dernier get() = s.dernier
@@ -225,6 +245,11 @@ object Autoradio {
      */
     fun oublie() {
         runCatching { carnetGarde.oublie() }
+        runCatching { kmVivant.oublie() }
+        // Un message en train d'être lu s'arrête : il venait du téléphone de l'ancien propriétaire.
+        runCatching { MessagesAutoradio.arrete() }
+        // L'appel, la musique et les messages du téléphone de l'ancien propriétaire.
+        RemotePhone.clear()
         // La route : les derniers lieux, la mémoire d'Igor sur la route et la reprise du trajet.
         runCatching { RouteAutoradio.oublie() }
         synchronized(this) { client = null; appairage = null }
@@ -272,14 +297,27 @@ object Autoradio {
         override val meteo: StateFlow<String?> = _meteo.asStateFlow()
         override val reglages: ReglagesVus = object : ReglagesVus { override val etat: StateFlow<ReglagesAutoradio> = _reglages.asStateFlow() }
         override fun geste(g: GesteAutoradio) = this@Autoradio.geste(g)
+        override val message: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> get() = MessagesAutoradio.etape
 
         /** La voix : l'écran plein « Parler à Igor », sur le micro de l'autoradio ; la réponse se dit par la voix de la route. */
         @Composable override fun Parler(onFerme: () -> Unit) {
-            ParlerAutoradio.Ecran(appaire(), _reglages.value.sensibilite, { p, suite -> ecran?.demande(p, suite) ?: suite(false) }, onFerme)
+            ParlerAutoradio.Ecran(appaire(), _reglages.value.sensibilite, { p, suite -> ecran?.demande(p, suite) ?: suite(false) }, onFerme) {
+                geste(GesteAutoradio.LireMessages)
+            }
         }
 
         override val route: StateFlow<RouteVue> get() = RouteAutoradio.route
         override val geo: ChercheurLieux get() = RouteAutoradio.chercheur
+    }
+
+    private fun lectureMessages(): Boolean = memoire.lit(CLE_LECTURE_MESSAGES) == "1"
+
+    /** Ce que les messages lus à voix haute demandent au reste de l'autoradio. */
+    private val hoteMessages = object : MessagesAutoradio.Hote {
+        override fun client(): SiteClient? = this@Autoradio.client()
+        override fun sensibilite() = _reglages.value.sensibilite
+        override fun microAppel(): Boolean = memoire.lit(CLE_MICRO) != "0"
+        override fun lectureAuto(): Boolean = lectureMessages()
     }
 
     /** Ce que la route demande au reste de l'autoradio. */
@@ -313,8 +351,11 @@ object Autoradio {
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
-        portee.launch { RemotePhone.state.collect { _telephone.value = Conversions.telephone(it) } }
+        portee.launch { RemotePhone.state.collect { _telephone.value = Conversions.telephone(it, lectureMessages()) } }
+        MessagesAutoradio.demarre(app, hoteMessages, portee)
         portee.launch { envoyeur.joint.collect { majLien() } }
+        // Le kilométrage vivant suit la lecture de la voiture (et la file, pour un recalage qui part).
+        portee.launch { Voiture.etat.collect { majKm() } }
         portee.launch { House.me.collect { rafraichit() } }
         Connection.register(object : ConnectionListener {
             override fun onStatus(status: LinkStatus) {
@@ -382,8 +423,24 @@ object Autoradio {
     /** Le carnet aux écrans, et ce qu'il porte pour le bandeau et les réglages (la météo, le véhicule). */
     private fun montreCarnet(c: Carnet, recu: Long) {
         dernierCarnet = c to recu
-        _carnet.value = Conversions.carnet(c, recu)
+        runCatching { kmVivant.carnet(c.km, c.a) }
+        dernierKm = runCatching { kmVivant.vu() }.getOrNull()
+        _carnet.value = Conversions.carnet(c, recu, dernierKm)
         majMeteo()
+    }
+
+    @Volatile private var dernierKm: KmVu? = null
+
+    /** Le carnet montré, recalculé quand le kilométrage vivant a bougé d'un kilomètre entier ou que le recalage change. */
+    private fun majKm() {
+        val (c, recu) = dernierCarnet ?: return
+        val vu = runCatching { kmVivant.vu() }.getOrNull() ?: return
+        val avant = dernierKm
+        val pareil = avant != null && avant.recalageEnAttente == vu.recalageEnAttente &&
+            avant.km?.toInt() == vu.km?.toInt() && avant.depuisLecture.toInt() == vu.depuisLecture.toInt()
+        if (pareil) return
+        dernierKm = vu
+        _carnet.value = Conversions.carnet(c, recu, vu)
     }
 
     private fun majMeteo() {
@@ -407,6 +464,7 @@ object Autoradio {
         if (r.filet) add(Interrupteur.FiletDeSecurite)
         if (ecranAllume()) add(Interrupteur.EcranAllume)
         if (memoire.lit(CLE_MICRO) != "0") add(Interrupteur.MicroAppel)
+        if (lectureMessages()) add(Interrupteur.LectureAutoMessages)
         if (runCatching { Store(app).homeWanted && Kiosk.homeEnabled(app) }.getOrDefault(false)) add(Interrupteur.EcranAccueil)
     }
 
@@ -522,6 +580,11 @@ object Autoradio {
             )
             is Suite.Regler -> regle(s.interrupteur, s.allume)
             is Suite.Carnet -> { envoyeur.geste(s.geste); envoieFile() }
+            is Suite.Kilometrage -> {
+                val id = envoyeur.kilometrage(s.km)
+                if (id == null) Voiture.signale("La file d'envoi est pleine : le recalage n'a pas été noté.")
+                else { runCatching { kmVivant.recale(s.km, id) }; majKm(); envoieFile() }
+            }
             is Suite.Musique -> when (Conversions.cibleMusique(_reglages.value.musiqueLocale, _telephone.value?.musique, appaire())) {
                 // La musique de l'autoradio même : ses commandes locales.
                 CibleMusique.Locale -> if (!runCatching { musique.commande(s.commande) }.getOrDefault(false)) Voiture.signale("Aucune musique sur l'autoradio.")
@@ -559,6 +622,9 @@ object Autoradio {
             is Suite.Rapports -> RouteAutoradio.rapports(s.k)
             Suite.OublierRapports -> RouteAutoradio.oublieRapports()
             is Suite.Carburant -> RouteAutoradio.carburant(s.carburant)
+            Suite.LireMessages -> MessagesAutoradio.lire()
+            is Suite.ReponseMessage -> MessagesAutoradio.reponse(s.oui)
+            Suite.ArreterMessage -> MessagesAutoradio.arrete()
         }
         rafraichit()
     }
@@ -569,6 +635,7 @@ object Autoradio {
         portee.launch(Dispatchers.IO) {
             val f = try { envoyeur.envoieFile() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
             Voiture.file(f)
+            portee.launch { majKm() }
             gardeHeure()
         }
     }
@@ -596,6 +663,10 @@ object Autoradio {
             Interrupteur.EcranAllume -> garde(CLE_ECRAN)
             // Lu par le volet de la voix à chaque écoute.
             Interrupteur.MicroAppel -> garde(CLE_MICRO)
+            Interrupteur.LectureAutoMessages -> {
+                memoire.ecrit(CLE_LECTURE_MESSAGES, if (allume) "1" else null)
+                _telephone.value = Conversions.telephone(RemotePhone.state.value, allume)
+            }
         }
     }
 

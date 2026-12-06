@@ -27,8 +27,8 @@ import work.igor.telephone.R
 object Traces {
     private const val CH_TRACES = "actions"
     private const val CH_SHARE = "liens"
-    private const val TRACE_BASE = 500
-    private const val OFFER_ID = 520
+    private const val TRACE_BASE = Notices.TRACES_ID
+    private const val OFFER_ID = Notices.TRACES_OFFRE_ID
 
     private fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -65,7 +65,7 @@ object Traces {
             .setAutoCancel(true)
             .hidden(ctx, CH_TRACES, "Igor : action faite")
             .build()
-        next = (next + 1) % 10
+        next = (next + 1) % Notices.TRACES_NOMBRE
         post(ctx, TRACE_BASE + next, n)
     }
 

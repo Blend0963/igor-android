@@ -92,7 +92,7 @@ class GeoFactice : Geo {
  * Igor en mémoire : chaque phrase demandée notée ; une réponse null, c'est un site trop ancien pour la route des phrases.
  * [lieu] : la réponse de la route du lieu touché (les faits notés dans [faits]) ; null : un site qui ne l'a pas encore.
  */
-class IgorFactice(var reponse: (DemandePhrase) -> String? = { "Une phrase d'Igor." }) : IgorPourExplorer {
+class IgorFactice(var reponse: (DemandePhrase) -> String? = { "Une phrase d'Igor." }, override val court: Boolean = false) : IgorPourExplorer {
     val demandes = mutableListOf<DemandePhrase>()
     /** Les contextes demandés (ce que la carte raconte à Igor). */
     val questions: List<String> get() = demandes.map { it.contexte }
@@ -112,8 +112,8 @@ class ChercherEtatTest {
 
     private class Banc(val e: ExplorerEtat, val geo: GeoFactice, val carte: CarteFactice, val igor: IgorFactice, val memoire: MemoireEnRam)
 
-    private fun TestScope.banc(igorOn: Boolean = true, position: PointGeo? = paris): Banc {
-        val b = Banc(ExplorerEtat(), GeoFactice(), CarteFactice(), IgorFactice(), MemoireEnRam())
+    private fun TestScope.banc(igorOn: Boolean = true, position: PointGeo? = paris, igor: IgorFactice = IgorFactice()): Banc {
+        val b = Banc(ExplorerEtat(), GeoFactice(), CarteFactice(), igor, MemoireEnRam())
         b.geo.reponses["places/near"] = { """{"ok":true,"places":[$zinc]}""" }
         b.geo.reponses["places/info"] = { """{"ok":true,"place":$zinc}""" }
         b.geo.reponses["place/more"] = { """{"ok":true,"fsq":{"rating":8.8,"price":"€€","open_now":true},"web":null,"keys":{"foursquare":true,"tavily":false}}""" }
@@ -195,17 +195,89 @@ class ChercherEtatTest {
         assertTrue(b.carte.points[Couche.LIEU_CHOISI]!!.isEmpty())
     }
 
-    @Test fun `Igor has nothing to say - no bubble, and he is not asked again`() = runTest {
+    @Test fun `Igor has nothing to say, nor the short fallback (RIEN) - no bubble, and he is not asked again`() = runTest {
         val b = banc()
         b.igor.lieu = { "  " }
+        b.igor.reponse = { "RIEN" }
         val zinc = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
-        b.e.ouvreFiche(zinc); runCurrent()
+        b.e.ouvreFiche(zinc); runCurrent(); advanceTimeBy(3_001); runCurrent()
         assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
-        assertTrue(b.igor.demandes.isEmpty())
+        assertEquals(1, b.igor.demandes.size)
         b.igor.lieu = { "Enfin." }
         advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent()
         assertEquals(1, b.igor.faits.size)
+        assertEquals(1, b.igor.demandes.size)
         assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
+    }
+
+    @Test fun `no notable fact - a short fallback by the phrase route, 3 s later, from the sheet's public data only`() = runTest {
+        val b = banc()
+        b.igor.lieu = { "" }
+        b.igor.reponse = { " Bistrot bien noté, ouvert maintenant. " }
+        val zinc = Lieu("n42", PointGeo(48.8566, 2.357), "food", "restaurant", "Le Petit Zinc", 3)
+        b.e.ouvreFiche(zinc); runCurrent()
+        assertEquals(1, b.igor.faits.size)
+        // Même cadence que l'appel du lieu : une demande toutes les 3 s au plus, rien montré en attendant.
+        assertTrue(b.igor.demandes.isEmpty())
+        assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
+        advanceTimeBy(3_001); runCurrent()
+        val d = b.igor.demandes.single()
+        assertEquals(work.igor.commun.explorer.InviteIgor.CONSIGNE_REPLI, d.question)
+        assertEquals(FormatPhrase.TEXTE, d.format)
+        assertTrue(d.contexte, d.contexte.contains("Le Petit Zinc") && d.contexte.contains("350 m") && d.contexte.contains("8.8/10"))
+        assertFalse(d.contexte, d.contexte.contains("48.8") || d.contexte.contains("rue Voltaire") || d.contexte.contains("20:00"))
+        assertEquals(PhraseIgor.Dite("Bistrot bien noté, ouvert maintenant."), b.e.lieu.phrase.value)
+        // Une fois par lieu : rouverte, ni le lieu ni le repli ne sont redemandés.
+        advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent(); advanceTimeBy(3_001); runCurrent()
+        assertEquals(1, b.igor.faits.size); assertEquals(1, b.igor.demandes.size)
+        assertEquals(PhraseIgor.Dite("Bistrot bien noté, ouvert maintenant."), b.e.lieu.phrase.value)
+    }
+
+    @Test fun `on the head unit the short fallback is cut to 120 characters, and Rien d'utile shows nothing`() = runTest {
+        val igor = IgorFactice(court = true).also { it.lieu = { "" } }
+        val b = banc(igor = igor)
+        val longue = "Un bistrot de quartier bien noté, ouvert jusqu'à 23 h. " + "Sa terrasse donne sur la place et reste agréable même en hiver grâce aux chauffages."
+        igor.reponse = { longue }
+        b.e.ouvreFiche(Lieu("n42", PointGeo(48.8566, 2.357), "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        advanceTimeBy(3_001); runCurrent()
+        assertEquals(PhraseIgor.Dite("Un bistrot de quartier bien noté, ouvert jusqu'à 23 h."), b.e.lieu.phrase.value)
+        igor.reponse = { "Rien d'utile à dire." }
+        advanceTimeBy(10_000); b.e.ouvreFiche(Lieu("n43", PointGeo(48.8566, 2.358), "food", "cafe", "Le Grand Zinc", 3)); runCurrent()
+        advanceTimeBy(3_001); runCurrent()
+        assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
+        assertEquals(2, igor.demandes.size)
+    }
+
+    @Test fun `the short fallback fails - nothing shown, the sheet stays, asked again at the next opening`() = runTest {
+        val b = banc()
+        b.igor.lieu = { "" }
+        b.igor.reponse = { throw SiteException(429, "Trop de questions : attendez une minute.") }
+        val zinc = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
+        b.e.ouvreFiche(zinc); runCurrent(); advanceTimeBy(3_001); runCurrent()
+        assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
+        assertEquals(Panneau.LIEU, b.e.panneaux.ouvert.value)
+        assertEquals("Le Petit Zinc", b.e.lieu.lieu.value!!.nom)
+        assertEquals(1, b.igor.demandes.size)
+        // Un échec du repli n'est pas un site ancien : la route du lieu reste celle qu'on prend d'abord.
+        b.igor.reponse = { "Enfin." }
+        advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent(); advanceTimeBy(3_001); runCurrent()
+        assertEquals(2, b.igor.faits.size); assertEquals(2, b.igor.demandes.size)
+        assertEquals(PhraseIgor.Dite("Enfin."), b.e.lieu.phrase.value)
+    }
+
+    @Test fun `another sheet opened while the fallback waits - the fallback is dropped, and asked again later`() = runTest {
+        val b = banc()
+        b.igor.lieu = { if (it.id == "n42") "" else "Il ferme dans vingt minutes." }
+        val zinc = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
+        b.e.ouvreFiche(zinc); runCurrent()
+        advanceTimeBy(1_000)
+        b.e.ouvreFiche(Lieu("n43", paris, "food", "restaurant", "Le Grand Zinc", 3)); runCurrent()
+        advanceTimeBy(2_001); runCurrent()
+        assertTrue(b.igor.demandes.isEmpty())
+        assertEquals(PhraseIgor.Dite("Il ferme dans vingt minutes."), b.e.lieu.phrase.value)
+        advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent(); advanceTimeBy(3_001); runCurrent()
+        assertEquals(3, b.igor.faits.size); assertEquals(1, b.igor.demandes.size)
+        assertEquals(PhraseIgor.Dite("Une phrase d'Igor."), b.e.lieu.phrase.value)
     }
 
     @Test fun `when Igor cannot answer by himself the sheet shows no bubble`() = runTest {
@@ -223,16 +295,43 @@ class ChercherEtatTest {
         assertEquals(PhraseIgor.Aucune, sans.e.lieu.phrase.value)
     }
 
-    @Test fun `Igor's word on a place is asked once per place, even when it failed`() = runTest {
+    @Test fun `a failed word (quota, network) is not kept - asked again at the next opening, nothing shown meanwhile`() = runTest {
         val b = banc()
-        b.igor.lieu = { throw SiteException(502, "Igor ne répond pas.") }
+        b.igor.lieu = { throw SiteException(429, "Trop de questions : attendez une minute.") }
         val zinc = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
         b.e.ouvreFiche(zinc); runCurrent()
         assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
         b.igor.lieu = { "Enfin." }
         advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent()
-        assertEquals(1, b.igor.faits.size)
+        assertEquals(2, b.igor.faits.size)
+        assertEquals(PhraseIgor.Dite("Enfin."), b.e.lieu.phrase.value)
+        // Dite : gardée, plus redemandée.
+        advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent()
+        assertEquals(2, b.igor.faits.size)
+    }
+
+    @Test fun `a Mapbox place touched while the guidance session holds the map - Igor is still asked`() = runTest {
+        val b = banc()
+        b.geo.reponses["places/near"] = { """{"ok":true,"places":[]}""" }
+        // Comme dans l'application : la session du guidage (moteur sur le relais) attachée à la même carte que l'écran.
+        val session = work.igor.explorer.ecrans.etat.SessionGuidage(b.e, backgroundScope, moteur = { kotlinx.coroutines.awaitCancellation() })
+        session.attache(b.carte); session.visible(true); session.demarre()
+        backgroundScope.launch { work.igor.explorer.ecrans.etat.LiaisonCarte(b.e, b.carte).suis() }
+        runCurrent()
+        val cafe = work.igor.commun.explorer.PoisMapbox.lieu("Café de Flore", "cafe", "food_and_drink", null, PointGeo(48.854, 2.3325), "777")!!
+        b.carte.toucheLieu(cafe); runCurrent()
+        assertEquals("Café de Flore", b.igor.faits.single().nom)
+        assertEquals(PhraseIgor.Dite("Il ferme dans vingt minutes."), b.e.lieu.phrase.value)
+        // Sans fait notable, le site répond un texte vide, et le repli court RIEN : pas de bulle.
+        b.igor.lieu = { "" }
+        b.igor.reponse = { "RIEN" }
+        advanceTimeBy(10_000)
+        b.carte.toucheLieu(work.igor.commun.explorer.PoisMapbox.lieu("Le Procope", "restaurant", "food_and_drink", null, PointGeo(48.853, 2.338), "778")!!); runCurrent()
+        advanceTimeBy(3_001); runCurrent()
+        assertEquals(2, b.igor.faits.size)
+        assertEquals(1, b.igor.demandes.size)
         assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
+        session.termine()
     }
 
     @Test fun `places opened one after the other - one word every 3 s at most, and nothing shown while waiting`() = runTest {

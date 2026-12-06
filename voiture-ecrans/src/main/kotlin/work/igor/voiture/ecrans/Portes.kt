@@ -35,6 +35,12 @@ data class CarnetVu(
     val dernierTrajet: DernierTrajetVu?,
     /** Les gestes que le site sait relayer : les autres tuiles ne sont pas montrées. */
     val gestes: List<GesteCarnet>,
+    /** Le site sait recaler le kilométrage de la maison : le bouton « Recaler » est montré. */
+    val recalage: Boolean = false,
+    /** Les km roulés depuis la lecture du carnet, déjà comptés dans [km] et retirés des échéances ; 0 : rien. */
+    val roule: Int = 0,
+    /** Le kilométrage saisi sur l'autoradio, tant que la maison ne l'a pas ; null : aucun. */
+    val recalageEnAttente: Int? = null,
 )
 data class EcheanceVue(val nom: String, val resteKm: Int?, val resteJours: Int?, val etat: EtatEcheance)
 enum class EtatEcheance { Ok, Bientot, Depasse }
@@ -54,8 +60,11 @@ enum class GesteCarnet(val mot: String) {
 data class TelephoneVu(
     /** Posé sur le socle (dans la voiture). */
     val present: Boolean,
+    /** Les messages non lus. */
     val messages: Int,
+    /** Le plus récent : « Paul · WhatsApp » ; jamais son texte. */
     val dernierMessage: String?,
+    /** Annoncés à leur arrivée ([Interrupteur.LectureAutoMessages]). */
     val lectureAuto: Boolean,
     val musique: MusiqueVue?,
 )
@@ -139,6 +148,8 @@ enum class Interrupteur {
     GpsUsb,
     /** Igor. [MicroAppel] : « Parler à Igor » écoute par le micro des appels (réduction du bruit). */
     ConnexionPermanente, Notifications, MicroAppel,
+    /** Les messages du téléphone annoncés à leur arrivée (« Message de Paul sur WhatsApp, je le lis ? ») ; éteint au départ. */
+    LectureAutoMessages,
     /** Démarrage. */
     DemarrerSeul, FiletDeSecurite, EcranAccueil,
     /** Cet écran. */
@@ -174,6 +185,8 @@ sealed interface GesteAutoradio {
     data class Regler(val interrupteur: Interrupteur, val allume: Boolean) : GesteAutoradio
     /** Mis dans la file : part quand Igor répond. */
     data class Carnet(val geste: GesteCarnet) : GesteAutoradio
+    /** Le kilométrage recalé (0 à 2 000 000), confirmé, à l'arrêt : mis dans la file comme un geste du carnet. */
+    data class RecalerKm(val km: Int) : GesteAutoradio
     data class Musique(val commande: CommandeMusique) : GesteAutoradio
     data class OuvrirApplication(val id: String) : GesteAutoradio
     /** L'écran « Téléphone » de l'application. */
@@ -216,6 +229,14 @@ sealed interface GesteAutoradio {
     /** Oublier les rapports appris (autre voiture, boîte changée). */
     data object OublierRapports : GesteAutoradio
     data class ChoisirCarburant(val carburant: Carburant) : GesteAutoradio
+
+    // ── Les messages du téléphone, lus à voix haute ──
+    /** La carte « Messages » touchée (ou « lis mes messages ») : le déroulé commence. */
+    data object LireMessages : GesteAutoradio
+    /** Oui ou non à la question posée (« Le lire ? », « Répondre ? », « Envoyer ? »). */
+    data class ReponseMessage(val oui: Boolean) : GesteAutoradio
+    /** Tout s'arrête (rien n'est envoyé). */
+    data object ArreterMessage : GesteAutoradio
 }
 
 /** Tout ce que les écrans demandent au reste : ils ne voient ni Bluetooth ni réseau. */
@@ -237,7 +258,10 @@ interface PortesAutoradio {
     val route: StateFlow<RouteVue> get() = ROUTE_IMMOBILE
     /** Chercher et Stations par la porte geo signée du site ; null : rien n'est demandé (captures, non appairé). */
     val geo: ChercheurLieux? get() = null
+    /** Le déroulé d'un message lu à voix haute ; null : aucun. */
+    val message: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> get() = AUCUN_MESSAGE
 }
 
 /** La route d'un hôte qui ne la calcule pas : rien de guidé. */
 private val ROUTE_IMMOBILE: StateFlow<RouteVue> = MutableStateFlow(RouteVue())
+private val AUCUN_MESSAGE: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> = MutableStateFlow(null)

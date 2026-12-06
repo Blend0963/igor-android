@@ -46,7 +46,7 @@ object Textes {
     private const val INSECABLE = ' '
     const val VIDE = "—"
 
-    /** 233260 → « 233 260 ». */
+    /** 123456 → « 123 456 ». */
     fun entier(v: Long): String {
         val s = abs(v).toString().reversed().chunked(3).joinToString(INSECABLE.toString()).reversed()
         return if (v < 0) "-$s" else s

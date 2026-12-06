@@ -45,7 +45,8 @@ import work.igor.explorer.ecrans.ui.Texte
 
 /**
  * Le choix de l'itinéraire (croquis 59, image 6) : les modes, deux ou trois choix (le choisi en bleu) avec leurs puces
- * (radars, bouchons, gazole, péage, ZFE, météo) et leur coût, les évitements, les étapes, « Partir ».
+ * (radars, bouchons, gazole, péage, ZFE, météo) et leur coût, puis les évitements et les étapes ; le départ compté, « Annuler » et « Partir » restent en bas
+ * (PiedPanneauItineraires).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,6 +71,7 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         choix.forEachIndexed { i, c -> CarteChoix(c, i == choisi, mode) { it.choisis(i) } }
     }
+    // Le départ compté, Annuler et Partir : fixés en bas de la feuille (PiedPanneauItineraires), jamais à faire défiler.
     if (mode == ModeTrajet.VOITURE) {
         Section("Éviter")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -92,15 +94,60 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
             Texte("Ajouter une étape : un appui long sur la carte", Couleurs.pale, 14.sp)
         }
     }
-    Spacer(Modifier.height(14.dp))
+}
+
+/**
+ * Le pied de la feuille des itinéraires (Feuille, `pied`, hors du défilement) : le départ compté, puis « Annuler » et
+ * « Partir ». Fixé en bas : visible sans défiler en 1024 × 600 comme en 1280 × 720, quel que soit le nombre de choix.
+ */
+@Composable
+fun PiedPanneauItineraires(etat: ExplorerEtat) {
+    val it = etat.itineraires
+    val choix by it.choix.collectAsState()
+    val choisi by it.choisi.collectAsState()
+    val departDans by it.departDans.collectAsState()
+    departDans?.let { n -> CompteARebours(n, choix.getOrNull(choisi)?.option?.libelle, it::attends) }
+    PiedItineraires(partirPossible = choix.isNotEmpty(), departDans = departDans, onAnnuler = { etat.retour() }, onPartir = it::partir)
+}
+
+/**
+ * Le départ automatique, compté (« Départ dans 8 s ») : toucher la pastille l'arrête (« Attendre »), la feuille reste
+ * et « Partir » attend le doigt.
+ */
+@Composable
+internal fun CompteARebours(secondes: Int, libelle: String?, onAttendre: () -> Unit) {
+    val forme = RoundedCornerShape(14.dp)
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(forme).background(Couleurs.teinte(Couleurs.bleu, 0.14f))
+        .border(1.dp, Couleurs.bleu.copy(alpha = .45f), forme).clickable(role = Role.Button, onClick = onAttendre)
+        .semantics { contentDescription = "Départ dans $secondes secondes. Toucher pour attendre." }
+        .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Picto("timer-sand", Couleurs.bleu, 20.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Texte("Départ dans $secondes s", Couleurs.texte, 16.sp, poids = FontWeight.Medium, lignes = 1)
+            libelle?.let { l -> Texte(l, Couleurs.pale, 13.sp, lignes = 1) }
+        }
+        Texte("Attendre", Couleurs.bleu, 14.sp, poids = FontWeight.Medium)
+    }
+}
+
+/** « Annuler » (retour à l'étape d'avant) et « Partir » ; pendant le compte, « Partir » montre les secondes. */
+@Composable
+internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnuler: () -> Unit, onPartir: () -> Unit) {
     val forme = RoundedCornerShape(16.dp)
-    Row(Modifier.fillMaxWidth().height(54.dp).clip(forme).background(if (choix.isEmpty()) Couleurs.carte2 else Couleurs.bleu)
-        .clickable(enabled = choix.isNotEmpty(), role = Role.Button, onClick = it::partir),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        val c = if (choix.isEmpty()) Couleurs.sourd else Couleurs.fond
-        Picto("navigation-variant", c, 22.dp)
-        Spacer(Modifier.width(8.dp))
-        Texte("Partir", c, 17.sp, poids = FontWeight.Medium)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.weight(0.42f).height(54.dp).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme)
+            .clickable(role = Role.Button, onClick = onAnnuler), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Texte("Annuler", Couleurs.texte, 17.sp, poids = FontWeight.Medium)
+        }
+        Row(Modifier.weight(1f).height(54.dp).clip(forme).background(if (partirPossible) Couleurs.bleu else Couleurs.carte2)
+            .clickable(enabled = partirPossible, role = Role.Button, onClick = onPartir),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            val c = if (partirPossible) Couleurs.fond else Couleurs.sourd
+            Picto("navigation-variant", c, 22.dp)
+            Spacer(Modifier.width(8.dp))
+            Texte(if (departDans != null) "Partir · $departDans s" else "Partir", c, 17.sp, poids = FontWeight.Medium)
+        }
     }
 }
 

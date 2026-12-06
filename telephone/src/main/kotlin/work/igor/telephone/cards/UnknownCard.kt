@@ -17,14 +17,10 @@ private val KINDS = mapOf(
     "entities" to "entités", "history-graph" to "historique",
 )
 
-/** The cards still to come here (the network drawn, the world map): said plainly, without a way elsewhere. */
-private val COMING = setOf("netmap", "map", "dns-map")
-
-/** A card not drawn here: one still to come is said plainly; any other shows only its title, discreetly. */
+/** A card not drawn here (none is still to come): only its title, discreetly. */
 @Composable
-fun UnknownCard(card: Card.Unknown, env: CardEnv) {
+fun UnknownCard(card: Card.Unknown, @Suppress("UNUSED_PARAMETER") env: CardEnv) {
     val kind = card.type.removePrefix("custom:").removePrefix("igor-").removeSuffix("-card")
     val name = card.title ?: KINDS[kind] ?: kind.replace('-', ' ').ifBlank { "carte" }
-    if (kind in COMING) Frame(name) { Text("À venir dans l'application.", style = text.copy(fontSize = 14.sp, color = IgorColors.pale)) }
-    else Text(name, style = text.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp), maxLines = 1)
+    Text(name, style = text.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp), maxLines = 1)
 }

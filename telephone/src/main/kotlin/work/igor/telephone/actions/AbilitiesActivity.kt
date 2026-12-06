@@ -85,6 +85,13 @@ class AbilitiesActivity : ComponentActivity() {
                 ignoredCount = Abilities.ignoredApps(ctx).packages.size,
                 dockTrips = Abilities.dockTrips(ctx), location = LocationAccess.any(ctx), overlay = Abilities.overlayGranted(ctx),
                 carAddress = ctx.carAddress, dockWireless = Abilities.dockWireless(ctx),
+                liaison = work.igor.telephone.socle.Liaison.etat(ctx),
+                liaisonDernier = work.igor.telephone.socle.Liaison.dernier(ctx)?.let { (o, r, _) -> work.igor.commun.liaison.LiaisonContrat.resume(o, r) },
+                carMessages = Abilities.carMessages(ctx),
+                listener = work.igor.commun.EtatEcouteur.phrase(
+                    voulue = Abilities.wanted(ctx, Capability.Notifications), accordee = Abilities.listenerGranted(ctx),
+                    branche = IgorNotificationListener.connected(), gardees = IgorNotificationListener.visible(ctx, null).size,
+                ),
             )
             Box(Modifier.fillMaxSize()) {
                 AbilitiesView(info, AbilitiesActions(
@@ -105,7 +112,14 @@ class AbilitiesActivity : ComponentActivity() {
                         changed()
                     },
                     onGrantLocation = { dockLocation.launch(LocationAccess.foreground) },
-                    onDockWireless = { on -> Abilities.setDockWireless(ctx, on); changed() },
+                    onDockWireless = { on ->
+                        Abilities.setDockWireless(ctx, on)
+                        // L'appareil de la voiture et l'accès au Bluetooth : chooseCar demande l'accès d'abord.
+                        val acces = Abilities.bluetoothPermission()?.let { Abilities.has(ctx, it) } ?: true
+                        if (on && (ctx.carAddress == null || !acces)) chooseCar()
+                        changed()
+                    },
+                    onCarMessages = { on -> Abilities.setCarMessages(ctx, on); changed() },
                     onOverlay = { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) },
                     onBack = ::finish,
                 ))
@@ -137,7 +151,9 @@ class AbilitiesActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // De retour des réglages d'Android (accès aux notifications, ne pas déranger).
+        // De retour des réglages d'Android (accès aux notifications, ne pas déranger) ; l'écouteur oublié est rebranché.
+        IgorNotificationListener.rebranche(this)
+        IgorNotificationListener.instance?.get()?.let { l -> runCatching { l.relit() } }
         changed()
     }
 
@@ -145,6 +161,7 @@ class AbilitiesActivity : ComponentActivity() {
         tick++
         PhoneLink.refresh()
         work.igor.telephone.socle.SocleLink.refresh()
+        work.igor.telephone.socle.MonteeLink.refresh()
     }
 
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()

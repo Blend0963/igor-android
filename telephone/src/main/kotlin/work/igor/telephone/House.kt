@@ -58,6 +58,8 @@ object House {
         Talk(
             ask = { q -> withClient(95_000) { it.ask(q) } },
             transcribe = { audio, mime -> withClient(60_000) { it.transcribe(audio, mime) } },
+            // Une question avec des images (« Qu'est-ce que c'est ? ») : Igor lit les images avant de répondre.
+            askWith = { q, images -> withClient(95_000) { it.ask(q, images) } },
         )
     }
 
@@ -185,5 +187,8 @@ object House {
         _me.value = null; _board.value = null; _others.value = emptyMap(); _landing.value = null; _problem.value = null
         store.replaceAll(emptyList())
         talk.clear()
+        // L'état du téléphone poussé à l'autoradio, et les images qui attendaient la prochaine question.
+        work.igor.telephone.actions.RemotePhone.clear()
+        work.igor.telephone.coeur.PiecesConversation.vide()
     }
 }

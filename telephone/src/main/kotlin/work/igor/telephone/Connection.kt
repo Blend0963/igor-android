@@ -48,6 +48,7 @@ import work.igor.commun.LinkHandler
 import work.igor.commun.LinkSource
 import work.igor.commun.LinkStatus
 import work.igor.commun.SeenIds
+import work.igor.commun.SigneDeVie
 import work.igor.telephone.position.PositionLink
 import work.igor.telephone.position.PositionPrefs
 import work.igor.telephone.position.LocationAccess
@@ -140,6 +141,8 @@ class ConnectionService : Service() {
         Connection.register(work.igor.telephone.actions.PhoneLink)
         // Le socle : le trajet enregistré quand le téléphone charge, connecté à la voiture.
         Connection.register(work.igor.telephone.socle.SocleLink)
+        // La montée en voiture : sur le socle, voiture ou autoradio démarrés, le Bluetooth allumé et connecté (Igor Liaison).
+        Connection.register(work.igor.telephone.socle.MonteeLink)
     }
 
     /** Android a refusé le premier plan (onCreate) : le service s'arrête sans rien lancer. */
@@ -172,12 +175,24 @@ class ConnectionService : Service() {
             link.status.collect { s ->
                 Connection.setStatus(s)
                 if (s == LinkStatus.Connected) Site.keep(applicationContext, client)
+                // Le flux perdu : les messages du téléphone poussés à l'autoradio ne sont plus tenus à jour.
+                else work.igor.telephone.actions.RemotePhone.oublieMessages()
             }
+        }
+        // Le signe de vie de l'autoradio (SigneDeVie) : son état, signé, toutes les 60 s tant que le flux est ouvert,
+        // pour que le site ne le compte pas hors ligne quand il n'a aucune lecture OBD à envoyer.
+        val signe = scope.launch {
+            SigneDeVie(envoie = {
+                val c = Site.client(applicationContext) ?: return@SigneDeVie
+                try { c.sendState(work.igor.telephone.position.DeviceStateReporter.etat(applicationContext)) } finally { Site.keep(applicationContext, c) }
+            }).suis(link.status) { DeviceRules.car(Store(applicationContext).role) }
         }
         try {
             link.run()
         } finally {
+            signe.cancel()
             watch.cancel()
+            work.igor.telephone.actions.RemotePhone.oublieMessages()
             Site.keep(applicationContext, client)
         }
         // Refusé par le site : l'état le dit dans les réglages ; le service s'arrête (rien ne sert d'insister).
@@ -202,8 +217,9 @@ class ConnectionService : Service() {
                 is Event.Action -> work.igor.telephone.actions.PhoneActions.handle(this@ConnectionService, e.request)
                 // L'autoradio : l'état du téléphone du propriétaire, pour son écran « Téléphone ».
                 is Event.Phone -> work.igor.telephone.actions.RemotePhone.update(e.state)
-                // La voiture du même propriétaire tourne ou non : le socle sur un chargeur sans fil (SocleLink).
-                is Event.Voiture -> work.igor.telephone.socle.SocleLink.voitureEnMarche(e.marche)
+                // La voiture du même propriétaire tourne ou non, son autoradio en ligne ou non : la montée en voiture (MonteeLink).
+                is Event.Voiture -> work.igor.telephone.socle.MonteeLink.voitureEnMarche(e.marche)
+                is Event.Autoradio -> work.igor.telephone.socle.MonteeLink.autoradioEnLigne(e.enLigne)
                 // La batterie et l'écran : DeviceStateReporter (PositionLink), à chaque changement notable.
                 else -> {}
             }
@@ -260,7 +276,9 @@ class ConnectionService : Service() {
             val prefs = PositionPrefs(ctx)
             val role = Store(ctx.applicationContext).role
             val wanted = (prefs.phonePosition && DeviceRules.sendsOwnPosition(role)) || (prefs.gpsRelay && DeviceRules.relaysGps(role)) ||
-                work.igor.telephone.socle.SocleLink.enregistre
+                work.igor.telephone.socle.SocleLink.enregistre ||
+                // Un guidage d'Explorer en cours : sa position doit arriver l'écran fermé (GuidageNotification).
+                work.igor.commun.guidage.GuidageEnCours.actif
             return if (wanted && LocationAccess.any(ctx)) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         }
     }

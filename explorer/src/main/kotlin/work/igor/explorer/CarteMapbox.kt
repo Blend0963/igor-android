@@ -436,9 +436,11 @@ class CarteMapbox(
     }
 
     override fun suivi(actif: Boolean, orientation: Orientation) {
+        val suivait = suivi
         suivi = actif
         this.orientation = orientation
-        if (actif) suis() else vue.viewport.idle()
+        // Déjà arrêtée (un geste, un cadre) : rien à couper, l'animation en cours continue.
+        if (actif) suis() else if (suivait) vue.viewport.idle()
     }
 
     private fun suis() {
@@ -459,6 +461,7 @@ class CarteMapbox(
     override fun recentre(point: PointGeo, zoom: Double?) {
         suivi = false
         vue.viewport.idle()
+        ecouteur?.suiviCoupe()
         carte.easeTo(CameraOptions.Builder().center(Point.fromLngLat(point.lon, point.lat)).apply { if (zoom != null) zoom(zoom) }.build(), mapAnimationOptions { duration(700L) })
     }
 
@@ -466,6 +469,7 @@ class CarteMapbox(
         if (points.isEmpty()) return
         suivi = false
         vue.viewport.idle()
+        ecouteur?.suiviCoupe()
         val m = (margeDp * densite).toDouble()
         @Suppress("DEPRECATION")
         val c = carte.cameraForCoordinates(points.map { Point.fromLngLat(it.lon, it.lat) }, CameraOptions.Builder().build(), EdgeInsets(m, m, m, m), null, null)

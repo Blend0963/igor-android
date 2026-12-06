@@ -6,4 +6,6 @@
     <string name="widget_grand">Le résumé, les lampes et la barre pour demander</string>
     <string name="widget_page">Une page entière pour Igor</string>
     <string name="raccourci_parler">Parler à Igor</string>
+    <!-- La même que dans Igor Liaison (permission work.igor.permission.LIAISON, déclarée par les deux applications). -->
+    <string name="liaison_permission_description">Allumer le Bluetooth et se connecter à l\'appareil Bluetooth de la voiture déjà appairé.</string>
 </resources>

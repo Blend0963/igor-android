@@ -75,9 +75,16 @@ import work.igor.telephone.position.PositionSettings
 import work.igor.telephone.position.RelaySettings
 import work.igor.telephone.voiture.Autoradio
 import work.igor.telephone.voiture.Tuiles
+import work.igor.telephone.coeur.CoeurPage
+import work.igor.telephone.coeur.LectureVoix
+import work.igor.telephone.coeur.OngletCoeur
+import work.igor.telephone.coeur.PiecesConversation
+import work.igor.telephone.coeur.ReglagesCoeurPage
+import work.igor.telephone.coeur.ReveilPage
+import work.igor.telephone.coeur.rememberExtrasConversation
 import androidx.compose.foundation.layout.fillMaxWidth
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -180,8 +187,18 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_TALK, false)) screen = Screen.Talk
+        recoitImages(intent)
         handleOrder(intent)
     }
+
+    /** Les images partagées vers Igor (« Partager vers Igor ») attendent la prochaine question de la conversation. */
+    private fun recoitImages(i: Intent?) {
+        if (i?.hasExtra(PiecesConversation.EXTRA_IMAGES) != true) return
+        lifecycleScope.launch { PiecesConversation.depuis(this@MainActivity, i)?.let(::dire) }
+    }
+
+    /** Une phrase courte par-dessus la conversation (son bandeau n'est pas dessiné là) : un refus d'image, une voix muette. */
+    private fun dire(t: String) { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show() }
 
     /** An order of Igor brought here by the connection (checked: only those carrying this process's token). */
     private fun handleOrder(i: Intent?) {
@@ -231,6 +248,7 @@ class MainActivity : FragmentActivity() {
         // Another application could lay a window over Igor (the pairing print, the code): hidden while Igor is shown.
         if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
         if (intent?.getBooleanExtra(EXTRA_TALK, false) == true) screen = Screen.Talk
+        recoitImages(intent)
         handleOrder(intent)
         Orders.load(this)
         // Igor's brightness, on this window only, when followed.
@@ -373,6 +391,7 @@ class MainActivity : FragmentActivity() {
         var typed by remember { mutableStateOf("") }
         // « Mises à jour » s'ouvre des réglages ou de la tuile du tableau : le retour y ramène.
         var majDepuis by remember { mutableStateOf(Screen.Settings) }
+        var coeurDepart by remember { mutableStateOf(OngletCoeur.FILS) }
         val lines by House.talk.lines.collectAsState()
         val busy by House.talk.busy.collectAsState()
         val tablet = me?.views != null
@@ -416,7 +435,7 @@ class MainActivity : FragmentActivity() {
         BackHandler(enabled = screen != Screen.Board || sheet != null || way?.canGoBack == true) {
             when {
                 sheet != null -> sheet = null
-                screen == Screen.Boards -> screen = Screen.Settings
+                screen == Screen.Boards || screen == Screen.ReglagesCoeur -> screen = Screen.Settings
                 screen != Screen.Board -> screen = Screen.Board
                 else -> trail = way?.back()
             }
@@ -454,7 +473,9 @@ class MainActivity : FragmentActivity() {
             watched = shownBoard?.controlled() ?: emptySet(),
             tablet = wall,
             onTap = { t ->
-                when (val tap = tapOf(t, t.entity?.let(states::get))) {
+                // La tuile du réveil : l'écran natif (heure, jours, actif) sur le téléphone ; la tablette le laisse au téléphone.
+                if (t.alarm && !wall) screen = Screen.Reveil
+                else when (val tap = tapOf(t, t.entity?.let(states::get))) {
                     is Tap.Call -> scope.launch { if (House.run(this@MainActivity, tap.call) == Outcome.Done) WidgetData.refreshAll(applicationContext) }
                     Tap.Options -> sheet = t
                     Tap.Site -> if (wall) say("Se règle sur le téléphone.") else openSite()
@@ -465,7 +486,12 @@ class MainActivity : FragmentActivity() {
             onButton = { b ->
                 // La tuile « Mises à jour » du tableau Système : l'écran natif, pour qui y a droit ; sinon le site, comme avant.
                 val maj = DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall
-                if (Tuiles.ouvreMaj(b, maj)) { majDepuis = Screen.Board; screen = Screen.Maj } else button(b, scope, openSite, ::say)
+                when {
+                    Tuiles.ouvreMaj(b, maj) -> { majDepuis = Screen.Board; screen = Screen.Maj }
+                    // « Discussions » : les fils d'Igor dans l'application, plus le site (lot T du cœur).
+                    Tuiles.ouvreFils(b) -> if (wall) say("Les fils se lisent sur le téléphone.") else { coeurDepart = OngletCoeur.FILS; screen = Screen.Coeur }
+                    else -> button(b, scope, openSite, ::say)
+                }
             },
             onAsk = { if (!tablet) screen = Screen.Talk },
             onSite = openSite,
@@ -488,9 +514,10 @@ class MainActivity : FragmentActivity() {
                 tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true)
                 screen == Screen.Talk -> ConversationView(
                     lines, busy, recording, typed, { typed = it },
-                    onSend = { val q = typed; typed = ""; scope.launch { House.talk.say(q) } },
+                    onSend = { val q = typed; typed = ""; scope.launch { House.talk.say(q, PiecesConversation.prends()) } },
                     onEye = { if (recording) stopRecording(scope) else askMicrophone() },
-                    onBack = { screen = Screen.Board }, env = env, icons = b.icons,
+                    onBack = { LectureVoix.arrete(); screen = Screen.Board }, env = env, icons = b.icons,
+                    extras = rememberExtrasConversation(::dire),
                 )
                 screen == Screen.Settings -> {
                     @Suppress("UNUSED_EXPRESSION") settingsTick
@@ -542,6 +569,8 @@ class MainActivity : FragmentActivity() {
                         onDevices = if (me?.admin == true && !wall) ({ screen = Screen.Devices }) else null,
                         // Réglages d'Igor : le téléphone administrateur seulement, jamais la tablette ni l'autoradio.
                         onReglages = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Reglages }) else null,
+                        // Réglages du cœur : la même règle (administrateur, ni tablette ni autoradio).
+                        onReglagesCoeur = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ReglagesCoeur }) else null,
                         // Mises à jour : le téléphone administrateur seulement, et seulement si le site les a (un site ancien ne dit rien).
                         onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ majDepuis = Screen.Settings; screen = Screen.Maj }) else null,
                         onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
@@ -560,6 +589,9 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Reglages -> ReglagesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Maj -> MajPage(this@MainActivity, onBack = { screen = majDepuis }, onChooseLock = { screen = Screen.Settings })
+                screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board })
+                screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
+                screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 else -> key(here?.board) { BoardView(
                     shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,

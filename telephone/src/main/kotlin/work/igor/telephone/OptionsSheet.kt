@@ -198,10 +198,10 @@ private fun MainPage(state: EntityState, name: String, detail: String, options: 
                 }
             }
         }
-        // The sources are chosen and named on the site, on the tile (the application will come later).
+        // The sources are chosen and named on Igor's site, on the tile.
         if (state.domain == "media_player" && options.any { it.label == "Source" }) {
             Spacer(Modifier.height(14.dp))
-            Text("Les sources se choisissent sur le site (✎ Modifier).", style = style.copy(color = IgorColors.sourd, fontSize = 13.sp))
+            Text("Les sources se choisissent et se nomment sur le site d'Igor, sur la tuile.", style = style.copy(color = IgorColors.sourd, fontSize = 13.sp))
         }
     }
 }

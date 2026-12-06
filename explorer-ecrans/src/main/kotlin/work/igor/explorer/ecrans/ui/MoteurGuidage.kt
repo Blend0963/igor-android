@@ -9,14 +9,31 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import work.igor.commun.explorer.Geo
+import work.igor.commun.explorer.IgorPourExplorer
+import work.igor.commun.explorer.PointGeo
+import work.igor.explorer.ecrans.carte.PositionCarte
+import work.igor.explorer.ecrans.etat.SessionGuidage
 import work.igor.commun.explorer.guidage.ChoixVoix
 import work.igor.commun.explorer.guidage.RefusVoix
 import work.igor.commun.explorer.guidage.Synthese
@@ -29,35 +46,119 @@ import work.igor.explorer.ecrans.etat.ParleurIgor
 import java.util.Locale
 
 /**
- * Le moteur du guidage (Navigation) tant que l'écran d'Explorer est là, avec la voix d'Igor (le site), celle d'Android
- * en repli, et les préférences de l'appareil. Rien sans igor-geo (appareil non appairé, captures) ni en mode
- * d'inspection : ni voix, ni réseau.
+ * L'écran d'Explorer et le moteur du guidage : l'écran s'attache à la session du processus ([MoteurDeFond]) le temps
+ * qu'il est là, et lui dit s'il est visible. Le moteur lui-même (Navigation, la voix, la trame de l'autoradio) vit dans
+ * la session : il continue si l'on quitte Explorer pendant un guidage. Rien sans igor-geo (appareil non appairé,
+ * captures) ni en mode d'inspection : ni voix, ni réseau.
  */
 @Composable
 fun MoteurGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
-    if (LocalInspectionMode.current || ctx.geo == null) return
+    if (LocalInspectionMode.current) return
+    val geo = ctx.geo ?: return
     val contexte = LocalContext.current.applicationContext
-    val portee = rememberCoroutineScope()
-    val telephone = remember { ParleurAndroid(contexte) }
-    val parleur = remember(etat, ctx.igor) {
-        val igor = ctx.igor
-        ParleurIgor(
-            portee,
-            // Sans le site (appareil non appairé) : comme un réseau absent, le téléphone parle.
-            synthese = { texte -> igor?.voix(texte) ?: Synthese.Refus(RefusVoix.RESEAU) },
-            lecteur = LecteurMp3(contexte),
-            telephone = telephone,
-            choix = { etat.voix.choix.value },
-            surRefus = { etat.voix.refus.value = it },
+    val cycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(etat, ctx.carte, cycle) {
+        val s = MoteurDeFond.session(contexte, etat, geo, ctx.igor)
+        s.attache(ctx.carte)
+        // Visible : activité démarrée (la carte de Mapbox donne alors la position) ; arrêtée, la position de fond.
+        val observe = LifecycleEventObserver { _, _ -> s.visible(cycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+        cycle.addObserver(observe)
+        s.demarre()
+        onDispose {
+            cycle.removeObserver(observe)
+            s.detache(ctx.carte)
+        }
+    }
+}
+
+/**
+ * La session du guidage du processus (SessionGuidage) : une seule, créée par le premier écran d'Explorer, gardée tant
+ * qu'un écran est là ou qu'un guidage tourne. Le service permanent d'Igor (module telephone) tient le processus et
+ * montre la notification « Guidage en cours » (commun : GuidageEnCours). Tout ici se fait sur le fil principal.
+ */
+object MoteurDeFond {
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var session: SessionGuidage? = null
+
+    /** L'état d'Explorer d'un écran qui s'ouvre : celui de la session en cours (un guidage qui continue), sinon [nouvel]. */
+    fun etat(nouvel: () -> ExplorerEtat): ExplorerEtat = session?.takeIf { !it.finie }?.etat ?: nouvel()
+
+    internal fun session(contexte: Context, etat: ExplorerEtat, geo: Geo, igor: IgorPourExplorer?): SessionGuidage {
+        session?.let { s ->
+            if (!s.finie && s.etat === etat) return s
+            // Un autre état (ne devrait pas arriver : l'écran prend celui de la session) : un seul moteur à la fois.
+            s.termine()
+        }
+        val app = contexte.applicationContext
+        val telephone = ParleurAndroid(app)
+        val memoire = MemoireAndroid(app)
+        val position = PositionDeFond(app, etat)
+        val s = SessionGuidage(
+            etat, portee,
+            moteur = { carte ->
+                coroutineScope {
+                    val parleur = ParleurIgor(
+                        this,
+                        // Sans le site (appareil non appairé) : comme un réseau absent, le téléphone parle.
+                        synthese = { texte -> igor?.voix(texte) ?: Synthese.Refus(RefusVoix.RESEAU) },
+                        lecteur = LecteurMp3(app),
+                        telephone = telephone,
+                        choix = { etat.voix.choix.value },
+                        surRefus = { etat.voix.refus.value = it },
+                    )
+                    try {
+                        // « Voix d'Igor » choisie de nouveau : on la redemande au site, même après un refus.
+                        launch { etat.voix.choix.drop(1).collect { if (it == ChoixVoix.IGOR) parleur.oublie() } }
+                        Navigation(etat, geo, carte, parleur, memoire).suis()
+                    } finally { parleur.ferme() }
+                }
+            },
+            positionDeFond = position::allume,
+            surFin = { position.allume(false); telephone.ferme() },
         )
+        session = s
+        return s
     }
-    DisposableEffect(parleur) { onDispose { parleur.ferme() } }
-    DisposableEffect(telephone) { onDispose { telephone.ferme() } }
-    // « Voix d'Igor » choisie de nouveau : on la redemande au site, même après un refus.
-    LaunchedEffect(parleur) { etat.voix.choix.drop(1).collect { if (it == ChoixVoix.IGOR) parleur.oublie() } }
-    LaunchedEffect(etat, ctx.geo, ctx.carte, parleur) {
-        Navigation(etat, ctx.geo, ctx.carte, parleur, MemoireAndroid(contexte)).suis()
+}
+
+/**
+ * La position du téléphone pour le guidage quand l'écran d'Explorer n'est pas visible (la carte de Mapbox ne la donne
+ * plus) : le GPS d'Android, une par seconde, avec vitesse, cap et précision. Elle arrive en arrière-plan parce que le
+ * service permanent d'Igor est au premier plan avec le type « position » pendant le guidage (ConnectionService) ;
+ * sans l'autorisation de position, rien.
+ */
+private class PositionDeFond(private val contexte: Context, private val etat: ExplorerEtat) : LocationListener {
+    private var ecoute = false
+
+    @SuppressLint("MissingPermission")
+    fun allume(oui: Boolean) {
+        val lm = contexte.getSystemService(LocationManager::class.java) ?: return
+        if (!oui) {
+            if (ecoute) runCatching { lm.removeUpdates(this) }
+            ecoute = false
+            return
+        }
+        if (ecoute) return
+        val fine = permis(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (!fine && !permis(Manifest.permission.ACCESS_COARSE_LOCATION)) return
+        val fournisseur = if (fine && lm.allProviders.contains(LocationManager.GPS_PROVIDER)) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+        ecoute = runCatching { lm.requestLocationUpdates(fournisseur, 1_000L, 0f, this, Looper.getMainLooper()) }.isSuccess
     }
+
+    private fun permis(p: String) = contexte.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    override fun onLocationChanged(l: Location) {
+        etat.carte.recoitPosition(PositionCarte(
+            PointGeo(l.latitude, l.longitude),
+            if (l.hasBearing()) l.bearing.toDouble() else null,
+            if (l.hasSpeed()) l.speed.toDouble() else null,
+            if (l.hasAccuracy()) l.accuracy.toDouble() else null,
+            System.currentTimeMillis(),
+        ))
+    }
+    @Deprecated("Android < 10") override fun onStatusChanged(p: String?, s: Int, b: Bundle?) {}
+    override fun onProviderEnabled(p: String) {}
+    override fun onProviderDisabled(p: String) {}
 }
 
 /** Les choix du guidage (voix, carburant, mode, évitements), gardés dans les préférences de l'appareil. */

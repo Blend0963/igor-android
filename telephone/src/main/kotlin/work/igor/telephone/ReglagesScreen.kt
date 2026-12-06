@@ -45,7 +45,9 @@ import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import work.igor.commun.KeyState
+import work.igor.commun.Garde
 import work.igor.commun.LockMode
+import work.igor.commun.LockRules
 import work.igor.commun.ReglagesWire
 import work.igor.commun.ServiceKey
 import work.igor.commun.SiteException
@@ -55,8 +57,8 @@ import java.io.IOException
  * « Réglages d'Igor » (téléphone administrateur seulement ; plan
  * 2026-12-03-reglages-cles) : la rubrique « Clés des services ». Les clés sont
  * écrites seulement : l'écran montre « réglée » ou « pas réglée », jamais la
- * valeur. Garde-fous : le verrou de l'application est redemandé avant chaque
- * envoi ; la valeur saisie quitte l'état dès qu'on touche « Envoyer » (elle ne
+ * valeur. Garde-fous : le verrou est un choix (6 décembre) ; s'il est réglé, il
+ * est redemandé avant chaque envoi, sinon une confirmation à l'écran (LockRules.garde) ; la valeur saisie quitte l'état dès qu'on touche « Envoyer » (elle ne
  * vit plus que le temps du verrou et de la requête), n'est jamais journalisée
  * ni gardée (pas d'état sauvegardé, pas de toString qui la montre).
  */
@@ -70,7 +72,7 @@ class KeySending(val name: String, val value: String?) {
 
 /** Ce que l'écran montre (lu par [ReglagesPage] ; tel quel dans les captures et les essais). */
 data class ReglagesUi(
-    /** Un verrou est réglé (code ou empreinte) : sinon rien d'autre n'est montré. */
+    /** Un verrou est réglé (code ou empreinte) : il est redemandé à chaque envoi ; sinon une confirmation à l'écran. */
     val lockSet: Boolean,
     val keys: List<ServiceKey>? = null,
     val problem: String? = null,
@@ -150,18 +152,11 @@ fun ReglagesView(ui: ReglagesUi, actions: ReglagesActions) {
     Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Text("‹  Réglages d'Igor", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
-            if (!ui.lockSet) {
-                Text("Changer les réglages d'Igor exige le verrou de l'application (un code ou l'empreinte), redemandé à chaque envoi : un téléphone perdu ne doit pas pouvoir changer les clés d'Igor.",
-                    style = style.copy(color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.padding(top = 12.dp))
-                Spacer(Modifier.height(16.dp))
-                KeyWide("Choisir un verrou", actions.onChooseLock)
-                return@Column
-            }
             ui.said?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 14.sp), modifier = Modifier.padding(vertical = 6.dp)) }
             ui.problem?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 15.sp), modifier = Modifier.padding(vertical = 6.dp)) }
 
             Text("Clés des services", style = style.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(top = 14.dp))
-            Text("Écrites seulement : Igor ne les montre jamais, même ici. Le verrou est redemandé à chaque envoi.",
+            Text("Écrites seulement : Igor ne les montre jamais, même ici. Si vous avez mis un verrou, il vous est redemandé à chaque envoi.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 2.dp))
 
             val keys = ui.keys
@@ -245,6 +240,8 @@ fun ReglagesPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: (
     var ui by remember { mutableStateOf(ReglagesUi(lockSet = AppLock.mode(activity) != LockMode.None)) }
     /** L'envoi qui attend le code (verrou « code ») ; oublié s'il est annulé. */
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    /** L'envoi qui attend sa confirmation à l'écran (sans verrou) ; oublié s'il est annulé. */
+    var confirming by remember { mutableStateOf<KeySending?>(null) }
     // Pas de capture d'écran ni d'aperçu dans les applications récentes tant que cet écran est ouvert (on y tape des clés).
     DisposableEffect(activity) {
         activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -287,20 +284,31 @@ fun ReglagesPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: (
         }
     }
 
-    /** Le verrou, avant chaque envoi : jamais retenu d'un envoi à l'autre. */
+    /**
+     * La garde, avant chaque envoi (jamais retenue d'un envoi à l'autre) : le verrou s'il est réglé ; sinon une
+     * confirmation à l'écran, sauf pour l'effacement, déjà confirmé (« Effacer vraiment »).
+     */
     fun askLock(s: KeySending) {
-        when (AppLock.mode(activity)) {
-            LockMode.Biometric -> AppLock.askBiometric(activity, { go(s) }) { ui = ui.notSent(it) }
-            LockMode.Code -> pending = { go(s) }
-            LockMode.None -> ui = ui.copy(lockSet = false)
+        ui = ui.copy(lockSet = AppLock.mode(activity) != LockMode.None)
+        when (LockRules.garde(AppLock.mode(activity), dejaConfirme = s.value == null)) {
+            Garde.Empreinte -> AppLock.askBiometric(activity, { go(s) }) { ui = ui.notSent(it) }
+            Garde.Code -> pending = { go(s) }
+            Garde.Confirmation -> confirming = s
+            Garde.Passe -> go(s)
         }
     }
 
-    LaunchedEffect(ui.lockSet) { if (ui.lockSet) refresh() }
+    LaunchedEffect(Unit) { refresh() }
 
     val waiting = pending
     if (waiting != null) {
         LockAgain(activity, onOpen = { pending = null; waiting() }, onCancel = { pending = null; ui = ui.notSent() })
+        return
+    }
+    val asked = confirming
+    if (asked != null) {
+        val nom = ui.keys?.firstOrNull { it.name == asked.name }?.label ?: asked.name
+        ConfirmeGeste("Envoyer la nouvelle clé de « $nom » ?", onOui = { confirming = null; go(asked) }, onNon = { confirming = null; ui = ui.notSent() })
         return
     }
     BackHandler { onBack() }

@@ -65,7 +65,8 @@ object PhoneActions {
             is PhoneAction.Dial, PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall -> CallsAbility.run(ctx, a)
             is PhoneAction.CallLog -> CallLogAbility.run(ctx, a)
             is PhoneAction.SendSms, is PhoneAction.ReadSms -> SmsAbility.run(ctx, a)
-            is PhoneAction.ReadNotifications, is PhoneAction.ReplyNotification, is PhoneAction.ClearNotifications -> NotificationsAbility.run(ctx, a)
+            is PhoneAction.ReadNotifications, is PhoneAction.ReplyNotification, is PhoneAction.ClearNotifications,
+            is PhoneAction.MessageReply, is PhoneAction.MessageRead -> NotificationsAbility.run(ctx, a)
             is PhoneAction.SetSound -> SoundAbility.run(ctx, a)
             is PhoneAction.Timer, is PhoneAction.SetAlarm, PhoneAction.NextAlarm -> ClockAbility.run(ctx, a)
             is PhoneAction.ReadCalendar, is PhoneAction.CreateEvent -> CalendarAbility.run(ctx, a)
@@ -88,4 +89,10 @@ object RemotePhone {
     val state: StateFlow<PhoneState?> = _state.asStateFlow()
 
     fun update(s: PhoneState) { _state.value = s }
+
+    /** L'appareil est oublié (désappairé) : rien du téléphone de l'ancien propriétaire ne reste. */
+    fun clear() { _state.value = null }
+
+    /** Le flux du site est perdu : les messages ne sont plus tenus à jour (lus ailleurs, téléphone sorti), ils s'oublient. */
+    fun oublieMessages() { _state.value = _state.value?.let { if (it.messages == null) it else it.copy(messages = null) } }
 }

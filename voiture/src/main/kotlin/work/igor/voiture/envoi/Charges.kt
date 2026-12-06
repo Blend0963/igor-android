@@ -25,7 +25,9 @@ import java.util.Locale
 data class Element(val id: String, val sorte: Sorte, val a: Long, val heureDouteuse: Boolean, val donnees: JsonObject)
 
 enum class Sorte(val mot: String) {
-    Trajet("trajet"), Defauts("defauts"), Effacement("effacement"), Geste("geste");
+    Trajet("trajet"), Defauts("defauts"), Effacement("effacement"), Geste("geste"),
+    /** Le kilométrage recalé sur l'autoradio (`{km}`), que le site règle dans Home Assistant. */
+    Kilometrage("kilometrage");
 
     companion object { fun de(mot: String?): Sorte? = entries.firstOrNull { it.mot == mot } }
 }
@@ -226,6 +228,13 @@ object Elements {
     /** Un geste du carnet (« plein fait », « vidange faite », « reprendre le trajet »). Chaque appui est un élément à lui. */
     fun geste(g: Geste, a: Long, douteuse: Boolean = Heures.douteuse(a), id: String = nouvelId()): Element =
         Element(id, Sorte.Geste, a, douteuse, Charges.objet("{\"geste\":\"${g.mot}\"}"))
+
+    /** Le plus grand kilométrage que le site accepte. */
+    const val KM_MAX = 2_000_000
+
+    /** Le kilométrage saisi pour recaler celui de la maison : `{km}`, de 0 à [KM_MAX] ; null au-delà. */
+    fun kilometrage(km: Int, a: Long, douteuse: Boolean = Heures.douteuse(a), id: String = nouvelId()): Element? =
+        if (km !in 0..KM_MAX) null else Element(id, Sorte.Kilometrage, a, douteuse, Charges.objet("{\"km\":$km}"))
 
     fun nouvelId(): String = ByteArray(16).also { hasard.nextBytes(it) }.joinToString("") { "%02x".format(it) }
 

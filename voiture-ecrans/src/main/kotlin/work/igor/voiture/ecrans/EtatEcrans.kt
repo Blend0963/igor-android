@@ -66,6 +66,19 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     }
     var confirmation by mutableStateOf<Confirmation?>(null)
         private set
+    /** Le pavé « Recaler le kilométrage » : les chiffres tapés ; null : fermé. */
+    var saisieKm by mutableStateOf<String?>(null)
+        private set
+
+    /** Le pavé s'ouvre à l'arrêt seulement ([refus] dit pourquoi sinon). */
+    fun ouvreRecalage(voiture: EtatVoiture) {
+        refus = ReglesRecalage.blocage(voiture)
+        if (refus == null) saisieKm = ""
+    }
+
+    fun tapeKm(t: ToucheKm) { saisieKm = saisieKm?.let { ReglesRecalage.tape(it, t) } }
+
+    fun fermeRecalage() { saisieKm = null }
     /** Pourquoi le dernier geste n'est pas parti (« le moteur tourne ») ; effacé au geste suivant. */
     var refus by mutableStateOf<String?>(null)
     var effacement by mutableStateOf<EtatEffacement>(EtatEffacement.Repos)
@@ -79,6 +92,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         onglet = o
         plus = false
         fermeFenetres()
+        saisieKm = null
         refus = null
         if (o == Onglet.Reglages) page = PageReglages.Accueil
     }
@@ -97,6 +111,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
             chercher != null -> chercher = null
             stations != null -> stations = null
             confirmation != null -> confirmation = null
+            saisieKm != null -> saisieKm = null
             plus -> plus = false
             onglet == Onglet.Reglages && page.parent != null -> page = page.parent!!
             onglet != Onglet.Route -> onglet = Onglet.Route
@@ -127,6 +142,19 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
                 confirmation = Confirmation(g, "${nomGeste(g.geste)} ?", "Noté dans le carnet de la voiture. Sans réseau, l'envoi attend et part plus tard.", "Noter")
                 null
             }
+            is GesteAutoradio.RecalerKm -> {
+                val blocage = ReglesRecalage.blocage(voiture) ?: ReglesRecalage.horsBornes(g.km)
+                if (blocage != null) refus = blocage
+                else {
+                    saisieKm = null
+                    confirmation = Confirmation(
+                        g, "Recaler le kilométrage ?",
+                        "${Textes.entier(g.km)} km au compteur. Envoyé à Igor, qui le règle dans le carnet ; sans réseau, l'envoi attend et part plus tard.",
+                        "Recaler",
+                    )
+                }
+                null
+            }
             GesteAutoradio.OublierAppareil -> {
                 confirmation = Confirmation(g, "Oublier cet appareil ?", "L'autoradio ne sera plus relié à Igor : il faudra l'appairer de nouveau.", "Oublier")
                 null
@@ -147,6 +175,9 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
             }
             effacement = EtatEffacement.EnCours(maintenant, ReglesEffacement.compteRendu(voiture)?.a)
         }
+        if (c.geste is GesteAutoradio.RecalerKm) {
+            ReglesRecalage.blocage(voiture)?.let { refus = it; return null }
+        }
         return c.geste
     }
 
@@ -157,6 +188,8 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     /** Un nouvel état de la voiture, ou une seconde de plus : l'effacement avance, les courbes s'allongent. */
     fun recoit(voiture: EtatVoiture, moteur: MoteurUsine?, maintenant: Long) {
         effacement = ReglesEffacement.suit(effacement, ReglesEffacement.compteRendu(voiture), maintenant)
+        // La voiture repart pendant la saisie : le pavé se ferme.
+        if (saisieKm != null) ReglesRecalage.blocage(voiture)?.let { saisieKm = null; refus = it }
         if (!Regles.enLecture(voiture)) return
         var change = false
         for (pid in COURBES) voiture.mesures[pid]?.let { if (historique.ajoute(it)) change = true }

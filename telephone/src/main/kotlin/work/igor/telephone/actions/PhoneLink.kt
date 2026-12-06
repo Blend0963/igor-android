@@ -217,7 +217,14 @@ object CarLink {
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
 
-    fun set(on: Boolean) { _connected.value = on }
+    /**
+     * Hors de la voiture, les identifiants donnés à l'autoradio ne valent plus rien : la table des messages se vide
+     * (une réponse ou un « lu » arrivé ensuite trouve `introuvable`, et le garde le refuse déjà).
+     */
+    fun set(on: Boolean) {
+        if (!on) { MessagesVoiture.table.oublie(); MessagesVoiture.change() }
+        _connected.value = on
+    }
 
     /**
      * Déjà connecté au démarrage (l'annonce de connexion est passée avant) :
@@ -235,8 +242,8 @@ object CarLink {
  * L'appel et la musique, pour l'autoradio (contrat § 4, `POST /telephone`) :
  * capacité « télécommande » allumée, et seulement pendant que le téléphone est
  * dans la voiture ([CarLink]) ; à la sortie, une fois un état vide
- * ([CarReport]). À chaque changement d'appel ([CallWatcher]) et de musique
- * (relue toutes les 2 s), 1 par seconde au plus.
+ * ([CarReport]). À chaque changement d'appel ([CallWatcher]), de musique
+ * (relue toutes les 2 s) et de messages ([MessagesVoiture]), 1 par seconde au plus.
  */
 class PhoneStateReporter(context: Context) {
     private val app = context.applicationContext
@@ -251,12 +258,16 @@ class PhoneStateReporter(context: Context) {
         scope = s
         s.launch { CallWatcher.call.collect { offer() } }
         s.launch { CarLink.connected.collect { offer() } }
+        // Une notification gardée, lue ou retirée : les messages pour l'autoradio ont peut-être changé.
+        s.launch { MessagesVoiture.version.collect { offer() } }
         s.launch { while (isActive) { delay(2_000); offer() } }
     }
 
     fun stop() {
         scope?.cancel()
         scope = null
+        // Les identifiants donnés à l'autoradio s'oublient avec le rapport.
+        MessagesVoiture.table.oublie()
         // L'autoradio ne garde rien du téléphone : une fois l'état vide, si quelque chose était parti.
         val was = last
         last = null
@@ -267,7 +278,17 @@ class PhoneStateReporter(context: Context) {
     private fun read(inCar: Boolean): PhoneState {
         if (!inCar) return CarReport.EMPTY
         val media = if (Abilities.listenerGranted(app)) runCatching { MediaAbility.state(app) }.getOrNull() else null
-        return PhoneState(CallWatcher.call.value, media ?: work.igor.commun.MediaInfo(null, null, null, false))
+        return PhoneState(CallWatcher.call.value, media ?: work.igor.commun.MediaInfo(null, null, null, false), messages())
+    }
+
+    /**
+     * Les derniers messages, seulement « Lire mes messages dans la voiture » et « Notifications » allumés : ils partent
+     * avec l'état (1 par seconde au plus, et seulement quand ils changent). Le site ne les donne qu'à l'autoradio du
+     * même propriétaire, téléphone dans la voiture.
+     */
+    private fun messages(): work.igor.commun.MessagesTelephone? {
+        if (!Abilities.carMessages(app) || !Abilities.wanted(app, Capability.Notifications) || !Abilities.listenerGranted(app)) return null
+        return runCatching { MessagesVoiture.table.etat(IgorNotificationListener.visible(app, null).map { it.entry }) }.getOrNull()
     }
 
     private fun next(): PhoneState? {

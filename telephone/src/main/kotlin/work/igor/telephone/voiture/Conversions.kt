@@ -32,6 +32,7 @@ import work.igor.voiture.envoi.Meteo
 import work.igor.voiture.envoi.Vehicule
 import work.igor.voiture.obd.ObdProtocol
 import work.igor.voiture.obd.PidRegistry
+import work.igor.voiture.trajet.KmVu
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import work.igor.voiture.ecrans.EtatEcheance as EtatVu
@@ -62,16 +63,31 @@ object Conversions {
     fun ancienAccueil(candidats: List<Pair<String, String>>, nous: String): Pair<String, String>? =
         candidats.firstOrNull { (paquet, activite) -> paquet != nous && !activite.endsWith(".FallbackHome") }
 
-    /** Le carnet reçu du site, pour les écrans ; [recu] : l'heure de l'appareil quand la copie est arrivée. */
-    fun carnet(c: Carnet, recu: Long): CarnetVu = CarnetVu(
+    /** « Bientôt » à 1 000 km, comme le site (site/voiture-carnet.ts). */
+    private const val BIENTOT_KM = 1000
+
+    /**
+     * Le carnet reçu du site, pour les écrans ; [recu] : l'heure de l'appareil quand la copie est arrivée. [km] : le
+     * kilométrage vivant (KmVivant) : il remplace celui du carnet, et chaque « reste N km » baisse de ce qui a été
+     * roulé depuis la lecture (l'état d'une échéance peut alors s'aggraver, jamais s'améliorer).
+     */
+    fun carnet(c: Carnet, recu: Long, km: KmVu? = null): CarnetVu = CarnetVu(
         a = recu,
-        km = c.km?.roundToInt(),
+        km = (km?.km ?: c.km)?.roundToInt(),
         echeances = c.echeances.map {
-            EcheanceVue(it.nom, it.resteKm?.roundToInt(), it.resteJours?.roundToInt(), when (it.etat) {
+            val reste = it.resteKm?.let { r -> r - (km?.depuisLecture ?: 0.0) }?.roundToInt()
+            val etat = when (it.etat) {
                 EtatEcheance.Ok -> EtatVu.Ok
                 EtatEcheance.Bientot -> EtatVu.Bientot
                 EtatEcheance.Depasse -> EtatVu.Depasse
-            })
+            }
+            val parKm = when {
+                reste == null -> EtatVu.Ok
+                reste < 0 -> EtatVu.Depasse
+                reste <= BIENTOT_KM -> EtatVu.Bientot
+                else -> EtatVu.Ok
+            }
+            EcheanceVue(it.nom, reste, it.resteJours?.roundToInt(), maxOf(etat, parKm))
         },
         moisEur = c.carburant.moisEur,
         // Une ligne sans montant, un plein sans date, un trajet sans heure de fin : rien à dessiner, rien d'inventé
@@ -79,6 +95,9 @@ object Conversions {
         pleins = c.carburant.pleins.mapNotNull { p -> p.date?.let { PleinVu(it, p.litres, p.eur) } },
         dernierTrajet = c.dernierTrajet?.let { t -> t.fin?.let { DernierTrajetVu(it, t.distanceKm, t.dureeMin?.roundToInt(), t.litres, t.eur) } },
         gestes = c.gestes.mapNotNull { g -> GesteCarnet.entries.firstOrNull { it.mot == g.mot } },
+        recalage = c.recalage,
+        roule = (km?.depuisLecture ?: 0.0).roundToInt().coerceAtLeast(0),
+        recalageEnAttente = km?.recalageEnAttente,
     )
 
     /** Au-delà, la météo gardée avec le carnet n'est plus montrée : elle ne dit plus le temps qu'il fait. */
@@ -133,15 +152,17 @@ object Conversions {
     fun cleChiffre(c: ChampMoteur): String = "usine." + c.name
 
     /**
-     * Le téléphone du propriétaire, d'après ce que le site pousse à l'autoradio (`event: telephone` : l'appel et la
-     * musique). Le site ne le pousse que pour un téléphone qui répond : il est dit « relié ». Le contrat ne porte ni
-     * le nombre de messages, ni le dernier, ni la lecture automatique : ils restent à zéro, jamais inventés.
+     * Le téléphone du propriétaire, d'après ce que le site pousse à l'autoradio (`event: telephone` : l'appel, la
+     * musique et, si le téléphone les lit dans la voiture, les messages). Le site ne le pousse que pour un téléphone qui
+     * répond : il est dit « relié ». La carte ne montre des messages que le nombre et « qui · application » du plus
+     * récent, jamais le texte (dit à voix haute seulement). [lectureAuto] : le réglage de l'autoradio.
      */
-    fun telephone(s: PhoneState?): TelephoneVu? {
+    fun telephone(s: PhoneState?, lectureAuto: Boolean = false): TelephoneVu? {
         if (s == null) return null
         val m = s.media
         val musique = if (m.app == null && m.title == null && m.artist == null && !m.playing) null else MusiqueVue(m.app, m.title, m.artist, m.playing)
-        return TelephoneVu(present = true, messages = 0, dernierMessage = null, lectureAuto = false, musique = musique)
+        val dernier = s.messages?.liste?.maxByOrNull { it.a }?.let(work.igor.voiture.ecrans.messages.MotsMessage::carte)
+        return TelephoneVu(present = true, messages = s.messages?.nonLus ?: 0, dernierMessage = dernier, lectureAuto = lectureAuto, musique = musique)
     }
 
     /**
@@ -263,4 +284,9 @@ object Tuiles {
 
     /** La tuile « Mises à jour » du tableau Système (son icône la désigne) ouvre l'écran natif, si cet appareil y a droit. */
     fun ouvreMaj(b: ButtonSpec, permis: Boolean): Boolean = permis && b.action == ButtonAction.Elsewhere && b.icon == ICONE_MAJ
+
+    private const val ICONE_FILS = "mdi:message-text"
+
+    /** Le bouton « Discussions » d'un tableau (son icône le désigne) ouvre les fils d'Igor (lot T du cœur). */
+    fun ouvreFils(b: ButtonSpec): Boolean = b.action == ButtonAction.Elsewhere && b.icon == ICONE_FILS
 }

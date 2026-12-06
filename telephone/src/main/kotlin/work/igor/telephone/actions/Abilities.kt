@@ -79,6 +79,16 @@ object Abilities {
     fun announced(ctx: Context): Set<Capability> =
         if (!phone(ctx)) emptySet() else Capability.entries.filter { wanted(ctx, it) && granted(ctx, it) }.toSet()
 
+    /**
+     * « Lire mes messages dans la voiture » (éteint au départ) : avec « Notifications » et « Télécommande », les derniers
+     * messages vont à l'autoradio du même propriétaire, téléphone dans la voiture, pour être lus à voix haute.
+     */
+    fun carMessages(ctx: Context): Boolean = prefs(ctx).getBoolean("messages-voiture", false)
+    fun setCarMessages(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("messages-voiture", on).apply()
+        if (!on) MessagesVoiture.table.oublie()
+    }
+
     /* Les déclencheurs. */
 
     fun triggerWanted(ctx: Context, t: Trigger): Boolean = prefs(ctx).getBoolean("decl-${t.wire}", false)
@@ -91,7 +101,11 @@ object Abilities {
     fun dockTrips(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-trajets", false)
     fun setDockTrips(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("socle-trajets", on).apply() }
 
-    /** Le socle aussi sur un chargeur sans fil pendant que la voiture tourne (dit par le site) ; allumé au départ. */
+    /**
+     * « Allumer et connecter le Bluetooth quand le téléphone est sur le socle et la voiture démarrée » (allumé au départ) :
+     * sur un chargeur sans fil, la voiture ou son autoradio démarrés (dit par le site), le téléphone allume son Bluetooth
+     * et se connecte à l'appareil de la voiture (socle/MonteeLink, par Igor Liaison). La clé garde son ancien nom.
+     */
     fun dockWireless(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-sans-fil", true)
     fun setDockWireless(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("socle-sans-fil", on).apply() }
 

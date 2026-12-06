@@ -143,6 +143,12 @@ class GuidageShots {
     /** Croquis 59, image 6 : les itinéraires à choisir. */
     @Test fun itineraires() = paparazzi.snapshot { EcranG(aChoisir()) }
 
+    /** Le départ automatique compté (« Départ dans 8 s », Attendre), Annuler et Partir. */
+    @Test fun itinerairesCompteARebours() = paparazzi.snapshot { EcranG(aChoisir().also { it.itineraires.departDans.value = 8 }) }
+
+    /** Retour pendant le guidage : « Arrêter le guidage ? ». */
+    @Test fun arreterLeGuidage() = paparazzi.snapshot { EcranG(enGuidage().also { it.guidage.confirmeArret.value = true }) }
+
     /** L'onglet « Voix ». */
     @Test fun voix() = paparazzi.snapshot { EcranG(ExplorerEtat().also { it.voix.choisis(ModeVoix.ALERTES); it.panneaux.ouvre(Panneau.VOIX) }) }
 
@@ -188,6 +194,8 @@ class GuidageAutoradioShots {
 
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
     @Test fun itineraires() = paparazzi.snapshot { EcranG(aChoisir()) }
+    @Test fun itinerairesCompteARebours() = paparazzi.snapshot { EcranG(aChoisir().also { it.itineraires.departDans.value = 8 }) }
+    @Test fun arreterLeGuidage() = paparazzi.snapshot { EcranG(enGuidage().also { it.guidage.confirmeArret.value = true }) }
 }
 
 /** L'autoradio, 1280 × 720 à 240 dpi (853 × 480 dp, le plus serré). */
@@ -199,6 +207,9 @@ class GuidageAutoradio1280Shots {
     @Before fun heure() { TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
+    /** Le choix des itinéraires au plus serré : « Annuler » et « Partir » fixés en bas, sans défiler. */
+    @Test fun itineraires() = paparazzi.snapshot { EcranG(aChoisir()) }
+    @Test fun itinerairesCompteARebours() = paparazzi.snapshot { EcranG(aChoisir().also { it.itineraires.departDans.value = 8 }) }
     /** L'onglet « Voix » au plus serré : les modes, qui parle, l'essai. */
     @Test fun voix() = paparazzi.snapshot { EcranG(ExplorerEtat().also { it.panneaux.ouvre(Panneau.VOIX) }) }
 }

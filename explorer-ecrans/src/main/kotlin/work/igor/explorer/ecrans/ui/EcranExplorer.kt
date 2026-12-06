@@ -2,6 +2,7 @@ package work.igor.explorer.ecrans.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,6 +31,7 @@ import work.igor.explorer.ecrans.etat.ModeExplorer
 import work.igor.explorer.ecrans.etat.Panneau
 import work.igor.explorer.ecrans.panneaux.BarreTrajet
 import work.igor.explorer.ecrans.panneaux.ContenuPanneau
+import work.igor.explorer.ecrans.panneaux.piedPanneau
 import work.igor.explorer.ecrans.panneaux.EnTeteTrajet
 
 /**
@@ -49,10 +51,15 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
     // Sur le socle, tant qu'un autoradio reçoit le guidage : la carte seule (EcranDeporte.kt).
     val deporte = ecranDeporte(etat)
     MoteurGuidage(etat, ctx)
-    BackHandler(enabled = ouvert != null && !deporte) { etat.panneaux.retour() }
+    // Retour défait l'étape en cours (ExplorerEtat.retour) ; pendant le guidage, il demande avant d'arrêter.
+    val confirme by etat.guidage.confirmeArret.collectAsState()
+    BackHandler(enabled = if (deporte) guidage || confirme else ouvert != null || guidage || confirme) {
+        if (deporte && !confirme) etat.guidage.confirmeArret.value = true else etat.retour()
+    }
     // Chercher, la fiche des lieux, les lieux d'Igor, la maison et les avertissements (sans igor-geo : rien).
     val contexte = LocalContext.current
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte)).suis() } }
+    Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         vueCarte()
         // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
@@ -73,7 +80,7 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
         // Le guidage (équipe itinéraires, guidage : EcranGuidage.kt) ; un panneau ouvert passe par-dessus.
         if (guidage) {
             EcranGuidage(etat, large, haut, Modifier.align(Alignment.BottomStart)) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
-            ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau)) { ContenuPanneau(p, etat, ctx) } }
+            ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) { ContenuPanneau(p, etat, ctx) } }
             return@BoxWithConstraints
         }
         Column(haut.fillMaxWidth()) {
@@ -88,11 +95,14 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
             // Ce que le calque des sentiers dit pendant qu'igor-geo les télécharge (le site : un mot passager).
             val avis by etat.sentiers.avis.collectAsState()
             avis?.let { a -> if (p == null) AvisCarte(a, Modifier.padding(start = margeCoins, end = margeCoins, bottom = 10.dp).widthIn(max = largeurMax)) }
-            if (p != null) Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau)) {
+            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) {
                 ContenuPanneau(p, etat, ctx)
             }
-            BarreDuBas(ouvert, onOnglet = etat.panneaux::bascule)
+            BarreDuBas(ouvert, onOnglet = etat::onglet)
         }
+    }
+    // « Arrêter le guidage ? » (Retour pendant le guidage), par-dessus tout, écran déporté compris.
+    if (confirme && guidage) ConfirmeArret(onContinuer = etat.guidage::continueLeGuidage, onArreter = etat::arreteLeGuidage)
     }
 }
 

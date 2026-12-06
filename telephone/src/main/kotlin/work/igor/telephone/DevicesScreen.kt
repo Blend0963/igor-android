@@ -48,7 +48,9 @@ import work.igor.commun.AdminRole
 import work.igor.commun.DeviceGesture
 import work.igor.commun.DeviceList
 import work.igor.commun.DeviceStatus
+import work.igor.commun.Garde
 import work.igor.commun.LockMode
+import work.igor.commun.LockRules
 import work.igor.commun.Outcome
 import work.igor.commun.PairingCode
 import work.igor.commun.SiteException
@@ -59,15 +61,16 @@ import java.io.IOException
  * contrat § 8, cartes-apk.md « Ajout ») : la liste, l'ajout (nom, rôle), le code
  * à saisir sur l'autre appareil, la confirmation après comparaison des
  * empreintes, déverrouiller, révoquer, la notification d'essai.
- * Garde-fou : chaque geste redemande le verrou de l'application ; sans verrou
- * réglé, l'écran l'exige d'abord (un téléphone volé n'appaire pas d'intrus).
+ * Garde-fou : le verrou est un choix (6 décembre) ; s'il est réglé, chaque
+ * geste le redemande ; sinon, une confirmation à l'écran (LockRules.garde).
+ * Le site garde ses propres garde-fous (signature de l'appareil, rôle administrateur).
  */
 
 private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
 /** Ce que l'écran montre (lu par [DevicesPage] ; tel quel dans les captures). */
 data class DevicesUi(
-    /** Un verrou est réglé (code ou empreinte) : sinon rien d'autre n'est montré. */
+    /** Un verrou est réglé (code ou empreinte) : il est redemandé à chaque geste ; sinon une confirmation à l'écran. */
     val lockSet: Boolean,
     val list: DeviceList? = null,
     /** Cet appareil-ci (« vous »). */
@@ -115,13 +118,8 @@ fun DevicesView(ui: DevicesUi, actions: DevicesActions) {
     Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Text("‹  Appareils", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
-            if (!ui.lockSet) {
-                Text("Gérer les appareils exige le verrou de l'application (un code ou l'empreinte), redemandé à chaque geste : un téléphone perdu ne doit pas pouvoir appairer un intrus.",
-                    style = style.copy(color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.padding(top = 12.dp))
-                Spacer(Modifier.height(16.dp))
-                Big("Choisir un verrou", actions.onChooseLock)
-                return@Column
-            }
+            Text("Si vous avez mis un verrou, il vous est redemandé à chaque geste ; sinon, une confirmation à l'écran.",
+                style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
             ui.said?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 14.sp), modifier = Modifier.padding(vertical = 6.dp)) }
             ui.problem?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 15.sp), modifier = Modifier.padding(vertical = 6.dp)) }
 
@@ -263,6 +261,8 @@ fun DevicesPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: ()
     var ui by remember { mutableStateOf(DevicesUi(lockSet = AppLock.mode(activity) != LockMode.None)) }
     /** Le geste qui attend le code (verrou « code »). */
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    /** Le geste qui attend sa confirmation à l'écran (sans verrou) : la question, puis le geste. */
+    var confirming by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
     fun now() = House.client(activity)?.siteNow() ?: System.currentTimeMillis()
 
@@ -292,20 +292,27 @@ fun DevicesPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: ()
         }
     }
 
-    /** Le verrou, à chaque geste : jamais retenu d'un geste à l'autre. */
-    fun askLock(then: () -> Unit) {
-        when (AppLock.mode(activity)) {
-            LockMode.Biometric -> AppLock.askBiometric(activity, then) { ui = ui.copy(said = it) }
-            LockMode.Code -> pending = then
-            LockMode.None -> ui = ui.copy(lockSet = false)
+    /** La garde, à chaque geste (jamais retenue d'un geste à l'autre) : le verrou s'il est réglé, sinon une confirmation. */
+    fun askLock(question: String, dejaConfirme: Boolean = false, then: () -> Unit) {
+        ui = ui.copy(lockSet = AppLock.mode(activity) != LockMode.None)
+        when (LockRules.garde(AppLock.mode(activity), dejaConfirme)) {
+            Garde.Empreinte -> AppLock.askBiometric(activity, then) { ui = ui.copy(said = it) }
+            Garde.Code -> pending = then
+            Garde.Confirmation -> confirming = question to then
+            Garde.Passe -> then()
         }
     }
 
-    LaunchedEffect(ui.lockSet) { if (ui.lockSet) refresh() }
+    LaunchedEffect(Unit) { refresh() }
 
     val waiting = pending
     if (waiting != null) {
         LockAgain(activity, onOpen = { pending = null; waiting() }, onCancel = { pending = null })
+        return
+    }
+    val asked = confirming
+    if (asked != null) {
+        ConfirmeGeste(asked.first, onOui = { confirming = null; asked.second() }, onNon = { confirming = null; ui = ui.copy(said = "Rien n'a été fait.") })
         return
     }
     BackHandler { onBack() }
@@ -319,7 +326,7 @@ fun DevicesPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: ()
         onMakeCode = {
             val name = ui.name
             val role = ui.role ?: return@DevicesActions
-            askLock {
+            askLock("Créer un code d'appairage pour « ${name.ifBlank { "le nouvel appareil" }} » ?") {
                 ui = ui.copy(busy = true)
                 scope.launch {
                     call { it.appareilCode(name, role) }.fold(
@@ -333,7 +340,14 @@ fun DevicesPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: ()
         onGesture = { g, d ->
             // Révoquer : un second toucher d'abord.
             if (g == DeviceGesture.Revoke && ui.revoking != d.id) { ui = ui.copy(revoking = d.id); return@DevicesActions }
-            askLock {
+            val question = when (g) {
+                DeviceGesture.Confirm -> "Confirmer « ${d.name} » ?"
+                DeviceGesture.Unlock -> "Déverrouiller « ${d.name} » ?"
+                DeviceGesture.Revoke -> "Révoquer « ${d.name} » ?"
+                DeviceGesture.Test -> "Envoyer une notification d'essai à « ${d.name} » ?"
+            }
+            // Révoquer a déjà eu son second toucher : c'est sa confirmation.
+            askLock(question, dejaConfirme = g == DeviceGesture.Revoke) {
                 ui = ui.copy(busy = true, revoking = null)
                 scope.launch {
                     val r = call { it.appareilGeste(g, d.id) }.getOrElse { Outcome.Failed(it.message ?: "Le site ne répond pas.") }

@@ -93,12 +93,39 @@ class ManifestTest {
         assertEquals(listOf("android.service.notification.NotificationListenerService"), s.names("action"))
     }
 
-    @Test fun `sharing with Igor takes text only, the rest stays inside the application`() {
+    @Test fun `sharing with Igor takes text or pictures, the rest stays inside the application`() {
         val share = named("activity", ".actions.ShareActivity")
-        assertEquals(listOf("android.intent.action.SEND"), share.names("action"))
+        assertEquals(setOf("android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"), share.names("action").toSet())
         val mimes = share.getElementsByTagName("data").let { l -> (0 until l.length).map { (l.item(it) as Element).attr("mimeType") } }
-        assertEquals(listOf("text/plain"), mimes)
+        assertEquals(setOf("text/plain", "image/*"), mimes.toSet())
+        // La photo prise pour Igor passe par un fichier du cache, prêté à l'appareil photo seulement le temps de la prise.
+        val photos = named("provider", "androidx.core.content.FileProvider")
+        assertEquals("false", photos.attr("exported"))
+        assertEquals("true", photos.attr("grantUriPermissions"))
+        assertFalse(elements("uses-permission").any { it.attr("name") == "android.permission.CAMERA" })
         for (a in listOf(".actions.AbilitiesActivity", ".actions.CarPhoneActivity", ".AskActivity")) assertEquals(a, "false", named("activity", a).attr("exported"))
         assertEquals("false", named("receiver", ".actions.CopyReceiver").attr("exported"))
+    }
+
+    /** Le texte d'une chaîne `@string/…` d'un module (res/values/strings.xml), ou la valeur telle quelle. */
+    private fun texte(module: String, valeur: String): String {
+        if (!valeur.startsWith("@string/")) return valeur
+        val l = doc("$module/src/main/res/values/strings.xml").getElementsByTagName("string")
+        return (0 until l.length).map { l.item(it) as Element }.single { it.getAttribute("name") == valeur.removePrefix("@string/") }.textContent
+    }
+
+    @Test fun `the Liaison permission is declared by both applications, the same way, so the installation order no longer matters`() {
+        val liaison = doc("../liaison/src/main/AndroidManifest.xml").getElementsByTagName("permission").let { l -> (0 until l.length).map { l.item(it) as Element } }
+            .single { it.getAttributeNS(ns, "name") == "work.igor.permission.LIAISON" }
+        val ici = named("permission", "work.igor.permission.LIAISON")
+        assertEquals("signature", ici.attr("protectionLevel"))
+        for (a in listOf("protectionLevel", "label")) assertEquals(a, liaison.getAttributeNS(ns, a), ici.attr(a))
+        assertEquals(texte("../liaison", liaison.getAttributeNS(ns, "description")), texte(".", ici.attr("description")))
+        assertTrue(elements("uses-permission").any { it.attr("name") == "work.igor.permission.LIAISON" })
+    }
+
+    @Test fun `orders to Liaison only reach a receiver holding the Liaison permission`() {
+        val source = File("src/main/kotlin/work/igor/telephone/socle/Liaison.kt").readText()
+        assertTrue(Regex("""sendOrderedBroadcast\(\s*i\s*,\s*LiaisonContrat\.PERMISSION\s*,""").containsMatchIn(source))
     }
 }

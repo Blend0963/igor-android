@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La même icône en une couleur, pour les icônes à thème. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="30" android:translateY="24">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6.7" android:fillColor="#00000000"
+            android:pathData="M24,4.35a19.65,19.65 0 1,0 0.01,0z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M24,15.4a8.6,8.6 0 1,0 0.01,0z" />
+    </group>
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M36,80 L72,80" />
+</vector>

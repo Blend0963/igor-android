@@ -45,6 +45,15 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Igor Liaison (application à part, signée de la même clé) : lui donner l'ordre d'allumer le Bluetooth et de se
+         connecter à la voiture. La permission de signature est déclarée par les deux applications, à l'identique (essai :
+         ManifestTest) : l'ordre d'installation ne compte plus, Igor l'obtient qu'il soit installé avant ou après Liaison. -->
+    <permission
+        android:name="work.igor.permission.LIAISON"
+        android:label="Donner des ordres à Igor Liaison"
+        android:description="@string/liaison_permission_description"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="work.igor.permission.LIAISON" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Un téléphone sans fonction téléphone (tablette, autoradio) installe quand même l'application. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -53,6 +62,8 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <!-- « Ouvrir une application » : les applications du lanceur seulement (Android 11 et plus). -->
     <queries>
+        <!-- Igor Liaison : est-elle installée, de la même clé ? -->
+        <package android:name="work.igor.liaison" />
         <!-- L'autoradio : « Continuer avec Waze » (lien waze.com/ul ouvert dans Waze seulement). -->
         <package android:name="com.waze" />
         <intent>
@@ -188,12 +199,14 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
         <receiver android:name=".actions.CopyReceiver" android:exported="false" />
+        <!-- « Arrêter » de la notification « Guidage en cours » (guidage.GuidageNotification) : privé. -->
+        <receiver android:name=".guidage.ArretGuidage" android:exported="false" />
         <activity android:name=".actions.AbilitiesActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
         <!-- L'écran « Téléphone » de l'autoradio (rôle autoradio seulement). -->
         <activity android:name=".actions.CarPhoneActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
-        <!-- « Partager → Igor » : un texte ou un lien ouvre la question à Igor, pré-remplie (aucune image pour l'instant). -->
+        <!-- « Partager → Igor » : un texte ou un lien ouvre la question à Igor, pré-remplie ; une à quatre images vont à la conversation. -->
         <activity android:name=".actions.ShareActivity" android:exported="true" android:label="Igor" android:excludeFromRecents="true"
             android:noHistory="true" android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
@@ -201,7 +214,18 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
         </activity>
+        <!-- La photo prise pour Igor : un fichier du cache (photos/), prêté à l'appareil photo le temps de la prise. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.photos"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photos" />
+        </provider>
         <!-- L'administration de l'appareil, pour éteindre l'écran seulement (force-lock). -->
         <receiver android:name=".IgorAdminReceiver" android:exported="true" android:label="Igor"
             android:permission="android.permission.BIND_DEVICE_ADMIN">

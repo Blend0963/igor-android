@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import work.igor.voiture.EtatVoiture
 import work.igor.voiture.ecrans.igor.BandeauIgor
 import work.igor.voiture.ecrans.igor.OeilIgor
+import work.igor.voiture.ecrans.messages.EcranMessage
 import work.igor.voiture.ecrans.igor.fondBandeauIgor
 import work.igor.voiture.ecrans.igor.occupeBandeau
 import work.igor.voiture.ecrans.route.CarteVitesseRegles
@@ -85,6 +86,7 @@ fun HoteAutoradio(
     val meteo by portes.meteo.collectAsState()
     val reglages by portes.reglages.etat.collectAsState()
     val route by portes.route.collectAsState()
+    val message by portes.message.collectAsState()
 
     var maintenant by remember { mutableLongStateOf(horloge()) }
     LaunchedEffect(Unit) {
@@ -101,7 +103,8 @@ fun HoteAutoradio(
         }
     }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
-        BackHandler(enabled = etat.parler || etat.chercher != null || etat.stations != null || etat.confirmation != null || etat.plus || etat.onglet != Onglet.Route) { etat.retour() }
+        BackHandler(enabled = message != null) { portes.geste(GesteAutoradio.ArreterMessage) }
+        BackHandler(enabled = message == null && (etat.parler || etat.chercher != null || etat.stations != null || etat.confirmation != null || etat.plus || etat.onglet != Onglet.Route)) { etat.retour() }
     }
 
     val vue = Vue(voiture, lien, carnet, telephone, reglages, maintenant, zone, etat) { g -> etat.demande(g, voiture)?.let(portes::geste) }
@@ -146,6 +149,13 @@ fun HoteAutoradio(
         // Parler à Igor : en plein écran (croquis 68, écran 7).
         if (etat.parler) {
             Box(Modifier.fillMaxSize().background(Couleurs.fond)) { portes.Parler { etat.parler = false } }
+        }
+        // Un message du téléphone lu à voix haute : par-dessus tout, de courtes indications seulement.
+        message?.let { m ->
+            EcranMessage(
+                m, onOui = { portes.geste(GesteAutoradio.ReponseMessage(true)) }, onNon = { portes.geste(GesteAutoradio.ReponseMessage(false)) },
+                onArreter = { portes.geste(GesteAutoradio.ArreterMessage) },
+            )
         }
     }
 }
@@ -271,7 +281,7 @@ private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
             Texte(c.detail, 16, Couleurs.pale, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Bouton("Annuler", modifier = Modifier.weight(1f).height(CIBLE + 8.dp), onClick = onNon)
-                val k: Color = if (c.geste is GesteAutoradio.Carnet) Couleurs.vert else Couleurs.rouge
+                val k: Color = if (c.geste is GesteAutoradio.Carnet || c.geste is GesteAutoradio.RecalerKm) Couleurs.vert else Couleurs.rouge
                 Bouton(c.bouton, k = k, modifier = Modifier.weight(1f).height(CIBLE + 8.dp), onClick = onOui)
             }
         }

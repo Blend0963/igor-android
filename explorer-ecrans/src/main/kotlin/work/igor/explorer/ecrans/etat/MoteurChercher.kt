@@ -81,7 +81,7 @@ class MoteurChercher(
     private var pois: List<PointInteret> = emptyList()
     private val lieuxTouchables = mutableMapOf<String, Lieu>()
     private val incidents = mutableMapOf<String, Incident>()
-    /** La phrase d'Igor (ou son échec) par lieu : demandée une fois par lieu, jamais redemandée. */
+    /** La phrase d'Igor (dite, « rien à dire » ou site ancien) par lieu : plus redemandée ; un échec passager n'y est pas. */
     private val phrases = LinkedHashMap<String, PhraseIgor>()
     /** Quand la dernière phrase automatique est partie (horloge) : une toutes les [ECART_PHRASES_MS] au plus. */
     private var dernierePhrase: Long? = null
@@ -274,11 +274,13 @@ class MoteurChercher(
     )
 
     /**
-     * La phrase d'Igor sur la fiche ouverte : automatique, une fois par lieu (même si elle a échoué), et une toutes les
+     * La phrase d'Igor sur la fiche ouverte : automatique, une fois par lieu (dite ou « rien à dire » ; un échec
+     * passager est redemandé à la prochaine ouverture), et une toutes les
      * 3 s au plus (l'attente est annulée si une autre fiche s'ouvre entre-temps). La carte envoie des faits
      * (`/igor/lieu`), pas une consigne ; Igor ne répond que s'il a quelque chose à dire. De lui-même, il ne montre rien
      * tant qu'il n'a rien à dire : ni attente, ni « rien à dire », ni refus (comme la carte du site). Un site qui n'a
-     * pas encore cette route (404) : l'ancien chemin des phrases, pour ce lieu et les suivants.
+     * pas encore cette route (404) : l'ancien chemin des phrases, pour ce lieu et les suivants. Rien de notable (texte
+     * vide) : le repli court ([repliCourt]).
      */
     private suspend fun phraseIgor(l: Lieu, f: FicheLieu?) {
         val e = etat.lieu
@@ -293,17 +295,42 @@ class MoteurChercher(
         // Partie : comptée pour ce lieu, quoi qu'il arrive ensuite.
         phrases[cle] = PhraseIgor.Aucune
         while (phrases.size > 50) phrases.remove(phrases.keys.first())
+        var enRepli = false
         val r = try {
-            val dit = (if (lieuAncien) null else i.lieu(InviteIgor.faits(l, f, ici, etat.recherche.mode.value)))
-                ?: run { lieuAncien = true; i.phrase(InviteIgor.surUnLieu(l, f, ici, maintenant())) }
+            val parLieu = if (lieuAncien) null else i.lieu(InviteIgor.faits(l, f, ici, etat.recherche.mode.value))
+            val dit = parLieu ?: run { lieuAncien = true; i.phrase(InviteIgor.surUnLieu(l, f, ici, maintenant())) }
             when {
                 dit == null -> { siteAncien = true; PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN) }
+                // Aucun fait notable pour le site : le repli court, à la même cadence (une demande toutes les 3 s au plus).
+                parLieu != null && parLieu.isBlank() -> { enRepli = true; repliCourt(i, l, f, ici) }
                 dit.isBlank() -> PhraseIgor.Aucune
                 else -> PhraseIgor.Dite(dit.trim())
             }
-        } catch (x: CancellationException) { throw x } catch (_: Exception) { PhraseIgor.Aucune }
+        } catch (x: CancellationException) {
+            // Une autre fiche ouverte pendant l'attente du repli : il n'est pas parti, ce lieu sera redemandé.
+            if (enRepli) phrases.remove(cle)
+            throw x
+        } catch (_: Exception) {
+            // Un refus passager (quota, réseau, Igor occupé) n'est pas retenu : la prochaine ouverture redemande.
+            phrases.remove(cle)
+            if (e.lieu.value?.id == l.id) e.phrase.value = PhraseIgor.Aucune
+            return
+        }
         phrases[cle] = r
         if (e.lieu.value?.id == l.id) e.phrase.value = r
+    }
+
+    /**
+     * Le repli court (décision de l'utilisateur) : `/igor/lieu` n'a rien de notable, une phrase courte est demandée par la
+     * route des phrases, avec seulement le nom, la catégorie, la distance arrondie et la fiche publique
+     * ([InviteIgor.repliCourt]) ; « RIEN » : pas de bulle. Il attend son tour comme l'appel du lieu.
+     */
+    private suspend fun repliCourt(i: IgorPourExplorer, l: Lieu, f: FicheLieu?, ici: PointGeo?): PhraseIgor {
+        dernierePhrase?.let { d -> val reste = d + ECART_PHRASES_MS - horloge(); if (reste > 0) delay(reste) }
+        dernierePhrase = horloge()
+        // Sur l'autoradio, 120 caractères au plus, comme la phrase de `/igor/lieu` pour un rôle voiture.
+        val dit = InviteIgor.lisRepli(i.phrase(InviteIgor.repliCourt(l, f, ici)), court = i.court)
+        return if (dit.isEmpty()) PhraseIgor.Aucune else PhraseIgor.Dite(dit)
     }
 
     private suspend fun cePoint(p: PointGeo) {

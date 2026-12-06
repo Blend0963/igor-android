@@ -38,6 +38,7 @@ import work.igor.commun.Trigger
 import work.igor.telephone.Barlow
 import work.igor.telephone.IgorColors
 import work.igor.telephone.Toggle
+import work.igor.telephone.socle.Liaison
 
 private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
@@ -62,8 +63,16 @@ data class AbilitiesInfo(
     val overlay: Boolean = false,
     /** L'adresse MAC de l'appareil choisi, montrée avec son nom pour le vérifier. */
     val carAddress: String? = null,
-    /** Le socle : aussi posé sur un chargeur sans fil pendant que la voiture tourne (allumé au départ). */
+    /** Allumer et connecter le Bluetooth sur le socle, la voiture démarrée (allumé au départ). */
     val dockWireless: Boolean = true,
+    /** Igor Liaison : absente, installée sans autorisation, prête. */
+    val liaison: Liaison.Etat = Liaison.Etat.Absente,
+    /** Le dernier ordre donné à Liaison et son résultat, en mots ; null s'il n'y en a pas eu. */
+    val liaisonDernier: String? = null,
+    /** « Lire mes messages dans la voiture » (éteint au départ). */
+    val carMessages: Boolean = false,
+    /** Ce que fait l'écouteur de notifications, en une phrase (`EtatEcouteur`) ; null : rien à dire. */
+    val listener: String? = null,
 )
 
 /** Une ligne du choix des applications ignorées : son nom pour la personne, son paquet, ignorée ou non. */
@@ -82,6 +91,7 @@ class AbilitiesActions(
     val onGrantLocation: () -> Unit = {},
     val onDockWireless: (Boolean) -> Unit = {},
     val onOverlay: () -> Unit = {},
+    val onCarMessages: (Boolean) -> Unit = {},
     val onBack: () -> Unit = {},
 )
 
@@ -144,8 +154,16 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                 Toggle(r.capability.title(), r.on, { actions.onCapability(r.capability, it) },
                     detail = if (missing) "Permission d'Android manquante : touchez « Accorder » ci-dessous." else r.capability.detail())
                 if (missing) Link("Accorder : ${r.capability.title()}") { actions.onGrant(r.capability) }
-                if (r.capability == Capability.Notifications && r.on)
+                if (r.capability == Capability.Notifications && r.on) {
+                    info.listener?.let { Text(it, style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 4.dp)) }
                     Link("Applications ignorées (${info.ignoredCount})", actions.onIgnored)
+                    Toggle("Lire mes messages dans la voiture", info.carMessages, actions.onCarMessages,
+                        detail = "Téléphone dans la voiture, l'autoradio annonce vos derniers messages et les lit à voix haute ; vous pouvez répondre à la voix " +
+                            "(seulement les applications qui ont la réponse rapide, comme WhatsApp ou Messages). Les messages passent par le site d'Igor en mémoire seulement, " +
+                            "jamais enregistrés. Il faut aussi « Télécommande de l'autoradio ».")
+                    if (info.carMessages && info.rows.none { it.capability == Capability.Remote && it.on })
+                        Warn("Allumez aussi « Télécommande de l'autoradio » : sans elle, rien ne part vers l'autoradio.")
+                }
                 if (r.capability == Capability.Remote && r.on && (info.triggers[Trigger.Car] != true || info.carName == null))
                     Warn("Il faut aussi le déclencheur « voiture » : la télécommande ne marche que quand le téléphone est dans la voiture.")
             }
@@ -170,21 +188,40 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
             }
             Text("Android ne donne le nom du Wi-Fi qu'avec l'accès à la position (« Toujours autoriser » pour qu'il le donne application fermée). Igor ne s'en sert pas pour autre chose.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 8.dp))
-            Text("Ces déclencheurs deviennent des capteurs dans Home Assistant : on peut y attacher des consignes.",
+            Text("Ces déclencheurs sont envoyés à Igor : on peut y attacher des consignes.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+
+            Section("Monter en voiture")
+            Toggle("Allumer et connecter le Bluetooth quand le téléphone est sur le socle et la voiture démarrée", info.dockWireless, actions.onDockWireless,
+                detail = "Posé sur un chargeur sans fil pendant que la voiture ou son autoradio démarre (Igor le dit au téléphone), le téléphone " +
+                    "allume son Bluetooth et se connecte à la voiture, une fois par passage sur le socle. C'est cette connexion qui dit « dans la voiture ».")
+            if (info.dockWireless) {
+                val appareil = Socle.appareil(info.carName, info.carAddress)
+                if (appareil != null) Text("Appareil Bluetooth de la voiture : $appareil", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                else { Warn("Choisissez l'appareil Bluetooth de la voiture."); Link("Choisir l'appareil de la voiture", actions.onChooseCar) }
+                when (info.liaison) {
+                    Liaison.Etat.Prete -> Text("Igor Liaison est installée : elle allume le Bluetooth et demande la connexion.",
+                        style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                    Liaison.Etat.NonAutorisee -> Warn("Igor Liaison est installée mais n'accepte pas les ordres d'Igor : les deux applications doivent venir " +
+                        "de la même publication (l'ordre d'installation ne compte pas). Réinstallez Igor Liaison depuis la même publication qu'Igor.")
+                    Liaison.Etat.Absente -> Warn("Igor Liaison n'est pas installée : Android vous demandera d'allumer le Bluetooth par une notification. " +
+                        "Pour que tout se fasse seul, installez igor-liaison depuis la page des publications d'Igor (Releases).")
+                }
+                info.liaisonDernier?.let {
+                    Text("Dernier essai : $it", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                }
+            }
 
             Section("Mes trajets en voiture")
             Toggle("Enregistrer mes trajets sur le socle", info.dockTrips, actions.onDockTrips,
                 detail = "Téléphone branché et connecté au Bluetooth de la voiture : le trajet s'enregistre (une position par seconde en roulant) et part vers Igor ; " +
                     "il s'arrête 3 minutes après le débranchement. Explorer le montre en mode trajet. Rien ne reste sur le téléphone plus de 30 jours.")
             if (info.dockTrips) {
-                Toggle("Ou posé sur un chargeur sans fil pendant que la voiture tourne", info.dockWireless, actions.onDockWireless,
-                    detail = "Sans le Bluetooth : le téléphone charge sans fil et Igor dit que votre voiture tourne (l'autoradio le lui apprend).")
                 Socle.appareil(info.carName, info.carAddress)?.let {
                     Text("Appareil Bluetooth de la voiture : $it", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
                 }
                 if (info.carName == null && info.carAddress == null) {
-                    if (!info.dockWireless) Warn("Choisissez l'appareil Bluetooth de la voiture.")
+                    Warn("Choisissez l'appareil Bluetooth de la voiture.")
                     Link("Choisir l'appareil de la voiture", actions.onChooseCar)
                 }
                 if (!info.location) {
