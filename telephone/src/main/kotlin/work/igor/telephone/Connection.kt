@@ -263,7 +263,9 @@ class ConnectionService : Service() {
             val prefs = PositionPrefs(ctx)
             val role = Store(ctx.applicationContext).role
             val wanted = (prefs.phonePosition && DeviceRules.sendsOwnPosition(role)) || (prefs.gpsRelay && DeviceRules.relaysGps(role)) ||
-                work.igor.telephone.socle.SocleLink.enregistre
+                work.igor.telephone.socle.SocleLink.enregistre ||
+                // Un guidage d'Explorer en cours : sa position doit arriver l'écran fermé (GuidageNotification).
+                work.igor.commun.guidage.GuidageEnCours.actif
             return if (wanted && LocationAccess.any(ctx)) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         }
     }

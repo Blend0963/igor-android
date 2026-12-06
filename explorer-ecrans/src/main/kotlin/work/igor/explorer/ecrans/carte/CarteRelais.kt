@@ -1,0 +1,60 @@
+package work.igor.explorer.ecrans.carte
+
+import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.ThemeCarte
+
+/**
+ * La carte du moteur du guidage, qui vit plus longtemps que l'écran (SessionGuidage) : elle transmet tout à la carte
+ * de l'écran quand il y en a une ([attache]) ; sans elle, elle garde ce que le guidage dessine (points, lignes, zones
+ * de chaque couche, le repère, le zoom du suivi) et le redonne à la prochaine carte attachée. Les gestes de caméra
+ * (cadre, recentre, nord…) faits sans carte sont perdus : la carte rouverte suit la voiture.
+ *
+ * Comme toute Carte : appelée sur le fil principal.
+ */
+class CarteRelais : Carte {
+    private var vers: Carte? = null
+    private val points = mutableMapOf<Couche, List<PointCarte>>()
+    private val lignes = mutableMapOf<Couche, List<LigneCarte>>()
+    private val zones = mutableMapOf<Couche, ZoneCarte?>()
+    private var fleche: Boolean? = null
+    private var zoom: Double? = null
+    private var zoomDonne = false
+
+    /** La carte de l'écran, si elle est là. */
+    val attachee: Carte? get() = vers
+
+    /** Une carte arrive (l'écran s'ouvre) : elle reçoit tout ce que le guidage a dessiné, puis la suite. */
+    fun attache(c: Carte) {
+        vers = c
+        points.forEach { (k, v) -> if (v.isNotEmpty()) c.points(k, v) }
+        lignes.forEach { (k, v) -> if (v.isNotEmpty()) c.lignes(k, v) }
+        zones.forEach { (k, v) -> if (v != null) c.zone(k, v) }
+        fleche?.let { c.repere(it) }
+        if (zoomDonne) c.zoomSuivi(zoom)
+    }
+
+    /** La carte s'en va (l'écran se ferme) ; une autre déjà attachée reste. */
+    fun detache(c: Carte) { if (vers === c) vers = null }
+
+    override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; vers?.points(couche, points) }
+    override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; vers?.lignes(couche, lignes) }
+    override fun zone(couche: Couche, zone: ZoneCarte?) { zones[couche] = zone; vers?.zone(couche, zone) }
+    override fun repere(voiture: Boolean) { fleche = voiture; vers?.repere(voiture) }
+    override fun zoomSuivi(zoom: Double?) { this.zoom = zoom; zoomDonne = true; vers?.zoomSuivi(zoom) }
+
+    override fun theme(theme: ThemeCarte, eclairage: Eclairage) { vers?.theme(theme, eclairage) }
+    override fun calques(actifs: Set<Calque>) { vers?.calques(actifs) }
+    override fun vue3d(oui: Boolean) { vers?.vue3d(oui) }
+    override fun suivi(actif: Boolean, orientation: Orientation) { vers?.suivi(actif, orientation) }
+    override fun nord() { vers?.nord() }
+    override fun recentre(point: PointGeo, zoom: Double?) { vers?.recentre(point, zoom) }
+    override fun cadre(points: List<PointGeo>, margeDp: Int) { vers?.cadre(points, margeDp) }
+    override fun marges(hautDp: Int, basDp: Int) { vers?.marges(hautDp, basDp) }
+    override fun ecouteur(e: EcouteurCarte?) { vers?.ecouteur(e) }
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, insignes) }
+    override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = vers?.lieuxAutour(centre, rayonM).orEmpty()
+}

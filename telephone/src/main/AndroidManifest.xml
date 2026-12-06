@@ -188,6 +188,8 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
         <receiver android:name=".actions.CopyReceiver" android:exported="false" />
+        <!-- « Arrêter » de la notification « Guidage en cours » (guidage.GuidageNotification) : privé. -->
+        <receiver android:name=".guidage.ArretGuidage" android:exported="false" />
         <activity android:name=".actions.AbilitiesActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
         <!-- L'écran « Téléphone » de l'autoradio (rôle autoradio seulement). -->
