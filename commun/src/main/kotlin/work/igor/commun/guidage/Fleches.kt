@@ -279,7 +279,7 @@ object Fleches {
      * d'un rond-point de quatre branches (ou plus si le rang le demande). Le numéro de la sortie dans l'îlot.
      */
     fun rondPoint(rang: Int?, angle: Int?, simple: Boolean = false): Dessin {
-        val nb = max(4, (rang ?: 0) + 1)
+        val nb = max(4, (rang?.coerceIn(0, CodeVoies.MAX_VOIES) ?: 0) + 1)
         val regulieres = branchesRegulieres(nb)
         val k = rang?.takeIf { it in 1..regulieres.size }
         var bx = angle?.toDouble() ?: k?.let { regulieres[it - 1] } ?: 0.0

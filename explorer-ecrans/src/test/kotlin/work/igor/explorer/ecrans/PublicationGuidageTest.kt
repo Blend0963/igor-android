@@ -98,6 +98,12 @@ class ConversionGuidageTest {
         assertEquals("s,s,s,s,s,s,s,s,s,s,s,r*r", ConversionGuidage.virage(vu(r, 500.0), revele = true).voies)
     }
 
+    @Test fun `croquis 78 - douze voies a plusieurs fleches - jamais moins de voies, chacune sa premiere fleche et celle a suivre`() {
+        val douze = (0 until 12).joinToString(",") { if (it == 11) """{"dirs":["STRAIGHT","RIGHT"],"follow":"RIGHT"}""" else """{"dirs":["STRAIGHT","LEFT","SLIGHT_RIGHT"]}""" }
+        val r = itineraire(etapes = droite, plus = ""","lanes":[{"start":8,"end":10,"lanes":[$douze]}]""")
+        assertEquals("s,s,s,s,s,s,s,s,s,s,s,s*r", ConversionGuidage.virage(vu(r, 500.0), revele = true).voies)
+    }
+
     @Test fun `far from the turn - go on, arrow up, nothing of the manoeuvre yet`() {
         val r = itineraire(etapes = pas(0, "DEPART", ""","road":"Avenue du Parc"""") + "," + pas(100, "TURN_LEFT", ""","road":"Avenue du Parc"""") + "," + droite)
         val v = ConversionGuidage.virage(vu(r, 300.0), revele = false)

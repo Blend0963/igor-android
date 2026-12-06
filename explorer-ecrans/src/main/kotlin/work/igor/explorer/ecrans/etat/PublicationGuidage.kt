@@ -131,11 +131,17 @@ object ConversionGuidage {
         "SHARP_LEFT" to "c", "SHARP_RIGHT" to "d", "LEFT_U_TURN" to "u", "RIGHT_U_TURN" to "u",
     )
 
-    /** Le code des voies de l'original (laneEncode) : « s,s*s,r*r » — une voie par virgule, ses flèches, « * » puis celle à suivre. */
-    fun codeVoies(v: VoiesTroncon): String? = v.voies.take(CodeVoies.MAX_VOIES).joinToString(",") { l ->
-        val d = l.directions.joinToString("") { LETTRES[it].orEmpty() }.ifEmpty { "s" }
-        d + if (l.suivre.isNotEmpty()) "*" + (LETTRES[l.suivre] ?: d.take(1)) else ""
-    }.takeIf { it.isNotEmpty() && it.length <= 64 }
+    /**
+     * Le code des voies de l'original (laneEncode) : « s,s*s,r*r » — une voie par virgule, ses flèches, « * » puis celle
+     * à suivre. Trop long pour la trame (64) : chaque voie garde sa première flèche et celle à suivre, jamais moins de voies.
+     */
+    fun codeVoies(v: VoiesTroncon): String? {
+        fun code(max: Int) = v.voies.take(CodeVoies.MAX_VOIES).joinToString(",") { l ->
+            val d = l.directions.joinToString("") { LETTRES[it].orEmpty() }.ifEmpty { "s" }.take(max)
+            d + if (l.suivre.isNotEmpty()) "*" + (LETTRES[l.suivre] ?: d.take(1)) else ""
+        }
+        return code(Int.MAX_VALUE).let { if (it.length > 64) code(1) else it }.takeIf { it.isNotEmpty() && it.length <= 64 }
+    }
 
     /**
      * Le prochain virage (publishGuide). [revele] faux : loin du virage, « Continuez sur <rue> » et la flèche vers le

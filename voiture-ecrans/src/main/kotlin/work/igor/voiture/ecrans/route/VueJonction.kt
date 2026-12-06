@@ -72,12 +72,18 @@ private object Nuit {
 fun CadreJonction(vue: VueJonction, modifier: Modifier = Modifier) {
     val mesure = rememberTextMeasurer()
     val dit = listOf(vue.distance, vue.mot).filter { it.isNotEmpty() }.joinToString(" · ")
+    // Le dessin ne change qu'avec le modèle et le rapport de l'écran : calculé une fois (la caméra se cherche par pas).
+    val memo = remember(vue.modele) { arrayOfNulls<Pair<Double, DessinJonction>>(1) }
     Canvas(modifier.fillMaxSize().semantics { contentDescription = "jonction · $dit" }) {
         val w = size.width
         val h = size.height
         drawRect(Nuit.sol)
         val m = vue.modele
-        if (m != null) dessine(JonctionModele.dessin(m, (w / h).toDouble()))
+        if (m != null) {
+            val aspect = (w / h).toDouble()
+            val d = memo[0]?.takeIf { it.first == aspect }?.second ?: JonctionModele.dessin(m, aspect).also { memo[0] = aspect to it }
+            dessine(d)
+        }
         // Au loin, la route se fond dans le sol (pas d'horizon).
         drawRect(Brush.verticalGradient(0f to Nuit.sol, 0.22f to Nuit.sol.copy(alpha = 0f)))
         panneaux(vue.panneaux, mesure)
