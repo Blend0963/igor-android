@@ -99,7 +99,8 @@ class ConversionGuidageTest {
     }
 
     @Test fun `croquis 78 - douze voies a plusieurs fleches - jamais moins de voies, chacune sa premiere fleche et celle a suivre`() {
-        val douze = (0 until 12).joinToString(",") { if (it == 11) """{"dirs":["STRAIGHT","RIGHT"],"follow":"RIGHT"}""" else """{"dirs":["STRAIGHT","LEFT","SLIGHT_RIGHT"]}""" }
+        // Onze voies à cinq flèches (« slbac », 6 signes avec la virgule) : 66 signes de plus de 64, le code est réduit.
+        val douze = (0 until 12).joinToString(",") { if (it == 11) """{"dirs":["STRAIGHT","RIGHT"],"follow":"RIGHT"}""" else """{"dirs":["STRAIGHT","LEFT","SLIGHT_RIGHT","SLIGHT_LEFT","SHARP_LEFT"]}""" }
         val r = itineraire(etapes = droite, plus = ""","lanes":[{"start":8,"end":10,"lanes":[$douze]}]""")
         assertEquals("s,s,s,s,s,s,s,s,s,s,s,s*r", ConversionGuidage.virage(vu(r, 500.0), revele = true).voies)
     }
