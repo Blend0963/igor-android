@@ -45,7 +45,8 @@ import work.igor.explorer.ecrans.ui.Texte
 
 /**
  * Le choix de l'itinéraire (croquis 59, image 6) : les modes, deux ou trois choix (le choisi en bleu) avec leurs puces
- * (radars, bouchons, gazole, péage, ZFE, météo) et leur coût, le départ compté, « Annuler » et « Partir », puis les évitements et les étapes.
+ * (radars, bouchons, gazole, péage, ZFE, météo) et leur coût, puis les évitements et les étapes ; le départ compté, « Annuler » et « Partir » restent en bas
+ * (PiedPanneauItineraires).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,11 +71,7 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         choix.forEachIndexed { i, c -> CarteChoix(c, i == choisi, mode) { it.choisis(i) } }
     }
-    // Le départ compté, Annuler et Partir : juste sous les choix, visibles sans faire défiler la feuille.
-    Spacer(Modifier.height(12.dp))
-    val departDans by it.departDans.collectAsState()
-    departDans?.let { n -> CompteARebours(n, choix.getOrNull(choisi)?.option?.libelle, it::attends) }
-    PiedItineraires(partirPossible = choix.isNotEmpty(), departDans = departDans, onAnnuler = { etat.retour() }, onPartir = it::partir)
+    // Le départ compté, Annuler et Partir : fixés en bas de la feuille (PiedPanneauItineraires), jamais à faire défiler.
     if (mode == ModeTrajet.VOITURE) {
         Section("Éviter")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,6 +94,20 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
             Texte("Ajouter une étape : un appui long sur la carte", Couleurs.pale, 14.sp)
         }
     }
+}
+
+/**
+ * Le pied de la feuille des itinéraires (Feuille, `pied`, hors du défilement) : le départ compté, puis « Annuler » et
+ * « Partir ». Fixé en bas : visible sans défiler en 1024 × 600 comme en 1280 × 720, quel que soit le nombre de choix.
+ */
+@Composable
+fun PiedPanneauItineraires(etat: ExplorerEtat) {
+    val it = etat.itineraires
+    val choix by it.choix.collectAsState()
+    val choisi by it.choisi.collectAsState()
+    val departDans by it.departDans.collectAsState()
+    departDans?.let { n -> CompteARebours(n, choix.getOrNull(choisi)?.option?.libelle, it::attends) }
+    PiedItineraires(partirPossible = choix.isNotEmpty(), departDans = departDans, onAnnuler = { etat.retour() }, onPartir = it::partir)
 }
 
 /**

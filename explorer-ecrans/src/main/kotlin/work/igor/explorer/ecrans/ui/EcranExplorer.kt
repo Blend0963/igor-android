@@ -31,6 +31,7 @@ import work.igor.explorer.ecrans.etat.ModeExplorer
 import work.igor.explorer.ecrans.etat.Panneau
 import work.igor.explorer.ecrans.panneaux.BarreTrajet
 import work.igor.explorer.ecrans.panneaux.ContenuPanneau
+import work.igor.explorer.ecrans.panneaux.piedPanneau
 import work.igor.explorer.ecrans.panneaux.EnTeteTrajet
 
 /**
@@ -79,7 +80,7 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
         // Le guidage (équipe itinéraires, guidage : EcranGuidage.kt) ; un panneau ouvert passe par-dessus.
         if (guidage) {
             EcranGuidage(etat, large, haut, Modifier.align(Alignment.BottomStart)) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
-            ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau)) { ContenuPanneau(p, etat, ctx) } }
+            ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) { ContenuPanneau(p, etat, ctx) } }
             return@BoxWithConstraints
         }
         Column(haut.fillMaxWidth()) {
@@ -94,7 +95,7 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
             // Ce que le calque des sentiers dit pendant qu'igor-geo les télécharge (le site : un mot passager).
             val avis by etat.sentiers.avis.collectAsState()
             avis?.let { a -> if (p == null) AvisCarte(a, Modifier.padding(start = margeCoins, end = margeCoins, bottom = 10.dp).widthIn(max = largeurMax)) }
-            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau)) {
+            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) {
                 ContenuPanneau(p, etat, ctx)
             }
             BarreDuBas(ouvert, onOnglet = etat::onglet)

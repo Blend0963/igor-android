@@ -54,9 +54,14 @@ import kotlin.math.roundToInt
  * défile d'abord ; ce qu'il ne peut pas défiler vers le bas fait descendre le panneau : nestedScroll). Le panneau
  * suit le doigt ; lâché, il se ferme (assez bas, ou d'un coup de doigt vif) ou revient à sa place comme un ressort
  * (les seuils : GesteFeuille). Toucher la poignée ferme aussi.
+ *
+ * [pied] : ce qui reste fixé en bas du panneau, hors du défilement (« Annuler » et « Partir » des itinéraires, que
+ * l'autoradio 1024 × 600 doit voir sans faire défiler) ; le contenu défile au-dessus.
  */
 @Composable
-fun Feuille(onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
+fun Feuille(
+    onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, pied: (@Composable () -> Unit)? = null, contenu: @Composable () -> Unit,
+) {
     val forme = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     val ferme by rememberUpdatedState(onFerme)
     val densite = LocalDensity.current.density
@@ -128,6 +133,8 @@ fun Feuille(onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, 
                 .padding(top = 10.dp, bottom = 12.dp),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(38.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 18.dp)) { contenu() }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+            .padding(start = 18.dp, end = 18.dp, bottom = if (pied == null) 18.dp else 10.dp)) { contenu() }
+        pied?.let { p -> Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) { p() } }
     }
 }

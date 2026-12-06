@@ -67,8 +67,14 @@ class DeviceStateReporter(
         sending = false
     }
 
+    private fun read(battery: Intent?): DeviceState = etat(app, battery)
+
     /** The battery from its last broadcast (sticky: asked without registering anything). */
-    private fun read(battery: Intent?): DeviceState {
+    companion object {
+        private const val TICK_MS = 60_000L
+
+        /** L'état de l'appareil à l'instant (aussi le signe de vie de l'autoradio, Connection.kt). */
+        fun etat(app: Context, battery: Intent? = null): DeviceState {
         val b = battery ?: runCatching { app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
         val level = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
@@ -80,6 +86,7 @@ class DeviceStateReporter(
         return DeviceState(percent, plugged?.let { it != 0 }, screen,
             capacites = if (phone) work.igor.telephone.actions.Abilities.announced(app).sortedBy { it.ordinal } else null,
             declencheurs = if (phone) work.igor.telephone.actions.Abilities.triggersOn(app) else null)
+        }
     }
 
     private fun offer(state: DeviceState) {
@@ -106,7 +113,4 @@ class DeviceStateReporter(
         }
     }
 
-    private companion object {
-        const val TICK_MS = 60_000L
-    }
 }

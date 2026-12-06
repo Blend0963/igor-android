@@ -8,7 +8,7 @@ enum class FormatPhrase(val cle: String) { TEXTE("texte"), JSON("json") }
 /**
  * Ce qu'Explorer demande à Igor : une phrase, jamais un tour d'Igor avec ses outils (POST /site/app/igor/phrase).
  * [question] : les mots de l'utilisateur, et rien d'autre (null quand il n'a rien tapé : la phrase sur un lieu,
- * « Igor prépare ») ; [contexte] : tout le reste, dont ce qui vient du web (fiches, noms de lieux, avis), que le site
+ * « Igor prépare » ; une consigne fixe de l'application pour le repli court, InviteIgor.CONSIGNE_REPLI) ; [contexte] : tout le reste, dont ce qui vient du web (fiches, noms de lieux, avis), que le site
  * traite comme des données.
  */
 data class DemandePhrase(val question: String?, val contexte: String, val format: FormatPhrase = FormatPhrase.TEXTE) {
