@@ -65,7 +65,8 @@ object PhoneActions {
             is PhoneAction.Dial, PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall -> CallsAbility.run(ctx, a)
             is PhoneAction.CallLog -> CallLogAbility.run(ctx, a)
             is PhoneAction.SendSms, is PhoneAction.ReadSms -> SmsAbility.run(ctx, a)
-            is PhoneAction.ReadNotifications, is PhoneAction.ReplyNotification, is PhoneAction.ClearNotifications -> NotificationsAbility.run(ctx, a)
+            is PhoneAction.ReadNotifications, is PhoneAction.ReplyNotification, is PhoneAction.ClearNotifications,
+            is PhoneAction.MessageReply, is PhoneAction.MessageRead -> NotificationsAbility.run(ctx, a)
             is PhoneAction.SetSound -> SoundAbility.run(ctx, a)
             is PhoneAction.Timer, is PhoneAction.SetAlarm, PhoneAction.NextAlarm -> ClockAbility.run(ctx, a)
             is PhoneAction.ReadCalendar, is PhoneAction.CreateEvent -> CalendarAbility.run(ctx, a)

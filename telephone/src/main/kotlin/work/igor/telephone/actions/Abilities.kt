@@ -79,6 +79,16 @@ object Abilities {
     fun announced(ctx: Context): Set<Capability> =
         if (!phone(ctx)) emptySet() else Capability.entries.filter { wanted(ctx, it) && granted(ctx, it) }.toSet()
 
+    /**
+     * « Lire mes messages dans la voiture » (éteint au départ) : avec « Notifications » et « Télécommande », les derniers
+     * messages vont à l'autoradio du même propriétaire, téléphone dans la voiture, pour être lus à voix haute.
+     */
+    fun carMessages(ctx: Context): Boolean = prefs(ctx).getBoolean("messages-voiture", false)
+    fun setCarMessages(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("messages-voiture", on).apply()
+        if (!on) MessagesVoiture.table.oublie()
+    }
+
     /* Les déclencheurs. */
 
     fun triggerWanted(ctx: Context, t: Trigger): Boolean = prefs(ctx).getBoolean("decl-${t.wire}", false)

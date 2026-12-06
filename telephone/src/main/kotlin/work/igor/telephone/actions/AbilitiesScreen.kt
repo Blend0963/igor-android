@@ -64,6 +64,10 @@ data class AbilitiesInfo(
     val carAddress: String? = null,
     /** Le socle : aussi posé sur un chargeur sans fil pendant que la voiture tourne (allumé au départ). */
     val dockWireless: Boolean = true,
+    /** « Lire mes messages dans la voiture » (éteint au départ). */
+    val carMessages: Boolean = false,
+    /** Ce que fait l'écouteur de notifications, en une phrase (`EtatEcouteur`) ; null : rien à dire. */
+    val listener: String? = null,
 )
 
 /** Une ligne du choix des applications ignorées : son nom pour la personne, son paquet, ignorée ou non. */
@@ -82,6 +86,7 @@ class AbilitiesActions(
     val onGrantLocation: () -> Unit = {},
     val onDockWireless: (Boolean) -> Unit = {},
     val onOverlay: () -> Unit = {},
+    val onCarMessages: (Boolean) -> Unit = {},
     val onBack: () -> Unit = {},
 )
 
@@ -144,8 +149,16 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                 Toggle(r.capability.title(), r.on, { actions.onCapability(r.capability, it) },
                     detail = if (missing) "Permission d'Android manquante : touchez « Accorder » ci-dessous." else r.capability.detail())
                 if (missing) Link("Accorder : ${r.capability.title()}") { actions.onGrant(r.capability) }
-                if (r.capability == Capability.Notifications && r.on)
+                if (r.capability == Capability.Notifications && r.on) {
+                    info.listener?.let { Text(it, style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 4.dp)) }
                     Link("Applications ignorées (${info.ignoredCount})", actions.onIgnored)
+                    Toggle("Lire mes messages dans la voiture", info.carMessages, actions.onCarMessages,
+                        detail = "Téléphone dans la voiture, l'autoradio annonce vos derniers messages et les lit à voix haute ; vous pouvez répondre à la voix " +
+                            "(seulement les applications qui ont la réponse rapide, comme WhatsApp ou Messages). Les messages passent par le site d'Igor en mémoire seulement, " +
+                            "jamais enregistrés. Il faut aussi « Télécommande de l'autoradio ».")
+                    if (info.carMessages && info.rows.none { it.capability == Capability.Remote && it.on })
+                        Warn("Allumez aussi « Télécommande de l'autoradio » : sans elle, rien ne part vers l'autoradio.")
+                }
                 if (r.capability == Capability.Remote && r.on && (info.triggers[Trigger.Car] != true || info.carName == null))
                     Warn("Il faut aussi le déclencheur « voiture » : la télécommande ne marche que quand le téléphone est dans la voiture.")
             }
