@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import work.igor.commun.coeur.ImageJointe
 import work.igor.commun.coeur.Images
@@ -31,7 +29,6 @@ import work.igor.commun.coeur.LireAVoixHaute
 import work.igor.commun.explorer.guidage.Synthese
 import work.igor.telephone.actions.AutoritesPartage
 import java.io.File
-import kotlin.coroutines.resume
 
 /**
  * Le trombone et la photo : deux gestes qui rendent une image prête ([Photos.prepare]) ou un refus en mots.
@@ -149,7 +146,7 @@ object LectureVoix {
                 for (m in morceaux) {
                     val s = appelCoeur(app) { it.tts(m) }.getOrElse { refus(it.enMots()); break }
                     when (s) {
-                        is Synthese.Audio -> joue(s.mp3)
+                        is Synthese.Audio -> work.igor.telephone.joueMp3(s.mp3, attributs)
                         is Synthese.Refus -> { refus("La voix d'Igor ne répond pas."); break }
                     }
                 }
@@ -161,27 +158,6 @@ object LectureVoix {
 
     fun arrete() { tache?.cancel(); tache = null; _texte.value = null }
 
-    private suspend fun joue(mp3: ByteArray) {
-        // Lue depuis la mémoire (comme les messages de l'autoradio) : la réponse n'est jamais écrite sur le disque.
-        var m: MediaPlayer? = null
-        try {
-            suspendCancellableCoroutine { suite ->
-                fun fin() { if (suite.isActive) suite.resume(Unit) }
-                try {
-                    val p = MediaPlayer()
-                    m = p
-                    p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    p.setDataSource(work.igor.telephone.voiture.EnMemoire(mp3))
-                    p.setOnPreparedListener { it.start() }
-                    p.setOnCompletionListener { fin() }
-                    p.setOnErrorListener { _, _, _ -> fin(); true }
-                    p.prepareAsync()
-                } catch (_: Exception) {
-                    fin()
-                }
-            }
-        } finally {
-            runCatching { m?.release() }
-        }
-    }
+    /** Lue depuis la mémoire (comme les messages de l'autoradio) : la réponse n'est jamais écrite sur le disque. */
+    private val attributs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 }

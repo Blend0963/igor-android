@@ -17,6 +17,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import work.igor.commun.VoiceLevel
+import work.igor.voiture.ecrans.parler.SpecPaupiere
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,6 +60,11 @@ class AskActivity : ComponentActivity() {
     private var state by mutableStateOf<AskState>(AskState.Listening(""))
     private val recorder by lazy { Recorder(applicationContext) }
     private var closing: Job? = null
+    /** La fin du volet se joue ([ferme]). */
+    private var fin by mutableStateOf(false)
+    /** Qui parle : Igor ne dit sa réponse que si la question a été dite au micro ([ParoleReponse]). */
+    private val parole = ParoleReponse()
+    private val voix by lazy { VoixReponse(applicationContext, lifecycleScope) }
     private var listening: Job? = null
     /** « Partager → Igor » : le texte partagé, posé dans la question à relire (jamais envoyé seul). */
     private var shared: String? = null
@@ -80,50 +92,49 @@ class AskActivity : ComponentActivity() {
         window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        val reduit = mouvementsReduits(this)
         setContent {
-            // « Le ressort » (croquis 53, A): the panel rises, goes a little past its place, and settles.
-            val lift = remember { Animatable(0f) }
-            LaunchedEffect(Unit) { lift.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f)) }
             val voice by Recorder.level.collectAsState()
-            Column {
-                // Room above, for the panel to go past its place (the window is only as tall as its content).
-                Spacer(Modifier.height(SPRING_ROOM))
-                Box(
-                    Modifier
-                        .graphicsLayer {
-                            val v = lift.value
-                            // Below its place it comes up its whole height; past it, only a little (a third).
-                            translationY = if (v <= 1f) (1f - v) * size.height else (-(v - 1f) * size.height / 3f).coerceAtLeast(-SPRING_ROOM.toPx())
-                        }
-                        // While past its place, its own colour fills the bottom: nothing of the window shows under it.
-                        .drawBehind { drawRect(IgorColors.fond, Offset(0f, size.height - 30.dp.toPx()), Size(size.width, 30.dp.toPx() + SPRING_ROOM.toPx())) }
-                        .clickable(interactionSource = null, indication = null) { closing?.cancel() }
-                        .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag > 18) finish() } },
-                ) {
-                    AskPanel(
-                        state,
-                        // Écrire : le volet ne se retire plus de lui-même.
-                        onTyped = { closing?.cancel(); state = AskState.Typing(it) },
-                        onSend = { (state as? AskState.Typing)?.text?.takeIf { it.isNotBlank() }?.let(::ask) },
-                        onListen = { if (state is AskState.Listening) send() else start() },
-                        voice = voice,
-                        pop = true,
-                        onKeyboard = ::typeInstead,
-                        clavier = !autoradio,
-                    )
-                }
-            }
+            AskVolet(
+                state, voice,
+                seuil = Micro.seuil(autoradio), reduit = reduit, clavier = !autoradio,
+                // Écrire : le volet ne se retire plus de lui-même.
+                onTyped = { closing?.cancel(); state = AskState.Typing(it) },
+                onSend = { (state as? AskState.Typing)?.text?.takeIf { it.isNotBlank() }?.let(::ask) },
+                onListen = { if (state is AskState.Listening) send() else start() },
+                onKeyboard = ::typeInstead,
+                onTouch = { closing?.cancel() },
+                onDragDown = ::ferme,
+                fin = fin,
+                onFini = ::finish,
+            )
         }
         start()
     }
 
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-        if (event.action == android.view.MotionEvent.ACTION_OUTSIDE) { finish(); return true }
+        if (event.action == android.view.MotionEvent.ACTION_OUTSIDE) { ferme(); return true }
         return super.onTouchEvent(event)
+    }
+
+    /**
+     * Le volet se ferme de lui-même, glissé vers le bas ou touché à côté : la voix se tait, l'écoute s'arrête, et la fin
+     * « téléphone » de la fente se joue (croquis 74, 2.1 : la paupière se ferme, le trait descend vers la barre de geste),
+     * puis l'activité s'en va.
+     */
+    private fun ferme() {
+        if (fin) return
+        closing?.cancel()
+        if (parole.fermeture()) voix.coupe()
+        listening?.cancel()
+        recorder.stopQuietly()
+        fin = true
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Déjà en train de se fermer : la fin va à son terme (un nouvel appel rouvrira le volet).
+        if (fin) return
         intent.getStringExtra(EXTRA_SHARED)?.let { shared = it }
         attendre = prendAttente()
         // Opened again while shown: listen again, unless Igor is answering.
@@ -132,6 +143,8 @@ class AskActivity : ComponentActivity() {
 
     private fun start() {
         closing?.cancel()
+        // Une nouvelle écoute : la voix d'Igor se tait.
+        if (parole.ecoute()) voix.coupe()
         // Never on a locked phone: unlocked first, then it listens.
         val keyguard = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
         if (keyguard.isKeyguardLocked) {
@@ -182,6 +195,7 @@ class AskActivity : ComponentActivity() {
     private fun typeInstead() {
         if (autoradio) return
         closing?.cancel()
+        if (parole.clavier()) voix.coupe()
         listening?.cancel()
         recorder.stopQuietly()
         state = AskState.Typing("")
@@ -191,6 +205,8 @@ class AskActivity : ComponentActivity() {
     private fun send() {
         listening?.cancel()
         val audio = recorder.stop() ?: run { state = Micro.repli(autoradio, "C'était trop court."); return }
+        // Dite au micro : la réponse sera dite à voix haute.
+        parole.envoiParLaVoix()
         state = AskState.Thinking("…")
         lifecycleScope.launch {
             House.talk.spoken(audio, Recorder.MIME)
@@ -199,9 +215,11 @@ class AskActivity : ComponentActivity() {
     }
 
     private fun ask(question: String) {
+        // Tapée : la réponse s'affiche sans voix (mais l'assistant est « que du vocal » : le style de la voix, court).
+        if (parole.envoiAuClavier()) voix.coupe()
         state = AskState.Thinking(question)
         lifecycleScope.launch {
-            House.talk.say(question)
+            House.talk.say(question, voix = true)
             show()
         }
     }
@@ -216,8 +234,10 @@ class AskActivity : ComponentActivity() {
             else -> AskState.Answered(question ?: "", answer.text, answer.done)
         }
         if (answer?.done?.isNotEmpty() == true) lifecycleScope.launch { WidgetData.refreshAll(applicationContext) }
-        // The panel withdraws by itself once read, unless it is touched.
-        closing = lifecycleScope.launch { delay(9_000); finish() }
+        // La voix d'Igor, seulement si la question a été dite au micro.
+        val dite = voix.dit(parole.aDire(state))
+        // The panel withdraws by itself once read (and heard), unless it is touched.
+        closing = lifecycleScope.launch { dite?.join(); delay(9_000); ferme() }
     }
 
     companion object {
@@ -243,7 +263,79 @@ class AskActivity : ComponentActivity() {
         // coming back (the phone unlocked hours later) never finds it open past Igor's lock.
         listening?.cancel()
         recorder.stopQuietly()
+        // Out of sight (the screen off, another application): Igor's voice stops too.
+        parole.fermeture()
+        voix.ferme()
         super.onStop()
         if (!isChangingConfigurations) finish()
+    }
+}
+
+/**
+ * Ce que montre la fenêtre de [AskActivity] : le volet qui monte avec son ressort (croquis 53, A), la fente de l'écoute
+ * ([AskPanel], croquis 74, 2.1) et, quand il se ferme ([fin]), la fin « téléphone » : la paupière se ferme, le trait
+ * descend vers la barre de geste pendant que le volet s'efface ([FinVoletOverlay]), puis [onFini]. [finFige] : une image
+ * de la fin à cet instant (les captures).
+ */
+@Composable
+internal fun AskVolet(
+    state: AskState,
+    voice: VoiceLevel,
+    seuil: Float,
+    reduit: Boolean,
+    clavier: Boolean,
+    onTyped: (String) -> Unit,
+    onSend: () -> Unit,
+    onListen: () -> Unit,
+    onKeyboard: () -> Unit,
+    onTouch: () -> Unit,
+    onDragDown: () -> Unit,
+    fin: Boolean = false,
+    onFini: () -> Unit = {},
+    finFige: Long? = null,
+) {
+    val still = LocalInspectionMode.current
+    // « Le ressort » (croquis 53, A): the panel rises, goes a little past its place, and settles.
+    val lift = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { if (lift.value < 1f) lift.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f)) }
+    // Le centre de l'œil et le coin de ce dessin, dans la fenêtre : la fin part de l'œil, dans ce dessin.
+    var oeil by remember { mutableStateOf<Offset?>(null) }
+    var origine by remember { mutableStateOf(Offset.Zero) }
+    var finMs by remember { mutableLongStateOf(0L) }
+    val enFin = fin || finFige != null
+    val t = finFige ?: finMs
+    // Pendant la fin, le volet s'efface à mesure que le trait descend (en fondu, si les animations sont supprimées).
+    val opacite = when {
+        !enFin -> 1f
+        reduit -> 1f - (t.toFloat() / SpecPaupiere.REDUIT_DUREE).coerceIn(0f, 1f)
+        else -> 1f - SpecPaupiere.descente(t)
+    }
+    Box(Modifier.onGloballyPositioned { origine = it.positionInRoot() }) {
+        Column(Modifier.graphicsLayer { alpha = opacite }) {
+            // Room above, for the panel to go past its place (the window is only as tall as its content).
+            Spacer(Modifier.height(SPRING_ROOM))
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        val v = lift.value
+                        // Below its place it comes up its whole height; past it, only a little (a third).
+                        translationY = if (v <= 1f) (1f - v) * size.height else (-(v - 1f) * size.height / 3f).coerceAtLeast(-SPRING_ROOM.toPx())
+                    }
+                    // While past its place, its own colour fills the bottom: nothing of the window shows under it.
+                    .drawBehind { drawRect(IgorColors.fond, Offset(0f, size.height - 30.dp.toPx()), Size(size.width, 30.dp.toPx() + SPRING_ROOM.toPx())) }
+                    .clickable(interactionSource = null, indication = null, onClick = onTouch)
+                    .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag > 18) onDragDown() } },
+            ) {
+                AskPanel(
+                    state, onTyped = onTyped, onSend = onSend, onListen = onListen,
+                    voice = voice, pop = true, onKeyboard = onKeyboard, clavier = clavier,
+                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it },
+                )
+            }
+        }
+        when {
+            finFige != null -> FinVolet(finFige, reduit, Modifier.matchParentSize(), oeil?.minus(origine), OEIL)
+            fin -> FinVoletOverlay(reduit, onFini, Modifier.matchParentSize(), oeil?.minus(origine), OEIL, onAvance = { finMs = it })
+        }
     }
 }
