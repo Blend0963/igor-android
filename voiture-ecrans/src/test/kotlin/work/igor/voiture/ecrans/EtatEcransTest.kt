@@ -111,4 +111,30 @@ class EtatEcransTest {
         e.va(Onglet.Reglages)
         org.junit.Assert.assertNull(e.chercher)
     }
+
+    @Test fun `glisser du doigt va a l'onglet voisin`() {
+        val e = EtatEcrans(Onglet.Route)
+        e.glisseVers(1)
+        assertEquals(Onglet.Telemetrie, e.onglet)
+        e.glisseVers(4)
+        assertEquals(Onglet.Reglages, e.onglet)
+        assertEquals(PageReglages.Accueil, e.page)
+    }
+
+    @Test fun `glisser hors des onglets ne fait rien`() {
+        val e = EtatEcrans(Onglet.Carnet)
+        e.glisseVers(-1); e.glisseVers(5)
+        assertEquals(Onglet.Carnet, e.onglet)
+    }
+
+    @Test fun `glisser vers l'onglet deja choisi ne ferme rien`() {
+        val e = EtatEcrans(Onglet.Reglages, PageReglages.Demarrage)
+        e.glisseVers(Onglet.Reglages.ordinal)
+        assertEquals(PageReglages.Demarrage, e.page)
+    }
+
+    @Test fun `l'onglet de chaque page suit l'ordre du bandeau`() {
+        assertEquals(Onglet.entries.indices.toList(), Onglet.entries.map { it.ordinal })
+        assertEquals(Onglet.Route, Onglet.entries.first())
+    }
 }

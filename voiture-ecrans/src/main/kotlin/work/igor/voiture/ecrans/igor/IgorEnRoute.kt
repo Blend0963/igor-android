@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.voiture.ecrans.BarreFluide
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -176,9 +177,7 @@ fun EncartIgor(m: MessageIgor, reste: Float?, modifier: Modifier = Modifier, onA
             }
         }
         if (reste != null) {
-            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) {
-                Box(Modifier.fillMaxWidth(reste).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(k))
-            }
+            BarreFluide(reste, k, Modifier.fillMaxWidth().height(3.dp), rayonPart = 2.dp)
         }
     }
 }

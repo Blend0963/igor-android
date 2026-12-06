@@ -12,7 +12,7 @@ import work.igor.commun.VoiceMeter
 object Micro {
     fun sources(autoradio: Boolean, appel: Boolean): List<Int> = when {
         !autoradio -> listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-        appel -> listOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.MIC)
+        appel -> listOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION)
         else -> listOf(MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION)
     }
 
@@ -25,6 +25,12 @@ object Micro {
     @Suppress("UNUSED_PARAMETER")
     fun sourcesMusique(autoradio: Boolean): List<Int> =
         listOf(MediaRecorder.AudioSource.UNPROCESSED, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION)
+
+    /** Après ce temps sans le moindre son, une source est dite muette. */
+    const val MUET_MS = 1_200L
+
+    /** Passer à la source suivante : [depuisMs] d'écoute, rien du tout entendu ([plusFort] nul), et il en reste. */
+    fun changer(depuisMs: Long, plusFort: Int, restantes: Int): Boolean = depuisMs >= MUET_MS && plusFort == 0 && restantes > 0
 
     /** La fin de la phrase : sur l'autoradio, les seuils de la voiture (facteur 1,8, plancher 300). */
     fun silence(autoradio: Boolean): Silence = if (autoradio) Silence.voiture() else Silence()

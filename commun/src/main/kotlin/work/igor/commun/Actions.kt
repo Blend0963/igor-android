@@ -596,20 +596,26 @@ object Results {
 
 /* ----- The phone's state for the car radio (contrat § 4, `/telephone` and `event: telephone`). ----- */
 
-/** [messages] : seulement « Lire mes messages dans la voiture » allumé ([MessagesWire]) ; null sinon. */
-data class PhoneState(val call: CallInfo, val media: MediaInfo, val messages: MessagesTelephone? = null) {
+/**
+ * [messages] : seulement « Lire mes messages dans la voiture » allumé ([MessagesWire]) ; null sinon. [absent] : le
+ * téléphone a quitté la voiture ([CarReport.EMPTY], `{}` sur le fil) ; distinct d'un téléphone posé où rien ne joue.
+ */
+data class PhoneState(val call: CallInfo, val media: MediaInfo, val messages: MessagesTelephone? = null, val absent: Boolean = false) {
     /** Ni le numéro, ni la musique, ni les messages dans une trace (l'égalité reste celle de la classe). */
     override fun toString() = "PhoneState(masqué, appel=${call.status}, messages=${messages?.liste?.size ?: 0})"
 }
 
 object PhoneStateWire {
     fun body(s: PhoneState): ByteArray {
+        // Sorti de la voiture : un état sans appel ni musique (le site le relaie tel quel à l'autoradio).
+        if (s.absent) return "{}".toByteArray()
         val m = linkedMapOf<String, JsonElement>("appel" to Results.call(s.call), "media" to Results.media(s.media))
         s.messages?.let { m["messages"] = MessagesWire.json(it) }
         return JsonObject(m).toString().toByteArray()
     }
 
     fun read(o: JsonObject): PhoneState? {
+        if (o["appel"] == null && o["media"] == null) return CarReport.EMPTY
         val call = (o["appel"] as? JsonObject)?.let(Results::readCall) ?: return null
         val media = (o["media"] as? JsonObject)?.let(Results::readMedia) ?: return null
         return PhoneState(call, media, MessagesWire.read(o["messages"] as? JsonObject))

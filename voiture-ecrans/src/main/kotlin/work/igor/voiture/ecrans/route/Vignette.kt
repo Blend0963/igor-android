@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.BarreFluide
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -99,9 +100,7 @@ fun Vignette(
                     Texte("Ajouter en étape", 16, Couleurs.violet, FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 8.dp))
                 }
             }
-            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) {
-                Box(Modifier.fillMaxWidth(vue.barre.toFloat().coerceIn(0f, 1f)).height(3.dp).clip(RoundedCornerShape(2.dp)).background(k))
-            }
+            BarreFluide(vue.barre.toFloat(), k, Modifier.padding(top = 8.dp).fillMaxWidth().height(3.dp), rayonPart = 2.dp)
         }
         // La pointe, vers le point de la frise.
         Canvas(Modifier.fillMaxWidth().height(8.dp)) {

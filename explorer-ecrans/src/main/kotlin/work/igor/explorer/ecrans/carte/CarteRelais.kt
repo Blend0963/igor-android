@@ -35,6 +35,7 @@ class CarteRelais : Carte {
         zones.forEach { (k, v) -> if (v != null) c.zone(k, v) }
         fleche?.let { c.repere(it) }
         if (zoomDonne) c.zoomSuivi(zoom)
+        if (pointBas) c.pointBas(true)
     }
 
     /** La carte s'en va (l'écran se ferme) ; une autre déjà attachée reste. */
@@ -50,11 +51,13 @@ class CarteRelais : Carte {
     override fun calques(actifs: Set<Calque>) { vers?.calques(actifs) }
     override fun vue3d(oui: Boolean) { vers?.vue3d(oui) }
     override fun suivi(actif: Boolean, orientation: Orientation) { vers?.suivi(actif, orientation) }
+    private var pointBas = false
+    override fun pointBas(oui: Boolean) { pointBas = oui; vers?.pointBas(oui) }
     override fun nord() { vers?.nord() }
     override fun recentre(point: PointGeo, zoom: Double?) { vers?.recentre(point, zoom) }
     override fun cadre(points: List<PointGeo>, margeDp: Int) { vers?.cadre(points, margeDp) }
     override fun marges(hautDp: Int, basDp: Int) { vers?.marges(hautDp, basDp) }
     override fun ecouteur(e: EcouteurCarte?) { vers?.ecouteur(e) }
-    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, insignes) }
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, insignes, enRoute) }
     override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = vers?.lieuxAutour(centre, rayonM).orEmpty()
 }

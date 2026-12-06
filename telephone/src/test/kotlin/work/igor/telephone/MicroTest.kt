@@ -8,7 +8,10 @@ import org.junit.Test
 /** Le micro de « Parler à Igor » : la source, et ce qui se passe quand rien n'est entendu, sur l'autoradio et ailleurs. */
 class MicroTest {
     @Test fun `l'autoradio ecoute par le micro des appels, avec repli sur le micro brut`() {
-        assertEquals(listOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.MIC), Micro.sources(autoradio = true, appel = true))
+        assertEquals(
+            listOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION),
+            Micro.sources(autoradio = true, appel = true),
+        )
         assertEquals(listOf(MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION), Micro.sources(autoradio = true, appel = false))
         // Le téléphone garde la reconnaissance vocale, quel que soit le réglage (il est celui de l'autoradio)
         assertEquals(listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION), Micro.sources(autoradio = false, appel = true))
@@ -35,5 +38,14 @@ class MicroTest {
             // L'annulation d'écho et la réduction du bruit des appels effaceraient la musique des haut-parleurs.
             assertTrue(MediaRecorder.AudioSource.VOICE_COMMUNICATION !in s)
         }
+    }
+
+    @Test fun `une source muete est remplacee par la suivante`() {
+        // 1,2 s sans le moindre son, et une autre source à essayer : on change.
+        assertTrue(Micro.changer(1_200, 0, 1))
+        // Trop tôt, un son entendu, ou plus rien à essayer : on garde.
+        assertEquals(false, Micro.changer(1_100, 0, 1))
+        assertEquals(false, Micro.changer(5_000, 3, 1))
+        assertEquals(false, Micro.changer(5_000, 0, 0))
     }
 }

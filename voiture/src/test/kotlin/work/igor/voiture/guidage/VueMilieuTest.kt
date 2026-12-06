@@ -178,6 +178,50 @@ class VueMilieuTest {
         assertEquals(Milieu.TrajetEnCours, doux.vue(entree(tire(doux, t0, 30.0, charge = 40.0, turbo = 0.2))).milieu)
     }
 
+    /**
+     * Un relevé toutes les 650 ms (8 mesures rapides sur la ligne K de la 407), suivant un profil de conduite :
+     * (durée en s, accélération en m/s², charge) ; la vue est demandée à chaque relevé. Rend l'instant où le moteur
+     * s'est montré, ou null.
+     */
+    private fun conduit(m: VueMilieu, de: Double, profil: List<Triple<Double, Double, Double?>>, turbo: Boolean = false): Long? {
+        var t = t0; var v = de
+        for ((duree, acc, charge) in profil) {
+            val fin = t + (duree * 1000).toLong()
+            while (t < fin) {
+                t += 650; v = (v + acc * 3.6 * 0.65).coerceAtLeast(0.0)
+                val tb = if (turbo && charge != null) (charge - 30) / 50 else null
+                m.mesure(MesuresMoteur(v, regime = 2500.0, charge = charge, turboBar = tb), t)
+                if (m.vue(entree(t)).milieu is Milieu.Moteur) return t - t0
+            }
+        }
+        return null
+    }
+
+    // Pied au plancher sur un diesel : 2e, passage (embrayage, charge au plus bas), 3e, passage, 4e.
+    private val plancher = listOf(Triple(3.5, 2.4, 82.0), Triple(0.8, -0.3, 5.0), Triple(5.0, 1.5, 80.0), Triple(0.8, -0.3, 5.0), Triple(8.0, 1.0, 80.0))
+
+    @Test fun `full throttle out of a toll, 15 to 130 with the gear changes, opens the engine view within seconds`() {
+        val ms = conduit(VueMilieu(), 15.0, plancher)
+        assertNotNull("le moteur doit se montrer", ms); assertTrue("trop tard : $ms ms", ms!! <= 6_000)
+        // Le turbo seul (sans la charge), ou ni l'un ni l'autre : la vitesse gagnée suffit, un peu plus tard.
+        assertNotNull(conduit(VueMilieu(), 15.0, plancher.map { Triple(it.first, it.second, null) }, turbo = false).also { assertTrue((it ?: 0) <= 12_000) })
+    }
+
+    @Test fun `an ordinary start does not open it, even with the diesel's high load at low revs`() {
+        // 0 à 50 en une dizaine de secondes, charge haute au décollage puis moyenne.
+        val ordinaire = listOf(Triple(3.0, 1.6, 85.0), Triple(0.8, -0.3, 5.0), Triple(4.0, 1.3, 65.0), Triple(0.8, -0.3, 5.0), Triple(6.0, 0.7, 50.0))
+        assertNull(conduit(VueMilieu(), 0.0, ordinaire))
+        assertNull(conduit(VueMilieu(), 0.0, ordinaire.map { Triple(it.first, it.second, null) }))
+        // Rouler au pas puis repartir dans un bouchon ou un village.
+        assertNull(conduit(VueMilieu(), 10.0, listOf(Triple(4.0, 1.2, 70.0), Triple(0.8, -0.3, 5.0), Triple(5.0, 0.8, 55.0))))
+        // Une insertion normale sur l'autoroute : 50 à 110 en 20 s, pied moyen.
+        assertNull(conduit(VueMilieu(), 50.0, listOf(Triple(20.0, 0.85, 60.0))))
+    }
+
+    @Test fun `a hard launch from a standstill opens it`() {
+        assertNotNull(conduit(VueMilieu(), 0.0, listOf(Triple(4.0, 3.0, 92.0), Triple(0.8, -0.3, 5.0), Triple(5.0, 1.8, 90.0))))
+    }
+
     @Test fun `the rolling start is timed up to a hundred`() {
         val m = VueMilieu()
         var t = t0; var v = 40.0

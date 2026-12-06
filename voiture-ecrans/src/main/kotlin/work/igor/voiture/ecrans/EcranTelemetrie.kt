@@ -124,10 +124,8 @@ private fun Compteur(nom: String, valeur: String, unite: String, k: Color, modif
         }
         Grand(valeur, "", 28)
         if (part == null) Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(k))
-        else Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) {
-            // La jauge : la part de l'échelle (turbo sur 2 bar, rampe sur 1 800 bar)
-            Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(k))
-        }
+        // La jauge : la part de l'échelle (turbo sur 2 bar, rampe sur 1 800 bar), qui glisse d'un relevé à l'autre.
+        else BarreFluide(part, k, Modifier.fillMaxWidth().height(3.dp), ms = Fluidite.COURT_MS)
     }
 }
 

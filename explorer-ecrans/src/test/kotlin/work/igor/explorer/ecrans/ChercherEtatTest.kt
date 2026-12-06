@@ -457,6 +457,39 @@ class ChercherEtatTest {
         assertEquals(Panneau.TRAJETS, b.e.panneaux.ouvert.value)
     }
 
+    @Test fun `on the road (car trip followed by the camera) - car places at every zoom, restaurants only inside an area`() = runTest {
+        // Une aire à 1 km au nord, son restaurant ; une station, un parking ; un restaurant et un musée en ville.
+        val aire = 48.8656
+        val pois = listOf(
+            """{"id":"aire","kind":"rest","lat":$aire,"lon":2.3522,"name":"Aire de Paris"}""",
+            """{"id":"resto-aire","kind":"restaurant","lat":${aire + 0.001},"lon":2.3522,"name":"Relais"}""",
+            """{"id":"pompe","kind":"fuel","lat":48.8500,"lon":2.3600,"name":"Station"}""",
+            """{"id":"parc","kind":"parking","lat":48.8510,"lon":2.3400,"name":"Parking"}""",
+            """{"id":"resto-ville","kind":"restaurant","lat":48.8570,"lon":2.3530,"name":"Bistrot"}""",
+            """{"id":"musee","kind":"museum","lat":48.8580,"lon":2.3500,"name":"Musée"}""",
+        )
+        val b = Banc(ExplorerEtat(), GeoFactice(), CarteFactice(), IgorFactice(), MemoireEnRam())
+        b.geo.reponses["call/car_map_pois"] = { """{"ok":true,"pois":[${pois.joinToString(",")}]}""" }
+        b.geo.reponses["places"] = { """{"ok":true,"complete":true,"f":[["n42",2.357,48.8566,"food","restaurant","Le Petit Zinc",3]]}""" }
+        b.geo.refus["saved"] = 404
+        b.e.carte.recoitPosition(PositionCarte(paris, null, 0.0, 8.0, 0L))
+        val m = MoteurChercher(b.e, b.geo, b.carte, null, b.memoire, horloge = { currentTime + 1_000_000_000L }, maintenant = { soir })
+        backgroundScope.launch { m.suis() }
+        runCurrent()
+        b.e.guidage.actif.value = true
+        // Vue large (zoom 9), la caméra suit : en route, les lieux de la voiture et le restaurant de l'aire, rien d'autre.
+        b.e.carte.cameraBougee(CameraCarte(paris, 9.0, 0.0, 0.0), parLeDoigt = false); advanceTimeBy(400); runCurrent()
+        assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe", "poi:parc"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
+        // De près, toujours en route : le restaurant de la bibliothèque, en ville, ne vient pas.
+        b.e.carte.cameraBougee(CameraCarte(paris, 15.0, 0.0, 0.0), parLeDoigt = false); advanceTimeBy(400); runCurrent()
+        assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe", "poi:parc"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
+        // Le doigt coupe le suivi : la carte habituelle (tout, de près ; rien sous le zoom 12).
+        b.e.carte.arreteSuivi(); advanceTimeBy(400); runCurrent()
+        assertTrue(b.carte.points[Couche.LIEUX]!!.map { it.id }.containsAll(listOf("n42", "poi:resto-ville", "poi:musee")))
+        b.e.carte.cameraBougee(CameraCarte(paris, 9.0, 0.0, 0.0), parLeDoigt = true); advanceTimeBy(400); runCurrent()
+        assertTrue(b.carte.points[Couche.LIEUX]!!.isEmpty())
+    }
+
     @Test fun `the places layer follows the view and the families`() = runTest {
         val b = banc()
         b.geo.reponses["places"] = { """{"ok":true,"complete":true,"f":[["n42",2.357,48.8566,"food","restaurant","Le Petit Zinc",3],["n7",2.35,48.85,"health","pharmacy","Pharma",3]]}""" }

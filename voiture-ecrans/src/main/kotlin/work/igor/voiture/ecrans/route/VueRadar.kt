@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.BarreFluide
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,9 +77,8 @@ fun CadreRadar(vue: VueRadar, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            Box(Modifier.fillMaxWidth(0.82f).height((14 * e).dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.08f))) {
-                Box(Modifier.fillMaxWidth(vue.barre.toFloat().coerceIn(0f, 1f)).height((14 * e).dp).background(k))
-            }
+            // La barre glisse d'une seconde à l'autre (le pilote la donne une fois par seconde) au lieu de sauter.
+            BarreFluide(vue.barre.toFloat(), k, Modifier.fillMaxWidth(0.82f).height((14 * e).dp), fond = Color.White.copy(alpha = 0.08f), rayon = 7.dp)
             Text(vue.message, maxLines = 2, style = TextStyle(color = k, fontSize = (24 * e).sp, fontFamily = Barlow, textAlign = TextAlign.Center, lineHeight = (28 * e).sp))
             vue.note?.let { Texte(it, 14, Couleurs.pale, lignes = 1, centre = true) }
         }

@@ -34,6 +34,7 @@ import work.igor.commun.explorer.Incident
 import work.igor.commun.explorer.InviteIgor
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.LieuxEnRoute
 import work.igor.commun.explorer.LieuGarde
 import work.igor.commun.explorer.LieuxGardes
 import work.igor.commun.explorer.LieuxGardesGeo
@@ -123,12 +124,15 @@ class MoteurChercher(
             }
         }
         launch { etat.touches.collect { touche(it) } }
-        // La couche « Lieux » suit la vue et les familles cochées.
+        // La couche « Lieux » suit la vue et les familles cochées ; en route (trajet en voiture suivi), les lieux de la voiture.
         launch {
-            combine(etat.carte.camera, etat.chercher.couche.eteintes) { c, e -> c to e }.collectLatest { (c, e) ->
+            val enRoute = combine(etat.guidage.actif, etat.itineraires.mode, etat.carte.suivi) { g, m, s ->
+                LieuxEnRoute.actif(g && m == work.igor.commun.explorer.guidage.ModeTrajet.VOITURE, s)
+            }
+            combine(etat.carte.camera, etat.chercher.couche.eteintes, enRoute) { c, e, r -> Triple(c, e, r) }.collectLatest { (c, e, r) ->
                 if (c == null) return@collectLatest
                 delay(300)
-                coucheLieux(c.centre, c.zoom, e)
+                coucheLieux(c.centre, c.zoom, e, r)
             }
         }
         // Les incidents suivent le zoom : redessinés quand il passe un seuil (aucun en vue large).
@@ -468,7 +472,7 @@ class MoteurChercher(
     }
 
     // --- la couche des lieux ---
-    private suspend fun coucheLieux(centre: PointGeo, zoom: Double, eteintes: Set<Famille>) {
+    private suspend fun coucheLieux(centre: PointGeo, zoom: Double, eteintes: Set<Famille>, enRoute: Boolean = false) {
         val maintenant = horloge()
         val vues = CoucheLieux.tuiles(centre, zoom)
         for (t in vues) {
@@ -481,11 +485,13 @@ class MoteurChercher(
         }
         while (tuiles.size > 60) tuiles.remove(tuiles.keys.first())
         val tous = vues.flatMap { tuiles[it]?.second?.lieux.orEmpty() }.distinctBy { it.id }
-        val montres = CoucheLieux.choisis(tous, zoom, eteintes)
+        // En route : les lieux de la voiture et ce qui est dans une aire d'autoroute seulement (LieuxEnRoute).
+        val montres = CoucheLieux.choisis(tous, zoom, eteintes).let { if (enRoute) LieuxEnRoute.lieux(it, LieuxEnRoute.aires(pois, tous), eteintes) else it }
         etat.chercher.couche.montres.value = montres
         montres.forEach { lieuxTouchables[it.id] = it }
         val noms = montres.map { norme(it.nom) to it.position }
-        val autres = if (zoom < CoucheLieux.ZOOM_MIN) emptyList() else pois.mapNotNull { p ->
+        val zMin = LieuxEnRoute.zoomMin(enRoute)
+        val autres = if (zMin != null && zoom < zMin) emptyList() else (if (enRoute) LieuxEnRoute.pointsInteret(pois, eteintes) else pois).mapNotNull { p ->
             val g = Alertes.genrePoi(p.sorte)
             if (g.famille in eteintes) return@mapNotNull null
             val nom = p.nom.ifBlank { p.marque }
@@ -494,7 +500,8 @@ class MoteurChercher(
             lieuxTouchables[l.id] = l
             l
         }
-        carte.points(Couche.LIEUX, (montres + autres).take(CoucheLieux.MAX_POINTS).map { point(it) })
+        // En route, ceux d'igor-geo d'abord (les aires, à tout zoom) : jamais coupés par le plafond.
+        carte.points(Couche.LIEUX, (if (enRoute) autres + montres else montres + autres).take(CoucheLieux.MAX_POINTS).map { point(it) })
     }
 
     // --- les avertissements ---

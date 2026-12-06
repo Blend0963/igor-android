@@ -103,7 +103,7 @@ class IgorNotificationListener : NotificationListenerService() {
         val reply = n.actions?.firstNotNullOfOrNull { a ->
             a.remoteInputs?.firstOrNull { it.allowFreeFormInput }?.let { a.actionIntent to it }
         }
-        val app = label(this, sbn.packageName)
+        val app = label(this, sbn.packageName, n)
         // Le mot dans le titre (« Code de vérification »), le code dans le texte : décidé sur les deux, masqués ensemble.
         val (titre, texte) = Privacy.masque(posted.title, posted.text)
         val entry = NotificationEntry(sbn.key, app, titre, texte, sbn.postTime, reply != null)
@@ -158,9 +158,20 @@ class IgorNotificationListener : NotificationListenerService() {
 
         internal fun fold(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim()
 
-        internal fun label(ctx: Context, pkg: String): String = runCatching {
-            ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
-        }.getOrDefault(pkg)
+        /**
+         * Le nom de l'application, tel qu'on le voit (« Snapchat »), jamais son identifiant (« com.snapchat.android ») :
+         * Android, sinon les informations jointes à la notification ([n] : `android.appInfo`, lisibles même quand
+         * l'application est invisible pour Igor), sinon un nom tiré de l'identifiant (NomApplication).
+         */
+        internal fun label(ctx: Context, pkg: String, n: Notification? = null): String {
+            val pm = ctx.packageManager
+            val android = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+            val jointe = runCatching {
+                @Suppress("DEPRECATION")
+                (n?.extras?.get("android.appInfo") as? android.content.pm.ApplicationInfo)?.loadLabel(pm)?.toString()
+            }.getOrNull()
+            return work.igor.commun.NomApplication.choisit(pkg, android, jointe)
+        }
 
         fun component(ctx: Context) = ComponentName(ctx, IgorNotificationListener::class.java)
 
