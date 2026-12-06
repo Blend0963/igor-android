@@ -466,6 +466,14 @@ class CarteMapbox(
         try { carte.setCamera(CameraOptions.Builder().pitch(v).build()) } finally { enReglage = false }
     }
 
+    private var pointBas = false
+
+    override fun pointBas(oui: Boolean) {
+        if (pointBas == oui) return
+        pointBas = oui
+        if (suivi) suis()
+    }
+
     override fun suivi(actif: Boolean, orientation: Orientation) {
         val suivait = suivi
         suivi = actif
@@ -481,8 +489,19 @@ class CarteMapbox(
                 .bearing(if (orientation == Orientation.ROUTE) FollowPuckViewportStateBearing.SyncWithLocationPuck else FollowPuckViewportStateBearing.Constant(0.0))
                 .pitch(inclinaison.zoom(zoomSuivi ?: ZOOM_SUIVI))
                 .zoom(zoomSuivi ?: ZOOM_SUIVI)
+                .padding(margeSuivi())
                 .build(),
         ))
+    }
+
+    /**
+     * En route (carte orientée dans le sens de la marche, un trajet en cours) : le point du véhicule n'est pas au milieu
+     * mais aux trois quarts de la hauteur, pour voir la route à venir. Sinon, au centre.
+     */
+    private fun margeSuivi(): EdgeInsets {
+        val h = vue.height.toDouble()
+        if (!pointBas || orientation != Orientation.ROUTE || h <= 0) return EdgeInsets(0.0, 0.0, 0.0, 0.0)
+        return EdgeInsets(h * (2 * POINT_EN_ROUTE - 1), 0.0, 0.0, 0.0)
     }
 
     override fun nord() {
@@ -822,6 +841,8 @@ class CarteMapbox(
 
     private companion object {
         const val TRAFIC = "igor-trafic"
+        /** Le point du véhicule en route : à 75 % de la hauteur de la carte, en partant du haut. */
+        const val POINT_EN_ROUTE = 0.75
         const val RELIEF = "igor-relief"
         const val OMBRAGE = "igor-ombrage"
         /** Le zoom du suivi quand le guidage n'en donne pas. */
