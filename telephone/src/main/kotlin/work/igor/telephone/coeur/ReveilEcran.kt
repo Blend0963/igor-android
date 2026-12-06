@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -103,8 +102,7 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Champ(tape ?: e.heure, { a.onHeure(r.appareil, it.take(5)) }, "07:30", Modifier.weight(1f), clavier = KeyboardType.Number,
-                erreur = tape != null && Reveils.heure(tape) == null)
+            RouleauxHeure(tape ?: e.heure, { a.onHeure(r.appareil, it) }, Modifier.weight(1f))
             Bouton("Régler", { a.onRegler(r) }, actif = tape != null && Reveils.heure(tape) != null && Reveils.heure(tape) != e.heure)
         }
         if (e.sonne) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
