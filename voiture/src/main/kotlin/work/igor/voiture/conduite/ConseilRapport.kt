@@ -49,6 +49,9 @@ class ConseilRapport(private val r: ReglagesConseil = ReglagesConseil()) {
     fun evalue(engage: Engage, paliers: List<Double>, regime: Double?, charge: Double?, vitesseKmh: Double?, a: Long): Conseil? {
         val accel = acceleration(vitesseKmh, a)
         if (engage !is Engage.Rapport || regime == null || paliers.size < 2) return oublie()
+        // Le conseil lit les paliers par leur rang : seulement quand le rang est aussi la place dans la liste (la 1re
+        // apprise ; sinon « passez la 3e » viserait un autre palier).
+        if (paliers.getOrNull(engage.n - 1) != engage.k) return oublie()
         if (engage.n != rapport) { oublie(); rapport = engage.n }
         // Pied au plancher ou forte accélération : le conducteur veut de la puissance, on se tait.
         if ((charge ?: 0.0) >= r.chargePlancher || accel >= r.accelForte) { montre = null; candidat = null; absentDepuis = null; return null }

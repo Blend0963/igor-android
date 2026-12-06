@@ -21,6 +21,8 @@ class ReglesConduiteTest {
         assertEquals("4" to "e", CarteVitesseRegles.rapport(Engage.Rapport(4, 32.0)))
         assertEquals("1" to "re", CarteVitesseRegles.rapport(Engage.Rapport(1, 8.0)))
         assertEquals("N" to "", CarteVitesseRegles.rapport(Engage.PointMort))
+        assertEquals(50, CarteVitesseRegles.tailleVitesse(99.0))
+        assertEquals(40, CarteVitesseRegles.tailleVitesse(130.0))
         assertEquals("—" to "", CarteVitesseRegles.rapport(Engage.Inconnu))
     }
 

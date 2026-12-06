@@ -55,29 +55,38 @@ object Boite {
     const val K_PREMIERE_MAX = 11.0
     /** Au-dessous (et au-dessus de [K_PREMIERE_MAX]), le plus court palier appris est la 2e. */
     const val K_DEUXIEME_MAX = 19.0
-    /** Entre deux paliers appris voisins (hors 1re → 2e), un écart plus grand cache un rapport jamais appris. */
-    const val SAUT = 1.75
+    /** D'une 1re à une 2e, l'écart ne dépasse pas ce rapport (une vraie boîte : 1,6 à 2). */
+    const val ECART_PREMIERE_MAX = 2.4
+    /** D'une 2e à une 3e, au plus (une vraie boîte : 1,4 à 1,6). */
+    const val ECART_DEUXIEME_MAX = 1.75
+    /** Une boîte s'étage : l'écart entre voisins diminue en montant ; on tolère qu'il grandisse de 10 %. */
+    const val ETAGEMENT_TOLERE = 1.10
 
     /**
-     * Le rang de chaque palier (1 pour la 1re). Tous connus ([complet]) : 1, 2, 3… Sinon, un rapport pas encore appris
-     * ne décale plus les autres : un plus court palier au-dessus de [K_PREMIERE_MAX] n'est pas la 1re, et un écart
-     * plus grand que [SAUT] laisse une place vide. Si cela dépasse [nombre] rapports, on revient à 1, 2, 3…
+     * Le rang de chaque palier (1 pour la 1re), ou null quand il n'est pas sûr. On ne devine jamais : la numérotation
+     * part d'une 1re (moins de [K_PREMIERE_MAX]) ou d'une 2e (moins de [K_DEUXIEME_MAX]) et monte tant que la boîte
+     * s'étage (chaque écart au plus celui d'en dessous, à [ETAGEMENT_TOLERE] près) ; au premier écart trop grand, un
+     * rapport manque peut-être, et la suite reste sans numéro. Ainsi, juste après une réinstallation, une 6e apprise
+     * seule sur l'autoroute n'est plus prise pour une 3e.
      */
-    fun rangs(paliers: List<Double>, nombre: Int, complet: Boolean): List<Int> {
-        val simple = paliers.indices.map { it + 1 }
-        if (complet || paliers.isEmpty()) return simple
+    fun rangs(paliers: List<Double>, nombre: Int): List<Int?> {
+        val out = MutableList<Int?>(paliers.size) { null }
+        if (paliers.isEmpty()) return out
         var rang = when {
             paliers[0] < K_PREMIERE_MAX -> 1
             paliers[0] < K_DEUXIEME_MAX -> 2
-            else -> 3
+            else -> return out
         }
-        val out = mutableListOf(rang)
+        out[0] = rang
+        var ecartMax = if (rang == 1) ECART_PREMIERE_MAX else ECART_DEUXIEME_MAX
         for (j in 1 until paliers.size) {
-            val saut = paliers[j] / paliers[j - 1] > SAUT && paliers[j - 1] >= K_PREMIERE_MAX
-            rang += if (saut) 2 else 1
-            out += rang
+            val ecart = paliers[j] / paliers[j - 1]
+            if (ecart > ecartMax || rang + 1 > nombre) break
+            rang++
+            out[j] = rang
+            ecartMax = if (rang == 2) ECART_DEUXIEME_MAX else ecart * ETAGEMENT_TOLERE
         }
-        return if (out.last() <= nombre) out else simple
+        return out
     }
 
     /** L'inverse de [lit] : « 8 ; 15,5 ; 23 ». */
@@ -142,7 +151,9 @@ class RapportAppris(private val memoire: Memoire? = null, val nombreRapports: In
         val k = vitesseKmh / regime * 1000
         val i = p.indices.minByOrNull { abs(k - p[it]) / p[it] } ?: return Engage.PointMort
         if (abs(k - p[i]) / p[i] > TOLERANCE_PALIER) return Engage.PointMort
-        return Engage.Rapport(Boite.rangs(p, nombreRapports, complet)[i], p[i])
+        // Saisis à la main : 1, 2, 3… ; appris : le rang seulement s'il est sûr.
+        val n = if (manuels != null) i + 1 else Boite.rangs(p, nombreRapports)[i] ?: return Engage.Inconnu
+        return Engage.Rapport(n, p[i])
     }
 
     /** Tout oublier (autre voiture, boîte changée). */
