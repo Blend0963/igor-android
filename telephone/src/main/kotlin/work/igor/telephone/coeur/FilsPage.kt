@@ -110,8 +110,8 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
     }
     BackHandler { if (menu || supprimer) { menu = false; supprimer = false } else { LectureVoix.arrete(); onRetour() } }
 
-    fun envoie() {
-        val (suite, quoi) = e.envoi(System.currentTimeMillis())
+    fun envoie(envoi0: Pair<FilEtat, EnvoiFil?> = e.envoi(System.currentTimeMillis())) {
+        val (suite, quoi) = envoi0
         quoi ?: return
         e = suite
         envoi = scope.launch {
@@ -127,7 +127,9 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
     FilVue(e, FilActions(
         onRetour = { LectureVoix.arrete(); onRetour() },
         onTape = { e = e.tape(it) },
-        onEnvoyer = ::envoie,
+        onEnvoyer = { envoie() },
+        onRepondreSondage = { t -> envoie(e.repond(t, System.currentTimeMillis())) },
+        onPreRemplir = { e = e.preRemplit(it) },
         onArreter = {
             envoi?.cancel()
             e = e.arrete(System.currentTimeMillis())

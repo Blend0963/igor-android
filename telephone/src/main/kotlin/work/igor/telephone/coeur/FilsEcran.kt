@@ -17,12 +17,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +47,7 @@ import work.igor.commun.coeur.FilResume
 import work.igor.commun.coeur.MemoireFil
 import work.igor.commun.coeur.MessageFil
 import work.igor.commun.coeur.ModeFil
+import work.igor.commun.coeur.RenduFil
 import work.igor.telephone.Eye
 import work.igor.telephone.IgorColors
 import java.time.ZoneId
@@ -191,6 +201,10 @@ class FilActions(
     val onLire: ((String) -> Unit)? = null,
     val onReprendre: () -> Unit = {},
     val onMenu: () -> Unit = {},
+    /** La réponse à un sondage d'Igor (croquis 77) : un message ordinaire, envoyé tout de suite. */
+    val onRepondreSondage: (String) -> Unit = {},
+    /** « Autre… » d'un sondage : « question : » dans la saisie, sans envoyer. */
+    val onPreRemplir: (String) -> Unit = {},
 )
 
 @Composable
@@ -218,8 +232,10 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
                     if (f.memoire == MemoireFil.SEULE) "Ce fil a sa propre mémoire : il ne sait rien de vous, et ce que vous dites ici y reste." else "Ce fil partage la mémoire d'Igor.")
                 else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = liste, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { Spacer(Modifier.height(4.dp)) }
-                    items(f.messages) { m -> Message(m, zone, a, lecture) }
-                    if (e.enCours) item { EnTravail(e) }
+                    itemsIndexed(f.messages) { i, m ->
+                        Message(m, zone, a, lecture, SondagesFil(RenduFil.sondageActif(f.messages, i, e.enCours), RenduFil.reponseApres(f.messages, i), a.onRepondreSondage, a.onPreRemplir))
+                    }
+                    if (e.enCours) item { EnTravail(e, a) }
                 }
             }
         }
@@ -238,7 +254,7 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
 }
 
 @Composable
-private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?) {
+private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?, sondages: SondagesFil) {
     if (m.deMoi) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             if (m.pieces.isNotEmpty()) Text(if (m.pieces.size == 1) "1 image jointe" else "${m.pieces.size} images jointes", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(bottom = 3.dp))
@@ -253,7 +269,7 @@ private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?
             Text("  Igor" + (if (m.a > 0) " · " + java.time.Instant.ofEpochMilli(m.a).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) } else ""), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
         }
         if (m.etapes.isNotEmpty()) Text(m.etapes.joinToString(" · ") { it.resume.ifBlank { it.outil } }.take(300), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
-        Text(m.texte, style = txt.copy(fontSize = 15.sp, lineHeight = 22.sp), modifier = Modifier.padding(top = 4.dp))
+        RenduRiche(remember(m.texte) { RenduFil.blocs(m.texte) }, a.onCopier, sondages, Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Copier", style = txt.copy(fontSize = 12.sp, color = IgorColors.pale), modifier = Modifier.clickable(role = Role.Button) { a.onCopier(m.texte) }.padding(vertical = 4.dp))
             a.onLire?.let { lire ->
@@ -266,7 +282,7 @@ private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?
 }
 
 @Composable
-private fun EnTravail(e: FilEtat) {
+private fun EnTravail(e: FilEtat, a: FilActions) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(IgorColors.ambre))
@@ -277,7 +293,7 @@ private fun EnTravail(e: FilEtat) {
             Text((if (derniere) "⋯  " else "✓  ") + s.resume.ifBlank { s.outil },
                 style = txt.copy(fontSize = 13.sp, color = if (derniere) IgorColors.texte else IgorColors.sourd), modifier = Modifier.padding(start = 4.dp, top = 3.dp))
         }
-        if (e.partiel.isNotEmpty()) Text(e.partiel, style = txt.copy(fontSize = 15.sp, lineHeight = 22.sp), modifier = Modifier.padding(top = 6.dp))
+        if (e.partiel.isNotEmpty()) RenduRiche(remember(e.partiel) { RenduFil.blocs(e.partiel) }, a.onCopier, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -291,14 +307,19 @@ private fun Saisie(e: FilEtat, a: FilActions) {
                         .clickable(role = Role.Button) { a.onRetireImage(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
             }
         }
+        // Le texte posé de dehors (« Autre… » d'un sondage, un message rendu) met le curseur à la fin.
+        var champ by remember { mutableStateOf(TextFieldValue(e.saisie, TextRange(e.saisie.length))) }
+        val valeur = if (champ.text == e.saisie) champ else TextFieldValue(e.saisie, TextRange(e.saisie.length))
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(e.saisieDemandee) { if (e.saisieDemandee > 0) runCatching { focus.requestFocus() } }
         BasicTextField(
-            value = e.saisie, onValueChange = a.onTape, enabled = !e.enCours, maxLines = 6,
+            value = valeur, onValueChange = { champ = it; a.onTape(it.text) }, enabled = !e.enCours, maxLines = 6,
             textStyle = txt.copy(fontSize = 16.sp), cursorBrush = SolidColor(IgorColors.texte),
             decorationBox = { inner ->
                 if (e.saisie.isEmpty()) Text(if (e.enCours) "Igor travaille…" else "Écrivez à Igor…", style = txt.copy(color = IgorColors.sourd, fontSize = 15.sp))
                 inner()
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(horizontal = 4.dp, vertical = 6.dp),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             a.onJoindre?.let { Pastille("Joindre", false, IgorColors.pale, it) }

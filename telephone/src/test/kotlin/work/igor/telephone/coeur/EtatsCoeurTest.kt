@@ -72,6 +72,26 @@ class EtatsCoeurTest {
         assertEquals(listOf(Etape("Historique", "porte du garage")), dernier.etapes)
     }
 
+    @Test fun `answering a poll sends the answer as a normal message, the draft and images stay`() {
+        val brouillon = ouvert.tape("un brouillon").ajoute(ImageJointe("image/jpeg", ByteArray(10)))
+        val (suite, quoi) = brouillon.repond("Le chauffage ? : Éco", 5)
+        assertEquals("Le chauffage ? : Éco", quoi!!.texte)
+        assertTrue(quoi.images.isEmpty())
+        assertTrue(suite.enCours)
+        assertEquals("Le chauffage ? : Éco", suite.fil!!.messages.last().texte)
+        assertEquals("un brouillon", suite.saisie)
+        assertEquals(1, suite.images.size)
+        // Igor travaille : rien ne part.
+        assertNull(suite.repond("encore", 6).second)
+    }
+
+    @Test fun `Autre puts the question in the field without sending, and asks for the field`() {
+        val e = ouvert.preRemplit("Le chauffage ? : ")
+        assertEquals("Le chauffage ? : ", e.saisie)
+        assertFalse(e.enCours)
+        assertEquals(ouvert.saisieDemandee + 1, e.saisieDemandee)
+    }
+
     @Test fun `nothing is lost on an error, the unsent message goes back to the field`() {
         val (e1, _) = ouvert.tape("Et la porte ?").envoi(maintenant)
         val e2 = e1.recoit(EvenementFil.Erreur("Igor ne répond pas."))

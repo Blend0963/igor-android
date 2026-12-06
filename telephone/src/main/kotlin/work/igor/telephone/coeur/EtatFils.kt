@@ -78,6 +78,8 @@ data class FilEtat(
     /** La réponse a été coupée : son texte est gardé, « Reprendre » est proposé. */
     val coupe: Boolean = false,
     val dit: String? = null,
+    /** Augmente quand la saisie doit prendre la main (« Autre… » d'un sondage) : le champ demande le clavier. */
+    val saisieDemandee: Int = 0,
     /** Le dernier texte envoyé, rendu à la saisie s'il n'est pas parti. */
     private val envoye: String = "",
 ) {
@@ -101,6 +103,19 @@ data class FilEtat(
             etapes = emptyList(), etat = null, partiel = "", erreur = null, coupe = false, dit = null, envoye = saisie,
         ) to EnvoiFil(q, images)
     }
+
+    /**
+     * La réponse à un sondage (croquis 77) : un message ordinaire de la personne, envoyé tout de suite, sans images ;
+     * ce qui était en cours d'écriture reste dans la saisie.
+     */
+    fun repond(texte: String, maintenant: Long): Pair<FilEtat, EnvoiFil?> {
+        val (suite, quoi) = copy(saisie = texte, images = emptyList()).envoi(maintenant)
+        quoi ?: return this to null
+        return suite.copy(saisie = saisie, images = images) to quoi
+    }
+
+    /** « Autre… » d'un sondage : « question : » dans la saisie, rien ne part. */
+    fun preRemplit(texte: String) = copy(saisie = texte.take(Images.TEXTE_MAX), saisieDemandee = saisieDemandee + 1)
 
     fun recoit(e: EvenementFil, maintenant: Long = 0): FilEtat = when (e) {
         is EvenementFil.Etape -> copy(etapes = (etapes + Etape(e.outil, e.resume)).takeLast(30))
