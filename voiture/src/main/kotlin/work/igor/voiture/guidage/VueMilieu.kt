@@ -42,7 +42,11 @@ data class MesuresMoteur(
 
 /** Les réglages de l'original (`tune`, et les bornes du cadran). */
 data class ReglagesMilieu(
-    val chargePleine: Double = 85.0, val accelForte: Double = 1.8, val fenetreS: Double = 3.0, val vitesseMinKmh: Double = 15.0, val turboFort: Double = 0.8,
+    val chargePleine: Double = 75.0, val accelForte: Double = 1.5, val fenetreS: Double = 4.0, val vitesseMinKmh: Double = 20.0, val turboFort: Double = 0.6,
+    /** Parti d'en dessous de [departKmh] (un démarrage) : il faut [accelDepart], pour ne pas s'ouvrir à chaque démarrage. */
+    val departKmh: Double = 8.0, val accelDepart: Double = 2.2,
+    /** La relance tenue : [gainLongKmh] gagnés en [fenetreLongueS] pied lourd, jusqu'à [vitesseLongKmh] au moins ; sans charge ni turbo, [gainSeulKmh]. */
+    val fenetreLongueS: Double = 10.0, val gainLongKmh: Double = 35.0, val vitesseLongKmh: Double = 50.0, val gainSeulKmh: Double = 55.0,
     val gainS: Double = 4.0, val tenueS: Double = 20.0, val calmeS: Double = 8.0, val vueMinS: Double = 8.0, val reposS: Double = 30.0, val tenuePicS: Double = 5.0,
     val regimeMax: Double = 5000.0, val regimeAmbre: Double = 3500.0, val regimeRouge: Double = 4300.0, val turboMax: Double = 2.0,
 )
@@ -242,26 +246,60 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
 
     private class Tire(val oui: Boolean, val fort: Boolean)
 
-    /** Le conducteur a-t-il le pied au plancher ? Une vraie pleine charge seulement (voir l'original, `pulling`). */
+    /**
+     * Le conducteur a-t-il le pied au plancher ? Deux façons de le voir :
+     * - le coup de pied : sur [ReglagesMilieu.fenetreS], la charge ou le turbo hauts et un gain franc (plus franc encore
+     *   parti de l'arrêt : un démarrage ordinaire ne l'ouvre pas) ;
+     * - la relance tenue : sur [ReglagesMilieu.fenetreLongueS], pied lourd et beaucoup de vitesse gagnée, passages de
+     *   vitesse compris (sortie de péage, insertion pied au plancher sur un diesel qui tire moins fort à chaque rapport).
+     * Les relevés d'un passage de vitesse (embrayage, charge au plus bas) ne comptent pas contre le pied lourd.
+     */
     private fun tire(t: Long): Tire {
-        val non = Tire(false, false)
-        val fen = r.fenetreS * 1000
-        val w = echantillons.filter { t - it.t <= fen + 300 }
-        if (w.size < 4) return non
-        val premier = w.firstOrNull { it.v != null } ?: return non
-        val dernier = w.last()
-        val dv = dernier.v ?: return non
-        if (dv < r.vitesseMinKmh || dernier.t <= premier.t) return non
-        // Le gain mesuré sur presque toute la fenêtre, jamais entre deux relevés à une fraction de seconde.
-        if (dernier.t - premier.t < fen * 0.7) return non
-        if (w.count { it.v != null } < 3) return non
-        val acc = ((dv - premier.v!!) / 3.6) / ((dernier.t - premier.t) / 1000.0)
-        val charges = w.filter { it.charge != null }; val turbos = w.filter { it.turbo != null }
+        val court = coup(t)
+        val long = relance(t)
+        return Tire(court != null || long, (court ?: 0.0) >= r.accelForte * 1.5)
+    }
+
+    /** Le pied lourd sur ces relevés : vrai, faux, ou null si la voiture ne donne ni charge ni turbo. */
+    private fun piedLourd(w: List<Echantillon>): Boolean? {
+        // Un passage de vitesse (charge presque nulle) ne compte ni pour ni contre.
+        val utiles = w.filter { it.charge == null || it.charge >= PASSAGE }
+        val charges = utiles.filter { it.charge != null }; val turbos = utiles.filter { it.turbo != null }
         val plancher = if (charges.size >= 3) charges.count { it.charge!! >= r.chargePleine }.toDouble() / charges.size >= 0.6 else null
         val souffle = if (turbos.size >= 3) turbos.count { it.turbo!! >= r.turboFort }.toDouble() / turbos.size >= 0.6 else null
-        // La charge ou le turbo, selon ce que la voiture donne ; ni l'un ni l'autre : un gain plus dur seul.
-        val oui = if (plancher == null && souffle == null) acc >= r.accelForte * 1.45 else (plancher == true || souffle == true) && acc >= r.accelForte
-        return Tire(oui, oui && acc >= r.accelForte * 1.5)
+        return if (plancher == null && souffle == null) null else plancher == true || souffle == true
+    }
+
+    /** Les relevés de la fenêtre, le premier et le dernier ayant une vitesse ; null s'ils ne couvrent pas presque toute la fenêtre. */
+    private fun fenetre(t: Long, fen: Double): Pair<List<Echantillon>, Pair<Echantillon, Echantillon>>? {
+        val w = echantillons.filter { t - it.t <= fen + 300 }
+        if (w.size < 4 || w.count { it.v != null } < 3) return null
+        val premier = w.firstOrNull { it.v != null } ?: return null
+        val dernier = w.lastOrNull { it.v != null } ?: return null
+        // Le gain mesuré sur presque toute la fenêtre, jamais entre deux relevés à une fraction de seconde.
+        if (dernier.t - premier.t < fen * 0.7) return null
+        return w to (premier to dernier)
+    }
+
+    /** Le coup de pied : l'accélération (m/s²) s'il y en a un, sinon null. */
+    private fun coup(t: Long): Double? {
+        val (w, bouts) = fenetre(t, r.fenetreS * 1000) ?: return null
+        val (premier, dernier) = bouts
+        if (dernier.v!! < r.vitesseMinKmh) return null
+        val acc = ((dernier.v - premier.v!!) / 3.6) / ((dernier.t - premier.t) / 1000.0)
+        val seuil = if (premier.v < r.departKmh) max(r.accelForte, r.accelDepart) else r.accelForte
+        val oui = when (piedLourd(w)) { null -> acc >= max(seuil, r.accelForte * 1.45); true -> acc >= seuil; false -> false }
+        return acc.takeIf { oui }
+    }
+
+    /** La relance tenue, passages de vitesse compris. */
+    private fun relance(t: Long): Boolean {
+        val (w, bouts) = fenetre(t, r.fenetreLongueS * 1000) ?: return false
+        val (premier, dernier) = bouts
+        if (dernier.v!! < r.vitesseLongKmh) return false
+        // Un démarrage ordinaire est déjà écarté par la vitesse atteinte ; parti de l'arrêt, il faut le pied lourd.
+        val gain = dernier.v - premier.v!!
+        return when (piedLourd(w)) { null -> gain >= r.gainSeulKmh && premier.v >= r.departKmh; true -> gain >= r.gainLongKmh; false -> false }
     }
 
     /** Pourquoi la voiture tire, dit une fois au début : sortie de péage, démarrage, dépassement, relance. */
@@ -426,6 +464,8 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
 
     companion object {
         /** Une offre d'itinéraires vaut 40 s ; sans choix, le téléphone prend le premier au bout de 25 s. */
+        /** En dessous de cette charge, un passage de vitesse (embrayage) : le relevé ne dit rien du pied. */
+        private const val PASSAGE = 25.0
         const val OFFRE_MS = 40_000L
         /** Une jonction tenue sans nouvelles : 10 min au plus (un garde-fou). */
         const val TENUE_JONCTION_MS = 600_000L
