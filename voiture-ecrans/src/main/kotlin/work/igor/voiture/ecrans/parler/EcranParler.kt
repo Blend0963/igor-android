@@ -40,16 +40,16 @@ import work.igor.voiture.ecrans.Oeil
 import work.igor.voiture.ecrans.Picto
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
-import kotlin.math.cos
-import kotlin.math.sin
 
 /*
- * Croquis 68, écran 7 : « Parler à Igor » sur l'autoradio, la voix seule (aucun clavier). Animation A (décision du
- * 5 décembre) : l'œil au centre, une couronne de traits qui suit le niveau du micro ; un arc tourne pendant la
- * réflexion ; à la réponse, l'œil se range à gauche et la phrase s'écrit en très grand. De C, l'avertissement : quand
- * la voix reste sous le seuil plus d'une seconde, la couronne passe à l'ambre et « Je vous entends mal : parlez plus
- * fort » s'affiche. « Arrêter » (72) toujours au même endroit. Mouvements réduits : la couronne ne fait que changer
- * d'intensité, l'arc ne tourne pas.
+ * Croquis 68, écran 7, puis croquis 74, 2.1 « La fente » (choix de l'utilisateur, 6 décembre) : « Parler à Igor » sur
+ * l'autoradio, la voix seule (aucun clavier). L'œil est une paupière : un trait rouge s'ouvre (l'ouverture), puis la
+ * pupille se dilate avec la voix jusqu'au cercle pointillé du seuil (l'écoute) ; la barre « micro » reste en bas. Un
+ * arc tourne pendant la réflexion ; à la réponse, l'œil se range à gauche et la phrase s'écrit en très grand. De C,
+ * l'avertissement : quand la voix reste sous le seuil plus d'une seconde, le cercle (et les bords) passent à l'ambre
+ * et « Je vous entends mal : parlez plus fort » s'affiche. À la fin, l'œil file en haut à gauche et cligne une fois
+ * ([fermeture] → [FinParlerAutoradio]). « Arrêter » (72) toujours au même endroit. Mouvements réduits : pas
+ * d'ouverture ni de vol, l'état voulu tout de suite.
  */
 
 /** Ce que l'écran montre ; l'hôte le fait avancer (micro, envoi au site, réponse). */
@@ -79,7 +79,11 @@ internal fun motEtat(e: EtatParler): String = when (e) {
  * ferme ; [mouvementsReduits] : le réglage d'accessibilité d'Android (l'hôte le lit).
  */
 @Composable
-fun EcranParler(etat: EtatParler, heure: String, onArreter: () -> Unit, mouvementsReduits: Boolean = false, modifier: Modifier = Modifier) {
+fun EcranParler(
+    etat: EtatParler, heure: String, onArreter: () -> Unit, mouvementsReduits: Boolean = false,
+    /** La fin : l'œil file en haut à gauche et cligne une fois ; [onFermeture] une fois posé (l'écran se retire). */
+    fermeture: Boolean = false, onFermeture: () -> Unit = {}, modifier: Modifier = Modifier,
+) {
     val faible = (etat as? EtatParler.Ecoute)?.micro?.faible == true
     Box(
         modifier.fillMaxSize().background(Couleurs.fond)
@@ -111,17 +115,21 @@ fun EcranParler(etat: EtatParler, heure: String, onArreter: () -> Unit, mouvemen
                 Texte("Arrêter", 19, Couleurs.rouge, lignes = 1)
             }
         }
+        // La fin : l'œil file en haut à gauche et cligne une fois, par-dessus l'écran, qui se retire une fois l'œil posé.
+        if (fermeture) {
+            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+                FinParlerAutoradio(reduits = mouvementsReduits, onFini = onFermeture)
+            }
+        }
     }
 }
 
 @Composable
 private fun Ecoute(e: EtatParler.Ecoute, reduits: Boolean) {
     val m = e.micro
-    val k = if (m.faible) Couleurs.ambre else Couleurs.rouge
     Column(Modifier.fillMaxSize().padding(top = 62.dp, bottom = 22.dp, start = 180.dp, end = 180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            Couronne(m, k, reduits, Modifier.size(300.dp))
-            Oeil(118.dp)
+            OeilEcoutePaupiere(m, reduits, 236.dp)
         }
         when {
             m.faible -> {
@@ -132,28 +140,6 @@ private fun Ecoute(e: EtatParler.Ecoute, reduits: Boolean) {
             else -> Texte("Je vous écoute…", 24, Couleurs.pale, lignes = 1, centre = true)
         }
         BarreMicro(m, Modifier.padding(top = 14.dp))
-    }
-}
-
-/** La couronne : 60 traits autour de l'œil, leur longueur suit le niveau (et bouge un peu à chaque lecture). */
-@Composable
-private fun Couronne(m: LectureMicro, k: Color, reduits: Boolean, modifier: Modifier) {
-    Canvas(modifier) {
-        val c = Offset(size.width / 2, size.height / 2)
-        val r0 = size.minDimension * 0.25f
-        val longueurMax = size.minDimension * 0.22f
-        val n = 60
-        for (i in 0 until n) {
-            val angle = (i.toDouble() / n * 2 * Math.PI).toFloat()
-            val (long, alpha) = if (reduits) {
-                longueurMax * 0.45f to (0.25f + 0.75f * m.niveau)
-            } else {
-                val bouge = 0.65f + 0.35f * sin(m.tick * 1.3f + i * 2.17f) * cos(i * 0.9f + m.tick * 0.4f)
-                (longueurMax * (0.12f + 0.88f * m.niveau * bouge)).coerceAtLeast(longueurMax * 0.1f) to 1f
-            }
-            val dx = cos(angle); val dy = sin(angle)
-            drawLine(k.copy(alpha = alpha), Offset(c.x + dx * r0, c.y + dy * r0), Offset(c.x + dx * (r0 + long), c.y + dy * (r0 + long)), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-        }
     }
 }
 

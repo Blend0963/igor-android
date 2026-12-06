@@ -238,13 +238,13 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
 
     @Test fun parlerEcoute() {
         val m = micro(300 to 600L, 6000 to 800L)
-        capture(1) { EcranParler(EtatParler.Ecoute(m, "emmène-moi à la boulangerie…"), "17:54", onArreter = {}) }
+        capture(1) { EcranParler(EtatParler.Ecoute(m, "emmène-moi à la boulangerie…"), "17:54", onArreter = {}, mouvementsReduits = true) }
     }
 
     @Test fun parlerFaible() {
         val m = micro(300 to 600L, 600 to 1500L, s = Sensibilite.MoinsSensible)
         assertTrue(m.faible && m.verdict == Verdict.Continue)
-        val r = capture(1) { EcranParler(EtatParler.Ecoute(m), "17:54", onArreter = {}) }
+        val r = capture(1) { EcranParler(EtatParler.Ecoute(m), "17:54", onArreter = {}, mouvementsReduits = true) }
         assertTrue(r.textes.contains(PARLEZ_PLUS_FORT))
     }
 
