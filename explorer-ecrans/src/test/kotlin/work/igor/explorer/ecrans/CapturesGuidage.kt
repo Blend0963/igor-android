@@ -207,6 +207,9 @@ class GuidageAutoradio1280Shots {
     @Before fun heure() { TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
+    /** Le choix des itinéraires au plus serré : « Annuler » et « Partir » fixés en bas, sans défiler. */
+    @Test fun itineraires() = paparazzi.snapshot { EcranG(aChoisir()) }
+    @Test fun itinerairesCompteARebours() = paparazzi.snapshot { EcranG(aChoisir().also { it.itineraires.departDans.value = 8 }) }
     /** L'onglet « Voix » au plus serré : les modes, qui parle, l'essai. */
     @Test fun voix() = paparazzi.snapshot { EcranG(ExplorerEtat().also { it.panneaux.ouvre(Panneau.VOIX) }) }
 }

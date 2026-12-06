@@ -38,6 +38,15 @@ fun ContenuPanneau(p: Panneau, etat: ExplorerEtat, ctx: ContexteExplorer) = when
     Panneau.TRAJET -> PanneauTrajet(etat, ctx)
 }
 
+/**
+ * Ce qui reste fixé en bas d'un panneau, hors du défilement (Feuille, `pied`) ; null : rien, tout défile. Les
+ * itinéraires : le départ compté, « Annuler » et « Partir », toujours visibles, même sur l'autoradio 1024 × 600.
+ */
+fun piedPanneau(p: Panneau, etat: ExplorerEtat): (@Composable () -> Unit)? = when (p) {
+    Panneau.ITINERAIRES -> { { PiedPanneauItineraires(etat) } }
+    else -> null
+}
+
 /** Le titre d'un panneau (croquis : 21 sp). */
 @Composable
 fun TitrePanneau(t: String) {
