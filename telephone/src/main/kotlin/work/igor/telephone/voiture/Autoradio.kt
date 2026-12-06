@@ -149,6 +149,24 @@ object Autoradio {
 
     /** La musique qui joue sur l'autoradio même (accès aux notifications d'Igor sur l'autoradio). */
     private val musique by lazy { MusiqueLocale(app) { v -> _reglages.update { it.copy(musiqueLocale = v) } } }
+
+    /** Ce qui joue, tel que l'écran le montre, et où irait sa relance : relevé par « Parler » avant la pause. */
+    internal fun releveMusique(): ReleveMusique {
+        val l = _reglages.value.musiqueLocale
+        val t = _telephone.value?.musique
+        return ReleveMusique(work.igor.voiture.ecrans.Regles.musique(l, t), Conversions.cibleMusique(l, t, appaire()))
+    }
+
+    /** La musique remise en lecture après « Parler » et les messages (RepriseMusique) : jamais pendant un appel. */
+    internal val reprise by lazy {
+        RepriseMusique(portee, { releveMusique().vue }, { appelEnCours(app, RemotePhone.state.value) }) { cible ->
+            when (cible) {
+                CibleMusique.Locale -> musique.lecture()
+                CibleMusique.Telephone -> kotlinx.coroutines.withContext(Dispatchers.IO) { client()?.remote(PhoneAction.Media(work.igor.commun.MediaCommand.Play)) }
+                CibleMusique.Aucune -> Unit
+            }
+        }
+    }
     private val _lien = MutableStateFlow(EtatLien.HorsLigne)
     private val _carnet = MutableStateFlow<CarnetVu?>(null)
     private val _telephone = MutableStateFlow<TelephoneVu?>(null)

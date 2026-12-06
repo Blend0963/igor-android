@@ -104,11 +104,14 @@ internal object MessagesAutoradio {
         RouteAutoradio.tais()
         tache = portee.launch {
             val pieces = PiecesAndroid(app, hote) { boutons = it }
+            // Ce qui joue, relevé avant de baisser la musique : relancé à la fin si le lecteur ne reprend pas seul.
+            val releve = runCatching { Autoradio.releveMusique() }.getOrNull()
             try {
                 pieces.prend()
                 DerouleMessage(pieces) { _etape.value = it }.deroule(liste, demande)
             } finally {
                 pieces.rend()
+                releve?.let { runCatching { Autoradio.reprise.apres(it) } }
                 _etape.value = null
             }
         }

@@ -16,6 +16,16 @@ object Micro {
         else -> listOf(MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION)
     }
 
+    /**
+     * L'écoute d'un morceau (« C'est quoi cette chanson ? ») : le micro brut d'abord (`UNPROCESSED`, sans traitement),
+     * puis `MIC`, puis la reconnaissance vocale ; jamais `VOICE_COMMUNICATION`, dont l'annulation d'écho et la réduction du
+     * bruit effaceraient la musique des haut-parleurs. La même liste sur l'autoradio et le téléphone ([autoradio] est
+     * gardé pour l'ajuster après l'essai réel).
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun sourcesMusique(autoradio: Boolean): List<Int> =
+        listOf(MediaRecorder.AudioSource.UNPROCESSED, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION)
+
     /** La fin de la phrase : sur l'autoradio, les seuils de la voiture (facteur 1,8, plancher 300). */
     fun silence(autoradio: Boolean): Silence = if (autoradio) Silence.voiture() else Silence()
 
