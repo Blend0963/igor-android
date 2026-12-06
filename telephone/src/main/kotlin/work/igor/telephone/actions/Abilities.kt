@@ -101,7 +101,11 @@ object Abilities {
     fun dockTrips(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-trajets", false)
     fun setDockTrips(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("socle-trajets", on).apply() }
 
-    /** Le socle aussi sur un chargeur sans fil pendant que la voiture tourne (dit par le site) ; allumé au départ. */
+    /**
+     * « Allumer et connecter le Bluetooth quand le téléphone est sur le socle et la voiture démarrée » (allumé au départ) :
+     * sur un chargeur sans fil, la voiture ou son autoradio démarrés (dit par le site), le téléphone allume son Bluetooth
+     * et se connecte à l'appareil de la voiture (socle/MonteeLink, par Igor Liaison). La clé garde son ancien nom.
+     */
     fun dockWireless(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-sans-fil", true)
     fun setDockWireless(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("socle-sans-fil", on).apply() }
 

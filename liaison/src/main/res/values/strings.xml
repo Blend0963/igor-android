@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_description">Allumer le Bluetooth et se connecter à l\'appareil Bluetooth de la voiture déjà appairé.</string>
+</resources>

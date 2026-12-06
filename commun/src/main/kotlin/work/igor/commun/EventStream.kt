@@ -47,13 +47,18 @@ sealed interface Event {
     data class Igor(val message: JsonObject) : Event
     /** La voiture du même propriétaire tourne ou non, depuis [a] (ms, l'heure du site) : `event: voiture`. */
     data class Voiture(val marche: Boolean, val a: Long) : Event
+    /**
+     * L'autoradio du même propriétaire est en ligne (son flux ouvert) ou non, depuis [a] (ms, l'heure du site) :
+     * `event: autoradio`. Un site ancien ne l'envoie pas : seul `voiture` compte alors.
+     */
+    data class Autoradio(val enLigne: Boolean, val a: Long) : Event
 }
 
 /**
  * Server-sent events, line by line (/site/app/evenements): `event: etat` with
  * the state as JSON, `event: relire`, comments (`: …`) to keep the line open;
  * for the permanent connection, `event: message`, `event: ordre`, `event: position`,
- * `event: action`, `event: telephone`, `event: guidage`, `event: voiture` and `event: igor`.
+ * `event: action`, `event: telephone`, `event: guidage`, `event: voiture`, `event: autoradio` and `event: igor`.
  * Anything malformed is skipped.
  */
 class SseParser {
@@ -92,6 +97,7 @@ class SseParser {
             // Une trame illisible (clé inconnue, borne passée, plus de 8 Ko) est ignorée : le flux continue.
             "guidage" -> work.igor.commun.guidage.TrameGuidageWire.lire(d)?.let(Event::Guidage)
             "voiture" -> obj(d)?.let(::voiture)
+            "autoradio" -> obj(d)?.let(::autoradio)
             "igor" -> obj(d)?.let(Event::Igor)
             else -> null
         }
@@ -100,14 +106,19 @@ class SseParser {
     private fun obj(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
 
     /** `{"marche": true|false, "a": <ms>}`, strictement : un vrai booléen, un instant entier positif, aucune autre clé. */
-    private fun voiture(o: JsonObject): Event.Voiture? {
-        if (o.keys != setOf("marche", "a")) return null
-        val m = o["marche"] as? JsonPrimitive ?: return null
+    private fun voiture(o: JsonObject): Event.Voiture? = drapeau(o, "marche")?.let { (v, a) -> Event.Voiture(v, a) }
+
+    /** `{"enLigne": true|false, "a": <ms>}`, aussi strictement. */
+    private fun autoradio(o: JsonObject): Event.Autoradio? = drapeau(o, "enLigne")?.let { (v, a) -> Event.Autoradio(v, a) }
+
+    private fun drapeau(o: JsonObject, cle: String): Pair<Boolean, Long>? {
+        if (o.keys != setOf(cle, "a")) return null
+        val m = o[cle] as? JsonPrimitive ?: return null
         val a = o["a"] as? JsonPrimitive ?: return null
         if (m.isString || a.isString) return null
-        val marche = m.booleanOrNull ?: return null
+        val v = m.booleanOrNull ?: return null
         val instant = a.content.toLongOrNull()?.takeIf { it >= 0 } ?: return null
-        return Event.Voiture(marche, instant)
+        return v to instant
     }
 
     private fun state(text: String): EntityState? {

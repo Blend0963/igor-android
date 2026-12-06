@@ -62,6 +62,15 @@ class AbilitiesShots {
         AbilitiesView(off.copy(triggers = Trigger.entries.associateWith { it == Trigger.Car }, carName = "Voiture", carAddress = "00:11:22:33:44:55", dockTrips = true), AbilitiesActions())
     }
 
+    /** La montée en voiture : Igor Liaison prête, son dernier essai (le réglage est allumé au départ). */
+    @Test fun monteeLiaisonPrete() = paparazzi.snapshot {
+        AbilitiesView(off.copy(carName = "Voiture", carAddress = "00:11:22:33:44:55", liaison = work.igor.telephone.socle.Liaison.Etat.Prete,
+            liaisonDernier = work.igor.commun.liaison.LiaisonContrat.resume(work.igor.commun.liaison.OrdreLiaison.Connecte, work.igor.commun.liaison.ResultatLiaison.Ok)), AbilitiesActions())
+    }
+
+    /** La montée en voiture sans Igor Liaison ni appareil choisi : ce qu'il manque. */
+    @Test fun monteeSansLiaison() = paparazzi.snapshot { AbilitiesView(off.copy(liaison = work.igor.telephone.socle.Liaison.Etat.Absente), AbilitiesActions()) }
+
     /** Les messages lus dans la voiture : l'état de l'écouteur dit, l'interrupteur allumé, la télécommande encore éteinte. */
     @Test fun messagesVoiture() = paparazzi.snapshot {
         AbilitiesView(off.copy(

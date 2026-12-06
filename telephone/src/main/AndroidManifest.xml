@@ -45,6 +45,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Igor Liaison (application à part, signée de la même clé) : lui donner l'ordre d'allumer le Bluetooth et de se
+         connecter à la voiture. Permission de signature déclarée par Liaison. -->
+    <uses-permission android:name="work.igor.permission.LIAISON" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Un téléphone sans fonction téléphone (tablette, autoradio) installe quand même l'application. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -53,6 +56,8 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <!-- « Ouvrir une application » : les applications du lanceur seulement (Android 11 et plus). -->
     <queries>
+        <!-- Igor Liaison : est-elle installée, de la même clé ? -->
+        <package android:name="work.igor.liaison" />
         <!-- L'autoradio : « Continuer avec Waze » (lien waze.com/ul ouvert dans Waze seulement). -->
         <package android:name="com.waze" />
         <intent>

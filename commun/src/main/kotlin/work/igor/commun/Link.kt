@@ -249,6 +249,7 @@ class DeviceLink(
 ) {
     private val acks = AckQueue()
     private var voitureA = Long.MIN_VALUE
+    private var autoradioA = Long.MIN_VALUE
     private val VOITURE_FRAIS_MS = 120_000L
     private val _status = MutableStateFlow(LinkStatus.Connecting)
     val status: StateFlow<LinkStatus> = _status.asStateFlow()
@@ -286,6 +287,11 @@ class DeviceLink(
             // La voiture tourne ou non : seulement frais (2 min, à l'heure du site) et jamais plus vieux que le précédent.
             is Event.Voiture -> {
                 if (abs(source.siteNow() - e.a) <= VOITURE_FRAIS_MS && e.a >= voitureA) { voitureA = e.a; handler.other(e) }
+                return
+            }
+            // L'autoradio en ligne : un état qui peut dater (en ligne depuis des heures), jamais plus vieux que le précédent.
+            is Event.Autoradio -> {
+                if (e.a >= autoradioA) { autoradioA = e.a; handler.other(e) }
                 return
             }
             else -> { handler.other(e); return }

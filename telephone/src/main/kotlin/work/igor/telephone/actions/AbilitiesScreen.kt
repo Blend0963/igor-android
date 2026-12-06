@@ -38,6 +38,7 @@ import work.igor.commun.Trigger
 import work.igor.telephone.Barlow
 import work.igor.telephone.IgorColors
 import work.igor.telephone.Toggle
+import work.igor.telephone.socle.Liaison
 
 private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
@@ -62,8 +63,12 @@ data class AbilitiesInfo(
     val overlay: Boolean = false,
     /** L'adresse MAC de l'appareil choisi, montrée avec son nom pour le vérifier. */
     val carAddress: String? = null,
-    /** Le socle : aussi posé sur un chargeur sans fil pendant que la voiture tourne (allumé au départ). */
+    /** Allumer et connecter le Bluetooth sur le socle, la voiture démarrée (allumé au départ). */
     val dockWireless: Boolean = true,
+    /** Igor Liaison : absente, installée sans autorisation, prête. */
+    val liaison: Liaison.Etat = Liaison.Etat.Absente,
+    /** Le dernier ordre donné à Liaison et son résultat, en mots ; null s'il n'y en a pas eu. */
+    val liaisonDernier: String? = null,
     /** « Lire mes messages dans la voiture » (éteint au départ). */
     val carMessages: Boolean = false,
     /** Ce que fait l'écouteur de notifications, en une phrase (`EtatEcouteur`) ; null : rien à dire. */
@@ -186,18 +191,37 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
             Text("Ces déclencheurs sont envoyés à Igor : on peut y attacher des consignes.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
 
+            Section("Monter en voiture")
+            Toggle("Allumer et connecter le Bluetooth quand le téléphone est sur le socle et la voiture démarrée", info.dockWireless, actions.onDockWireless,
+                detail = "Posé sur un chargeur sans fil pendant que la voiture ou son autoradio démarre (Igor le dit au téléphone), le téléphone " +
+                    "allume son Bluetooth et se connecte à la voiture, une fois par passage sur le socle. C'est cette connexion qui dit « dans la voiture ».")
+            if (info.dockWireless) {
+                val appareil = Socle.appareil(info.carName, info.carAddress)
+                if (appareil != null) Text("Appareil Bluetooth de la voiture : $appareil", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                else { Warn("Choisissez l'appareil Bluetooth de la voiture."); Link("Choisir l'appareil de la voiture", actions.onChooseCar) }
+                when (info.liaison) {
+                    Liaison.Etat.Prete -> Text("Igor Liaison est installée : elle allume le Bluetooth et demande la connexion.",
+                        style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                    Liaison.Etat.NonAutorisee -> Warn("Igor Liaison est installée mais n'accepte pas les ordres d'Igor : elle doit venir de la même publication. " +
+                        "Installez-la, puis réinstallez Igor par-dessus elle-même.")
+                    Liaison.Etat.Absente -> Warn("Igor Liaison n'est pas installée : Android vous demandera d'allumer le Bluetooth par une notification. " +
+                        "Pour que tout se fasse seul, installez igor-liaison depuis la page des publications d'Igor (Releases).")
+                }
+                info.liaisonDernier?.let {
+                    Text("Dernier essai : $it", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+
             Section("Mes trajets en voiture")
             Toggle("Enregistrer mes trajets sur le socle", info.dockTrips, actions.onDockTrips,
                 detail = "Téléphone branché et connecté au Bluetooth de la voiture : le trajet s'enregistre (une position par seconde en roulant) et part vers Igor ; " +
                     "il s'arrête 3 minutes après le débranchement. Explorer le montre en mode trajet. Rien ne reste sur le téléphone plus de 30 jours.")
             if (info.dockTrips) {
-                Toggle("Ou posé sur un chargeur sans fil pendant que la voiture tourne", info.dockWireless, actions.onDockWireless,
-                    detail = "Sans le Bluetooth : le téléphone charge sans fil et Igor dit que votre voiture tourne (l'autoradio le lui apprend).")
                 Socle.appareil(info.carName, info.carAddress)?.let {
                     Text("Appareil Bluetooth de la voiture : $it", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
                 }
                 if (info.carName == null && info.carAddress == null) {
-                    if (!info.dockWireless) Warn("Choisissez l'appareil Bluetooth de la voiture.")
+                    Warn("Choisissez l'appareil Bluetooth de la voiture.")
                     Link("Choisir l'appareil de la voiture", actions.onChooseCar)
                 }
                 if (!info.location) {
