@@ -70,6 +70,7 @@ import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.LieuxEnRoute
 import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.Inclinaison
@@ -147,6 +148,8 @@ class CarteMapbox(
     /** Les lieux du fond : les familles éteintes, un trajet en voiture, les pastilles des lignes dessinées. */
     private var eteintes: Set<Famille> = emptySet()
     private var enVoiture = false
+    /** En route (LieuxEnRoute) : les lieux de la voiture seuls, à tout zoom, jamais cachés. */
+    private var enRoute = false
     private var insignes = false
     private var suivi = false
     private var orientation = Orientation.ROUTE
@@ -300,9 +303,10 @@ class CarteMapbox(
     }
 
     // --- les lieux du fond de carte, comme sur le site (placesLayer, stopsLayer, placesApply, mbLookApply) ---
-    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) {
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) {
         this.eteintes = eteintes
         this.enVoiture = enVoiture
+        this.enRoute = enRoute
         this.insignes = insignes
         style?.let(::regleLeFond)
     }
@@ -355,7 +359,12 @@ class CarteMapbox(
             runCatching { s.setStyleImportConfigProperty("basemap", "showTransitLabels", Value.valueOf(false)) }
         }
         regle(s, Epingles.CALQUE_LIEUX, "visibility", visible(Epingles.lieuxVisibles(theme, eteintes)))
-        regle(s, Epingles.CALQUE_LIEUX, "filter", valeur(Epingles.filtreMapbox(eteintes).toString()))
+        // En route : les seuls lieux de la voiture (stations, bornes, parkings), dès le zoom 0, jamais cachés par une
+        // collision ; sinon, les familles allumées dès le zoom 15, comme le site.
+        val filtre = if (enRoute) "[\"all\",${Epingles.filtreMapbox(eteintes)},${LieuxEnRoute.filtreMapbox(eteintes)}]" else Epingles.filtreMapbox(eteintes).toString()
+        regle(s, Epingles.CALQUE_LIEUX, "filter", valeur(filtre))
+        regle(s, Epingles.CALQUE_LIEUX, "minzoom", Value.valueOf(LieuxEnRoute.zoomMapbox(enRoute)))
+        regle(s, Epingles.CALQUE_LIEUX, "icon-allow-overlap", Value.valueOf(enRoute))
         regle(s, Epingles.CALQUE_LIEUX, "icon-size", valeur(Epingles.tailleMapbox(enVoiture).toString()))
         regle(s, Epingles.CALQUE_ARRETS, "visibility", visible(Epingles.arretsVisibles(eteintes)))
         regle(s, Epingles.CALQUE_ARRETS, "icon-image", valeur(Epingles.imageArrets(insignes).toString()))
@@ -652,6 +661,9 @@ class CarteMapbox(
                 pose(s, CalquesPoints.epingles("$p-epingle", p, enVoiture, zmin, c.zoomTitres))
                 pose(s, CalquesPoints.insignes("$p-insigne", p, gras = !secours, zoomMin = zmin))
                 pose(s, CalquesPoints.etiquettes("$p-etiquette", p, zmin))
+                // Les radars (déjà « allow-overlap » : jamais cachés par une collision) : quand ils se touchent, le plus
+                // proche devant par-dessus (la clé la plus haute est dessinée au-dessus, symbol-z-order « auto »).
+                if (c == Couche.RADARS) regle(s, p, "symbol-sort-key", valeur("""["coalesce",["get","priorite"],0]"""))
                 if (zmin != null) {
                     // Sous ce zoom, le moteur ne dessine plus rien de la couche, tout de suite (points, lignes, textes).
                     val borne = Value.valueOf(zmin)
@@ -719,6 +731,8 @@ class CarteMapbox(
             addStringProperty("etiquette", p.etiquette.orEmpty())
             // Le zoom sous lequel ce point ne se montre pas (0 : celui de sa couche seulement).
             addNumberProperty("zmin", p.zoomMin ?: 0.0)
+            // L'ordre de dessin dans la couche (les radars : le plus proche devant au-dessus).
+            addNumberProperty("priorite", p.priorite ?: 0.0)
         }
     }
 

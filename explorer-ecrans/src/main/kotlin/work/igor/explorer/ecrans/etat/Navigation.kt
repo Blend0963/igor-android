@@ -120,6 +120,11 @@ class Navigation(
     private val dits = mutableMapOf<String, Int>()
     private var debutTrajet = 0L
     private var long: LeLong? = null
+    /** Ce qui longe chaque chemin proposé (route_along), par indice : le choisi part avec les siens. */
+    private var longsChoix: Map<Int, LeLong> = emptyMap()
+    /** Les radars du parcours placés le long de la trace (RadarsCarte.places), refaits quand le parcours ou une source change. */
+    private var radarsPlaces: Pair<List<Any?>, List<RadarPlace>>? = null
+    private var radarsVus: List<PointCarte>? = null
     private var meteo: MeteoTrajet? = null
     private var radarsOfficiels: List<Radar> = emptyList()
     private var radarsCentre: PointGeo? = null
@@ -252,6 +257,7 @@ class Navigation(
         }
         it_.enCours.value = false
         options = opts
+        longsChoix = emptyMap()
         if (opts.isEmpty()) {
             it_.choix.value = emptyList()
             it_.erreur.value = erreur ?: if (mode == ModeTrajet.TRANSPORTS) "Transports en commun indisponibles" else "Pas d'itinéraire vers ${d.nom}"
@@ -266,9 +272,12 @@ class Navigation(
         opts.forEachIndexed { i, o ->
             launch {
                 val l = long(g, o.route) ?: return@launch
+                if (options !== opts) return@launch
+                longsChoix = longsChoix + (i to l)
                 majChoix(i) { it.copy(radars = l.radars.size, gazoleMin = l.stations.minOfOrNull { s -> s.gazole }) }
-                if (i == it_.choisi.value) dessineChoix()
-                if (o === opts.first()) long = l
+                if (!gu.actif.value) { if (i == it_.choisi.value) dessineChoix() }
+                // Parti sur ce chemin avant sa réponse : ses radars et ses stations tout de suite.
+                else if (option === o && long == null) { long = l; dessineGuidage(guide?.derniere?.a ?: 0.0, force = true) }
             }
             launch {
                 val m = meteoDe(g, Parcours(o.route), 0.0, 5) ?: return@launch
@@ -346,8 +355,10 @@ class Navigation(
         carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f) })
         carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("choisi", opts[i].route.trace, PaletteExplorer.BLEU, 7f, halo = true, degrade = DegradeTrafic.de(opts[i].route))))
         dessineDestination()
-        val l = long?.takeIf { i == 0 }
-        carte.points(Couche.ALERTES, l?.radars.orEmpty().take(30).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
+        val l = longsChoix[i]
+        // Tous les radars du chemin choisi, dans leur couche (jamais celle des incidents), le premier sur la route par-dessus.
+        radarsVus = null
+        carte.points(Couche.RADARS, RadarsCarte.points(RadarsCarte.places(Parcours(opts[i].route), l?.radars.orEmpty(), emptyList()), 0.0))
         carte.points(Couche.STATIONS, l?.stations.orEmpty().sortedBy { it.gazole }.take(2).mapIndexed { k, s ->
             PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", etiquette = Choix.euros(s.gazole).replace(" €", "").let { "%s €".format(it) }, forme = work.igor.commun.explorer.Famille.VOITURE)
         })
@@ -399,7 +410,7 @@ class Navigation(
         limiteur.nouveauTrajet()
         val voiture = o.route.mode == "car"
         guide = Guide(Parcours(o.route), d, debutTrajet, voiture, dits)
-        if (indice != 0) long = null
+        long = longsChoix[indice]
         meteo = null
         gu.actif.value = true
         gu.nomDestination.value = d.nom
@@ -438,8 +449,9 @@ class Navigation(
     private fun videChoix() {
         it_.choix.value = emptyList(); options = emptyList()
         carte.lignes(Couche.ITINERAIRE, emptyList()); carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
-        carte.points(Couche.ALERTES, emptyList()); carte.points(Couche.STATIONS, emptyList())
-        stationsTrajet = emptyList(); stationsVues = null
+        // Les radars seulement : la couche des incidents est à MoteurChercher.
+        carte.points(Couche.RADARS, emptyList()); carte.points(Couche.STATIONS, emptyList())
+        stationsTrajet = emptyList(); stationsVues = null; radarsVus = null; radarsPlaces = null
         dessineDestination()
     }
 
@@ -544,11 +556,23 @@ class Navigation(
             degrade = DegradeTrafic.de(p.itineraire, if (a > 0) a else 0.0))))
         // Le trajet parcouru, pâli (liveCut « pâle ») : la couleur de la route, éteinte.
         carte.lignes(Couche.ITINERAIRES_AUTRES, if (a > 20) listOf(LigneCarte("parcouru", p.parcouru(a), BLEU_PALI, 6f)) else emptyList())
-        if (force) {
-            dessineDestination()
-            carte.points(Couche.ALERTES, (long?.radars.orEmpty() + radarsOfficiels).take(60).map { PointCarte(it.id, it.position, PaletteExplorer.AMBRE, "cctv") })
-        }
+        if (force) dessineDestination()
+        dessineRadars(p, a)
         dessineStations(p, a)
+    }
+
+    /**
+     * Tous les radars du parcours (route_along, et ceux d'autour qui sont dessus), redessinés avec la position : les
+     * officiels qui arrivent en route y entrent, et le plus proche devant reste par-dessus. Rien n'est renvoyé s'il n'a pas changé.
+     */
+    private fun dessineRadars(p: Parcours, a: Double) {
+        val sources = listOf(p, long, radarsOfficiels)
+        val gardees = radarsPlaces?.takeIf { (k, _) -> k.size == sources.size && k.indices.all { k[it] === sources[it] } }?.second
+        val places = gardees ?: RadarsCarte.places(p, long?.radars.orEmpty(), radarsOfficiels).also { radarsPlaces = sources to it }
+        val vus = RadarsCarte.points(places, a)
+        if (vus == radarsVus) return
+        radarsVus = vus
+        carte.points(Couche.RADARS, vus)
     }
 
     /**

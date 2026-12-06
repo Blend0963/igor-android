@@ -52,8 +52,11 @@ class CarteFactice : Carte {
 
     /** Ce que le fond montre de ses lieux : les familles éteintes, « en voiture », « les insignes sont là ». */
     var lieuxDuFond: Triple<Set<Famille>, Boolean, Boolean>? = null; private set
-    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) {
+    /** Les lieux du fond en route (trajet en voiture suivi par la caméra). */
+    var enRoute: Boolean = false; private set
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) {
         lieuxDuFond = Triple(eteintes, enVoiture, insignes)
+        this.enRoute = enRoute
         journal += "lieuxDuFond ${eteintes.map { it.cle }.sorted()} voiture=$enVoiture insignes=$insignes"
     }
 

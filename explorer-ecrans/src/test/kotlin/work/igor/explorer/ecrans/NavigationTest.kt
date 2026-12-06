@@ -334,6 +334,41 @@ class NavigationTest {
         assertEquals("", b.geo.appels.last { a -> a.first == "car_set" }.second["value"]!!.jsonPrimitive.content)
     }
 
+    @Test fun `every radar of the route is on the map in its own layer, the nearest ahead on top, the incidents untouched`() = runTest {
+        val b = banc()
+        // 80 radars le long du trajet (route_along) : plus que les 30 et 60 d'avant ; et deux autour (car_cameras), un seul sur la route.
+        val cams = (0 until 80).joinToString(",") { k -> """{"lat":${GeoFacticeGuidage.LAT0 + (1 + k * 0.35) * GeoFacticeGuidage.PAS},"lon":${GeoFacticeGuidage.LON},"what":"Radar fixe","along_m":${100 + k * 35}}""" }
+        b.geo.repond["route_along"] = """{"ok":true,"cameras":[$cams],"fuel":[]}"""
+        b.geo.repond["car_cameras"] = """{"ok":true,"cameras":[{"id":"fr1","lat":${GeoFacticeGuidage.LAT0 + 29.5 * GeoFacticeGuidage.PAS},"lon":${GeoFacticeGuidage.LON + 0.0001},"what":"Feu rouge","kind":"feux"},
+            {"id":"fr2","lat":${GeoFacticeGuidage.LAT0 + 10 * GeoFacticeGuidage.PAS},"lon":${GeoFacticeGuidage.LON + 0.01},"what":"Radar fixe"}]}"""
+        versPontoise(b)
+        // Le choix : déjà tous ceux du chemin, dans leur couche.
+        assertEquals(80, b.carte.points[Couche.RADARS]!!.size)
+        assertNull(b.carte.points[Couche.ALERTES])
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(1_500); runCurrent()
+        va(b, 0.5)
+        advanceTimeBy(1_100); runCurrent()
+        va(b, 1.5)
+        val vus = b.carte.points[Couche.RADARS]!!
+        // Tous ceux du trajet, et celui d'autour qui est dessus ; pas celui d'une autre route.
+        assertEquals(81, vus.size)
+        assertTrue(vus.any { it.id == "fr1" })
+        assertTrue(vus.none { it.id == "fr2" })
+        // Le plus proche devant d'abord, avec la plus haute priorité ; les couches des incidents jamais touchées.
+        assertEquals(vus.maxBy { it.priorite!! }, vus.first())
+        assertNull(b.carte.points[Couche.ALERTES])
+        assertNull(b.carte.lignes[Couche.ALERTES])
+        // On avance : le radar passé laisse la première place au suivant.
+        val premier = vus.first().id
+        repeat(3) { k -> advanceTimeBy(1_100); runCurrent(); va(b, 2.5 + k) }
+        assertTrue(b.carte.points[Couche.RADARS]!!.first().id != premier)
+        assertEquals(81, b.carte.points[Couche.RADARS]!!.size)
+
+        b.etat.itineraires.arreter(); runCurrent()
+        assertTrue(b.carte.points[Couche.RADARS]!!.isEmpty())
+    }
+
     @Test fun `alerts only - the turns are not said, the radars are`() = runTest {
         val b = banc()
         b.etat.voix.choisis(ModeVoix.ALERTES)

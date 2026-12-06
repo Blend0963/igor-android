@@ -55,6 +55,6 @@ class CarteRelais : Carte {
     override fun cadre(points: List<PointGeo>, margeDp: Int) { vers?.cadre(points, margeDp) }
     override fun marges(hautDp: Int, basDp: Int) { vers?.marges(hautDp, basDp) }
     override fun ecouteur(e: EcouteurCarte?) { vers?.ecouteur(e) }
-    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, insignes) }
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, insignes, enRoute) }
     override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = vers?.lieuxAutour(centre, rayonM).orEmpty()
 }

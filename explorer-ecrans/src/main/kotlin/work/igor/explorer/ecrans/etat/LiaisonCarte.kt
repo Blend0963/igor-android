@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.LieuxEnRoute
 import work.igor.commun.explorer.ThemeApplique
 import work.igor.commun.explorer.PointGeo
 import work.igor.explorer.ecrans.carte.CameraCarte
@@ -54,8 +56,9 @@ class LiaisonCarte(
         // Les lieux du fond : les familles allumées, plus gros pour la voiture en trajet, les arrêts sous les insignes.
         launch {
             val enVoiture = combine(etat.guidage.actif, etat.itineraires.mode) { g, m -> g && m == work.igor.commun.explorer.guidage.ModeTrajet.VOITURE }
-            combine(etat.chercher.couche.eteintes, enVoiture, etat.transports.insignes) { e, v, i -> Triple(e, v, i) }
-                .distinctUntilChanged().collect { (e, v, i) -> carte.lieuxDuFond(e, v, i) }
+            // En route (le trajet en voiture suivi par la caméra) : les lieux de la voiture à tout zoom (LieuxEnRoute).
+            combine(etat.chercher.couche.eteintes, enVoiture, etat.transports.insignes, ec.suivi) { e, v, i, s -> FondVu(e, v, i, LieuxEnRoute.actif(v, s)) }
+                .distinctUntilChanged().collect { f -> carte.lieuxDuFond(f.eteintes, f.enVoiture, f.insignes, f.enRoute) }
         }
         launch {
             var avant: Pair<Boolean, Orientation>? = null
@@ -79,3 +82,6 @@ class LiaisonCarte(
     /** Au centième de degré (≈ 1 km) : l'éclairage ne se recalcule pas à chaque pas. */
     private fun PointGeo.arrondi() = PointGeo(Math.round(lat * 100) / 100.0, Math.round(lon * 100) / 100.0)
 }
+
+/** Ce que le fond montre de ses lieux (Carte.lieuxDuFond). */
+private data class FondVu(val eteintes: Set<Famille>, val enVoiture: Boolean, val insignes: Boolean, val enRoute: Boolean)
