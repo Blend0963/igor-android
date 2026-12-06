@@ -60,6 +60,8 @@ object House {
             transcribe = { audio, mime -> withClient(60_000) { it.transcribe(audio, mime) } },
             // Une question avec des images (« Qu'est-ce que c'est ? ») : Igor lit les images avant de répondre.
             askWith = { q, images -> withClient(95_000) { it.ask(q, images) } },
+            // Une question dite au micro (le volet, la conversation, « Parler » de l'autoradio) : le style de la voix.
+            askSpoken = { q -> withClient(95_000) { it.ask(q, voix = true) } },
         )
     }
 

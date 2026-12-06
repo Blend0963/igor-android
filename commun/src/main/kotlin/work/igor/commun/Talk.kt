@@ -24,13 +24,26 @@ class Talk(
     private val transcribe: suspend (ByteArray, String) -> String,
     /** La question avec des images (K3) ; sans lui, les images ne partent pas. */
     private val askWith: (suspend (String, List<work.igor.commun.coeur.ImageJointe>) -> Reply)? = null,
+    /**
+     * Une question dite au micro ([spoken]), ou posée dans l'assistant vocal ([say] avec voix) : le site la reçoit avec
+     * `"voix": true` et répond dans le style de la voix (courte, sans Markdown). Sans lui, elle part comme une question
+     * tapée.
+     */
+    private val askSpoken: (suspend (String) -> Reply)? = null,
 ) {
     private val _lines = MutableStateFlow<List<Said>>(emptyList())
     val lines: StateFlow<List<Said>> = _lines.asStateFlow()
     private val _busy = MutableStateFlow<Busy?>(null)
     val busy: StateFlow<Busy?> = _busy.asStateFlow()
 
-    suspend fun say(text: String, images: List<work.igor.commun.coeur.ImageJointe> = emptyList()) {
+    /**
+     * Une question tapée. [voix] : posée dans l'assistant vocal (« que du vocal ») : la réponse prend le style de la voix
+     * même tapée ; la conversation écrite et les fils ne le mettent jamais.
+     */
+    suspend fun say(text: String, images: List<work.igor.commun.coeur.ImageJointe> = emptyList(), voix: Boolean = false) =
+        pose(text, images, dite = voix)
+
+    private suspend fun pose(text: String, images: List<work.igor.commun.coeur.ImageJointe>, dite: Boolean) {
         if (images.isNotEmpty()) {
             val why = work.igor.commun.coeur.Images.probleme(images) ?: if (askWith == null) "Les images ne passent pas encore ici." else null
             if (why != null) { add(Said(false, why, failed = true)); return }
@@ -39,7 +52,11 @@ class Talk(
         add(Said(true, q, pieces = images.size))
         _busy.value = Busy.Thinking
         try {
-            val r = if (images.isEmpty()) ask(q) else askWith!!(q, images)
+            val r = when {
+                images.isNotEmpty() -> askWith!!(q, images)
+                dite && askSpoken != null -> askSpoken.invoke(q)
+                else -> ask(q)
+            }
             add(Said(false, r.text, r.done, r.scene.map(Card::of)))
         } catch (e: CancellationException) {
             throw e
@@ -68,7 +85,7 @@ class Talk(
         }
         _busy.value = null
         if (heard.isNotBlank() && prend(heard)) return true
-        if (heard.isBlank()) add(Said(false, "Je n'ai rien entendu.", failed = true)) else say(heard)
+        if (heard.isBlank()) add(Said(false, "Je n'ai rien entendu.", failed = true)) else pose(heard, emptyList(), dite = true)
         return false
     }
 
