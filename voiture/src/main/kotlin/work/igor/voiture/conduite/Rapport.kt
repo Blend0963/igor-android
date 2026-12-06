@@ -51,6 +51,35 @@ object Boite {
         return valide(k)
     }
 
+    /** Au-dessous, un palier est la 1re (une 1re de voiture fait de 6 à 10 km/h pour 1 000 tr/min, une 2e 12 et plus). */
+    const val K_PREMIERE_MAX = 11.0
+    /** Au-dessous (et au-dessus de [K_PREMIERE_MAX]), le plus court palier appris est la 2e. */
+    const val K_DEUXIEME_MAX = 19.0
+    /** Entre deux paliers appris voisins (hors 1re → 2e), un écart plus grand cache un rapport jamais appris. */
+    const val SAUT = 1.75
+
+    /**
+     * Le rang de chaque palier (1 pour la 1re). Tous connus ([complet]) : 1, 2, 3… Sinon, un rapport pas encore appris
+     * ne décale plus les autres : un plus court palier au-dessus de [K_PREMIERE_MAX] n'est pas la 1re, et un écart
+     * plus grand que [SAUT] laisse une place vide. Si cela dépasse [nombre] rapports, on revient à 1, 2, 3…
+     */
+    fun rangs(paliers: List<Double>, nombre: Int, complet: Boolean): List<Int> {
+        val simple = paliers.indices.map { it + 1 }
+        if (complet || paliers.isEmpty()) return simple
+        var rang = when {
+            paliers[0] < K_PREMIERE_MAX -> 1
+            paliers[0] < K_DEUXIEME_MAX -> 2
+            else -> 3
+        }
+        val out = mutableListOf(rang)
+        for (j in 1 until paliers.size) {
+            val saut = paliers[j] / paliers[j - 1] > SAUT && paliers[j - 1] >= K_PREMIERE_MAX
+            rang += if (saut) 2 else 1
+            out += rang
+        }
+        return if (out.last() <= nombre) out else simple
+    }
+
     /** L'inverse de [lit] : « 8 ; 15,5 ; 23 ». */
     fun texte(k: List<Double>): String = k.joinToString(" ; ") { v ->
         val s = String.format(Locale.ROOT, "%.2f", v).trimEnd('0').trimEnd('.')
@@ -67,6 +96,9 @@ class RapportAppris(private val memoire: Memoire? = null, val nombreRapports: In
     private class Releve(val t: Long, val k: Double)
 
     private val paquets = mutableListOf<Paquet>()
+    /** Le dernier rapport vu engagé, et quand : gardé pendant un débrayage ([MAINTIEN_MS]). */
+    private var dernier: Engage.Rapport? = null
+    private var dernierA = 0L
     private val fenetre = ArrayDeque<Releve>()
     private var retenuA = Long.MIN_VALUE / 2
     private var depuisEcriture = 0
@@ -90,7 +122,15 @@ class RapportAppris(private val memoire: Memoire? = null, val nombreRapports: In
     /** Un relevé : il nourrit l'apprentissage et rend le rapport engagé. */
     fun mesure(vitesseKmh: Double?, regime: Double?, a: Long): Engage {
         apprend(vitesseKmh, regime, a)
-        return engage(vitesseKmh, regime)
+        val e = engage(vitesseKmh, regime)
+        when {
+            e is Engage.Rapport -> { dernier = e; dernierA = a }
+            // Débrayé en roulant (un passage, un ralentissement) : le rapport reste affiché un moment, pas « N » d'un coup.
+            e == Engage.PointMort && vitesseKmh != null && vitesseKmh >= VITESSE_POINT_MORT && a - dernierA in 0..MAINTIEN_MS ->
+                dernier?.let { return it }
+            else -> dernier = null
+        }
+        return e
     }
 
     /** Le rapport engagé pour ce relevé, sans rien apprendre. */
@@ -101,11 +141,13 @@ class RapportAppris(private val memoire: Memoire? = null, val nombreRapports: In
         if (vitesseKmh < VITESSE_POINT_MORT || regime < REGIME_MIN_ENGAGE) return Engage.PointMort
         val k = vitesseKmh / regime * 1000
         val i = p.indices.minByOrNull { abs(k - p[it]) / p[it] } ?: return Engage.PointMort
-        return if (abs(k - p[i]) / p[i] <= TOLERANCE_PALIER) Engage.Rapport(i + 1, p[i]) else Engage.PointMort
+        if (abs(k - p[i]) / p[i] > TOLERANCE_PALIER) return Engage.PointMort
+        return Engage.Rapport(Boite.rangs(p, nombreRapports, complet)[i], p[i])
     }
 
     /** Tout oublier (autre voiture, boîte changée). */
     fun oublie() {
+        dernier = null
         paquets.clear(); fenetre.clear(); depuisEcriture = 0
         memoire?.ecrit(CLE, null)
     }
@@ -171,6 +213,8 @@ class RapportAppris(private val memoire: Memoire? = null, val nombreRapports: In
         /** Sous 5 km/h, la voiture est dite au point mort (croquis 68). */
         const val VITESSE_POINT_MORT = 5.0
         const val REGIME_MIN_ENGAGE = 500.0
+        /** Débrayé en roulant, le dernier rapport reste affiché 3 s (au-delà : point mort, roue libre). */
+        const val MAINTIEN_MS = 3_000L
         /** Un relevé colle à un palier à 7 % près (deux rapports voisins diffèrent de 15 % et plus). */
         const val TOLERANCE_PALIER = 0.07
         /** k est stable s'il ne bouge pas de plus de 3 % pendant [STABLE_MS]. */
