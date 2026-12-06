@@ -81,7 +81,7 @@ class MoteurChercher(
     private var pois: List<PointInteret> = emptyList()
     private val lieuxTouchables = mutableMapOf<String, Lieu>()
     private val incidents = mutableMapOf<String, Incident>()
-    /** La phrase d'Igor (ou son échec) par lieu : demandée une fois par lieu, jamais redemandée. */
+    /** La phrase d'Igor (dite, « rien à dire » ou site ancien) par lieu : plus redemandée ; un échec passager n'y est pas. */
     private val phrases = LinkedHashMap<String, PhraseIgor>()
     /** Quand la dernière phrase automatique est partie (horloge) : une toutes les [ECART_PHRASES_MS] au plus. */
     private var dernierePhrase: Long? = null
@@ -274,7 +274,8 @@ class MoteurChercher(
     )
 
     /**
-     * La phrase d'Igor sur la fiche ouverte : automatique, une fois par lieu (même si elle a échoué), et une toutes les
+     * La phrase d'Igor sur la fiche ouverte : automatique, une fois par lieu (dite ou « rien à dire » ; un échec
+     * passager est redemandé à la prochaine ouverture), et une toutes les
      * 3 s au plus (l'attente est annulée si une autre fiche s'ouvre entre-temps). La carte envoie des faits
      * (`/igor/lieu`), pas une consigne ; Igor ne répond que s'il a quelque chose à dire. De lui-même, il ne montre rien
      * tant qu'il n'a rien à dire : ni attente, ni « rien à dire », ni refus (comme la carte du site). Un site qui n'a
@@ -301,7 +302,12 @@ class MoteurChercher(
                 dit.isBlank() -> PhraseIgor.Aucune
                 else -> PhraseIgor.Dite(dit.trim())
             }
-        } catch (x: CancellationException) { throw x } catch (_: Exception) { PhraseIgor.Aucune }
+        } catch (x: CancellationException) { throw x } catch (_: Exception) {
+            // Un refus passager (quota, réseau, Igor occupé) n'est pas retenu : la prochaine ouverture redemande.
+            phrases.remove(cle)
+            if (e.lieu.value?.id == l.id) e.phrase.value = PhraseIgor.Aucune
+            return
+        }
         phrases[cle] = r
         if (e.lieu.value?.id == l.id) e.phrase.value = r
     }

@@ -223,16 +223,40 @@ class ChercherEtatTest {
         assertEquals(PhraseIgor.Aucune, sans.e.lieu.phrase.value)
     }
 
-    @Test fun `Igor's word on a place is asked once per place, even when it failed`() = runTest {
+    @Test fun `a failed word (quota, network) is not kept - asked again at the next opening, nothing shown meanwhile`() = runTest {
         val b = banc()
-        b.igor.lieu = { throw SiteException(502, "Igor ne répond pas.") }
+        b.igor.lieu = { throw SiteException(429, "Trop de questions : attendez une minute.") }
         val zinc = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
         b.e.ouvreFiche(zinc); runCurrent()
         assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
         b.igor.lieu = { "Enfin." }
         advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent()
-        assertEquals(1, b.igor.faits.size)
+        assertEquals(2, b.igor.faits.size)
+        assertEquals(PhraseIgor.Dite("Enfin."), b.e.lieu.phrase.value)
+        // Dite : gardée, plus redemandée.
+        advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent()
+        assertEquals(2, b.igor.faits.size)
+    }
+
+    @Test fun `a Mapbox place touched while the guidance session holds the map - Igor is still asked`() = runTest {
+        val b = banc()
+        b.geo.reponses["places/near"] = { """{"ok":true,"places":[]}""" }
+        // Comme dans l'application : la session du guidage (moteur sur le relais) attachée à la même carte que l'écran.
+        val session = work.igor.explorer.ecrans.etat.SessionGuidage(b.e, backgroundScope, moteur = { kotlinx.coroutines.awaitCancellation() })
+        session.attache(b.carte); session.visible(true); session.demarre()
+        backgroundScope.launch { work.igor.explorer.ecrans.etat.LiaisonCarte(b.e, b.carte).suis() }
+        runCurrent()
+        val cafe = work.igor.commun.explorer.PoisMapbox.lieu("Café de Flore", "cafe", "food_and_drink", null, PointGeo(48.854, 2.3325), "777")!!
+        b.carte.toucheLieu(cafe); runCurrent()
+        assertEquals("Café de Flore", b.igor.faits.single().nom)
+        assertEquals(PhraseIgor.Dite("Il ferme dans vingt minutes."), b.e.lieu.phrase.value)
+        // Sans fait notable, le site répond un texte vide : pas de bulle (le silence vient du site).
+        b.igor.lieu = { "" }
+        advanceTimeBy(10_000)
+        b.carte.toucheLieu(work.igor.commun.explorer.PoisMapbox.lieu("Le Procope", "restaurant", "food_and_drink", null, PointGeo(48.853, 2.338), "778")!!); runCurrent()
+        assertEquals(2, b.igor.faits.size)
         assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
+        session.termine()
     }
 
     @Test fun `places opened one after the other - one word every 3 s at most, and nothing shown while waiting`() = runTest {
