@@ -36,6 +36,16 @@ import work.igor.commun.explorer.PaletteExplorer
 import work.igor.commun.explorer.ReglagesCarte
 import work.igor.commun.explorer.ThemeCarte
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.Panneau
+import work.igor.explorer.ecrans.etat.VueThemes
+import work.igor.explorer.ecrans.ui.BoutonTuile
+import work.igor.explorer.ecrans.ui.PuceChercher
+import work.igor.explorer.ecrans.ui.SelecteurTheme
+import work.igor.commun.explorer.SelecteurThemePerso
+import work.igor.commun.explorer.ThemeCartePerso
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
 import work.igor.explorer.ecrans.ui.Interrupteur
@@ -46,13 +56,22 @@ import work.igor.explorer.ecrans.ui.Texte
 import work.igor.explorer.ecrans.ui.hex
 
 /**
- * Calques et thème de la carte (croquis 59, image 7 ; deux thèmes depuis le 3 décembre 2026) : le thème en vignettes
- * (Igor, Mapbox), l'éclairage pour le thème Mapbox seulement, les calques. Gardés à chaque toucher.
+ * Calques et thème de la carte (croquis 59, image 7 ; deux thèmes depuis le 3 décembre 2026 ; « Mes thèmes » du
+ * croquis 75) : le thème en vignettes (Igor, Mapbox), mes thèmes gardés par le site (le même partout), l'éclairage
+ * pour le thème Mapbox seulement, les calques. Gardés à chaque toucher. Le contrôle de lisibilité avertit seulement.
  */
 @Composable
 fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val r by etat.carte.reglages.collectAsState()
-    VueCalques(r, onTheme = etat.carte::choisisTheme, onEclairage = etat.carte::choisisEclairage, onCalque = etat.carte::bascule)
+    val themes by etat.themes.vue.collectAsState()
+    val geo = ctx.geo
+    // Les thèmes sont relus à chaque ouverture du panneau (une retouche faite sur le site s'y voit).
+    LaunchedEffect(geo) { if (geo != null) etat.themes.charge(geo) }
+    VueCalques(
+        r, onTheme = etat.carte::choisisTheme, onEclairage = etat.carte::choisisEclairage, onCalque = etat.carte::bascule,
+        themes = themes, sansSite = geo == null, onThemePerso = etat.carte::choisisThemePerso,
+        onRetouche = { id -> if (etat.themes.ouvre(id)) etat.panneaux.ouvre(Panneau.THEME) },
+    )
 }
 
 /** Le panneau seul, sans état (captures). */
@@ -60,12 +79,15 @@ fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
 fun VueCalques(
     r: ReglagesCarte,
     onTheme: (ThemeCarte) -> Unit, onEclairage: (Eclairage) -> Unit, onCalque: (Calque, Boolean) -> Unit,
+    themes: VueThemes = VueThemes(), sansSite: Boolean = false,
+    onThemePerso: (String) -> Unit = {}, onRetouche: (String) -> Unit = {},
 ) {
     TitrePanneau("Calques")
     Section("Thème de la carte")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (t in ThemeCarte.entries) Vignette(t, t == r.theme, Modifier.weight(1f)) { onTheme(t) }
+        for (t in ThemeCarte.entries) Vignette(t, t == r.theme && r.perso == null, Modifier.weight(1f)) { onTheme(t) }
     }
+    MesThemes(r.perso, themes, sansSite, onThemePerso, onRetouche)
     if (r.theme.eclairages) {
         Section("Éclairage", Modifier.padding(top = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -76,6 +98,39 @@ fun VueCalques(
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
         Calque.entries.forEachIndexed { i, c ->
             Ligne(c, c in r.calques, derniere = i == Calque.entries.lastIndex) { onCalque(c, it) }
+        }
+    }
+}
+
+/**
+ * « Mes thèmes » (croquis 75) : mes thèmes en tuiles (aperçu nuit/jour, base, pastille de lisibilité), toucher en
+ * choisit un (le même partout) ; « Retoucher » ouvre les retouches du thème choisi ; « Partir de… » ouvre une copie
+ * d'un thème de départ. Sans site (non appairé) : une phrase.
+ */
+@Composable
+private fun MesThemes(choisi: String?, v: VueThemes, sansSite: Boolean, onChoix: (String) -> Unit, onRetouche: (String) -> Unit) {
+    Section("Mes thèmes", Modifier.padding(top = 6.dp))
+    if (sansSite) { Texte("Vos thèmes viennent du site d'Igor : appairez ce téléphone pour les voir.", Couleurs.pale, 13.sp); return }
+    when {
+        v.erreur != null -> Texte(v.erreur, Couleurs.ambre, 13.sp, Modifier.padding(bottom = 6.dp))
+        v.chargement && v.miens.isEmpty() -> Texte("Lecture de vos thèmes…", Couleurs.pale, 13.sp, Modifier.padding(bottom = 6.dp))
+        v.miens.isEmpty() -> Texte("Aucun thème à vous pour l'instant : partez d'un thème de départ.", Couleurs.pale, 13.sp, Modifier.padding(bottom = 6.dp))
+    }
+    if (v.miens.isNotEmpty()) {
+        val tuiles = SelecteurThemePerso.vignettes(emptyList(), v.miens.map { Triple(it.id, it.ligne, it.theme) })
+        SelecteurTheme(tuiles, choisi, Modifier.fillMaxWidth(), titre = null, defile = false, surChoix = onChoix)
+    }
+    val courant = v.miens.firstOrNull { it.id == choisi }
+    if (courant != null) {
+        val ctl = ThemeCartePerso.controleTheme(courant.theme)
+        // Avertir seulement : le thème reste choisi.
+        if (ctl.niveau < 2) Texte("« ${courant.theme.nom} » : ${ctl.mot}. Un avertissement : vous gardez ce thème.", Couleurs.ambre, 13.sp, Modifier.padding(bottom = 6.dp))
+        BoutonTuile("Retoucher « ${courant.theme.nom} »", "layers-outline", Modifier.fillMaxWidth()) { onRetouche(courant.id) }
+    }
+    if (v.defauts.isNotEmpty()) {
+        Texte("Partir d'un thème de départ (une copie, à vous) :", Couleurs.sourd, 12.5.sp, Modifier.padding(top = 10.dp, bottom = 6.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            v.defauts.forEach { d -> PuceChercher(d.theme.nom, onClick = { onRetouche(d.id) }) }
         }
     }
 }

@@ -6,7 +6,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.ThemeApplique
 import work.igor.commun.explorer.PointGeo
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
@@ -39,6 +41,14 @@ class LiaisonCarte(
                 .collect { (th, e) -> carte.theme(th, e) }
         }
         launch { ec.reglages.map { it.calques }.distinctUntilChanged().collect { carte.calques(it) } }
+        // Un de mes thèmes (croquis 75) : sa variante suit l'heure (« Auto selon l'heure »), comme l'éclairage AUTO.
+        launch {
+            val minute = kotlinx.coroutines.flow.flow { while (true) { emit(horloge()); delay(60_000) } }
+            val ici = ec.position.map { it?.point?.arrondi() }.distinctUntilChanged()
+            combine(ec.reglages.map { it.perso }.distinctUntilChanged(), etat.themes.vue, ici, minute) { id, v, p, t ->
+                ThemeApplique.de(id, v.theme(id), clair = Eclairage.AUTO.resolu(t, p, heureLocale()).clair)
+            }.distinctUntilChanged().collect { carte.themePerso(it) }
+        }
         // Le bouton 3D / 2D : chaque appui va à la carte (sans appui, elle se penche seule selon le zoom).
         launch { ec.demande3d.collect { (rang, oui) -> if (rang > 0) carte.vue3d(oui) } }
         // Les lieux du fond : les familles allumées, plus gros pour la voiture en trajet, les arrêts sous les insignes.

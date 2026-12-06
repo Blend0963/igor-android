@@ -59,6 +59,8 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
     // Chercher, la fiche des lieux, les lieux d'Igor, la maison et les avertissements (sans igor-geo : rien).
     val contexte = LocalContext.current
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte)).suis() } }
+    // Mon thème de carte déjà choisi (croquis 75) : relu du site à l'ouverture, pour que la carte le montre (LiaisonCarte).
+    LaunchedEffect(ctx) { ctx.geo?.let { etat.themes.chargeLeChoisi(it, etat.carte.reglages.value.perso) } }
     Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         vueCarte()
