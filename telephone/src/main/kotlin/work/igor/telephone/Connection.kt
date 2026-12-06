@@ -48,6 +48,7 @@ import work.igor.commun.LinkHandler
 import work.igor.commun.LinkSource
 import work.igor.commun.LinkStatus
 import work.igor.commun.SeenIds
+import work.igor.commun.SigneDeVie
 import work.igor.telephone.position.PositionLink
 import work.igor.telephone.position.PositionPrefs
 import work.igor.telephone.position.LocationAccess
@@ -178,9 +179,18 @@ class ConnectionService : Service() {
                 else work.igor.telephone.actions.RemotePhone.oublieMessages()
             }
         }
+        // Le signe de vie de l'autoradio (SigneDeVie) : son état, signé, toutes les 60 s tant que le flux est ouvert,
+        // pour que le site ne le compte pas hors ligne quand il n'a aucune lecture OBD à envoyer.
+        val signe = scope.launch {
+            SigneDeVie(envoie = {
+                val c = Site.client(applicationContext) ?: return@SigneDeVie
+                try { c.sendState(work.igor.telephone.position.DeviceStateReporter.etat(applicationContext)) } finally { Site.keep(applicationContext, c) }
+            }).suis(link.status) { DeviceRules.car(Store(applicationContext).role) }
+        }
         try {
             link.run()
         } finally {
+            signe.cancel()
             watch.cancel()
             work.igor.telephone.actions.RemotePhone.oublieMessages()
             Site.keep(applicationContext, client)
