@@ -132,7 +132,8 @@ private class PositionDeFond(private val contexte: Context, private val etat: Ex
 
     @SuppressLint("MissingPermission")
     fun allume(oui: Boolean) {
-        val lm = contexte.getSystemService(LocationManager::class.java) ?: return
+        // Sans service de position (un banc d'essai, layoutlib) : rien, sans planter.
+        val lm = runCatching { contexte.getSystemService(LocationManager::class.java) }.getOrNull() ?: return
         if (!oui) {
             if (ecoute) runCatching { lm.removeUpdates(this) }
             ecoute = false

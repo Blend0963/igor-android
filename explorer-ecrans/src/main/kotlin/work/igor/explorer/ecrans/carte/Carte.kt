@@ -23,6 +23,12 @@ interface Carte {
      */
     fun theme(theme: ThemeCarte, eclairage: Eclairage)
 
+    /**
+     * Un de mes thèmes (croquis 75), par-dessus [theme] : un style d'Igor rendu par le site, ou Mapbox Standard réglé
+     * par ses propriétés (work.igor.commun.explorer.ThemeApplique) ; null : le thème Igor ou Mapbox de [theme].
+     */
+    fun themePerso(applique: work.igor.commun.explorer.ThemeApplique?) {}
+
     /** Les calques que le moteur dessine lui-même (trafic, relief…) ; les autres arrivent par [points] et [lignes]. */
     fun calques(actifs: Set<Calque>)
 

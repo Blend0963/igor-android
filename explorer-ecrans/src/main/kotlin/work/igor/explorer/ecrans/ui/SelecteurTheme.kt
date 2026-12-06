@@ -55,19 +55,23 @@ internal fun couleurNiveau(niveau: Int): Color = when (niveau) { 2 -> Couleurs.v
  * qui CHOISIT seulement : on lui passe des tuiles déjà filtrées (sans Standard).
  *
  * Vue pure : elle ne dessine aucune carte Mapbox, seulement le ruban de couleurs d'aperçu.
+ * [titre] : la section du haut (null : aucune) ; [defile] : faux quand elle est posée dans un panneau qui défile
+ * déjà (la feuille d'Explorer), sans marge ni fond à elle.
  */
 @Composable
 fun SelecteurTheme(
     vignettes: List<SelecteurThemePerso.Vignette>,
     choisi: String?,
     modifier: Modifier = Modifier,
+    titre: String? = "Thème de la carte",
+    defile: Boolean = true,
     surChoix: (String) -> Unit = {},
 ) {
-    BoxWithConstraints(modifier.background(Couleurs.fond)) {
+    BoxWithConstraints(if (defile) modifier.background(Couleurs.fond) else modifier) {
         // De grandes tuiles : au moins 240 dp de large, au plus 3 colonnes (lisible à la voiture).
         val colonnes = (maxWidth.value / 240f).toInt().coerceIn(1, 3)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
-            Section("Thème de la carte")
+        Column(if (defile) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp) else Modifier.fillMaxWidth()) {
+            if (titre != null) Section(titre)
             vignettes.chunked(colonnes).forEach { rangee ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rangee.forEach { v ->

@@ -78,6 +78,7 @@ import work.igor.commun.explorer.PaletteExplorer
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.PoisMapbox
 import work.igor.commun.explorer.StylesCarte
+import work.igor.commun.explorer.ThemeApplique
 import work.igor.commun.explorer.ThemeCarte
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
@@ -128,6 +129,9 @@ class CarteMapbox(
     /** Le thème demandé, et celui dont le style est chargé (ou en train de l'être). */
     private var theme: ThemeCarte = ThemeCarte.IGOR
     private var themeCharge: ThemeCarte? = null
+    /** Un de mes thèmes (croquis 75), par-dessus [theme] ; et la clé de celui qui est chargé (ou en train de l'être). */
+    private var perso: ThemeApplique? = null
+    private var persoCharge: String? = null
     /** Mapbox n'a pas chargé : la carte de secours d'Igor (spare), jusqu'à la fermeture ; et son éclairage chargé (clair ?). */
     private var secours = false
     private var secoursClair: Boolean? = null
@@ -193,12 +197,37 @@ class CarteMapbox(
     override fun theme(theme: ThemeCarte, eclairage: Eclairage) {
         this.theme = theme
         this.eclairage = eclairage
+        val p = perso
+        // Un thème d'Igor à moi : le style complet que le site en rend (sur les tuiles de la carte d'Igor, signées).
+        if (p is ThemeApplique.StyleSite) {
+            if (persoCharge != p.cle) { persoCharge = p.cle; signe(true); styleDuSite(p.chemin, p.parametres) }
+            return
+        }
         if (secours) { secoursEclaire(); return }
+        // Un thème Standard à moi : Mapbox Standard, ses propriétés posées par [recolore].
+        if (p is ThemeApplique.Standard) {
+            if (persoCharge == p.cle) { style?.let(::recolore); return }
+            persoCharge = p.cle
+            signe(false)
+            charge(Style.STANDARD)
+            return
+        }
+        signe(false)
         val s = style
         if (themeCharge == theme) { s?.let(::recolore); return }
         themeCharge = theme
         // Le thème Mapbox : Standard tel quel ; le thème Igor : le style d'igor-geo s'il en donne un, sinon Standard.
         charge(if (theme == ThemeCarte.MAPBOX) Style.STANDARD else styleMapbox ?: Style.STANDARD)
+    }
+
+    /** Un de mes thèmes, ou null (retour au thème Igor ou Mapbox) : la carte recharge ce qu'il faut. */
+    override fun themePerso(applique: ThemeApplique?) {
+        if (applique == perso) return
+        perso = applique
+        persoCharge = null
+        themeCharge = null
+        secoursClair = null
+        theme(theme, eclairage)
     }
 
     private fun passeAuSecours() {
@@ -259,7 +288,8 @@ class CarteMapbox(
      * est refusée sans dommage (une erreur rendue, ou levée : dans les deux cas les suivantes sont posées quand même).
      */
     private fun recolore(s: Style) {
-        for ((nom, v) in PaletteExplorer.configStandard(theme, eclairage)) {
+        val config = (perso as? ThemeApplique.Standard)?.config ?: PaletteExplorer.configStandard(theme, eclairage)
+        for ((nom, v) in config) {
             runCatching {
                 val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
                 s.setStyleImportConfigProperty("basemap", nom, valeur)

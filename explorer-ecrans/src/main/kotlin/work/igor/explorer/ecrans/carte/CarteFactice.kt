@@ -32,6 +32,8 @@ class CarteFactice : Carte {
         require(eclairage != Eclairage.AUTO) { "un éclairage résolu, jamais AUTO" }
         this.theme = theme; this.eclairage = eclairage; journal += "theme $theme $eclairage"
     }
+    var themePerso: work.igor.commun.explorer.ThemeApplique? = null; private set
+    override fun themePerso(applique: work.igor.commun.explorer.ThemeApplique?) { themePerso = applique; journal += "themePerso ${applique?.cle}" }
     override fun calques(actifs: Set<Calque>) { calques = actifs; journal += "calques ${actifs.sorted()}" }
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
     override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
