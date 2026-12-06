@@ -8,14 +8,9 @@ import android.media.AudioTrack
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import work.igor.voiture.ecrans.PortesAutoradio
 import work.igor.voiture.ecrans.HoteAutoradio
-import work.igor.voiture.ecrans.demarrage.DemarrageAutoradioOverlay
 import work.igor.voiture.ecrans.demarrage.ReglesSonDemarrage
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
@@ -23,29 +18,28 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /**
- * L'écran Route de l'autoradio, avec l'habillage de démarrage (croquis 74, 1.4) joué une seule fois par lancement de
- * l'application. L'habillage se coupe au premier toucher ou à la fin (2,2 s) ; « mouvements réduits » le remplace par
- * l'état final. Le son suit le réglage (coupé par défaut) et ne part jamais par-dessus la musique en cours.
+ * L'écran Route de l'autoradio, posé tout de suite : l'habillage animé du démarrage (croquis 74, 1.4) est retiré à la
+ * demande de l'utilisateur (6 décembre : saccadé et laid sur l'Unisoc de l'autoradio). Reste le petit son, une seule
+ * fois par lancement de l'application : il suit le réglage (coupé par défaut), ne part jamais par-dessus la musique en
+ * cours, et se tait quand Android demande des mouvements réduits.
  *
- * Non essayé sur le vrai autoradio : le micro, les haut-parleurs et la fluidité sur l'Unisoc ne sont pas connus ici.
+ * Non essayé sur le vrai autoradio : les haut-parleurs ne sont pas connus ici.
  */
 @Composable
 internal fun DemarrageAutoradioEcran(portes: PortesAutoradio) {
     val ctx = LocalContext.current.applicationContext
-    var habillage by remember { mutableStateOf(DemarrageUneFois.aJouer()) }
-    if (!habillage) { HoteAutoradio(portes); return }
-
-    val reduit = remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
     LaunchedEffect(Unit) {
+        if (!DemarrageUneFois.aJouer()) return@LaunchedEffect
+        val reduit = runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
         if (!reduit && ReglesSonDemarrage.doitJouer(Autoradio.sonDemarrage(), musiqueEnCours(ctx))) runCatching { SonDemarrage.joue(ctx) }
     }
-    DemarrageAutoradioOverlay(prete = false, reduit = reduit, onFini = { habillage = false }) { HoteAutoradio(portes) }
+    HoteAutoradio(portes)
 }
 
 private fun musiqueEnCours(ctx: Context): Boolean =
     runCatching { (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive }.getOrDefault(false)
 
-/** Une seule fois par lancement : l'habillage ne rejoue pas à chaque retour sur l'écran Route. */
+/** Une seule fois par lancement : le son ne rejoue pas à chaque retour sur l'écran Route. */
 private object DemarrageUneFois {
     private val restant = AtomicBoolean(true)
     fun aJouer(): Boolean = restant.getAndSet(false)

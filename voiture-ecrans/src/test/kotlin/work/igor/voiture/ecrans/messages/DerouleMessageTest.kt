@@ -29,6 +29,13 @@ private class Fausses(
 }
 
 class DerouleMessageTest {
+    @Test fun `la lecture n'est plus en plein ecran, le reste si`() {
+        org.junit.Assert.assertFalse(pleinEcran(EtapeMessage.Lecture("Paul · WhatsApp")))
+        org.junit.Assert.assertTrue(pleinEcran(EtapeMessage.Dictee("Paul")))
+        org.junit.Assert.assertTrue(pleinEcran(EtapeMessage.Envoi("Paul")))
+        org.junit.Assert.assertTrue(pleinEcran(EtapeMessage.Fin("Paul", "Envoyé", true)))
+    }
+
     private fun deroule(p: Fausses, liste: List<MessageVoiture> = listOf(PAUL), demande: Boolean = true): List<EtapeMessage?> {
         val etapes = mutableListOf<EtapeMessage?>()
         runTest { DerouleMessage(p) { etapes += it }.deroule(liste, demande) }

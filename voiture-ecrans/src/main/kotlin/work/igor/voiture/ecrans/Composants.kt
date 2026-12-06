@@ -1,6 +1,7 @@
 package work.igor.voiture.ecrans
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,7 +105,8 @@ fun Planche(contenu: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Couleurs.fond)) {
         val d = LocalDensity.current
         val echelle = echellePlanche(maxWidth.value, maxHeight.value)
-        CompositionLocalProvider(LocalDensity provides Density(d.density * echelle, 1f)) {
+        // Le toucher d'Igor (un léger éclaircissement arrondi) au lieu du voile noir par défaut de Compose.
+        CompositionLocalProvider(LocalDensity provides Density(d.density * echelle, 1f), LocalIndication provides ToucherIgor) {
             Box(Modifier.fillMaxSize()) { contenu() }
         }
     }
@@ -153,9 +155,10 @@ fun Picto(i: Icone, couleur: Color = Couleurs.pale, taille: Dp = 22.dp, modifier
     }
 }
 
-/** Une cible tactile : un bouton pour TalkBack, au moins [CIBLE] de côté. */
+/** Une cible tactile : un bouton pour TalkBack, au moins [CIBLE] de côté ; touchée, elle s'éclaircit un peu ([ToucherIgor]). */
 fun Modifier.cible(nom: String, actif: Boolean = true, onClick: () -> Unit): Modifier =
-    this.defaultMinSize(minWidth = CIBLE, minHeight = CIBLE).clickable(enabled = actif, onClickLabel = nom, role = Role.Button, onClick = onClick)
+    this.defaultMinSize(minWidth = CIBLE, minHeight = CIBLE)
+        .clickable(interactionSource = null, indication = ToucherIgor, enabled = actif, onClickLabel = nom, role = Role.Button, onClick = onClick)
 
 /** Une carte : le fond d'un bloc. */
 @Composable

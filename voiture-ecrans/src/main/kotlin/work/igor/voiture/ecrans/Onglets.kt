@@ -1,0 +1,39 @@
+package work.igor.voiture.ecrans
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+
+/*
+ * Glisser du doigt d'un onglet à l'autre (Route, Télémétrie, Diagnostic, Carnet, Réglages), comme l'application du
+ * téléphone et le site (demande de l'utilisateur, 6 décembre). Les onglets du bandeau marchent comme avant : un onglet
+ * touché pose sa page d'un coup, sans faire défiler les écrans entre deux.
+ *
+ * Léger pour l'Unisoc de l'autoradio : aucun écran voisin n'est préparé à l'avance (`beyondViewportPageCount = 0`) ;
+ * le voisin n'est composé que pendant le glissé, puis lâché. Les listes qui défilent (verticales) et les rangées qui
+ * glissent de côté (barre du GPS, réglage des lanceurs) gardent leur geste : la page ne prend que ce qu'elles laissent.
+ */
+@Composable
+internal fun PagesOnglets(v: Vue, route: RouteVue, modifier: Modifier = Modifier) {
+    val e = v.etat
+    val pages = rememberPagerState(initialPage = e.onglet.ordinal) { Onglet.entries.size }
+    // Un onglet touché dans le bandeau : la page y saute d'un coup.
+    LaunchedEffect(e.onglet) {
+        if (pages.currentPage != e.onglet.ordinal && !pages.isScrollInProgress) pages.scrollToPage(e.onglet.ordinal)
+    }
+    // Un glissé posé sur une autre page : l'onglet suit (fenêtres fermées, réglages à l'accueil, comme un toucher).
+    LaunchedEffect(pages) { snapshotFlow { pages.settledPage }.collect { e.glisseVers(it) } }
+    HorizontalPager(pages, modifier.fillMaxSize(), beyondViewportPageCount = 0) { i ->
+        when (Onglet.entries[i]) {
+            Onglet.Route -> EcranRoute(v, route)
+            Onglet.Telemetrie -> EcranTelemetrie(v)
+            Onglet.Diagnostic -> EcranDiagnostic(v)
+            Onglet.Carnet -> EcranCarnet(v)
+            Onglet.Reglages -> EcranReglages(v)
+        }
+    }
+}

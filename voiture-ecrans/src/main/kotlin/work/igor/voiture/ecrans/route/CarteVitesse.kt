@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -44,11 +45,13 @@ import work.igor.voiture.ecrans.Barlow
 import work.igor.voiture.ecrans.Bouton
 import work.igor.voiture.ecrans.Carte
 import work.igor.voiture.ecrans.Couleurs
+import work.igor.voiture.ecrans.Fluidite
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Pids
 import work.igor.voiture.ecrans.Regles
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.Textes
+import work.igor.voiture.ecrans.suit
 
 /*
  * La carte de la vitesse de l'écran Route (croquis 68) : la limite, la vitesse (rouge au-dessus de la limite), le
@@ -188,20 +191,28 @@ private fun CaseRapport(e: Engage, conseil: Conseil?) {
     }
 }
 
-/** La barre du régime : 16 pavés, verts jusqu'au régime, l'ambre et le rouge de la zone haute toujours devinés. */
+/**
+ * La barre du régime : 16 pavés, verts jusqu'au régime, l'ambre et le rouge de la zone haute toujours devinés. Le régime
+ * glisse en un quart de seconde : les pavés s'allument l'un après l'autre au lieu de sauter de plusieurs d'un coup. La
+ * valeur animée n'est lue que dans le dessin des pavés (pas de recomposition à chaque image).
+ */
 @Composable
 internal fun BarreRegime(regime: Double?, modifier: Modifier = Modifier) {
-    val allumes = Regles.pavesRegime(regime)
+    val r = suit((regime ?: 0.0).toFloat(), Fluidite.COURT_MS, "régime")
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         for (i in 0 until 16) {
-            val zone = if (i > 12) Couleurs.rouge else if (i > 9) Couleurs.ambre else null
-            val k = when {
-                i < allumes -> zone ?: Couleurs.vert
-                zone != null -> zone.copy(alpha = 0.3f)
-                else -> Couleurs.trait
-            }
-            Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(3.dp)).background(k))
+            Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(3.dp)).drawBehind { drawRect(couleurPave(i, Regles.pavesRegime(r.value.toDouble()))) })
         }
+    }
+}
+
+/** La couleur du pavé [i] quand [allumes] pavés sont allumés. */
+private fun couleurPave(i: Int, allumes: Int): Color {
+    val zone = if (i > 12) Couleurs.rouge else if (i > 9) Couleurs.ambre else null
+    return when {
+        i < allumes -> zone ?: Couleurs.vert
+        zone != null -> zone.copy(alpha = 0.3f)
+        else -> Couleurs.trait
     }
 }
 

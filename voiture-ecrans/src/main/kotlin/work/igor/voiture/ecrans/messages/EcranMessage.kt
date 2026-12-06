@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import work.igor.voiture.ecrans.Bouton
+import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Oeil
@@ -36,6 +37,7 @@ import work.igor.voiture.ecrans.cible
  */
 @Composable
 fun EcranMessage(e: EtapeMessage, onOui: () -> Unit, onNon: () -> Unit, onArreter: () -> Unit) {
+    if (!pleinEcran(e)) return BandeLecture(e, onArreter)
     Box(Modifier.fillMaxSize().background(Couleurs.fond), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -79,6 +81,32 @@ private fun GrosBouton(nom: String, k: Color, onClick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Picto(if (nom == "Oui") Icone.Coche else Icone.Fermer, k, 36.dp, Modifier.padding(end = 12.dp))
             Texte(nom, 44, k, FontWeight.Medium, lignes = 1)
+        }
+    }
+}
+
+/**
+ * La lecture d'un message ne prend plus tout l'écran (demande de l'utilisateur, 6 décembre : « un écran énorme qui
+ * affiche lecture en cours ») : une petite bande en bas suffit. La question (Oui / Non), la dictée, l'envoi et la fin
+ * gardent le plein écran.
+ */
+fun pleinEcran(e: EtapeMessage): Boolean = e !is EtapeMessage.Lecture
+
+/** La bande de la lecture : « Lecture · Paul · WhatsApp », et « Arrêter » (une cible de 60 sur la planche, 48 dp au moins). */
+@Composable
+private fun BandeLecture(e: EtapeMessage, onArreter: () -> Unit) {
+    val forme = RoundedCornerShape(16.dp)
+    // Posée juste au-dessus de la rangée des lanceurs (72 + marges), qui restent à portée pendant la lecture.
+    Box(Modifier.fillMaxSize().padding(bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
+        Row(
+            Modifier.widthIn(max = 640.dp).clip(forme).background(Couleurs.carte).border(1.dp, Couleurs.violet.copy(alpha = 0.55f), forme)
+                .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Oeil(22.dp)
+            Texte("Lecture", 18, Couleurs.violet, FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 10.dp))
+            if (e.qui.isNotEmpty()) Texte(" · ${e.qui}", 16, Couleurs.pale, lignes = 1, modifier = Modifier.weight(1f, fill = false))
+            Bouton("Arrêter", Icone.Fermer, modifier = Modifier.padding(start = 14.dp).height(CIBLE), onClick = onArreter)
         }
     }
 }
