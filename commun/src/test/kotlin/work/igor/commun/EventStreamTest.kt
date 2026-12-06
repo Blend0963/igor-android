@@ -119,6 +119,22 @@ class EventStreamTest {
         )) assertEquals(faux, null, voiture(faux))
     }
 
+    private fun autoradio(data: String): Event? {
+        val p = SseParser()
+        p.feed("event: autoradio"); p.feed("data: $data")
+        return p.feed("")
+    }
+
+    @Test fun `the head unit online or not (event autoradio) is read strictly`() {
+        assertEquals(Event.Autoradio(true, 1_764_770_000_000), autoradio("""{"enLigne":true,"a":1764770000000}"""))
+        assertEquals(Event.Autoradio(false, 0), autoradio("""{"enLigne":false,"a":0}"""))
+        for (faux in listOf(
+            """{"enLigne":"true","a":1}""", """{"enLigne":1,"a":1}""", """{"enLigne":true}""", """{"a":1}""",
+            """{"enLigne":true,"a":-1}""", """{"enLigne":true,"a":1.5}""", """{"enLigne":true,"a":"1"}""",
+            """{"enLigne":true,"a":1,"autre":2}""", """{"marche":true,"a":1}""", "[true,1]", "pas du json", "",
+        )) assertEquals(faux, null, autoradio(faux))
+    }
+
     private fun igor(data: String): Event? {
         val p = SseParser()
         p.feed("event: igor"); p.feed("data: $data")

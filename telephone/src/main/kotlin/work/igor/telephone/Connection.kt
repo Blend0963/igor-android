@@ -140,6 +140,8 @@ class ConnectionService : Service() {
         Connection.register(work.igor.telephone.actions.PhoneLink)
         // Le socle : le trajet enregistré quand le téléphone charge, connecté à la voiture.
         Connection.register(work.igor.telephone.socle.SocleLink)
+        // La montée en voiture : sur le socle, voiture ou autoradio démarrés, le Bluetooth allumé et connecté (Igor Liaison).
+        Connection.register(work.igor.telephone.socle.MonteeLink)
     }
 
     /** Android a refusé le premier plan (onCreate) : le service s'arrête sans rien lancer. */
@@ -205,8 +207,9 @@ class ConnectionService : Service() {
                 is Event.Action -> work.igor.telephone.actions.PhoneActions.handle(this@ConnectionService, e.request)
                 // L'autoradio : l'état du téléphone du propriétaire, pour son écran « Téléphone ».
                 is Event.Phone -> work.igor.telephone.actions.RemotePhone.update(e.state)
-                // La voiture du même propriétaire tourne ou non : le socle sur un chargeur sans fil (SocleLink).
-                is Event.Voiture -> work.igor.telephone.socle.SocleLink.voitureEnMarche(e.marche)
+                // La voiture du même propriétaire tourne ou non, son autoradio en ligne ou non : la montée en voiture (MonteeLink).
+                is Event.Voiture -> work.igor.telephone.socle.MonteeLink.voitureEnMarche(e.marche)
+                is Event.Autoradio -> work.igor.telephone.socle.MonteeLink.autoradioEnLigne(e.enLigne)
                 // La batterie et l'écran : DeviceStateReporter (PositionLink), à chaque changement notable.
                 else -> {}
             }

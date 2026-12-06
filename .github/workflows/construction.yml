@@ -40,13 +40,18 @@ jobs:
       - run: chmod +x gradlew
       # Sans IGOR_SERVER_DIR, l'essai croisé avec le site est sauté (il tourne là où le code du site est présent).
       - name: Essais
-        run: ./gradlew --console=plain :commun:test :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest
+        run: ./gradlew --console=plain :commun:test :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest :liaison:testDebugUnitTest
       - name: APK de débogage
-        run: ./gradlew --console=plain :telephone:assembleDebug
+        run: ./gradlew --console=plain :telephone:assembleDebug :liaison:assembleDebug
       - uses: actions/upload-artifact@v6
         with:
           name: igor-telephone-debug
           path: telephone/build/outputs/apk/debug/*.apk
+      # Igor Liaison (application à part, cible Android 11) : allume le Bluetooth et le connecte à la voiture.
+      - uses: actions/upload-artifact@v6
+        with:
+          name: igor-liaison-debug
+          path: liaison/build/outputs/apk/debug/*.apk
       - name: APK signé
         if: env.HAS_SIGNING == 'true'
         env:
@@ -56,23 +61,32 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/igor.jks"
-          SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/igor.jks" ./gradlew --console=plain :telephone:assembleRelease
+          # Les deux applications signées de la même clé : la permission de signature de Liaison l'exige.
+          SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/igor.jks" ./gradlew --console=plain :telephone:assembleRelease :liaison:assembleRelease
           rm -f "$RUNNER_TEMP/igor.jks"
       - uses: actions/upload-artifact@v6
         if: env.HAS_SIGNING == 'true'
         with:
           name: igor-telephone
           path: telephone/build/outputs/apk/release/*.apk
-      # Une publication : l'APK signé, nommé avec sa version, dans « Releases » (étiquette créée au besoin).
+      - uses: actions/upload-artifact@v6
+        if: env.HAS_SIGNING == 'true'
+        with:
+          name: igor-liaison
+          path: liaison/build/outputs/apk/release/*.apk
+      # Une publication : les deux APK signés, nommés avec leur version, dans « Releases » (étiquette créée au besoin) :
+      # l'application Igor, et Igor Liaison en second fichier.
       - name: Publier dans Releases
         if: env.PUBLISH != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK="$RUNNER_TEMP/igor-${PUBLISH#v}.apk"
+          LIAISON="$RUNNER_TEMP/igor-liaison-${PUBLISH#v}.apk"
           cp telephone/build/outputs/apk/release/*.apk "$APK"
-          gh release view "$PUBLISH" >/dev/null 2>&1 || gh release create "$PUBLISH" --target "$GITHUB_SHA" --title "Igor ${PUBLISH#v}" --notes "Application Igor ${PUBLISH#v}, signée. Installer igor-${PUBLISH#v}.apk."
-          gh release upload "$PUBLISH" "$APK" --clobber
+          cp liaison/build/outputs/apk/release/*.apk "$LIAISON"
+          gh release view "$PUBLISH" >/dev/null 2>&1 || gh release create "$PUBLISH" --target "$GITHUB_SHA" --title "Igor ${PUBLISH#v}" --notes "Application Igor ${PUBLISH#v}, signée. Installer igor-${PUBLISH#v}.apk. Sur le téléphone, igor-liaison-${PUBLISH#v}.apk (facultative) allume le Bluetooth et le connecte à la voiture posée sur le socle."
+          gh release upload "$PUBLISH" "$APK" "$LIAISON" --clobber
       # En cas d'échec, les signatures de l'API du moteur de Mapbox (introuvable ailleurs : son dépôt exige le jeton).
       - name: API de Mapbox (si échec)
         if: failure()

@@ -53,8 +53,8 @@ import java.lang.ref.WeakReference
 
 /**
  * Le socle (conception « socle et mode trajet », § 4 ; croquis 64, image 1), sur la connexion permanente :
- * téléphone qui charge ET dans la voiture : connecté à son Bluetooth (l'appareil choisi pour le déclencheur « voiture »),
- * ou posé sur un chargeur sans fil pendant que le site dit que la voiture tourne (`event: voiture`, réglage allumé au départ) ;
+ * téléphone qui charge ET dans la voiture : connecté à son Bluetooth (l'appareil choisi pour le déclencheur « voiture » ;
+ * le chargeur sans fil ne fait que demander cette connexion : [MonteeLink]) ;
  * réglage « Enregistrer mes trajets sur le socle » allumé, sur un téléphone seulement.
  *
  * - le trajet s'enregistre : une position par seconde en roulant, 5 m d'écart au moins (Enregistreur, commun),
@@ -80,25 +80,14 @@ object SocleLink : ConnectionListener {
     private val horsLigne get() = !lien || envoiManque
     private var envoi: Job? = null
     private var charge = false
-    /** Connecté au Bluetooth de la voiture ; posé sur un chargeur sans fil ; la voiture tourne (dit par le site). */
+    /** Connecté au Bluetooth de la voiture. */
     private var voiture = false
-    private var sansFil = false
-    @Volatile private var marche = false
 
     /** Un trajet s'enregistre : le service demande aussi le type « location » (Android 14 et plus). */
     @Volatile var enregistre = false
         private set
 
-    fun voulu(c: Context): Boolean = Abilities.phone(c) && Abilities.dockTrips(c) && (c.carAddress != null || Abilities.dockWireless(c))
-
-    /** Le site dit si la voiture du même propriétaire tourne (`event: voiture`) ; lu sur le fil du flux, appliqué sur le fil principal. */
-    fun voitureEnMarche(enMarche: Boolean) {
-        android.os.Handler(Looper.getMainLooper()).post {
-            if (marche == enMarche) return@post
-            marche = enMarche
-            if (scope != null) change()
-        }
-    }
+    fun voulu(c: Context): Boolean = Abilities.phone(c) && Abilities.dockTrips(c) && c.carAddress != null
 
     override fun onStarted(service: Context) {
         this.service = WeakReference(service)
@@ -114,8 +103,6 @@ object SocleLink : ConnectionListener {
     override fun onStatus(status: LinkStatus) {
         val avant = horsLigne
         lien = status == LinkStatus.Connected
-        // Le flux tombé, « la voiture tourne » n'est plus su : le site le redit à la réouverture du flux.
-        if (!lien) voitureEnMarche(false)
         if (avant != horsLigne) { publie(); notifie() }
         // Le réseau revient : ce qui attend part.
         if (status == LinkStatus.Connected) envoie()
@@ -148,7 +135,7 @@ object SocleLink : ConnectionListener {
         voiture = CarLink.connectedNow(c)
         // Un trajet resté ouvert (l'application tuée en route) : repris s'il est encore sur le socle, sinon fermé.
         f.enCours()?.let { e ->
-            if (charge && dansLaVoiture(c) && System.currentTimeMillis() - (e.points.lastOrNull()?.t ?: e.debut) < DetecteurSocle.GRACE_MS) {
+            if (charge && dansLaVoiture() && System.currentTimeMillis() - (e.points.lastOrNull()?.t ?: e.debut) < DetecteurSocle.GRACE_MS) {
                 detecteur.etat(true, true, e.debut)
                 ouvre(c, e.debut, e.points)
             } else s.launch(Dispatchers.IO) { f.ferme(e.points.lastOrNull()?.t ?: e.debut) }
@@ -169,7 +156,6 @@ object SocleLink : ConnectionListener {
         val c = app
         if (fermer && detecteur.enTrajet) evenement(detecteur.termine(System.currentTimeMillis()))
         scope?.cancel(); scope = null
-        marche = false
         c?.let { runCatching { it.unregisterReceiver(recepteur) } }
         coupePosition()
         SocleTrajets.termine = null
@@ -181,7 +167,7 @@ object SocleLink : ConnectionListener {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
                 Intent.ACTION_POWER_CONNECTED -> { branchement(c); charge = true }
-                Intent.ACTION_POWER_DISCONNECTED -> { charge = false; sansFil = false }
+                Intent.ACTION_POWER_DISCONNECTED -> charge = false
                 BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                     @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val voulu = c.carAddress
@@ -194,9 +180,9 @@ object SocleLink : ConnectionListener {
         }
     }
 
-    private fun change() { val c = app ?: return; evenement(detecteur.etat(charge, dansLaVoiture(c), System.currentTimeMillis())) }
+    private fun change() { if (app == null) return; evenement(detecteur.etat(charge, dansLaVoiture(), System.currentTimeMillis())) }
 
-    private fun dansLaVoiture(c: Context) = Socle.dansLaVoiture(voiture, sansFil, marche, Abilities.dockWireless(c))
+    private fun dansLaVoiture() = Socle.dansLaVoiture(voiture)
 
     private fun evenement(e: EvenementSocle?) {
         val c = app ?: return
@@ -322,14 +308,13 @@ object SocleLink : ConnectionListener {
         }
     }
 
-    /** La charge et le chargeur sans fil relus (l'annonce collante de la batterie) ; vrai si l'un des deux a changé. */
+    /** La charge relue (l'annonce collante de la batterie, le chargeur sans fil compris) ; vrai si elle a changé. */
     private fun branchement(c: Context): Boolean {
         val branche = runCatching { c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
             ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        val avant = charge to sansFil
+        val avant = charge
         charge = branche != 0
-        sansFil = branche and BatteryManager.BATTERY_PLUGGED_WIRELESS != 0
-        return avant != (charge to sansFil)
+        return avant != charge
     }
 
     private const val CANAL = "trajet"

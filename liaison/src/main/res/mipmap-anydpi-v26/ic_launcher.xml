@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'icône d'Igor Liaison : l'œil d'Igor, et un trait ambre qui le relie (la liaison) ; une couleur pour les icônes à thème. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/igor_fond" />
+    <foreground android:drawable="@drawable/ic_launcher_oeil" />
+    <monochrome android:drawable="@drawable/ic_launcher_mono" />
+</adaptive-icon>

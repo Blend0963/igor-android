@@ -295,11 +295,11 @@ object Socle {
     fun notification(distanceM: Double, dureeMs: Long): String = "Trajet en cours · ${Formats.distance(distanceM)} · ${Formats.duree(dureeMs / 1000.0)}"
 
     /**
-     * Le téléphone est « dans la voiture » : connecté à son Bluetooth (l'appareil choisi), ou posé sur un chargeur sans fil
-     * pendant que le site dit que la voiture du même propriétaire tourne (événement `voiture`), si ce réglage est allumé.
+     * Le téléphone est « dans la voiture » : connecté au Bluetooth de la voiture (l'appareil choisi), seulement. Posé sur un
+     * chargeur sans fil pendant que la voiture tourne ou que l'autoradio est en ligne, il ne fait que demander cette
+     * connexion ([MonteeVoiture]) ; il ne suffit plus à lui seul.
      */
-    fun dansLaVoiture(bluetooth: Boolean, sansFil: Boolean, voitureEnMarche: Boolean, sansFilVoulu: Boolean): Boolean =
-        bluetooth || (sansFilVoulu && sansFil && voitureEnMarche)
+    fun dansLaVoiture(bluetooth: Boolean): Boolean = bluetooth
 
     /** L'appareil Bluetooth choisi, pour le vérifier : son nom et son adresse (en majuscules) ; l'adresse seule sans nom. */
     fun appareil(nom: String?, adresse: String?): String? {

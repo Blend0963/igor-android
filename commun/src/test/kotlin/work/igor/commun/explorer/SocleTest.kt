@@ -23,22 +23,9 @@ class SocleTest {
     private val MIN = 60_000L
 
     // --- le déclenchement : la charge ET le Bluetooth de la voiture ---
-    @Test fun `in the car - its Bluetooth, or a wireless charger while the site says the car runs (if allowed)`() {
-        assertTrue(Socle.dansLaVoiture(bluetooth = true, sansFil = false, voitureEnMarche = false, sansFilVoulu = false))
-        assertTrue(Socle.dansLaVoiture(bluetooth = false, sansFil = true, voitureEnMarche = true, sansFilVoulu = true))
-        assertFalse(Socle.dansLaVoiture(bluetooth = false, sansFil = true, voitureEnMarche = true, sansFilVoulu = false))
-        assertFalse(Socle.dansLaVoiture(bluetooth = false, sansFil = true, voitureEnMarche = false, sansFilVoulu = true))
-        assertFalse(Socle.dansLaVoiture(bluetooth = false, sansFil = false, voitureEnMarche = true, sansFilVoulu = true))
-    }
-
-    @Test fun `a wireless charger while the car runs starts a trip, the car stopped ends it after the grace`() {
-        val d = DetecteurSocle()
-        fun sur(marche: Boolean) = Socle.dansLaVoiture(bluetooth = false, sansFil = true, voitureEnMarche = marche, sansFilVoulu = true)
-        assertNull(d.etat(charge = true, voiture = sur(false), t = 0))
-        assertEquals(EvenementSocle.Commence(1_000), d.etat(charge = true, voiture = sur(true), t = 1_000))
-        assertNull(d.etat(charge = true, voiture = sur(false), t = 2_000))
-        assertNull(d.tic(2_000 + DetecteurSocle.GRACE_MS - 1))
-        assertEquals(EvenementSocle.Termine(2_000), d.tic(2_000 + DetecteurSocle.GRACE_MS))
+    @Test fun `in the car - only the connection to its Bluetooth proves it (the wireless charger only starts that connection)`() {
+        assertTrue(Socle.dansLaVoiture(bluetooth = true))
+        assertFalse(Socle.dansLaVoiture(bluetooth = false))
     }
 
     @Test fun `the chosen Bluetooth device is shown with its name and its address`() {

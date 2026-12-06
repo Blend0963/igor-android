@@ -243,6 +243,24 @@ class DeviceLinkTest {
         assertTrue(link.acked.isEmpty())
     }
 
+    @Test fun `the head unit online is followed even when old (online for hours), never older than the last one`() = runTest {
+        val n = 10_000_000L
+        val link = FakeLink(now = { n })
+        link.streams += flowOf(
+            Event.Opened,
+            // En ligne depuis trois heures : toujours vrai.
+            Event.Autoradio(true, n - 3 * 3_600_000),
+            // Plus vieux que le précédent : ignoré.
+            Event.Autoradio(false, n - 4 * 3_600_000),
+            Event.Autoradio(false, n - 1_000),
+        )
+        val h = LinkRecorder()
+        backgroundScope.launch { DeviceLink(link, h, SeenIds(), pause = { kotlinx.coroutines.delay(it) }).run() }
+        runCurrent()
+        assertEquals(listOf(Event.Opened, Event.Autoradio(true, n - 3 * 3_600_000), Event.Autoradio(false, n - 1_000)), h.others)
+        assertTrue(link.acked.isEmpty())
+    }
+
     @Test fun `positions and states go to whoever listens, nothing to acknowledge`() = runTest {
         val link = FakeLink()
         val fix = Fix(1.0, 2.0, 3.0, null, null, null, 4)
