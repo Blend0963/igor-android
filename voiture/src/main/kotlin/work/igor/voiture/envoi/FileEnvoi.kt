@@ -46,6 +46,9 @@ enum class ArretFile(val phrase: String) {
     }
 }
 
+/** Où en est un élément : il attend, il est mis de côté, ou il est parti (fait, ou sorti de la file pleine). */
+enum class EtatElement { EnAttente, MisDeCote, Parti }
+
 /** Un élément mis de côté : le site l'a refusé pour de bon, le renvoyer ne servirait à rien. */
 data class MisDeCote(val element: Element, val raison: String)
 
@@ -55,7 +58,8 @@ data class MisDeCote(val element: Element, val raison: String)
  *
  * - Un élément à la fois, dans l'ordre (le site refuse deux envois simultanés du même identifiant).
  * - 200 : fait (ou déjà fait, `deja:true`) : l'élément est effacé.
- * - 400, 409 « trop tard », 404 « geste inconnu », 413 : mis de côté et compté ; la file continue.
+ * - 400 (dont « hors bornes » : un kilométrage que Home Assistant n'accepte pas), 409 « trop tard », 404 « geste inconnu »,
+ *   413 : mis de côté et compté ; la file continue.
  * - 401, 403, 429, 502, 503, tout autre statut, pas de réseau : on s'arrête et on garde tout.
  * - Bornes : 500 éléments et 5 Mo. Quand c'est plein, le plus vieux qui n'est pas un trajet sort ; un trajet n'est
  *   jamais sorti, et un trajet neuf entre même si la file n'est faite que de trajets.
@@ -142,6 +146,14 @@ class FileEnvoi(
 
     fun etat(): EtatFile = synchronized(verrou) { EtatFile(enAttente = attente.size, refuses = refusesTotal, dernierEnvoi = dernierEnvoi, horsLigne = horsLigne, arret = arret) }
 
+    fun etatDe(id: String): EtatElement = synchronized(verrou) {
+        when (id) {
+            in attente -> EtatElement.EnAttente
+            in cote -> EtatElement.MisDeCote
+            else -> EtatElement.Parti
+        }
+    }
+
     /** Les éléments mis de côté (les 50 derniers). */
     fun refuses(): List<Element> = synchronized(verrou) { cote.values.map { it.element } }
     fun misDeCote(): List<MisDeCote> = synchronized(verrou) { cote.values.toList() }
@@ -191,7 +203,7 @@ class FileEnvoi(
             val mot = ClientVoiture.mot(reponse.body)
             val stop: ArretFile? = when (reponse.status) {
                 200 -> { fait(tete); null }
-                400 -> { refuse(tete, "forme refusée par le site"); null }
+                400 -> { refuse(tete, if (mot == "hors bornes") "kilométrage hors des bornes de Home Assistant" else "forme refusée par le site"); null }
                 409 -> { refuse(tete, "trop tard"); null }
                 413 -> { refuse(tete, "trop gros"); null }
                 404 -> if (mot == "geste inconnu") { refuse(tete, "geste inconnu du site"); null } else ArretFile.SiteTropAncien

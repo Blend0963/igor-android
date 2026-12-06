@@ -81,6 +81,10 @@ import work.igor.voiture.envoi.OrdresObd
 import work.igor.voiture.gps.EtatGpsUsb
 import work.igor.voiture.obd.ChoixMesures
 import work.igor.voiture.trajet.SuiviTrajet
+import work.igor.voiture.trajet.KmVivant
+import work.igor.voiture.trajet.KmVu
+import work.igor.voiture.trajet.SortRecalage
+import work.igor.voiture.envoi.EtatElement
 import java.io.File
 
 /**
@@ -126,6 +130,19 @@ object Autoradio {
     private val envoyeur by lazy { EnvoyeurIgor({ porte() }, file, { reglages.nomVoiture }, HorlogeAndroid) }
     private val gps by lazy { GpsUsb(app, memoire, Voiture.journal) }
     private val recherche by lazy { RechercheAdaptateurs(app) }
+    /**
+     * Le kilométrage vivant : celui du carnet, plus la distance que le suivi des trajets a intégrée depuis ; un recalage
+     * saisi ici compte tout de suite. Gardé avec les réglages de la voiture (la lecture démarre avant le déverrouillage).
+     */
+    private val kmVivant by lazy {
+        KmVivant(memoire) { id ->
+            when (file.etatDe(id)) {
+                EtatElement.EnAttente -> SortRecalage.EnAttente
+                EtatElement.MisDeCote -> SortRecalage.MisDeCote
+                EtatElement.Parti -> SortRecalage.Fait
+            }
+        }
+    }
     /** Le carnet gardé : la seule donnée de la maison sur l'autoradio, dans le stockage protégé par le verrou de l'appareil. */
     private val carnetGarde by lazy { CarnetGarde(MemoirePrefs(app, "voiture-carnet")) }
 
@@ -154,18 +171,19 @@ object Autoradio {
         Voiture.branchements = { _ ->
             Branchements(
                 moteur = FabriqueMoteur { liaison -> MoteurElm(liaison, Voiture.journal, memoire, reglages, HorlogeAndroid) },
-                trajets = TrajetsRegles(Trajets(SuiviTrajet(memoire, HorlogeAndroid))) { memoire.lit(CLE_TRAJETS) != "0" },
+                trajets = TrajetsRegles(Trajets(SuiviTrajet(memoire, HorlogeAndroid), kmVivant)) { memoire.lit(CLE_TRAJETS) != "0" },
                 envoyeur = envoyeur,
                 gpsUsb = { actif -> gps.suit(actif) },
             )
         }
     }
 
-    /** `SuiviTrajet` (lot A1) sous l'interface que le service attend (lot A3) : tel quel. */
-    private class Trajets(private val s: SuiviTrajet) : SuiviTrajets {
-        override fun recoit(m: work.igor.voiture.Mesure) = s.recoit(m)
-        override fun tic() = s.tic()
-        override fun termine() = s.termine()
+    /** `SuiviTrajet` (lot A1) sous l'interface que le service attend (lot A3), qui donne aussi la distance au kilométrage vivant. */
+    private class Trajets(private val s: SuiviTrajet, private val km: KmVivant) : SuiviTrajets {
+        override fun recoit(m: work.igor.voiture.Mesure) = s.recoit(m).also { compte() }
+        override fun tic() = s.tic().also { compte() }
+        override fun termine() = s.termine().also { compte() }
+        private fun compte() { runCatching { km.suit(listOfNotNull(s.enCours, s.dernier)) } }
         override fun oublie() = s.oublie()
         override val enCours get() = s.enCours
         override val dernier get() = s.dernier
@@ -227,6 +245,7 @@ object Autoradio {
      */
     fun oublie() {
         runCatching { carnetGarde.oublie() }
+        runCatching { kmVivant.oublie() }
         // Un message en train d'être lu s'arrête : il venait du téléphone de l'ancien propriétaire.
         runCatching { MessagesAutoradio.arrete() }
         // L'appel, la musique et les messages du téléphone de l'ancien propriétaire.
@@ -335,6 +354,8 @@ object Autoradio {
         portee.launch { RemotePhone.state.collect { _telephone.value = Conversions.telephone(it, lectureMessages()) } }
         MessagesAutoradio.demarre(app, hoteMessages, portee)
         portee.launch { envoyeur.joint.collect { majLien() } }
+        // Le kilométrage vivant suit la lecture de la voiture (et la file, pour un recalage qui part).
+        portee.launch { Voiture.etat.collect { majKm() } }
         portee.launch { House.me.collect { rafraichit() } }
         Connection.register(object : ConnectionListener {
             override fun onStatus(status: LinkStatus) {
@@ -402,8 +423,24 @@ object Autoradio {
     /** Le carnet aux écrans, et ce qu'il porte pour le bandeau et les réglages (la météo, le véhicule). */
     private fun montreCarnet(c: Carnet, recu: Long) {
         dernierCarnet = c to recu
-        _carnet.value = Conversions.carnet(c, recu)
+        runCatching { kmVivant.carnet(c.km, c.a) }
+        dernierKm = runCatching { kmVivant.vu() }.getOrNull()
+        _carnet.value = Conversions.carnet(c, recu, dernierKm)
         majMeteo()
+    }
+
+    @Volatile private var dernierKm: KmVu? = null
+
+    /** Le carnet montré, recalculé quand le kilométrage vivant a bougé d'un kilomètre entier ou que le recalage change. */
+    private fun majKm() {
+        val (c, recu) = dernierCarnet ?: return
+        val vu = runCatching { kmVivant.vu() }.getOrNull() ?: return
+        val avant = dernierKm
+        val pareil = avant != null && avant.recalageEnAttente == vu.recalageEnAttente &&
+            avant.km?.toInt() == vu.km?.toInt() && avant.depuisLecture.toInt() == vu.depuisLecture.toInt()
+        if (pareil) return
+        dernierKm = vu
+        _carnet.value = Conversions.carnet(c, recu, vu)
     }
 
     private fun majMeteo() {
@@ -543,6 +580,11 @@ object Autoradio {
             )
             is Suite.Regler -> regle(s.interrupteur, s.allume)
             is Suite.Carnet -> { envoyeur.geste(s.geste); envoieFile() }
+            is Suite.Kilometrage -> {
+                val id = envoyeur.kilometrage(s.km)
+                if (id == null) Voiture.signale("La file d'envoi est pleine : le recalage n'a pas été noté.")
+                else { runCatching { kmVivant.recale(s.km, id) }; majKm(); envoieFile() }
+            }
             is Suite.Musique -> when (Conversions.cibleMusique(_reglages.value.musiqueLocale, _telephone.value?.musique, appaire())) {
                 // La musique de l'autoradio même : ses commandes locales.
                 CibleMusique.Locale -> if (!runCatching { musique.commande(s.commande) }.getOrDefault(false)) Voiture.signale("Aucune musique sur l'autoradio.")
@@ -593,6 +635,7 @@ object Autoradio {
         portee.launch(Dispatchers.IO) {
             val f = try { envoyeur.envoieFile() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
             Voiture.file(f)
+            portee.launch { majKm() }
             gardeHeure()
         }
     }

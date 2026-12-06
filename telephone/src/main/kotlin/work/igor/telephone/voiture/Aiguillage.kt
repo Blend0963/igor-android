@@ -10,6 +10,7 @@ import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.EcranSysteme
 import work.igor.voiture.ecrans.GesteAutoradio
 import work.igor.voiture.ecrans.Interrupteur
+import work.igor.voiture.envoi.Elements
 import work.igor.voiture.envoi.Geste
 import work.igor.voiture.obd.ChoixMesures
 
@@ -45,6 +46,8 @@ sealed interface Suite {
     data class Ignorer(val code: String, val ignore: Boolean) : Suite
     data class Regler(val interrupteur: Interrupteur, val allume: Boolean) : Suite
     data class Carnet(val geste: Geste) : Suite
+    /** Le kilométrage recalé : mis dans la file, il part quand Igor répond. */
+    data class Kilometrage(val km: Int) : Suite
     data class Musique(val commande: CommandeMusique) : Suite
     data class Application(val id: String) : Suite
     data class Systeme(val ecran: EcranSysteme) : Suite
@@ -118,6 +121,9 @@ object Aiguillage {
         is GesteAutoradio.Carnet -> Geste.de(g.geste.mot)?.let { Suite.Carnet(it) } ?: Suite.SansEffet("Ce geste n'existe pas dans le carnet.")
         // La musique peut jouer sur l'autoradio même : l'appairage n'est demandé que pour celle du téléphone (Autoradio).
         is GesteAutoradio.Musique -> Suite.Musique(g.commande)
+        // Comme un geste du carnet : il attend dans la file, appairé ou non.
+        is GesteAutoradio.RecalerKm ->
+            if (g.km in 0..Elements.KM_MAX) Suite.Kilometrage(g.km) else Suite.SansEffet("Le kilométrage va de 0 à 2 000 000 km.")
         is GesteAutoradio.OuvrirApplication -> if (g.id in c.applications) Suite.Application(g.id) else Suite.SansEffet("Cette application n'est pas dans la liste.")
         GesteAutoradio.OuvrirTelephone -> if (c.appaire) Suite.Telephone else Suite.SansEffet(NON_APPAIRE)
         is GesteAutoradio.Systeme -> Suite.Systeme(g.ecran)

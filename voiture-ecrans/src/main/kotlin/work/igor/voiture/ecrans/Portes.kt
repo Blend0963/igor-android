@@ -35,6 +35,12 @@ data class CarnetVu(
     val dernierTrajet: DernierTrajetVu?,
     /** Les gestes que le site sait relayer : les autres tuiles ne sont pas montrées. */
     val gestes: List<GesteCarnet>,
+    /** Le site sait recaler le kilométrage de la maison : le bouton « Recaler » est montré. */
+    val recalage: Boolean = false,
+    /** Les km roulés depuis la lecture du carnet, déjà comptés dans [km] et retirés des échéances ; 0 : rien. */
+    val roule: Int = 0,
+    /** Le kilométrage saisi sur l'autoradio, tant que la maison ne l'a pas ; null : aucun. */
+    val recalageEnAttente: Int? = null,
 )
 data class EcheanceVue(val nom: String, val resteKm: Int?, val resteJours: Int?, val etat: EtatEcheance)
 enum class EtatEcheance { Ok, Bientot, Depasse }
@@ -179,6 +185,8 @@ sealed interface GesteAutoradio {
     data class Regler(val interrupteur: Interrupteur, val allume: Boolean) : GesteAutoradio
     /** Mis dans la file : part quand Igor répond. */
     data class Carnet(val geste: GesteCarnet) : GesteAutoradio
+    /** Le kilométrage recalé (0 à 2 000 000), confirmé, à l'arrêt : mis dans la file comme un geste du carnet. */
+    data class RecalerKm(val km: Int) : GesteAutoradio
     data class Musique(val commande: CommandeMusique) : GesteAutoradio
     data class OuvrirApplication(val id: String) : GesteAutoradio
     /** L'écran « Téléphone » de l'application. */
