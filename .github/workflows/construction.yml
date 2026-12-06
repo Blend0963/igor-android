@@ -60,6 +60,8 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
+          # Le magasin de clés est effacé à la sortie, même si la construction échoue.
+          trap 'rm -f "$RUNNER_TEMP/igor.jks"' EXIT
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/igor.jks"
           # Les deux applications signées de la même clé : la permission de signature de Liaison l'exige.
           SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/igor.jks" ./gradlew --console=plain :telephone:assembleRelease :liaison:assembleRelease
