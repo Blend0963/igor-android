@@ -21,6 +21,7 @@ enum class PageReglages(val nom: String, val parent: PageReglages?) {
     Envoi("Envoi à Igor", Obd), Quand("Quand lire", Obd), Journal("Journal", Obd),
     Boite("Rapports de boîte", Obd),
     Gps("GPS", Accueil), Igor("Igor", Accueil), Voix("Voix d'Igor", Igor), IgorRoute("Igor sur la route", Igor),
+    EssaiMicro("Tester le micro", Igor),
     Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), Lanceurs("Lanceurs du bas", CetEcran), APropos("À propos", Accueil);
 
     /** Dans le menu « Voiture · OBD » (sa liste à gauche). */

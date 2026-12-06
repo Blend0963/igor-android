@@ -31,7 +31,9 @@ import work.igor.commun.musique.ReponseMusique
 import work.igor.voiture.ecrans.messages.OrdreMessages
 import work.igor.voiture.ecrans.parler.EcouteMicro
 import work.igor.voiture.ecrans.parler.EcranParler
+import work.igor.voiture.ecrans.parler.EssaiMicro
 import work.igor.voiture.ecrans.parler.EtatParler
+import work.igor.voiture.ecrans.parler.GainVoixFaible
 import work.igor.voiture.ecrans.parler.LectureMicro
 import work.igor.voiture.ecrans.parler.Sensibilite
 import work.igor.voiture.ecrans.parler.Verdict
@@ -157,12 +159,20 @@ internal object ParlerAutoradio {
         }
         val ecoute = EcouteMicro(s)
         val t0 = SystemClock.elapsedRealtime()
+        // Le gain de la voix faible (retour d'essai du 6 décembre) : pour la jauge et la fin de phrase seulement, le
+        // fichier envoyé reste brut. Réappris si la source muette est remplacée.
+        var gain = GainVoixFaible()
+        var source = r.source
         while (r.recording) {
             delay(100)
             if (!actif.get()) { r.stopQuietly(); return null }
-            val l = ecoute.lit(r.amplitude(), SystemClock.elapsedRealtime() - t0)
+            val brut = r.amplitude()
+            val maintenant = SystemClock.elapsedRealtime() - t0
+            if (r.source != source) { source = r.source; gain = GainVoixFaible() }
+            val l = ecoute.lit(gain.applique(brut, maintenant), maintenant)
+            val diagnostic = EssaiMicro.diagnostic(r.source, r.derniere, r.plusForte, gain.gain, r.refusees)
             when (l.verdict) {
-                Verdict.Continue -> montre(EtatParler.Ecoute(l))
+                Verdict.Continue -> montre(EtatParler.Ecoute(l, diagnostic = diagnostic))
                 Verdict.Fini -> return EtatParler.Reflechit()
                 Verdict.Rien -> { r.stopQuietly(); montre(EtatParler.Echec("Je n'ai rien entendu.")); return null }
             }

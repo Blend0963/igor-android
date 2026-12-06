@@ -43,9 +43,23 @@ class MicroTest {
     @Test fun `une source muete est remplacee par la suivante`() {
         // 1,2 s sans le moindre son, et une autre source à essayer : on change.
         assertTrue(Micro.changer(1_200, 0, 1))
-        // Trop tôt, un son entendu, ou plus rien à essayer : on garde.
+        // Un souffle presque nul (crête sous 40) est muet aussi : l'autoradio rendait 3 ou 20 sans voix.
+        assertTrue(Micro.changer(1_200, 3, 1))
+        assertTrue(Micro.changer(1_200, Micro.MUET_MAX - 1, 1))
+        // Trop tôt, un vrai son entendu (même faible), ou plus rien à essayer : on garde.
         assertEquals(false, Micro.changer(1_100, 0, 1))
-        assertEquals(false, Micro.changer(5_000, 3, 1))
+        assertEquals(false, Micro.changer(5_000, Micro.MUET_MAX, 1))
+        assertEquals(false, Micro.changer(5_000, 150, 1))
         assertEquals(false, Micro.changer(5_000, 0, 0))
+        assertEquals(40, Micro.MUET_MAX)
+    }
+
+    @Test fun `les numeros des sources de l'essai sont ceux d'Android`() {
+        assertEquals(MediaRecorder.AudioSource.DEFAULT, work.igor.voiture.ecrans.parler.EssaiMicro.DEFAULT)
+        assertEquals(MediaRecorder.AudioSource.MIC, work.igor.voiture.ecrans.parler.EssaiMicro.MIC)
+        assertEquals(MediaRecorder.AudioSource.CAMCORDER, work.igor.voiture.ecrans.parler.EssaiMicro.CAMCORDER)
+        assertEquals(MediaRecorder.AudioSource.VOICE_RECOGNITION, work.igor.voiture.ecrans.parler.EssaiMicro.VOICE_RECOGNITION)
+        assertEquals(MediaRecorder.AudioSource.VOICE_COMMUNICATION, work.igor.voiture.ecrans.parler.EssaiMicro.VOICE_COMMUNICATION)
+        assertEquals(MediaRecorder.AudioSource.UNPROCESSED, work.igor.voiture.ecrans.parler.EssaiMicro.UNPROCESSED)
     }
 }

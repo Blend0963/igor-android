@@ -23,6 +23,13 @@ abstract class CapturesParlerEcoute(config: DeviceConfig) {
         EcranParler(EtatParler.Ecoute(micro(0.72f, 0.4f), "quel temps fera-t-il demain"), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
+    @Test fun ecouteDiagnostic() = paparazzi.snapshot {
+        EcranParler(
+            EtatParler.Ecoute(micro(0.3f, 0.24f), diagnostic = EssaiMicro.diagnostic(EssaiMicro.MIC, 87, 240, 6.0, listOf(EssaiMicro.VOICE_COMMUNICATION to "muet"))),
+            "17:54", onArreter = {}, mouvementsReduits = true,
+        )
+    }
+
     @Test fun ecouteTropFaible() = paparazzi.snapshot {
         EcranParler(EtatParler.Ecoute(micro(0.22f, 0.45f, faible = true)), "17:54", onArreter = {}, mouvementsReduits = true)
     }

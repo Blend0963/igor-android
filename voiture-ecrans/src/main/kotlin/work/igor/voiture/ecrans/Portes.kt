@@ -84,6 +84,8 @@ data class ReglagesAutoradio(
     val adaptateurs: List<AdaptateurVu> = emptyList(),
     /** Le résultat du dernier « Essayer la liaison », en une phrase ; null : pas d'essai. */
     val essaiLiaison: String? = null,
+    /** Le dernier « Tester le micro » (Réglages → Igor) ; null : pas d'essai depuis le démarrage. */
+    val essaiMicro: work.igor.voiture.ecrans.parler.EssaiMicroVu? = null,
     /** Le numéro ELM327 du protocole forcé ; null : automatique. */
     val protocole: Int? = null,
     /** Les mesures trouvées par le scan, et leur cadence. */
@@ -180,6 +182,8 @@ sealed interface GesteAutoradio {
     data object Rescanner : GesteAutoradio
     data object RechercherAdaptateurs : GesteAutoradio
     data object EssayerLiaison : GesteAutoradio
+    /** Essayer chaque source du micro (Réglages → Igor → Tester le micro) : le tableau revient dans [ReglagesAutoradio.essaiMicro]. */
+    data object EssayerMicro : GesteAutoradio
     /** Vider la file vers Igor sans attendre. */
     data object EnvoyerMaintenant : GesteAutoradio
     data class ChoisirAdaptateur(val id: String) : GesteAutoradio

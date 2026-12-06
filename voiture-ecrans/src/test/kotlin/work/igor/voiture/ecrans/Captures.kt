@@ -316,6 +316,24 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     @Test fun voix() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Voix)) }
     @Test fun igorRoute() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.IgorRoute)) }
+    @Test fun essaiMicro() {
+        // Des résultats inventés : ce que la capture de l'autoradio pourrait montrer (un micro faible, VC refusé).
+        val e = work.igor.voiture.ecrans.parler.EssaiMicro
+        fun l(s: Int, hz: Int, c: Int?, m: Int?, refus: String? = null, muet: Boolean = false, mr: Boolean = false) =
+            work.igor.voiture.ecrans.parler.LigneEssaiMicro(s, hz, if (mr) work.igor.voiture.ecrans.parler.Lecteur.MediaRecorder else work.igor.voiture.ecrans.parler.Lecteur.AudioRecord, refus, c, m, muet)
+        val lignes = listOf(
+            l(e.DEFAULT, 16_000, 180, 41), l(e.DEFAULT, 48_000, 175, 40),
+            l(e.MIC, 16_000, 210, 47), l(e.MIC, 48_000, 205, 46),
+            l(e.VOICE_RECOGNITION, 16_000, 1_840, 320), l(e.VOICE_RECOGNITION, 48_000, 1_790, 311),
+            l(e.VOICE_COMMUNICATION, 16_000, null, null, refus = "non initialisé"), l(e.VOICE_COMMUNICATION, 48_000, null, null, refus = "non initialisé"),
+            l(e.CAMCORDER, 16_000, 3, 1), l(e.CAMCORDER, 48_000, 0, 0, muet = true),
+            l(e.UNPROCESSED, 16_000, null, null, refus = "tampon -2"), l(e.UNPROCESSED, 48_000, null, null, refus = "tampon -2"),
+            l(e.MIC, 16_000, 240, null, mr = true),
+        )
+        val vu = work.igor.voiture.ecrans.parler.EssaiMicroVu(false, e.appareil(29, "UNISOC", "UIS7862"), lignes, autres = 0)
+        capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(essaiMicro = vu)), page(PageReglages.EssaiMicro))
+    }
+    @Test fun essaiMicroAvant() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.EssaiMicro)) }
     @Test fun lanceurs() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Lanceurs)) }
     @Test fun chercher() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination) }) }
     @Test fun stations() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreStations(false, work.igor.voiture.ecrans.route.Carburant.Gazole) }) }
