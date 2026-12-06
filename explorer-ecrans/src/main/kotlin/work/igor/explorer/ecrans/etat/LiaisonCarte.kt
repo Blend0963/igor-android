@@ -57,6 +57,10 @@ class LiaisonCarte(
             combine(etat.chercher.couche.eteintes, enVoiture, etat.transports.insignes) { e, v, i -> Triple(e, v, i) }
                 .distinctUntilChanged().collect { (e, v, i) -> carte.lieuxDuFond(e, v, i) }
         }
+        // Un trajet en cours : le point du véhicule descend, pour voir la route à venir.
+        launch {
+            combine(etat.guidage.actif, etat.mode) { g, m -> g || m == ModeExplorer.TRAJET }.distinctUntilChanged().collect { carte.pointBas(it) }
+        }
         launch {
             var avant: Pair<Boolean, Orientation>? = null
             // Le rang de la demande : « suivre » est toujours appliqué, même si l'état croyait la carte déjà suivie.

@@ -42,6 +42,9 @@ interface Carte {
     /** Suivre la position (la carte se recentre à chaque position reçue), orientée au nord ou dans le sens de la marche. */
     fun suivi(actif: Boolean, orientation: Orientation)
 
+    /** Un trajet en cours (guidage, ou le téléphone sur le socle) : le point du véhicule plus bas, la route à venir visible. */
+    fun pointBas(oui: Boolean) {}
+
     /** Remet le nord en haut sans changer le reste. */
     fun nord()
 
