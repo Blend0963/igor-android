@@ -42,6 +42,7 @@ import work.igor.commun.explorer.TrajetFerme
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.ConnectionService
 import work.igor.telephone.MainActivity
+import work.igor.telephone.Notices
 import work.igor.telephone.R
 import work.igor.telephone.Site
 import work.igor.telephone.actions.Abilities
@@ -318,7 +319,7 @@ object SocleLink : ConnectionListener {
     }
 
     private const val CANAL = "trajet"
-    private const val NOTIF_ID = 40
+    private const val NOTIF_ID = Notices.SOCLE_ID
     private const val EXPLORER = "work.igor.explorer.ExplorerActivity"
     /** Les mêmes que work.igor.explorer.ecrans.ui.HoteTrajets (le module telephone ne dépend pas d'Explorer). */
     const val EXTRA_MODE = "work.igor.explorer.MODE"

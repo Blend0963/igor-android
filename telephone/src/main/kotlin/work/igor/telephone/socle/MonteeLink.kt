@@ -32,6 +32,7 @@ import work.igor.commun.liaison.LiaisonContrat
 import work.igor.commun.liaison.OrdreLiaison
 import work.igor.commun.liaison.ResultatLiaison
 import work.igor.telephone.ConnectionListener
+import work.igor.telephone.Notices
 import work.igor.telephone.R
 import work.igor.telephone.actions.Abilities
 import work.igor.telephone.actions.Abilities.carAddress
@@ -213,6 +214,6 @@ object MonteeLink : ConnectionListener {
     }
 
     private const val CANAL = "voiture-connexion"
-    private const val NOTIF_ALLUMER = 41
-    private const val NOTIF_CONNEXION = 42
+    private const val NOTIF_ALLUMER = Notices.MONTEE_ALLUMER_ID
+    private const val NOTIF_CONNEXION = Notices.MONTEE_CONNEXION_ID
 }

@@ -22,9 +22,28 @@ import work.igor.commun.text
  * la sonnerie. Les textes sont toujours posés en texte brut.
  */
 object Notices {
+    /*
+     * Tous les identifiants de notification de l'application, ici et nulle part ailleurs (essai : NoticesIdsTest).
+     * Un identifiant partagé ferait qu'une notification en remplace ou en efface une autre. Les messages d'Igor
+     * prennent 1000 et plus (DeviceRules.notificationId) ; tout ce qui est ici reste en dessous.
+     */
     const val CONNECTION_ID = 1
     const val FRONT_ID = 2
     const val RING_ID = 3
+    /** Le rappel « choisir Igor comme assistant » (AssistantRappel). */
+    const val ASSISTANT_RAPPEL_ID = 30
+    /** Le trajet proposé quand le téléphone est posé sur le socle (SocleLink). */
+    const val SOCLE_ID = 40
+    /** « Guidage en cours » (GuidageNotification). */
+    const val GUIDAGE_ID = 41
+    /** La montée en voiture : « Allumer le Bluetooth » et « Téléphone non connecté » (MonteeLink). */
+    const val MONTEE_CONNEXION_ID = 42
+    const val MONTEE_ALLUMER_ID = 43
+    /** Les traces de ce qu'Igor fait (Traces) : une plage de [TRACES_NOMBRE] identifiants à partir de celui-ci. */
+    const val TRACES_ID = 500
+    const val TRACES_NOMBRE = 10
+    /** Le lien ou le texte proposé (Traces). */
+    const val TRACES_OFFRE_ID = 520
 
     private const val CH_IGOR = "igor"
     private const val CH_CONNECTION = "connexion"
