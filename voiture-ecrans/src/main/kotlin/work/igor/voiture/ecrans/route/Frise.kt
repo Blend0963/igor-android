@@ -2,13 +2,14 @@ package work.igor.voiture.ecrans.route
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,26 +17,35 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import work.igor.voiture.ecrans.Barlow
 import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.Carte
@@ -43,159 +53,185 @@ import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
+import work.igor.voiture.guidage.EtiquetteFrise
 import work.igor.voiture.guidage.Frise
-import work.igor.voiture.guidage.MeteoRoute
-import work.igor.voiture.guidage.MotifBande
-import work.igor.voiture.guidage.PointFrise
+import work.igor.voiture.guidage.GroupeFrise
+import work.igor.voiture.guidage.IconeFrise
+import work.igor.voiture.guidage.SorteEtiquette
 import work.igor.voiture.guidage.SorteFrise
 import work.igor.voiture.guidage.TeinteFrise
 import work.igor.voiture.guidage.VueFrise
+import work.igor.voiture.ecrans.route.IconesFrise.pastille
 
 /*
- * La frise « devant vous » (croquis 68, écran 2), élargie sous le milieu ET la colonne de droite : les 30 prochains km,
- * « vous » à gauche, la route cyan, les tronçons ralentis et les bouchons sur leur longueur, les bandes de météo
- * dessous, et les points (radars, stations avec leur prix, bouchons, péages, météo, étape, arrivée). Les places
- * viennent toutes de [Frise.vue] (parts de la piste) ; ici on les pose. Chaque point se touche (60 sur la planche,
- * 48 dp au moins à l'écran) : `onPoint` ouvre sa vignette (lot du guidage). Pictogrammes dessinés, aucun émoji.
+ * La frise « devant vous » (croquis 68, écran 2 ; croquis 79, variante A), sous le milieu ET la colonne de droite :
+ * les 30 prochains km, « vous » (un rond blanc cerclé) à gauche, la route cyan, les ralentis et les bouchons sur leur
+ * longueur, la météo en voile doux autour de la route (fondu aux deux bouts : sa limite est une estimation), et les
+ * groupes de points : pastilles pleines cerclées de sombre (3 dp), une icône dessinée par sorte, le nombre de la sorte
+ * la plus importante et une petite pastille pour la deuxième. Dessous, la rangée de la météo (sa pastille carrée, son
+ * nom, sa longueur) et des prix. Les places viennent toutes de [Frise.vue] (parts de la piste) ; ici on les pose.
+ * Chaque groupe et chaque étiquette se touchent (60 sur la planche, 48 dp au moins à l'écran), le plus proche
+ * au-dessus : `onPoint` reçoit l'id (vignette du point, ou liste du groupe). « ? » dans l'en-tête : la légende.
  */
 
 /** La hauteur de la frise sur la planche (en-tête et piste). */
 val HAUTEUR_FRISE = 118.dp
 
 @Composable
-internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: String? = null, onPoint: (PointFrise) -> Unit = {}) {
-    Carte(modifier) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = Couleurs.texte, fontWeight = FontWeight.Medium)) { append("devant vous") }
-                    if (vue.enTete.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale)) { append(" · " + vue.enTete) }
-                },
-                Modifier.weight(1f), maxLines = 1, style = TextStyle(fontSize = 14.sp, fontFamily = Barlow),
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-            Texte("touchez un point", 13, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(start = 10.dp))
+internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: String? = null, legendeOuverte: Boolean = false, onPoint: (String) -> Unit = {}) {
+    var legende by remember { mutableStateOf(legendeOuverte) }
+    if (legende && !legendeOuverte) LaunchedEffect(Unit) { delay(LEGENDE_MS); legende = false }
+    Box(modifier) {
+        // « ? » : sa cible (60 sur la planche) sous la carte, en haut à droite ; la carte ne prend pas les touchers.
+        Box(Modifier.align(Alignment.TopEnd).size(CIBLE).cible(if (legende) "Fermer la légende" else "Légende des icônes") { legende = !legende })
+        Carte(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = Couleurs.texte, fontWeight = FontWeight.Medium)) { append("devant vous") }
+                        if (vue.enTete.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale)) { append(" · " + vue.enTete) }
+                    },
+                    Modifier.weight(1f), maxLines = 1, style = TextStyle(fontSize = 14.sp, fontFamily = Barlow), overflow = TextOverflow.Ellipsis,
+                )
+                Texte(if (legende) "légende" else "touchez un point", 13, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(start = 10.dp))
+                Box(
+                    Modifier.padding(start = 8.dp).size(20.dp).clip(CircleShape).background(if (legende) Couleurs.texte else Couleurs.trait),
+                    contentAlignment = Alignment.Center,
+                ) { Texte("?", 13, if (legende) Couleurs.fond else Couleurs.pale, FontWeight.Medium, lignes = 1) }
+            }
+            if (legende) Legende(Modifier.fillMaxWidth().weight(1f).clickable(onClickLabel = "Fermer la légende", role = Role.Button) { legende = false })
+            else Piste(vue, choisi, onPoint, Modifier.fillMaxWidth().weight(1f))
         }
-        Piste(vue, choisi, onPoint, Modifier.fillMaxWidth().weight(1f))
     }
 }
 
-/** Le centre de la route, depuis le haut de la piste. */
-private val AXE = 30.dp
-private val DISQUE = 32.dp
+/** La légende fermée d'elle-même au bout de 10 s. */
+private const val LEGENDE_MS = 10_000L
+
+/** Le centre de la route et celui de la rangée du dessous, depuis le haut de la piste. */
+private val AXE = 27.dp
+private val RANGEE = 58.dp
 
 @Composable
-private fun Piste(vue: VueFrise, choisi: String?, onPoint: (PointFrise) -> Unit, modifier: Modifier) {
+private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, modifier: Modifier) {
+    val mesure = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
         val largeur = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val y = AXE.toPx()
-            val e = 8.dp.toPx()
+            val e = 7.dp.toPx()
             fun px(part: Double) = (part * w).toFloat()
+            // La météo : un voile doux (24 %) autour de la route, fondu aux deux bouts, sous elle.
+            for (b in vue.bandes) {
+                val x0 = px(b.de) - 6.dp.toPx(); val x1 = px(b.de + b.largeur) + 6.dp.toPx()
+                val k = teinteIgor(b.meteo.teinte)
+                val f = minOf(0.18f, 14.dp.toPx() / (x1 - x0).coerceAtLeast(1f))
+                val h = 22.dp.toPx()
+                drawRoundRect(
+                    Brush.horizontalGradient(0f to k.copy(alpha = 0f), f to k.copy(alpha = 0.24f), (1 - f) to k.copy(alpha = 0.24f), 1f to k.copy(alpha = 0f), startX = x0, endX = x1),
+                    Offset(x0, y - h / 2), Size(x1 - x0, h), CornerRadius(h / 2),
+                )
+            }
             val debut = px(Frise.ICI)
             val bout = px(Frise.BOUT)
             drawRoundRect(Couleurs.cyan, Offset(debut, y - e / 2), Size(bout - debut, e), CornerRadius(e / 2))
             for (t in vue.troncons) {
                 val x0 = px(t.de); val x1 = px(t.a)
-                drawRect(FriseCouleurs.de(t.teinte), Offset(x0, y - e / 2), Size((x1 - x0).coerceAtLeast(2f), e))
+                drawRect(teinteIgor(t.teinte), Offset(x0, y - e / 2), Size((x1 - x0).coerceAtLeast(2f), e))
             }
-            // Les bandes de météo, sous la route : pointillé (pluie), plein, ou deux teintes (verglas).
-            val yb = y + e / 2 + 5.dp.toPx()
-            val hb = 5.dp.toPx()
-            for (b in vue.bandes) {
-                val x0 = px(b.de); val x1 = px(b.de + b.largeur)
-                val k = FriseCouleurs.de(b.meteo.teinte)
-                when (b.meteo.motif) {
-                    MotifBande.Plein -> drawRect(k, Offset(x0, yb), Size(x1 - x0, hb))
-                    MotifBande.Pointille, MotifBande.Alterne -> {
-                        val pas = 9.dp.toPx(); val trait = 5.dp.toPx()
-                        val alterne = b.meteo.motif == MotifBande.Alterne
-                        var x = x0; var i = 0
-                        // Pointillé : un trait, un vide ; alterné : un trait de chaque teinte, sans vide.
-                        while (x < x1) {
-                            drawRect(if (alterne && i % 2 == 1) Couleurs.texte else k, Offset(x, yb), Size(minOf(trait, x1 - x), hb))
-                            x += if (alterne) trait else pas
-                            i++
-                        }
-                    }
-                }
+            // « vous » : un rond blanc cerclé, sans mot.
+            val ici = Offset(debut, y)
+            drawCircle(Couleurs.fond, 11.5.dp.toPx(), ici); drawCircle(Couleurs.texte, 8.5.dp.toPx(), ici); drawCircle(Couleurs.fond, 4.5.dp.toPx(), ici)
+
+            val r = Frise.RAYON_DP.dp.toPx()
+            val contour = 3.dp.toPx()
+            // Les petites pastilles de la deuxième sorte d'abord (derrière tout), puis les groupes du plus loin au plus proche.
+            for (g in vue.groupes.asReversed()) {
+                val s = g.second ?: continue
+                val c = Offset(px(g.x) + Frise.SECOND_DX_DP.dp.toPx(), y + Frise.SECOND_DY_DP.dp.toPx())
+                pastille(s, c, Frise.RAYON_SECOND_DP.dp.toPx(), 2.5.dp.toPx(), if (g.passe) 0.4f else 1f)
+                if (g.compteSecond > 1) badge(mesure, g.compteSecond, c + Offset(7.dp.toPx(), 6.dp.toPx()), 6.5.dp.toPx(), 9.5f)
+            }
+            for (g in vue.groupes.asReversed()) {
+                val c = Offset(px(g.x), y)
+                val a = if (g.passe) 0.4f else 1f
+                if (g.id == choisi) drawCircle(Couleurs.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+                // Proche (un radar à moins de 1,5 km…) : le contour s'épaissit, sans halo.
+                pastille(g.principal, c, r, if (g.bat) 4.5.dp.toPx() else contour, a)
+                if (g.compte > 1) badge(mesure, g.compte, c + Offset(r * 0.78f, -r * 0.78f), 8.5.dp.toPx(), 12f)
             }
         }
-        // « vous », fixe à gauche.
-        Box(Modifier.offset(x = largeur * Frise.ICI.toFloat() - 12.dp, y = AXE - 12.dp).size(24.dp).clip(CircleShape).background(Couleurs.texte).padding(2.dp).clip(CircleShape).background(Couleurs.fond).padding(3.dp).clip(CircleShape).background(Couleurs.texte))
-        Texte("vous", 13, Couleurs.pale, lignes = 1, modifier = Modifier.offset(x = largeur * Frise.ICI.toFloat() - 12.dp, y = AXE + 18.dp))
-        for (p in vue.points) Point(p, largeur, p.id == choisi, onPoint)
+        // Les étiquettes d'abord (les groupes, posés ensuite, gardent le dessus là où les cibles se croisent).
+        for (e in vue.etiquettes) Etiquette(e, largeur.value, onPoint)
+        for (g in vue.groupes.asReversed()) {
+            val x = largeur * g.x.toFloat()
+            Box(Modifier.offset(x = x - CIBLE / 2, y = AXE - CIBLE / 2).size(CIBLE).cible(FriseCouleurs.nom(g)) { onPoint(g.id) })
+        }
     }
 }
 
+/** Le nombre d'un groupe : un petit rond clair cerclé de sombre. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.badge(mesure: androidx.compose.ui.text.TextMeasurer, n: Int, c: Offset, r: Float, taille: Float) {
+    drawCircle(Couleurs.fond, r + 1.25.dp.toPx(), c)
+    drawCircle(Couleurs.texte, r - 1.dp.toPx(), c)
+    val t = mesure.measure(if (n > 9) "9+" else "$n", TextStyle(color = Couleurs.fond, fontSize = taille.sp, fontFamily = Barlow, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center))
+    drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f))
+}
+
+/** Une étiquette de la rangée du dessous : la météo (pastille carrée, nom et longueur), ou un prix. */
 @Composable
-private fun Point(p: PointFrise, largeur: Dp, choisi: Boolean, onPoint: (PointFrise) -> Unit) {
-    val x = largeur * p.x.toFloat()
-    val k = FriseCouleurs.de(p.teinte)
-    // La cible tactile (60 sur la planche) centrée sur le disque de 32.
+private fun Etiquette(e: EtiquetteFrise, largeurDp: Float, onPoint: (String) -> Unit) {
+    val x = (e.de * largeurDp).toFloat().dp
+    val l = (e.largeur * largeurDp).toFloat().dp
+    val k = teinteIgor(e.teinte)
     Box(
-        Modifier.offset(x = x - CIBLE / 2, y = AXE - CIBLE / 2).size(CIBLE).alpha(if (p.passe) 0.4f else 1f)
-            .cible(FriseCouleurs.nom(p)) { onPoint(p) },
-        contentAlignment = Alignment.Center,
+        Modifier.offset(x = x, y = RANGEE - CIBLE / 2).width(maxOf(l, CIBLE)).cible(e.texte) { onPoint(e.id) },
+        contentAlignment = Alignment.CenterStart,
     ) {
-        if (p.bat) Box(Modifier.size(DISQUE + 12.dp).clip(CircleShape).background(k.copy(alpha = 0.3f)))
-        if (choisi) Box(Modifier.size(DISQUE + 8.dp).clip(CircleShape).border(2.5.dp, Couleurs.texte, CircleShape))
-        Box(Modifier.size(DISQUE).clip(CircleShape).background(k), contentAlignment = Alignment.Center) {
-            val trace = FriseCouleurs.trace(p)
-            if (trace != null) Pictogramme(trace, Couleurs.fond, 19)
-            else Text(p.symbole, maxLines = 1, style = TextStyle(color = Couleurs.fond, fontSize = 16.sp, fontFamily = Barlow, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center))
+        when (e.sorte) {
+            SorteEtiquette.Meteo -> Row(verticalAlignment = Alignment.CenterVertically) {
+                PastilleFrise(e.icone ?: IconeFrise.Pluie, Frise.PASTILLE_METEO_DP.dp)
+                Text(e.texte, Modifier.padding(start = 5.dp), maxLines = 1, softWrap = false,
+                    style = TextStyle(color = k, fontSize = Frise.TAILLE_ETIQUETTE.sp, fontFamily = Barlow, fontWeight = FontWeight.Medium))
+            }
+            SorteEtiquette.Prix -> Text(e.texte, Modifier.width(l), maxLines = 1, softWrap = false,
+                style = TextStyle(color = k, fontSize = 13.sp, fontFamily = Barlow, textAlign = TextAlign.Center))
         }
-    }
-    if (p.etiquette.isNotEmpty() && !p.muette) {
-        val l = 76.dp
-        Text(
-            p.etiquette, Modifier.offset(x = if (p.auBout) x - l + 16.dp else x - l / 2, y = AXE + 18.dp).width(l), maxLines = 1,
-            style = TextStyle(color = if (p.sorte == SorteFrise.Station) Couleurs.vert else k, fontSize = 14.sp, fontFamily = Barlow, textAlign = if (p.auBout) TextAlign.End else TextAlign.Center),
-        )
     }
 }
 
-/** Les teintes de la frise dans la palette d'Igor, les noms dits par TalkBack, les pictogrammes. */
-object FriseCouleurs {
-    fun de(t: TeinteFrise): Color = when (t) {
-        TeinteFrise.Route -> Couleurs.cyan
-        TeinteFrise.Radar, TeinteFrise.Vent -> Couleurs.ambre
-        TeinteFrise.Station -> Couleurs.vert
-        TeinteFrise.Bouchon -> Couleurs.rouge
-        TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> Color(0xFFF08C1A)
-        TeinteFrise.Peage, TeinteFrise.Orage, TeinteFrise.Etape -> Couleurs.violet
-        TeinteFrise.Pluie -> Couleurs.bleu
-        TeinteFrise.Neige, TeinteFrise.Arrivee -> Couleurs.texte
-        TeinteFrise.Verglas -> Color(0xFF7FE0FF)
-        TeinteFrise.Brouillard, TeinteFrise.Suite -> Couleurs.pale
+/** La légende (« ? ») : les treize icônes et leur nom, sur deux rangées. */
+@Composable
+private fun Legende(modifier: Modifier) {
+    val l = IconeFrise.LEGENDE
+    Column(modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (rangee in listOf(l.take(7), l.drop(7))) {
+            Row(Modifier.fillMaxWidth()) {
+                for (i in rangee) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    PastilleFrise(i, 24.dp)
+                    Texte(i.nom, 14, Couleurs.texte, lignes = 1, modifier = Modifier.padding(start = 6.dp))
+                }
+                repeat(7 - rangee.size) { Box(Modifier.weight(1f)) }
+            }
+        }
     }
+}
 
-    /** « radar, dans 3 min », « station 1,689 €, vers 18:05 ». */
-    fun nom(p: PointFrise): String {
-        val quoi = when (p.sorte) {
-            SorteFrise.Radar -> "radar"
+/** Les teintes de la frise dans la palette d'Igor, et les noms dits par TalkBack. */
+object FriseCouleurs {
+    fun de(t: TeinteFrise): Color = teinteIgor(t)
+
+    /** « radar, dans 3 min », « station 1,689 €, vers 18:05 », « 3 radars, 1 station, dans 2 min ». */
+    fun nom(g: GroupeFrise): String {
+        val p = g.points.first()
+        val quoi = if (!g.seul) g.libelle else when (p.sorte) {
             SorteFrise.Station -> "station" + if (p.etiquette.isNotEmpty()) " " + p.etiquette else ""
-            SorteFrise.Bouchon -> "bouchon"
-            SorteFrise.Peage -> "péage"
             SorteFrise.Meteo -> p.source?.nom?.lowercase() ?: "météo"
-            SorteFrise.Etape -> "étape"
-            SorteFrise.Arrivee -> "arrivée"
             SorteFrise.Suite -> "la suite du trajet"
+            else -> p.icone.nom
         }
         return listOf(quoi, p.quand).filter { it.isNotEmpty() }.joinToString(", ")
-    }
-
-    /** Le tracé du pictogramme (24 × 24) ; null : le symbole de la frise, écrit (neige, brouillard, orage, vent, suite). */
-    fun trace(p: PointFrise): String? = when (p.sorte) {
-        SorteFrise.Radar -> Traces.RADAR
-        SorteFrise.Station -> Icone.Plein.trace
-        SorteFrise.Bouchon -> Traces.ALERTE
-        SorteFrise.Peage -> Traces.PEAGE
-        SorteFrise.Meteo -> if (p.source?.sorte == null || MeteoRoute.de(p.source?.sorte) == MeteoRoute.Pluie) Traces.PLUIE else null
-        SorteFrise.Etape -> Traces.ETAPE
-        SorteFrise.Arrivee -> Traces.ARRIVEE
-        SorteFrise.Suite -> null
     }
 }
 
