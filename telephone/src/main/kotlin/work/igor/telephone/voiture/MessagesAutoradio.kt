@@ -260,7 +260,7 @@ private class PiecesAndroid(
 }
 
 /** Le MP3 de la voix d'Igor, lu depuis la mémoire. */
-private class EnMemoire(private val b: ByteArray) : MediaDataSource() {
+internal class EnMemoire(private val b: ByteArray) : MediaDataSource() {
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         if (position >= b.size) return -1
         val n = minOf(size.toLong(), b.size - position).toInt()

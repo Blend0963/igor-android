@@ -89,4 +89,10 @@ object RemotePhone {
     val state: StateFlow<PhoneState?> = _state.asStateFlow()
 
     fun update(s: PhoneState) { _state.value = s }
+
+    /** L'appareil est oublié (désappairé) : rien du téléphone de l'ancien propriétaire ne reste. */
+    fun clear() { _state.value = null }
+
+    /** Le flux du site est perdu : les messages ne sont plus tenus à jour (lus ailleurs, téléphone sorti), ils s'oublient. */
+    fun oublieMessages() { _state.value = _state.value?.let { if (it.messages == null) it else it.copy(messages = null) } }
 }

@@ -187,5 +187,8 @@ object House {
         _me.value = null; _board.value = null; _others.value = emptyMap(); _landing.value = null; _problem.value = null
         store.replaceAll(emptyList())
         talk.clear()
+        // L'état du téléphone poussé à l'autoradio, et les images qui attendaient la prochaine question.
+        work.igor.telephone.actions.RemotePhone.clear()
+        work.igor.telephone.coeur.PiecesConversation.vide()
     }
 }

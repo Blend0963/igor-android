@@ -29,6 +29,7 @@ import work.igor.commun.coeur.ImageJointe
 import work.igor.commun.coeur.Images
 import work.igor.commun.coeur.LireAVoixHaute
 import work.igor.commun.explorer.guidage.Synthese
+import work.igor.telephone.actions.AutoritesPartage
 import java.io.File
 import kotlin.coroutines.resume
 
@@ -79,23 +80,41 @@ object PiecesConversation {
 
     fun retire(i: Int) { _images.value = _images.value.filterIndexed { j, _ -> j != i } }
 
+    /** L'appareil est oublié : les images en attente s'en vont. */
+    fun vide() { _images.value = emptyList() }
+
     /** Les images de la question qui part ; la liste se vide. */
     fun prends(): List<ImageJointe> = _images.value.also { _images.value = emptyList() }
 
     const val EXTRA_IMAGES = "igor.images"
+    /** Le jeton du processus ([work.igor.telephone.Orders.nonce]) : seule « Partager vers Igor » (ShareActivity) le connaît. */
+    const val EXTRA_JETON = "igor.images.jeton"
 
-    /** L'intention qui porte des images partagées vers l'écran de la conversation (le droit de lire passe avec). */
+    /**
+     * L'intention qui porte des images partagées vers l'écran de la conversation (le droit de lire passe avec). Elle
+     * porte le jeton du processus : l'écran principal est exporté, une autre application ne peut pas y faire joindre
+     * des images lues avec les droits d'Igor.
+     */
     fun intention(ctx: Context, cible: Class<*>, uris: List<Uri>): Intent {
         val i = Intent(ctx, cible).putParcelableArrayListExtra(EXTRA_IMAGES, ArrayList(uris)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(EXTRA_JETON, work.igor.telephone.Orders.nonce)
         if (uris.isNotEmpty()) i.clipData = ClipData.newRawUri("images", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         return i
     }
 
-    /** Lit les images d'une intention reçue (« Partager vers Igor ») ; rend la raison d'un refus, ou null. */
+    /**
+     * Lit les images d'une intention reçue (« Partager vers Igor ») ; rend la raison d'un refus, ou null. Sans le jeton
+     * du processus (une autre application), rien n'est lu ; les adresses passent encore par [AutoritesPartage].
+     */
     suspend fun depuis(ctx: Context, intent: Intent?): String? {
+        if (intent?.hasExtra(EXTRA_IMAGES) != true) return null
+        val jeton = intent.getStringExtra(EXTRA_JETON)
         @Suppress("DEPRECATION")
-        val uris = intent?.getParcelableArrayListExtra<Uri>(EXTRA_IMAGES)?.filter { it.scheme == "content" }?.take(Images.MAX) ?: return null
+        val recues = intent.getParcelableArrayListExtra<Uri>(EXTRA_IMAGES)
         intent.removeExtra(EXTRA_IMAGES)
+        intent.removeExtra(EXTRA_JETON)
+        if (jeton == null || jeton != work.igor.telephone.Orders.nonce) return null
+        val uris = recues.orEmpty().filter { it.scheme == "content" && AutoritesPartage.acceptee(ctx, it) }.take(Images.MAX)
         var refus: String? = null
         for (u in uris) {
             val img = Photos.prepare(ctx, u) ?: run { refus = "Une image partagée ne se lit pas."; null } ?: continue
@@ -130,7 +149,7 @@ object LectureVoix {
                 for (m in morceaux) {
                     val s = appelCoeur(app) { it.tts(m) }.getOrElse { refus(it.enMots()); break }
                     when (s) {
-                        is Synthese.Audio -> joue(app, s.mp3)
+                        is Synthese.Audio -> joue(s.mp3)
                         is Synthese.Refus -> { refus("La voix d'Igor ne répond pas."); break }
                     }
                 }
@@ -142,8 +161,8 @@ object LectureVoix {
 
     fun arrete() { tache?.cancel(); tache = null; _texte.value = null }
 
-    private suspend fun joue(ctx: Context, mp3: ByteArray) {
-        val f = withContext(Dispatchers.IO) { File(ctx.cacheDir, "lecture-igor.mp3").also { it.writeBytes(mp3) } }
+    private suspend fun joue(mp3: ByteArray) {
+        // Lue depuis la mémoire (comme les messages de l'autoradio) : la réponse n'est jamais écrite sur le disque.
         var m: MediaPlayer? = null
         try {
             suspendCancellableCoroutine { suite ->
@@ -152,7 +171,7 @@ object LectureVoix {
                     val p = MediaPlayer()
                     m = p
                     p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    p.setDataSource(f.absolutePath)
+                    p.setDataSource(work.igor.telephone.voiture.EnMemoire(mp3))
                     p.setOnPreparedListener { it.start() }
                     p.setOnCompletionListener { fin() }
                     p.setOnErrorListener { _, _, _ -> fin(); true }
@@ -163,7 +182,6 @@ object LectureVoix {
             }
         } finally {
             runCatching { m?.release() }
-            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { f.delete() }
         }
     }
 }

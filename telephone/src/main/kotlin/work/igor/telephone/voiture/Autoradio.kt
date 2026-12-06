@@ -229,6 +229,8 @@ object Autoradio {
         runCatching { carnetGarde.oublie() }
         // Un message en train d'être lu s'arrête : il venait du téléphone de l'ancien propriétaire.
         runCatching { MessagesAutoradio.arrete() }
+        // L'appel, la musique et les messages du téléphone de l'ancien propriétaire.
+        RemotePhone.clear()
         // La route : les derniers lieux, la mémoire d'Igor sur la route et la reprise du trajet.
         runCatching { RouteAutoradio.oublie() }
         synchronized(this) { client = null; appairage = null }

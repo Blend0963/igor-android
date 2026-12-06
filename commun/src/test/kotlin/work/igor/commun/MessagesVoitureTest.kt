@@ -32,7 +32,7 @@ class MessagesVoitureTest {
         assertFalse(a.id.contains("paquet"))
         assertTrue(MessagesWire.ID.matches(a.id))
         assertEquals(a.id, t.etat(e).liste.single().id)
-        assertEquals("0|paquet|1|x|10", t.cle(a.id))
+        assertEquals("0|paquet|1|x|10" to 1_000L, t.cle(a.id))
         // Le même fil reçoit un nouveau message (même clé, nouvelle heure) : un nouvel identifiant.
         val b = t.etat(listOf(entree("0|paquet|1|x|10", 2_000, texte = "Et demain ?"))).liste.single()
         assertTrue(a.id != b.id)

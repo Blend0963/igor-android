@@ -172,12 +172,15 @@ class ConnectionService : Service() {
             link.status.collect { s ->
                 Connection.setStatus(s)
                 if (s == LinkStatus.Connected) Site.keep(applicationContext, client)
+                // Le flux perdu : les messages du téléphone poussés à l'autoradio ne sont plus tenus à jour.
+                else work.igor.telephone.actions.RemotePhone.oublieMessages()
             }
         }
         try {
             link.run()
         } finally {
             watch.cancel()
+            work.igor.telephone.actions.RemotePhone.oublieMessages()
             Site.keep(applicationContext, client)
         }
         // Refusé par le site : l'état le dit dans les réglages ; le service s'arrête (rien ne sert d'insister).

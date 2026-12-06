@@ -510,7 +510,10 @@ enum class CallStatus(val wire: String) {
 data class CallInfo(val status: CallStatus, val number: String?, val name: String?)
 
 data class SmsEntry(val from: String, val name: String?, val text: String, val at: Long)
-data class NotificationEntry(val key: String, val app: String, val title: String, val text: String, val at: Long, val canReply: Boolean)
+data class NotificationEntry(val key: String, val app: String, val title: String, val text: String, val at: Long, val canReply: Boolean) {
+    /** Ni la clé d'Android, ni le titre, ni le texte dans une trace (l'égalité reste celle de la classe). */
+    override fun toString() = "NotificationEntry(masqué, at=$at, canReply=$canReply)"
+}
 data class SoundState(val mode: SoundMode, val ring: Int, val media: Int)
 data class CalendarEvent(val title: String, val start: Long, val end: Long, val place: String?, val allDay: Boolean)
 data class MediaInfo(val app: String?, val title: String?, val artist: String?, val playing: Boolean)
@@ -594,7 +597,10 @@ object Results {
 /* ----- The phone's state for the car radio (contrat § 4, `/telephone` and `event: telephone`). ----- */
 
 /** [messages] : seulement « Lire mes messages dans la voiture » allumé ([MessagesWire]) ; null sinon. */
-data class PhoneState(val call: CallInfo, val media: MediaInfo, val messages: MessagesTelephone? = null)
+data class PhoneState(val call: CallInfo, val media: MediaInfo, val messages: MessagesTelephone? = null) {
+    /** Ni le numéro, ni la musique, ni les messages dans une trace (l'égalité reste celle de la classe). */
+    override fun toString() = "PhoneState(masqué, appel=${call.status}, messages=${messages?.liste?.size ?: 0})"
+}
 
 object PhoneStateWire {
     fun body(s: PhoneState): ByteArray {
@@ -683,4 +689,11 @@ object Privacy {
     fun oneTimeCode(text: String): Boolean = WORDS.containsMatchIn(text) && CODE.findAll(text).any { it.value.count(Char::isDigit) in 4..8 }
 
     fun shown(text: String): String = if (oneTimeCode(text)) HIDDEN else text
+
+    /**
+     * Une notification : le mot (« Code de vérification ») est souvent dans le titre et le code dans le texte. Décidé
+     * sur les deux ensemble ; un code détecté masque le titre ET le texte.
+     */
+    fun masque(title: String, text: String): Pair<String, String> =
+        if (oneTimeCode("$title $text")) HIDDEN to HIDDEN else title to text
 }

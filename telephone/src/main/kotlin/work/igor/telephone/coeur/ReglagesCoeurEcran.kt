@@ -237,8 +237,9 @@ private fun Editeur(c: ChampReglage, e: ReglagesCoeurEtat, a: ReglagesCoeurActio
 
 /** Les réglages du cœur, écran vivant (appareil administrateur). */
 @Composable
-fun ReglagesCoeurPage(activity: FragmentActivity?, onRetour: () -> Unit) {
+fun ReglagesCoeurPage(activiteDonnee: FragmentActivity?, onRetour: () -> Unit) {
     val ctx = LocalContext.current
+    val activity = activiteDonnee ?: remember(ctx) { ctx.activiteFragment() }
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
     var e by remember { mutableStateOf(ReglagesCoeurEtat()) }
@@ -258,15 +259,15 @@ fun ReglagesCoeurPage(activity: FragmentActivity?, onRetour: () -> Unit) {
     if (e.codeHa != null) LaunchedEffect(e.codeHa) {
         while (true) { maintenant = System.currentTimeMillis(); delay(1_000) }
     }
-    // Ni capture ni miniature des tâches tant qu'une clé se tape.
-    if (e.secret != null && activity != null) DisposableEffect(Unit) {
+    // Ni capture ni miniature des tâches tant qu'une clé se tape, ou que le code d'appairage de Home Assistant se montre.
+    if ((e.secret != null || e.codeHa != null) && activity != null) DisposableEffect(Unit) {
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
     BackHandler(enabled = e.secret != null || e.secretEfface != null || e.historique) { e = e.fermeSecret().copy(historique = false) }
 
     fun garde(question: String, dejaConfirme: Boolean = false, action: () -> Unit) {
-        if (activity == null) action() else gardien.protege(activity, question, refus, dejaConfirme, action)
+        if (activity == null) refus(GardeRegle.SANS_ECRAN) else gardien.protege(activity, question, refus, dejaConfirme, action)
     }
 
     fun applique(f: Enregistrement.Fait, dit: String) {

@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -244,11 +243,11 @@ fun MemoirePage(onRetour: () -> Unit, onExporter: (String) -> Unit, onglets: @Co
     var effacement by remember { mutableStateOf<Effacement?>(null) }
     val zone = remember { ZoneId.systemDefault() }
     // Effacer est un geste sensible : la feuille vient de demander la confirmation ; si un verrou est mis, il est redemandé.
-    val activity = ctx as? FragmentActivity
+    val activity = remember(ctx) { ctx.activiteFragment() }
     val gardien = rememberGardien()
     val refus: (String) -> Unit = { e = e.copy(dit = it) }
     fun garde(question: String, action: () -> Unit) {
-        if (activity == null) action() else gardien.protege(activity, question, refus, dejaConfirme = true, action = action)
+        if (activity == null) refus(GardeRegle.SANS_ECRAN) else gardien.protege(activity, question, refus, dejaConfirme = true, action = action)
     }
 
     fun relis() {
@@ -305,7 +304,7 @@ fun MemoirePage(onRetour: () -> Unit, onExporter: (String) -> Unit, onglets: @Co
         },
         onRendre = { id -> geste("Le fait est revenu.", { it.rend(id) }) { s -> relis(); s.copy(feuille = null) } },
         onExporter = {
-            scope.launch { appelCoeur(ctx) { ClientMemoire(it.porte()).exporte() }.fold({ onExporter(it) }, { e = e.copy(dit = it.enMots()) }) }
+            scope.launch { appelCoeur(ctx) { ClientMemoire(it.porte()).exporte() }.fold({ onExporter(ExportMemoire.borne(it)) }, { e = e.copy(dit = it.enMots()) }) }
         },
     ), System.currentTimeMillis(), zone, onglets)
     GardienHote(gardien, activity, refus)

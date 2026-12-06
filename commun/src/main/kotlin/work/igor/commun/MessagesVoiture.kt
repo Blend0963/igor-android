@@ -14,7 +14,10 @@ import kotlinx.serialization.json.longOrNull
  */
 
 /** Un message tel que l'autoradio le reçoit : [de] (l'expéditeur, peut être vide), [texte] lu à voix haute seulement. */
-data class MessageVoiture(val id: String, val app: String, val de: String, val texte: String, val a: Long, val repondre: Boolean)
+data class MessageVoiture(val id: String, val app: String, val de: String, val texte: String, val a: Long, val repondre: Boolean) {
+    /** Ni l'expéditeur ni le texte dans une trace (l'égalité reste celle de la classe). */
+    override fun toString() = "MessageVoiture(masqué, a=$a, repondre=$repondre)"
+}
 
 /** Les non-lus (99 au plus) et les cinq plus récents d'entre eux. */
 data class MessagesTelephone(val nonLus: Int, val liste: List<MessageVoiture>)
@@ -28,7 +31,7 @@ object MessagesWire {
     /** L'identifiant d'un message : un uuid en minuscules (le site refuse toute autre forme). */
     val ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     /** Les caractères que le site retire (sa classe `HIDDEN`) : contrôles, invisibles, marques qui retournent le texte. */
-    private val CACHES = Regex("[\\u0000-\\u0008\\u000B-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF]")
+    internal val CACHES = Regex("[\\u0000-\\u0008\\u000B-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF]")
 
     /** Nettoyé comme le site le nettoie (`cleanText`), puis coupé à [max] (« … » à la fin d'un texte coupé). */
     fun net(s: String, max: Int): String {
@@ -94,8 +97,11 @@ class TableMessages(private val nouvelId: () -> String = { java.util.UUID.random
         return MessagesTelephone(nonLus.size.coerceAtMost(MessagesWire.NON_LUS_MAX), liste)
     }
 
-    /** La clé d'Android d'un identifiant donné, ou null (inconnu, ou le message a changé depuis). */
-    @Synchronized fun cle(id: String): String? = ids.entries.firstOrNull { it.value == id }?.key?.first
+    /**
+     * La clé d'Android d'un identifiant donné et l'heure du message à qui il a été donné, ou null (inconnu, ou le
+     * message a changé depuis). L'heure sert à vérifier que la notification actuelle est toujours ce message-là.
+     */
+    @Synchronized fun cle(id: String): Pair<String, Long>? = ids.entries.firstOrNull { it.value == id }?.key
 
     /** Marqué lu (l'autoradio l'a lu) ; faux si l'identifiant n'est pas connu. */
     @Synchronized fun lu(id: String): Boolean {

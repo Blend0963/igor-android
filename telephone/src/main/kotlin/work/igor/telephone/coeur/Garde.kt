@@ -28,7 +28,16 @@ import work.igor.telephone.LockAgain
 
 object GardeRegle {
     const val PHRASE = "Si vous avez mis un verrou, il vous est redemandé."
+    /** Aucune activité trouvée pour demander le verrou : le geste ne part pas (jamais sans garde). */
+    const val SANS_ECRAN = "Rien n'a été envoyé : rouvrez Igor et recommencez."
 }
+
+/**
+ * L'activité qui porte l'écran, en remontant les [android.content.ContextWrapper] (Compose peut donner un contexte
+ * enveloppé, un thème par exemple) ; null si aucune.
+ */
+fun android.content.Context.activiteFragment(): FragmentActivity? =
+    generateSequence(this) { (it as? android.content.ContextWrapper)?.baseContext }.take(20).firstNotNullOfOrNull { it as? FragmentActivity }
 
 @Stable
 class Gardien {

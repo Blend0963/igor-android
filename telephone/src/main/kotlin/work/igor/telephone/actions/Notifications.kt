@@ -104,7 +104,9 @@ class IgorNotificationListener : NotificationListenerService() {
             a.remoteInputs?.firstOrNull { it.allowFreeFormInput }?.let { a.actionIntent to it }
         }
         val app = label(this, sbn.packageName)
-        val entry = NotificationEntry(sbn.key, app, Privacy.shown(posted.title), Privacy.shown(posted.text), sbn.postTime, reply != null)
+        // Le mot dans le titre (« Code de vérification »), le code dans le texte : décidé sur les deux, masqués ensemble.
+        val (titre, texte) = Privacy.masque(posted.title, posted.text)
+        val entry = NotificationEntry(sbn.key, app, titre, texte, sbn.postTime, reply != null)
         remember(Kept(entry, sbn.packageName, reply, posted.group, posted.groupSummary))
     }
 
@@ -201,25 +203,41 @@ object NotificationsAbility {
         is PhoneAction.ReplyNotification -> reply(ctx, a)
         is PhoneAction.ClearNotifications -> clear(ctx, a.app)
         is PhoneAction.MessageReply -> replyFromCar(ctx, a)
-        is PhoneAction.MessageRead -> when {
-            !Abilities.carMessages(ctx) -> err(ActionError.Refused, CAR_OFF)
+        is PhoneAction.MessageRead -> garde(Abilities.carMessages(ctx), CarLink.connected.value) ?: when {
             MessagesVoiture.table.lu(a.id) -> { MessagesVoiture.change(); ok() }
-            else -> err(ActionError.NotFound, "Ce message n'est plus sur le téléphone.")
+            else -> err(ActionError.NotFound, PARTI)
         }
         else -> err(ActionError.Invalid)
     }
 
     private const val PAS_BRANCHE = "L'écouteur de notifications d'Igor n'est pas branché : rouvrez Igor, ou retirez puis redonnez l'accès aux notifications."
     private const val CAR_OFF = "« Lire mes messages dans la voiture » est éteint sur le téléphone."
+    private const val HORS_VOITURE = "Le téléphone n'est pas dans la voiture."
+    private const val PARTI = "Ce message n'est plus sur le téléphone."
+
+    /**
+     * Ce qui vient de l'autoradio (`message_repondre`, `message_lu`) : « Lire mes messages dans la voiture » allumé, et
+     * le téléphone dans la voiture ([CarLink]) ; sinon le refus (`refuse`), ou null si ça passe.
+     */
+    internal fun garde(messagesVoiture: Boolean, enVoiture: Boolean): ActionOutcome? = when {
+        !messagesVoiture -> err(ActionError.Refused, CAR_OFF)
+        !enVoiture -> err(ActionError.Refused, HORS_VOITURE)
+        else -> null
+    }
+
+    /** La notification actuelle est-elle encore le message donné à l'autoradio (même heure) ? */
+    internal fun memeMessage(donne: Long, actuel: Long): Boolean = donne == actuel
 
     /**
      * La réponse dictée sur l'autoradio : la notification retrouvée par l'identifiant donné à l'autoradio (jamais sa clé),
      * puis sa réponse rapide. Erreurs fermées : `introuvable`, `pas_de_reponse`, `refuse`. Rien du texte n'est noté.
      */
     private fun replyFromCar(ctx: Context, a: PhoneAction.MessageReply): ActionOutcome {
-        if (!Abilities.carMessages(ctx)) return err(ActionError.Refused, CAR_OFF)
-        val key = MessagesVoiture.table.cle(a.id) ?: return err(ActionError.NotFound, "Ce message n'est plus sur le téléphone.")
-        val k = IgorNotificationListener.find(key) ?: return err(ActionError.NotFound, "Ce message n'est plus sur le téléphone.")
+        garde(Abilities.carMessages(ctx), CarLink.connected.value)?.let { return it }
+        val (key, at) = MessagesVoiture.table.cle(a.id) ?: return err(ActionError.NotFound, PARTI)
+        val k = IgorNotificationListener.find(key) ?: return err(ActionError.NotFound, PARTI)
+        // Le même fil a reçu un autre message depuis : la réponse n'irait pas à ce que l'autoradio a lu.
+        if (!memeMessage(at, k.entry.at)) return err(ActionError.NotFound, PARTI)
         val (pi, input) = k.reply ?: return err(ActionError.NoReply, "Cette application ne permet pas de répondre.")
         val intent = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         RemoteInput.addResultsToIntent(arrayOf(input), intent, Bundle().apply { putCharSequence(input.resultKey, a.text) })

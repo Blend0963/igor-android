@@ -217,7 +217,14 @@ object CarLink {
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
 
-    fun set(on: Boolean) { _connected.value = on }
+    /**
+     * Hors de la voiture, les identifiants donnés à l'autoradio ne valent plus rien : la table des messages se vide
+     * (une réponse ou un « lu » arrivé ensuite trouve `introuvable`, et le garde le refuse déjà).
+     */
+    fun set(on: Boolean) {
+        if (!on) { MessagesVoiture.table.oublie(); MessagesVoiture.change() }
+        _connected.value = on
+    }
 
     /**
      * Déjà connecté au démarrage (l'annonce de connexion est passée avant) :
@@ -259,6 +266,8 @@ class PhoneStateReporter(context: Context) {
     fun stop() {
         scope?.cancel()
         scope = null
+        // Les identifiants donnés à l'autoradio s'oublient avec le rapport.
+        MessagesVoiture.table.oublie()
         // L'autoradio ne garde rien du téléphone : une fois l'état vide, si quelque chose était parti.
         val was = last
         last = null

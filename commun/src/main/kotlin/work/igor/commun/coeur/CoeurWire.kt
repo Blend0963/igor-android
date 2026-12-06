@@ -68,8 +68,12 @@ object CoeurWire {
         else -> "Le site a répondu $status."
     }
 
-    /** Un texte du site, nettoyé (sans caractère de contrôle hors retour à la ligne) et borné. */
-    fun propre(s: String, max: Int): String = s.filter { it == '\n' || !it.isISOControl() }.take(max)
+    /**
+     * Un texte du site, nettoyé (sans caractère de contrôle hors retour à la ligne, ni invisible, ni marque qui
+     * retourne le texte : la classe de [work.igor.commun.MessagesWire.CACHES]) et borné.
+     */
+    fun propre(s: String, max: Int): String =
+        s.filter { it == '\n' || !it.isISOControl() }.replace(work.igor.commun.MessagesWire.CACHES, "").take(max)
 
     fun corps(vararg paires: Pair<String, JsonElement?>): ByteArray =
         JsonObject(paires.filter { it.second != null }.associate { it.first to it.second!! }).toString().toByteArray()

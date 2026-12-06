@@ -28,8 +28,19 @@ fun CoeurPage(depart: OngletCoeur, admin: Boolean, onRetour: () -> Unit, ouvrirF
     }
 }
 
-/** L'export de la mémoire part par le partage d'Android (texte), là où la personne le choisit. */
+/**
+ * L'export de la mémoire, borné pour le partage d'Android : une intention ne transporte qu'environ 1 Mo (au-delà,
+ * `TransactionTooLargeException` et rien ne part). 100 000 caractères au plus, avec la mention « … tronqué ».
+ */
+object ExportMemoire {
+    const val MAX = 100_000
+    const val TRONQUE = "\n… tronqué (export trop long pour le partage)"
+
+    fun borne(texte: String): String = if (texte.length <= MAX) texte else texte.take(MAX - TRONQUE.length).trimEnd() + TRONQUE
+}
+
+/** L'export de la mémoire part par le partage d'Android (texte, borné par [ExportMemoire]), là où la personne le choisit. */
 private fun Context.exporte(texte: String) {
-    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Mémoire d'Igor").putExtra(Intent.EXTRA_TEXT, texte)
+    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Mémoire d'Igor").putExtra(Intent.EXTRA_TEXT, ExportMemoire.borne(texte))
     runCatching { startActivity(Intent.createChooser(i, "Exporter la mémoire").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
