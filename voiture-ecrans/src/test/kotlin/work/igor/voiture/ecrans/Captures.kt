@@ -216,6 +216,22 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun carnet() { capture(FaussesPortes(Jeu.CONTACT), sur(Onglet.Carnet)) }
     @Test fun carnetEcheancesProches() { sansErreurBloquante(capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, carnet = Jeu.CARNET_PROCHE), sur(Onglet.Carnet))) }
     @Test fun carnetJamaisRecu() { capture(FaussesPortes(Jeu.CONTACT, EtatLien.HorsLigne, carnet = null), sur(Onglet.Carnet)) }
+    /** Le kilométrage vivant (12 km roulés depuis la lecture) et le bouton « Recaler » : le site sait recaler. */
+    @Test fun carnetKmVivant() {
+        val r = capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(recalage = true, roule = 12)), sur(Onglet.Carnet))
+        assertTrue(r.cibles.contains("Recaler"))
+    }
+    /** Le pavé du recalage, une valeur tapée. */
+    @Test fun carnetRecalage() {
+        val etat = sur(Onglet.Carnet)
+        etat.ouvreRecalage(Jeu.CONTACT)
+        "123456".forEach { etat.tapeKm(ToucheKm.Chiffre(it.toString())) }
+        capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(recalage = true)), etat)
+    }
+    /** Un recalage qui attend d'être envoyé. */
+    @Test fun carnetRecalageEnAttente() {
+        capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, carnet = Jeu.CARNET.copy(recalage = true, recalageEnAttente = 123_456, km = 123_456)), sur(Onglet.Carnet))
+    }
     @Test fun carnetConfirmation() {
         val etat = sur(Onglet.Carnet)
         etat.demande(GesteAutoradio.Carnet(GesteCarnet.Plein), Jeu.CONTACT)

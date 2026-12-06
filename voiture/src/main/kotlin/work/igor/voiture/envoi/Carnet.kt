@@ -26,6 +26,8 @@ data class Carnet(
     val meteo: Meteo? = null,
     /** Le véhicule réglé sur le site (son nom, ses chiffres d'usine) ; null : rien n'est réglé. */
     val vehicule: Vehicule? = null,
+    /** Le site sait recaler le kilométrage de la maison (`recaler_km` dans voiture.json) ; faux pour un site plus ancien. */
+    val recalage: Boolean = false,
 )
 enum class EtatEcheance(val mot: String) { Ok("ok"), Bientot("bientot"), Depasse("depasse") }
 data class Echeance(val nom: String, val resteKm: Double?, val resteJours: Double?, val etat: EtatEcheance)
@@ -85,6 +87,7 @@ object CarnetWire {
                 .mapNotNull { Geste.de(texte(it, 20)) }.filter { it != Geste.Reprendre }.distinct(),
             meteo = (o["meteo"] as? JsonObject)?.let(::meteo),
             vehicule = (o["vehicule"] as? JsonObject)?.let(::vehicule),
+            recalage = (o["recalage"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true,
         )
     }
 
@@ -132,6 +135,7 @@ object CarnetWire {
             put("temp", m.temp?.let(::JsonPrimitive) ?: JsonNull); put("condition", m.condition?.let(::JsonPrimitive) ?: JsonNull)
             put("bientot", JsonPrimitive(m.bientot))
         } } ?: JsonNull)
+        put("recalage", JsonPrimitive(c.recalage))
         put("vehicule", c.vehicule?.let { v -> buildJsonObject {
             v.nom?.let { put("nom", JsonPrimitive(it)) }
             v.chevaux?.let { put("chevaux", JsonPrimitive(it)) }; v.regimePuissance?.let { put("regime_puissance", JsonPrimitive(it)) }

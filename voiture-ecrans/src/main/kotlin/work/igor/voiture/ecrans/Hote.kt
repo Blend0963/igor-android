@@ -281,7 +281,7 @@ private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
             Texte(c.detail, 16, Couleurs.pale, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Bouton("Annuler", modifier = Modifier.weight(1f).height(CIBLE + 8.dp), onClick = onNon)
-                val k: Color = if (c.geste is GesteAutoradio.Carnet) Couleurs.vert else Couleurs.rouge
+                val k: Color = if (c.geste is GesteAutoradio.Carnet || c.geste is GesteAutoradio.RecalerKm) Couleurs.vert else Couleurs.rouge
                 Bouton(c.bouton, k = k, modifier = Modifier.weight(1f).height(CIBLE + 8.dp), onClick = onOui)
             }
         }

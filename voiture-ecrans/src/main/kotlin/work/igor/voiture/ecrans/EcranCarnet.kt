@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun EcranCarnet(v: Vue) {
     val c = v.carnet
+    v.etat.saisieKm?.let { PaveKm(v, it, c?.km); return }
     Row(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (c == null) {
@@ -79,7 +80,14 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
                 Texte("${prochaine.nom} · ${Regles.resteEcheance(prochaine)}", 14, Couleurs.de(Regles.niveau(prochaine.etat)), FontWeight.Medium, lignes = 1)
             }
         }
-        Grand(c.km?.let { Textes.entier(it) } ?: Textes.VIDE, "km")
+        // Le kilométrage vivant : celui du carnet, plus ce que l'autoradio a roulé depuis (KmVivant).
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Grand(c.km?.let { Textes.entier(it) } ?: Textes.VIDE, "km")
+                ligneKm(c)?.let { Texte(it, 13, if (c.recalageEnAttente != null) Couleurs.ambre else Couleurs.sourd, lignes = 1) }
+            }
+            if (c.recalage) Bouton("Recaler", Icone.Relire, modifier = Modifier.height(CIBLE)) { v.etat.ouvreRecalage(v.voiture) }
+        }
         if (echeances.isEmpty()) {
             Texte("Aucune échéance réglée", 16, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
             return@Carte
