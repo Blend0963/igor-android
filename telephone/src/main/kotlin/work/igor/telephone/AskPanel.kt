@@ -58,6 +58,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import work.igor.commun.VoiceLevel
+import work.igor.commun.coeur.LireAVoixHaute
+import work.igor.voiture.ecrans.parler.LectureMicro
+import work.igor.voiture.ecrans.parler.OeilEcoutePaupiere
+import work.igor.voiture.ecrans.parler.OeilEcoutePaupiereFrame
+import work.igor.voiture.ecrans.parler.SpecPaupiere
+import work.igor.voiture.ecrans.parler.Verdict
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 
 /** What the bottom panel (croquis 50, A) shows. */
 sealed interface AskState {
@@ -72,8 +80,11 @@ sealed interface AskState {
 
 private val base = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
+/** Le diamètre de l'œil du volet (celui que la fin ferme et descend). */
+internal val OEIL = 44.dp
+
 /**
- * [voice]: the microphone's level, for the bars while Igor listens. [pop]: the
+ * [voice]: the microphone's level, for the pupil of the slit while Igor listens (croquis 74, 2.1). [pop]: the
  * eye appears growing, with a small bounce, as the panel opens (croquis 53, A).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -89,6 +100,14 @@ fun AskPanel(
     onKeyboard: () -> Unit = {},
     /** Le bouton clavier est montré (pas sur l'autoradio : la voix seulement). */
     clavier: Boolean = true,
+    /** Le seuil d'une voix (0 à 1, [Micro.seuil]) : le cercle pointillé autour de la fente. */
+    seuil: Float = Micro.seuil(autoradio = false),
+    /** « Supprimer les animations » d'Android : la paupière s'ouvre d'un coup. */
+    reduit: Boolean = false,
+    /** La fin du volet se joue ([FinVolet]) : l'œil n'est plus dessiné ici (c'est la fin qui le ferme et le descend). */
+    fin: Boolean = false,
+    /** Le centre de l'œil (pixels, dans la fenêtre) : d'où part la fin. */
+    onOeil: (Offset) -> Unit = {},
 ) {
     // In a capture (no clock), everything is drawn as it ends.
     val still = LocalInspectionMode.current
@@ -107,13 +126,26 @@ fun AskPanel(
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Touching the eye: listens (after typing, or a failure), or sends what was said.
-            Box(Modifier.offset(x = (-6).dp).size(56.dp).graphicsLayer { scaleX = eyeScale.value; scaleY = eyeScale.value }, contentAlignment = Alignment.Center) {
-                Eye(44.dp, if (state is AskState.Thinking) Modifier else Modifier.clickableNoRipple(onListen))
+            Box(
+                Modifier.offset(x = (-6).dp).size(56.dp).graphicsLayer { scaleX = eyeScale.value; scaleY = eyeScale.value }
+                    .onGloballyPositioned { c -> val p = c.positionInRoot(); onOeil(Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f)) },
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    fin -> {}
+                    // Croquis 74, 2.1 « la fente » : un trait rouge s'élargit, la paupière s'ouvre, puis la pupille
+                    // se dilate avec la voix jusqu'au cercle pointillé du seuil.
+                    state is AskState.Listening -> {
+                        val lecture = LectureMicro(voice.level, seuil, faible = false, entendu = voice.level >= seuil, verdict = Verdict.Continue, tick = voice.tick)
+                        val toucher = Modifier.clickableNoRipple(onListen)
+                        if (still) OeilEcoutePaupiereFrame(lecture, SpecPaupiere.OUVERTE + 200, reduit, OEIL, toucher)
+                        else OeilEcoutePaupiere(lecture, reduit, OEIL, toucher)
+                    }
+                    else -> Eye(OEIL, if (state is AskState.Thinking) Modifier else Modifier.clickableNoRipple(onListen))
+                }
                 // The end of the sentence heard: Igor thinks, a ring turns around his eye.
-                if (state is AskState.Thinking) ThinkingRing(56.dp)
+                if (state is AskState.Thinking && !fin) ThinkingRing(56.dp)
             }
-            Spacer(Modifier.width(10.dp))
-            if (state is AskState.Listening || state is AskState.Thinking) VoiceBars(voice, active = state is AskState.Listening)
             Spacer(Modifier.weight(1f))
             // À côté de l'œil : écrire plutôt que parler (pas pendant qu'Igor réfléchit, ni quand on écrit déjà).
             if (clavier && state !is AskState.Thinking && state !is AskState.Typing) Box(
@@ -159,7 +191,7 @@ fun AskPanel(
                 val shown = remember(state) { Animatable(if (still) 1f else 0f) }
                 LaunchedEffect(state) { shown.animateTo(1f, tween(260)) }
                 Column(Modifier.graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 6.dp.toPx() }) {
-                    Text(state.answer, style = base.copy(color = IgorColors.pale, fontSize = 16.sp, lineHeight = 22.sp))
+                    Text(LireAVoixHaute.affiche(state.answer), style = base.copy(color = IgorColors.pale, fontSize = 16.sp, lineHeight = 22.sp))
                     if (state.done.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -170,7 +202,7 @@ fun AskPanel(
             }
             is AskState.Failed -> {
                 state.question?.let { Text(it, style = base.copy(fontSize = 18.sp)); Spacer(Modifier.height(8.dp)) }
-                Text(state.reason, style = base.copy(color = IgorColors.ambre, fontSize = 16.sp))
+                Text(LireAVoixHaute.affiche(state.reason), style = base.copy(color = IgorColors.ambre, fontSize = 16.sp))
             }
         }
         Spacer(Modifier.height(8.dp))

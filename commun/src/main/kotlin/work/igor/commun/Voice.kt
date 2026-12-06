@@ -21,16 +21,20 @@ class VoiceMeter {
 
     fun feed(amplitude: Int): VoiceLevel {
         val a = amplitude.coerceAtLeast(0).toDouble()
-        val raw = if (a <= QUIET) 0f else ((ln(a) - ln(QUIET)) / (ln(LOUD) - ln(QUIET))).toFloat().coerceIn(0f, 1f)
+        val raw = echelle(a)
         level += (raw - level) * if (raw > level) 0.7f else 0.3f
         if (level < 0.005f) level = 0f
         tick++
         return VoiceLevel(level, tick)
     }
 
-    private companion object {
-        const val QUIET = 250.0
-        const val LOUD = 20_000.0
+    companion object {
+        private const val QUIET = 250.0
+        private const val LOUD = 20_000.0
+
+        /** Une amplitude (0 à 32 767) sur l'échelle des barres (0 à 1, logarithmique). */
+        fun echelle(amplitude: Double): Float =
+            if (amplitude <= QUIET) 0f else ((ln(amplitude) - ln(QUIET)) / (ln(LOUD) - ln(QUIET))).toFloat().coerceIn(0f, 1f)
     }
 }
 

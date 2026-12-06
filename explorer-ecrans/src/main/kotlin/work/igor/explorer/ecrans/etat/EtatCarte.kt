@@ -29,9 +29,17 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     private val _camera = MutableStateFlow<CameraCarte?>(null)
     val camera: StateFlow<CameraCarte?> = _camera.asStateFlow()
 
-    fun choisisTheme(t: ThemeCarte) = change { it.copy(theme = t) }
+    fun choisisTheme(t: ThemeCarte) = change { it.copy(theme = t, perso = null) }
     /** L'éclairage du thème Mapbox (le thème Igor reste noir : choisir un éclairage passe au thème Mapbox). */
-    fun choisisEclairage(e: Eclairage) = change { it.copy(theme = ThemeCarte.MAPBOX, eclairage = e) }
+    fun choisisEclairage(e: Eclairage) = change { it.copy(theme = ThemeCarte.MAPBOX, eclairage = e, perso = null) }
+    /**
+     * Un de mes thèmes (croquis 75), par son identifiant d'igor-geo : le même partout. Un thème de départ n'en a pas
+     * (on l'enregistre d'abord comme une copie) : il n'est pas gardé. null : retour à [ReglagesCarte.theme].
+     */
+    fun choisisThemePerso(id: String?) {
+        if (id != null && !work.igor.commun.explorer.ThemesSite.idValide(id)) return
+        change { it.copy(perso = id) }
+    }
     fun bascule(c: Calque, allume: Boolean) = change { it.avec(c, allume) }
     /**
      * Ce que la carte montre : penchée (3D) ou à plat. Elle se penche seule selon le zoom (Inclinaison) : c'est la

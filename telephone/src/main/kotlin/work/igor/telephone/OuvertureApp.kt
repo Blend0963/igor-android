@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import android.provider.Settings
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.hypot
 import kotlin.math.max
@@ -150,7 +149,7 @@ fun OuvertureAppUneFois(actif: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current.applicationContext
     var jouer by remember { mutableStateOf(OuvertureUneFois.aJouer()) }
     if (!jouer) return
-    val reduit = remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
+    val reduit = remember { mouvementsReduits(ctx) }
     val t0 = remember { System.currentTimeMillis() }
     var ms by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {

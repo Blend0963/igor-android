@@ -326,7 +326,7 @@ class MainActivity : FragmentActivity() {
                 Text("Appairer", style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 16.sp),
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2).padding(horizontal = 14.dp, vertical = 6.dp))
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { work.igor.voiture.ecrans.HoteAutoradio(portes) }
+            Box(Modifier.weight(1f).fillMaxWidth()) { work.igor.telephone.voiture.DemarrageAutoradioEcran(portes) }
         }
     }
 

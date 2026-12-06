@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -68,13 +70,15 @@ fun RetoucheTheme(
     controles: List<LigneLisibilite>,
     modifier: Modifier = Modifier,
     peutAnnuler: Boolean = false,
+    /** Faux quand la vue est posée dans un panneau qui défile déjà (la feuille d'Explorer). */
+    defile: Boolean = true,
     surVariante: (String) -> Unit = {},
     surChoix: (String) -> Unit = {},
     surCouleur: (String, String) -> Unit = { _, _ -> },
     surTaille: (String, Double) -> Unit = { _, _ -> },
     surAnnuler: () -> Unit = {},
 ) {
-    Column(modifier.background(Couleurs.fond).verticalScroll(rememberScrollState()).padding(14.dp)) {
+    Column(if (defile) modifier.background(Couleurs.fond).verticalScroll(rememberScrollState()).padding(14.dp) else modifier) {
         // En-tête : le nom du thème, nuit/jour, annuler.
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Texte(nom, taille = 18.sp, poids = FontWeight.Medium, modifier = Modifier.weight(1f), lignes = 1)
@@ -167,13 +171,18 @@ private fun Nuance(hex: String, actuelle: String?, onClick: () -> Unit) {
     )
 }
 
-/** Un curseur de taille : la piste, la part remplie, le bouton. Statique en aperçu. */
+/** Un curseur de taille : la piste, la part remplie, le bouton ; un toucher pose la taille à cet endroit (par demi-pixel). */
 @Composable
 private fun Curseur(valeur: Double, min: Double, max: Double, surValeur: (Double) -> Unit) {
     val part = ((valeur - min) / (max - min)).coerceIn(0.0, 1.0).toFloat()
     Canvas(
         Modifier.fillMaxWidth().height(36.dp)
-            .clickable(role = Role.Button) { surValeur(valeur) }
+            .pointerInput(min, max) {
+                detectTapGestures { o ->
+                    val k = ((o.x - 10f) / (size.width - 20f)).coerceIn(0f, 1f)
+                    surValeur(Math.round((min + (max - min) * k) * 2) / 2.0)
+                }
+            }
             .semantics { contentDescription = "Taille ${valeur.toInt()}" },
     ) {
         val y = size.height / 2

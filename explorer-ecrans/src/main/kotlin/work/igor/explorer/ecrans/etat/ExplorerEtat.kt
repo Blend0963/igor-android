@@ -52,6 +52,8 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     val souvenirs = EtatSouvenirs()
     val trajets = EtatTrajets()
     val trajetEnCours = EtatTrajetEnCours()
+    /** Mes thèmes de carte (croquis 75) : lus du site, retouchés ; le choix est gardé par [carte]. */
+    val themes = EtatThemes()
 
     private val _mode = MutableStateFlow(ModeExplorer.EXPLORATION)
     val mode: StateFlow<ModeExplorer> = _mode.asStateFlow()

@@ -1,0 +1,49 @@
+package work.igor.telephone
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import org.junit.Rule
+import org.junit.Test
+import work.igor.commun.VoiceLevel
+import work.igor.voiture.ecrans.parler.SpecPaupiere
+
+/**
+ * L'écran réel de [AskActivity] ([AskVolet], ce que sa fenêtre montre), par-dessus une autre application claire : la
+ * fente de l'écoute (croquis 74, 2.1) branchée, la réflexion, la réponse, et la fin « téléphone » en cours.
+ */
+class AskVoletShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+
+    @Composable private fun Ecran(state: AskState, voice: VoiceLevel = VoiceLevel.Quiet, finFige: Long? = null, reduit: Boolean = false) =
+        // Paparazzi n'avance pas l'horloge : le dessin est posé tel qu'il finit (le ressort posé, la paupière ouverte).
+        CompositionLocalProvider(LocalInspectionMode provides true) { Box(Modifier.fillMaxSize().background(Color(0xFFF1EEE8)), contentAlignment = Alignment.BottomCenter) {
+            AskVolet(
+                state, voice, seuil = Micro.seuil(autoradio = false), reduit = reduit, clavier = true,
+                onTyped = {}, onSend = {}, onListen = {}, onKeyboard = {}, onTouch = {}, onDragDown = {}, finFige = finFige,
+            )
+        } }
+
+    /** L'écoute, voix forte : la pupille dilatée au-delà du cercle pointillé du seuil. */
+    @Test fun ecouteVoix() = paparazzi.snapshot { Ecran(AskState.Listening(""), VoiceLevel(0.8f, 4)) }
+    /** L'écoute, en silence : la pupille au plus petit, le cercle du seuil autour. */
+    @Test fun ecouteSilence() = paparazzi.snapshot { Ecran(AskState.Listening("")) }
+    @Test fun reflexion() = paparazzi.snapshot { Ecran(AskState.Thinking("Baisse la lumière du salon")) }
+    @Test fun reponse() = paparazzi.snapshot { Ecran(AskState.Answered("Baisse la lumière du salon", "C'est fait, le salon est à 30 %.", listOf("Salon · 30 %"))) }
+    /** Une réponse encore en Markdown (un tableau) : rien de brut n'est montré. */
+    @Test fun reponseMarkdown() = paparazzi.snapshot { Ecran(AskState.Answered("La consommation ?", "**Hier** : 12 kWh.\n| Pièce | kWh |\n|---|---|\n| Salon | 5 |", emptyList())) }
+    /** La fin : la paupière se ferme sur place. */
+    @Test fun finFermeture() = paparazzi.snapshot { Ecran(AskState.Answered("Baisse la lumière du salon", "C'est fait.", emptyList()), finFige = SpecPaupiere.FERME_DUREE / 2) }
+    /** La fin : le trait descend vers la barre de geste, le volet s'efface. */
+    @Test fun finDescente() = paparazzi.snapshot { Ecran(AskState.Answered("Baisse la lumière du salon", "C'est fait.", emptyList()), finFige = SpecPaupiere.DESCENTE_DEBUT + SpecPaupiere.DESCENTE_DUREE / 2) }
+}

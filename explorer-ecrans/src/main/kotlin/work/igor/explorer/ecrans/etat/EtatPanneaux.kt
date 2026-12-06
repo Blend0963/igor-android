@@ -24,7 +24,9 @@ enum class Panneau(val nom: String, val picto: String) {
     TRANSPORT("Gare et transports", "subway-variant"),
     SENTIER("Sentier", "hiking"),
     SOUVENIR("Souvenir", "image-multiple"),
-    TRAJET("Trajet", "map-marker-path");
+    TRAJET("Trajet", "map-marker-path"),
+    /** Les retouches d'un thème de carte (croquis 75), ouvertes depuis Calques. */
+    THEME("Retoucher le thème", "layers-outline");
 
     companion object {
         val BARRE = listOf(STATIONS, LIEUX, CALQUES, TRAJETS, VOIX)

@@ -5,10 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaDataSource
-import android.media.MediaPlayer
 import android.os.SystemClock
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.ActionError
@@ -33,6 +29,8 @@ import work.igor.commun.SiteClient
 import work.igor.commun.explorer.guidage.Synthese
 import work.igor.telephone.Micro
 import work.igor.telephone.Recorder
+import work.igor.telephone.VoixLocale
+import work.igor.telephone.joueMp3
 import work.igor.telephone.actions.RemotePhone
 import work.igor.voiture.ecrans.messages.DerouleMessage
 import work.igor.voiture.ecrans.messages.EnvoiMessage
@@ -43,8 +41,6 @@ import work.igor.voiture.ecrans.messages.PiecesMessage
 import work.igor.voiture.ecrans.parler.EcouteMicro
 import work.igor.voiture.ecrans.parler.Sensibilite
 import work.igor.voiture.ecrans.parler.Verdict
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
 
 /**
  * Les messages du téléphone lus à voix haute sur l'autoradio ([DerouleMessage]) : la voix d'Igor (le MP3 du site, joué
@@ -165,7 +161,7 @@ private class PiecesAndroid(
                     withContext(Dispatchers.IO) { try { c.tts(phrase) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
                 }
             }
-            if (mp3 is Synthese.Audio && joue(mp3.mp3)) return
+            if (mp3 is Synthese.Audio && joueMp3(mp3.mp3, attributs)) return
             siteMuet = true
         }
         (locale ?: VoixLocale(app, attributs).also { locale = it }).dit(phrase)
@@ -233,24 +229,6 @@ private class PiecesAndroid(
         withContext(Dispatchers.IO) { try { c.remote(PhoneAction.MessageRead(id)) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
     }
 
-    /** Le MP3 joué depuis la mémoire (jamais écrit sur le disque) ; faux s'il n'a pas pu l'être. */
-    private suspend fun joue(mp3: ByteArray): Boolean = suspendCancellableCoroutine { c ->
-        val mp = MediaPlayer()
-        val libre = AtomicBoolean(false)
-        fun libere() { if (libre.compareAndSet(false, true)) runCatching { mp.release() } }
-        try {
-            mp.setAudioAttributes(attributs)
-            mp.setDataSource(EnMemoire(mp3))
-            mp.setOnCompletionListener { libere(); if (c.isActive) c.resume(true) }
-            mp.setOnErrorListener { _, _, _ -> libere(); if (c.isActive) c.resume(false); true }
-            mp.setOnPreparedListener { it.start() }
-            mp.prepareAsync()
-        } catch (_: Exception) {
-            libere(); if (c.isActive) c.resume(false)
-        }
-        c.invokeOnCancellation { if (!libre.get()) runCatching { mp.stop() }; libere() }
-    }
-
     private companion object {
         /** Un oui ou un non attendu : au plus ce temps (les boutons et la voix), puis on passe. */
         const val OUI_NON_MS = 15_000L
@@ -269,45 +247,4 @@ internal class EnMemoire(private val b: ByteArray) : MediaDataSource() {
     }
     override fun getSize(): Long = b.size.toLong()
     override fun close() {}
-}
-
-/** La voix de l'autoradio (synthèse d'Android), quand celle d'Igor n'est pas là. */
-private class VoixLocale(ctx: Context, private val attributs: AudioAttributes) : TextToSpeech.OnInitListener {
-    private val pret = CompletableDeferred<Boolean>()
-    private val tts = TextToSpeech(ctx.applicationContext, this)
-    private val attentes = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<Unit>>()
-
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            runCatching { tts.language = java.util.Locale.FRANCE }
-            runCatching { tts.setAudioAttributes(attributs) }
-            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) { utteranceId?.let { attentes.remove(it)?.complete(Unit) } }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { utteranceId?.let { attentes.remove(it)?.complete(Unit) } }
-                override fun onStop(utteranceId: String?, interrupted: Boolean) { utteranceId?.let { attentes.remove(it)?.complete(Unit) } }
-            })
-        }
-        pret.complete(status == TextToSpeech.SUCCESS)
-    }
-
-    suspend fun dit(phrase: String) {
-        if (withTimeoutOrNull(5_000) { pret.await() } != true) return
-        val cle = java.util.UUID.randomUUID().toString()
-        val d = CompletableDeferred<Unit>()
-        attentes[cle] = d
-        if (tts.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, cle) != TextToSpeech.SUCCESS) { attentes.remove(cle); return }
-        try {
-            // Au plus le temps de dire 500 caractères lentement.
-            withTimeoutOrNull(60_000) { d.await() }
-        } catch (e: CancellationException) {
-            runCatching { tts.stop() }
-            throw e
-        } finally {
-            attentes.remove(cle)
-        }
-    }
-
-    fun fin() { runCatching { tts.stop() }; runCatching { tts.shutdown() } }
 }

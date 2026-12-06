@@ -20,4 +20,11 @@ class MicroTest {
         assertEquals("Je n'ai rien entendu. Touchez l'œil pour réécouter, ou glissez vers le bas pour fermer.", (s as AskState.Failed).reason)
         assertEquals(AskState.Typing(""), Micro.repli(autoradio = false, raison = "Je n'ai rien entendu."))
     }
+
+    @Test fun `le cercle du seuil (la fente) est le seuil de la voix, sur l'echelle des barres`() {
+        // Le plancher d'une voix (700 au téléphone, 300 sur l'autoradio) sur l'échelle logarithmique de 250 à 20 000.
+        assertEquals(0.235f, Micro.seuil(autoradio = false), 0.01f)
+        assertTrue(Micro.seuil(autoradio = true) < Micro.seuil(autoradio = false))
+        assertTrue(Micro.seuil(autoradio = true) > 0f)
+    }
 }

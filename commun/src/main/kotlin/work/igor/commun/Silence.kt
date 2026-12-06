@@ -15,13 +15,16 @@ class Silence(
     private val facteur: Double = 2.5,
     /** … et d'autant au-dessus, et jamais sous [plancher]. */
     private val marge: Double = 500.0,
-    private val plancher: Double = 700.0,
+    private val plancher: Double = PLANCHER,
 ) {
     enum class Verdict { Go, Done, Nothing }
 
     companion object {
         /** L'autoradio : son micro est faible (souvent loin, derrière le tableau de bord) ; facteur 1,8, plancher 300. */
-        fun voiture() = Silence(facteur = 1.8, marge = 300.0, plancher = 300.0)
+        fun voiture() = Silence(facteur = 1.8, marge = 300.0, plancher = PLANCHER_VOITURE)
+        /** Le moins fort qu'une voix puisse être (amplitude) : au téléphone, sur l'autoradio. */
+        const val PLANCHER = 700.0
+        const val PLANCHER_VOITURE = 300.0
     }
 
     private var start = -1L

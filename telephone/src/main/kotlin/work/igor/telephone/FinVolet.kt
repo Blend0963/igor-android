@@ -19,7 +19,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.provider.Settings
 import work.igor.voiture.ecrans.parler.SpecPaupiere
 import kotlin.math.max
 
@@ -35,16 +38,18 @@ private const val OEIL_X = 0.14f
 private const val OEIL_Y = 0.42f
 private const val OEIL_D = 92f // dp
 
-/** L'image de la fin du volet à l'instant [ms]. */
+/**
+ * L'image de la fin du volet à l'instant [ms]. [oeil] : le centre de l'œil du volet au départ (en pixels, dans ce
+ * dessin) et [diametre] son diamètre ; sans eux, la place des croquis (en haut à gauche de la feuille).
+ */
 @Composable
-fun FinVolet(ms: Long, reduit: Boolean = false, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxSize()) { dessine(ms, reduit) }
+fun FinVolet(ms: Long, reduit: Boolean = false, modifier: Modifier = Modifier, oeil: Offset? = null, diametre: Dp = OEIL_D.dp) {
+    Canvas(modifier.fillMaxSize()) { dessine(ms, reduit, oeil, diametre.toPx()) }
 }
 
-private fun DrawScope.dessine(ms: Long, reduit: Boolean) {
-    val ex0 = size.width * OEIL_X
-    val ey0 = size.height * OEIL_Y
-    val d = OEIL_D.dp.toPx()
+private fun DrawScope.dessine(ms: Long, reduit: Boolean, oeil: Offset?, d: Float) {
+    val ex0 = oeil?.x ?: (size.width * OEIL_X)
+    val ey0 = oeil?.y ?: (size.height * OEIL_Y)
     if (reduit) { oeilTrait(ex0, ey0, d, lid = 0f, fente = 1f, couleur = IgorColors.rouge, alpha = 1f - smooth(ms.toFloat() / SpecPaupiere.REDUIT_DUREE)); return }
     val ferme = 1f - SpecPaupiere.fermeture(ms) // 1 ouvert → 0 fermé
     val g = SpecPaupiere.descente(ms)
@@ -80,9 +85,15 @@ private fun melange(a: Color, b: Color, k: Float): Color {
     return Color(a.red + (b.red - a.red) * c, a.green + (b.green - a.green) * c, a.blue + (b.blue - a.blue) * c, 1f)
 }
 
-/** L'orchestrateur : joue la fin, puis [onFini] (le volet se referme). */
+/**
+ * L'orchestrateur : joue la fin, puis [onFini] (le volet se referme). [onAvance] reçoit le temps écoulé à chaque image
+ * (le volet s'efface pendant que le trait descend).
+ */
 @Composable
-fun FinVoletOverlay(reduit: Boolean = false, onFini: () -> Unit = {}, modifier: Modifier = Modifier) {
+fun FinVoletOverlay(
+    reduit: Boolean = false, onFini: () -> Unit = {}, modifier: Modifier = Modifier,
+    oeil: Offset? = null, diametre: Dp = OEIL_D.dp, onAvance: (Long) -> Unit = {},
+) {
     val t0 = remember { System.currentTimeMillis() }
     var ms by remember { mutableLongStateOf(0L) }
     var fini by remember { mutableStateOf(false) }
@@ -90,8 +101,13 @@ fun FinVoletOverlay(reduit: Boolean = false, onFini: () -> Unit = {}, modifier: 
         val fin = if (reduit) SpecPaupiere.REDUIT_DUREE else SpecPaupiere.VOLET_FIN
         while (!fini) {
             withFrameMillis { ms = System.currentTimeMillis() - t0 }
+            onAvance(ms)
             if (ms >= fin) { fini = true; onFini() }
         }
     }
-    if (!fini) FinVolet(ms, reduit, modifier)
+    if (!fini) FinVolet(ms, reduit, modifier, oeil, diametre)
 }
+
+/** « Supprimer les animations » d'Android (échelle des animations à zéro) : les mouvements sont réduits. */
+internal fun mouvementsReduits(ctx: Context): Boolean =
+    runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)

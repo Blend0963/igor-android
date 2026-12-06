@@ -407,11 +407,14 @@ class SiteClient(
      * Une question à Igor ; [images] (contrat K3 : 4 au plus, 8 Mo en tout, JPEG, PNG ou WebP) vérifiées avant
      * l'envoi. Sans image, le corps reste celui d'avant.
      */
-    suspend fun ask(text: String, images: List<work.igor.commun.coeur.ImageJointe> = emptyList()): Reply {
+    suspend fun ask(text: String, images: List<work.igor.commun.coeur.ImageJointe> = emptyList(), voix: Boolean = false): Reply {
         work.igor.commun.coeur.Images.probleme(images)?.let { throw SiteException(0, it) }
         val body = JsonObject(buildMap {
             put("text", JsonPrimitive(text))
             if (images.isNotEmpty()) put("images", work.igor.commun.coeur.Images.json(images))
+            // Une question dite au micro, ou posée à l'assistant vocal (que du vocal, même tapée) : le cœur répond dans
+            // le style de la voix (courte, sans Markdown). La conversation écrite n'envoie jamais ce champ.
+            if (voix) put("voix", JsonPrimitive(true))
         })
         val a = signed("POST", "/site/app/igor/ask", body.toString().toByteArray())
         when (a.status) {

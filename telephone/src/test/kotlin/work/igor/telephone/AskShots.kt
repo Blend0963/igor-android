@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,7 +20,9 @@ class AskShots {
 
     /** Over another, light application, without a veil (croquis 53): the application stays as it is. */
     @Composable private fun Over(state: AskState, voice: VoiceLevel = VoiceLevel.Quiet) =
-        Box(Modifier.fillMaxSize().background(Color(0xFFF1EEE8)), contentAlignment = Alignment.BottomCenter) { AskPanel(state, {}, {}, {}, voice = voice) }
+        CompositionLocalProvider(LocalInspectionMode provides true) {
+            Box(Modifier.fillMaxSize().background(Color(0xFFF1EEE8)), contentAlignment = Alignment.BottomCenter) { AskPanel(state, {}, {}, {}, voice = voice) }
+        }
 
     /** Listening: the bars at the voice's level (a reading of a voice, as the microphone gives it). */
     @Test fun ecoute() = paparazzi.snapshot { Over(AskState.Listening("Baisse la lumière"), VoiceLevel(0.8f, 4)) }

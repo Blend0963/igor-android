@@ -2,6 +2,7 @@ package work.igor.telephone
 
 import android.media.MediaRecorder
 import work.igor.commun.Silence
+import work.igor.commun.VoiceMeter
 
 /**
  * Le micro de « Parler à Igor ». Sur l'autoradio (micro faible, souvent loin), la source des appels (`VOICE_COMMUNICATION` :
@@ -17,6 +18,9 @@ object Micro {
 
     /** La fin de la phrase : sur l'autoradio, les seuils de la voiture (facteur 1,8, plancher 300). */
     fun silence(autoradio: Boolean): Silence = if (autoradio) Silence.voiture() else Silence()
+
+    /** Le seuil d'une voix sur l'échelle des barres (0 à 1) : le cercle pointillé de la fente (croquis 74, 2.1). */
+    fun seuil(autoradio: Boolean): Float = VoiceMeter.echelle(if (autoradio) Silence.PLANCHER_VOITURE else Silence.PLANCHER)
 
     /** Rien d'entendu, ou pas de micro : le téléphone passe au clavier ; l'autoradio, jamais (réécouter ou fermer). */
     fun repli(autoradio: Boolean, raison: String): AskState =
