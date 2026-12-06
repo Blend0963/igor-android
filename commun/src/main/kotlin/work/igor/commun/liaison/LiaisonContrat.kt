@@ -7,7 +7,9 @@ package work.igor.commun.liaison
  *
  * L'application Igor envoie une diffusion ordonnée explicite (ACTION, au récepteur RECEPTEUR du paquet PAQUET), avec
  * EXTRA_ORDRE (ALLUME | CONNECTE) et, pour CONNECTE, EXTRA_ADRESSE ; le récepteur n'accepte que les expéditeurs qui
- * ont la permission de signature PERMISSION (déclarée par Liaison : la même clé que l'application Igor). Liaison répond
+ * ont la permission de signature PERMISSION (déclarée à l'identique par les deux applications, signées de la même clé :
+ * l'ordre d'installation ne compte pas) ; l'application Igor ne l'envoie qu'à un récepteur qui a cette permission
+ * (receiverPermission : Liaison la demande aussi). Liaison répond
  * dans le résultat de la diffusion : le code REPONDU et le mot du résultat (ResultatLiaison.mot) ; Liaison absente, le
  * code initial (PAS_DE_REPONSE) revient sans mot.
  */

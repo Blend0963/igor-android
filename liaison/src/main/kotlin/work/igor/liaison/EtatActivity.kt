@@ -51,8 +51,8 @@ class EtatActivity : Activity() {
             true -> ligne("Igor", "installée, autorisée à lui parler", true)
             false -> {
                 ligne("Igor", "installée, mais pas autorisée", false)
-                texte("Les deux applications doivent venir de la même publication (même signature). Installez Igor Liaison " +
-                    "avant Igor, ou réinstallez Igor par-dessus elle-même.", 13f, AMBRE)
+                texte("Les deux applications doivent venir de la même publication (même signature), dans l'ordre que vous " +
+                    "voulez. Réinstallez celle qui vient d'ailleurs, ou toutes les deux depuis la même publication d'Igor.", 13f, AMBRE)
             }
             null -> ligne("Igor", "absente de ce téléphone", false)
         }

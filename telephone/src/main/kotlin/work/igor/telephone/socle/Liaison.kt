@@ -30,12 +30,15 @@ object Liaison {
         // La même clé (jamais un ordre ni l'adresse de la voiture à une autre application du même nom), et la permission.
         val memeCle = pm.checkSignatures(c.packageName, LiaisonContrat.PAQUET) == PackageManager.SIGNATURE_MATCH
         val permise = c.checkSelfPermission(LiaisonContrat.PERMISSION) == PackageManager.PERMISSION_GRANTED
-        return if (memeCle && permise) Etat.Prete else Etat.NonAutorisee
+        // Liaison doit l'avoir aussi : l'ordre n'est remis qu'à un récepteur qui l'a (une ancienne Liaison ne la demande pas).
+        val liaisonPermise = pm.checkPermission(LiaisonContrat.PERMISSION, LiaisonContrat.PAQUET) == PackageManager.PERMISSION_GRANTED
+        return if (memeCle && permise && liaisonPermise) Etat.Prete else Etat.NonAutorisee
     }
 
     /** Un ordre ; [retour] (fil principal) reçoit le résultat, ou null si Liaison n'a pas répondu (absente, arrêtée). */
     fun envoie(c: Context, ordre: OrdreLiaison, adresse: String?, retour: (ResultatLiaison?) -> Unit) {
         if (etat(c) != Etat.Prete) { retour(null); return }
+        // receiverPermission : seul un récepteur qui a la permission de signature reçoit l'ordre (et l'adresse).
         val i = Intent(LiaisonContrat.ACTION)
             .setComponent(ComponentName(LiaisonContrat.PAQUET, LiaisonContrat.RECEPTEUR))
             // Liaison jamais ouverte depuis son installation : Android la tient « arrêtée » ; l'ordre la réveille quand même.
@@ -50,7 +53,7 @@ object Liaison {
             }
         }
         try {
-            c.sendOrderedBroadcast(i, null, reponse, Handler(Looper.getMainLooper()), LiaisonContrat.PAS_DE_REPONSE, null, null)
+            c.sendOrderedBroadcast(i, LiaisonContrat.PERMISSION, reponse, Handler(Looper.getMainLooper()), LiaisonContrat.PAS_DE_REPONSE, null, null)
         } catch (e: Exception) {
             retour(null)
         }

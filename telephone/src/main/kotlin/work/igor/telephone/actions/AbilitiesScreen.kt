@@ -202,8 +202,8 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                 when (info.liaison) {
                     Liaison.Etat.Prete -> Text("Igor Liaison est installée : elle allume le Bluetooth et demande la connexion.",
                         style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
-                    Liaison.Etat.NonAutorisee -> Warn("Igor Liaison est installée mais n'accepte pas les ordres d'Igor : elle doit venir de la même publication. " +
-                        "Installez-la, puis réinstallez Igor par-dessus elle-même.")
+                    Liaison.Etat.NonAutorisee -> Warn("Igor Liaison est installée mais n'accepte pas les ordres d'Igor : les deux applications doivent venir " +
+                        "de la même publication (l'ordre d'installation ne compte pas). Réinstallez Igor Liaison depuis la même publication qu'Igor.")
                     Liaison.Etat.Absente -> Warn("Igor Liaison n'est pas installée : Android vous demandera d'allumer le Bluetooth par une notification. " +
                         "Pour que tout se fasse seul, installez igor-liaison depuis la page des publications d'Igor (Releases).")
                 }

@@ -46,7 +46,13 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Igor Liaison (application à part, signée de la même clé) : lui donner l'ordre d'allumer le Bluetooth et de se
-         connecter à la voiture. Permission de signature déclarée par Liaison. -->
+         connecter à la voiture. La permission de signature est déclarée par les deux applications, à l'identique (essai :
+         ManifestTest) : l'ordre d'installation ne compte plus, Igor l'obtient qu'il soit installé avant ou après Liaison. -->
+    <permission
+        android:name="work.igor.permission.LIAISON"
+        android:label="Donner des ordres à Igor Liaison"
+        android:description="@string/liaison_permission_description"
+        android:protectionLevel="signature" />
     <uses-permission android:name="work.igor.permission.LIAISON" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Un téléphone sans fonction téléphone (tablette, autoradio) installe quand même l'application. -->

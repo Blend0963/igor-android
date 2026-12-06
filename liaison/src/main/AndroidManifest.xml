@@ -7,6 +7,9 @@
         android:label="Donner des ordres à Igor Liaison"
         android:description="@string/permission_description"
         android:protectionLevel="signature" />
+    <!-- Liaison la demande aussi : l'application Igor n'envoie ses ordres (et l'adresse de la voiture) qu'à un récepteur
+         qui l'a (receiverPermission), donc jamais à une autre application qui se ferait passer pour Liaison. -->
+    <uses-permission android:name="work.igor.permission.LIAISON" />
 
     <!-- Déclarée pour Android 11 : ces deux permissions sont accordées à l'installation. Sur Android 12 et plus, une
          application de cette cible garde ses anciennes permissions Bluetooth ; l'écran d'état dit si « Appareils à
