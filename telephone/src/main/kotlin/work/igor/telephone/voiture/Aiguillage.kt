@@ -36,6 +36,8 @@ sealed interface Suite {
     data object Rescanner : Suite
     data object Chercher : Suite
     data object Essayer : Suite
+    /** L'essai des sources du micro (Réglages → Igor → Tester le micro). */
+    data object EssaiMicro : Suite
     data object Envoyer : Suite
     data object Telephone : Suite
     data object Oublier : Suite
@@ -101,6 +103,7 @@ object Aiguillage {
         GesteAutoradio.Rescanner -> Suite.Rescanner
         GesteAutoradio.RechercherAdaptateurs -> Suite.Chercher
         GesteAutoradio.EssayerLiaison -> if (c.adaptateurChoisi) Suite.Essayer else Suite.SansEffet("Choisissez d'abord un adaptateur.")
+        GesteAutoradio.EssayerMicro -> Suite.EssaiMicro
         GesteAutoradio.EnvoyerMaintenant -> if (c.appaire) Suite.Envoyer else Suite.SansEffet("$NON_APPAIRE Ce qui attend partira après l'appairage.")
         is GesteAutoradio.ChoisirAdaptateur -> if (g.id in c.adaptateurs) Suite.Adaptateur(g.id) else Suite.SansEffet("Cet adaptateur n'est plus dans la liste : relancez la recherche.")
         is GesteAutoradio.ChoisirProtocole -> {

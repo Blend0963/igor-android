@@ -175,6 +175,8 @@ object Autoradio {
     @Volatile private var dernierCarnet: Pair<Carnet, Long>? = null
     private val _reglages = MutableStateFlow(ReglagesAutoradio())
     private var essai: String? = null
+    /** Un « Tester le micro » en cours : un second appui ne lance rien. */
+    private val essaiMicro = java.util.concurrent.atomic.AtomicBoolean(false)
     private var applications: List<ApplicationVue> = emptyList()
     private var suivi = false
 
@@ -608,6 +610,18 @@ object Autoradio {
                 portee.launch {
                     essai = try { Adaptateurs.essaie(app, a) } catch (e: CancellationException) { throw e } catch (_: Exception) { "Échec de l'essai." }
                     rafraichit()
+                }
+            }
+            Suite.EssaiMicro -> avecPermissions(listOf(android.Manifest.permission.RECORD_AUDIO), "Le micro n'est pas autorisé : accordez « Micro » à Igor.") {
+                if (essaiMicro.compareAndSet(false, true)) portee.launch(Dispatchers.IO) {
+                    try {
+                        EssaiMicroAutoradio.lance(app) { vu -> _reglages.update { it.copy(essaiMicro = vu) } }
+                    } catch (e: CancellationException) { throw e } catch (_: Exception) {
+                    } finally {
+                        // Quoi qu'il arrive, le bouton revient.
+                        _reglages.update { r -> r.copy(essaiMicro = r.essaiMicro?.copy(enCours = false)) }
+                        essaiMicro.set(false)
+                    }
                 }
             }
             Suite.Envoyer -> envoieFile()

@@ -89,6 +89,9 @@ object CarteVitesseRegles {
     /** Au-dessus de la limite : la vitesse en rouge. */
     fun depasse(v: VitesseVue): Boolean = v.vitesseKmh != null && v.limite != null && v.vitesseKmh.toInt() > v.limite
 
+    /** La taille du chiffre de la vitesse : 50 jusqu'à 99 km/h, 40 au-delà (trois chiffres). */
+    fun tailleVitesse(kmh: Double?): Int = if (kmh != null && kmh.toInt() >= 100) 40 else 50
+
     /** Ce que dit la case du rapport : « 4 » et « e », « N », « — ». */
     fun rapport(e: Engage): Pair<String, String> = when (e) {
         is Engage.Rapport -> e.n.toString() to (if (e.n == 1) "re" else "e")
@@ -117,11 +120,13 @@ internal fun CarteVitesse(v: VitesseVue, modifier: Modifier = Modifier, onDemarr
             if (v.limite != null) Panneau(v.limite, 46)
             val rouge = CarteVitesseRegles.depasse(v)
             Row(Modifier.weight(1f).padding(start = if (v.limite != null) 10.dp else 0.dp), verticalAlignment = Alignment.Bottom) {
+                // Trois chiffres (100 km/h et plus) : un peu plus petits, pour que « km/h » tienne à côté de la case du rapport.
+                val taille = CarteVitesseRegles.tailleVitesse(v.vitesseKmh)
                 Text(
-                    Textes.nombre(v.vitesseKmh), Modifier.alignByBaseline(), maxLines = 1,
-                    style = TextStyle(color = if (rouge) Couleurs.rouge else Couleurs.texte, fontSize = 50.sp, fontWeight = FontWeight.Light, fontFamily = Barlow, lineHeight = 50.sp),
+                    Textes.nombre(v.vitesseKmh), Modifier.alignByBaseline(), maxLines = 1, softWrap = false,
+                    style = TextStyle(color = if (rouge) Couleurs.rouge else Couleurs.texte, fontSize = taille.sp, fontWeight = FontWeight.Light, fontFamily = Barlow, lineHeight = taille.sp),
                 )
-                Text("km/h", Modifier.alignByBaseline().padding(start = 5.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 15.sp, fontFamily = Barlow))
+                Text("km/h", Modifier.alignByBaseline().padding(start = 4.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 15.sp, fontFamily = Barlow))
             }
             CaseRapport(v.rapport, v.conseil)
         }

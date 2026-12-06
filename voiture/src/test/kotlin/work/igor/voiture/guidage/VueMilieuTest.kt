@@ -218,6 +218,39 @@ class VueMilieuTest {
         assertNull(conduit(VueMilieu(), 50.0, listOf(Triple(20.0, 0.85, 60.0))))
     }
 
+    /** Roule à [de] km/h pied léger 3 s, puis pied au plancher : le temps (ms) entre le plancher et la vue moteur, ou null. */
+    private fun plancherDirect(de: Double, charge: Double, turbo: Double?, acc: Double, duree: Double = 4.0): Long? {
+        val m = VueMilieu()
+        var t = t0; var v = de
+        repeat(5) { t += 650; m.mesure(MesuresMoteur(v, regime = 2200.0, charge = 40.0, turboBar = turbo?.let { 0.3 }), t); m.vue(entree(t)) }
+        val debut = t
+        while (t - debut < duree * 1000) {
+            t += 650; v += acc * 3.6 * 0.65
+            m.mesure(MesuresMoteur(v, regime = 2600.0, charge = charge, turboBar = turbo), t)
+            if (m.vue(entree(t)).milieu is Milieu.Moteur) return t - debut
+        }
+        return null
+    }
+
+    @Test fun `foot to the floor while rolling opens it at once`() {
+        // Retour de route : « il faudrait que ça s'active plus rapidement, pied au plancher direct ».
+        val ms = plancherDirect(60.0, charge = 98.0, turbo = 1.2, acc = 1.2)
+        assertNotNull("le moteur doit se montrer", ms); assertTrue("trop tard : $ms ms", ms!! <= 1_500)
+        // Sans capteur de turbo, la charge au plancher suffit aussi.
+        assertTrue((plancherDirect(60.0, charge = 98.0, turbo = null, acc = 1.2) ?: Long.MAX_VALUE) <= 1_500)
+        // Pied moyen (charge 70) : pas d'ouverture immédiate.
+        assertTrue((plancherDirect(60.0, charge = 70.0, turbo = 0.6, acc = 0.6, duree = 1.5) ?: Long.MAX_VALUE) > 1_500)
+    }
+
+    @Test fun `a single high-load reading is not the floor`() {
+        val m = VueMilieu()
+        var t = t0
+        repeat(5) { t += 650; m.mesure(MesuresMoteur(60.0, regime = 2200.0, charge = 40.0), t) }
+        t += 650; m.mesure(MesuresMoteur(61.0, regime = 2300.0, charge = 98.0), t)
+        t += 650; m.mesure(MesuresMoteur(61.5, regime = 2300.0, charge = 45.0), t)
+        assertFalse(m.vue(entree(t)).milieu is Milieu.Moteur)
+    }
+
     @Test fun `a hard launch from a standstill opens it`() {
         assertNotNull(conduit(VueMilieu(), 0.0, listOf(Triple(4.0, 3.0, 92.0), Triple(0.8, -0.3, 5.0), Triple(5.0, 1.8, 90.0))))
     }

@@ -160,6 +160,28 @@ class RapportTest {
         assertEquals("4e", Engage.Rapport(4, 32.0).ordinal)
     }
 
+    @Test fun `juste reinstalle sur l'autoroute en 6e le rapport reste inconnu pas 3e`() {
+        // Retour de route (6 décembre) : application réinstallée (rien d'appris), 130 km/h en 6e, affiché « 3e ».
+        val r = RapportAppris()
+        val t = r.roule(6, 2600.0, 1_000L, 60)
+        assertEquals(1, r.paliers.size)
+        assertEquals(Engage.Inconnu, r.engage(130.0, 2600.0))
+        assertEquals(Engage.Inconnu, r.mesure(130.0, 2600.0, t))
+    }
+
+    @Test fun `tant que la boite n'est pas toute apprise aucun numero n'est devine`() {
+        val r = RapportAppris()
+        var t = 1_000L
+        // 1re, 4e et 6e seulement : l'ancienne règle disait 1, 2, 3.
+        repeat(4) { for (n in listOf(1, 4, 6)) t = r.roule(n, 1800.0, t, 8) }
+        assertEquals(3, r.paliers.size)
+        assertFalse(r.complet)
+        assertEquals(Engage.Inconnu, r.engage(50.0 * 2.0, 2000.0))
+        assertEquals(Engage.Inconnu, r.engage(32.0 * 2.0, 2000.0))
+        // Arrêté : point mort, même sans numéro.
+        assertEquals(Engage.PointMort, r.engage(3.0, 800.0))
+    }
+
     @Test fun `la premiere jamais apprise ne decale pas les autres`() {
         val r = RapportAppris()
         var t = 1_000L
@@ -170,20 +192,35 @@ class RapportTest {
         assertEquals(6, (r.engage(50.0 * 2.0, 2000.0) as Engage.Rapport).n)
     }
 
-    @Test fun `un rapport du milieu jamais appris laisse sa place`() {
+    @Test fun `un rapport du milieu jamais appris rend les suivants inconnus`() {
         val r = RapportAppris()
         var t = 1_000L
         repeat(4) { for (n in listOf(1, 2, 4, 5, 6)) t = r.roule(n, 1800.0, t, 8) }
-        assertEquals(listOf(1, 2, 4, 5, 6), Boite.rangs(r.paliers, 6, r.complet))
-        assertEquals(4, (r.engage(32.0 * 2.0, 2000.0) as Engage.Rapport).n)
+        assertEquals(listOf(1, 2, null, null, null), Boite.rangs(r.paliers, 6))
+        assertEquals(2, (r.engage(15.0 * 2.0, 2000.0) as Engage.Rapport).n)
+        assertEquals(Engage.Inconnu, r.engage(32.0 * 2.0, 2000.0))
     }
 
-    @Test fun `les rangs reviennent a 1 2 3 quand tout est connu ou que ca deborderait`() {
-        assertEquals(listOf(1, 2, 3, 4, 5, 6), Boite.rangs(boite, 6, complet = true))
-        // 1re (8) → 2e (15) : le grand écart normal de la 1re n'est pas un rapport manquant.
-        assertEquals(listOf(1, 2, 3), Boite.rangs(listOf(8.0, 15.0, 23.0), 6, complet = false))
-        // Trop de places vides pour six rapports : retour à 1, 2, 3…
-        assertEquals(listOf(1, 2, 3, 4), Boite.rangs(listOf(23.0, 50.0, 100.0, 190.0), 6, complet = false))
+    @Test fun `les rangs ne se devinent que d'une boite qui s'etage`() {
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), Boite.rangs(boite, 6))
+        assertEquals(listOf(1, 2, 3), Boite.rangs(listOf(8.0, 15.0, 23.0), 6))
+        // Rien de court : ni 1re ni 2e, aucun numéro (l'autoroute juste après une réinstallation).
+        assertEquals(listOf<Int?>(null), Boite.rangs(listOf(52.0), 6))
+        assertEquals(listOf(null, null), Boite.rangs(listOf(32.0, 52.0), 6))
+        // 1re puis un grand saut : la 1re seule est sûre.
+        assertEquals(listOf(1, null, null), Boite.rangs(listOf(8.0, 32.0, 52.0), 6))
+        // L'écart grandit au lieu de diminuer (5e manquante) : la suite n'est plus sûre.
+        assertEquals(listOf(1, 2, 3, 4, null), Boite.rangs(listOf(8.0, 15.0, 23.0, 32.0, 50.0), 6))
+        // Jamais plus de rapports que la boîte n'en a.
+        assertEquals(listOf(1, 2, 3, null), Boite.rangs(listOf(8.0, 15.0, 23.0, 32.0), 3))
+    }
+
+    @Test fun `toute la boite apprise numerote de 1 a 6`() {
+        val r = RapportAppris()
+        r.apprendTout()
+        assertTrue(r.complet)
+        assertEquals(6, (r.engage(50.0 * 2.0, 2000.0) as Engage.Rapport).n)
+        assertEquals(3, (r.engage(23.0 * 2.0, 2000.0) as Engage.Rapport).n)
     }
 
     @Test fun `debrayer en roulant garde le rapport trois secondes`() {

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import work.igor.voiture.EtatLiaison
 import work.igor.voiture.SourceGps
+import work.igor.voiture.ecrans.parler.PageEssaiMicro
 
 /** Croquis 57, planches 5 à 15 : l'accueil des réglages, puis chaque menu avec sa liste à gauche et son détail à droite. */
 @Composable
@@ -57,6 +58,7 @@ internal fun EcranReglages(v: Vue) {
                 PageReglages.Boite -> PageBoite(v)
                 PageReglages.Voix -> PageVoix(v)
                 PageReglages.IgorRoute -> PageIgor(v)
+                PageReglages.EssaiMicro -> PageEssaiMicro(v.reglages.essaiMicro) { v.geste(GesteAutoradio.EssayerMicro) }
                 PageReglages.Lanceurs -> PageLanceurs(v)
                 PageReglages.Accueil -> Unit
             }
@@ -424,6 +426,8 @@ private fun Igor(v: Vue) {
         }
         Filet()
         Ligne("Voix d'Igor", v.reglages.sensibilite.nom.lowercase() + " ›", onClick = { v.etat.ouvre(PageReglages.Voix) })
+        Filet()
+        Ligne("Tester le micro", "›", detail = "chaque source du micro, mesurée", onClick = { v.etat.ouvre(PageReglages.EssaiMicro) })
         Filet()
         Ligne("Igor sur la route", v.reglages.igor.niveau.nom.lowercase() + " ›", onClick = { v.etat.ouvre(PageReglages.IgorRoute) })
     }

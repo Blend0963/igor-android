@@ -204,6 +204,11 @@ abstract class CapturesConduite(config: DeviceConfig) {
         val v = vitesseGuidee.copy(limite = 50, vitesseKmh = 31.0, regime = 1050.0, rapport = Engage.Rapport(3, 23.0), conseil = Conseil(Sens.Descendre, 2), conso = ConsoInstant(4.9, UniteConso.L100))
         Montage(v, enRoute, { VueMilieuRoute(milieu(Milieu.TrajetEnCours), croisiere, it) }, null)
     }
+    /** Retour de route : 130 km/h sous un panneau 130, la case du rapport ne cache plus « km/h ». */
+    @Test fun vitesseAutoroute() = capture {
+        val v = vitesseGuidee.copy(limite = 130, vitesseKmh = 132.0, regime = 2600.0, rapport = Engage.Rapport(6, 50.0), conseil = null, conso = ConsoInstant(6.1, UniteConso.L100))
+        Montage(v, enRoute, { VueMilieuRoute(milieu(Milieu.TrajetEnCours), croisiere, it) }, null)
+    }
     /** Écran 5 : à l'arrêt, « N » et des L/h. */
     @Test fun vitessePointMort() = capture {
         val v = vitesseGuidee.copy(limite = 50, vitesseKmh = 0.0, regime = 800.0, rapport = Engage.PointMort, conseil = null, conso = ConsoInstant(0.7, UniteConso.Lh))

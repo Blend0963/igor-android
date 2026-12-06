@@ -54,8 +54,11 @@ import work.igor.voiture.ecrans.cible
 
 /** Ce que l'écran montre ; l'hôte le fait avancer (micro, envoi au site, réponse). */
 sealed interface EtatParler {
-    /** [phrase] : ce qui a été compris jusqu'ici, s'il y a lieu (sinon rien). */
-    data class Ecoute(val micro: LectureMicro, val phrase: String? = null) : EtatParler
+    /**
+     * [phrase] : ce qui a été compris jusqu'ici, s'il y a lieu (sinon rien) ; [diagnostic] : en petit sous la jauge, la
+     * source ouverte et la crête brute ([EssaiMicro.diagnostic]), pour l'essai sur l'autoradio.
+     */
+    data class Ecoute(val micro: LectureMicro, val phrase: String? = null, val diagnostic: String? = null) : EtatParler
     data class Reflechit(val texte: String = "") : EtatParler
     /** [ouiNon] : Igor attend « oui » ou « non » (l'hôte réécoute aussitôt). */
     data class Repond(val texte: String, val ouiNon: Boolean = false) : EtatParler
@@ -140,6 +143,7 @@ private fun Ecoute(e: EtatParler.Ecoute, reduits: Boolean) {
             else -> Texte("Je vous écoute…", 24, Couleurs.pale, lignes = 1, centre = true)
         }
         BarreMicro(m, Modifier.padding(top = 14.dp))
+        if (!e.diagnostic.isNullOrBlank()) Texte(e.diagnostic, 12, Couleurs.sourd, lignes = 1, centre = true, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

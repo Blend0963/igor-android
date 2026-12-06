@@ -47,6 +47,8 @@ data class ReglagesMilieu(
     val departKmh: Double = 8.0, val accelDepart: Double = 2.2,
     /** La relance tenue : [gainLongKmh] gagnés en [fenetreLongueS] pied lourd, jusqu'à [vitesseLongKmh] au moins ; sans charge ni turbo, [gainSeulKmh]. */
     val fenetreLongueS: Double = 10.0, val gainLongKmh: Double = 35.0, val vitesseLongKmh: Double = 50.0, val gainSeulKmh: Double = 55.0,
+    /** Le pied au plancher, vu tout de suite : deux relevés de suite (un peu plus d'une seconde) à [chargePlancher] et plus, et [turboPlancher] si la voiture le donne. */
+    val chargePlancher: Double = 90.0, val turboPlancher: Double = 0.7,
     val gainS: Double = 4.0, val tenueS: Double = 20.0, val calmeS: Double = 8.0, val vueMinS: Double = 8.0, val reposS: Double = 30.0, val tenuePicS: Double = 5.0,
     val regimeMax: Double = 5000.0, val regimeAmbre: Double = 3500.0, val regimeRouge: Double = 4300.0, val turboMax: Double = 2.0,
 )
@@ -257,7 +259,23 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
     private fun tire(t: Long): Tire {
         val court = coup(t)
         val long = relance(t)
-        return Tire(court != null || long, (court ?: 0.0) >= r.accelForte * 1.5)
+        return Tire(court != null || long || plancher(t), (court ?: 0.0) >= r.accelForte * 1.5)
+    }
+
+    /**
+     * Le pied au plancher, sans attendre la vitesse gagnée : les deux derniers relevés (moins de 1,6 s d'écart), en
+     * roulant (au moins [ReglagesMilieu.vitesseMinKmh], donc jamais un démarrage), la charge au plancher, le turbo qui
+     * souffle s'il est mesuré, et la voiture qui ne ralentit pas. Un seul relevé haut (un à-coup) ne suffit pas.
+     */
+    private fun plancher(t: Long): Boolean {
+        if (echantillons.size < 2) return false
+        val b = echantillons[echantillons.size - 1]; val a = echantillons[echantillons.size - 2]
+        if (t - b.t > 1_000 || b.t - a.t > 1_600) return false
+        val va = a.v ?: return false; val vb = b.v ?: return false
+        if (va < r.vitesseMinKmh || vb < va) return false
+        return listOf(a, b).all { e ->
+            (e.charge ?: return false) >= r.chargePlancher && (e.turbo == null || e.turbo >= r.turboPlancher)
+        }
     }
 
     /** Le pied lourd sur ces relevés : vrai, faux, ou null si la voiture ne donne ni charge ni turbo. */

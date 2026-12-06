@@ -70,6 +70,11 @@ class AiguillageTest {
         sansEffet(GesteAutoradio.EssayerLiaison, c.copy(adaptateurChoisi = false))
     }
 
+    @Test fun `l'essai du micro se fait toujours, appaire ou non`() {
+        assertEquals(Suite.EssaiMicro, Aiguillage.suit(GesteAutoradio.EssayerMicro, c))
+        assertEquals(Suite.EssaiMicro, Aiguillage.suit(GesteAutoradio.EssayerMicro, c.copy(appaire = false)))
+    }
+
     @Test fun `the protocol - automatic, a known number, never an unknown one`() {
         assertEquals(Suite.Protocole(null), Aiguillage.suit(GesteAutoradio.ChoisirProtocole(null), c))
         assertEquals(Suite.Protocole("ISO_14230_KWP_FAST"), Aiguillage.suit(GesteAutoradio.ChoisirProtocole(5), c))

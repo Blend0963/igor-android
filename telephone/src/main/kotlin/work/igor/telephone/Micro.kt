@@ -29,8 +29,11 @@ object Micro {
     /** Après ce temps sans le moindre son, une source est dite muette. */
     const val MUET_MS = 1_200L
 
-    /** Passer à la source suivante : [depuisMs] d'écoute, rien du tout entendu ([plusFort] nul), et il en reste. */
-    fun changer(depuisMs: Long, plusFort: Int, restantes: Int): Boolean = depuisMs >= MUET_MS && plusFort == 0 && restantes > 0
+    /** Sous cette crête (0 à 32 767), rien n'est entendu : l'autoradio rendait un souffle de 3 à 20 sans voix. */
+    const val MUET_MAX = work.igor.voiture.ecrans.parler.EssaiMicro.MUET_MAX
+
+    /** Passer à la source suivante : [depuisMs] d'écoute, rien entendu ([plusFort] sous [MUET_MAX]), et il en reste. */
+    fun changer(depuisMs: Long, plusFort: Int, restantes: Int): Boolean = depuisMs >= MUET_MS && plusFort < MUET_MAX && restantes > 0
 
     /** La fin de la phrase : sur l'autoradio, les seuils de la voiture (facteur 1,8, plancher 300). */
     fun silence(autoradio: Boolean): Silence = if (autoradio) Silence.voiture() else Silence()

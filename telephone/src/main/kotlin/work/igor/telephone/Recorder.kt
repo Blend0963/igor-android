@@ -30,6 +30,18 @@ class Recorder(private val context: Context) {
     private var debut = 0L
     private var plusFort = 0
 
+    /** La source ouverte (`MediaRecorder.AudioSource`) ; null : aucune. Pour le diagnostic de l'autoradio. */
+    @Volatile var source: Int? = null
+        private set
+    /** Les sources refusées ou remplacées depuis [start], avec leur raison courte (« muet », message d'Android). */
+    @Volatile var refusees: List<Pair<Int, String>> = emptyList()
+        private set
+    /** La dernière crête brute lue, et la plus forte depuis [start] (toutes sources), de 0 à 32 767. */
+    @Volatile var derniere = 0
+        private set
+    @Volatile var plusForte = 0
+        private set
+
     /**
      * The loudness since the last reading (0 when not recording). Each reading
      * (every ~100 ms, by the watch for the end of the sentence) also moves [level].
@@ -38,10 +50,13 @@ class Recorder(private val context: Context) {
         val a = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
         if (recorder != null) {
             plusFort = maxOf(plusFort, a)
+            derniere = a
+            plusForte = maxOf(plusForte, a)
             val p = parametres
             if (p != null && Micro.changer(android.os.SystemClock.elapsedRealtime() - debut, plusFort, restantes.size)) {
                 val suite = restantes
                 val m = meter
+                source?.let { refusees = refusees + (it to "muet") }
                 runCatching { ouvre(suite, p.first, p.second, p.third) }
                 meter = m
             }
@@ -63,6 +78,9 @@ class Recorder(private val context: Context) {
     ) {
         stopQuietly()
         meter = VoiceMeter()
+        refusees = emptyList()
+        derniere = 0
+        plusForte = 0
         ouvre(sources, maxMs, debit, onLimit)
     }
 
@@ -89,6 +107,7 @@ class Recorder(private val context: Context) {
                 r.start()
                 recorder = r
                 file = f
+                this.source = source
                 restantes = liste.drop(i + 1)
                 parametres = Triple(maxMs, debit, onLimit)
                 debut = android.os.SystemClock.elapsedRealtime()
@@ -98,9 +117,11 @@ class Recorder(private val context: Context) {
                 runCatching { r.release() }
                 f.delete()
                 erreur = e
+                refusees = refusees + (source to work.igor.voiture.ecrans.parler.EssaiMicro.raison(e.javaClass.simpleName, e.message))
             }
         }
         file = null
+        this.source = null
         throw erreur ?: IllegalStateException("aucun micro")
     }
 
