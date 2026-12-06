@@ -133,6 +133,25 @@ class EtatTest {
         assertTrue(Calque.TRANSPORTS in c.calques)
     }
 
+    @Test fun `the background places go into road mode during a car trip followed by the camera, not after a finger move`() = runTest {
+        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.MAPBOX))
+        val c = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, c).suis() }
+        runCurrent()
+        assertFalse(c.enRoute)
+        e.guidage.actif.value = true; runCurrent()
+        assertTrue(c.enRoute)
+        assertTrue(c.lieuxDuFond!!.second)
+        // Le doigt déplace la carte : la carte habituelle ; le suivi repris : de nouveau en route.
+        e.carte.arreteSuivi(); runCurrent()
+        assertFalse(c.enRoute)
+        e.carte.suivre(); runCurrent()
+        assertTrue(c.enRoute)
+        // À pied : jamais.
+        e.itineraires.mode.value = work.igor.commun.explorer.guidage.ModeTrajet.A_PIED; runCurrent()
+        assertFalse(c.enRoute)
+    }
+
     @Test fun `auto light follows the sun once the position is known, and the minutes`() = runTest {
         var maintenant = ms(12, 0)
         val e = ExplorerEtat(ReglagesCarte(ThemeCarte.MAPBOX))

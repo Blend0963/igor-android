@@ -80,8 +80,10 @@ interface Carte {
      * Mapbox, ou les épingles dès qu'une famille est éteinte. [eteintes] : les familles éteintes dans l'onglet Lieux ;
      * [enVoiture] : un trajet en voiture est en cours (les lieux de la voiture une fois et demie plus gros) ;
      * [insignes] : les stations d'igor-geo sont dessinées (TRANSPORTS_ARRETS) : les arrêts du fond leur laissent la place.
+     * [enRoute] : le trajet en voiture suivi par la caméra (work.igor.commun.explorer.LieuxEnRoute) : seuls les lieux de
+     * la voiture, à tout zoom, jamais cachés par une collision ; le doigt qui déplace la carte rend la carte habituelle.
      */
-    fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean) {}
+    fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean = false) {}
 
     /**
      * Les lieux que le fond connaît à [rayonM] mètres de [centre] (les tuiles de Mapbox déjà chargées autour), lus
@@ -112,7 +114,13 @@ enum class Couche {
     LIEUX_IGOR,
     /** La maison (repère « Maison », « Vous êtes à la maison »). */
     MAISON,
+    /** Les incidents et fermetures (MoteurChercher) : à eux seuls, ils la remplacent à chaque relevé du trafic. */
     ALERTES,
+    /**
+     * Les radars d'un itinéraire, pendant le choix et le guidage (Navigation, RadarsCarte) : une couche à eux, que
+     * personne d'autre n'efface, dessinée à tout zoom, le plus proche devant par-dessus les autres ([PointCarte.priorite]).
+     */
+    RADARS,
     VOITURE,
     /** Le lieu dont la fiche est ouverte (grosse épingle). */
     LIEU_CHOISI,
@@ -153,6 +161,11 @@ data class PointCarte(
     val rayonDp: Float? = null,
     /** Le zoom sous lequel ce point ne se montre pas, en plus de celui de sa couche ([Couche.zoomMin]) : un arrêt de bus, 15. */
     val zoomMin: Double? = null,
+    /**
+     * L'ordre de dessin dans sa couche (« symbol-sort-key ») : le plus grand est dessiné par-dessus les autres quand
+     * ils se touchent (le radar le plus proche devant). null : 0. Seule la couche RADARS le lit.
+     */
+    val priorite: Double? = null,
 )
 
 data class LigneCarte(
