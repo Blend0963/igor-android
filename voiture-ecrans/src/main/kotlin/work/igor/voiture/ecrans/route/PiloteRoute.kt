@@ -226,7 +226,7 @@ class PiloteRoute(
         val vue = RouteVue(
             guidage = g, milieu = m, frise = f, vignette = vignette, boutons = boutons, rapport = engage, conseil = conseil, conso = conso,
             moyenne = moyenne, croisiere = croisiere, moteur = MoteurEnPlus(conseil, Regles.puissance(v, e.moteur), Regles.couple(v, e.moteur)),
-            igor = s, reprise = e.reprise?.question, pauses = pauses, horsLigne = horsLigne, recents = recents,
+            igor = s, reprise = e.reprise?.question, encartReprise = work.igor.voiture.trajet.Reprise.encart(e.reprise), pauses = pauses, horsLigne = horsLigne, recents = recents,
             meteoArrivee = g.meteoArrivee?.let { "${it.texte} à l'arrivée · ${it.temperature} °C" },
         )
         return TourRoute(vue, aDire, s.aDire, pas)

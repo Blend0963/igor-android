@@ -355,6 +355,7 @@ object Autoradio {
         override fun echeances(): List<EcheanceIgor> = Conversions.echeancesIgor(_carnet.value)
         override fun prixLitre(): Double? = Conversions.prixLitre(_carnet.value)
         override fun reprendre() { envoyeur.geste(Geste.Reprendre); envoieFile() }
+        override fun appelEnCours(): Boolean = work.igor.telephone.voiture.appelEnCours(app, RemotePhone.state.value)
         override fun signale(texte: String) = Voiture.signale(texte)
         override fun change() = rafraichit()
     }

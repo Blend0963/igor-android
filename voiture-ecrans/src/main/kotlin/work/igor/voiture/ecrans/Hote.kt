@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import work.igor.voiture.EtatVoiture
+import work.igor.voiture.ecrans.degrade.CoucheReprise
 import work.igor.voiture.ecrans.igor.BandeauIgor
 import work.igor.voiture.ecrans.igor.OeilIgor
 import work.igor.voiture.ecrans.messages.EcranMessage
@@ -145,6 +146,8 @@ fun HoteAutoradio(
         etat.confirmation?.let { c ->
             Confirme(c, onNon = { etat.annule() }, onOui = { etat.confirme(voiture, horloge())?.let(portes::geste) })
         }
+        // « Reprendre le trajet ? » et le bandeau « Trajet repris » : par-dessus tous les onglets et fenêtres, sous la voix.
+        route.encartReprise?.let { e -> CoucheReprise(e) { portes.geste(GesteAutoradio.Reprise(it)) } }
         // Parler à Igor : en plein écran (croquis 68, écran 7).
         if (etat.parler) {
             Box(Modifier.fillMaxSize().background(Couleurs.fond)) { portes.Parler { etat.parler = false } }

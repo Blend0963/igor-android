@@ -44,6 +44,8 @@ data class RouteVue(
     val igor: SortieIgor = SortieIgor.RIEN,
     /** « Reprendre le trajet ? » (reprise du trajet, lot D). */
     val reprise: QuestionReprise? = null,
+    /** L'encart de la reprise (la question, ou le bandeau d'une minute), montré par-dessus tous les écrans ; null : rien. */
+    val encartReprise: work.igor.commun.reprise.EncartReprise? = null,
     /** « 2 pauses · 25 min » du trajet repris ; vide sans pause. */
     val pauses: String = "",
     /** Hors ligne : ce que dit l'encart ; null : en direct. */

@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.commun.explorer.PointGeo
 import work.igor.voiture.Trajet
 import work.igor.voiture.obd.FausseMemoire
 
@@ -16,8 +17,8 @@ class RepriseTest {
 
     private fun s(
         arret: Long, guidage: Boolean = false, rapide: Boolean = false, capAvant: Double? = null, capApres: Double? = null,
-        maison: Boolean? = false, capFini: Boolean = false,
-    ) = Situation(arret, guidage, rapide, capAvant, capApres, maison, capFini)
+        maison: Boolean? = false, capFini: Boolean = false, avantGuide: Boolean = false, arrive: Boolean = false, proposer: Boolean = true,
+    ) = Situation(arret, guidage, rapide, capAvant, capApres, maison, capFini, avantGuide, arrive, proposer)
 
     // ── La règle ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -50,15 +51,46 @@ class RepriseTest {
     }
 
     @Test fun `au-dela de 3 h c'est un nouveau trajet`() {
-        assertEquals(Decision.Nouveau, Reprise.decide(s(3 * h + 1, guidage = true)))
+        assertEquals(Decision.Nouveau, Reprise.decide(s(3 * h + 1, rapide = true)))
+    }
+
+    @Test fun `au-dela de 3 h avec un guidage non arrive on demande quand meme (nuit d'etape)`() {
+        assertEquals(Decision.Question, Reprise.decide(s(11 * h, avantGuide = true)))
+        assertEquals(Decision.Question, Reprise.decide(s(11 * h, guidage = true)))
+        assertEquals(Decision.Nouveau, Reprise.decide(s(11 * h, avantGuide = true, arrive = true)))
+    }
+
+    @Test fun `la destination atteinte fait toujours un nouveau trajet`() {
+        assertEquals(Decision.Nouveau, Reprise.decide(s(10 * min, rapide = true, capAvant = 90.0, capApres = 90.0, arrive = true)))
+        assertEquals(Decision.Nouveau, Reprise.decide(s(60 * min, arrive = true)))
+    }
+
+    @Test fun `un guidage non arrive a l'arret suffit pour reprendre seul`() {
+        assertEquals(Decision.Reprise, Reprise.decide(s(30 * min, avantGuide = true)))
+    }
+
+    @Test fun `reglage coupe, jamais de question mais la reprise seule reste`() {
+        assertEquals(Decision.Reprise, Reprise.decide(s(20 * min, rapide = true, proposer = false)))
+        assertEquals(Decision.Nouveau, Reprise.decide(s(20 * min, proposer = false)))
+        assertEquals(Decision.Nouveau, Reprise.decide(s(90 * min, guidage = true, proposer = false)))
+        assertEquals(Decision.Nouveau, Reprise.decide(s(11 * h, avantGuide = true, proposer = false)))
+    }
+
+    @Test fun `le choix par defaut d'une question sans reponse`() {
+        assertTrue(Reprise.defautReprise(s(60 * min, avantGuide = true)))
+        assertTrue(Reprise.defautReprise(s(60 * min, rapide = true)))
+        assertFalse(Reprise.defautReprise(s(60 * min, capAvant = 90.0, capApres = 90.0)))
+        assertFalse(Reprise.defautReprise(s(60 * min)))
     }
 
     @Test fun `un arret a la maison fait toujours un nouveau trajet`() {
         assertEquals(Decision.Nouveau, Reprise.decide(s(5 * min, guidage = true, rapide = true, maison = true)))
     }
 
-    @Test fun `sans savoir si l'on est a la maison on demande au lieu de reprendre seul`() {
-        assertEquals(Decision.Question, Reprise.decide(s(5 * min, guidage = true, maison = null)))
+    @Test fun `maison inconnue, la vitesse ou le cap seuls font poser la question, le guidage suffit`() {
+        assertEquals(Decision.Question, Reprise.decide(s(5 * min, rapide = true, maison = null)))
+        assertEquals(Decision.Question, Reprise.decide(s(5 * min, capAvant = 90.0, capApres = 95.0, maison = null)))
+        assertEquals(Decision.Reprise, Reprise.decide(s(5 * min, guidage = true, maison = null)))
     }
 
     @Test fun `une heure qui recule fait poser la question`() {
@@ -69,6 +101,22 @@ class RepriseTest {
         assertEquals("", Reprise.pauses(0, 0))
         assertEquals("1 pause · 12 min", Reprise.pauses(1, 12 * min))
         assertEquals("2 pauses · 1 h 05", Reprise.pauses(2, 65 * min))
+    }
+
+    @Test fun `les textes de la question et de l'encart`() {
+        val q = QuestionReprise(52, 214.04, "Lyon", defautReprise = true)
+        assertEquals("Reprendre le trajet vers Lyon ?", Reprise.titre(q))
+        assertEquals("Reprendre le trajet ?", Reprise.titre(q.copy(vers = null)))
+        assertEquals("Arrêt de 52 min · 214 km avant", Reprise.detail(q))
+        assertEquals("Arrêt de 1 h 05 · 40,2 km avant", Reprise.detail(QuestionReprise(65, 40.24)))
+        val e = Reprise.encart(PasReprise(null, q))!!
+        assertTrue(e.question); assertEquals(listOf("Oui", "Nouveau trajet"), e.boutons.map { it.texte })
+        assertEquals("Sans réponse, le trajet sera repris.", e.pied)
+        val r = Reprise.encart(PasReprise(null, bandeau = BandeauReprise(true, "1 pause · 12 min")))!!
+        assertEquals("Trajet repris", r.titre); assertEquals("1 pause · 12 min", r.detail); assertFalse(r.boutons.single().reprendre)
+        val n = Reprise.encart(PasReprise(null, bandeau = BandeauReprise(false, "")))!!
+        assertEquals("Nouveau trajet", n.titre); assertTrue(n.boutons.single().reprendre)
+        assertNull(Reprise.encart(PasReprise(null)))
     }
 
     // ── La fusion ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -94,96 +142,206 @@ class RepriseTest {
 
     private val memoire = FausseMemoire()
     private var suivi = SuiviReprise(memoire)
+    private val maison = PointGeo(45.0, 5.0)
+    private val aire = PointGeo(46.0, 4.8)
+    private val lyon = PointGeo(45.76, 4.84)
+    private val sans = GuidageReprise.AUCUN
+    private fun versLyon(arrive: Boolean = false) = GuidageReprise(true, "Lyon", lyon, arrive)
 
-    /** Un premier trajet de 0 à 30 min, fermé ; [vite] : à 120 km/h juste avant l'arrêt. */
-    private fun premier(vite: Boolean = false, cap: Double = 90.0): Trajet {
-        suivi.allure(25 * min, if (vite) 120.0 else 70.0, cap)
-        suivi.allure(29 * min, 50.0, cap)
+    /** Un premier trajet de 0 à 30 min, fermé à [ou] ; [vite] : à 120 km/h juste avant l'arrêt ; [guidage] pendant le trajet. */
+    private fun premier(vite: Boolean = false, cap: Double = 90.0, ou: PointGeo = aire, guidage: GuidageReprise = sans): Trajet {
         val t = trajet(0, 30 * min, 40.0)
+        suivi.pas(min, trajet(0, min, 1.0, actif = true), guidage, maison)
+        suivi.allure(25 * min, if (vite) 120.0 else 70.0, cap, ou)
+        suivi.allure(29 * min, 50.0, cap, ou)
+        suivi.pas(29 * min, trajet(0, 29 * min, 39.0, actif = true), guidage, maison)
         suivi.trajetFini(t)
         return t
     }
 
+    private fun pas(a: Long, t: Trajet?, g: GuidageReprise = sans, proposer: Boolean = true) = suivi.pas(a, t, g, maison, proposer)
+
     @Test fun `sans trajet precedent rien n'est demande`() {
-        val p = suivi.pas(10 * min, trajet(5 * min, 10 * min, 3.0, actif = true), guidageActif = true, aLaMaison = false)
-        assertNull(p.question); assertFalse(p.envoyerReprise); assertEquals(0, p.trajet!!.pauses)
+        val p = pas(10 * min, trajet(5 * min, 10 * min, 3.0, actif = true), versLyon())
+        assertNull(p.question); assertNull(p.bandeau); assertFalse(p.envoyerReprise); assertEquals(0, p.trajet!!.pauses)
     }
 
-    @Test fun `apres une pause rapide le trajet reprend seul et se cumule`() {
+    @Test fun `scenario 4, aire d'autoroute, la reprise seule avec son bandeau puis l'envoi apres une minute`() {
         premier(vite = true)
         val b = trajet(42 * min, 43 * min, 1.0, actif = true)
-        val p = suivi.pas(43 * min, b, guidageActif = false, aLaMaison = false)
-        assertEquals(Decision.Reprise, p.decision); assertTrue(p.envoyerReprise); assertNull(p.question)
-        assertEquals(1, p.trajet!!.pauses); assertEquals("1 pause · 12 min", p.trajet!!.texte)
+        val p = pas(43 * min, b)
+        assertEquals(Decision.Reprise, p.decision); assertNull(p.question)
+        assertFalse(p.envoyerReprise)   // pas encore : la minute pour changer d'avis
+        assertEquals(BandeauReprise(true, "1 pause · 12 min"), p.bandeau)
         assertEquals(41.0, p.trajet!!.trajet.distanceKm, 1e-9); assertEquals(0L, p.trajet!!.trajet.startMs)
-        // La reprise n'est envoyée qu'une fois.
-        assertFalse(suivi.pas(44 * min, b, false, false).envoyerReprise)
+        val apres = pas(44 * min + 1, b)
+        assertTrue(apres.envoyerReprise); assertNull(apres.bandeau)
+        assertFalse(pas(45 * min, b).envoyerReprise)
+    }
+
+    @Test fun `scenario 4, guidage non arrive pendant le trajet precedent, reprise seule meme si le telephone se tait`() {
+        premier(guidage = versLyon())
+        val p = pas(50 * min, trajet(50 * min, 50 * min, 0.0, actif = true))
+        assertEquals(Decision.Reprise, p.decision)
+    }
+
+    @Test fun `scenario 4, guidage repris au depart, reprise seule`() {
+        premier()
+        val p = pas(50 * min, trajet(50 * min, 50 * min, 0.0, actif = true), versLyon())
+        assertEquals(Decision.Reprise, p.decision)
+    }
+
+    @Test fun `scenario 9, nouveau trajet touche pendant le bandeau, rien n'est envoye, puis reprendre est encore possible`() {
+        premier(vite = true)
+        val b = trajet(42 * min, 43 * min, 1.0, actif = true)
+        pas(43 * min, b)
+        assertTrue(suivi.repond(false, 43 * min + 10_000))
+        val p = pas(43 * min + 11_000, b)
+        assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, ""), p.bandeau); assertEquals(0, p.trajet!!.pauses)
+        assertTrue(suivi.repond(true, 43 * min + 40_000))
+        assertEquals(Decision.Reprise, pas(43 * min + 41_000, b).decision)
+        assertTrue(pas(44 * min + 41_000, b).envoyerReprise)
+        // La minute passée et la reprise dite : plus de retour.
+        assertFalse(suivi.repond(false, 45 * min))
+    }
+
+    @Test fun `scenario 2, a la maison jamais de question ni de bandeau`() {
+        premier(vite = true, ou = PointGeo(45.001, 5.001))
+        val p = pas(43 * min, trajet(42 * min, 43 * min, 1.0, actif = true), versLyon())
+        assertEquals(Decision.Nouveau, p.decision); assertNull(p.question); assertNull(p.bandeau); assertFalse(p.envoyerReprise)
+    }
+
+    @Test fun `scenario 3, destination atteinte annoncee, nouveau trajet`() {
+        premier(guidage = versLyon(arrive = true))
+        val p = pas(50 * min, trajet(50 * min, 50 * min, 0.0, actif = true))
+        assertEquals(Decision.Nouveau, p.decision); assertNull(p.question); assertNull(p.bandeau)
+    }
+
+    @Test fun `scenario 3, arrete a moins de 300 m de la destination, nouveau trajet`() {
+        premier(vite = true, ou = PointGeo(45.761, 4.841), guidage = versLyon())
+        val p = pas(70 * min, trajet(70 * min, 70 * min, 0.0, actif = true))
+        assertEquals(Decision.Nouveau, p.decision); assertNull(p.question)
     }
 
     @Test fun `la vitesse de plus de 5 min avant l'arret ne compte pas`() {
-        suivi.allure(20 * min, 130.0, 90.0)
-        suivi.allure(29 * min, 50.0, 90.0)
+        suivi.allure(20 * min, 130.0, 90.0, aire)
+        suivi.allure(29 * min, 50.0, 90.0, aire)
         suivi.trajetFini(trajet(0, 30 * min, 40.0))
-        val p = suivi.pas(43 * min, trajet(42 * min, 43 * min, 1.0, actif = true), false, false)
-        assertEquals(Decision.Attendre, p.decision)
+        assertEquals(Decision.Attendre, pas(43 * min, trajet(42 * min, 43 * min, 1.0, actif = true)).decision)
     }
 
     @Test fun `le meme cap se juge une fois la voiture lancee`() {
         premier(cap = 90.0)
         val b = trajet(42 * min, 42 * min, 0.0, actif = true)
-        assertEquals(Decision.Attendre, suivi.pas(42 * min, b, false, false).decision)
-        suivi.allure(42 * min + 5_000, 5.0, 270.0)   // trop lent : le cap ne compte pas encore
-        assertEquals(Decision.Attendre, suivi.pas(42 * min + 6_000, b, false, false).decision)
-        suivi.allure(42 * min + 20_000, 40.0, 100.0)
-        val p = suivi.pas(42 * min + 21_000, b, false, false)
-        assertEquals(Decision.Reprise, p.decision); assertTrue(p.envoyerReprise)
+        assertEquals(Decision.Attendre, pas(42 * min, b).decision)
+        suivi.allure(42 * min + 5_000, 5.0, 270.0, aire)   // trop lent : le cap ne compte pas encore
+        assertEquals(Decision.Attendre, pas(42 * min + 6_000, b).decision)
+        suivi.allure(42 * min + 20_000, 40.0, 100.0, aire)
+        assertEquals(Decision.Reprise, pas(42 * min + 21_000, b).decision)
     }
 
-    @Test fun `le cap oppose ou qui ne vient pas pose la question`() {
+    @Test fun `le cap se calcule entre deux positions du GPS`() {
+        suivi.allure(28 * min, 50.0, null, PointGeo(45.5, 5.0))
+        suivi.allure(29 * min, 50.0, null, PointGeo(45.5, 5.01))   // vers l'est : 90°
+        suivi.trajetFini(trajet(0, 30 * min, 40.0))
+        val b = trajet(42 * min, 42 * min, 0.0, actif = true)
+        pas(42 * min, b)
+        suivi.allure(42 * min + 10_000, 40.0, null, PointGeo(45.5, 5.02))
+        suivi.allure(42 * min + 20_000, 40.0, null, PointGeo(45.5, 5.03))
+        assertEquals(Decision.Reprise, pas(42 * min + 21_000, b).decision)
+    }
+
+    @Test fun `scenario 5, sans indice la question est posee et dite une fois`() {
         premier(cap = 90.0)
         val b = trajet(42 * min, 42 * min, 0.0, actif = true)
-        suivi.pas(42 * min, b, false, false)
-        val p = suivi.pas(42 * min + SuiviReprise.ATTENTE_CAP_MS + 1, b, false, false)
-        assertEquals(Decision.Question, p.decision); assertNotNull(p.question); assertFalse(p.envoyerReprise)
-        assertEquals(12, p.question!!.arretMin)
+        pas(42 * min, b)
+        val p = pas(42 * min + SuiviReprise.ATTENTE_CAP_MS + 1, b)
+        assertEquals(Decision.Question, p.decision); assertEquals(12, p.question!!.arretMin); assertTrue(p.direQuestion)
+        assertNull(p.question!!.vers); assertFalse(p.question!!.defautReprise)
+        assertFalse(pas(42 * min + SuiviReprise.ATTENTE_CAP_MS + 2_000, b).direQuestion)
     }
 
-    @Test fun `oui a la question reprend et envoie la reprise`() {
+    @Test fun `scenario 5, de 45 min a 3 h la question dit vers ou l'on allait`() {
+        premier(guidage = versLyon())
+        val p = pas(91 * min, trajet(90 * min, 91 * min, 1.0, actif = true))
+        assertEquals("Lyon", p.question!!.vers); assertTrue(p.question!!.defautReprise)
+    }
+
+    @Test fun `scenario 6, une nuit d'etape avec un guidage non arrive pose la question`() {
+        premier(guidage = versLyon())
+        val p = pas(12 * h, trajet(12 * h, 12 * h, 0.0, actif = true))
+        assertEquals(Decision.Question, p.decision); assertEquals("Lyon", p.question!!.vers)
+    }
+
+    @Test fun `scenario 6, plus de 3 h sans guidage, nouveau trajet`() {
+        premier(vite = true)
+        assertEquals(Decision.Nouveau, pas(5 * h, trajet(5 * h, 5 * h, 0.0, actif = true)).decision)
+    }
+
+    @Test fun `oui a la question reprend, l'envoi suit la minute`() {
         premier()
         val b = trajet(90 * min, 91 * min, 1.0, actif = true)
-        assertNotNull(suivi.pas(91 * min, b, false, false).question)
-        assertTrue(suivi.repond(oui = true))
-        val p = suivi.pas(92 * min, b, false, false)
+        assertNotNull(pas(91 * min, b).question)
+        assertTrue(suivi.repond(true, 92 * min))
+        val p = pas(92 * min, b)
         assertNull(p.question); assertEquals(1, p.trajet!!.pauses); assertEquals("1 pause · 1 h 00", p.trajet!!.texte)
+        assertEquals(BandeauReprise(true, "1 pause · 1 h 00"), p.bandeau)
+        assertTrue(pas(93 * min, b).envoyerReprise)
     }
 
     @Test fun `nouveau trajet a la question ne cumule rien`() {
         premier()
         val b = trajet(90 * min, 91 * min, 1.0, actif = true)
-        suivi.pas(91 * min, b, false, false)
-        assertFalse(suivi.repond(oui = false))
-        val p = suivi.pas(92 * min, b, false, false)
+        pas(91 * min, b)
+        assertTrue(suivi.repond(false, 91 * min))
+        val p = pas(92 * min, b)
         assertNull(p.question); assertEquals(0, p.trajet!!.pauses); assertEquals(1.0, p.trajet!!.trajet.distanceKm, 1e-9)
+        assertFalse(p.envoyerReprise)
     }
 
-    @Test fun `la question sans reponse s'efface et vaut nouveau trajet`() {
+    @Test fun `scenario 7, la question sans reponse au bout de 10 min, nouveau trajet par defaut`() {
         premier()
         val b = trajet(90 * min, 91 * min, 1.0, actif = true)
-        suivi.pas(91 * min, b, false, false)
-        val p = suivi.pas(91 * min + SuiviReprise.QUESTION_TENUE_MS + 1, b, false, false)
-        assertNull(p.question); assertEquals(Decision.Nouveau, p.decision)
-        assertFalse(suivi.repond(oui = true))
+        pas(91 * min, b)
+        val p = pas(91 * min + SuiviReprise.QUESTION_TENUE_MS + 1, b)
+        assertNull(p.question); assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, ""), p.bandeau)
+    }
+
+    @Test fun `scenario 7, la question sans reponse apres 2 min de roulage, reprise par defaut apres l'autoroute`() {
+        premier(vite = true)
+        val b = trajet(90 * min, 91 * min, 1.0, actif = true)
+        assertNotNull(pas(91 * min, b).question)
+        var a = 91 * min
+        repeat(125) { a += 1_000; suivi.allure(a, 50.0, null, aire) }
+        val p = pas(a, b)
+        assertEquals(Decision.Reprise, p.decision); assertNull(p.question); assertNotNull(p.bandeau)
+        assertTrue(pas(a + 61_000, b).envoyerReprise)
+    }
+
+    @Test fun `la question se tient tant que la voiture roule peu`() {
+        premier()
+        val b = trajet(90 * min, 91 * min, 1.0, actif = true)
+        pas(91 * min, b)
+        var a = 91 * min
+        repeat(300) { a += 1_000; suivi.allure(a, 5.0, null, aire) }   // au pas, sur le parking
+        assertNotNull(pas(a, b).question)
+    }
+
+    @Test fun `reglage coupe, ni question ni bandeau hors reprise seule`() {
+        premier()
+        val p = pas(91 * min, trajet(90 * min, 91 * min, 1.0, actif = true), proposer = false)
+        assertEquals(Decision.Nouveau, p.decision); assertNull(p.question); assertNull(p.bandeau)
     }
 
     @Test fun `trois troncons repris font deux pauses`() {
         premier(vite = true)
         val b = trajet(40 * min, 70 * min, 30.0, actif = true)
-        suivi.pas(40 * min, b, true, false)
-        suivi.allure(69 * min, 120.0, 90.0)
-        suivi.trajetFini(b.copy(active = false))
+        pas(40 * min, b, versLyon())
+        suivi.allure(69 * min, 120.0, 90.0, aire)
+        assertTrue(suivi.trajetFini(b.copy(active = false)))   // fini avant la fin de la minute : la reprise part là
         assertEquals(1, suivi.dernier!!.pauses)
         val c = trajet(85 * min, 86 * min, 2.0, actif = true)
-        val p = suivi.pas(86 * min, c, false, false)
+        val p = pas(86 * min, c)
         assertEquals(2, p.trajet!!.pauses); assertEquals("2 pauses · 25 min", p.trajet!!.texte)
         assertEquals(72.0, p.trajet!!.trajet.distanceKm, 1e-9)
     }
@@ -191,27 +349,62 @@ class RepriseTest {
     @Test fun `entre deux trajets le dernier montre est le cumul`() {
         premier(vite = true)
         val b = trajet(40 * min, 70 * min, 30.0, actif = true)
-        suivi.pas(40 * min, b, true, false)
+        pas(40 * min, b, versLyon())
         suivi.trajetFini(b.copy(active = false))
-        val p = suivi.pas(75 * min, null, false, false)
+        val p = pas(75 * min, null)
         assertEquals(70.0, p.trajet!!.trajet.distanceKm, 1e-9); assertFalse(p.trajet!!.trajet.active); assertEquals("1 pause · 10 min", p.trajet!!.texte)
     }
 
-    @Test fun `l'application arretee pendant la pause retrouve le trajet precedent et la decision`() {
+    @Test fun `un trajet fini deja vu est sans effet (le lancement de l'application)`() {
+        val t = premier(vite = true)
+        assertFalse(suivi.trajetFini(t))
+        suivi = SuiviReprise(memoire)
+        assertFalse(suivi.trajetFini(t))
+        assertEquals(Decision.Reprise, pas(43 * min, trajet(42 * min, 43 * min, 1.0, actif = true)).decision)
+    }
+
+    @Test fun `scenario 8, l'application arretee pendant la pause garde l'allure, la position et le guidage`() {
+        // Le trajet roule ; l'application est tuée avant qu'il ne se ferme (contact coupé).
+        suivi.pas(min, trajet(0, min, 1.0, actif = true), versLyon(), maison)
+        suivi.allure(28 * min, 120.0, 90.0, aire)
+        suivi = SuiviReprise(memoire)
+        // Relancée, SuiviTrajet ferme le trajet gardé : il arrive à la reprise au premier état.
+        suivi.trajetFini(trajet(0, 30 * min, 40.0))
+        suivi = SuiviReprise(memoire)
+        val b = trajet(52 * min, 53 * min, 1.0, actif = true)
+        val p = pas(53 * min, b)
+        // 22 min d'arrêt, le guidage vers Lyon pas arrivé, gardés malgré deux relances : reprise seule.
+        assertEquals(Decision.Reprise, p.decision)
+        assertEquals(1, p.trajet!!.pauses)
+    }
+
+    @Test fun `scenario 8, la decision et la minute d'annulation survivent a l'application tuee`() {
         premier(vite = true)
         suivi = SuiviReprise(memoire)
         val b = trajet(42 * min, 43 * min, 1.0, actif = true)
-        assertEquals(Decision.Reprise, suivi.pas(43 * min, b, false, false).decision)
+        assertEquals(Decision.Reprise, pas(43 * min, b).decision)
         suivi = SuiviReprise(memoire)
-        val p = suivi.pas(50 * min, b, false, false)
-        assertEquals(1, p.trajet!!.pauses); assertFalse(p.envoyerReprise)
+        val p = pas(43 * min + 30_000, b)
+        assertEquals(1, p.trajet!!.pauses); assertFalse(p.envoyerReprise); assertNotNull(p.bandeau)
+        assertTrue(pas(44 * min + 1, b).envoyerReprise)
+        suivi = SuiviReprise(memoire)
+        assertFalse(pas(45 * min, b).envoyerReprise)
+    }
+
+    @Test fun `l'ancienne forme gardee se lit encore`() {
+        memoire.ecrit(SuiviReprise.CLE_PRECEDENT, "0|0|${25 * min}|90.0|" + GardeTrajet.encode(trajet(0, 30 * min, 40.0)))
+        memoire.ecrit(SuiviReprise.CLE_ALLURE, "|")
+        suivi = SuiviReprise(memoire)
+        suivi.allure(42 * min, 50.0, null, aire)
+        assertEquals(Decision.Reprise, pas(43 * min, trajet(42 * min, 43 * min, 1.0, actif = true)).decision)
     }
 
     @Test fun `une memoire abimee repart de zero sans tomber`() {
         memoire.ecrit(SuiviReprise.CLE_PRECEDENT, "n'importe quoi|||")
         memoire.ecrit(SuiviReprise.CLE_COURANT, "x|y|z")
+        memoire.ecrit(SuiviReprise.CLE_ALLURE, "a|b|c|d|e|f|g|h|i|j")
         suivi = SuiviReprise(memoire)
-        val p = suivi.pas(10 * min, trajet(5 * min, 10 * min, 3.0, actif = true), true, false)
+        val p = pas(10 * min, trajet(5 * min, 10 * min, 3.0, actif = true), versLyon())
         assertNull(p.question); assertEquals(0, p.trajet!!.pauses)
     }
 
@@ -219,7 +412,7 @@ class RepriseTest {
         premier(vite = true)
         suivi.oublie()
         assertNull(memoire.lit(SuiviReprise.CLE_PRECEDENT))
-        val p = suivi.pas(43 * min, trajet(42 * min, 43 * min, 1.0, actif = true), true, false)
+        val p = pas(43 * min, trajet(42 * min, 43 * min, 1.0, actif = true), versLyon())
         assertEquals(0, p.trajet!!.pauses); assertFalse(p.envoyerReprise)
     }
 }
