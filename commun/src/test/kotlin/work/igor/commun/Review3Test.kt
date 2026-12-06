@@ -168,6 +168,11 @@ class Review3WireTest {
         assertNull(CarReport.next(inCar = false, current = s, last = null))
         assertEquals(s, CarReport.next(inCar = true, current = s, last = null))
         assertNull(CarReport.next(inCar = true, current = s, last = s))
+        // Rien n'a changé, mais une minute est passée : il repart (l'autoradio qui se reconnecte le retrouve).
+        assertNull(CarReport.next(inCar = true, current = s, last = s, depuisMs = 59_999))
+        assertEquals(s, CarReport.next(inCar = true, current = s, last = s, depuisMs = 60_000))
+        // Hors de la voiture : jamais de rappel.
+        assertNull(CarReport.next(inCar = false, current = s, last = CarReport.EMPTY, depuisMs = 600_000))
         // Out of the car: once empty, then nothing.
         val empty = CarReport.next(inCar = false, current = s, last = s)!!
         assertEquals(CallInfo(CallStatus.None, null, null), empty.call)

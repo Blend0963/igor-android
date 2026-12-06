@@ -28,9 +28,17 @@ object CallGuard {
 object CarReport {
     val EMPTY = PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false))
 
-    /** What to send now, or null for nothing. */
-    fun next(inCar: Boolean, current: PhoneState, last: PhoneState?): PhoneState? =
-        if (inCar) current.takeIf { it != last } else EMPTY.takeIf { last != null && last != EMPTY }
+    /**
+     * Dans la voiture, l'état repart aussi sans changement toutes les [RAPPEL_MS] : le site ne donne à un autoradio qui
+     * se (re)connecte que l'état reçu depuis moins de 10 min (`PHONE_STATE_FRESH`). Sans ce rappel, un téléphone posé
+     * sans musique ni appel disparaissait (« absent », « le téléphone a quitté le socle ») passé ce délai.
+     */
+    const val RAPPEL_MS = 60_000L
+
+    /** What to send now, or null for nothing. [depuisMs]: time since the last state actually sent (null: never). */
+    fun next(inCar: Boolean, current: PhoneState, last: PhoneState?, depuisMs: Long? = null): PhoneState? =
+        if (inCar) current.takeIf { it != last || (depuisMs != null && depuisMs >= RAPPEL_MS) }
+        else EMPTY.takeIf { last != null && last != EMPTY }
 }
 
 /** A picture's size, read before it is decoded: cut down to [MAX_SIDE] a side, refused past [MAX_PIXELS]. */
