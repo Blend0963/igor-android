@@ -77,7 +77,7 @@ data class EntreeRoute(
     val moteur: MoteurUsine? = null,
     /** La reprise du trajet ([work.igor.voiture.trajet.SuiviReprise.pas]) ; null : rien à en dire. */
     val reprise: PasReprise? = null,
-    /** Depuis quand le lien avec le site est perdu ; null : inconnu. */
+    /** Depuis quand le lien avec le site est coupé (délai de grâce compris : [lien] peut dire encore « en direct ») ; null : il ne l'est pas, ou inconnu. */
     val horsLigneDepuis: Long? = null,
     val echeances: List<EcheanceIgor> = emptyList(),
     /** Les stations devant vous (`car_fuel`), pour Igor ; null : pas demandées ou pas de réponse. */
@@ -184,7 +184,9 @@ class PiloteRoute(
         val vitesse = Regles.valeur(v, Pids.VITESSE)
         val appaire = e.lien != EtatLien.NonAppaire
         val lien = if (e.lien == EtatLien.EnDirect) Lien.EnLigne else Lien.HorsLigne
-        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, milieu.jonction, relais, e.relaisPermis)
+        // Coupé mais encore « en direct » : le délai de grâce du lien (`GraceLien`) court.
+        val lienCoupe = e.lien == EtatLien.EnDirect && e.horsLigneDepuis != null
+        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, milieu.jonction, relais, e.relaisPermis, lienCoupe)
 
         // Le mode dégradé suit ce que la colonne voudrait relayer.
         val voulu = guidage.vue(ambiance()).relaisVoulu

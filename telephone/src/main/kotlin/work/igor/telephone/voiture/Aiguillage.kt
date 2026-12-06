@@ -63,6 +63,8 @@ sealed interface Suite {
     data class Trajet(val geste: GesteTrajet) : Suite
     /** Le cran de la voix du guidage (réglage de l'autoradio). */
     data class Voix(val mode: ModeVoix) : Suite
+    /** « Voix du guidage » : Igor ou Android. */
+    data class VoixGuidage(val choix: work.igor.commun.explorer.guidage.ChoixVoix) : Suite
     /** Waze, avec ce lien (vérifié : celui de Waze). */
     data class Waze(val lien: String) : Suite
     /** Un geste de l'écran Route que le pilote fait lui-même (frise, vignette, itinéraire, Igor). */
@@ -135,6 +137,7 @@ object Aiguillage {
         // La route guidée : le trajet part au téléphone par le site ; le reste se fait sur l'autoradio.
         is GesteAutoradio.Trajet -> if (c.appaire) Suite.Trajet(g.geste) else Suite.SansEffet(NON_APPAIRE)
         is GesteAutoradio.Voix -> Suite.Voix(g.mode)
+        is GesteAutoradio.VoixGuidage -> Suite.VoixGuidage(g.choix)
         is GesteAutoradio.Waze -> if (lienWaze(g.lien)) Suite.Waze(g.lien) else Suite.SansEffet("Ce lien n'est pas celui de Waze.")
         is GesteAutoradio.PointFrise, GesteAutoradio.ToucheVignette, is GesteAutoradio.Itineraire, GesteAutoradio.BulleIgor, GesteAutoradio.OeilIgor,
         is GesteAutoradio.ActionEncart -> Suite.Route(g)

@@ -3,6 +3,7 @@ package work.igor.voiture.ecrans
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import work.igor.commun.explorer.guidage.ChoixVoix
 import work.igor.commun.explorer.guidage.ModeVoix
 import work.igor.commun.guidage.GesteTrajet
 import work.igor.voiture.EtatVoiture
@@ -129,6 +130,10 @@ data class ReglagesAutoradio(
     val rapportsAppris: List<Double> = emptyList(),
     /** Le cran de la voix du guidage (bouton Voix de la barre du GPS). */
     val voix: ModeVoix = ModeVoix.TOUT,
+    /** « Voix du guidage » : celle d'Igor (par défaut, Android en relais) ou celle d'Android. */
+    val voixGuidage: ChoixVoix = ChoixVoix.IGOR,
+    /** Qui parle en ce moment pour la route, et pourquoi (« La voix d'Android parle : … ») ; null : pas encore su. */
+    val quiParleGuidage: String? = null,
     /** Waze est installé sur l'autoradio (« Continuer avec Waze »). */
     val wazeInstalle: Boolean = false,
     /** Le carburant choisi dans Stations. */
@@ -205,6 +210,8 @@ sealed interface GesteAutoradio {
     data class Trajet(val geste: GesteTrajet) : GesteAutoradio
     /** Le cran de la voix du guidage. */
     data class Voix(val mode: ModeVoix) : GesteAutoradio
+    /** « Voix du guidage » : Igor ou Android. */
+    data class VoixGuidage(val choix: ChoixVoix) : GesteAutoradio
     /** Ouvrir Waze sur l'autoradio, avec ce lien (`Boutons.lienWaze`). */
     data class Waze(val lien: String) : GesteAutoradio
     /** Un point de la frise touché (sa vignette s'ouvre ou se ferme). */
