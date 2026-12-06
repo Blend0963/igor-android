@@ -250,6 +250,8 @@ class PhoneStateReporter(context: Context) {
     private var scope: CoroutineScope? = null
     private val throttle = Throttle(1_000)
     private var last: PhoneState? = null
+    /** Quand le dernier état est vraiment parti (horloge monotone) ; null : jamais. */
+    private var lastAt: Long? = null
     private var pending: Job? = null
 
     fun start() {
@@ -271,6 +273,7 @@ class PhoneStateReporter(context: Context) {
         // L'autoradio ne garde rien du téléphone : une fois l'état vide, si quelque chose était parti.
         val was = last
         last = null
+        lastAt = null
         if (was != null && was != CarReport.EMPTY) CoroutineScope(Dispatchers.IO).launch { send(CarReport.EMPTY) }
     }
 
@@ -293,7 +296,8 @@ class PhoneStateReporter(context: Context) {
 
     private fun next(): PhoneState? {
         val inCar = CarLink.connected.value
-        return CarReport.next(inCar, read(inCar), last)
+        val depuis = lastAt?.let { android.os.SystemClock.elapsedRealtime() - it }
+        return CarReport.next(inCar, read(inCar), last, depuis)
     }
 
     private fun offer() {
@@ -304,7 +308,7 @@ class PhoneStateReporter(context: Context) {
             if (wait > 0) delay(wait)
             val now = next() ?: return@launch
             throttle.sent(System.currentTimeMillis())
-            if (kotlinx.coroutines.withContext(Dispatchers.IO) { send(now) }) last = now
+            if (kotlinx.coroutines.withContext(Dispatchers.IO) { send(now) }) { last = now; lastAt = android.os.SystemClock.elapsedRealtime() }
         }
     }
 
