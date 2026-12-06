@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import work.igor.commun.Board
 import work.igor.commun.BoardRef
@@ -198,7 +199,7 @@ object House {
             load(c)
             for (name in _others.value.keys) {
                 val b = try { Board.of(c.tableau(name)) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                if (b != null) _others.value = _others.value + (name to b)
+                if (b != null) _others.update { it + (name to b) }
             }
         }
         return r

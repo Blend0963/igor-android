@@ -108,7 +108,7 @@ object Rouleau {
     }
 
     /** « HH:MM » à partir de l'heure et des minutes (ramenées dans leurs bornes). */
-    fun hhmm(h: Int, m: Int): String = "%02d:%02d".format(Math.floorMod(h, 24), Math.floorMod(m, 60))
+    fun hhmm(h: Int, m: Int): String = String.format(java.util.Locale.ROOT, "%02d:%02d", Math.floorMod(h, 24), Math.floorMod(m, 60))
 
     /** L'heure et les minutes d'une heure lue (« 07:30 », « 06:45:00 ») ; 07:00 si elle est illisible. */
     fun lit(s: String): Pair<Int, Int> {
@@ -116,5 +116,5 @@ object Rouleau {
         return h.substring(0, 2).toInt() to h.substring(3, 5).toInt()
     }
 
-    fun deux(v: Int): String = "%02d".format(v)
+    fun deux(v: Int): String = String.format(java.util.Locale.ROOT, "%02d", v)
 }

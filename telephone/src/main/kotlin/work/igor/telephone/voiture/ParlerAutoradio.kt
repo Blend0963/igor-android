@@ -18,7 +18,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import work.igor.telephone.EnregistreurAutoradio
 import work.igor.telephone.House
@@ -108,7 +110,7 @@ internal object ParlerAutoradio {
             musique.ecoute()
             etat = ecoute(ctx, enregistreur, sensibilite, actif) { etat = it } ?: run { delay(4_000); onFerme(); return@LaunchedEffect }
             val avant = House.talk.lines.value.size
-            val audio = enregistreur.stop()
+            val audio = withContext(Dispatchers.IO) { enregistreur.stop() }
             if (audio == null) { etat = EtatParler.Echec("C'était trop court."); delay(4_000); onFerme(); return@LaunchedEffect }
             etat = EtatParler.Reflechit()
             // L'autoradio fait lui-même « lis mes messages » et « c'est quoi cette chanson ? » : rien ne part à Igor.
@@ -154,7 +156,11 @@ internal object ParlerAutoradio {
     private suspend fun ecoute(ctx: Context, r: EnregistreurAutoradio, s: Sensibilite, actif: java.util.concurrent.atomic.AtomicBoolean, montre: (EtatParler) -> Unit): EtatParler? {
         if (!actif.get()) return null
         try {
-            r.start(Autoradio.reglageMicro(ctx)) {}
+            // Hors du fil de l'écran : ouvrir le micro peut prendre plusieurs centaines de millisecondes sur l'autoradio,
+            // pendant que l'œil s'ouvre (c'était la saccade de l'ouverture).
+            val reglage = Autoradio.reglageMicro(ctx)
+            withContext(Dispatchers.IO) { r.start(reglage) {} }
+            if (!actif.get()) { withContext(Dispatchers.IO) { r.stopQuietly() }; return null }
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             montre(EtatParler.Echec("Le micro ne répond pas.")); return null
         }
@@ -167,7 +173,7 @@ internal object ParlerAutoradio {
         while (r.recording) {
             delay(100)
             if (!actif.get()) { r.stopQuietly(); return null }
-            val brut = r.amplitude()
+            val brut = withContext(Dispatchers.IO) { r.amplitude() }
             val maintenant = SystemClock.elapsedRealtime() - t0
             if (r.source != source) { source = r.source; gain = GainVoixFaible() }
             val l = ecoute.lit(gain.applique(brut, maintenant), maintenant)

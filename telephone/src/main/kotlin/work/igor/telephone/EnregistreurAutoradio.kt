@@ -18,6 +18,7 @@ class EnregistreurAutoradio(context: Context) : EnregistreurVoix {
     private var actif: EnregistreurVoix = pcm
     /** Les refus des méthodes qui ne se sont pas ouvertes. */
     private var refusAvant: List<Pair<Int, String>> = emptyList()
+    private var refusTout = false
 
     /** La méthode du réglage, prise par [start]. */
     var methode: MethodeMicro = MethodeMicro.Automatique
@@ -28,9 +29,10 @@ class EnregistreurAutoradio(context: Context) : EnregistreurVoix {
         start(ChoixMicro.sources(r.source), onLimit = onLimit)
     }
 
-    override fun start(sources: List<Int>, maxMs: Int, onLimit: () -> Unit) {
+    @Synchronized override fun start(sources: List<Int>, maxMs: Int, onLimit: () -> Unit) {
         stopQuietly()
         refusAvant = emptyList()
+        refusTout = false
         var erreur: Exception? = null
         for (l in ChoixMicro.lecteurs(methode)) {
             val e: EnregistreurVoix = if (l == Lecteur.AudioRecord) pcm else media
@@ -44,22 +46,24 @@ class EnregistreurAutoradio(context: Context) : EnregistreurVoix {
                 refusAvant = refusAvant + e.refusees.map { (s, raison) -> s to "$court : $raison" }
             }
         }
+        // Tout a échoué : les raisons sont déjà toutes dans refusAvant (pas en double).
         actif = pcm
+        refusTout = true
         throw erreur ?: IllegalStateException("aucun micro")
     }
 
     override val recording: Boolean get() = actif.recording
     override val source: Int? get() = actif.source
-    override val refusees: List<Pair<Int, String>> get() = refusAvant + actif.refusees
+    override val refusees: List<Pair<Int, String>> get() = if (refusTout) refusAvant else refusAvant + actif.refusees
     override val derniere: Int get() = actif.derniere
     override val plusForte: Int get() = actif.plusForte
     override val lecteur: Lecteur get() = actif.lecteur
     override val frequence: Int? get() = actif.frequence
     override val mime: String get() = actif.mime
 
-    override fun amplitude(): Int = actif.amplitude()
-    override fun stop(): ByteArray? = actif.stop()
-    override fun stopQuietly() {
+    @Synchronized override fun amplitude(): Int = actif.amplitude()
+    @Synchronized override fun stop(): ByteArray? = actif.stop()
+    @Synchronized override fun stopQuietly() {
         pcm.stopQuietly()
         media.stopQuietly()
     }

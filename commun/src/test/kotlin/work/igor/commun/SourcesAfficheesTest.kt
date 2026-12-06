@@ -25,6 +25,13 @@ class SourcesAfficheesTest {
         assertEquals(listOf("HDMI 1", "Console", "Wi-Fi", "USB"), l.map { it.nom })
     }
 
+    @Test fun `une source que le site refuserait n'est pas proposee`() {
+        val drole = st("""{"source_list":["HDMI 1","HDMI 2 ","<TV>","Bien\u0007","${"x".repeat(61)}"," ","USB"]}""")
+        assertEquals(listOf("HDMI 1", "USB"), SourcesAffichees.lignes(drole, null).map { it.source })
+        assertTrue(SourcesAffichees.acceptee("Wi-Fi"))
+        assertTrue(!SourcesAffichees.acceptee("a\u2028b"))
+    }
+
     @Test fun `une tuile qui ne choisit rien affiche tout`() {
         assertEquals(listOf(true, true, true, true), SourcesAffichees.lignes(vp, TileSpec(vp.entityId, null, null)).map { it.affichee })
         assertEquals(4, SourcesAffichees.lignes(vp, null).count { it.affichee })

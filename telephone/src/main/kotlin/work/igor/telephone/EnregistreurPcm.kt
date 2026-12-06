@@ -47,7 +47,9 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
     private var debut = 0L
     private var plusFort = 0
 
-    override val recording: Boolean get() = lecture != null
+    override val recording: Boolean get() = lecture != null && enCours
+    /** Change à chaque ouverture : un `onLimit` posté pour un enregistrement fini ne touche pas le suivant. */
+    @Volatile private var session = 0
     override val lecteur = Lecteur.AudioRecord
     override val mime = MIME
     @Volatile override var source: Int? = null
@@ -61,7 +63,7 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
     @Volatile override var plusForte = 0
         private set
 
-    override fun amplitude(): Int {
+    @Synchronized override fun amplitude(): Int {
         if (lecture == null) return 0
         val a = crete.getAndSet(0)
         plusFort = maxOf(plusFort, a)
@@ -79,7 +81,7 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
         return a
     }
 
-    override fun start(sources: List<Int>, maxMs: Int, onLimit: () -> Unit) {
+    @Synchronized override fun start(sources: List<Int>, maxMs: Int, onLimit: () -> Unit) {
         stopQuietly()
         meter = VoiceMeter()
         refusees = emptyList()
@@ -90,8 +92,10 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
 
     private fun ouvre(sources: List<Int>, maxMs: Int, onLimit: () -> Unit) {
         stopQuietly()
-        // Un enregistrement laissé par un processus tué en route n'est pas gardé non plus.
-        context.cacheDir.listFiles { f -> f.name.startsWith("voix") && f.name.endsWith(".wav") }?.forEach { it.delete() }
+        // Un enregistrement laissé par un processus tué en route n'est pas gardé non plus ; ceux de moins de 5 min peuvent
+        // être ceux d'une autre écoute en cours (une autre instance), on les laisse.
+        val vieux = System.currentTimeMillis() - 5 * 60_000L
+        context.cacheDir.listFiles { f -> f.name.startsWith("voix") && f.name.endsWith(".wav") && f.lastModified() < vieux }?.forEach { it.delete() }
         var erreur: Exception? = null
         val liste = sources.ifEmpty { listOf(MediaRecorder.AudioSource.MIC) }
         for ((i, s) in liste.withIndex()) {
@@ -116,7 +120,9 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
             debut = android.os.SystemClock.elapsedRealtime()
             plusFort = 0
             enCours = true
-            fil = Thread({ lit(ar, hz, raf, maxMs.toLong() * Pcm.FREQUENCE / 1000 * 2, onLimit) }, "igor-micro").apply { start() }
+            val ici = ++session
+            val limite = { principal.post { if (session == ici) onLimit() }; Unit }
+            fil = Thread({ lit(ar, hz, raf, maxMs.toLong() * Pcm.FREQUENCE / 1000 * 2, limite) }, "igor-micro").apply { start() }
             return
         }
         source = null
@@ -162,7 +168,7 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
                 for (j in 0 until k) octetsTampon.putShort(s[j])
                 raf.write(octetsTampon.array(), 0, k * 2)
                 octets += k * 2
-                if (octets >= max) { principal.post { onLimit() }; break }
+                if (octets >= max) { enCours = false; onLimit(); break }
             }
         } catch (_: Exception) {
             // Le fichier fermé sous lui (arrêt) : ce qui est écrit reste.
@@ -175,27 +181,31 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
         lecture = null
         enCours = false
         runCatching { ar.stop() }
-        runCatching { fil?.join(1_000) }
+        val f0 = fil
+        runCatching { f0?.join(1_000) }
         fil = null
+        // Le fil encore vivant après 1 s : le fichier pourrait encore bouger sous l'en-tête, il n'est pas envoyé.
+        val vivant = f0?.isAlive == true
+        session++
         ar.release()
         Recorder._level.value = VoiceLevel.Quiet
         val raf = sortie
         sortie = null
         val f = file
         file = null
-        val ok = runCatching { raf?.apply { seek(0); write(Pcm.entete(octets)) } }.isSuccess
+        val ok = !vivant && runCatching { raf?.apply { seek(0); write(Pcm.entete(octets)) } }.isSuccess
         runCatching { raf?.close() }
         if (!ok) { f?.delete(); return null }
         return f
     }
 
-    override fun stop(): ByteArray? {
+    @Synchronized override fun stop(): ByteArray? {
         val f = ferme() ?: return null
         val bytes = try { f.readBytes() } catch (_: Exception) { null } finally { f.delete() }
         return bytes?.takeIf { it.size > TROP_COURT }
     }
 
-    override fun stopQuietly() {
+    @Synchronized override fun stopQuietly() {
         ferme()?.delete()
         Recorder._level.value = VoiceLevel.Quiet
     }

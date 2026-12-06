@@ -393,7 +393,7 @@ class SiteClient(
      */
     suspend fun sourcesAffichees(entity: String, visibles: List<String>): Outcome {
         if (!Regex("^media_player\\.[a-z0-9_]{1,100}$").matches(entity)) return Outcome.Failed("Ce n'est pas un lecteur.")
-        if (visibles.isEmpty() || visibles.size > SourcesAffichees.MAX_VISIBLES || visibles.any { it.isEmpty() || it.length > 60 }) return Outcome.Failed("Le site a refusé ce réglage.")
+        if (visibles.isEmpty() || visibles.size > SourcesAffichees.MAX_VISIBLES || visibles.any { !SourcesAffichees.acceptee(it) }) return Outcome.Failed("Le site a refusé ce réglage.")
         val body = JsonObject(mapOf("entity_id" to JsonPrimitive(entity), "visibles" to JsonArray(visibles.map(::JsonPrimitive))))
         val a = signed("POST", "/site/app/sources", body.toString().toByteArray())
         return when (a.status) {

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -157,7 +158,7 @@ internal fun BarreMicro(m: LectureMicro, modifier: Modifier = Modifier) {
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Texte("micro", 14, Couleurs.pale, lignes = 1)
-        Canvas(Modifier.padding(horizontal = 10.dp).width(240.dp).height(14.dp)) {
+        Canvas(Modifier.padding(horizontal = 10.dp).width(240.dp).height(14.dp).graphicsLayer()) {
             val h = size.height
             drawRoundRect(Couleurs.trait, size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
             val w = size.width * m.niveau.coerceIn(0f, 1f)
@@ -171,16 +172,18 @@ internal fun BarreMicro(m: LectureMicro, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Reflechit(e: EtatParler.Reflechit, reduits: Boolean) {
-    val angle = if (reduits) 300f else {
-        val t = rememberInfiniteTransition(label = "réflexion")
-        t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "arc").value
-    }
+    // L'arc tourne par sa couche (lu seulement là) : rien n'est redessiné ni recomposé à chaque image.
+    val t = rememberInfiniteTransition(label = "réflexion")
+    val angle = t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "arc")
     Column(Modifier.fillMaxSize().padding(top = 62.dp, bottom = 22.dp, start = 180.dp, end = 180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(210.dp)) {
                 val e2 = 5.dp.toPx()
                 drawCircle(Couleurs.trait, radius = size.minDimension / 2 - e2, style = Stroke(e2))
-                drawArc(Couleurs.rouge, angle, 70f, false, Offset(e2, e2), Size(size.width - 2 * e2, size.height - 2 * e2), style = Stroke(e2, cap = StrokeCap.Round))
+            }
+            Canvas(Modifier.size(210.dp).graphicsLayer { rotationZ = if (reduits) 300f else angle.value }) {
+                val e2 = 5.dp.toPx()
+                drawArc(Couleurs.rouge, 0f, 70f, false, Offset(e2, e2), Size(size.width - 2 * e2, size.height - 2 * e2), style = Stroke(e2, cap = StrokeCap.Round))
             }
             Oeil(118.dp)
         }
