@@ -333,6 +333,8 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         val vu = work.igor.voiture.ecrans.parler.EssaiMicroVu(false, e.appareil(29, "UNISOC", "UIS7862"), lignes, autres = 0)
         capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(essaiMicro = vu)), page(PageReglages.EssaiMicro))
     }
+    /** Réglages → Igor → « Micro de Parler à Igor » : la source (VC choisi) et la méthode. */
+    @Test fun micro() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Micro)) }
     @Test fun essaiMicroAvant() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.EssaiMicro)) }
     @Test fun lanceurs() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Lanceurs)) }
     @Test fun chercher() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination) }) }

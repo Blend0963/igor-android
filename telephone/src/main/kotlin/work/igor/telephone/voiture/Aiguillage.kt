@@ -75,6 +75,8 @@ sealed interface Suite {
     data class Reprise(val oui: Boolean) : Suite
     data class Lanceurs(val barre: BarreLanceurs) : Suite
     data class Sensibilite(val sensibilite: work.igor.voiture.ecrans.parler.Sensibilite) : Suite
+    /** « Micro de Parler à Igor » : la source et la méthode, gardées dans la mémoire de l'autoradio. */
+    data class Micro(val reglage: work.igor.voiture.ecrans.parler.ReglageMicro) : Suite
     data class ReglesIgor(val reglages: ReglagesIgor) : Suite
     /** Les rapports saisis (null : revenir à l'apprentissage). */
     data class Rapports(val k: List<Double>?) : Suite
@@ -147,6 +149,7 @@ object Aiguillage {
         is GesteAutoradio.Reprise -> Suite.Reprise(g.oui)
         is GesteAutoradio.Lanceurs -> Suite.Lanceurs(g.barre)
         is GesteAutoradio.ReglerSensibilite -> Suite.Sensibilite(g.sensibilite)
+        is GesteAutoradio.ReglerMicro -> Suite.Micro(g.reglage)
         is GesteAutoradio.ReglerIgor -> Suite.ReglesIgor(g.reglages)
         is GesteAutoradio.Rapports -> if (g.k == null || Boite.valide(g.k) != null) Suite.Rapports(g.k) else Suite.SansEffet("Rapports : 1 à ${Boite.RAPPORTS_MAX} nombres croissants.")
         GesteAutoradio.OublierRapports -> Suite.OublierRapports

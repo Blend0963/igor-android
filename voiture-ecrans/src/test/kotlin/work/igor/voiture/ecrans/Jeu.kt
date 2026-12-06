@@ -107,7 +107,7 @@ object Jeu {
         ignores = listOf(CodeIgnore("P1351", MAINTENANT - 16 * 86_400_000L)),
         allumes = setOf(
             Interrupteur.DemarrerAvecAutoradio, Interrupteur.Trajets, Interrupteur.ProposerReprendre, Interrupteur.ConnexionPermanente,
-            Interrupteur.Notifications, Interrupteur.DemarrerSeul, Interrupteur.FiletDeSecurite, Interrupteur.EcranAccueil, Interrupteur.EcranAllume, Interrupteur.MicroAppel,
+            Interrupteur.Notifications, Interrupteur.DemarrerSeul, Interrupteur.FiletDeSecurite, Interrupteur.EcranAccueil, Interrupteur.EcranAllume,
         ),
         positionFictive = true, gpsUsb = null, batterieIgnoree = false,
         site = "igor.exemple", appareil = "Autoradio", role = "autoradio",
@@ -116,6 +116,8 @@ object Jeu {
             "16:58:09 12 mesures, 6 rapides", "16:58:10 lecture", "16:59:10 défauts lus : aucun nouveau",
         ),
         applications = APPLICATIONS, version = "1.1.0", moteur = MOTEUR,
+        // L'ancien « micro des appels » allumé, migré : VC choisi à la main.
+        micro = work.igor.voiture.ecrans.parler.ReglageMicro(work.igor.voiture.ecrans.parler.SourceMicro.Vc),
     )
     val TELEPHONE = TelephoneVu(true, 2, "Deux messages non lus", false, MusiqueVue("Musique", "Un morceau inventé", "Une artiste inventée", true))
 }

@@ -96,6 +96,9 @@ object EssaiMicro {
         else -> "$source"
     }
 
+    /** 16 000 → « 16 kHz » ; 44 100 → « 44,1 kHz ». */
+    fun kHz(hz: Int): String = if (hz % 1000 == 0) "${hz / 1000} kHz" else String.format(java.util.Locale.FRANCE, "%.1f kHz", hz / 1000.0)
+
     fun lecture(l: LigneEssaiMicro): String = "${l.lecteur.name} ${l.frequence / 1000} kHz"
 
     /** Les cinq cases d'une ligne : source, lecture, crête, moyenne, ce qu'il en est. */
@@ -129,10 +132,18 @@ object EssaiMicro {
 
     /**
      * Le diagnostic discret sous la jauge de « Parler à Igor » : la source ouverte, la crête brute (la dernière, la plus
-     * forte depuis le début), le gain s'il agit, les sources refusées et leur raison.
+     * forte depuis le début), le gain s'il agit, les sources refusées et leur raison. [lecteur] et [frequence] (celle
+     * ouverte) : « AR · VC · 16 kHz · crête 812 · max 3020 ».
      */
-    fun diagnostic(source: Int?, derniere: Int, plusForte: Int, gain: Double?, refusees: List<Pair<Int, String>>): String = buildList {
-        if (source == null) add("aucune source") else { add(court(source)); add("crête $derniere"); add("max $plusForte") }
+    fun diagnostic(
+        source: Int?, derniere: Int, plusForte: Int, gain: Double?, refusees: List<Pair<Int, String>>, lecteur: Lecteur? = null, frequence: Int? = null,
+    ): String = buildList {
+        if (source == null) add("aucune source") else {
+            if (lecteur != null) add(if (lecteur == Lecteur.AudioRecord) "AR" else "MR")
+            add(court(source))
+            if (frequence != null) add(kHz(frequence))
+            add("crête $derniere"); add("max $plusForte")
+        }
         if (gain != null && gain > 1.0) add("gain ×" + if (gain % 1.0 == 0.0) "${gain.toInt()}" else String.format(java.util.Locale.FRANCE, "%.1f", gain))
         if (refusees.isNotEmpty()) add("refusé : " + refusees.joinToString(", ") { (s, r) -> "${court(s)} ($r)" })
     }.joinToString(" · ")

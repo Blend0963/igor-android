@@ -60,7 +60,12 @@ private val SPRING_ROOM = 16.dp
 
 class AskActivity : ComponentActivity() {
     private var state by mutableStateOf<AskState>(AskState.Listening(""))
-    private val recorder by lazy { Recorder(applicationContext) }
+    /** Sur l'autoradio, le micro suit son réglage ([EnregistreurAutoradio], dont `media` écoute les morceaux). */
+    private val autoradioMicro by lazy { if (autoradio) EnregistreurAutoradio(applicationContext) else null }
+    /** `MediaRecorder` : la voix du téléphone, et l'écoute d'un morceau partout. */
+    private val recorder: Recorder by lazy { autoradioMicro?.media ?: Recorder(applicationContext) }
+    /** La voix : celle de l'autoradio, ou [recorder] sur le téléphone. */
+    private val micro: EnregistreurVoix get() = autoradioMicro ?: recorder
     private var closing: Job? = null
     /** La fin du volet se joue ([ferme]). */
     private var fin by mutableStateOf(false)
@@ -129,7 +134,7 @@ class AskActivity : ComponentActivity() {
         closing?.cancel()
         if (parole.fermeture()) voix.coupe()
         listening?.cancel()
-        recorder.stopQuietly()
+        micro.stopQuietly()
         fin = true
     }
 
@@ -173,7 +178,8 @@ class AskActivity : ComponentActivity() {
     private fun listen() {
         listening?.cancel()
         try {
-            recorder.start(Micro.sources(autoradio, Autoradio.microAppel(applicationContext))) { send() }
+            val a = autoradioMicro
+            if (a != null) a.start(Autoradio.reglageMicro(applicationContext)) { send() } else recorder.start(Micro.sources(autoradio = false)) { send() }
         } catch (_: Exception) {
             state = Micro.repli(autoradio, "Le micro ne répond pas.")
             return
@@ -182,12 +188,12 @@ class AskActivity : ComponentActivity() {
         listening = lifecycleScope.launch {
             val silence = Micro.silence(autoradio)
             val t0 = SystemClock.elapsedRealtime()
-            while (recorder.recording) {
+            while (micro.recording) {
                 delay(100)
-                when (silence.feed(recorder.amplitude(), SystemClock.elapsedRealtime() - t0)) {
+                when (silence.feed(micro.amplitude(), SystemClock.elapsedRealtime() - t0)) {
                     Silence.Verdict.Go -> {}
                     Silence.Verdict.Done -> { send(); return@launch }
-                    Silence.Verdict.Nothing -> { recorder.stopQuietly(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return@launch }
+                    Silence.Verdict.Nothing -> { micro.stopQuietly(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return@launch }
                 }
             }
         }
@@ -199,21 +205,21 @@ class AskActivity : ComponentActivity() {
         closing?.cancel()
         if (parole.clavier()) voix.coupe()
         listening?.cancel()
-        recorder.stopQuietly()
+        micro.stopQuietly()
         state = AskState.Typing("")
     }
 
     /** The sentence is over: to the site, transcribed, then asked. */
     private fun send() {
         listening?.cancel()
-        val audio = recorder.stop() ?: run { state = Micro.repli(autoradio, "C'était trop court."); return }
+        val audio = micro.stop() ?: run { state = Micro.repli(autoradio, "C'était trop court."); return }
         // Dite au micro : la réponse sera dite à voix haute.
         parole.envoiParLaVoix()
         state = AskState.Thinking("…")
         lifecycleScope.launch {
             // « C'est quoi cette chanson ? » : le téléphone répond lui-même (MusiqueAsk) ; rien ne part à Igor.
             var entendue = ""
-            val musique = House.talk.spoken(audio, Recorder.MIME) { t -> DemandeMusique.est(t).also { if (it) entendue = t } }
+            val musique = House.talk.spoken(audio, micro.mime) { t -> DemandeMusique.est(t).also { if (it) entendue = t } }
             if (musique) musique(entendue) else show()
         }
     }
@@ -279,7 +285,7 @@ class AskActivity : ComponentActivity() {
         // Out of sight, it stops listening, nothing recorded is kept, and the panel is gone:
         // coming back (the phone unlocked hours later) never finds it open past Igor's lock.
         listening?.cancel()
-        recorder.stopQuietly()
+        micro.stopQuietly()
         // Out of sight (the screen off, another application): Igor's voice stops too.
         parole.fermeture()
         voix.ferme()

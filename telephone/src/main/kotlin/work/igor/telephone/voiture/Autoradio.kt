@@ -1,5 +1,7 @@
 package work.igor.telephone.voiture
 
+import work.igor.voiture.ecrans.parler.ChoixMicro
+import work.igor.voiture.ecrans.parler.ReglageMicro
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -115,7 +117,6 @@ object Autoradio {
     private const val CLE_REPRENDRE = "voiture.reprendre"
     private const val CLE_ECRAN = "ecran.allume"
     private const val CLE_IGNORES = "defauts.ignores"
-    private const val CLE_MICRO = "micro.appel"
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
     private const val CLE_SON_DEMARRAGE = "demarrage.son"
@@ -286,8 +287,14 @@ object Autoradio {
         rafraichit()
     }
 
-    /** « Micro des appels » pour « Parler à Igor » (éteint d'origine) ; lu sans les écrans (le volet de la voix). */
-    fun microAppel(ctx: Context): Boolean = runCatching { ReglagesVoiture(ctx).lit(CLE_MICRO) == "1" }.getOrDefault(false)
+    /**
+     * « Micro de Parler à Igor » : la source et la méthode (automatiques d'origine ; l'ancien « micro des appels » allumé
+     * devient VC). Lu sans les écrans (le volet de la voix) ; une mémoire illisible : automatique.
+     */
+    fun reglageMicro(ctx: Context): ReglageMicro =
+        runCatching { ReglagesVoiture(ctx).let { m -> ChoixMicro.lit(m::lit, m::ecrit) } }.getOrDefault(ReglageMicro())
+
+    private fun micro(): ReglageMicro = runCatching { ChoixMicro.lit(memoire::lit, memoire::ecrit) }.getOrDefault(ReglageMicro())
 
     /** « Garder l'écran allumé » (allumé d'origine). */
     fun ecranAllume(): Boolean = memoire.lit(CLE_ECRAN) != "0"
@@ -348,7 +355,7 @@ object Autoradio {
     private val hoteMessages = object : MessagesAutoradio.Hote {
         override fun client(): SiteClient? = this@Autoradio.client()
         override fun sensibilite() = _reglages.value.sensibilite
-        override fun microAppel(): Boolean = memoire.lit(CLE_MICRO) == "1"
+        override fun micro(): ReglageMicro = this@Autoradio.micro()
         override fun lectureAuto(): Boolean = lectureMessages()
     }
 
@@ -508,7 +515,6 @@ object Autoradio {
         if (runCatching { Notices.allowed(app) }.getOrDefault(false)) add(Interrupteur.Notifications)
         if (r.filet) add(Interrupteur.FiletDeSecurite)
         if (ecranAllume()) add(Interrupteur.EcranAllume)
-        if (memoire.lit(CLE_MICRO) == "1") add(Interrupteur.MicroAppel)
         if (lectureMessages()) add(Interrupteur.LectureAutoMessages)
         if (runCatching { Store(app).homeWanted && Kiosk.homeEnabled(app) }.getOrDefault(false)) add(Interrupteur.EcranAccueil)
         if (sonDemarrage()) add(Interrupteur.SonDemarrage)
@@ -558,6 +564,7 @@ object Autoradio {
                 version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull(),
                 // Les chiffres d'usine : ceux réglés ici, sinon ceux du carnet ; sans les quatre, rien n'est estimé.
                 chiffresLocaux = locaux,
+                micro = micro(),
                 chiffresIgor = igor,
                 moteur = ChiffresMoteur.fusion(locaux, igor),
                 refusCarnet = refusCarnet,
@@ -680,6 +687,8 @@ object Autoradio {
             is Suite.Reprise -> RouteAutoradio.reprise(s.oui)
             is Suite.Lanceurs -> RouteAutoradio.lanceurs(s.barre)
             is Suite.Sensibilite -> RouteAutoradio.sensibilite(s.sensibilite)
+            // Lu à chaque écoute (« Parler à Igor », le volet de la voix, les réponses aux messages).
+            is Suite.Micro -> { ChoixMicro.garde(s.reglage, memoire::ecrit); _reglages.update { it.copy(micro = s.reglage) } }
             is Suite.ReglesIgor -> RouteAutoradio.reglesIgor(s.reglages)
             is Suite.Rapports -> RouteAutoradio.rapports(s.k)
             Suite.OublierRapports -> RouteAutoradio.oublieRapports()
@@ -723,9 +732,6 @@ object Autoradio {
                 if (allume) runCatching { app.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
             Interrupteur.EcranAllume -> garde(CLE_ECRAN)
-            // Lu par le volet de la voix à chaque écoute.
-            // Éteint d'origine (6 décembre 2026) : sur certains autoradios, le micro des appels ne rend que du silence hors appel.
-            Interrupteur.MicroAppel -> memoire.ecrit(CLE_MICRO, if (allume) "1" else null)
             Interrupteur.LectureAutoMessages -> {
                 memoire.ecrit(CLE_LECTURE_MESSAGES, if (allume) "1" else null)
                 _telephone.value = vuTelephone(RemotePhone.state.value, Connection.status.value, allume)

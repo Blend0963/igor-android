@@ -151,6 +151,8 @@ class AiguillageTest {
         assertEquals(Suite.Lanceurs(barre), Aiguillage.suit(GesteAutoradio.Lanceurs(barre), c))
         val s = work.igor.voiture.ecrans.parler.Sensibilite.PlusSensible
         assertEquals(Suite.Sensibilite(s), Aiguillage.suit(GesteAutoradio.ReglerSensibilite(s), c))
+        val m = work.igor.voiture.ecrans.parler.ReglageMicro(work.igor.voiture.ecrans.parler.SourceMicro.Cam, work.igor.voiture.ecrans.parler.MethodeMicro.MediaRecorder)
+        assertEquals(Suite.Micro(m), Aiguillage.suit(GesteAutoradio.ReglerMicro(m), c))
         assertEquals(Suite.Rapports(listOf(8.0, 15.5, 23.0)), Aiguillage.suit(GesteAutoradio.Rapports(listOf(8.0, 15.5, 23.0)), c))
         assertEquals(Suite.Rapports(null), Aiguillage.suit(GesteAutoradio.Rapports(null), c))
         sansEffet(GesteAutoradio.Rapports(listOf(15.0, 8.0)))

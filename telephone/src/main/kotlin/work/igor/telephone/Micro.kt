@@ -3,18 +3,17 @@ package work.igor.telephone
 import android.media.MediaRecorder
 import work.igor.commun.Silence
 import work.igor.commun.VoiceMeter
+import work.igor.voiture.ecrans.parler.ChoixMicro
+import work.igor.voiture.ecrans.parler.ReglageMicro
 
 /**
- * Le micro de « Parler à Igor ». Sur l'autoradio (micro faible, souvent loin), la source des appels (`VOICE_COMMUNICATION` :
- * souvent gain automatique et réduction du bruit), avec repli sur le micro brut ; le réglage « micro des appels » de
- * l'autoradio peut l'éteindre. Le téléphone garde la reconnaissance vocale. Sans Android hors des constantes (MicroTest).
+ * Le micro de « Parler à Igor ». Le téléphone garde la reconnaissance vocale (`MediaRecorder`). L'autoradio suit son
+ * réglage « Micro de Parler à Igor » ([ChoixMicro] : la source et la méthode, voir [EnregistreurAutoradio]). Sans Android
+ * hors des constantes (MicroTest).
  */
 object Micro {
-    fun sources(autoradio: Boolean, appel: Boolean): List<Int> = when {
-        !autoradio -> listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-        appel -> listOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION)
-        else -> listOf(MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION)
-    }
+    fun sources(autoradio: Boolean, reglage: ReglageMicro = ReglageMicro()): List<Int> =
+        if (autoradio) ChoixMicro.sources(reglage.source) else listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION)
 
     /**
      * L'écoute d'un morceau (« C'est quoi cette chanson ? ») : le micro brut d'abord (`UNPROCESSED`, sans traitement),
