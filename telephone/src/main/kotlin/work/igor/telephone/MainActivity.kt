@@ -509,7 +509,7 @@ class MainActivity : FragmentActivity() {
             val b = board
             when {
                 // Avant le tableau : les écrans de la voiture lisent la mémoire de l'application, ils marchent sans le site.
-                autoradio != null && screen == Screen.Board -> work.igor.voiture.ecrans.HoteAutoradio(autoradio)
+                autoradio != null && screen == Screen.Board -> work.igor.telephone.voiture.DemarrageAutoradioEcran(autoradio)
                 b == null -> Waiting(problem) { House.reload(this@MainActivity) }
                 tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true)
                 screen == Screen.Talk -> ConversationView(
@@ -619,6 +619,9 @@ class MainActivity : FragmentActivity() {
                     },
                 ) }
             }
+            // L'ouverture de l'application (croquis 74, 3.4) : l'œil cligne, descend dans la barre « Demander à Igor », puis
+            // une onde éveille l'accueil. Le téléphone seulement (ni tablette ni autoradio), une seule fois par lancement.
+            if (autoradio == null && !tablet && screen == Screen.Board && board != null) OuvertureAppUneFois(actif = true)
             // Igor n'est plus l'assistant d'Android alors qu'il l'a été : le message, par-dessus (AssistantRappel.kt).
             AssistantRappelMessage(me?.role ?: Store(applicationContext).role, Modifier.align(Alignment.TopCenter))
             // The long press: the options, over the board.

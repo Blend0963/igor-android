@@ -150,8 +150,8 @@ enum class Interrupteur {
     ConnexionPermanente, Notifications, MicroAppel,
     /** Les messages du téléphone annoncés à leur arrivée (« Message de Paul sur WhatsApp, je le lis ? ») ; éteint au départ. */
     LectureAutoMessages,
-    /** Démarrage. */
-    DemarrerSeul, FiletDeSecurite, EcranAccueil,
+    /** Démarrage. [SonDemarrage] : le petit son du démarrage de l'autoradio (croquis 74, 1.4) ; éteint au départ. */
+    DemarrerSeul, FiletDeSecurite, EcranAccueil, SonDemarrage,
     /** Cet écran. */
     EcranAllume,
 }
