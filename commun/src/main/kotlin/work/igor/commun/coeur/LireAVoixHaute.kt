@@ -2,7 +2,8 @@ package work.igor.commun.coeur
 
 /*
  * « Lire à voix haute » une réponse d'Igor, par la voix d'Igor (`POST /site/app/igor/tts`, 600 caractères au plus par
- * demande) : la voix saute le code, les liens et les tableaux (comme le panneau d'origine), et dit le reste par
+ * demande) : la voix saute le code, les graphiques, les liens et les tableaux (comme le panneau d'origine), dit la
+ * question puis les choix d'un sondage, et dit le reste par
  * morceaux coupés entre deux phrases.
  */
 object LireAVoixHaute {
@@ -25,7 +26,8 @@ object LireAVoixHaute {
 
     /** Les lignes à dire ou à montrer : sans code, liens, adresses, tableaux ni marques. */
     private fun lignes(texte: String): List<String> {
-        val sans = texte.replace(BLOC_CODE, "\n")
+        // Un sondage dit sa question puis ses choix ; un graphique, du code, se tait (croquis 77).
+        val sans = RenduFil.pourLaVoix(texte).replace(BLOC_CODE, "\n")
         return sans.lines().mapNotNull { l ->
             val t = l.trim()
             if (t.startsWith("|")) return@mapNotNull null
