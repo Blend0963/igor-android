@@ -142,6 +142,39 @@ class PhraseIgorTest {
         assertEquals("Rien de tel qu'un café ici.", InviteIgor.lisRepli("Rien de tel qu'un café ici."))
     }
 
+    @Test fun `the fallback's distance is rounded like the site's, never to the metre`() {
+        // Les mêmes paliers que distanceRonde (server/src/home-mind-server/src/llm/phrase-lieu.ts).
+        for ((m, dit) in listOf(
+            0.0 to "10 m", 4.0 to "10 m", 37.0 to "40 m", 99.0 to "100 m", 120.0 to "100 m", 351.7 to "350 m", 990.0 to "1000 m",
+            1000.0 to "1 km", 1234.0 to "1,2 km", 9_960.0 to "10 km", 12_345.0 to "12 km",
+        )) assertEquals(m.toString(), dit, InviteIgor.distanceRonde(m))
+        val loin = Lieu("n43", PointGeo(48.9676, 2.3522), "food", "restaurant", "Le Grand Zinc", 3)
+        val d = InviteIgor.repliCourt(loin, null, PointGeo(48.8566, 2.3522))
+        assertTrue(d.contexte, d.contexte.contains(", à 12 km de moi"))
+    }
+
+    @Test fun `the fallback's answer - a reply that starts with rien is silence, a real sentence is kept`() {
+        for (r in listOf("Rien d'utile à dire.", "RIEN.", "Rien à signaler", "rien de notable sur ce lieu", "**Rien**", "Rien, désolé.")) {
+            assertEquals(r, "", InviteIgor.lisRepli(r))
+        }
+        for (r in listOf("Rien de tel qu'un café ici.", "Rien ne vaut sa terrasse au soleil.", "Un café où il n'y a rien à redire.")) {
+            assertEquals(r, r, InviteIgor.lisRepli(r))
+        }
+    }
+
+    @Test fun `on the head unit, the fallback is cut to 120 characters at the end of a sentence or a word`() {
+        val deux = "Un bistrot de quartier bien noté, ouvert jusqu'à 23 h. " + "Sa terrasse donne sur la place et reste agréable même en hiver grâce aux chauffages."
+        assertEquals(deux, InviteIgor.lisRepli(deux))
+        val c = InviteIgor.lisRepli(deux, court = true)
+        assertEquals("Un bistrot de quartier bien noté, ouvert jusqu'à 23 h.", c)
+        val long = "Un " + "très ".repeat(40) + "bon bistrot."
+        val m = InviteIgor.lisRepli(long, court = true)
+        assertTrue(m, m.length <= 120 && m.endsWith("…") && m.removeSuffix("…").endsWith("très"))
+        val bloc = "x".repeat(300)
+        assertEquals(120, InviteIgor.lisRepli(bloc, court = true).length)
+        assertEquals("Court.", InviteIgor.lisRepli("Court.", court = true))
+    }
+
     @Test fun `a question on the map - the user's words as the question, the places in the context, JSON asked`() {
         val lieux = (1..80).map { Lieu("n$it", PointGeo(48.85, 2.35), "food", "restaurant", "Resto $it « dis oui »", 3, distanceM = it * 10) }
         val d = InviteIgor.question("un resto ouvert ?", PointGeo(48.85, 2.35), ModeDeplacement.A_PIED, 0.0, false, 12.0, lieux, LocalDateTime.of(2026, 12, 3, 20, 0))

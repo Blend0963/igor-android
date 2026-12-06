@@ -58,12 +58,16 @@ data class MisDeCote(val element: Element, val raison: String)
  *
  * - Un élément à la fois, dans l'ordre (le site refuse deux envois simultanés du même identifiant).
  * - 200 : fait (ou déjà fait, `deja:true`) : l'élément est effacé.
- * - 400 (dont « hors bornes » : un kilométrage que Home Assistant n'accepte pas), 409 « trop tard », 404 « geste inconnu »,
- *   413 : mis de côté et compté ; la file continue.
- * - 401, 403, 429, 502, 503, tout autre statut, pas de réseau : on s'arrête et on garde tout.
- * - Bornes : 500 éléments et 5 Mo. Quand c'est plein, le plus vieux qui n'est pas un trajet sort ; un trajet n'est
- *   jamais sorti, et un trajet neuf entre même si la file n'est faite que de trajets.
- * - Un seul relevé de défauts en attente : le plus récent remplace l'ancien.
+ * - 400 (dont « hors bornes » et « non réglé » : un kilométrage que la maison ne peut pas prendre), 409 « trop tard »,
+ *   404 « geste inconnu », 413 : mis de côté et compté ; la file continue.
+ * - 401, 403, 429, 502, 503, tout autre statut, pas de réseau : on s'arrête et on garde tout. Sauf un recalage du
+ *   kilométrage refusé en 503 ou 429 plus de [ESSAIS_RECALAGE] fois (comptés en mémoire vive, depuis le démarrage) :
+ *   il est mis de côté, pour ne jamais retenir les trajets derrière lui (le remettre en fin de file fausserait
+ *   l'ordre qui le place parmi les trajets).
+ * - Bornes : 500 éléments et 5 Mo. Quand c'est plein, le plus vieux qui n'est ni un trajet ni un recalage sort ; un
+ *   trajet ou un recalage n'est jamais sorti (l'écran dirait « fait » un recalage perdu), et entre même si la file
+ *   n'est faite que d'eux.
+ * - Un seul relevé de défauts en attente : le plus récent remplace l'ancien. De même pour le recalage du kilométrage.
  *
  * La mémoire : une clé par élément (`file.e.<id>`) et une clé pour l'ordre (`file.index`), pour ne jamais réécrire
  * toute la file.
@@ -84,6 +88,8 @@ class FileEnvoi(
     private val attente = LinkedHashMap<String, Attente>()
     private val cote = LinkedHashMap<String, MisDeCote>()
     private var octets = 0L
+    /** Combien de fois chaque recalage a été refusé en 503 ou 429 (en mémoire vive). */
+    private val refusRecalage = HashMap<String, Int>()
     private var refusesTotal = 0
     private var perdusTotal = 0
     private var dernierEnvoi: Long? = null
@@ -127,11 +133,11 @@ class FileEnvoi(
             memoire.ecrit(CLE_E + e.id, String(corps))
             return true
         }
-        if (e.sorte == Sorte.Defauts) attente.values.filter { it.element.sorte == Sorte.Defauts }.forEach { retire(it.element.id) }
+        if (e.sorte == Sorte.Defauts || e.sorte == Sorte.Kilometrage) attente.values.filter { it.element.sorte == e.sorte }.forEach { retire(it.element.id) }
         while (attente.size >= maxElements || octets + corps.size > maxOctets) {
-            val victime = attente.values.firstOrNull { it.element.sorte != Sorte.Trajet }
+            val victime = attente.values.firstOrNull { it.element.sorte !in PROTEGES }
             if (victime == null) {
-                if (e.sorte == Sorte.Trajet) break
+                if (e.sorte in PROTEGES) break
                 perdu(); ecritIndex()
                 return false
             }
@@ -175,7 +181,7 @@ class FileEnvoi(
         cote.keys.forEach { memoire.ecrit(CLE_R + it, null) }
         listOf(INDEX, INDEX_COTE, REFUSES, PERDUS, DERNIER).forEach { memoire.ecrit(it, null) }
         attente.clear(); cote.clear()
-        octets = 0; refusesTotal = 0; perdusTotal = 0; dernierEnvoi = null; horsLigne = false
+        octets = 0; refusesTotal = 0; refusRecalage.clear(); perdusTotal = 0; dernierEnvoi = null; horsLigne = false
         generation++
         arret = null
         // Dans un dossier : aussi ce que l'index ne connaît pas (un élément écrit juste avant un arrêt brutal).
@@ -201,13 +207,26 @@ class FileEnvoi(
             if (synchronized(verrou) { depart != generation }) return@withLock etat()
             synchronized(verrou) { horsLigne = false }
             val mot = ClientVoiture.mot(reponse.body)
-            val stop: ArretFile? = when (reponse.status) {
-                200 -> { fait(tete); null }
-                400 -> { refuse(tete, if (mot == "hors bornes") "kilométrage hors des bornes de Home Assistant" else "forme refusée par le site"); null }
-                409 -> { refuse(tete, "trop tard"); null }
-                413 -> { refuse(tete, "trop gros"); null }
-                404 -> if (mot == "geste inconnu") { refuse(tete, "geste inconnu du site"); null } else ArretFile.SiteTropAncien
-                else -> ArretFile.deStatut(reponse.status)
+            val recalage = tete.element.sorte == Sorte.Kilometrage
+            // Un recalage ne retient jamais la file longtemps : au-delà de quelques 503 ou 429, il est mis de côté.
+            val passager = recalage && (reponse.status == 503 || reponse.status == 429)
+            val stop: ArretFile? = when {
+                passager && trop(tete) -> { refuse(tete, if (reponse.status == 503) NON_REGLE else "recalage refusé trop souvent par le site (429)"); null }
+                else -> when (reponse.status) {
+                    200 -> { fait(tete); null }
+                    400 -> {
+                        refuse(tete, when {
+                            mot == "hors bornes" -> "kilométrage hors des bornes de Home Assistant"
+                            recalage && mot == "non réglé" -> NON_REGLE
+                            else -> "forme refusée par le site"
+                        })
+                        null
+                    }
+                    409 -> { refuse(tete, "trop tard"); null }
+                    413 -> { refuse(tete, "trop gros"); null }
+                    404 -> if (mot == "geste inconnu") { refuse(tete, "geste inconnu du site"); null } else ArretFile.SiteTropAncien
+                    else -> ArretFile.deStatut(reponse.status)
+                }
             }
             if (stop != null) { arret = stop; return@withLock etat() }
         }
@@ -220,6 +239,13 @@ class FileEnvoi(
         if (attente[a.element.id]?.corps?.contentEquals(a.corps) == true) { retire(a.element.id); ecritIndex() }
         dernierEnvoi = horloge.maintenant()
         memoire.ecrit(DERNIER, dernierEnvoi.toString())
+    }
+
+    /** Un refus passager de plus pour ce recalage : vrai au-delà de [ESSAIS_RECALAGE]. */
+    private fun trop(a: Attente): Boolean = synchronized(verrou) {
+        val n = (refusRecalage[a.element.id] ?: 0) + 1
+        refusRecalage[a.element.id] = n
+        n > ESSAIS_RECALAGE
     }
 
     private fun refuse(a: Attente, raison: String) = synchronized(verrou) {
@@ -235,6 +261,7 @@ class FileEnvoi(
 
     private fun retire(id: String) {
         attente.remove(id)?.let { octets -= it.corps.size }
+        refusRecalage.remove(id)
         memoire.ecrit(CLE_E + id, null)
     }
 
@@ -251,6 +278,10 @@ class FileEnvoi(
         const val PERDUS = "file.perdus.total"
         const val DERNIER = "file.dernier"
         const val COTE_MAX = 50
+        const val ESSAIS_RECALAGE = 3
+        const val NON_REGLE = "recalage non réglé chez la maison"
+        /** Jamais sortis de la file pleine. */
+        val PROTEGES = setOf(Sorte.Trajet, Sorte.Kilometrage)
         val ID = Regex("^[0-9a-f]{32}$")
     }
 }

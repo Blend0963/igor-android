@@ -107,7 +107,7 @@ object InviteIgor {
         val texte = buildString {
             append("Lieu : « ").append(nom).append(" »")
             g.nom.takeIf { it.isNotBlank() }?.let { append(" (").append(it).append(")") }
-            if (dist != null) append(", à ").append(Formats.distance(dist)).append(" de moi")
+            if (dist != null) append(", à ").append(distanceRonde(dist)).append(" de moi")
             append(".")
             val fsq = listOfNotNull(
                 f?.note?.let { "note $it/10" },
@@ -124,11 +124,53 @@ object InviteIgor {
         return DemandePhrase(CONSIGNE_REPLI, texte.take(DemandePhrase.CONTEXTE_MAX), FormatPhrase.TEXTE)
     }
 
-    /** La réponse du repli court : « RIEN » (guillemets, point, casse comprise) ou rien du tout : texte vide, pas de bulle. */
-    fun lisRepli(dit: String?): String {
-        val t = dit?.trim().orEmpty()
+    /**
+     * Une distance dite à peu près, jamais au mètre (ce serait presque une position) : les mêmes paliers que le site
+     * (`distanceRonde`, server/src/home-mind-server/src/llm/phrase-lieu.ts) : 10 m sous 100 m, 50 m sous 1 km, 100 m
+     * sous 10 km, puis le kilomètre.
+     */
+    fun distanceRonde(m: Double): String {
+        if (m < 100) return "${maxOf(10L, Math.round(m / 10) * 10)} m"
+        if (m < 1000) return "${Math.round(m / 50) * 50} m"
+        if (m < 10_000) {
+            val dixiemes = Math.round(m / 100)
+            return (if (dixiemes % 10 == 0L) "${dixiemes / 10}" else "${dixiemes / 10},${dixiemes % 10}") + " km"
+        }
+        return "${Math.round(m / 1000)} km"
+    }
+
+    /** Ce que la bulle de l'autoradio garde au plus, comme `/igor/lieu` pour un rôle voiture (`LIEU_TEXT_COURT`). */
+    const val REPLI_COURT_MAX = 120
+
+    /**
+     * « Rien » en tête, pour dire qu'il n'y a rien : seul, ou suivi de ce qui dit l'absence (« Rien d'utile à dire »,
+     * « Rien à signaler », « Rien de notable »). Pas « Rien de tel que… » ni « Rien ne vaut… », qui sont de vraies phrases.
+     */
+    private val SILENCE = Regex(
+        "^rien(?![\\p{L}'’-])\\W*(\$|d['’]|à\\s|a\\s|de\\s+(notable|particulier|spécial|special|plus|connu|précis|significatif|intéressant|important)\\b|trouvé|sur\\s|dans\\s|,)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * La réponse du repli court : texte vide (pas de bulle) pour rien du tout, « RIEN » (guillemets, point, casse
+     * comprise) ou une réponse qui commence par dire qu'il n'y a rien ([SILENCE]) ; un « rien » plus loin dans une vraie
+     * phrase ne compte pas. [court] (l'autoradio) : coupé à [REPLI_COURT_MAX] caractères, à une fin de phrase ou de mot.
+     */
+    fun lisRepli(dit: String?, court: Boolean = false): String {
+        val t = dit?.trim().orEmpty().replace(Regex("\\s+"), " ")
         val nu = t.trim { !it.isLetter() }
-        return if (nu.isEmpty() || nu.equals("RIEN", ignoreCase = true)) "" else t
+        if (nu.isEmpty() || nu.equals("RIEN", ignoreCase = true) || SILENCE.containsMatchIn(nu)) return ""
+        return if (court) coupe(t, REPLI_COURT_MAX) else t
+    }
+
+    /** Au plus [max] caractères : à la dernière fin de phrase si elle garde assez, sinon au dernier mot (et « … »). */
+    private fun coupe(t: String, max: Int): String {
+        if (t.length <= max) return t
+        val fin = (max - 1 downTo max * 2 / 5).firstOrNull { i -> t[i] in ".!?…" && (i + 1 == t.length || t[i + 1] == ' ') }
+        if (fin != null) return t.substring(0, fin + 1)
+        val tete = t.substring(0, max - 1)
+        val espace = tete.lastIndexOf(' ')
+        return (if (espace > max * 3 / 5) tete.substring(0, espace) else tete).trimEnd() + "…"
     }
 
     private val FAMILLES_DES_MOTS: List<Pair<Famille, Regex>> = listOf(

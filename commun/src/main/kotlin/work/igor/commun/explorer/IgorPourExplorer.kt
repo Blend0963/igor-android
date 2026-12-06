@@ -33,6 +33,8 @@ interface IgorPourExplorer {
      * dire ; null : le site ne connaît pas encore cette route, l'ancien chemin ([phrase]) sert alors.
      */
     suspend fun lieu(f: FaitsLieu): String? = null
+    /** Vrai sur l'autoradio (rôle voiture) : le repli court y est coupé à 120 caractères, comme `/igor/lieu`. */
+    val court: Boolean get() = false
     /** L'article de Wikipédia d'un lieu, en français d'abord (GET /site/app/geo/place/wiki) ; null : l'ancien lien reste. */
     suspend fun wiki(d: DemandeWiki): PageWiki? = null
     /** Les états de Home Assistant que le rôle de l'appareil lit (GET /site/app/states). */
@@ -71,7 +73,7 @@ object SourceIgor {
  * Le client du site, vu d'Explorer : la route des phrases, celle du lieu touché et celle de la voix seulement, jamais
  * celle des questions à Igor (ask).
  */
-class IgorDuSite(private val site: work.igor.commun.SiteClient) : IgorPourExplorer {
+class IgorDuSite(private val site: work.igor.commun.SiteClient, override val court: Boolean = false) : IgorPourExplorer {
     private val lieux by lazy { ClientLieu(site.porte(), site.geo()) }
     override suspend fun lieu(f: FaitsLieu): String? = lieux.lieu(f)
     override suspend fun wiki(d: DemandeWiki): PageWiki? = lieux.wiki(d.wikipedia, d.wikidata, d.nom, d.ville)

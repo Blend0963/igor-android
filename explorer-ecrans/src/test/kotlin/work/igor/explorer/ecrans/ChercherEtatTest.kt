@@ -92,7 +92,7 @@ class GeoFactice : Geo {
  * Igor en mémoire : chaque phrase demandée notée ; une réponse null, c'est un site trop ancien pour la route des phrases.
  * [lieu] : la réponse de la route du lieu touché (les faits notés dans [faits]) ; null : un site qui ne l'a pas encore.
  */
-class IgorFactice(var reponse: (DemandePhrase) -> String? = { "Une phrase d'Igor." }) : IgorPourExplorer {
+class IgorFactice(var reponse: (DemandePhrase) -> String? = { "Une phrase d'Igor." }, override val court: Boolean = false) : IgorPourExplorer {
     val demandes = mutableListOf<DemandePhrase>()
     /** Les contextes demandés (ce que la carte raconte à Igor). */
     val questions: List<String> get() = demandes.map { it.contexte }
@@ -112,8 +112,8 @@ class ChercherEtatTest {
 
     private class Banc(val e: ExplorerEtat, val geo: GeoFactice, val carte: CarteFactice, val igor: IgorFactice, val memoire: MemoireEnRam)
 
-    private fun TestScope.banc(igorOn: Boolean = true, position: PointGeo? = paris): Banc {
-        val b = Banc(ExplorerEtat(), GeoFactice(), CarteFactice(), IgorFactice(), MemoireEnRam())
+    private fun TestScope.banc(igorOn: Boolean = true, position: PointGeo? = paris, igor: IgorFactice = IgorFactice()): Banc {
+        val b = Banc(ExplorerEtat(), GeoFactice(), CarteFactice(), igor, MemoireEnRam())
         b.geo.reponses["places/near"] = { """{"ok":true,"places":[$zinc]}""" }
         b.geo.reponses["places/info"] = { """{"ok":true,"place":$zinc}""" }
         b.geo.reponses["place/more"] = { """{"ok":true,"fsq":{"rating":8.8,"price":"€€","open_now":true},"web":null,"keys":{"foursquare":true,"tavily":false}}""" }
@@ -231,6 +231,21 @@ class ChercherEtatTest {
         advanceTimeBy(10_000); b.e.ouvreFiche(zinc); runCurrent(); advanceTimeBy(3_001); runCurrent()
         assertEquals(1, b.igor.faits.size); assertEquals(1, b.igor.demandes.size)
         assertEquals(PhraseIgor.Dite("Bistrot bien noté, ouvert maintenant."), b.e.lieu.phrase.value)
+    }
+
+    @Test fun `on the head unit the short fallback is cut to 120 characters, and Rien d'utile shows nothing`() = runTest {
+        val igor = IgorFactice(court = true).also { it.lieu = { "" } }
+        val b = banc(igor = igor)
+        val longue = "Un bistrot de quartier bien noté, ouvert jusqu'à 23 h. " + "Sa terrasse donne sur la place et reste agréable même en hiver grâce aux chauffages."
+        igor.reponse = { longue }
+        b.e.ouvreFiche(Lieu("n42", PointGeo(48.8566, 2.357), "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
+        advanceTimeBy(3_001); runCurrent()
+        assertEquals(PhraseIgor.Dite("Un bistrot de quartier bien noté, ouvert jusqu'à 23 h."), b.e.lieu.phrase.value)
+        igor.reponse = { "Rien d'utile à dire." }
+        advanceTimeBy(10_000); b.e.ouvreFiche(Lieu("n43", PointGeo(48.8566, 2.358), "food", "cafe", "Le Grand Zinc", 3)); runCurrent()
+        advanceTimeBy(3_001); runCurrent()
+        assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
+        assertEquals(2, igor.demandes.size)
     }
 
     @Test fun `the short fallback fails - nothing shown, the sheet stays, asked again at the next opening`() = runTest {

@@ -59,7 +59,8 @@ class IgorApp : Application() {
         work.igor.telephone.guidage.GuidageNotification.branche(ctx)
         // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor », « Igor prépare » une randonnée) et la maison
         // (zone.home, zones, présence).
-        SourceIgor.ouvre = { Site.client(ctx)?.let(::IgorDuSite) }
+        // Sur l'autoradio (rôle voiture), le repli court est coupé à 120 caractères.
+        SourceIgor.ouvre = { Site.client(ctx)?.let { IgorDuSite(it, court = work.igor.commun.DeviceRules.car(Store(ctx).role)) } }
         // « Partir à l'heure » : le capteur du prochain départ, s'il est lisible par ce téléphone (son rôle).
         SourceGuidage.prochainDepart = {
             Site.client(ctx)?.states()?.firstOrNull { it.entityId == "sensor.igor_prochain_depart" }

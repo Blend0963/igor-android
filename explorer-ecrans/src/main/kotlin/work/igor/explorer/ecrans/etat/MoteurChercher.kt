@@ -328,7 +328,8 @@ class MoteurChercher(
     private suspend fun repliCourt(i: IgorPourExplorer, l: Lieu, f: FicheLieu?, ici: PointGeo?): PhraseIgor {
         dernierePhrase?.let { d -> val reste = d + ECART_PHRASES_MS - horloge(); if (reste > 0) delay(reste) }
         dernierePhrase = horloge()
-        val dit = InviteIgor.lisRepli(i.phrase(InviteIgor.repliCourt(l, f, ici)))
+        // Sur l'autoradio, 120 caractères au plus, comme la phrase de `/igor/lieu` pour un rôle voiture.
+        val dit = InviteIgor.lisRepli(i.phrase(InviteIgor.repliCourt(l, f, ici)), court = i.court)
         return if (dit.isEmpty()) PhraseIgor.Aucune else PhraseIgor.Dite(dit)
     }
 

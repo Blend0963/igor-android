@@ -122,6 +122,71 @@ class FileEnvoiTest {
         assertTrue(f.refuses().isEmpty())
     }
 
+    private fun km(n: Int, km: Int = 123_456) = Elements.kilometrage(km, t0 + n, douteuse = false, id = "%032x".format(1000 + n))!!
+
+    @Test fun `un recalage refuse 400 non regle est mis de cote avec une raison lisible, les trajets passent`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(km(1)); f.ajoute(trajet(2))
+        val p = FaussePorte(refus(400, "non réglé"))
+        val etat = f.envoie(ClientVoiture(p)::element)
+        assertEquals(listOf(km(1).id, trajet(2).id), ids(p))
+        assertEquals(0, etat.enAttente)
+        assertEquals("recalage non réglé chez la maison", f.misDeCote().single().raison)
+        assertEquals(EtatElement.MisDeCote, f.etatDe(km(1).id))
+        assertNull(f.arret)
+    }
+
+    @Test fun `un recalage en 503 plus de 3 fois est mis de cote, les trajets ne restent jamais bloques`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(km(1)); f.ajoute(trajet(2))
+        val p = FaussePorte(refus(503, "non réglé"), refus(503, "non réglé"), refus(503, "non réglé"), refus(503, "non réglé"))
+        repeat(3) {
+            val etat = f.envoie(ClientVoiture(p)::element)
+            assertEquals(2, etat.enAttente)
+            assertEquals(ArretFile.NonRegle, f.arret)
+        }
+        val etat = f.envoie(ClientVoiture(p)::element)
+        assertEquals(0, etat.enAttente)
+        assertEquals("recalage non réglé chez la maison", f.misDeCote().single().raison)
+        assertEquals(trajet(2).id, ids(p).last())
+        assertNull(f.arret)
+    }
+
+    @Test fun `un recalage en 429 plus de 3 fois est mis de cote, un trajet en 503 garde tout`() = runTest {
+        val f = FileEnvoi(FausseMemoire(), horloge)
+        f.ajoute(km(1)); f.ajoute(trajet(2))
+        val p = FaussePorte(*Array(4) { refus(429, "too soon") })
+        repeat(3) { assertEquals(ArretFile.TropTot, f.envoie(ClientVoiture(p)::element).arret) }
+        assertEquals(0, f.envoie(ClientVoiture(p)::element).enAttente)
+        assertEquals("recalage refusé trop souvent par le site (429)", f.misDeCote().single().raison)
+        // Un trajet, lui, n'est jamais mis de côté pour un 503.
+        val g = FileEnvoi(FausseMemoire(), horloge)
+        g.ajoute(trajet(3))
+        val q = FaussePorte(*Array(6) { refus(503, "non réglé") })
+        repeat(6) { g.envoie(ClientVoiture(q)::element) }
+        assertEquals(1, g.etat().enAttente)
+        assertEquals(0, g.etat().refuses)
+    }
+
+    @Test fun `un recalage n'est jamais sorti de la file pleine, le nouveau remplace l'ancien`() {
+        val f = FileEnvoi(FausseMemoire(), horloge, maxElements = 3)
+        assertTrue(f.ajoute(km(1)))
+        assertTrue(f.ajoute(geste(2))); assertTrue(f.ajoute(geste(3)))
+        assertTrue(f.ajoute(geste(4)))
+        assertEquals(EtatElement.EnAttente, f.etatDe(km(1).id))
+        assertEquals(EtatElement.Parti, f.etatDe(geste(2).id))
+        // Un nouveau recalage remplace l'ancien encore en attente (un seul est utile).
+        assertTrue(f.ajoute(km(5, 123_460)))
+        assertEquals(EtatElement.Parti, f.etatDe(km(1).id))
+        assertEquals(EtatElement.EnAttente, f.etatDe(km(5).id))
+        assertEquals(3, f.etat().enAttente)
+        // Une file pleine de trajets prend encore le recalage.
+        val g = FileEnvoi(FausseMemoire(), horloge, maxElements = 2)
+        g.ajoute(trajet(1)); g.ajoute(trajet(2))
+        assertTrue(g.ajoute(km(3)))
+        assertEquals(EtatElement.EnAttente, g.etatDe(km(3).id))
+    }
+
     @Test fun `a 404 that is not an unknown gesture is an old site, nothing is thrown away`() = runTest {
         val f = FileEnvoi(FausseMemoire(), horloge)
         f.ajoute(trajet(1))

@@ -28,10 +28,13 @@ class KilometrageTest {
         val f = FileEnvoi(FausseMemoire(), FausseHorloge())
         val a = Elements.kilometrage(1_000, 1, id = "a".repeat(32))!!
         val b = Elements.kilometrage(2_000, 1, id = "b".repeat(32))!!
-        f.ajoute(a); f.ajoute(b)
+        f.ajoute(a)
         assertEquals(EtatElement.EnAttente, f.etatDe(a.id))
-        f.envoie(ClientVoiture(FaussePorte(refus(400, "hors bornes"), ok()))::element)
+        f.envoie(ClientVoiture(FaussePorte(refus(400, "hors bornes")))::element)
         assertEquals(EtatElement.MisDeCote, f.etatDe(a.id))
+        f.ajoute(b)
+        assertEquals(EtatElement.EnAttente, f.etatDe(b.id))
+        f.envoie(ClientVoiture(FaussePorte(ok()))::element)
         assertEquals(EtatElement.Parti, f.etatDe(b.id))
         assertEquals("kilométrage hors des bornes de Home Assistant", f.misDeCote().single().raison)
     }
