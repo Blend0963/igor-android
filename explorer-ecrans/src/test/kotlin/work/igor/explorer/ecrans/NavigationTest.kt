@@ -26,6 +26,7 @@ import work.igor.commun.explorer.guidage.ModeTrajet
 import work.igor.commun.explorer.guidage.ModeVoix
 import work.igor.commun.explorer.guidage.ProchainDepart
 import work.igor.commun.explorer.guidage.TriStations
+import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.Orientation
@@ -179,26 +180,104 @@ class NavigationTest {
         assertEquals("2", corps["alternatives"]!!.jsonPrimitive.content)
     }
 
-    @Test fun `without a gesture the first choice leaves after 12 s, a gesture keeps the sheet`() = runTest {
+    @Test fun `without a gesture the first choice leaves after 10 s, counted down on screen`() = runTest {
         val b = banc()
         versPontoise(b)
-        advanceTimeBy(11_000); runCurrent()
+        val it = b.etat.itineraires
+        assertEquals(10, it.departDans.value)
+        // Le cadre des choix coupe le suivi, l'état le sait (sinon le départ ne pouvait pas le rallumer).
+        assertFalse(b.etat.carte.suivi.value)
+        advanceTimeBy(4_000); runCurrent()
+        assertEquals(6, it.departDans.value)
+        advanceTimeBy(5_500); runCurrent()
         assertFalse(b.etat.guidage.actif.value)
-        advanceTimeBy(1_500); runCurrent()
+        assertEquals(1, it.departDans.value)
+        advanceTimeBy(600); runCurrent()
         assertTrue(b.etat.guidage.actif.value)
+        assertNull(it.departDans.value)
+        // Le mode guidage tout seul : la flèche, suivie de derrière, dans le sens de la route, en 3D.
         assertTrue(b.carte.fleche)
-        assertEquals(Orientation.ROUTE, b.etat.carte.orientation.value)
+        assertTrue(b.carte.suivi)
+        assertEquals(Orientation.ROUTE, b.carte.orientation)
+        assertEquals(true, b.carte.vue3d)
+        assertTrue(b.etat.carte.en3d.value)
         advanceTimeBy(1_500); runCurrent()
         val ecrit = b.geo.appels.last { a -> a.first == "car_set" }.second
         assertEquals("destination", ecrit["what"]!!.jsonPrimitive.content)
         assertTrue(ecrit["value"]!!.jsonPrimitive.content.endsWith(";Pontoise"))
+    }
 
-        val c = banc()
-        versPontoise(c)
-        c.etat.itineraires.choisis(1)
+    @Test fun `a choice touched restarts the countdown and leaves with that choice`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        val it = b.etat.itineraires
+        advanceTimeBy(6_000); runCurrent()
+        it.choisis(1); runCurrent()
+        assertEquals(10, it.departDans.value)
+        advanceTimeBy(9_000); runCurrent()
+        assertFalse(b.etat.guidage.actif.value)
+        advanceTimeBy(1_100); runCurrent()
+        assertTrue(b.etat.guidage.actif.value)
+        va(b, 0.0)
+        // « Le plus court » (400 s dans le faux service, 300 s pour le plus rapide).
+        assertEquals(400.0, b.etat.guidage.restant.value!!.secondes, 30.0)
+    }
+
+    @Test fun `wait stops the countdown, cancel clears the choice and the map`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        val it = b.etat.itineraires
+        it.attends(); runCurrent()
+        assertNull(it.departDans.value)
+        advanceTimeBy(30_000); runCurrent()
+        assertFalse(b.etat.guidage.actif.value)
+        assertEquals(2, it.choix.value.size)
+        // « Partir » reste possible.
+        it.annuler(); runCurrent()
+        assertNull(it.destination.value)
+        assertTrue(it.choix.value.isEmpty())
+        assertTrue(b.carte.lignes[Couche.ITINERAIRE]!!.isEmpty())
+        assertTrue(b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.isEmpty())
+        assertTrue(b.carte.points[Couche.DESTINATION]!!.isEmpty())
+        advanceTimeBy(30_000); runCurrent()
+        assertFalse(b.etat.guidage.actif.value)
+        // Rien n'a été écrit côté site : le trajet n'était pas parti.
+        assertEquals(0, b.geo.nombre("car_set"))
+    }
+
+    @Test fun `back - the choice goes back to the place then to the free map, guidance asks before stopping`() = runTest {
+        val b = banc()
+        val e = b.etat
+        e.panneaux.ouvre(Panneau.LIEU)
+        versPontoise(b)
+        assertEquals(Panneau.ITINERAIRES, e.panneaux.ouvert.value)
+        assertTrue(e.retour()); runCurrent()
+        assertEquals(Panneau.LIEU, e.panneaux.ouvert.value)
+        assertNull(e.itineraires.destination.value)
+        assertTrue(b.carte.lignes[Couche.ITINERAIRE]!!.isEmpty())
         advanceTimeBy(20_000); runCurrent()
-        assertFalse(c.etat.guidage.actif.value)
-        assertEquals("Le plus court", c.etat.itineraires.choix.value[c.etat.itineraires.choisi.value].option.libelle)
+        assertFalse(e.guidage.actif.value)
+        assertTrue(e.retour())
+        assertNull(e.panneaux.ouvert.value)
+        assertFalse("carte libre : Retour quitte Explorer", e.retour())
+
+        versPontoise(b)
+        e.itineraires.partir(); runCurrent()
+        assertTrue(e.guidage.actif.value)
+        assertTrue(e.retour())
+        assertTrue(e.guidage.confirmeArret.value)
+        assertTrue("toujours en guidage tant que ce n'est pas confirmé", e.guidage.actif.value)
+        assertTrue(e.retour())
+        assertFalse(e.guidage.confirmeArret.value)
+        assertTrue(e.guidage.actif.value)
+        assertTrue(e.retour())
+        e.arreteLeGuidage(); runCurrent()
+        advanceTimeBy(1_500); runCurrent()
+        assertFalse(e.guidage.confirmeArret.value)
+        assertFalse(e.guidage.actif.value)
+        assertFalse(b.carte.fleche)
+        // Comme le bouton Arrêter : la destination effacée côté site.
+        assertEquals("", b.geo.appels.last { a -> a.first == "car_set" }.second["value"]!!.jsonPrimitive.content)
     }
 
     @Test fun `guidance shows the turn, says it, limits, the radar, and stopping clears everything`() = runTest {
@@ -244,16 +323,47 @@ class NavigationTest {
         assertTrue(b.dit.toString(), b.dit.any { d -> d.contains("adar") })
     }
 
-    @Test fun `during guidance the map follows again 15 s after a finger moved it`() = runTest {
+    @Test fun `during guidance the map comes back behind the car 8 s after the last finger move`() = runTest {
         val b = banc()
         versPontoise(b)
         b.etat.itineraires.partir(); runCurrent()
-        b.carte.glisse(); runCurrent()
+        b.etat.carte.basculeVue3d(); runCurrent()   // l'utilisateur passe en 2D…
+        b.carte.glisse(CameraCarte(PointGeo(48.81, 2.30), 15.0, 0.0, 0.0)); runCurrent()
         assertFalse(b.etat.carte.suivi.value)
-        advanceTimeBy(10_000); runCurrent()
+        advanceTimeBy(5_000); runCurrent()
+        // … et bouge encore la carte : l'attente repart de ce geste.
+        b.carte.glisse(CameraCarte(PointGeo(48.82, 2.30), 15.0, 0.0, 0.0)); runCurrent()
+        advanceTimeBy(7_000); runCurrent()
         assertFalse(b.etat.carte.suivi.value)
-        advanceTimeBy(6_000); runCurrent()
+        b.etat.carte.basculeOrientation(); runCurrent()
+        advanceTimeBy(2_000); runCurrent()
         assertTrue(b.etat.carte.suivi.value)
+        assertTrue(b.carte.suivi)
+        assertEquals(Orientation.ROUTE, b.carte.orientation)
+        assertEquals(true, b.carte.vue3d)
+    }
+
+    @Test fun `without a route the map moved by the finger is never brought back`() = runTest {
+        val b = banc()
+        va(b, 0.0)
+        b.carte.glisse(); runCurrent()
+        repeat(6) { k -> advanceTimeBy(10_000); va(b, k * 0.5) }
+        assertFalse(b.etat.carte.suivi.value)
+        assertFalse(b.carte.suivi)
+        // Le bouton de position recentre.
+        b.etat.carte.suivre(); runCurrent()
+        assertTrue(b.carte.suivi)
+    }
+
+    @Test fun `a frame of results stops the follow - the north button then does not jump back to the position`() = runTest {
+        val b = banc()
+        va(b, 0.0)
+        assertTrue(b.etat.carte.suivi.value)
+        b.carte.cadre(listOf(PointGeo(48.9, 2.4), PointGeo(48.95, 2.45))); runCurrent()
+        assertFalse(b.etat.carte.suivi.value)
+        b.carte.journal.clear()
+        b.etat.carte.basculeOrientation(); runCurrent()
+        assertFalse(b.carte.journal.toString(), b.carte.journal.contains("suivi true NORD"))
     }
 
     @Test fun `off the route five times - a new route is asked`() = runTest {

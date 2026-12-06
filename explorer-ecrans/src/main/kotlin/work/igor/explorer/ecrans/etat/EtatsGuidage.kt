@@ -36,6 +36,12 @@ sealed interface OrdreGuidage {
     /** Partir avec l'option [indice]. */
     data class Partir(val indice: Int) : OrdreGuidage
     data object Arreter : OrdreGuidage
+    /** Un itinéraire touché : le compte à rebours du départ repart pour lui. */
+    data object Choisi : OrdreGuidage
+    /** « Attendre » : le compte à rebours s'arrête, la feuille reste ; « Partir » reste à toucher. */
+    data object Attendre : OrdreGuidage
+    /** « Annuler » (ou Retour) pendant le choix : les itinéraires et la destination s'effacent de la carte. */
+    data object Annuler : OrdreGuidage
     /** Aller au parking [indice] de la liste « Se garer près de l'arrivée ». */
     data class VersParking(val indice: Int) : OrdreGuidage
     /** « Y aller » de la pastille « Partir à l'heure ». */
@@ -68,6 +74,8 @@ class EtatItineraires {
     val choisi = MutableStateFlow(0)
     val enCours = MutableStateFlow(false)
     val erreur = MutableStateFlow<String?>(null)
+    /** Le départ automatique : les secondes qui restent (« Départ dans 8 s »), null quand rien ne compte ; écrit par le moteur. */
+    val departDans = MutableStateFlow<Int?>(null)
 
     internal val _ordres = MutableSharedFlow<OrdreGuidage>(extraBufferCapacity = 16)
     val ordres: SharedFlow<OrdreGuidage> = _ordres
@@ -109,10 +117,19 @@ class EtatItineraires {
         if (destination.value != null) _ordres.tryEmit(OrdreGuidage.Calcule)
     }
 
-    /** Combien de fois l'utilisateur a choisi : un geste arrête le départ automatique (12 s). */
-    internal var gestes = 0
+    /** Un choix touché : il passe en bleu, et le départ automatique repart de zéro pour lui (Choix.DELAI_CHOIX_MS). */
+    fun choisis(i: Int) { if (i in choix.value.indices) { choisi.value = i; _ordres.tryEmit(OrdreGuidage.Choisi) } }
 
-    fun choisis(i: Int) { if (i in choix.value.indices) { gestes++; choisi.value = i } }
+    /** « Attendre » : plus de départ automatique pour ce choix. */
+    fun attends() { departDans.value = null; _ordres.tryEmit(OrdreGuidage.Attendre) }
+
+    /** « Annuler » : plus de destination ni d'itinéraires (l'état tout de suite, la carte par le moteur). */
+    fun annuler() {
+        destination.value = null
+        choix.value = emptyList(); choisi.value = 0
+        erreur.value = null; enCours.value = false; departDans.value = null
+        _ordres.tryEmit(OrdreGuidage.Annuler)
+    }
 
     fun partir() { _ordres.tryEmit(OrdreGuidage.Partir(choisi.value)) }
 
@@ -139,6 +156,8 @@ class EtatGuidage {
     /** La pastille de pause, après 1 h 50 de route. */
     val pause = MutableStateFlow<String?>(null)
     val nomDestination = MutableStateFlow("")
+    /** Retour pendant le guidage : « Arrêter le guidage ? » est demandé (ExplorerEtat.retour). */
+    val confirmeArret = MutableStateFlow(false)
     /** Un autoradio reçoit le guidage (PublicationGuidage) : il affiche et il parle ; sur le socle, le téléphone ne montre que la carte. */
     val autoradioEcoute = MutableStateFlow(false)
 
@@ -147,6 +166,9 @@ class EtatGuidage {
     val departFerme = MutableStateFlow<Long?>(null)
     /** Où est la voiture (car/parked), sur la carte du téléphone. */
     val voitureGaree = MutableStateFlow<VoitureGaree?>(null)
+
+    /** « Continuer » : la question s'en va, le guidage continue. */
+    fun continueLeGuidage() { confirmeArret.value = false }
 
     fun fermeDepart() { departFerme.value = depart.value?.partirA; depart.value = null }
     fun fermeParkings() { parkings.value = emptyList() }

@@ -69,5 +69,39 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
         }
     }
 
+    /**
+     * Le Retour d'Android et la flèche de l'écran : défait l'étape en cours. Le choix de l'itinéraire est abandonné
+     * (retour à la fiche de la destination s'il y en avait une, sinon la carte libre) ; un panneau ouvert se ferme ;
+     * pendant le guidage, « Arrêter le guidage ? » est demandé au lieu de quitter. false : rien à défaire (Android
+     * fait son retour : Explorer se ferme).
+     */
+    fun retour(): Boolean {
+        if (guidage.confirmeArret.value) { guidage.continueLeGuidage(); return true }
+        val p = panneaux.ouvert.value
+        if (p == Panneau.ITINERAIRES && !guidage.actif.value) { itineraires.annuler(); panneaux.retour(); return true }
+        if (p != null) return panneaux.retour()
+        if (guidage.actif.value) { guidage.confirmeArret.value = true; return true }
+        return false
+    }
+
+    /** « Arrêter » de la question : comme le bouton Arrêter (le moteur, la notification, la trame de fin de l'autoradio). */
+    fun arreteLeGuidage() {
+        guidage.confirmeArret.value = false
+        panneaux.fermeTout()
+        itineraires.arreter()
+    }
+
+    /** La feuille fermée (glissée, croix) : pendant le choix, le choix est abandonné avec elle. */
+    fun fermePanneaux() {
+        if (panneaux.ouvert.value == Panneau.ITINERAIRES && !guidage.actif.value) itineraires.annuler()
+        panneaux.fermeTout()
+    }
+
+    /** Un onglet de la barre du bas : pendant le choix, le choix est abandonné (on ne pourrait plus y revenir). */
+    fun onglet(p: Panneau) {
+        if (panneaux.ouvert.value == Panneau.ITINERAIRES && !guidage.actif.value) itineraires.annuler()
+        panneaux.bascule(p)
+    }
+
     internal fun touche(t: Touche) { _touches.tryEmit(t) }
 }

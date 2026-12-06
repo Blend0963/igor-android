@@ -39,10 +39,10 @@ interface Carte {
     /** Remet le nord en haut sans changer le reste. */
     fun nord()
 
-    /** Va à un point (zoom gardé si null). Coupe le suivi. */
+    /** Va à un point (zoom gardé si null). Coupe le suivi, et le dit à l'écouteur ([EcouteurCarte.suiviCoupe]). */
     fun recentre(point: PointGeo, zoom: Double? = null)
 
-    /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi. */
+    /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi, et le dit à l'écouteur. */
     fun cadre(points: List<PointGeo>, margeDp: Int = 64)
 
     /** La place prise par l'interface en haut et en bas (dp) : la carte centre ce qu'elle montre dans le reste. */
@@ -179,4 +179,6 @@ interface EcouteurCarte {
     /** La caméra a bougé ; [parLeDoigt] : l'utilisateur l'a fait (le suivi s'arrête alors). */
     fun cameraBougee(camera: CameraCarte, parLeDoigt: Boolean) {}
     fun position(p: PositionCarte) {}
+    /** La carte a cessé de suivre d'elle-même (un cadre, un recentrage demandés par un écran) : l'état doit le savoir. */
+    fun suiviCoupe() {}
 }

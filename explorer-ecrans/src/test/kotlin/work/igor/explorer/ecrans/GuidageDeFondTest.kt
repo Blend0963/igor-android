@@ -183,6 +183,23 @@ class GuidageDeFondTest {
         assertNull(GuidageEnCours.resume.value)
     }
 
+    @Test fun retourConfirmeArreteCommeLeBoutonEtLaNotificationSEnVa() = runTest {
+        val etat = ExplorerEtat(); val m = Moteur(); val pos = mutableListOf<Boolean>(); val fins = intArrayOf(0)
+        val s = session(etat, m, pos, fins)
+        s.attache(CarteFactice()); s.demarre(); runCurrent()
+        etat.guidage.nomDestination.value = "Le bureau"
+        etat.guidage.actif.value = true; runCurrent()
+        assertTrue(etat.retour())
+        val ordre = backgroundScope.async { etat.itineraires.ordres.first() }
+        runCurrent()
+        etat.arreteLeGuidage(); runCurrent()
+        assertEquals(OrdreGuidage.Arreter, ordre.await())
+        assertFalse(etat.guidage.confirmeArret.value)
+        // Le moteur arrête le guidage : la notification (et la trame de fin, par la même voie que le bouton) suivent.
+        etat.guidage.actif.value = false; runCurrent()
+        assertNull(GuidageEnCours.resume.value)
+    }
+
     @Test fun laSessionTermineeRendLePont() = runTest {
         val etat = ExplorerEtat(); val m = Moteur(); val pos = mutableListOf<Boolean>(); val fins = intArrayOf(0)
         val s = session(etat, m, pos, fins)

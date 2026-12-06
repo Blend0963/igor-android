@@ -55,7 +55,6 @@ import work.igor.commun.explorer.guidage.TriStations
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.LigneCarte
-import work.igor.explorer.ecrans.carte.Orientation
 import work.igor.explorer.ecrans.carte.PointCarte
 import work.igor.explorer.ecrans.carte.PositionCarte
 import kotlin.math.max
@@ -175,7 +174,7 @@ class Navigation(
         launch { it_.choisi.collect { if (!gu.actif.value) dessineChoix() } }
         launch {
             it_.ordres.collect { o ->
-                minuteur?.cancel()
+                arreteDepart()
                 when (o) {
                     OrdreGuidage.Calcule -> {
                         val d = it_.destination.value
@@ -193,11 +192,18 @@ class Navigation(
                     is OrdreGuidage.VersParking -> versLeParking(o.indice)
                     OrdreGuidage.YAller -> yAller()
                     is OrdreGuidage.VersStation -> versLaStation(o.ligne)
+                    OrdreGuidage.Choisi -> if (options.isNotEmpty() && !gu.actif.value) lanceDepart(this)
+                    OrdreGuidage.Attendre -> {}
+                    OrdreGuidage.Annuler -> if (!gu.actif.value) { calcul?.cancel(); options = emptyList(); videChoix() }
                 }
             }
         }
         launch { etat.carte.position.filterNotNull().collect { p -> recoit(p, this@coroutineScope) } }
-        launch { etat.carte.suivi.collect { if (!it) doigtA = horloge() } }
+        // Le dernier geste sur la carte qui ne suit plus : le suivi coupé, puis chaque mouvement de la caméra (seul le doigt
+        // la bouge quand elle ne suit pas pendant le guidage).
+        launch { combine(etat.carte.suivi, etat.carte.camera) { s, _ -> s }.collect { s -> if (!s) doigtA = horloge() } }
+        // La feuille des itinéraires quittée (hors écran déporté) : plus de départ automatique.
+        launch { etat.panneaux.ouvert.collect { if (it != Panneau.ITINERAIRES && !publication.deporte) arreteDepart() } }
         launch {
             etat.touches.collect { t ->
                 if (t is Touche.Point && t.couche == Couche.VOITURE) versLaVoiture()
@@ -253,13 +259,8 @@ class Navigation(
         it_.choisi.value = 0
         montreChoix()
         dessineChoix(cadre = true)
-        // Sans choix ni geste, le premier part au bout de 12 s (comme sur le site), si la feuille est toujours ouverte.
-        val gestes = it_.gestes
-        minuteur = launch {
-            // L'autoradio peut choisir aussi : on lui laisse 25 s ; sur l'écran déporté, la feuille n'est pas montrée.
-            delay(if (publication.ecoute) PublicationGuidage.DELAI_CHOIX_MS else Choix.DELAI_CHOIX_MS)
-            if ((etat.panneaux.ouvert.value == Panneau.ITINERAIRES || publication.deporte) && !gu.actif.value && it_.gestes == gestes) pars(it_.choisi.value)
-        }
+        // Sans geste, le premier part au bout de 10 s, compté à l'écran ; un choix touché relance le compte pour lui.
+        lanceDepart(this@coroutineScope)
         // Les radars et le gazole sur chaque chemin, la météo de chacun : quand ils arrivent.
         opts.forEachIndexed { i, o ->
             launch {
@@ -359,11 +360,38 @@ class Navigation(
                 d.etapes.mapIndexed { k, e -> PointCarte("etape$k", e.position, PaletteExplorer.AMBRE, "flag-variant", e.nom) })
     }
 
+    // --- le départ automatique (compté à l'écran : EtatItineraires.departDans) ---
+    /**
+     * Le compte à rebours du choisi : 10 s (25 s quand un autoradio écoute et peut choisir aussi), puis le départ, si la
+     * feuille est toujours ouverte (ou l'écran déporté, où elle n'est pas montrée) et qu'aucun guidage n'est parti.
+     */
+    private fun lanceDepart(portee: CoroutineScope) {
+        arreteDepart()
+        val delai = if (publication.ecoute) PublicationGuidage.DELAI_CHOIX_MS else Choix.DELAI_CHOIX_MS
+        minuteur = portee.launch {
+            var reste = delai
+            while (reste > 0) {
+                it_.departDans.value = ((reste + 999) / 1000).toInt()
+                val pas = (reste - 1) % 1000 + 1
+                delay(pas)
+                reste -= pas
+            }
+            it_.departDans.value = null
+            if ((etat.panneaux.ouvert.value == Panneau.ITINERAIRES || publication.deporte) && !gu.actif.value) pars(it_.choisi.value)
+        }
+    }
+
+    /** Plus de compte à rebours (tout de suite à l'écran : jamais par un « finally » qui viendrait après le suivant). */
+    private fun arreteDepart() {
+        minuteur?.cancel(); minuteur = null
+        it_.departDans.value = null
+    }
+
     // --- partir, arrêter ---
     private fun pars(indice: Int) {
         val o = options.getOrNull(indice) ?: return
         val d = it_.destination.value ?: return
-        minuteur?.cancel()
+        arreteDepart()
         option = o
         debutTrajet = horloge()
         dits.clear(); radarDit = null
@@ -379,8 +407,8 @@ class Navigation(
         etat.panneaux.fermeTout()
         carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
         carte.repere(voiture)
-        etat.carte.orienteVers(Orientation.ROUTE)
-        etat.carte.suivre()
+        // Le mode guidage tout de suite : la flèche suivie de derrière, dans le sens de la route, en 3D.
+        etat.carte.vueGuidage()
         if (o.route.zfe.isNotEmpty()) montre("Zone à faibles émissions · vignette requise", 9000)
         // La destination écrite côté site (car_set, au format de gpsFormatDest) et ce qui longe le trajet : par la boucle.
         aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))
@@ -393,6 +421,7 @@ class Navigation(
     private var aChercher = false
 
     private fun arrete(silencieux: Boolean = false) {
+        gu.confirmeArret.value = false
         if (guide == null && !gu.actif.value) { videChoix(); return }
         guide = null; option = null; options = emptyList()
         gu.actif.value = false
@@ -566,7 +595,8 @@ class Navigation(
     // --- chaque seconde : la reprise du suivi, les mots et barres qui s'effacent, ce qui attend d'être écrit ---
     private suspend fun chaqueSeconde() = coroutineScope {
         val t = horloge()
-        if (gu.actif.value && !etat.carte.suivi.value && (doigtA ?: t) + 15_000 <= t) etat.carte.suivre()
+        // En guidage, la carte revient derrière la voiture 8 s après le dernier geste ; hors guidage, jamais (bouton de position).
+        if (gu.actif.value && !etat.carte.suivi.value && (doigtA ?: t) + REPRISE_MS <= t) etat.carte.vueGuidage()
         if (gu.message.value != null && t >= messageJusqua) gu.message.value = null
         if (gu.parkings.value.isNotEmpty() && t >= parkingsJusqua) gu.parkings.value = emptyList()
         val g = geo
@@ -688,6 +718,8 @@ class Navigation(
 
     private companion object {
         const val VOIX = "voix"
+        /** En guidage, la carte revient d'elle-même derrière la voiture ce temps après le dernier geste du doigt. */
+        const val REPRISE_MS = 8_000L
         /** Une station du trajet est « dessus » à moins de 1 km de la trace ; passée de plus de 50 m, elle s'efface. */
         const val STATION_PRES_M = 1000.0
         const val STATION_PASSEE_M = 50.0
