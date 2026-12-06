@@ -84,7 +84,8 @@ sealed interface Disarm {
 }
 
 /** Igor's answer, what he did as short labels, and the cards that answer (as the dashboards keep them). */
-data class Reply(val text: String, val done: List<String>, val scene: List<JsonObject> = emptyList())
+/** [ecouteMusique] : Igor a compris qu'il faut écouter la musique (la puce `musique`, [work.igor.commun.musique.MusiqueParIgor]). */
+data class Reply(val text: String, val done: List<String>, val scene: List<JsonObject> = emptyList(), val ecouteMusique: Boolean = false)
 
 /** `error`: the site's own word for a refusal (« refused », « replayed »…), when it gave one. */
 class SiteException(val status: Int, message: String, val error: String? = null) : Exception(message)
@@ -447,7 +448,7 @@ class SiteClient(
         val o = obj(ok(a).body)
         val done = (o["actions"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("label") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
         val scene = (o["scene"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-        return Reply(o.str("answer"), done, scene)
+        return Reply(o.str("answer"), done, scene, work.igor.commun.musique.MusiqueParIgor.demandee(o["actions"] as? JsonArray))
     }
 
     /**

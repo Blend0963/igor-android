@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import work.igor.commun.musique.ClientMusique
 import work.igor.commun.musique.EcouteMusique
 import work.igor.commun.musique.PhraseMusique
+import work.igor.commun.musique.ReponseMusique
 import work.igor.telephone.actions.MediaAbility
 
 /**
@@ -16,26 +17,27 @@ import work.igor.telephone.actions.MediaAbility
  * téléphone sait (sa session multimédia qui joue, avec un titre et un artiste) ; sinon 10 s d'écoute au micro brut
  * ([Micro.sourcesMusique]), sans prendre le focus ; sous le seuil, rien ne part ; sinon l'extrait va au site
  * ([ClientMusique]). Rend toujours une phrase à dire. Rien n'est gardé : ni l'extrait (le fichier est effacé par
- * [Recorder.stop]), ni le titre (il n'entre pas dans la conversation).
+ * [Recorder.stop]), ni le titre (il n'entre pas dans la conversation). Rend aussi le numéro Deezer du morceau reconnu par
+ * le site (« Ouvrir dans Deezer »), jamais pour ce que le téléphone savait déjà.
  *
  * Non essayé sur un vrai téléphone : le micro brut, son niveau devant une enceinte, la qualité pour ACRCloud.
  */
 internal object MusiqueAsk {
-    suspend fun repond(ctx: Context, recorder: Recorder, autoradio: Boolean): String {
+    suspend fun repond(ctx: Context, recorder: Recorder, autoradio: Boolean): ReponseMusique {
         val joue = runCatching { MediaAbility.state(ctx) }.getOrNull()
-        joue?.let { PhraseMusique.deCeQuiJoue(it.app, it.title, it.artist, it.playing) }?.let { return it }
-        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return EcouteMusique.PAS_DE_MICRO
-        if (enAppel(ctx)) return PENDANT_APPEL
+        joue?.let { PhraseMusique.deCeQuiJoue(it.app, it.title, it.artist, it.playing) }?.let { return ReponseMusique(true, it) }
+        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return ReponseMusique(false, EcouteMusique.PAS_DE_MICRO)
+        if (enAppel(ctx)) return ReponseMusique(false, PENDANT_APPEL)
         val audio = try {
-            ecoute(ctx, recorder, autoradio) ?: return if (enAppel(ctx)) PENDANT_APPEL else EcouteMusique.PAS_DE_MUSIQUE
+            ecoute(ctx, recorder, autoradio) ?: return ReponseMusique(false, if (enAppel(ctx)) PENDANT_APPEL else EcouteMusique.PAS_DE_MUSIQUE)
         } catch (e: CancellationException) {
             recorder.stopQuietly(); throw e
         } catch (_: Exception) {
-            recorder.stopQuietly(); return EcouteMusique.PAS_DE_MICRO
+            recorder.stopQuietly(); return ReponseMusique(false, EcouteMusique.PAS_DE_MICRO)
         }
-        val client = Site.client(ctx, readTimeoutMs = ATTENTE_SITE_MS) ?: return "Ce téléphone n'est pas appairé."
+        val client = Site.client(ctx, readTimeoutMs = ATTENTE_SITE_MS) ?: return ReponseMusique(false, "Ce téléphone n'est pas appairé.")
         try {
-            return ClientMusique(client.porte()).identifie(audio, EcouteMusique.FORMAT).phrase
+            return ClientMusique(client.porte()).identifie(audio, EcouteMusique.FORMAT)
         } finally {
             Site.keep(ctx, client)
         }

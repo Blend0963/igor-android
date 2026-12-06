@@ -40,6 +40,8 @@ class AskVoletShots {
     @Test fun ecouteSilence() = paparazzi.snapshot { Ecran(AskState.Listening("")) }
     @Test fun reflexion() = paparazzi.snapshot { Ecran(AskState.Thinking("Baisse la lumière du salon")) }
     @Test fun reponse() = paparazzi.snapshot { Ecran(AskState.Answered("Baisse la lumière du salon", "C'est fait, le salon est à 30 %.", listOf("Salon · 30 %"))) }
+    /** « C'est quoi cette chanson ? » reconnue, avec son numéro chez Deezer : le bouton « Ouvrir dans Deezer ». */
+    @Test fun reponseDeezer() = paparazzi.snapshot { Ecran(AskState.Answered("C'est quoi cette chanson ?", "C'est Le Phare, de Lune Rousse.", emptyList(), deezer = "3135556")) }
     /** Une réponse encore en Markdown (un tableau) : rien de brut n'est montré. */
     @Test fun reponseMarkdown() = paparazzi.snapshot { Ecran(AskState.Answered("La consommation ?", "**Hier** : 12 kWh.\n| Pièce | kWh |\n|---|---|\n| Salon | 5 |", emptyList())) }
     /** La fin : la paupière se ferme sur place. */

@@ -25,6 +25,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import work.igor.telephone.EnregistreurAutoradio
 import work.igor.telephone.House
 import work.igor.telephone.Micro
+import work.igor.telephone.OuvrirDeezer
 import work.igor.telephone.Recorder
 import work.igor.telephone.Site
 import work.igor.commun.musique.ClientMusique
@@ -118,13 +119,19 @@ internal object ParlerAutoradio {
             val prend = { t: String -> OrdreMessages.demande(t) || DemandeMusique.est(t).also { chanson = it } }
             val pris = try { House.talk.spoken(audio, enregistreur.mime, prend) } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
             if (pris && chanson) {
-                MusiqueAutoradio(pieces(ctx, enregistreur.media, musique, releve, actif) { etat = it }).deroule(releve.vue)
-                delay(2_500); fin = true; return@LaunchedEffect
+                val deezer = MusiqueAutoradio(pieces(ctx, enregistreur.media, musique, releve, actif) { etat = it }).deroule(releve.vue)
+                delay(MusiqueAutoradio.attenteFin(deezer)); fin = true; return@LaunchedEffect
             }
             // Rendu avant le déroulé, qui prend son propre focus : la musique peut alors être baissée et non gardée en pause.
             if (pris) { rends(); onFerme(); onLireMessages(); return@LaunchedEffect }
             val lignes = House.talk.lines.value
             val reponse = lignes.drop(avant).lastOrNull { !it.fromMe }
+            // Une autre façon de le demander (« écoute cette musique ») : Igor a compris qu'il faut écouter (la puce
+            // `musique`) ; le même déroulé que la liste fixe, au lieu de dire « J'écoute. ».
+            if (reponse != null && !reponse.failed && reponse.ecouteMusique) {
+                val deezer = MusiqueAutoradio(pieces(ctx, enregistreur.media, musique, releve, actif) { etat = it }).deroule(releve.vue)
+                delay(MusiqueAutoradio.attenteFin(deezer)); fin = true; return@LaunchedEffect
+            }
             val question = lignes.drop(avant).firstOrNull { it.fromMe }?.text
             if (reponse != null && RepriseMusique.retenir(question, reponse.done)) relancer.set(false)
             etat = when {
@@ -149,6 +156,8 @@ internal object ParlerAutoradio {
         EcranParler(
             etat, heure, onArreter = { actif.set(false); enregistreur.stopQuietly(); RouteAutoradio.tais(); rends(); onFerme() },
             mouvementsReduits = reduits, fermeture = fin, onFermeture = onFerme,
+            // Un appui seulement : le morceau s'ouvre dans Deezer (l'écran se retire en passant derrière).
+            onDeezer = { n -> OuvrirDeezer.ouvre(ctx, n) },
         )
     }
 

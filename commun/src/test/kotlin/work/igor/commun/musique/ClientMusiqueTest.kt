@@ -33,6 +33,20 @@ class ClientMusiqueTest {
         assertTrue(audio.contentEquals(Base64.getDecoder().decode(o["audio"]!!.jsonPrimitive.content)))
     }
 
+    @Test fun `le numero Deezer est lu, et revalide`() = runTest {
+        val ok = ClientMusique(FaussePorte(200 to """{"ok":true,"phrase":"C'est X, de Y.","deezer":"3135556"}""")).identifie(audio, "m4a")
+        assertEquals(ReponseMusique(true, "C'est X, de Y.", "3135556"), ok)
+        for (mauvais in listOf("\"12a\"", "3135556", "\"\"", "\"${"1".repeat(21)}\"", "null", "{\"id\":\"1\"}", "\"javascript:alert(1)\"")) {
+            val r = ClientMusique(FaussePorte(200 to """{"ok":true,"phrase":"C'est X, de Y.","deezer":$mauvais}""")).identifie(audio, "m4a")
+            assertEquals(mauvais, ReponseMusique(true, "C'est X, de Y."), r)
+        }
+        // Pas reconnue, ou refusée : jamais de numéro, quoi que dise le corps.
+        val inconnue = ClientMusique(FaussePorte(200 to """{"ok":false,"phrase":"Je ne reconnais pas cette musique.","deezer":"1"}""")).identifie(audio, "m4a")
+        assertEquals(null, inconnue.deezer)
+        val refus = ClientMusique(FaussePorte(502 to """{"ok":true,"phrase":"x","deezer":"1"}""")).identifie(audio, "m4a")
+        assertEquals(null, refus.deezer)
+    }
+
     @Test fun `inconnue - 200 mais pas trouvee`() = runTest {
         val p = FaussePorte(200 to """{"ok":false,"erreur":"inconnue","phrase":"Je ne reconnais pas cette musique."}""")
         assertEquals(ReponseMusique(false, "Je ne reconnais pas cette musique."), ClientMusique(p).identifie(audio, "m4a"))

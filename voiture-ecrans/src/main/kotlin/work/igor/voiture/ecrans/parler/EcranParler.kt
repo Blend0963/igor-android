@@ -61,11 +61,17 @@ sealed interface EtatParler {
      */
     data class Ecoute(val micro: LectureMicro, val phrase: String? = null, val diagnostic: String? = null) : EtatParler
     data class Reflechit(val texte: String = "") : EtatParler
-    /** [ouiNon] : Igor attend « oui » ou « non » (l'hôte réécoute aussitôt). */
-    data class Repond(val texte: String, val ouiNon: Boolean = false) : EtatParler
+    /**
+     * [ouiNon] : Igor attend « oui » ou « non » (l'hôte réécoute aussitôt). [deezer] : le numéro du morceau reconnu chez
+     * Deezer (déjà revalidé) : le bouton « Ouvrir dans Deezer » s'affiche, rien ne s'ouvre sans un appui.
+     */
+    data class Repond(val texte: String, val ouiNon: Boolean = false, val deezer: String? = null) : EtatParler
     /** Rien entendu, site injoignable… : dit sans bloquer. */
     data class Echec(val texte: String) : EtatParler
 }
+
+/** Le bouton après une reconnaissance réussie (le texte seul : ni le logo ni les couleurs de Deezer). */
+const val OUVRIR_DEEZER = "Ouvrir dans Deezer"
 
 /** Ce que l'écran dit sous la phrase quand la voix est trop faible (croquis, animation C). */
 const val PARLEZ_PLUS_FORT = "Je vous entends mal : parlez plus fort"
@@ -87,6 +93,8 @@ fun EcranParler(
     etat: EtatParler, heure: String, onArreter: () -> Unit, mouvementsReduits: Boolean = false,
     /** La fin : l'œil file en haut à gauche et cligne une fois ; [onFermeture] une fois posé (l'écran se retire). */
     fermeture: Boolean = false, onFermeture: () -> Unit = {}, modifier: Modifier = Modifier,
+    /** « Ouvrir dans Deezer » touché, avec le numéro du morceau ([EtatParler.Repond.deezer]). */
+    onDeezer: (String) -> Unit = {},
 ) {
     val faible = (etat as? EtatParler.Ecoute)?.micro?.faible == true
     Box(
@@ -108,8 +116,18 @@ fun EcranParler(
             is EtatParler.Repond -> Reponse(etat.texte, if (etat.ouiNon) "dites « oui » ou « non »" else "", Couleurs.texte)
             is EtatParler.Echec -> Reponse(etat.texte, "touchez « Parler à Igor » pour recommencer", Couleurs.ambre)
         }
-        Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.BottomEnd) {
+        Row(Modifier.fillMaxSize().padding(22.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.End) {
             val forme = RoundedCornerShape(14.dp)
+            // Après une reconnaissance réussie : le morceau dans Deezer, d'un appui (le texte seul, les couleurs d'Igor).
+            val deezer = (etat as? EtatParler.Repond)?.deezer
+            if (deezer != null && !fermeture) Row(
+                Modifier.padding(end = 16.dp).height(72.dp).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.texte.copy(alpha = 0.55f), forme)
+                    .cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 26.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                Picto(Icone.Musique, Couleurs.texte, 24.dp, Modifier.padding(end = 12.dp))
+                Texte(OUVRIR_DEEZER, 21, Couleurs.texte, lignes = 1)
+            }
             Row(
                 Modifier.height(72.dp).width(150.dp).clip(forme).background(Couleurs.teinte(Couleurs.rouge, 0.10f)).border(1.5.dp, Couleurs.rouge.copy(alpha = 0.65f), forme)
                     .cible("Arrêter", onClick = onArreter),

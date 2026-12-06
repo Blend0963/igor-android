@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import work.igor.commun.VoiceLevel
 import work.igor.commun.coeur.LireAVoixHaute
+import work.igor.commun.musique.MusiqueParIgor
 import work.igor.voiture.ecrans.parler.LectureMicro
 import work.igor.voiture.ecrans.parler.OeilEcoutePaupiere
 import work.igor.voiture.ecrans.parler.OeilEcoutePaupiereFrame
@@ -74,7 +75,8 @@ sealed interface AskState {
     /** No microphone (refused, or none): the question is typed. */
     data class Typing(val text: String) : AskState
     data class Thinking(val question: String) : AskState
-    data class Answered(val question: String, val answer: String, val done: List<String>) : AskState
+    /** [deezer] : le numéro du morceau reconnu chez Deezer (revalidé) : le bouton « Ouvrir dans Deezer ». */
+    data class Answered(val question: String, val answer: String, val done: List<String>, val deezer: String? = null) : AskState
     data class Failed(val question: String?, val reason: String) : AskState
 }
 
@@ -108,6 +110,8 @@ fun AskPanel(
     fin: Boolean = false,
     /** Le centre de l'œil (pixels, dans la fenêtre) : d'où part la fin. */
     onOeil: (Offset) -> Unit = {},
+    /** « Ouvrir dans Deezer » touché, avec le numéro du morceau ([AskState.Answered.deezer]). */
+    onDeezer: (String) -> Unit = {},
 ) {
     // In a capture (no clock), everything is drawn as it ends.
     val still = LocalInspectionMode.current
@@ -198,6 +202,10 @@ fun AskPanel(
                             state.done.forEach { Chip(it) }
                         }
                     }
+                    state.deezer?.let { n ->
+                        Spacer(Modifier.height(16.dp))
+                        BoutonDeezer { onDeezer(n) }
+                    }
                 }
             }
             is AskState.Failed -> {
@@ -215,6 +223,18 @@ private fun Chip(label: String) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(IgorColors.ambre))
         Spacer(Modifier.width(7.dp))
         Text(label, style = base.copy(color = IgorColors.fond, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+    }
+}
+
+/** « Ouvrir dans Deezer » : le texte seul, aux couleurs d'Igor (ni le logo ni les couleurs de Deezer). */
+@Composable
+private fun BoutonDeezer(onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(IgorColors.carte)
+            .clickable(role = Role.Button, onClickLabel = MusiqueParIgor.OUVRIR_DEEZER, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(MusiqueParIgor.OUVRIR_DEEZER, style = base.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium))
     }
 }
 

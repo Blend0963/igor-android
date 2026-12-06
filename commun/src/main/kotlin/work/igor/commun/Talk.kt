@@ -14,6 +14,8 @@ data class Said(
     val failed: Boolean = false,
     /** Les images parties avec cette question (montrées « 1 image »), jamais gardées ici. */
     val pieces: Int = 0,
+    /** Igor a compris qu'il faut écouter la musique : l'appareil lance la reconnaissance ([work.igor.commun.musique.MusiqueParIgor]). */
+    val ecouteMusique: Boolean = false,
 )
 
 enum class Busy { Transcribing, Thinking }
@@ -57,7 +59,7 @@ class Talk(
                 dite && askSpoken != null -> askSpoken.invoke(q)
                 else -> ask(q)
             }
-            add(Said(false, r.text, r.done, r.scene.map(Card::of)))
+            add(Said(false, r.text, r.done, r.scene.map(Card::of), ecouteMusique = r.ecouteMusique))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

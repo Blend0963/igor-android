@@ -114,6 +114,8 @@ class AskActivity : ComponentActivity() {
                 onDragDown = ::ferme,
                 fin = fin,
                 onFini = ::finish,
+                // Un appui seulement : le morceau s'ouvre dans Deezer (le volet se retire en passant derrière).
+                onDeezer = { n -> closing?.cancel(); OuvrirDeezer.ouvre(applicationContext, n) },
             )
         }
         start()
@@ -228,7 +230,10 @@ class AskActivity : ComponentActivity() {
     private fun musique(question: String) {
         state = AskState.Thinking(EcouteMusique.ECOUTE)
         // Dans [listening] : fermer le volet arrête l'écoute, et rien n'est envoyé.
-        listening = lifecycleScope.launch { montre(AskState.Answered(question, MusiqueAsk.repond(applicationContext, recorder, autoradio), emptyList())) }
+        listening = lifecycleScope.launch {
+            val r = MusiqueAsk.repond(applicationContext, recorder, autoradio)
+            montre(AskState.Answered(question, r.phrase, emptyList(), deezer = r.deezer))
+        }
     }
 
     private fun ask(question: String) {
@@ -246,6 +251,9 @@ class AskActivity : ComponentActivity() {
         val lines = House.talk.lines.value
         val answer = lines.lastOrNull()
         val question = lines.getOrNull(lines.size - 2)?.takeIf { it.fromMe }?.text
+        // Une autre façon de le demander (« tu sais ce que c'est, ce son ? ») : Igor a compris qu'il faut écouter (la
+        // puce `musique`) ; le même déroulé que la liste fixe, au lieu de montrer « J'écoute. ».
+        if (answer != null && !answer.failed && answer.ecouteMusique) { musique(question ?: ""); return }
         montre(when {
             answer == null -> Micro.repli(autoradio, "Igor n'a pas répondu.")
             answer.failed -> AskState.Failed(question, answer.text)
@@ -260,7 +268,9 @@ class AskActivity : ComponentActivity() {
         // La voix d'Igor, seulement si la question a été dite au micro.
         val dite = voix.dit(parole.aDire(state))
         // The panel withdraws by itself once read (and heard), unless it is touched.
-        closing = lifecycleScope.launch { dite?.join(); delay(9_000); ferme() }
+        // Avec « Ouvrir dans Deezer » : le temps de le toucher.
+        val lu = if ((s as? AskState.Answered)?.deezer != null) 15_000L else 9_000L
+        closing = lifecycleScope.launch { dite?.join(); delay(lu); ferme() }
     }
 
     companion object {
@@ -316,6 +326,7 @@ internal fun AskVolet(
     fin: Boolean = false,
     onFini: () -> Unit = {},
     finFige: Long? = null,
+    onDeezer: (String) -> Unit = {},
 ) {
     val still = LocalInspectionMode.current
     // « Le ressort » (croquis 53, A): the panel rises, goes a little past its place, and settles.
@@ -352,7 +363,7 @@ internal fun AskVolet(
                 AskPanel(
                     state, onTyped = onTyped, onSend = onSend, onListen = onListen,
                     voice = voice, pop = true, onKeyboard = onKeyboard, clavier = clavier,
-                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it },
+                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer,
                 )
             }
         }
