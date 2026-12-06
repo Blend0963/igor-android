@@ -35,7 +35,9 @@ enum class Capability(val wire: String) {
 
 /** The closed list of the error codes (contrat § 2). */
 enum class ActionError(val wire: String) {
-    Offline("hors_ligne"), Timeout("delai"), Refused("refuse"), NotFound("introuvable"), Invalid("invalide"), Limit("limite"), Failed("echec");
+    Offline("hors_ligne"), Timeout("delai"), Refused("refuse"), NotFound("introuvable"), Invalid("invalide"), Limit("limite"), Failed("echec"),
+    /** L'application n'offre pas de réponse rapide (un message lu par l'autoradio). */
+    NoReply("pas_de_reponse");
 
     companion object {
         fun of(w: String?): ActionError? = entries.firstOrNull { it.wire == w }
@@ -70,7 +72,10 @@ enum class ActionName(val wire: String, val capability: Capability?, val remote:
     TrajetAller(GesteTrajetWire.ALLER, Capability.Remote, true),
     TrajetEtape(GesteTrajetWire.ETAPE, Capability.Remote, true),
     TrajetChoisir(GesteTrajetWire.CHOISIR, Capability.Remote, true),
-    TrajetArreter(GesteTrajetWire.ARRETER, Capability.Remote, true);
+    TrajetArreter(GesteTrajetWire.ARRETER, Capability.Remote, true),
+    /** Un message lu par l'autoradio : y répondre par la réponse rapide, ou le marquer lu ([MessagesWire]). */
+    MessageReply("message_repondre", Capability.Notifications, true),
+    MessageRead("message_lu", Capability.Notifications, true);
 
     companion object {
         fun of(w: String?): ActionName? = entries.firstOrNull { it.wire == w }
@@ -116,6 +121,9 @@ sealed interface PhoneAction {
     data class Torch(val on: Boolean) : PhoneAction { override val name get() = ActionName.Torch }
     data class OpenApp(val label: String) : PhoneAction { override val name get() = ActionName.OpenApp }
     data object State : PhoneAction { override val name get() = ActionName.State }
+    /** [id] : celui que le téléphone a donné au message (jamais la clé d'Android). */
+    data class MessageReply(val id: String, val text: String) : PhoneAction { override val name get() = ActionName.MessageReply }
+    data class MessageRead(val id: String) : PhoneAction { override val name get() = ActionName.MessageRead }
     /** Un geste de l'autoradio sur le trajet (les quatre actions `trajet_*`). */
     data class Trajet(val geste: GesteTrajet) : PhoneAction {
         override val name get() = when (geste) {
@@ -226,6 +234,8 @@ object Actions {
         ActionName.Torch -> a.only("allumee") { PhoneAction.Torch(a.bool("allumee") ?: fail()) }
         ActionName.OpenApp -> a.only("nom") { PhoneAction.OpenApp(a.text("nom", 40)!!) }
         ActionName.State -> a.only { PhoneAction.State }
+        ActionName.MessageReply -> a.only("id", "texte") { PhoneAction.MessageReply(a.idMessage(), a.text("texte", MessagesWire.TEXTE_MAX)!!) }
+        ActionName.MessageRead -> a.only("id") { PhoneAction.MessageRead(a.idMessage()) }
         ActionName.TrajetAller, ActionName.TrajetEtape, ActionName.TrajetChoisir, ActionName.TrajetArreter ->
             GesteTrajetWire.lire(n.wire, a.o)?.let(PhoneAction::Trajet)
     }
@@ -259,6 +269,8 @@ object Actions {
             is PhoneAction.Media -> put("commande", a.command.wire)
             is PhoneAction.Torch -> put("allumee", a.on)
             is PhoneAction.OpenApp -> put("nom", a.label)
+            is PhoneAction.MessageReply -> { put("id", a.id); put("texte", a.text) }
+            is PhoneAction.MessageRead -> put("id", a.id)
             is PhoneAction.Trajet -> return GesteTrajetWire.ecrire(a.geste)
             PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall, PhoneAction.NextAlarm, PhoneAction.MediaState, PhoneAction.State -> {}
         }
@@ -289,6 +301,8 @@ object Actions {
         }
 
         fun number(k: String): String? = text(k, 30)?.takeIf(::validNumber) ?: fail()
+
+        fun idMessage(): String = (prim("id")?.takeIf { it.isString }?.content ?: fail()).takeIf(MessagesWire.ID::matches) ?: fail()
 
         fun int(k: String, range: IntRange, optional: Boolean = false): Int? {
             val p = prim(k) ?: return if (optional) null else fail()
@@ -457,7 +471,7 @@ class ActionDispatcher(
         }
         val sends = when (a) {
             is PhoneAction.SendSms -> runCatching { smsParts(a.text) }.getOrDefault(Actions.smsParts(a.text)).coerceAtLeast(1)
-            is PhoneAction.ReplyNotification -> 1
+            is PhoneAction.ReplyNotification, is PhoneAction.MessageReply -> 1
             else -> 0
         }
         val ticket = if (sends > 0) smsLimit.take(sends) ?: return ActionOutcome.Err(ActionError.Limit, "Dix envois dans l'heure (SMS et réponses) : c'est la limite.") else null
@@ -579,15 +593,20 @@ object Results {
 
 /* ----- The phone's state for the car radio (contrat § 4, `/telephone` and `event: telephone`). ----- */
 
-data class PhoneState(val call: CallInfo, val media: MediaInfo)
+/** [messages] : seulement « Lire mes messages dans la voiture » allumé ([MessagesWire]) ; null sinon. */
+data class PhoneState(val call: CallInfo, val media: MediaInfo, val messages: MessagesTelephone? = null)
 
 object PhoneStateWire {
-    fun body(s: PhoneState): ByteArray = JsonObject(mapOf("appel" to Results.call(s.call), "media" to Results.media(s.media))).toString().toByteArray()
+    fun body(s: PhoneState): ByteArray {
+        val m = linkedMapOf<String, JsonElement>("appel" to Results.call(s.call), "media" to Results.media(s.media))
+        s.messages?.let { m["messages"] = MessagesWire.json(it) }
+        return JsonObject(m).toString().toByteArray()
+    }
 
     fun read(o: JsonObject): PhoneState? {
         val call = (o["appel"] as? JsonObject)?.let(Results::readCall) ?: return null
         val media = (o["media"] as? JsonObject)?.let(Results::readMedia) ?: return null
-        return PhoneState(call, media)
+        return PhoneState(call, media, MessagesWire.read(o["messages"] as? JsonObject))
     }
 }
 

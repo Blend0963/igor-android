@@ -414,6 +414,10 @@ private fun Igor(v: Vue) {
         Filet()
         LigneInterrupteur("Notifications d'Igor", v.allume(Interrupteur.Notifications)) { v.geste(GesteAutoradio.Regler(Interrupteur.Notifications, it)) }
         Filet()
+        LigneInterrupteur("Lire les messages à leur arrivée", v.allume(Interrupteur.LectureAutoMessages), "« Message de… je le lis ? » ; à la voix seulement") {
+            v.geste(GesteAutoradio.Regler(Interrupteur.LectureAutoMessages, it))
+        }
+        Filet()
         LigneInterrupteur("Parler à Igor : micro des appels", v.allume(Interrupteur.MicroAppel), "réduction du bruit ; éteint : le micro brut") {
             v.geste(GesteAutoradio.Regler(Interrupteur.MicroAppel, it))
         }

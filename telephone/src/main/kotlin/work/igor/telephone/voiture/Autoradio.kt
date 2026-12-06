@@ -112,6 +112,8 @@ object Autoradio {
     private const val CLE_ECRAN = "ecran.allume"
     private const val CLE_IGNORES = "defauts.ignores"
     private const val CLE_MICRO = "micro.appel"
+    /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
+    private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
     private const val CARNET_MS = 5 * 60_000L
     private const val APPLICATIONS_MAX = 40
 
@@ -225,6 +227,8 @@ object Autoradio {
      */
     fun oublie() {
         runCatching { carnetGarde.oublie() }
+        // Un message en train d'être lu s'arrête : il venait du téléphone de l'ancien propriétaire.
+        runCatching { MessagesAutoradio.arrete() }
         // La route : les derniers lieux, la mémoire d'Igor sur la route et la reprise du trajet.
         runCatching { RouteAutoradio.oublie() }
         synchronized(this) { client = null; appairage = null }
@@ -272,14 +276,27 @@ object Autoradio {
         override val meteo: StateFlow<String?> = _meteo.asStateFlow()
         override val reglages: ReglagesVus = object : ReglagesVus { override val etat: StateFlow<ReglagesAutoradio> = _reglages.asStateFlow() }
         override fun geste(g: GesteAutoradio) = this@Autoradio.geste(g)
+        override val message: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> get() = MessagesAutoradio.etape
 
         /** La voix : l'écran plein « Parler à Igor », sur le micro de l'autoradio ; la réponse se dit par la voix de la route. */
         @Composable override fun Parler(onFerme: () -> Unit) {
-            ParlerAutoradio.Ecran(appaire(), _reglages.value.sensibilite, { p, suite -> ecran?.demande(p, suite) ?: suite(false) }, onFerme)
+            ParlerAutoradio.Ecran(appaire(), _reglages.value.sensibilite, { p, suite -> ecran?.demande(p, suite) ?: suite(false) }, onFerme) {
+                geste(GesteAutoradio.LireMessages)
+            }
         }
 
         override val route: StateFlow<RouteVue> get() = RouteAutoradio.route
         override val geo: ChercheurLieux get() = RouteAutoradio.chercheur
+    }
+
+    private fun lectureMessages(): Boolean = memoire.lit(CLE_LECTURE_MESSAGES) == "1"
+
+    /** Ce que les messages lus à voix haute demandent au reste de l'autoradio. */
+    private val hoteMessages = object : MessagesAutoradio.Hote {
+        override fun client(): SiteClient? = this@Autoradio.client()
+        override fun sensibilite() = _reglages.value.sensibilite
+        override fun microAppel(): Boolean = memoire.lit(CLE_MICRO) != "0"
+        override fun lectureAuto(): Boolean = lectureMessages()
     }
 
     /** Ce que la route demande au reste de l'autoradio. */
@@ -313,7 +330,8 @@ object Autoradio {
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
-        portee.launch { RemotePhone.state.collect { _telephone.value = Conversions.telephone(it) } }
+        portee.launch { RemotePhone.state.collect { _telephone.value = Conversions.telephone(it, lectureMessages()) } }
+        MessagesAutoradio.demarre(app, hoteMessages, portee)
         portee.launch { envoyeur.joint.collect { majLien() } }
         portee.launch { House.me.collect { rafraichit() } }
         Connection.register(object : ConnectionListener {
@@ -407,6 +425,7 @@ object Autoradio {
         if (r.filet) add(Interrupteur.FiletDeSecurite)
         if (ecranAllume()) add(Interrupteur.EcranAllume)
         if (memoire.lit(CLE_MICRO) != "0") add(Interrupteur.MicroAppel)
+        if (lectureMessages()) add(Interrupteur.LectureAutoMessages)
         if (runCatching { Store(app).homeWanted && Kiosk.homeEnabled(app) }.getOrDefault(false)) add(Interrupteur.EcranAccueil)
     }
 
@@ -559,6 +578,9 @@ object Autoradio {
             is Suite.Rapports -> RouteAutoradio.rapports(s.k)
             Suite.OublierRapports -> RouteAutoradio.oublieRapports()
             is Suite.Carburant -> RouteAutoradio.carburant(s.carburant)
+            Suite.LireMessages -> MessagesAutoradio.lire()
+            is Suite.ReponseMessage -> MessagesAutoradio.reponse(s.oui)
+            Suite.ArreterMessage -> MessagesAutoradio.arrete()
         }
         rafraichit()
     }
@@ -596,6 +618,10 @@ object Autoradio {
             Interrupteur.EcranAllume -> garde(CLE_ECRAN)
             // Lu par le volet de la voix à chaque écoute.
             Interrupteur.MicroAppel -> garde(CLE_MICRO)
+            Interrupteur.LectureAutoMessages -> {
+                memoire.ecrit(CLE_LECTURE_MESSAGES, if (allume) "1" else null)
+                _telephone.value = Conversions.telephone(RemotePhone.state.value, allume)
+            }
         }
     }
 

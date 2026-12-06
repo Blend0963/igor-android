@@ -62,6 +62,14 @@ class AbilitiesShots {
         AbilitiesView(off.copy(triggers = Trigger.entries.associateWith { it == Trigger.Car }, carName = "Voiture", carAddress = "00:11:22:33:44:55", dockTrips = true), AbilitiesActions())
     }
 
+    /** Les messages lus dans la voiture : l'état de l'écouteur dit, l'interrupteur allumé, la télécommande encore éteinte. */
+    @Test fun messagesVoiture() = paparazzi.snapshot {
+        AbilitiesView(off.copy(
+            rows = Capability.entries.map { AbilityRow(it, on = it == Capability.Notifications, granted = it == Capability.Notifications) },
+            carMessages = true, listener = work.igor.commun.EtatEcouteur.phrase(voulue = true, accordee = true, branche = true, gardees = 2),
+        ), AbilitiesActions())
+    }
+
     /** La télécommande allumée sans le déclencheur « voiture » : l'écran dit qu'il le faut aussi. */
     @Test fun telecommandeSansVoiture() = paparazzi.snapshot {
         AbilitiesView(off.copy(rows = Capability.entries.map { AbilityRow(it, on = it == Capability.Remote, granted = it == Capability.Remote) }), AbilitiesActions())

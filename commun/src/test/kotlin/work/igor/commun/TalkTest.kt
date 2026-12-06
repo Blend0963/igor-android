@@ -36,6 +36,18 @@ class TalkTest {
         assertEquals(listOf("bonsoir", "Bonsoir."), t.lines.value.map { it.text })
     }
 
+    @Test fun `a phrase taken by the device (read my messages) goes neither to Igor nor to the thread`() = runTest {
+        var asked = false
+        val t = Talk(ask = { asked = true; Reply("", emptyList()) }, transcribe = { _, _ -> "lis mes messages" })
+        assertTrue(t.spoken(ByteArray(3), "audio/mp4") { it == "lis mes messages" })
+        assertTrue(!asked)
+        assertTrue(t.lines.value.isEmpty())
+        // Une autre phrase part à Igor comme avant
+        val u = Talk(ask = { Reply("Bonsoir.", emptyList()) }, transcribe = { _, _ -> "bonsoir" })
+        assertTrue(!u.spoken(ByteArray(3), "audio/mp4") { false })
+        assertEquals(listOf("bonsoir", "Bonsoir."), u.lines.value.map { it.text })
+    }
+
     @Test fun `nothing heard is said, nothing asked`() = runTest {
         var asked = false
         val t = Talk(ask = { asked = true; Reply("", emptyList()) }, transcribe = { _, _ -> "  " })

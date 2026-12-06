@@ -230,6 +230,7 @@ internal fun carWords(o: ActionOutcome.Err): String = when (o.error) {
     ActionError.Timeout -> "Le téléphone ne répond pas."
     ActionError.NotFound -> o.message ?: "Introuvable."
     ActionError.Limit -> "Trop de demandes : un instant."
+    ActionError.NoReply -> o.message ?: "Cette application ne permet pas de répondre."
     ActionError.Invalid, ActionError.Failed -> o.message ?: "Le téléphone n'a pas pu le faire."
 }
 

@@ -73,6 +73,11 @@ sealed interface Suite {
     data class Rapports(val k: List<Double>?) : Suite
     data object OublierRapports : Suite
     data class Carburant(val carburant: work.igor.voiture.ecrans.route.Carburant) : Suite
+
+    // ── Les messages du téléphone, lus à voix haute ──
+    data object LireMessages : Suite
+    data class ReponseMessage(val oui: Boolean) : Suite
+    data object ArreterMessage : Suite
 }
 
 /**
@@ -134,6 +139,10 @@ object Aiguillage {
         is GesteAutoradio.Rapports -> if (g.k == null || Boite.valide(g.k) != null) Suite.Rapports(g.k) else Suite.SansEffet("Rapports : 1 à ${Boite.RAPPORTS_MAX} nombres croissants.")
         GesteAutoradio.OublierRapports -> Suite.OublierRapports
         is GesteAutoradio.ChoisirCarburant -> Suite.Carburant(g.carburant)
+        // Les messages viennent du téléphone par le site : rien à lire sans appairage.
+        GesteAutoradio.LireMessages -> if (c.appaire) Suite.LireMessages else Suite.SansEffet(NON_APPAIRE)
+        is GesteAutoradio.ReponseMessage -> Suite.ReponseMessage(g.oui)
+        GesteAutoradio.ArreterMessage -> Suite.ArreterMessage
     }
 
     /** Un lien de Waze, et rien d'autre : `https://waze.com/ul`, avec ou sans paramètres. */
