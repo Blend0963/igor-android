@@ -121,6 +121,8 @@ class Navigation(
     private var debutTrajet = 0L
     private var long: LeLong? = null
     private var meteo: MeteoTrajet? = null
+    /** Quand relire la météo du trajet (croquis 79) : nouvel itinéraire, 15 min, 20 km ; 12 lectures par heure au plus. */
+    private val relecture = work.igor.commun.explorer.guidage.RelectureMeteo()
     private var radarsOfficiels: List<Radar> = emptyList()
     private var radarsCentre: PointGeo? = null
     private var radarsDemandes = Long.MIN_VALUE / 2
@@ -324,8 +326,8 @@ class Navigation(
         return runCatching { LectureGuidage.leLong(g.appel("route_along", corps)) }.getOrNull()
     }
 
-    private suspend fun meteoDe(g: Geo, p: Parcours, depuis: Double, n: Int): MeteoTrajet? {
-        val (pts, ds) = MeteoDuTrajet.points(p, depuis, horloge() / 1000.0, n)
+    private suspend fun meteoDe(g: Geo, p: Parcours, depuis: Double, n: Int, serre: Boolean = false): MeteoTrajet? {
+        val (pts, ds) = if (serre) MeteoDuTrajet.pointsSerres(p, depuis, horloge() / 1000.0) else MeteoDuTrajet.points(p, depuis, horloge() / 1000.0, n)
         val corps = buildJsonObject { put("points", JsonArray(pts.map { q -> JsonArray(q.map { JsonPrimitive(it) }) })) }
         val r = runCatching { LectureGuidage.meteo(g.appel("route_weather", corps)) }.getOrNull() ?: return null
         return MeteoDuTrajet.zones(p, depuis, ds, r)
@@ -401,6 +403,7 @@ class Navigation(
         guide = Guide(Parcours(o.route), d, debutTrajet, voiture, dits)
         if (indice != 0) long = null
         meteo = null
+        relecture.nouveauParcours()
         gu.actif.value = true
         gu.nomDestination.value = d.nom
         gu.depart.value = null
@@ -525,9 +528,11 @@ class Navigation(
                 option = o.copy(route = route)
                 if (nouvelle != null) aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))
                 guide = Guide(Parcours(route), d, debutTrajet, route.mode == "car", dits).also {
-                    it.calculeA = horloge(); it.meteo = meteo; it.pauseDite = ancien.pauseDite; it.parkingsDemandes = ancien.parkingsDemandes
+                    it.calculeA = horloge(); it.pauseDite = ancien.pauseDite; it.parkingsDemandes = ancien.parkingsDemandes
                 }
                 long = null
+                // Les anciennes zones de météo étaient mesurées le long de l'ancien tracé : vidées, relues pour celui-ci.
+                meteo = null; relecture.nouveauParcours()
                 aChercher = true
                 dessineGuidage(0.0, force = true)
                 if (!quiet) montre("Nouvel itinéraire", 4000)
@@ -613,8 +618,13 @@ class Navigation(
             val route = gd.parcours.itineraire
             launch {
                 if (long == null) long(g, route)?.let { l -> if (guide === gd) { long = l; dessineGuidage(gd.derniere?.a ?: 0.0, force = true) } }
-                meteoDe(g, gd.parcours, gd.derniere?.a ?: 0.0, 12)?.let { m -> meteo = m; if (guide === gd) gd.meteo = m }
             }
+        }
+        // La météo du trajet, relevée serrée et relue en route (croquis 79).
+        val gm = guide
+        if (g != null && gm != null && relecture.doitLire(t, gm.derniere?.a ?: 0.0)) launch {
+            val m = meteoDe(g, gm.parcours, gm.derniere?.a ?: 0.0, MeteoDuTrajet.MAX_POINTS, serre = true)
+            if (m == null) relecture.echec() else if (guide === gm) { meteo = m; gm.meteo = m }
         }
     }
 
