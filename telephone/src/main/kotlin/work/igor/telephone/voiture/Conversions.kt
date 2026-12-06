@@ -154,11 +154,14 @@ object Conversions {
     /**
      * Le téléphone du propriétaire, d'après ce que le site pousse à l'autoradio (`event: telephone` : l'appel, la
      * musique et, si le téléphone les lit dans la voiture, les messages). Le site ne le pousse que pour un téléphone qui
-     * répond : il est dit « relié ». La carte ne montre des messages que le nombre et « qui · application » du plus
+     * répond : il est dit « relié », sauf [present] faux (état « absent » reçu, ou plus de nouvelles depuis
+     * [work.igor.commun.CarReport.SILENCE_MS]). La carte ne montre des messages que le nombre et « qui · application » du plus
      * récent, jamais le texte (dit à voix haute seulement). [lectureAuto] : le réglage de l'autoradio.
      */
-    fun telephone(s: PhoneState?, lectureAuto: Boolean = false): TelephoneVu? {
+    fun telephone(s: PhoneState?, lectureAuto: Boolean = false, present: Boolean = s?.absent == false): TelephoneVu? {
         if (s == null) return null
+        // Sorti de la voiture (ou muet trop longtemps) : « absent », rien de ce qu'il disait ne reste à l'écran.
+        if (!present) return TelephoneVu(present = false, messages = 0, dernierMessage = null, lectureAuto = lectureAuto, musique = null)
         val m = s.media
         val musique = if (m.app == null && m.title == null && m.artist == null && !m.playing) null else MusiqueVue(m.app, m.title, m.artist, m.playing)
         val dernier = s.messages?.liste?.maxByOrNull { it.a }?.let(work.igor.voiture.ecrans.messages.MotsMessage::carte)

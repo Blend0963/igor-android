@@ -178,9 +178,8 @@ class Review3WireTest {
         assertEquals(CallInfo(CallStatus.None, null, null), empty.call)
         assertEquals(MediaInfo(null, null, null, false), empty.media)
         assertNull(CarReport.next(inCar = false, current = s, last = empty))
-        val b = Json.parseToJsonElement(String(PhoneStateWire.body(empty))).jsonObject
-        assertEquals("""{"etat":"aucun"}""", b["appel"].toString())
-        assertEquals("""{"lecture":false}""", b["media"].toString())
+        // Sur le fil : un objet vide (ni appel ni musique), que l'autoradio lit « absent ».
+        assertEquals("{}", String(PhoneStateWire.body(empty)))
     }
 
     @Test fun `phone actions belong to the telephone role only`() {

@@ -26,7 +26,21 @@ object CallGuard {
  * state, so that the car radio shows nothing of the phone any more.
  */
 object CarReport {
-    val EMPTY = PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false))
+    /** Le téléphone a quitté la voiture (Bluetooth de la voiture coupé). */
+    val EMPTY = PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false), absent = true)
+
+    /**
+     * Sans nouvelles du téléphone depuis ce temps (il redit son état toutes les [RAPPEL_MS] dans la voiture), l'autoradio
+     * le dit absent : téléphone éteint, application arrêtée, plus de réseau au moment de partir.
+     */
+    const val SILENCE_MS = 150_000L
+
+    /**
+     * Le téléphone est-il dans la voiture, vu de l'autoradio ? [depuisMs] : depuis le dernier état reçu ; [fluxOuvert] :
+     * la connexion de l'autoradio au site est ouverte (fermée, il ne peut rien recevoir : le dernier état reste).
+     */
+    fun present(s: PhoneState?, depuisMs: Long, fluxOuvert: Boolean): Boolean =
+        s != null && !s.absent && (!fluxOuvert || depuisMs < SILENCE_MS)
 
     /**
      * Dans la voiture, l'état repart aussi sans changement toutes les [RAPPEL_MS] : le site ne donne à un autoradio qui

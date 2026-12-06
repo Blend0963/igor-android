@@ -286,4 +286,12 @@ class ConversionsTest {
         assertEquals(emptyList<Any>(), Conversions.echeancesIgor(null))
         assertNull(Conversions.prixLitre(c.copy(pleins = listOf(work.igor.voiture.ecrans.PleinVu("2026-11-25", 0.0, 10.0)))))
     }
+
+    @Test fun `a phone gone from the car is shown absent, with nothing of what it said`() {
+        val parti = Conversions.telephone(work.igor.commun.CarReport.EMPTY)!!
+        assertEquals(false, parti.present); assertNull(parti.musique); assertEquals(0, parti.messages)
+        val muet = Conversions.telephone(PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo("Lecteur", "Un titre", "Quelqu'un", true)), present = false)!!
+        assertEquals(false, muet.present); assertNull(muet.musique)
+        assertEquals(true, Conversions.telephone(PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false)))!!.present)
+    }
 }
