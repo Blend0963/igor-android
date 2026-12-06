@@ -133,7 +133,7 @@ abstract class CapturesDegrade(config: DeviceConfig) {
                 PastillePauses("2 pauses · 25 min")
                 Grand("72,4", "km", 40)
             }
-        }, { m -> EncartReprendre(QuestionReprise(64, 40.2), {}, {}, m); Vide(m) })
+        }, { m -> EncartRepriseTrajet(work.igor.voiture.trajet.Reprise.encart(work.igor.voiture.trajet.PasReprise(null, QuestionReprise(64, 40.2)))!!, {}, m); Vide(m) })
         assertEquals(listOf("Oui", "Nouveau trajet"), c)
     }
 

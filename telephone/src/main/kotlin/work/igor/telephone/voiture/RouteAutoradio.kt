@@ -65,7 +65,10 @@ import work.igor.voiture.igor.IgorRoute
 import work.igor.voiture.igor.MemoireIgor
 import work.igor.voiture.igor.ReglagesIgor
 import work.igor.voiture.igor.StationRoute
+import work.igor.commun.reprise.PontReprise
+import work.igor.voiture.guidage.EtatColonne
 import work.igor.voiture.trajet.PasReprise
+import work.igor.voiture.trajet.Reprise
 import work.igor.voiture.trajet.SuiviReprise
 
 /** Ce que la route demande au reste de l'autoradio ([Autoradio]). */
@@ -81,6 +84,8 @@ interface HoteRoute {
     fun prixLitre(): Double?
     /** Déposer le geste « reprendre » dans la file du carnet (la reprise du trajet). */
     fun reprendre()
+    /** Un appel est en cours (rien n'est dit par-dessus). */
+    fun appelEnCours(): Boolean = false
     fun signale(texte: String)
     /** Les réglages de la route ont changé : les écrans les relisent. */
     fun change()
@@ -101,6 +106,8 @@ object RouteAutoradio {
     private const val CLE_RAPPORTS = "route.rapports"
     private const val CLE_CARBURANT = "route.carburant"
     private const val CLE_RECENTS = "route.recents"
+    /** La zone de la maison (reprise du trajet), dans le stockage protégé comme les derniers lieux. */
+    private const val CLE_MAISON = "route.maison"
     private const val STATIONS_MS = 5 * 60_000L
     private const val GPS_FRAIS_MS = 10_000L
 
@@ -125,6 +132,9 @@ object RouteAutoradio {
     private var stationsA = 0L
     private var memoireIgor = ""
     private var consigne = false
+    private var maison: PointGeo? = null
+    private var maisonLue = false
+    private var maisonA = 0L
 
     /** Démarré avec les écrans de l'autoradio (une fois par processus). */
     fun demarre(context: Context, m: Memoire, lieuxProteges: Memoire, h: HoteRoute) {
@@ -179,13 +189,13 @@ object RouteAutoradio {
     private fun voiture(e: EtatVoiture) {
         val a = System.currentTimeMillis()
         pilote.mesure(e, a)
-        reprise.allure(a, Regles.valeur(e, Pids.VITESSE), null)
+        reprise.allure(a, Regles.valeur(e, Pids.VITESSE), null, RepriseAutoradio.position(e, a))
         val d = e.dernierTrajet
         if (d != null && !d.active && d.id != dernierFini) {
-            if (dernierFini != null) {
-                reprise.trajetFini(d)
-                pilote.consommation.trajetFini(d)
-            }
+            // La reprise voit aussi le trajet fermé au lancement (l'application tuée avec le contact pendant l'arrêt) :
+            // elle ignore d'elle-même un trajet déjà vu.
+            if (reprise.trajetFini(d)) hote.reprendre()
+            if (dernierFini != null) pilote.consommation.trajetFini(d)
             dernierFini = d.id
         }
     }
@@ -199,9 +209,16 @@ object RouteAutoradio {
         val r = hote.reglages()
         val lien = hote.lien()
         horsLigneDepuis = if (lien == EtatLien.EnDirect) null else horsLigneDepuis ?: a
-        val pas: PasReprise? = if (hote.proposeReprise() && (Regles.enLecture(e) || e.trajet != null || e.dernierTrajet != null))
-            runCatching { reprise.pas(a, e.trajet?.takeIf { it.active }, pilote.guidage.guide(a), null) }.getOrNull() else null
+        litMaison()
+        if (lien == EtatLien.EnDirect && (a - maisonA > RepriseAutoradio.MAISON_MS || a < maisonA)) { maisonA = a; chercheMaison() }
+        // La reprise du trajet tourne toujours (le réglage coupé ne fait que supprimer la question).
+        val guidageReprise = RepriseAutoradio.guidage(pilote.guidage.destination(), _route.value.guidage.etat == EtatColonne.Arrivee)
+        val pas: PasReprise? = if (Regles.enLecture(e) || e.trajet != null || e.dernierTrajet != null)
+            runCatching { reprise.pas(a, e.trajet?.takeIf { it.active }, guidageReprise, maison, hote.proposeReprise()) }.getOrNull() else null
         if (pas?.envoyerReprise == true) hote.reprendre()
+        // L'encart, aussi pour Explorer ouvert sur l'autoradio (la carte).
+        PontReprise.pose(Reprise.encart(pas), ::reprise)
+        RepriseAutoradio.phrase(pas, modeVoix(), runCatching { hote.appelEnCours() }.getOrDefault(true))?.let { voix?.dit(it, "reprise:$a") }
         val gps = e.position?.takeIf { it.source == SourceGps.Usb || it.source == SourceGps.Autoradio }?.takeIf { a - it.a < GPS_FRAIS_MS }
         val releve = gps?.let { Releve(PointGeo(it.lat, it.lon), null, (Regles.valeur(e, Pids.VITESSE) ?: 0.0) / 3.6, null, it.a) }
         val t = pilote.tour(
@@ -239,7 +256,28 @@ object RouteAutoradio {
     /** « Reprendre le trajet ? » : oui (le geste « reprendre » part dans la file), ou nouveau trajet. */
     fun reprise(oui: Boolean) {
         if (!demarre) return
-        if (reprise.repond(oui)) hote.reprendre()
+        // Le geste « reprendre » part au pas suivant, une fois la minute pour changer d'avis passée.
+        reprise.repond(oui, System.currentTimeMillis())
+    }
+
+    /** La maison gardée, relue une fois le stockage protégé lisible. */
+    private fun litMaison() {
+        if (maisonLue) return
+        val texte = runCatching { lieux.lit(CLE_MAISON) }.getOrElse { return }
+        maisonLue = true
+        maison = RepriseAutoradio.litMaison(texte)
+    }
+
+    /** La zone de la maison, relue au site (les états, comme Explorer) ; gardée pour servir hors ligne. */
+    private fun chercheMaison() {
+        portee.launch {
+            val etats = withContext(Dispatchers.IO) {
+                val c = hote.client() ?: return@withContext null
+                try { c.states() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            } ?: return@launch
+            val m = RepriseAutoradio.maison(etats)
+            if (m != maison) { maison = m; runCatching { lieux.ecrit(CLE_MAISON, RepriseAutoradio.ecritMaison(m)) } }
+        }
     }
 
     /** Relus une fois le stockage protégé lisible (après le premier déverrouillage). */
@@ -259,6 +297,8 @@ object RouteAutoradio {
         memoireIgor = ""
         runCatching { memoire.ecrit(CLE_IGOR_MEMOIRE, null) }
         runCatching { reprise.oublie() }
+        maison = null
+        runCatching { lieux.ecrit(CLE_MAISON, null) }
     }
 
     fun trajet(geste: GesteTrajet) = route(GesteAutoradio.Trajet(geste))
