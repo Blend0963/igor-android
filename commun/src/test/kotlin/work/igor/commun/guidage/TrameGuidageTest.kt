@@ -455,19 +455,55 @@ class TrameGuidageEcritureTest {
         assertEquals(t.dire, lu.dire)
     }
 
-    @Test fun `les pictogrammes sont ceux que Manoeuvres produit`() {
-        assertEquals(15, TrameGuidageWire.PICTOS.size)
+    @Test fun `les pictogrammes sont ceux que Manoeuvres produit, et les anciens restent acceptes`() {
+        assertEquals(37, TrameGuidageWire.PICTOS.size) // 23 noms d'aujourd'hui et 15 d'avant, « ferry » commun aux deux
+        assertTrue(TrameGuidageWire.PICTOS.containsAll(Pictos.ANCIENS.keys))
         val tomtom = listOf(
             "TURN_LEFT", "TURN_RIGHT", "KEEP_LEFT", "KEEP_RIGHT", "BEAR_LEFT", "BEAR_RIGHT", "SHARP_LEFT", "SHARP_RIGHT", "MAKE_UTURN", "TRY_MAKE_UTURN",
             "STRAIGHT", "DEPART", "TRANSIT", "ARRIVE", "ARRIVE_LEFT", "ARRIVE_RIGHT", "WAYPOINT_REACHED", "MOTORWAY_EXIT_LEFT", "MOTORWAY_EXIT_RIGHT",
             "TAKE_EXIT", "SWITCH_PARALLEL_ROAD", "SWITCH_MAIN_ROAD", "ENTRANCE_RAMP", "ENTER_MOTORWAY", "ENTER_FREEWAY", "ENTER_HIGHWAY", "TAKE_FERRY",
-            "ROUNDABOUT_CROSS", "ROUNDABOUT_LEFT", "FOLLOW", "WAYPOINT_LEFT", "INCONNUE", "",
+            "ROUNDABOUT_CROSS", "ROUNDABOUT_LEFT", "FOLLOW", "WAYPOINT_LEFT", "TOLLGATE", "INCONNUE", "",
         )
         val produits = tomtom.map { Manoeuvres.deTomTom(Etape(0.0, null, it, "", "", emptyList(), "", "")).picto }.toMutableSet()
         val types = listOf("depart", "arrive", "turn", "roundabout", "rotary", "roundabout turn", "exit roundabout", "exit rotary", "merge", "on ramp", "off ramp", "fork", "end of road", "continue", "new name")
         val cotes = listOf(null, "left", "right", "slight left", "slight right", "sharp left", "sharp right", "straight", "uturn")
         for (ty in types) for (c in cotes) produits += Manoeuvres.dOsrm(ty, c, "Rue").picto
-        assertEquals(TrameGuidageWire.PICTOS, produits)
+        // Tout ce qui est produit est de la famille d'aujourd'hui ; seule la fin de voie ne vient d'aucune manœuvre (vue de jonction).
+        assertTrue(Pictos.NOUVEAUX.containsAll(produits))
+        assertEquals(setOf(Pictos.FIN_DE_VOIE), Pictos.NOUVEAUX.toSet() - produits)
+    }
+
+    @Test fun `le puis, le rang et l'angle du virage, facultatifs et bornes`() {
+        fun accepte(champ: String) = assertNotNull(champ, lire(avec(champ)))
+        fun refuse(champ: String) = assertNull(champ, lire(avec(champ)))
+        accepte(""""virage":{"picto":"rond-point","m":1,"texte":"A","rang":12,"angle":-360,"puisPicto":"tourner-gauche"}""")
+        accepte(""""virage":{"picto":"arrow-up","m":1,"texte":"A","puisPicto":"call-split","rang":1,"angle":360}""")
+        refuse(""""virage":{"picto":"rond-point","m":1,"texte":"A","rang":0}""")
+        refuse(""""virage":{"picto":"rond-point","m":1,"texte":"A","rang":13}""")
+        refuse(""""virage":{"picto":"rond-point","m":1,"texte":"A","rang":"2"}""")
+        refuse(""""virage":{"picto":"rond-point","m":1,"texte":"A","angle":361}""")
+        refuse(""""virage":{"picto":"rond-point","m":1,"texte":"A","angle":1.5}""")
+        refuse(""""virage":{"picto":"rond-point","m":1,"texte":"A","puisPicto":"<svg>"}""")
+        refuse(""""virage":{"picto":"rond-point","m":1,"texte":"A","puisPicto":null}""")
+        refuse(""""virage":{"picto":"tout-droit ","m":1,"texte":"A"}""")
+        val t = TrameGuidage(seq = 1, a = 1, guide = true, virage = VirageTrame(Pictos.ROND_POINT, 120, "Au rond-point", puisPicto = Pictos.SORTIE_GAUCHE, rang = 3, angle = -80))
+        assertEquals(t.virage, lire(String(TrameGuidageWire.body(t)!!))!!.virage)
+        // Une borne passée n'est pas écrite telle quelle.
+        assertNull(TrameGuidageWire.body(t.copy(virage = t.virage!!.copy(rang = 40))))
+    }
+
+    @Test fun `les consignes de rond-point portent leur rang et le cap de leur sortie`() {
+        val e = Etape(0.0, null, "ROUNDABOUT_LEFT", "", "", emptyList(), "3", "")
+        val c = Manoeuvres.deTomTom(e)
+        assertEquals(Pictos.ROND_POINT, c.picto); assertEquals(3, c.rang); assertEquals(-90, c.angle)
+        assertEquals(42, Manoeuvres.deTomTom(e.copy(angle = 41.6)).angle)
+        assertEquals(Pictos.ETAPE, Manoeuvres.deTomTom(e.copy(manoeuvre = "WAYPOINT_REACHED")).picto)
+        assertEquals(Pictos.ARRIVEE_GAUCHE, Manoeuvres.deTomTom(e.copy(manoeuvre = "ARRIVE_LEFT")).picto)
+        assertEquals(Pictos.SORTIE_GAUCHE, Manoeuvres.deTomTom(e.copy(manoeuvre = "MOTORWAY_EXIT_LEFT")).picto)
+        assertEquals(Pictos.FOURCHE_DROITE, Manoeuvres.deTomTom(e.copy(manoeuvre = "KEEP_RIGHT")).picto)
+        assertNull(Manoeuvres.deTomTom(e.copy(manoeuvre = "TURN_LEFT")).rang)
+        val o = Manoeuvres.dOsrm("roundabout", "slight right", "Rue", 2)
+        assertEquals(Pictos.ROND_POINT, o.picto); assertEquals(2, o.rang); assertEquals(45, o.angle)
     }
 }
 

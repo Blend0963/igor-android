@@ -169,12 +169,15 @@ class ModeDegrade {
         val tu = prochain != null && i !in montres
         val puis = if (!tu && prochain != null && apres != null && !apres.consigne.manoeuvre.startsWith("ARRIVE") && apres.a - prochain.a <= 200) "puis " + Mots.minuscule(court(apres)) else null
         val virage = VirageTrame(
-            picto = if (tu) "arrow-up" else prochain?.consigne?.picto ?: EtatGuidage.PICTO_ARRIVEE,
+            picto = if (tu) work.igor.commun.guidage.Pictos.TOUT_DROIT else prochain?.consigne?.picto ?: EtatGuidage.PICTO_ARRIVEE,
             m = dn.roundToInt().coerceIn(0, MAX_M),
             texte = if (tu) "Continuez" else prochain?.let(::court) ?: nomDest ?: "Arrivée",
             puis = puis,
             rue = prochain?.consigne?.route?.takeIf { !tu && it.isNotBlank() },
             continuez = tu,
+            puisPicto = if (puis != null) apres?.consigne?.picto else null,
+            rang = prochain?.consigne?.rang?.takeIf { !tu && it in 1..12 },
+            angle = prochain?.consigne?.angle?.takeIf { !tu && it in -360..360 },
         )
 
         // Ce qui reste : de `Guide` (avec l'heure de l'étape et la limite de la route) ; à défaut, au prorata.

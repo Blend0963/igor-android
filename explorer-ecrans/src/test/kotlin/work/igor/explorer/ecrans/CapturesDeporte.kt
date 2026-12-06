@@ -43,7 +43,7 @@ private fun deporte(e: ExplorerEtat) = e.also {
     e.carte.recoitPosition(PositionCarte(PointGeo(48.89, 2.24), 90.0, 47 / 3.6, 5.0, maintenant))
     e.passeEnMode(ModeExplorer.TRAJET)
     e.guidage.actif.value = true
-    e.guidage.bandeau.value = Bandeau("arrow-right-top", "300 m", "Tournez à droite")
+    e.guidage.bandeau.value = Bandeau("tourner-droite", "300 m", "Tournez à droite")
     e.guidage.restant.value = Restant(14_200.0, 1320.0, maintenant + 1_320_000, 6, null)
     e.guidage.message.value = "Péage · dans 1,8 km"
     e.guidage.autoradioEcoute.value = true

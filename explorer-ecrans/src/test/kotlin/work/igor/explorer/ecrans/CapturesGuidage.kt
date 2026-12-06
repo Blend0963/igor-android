@@ -76,7 +76,7 @@ private fun enGuidage() = ExplorerEtat().also { e ->
     val g = e.guidage
     g.actif.value = true
     g.nomDestination.value = PONTOISE.nom
-    g.bandeau.value = Bandeau("arrow-right-top-bold", "1,4 km", "Prenez la sortie 7 · Cergy", "puis à gauche · direction Pontoise", "direction Cergy-Préfecture",
+    g.bandeau.value = Bandeau("sortie-droite", "1,4 km", "Prenez la sortie 7 · Cergy", "puis à gauche · direction Pontoise", "direction Cergy-Préfecture",
         listOf("A 15"), VoiesTroncon(0, 3, listOf(Voie(listOf("STRAIGHT"), ""), Voie(listOf("STRAIGHT"), ""), Voie(listOf("SLIGHT_RIGHT"), "SLIGHT_RIGHT"))))
     g.restant.value = Restant(214_000.0, 7500.0, MAINTENANT + 7500_000, 6, null)
     g.vitesseKmh.value = 87

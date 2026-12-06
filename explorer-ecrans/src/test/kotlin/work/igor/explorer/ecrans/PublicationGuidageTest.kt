@@ -67,7 +67,7 @@ class ConversionGuidageTest {
     @Test fun `the turn - picture, metres, short text, street, sign, numbers, exit`() {
         val r = itineraire(etapes = droite + "," + pas(1150, "TURN_LEFT") + "," + pas(3000, "ARRIVE"))
         val v = ConversionGuidage.virage(vu(r, 700.0), revele = true)
-        assertEquals("arrow-right-top", v.picto)
+        assertEquals("tourner-droite", v.picto)
         assertEquals(300, v.m)
         assertEquals("Tournez à droite", v.texte)
         assertEquals("puis tournez à gauche", v.puis)
@@ -80,10 +80,35 @@ class ConversionGuidageTest {
         assertNull(v.voies)
     }
 
+    @Test fun `croquis 78 - le puis a son pictogramme, le rond-point son rang et le cap de sa sortie`() {
+        val r = itineraire(etapes = droite + "," + pas(1150, "TURN_LEFT") + "," + pas(3000, "ARRIVE"))
+        val v = ConversionGuidage.virage(vu(r, 700.0), revele = true)
+        assertEquals("tourner-gauche", v.puisPicto); assertNull(v.rang); assertNull(v.angle)
+        val rond = itineraire(etapes = pas(1000, "ROUNDABOUT_LEFT", ""","exit":"3"""") + "," + pas(3000, "ARRIVE"))
+        val w = ConversionGuidage.virage(vu(rond, 700.0), revele = true)
+        assertEquals("rond-point", w.picto); assertEquals(3, w.rang); assertEquals(-90, w.angle); assertNull(w.puisPicto)
+        // La trame part et se relit (rang et angle dans leurs bornes).
+        val t = TrameGuidage(seq = 1, a = 1, guide = true, virage = w)
+        assertEquals(w, TrameGuidageWire.lire(String(TrameGuidageWire.body(t)!!))!!.virage)
+    }
+
+    @Test fun `croquis 78 - jusqu'a douze voies dans le code`() {
+        val douze = (0 until 12).joinToString(",") { if (it == 11) """{"dirs":["RIGHT"],"follow":"RIGHT"}""" else """{"dirs":["STRAIGHT"]}""" }
+        val r = itineraire(etapes = droite, plus = ""","lanes":[{"start":8,"end":10,"lanes":[$douze]}]""")
+        assertEquals("s,s,s,s,s,s,s,s,s,s,s,r*r", ConversionGuidage.virage(vu(r, 500.0), revele = true).voies)
+    }
+
+    @Test fun `croquis 78 - douze voies a plusieurs fleches - jamais moins de voies, chacune sa premiere fleche et celle a suivre`() {
+        // Onze voies à cinq flèches (« slbac », 6 signes avec la virgule) : 66 signes de plus de 64, le code est réduit.
+        val douze = (0 until 12).joinToString(",") { if (it == 11) """{"dirs":["STRAIGHT","RIGHT"],"follow":"RIGHT"}""" else """{"dirs":["STRAIGHT","LEFT","SLIGHT_RIGHT","SLIGHT_LEFT","SHARP_LEFT"]}""" }
+        val r = itineraire(etapes = droite, plus = ""","lanes":[{"start":8,"end":10,"lanes":[$douze]}]""")
+        assertEquals("s,s,s,s,s,s,s,s,s,s,s,s*r", ConversionGuidage.virage(vu(r, 500.0), revele = true).voies)
+    }
+
     @Test fun `far from the turn - go on, arrow up, nothing of the manoeuvre yet`() {
         val r = itineraire(etapes = pas(0, "DEPART", ""","road":"Avenue du Parc"""") + "," + pas(100, "TURN_LEFT", ""","road":"Avenue du Parc"""") + "," + droite)
         val v = ConversionGuidage.virage(vu(r, 300.0), revele = false)
-        assertEquals("arrow-up", v.picto)
+        assertEquals("tout-droit", v.picto)
         assertEquals(700, v.m)
         assertEquals("Continuez sur Avenue du Parc", v.texte)
         assertTrue(v.continuez)
@@ -98,7 +123,7 @@ class ConversionGuidageTest {
     @Test fun `no manoeuvre ahead - the flag and what is left`() {
         val r = itineraire(etapes = droite)
         val v = ConversionGuidage.virage(vu(r, 2000.0), revele = true)
-        assertEquals("flag-checkered", v.picto)
+        assertEquals("arrivee", v.picto)
         assertEquals(1000, v.m)
         assertEquals("Pontoise", v.texte)
     }
@@ -157,7 +182,7 @@ class ConversionGuidageTest {
         assertEquals("insertion", ConversionGuidage.modele(p, insertion, null, false)!!.modele)
         val t = ConversionGuidage.jonction(p, rond, ConversionGuidage.modele(p, rond, null, false)!!, 380.0)
         assertEquals("rond_point", t.modele); assertEquals(380, t.m); assertEquals(3, t.sortie); assertNull(t.voies); assertTrue(t.bras.isEmpty()); assertNull(t.ville)
-        assertEquals("arrow-top-right", t.suivant!!.picto); assertEquals(400, t.suivant!!.m)
+        assertEquals("sortie-droite", t.suivant!!.picto); assertEquals(400, t.suivant!!.m)
         // Une fois dans la jonction : la distance devient négative (le rond-point se tient jusqu'à sa sortie), jusqu'à −200 m.
         assertEquals(-40, ConversionGuidage.jonction(p, rond, ConversionGuidage.modele(p, rond, null, false)!!, -40.0).m)
         assertEquals(-200, ConversionGuidage.jonction(p, rond, ConversionGuidage.modele(p, rond, null, false)!!, -900.0).m)
@@ -337,7 +362,7 @@ class PublicationGuidageTest {
         val t = b.p.tic()!!
         assertTrue(t.guide)
         assertEquals("Pontoise", t.destination!!.nom)
-        assertEquals("arrow-right-top", t.virage!!.picto); assertEquals(100, t.virage!!.m)
+        assertEquals("tourner-droite", t.virage!!.picto); assertEquals(100, t.virage!!.m)
         assertEquals(2100, t.reste!!.m); assertEquals(50, t.route!!.limite)
         assertEquals("carrefour", t.jonction!!.modele); assertEquals(100, t.jonction!!.m)
         assertEquals(listOf(SortePoint.Peage, SortePoint.Peage), t.devant.map { it.t })
@@ -356,7 +381,7 @@ class PublicationGuidageTest {
         b.guidage = vu(r, 850.0)
         // Le virage se révèle (150 m, moins de 195 m à 50 km/h) : la trame part dès la seconde passée, sans attendre 2 s.
         val pres = b.envoi(0, apres = 1_100)!!
-        assertFalse(pres.virage!!.continuez); assertEquals("arrow-right-top", pres.virage!!.picto); assertEquals("carrefour", pres.jonction!!.modele)
+        assertFalse(pres.virage!!.continuez); assertEquals("tourner-droite", pres.virage!!.picto); assertEquals("carrefour", pres.jonction!!.modele)
         // À l'arrêt devant le virage (la portée rétrécit) : il reste montré.
         b.guidage = vu(r, 860.0, vitesse = 0.0)
         assertFalse(b.envoi(0)!!.virage!!.continuez)
@@ -579,7 +604,7 @@ class PublicationDansLeMoteurTest {
         attends(1_500)
         val t = b.trames.last()
         assertTrue(t.guide); assertNull(t.itineraires)
-        assertEquals("arrow-right-top", t.virage!!.picto); assertEquals(140, t.virage!!.m)
+        assertEquals("tourner-droite", t.virage!!.picto); assertEquals(140, t.virage!!.m)
         assertEquals("Rue de Pontoise", t.virage!!.rue)
         assertNotNull(t.reste)
         // La phrase du virage est partie dans une trame ; le téléphone n'a rien dit.

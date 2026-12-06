@@ -2,6 +2,8 @@ package work.igor.voiture.guidage
 
 import work.igor.commun.guidage.DestinationTrame
 import work.igor.commun.guidage.JonctionTrame
+import work.igor.commun.guidage.Pictos
+import work.igor.commun.guidage.VoieLue
 import work.igor.commun.guidage.TrameGuidage
 import java.time.ZoneId
 
@@ -73,12 +75,12 @@ data class Ambiance(
     val lienCoupe: Boolean = false,
 )
 
-/** Une voie de la barre des voies : à prendre ou non, et son sens (-1 gauche, 0 tout droit, 1 droite, [JonctionModele.DEMI_TOUR] demi-tour). */
-data class VoieFleche(val prendre: Boolean, val sens: Int)
+/** Une voie de la barre des voies : toutes ses flèches, et celle à suivre quand elle est conseillée (croquis 78). */
+typealias VoieFleche = VoieLue
 
 /** Le prochain virage, prêt à dessiner. */
 data class VueVirage(
-    /** Un nom de la liste fermée (`arrow-right-top`…). */
+    /** Un nom de la liste fermée (`tourner-droite`…, ou un nom d'avant le croquis 78, toujours lu). */
     val picto: String,
     /** « 300 m », « 1,2 km » ; vide quand elle n'a pas de sens. */
     val distance: String,
@@ -99,7 +101,17 @@ data class VueVirage(
     val continuez: Boolean,
     /** La colonne dit ce qui vient APRÈS la jonction montrée au milieu. */
     val apresJonction: Boolean,
-)
+    /** Rond-point : le rang de la sortie et son cap ; étape : son numéro. */
+    val rang: Int? = null,
+    val angle: Int? = null,
+    /** Le pictogramme du « puis … » (vide : le téléphone ne l'a pas dit, aucun n'est deviné). */
+    val puisPicto: String = "",
+    /** La distance au virage en mètres (le halo de la flèche à 50 m) ; nulle quand elle n'a pas de sens. */
+    val metres: Int? = null,
+) {
+    /** Le côté du numéro de sortie : -1 à gauche, 1 à droite (le cas ordinaire). */
+    val coteSortie: Int get() = if (Pictos.cote(picto) < 0) -1 else 1
+}
 
 /** La grille « arrivée, reste, trafic, destination ». */
 data class VueArrivee(
@@ -205,7 +217,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
             e != null && !e.locale -> enCours = null
         }
         val v = t.virage
-        if (t.guide && v != null && v.picto == PICTO_ARRIVEE && (t.reste == null || t.reste!!.m < ARRIVEE_M)) {
+        if (t.guide && v != null && Pictos.estArrivee(v.picto) && (t.reste == null || t.reste!!.m < ARRIVEE_M)) {
             if (arriveA == null) { arriveA = maintenant; arriveTexte = v.texte }
         } else if (t.guide && v != null) arriveA = null
         return true
@@ -273,7 +285,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         }
 
         arriveA?.let { quand ->
-            val encore = guideT == null || guideT.virage!!.picto == PICTO_ARRIVEE
+            val encore = guideT == null || Pictos.estArrivee(guideT.virage!!.picto)
             if (!degrade && encore && now - quand < ARRIVEE_TENUE_MS) {
                 return VueGuidage(EtatColonne.Arrivee, "guidage", arrive = arriveTexte, limite = limite, meteoArrivee = meteo, bandeauRetour = bandeau)
             }
@@ -342,7 +354,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
                 else -> "ensuite"
             }
             return VueVirage(suivant.picto, Mots.metres(maxOf(0.0, jx.m) + suivant.m), false, "$apres · ${suivant.texte}", "", "", "", emptyList(), "",
-                emptyList(), null, false, true)
+                emptyList(), null, false, true, metres = (maxOf(0.0, jx.m) + suivant.m).toInt())
         }
         var puis = v.puis.orEmpty()
         if (puis.isNotEmpty()) {
@@ -353,6 +365,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
             picto = v.picto, distance = Mots.metres(v.m.toDouble()), approx = degrade, texte = v.texte, puis = puis, rue = v.rue.orEmpty(),
             direction = v.direction?.let { if (it.startsWith("direction ")) it else "direction $it" }.orEmpty(), numeros = v.numeros, sortie = v.sortie.orEmpty(),
             voies = JonctionModele.voies(v.voies), voiesM = v.voiesM, continuez = v.continuez, apresJonction = false,
+            rang = v.rang, angle = v.angle, puisPicto = if (puis.startsWith("puis ")) v.puisPicto.orEmpty() else "", metres = v.m,
         )
     }
 
@@ -378,7 +391,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
     }
 
     companion object {
-        const val PICTO_ARRIVEE = "flag-checkered"
+        const val PICTO_ARRIVEE = Pictos.ARRIVEE
         /** À moins de 40 m, sans virage devant : arrivé. */
         const val ARRIVEE_M = 40
         /** L'arrivée reste montrée 8 s (ajout : l'original retombait tout de suite sur « Où allons-nous ? »). */

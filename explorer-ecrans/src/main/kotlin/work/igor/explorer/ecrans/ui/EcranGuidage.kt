@@ -53,7 +53,12 @@ import work.igor.commun.explorer.guidage.ModeVoix
 import work.igor.commun.explorer.guidage.ProchainDepart
 import work.igor.commun.explorer.guidage.Repere
 import work.igor.commun.explorer.guidage.Restant
+import work.igor.explorer.ecrans.etat.ConversionGuidage
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.commun.guidage.CodeVoies
+import work.igor.fleches.BarreDeVoies
+import work.igor.fleches.Manoeuvre
+import work.igor.fleches.couleurDe
 import work.igor.explorer.ecrans.etat.Panneau
 
 /*
@@ -197,13 +202,22 @@ private fun Carton(c: Color, onClick: (() -> Unit)? = null, contenu: @Composable
 private fun Tuile(picto: String, c: Color, taille: Dp) =
     Box(Modifier.size(taille).clip(RoundedCornerShape(taille / 4)).background(Couleurs.teinte(c, 0.22f)), contentAlignment = Alignment.Center) { Picto(picto, c, taille * 0.62f) }
 
-/** Le virage en grand (croquis 59, image 2) : la tuile, la distance, la rue, les panneaux, « puis … », les voies. */
+/**
+ * Le virage en grand (croquis 59, image 2) : la tuile, la distance, la rue, les panneaux, « puis … », les voies. La
+ * manœuvre et les voies sont celles de la famille d'Igor (croquis 78), en cyan comme sur l'autoradio ; l'ambre reste
+ * au calcul et à la route déviée.
+ */
 @Composable
 fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier) {
-    val c = when (b.sorte) { "attente" -> Couleurs.ambre; "arrive" -> Couleurs.vert; else -> Couleurs.ambre }
+    val attente = b.sorte == "attente"
+    val c = when { attente -> Couleurs.ambre; b.sorte == "arrive" -> Couleurs.vert; else -> couleurDe(b.picto, Couleurs.cyan) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Couleurs.carte.copy(alpha = 0xF5 / 255f)).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)).background(Couleurs.teinte(c, 0.22f)), contentAlignment = Alignment.Center) { Picto(b.picto, c, 40.dp) }
+            val tuile = Couleurs.teinte(c, 0.22f)
+            Box(Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)).background(tuile), contentAlignment = Alignment.Center) {
+                if (attente) Picto(b.picto, c, 40.dp)
+                else Manoeuvre(b.picto, c, 44.dp, fond = tuile, rang = b.rang, angle = b.angle, police = Barlow)
+            }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 if (b.distance.isNotEmpty()) Texte(b.distance, Couleurs.texte, 30.sp, poids = FontWeight.Light, lignes = 1)
@@ -231,28 +245,12 @@ private fun Ecusson(n: String) {
     Texte(n, texte, 12.sp, Modifier.clip(RoundedCornerShape(4.dp)).background(fond).padding(horizontal = 5.dp, vertical = 1.dp), FontWeight.Medium, lignes = 1)
 }
 
-/** Les voies : une flèche par voie, claire si elle mène au bon endroit. */
+/** Les voies : une case par voie, toutes leurs flèches, la direction à suivre en cyan ; la largeur suit la place, rien n'est coupé. */
 @Composable
 private fun Voies(v: VoiesTroncon) {
-    Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(Couleurs.carte2).padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        v.voies.take(8).forEach { l ->
-            val bonne = l.suivre.isNotEmpty()
-            Picto(pictoVoie(l.suivre.ifEmpty { l.directions.firstOrNull().orEmpty() }), if (bonne) Couleurs.texte else Couleurs.sourd, 24.dp)
-        }
-    }
-}
-
-private fun pictoVoie(d: String): String {
-    val u = d.uppercase()
-    return when {
-        "U_TURN" in u || "UTURN" in u -> "arrow-u-left-top"
-        "SLIGHT" in u && "LEFT" in u -> "arrow-top-left"
-        "SLIGHT" in u && "RIGHT" in u -> "arrow-top-right"
-        "LEFT" in u -> "arrow-left-top"
-        "RIGHT" in u -> "arrow-right-top"
-        else -> "arrow-up"
-    }
+    val voies = CodeVoies.lire(ConversionGuidage.codeVoies(v))
+    if (voies.isEmpty()) return
+    BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) { BarreDeVoies(voies, maxWidth, Couleurs.cyan, police = Barlow) }
 }
 
 /** La limitation (panneau rond, liseré rouge) et la vitesse ; la vitesse clignote en rouge au-delà. */

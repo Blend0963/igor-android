@@ -1,12 +1,14 @@
 package work.igor.commun.explorer.guidage
 
 import work.igor.commun.explorer.Etape
+import work.igor.commun.guidage.Pictos
 import kotlin.math.max
 import kotlin.math.roundToLong
 
 /**
  * Une consigne du guidage : [texte] la phrase entière (avec la route et les panneaux), [court] ce qu'il faut faire
- * seulement (montré de loin), [picto] le pictogramme (nom MDI sans « mdi: »), [numeros] et [direction] les panneaux.
+ * seulement (montré de loin), [picto] le pictogramme (un nom de `Pictos`, croquis 78), [numeros] et [direction] les panneaux.
+ * Rond-point : [rang] le rang de la sortie, [angle] son cap (0 en face, 90 à droite, ±180 demi-tour) ; étape : [rang] son numéro.
  */
 data class Consigne(
     val texte: String,
@@ -17,29 +19,42 @@ data class Consigne(
     val direction: String = "",
     val sortie: String = "",
     val manoeuvre: String = "",
+    val rang: Int? = null,
+    val angle: Int? = null,
 )
 
 /** Les manœuvres en français, comme gps-guidance.js (gpsTomTomStep, gpsStep, gpsMetres). */
 object Manoeuvres {
     private val PICTO_TOMTOM = mapOf(
-        "TURN_LEFT" to "arrow-left-top", "TURN_RIGHT" to "arrow-right-top", "KEEP_LEFT" to "arrow-top-left", "KEEP_RIGHT" to "arrow-top-right",
-        "BEAR_LEFT" to "arrow-top-left", "BEAR_RIGHT" to "arrow-top-right", "SHARP_LEFT" to "arrow-left-bottom", "SHARP_RIGHT" to "arrow-right-bottom",
-        "MAKE_UTURN" to "arrow-u-left-top", "TRY_MAKE_UTURN" to "arrow-u-left-top", "STRAIGHT" to "arrow-up", "DEPART" to "navigation-variant", "TRANSIT" to "bus-clock",
-        "ARRIVE" to "flag-checkered", "ARRIVE_LEFT" to "flag-checkered", "ARRIVE_RIGHT" to "flag-checkered", "WAYPOINT_REACHED" to "flag-checkered",
-        "MOTORWAY_EXIT_LEFT" to "arrow-top-left", "MOTORWAY_EXIT_RIGHT" to "arrow-top-right", "TAKE_EXIT" to "arrow-top-right",
-        "SWITCH_PARALLEL_ROAD" to "call-split", "SWITCH_MAIN_ROAD" to "call-split", "ENTRANCE_RAMP" to "call-merge", "ENTER_MOTORWAY" to "call-merge",
-        "ENTER_FREEWAY" to "call-merge", "ENTER_HIGHWAY" to "call-merge", "TAKE_FERRY" to "ferry",
+        "TURN_LEFT" to Pictos.TOURNER_GAUCHE, "TURN_RIGHT" to Pictos.TOURNER_DROITE,
+        "KEEP_LEFT" to Pictos.FOURCHE_GAUCHE, "KEEP_RIGHT" to Pictos.FOURCHE_DROITE,
+        "BEAR_LEFT" to Pictos.LEGER_GAUCHE, "BEAR_RIGHT" to Pictos.LEGER_DROITE, "SHARP_LEFT" to Pictos.FORT_GAUCHE, "SHARP_RIGHT" to Pictos.FORT_DROITE,
+        "MAKE_UTURN" to Pictos.DEMI_TOUR, "TRY_MAKE_UTURN" to Pictos.DEMI_TOUR, "STRAIGHT" to Pictos.TOUT_DROIT, "FOLLOW" to Pictos.TOUT_DROIT,
+        "DEPART" to Pictos.DEPART, "TRANSIT" to Pictos.TOUT_DROIT,
+        "ARRIVE" to Pictos.ARRIVEE, "ARRIVE_LEFT" to Pictos.ARRIVEE_GAUCHE, "ARRIVE_RIGHT" to Pictos.ARRIVEE_DROITE,
+        "WAYPOINT_REACHED" to Pictos.ETAPE, "WAYPOINT_LEFT" to Pictos.ETAPE, "WAYPOINT_RIGHT" to Pictos.ETAPE,
+        "MOTORWAY_EXIT_LEFT" to Pictos.SORTIE_GAUCHE, "MOTORWAY_EXIT_RIGHT" to Pictos.SORTIE_DROITE, "TAKE_EXIT" to Pictos.SORTIE_DROITE,
+        "SWITCH_PARALLEL_ROAD" to Pictos.FOURCHE_DROITE, "SWITCH_MAIN_ROAD" to Pictos.FOURCHE_GAUCHE,
+        "ENTRANCE_RAMP" to Pictos.INSERTION_DROITE, "ENTER_MOTORWAY" to Pictos.INSERTION_DROITE,
+        "ENTER_FREEWAY" to Pictos.INSERTION_DROITE, "ENTER_HIGHWAY" to Pictos.INSERTION_DROITE, "TAKE_FERRY" to Pictos.FERRY,
     )
+
+    /** Le cap d'une sortie de rond-point d'après la manœuvre de TomTom (à défaut de l'angle de l'étape). */
+    private val CAP_ROND_POINT = mapOf("ROUNDABOUT_CROSS" to 0, "ROUNDABOUT_RIGHT" to 90, "ROUNDABOUT_LEFT" to -90, "ROUNDABOUT_BACK" to 180)
 
     /** Une étape d'igor-geo (TomTom, et HERE ou Mapbox mis à la même forme) → la consigne (gpsTomTomStep). */
     fun deTomTom(e: Etape): Consigne {
         val m = e.manoeuvre
+        val rondPoint = m.startsWith("ROUNDABOUT")
         val picto = PICTO_TOMTOM[m] ?: when {
-            m.startsWith("ROUNDABOUT") -> "rotate-left"
-            "LEFT" in m -> "arrow-left-top"
-            "RIGHT" in m -> "arrow-right-top"
-            else -> "arrow-up"
+            rondPoint -> Pictos.ROND_POINT
+            "TOLL" in m -> Pictos.PEAGE
+            "LEFT" in m -> Pictos.TOURNER_GAUCHE
+            "RIGHT" in m -> Pictos.TOURNER_DROITE
+            else -> Pictos.TOUT_DROIT
         }
+        val rangSortie = e.sortie.toIntOrNull()?.takeIf { it in 1..12 }
+        val angle = if (rondPoint) (e.angle?.takeIf { it.isFinite() }?.let { Math.round(it).toInt().coerceIn(-360, 360) } ?: CAP_ROND_POINT[m]) else null
         val donne = e.texte.trim()
         val texte = donne.ifEmpty { if (m.startsWith("ARRIVE")) "Arrivée à destination" else "Continuez" }
         val cote = if ("LEFT" in m) "à gauche" else if ("RIGHT" in m) "à droite" else ""
@@ -58,7 +73,8 @@ object Manoeuvres {
             else -> texte
         }
         // Sans phrase de TomTom, la manœuvre seule (« Tournez à droite ») plutôt qu'un « Continuez » trompeur.
-        return Consigne(donne.ifEmpty { court }, court, picto, e.route, e.numeros, e.direction, e.sortie, m)
+        return Consigne(donne.ifEmpty { court }, court, picto, e.route, e.numeros, e.direction, e.sortie, m,
+            rang = if (rondPoint) rangSortie else null, angle = angle)
     }
 
     private val COTE_OSRM = mapOf(
@@ -66,8 +82,11 @@ object Manoeuvres {
         "sharp left" to "franchement à gauche", "sharp right" to "franchement à droite", "straight" to "tout droit", "uturn" to "demi-tour",
     )
     private val PICTO_OSRM = mapOf(
-        "left" to "arrow-left-top", "right" to "arrow-right-top", "slight left" to "arrow-top-left", "slight right" to "arrow-top-right",
-        "sharp left" to "arrow-left-bottom", "sharp right" to "arrow-right-bottom", "straight" to "arrow-up", "uturn" to "arrow-u-left-top",
+        "left" to Pictos.TOURNER_GAUCHE, "right" to Pictos.TOURNER_DROITE, "slight left" to Pictos.LEGER_GAUCHE, "slight right" to Pictos.LEGER_DROITE,
+        "sharp left" to Pictos.FORT_GAUCHE, "sharp right" to Pictos.FORT_DROITE, "straight" to Pictos.TOUT_DROIT, "uturn" to Pictos.DEMI_TOUR,
+    )
+    private val CAP_OSRM = mapOf(
+        "left" to -90, "right" to 90, "slight left" to -45, "slight right" to 45, "sharp left" to -135, "sharp right" to 135, "straight" to 0, "uturn" to 180,
     )
 
     /**
@@ -75,32 +94,36 @@ object Manoeuvres {
      * igor-geo ne renvoie pas OSRM, mais le texte reste le même que sur le site pour une route qui viendrait de lui.
      */
     fun dOsrm(type: String, modifier: String?, route: String, sortieRondPoint: Int? = null, sortie: String = ""): Consigne {
+        val rondPoint = type == "roundabout" || type == "rotary" || type == "roundabout turn"
         fun phrase(avecNom: Boolean): Pair<String, String> {
             val mod = modifier ?: "straight"
             val cote = COTE_OSRM[mod].orEmpty()
             val r = if (avecNom) route else ""
             val sur = if (r.isNotEmpty()) " sur $r" else ""
-            var picto = PICTO_OSRM[mod] ?: "arrow-up"
+            var picto = PICTO_OSRM[mod] ?: Pictos.TOUT_DROIT
             val t = when {
-                type == "depart" -> { picto = "navigation-variant"; "Partez" + if (r.isNotEmpty()) " par $r" else "" }
-                type == "arrive" -> { picto = "flag-checkered"; "Arrivée à destination" + when (mod) { "left" -> ", sur la gauche"; "right" -> ", sur la droite"; else -> "" } }
-                type == "roundabout" || type == "rotary" || type == "roundabout turn" -> { picto = "rotate-left"; "Au rond-point, prenez la ${rang(sortieRondPoint ?: 1)} sortie$sur" }
-                type == "exit roundabout" || type == "exit rotary" -> { picto = "rotate-left"; "Sortez du rond-point$sur" }
+                type == "depart" -> { picto = Pictos.DEPART; "Partez" + if (r.isNotEmpty()) " par $r" else "" }
+                type == "arrive" -> {
+                    picto = when (mod) { "left" -> Pictos.ARRIVEE_GAUCHE; "right" -> Pictos.ARRIVEE_DROITE; else -> Pictos.ARRIVEE }
+                    "Arrivée à destination" + when (mod) { "left" -> ", sur la gauche"; "right" -> ", sur la droite"; else -> "" } }
+                rondPoint -> { picto = Pictos.ROND_POINT; "Au rond-point, prenez la ${rang(sortieRondPoint ?: 1)} sortie$sur" }
+                type == "exit roundabout" || type == "exit rotary" -> { picto = Pictos.ROND_POINT; "Sortez du rond-point$sur" }
                 mod == "uturn" -> "Faites demi-tour$sur"
-                type == "merge" -> { picto = "call-merge"; "Insérez-vous" + (if (cote.isNotEmpty() && mod != "straight") " $cote" else "") + sur }
+                type == "merge" -> { picto = if ("right" in mod) Pictos.INSERTION_GAUCHE else Pictos.INSERTION_DROITE; "Insérez-vous" + (if (cote.isNotEmpty() && mod != "straight") " $cote" else "") + sur }
                 type == "on ramp" -> "Prenez la bretelle" + (if (mod != "straight") " $cote" else "") + sur
                 type == "off ramp" -> {
-                    picto = if ("left" in mod) "arrow-top-left" else "arrow-top-right"
+                    picto = if ("left" in mod) Pictos.SORTIE_GAUCHE else Pictos.SORTIE_DROITE
                     "Prenez la sortie" + (if (sortie.isNotEmpty()) " $sortie" else if (mod != "straight") " $cote" else "") + sur
                 }
-                type == "fork" -> { picto = "call-split"; "Restez " + (if ("left" in mod) "à gauche" else if ("right" in mod) "à droite" else "tout droit") + sur }
+                type == "fork" -> { picto = if ("left" in mod) Pictos.FOURCHE_GAUCHE else Pictos.FOURCHE_DROITE; "Restez " + (if ("left" in mod) "à gauche" else if ("right" in mod) "à droite" else "tout droit") + sur }
                 type == "continue" || type == "new name" || mod == "straight" -> "Continuez" + (if (mod == "straight") " tout droit" else " $cote") + sur
                 else -> "Tournez $cote$sur"
             }
             return t to picto
         }
         val (texte, picto) = phrase(true)
-        return Consigne(texte, phrase(false).first, picto, route, sortie = sortie, manoeuvre = type)
+        return Consigne(texte, phrase(false).first, picto, route, sortie = sortie, manoeuvre = type,
+            rang = if (rondPoint) sortieRondPoint?.takeIf { it in 1..12 } ?: 1 else null, angle = if (rondPoint) modifier?.let { CAP_OSRM[it] } else null)
     }
 
     private fun rang(n: Int) = if (n == 1) "1re" else "${n}e"

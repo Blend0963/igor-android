@@ -3,6 +3,7 @@ package work.igor.commun.explorer.guidage
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.VoiesTroncon
+import work.igor.commun.guidage.Pictos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -21,6 +22,9 @@ data class Bandeau(
     val voies: VoiesTroncon? = null,
     /** « attente » (calcul, route déviée), « arrive », ou rien. */
     val sorte: String = "",
+    /** Rond-point : le rang de la sortie et son cap (croquis 78) ; étape : son numéro. */
+    val rang: Int? = null,
+    val angle: Int? = null,
 )
 
 /** Ce qui reste : distance, secondes, l'heure d'arrivée, les minutes de bouchons, l'heure de la prochaine étape. */
@@ -104,7 +108,7 @@ class Guide(
             if (arrive) return Tour(pl, surLaRoute, null, null)
             arrive = true
             val nom = destination.nom.takeIf { it != "destination" }
-            return Tour(pl, surLaRoute, Bandeau("flag-checkered", "", "Vous êtes arrivé" + (nom?.let { " : $it" } ?: ""), sorte = "arrive"), null,
+            return Tour(pl, surLaRoute, Bandeau(Pictos.ARRIVEE, "", "Vous êtes arrivé" + (nom?.let { " : $it" } ?: ""), sorte = "arrive"), null,
                 listOf(Annonce("Vous êtes arrivé" + (nom?.let { ", $it" } ?: ""), SorteAnnonce.VIRAGE)), emptyList(), setOf(Evenement.ARRIVEE))
         }
         arrive = false
@@ -151,8 +155,8 @@ class Guide(
                 annonces += Annonce(Manoeuvres.annonce(c, dn, etage == 3), SorteAnnonce.VIRAGE)
             }
             Bandeau(c.picto, Manoeuvres.metres(dn), texte, p.puis(prochain), if (bientot) Manoeuvres.direction(c, texte) else "",
-                if (bientot) c.numeros else emptyList(), p.voies(a, r.vitesse))
-        } else Bandeau("flag-checkered", Manoeuvres.metres(reste), destination.nom)
+                if (bientot) c.numeros else emptyList(), p.voies(a, r.vitesse), rang = c.rang, angle = c.angle)
+        } else Bandeau(Pictos.ARRIVEE, Manoeuvres.metres(reste), destination.nom)
 
         val secondes = p.secondesRestantes(a)
         val bouchons = if (p.itineraire.source == "tomtom" && p.itineraire.retardS >= 60) (p.itineraire.retardS / 60).roundToInt() else 0

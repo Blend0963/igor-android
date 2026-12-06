@@ -1,5 +1,6 @@
 package work.igor.voiture.guidage
 
+import work.igor.commun.guidage.CodeVoies
 import work.igor.commun.guidage.JonctionTrame
 import work.igor.commun.guidage.VirageTrame
 import kotlin.math.PI
@@ -53,6 +54,8 @@ data class ModeleJonction(
     val cabines: Cabines? = null,
     val camX: Double? = null,
     val camZ: Double? = null,
+    /** Les bords (x, en mètres) des voies qui doivent toutes tenir dans le cadre : la caméra s'éloigne s'il le faut. */
+    val cadre: Pair<Double, Double>? = null,
 )
 
 /** Les réglages d'un modèle (ceux que l'original lisait dans `publish_junction`). */
@@ -67,6 +70,8 @@ data class ParamsJonction(
     val branches: Int? = null,
     /** Présélection : le rang de la voie à prendre. */
     val voieAPrendre: Int? = null,
+    /** Le nombre de voies du code des voies (présélection, sortie, échangeur, bifurcation : la chaussée en a autant). */
+    val voiesCode: Int? = null,
 )
 
 /** Un polygone fermé du cadre. */
@@ -103,8 +108,6 @@ data class VueJonction(
 
 object JonctionModele {
     const val LARGEUR_VOIE = 3.5
-    /** Le sens d'une voie de demi-tour (lettre « u » du téléphone), à côté de -1 gauche, 0 tout droit, 1 droite. */
-    const val DEMI_TOUR = 2
     /** Où se tient la jonction, devant la voiture (m). */
     const val J = 46.0
     private const val LW = LARGEUR_VOIE
@@ -151,15 +154,15 @@ object JonctionModele {
 
     private fun miroir(m: ModeleJonction): ModeleJonction {
         fun f(l: List<Pt>) = l.map { Pt(-it.x, it.z) }
-        return m.copy(chaussees = m.chaussees.map { it.copy(axe = f(it.axe)) }, trace = f(m.trace))
+        return m.copy(chaussees = m.chaussees.map { it.copy(axe = f(it.axe)) }, trace = f(m.trace), cadre = m.cadre?.let { (a, b) -> -b to -a })
     }
 
     /* ----- le catalogue ----- */
 
     /** Le modèle [nom] avec ses réglages ; nul pour un nom que le catalogue n'a pas. */
     fun modele(nom: String, o: ParamsJonction = ParamsJonction()): ModeleJonction? = when (nom) {
-        "sortie_droite" -> sortieDroite(o.voies ?: 3, o.voiesSortie?.takeIf { it > 0 } ?: 1)
-        "sortie_gauche" -> miroir(sortieDroite(o.voies ?: 3, o.voiesSortie?.takeIf { it > 0 } ?: 1))
+        "sortie_droite" -> sortieDroite(principales(o, 1), o.voiesSortie?.takeIf { it > 0 } ?: 1)
+        "sortie_gauche" -> miroir(sortieDroite(principales(o, 1), o.voiesSortie?.takeIf { it > 0 } ?: 1))
         "bifurcation" -> bifurcation(o)
         "echangeur" -> echangeur(o)
         "insertion" -> insertion(o)
@@ -174,25 +177,41 @@ object JonctionModele {
         else -> null
     }
 
+    /**
+     * Les voies de la route principale d'une sortie : celles du code des voies moins celles de la sortie (la voie de
+     * sortie fait partie de la chaussée jusqu'au biseau) ; sans code, `voies` (3 par défaut).
+     */
+    private fun principales(o: ParamsJonction, sortie: Int): Int =
+        o.voiesCode?.let { max(1, it - max(sortie, o.voiesSortie ?: 0)) } ?: (o.voies ?: 3)
+
+    /**
+     * La sortie à droite : [n] voies principales et [voiesSortie] voies de sortie EN PLUS, à droite, le long de la
+     * chaussée jusqu'au biseau, puis la bretelle. Toutes les voies tiennent dans le cadre.
+     */
     private fun sortieDroite(n: Int, voiesSortie: Int): ModeleJonction {
-        val xr = (n / 2.0 - 0.5) * LW
-        val br = dens(listOf(p(xr, -10.0), p(xr, J - 34)), 5.0) + bez(p(xr, J - 34), p(xr + 2, J - 4), p(xr + 34, J + 30), 24).drop(1) +
+        val bord = n * LW / 2
+        val xr = bord + voiesSortie * LW / 2
+        val biseau = J - 34
+        val br = dens(listOf(p(xr, -10.0), p(xr, biseau)), 5.0) + bez(p(xr, biseau), p(xr + 2, J - 4), p(xr + 34, J + 30), 24).drop(1) +
             dens(listOf(p(xr + 34, J + 30), p(xr + 110, J + 110)), 6.0)
-        return ModeleJonction(true, listOf(Chaussee(dens(listOf(p(0.0, -10.0), p(0.0, 260.0)), 6.0), n.toDouble()), Chaussee(br, voiesSortie.toDouble())),
-            br, LW * voiesSortie, camX = 0.0)
+        val total = n + voiesSortie
+        // Les tirets de toutes les voies, celle de sortie comprise, jusqu'au biseau (une chaussée qui ne se peint pas).
+        val ensemble = Chaussee(dens(listOf(p(voiesSortie * LW / 2, -10.0), p(voiesSortie * LW / 2, biseau)), 6.0), total.toDouble(), fantome = true)
+        return ModeleJonction(true, listOf(Chaussee(dens(listOf(p(0.0, -10.0), p(0.0, 260.0)), 6.0), n.toDouble()), Chaussee(br, voiesSortie.toDouble()), ensemble),
+            br, LW * voiesSortie, camX = voiesSortie * LW / 2, cadre = -bord to bord + voiesSortie * LW)
     }
 
     private fun bifurcation(o: ParamsJonction): ModeleJonction {
-        val n = (o.voies ?: 4).toDouble()
+        val n = (o.voiesCode ?: o.voies ?: 4).toDouble()
         fun br(sd: Double) = dens(listOf(p(sd * LW, -10.0), p(sd * LW, J - 20)), 5.0) + bez(p(sd * LW, J - 20), p(sd * LW, J + 6), p(sd * 20, J + 40), 20).drop(1) +
             dens(listOf(p(sd * 20, J + 40), p(sd * 52, J + 160)), 6.0).drop(1)
         val g = br(-1.0); val d = br(1.0)
         return ModeleJonction(true, listOf(Chaussee(dens(listOf(p(0.0, -10.0), p(0.0, J - 20)), 6.0), n, fantome = true), Chaussee(g, n / 2), Chaussee(d, n / 2)),
-            if (o.cote == "left") g else d, LW * n / 2, camX = 0.0)
+            if (o.cote == "left") g else d, LW * n / 2, camX = 0.0, cadre = -n * LW / 2 to n * LW / 2)
     }
 
     private fun echangeur(o: ParamsJonction): ModeleJonction {
-        val m = sortieDroite(o.voies ?: 3, 2)
+        val m = sortieDroite(principales(o, 2), 2)
         val b = m.chaussees[1].axe
         val coupe = b.indexOfFirst { it.z > J + 30 }
         val fin = b[coupe]
@@ -200,7 +219,7 @@ object JonctionModele {
         val bb = bez(fin, p(fin.x + 16, fin.z + 16), p(fin.x + 60, fin.z + 40), 16)
         val tronc = b.take(coupe + 1)
         val va = if (o.cote == "right") bb else a
-        return m.copy(chaussees = listOf(m.chaussees[0], Chaussee(tronc, 2.0), Chaussee(a, 1.0), Chaussee(bb, 1.0)), trace = tronc + va.drop(1), largeurTrace = LW)
+        return m.copy(chaussees = listOf(m.chaussees[0], Chaussee(tronc, 2.0), Chaussee(a, 1.0), Chaussee(bb, 1.0), m.chaussees[2]), trace = tronc + va.drop(1), largeurTrace = LW)
     }
 
     private fun insertion(o: ParamsJonction): ModeleJonction {
@@ -282,29 +301,41 @@ object JonctionModele {
                 dens(listOf(p(-g / 2 - LW / 2, J - 4), p(-g / 2 - LW / 2, -10.0)), 4.0), LW)
     }
 
+    /**
+     * La présélection avant un carrefour : la chaussée a autant de voies que le code des voies ([ParamsJonction.voiesCode],
+     * 3 sans code), plus une voie en face ; la voiture part de la sienne ([ParamsJonction.voieAPrendre], 0 la plus à
+     * gauche) et tourne vers [ParamsJonction.angle]. Toutes les voies tiennent dans le cadre.
+     */
     private fun preselection(o: ParamsJonction): ModeleJonction {
-        // Trois voies avant un carrefour : à gauche, tout droit, à droite ; la voiture prend la sienne.
+        val n = (o.voiesCode ?: 3).coerceIn(1, CodeVoies.MAX_VOIES)
+        val va = (o.voieAPrendre ?: 0).coerceIn(0, n - 1)
         val m = carrefour(o.angle ?: -90, listOf(0, 90, -90))
-        val va = o.voieAPrendre ?: 0
-        val chaussees = m.chaussees.toMutableList()
-        chaussees[3] = Chaussee(dens(listOf(p(LW / 2, -10.0), p(LW / 2, J - 9)), 4.0), 3.0)
-        chaussees += Chaussee(dens(listOf(p(-LW, -10.0), p(-LW, J - 9)), 4.0), 1.0)
-        val x = (va - 1) * LW + LW / 2
-        val suite = m.trace.filter { it.z >= J - 9 }
-        val trace = dens(listOf(p(x, -10.0), p(x, J - 10)), 4.0) + bez(p(x, J - 10), p(x, J + 4), suite[minOf(suite.size - 1, 14)], 12) + suite.drop(15)
-        return m.copy(chaussees = chaussees, trace = trace)
+        val a = (o.angle?.takeIf { it != 0 } ?: -90).toDouble().let { vise -> listOf(0.0, 90.0, -90.0).minByOrNull { abs(it - vise) }!! }
+        val arret = J - 9
+        // Nos voies de 0 à n × LW, celle d'en face de −LW à 0 ; la chaussée d'approche du carrefour est remplacée.
+        val chaussees = m.chaussees.filterNot { it.axe.last().z < J - 1 }.toMutableList()
+        chaussees += Chaussee(dens(listOf(p(n * LW / 2, -10.0), p(n * LW / 2, arret)), 4.0), n.toDouble())
+        chaussees += Chaussee(dens(listOf(p(-LW / 2, -10.0), p(-LW / 2, J)), 4.0), 1.0)
+        val x = (va + 0.5) * LW
+        val d = dir(a)
+        // La sortie, au-delà des voies d'approche quand on tourne à droite.
+        val loin = if (a > 0) max(10.0, n * LW + 4) else 10.0
+        val sortie = add(add(Pt(0.0, J), d, loin), Pt(d.z * LW / 2, -d.x * LW / 2))
+        val coin = if (abs(a) < 30) Pt(x, J) else Pt(x, sortie.z)
+        val trace = dens(listOf(p(x, -10.0), p(x, arret - 3)), 4.0) + bez(p(x, arret - 3), coin, sortie, 18).drop(1) + dens(listOf(sortie, add(sortie, d, 140.0)), 6.0).drop(1)
+        return m.copy(chaussees = chaussees, trace = trace, camX = n * LW / 2 - LW / 2, cadre = -LW to n * LW)
     }
 
     /* ----- la projection ----- */
 
     /** Le dessin de [m] dans un cadre de rapport [aspect] (largeur / hauteur), avec la caméra de l'original. */
     fun dessin(m: ModeleJonction, aspect: Double): DessinJonction {
-        val hc = if (m.autoroute) 34.0 else 40.0
         val pitch = rad(if (m.autoroute) 32.0 else 42.0)
         val cy = if (m.autoroute) 0.3 else 0.22
         val sp = sin(pitch); val cp = cos(pitch)
         val camX = m.camX ?: (m.trace[0].x * 0.6)
         val camZ = m.camZ ?: (if (m.autoroute) 0.0 else 8.0)
+        val hc = hauteurCamera(m, aspect)
         val zMin = (2 - hc * sp) / cp + camZ
         fun proj(q: Pt): Pt2 {
             val x = q.x - camX; val z = q.z - camZ
@@ -351,20 +382,52 @@ object JonctionModele {
         )
     }
 
-    /* ----- la lecture de la trame ----- */
+    /** Où le bas de la vue (au-dessus de la barre des voies) coupe la route : les voies doivent y tenir. */
+    const val BAS_DE_VUE = 0.78
+    /** La marge de chaque côté du cadre (part de sa largeur). */
+    const val MARGE_CADRE = 0.04
+
+    /** Le point du cadre d'un point de la route, pour une caméra à [hc] m de haut (la projection de [dessin]). */
+    internal fun projette(m: ModeleJonction, aspect: Double, hc: Double, q: Pt): Pt2 {
+        val pitch = rad(if (m.autoroute) 32.0 else 42.0)
+        val cy = if (m.autoroute) 0.3 else 0.22
+        val sp = sin(pitch); val cp = cos(pitch)
+        val camX = m.camX ?: (m.trace[0].x * 0.6)
+        val camZ = m.camZ ?: (if (m.autoroute) 0.0 else 8.0)
+        val x = q.x - camX; val z = q.z - camZ
+        val zc = hc * sp + z * cp; val yc = -hc * cp + z * sp
+        return Pt2(0.5 + 0.55 * x / zc, cy - 0.55 * aspect * yc / zc)
+    }
+
+    /** La profondeur (m) où la route passe au bas de la vue ([BAS_DE_VUE]). */
+    internal fun zBas(m: ModeleJonction, aspect: Double, hc: Double): Double {
+        var z = -10.0
+        while (z < 200 && projette(m, aspect, hc, Pt(0.0, z)).y > BAS_DE_VUE) z += 0.5
+        return z
+    }
 
     /**
-     * Le code des voies de l'original : des voies séparées par des virgules, chacune « flèches*à_suivre » (les
-     * flèches sont des lettres ; `*x` : c'est la voie à prendre, dans le sens x). Sens : r, b, d à droite ; l, a, c à
-     * gauche ; u demi-tour ([DEMI_TOUR]) ; le reste tout droit. Un code vide ou d'une autre forme ne donne aucune voie.
-     * C'est le code que le téléphone écrit (`ConversionGuidage.codeVoies` : s, l, r, a, b, c, d, u), le même alphabet que l'original.
+     * La hauteur de la caméra : celle de l'original, ou plus haut (la vue s'éloigne) tant que les voies de
+     * [ModeleJonction.cadre] ne tiennent pas, avec leur marge, au bas de la vue.
      */
-    fun voies(code: String?): List<VoieFleche> = code.orEmpty().split(",").filter { it.isNotEmpty() }.map { q ->
-        val parts = q.split("*")
-        val suivre = parts.getOrNull(1).orEmpty()
-        val lettre = (suivre.ifEmpty { parts[0] }).firstOrNull()
-        VoieFleche(suivre.isNotEmpty(), when (lettre) { 'r', 'b', 'd' -> 1; 'l', 'a', 'c' -> -1; 'u' -> DEMI_TOUR; else -> 0 })
+    fun hauteurCamera(m: ModeleJonction, aspect: Double): Double {
+        val base = if (m.autoroute) 34.0 else 40.0
+        val (g, d) = m.cadre ?: return base
+        var hc = base
+        while (hc < base * 4) {
+            val z = zBas(m, aspect, hc)
+            val a = projette(m, aspect, hc, Pt(g, z)).x
+            val b = projette(m, aspect, hc, Pt(d, z)).x
+            if (a >= MARGE_CADRE && b <= 1 - MARGE_CADRE) return hc
+            hc += 2
+        }
+        return hc
     }
+
+    /* ----- la lecture de la trame ----- */
+
+    /** Le code des voies (« l,s,s,sr*r ») : toutes les voies, toutes leurs flèches (`CodeVoies.lire`). */
+    fun voies(code: String?): List<VoieFleche> = CodeVoies.lire(code)
 
     /**
      * La vue de la jonction [j] à [m] mètres (distance prolongée). La sortie, ses écussons, ses lieux, les voies et la
@@ -379,7 +442,8 @@ object JonctionModele {
             voies = j.voies, voiesSortie = j.voiesSortie,
             cote = if (nom.startsWith("sortie")) null else when (j.cote) { "g" -> "left"; "d" -> "right"; else -> null },
             angle = j.angle, bras = j.bras, sortie = j.sortie, branches = j.branches,
-            voieAPrendre = if (nom == "preselection") voies.indexOfFirst { it.prendre } else null,
+            voieAPrendre = if (nom == "preselection") voies.indexOfFirst { it.conseillee }.takeIf { it >= 0 } else null,
+            voiesCode = voies.size.takeIf { it > 0 },
         ).let { if (nom == "preselection") it.copy(voies = null) else it }
         val lieux = (j.vers ?: virage?.direction).orEmpty().removePrefix("direction ").split(Regex(",\\s*|\\s*/\\s*")).filter { it.isNotEmpty() }.take(2)
         val villes = lieux.joinToString(" · ")

@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.degrade
 
+import work.igor.fleches.Manoeuvre
+import work.igor.fleches.couleurDe
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,8 +109,10 @@ fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, 
         Etiquette(d?.etiquette ?: "mode dégradé", Fleches.SATELLITE, Couleurs.ambre)
         if (v != null) {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.ambre, 0.22f)), contentAlignment = Alignment.Center) {
-                    Trace(Fleches.trace(v.picto), Couleurs.ambre, 46.dp)
+                val tuile = Couleurs.teinte(couleurDe(v.picto, Couleurs.ambre), 0.22f)
+                Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(tuile), contentAlignment = Alignment.Center) {
+                    // Le même dessin que la colonne de guidage, en ambre ; sans animation (le mode dégradé reste sobre).
+                    Manoeuvre(v.picto, Couleurs.ambre, 44.dp, fond = tuile, rang = v.rang, angle = v.angle, police = Barlow)
                 }
                 val (chiffre, unite) = TextesDegrade.decoupe(v.distance)
                 if (chiffre.isNotEmpty()) Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.Bottom) {

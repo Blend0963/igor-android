@@ -44,6 +44,8 @@ include(":commun", ":telephone", ":explorer-ecrans")
 // matériel sans écran (Bluetooth, USB, service, démarrage), avec son propre manifeste ; voiture-ecrans, les écrans
 // (Compose et captures), sans Bluetooth ni réseau.
 include(":voiture", ":voiture-android", ":voiture-ecrans")
+// Les flèches et les voies du guidage (croquis 78), le même dessin Compose pour l'autoradio et le téléphone.
+include(":fleches-ecrans")
 // Igor Liaison : la petite application à part (cible Android 11) qui allume le Bluetooth et le connecte à la voiture.
 include(":liaison")
 if (mapboxDownloads != null) include(":explorer")

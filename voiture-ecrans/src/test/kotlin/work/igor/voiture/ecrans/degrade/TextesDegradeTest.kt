@@ -33,8 +33,9 @@ class TextesDegradeTest {
     }
 
     @Test fun `chaque pictogramme de la liste fermee a sa fleche`() {
-        for (p in work.igor.commun.guidage.TrameGuidageWire.PICTOS) assertTrue(p, Fleches.trace(p).isNotEmpty())
-        assertEquals(Fleches.trace("arrow-up"), Fleches.trace("inconnu"))
-        assertFalse(Fleches.trace("arrow-right-top") == Fleches.trace("arrow-up"))
+        // La flèche du mode dégradé est celle de la famille d'Igor (commun/guidage/Fleches.kt) : chaque nom en a une.
+        for (p in work.igor.commun.guidage.TrameGuidageWire.PICTOS) assertTrue(p, work.igor.commun.guidage.Fleches.dessin(p).formes.isNotEmpty())
+        assertEquals(work.igor.commun.guidage.Fleches.dessin("tout-droit"), work.igor.commun.guidage.Fleches.dessin("inconnu"))
+        assertFalse(work.igor.commun.guidage.Fleches.dessin("tourner-droite") == work.igor.commun.guidage.Fleches.dessin("tout-droit"))
     }
 }

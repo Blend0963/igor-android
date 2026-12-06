@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.guidage.JonctionTrame
+import work.igor.commun.guidage.SensVoie
 import work.igor.commun.guidage.VirageTrame
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -31,10 +32,11 @@ class JonctionModeleTest {
     @Test fun `the exit on the left mirrors the one on the right`() {
         val d = JonctionModele.modele("sortie_droite", ParamsJonction(voies = 3, voiesSortie = 2))!!
         val g = JonctionModele.modele("sortie_gauche", ParamsJonction(voies = 3, voiesSortie = 2))!!
-        assertTrue(d.autoroute); assertEquals(2, d.chaussees.size); assertEquals(3.0, d.chaussees[0].voies, 0.0); assertEquals(2.0, d.chaussees[1].voies, 0.0)
+        assertTrue(d.autoroute); assertEquals(3, d.chaussees.size); assertTrue(d.chaussees[2].fantome); assertEquals(3.0, d.chaussees[0].voies, 0.0); assertEquals(2.0, d.chaussees[1].voies, 0.0)
         assertEquals(lw * 2, d.largeurTrace, 0.0)
         assertEquals(d.trace.map { Pt(-it.x, it.z) }, g.trace)
-        assertEquals(Pt(lw, -10.0), d.trace.first()); assertEquals(lw + 110, d.trace.last().x, 1e-9); assertEquals(j + 110, d.trace.last().z, 1e-9)
+        // La sortie : deux voies EN PLUS, à droite des trois de l'autoroute.
+        assertEquals(Pt(2.5 * lw, -10.0), d.trace.first()); assertEquals(2.5 * lw + 110, d.trace.last().x, 1e-9); assertEquals(j + 110, d.trace.last().z, 1e-9)
     }
 
     @Test fun `the fork goes the side asked, its trunk is not drawn`() {
@@ -80,9 +82,9 @@ class JonctionModeleTest {
 
     @Test fun `the preselection puts the car in its lane`() {
         val m = JonctionModele.modele("preselection", ParamsJonction(angle = -90, voieAPrendre = 0))!!
-        assertEquals(-lw + lw / 2, m.trace.first().x, 1e-9)
+        assertEquals(lw / 2, m.trace.first().x, 1e-9)
         assertEquals(3.0, m.chaussees[3].voies, 0.0); assertEquals(5, m.chaussees.size)
-        assertEquals(lw + lw / 2, JonctionModele.modele("preselection", ParamsJonction(angle = 90, voieAPrendre = 2))!!.trace.first().x, 1e-9)
+        assertEquals(2 * lw + lw / 2, JonctionModele.modele("preselection", ParamsJonction(angle = 90, voieAPrendre = 2))!!.trace.first().x, 1e-9)
     }
 
     @Test fun `the toll plaza has its booths, the u-turn comes back`() {
@@ -101,9 +103,10 @@ class JonctionModeleTest {
         val bord = d.chaussees[0].points
         assertTrue(bord.maxOf { it.y } > 0.9); assertTrue(bord.minOf { it.y } < 0.2)
         assertTrue(d.trace.points.first().y > d.trace.points[d.trace.points.size / 2 - 1].y)
-        assertEquals(0.5, bord.map { it.x }.let { (it.min() + it.max()) / 2 }, 0.02)
+        // La caméra se tient au milieu des voies, celle de sortie comprise : l'axe de l'autoroute un peu à gauche du milieu.
+        assertTrue(bord.map { it.x }.let { (it.min() + it.max()) / 2 } in 0.3..0.5)
         // Les tirets : deux lignes pour trois voies ; aucune pour l'anneau d'un rond-point.
-        assertEquals(2, d.tirets.size)
+        assertEquals(2 + 3, d.tirets.size)
         val rp = JonctionModele.dessin(JonctionModele.modele("rond_point")!!, 16.0 / 9)
         assertNotNull(rp.ilot); assertEquals(4, rp.tirets.size)
         // Plus large que haut ou non, x ne change pas ; y s'étire avec le rapport.
@@ -113,7 +116,8 @@ class JonctionModeleTest {
     }
 
     @Test fun `the lane code is read as the original wrote it`() {
-        assertEquals(listOf(VoieFleche(false, -1), VoieFleche(true, 0), VoieFleche(true, 1)), JonctionModele.voies("l,s*s,sr*r"))
+        assertEquals(listOf(false, true, true), JonctionModele.voies("l,s*s,sr*r").map { it.conseillee })
+        assertEquals(listOf(SensVoie.ToutDroit, SensVoie.Droite), JonctionModele.voies("l,s*s,sr*r")[2].sens)
         assertEquals(emptyList<VoieFleche>(), JonctionModele.voies(null)); assertEquals(emptyList<VoieFleche>(), JonctionModele.voies(""))
     }
 
@@ -122,7 +126,7 @@ class JonctionModeleTest {
         val s = JonctionModele.vue(JonctionTrame("sortie_droite", 600, cote = "d", voies = 3, voiesSortie = 1, ville = "Valombre"), 580.0, virage)
         assertEquals("sortie 12 · Pontoise", s.mot); assertEquals("600 m", s.distance); assertNotNull(s.modele)
         assertEquals(listOf(PanneauJonction("", emptyList(), listOf("Valombre"), 0, false), PanneauJonction("12", listOf("D 14", "N 184"), listOf("Pontoise · Cergy"), 1, true)), s.panneaux)
-        assertEquals(listOf(false, false, true), s.voies.map { it.prendre })
+        assertEquals(listOf(false, false, true), s.voies.map { it.conseillee })
         val g = JonctionModele.vue(JonctionTrame("sortie_gauche", 600, cote = "g"), 600.0, VirageTrame("arrow-top-left", 600, "Prenez la sortie"))
         assertEquals("", g.mot); assertEquals(listOf("sortie"), g.panneaux[0].textes); assertEquals(-1, g.panneaux[0].fleche); assertEquals(listOf("toutes directions"), g.panneaux[1].textes)
         assertEquals("2e sortie", JonctionModele.vue(JonctionTrame("rond_point", 300, sortie = 2), 300.0, null).mot)
@@ -136,6 +140,46 @@ class JonctionModeleTest {
         assertNull(JonctionModele.vue(JonctionTrame("tunnel", 100), 100.0, null).modele)
         // La présélection prend la voie marquée.
         val p = JonctionModele.vue(JonctionTrame("preselection", 200, angle = 90), 200.0, VirageTrame("arrow-right-top", 200, "Tournez à droite", voies = "l,s,r*r"))
-        assertEquals(lw + lw / 2, p.modele!!.trace.first().x, 1e-9)
+        assertEquals(2 * lw + lw / 2, p.modele!!.trace.first().x, 1e-9)
+    }
+
+    private fun total(m: ModeleJonction, z: Double) = m.chaussees.filter { c -> !c.anneau && c.axe.first().z <= z && c.axe.any { it.z >= z } && abs(c.axe.first().x - c.axe.last().x) < 0.5 }
+
+    @Test fun `la chaussee a le nombre de voies du code, et toutes tiennent dans le cadre`() {
+        for (n in 1..12) {
+            val code = (0 until n).joinToString(",") { if (it == n - 1) "r*r" else "s" }
+            val gauche = (0 until n).joinToString(",") { if (it == 0) "l*l" else "s" }
+            val cas = listOf(
+                JonctionTrame("preselection", 200, angle = 90, codeVoies = code), JonctionTrame("preselection", 200, angle = -90, codeVoies = gauche),
+                JonctionTrame("sortie_droite", 600, cote = "d", voies = n, voiesSortie = 1, codeVoies = code),
+                JonctionTrame("sortie_gauche", 600, cote = "g", voies = n, voiesSortie = 1, codeVoies = gauche),
+                JonctionTrame("bifurcation", 600, cote = "d", voies = n, codeVoies = code),
+            ) + if (n >= 3) listOf(JonctionTrame("echangeur", 600, cote = "d", voies = n, voiesSortie = 2, codeVoies = code.replaceFirst("s,", "s,s*s,").take(64))) else emptyList()
+            for (j0 in cas) for (aspect in listOf(456.0 / 360, 16.0 / 9, 1.0)) {
+                val m = JonctionModele.vue(j0, j0.m.toDouble(), null).modele!!
+                val (g, d) = m.cadre!!
+                val hc = JonctionModele.hauteurCamera(m, aspect)
+                val z = JonctionModele.zBas(m, aspect, hc)
+                val a = JonctionModele.projette(m, aspect, hc, Pt(g, z)).x
+                val b = JonctionModele.projette(m, aspect, hc, Pt(d, z)).x
+                assertTrue("${j0.modele} $n $aspect : $a…$b", a >= JonctionModele.MARGE_CADRE - 1e-9 && b <= 1 - JonctionModele.MARGE_CADRE + 1e-9)
+            }
+            // La largeur peinte des voies du sens de la voiture : celle du code (la voie de sortie comprise, jusqu'au biseau).
+            val pre = JonctionModele.vue(cas[0], 200.0, null).modele!!
+            assertEquals("$n", n * lw, pre.cadre!!.second, 1e-9)
+            val sd = JonctionModele.vue(cas[2], 600.0, null).modele!!
+            assertEquals("$n", maxOf(n, 2) * lw, sd.cadre!!.second - sd.cadre!!.first, 1e-9)
+            assertEquals(maxOf(n, 2).toDouble(), sd.chaussees.first { it.fantome }.voies, 0.0)
+            // La voiture part de la voie conseillée.
+            assertEquals((n - 0.5) * lw, pre.trace.first().x, 1e-9)
+        }
+    }
+
+    @Test fun `sans code, la sortie garde ses voies d'avant, et la camera de l'original suffit`() {
+        val m = JonctionModele.modele("sortie_droite", ParamsJonction(voies = 3))!!
+        assertEquals(3.0, m.chaussees[0].voies, 0.0)
+        assertEquals(34.0, JonctionModele.hauteurCamera(m, 456.0 / 360), 0.0)
+        fun pre(n: Int) = JonctionModele.hauteurCamera(JonctionModele.modele("preselection", ParamsJonction(voiesCode = n, voieAPrendre = n - 1, angle = 90))!!, 456.0 / 360)
+        assertEquals(40.0, pre(3), 0.0); assertTrue(pre(12) >= pre(3))
     }
 }

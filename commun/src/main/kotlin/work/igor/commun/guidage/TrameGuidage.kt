@@ -45,7 +45,8 @@ import work.igor.commun.Delivery
  *   destination ?  { nom ! texte(60), lat !, lon !, etapes ? liste de 8 au plus de { nom ! texte(60), lat !, lon ! } }
  *   virage ?       { picto ! liste fermée (PICTOS), m ! mètres, texte ! texte(160), puis ? texte(80), puisM ? mètres,
  *                    rue ? texte(60), direction ? texte(80), numeros ? liste de 4 au plus de texte(24),
- *                    sortie ? texte(12), voies ? texte(64), voiesM ? mètres, continuez ? booléen (absent = faux) }
+ *                    sortie ? texte(12), voies ? texte(64), voiesM ? mètres, continuez ? booléen (absent = faux),
+ *                    puisPicto ? liste fermée (PICTOS), rang ? entier 1 à 12, angle ? entier -360 à 360 }
  *   reste ?        { m ! mètres, s ! entier 0 à 864 000, arrivee ! ms, bouchonsMin ? entier 0 à 1440,
  *                    etape ? { nom ! texte(60), arrivee ! ms } }
  *   route ?        { rue ? texte(60), limite ? entier 5 à 150 }            (objet vide permis)
@@ -73,6 +74,11 @@ import work.igor.commun.Delivery
  *                      peage ? booléen (absent = faux : l'itinéraire passe par un péage), meteo ? texte(40) } }
  *   dire ?         { id ! entier 0 à 9 007 199 254 740 991, sorte ! "virage" | "alerte" | "info", texte ! texte(300),
  *                    a ! ms (l'heure de naissance de la phrase, horloge du téléphone, comme `a` de la trame) }
+ *
+ * Compléments du 6 décembre (croquis 78, flèches de manœuvre) : PICTOS gagne les noms de la famille d'Igor (`Pictos.NOUVEAUX` :
+ * tout-droit, leger-gauche…, rond-point) ; les quinze noms d'avant restent acceptés et lus (`Pictos.ANCIENS`). virage.puisPicto
+ * (le pictogramme du « puis … »), virage.rang (rond-point : le rang de la sortie ; étape : son numéro) et virage.angle (rond-point :
+ * le cap de la sortie, 0 en face, 90 à droite) : facultatifs ; une trame qui ne les porte pas reste lue.
  *
  * Compléments du 5 décembre (jonction.m négatif, codeVoies, sortieNumero, numeros, vers, route, choix[].peage, 5 choix,
  * dire.a) : tous facultatifs sauf dire.a ; une trame qui ne les porte pas reste lue.
@@ -108,6 +114,12 @@ data class VirageTrame(
     val voies: String? = null,
     val voiesM: Int? = null,
     val continuez: Boolean = false,
+    /** Le pictogramme du « puis … » (liste fermée). */
+    val puisPicto: String? = null,
+    /** Rond-point : le rang de la sortie (1 à 12) ; étape : son numéro. */
+    val rang: Int? = null,
+    /** Rond-point : le cap de la sortie (degrés, 0 en face, 90 à droite, ±180 demi-tour). */
+    val angle: Int? = null,
 )
 
 /** La prochaine étape et l'heure où l'on y passe. */
@@ -249,11 +261,11 @@ object TrameGuidageWire {
     const val MAX_MS = 9_999_999_999_999L
     const val MAX_METRES = 10_000_000
 
-    /** La liste fermée des pictogrammes : ceux que `Manoeuvres` produit (noms sans « mdi: »). */
-    val PICTOS: Set<String> = setOf(
-        "arrow-up", "arrow-left-top", "arrow-right-top", "arrow-top-left", "arrow-top-right", "arrow-left-bottom", "arrow-right-bottom",
-        "arrow-u-left-top", "rotate-left", "call-split", "call-merge", "navigation-variant", "flag-checkered", "ferry", "bus-clock",
-    )
+    /**
+     * La liste fermée des pictogrammes : ceux de la famille d'Igor (`Pictos.NOUVEAUX`, croquis 78), que `Manoeuvres`
+     * produit, et les quinze d'avant (`Pictos.ANCIENS`), encore acceptés d'un téléphone pas à jour.
+     */
+    val PICTOS: Set<String> = (Pictos.NOUVEAUX + Pictos.ANCIENS.keys).toSet()
 
     /** Les sortes de météo d'un point devant. */
     val METEOS: Set<String> = setOf("rain", "snow", "ice", "fog", "storm", "wind")
@@ -372,6 +384,7 @@ object TrameGuidageWire {
                 tf("rue", v.rue, 60); tf("direction", v.direction, 80)
                 if (v.numeros.isNotEmpty()) o("numeros", JsonArray(v.numeros.map { JsonPrimitive(propre(it, 24)) }))
                 tf("sortie", v.sortie, 12); tf("voies", v.voies, 64); n("voiesM", v.voiesM); b("continuez", v.continuez)
+                brut("puisPicto", v.puisPicto); n("rang", v.rang); n("angle", v.angle)
             }
         })
         o("reste", t.reste?.let { r ->
@@ -535,12 +548,13 @@ object TrameGuidageWire {
     }
 
     private fun virage(o: JsonObject): VirageTrame =
-        Champs(o, "picto", "m", "texte", "puis", "puisM", "rue", "direction", "numeros", "sortie", "voies", "voiesM", "continuez").run {
+        Champs(o, "picto", "m", "texte", "puis", "puisM", "rue", "direction", "numeros", "sortie", "voies", "voiesM", "continuez", "puisPicto", "rang", "angle").run {
             VirageTrame(
                 picto = picto(this), m = metres("m").oblige(), texte = texte("texte", 160).oblige(), puis = texte("puis", 80), puisM = metres("puisM"),
                 rue = texte("rue", 60), direction = texte("direction", 80),
                 numeros = textes("numeros", MAX_NUMEROS, 24) ?: emptyList(),
                 sortie = texte("sortie", 12), voies = texte("voies", 64), voiesM = metres("voiesM"), continuez = bool("continuez") ?: false,
+                puisPicto = chaine("puisPicto")?.also { if (it !in PICTOS) refus() }, rang = petit("rang", 1, 12), angle = petit("angle", -360, 360),
             )
         }
 

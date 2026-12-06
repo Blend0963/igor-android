@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -34,7 +35,8 @@ import work.igor.voiture.guidage.JonctionModele
 import work.igor.voiture.guidage.PanneauJonction
 import work.igor.voiture.guidage.Polygone
 import work.igor.voiture.guidage.Pt2
-import work.igor.voiture.guidage.VoieFleche
+import work.igor.commun.guidage.CodeVoies
+import work.igor.fleches.peinsVoies
 import work.igor.voiture.guidage.VueJonction
 import kotlin.math.max
 import kotlin.math.min
@@ -70,12 +72,18 @@ private object Nuit {
 fun CadreJonction(vue: VueJonction, modifier: Modifier = Modifier) {
     val mesure = rememberTextMeasurer()
     val dit = listOf(vue.distance, vue.mot).filter { it.isNotEmpty() }.joinToString(" · ")
+    // Le dessin ne change qu'avec le modèle et le rapport de l'écran : calculé une fois (la caméra se cherche par pas).
+    val memo = remember(vue.modele) { arrayOfNulls<Pair<Double, DessinJonction>>(1) }
     Canvas(modifier.fillMaxSize().semantics { contentDescription = "jonction · $dit" }) {
         val w = size.width
         val h = size.height
         drawRect(Nuit.sol)
         val m = vue.modele
-        if (m != null) dessine(JonctionModele.dessin(m, (w / h).toDouble()))
+        if (m != null) {
+            val aspect = (w / h).toDouble()
+            val d = memo[0]?.takeIf { it.first == aspect }?.second ?: JonctionModele.dessin(m, aspect).also { memo[0] = aspect to it }
+            dessine(d)
+        }
         // Au loin, la route se fond dans le sol (pas d'horizon).
         drawRect(Brush.verticalGradient(0f to Nuit.sol, 0.22f to Nuit.sol.copy(alpha = 0f)))
         panneaux(vue.panneaux, mesure)
@@ -137,10 +145,12 @@ private fun DrawScope.panneaux(liste: List<PanneauJonction>, mesure: TextMeasure
         val ry = y0 + 8f
         if (g.sortie.isNotEmpty()) {
             drawRoundRect(Color.White, Offset(rx * k, ry * k), Size(fs * 2.3f * k, fs * 1.15f * k), CornerRadius(2 * k))
-            // La petite flèche de sortie, puis le numéro.
+            // La petite flèche de sortie, du côté de la sortie (↖ à gauche, ↗ à droite), puis le numéro.
+            val sx = if (g.fleche < 0) -1f else 1f
+            val ox = if (g.fleche < 0) rx + fs * 0.8f else rx + fs * 0.3f
             val f = Path().apply {
-                moveTo((rx + fs * 0.3f) * k, (ry + fs * 0.9f) * k); relativeLineTo(fs * 0.5f * k, -fs * 0.55f * k)
-                relativeMoveTo(-fs * 0.3f * k, 0f); relativeLineTo(fs * 0.3f * k, 0f); relativeLineTo(0f, fs * 0.3f * k)
+                moveTo(ox * k, (ry + fs * 0.9f) * k); relativeLineTo(sx * fs * 0.5f * k, -fs * 0.55f * k)
+                relativeMoveTo(-sx * fs * 0.3f * k, 0f); relativeLineTo(sx * fs * 0.3f * k, 0f); relativeLineTo(0f, fs * 0.3f * k)
             }
             drawPath(f, Color(0xFF111111), style = Stroke(2f * k))
             texteCentre(mesure, g.sortie, (rx + fs * 1.15f + fs * 0.3f) * k, (ry + fs * 0.93f) * k, fs * 0.9f, Color(0xFF111111), FontWeight.Bold)
@@ -183,11 +193,16 @@ private fun DrawScope.barre(vue: VueJonction, mesure: TextMeasurer) {
     val bx0 = (wd - bw) / 2
     drawRoundRect(Nuit.barre, Offset(bx0 * k, by * k), Size(bw * k, bh * k), CornerRadius(6 * k))
     drawRoundRect(Nuit.barreBord, Offset(bx0 * k, by * k), Size(bw * k, bh * k), CornerRadius(6 * k), style = Stroke(1f * k))
-    val lx = bx0 + 14f
-    val ah = bh * 0.56f
-    val ay2 = by + (bh - ah) / 2
-    vue.voies.take(8).forEachIndexed { i, l -> fleche(l, lx + i * ah * 0.55f + ah * 0.2f, ay2, ah) }
-    val tx = if (vue.voies.isNotEmpty()) lx + min(8, vue.voies.size) * ah * 0.55f + 22f else bx0 + 16f
+    val lx = bx0 + 10f
+    // Les voies (croquis 78) : la barre de la famille d'Igor dans 46 % de la barre du bas, toutes les voies du code,
+    // jamais coupées (au-delà de la place : les conseillées ± 1 et des compteurs).
+    val bv = CodeVoies.barre(vue.voies, (bw * PART_VOIES).toDouble())
+    if (vue.voies.isNotEmpty()) {
+        val echelle = min(1f, (bh - 6f) / bv.hauteur.toFloat())
+        val hv = bv.hauteur.toFloat() * echelle
+        scale(echelle, echelle, pivot = Offset(lx * k, (by + (bh - hv) / 2) * k)) { peinsVoies(bv, lx * k, (by + (bh - hv) / 2) * k, Nuit.route, mesure, Barlow) }
+    }
+    val tx = if (vue.voies.isNotEmpty()) lx + bv.largeur.toFloat() * min(1f, (bh - 6f) / bv.hauteur.toFloat()) + 18f else bx0 + 16f
     val (chiffre, unite) = coupeDistance(vue.distance)
     val dist = buildAnnotatedString {
         withStyle(SpanStyle(fontSize = (bh * 0.55f).sp, color = Nuit.texte, fontWeight = FontWeight.Light)) { append(chiffre) }
@@ -206,36 +221,8 @@ private fun DrawScope.barre(vue: VueJonction, mesure: TextMeasurer) {
     }
 }
 
-/** Une flèche de voie (l'original : une tige qui se courbe vers son sens, une pointe) ; le demi-tour en U. */
-private fun DrawScope.fleche(l: VoieFleche, x: Float, ay2: Float, ah: Float) {
-    val k = density
-    val c = if (l.prendre) Nuit.route else Nuit.sourd
-    val trait = Stroke(ah * 0.11f * k, cap = StrokeCap.Round)
-    if (l.sens == JonctionModele.DEMI_TOUR) {
-        val g = x - ah * 0.36f
-        val p = Path().apply {
-            moveTo(x * k, (ay2 + ah) * k); lineTo(x * k, (ay2 + ah * 0.35f) * k)
-            quadraticTo(x * k, (ay2 + ah * 0.05f) * k, ((x + g) / 2) * k, (ay2 + ah * 0.05f) * k)
-            quadraticTo(g * k, (ay2 + ah * 0.05f) * k, g * k, (ay2 + ah * 0.35f) * k); lineTo(g * k, (ay2 + ah * 0.62f) * k)
-        }
-        drawPath(p, c, style = trait)
-        val t = Path().apply {
-            moveTo((g - ah * 0.14f) * k, (ay2 + ah * 0.6f) * k); lineTo(g * k, (ay2 + ah * 0.8f) * k); lineTo((g + ah * 0.14f) * k, (ay2 + ah * 0.6f) * k); close()
-        }
-        drawPath(t, c)
-        return
-    }
-    val bend = l.sens * ah * 0.24f
-    val p = Path().apply {
-        moveTo(x * k, (ay2 + ah) * k); lineTo(x * k, (ay2 + ah * 0.45f) * k)
-        quadraticTo(x * k, (ay2 + ah * 0.18f) * k, (x + bend) * k, (ay2 + ah * 0.14f) * k)
-    }
-    drawPath(p, c, style = trait)
-    val t = Path().apply {
-        moveTo((x + bend - ah * 0.14f) * k, (ay2 + ah * 0.2f) * k); lineTo((x + bend) * k, ay2 * k); lineTo((x + bend + ah * 0.14f) * k, (ay2 + ah * 0.2f) * k); close()
-    }
-    drawPath(t, c)
-}
+/** La part de la barre du bas donnée aux voies. */
+internal const val PART_VOIES = 0.46f
 
 private fun DrawScope.texteCentre(mesure: TextMeasurer, t: String, cx: Float, base: Float, taille: Float, couleur: Color, poids: FontWeight) {
     val m = mesure.measure(t, TextStyle(fontFamily = Barlow, fontSize = taille.sp, color = couleur, fontWeight = poids), softWrap = false, maxLines = 1)
