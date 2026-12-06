@@ -25,8 +25,9 @@ internal object MusiqueAsk {
         val joue = runCatching { MediaAbility.state(ctx) }.getOrNull()
         joue?.let { PhraseMusique.deCeQuiJoue(it.app, it.title, it.artist, it.playing) }?.let { return it }
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return EcouteMusique.PAS_DE_MICRO
+        if (enAppel(ctx)) return PENDANT_APPEL
         val audio = try {
-            ecoute(recorder, autoradio) ?: return EcouteMusique.PAS_DE_MUSIQUE
+            ecoute(ctx, recorder, autoradio) ?: return if (enAppel(ctx)) PENDANT_APPEL else EcouteMusique.PAS_DE_MUSIQUE
         } catch (e: CancellationException) {
             recorder.stopQuietly(); throw e
         } catch (_: Exception) {
@@ -44,17 +45,28 @@ internal object MusiqueAsk {
      * L'extrait, ou null s'il n'y a rien à entendre. L'enregistreur s'arrête de lui-même une seconde après la durée
      * voulue au plus (garde-fou) ; on l'arrête nous-mêmes à [EcouteMusique.EXTRAIT_MS].
      */
-    private suspend fun ecoute(r: Recorder, autoradio: Boolean): ByteArray? {
+    private suspend fun ecoute(ctx: Context, r: Recorder, autoradio: Boolean): ByteArray? {
         r.start(Micro.sourcesMusique(autoradio), maxMs = EcouteMusique.EXTRAIT_MS + 1_000, debit = EcouteMusique.DEBIT) {}
         var max = 0
         val t0 = SystemClock.elapsedRealtime()
         while (r.recording && SystemClock.elapsedRealtime() - t0 < EcouteMusique.EXTRAIT_MS) {
             delay(100)
             max = maxOf(max, r.amplitude())
+            // Un appel arrive : l'extrait est jeté, la voix de l'appel ne part jamais chez ACRCloud.
+            if (enAppel(ctx)) { r.stopQuietly(); return null }
         }
         val audio = r.stop()
         return audio?.takeIf { EcouteMusique.entendue(max, autoradio) }
     }
+
+    /** Un appel en cours ou une sonnerie : on n'écoute pas. */
+    private fun enAppel(ctx: Context): Boolean {
+        val mode = runCatching { ctx.getSystemService(android.media.AudioManager::class.java)?.mode }.getOrNull()
+        return mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION ||
+            mode == android.media.AudioManager.MODE_RINGTONE
+    }
+
+    private const val PENDANT_APPEL = "Je n'écoute pas la musique pendant un appel."
 
     /** L'attente du site (la conception, § 1 : 20 s ; le cœur attend ACRCloud 8 s au plus). */
     private const val ATTENTE_SITE_MS = 20_000

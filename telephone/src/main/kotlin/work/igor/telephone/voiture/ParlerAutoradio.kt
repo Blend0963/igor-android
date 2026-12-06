@@ -64,7 +64,12 @@ internal object ParlerAutoradio {
         // Ce qui joue à l'appui sur « Parler », relevé avant la pause (la pause ne change pas les métadonnées).
         val releve = remember { Autoradio.releveMusique() }
         // Le focus rendu, puis la lecture relancée 1,5 s après si le lecteur ne reprend pas seul (RepriseMusique).
-        val rends = remember { { musique.aucun(); Autoradio.reprise.apres(releve); Unit } }
+        // Faux après « mets en pause » ou un appel fait par Igor : la musique n'est alors pas relancée.
+        val relancer = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
+        val rends = remember { { musique.aucun(); if (relancer.get()) Autoradio.reprise.apres(releve); Unit } }
+        // Faux dès que l'écran est caché ou fermé : le micro ne s'ouvre plus et rien n'est envoyé, même si l'effet en
+        // cours n'est pas encore annulé (Compose suspend son horloge à ON_STOP, pas les délais).
+        val actif = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
         var etat by remember { mutableStateOf<EtatParler>(EtatParler.Ecoute(LectureMicro.REPOS)) }
         var heure by remember { mutableStateOf(LocalTime.now().format(HEURE)) }
         // La fin (croquis 74, 2.1) : l'œil file en haut à gauche et cligne une fois, puis l'écran se retire.
@@ -77,12 +82,12 @@ internal object ParlerAutoradio {
             RouteAutoradio.tais()
             // Une relance en attente (un « Parler » d'avant) ne doit pas remettre la musique pendant cette écoute.
             Autoradio.reprise.annule()
-            onDispose { enregistreur.stopQuietly(); rends() }
+            onDispose { actif.set(false); enregistreur.stopQuietly(); rends() }
         }
         // L'écran caché (autre application, veille) : le micro s'arrête et rien n'est envoyé.
         val cycle = LocalLifecycleOwner.current.lifecycle
         DisposableEffect(cycle) {
-            val o = LifecycleEventObserver { _, ev -> if (ev == Lifecycle.Event.ON_STOP) { enregistreur.stopQuietly(); rends(); onFerme() } }
+            val o = LifecycleEventObserver { _, ev -> if (ev == Lifecycle.Event.ON_STOP) { actif.set(false); enregistreur.stopQuietly(); rends(); onFerme() } }
             cycle.addObserver(o)
             onDispose { cycle.removeObserver(o) }
         }
@@ -95,9 +100,10 @@ internal object ParlerAutoradio {
                 etat = EtatParler.Echec("Le micro n'est pas autorisé : accordez « Micro » à Igor.")
                 delay(5_000); onFerme(); return@LaunchedEffect
             }
+            if (!actif.get()) return@LaunchedEffect
             Autoradio.reprise.annule()
             musique.ecoute()
-            etat = ecoute(ctx, enregistreur, sensibilite) { etat = it } ?: run { delay(4_000); onFerme(); return@LaunchedEffect }
+            etat = ecoute(ctx, enregistreur, sensibilite, actif) { etat = it } ?: run { delay(4_000); onFerme(); return@LaunchedEffect }
             val avant = House.talk.lines.value.size
             val audio = enregistreur.stop()
             if (audio == null) { etat = EtatParler.Echec("C'était trop court."); delay(4_000); onFerme(); return@LaunchedEffect }
@@ -107,13 +113,15 @@ internal object ParlerAutoradio {
             val prend = { t: String -> OrdreMessages.demande(t) || DemandeMusique.est(t).also { chanson = it } }
             val pris = try { House.talk.spoken(audio, Recorder.MIME, prend) } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
             if (pris && chanson) {
-                MusiqueAutoradio(pieces(ctx, enregistreur, musique, releve) { etat = it }).deroule(releve.vue)
+                MusiqueAutoradio(pieces(ctx, enregistreur, musique, releve, actif) { etat = it }).deroule(releve.vue)
                 delay(2_500); fin = true; return@LaunchedEffect
             }
             // Rendu avant le déroulé, qui prend son propre focus : la musique peut alors être baissée et non gardée en pause.
             if (pris) { rends(); onFerme(); onLireMessages(); return@LaunchedEffect }
             val lignes = House.talk.lines.value
             val reponse = lignes.drop(avant).lastOrNull { !it.fromMe }
+            val question = lignes.drop(avant).firstOrNull { it.fromMe }?.text
+            if (reponse != null && RepriseMusique.retenir(question, reponse.done)) relancer.set(false)
             etat = when {
                 reponse == null -> EtatParler.Echec("Igor n'a pas répondu.")
                 reponse.failed -> EtatParler.Echec(reponse.text)
@@ -134,13 +142,14 @@ internal object ParlerAutoradio {
             fin = true
         }
         EcranParler(
-            etat, heure, onArreter = { enregistreur.stopQuietly(); RouteAutoradio.tais(); rends(); onFerme() },
+            etat, heure, onArreter = { actif.set(false); enregistreur.stopQuietly(); RouteAutoradio.tais(); rends(); onFerme() },
             mouvementsReduits = reduits, fermeture = fin, onFermeture = onFerme,
         )
     }
 
     /** L'écoute, jusqu'à la fin de la phrase ; null : rien entendu ou micro muet (l'état d'échec est déjà posé). */
-    private suspend fun ecoute(ctx: Context, r: Recorder, s: Sensibilite, montre: (EtatParler) -> Unit): EtatParler? {
+    private suspend fun ecoute(ctx: Context, r: Recorder, s: Sensibilite, actif: java.util.concurrent.atomic.AtomicBoolean, montre: (EtatParler) -> Unit): EtatParler? {
+        if (!actif.get()) return null
         try {
             r.start(Micro.sources(autoradio = true, appel = Autoradio.microAppel(ctx))) {}
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
@@ -150,6 +159,7 @@ internal object ParlerAutoradio {
         val t0 = SystemClock.elapsedRealtime()
         while (r.recording) {
             delay(100)
+            if (!actif.get()) { r.stopQuietly(); return null }
             val l = ecoute.lit(r.amplitude(), SystemClock.elapsedRealtime() - t0)
             when (l.verdict) {
                 Verdict.Continue -> montre(EtatParler.Ecoute(l))
@@ -162,23 +172,32 @@ internal object ParlerAutoradio {
     }
 
     /** Les pièces du déroulé de la musique ([MusiqueAutoradio]) : le focus, la relance, le micro, le site, la voix. */
-    private fun pieces(ctx: Context, r: Recorder, musique: FocusMusique, releve: ReleveMusique, montre: (EtatParler) -> Unit) = object : PiecesMusique {
+    private fun pieces(
+        ctx: Context, r: Recorder, musique: FocusMusique, releve: ReleveMusique, actif: java.util.concurrent.atomic.AtomicBoolean,
+        montre: (EtatParler) -> Unit,
+    ) = object : PiecesMusique {
+        // Ni écran caché ou fermé, ni appel (la voix de l'appel ne doit jamais partir chez ACRCloud).
+        private fun libre() = actif.get() && !appelEnCours(ctx, work.igor.telephone.actions.RemotePhone.state.value)
         override fun montre(e: EtatParler) = montre(e)
         override fun rend() = musique.aucun()
         override suspend fun relance() = Autoradio.reprise.apres(releve).join()
         override suspend fun ecoute(): Extrait? {
-            if (!permis(ctx)) return null
+            if (!permis(ctx) || !libre()) return null
             try {
                 r.start(Micro.sourcesMusique(autoradio = true), maxMs = EcouteMusique.EXTRAIT_MS + 1_000, debit = EcouteMusique.DEBIT) {}
             } catch (e: CancellationException) { throw e } catch (_: Exception) { return null }
             var max = 0
             val t0 = SystemClock.elapsedRealtime()
             try {
-                while (r.recording && SystemClock.elapsedRealtime() - t0 < EcouteMusique.EXTRAIT_MS) { delay(100); max = maxOf(max, r.amplitude()) }
+                while (r.recording && SystemClock.elapsedRealtime() - t0 < EcouteMusique.EXTRAIT_MS) {
+                    delay(100); max = maxOf(max, r.amplitude())
+                    if (!libre()) { r.stopQuietly(); return null }
+                }
             } catch (e: CancellationException) { r.stopQuietly(); throw e }
             return Extrait(r.stop(), max)
         }
         override suspend fun envoie(audio: ByteArray): ReponseMusique {
+            if (!actif.get()) return ReponseMusique(false, "")
             val c = Site.client(ctx, readTimeoutMs = 20_000) ?: return ReponseMusique(false, "Cet autoradio n'est pas appairé à Igor.")
             try { return ClientMusique(c.porte()).identifie(audio, EcouteMusique.FORMAT) } finally { Site.keep(ctx, c) }
         }

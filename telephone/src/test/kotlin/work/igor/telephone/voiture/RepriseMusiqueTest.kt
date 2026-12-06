@@ -63,4 +63,15 @@ class RepriseMusiqueTest {
         val r = RepriseMusique(this, { pause }, { false }) { throw IllegalStateException("lecteur parti") }
         r.apres(ReleveMusique(joue, CibleMusique.Locale)).join()
     }
+
+    @Test fun `apres un ordre de pause ou un appel fait par Igor, la musique reste arretee`() {
+        assertEquals(true, RepriseMusique.retenir("Igor, mets la musique en pause", listOf("Musique en pause")))
+        assertEquals(true, RepriseMusique.retenir("Arrête la musique", listOf("Lecture arrêtée")))
+        assertEquals(true, RepriseMusique.retenir("appelle Paul", listOf("Appel de Paul")))
+        // Une autre action (la lumière) : la musique reprend.
+        assertEquals(false, RepriseMusique.retenir("allume la lumière du salon", listOf("Lumière allumée")))
+        // Une réponse sans action (« quelle heure est-il ? ») : la musique reprend.
+        assertEquals(false, RepriseMusique.retenir("mets en pause", emptyList()))
+        assertEquals(false, RepriseMusique.retenir(null, listOf("x")))
+    }
 }

@@ -58,6 +58,17 @@ class RepriseMusique(
             avant?.joue != true || maintenant?.joue == true || appelEnCours || cible == CibleMusique.Aucune -> null
             else -> Relance(cible)
         }
+
+        private val ORDRE_SON = Regex(
+            "\\b(pause|arr[eê]te|stop|coupe|silence|tais|mute|muet|appel|appelle|t[eé]l[eé]phone|compose|raccroche|d[eé]croche)",
+        )
+
+        /**
+         * Garder la musique arrêtée après une réponse : Igor a fait une action ([actions] non vide) et la question
+         * parlait de couper le son ou d'appeler (« mets en pause », « appelle Paul »). Relancer défairait l'ordre.
+         */
+        fun retenir(question: String?, actions: List<String>): Boolean =
+            actions.isNotEmpty() && question != null && ORDRE_SON.containsMatchIn(question.lowercase())
     }
 }
 
