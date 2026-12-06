@@ -36,13 +36,44 @@ class GuidageNotificationTest {
         j.cancel()
     }
 
-    @Test fun unGuidageCommenceHorsDeLaVoitureContinue() = runTest {
-        val resume = MutableStateFlow<ResumeGuidage?>(r)
+    @Test fun unGuidageCommenceHorsDeLaVoitureContinueTantQuOnAvance() = runTest {
+        val resume = MutableStateFlow<ResumeGuidage?>(r.copy(restantM = 5_000.0))
         val voiture = MutableStateFlow(false)
         var arrets = 0
         val j = launch { GuidageNotification.veille(resume, voiture, { testScheduler.currentTime }, { arrets++ }) }
-        advanceTimeBy(30 * 60_000L)
+        // À pied : 80 m de moins chaque minute, pendant 50 minutes.
+        repeat(50) { advanceTimeBy(60_000); resume.value = resume.value!!.copy(restantM = resume.value!!.restantM!! - 80.0) }
         assertEquals(0, arrets)
+        j.cancel()
+    }
+
+    @Test fun aPiedVingtMinutesSansAvancerArretentLeGuidage() = runTest {
+        val resume = MutableStateFlow<ResumeGuidage?>(null)
+        val voiture = MutableStateFlow(false)
+        var arrets = 0
+        val j = launch { GuidageNotification.veille(resume, voiture, { testScheduler.currentTime }, { arrets++; resume.value = null }) }
+        resume.value = r.copy(restantM = 2_000.0); runCurrent()
+        advanceTimeBy(5 * 60_000L)
+        resume.value = r.copy(restantM = 1_000.0) // a avancé, puis plus rien (oublié dans une poche, sur un banc)
+        advanceTimeBy(VeilleVoiture.SANS_PROGRES_MS - GuidageNotification.PAS_MS)
+        assertEquals(0, arrets)
+        advanceTimeBy(2 * GuidageNotification.PAS_MS)
+        assertEquals(1, arrets)
+        j.cancel()
+    }
+
+    @Test fun aPiedQuatreHeuresAuPlus() = runTest {
+        val resume = MutableStateFlow<ResumeGuidage?>(r.copy(restantM = 1_000_000.0))
+        val voiture = MutableStateFlow(false)
+        var arrets = 0
+        val j = launch { GuidageNotification.veille(resume, voiture, { testScheduler.currentTime }, { arrets++; resume.value = null }) }
+        var minutes = 0
+        while (arrets == 0 && minutes < 5 * 60) {
+            advanceTimeBy(60_000); minutes++
+            resume.value?.let { resume.value = it.copy(restantM = it.restantM!! - 100.0) }
+        }
+        assertEquals(1, arrets)
+        assertTrue("arrêté vers 4 h ($minutes min)", minutes in 240..241)
         j.cancel()
     }
 

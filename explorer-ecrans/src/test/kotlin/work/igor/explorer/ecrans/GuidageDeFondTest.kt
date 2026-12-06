@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.Bandeau
+import work.igor.commun.explorer.guidage.Restant
 import work.igor.commun.guidage.GuidageEnCours
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.CarteFactice
@@ -173,6 +174,10 @@ class GuidageDeFondTest {
         assertEquals("Vers Le bureau", GuidageEnCours.resume.value?.texte)
         etat.guidage.bandeau.value = Bandeau("arrow-right", "300 m", "Tournez à droite"); runCurrent()
         assertEquals("300 m · Tournez à droite", GuidageEnCours.resume.value?.texte)
+        assertNull("distance pas encore connue", GuidageEnCours.resume.value?.restantM)
+        // La distance qui reste (pour le plafond du guidage à pied), arrondie à 10 m.
+        etat.guidage.restant.value = Restant(1_234.0, 900.0, 0L, 0, null); runCurrent()
+        assertEquals(1_230.0, GuidageEnCours.resume.value?.restantM)
         // « Arrêter » de la notification : l'ordre arrive au moteur comme celui de la carte.
         val ordre = backgroundScope.async { etat.itineraires.ordres.first() }
         runCurrent()

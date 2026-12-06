@@ -26,6 +26,7 @@ import work.igor.telephone.ConnectionListener
 import work.igor.telephone.ConnectionService
 import work.igor.telephone.Explorer
 import work.igor.telephone.MainActivity
+import work.igor.telephone.Notices
 import work.igor.telephone.R
 import work.igor.telephone.actions.CarLink
 import java.lang.ref.WeakReference
@@ -35,7 +36,8 @@ import java.lang.ref.WeakReference
  * (explorer-ecrans, SessionGuidage) publie le guidage actif dans `commun` ([GuidageEnCours]) ; ici :
  *
  * - la notification « Guidage en cours » (la prochaine manœuvre en texte court, « Ouvrir la carte », « Arrêter ») ;
- * - l'arrêt quand le téléphone n'est plus dans la voiture (Bluetooth de la voiture, [CarLink]) depuis 3 minutes ;
+ * - l'arrêt quand le téléphone n'est plus dans la voiture (Bluetooth de la voiture, [CarLink]) depuis 3 minutes, et
+ *   le plafond du guidage à pied (20 minutes sans avancer, 4 heures au plus) ;
  * - le service permanent revu à chaque début et fin de guidage : il prend le type « position » pendant le guidage
  *   (ConnectionService.foregroundType), pour que la position arrive Explorer fermé. Le premier passage se fait
  *   pendant que l'écran d'Explorer est ouvert (on part depuis la carte ou l'autoradio) : Android l'accepte alors.
@@ -45,7 +47,7 @@ import java.lang.ref.WeakReference
 object GuidageNotification : ConnectionListener {
     const val PAS_MS = 15_000L
     private const val CANAL = "guidage"
-    private const val NOTIF_ID = 41
+    private const val NOTIF_ID = Notices.GUIDAGE_ID
     private const val EXPLORER = "work.igor.explorer.ExplorerActivity"
 
     private var service: WeakReference<Context>? = null
@@ -83,13 +85,16 @@ object GuidageNotification : ConnectionListener {
         if (this.service?.get() === service) this.service = null
     }
 
-    /** Pendant chaque guidage : regardé toutes les [PAS_MS], arrêté après 3 minutes hors de la voiture ([VeilleVoiture]). */
+    /**
+     * Pendant chaque guidage : regardé toutes les [PAS_MS], arrêté après 3 minutes hors de la voiture, ou, à pied,
+     * après 20 minutes sans se rapprocher de la destination ou 4 heures au plus ([VeilleVoiture]).
+     */
     internal suspend fun veille(resume: StateFlow<ResumeGuidage?>, enVoiture: StateFlow<Boolean>, horloge: () -> Long, arrete: () -> Unit) {
         resume.map { it != null }.distinctUntilChanged().collectLatest { actif ->
             if (!actif) return@collectLatest
             val v = VeilleVoiture()
             while (true) {
-                if (v.regarde(enVoiture.value, horloge())) { arrete(); return@collectLatest }
+                if (v.regarde(enVoiture.value, horloge(), resume.value?.restantM)) { arrete(); return@collectLatest }
                 delay(PAS_MS)
             }
         }
@@ -113,12 +118,23 @@ object GuidageNotification : ConnectionListener {
             .setContentText(r.texte)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            // Écran verrouillé : « Guidage en cours » seulement, ni destination ni manœuvre.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(versionPublique(c))
             .setContentIntent(carte)
             .addAction(0, "Ouvrir la carte", carte)
             .addAction(0, "Arrêter", arret)
             .build()
         c.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n)
     }
+
+    /** Ce que montre l'écran verrouillé : le titre seul, sans destination, sans manœuvre, sans bouton. */
+    private fun versionPublique(c: Context) = NotificationCompat.Builder(c, CANAL)
+        .setSmallIcon(R.drawable.ic_igor)
+        .setContentTitle("Guidage en cours")
+        .setOngoing(true).setSilent(true)
+        .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+        .build()
 
     private fun efface(c: Context) { c.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID) }
 
@@ -132,6 +148,6 @@ object GuidageNotification : ConnectionListener {
 /** « Arrêter » de la notification : comme « Arrêter » sur la carte. Privé (non exporté) : seule la notification l'appelle. */
 class ArretGuidage : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (!GuidageEnCours.arreter()) runCatching { context.getSystemService(NotificationManager::class.java).cancel(41) }
+        if (!GuidageEnCours.arreter()) runCatching { context.getSystemService(NotificationManager::class.java).cancel(Notices.GUIDAGE_ID) }
     }
 }

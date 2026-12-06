@@ -77,8 +77,10 @@ class SessionGuidage(
         }
         GuidageEnCours.arrete = arret
         ici.launch {
-            combine(etat.guidage.actif, etat.guidage.nomDestination, etat.guidage.bandeau) { actif, nom, b ->
-                if (actif) GuidageEnCours.resume(nom, b) else null
+            // La distance qui reste sert au plafond du guidage à pied (VeilleVoiture) : arrondie à 10 m, pour ne pas
+            // republier à chaque pas.
+            combine(etat.guidage.actif, etat.guidage.nomDestination, etat.guidage.bandeau, etat.guidage.restant) { actif, nom, b, r ->
+                if (actif) GuidageEnCours.resume(nom, b, r?.metres?.let { Math.round(it / 10.0) * 10.0 }) else null
             }.distinctUntilChanged().collect { GuidageEnCours.publie(it) }
         }
     }
