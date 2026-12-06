@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.os.SystemClock
@@ -54,7 +52,7 @@ import kotlin.coroutines.resume
  * chaîne que « Parler à Igor ») ; la réponse par la télécommande (`message_repondre`).
  *
  * Le texte des messages ne vit qu'en mémoire, le temps d'être dit : il n'est ni écrit, ni journalisé, ni montré.
- * La musique est mise en pause pendant tout le déroulé (focus audio AUDIOFOCUS_GAIN_TRANSIENT), puis rendue.
+ * La musique ([FocusMusique]) : en pause pendant que le micro écoute, baissée pendant qu'Igor parle, rendue à la fin.
  *
  * Non essayé sur le vrai autoradio : la pause de la musique (chaque lecteur répond au focus à sa façon), le micro et
  * le lecteur MP3 n'y ont pas été entendus.
@@ -139,26 +137,28 @@ private class PiecesAndroid(
     private val hote: MessagesAutoradio.Hote,
     private val attendBoutons: (CompletableDeferred<Boolean>?) -> Unit,
 ) : PiecesMessage {
-    private val audio = app.getSystemService(AudioManager::class.java)
     private val attributs = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANT)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
-    /** La musique en pause tout le déroulé (et non seulement baissée : le micro écoute entre les phrases). */
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attributs).build()
+    /** La musique : en pause quand le micro écoute, baissée quand Igor parle. */
+    private val musique = FocusMusique.android(app)
     private var locale: VoixLocale? = null
     /** La voix d'Igor a été refusée une fois : celle de l'autoradio pour le reste du déroulé. */
     private var siteMuet = false
 
-    fun prend() { runCatching { audio?.requestAudioFocus(focus) } }
+    /** Le déroulé commence par une phrase : la musique baissée d'emblée. */
+    fun prend() { musique.parole() }
 
+    /** La fin, quelle qu'elle soit (finie, erreur, annulée) : le focus rendu, la musique à son volume d'avant. */
     fun rend() {
-        runCatching { audio?.abandonAudioFocusRequest(focus) }
+        musique.aucun()
         locale?.fin(); locale = null
         attendBoutons(null)
     }
 
     override suspend fun dit(phrase: String) {
+        musique.parole()
         if (!siteMuet) {
             val mp3 = hote.client()?.let { c ->
                 withTimeoutOrNull(8_000) {
@@ -174,6 +174,7 @@ private class PiecesAndroid(
     override suspend fun ecoute(): String? {
         if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return null
         val c = hote.client() ?: return null
+        musique.ecoute()
         val r = Recorder(app)
         val son = try {
             withTimeoutOrNull(DICTEE_MS) { enregistre(r) }
