@@ -159,4 +159,44 @@ class RapportTest {
         assertEquals("1re", Engage.Rapport(1, 8.0).ordinal)
         assertEquals("4e", Engage.Rapport(4, 32.0).ordinal)
     }
+
+    @Test fun `la premiere jamais apprise ne decale pas les autres`() {
+        val r = RapportAppris()
+        var t = 1_000L
+        repeat(4) { for (n in 2..6) t = r.roule(n, 1800.0, t, 8) }
+        assertEquals(5, r.paliers.size)
+        // En 3e (23 km/h pour 1 000 tr/min) : « 3e », pas « 2e ».
+        assertEquals(3, (r.engage(23.0 * 2.0, 2000.0) as Engage.Rapport).n)
+        assertEquals(6, (r.engage(50.0 * 2.0, 2000.0) as Engage.Rapport).n)
+    }
+
+    @Test fun `un rapport du milieu jamais appris laisse sa place`() {
+        val r = RapportAppris()
+        var t = 1_000L
+        repeat(4) { for (n in listOf(1, 2, 4, 5, 6)) t = r.roule(n, 1800.0, t, 8) }
+        assertEquals(listOf(1, 2, 4, 5, 6), Boite.rangs(r.paliers, 6, r.complet))
+        assertEquals(4, (r.engage(32.0 * 2.0, 2000.0) as Engage.Rapport).n)
+    }
+
+    @Test fun `les rangs reviennent a 1 2 3 quand tout est connu ou que ca deborderait`() {
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), Boite.rangs(boite, 6, complet = true))
+        // 1re (8) → 2e (15) : le grand écart normal de la 1re n'est pas un rapport manquant.
+        assertEquals(listOf(1, 2, 3), Boite.rangs(listOf(8.0, 15.0, 23.0), 6, complet = false))
+        // Trop de places vides pour six rapports : retour à 1, 2, 3…
+        assertEquals(listOf(1, 2, 3, 4), Boite.rangs(listOf(23.0, 50.0, 100.0, 190.0), 6, complet = false))
+    }
+
+    @Test fun `debrayer en roulant garde le rapport trois secondes`() {
+        val r = RapportAppris()
+        var t = r.apprendTout()
+        t = r.roule(3, 2000.0, t, 2)
+        // Débrayé à 46 km/h : le moteur retombe au ralenti, la vitesse reste.
+        assertEquals(3, (r.mesure(46.0, 700.0, t) as Engage.Rapport).n)
+        assertEquals(3, (r.mesure(45.0, 700.0, t + 2_400) as Engage.Rapport).n)
+        // Au-delà : roue libre, point mort.
+        assertEquals(Engage.PointMort, r.mesure(44.0, 700.0, t + 3_100))
+        // Arrêté : point mort tout de suite.
+        t = r.roule(1, 1500.0, t + 4_000, 2)
+        assertEquals(Engage.PointMort, r.mesure(3.0, 800.0, t))
+    }
 }
