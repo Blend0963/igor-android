@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clavier_nom">Clavier d\'Igor</string>
+    <string name="reglages_titre">Réglages du clavier d\'Igor</string>
+</resources>

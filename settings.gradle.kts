@@ -40,6 +40,9 @@ rootProject.name = "igor-android"
 // commun : le protocole du site (Kotlin pur, essayé sur la JVM) ; telephone : l'application ;
 // explorer-ecrans : les écrans d'Explorer sans Mapbox (toujours construits, captures comprises).
 include(":commun", ":telephone", ":explorer-ecrans")
+// Le clavier d'Igor (croquis 73) : clavier-noyau, les règles pures (dispositions, vitesse, champ, émojis, dictée),
+// essayées sur la JVM ; clavier, l'application à part (InputMethodService), sans Internet ni micro, avec ses captures.
+include(":clavier-noyau", ":clavier")
 // L'autoradio (plan 7) : voiture, Kotlin pur essayé sur la JVM (OBD, trajets, NMEA, file d'envoi) ; voiture-android, le
 // matériel sans écran (Bluetooth, USB, service, démarrage), avec son propre manifeste ; voiture-ecrans, les écrans
 // (Compose et captures), sans Bluetooth ni réseau.
