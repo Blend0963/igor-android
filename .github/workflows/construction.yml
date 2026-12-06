@@ -40,9 +40,9 @@ jobs:
       - run: chmod +x gradlew
       # Sans IGOR_SERVER_DIR, l'essai croisé avec le site est sauté (il tourne là où le code du site est présent).
       - name: Essais
-        run: ./gradlew --console=plain :commun:test :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest :liaison:testDebugUnitTest
+        run: ./gradlew --console=plain :commun:test :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest :liaison:testDebugUnitTest :clavier-noyau:test :clavier:testDebugUnitTest
       - name: APK de débogage
-        run: ./gradlew --console=plain :telephone:assembleDebug :liaison:assembleDebug
+        run: ./gradlew --console=plain :telephone:assembleDebug :liaison:assembleDebug :clavier:assembleDebug
       - uses: actions/upload-artifact@v6
         with:
           name: igor-telephone-debug
@@ -52,6 +52,11 @@ jobs:
         with:
           name: igor-liaison-debug
           path: liaison/build/outputs/apk/debug/*.apk
+      # Le clavier d'Igor (application à part, facultative) : un clavier du système, sans Internet ni micro.
+      - uses: actions/upload-artifact@v6
+        with:
+          name: igor-clavier-debug
+          path: clavier/build/outputs/apk/debug/*.apk
       - name: APK signé
         if: env.HAS_SIGNING == 'true'
         env:
@@ -63,8 +68,9 @@ jobs:
           # Le magasin de clés est effacé à la sortie, même si la construction échoue.
           trap 'rm -f "$RUNNER_TEMP/igor.jks"' EXIT
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/igor.jks"
-          # Les deux applications signées de la même clé : la permission de signature de Liaison l'exige.
-          SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/igor.jks" ./gradlew --console=plain :telephone:assembleRelease :liaison:assembleRelease
+          # Les trois applications signées de la même clé : la permission de signature de Liaison l'exige, et le clavier
+          # parlera à l'application Igor par un échange réservé à la même signature (croquis 73).
+          SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/igor.jks" ./gradlew --console=plain :telephone:assembleRelease :liaison:assembleRelease :clavier:assembleRelease
           rm -f "$RUNNER_TEMP/igor.jks"
       - uses: actions/upload-artifact@v6
         if: env.HAS_SIGNING == 'true'
@@ -76,8 +82,13 @@ jobs:
         with:
           name: igor-liaison
           path: liaison/build/outputs/apk/release/*.apk
-      # Une publication : les deux APK signés, nommés avec leur version, dans « Releases » (étiquette créée au besoin) :
-      # l'application Igor, et Igor Liaison en second fichier.
+      - uses: actions/upload-artifact@v6
+        if: env.HAS_SIGNING == 'true'
+        with:
+          name: igor-clavier
+          path: clavier/build/outputs/apk/release/*.apk
+      # Une publication : les trois APK signés, nommés avec leur version, dans « Releases » (étiquette créée au besoin) :
+      # l'application Igor, puis Igor Liaison et le clavier d'Igor, tous deux facultatifs.
       - name: Publier dans Releases
         if: env.PUBLISH != ''
         env:
@@ -86,9 +97,11 @@ jobs:
           APK="$RUNNER_TEMP/igor-${PUBLISH#v}.apk"
           LIAISON="$RUNNER_TEMP/igor-liaison-${PUBLISH#v}.apk"
           cp telephone/build/outputs/apk/release/*.apk "$APK"
+          CLAVIER="$RUNNER_TEMP/igor-clavier-${PUBLISH#v}.apk"
           cp liaison/build/outputs/apk/release/*.apk "$LIAISON"
-          gh release view "$PUBLISH" >/dev/null 2>&1 || gh release create "$PUBLISH" --target "$GITHUB_SHA" --title "Igor ${PUBLISH#v}" --notes "Application Igor ${PUBLISH#v}, signée. Installer igor-${PUBLISH#v}.apk. Sur le téléphone, igor-liaison-${PUBLISH#v}.apk (facultative) allume le Bluetooth et le connecte à la voiture posée sur le socle."
-          gh release upload "$PUBLISH" "$APK" "$LIAISON" --clobber
+          cp clavier/build/outputs/apk/release/*.apk "$CLAVIER"
+          gh release view "$PUBLISH" >/dev/null 2>&1 || gh release create "$PUBLISH" --target "$GITHUB_SHA" --title "Igor ${PUBLISH#v}" --notes "Application Igor ${PUBLISH#v}, signée. Installer igor-${PUBLISH#v}.apk. Sur le téléphone, igor-liaison-${PUBLISH#v}.apk (facultative) allume le Bluetooth et le connecte à la voiture posée sur le socle. igor-clavier-${PUBLISH#v}.apk (facultatif) est le clavier d'Igor : un clavier du système, sans Internet ni micro."
+          gh release upload "$PUBLISH" "$APK" "$LIAISON" "$CLAVIER" --clobber
       # En cas d'échec, les signatures de l'API du moteur de Mapbox (introuvable ailleurs : son dépôt exige le jeton).
       - name: API de Mapbox (si échec)
         if: failure()
