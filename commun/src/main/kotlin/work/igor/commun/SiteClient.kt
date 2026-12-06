@@ -412,8 +412,8 @@ class SiteClient(
         val body = JsonObject(buildMap {
             put("text", JsonPrimitive(text))
             if (images.isNotEmpty()) put("images", work.igor.commun.coeur.Images.json(images))
-            // La question a été dite au micro : le cœur répond dans le style de la voix (courte, sans Markdown). Une
-            // question tapée n'envoie jamais ce champ (son corps reste celui d'avant).
+            // Une question dite au micro, ou posée à l'assistant vocal (que du vocal, même tapée) : le cœur répond dans
+            // le style de la voix (courte, sans Markdown). La conversation écrite n'envoie jamais ce champ.
             if (voix) put("voix", JsonPrimitive(true))
         })
         val a = signed("POST", "/site/app/igor/ask", body.toString().toByteArray())
