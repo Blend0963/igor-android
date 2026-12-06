@@ -601,7 +601,7 @@ class PublicationGuidage(
         const val PERDU_MS = 4_000L
         /** Une phrase qui attend depuis plus longtemps n'est plus dite (le virage est passé). */
         const val PERIMEE_MS = 8_000L
-        /** Sans choix, le premier itinéraire part au bout de 25 s quand l'autoradio peut aussi choisir (12 s sinon). */
+        /** Sans choix, le choisi part au bout de 25 s quand l'autoradio peut aussi choisir (10 s sinon). */
         const val DELAI_CHOIX_MS = 25_000L
     }
 }

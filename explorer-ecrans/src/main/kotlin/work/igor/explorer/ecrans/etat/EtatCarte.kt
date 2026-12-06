@@ -52,8 +52,23 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
         change { it.copy(vue3d = veut) }
     }
 
-    fun suivre() { _suivi.value = true }
+    /** Chaque demande de suivi (son rang) : la carte la reprend même si l'état croyait déjà la suivre. */
+    private val _demandeSuivi = MutableStateFlow(0)
+    val demandeSuivi: StateFlow<Int> = _demandeSuivi.asStateFlow()
+
+    fun suivre() { _suivi.value = true; _demandeSuivi.value++ }
     fun arreteSuivi() { _suivi.value = false }
+
+    /**
+     * La vue du guidage, au départ et quand on revient à la voiture après un geste : la flèche suivie de derrière, dans
+     * le sens de la route, en 3D. La 3D demandée ici n'est pas gardée dans les réglages (choix du guidage seulement).
+     */
+    fun vueGuidage() {
+        _orientation.value = Orientation.ROUTE
+        _en3d.value = true
+        _demande3d.value = (_demande3d.value.first + 1) to true
+        suivre()
+    }
     /** Le bouton « Nord » : nord en haut, puis de nouveau le sens de la route. */
     fun basculeOrientation() { _orientation.value = if (_orientation.value == Orientation.ROUTE) Orientation.NORD else Orientation.ROUTE }
     fun orienteVers(o: Orientation) { _orientation.value = o }

@@ -195,6 +195,47 @@ class EtatTest {
         c.touche(Couche.LIEUX, "n12"); c.toucheCarte(paris); c.appuieLongtemps(paris); runCurrent()
         assertEquals(listOf(Touche.Point(Couche.LIEUX, "n12"), Touche.Carte(paris), Touche.Long(paris)), vues)
     }
+
+    // --- Retour, sans le moteur ---
+    @Test fun `back on the routes cancels them at once, closing the sheet too, a bar tab too`() {
+        val e = ExplorerEtat()
+        e.panneaux.ouvre(Panneau.LIEU)
+        e.itineraires.allerVers(PointGeo(48.9, 2.4), "Pontoise")
+        e.panneaux.ouvre(Panneau.ITINERAIRES)
+        e.itineraires.departDans.value = 7
+        assertTrue(e.retour())
+        assertEquals(Panneau.LIEU, e.panneaux.ouvert.value)
+        assertNull(e.itineraires.destination.value)
+        assertNull(e.itineraires.departDans.value)
+        // La feuille fermée (glissée vers le bas) pendant le choix : le choix aussi.
+        e.itineraires.allerVers(PointGeo(48.9, 2.4), "Pontoise")
+        e.panneaux.ouvre(Panneau.ITINERAIRES)
+        e.fermePanneaux()
+        assertNull(e.panneaux.ouvert.value)
+        assertNull(e.itineraires.destination.value)
+        // Un onglet de la barre pendant le choix : le choix est abandonné, l'onglet s'ouvre.
+        e.itineraires.allerVers(PointGeo(48.9, 2.4), "Pontoise")
+        e.panneaux.ouvre(Panneau.ITINERAIRES)
+        e.onglet(Panneau.STATIONS)
+        assertEquals(Panneau.STATIONS, e.panneaux.ouvert.value)
+        assertNull(e.itineraires.destination.value)
+    }
+
+    @Test fun `back during guidance asks first, a panel open is closed first`() {
+        val e = ExplorerEtat()
+        e.guidage.actif.value = true
+        e.panneaux.ouvre(Panneau.VOIX)
+        assertTrue(e.retour())
+        assertNull(e.panneaux.ouvert.value)
+        assertFalse(e.guidage.confirmeArret.value)
+        assertTrue(e.retour())
+        assertTrue(e.guidage.confirmeArret.value)
+        e.guidage.continueLeGuidage()
+        assertFalse(e.guidage.confirmeArret.value)
+        assertTrue(e.guidage.actif.value)
+        e.guidage.actif.value = false
+        assertFalse(e.retour())
+    }
 }
 
 private fun work.igor.explorer.ecrans.etat.EtatCarte.glisse() = arreteSuivi()

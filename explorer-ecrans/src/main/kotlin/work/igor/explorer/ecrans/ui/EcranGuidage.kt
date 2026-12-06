@@ -321,7 +321,7 @@ fun EnTeteItineraires(etat: ExplorerEtat, modifier: Modifier = Modifier) {
     val d by etat.itineraires.destination.collectAsState()
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carteVoile).padding(start = 6.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = etat.panneaux::retour).semantics { contentDescription = "Retour" },
+        Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button) { etat.retour() }.semantics { contentDescription = "Retour" },
             contentAlignment = Alignment.Center) { Picto("close", Couleurs.pale, 20.dp) }
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {

@@ -49,7 +49,8 @@ class LiaisonCarte(
         }
         launch {
             var avant: Pair<Boolean, Orientation>? = null
-            combine(ec.suivi, ec.orientation) { s, o -> s to o }.distinctUntilChanged().collect { (s, o) ->
+            // Le rang de la demande : « suivre » est toujours appliqué, même si l'état croyait la carte déjà suivie.
+            combine(ec.suivi, ec.orientation, ec.demandeSuivi) { s, o, r -> Triple(s, o, r) }.distinctUntilChanged().collect { (s, o, _) ->
                 if (s || avant?.first == true) carte.suivi(s, o)
                 if (!s && o == Orientation.NORD) carte.nord()
                 avant = s to o
@@ -63,6 +64,7 @@ class LiaisonCarte(
     override fun appuiLong(point: PointGeo) = etat.touche(Touche.Long(point))
     override fun cameraBougee(camera: CameraCarte, parLeDoigt: Boolean) = etat.carte.cameraBougee(camera, parLeDoigt)
     override fun position(p: PositionCarte) = etat.carte.recoitPosition(p)
+    override fun suiviCoupe() = etat.carte.arreteSuivi()
 
     /** Au centième de degré (≈ 1 km) : l'éclairage ne se recalcule pas à chaque pas. */
     private fun PointGeo.arrondi() = PointGeo(Math.round(lat * 100) / 100.0, Math.round(lon * 100) / 100.0)

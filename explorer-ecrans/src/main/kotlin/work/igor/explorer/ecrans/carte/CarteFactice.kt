@@ -36,8 +36,8 @@ class CarteFactice : Carte {
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
     override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
     override fun nord() { journal += "nord" }
-    override fun recentre(point: PointGeo, zoom: Double?) { centre = point; suivi = false; journal += "recentre" }
-    override fun cadre(points: List<PointGeo>, margeDp: Int) { cadre = points; suivi = false; journal += "cadre ${points.size}" }
+    override fun recentre(point: PointGeo, zoom: Double?) { centre = point; suivi = false; journal += "recentre"; ecouteur?.suiviCoupe() }
+    override fun cadre(points: List<PointGeo>, margeDp: Int) { cadre = points; suivi = false; journal += "cadre ${points.size}"; ecouteur?.suiviCoupe() }
     override fun marges(hautDp: Int, basDp: Int) { marges = hautDp to basDp }
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; journal += "points $couche ${points.size}" }
     override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; journal += "lignes $couche ${lignes.size}" }
