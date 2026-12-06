@@ -179,6 +179,31 @@ object House {
         }
     }
 
+    /**
+     * The sources a player shows, set on its tiles on the site (« Sources affichées »): for every screen.
+     * Once saved, the boards are read again, so every tile of this device follows.
+     */
+    suspend fun sourcesAffichees(ctx: Context, entity: String, visibles: List<String>): Outcome {
+        val c = client(ctx) ?: return Outcome.Failed("Cet appareil n'est pas appairé.")
+        val r = try {
+            c.sourcesAffichees(entity, visibles)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SiteException) {
+            Outcome.Failed(e.message ?: "Le site a refusé ce réglage.")
+        } catch (_: IOException) {
+            Outcome.Failed("Le site ne répond pas.")
+        }
+        if (r == Outcome.Done) scope.launch {
+            load(c)
+            for (name in _others.value.keys) {
+                val b = try { Board.of(c.tableau(name)) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                if (b != null) _others.value = _others.value + (name to b)
+            }
+        }
+        return r
+    }
+
     val freshness: StateFlow<Freshness> get() = store.freshness
 
     /** Forgotten (unpaired): nothing of this device is kept in memory. */
