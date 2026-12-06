@@ -28,7 +28,9 @@ import kotlin.math.sin
 class FaussesPortes(
     voiture: EtatVoiture, lien: EtatLien = EtatLien.EnDirect, carnet: CarnetVu? = Jeu.CARNET, telephone: TelephoneVu? = null,
     meteo: String? = "7 °C · couvert", reglages: ReglagesAutoradio = Jeu.REGLAGES, route: RouteVue = RouteVue(),
+    message: work.igor.voiture.ecrans.messages.EtapeMessage? = null,
 ) : PortesAutoradio {
+    override val message = MutableStateFlow(message)
     override val route = MutableStateFlow(route)
     override val voiture = MutableStateFlow(voiture)
     override val lien = MutableStateFlow(lien)
@@ -109,6 +111,24 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         assertTrue(r.cibles.contains("Autoriser Igor à voir la musique"))
     }
     /** La musique de l'autoradio même (elle joue) passe avant celle du téléphone. */
+    // ── Les messages du téléphone, lus à voix haute : la carte, puis les étapes du déroulé (jamais le texte du message) ──
+    private val qui = "Camille · Messagerie"
+    private fun messages(e: work.igor.voiture.ecrans.messages.EtapeMessage?) =
+        FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE.copy(messages = 3, dernierMessage = qui, lectureAuto = true), message = e)
+    @Test fun messagesCarte() {
+        val r = capture(messages(null))
+        assertTrue(r.cibles.any { it.startsWith("Lire mes messages") })
+        assertTrue(r.textes.any { it == qui })
+    }
+    @Test fun messagesLecture() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Lecture(qui))) }
+    @Test fun messagesRepondre() {
+        val r = capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Question(qui, work.igor.voiture.ecrans.messages.QuestionMessage.Repondre)))
+        assertTrue(r.cibles.any { it.startsWith("Oui") } && r.cibles.any { it.startsWith("Non") })
+    }
+    @Test fun messagesDictee() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Dictee(qui))) }
+    @Test fun messagesEnvoyer() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Question(qui, work.igor.voiture.ecrans.messages.QuestionMessage.Envoyer))) }
+    @Test fun messagesEnvoye() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Fin(qui, "Réponse envoyée.", true))) }
+
     @Test fun routeMusiqueLocale() {
         val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(musiqueLocale = MusiqueVue("Lecteur inventé", "Un morceau d'ici", "Un groupe inventé", true))))
         assertTrue(r.textes.any { it == "Un morceau d'ici" })

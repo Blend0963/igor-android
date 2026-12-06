@@ -55,6 +55,14 @@ class AiguillageTest {
         assertEquals(Suite.Oublier, Aiguillage.suit(GesteAutoradio.OublierAppareil, c))
     }
 
+    @Test fun `the phone's messages - read only when paired, the answers and the stop always go through`() {
+        assertEquals(Suite.LireMessages, Aiguillage.suit(GesteAutoradio.LireMessages, c))
+        sansEffet(GesteAutoradio.LireMessages, c.copy(appaire = false))
+        assertEquals(Suite.ReponseMessage(true), Aiguillage.suit(GesteAutoradio.ReponseMessage(true), c))
+        assertEquals(Suite.ReponseMessage(false), Aiguillage.suit(GesteAutoradio.ReponseMessage(false), c.copy(appaire = false)))
+        assertEquals(Suite.ArreterMessage, Aiguillage.suit(GesteAutoradio.ArreterMessage, c.copy(appaire = false)))
+    }
+
     @Test fun `the adapter - only one of the list, and a trial needs one chosen`() {
         assertEquals(Suite.Adaptateur("a1"), Aiguillage.suit(GesteAutoradio.ChoisirAdaptateur("a1"), c))
         sansEffet(GesteAutoradio.ChoisirAdaptateur("inconnu"))

@@ -23,6 +23,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import work.igor.telephone.House
 import work.igor.telephone.Micro
 import work.igor.telephone.Recorder
+import work.igor.voiture.ecrans.messages.OrdreMessages
 import work.igor.voiture.ecrans.parler.EcouteMicro
 import work.igor.voiture.ecrans.parler.EcranParler
 import work.igor.voiture.ecrans.parler.EtatParler
@@ -44,7 +45,11 @@ internal object ParlerAutoradio {
     private val HEURE = DateTimeFormatter.ofPattern("HH:mm")
 
     @Composable
-    fun Ecran(appaire: Boolean, sensibilite: Sensibilite, demande: (List<String>, (Boolean) -> Unit) -> Unit, onFerme: () -> Unit) {
+    fun Ecran(
+        appaire: Boolean, sensibilite: Sensibilite, demande: (List<String>, (Boolean) -> Unit) -> Unit, onFerme: () -> Unit,
+        /** « Lis mes messages » : la phrase ne part pas à Igor, le déroulé des messages commence. */
+        onLireMessages: () -> Unit = {},
+    ) {
         val ctx = LocalContext.current.applicationContext
         val enregistreur = remember { Recorder(ctx) }
         var etat by remember { mutableStateOf<EtatParler>(EtatParler.Ecoute(LectureMicro.REPOS)) }
@@ -76,7 +81,8 @@ internal object ParlerAutoradio {
             val audio = enregistreur.stop()
             if (audio == null) { etat = EtatParler.Echec("C'était trop court."); delay(4_000); onFerme(); return@LaunchedEffect }
             etat = EtatParler.Reflechit()
-            try { House.talk.spoken(audio, Recorder.MIME) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+            val pris = try { House.talk.spoken(audio, Recorder.MIME, OrdreMessages::demande) } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+            if (pris) { onFerme(); onLireMessages(); return@LaunchedEffect }
             val lignes = House.talk.lines.value
             val reponse = lignes.drop(avant).lastOrNull { !it.fromMe }
             etat = when {

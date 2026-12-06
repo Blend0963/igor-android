@@ -135,6 +135,26 @@ class ConversionsTest {
         assertNull(Conversions.telephone(PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false)))!!.musique)
     }
 
+    @Test fun `the phone's messages - the count, who and which app for the card, never the text`() {
+        val vieux = work.igor.commun.MessageVoiture("00000000-0000-4000-8000-000000000001", "Messagerie", "Camille", "Le texte secret A", 1_000, true)
+        val recent = work.igor.commun.MessageVoiture("00000000-0000-4000-8000-000000000002", "SMS", "Dominique", "Le texte secret B", 2_000, false)
+        val s = PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false), work.igor.commun.MessagesTelephone(7, listOf(recent, vieux)))
+        val t = Conversions.telephone(s, lectureAuto = true)!!
+        assertEquals(7, t.messages)
+        assertEquals("Dominique · SMS", t.dernierMessage)
+        assertTrue(t.lectureAuto)
+        assertFalse(t.toString().contains("secret"))
+        // Sans bloc (réglage éteint sur le téléphone, ou hors voiture) : zéro, rien d'inventé
+        val sans = Conversions.telephone(PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false)), lectureAuto = false)!!
+        assertEquals(0, sans.messages)
+        assertNull(sans.dernierMessage)
+        // Des non-lus sans liste (tous trop longs, laissés) : le nombre, pas de ligne
+        val vide = Conversions.telephone(s.copy(messages = work.igor.commun.MessagesTelephone(2, emptyList())))!!
+        assertEquals(2, vide.messages)
+        assertNull(vide.dernierMessage)
+        assertFalse(vide.lectureAuto)
+    }
+
     @Test fun `the link - unpaired first, live when the stream or the last sending says so`() {
         assertEquals(EtatLien.NonAppaire, Conversions.lien(appaire = false, connexion = LinkStatus.Connected, joint = true))
         assertEquals(EtatLien.EnDirect, Conversions.lien(true, LinkStatus.Connected, null))

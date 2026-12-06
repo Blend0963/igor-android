@@ -50,7 +50,11 @@ class Talk(
         }
     }
 
-    suspend fun spoken(audio: ByteArray, mime: String) {
+    /**
+     * [prend] : une phrase que l'appareil fait lui-même (« lis mes messages » sur l'autoradio) ; elle ne part pas à Igor
+     * et n'entre pas dans le fil. Vrai si elle a été prise.
+     */
+    suspend fun spoken(audio: ByteArray, mime: String, prend: (String) -> Boolean = { false }): Boolean {
         _busy.value = Busy.Transcribing
         val heard = try {
             transcribe(audio, mime)
@@ -60,10 +64,12 @@ class Talk(
         } catch (e: Exception) {
             _busy.value = null
             add(Said(false, reason(e), failed = true))
-            return
+            return false
         }
         _busy.value = null
+        if (heard.isNotBlank() && prend(heard)) return true
         if (heard.isBlank()) add(Said(false, "Je n'ai rien entendu.", failed = true)) else say(heard)
+        return false
     }
 
     /** Forgotten with the phone. */

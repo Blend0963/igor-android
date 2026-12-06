@@ -133,15 +133,17 @@ object Conversions {
     fun cleChiffre(c: ChampMoteur): String = "usine." + c.name
 
     /**
-     * Le téléphone du propriétaire, d'après ce que le site pousse à l'autoradio (`event: telephone` : l'appel et la
-     * musique). Le site ne le pousse que pour un téléphone qui répond : il est dit « relié ». Le contrat ne porte ni
-     * le nombre de messages, ni le dernier, ni la lecture automatique : ils restent à zéro, jamais inventés.
+     * Le téléphone du propriétaire, d'après ce que le site pousse à l'autoradio (`event: telephone` : l'appel, la
+     * musique et, si le téléphone les lit dans la voiture, les messages). Le site ne le pousse que pour un téléphone qui
+     * répond : il est dit « relié ». La carte ne montre des messages que le nombre et « qui · application » du plus
+     * récent, jamais le texte (dit à voix haute seulement). [lectureAuto] : le réglage de l'autoradio.
      */
-    fun telephone(s: PhoneState?): TelephoneVu? {
+    fun telephone(s: PhoneState?, lectureAuto: Boolean = false): TelephoneVu? {
         if (s == null) return null
         val m = s.media
         val musique = if (m.app == null && m.title == null && m.artist == null && !m.playing) null else MusiqueVue(m.app, m.title, m.artist, m.playing)
-        return TelephoneVu(present = true, messages = 0, dernierMessage = null, lectureAuto = false, musique = musique)
+        val dernier = s.messages?.liste?.maxByOrNull { it.a }?.let(work.igor.voiture.ecrans.messages.MotsMessage::carte)
+        return TelephoneVu(present = true, messages = s.messages?.nonLus ?: 0, dernierMessage = dernier, lectureAuto = lectureAuto, musique = musique)
     }
 
     /**

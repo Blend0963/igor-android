@@ -54,8 +54,11 @@ enum class GesteCarnet(val mot: String) {
 data class TelephoneVu(
     /** Posé sur le socle (dans la voiture). */
     val present: Boolean,
+    /** Les messages non lus. */
     val messages: Int,
+    /** Le plus récent : « Paul · WhatsApp » ; jamais son texte. */
     val dernierMessage: String?,
+    /** Annoncés à leur arrivée ([Interrupteur.LectureAutoMessages]). */
     val lectureAuto: Boolean,
     val musique: MusiqueVue?,
 )
@@ -139,6 +142,8 @@ enum class Interrupteur {
     GpsUsb,
     /** Igor. [MicroAppel] : « Parler à Igor » écoute par le micro des appels (réduction du bruit). */
     ConnexionPermanente, Notifications, MicroAppel,
+    /** Les messages du téléphone annoncés à leur arrivée (« Message de Paul sur WhatsApp, je le lis ? ») ; éteint au départ. */
+    LectureAutoMessages,
     /** Démarrage. */
     DemarrerSeul, FiletDeSecurite, EcranAccueil,
     /** Cet écran. */
@@ -216,6 +221,14 @@ sealed interface GesteAutoradio {
     /** Oublier les rapports appris (autre voiture, boîte changée). */
     data object OublierRapports : GesteAutoradio
     data class ChoisirCarburant(val carburant: Carburant) : GesteAutoradio
+
+    // ── Les messages du téléphone, lus à voix haute ──
+    /** La carte « Messages » touchée (ou « lis mes messages ») : le déroulé commence. */
+    data object LireMessages : GesteAutoradio
+    /** Oui ou non à la question posée (« Le lire ? », « Répondre ? », « Envoyer ? »). */
+    data class ReponseMessage(val oui: Boolean) : GesteAutoradio
+    /** Tout s'arrête (rien n'est envoyé). */
+    data object ArreterMessage : GesteAutoradio
 }
 
 /** Tout ce que les écrans demandent au reste : ils ne voient ni Bluetooth ni réseau. */
@@ -237,7 +250,10 @@ interface PortesAutoradio {
     val route: StateFlow<RouteVue> get() = ROUTE_IMMOBILE
     /** Chercher et Stations par la porte geo signée du site ; null : rien n'est demandé (captures, non appairé). */
     val geo: ChercheurLieux? get() = null
+    /** Le déroulé d'un message lu à voix haute ; null : aucun. */
+    val message: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> get() = AUCUN_MESSAGE
 }
 
 /** La route d'un hôte qui ne la calcule pas : rien de guidé. */
 private val ROUTE_IMMOBILE: StateFlow<RouteVue> = MutableStateFlow(RouteVue())
+private val AUCUN_MESSAGE: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> = MutableStateFlow(null)

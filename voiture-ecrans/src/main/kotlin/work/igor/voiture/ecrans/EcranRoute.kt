@@ -1,5 +1,9 @@
 package work.igor.voiture.ecrans
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -374,19 +378,28 @@ private fun CarteMessages(v: Vue, modifier: Modifier) {
     // Sans l'accès aux notifications, la musique de l'autoradio (Deezer…) n'est pas visible : on le dit, et on y mène.
     val autoriser = !v.reglages.accesMusique && m?.joue != true
     Carte(modifier) {
-        Titre("Messages · ${t?.messages ?: 0}", if (t?.lectureAuto == true) "lecture auto" else "lecture auto coupée")
-        Texte(t?.dernierMessage ?: "Aucun message récent", 16, if (t?.dernierMessage != null) Couleurs.texte else Couleurs.pale, lignes = 1)
-        Spacer(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (autoriser) {
-                Column(Modifier.weight(1f).cible("Autoriser Igor à voir la musique") { v.geste(GesteAutoradio.Systeme(EcranSysteme.AccesNotifications)) }) {
-                    Texte("Musique", 14, Couleurs.pale, androidx.compose.ui.text.font.FontWeight.Medium, lignes = 1)
-                    Texte("Autoriser Igor à voir la musique ›", 17, Couleurs.ambre, lignes = 1)
+        val aLire = (t?.messages ?: 0) > 0
+        // Avec des messages, toucher la carte (tout sauf les boutons de la musique) les fait lire à voix haute ;
+        // la carte ne montre que qui et l'application, jamais le texte.
+        // La zone touchable est posée sous le contenu (et non autour) : les textes gardent leur propre lecture pour TalkBack.
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            if (aLire) Box(Modifier.matchParentSize().semantics { contentDescription = "Lire mes messages" }.clickable(onClickLabel = "Lire mes messages", role = Role.Button) { v.geste(GesteAutoradio.LireMessages) })
+            Column(Modifier.fillMaxSize()) {
+                Titre("Messages · ${t?.messages ?: 0}", if (aLire) "lire ›" else if (t?.lectureAuto == true) "lecture auto" else "lecture auto coupée", if (aLire) Couleurs.cyan else Couleurs.pale)
+                Texte(t?.dernierMessage ?: "Aucun message récent", 16, if (t?.dernierMessage != null) Couleurs.texte else Couleurs.pale, lignes = 1)
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (autoriser) {
+                        Column(Modifier.weight(1f).cible("Autoriser Igor à voir la musique") { v.geste(GesteAutoradio.Systeme(EcranSysteme.AccesNotifications)) }) {
+                            Texte("Musique", 14, Couleurs.pale, androidx.compose.ui.text.font.FontWeight.Medium, lignes = 1)
+                            Texte("Autoriser Igor à voir la musique ›", 17, Couleurs.ambre, lignes = 1)
+                        }
+                    } else Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Texte(listOfNotNull("Musique", m?.source).joinToString(" · "), 14, Couleurs.pale, androidx.compose.ui.text.font.FontWeight.Medium, lignes = 1)
+                        Texte(m?.titre ?: "Pas de musique", 17, lignes = 1)
+                        if (!m?.artiste.isNullOrBlank()) Texte(m!!.artiste!!, 14, Couleurs.pale, lignes = 1)
+                    }
                 }
-            } else Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Texte(listOfNotNull("Musique", m?.source).joinToString(" · "), 14, Couleurs.pale, androidx.compose.ui.text.font.FontWeight.Medium, lignes = 1)
-                Texte(m?.titre ?: "Pas de musique", 17, lignes = 1)
-                if (!m?.artiste.isNullOrBlank()) Texte(m!!.artiste!!, 14, Couleurs.pale, lignes = 1)
             }
         }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
