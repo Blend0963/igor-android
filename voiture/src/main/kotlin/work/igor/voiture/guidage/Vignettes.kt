@@ -6,6 +6,7 @@ import work.igor.commun.guidage.GesteTrajet
 import work.igor.commun.guidage.GesteTrajetWire
 import work.igor.commun.guidage.TrameGuidage
 import java.time.ZoneId
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /*
@@ -19,11 +20,14 @@ enum class Ton { Normal, Bon, Alerte, Mauvais, Discret }
 /** Une ligne de la vignette : pictogramme (nom sans « mdi: »), nom, valeur. */
 data class LigneVignette(val picto: String, val nom: String, val valeur: String, val ton: Ton = Ton.Normal)
 
+/** Une ligne de la vignette d'un groupe (croquis 79) : son icône, son nom, sa distance ; son toucher ouvre la vignette du point [id]. */
+data class MembreGroupe(val id: String, val icone: IconeFrise, val nom: String, val distance: String)
+
 data class VueVignette(
     /** Le point qu'elle décrit ([PointFrise.id]) : elle se pose au-dessus de lui. */
     val id: String,
     val sorte: SorteFrise,
-    val symbole: String,
+    val icone: IconeFrise,
     val teinte: TeinteFrise,
     val titre: String,
     val sousTitre: String,
@@ -36,6 +40,8 @@ data class VueVignette(
     val attente: String?,
     /** La barre qui se vide : de 1 à 0 en 6 s. */
     val barre: Double,
+    /** Un groupe de points proches : ses points, du plus proche au plus loin (vide pour un point seul). */
+    val membres: List<MembreGroupe> = emptyList(),
 )
 
 /** Une station comme la donne igor-geo (`car_fuel`) : ses prix par carburant (clé de [Vignettes.CARBURANTS]) et ses ruptures. */
@@ -61,6 +67,11 @@ class Vignettes {
     fun touchePoint(id: String, frise: VueFrise?, maintenant: Long): DemandePrix? {
         val encore = ouverte(maintenant)
         ferme()
+        val groupe = frise?.groupe(id)?.takeIf { !it.seul }
+        if (groupe != null) {
+            if (encore != id) { ouverte = id; jusqua = maintenant + DUREE_MS }
+            return null
+        }
         val p = frise?.points?.firstOrNull { it.id == id } ?: return null
         if (encore == id || p.sorte == SorteFrise.Suite) return null
         ouverte = id; jusqua = maintenant + DUREE_MS
@@ -86,6 +97,7 @@ class Vignettes {
     /** La vignette à montrer, ou nul. Son point sorti de la frise, elle se ferme. */
     fun vue(frise: VueFrise?, trame: TrameGuidage?, vitesseKmh: Double?, maintenant: Long, fuseau: ZoneId = ZoneId.systemDefault()): VueVignette? {
         val id = ouverte(maintenant) ?: run { if (ouverte != null) ferme(); return null }
+        frise?.groupe(id)?.takeIf { !it.seul }?.let { g -> if (trame != null) return groupe(g, trame, vitesseKmh, maintenant, fuseau) }
         val p = frise?.points?.firstOrNull { it.id == id }
         if (p == null || trame == null) { ferme(); return null }
         val barre = ((jusqua - maintenant).toDouble() / DUREE_MS).coerceIn(0.0, 1.0)
@@ -141,7 +153,34 @@ class Vignettes {
             }
             SorteFrise.Suite -> { ferme(); return null }
         }
-        return VueVignette(id, p.sorte, p.symbole, p.teinte, titre, sous, distance, quand, lignes, attente, barre)
+        return VueVignette(id, p.sorte, p.icone, p.teinte, titre, sous, distance, quand, lignes, attente, barre)
+    }
+
+    /** La vignette d'un groupe : « 3 radars, 1 station », « entre 2,6 et 3,3 km · vers 17:03 », puis une ligne par point. */
+    private fun groupe(g: GroupeFrise, trame: TrameGuidage, vitesseKmh: Double?, maintenant: Long, fuseau: ZoneId): VueVignette {
+        val barre = ((jusqua - maintenant).toDouble() / DUREE_MS).coerceIn(0.0, 1.0)
+        val loin = g.points.maxOf { it.m }
+        val de = max(0.0, g.m)
+        val a = Mots.metres(de); val b = Mots.metres(max(0.0, loin))
+        val sous = "entre " + (if (a.endsWith(" km") && b.endsWith(" km")) a.removeSuffix(" km") else a) + " et " + b
+        val membres = g.points.map { p -> MembreGroupe(p.id, p.icone, nomMembre(p), if (p.m > 0) Mots.metres(p.m) else "ici") }
+        val principal = g.points.first { it.icone == g.principal }
+        return VueVignette(g.id, principal.sorte, g.principal, g.principal.teinte, g.libelle, sous, if (g.m > 0) Mots.metres(g.m) else "ici",
+            Frise.quand(g.m, trame, vitesseKmh, maintenant, fuseau), emptyList(), null, barre, membres)
+    }
+
+    private fun nomMembre(p: PointFrise): String {
+        val e = p.source
+        return when (p.sorte) {
+            SorteFrise.Radar -> e?.nom?.ifBlank { null } ?: "Radar"
+            SorteFrise.Station -> (e?.nom?.ifBlank { null } ?: "Station") + if (p.etiquette.isNotEmpty()) " · " + p.etiquette else ""
+            SorteFrise.Bouchon -> (if (p.icone == IconeFrise.Bouchon) "Bouchon" else "Ralentissement") + (e?.nom?.takeIf { it.startsWith("+") }?.let { " · $it" } ?: "")
+            SorteFrise.Peage -> "Péage"
+            SorteFrise.Etape -> e?.nom?.ifBlank { null } ?: "Étape"
+            SorteFrise.Arrivee -> "Arrivée"
+            SorteFrise.Suite -> "La suite"
+            SorteFrise.Meteo -> e?.nom ?: "Météo"
+        }
     }
 
     companion object {

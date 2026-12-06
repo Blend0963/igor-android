@@ -92,4 +92,24 @@ class VignettesTest {
         assertEquals("Arrivée", x.titre); assertEquals("à 18:27", x.sousTitre); assertEquals("22 min", x.quand); assertEquals("14 km", x.distance)
         assertEquals(listOf(LigneVignette("weather-rainy", "Météo", "7 °C · Pluie")), x.lignes)
     }
+
+    @Test fun `a group opens its list, each line then opens its own card`() {
+        val pres = listOf(PointDevant(SortePoint.Radar, 2600, "Radar fixe 90"), PointDevant(SortePoint.Radar, 2900, "Radar feu"),
+            PointDevant(SortePoint.Station, 3000, "Station A", prix = 1.689, lat = 48.9, lon = 2.3), PointDevant(SortePoint.Radar, 3300, "Radar tronçon"))
+        val tr = Trames.guidee(1, resteM = 24_000, devant = pres)
+        val f = Frise.vue(tr, t0, t0, 92.0, Trames.UTC)!!
+        val g = f.groupes.first()
+        val v = Vignettes()
+        assertNull(v.touchePoint(g.id, f, t0))
+        val x = v.vue(f, tr, 92.0, t0, Trames.UTC)!!
+        assertEquals("3 radars, 1 station", x.titre); assertEquals("entre 2,6 et 3,3 km", x.sousTitre); assertEquals(IconeFrise.Radar, x.icone)
+        assertEquals(listOf("Radar fixe 90", "Radar feu", "Station A · 1,689 €", "Radar tronçon"), x.membres.map { it.nom })
+        assertEquals(listOf("2,6 km", "2,9 km", "3 km", "3,3 km"), x.membres.map { it.distance })
+        // Une ligne touchée : la vignette du point (la station demande ses prix).
+        assertNotNull(v.touchePoint(x.membres[2].id, f, t0 + 500))
+        assertEquals("Station A", v.vue(f, tr, 92.0, t0 + 500, Trames.UTC)!!.titre)
+        // Le groupe touché deux fois : ouvert, puis fermé.
+        val w = Vignettes(); w.touchePoint(g.id, f, t0); w.touchePoint(g.id, f, t0 + 100)
+        assertNull(w.vue(f, tr, 92.0, t0 + 100, Trames.UTC))
+    }
 }

@@ -95,16 +95,17 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
                         ColonneDroite(v, r, horsLigne, Modifier.width(DROITE).fillMaxHeight())
                     }
                     val frise = r.frise.takeIf { horsLigne == null && !r.milieu.friseCachee }
-                    if (frise != null) FriseRoute(frise, Modifier.fillMaxWidth().height(HAUTEUR_FRISE), choisi = r.vignette?.id) { v.geste(GesteAutoradio.PointFrise(it.id)) }
+                    if (frise != null) FriseRoute(frise, Modifier.fillMaxWidth().height(HAUTEUR_FRISE), choisi = r.vignette?.id) { v.geste(GesteAutoradio.PointFrise(it)) }
                 }
                 val vignette = r.vignette
-                val point = vignette?.let { g -> r.frise?.points?.firstOrNull { it.id == g.id } }
-                if (vignette != null && point != null && horsLigne == null && !r.milieu.friseCachee) {
-                    PoseVignette(point.x.toFloat()) { flecheX ->
+                val place = vignette?.let { g -> r.frise?.place(g.id) }
+                if (vignette != null && place != null && horsLigne == null && !r.milieu.friseCachee) {
+                    PoseVignette(place.toFloat()) { flecheX ->
                         val etape = Vignettes.etape(r.frise, vignette.id)
                         Vignette(
                             vignette, flecheX = flecheX, onToucher = { v.geste(GesteAutoradio.ToucheVignette) },
                             onAjouterEtape = etape?.let { g -> { v.geste(GesteAutoradio.Trajet(g)) } },
+                            onLigne = { v.geste(GesteAutoradio.PointFrise(it)) },
                         )
                     }
                 }

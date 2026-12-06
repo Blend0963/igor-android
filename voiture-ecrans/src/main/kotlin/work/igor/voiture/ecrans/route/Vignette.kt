@@ -29,12 +29,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.voiture.ecrans.Barlow
+import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
 import work.igor.voiture.guidage.LigneVignette
+import work.igor.voiture.guidage.MembreGroupe
 import work.igor.voiture.guidage.SorteFrise
-import work.igor.voiture.guidage.TeinteFrise
 import work.igor.voiture.guidage.Ton
 import work.igor.voiture.guidage.VueVignette
 
@@ -42,7 +43,9 @@ import work.igor.voiture.guidage.VueVignette
  * La vignette d'un point de la frise (croquis 68, écran 2 ; igor-drive-card openPop de l'original) : radar (limite,
  * votre vitesse), station (tous les prix, « rupture », et le bouton « Ajouter en étape », ajout du 5 décembre),
  * bouchon (longueur, retard), péage, météo (« Forte pluie · pendant 12 km · vers 18:05 », le conseil), étape, arrivée.
- * Elle prend la sortie de `Vignettes.vue` et rend deux gestes : le toucher qui la garde 6 s de plus, et l'étape.
+ * Un groupe de points proches (croquis 79) : « 3 radars, 1 station », « entre 2,6 et 3,3 km », puis une ligne par
+ * point, qui ouvre sa vignette. Elle prend la sortie de `Vignettes.vue` et rend ses gestes : le toucher qui la garde
+ * 6 s de plus, l'étape, la ligne d'un groupe.
  *
  * Montage (assembleur) : au-dessus du point touché de la frise, sa pointe sur le point ([flecheX] : la place de la
  * pointe dans la largeur, quand la vignette est poussée contre un bord), par-dessus le milieu et la colonne de droite.
@@ -56,7 +59,10 @@ val LARGEUR_VIGNETTE: Dp = 262.dp
  * « Ajouter en étape » se montre (station avec sa position : `Vignettes.etape(frise, vue.id)` non nul).
  */
 @Composable
-fun Vignette(vue: VueVignette, modifier: Modifier = Modifier, flecheX: Float = 0.5f, onToucher: () -> Unit, onAjouterEtape: (() -> Unit)? = null) {
+fun Vignette(
+    vue: VueVignette, modifier: Modifier = Modifier, flecheX: Float = 0.5f, onToucher: () -> Unit, onAjouterEtape: (() -> Unit)? = null,
+    onLigne: (String) -> Unit = {},
+) {
     val k = teinteIgor(vue.teinte)
     val forme = RoundedCornerShape(14.dp)
     Column(modifier.width(LARGEUR_VIGNETTE)) {
@@ -67,12 +73,14 @@ fun Vignette(vue: VueVignette, modifier: Modifier = Modifier, flecheX: Float = 0
         ) {
             // Un nom long (une station) passe sur deux lignes plutôt que d'être coupé.
             Row(verticalAlignment = Alignment.Top) {
-                PictoRoute(pictoFrise(vue.sorte, vue.symbole), k, 26.dp)
+                IconeDessinee(vue.icone, k, 26.dp)
                 Texte(vue.titre, 19, poids = FontWeight.Medium, lignes = 2, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                Texte(if (vue.distance == "ici") "ici" else "dans ${vue.distance}", 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+                // Un groupe dit ses distances dessous (« entre 2,6 et 3,3 km ») : le titre garde la place.
+                if (vue.membres.isEmpty()) Texte(if (vue.distance == "ici") "ici" else "dans ${vue.distance}", 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
             }
-            when (vue.sorte) {
-                SorteFrise.Meteo -> Meteo(vue, k)
+            when {
+                vue.membres.isNotEmpty() -> Groupe(vue, onLigne)
+                vue.sorte == SorteFrise.Meteo -> Meteo(vue, k)
                 else -> {
                     if (vue.sousTitre.isNotEmpty()) Texte(vue.sousTitre, 14, Couleurs.pale, lignes = 2)
                     if (vue.quand.isNotEmpty()) Texte(vue.quand, 14, Couleurs.pale, lignes = 1)
@@ -144,38 +152,27 @@ fun couleurTon(t: Ton): Color = when (t) {
     Ton.Discret -> Couleurs.sourd
 }
 
-/** Les teintes de la frise, dans la palette d'Igor (radar ambre, station verte, bouchon rouge, ralenti orange, péage violet…). */
-fun teinteIgor(t: TeinteFrise): Color = when (t) {
-    TeinteFrise.Route -> Couleurs.cyan
-    TeinteFrise.Radar -> Couleurs.ambre
-    TeinteFrise.Station -> Couleurs.vert
-    TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> ORANGE
-    TeinteFrise.Bouchon -> Couleurs.rouge
-    TeinteFrise.Peage, TeinteFrise.Orage, TeinteFrise.Etape -> Couleurs.violet
-    TeinteFrise.Pluie -> Couleurs.bleu
-    TeinteFrise.Neige, TeinteFrise.Arrivee -> Couleurs.texte
-    TeinteFrise.Verglas -> Couleurs.cyan
-    TeinteFrise.Brouillard, TeinteFrise.Suite -> Couleurs.pale
-    TeinteFrise.Vent -> Couleurs.ambre
+/** Les lignes d'un groupe montrées (60 de haut chacune : une cible) ; au-delà, « et 3 autres ». */
+private const val LIGNES_GROUPE = 4
+
+/** Un groupe : « entre 2,6 et 3,3 km · vers 17:03 », puis ses points, chacun touchable (sa vignette). */
+@Composable
+private fun Groupe(vue: VueVignette, onLigne: (String) -> Unit) {
+    Texte(listOf(vue.sousTitre, vue.quand).filter { it.isNotEmpty() }.joinToString(" · "), 14, Couleurs.pale, lignes = 1)
+    for (m in vue.membres.take(LIGNES_GROUPE)) LigneGroupe(m, onLigne)
+    val reste = vue.membres.size - LIGNES_GROUPE
+    if (reste > 0) Texte("et $reste autre" + (if (reste > 1) "s" else "") + " plus loin", 13, Couleurs.sourd, lignes = 1)
+    Texte("touchez une ligne : sa vignette", 13, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(top = 2.dp))
 }
 
-/** L'orange du ralenti (croquis 68). */
-val ORANGE = Color(0xFFF08C1A)
-
-/** Le pictogramme d'un point de la frise (à la place des émojis de l'original). */
-fun pictoFrise(sorte: SorteFrise, symbole: String): String = when (sorte) {
-    SorteFrise.Radar -> "cctv"
-    SorteFrise.Station -> "gas-station"
-    SorteFrise.Bouchon -> "alert"
-    SorteFrise.Peage -> "boom-gate"
-    SorteFrise.Etape -> "flag-variant"
-    SorteFrise.Arrivee -> "flag-checkered"
-    SorteFrise.Suite -> "chevron-right"
-    SorteFrise.Meteo -> when (symbole) {
-        "❄" -> "snowflake"
-        "≋" -> "weather-fog"
-        "⚡" -> "weather-lightning"
-        "≈" -> "weather-windy"
-        else -> "weather-pouring"
+@Composable
+private fun LigneGroupe(m: MembreGroupe, onLigne: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(CIBLE).cible(m.nom) { onLigne(m.id) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconeDessinee(m.icone, teinteIgor(m.icone.teinte), 20.dp)
+        Texte(m.nom, 15, Couleurs.texte, lignes = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
+        Texte(m.distance, 15, Couleurs.texte, lignes = 1, modifier = Modifier.padding(start = 6.dp))
     }
 }
