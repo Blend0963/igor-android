@@ -46,6 +46,11 @@ internal fun EcranCarnet(v: Vue) {
         }
         Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val gestes = (c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre }
+            // Aucun geste réglé côté site : la colonne le dit au lieu de rester vide.
+            if (gestes.isEmpty()) Carte(Modifier.fillMaxSize()) {
+                Titre("Gestes")
+                Texte("Aucun geste n'est réglé sur le site d'Igor.", 18, Couleurs.pale, modifier = Modifier.padding(top = 6.dp))
+            }
             for (g in gestes) {
                 Tuile(
                     EtatEcrans.nomGeste(g), Modifier.fillMaxWidth().weight(1f), iconeGeste(g),
