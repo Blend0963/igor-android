@@ -155,6 +155,20 @@ class EtatGuidageTest {
         assertNull(e.vue(Ambiance(t0 + 46_500)).bandeauRetour)
     }
 
+    @Test fun `our own link cut for a moment - no degraded mode, the reason is said, a relay already guiding goes on`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        val v = e.vue(Ambiance(t0 + 21_000, lienCoupe = true))
+        assertEquals(EtatColonne.Interrompu, v.etat)
+        assertNull(v.relaisVoulu)
+        assertEquals(EtatGuidage.LIEN_COUPE, v.interrompu!!.raison)
+        // Le lien revenu sans trame : le mode dégradé est voulu, comme avant.
+        assertEquals(Trames.MAISON, e.vue(Ambiance(t0 + 22_000)).relaisVoulu)
+        val relais = EtatRelais.Guide(Trames.guidee(0, m = 800, virage = VirageTrame("arrow-left-top", 800, "Tournez à gauche")))
+        val d = e.vue(Ambiance(t0 + 23_000, relais = relais, lienCoupe = true))
+        assertEquals(EtatColonne.Degrade, d.etat); assertEquals(Trames.MAISON, d.relaisVoulu)
+    }
+
     @Test fun `the relay failing leaves the cut trip`() {
         val e = etat()
         e.recoit(Trames.guidee(1), t0)

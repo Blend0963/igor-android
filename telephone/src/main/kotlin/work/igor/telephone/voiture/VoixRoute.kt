@@ -4,75 +4,79 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.os.Handler
-import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
+import work.igor.commun.SiteClient
+import work.igor.commun.explorer.guidage.ChoixVoix
+import work.igor.commun.explorer.guidage.RefusVoix
+import work.igor.commun.explorer.guidage.Synthese
+import work.igor.telephone.VoixLocale
+import work.igor.telephone.joueMp3
+import work.igor.voiture.voix.SortieVoix
+import work.igor.voiture.voix.VoixGuidage
 
 /**
- * La seule voix de l'autoradio pour la route : les consignes du guidage (`Parole`) et ce qu'Igor dit de lui-même
- * (`SortieIgor.aDire`). Attributs audio du guidage ; la musique est baissée le temps de la phrase
- * (AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK), puis rendue. [fini] reçoit la clé de chaque phrase dite (ou coupée).
+ * La seule voix de l'autoradio pour la route : les consignes du guidage (`Parole`), le mode dégradé, ce qu'Igor dit de
+ * lui-même (`SortieIgor.aDire`) et la réponse de « Parler à Igor ». Par défaut la voix d'Igor : la phrase est demandée
+ * au site (`POST /site/app/igor/tts`, le même chemin que la lecture des messages, [MessagesAutoradio]) et jouée depuis
+ * la mémoire ; si le site tarde plus de 2,5 s, refuse ou ne répond pas, la synthèse d'Android la dit ([VoixGuidage]).
+ * Attributs audio du guidage ; la musique est baissée le temps de la phrase (AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK), puis
+ * rendue. [fini] reçoit la clé de chaque phrase dite (abandonnée, ou coupée).
  *
- * Non essayé sur le vrai autoradio : le moteur de synthèse et la façon dont l'autoradio baisse sa musique varient.
+ * Non essayé sur le vrai autoradio : le moteur de synthèse, le lecteur MP3 et la façon dont l'autoradio baisse sa
+ * musique varient.
  */
-class VoixRoute(context: Context, private val fini: (String) -> Unit) : TextToSpeech.OnInitListener {
-    private val principal = Handler(Looper.getMainLooper())
-    private val audio = context.getSystemService(AudioManager::class.java)
-    private val attributs = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-        .build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributs).build()
-    private val tts = TextToSpeech(context.applicationContext, this)
-    private var pret = false
-    private val enAttente = ArrayDeque<Pair<String, String>>()
-    private val enCours = HashSet<String>()
+class VoixRoute(
+    context: Context,
+    client: () -> SiteClient?,
+    choix: () -> ChoixVoix,
+    surRefus: (RefusVoix?) -> Unit,
+    fini: (String) -> Unit,
+) {
+    private val app = context.applicationContext
+    private val audio = app.getSystemService(AudioManager::class.java)
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(ATTRIBUTS).build()
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var locale: VoixLocale? = null
+    private var focusPris = false
+
+    private val sortie = object : SortieVoix {
+        override suspend fun joue(mp3: ByteArray): Boolean = joueMp3(mp3, ATTRIBUTS)
+        override suspend fun ditAndroid(texte: String) { (locale ?: VoixLocale(app, ATTRIBUTS).also { locale = it }).dit(texte) }
+        override fun prend() { if (!focusPris) { focusPris = true; runCatching { audio?.requestAudioFocus(focus) } } }
+        override fun rend() { if (focusPris) { focusPris = false; runCatching { audio?.abandonAudioFocusRequest(focus) } } }
+    }
+
+    private val voix = VoixGuidage(
+        portee,
+        // Sans appairage, pas de site : Android parle (nouvel essai dans dix minutes, ou au prochain choix d'Igor).
+        synthese = { t -> client()?.let { c -> withContext(Dispatchers.IO) { c.tts(t) } } ?: Synthese.Refus(RefusVoix.RESEAU) },
+        sortie = sortie, choix = choix, fini = fini, surRefus = surRefus,
+    )
+
+    init {
+        // La voix d'Android est préparée d'emblée : elle doit pouvoir prendre le relais sans délai.
+        runCatching { locale = VoixLocale(app, ATTRIBUTS) }
+    }
 
     /** Une phrase : dite dès que possible, après celles qui attendent ; [cle] revient par [fini]. */
-    fun dit(texte: String, cle: String) {
-        principal.post {
-            if (!pret) { enAttente += texte to cle; return@post }
-            parle(texte, cle)
-        }
-    }
+    fun dit(texte: String, cle: String) = voix.dit(texte, cle, perissable = perissable(cle))
 
     /** Tout se tait (l'écran se ferme, Parler à Igor s'ouvre). */
-    fun coupe() {
-        principal.post {
-            enAttente.clear()
-            runCatching { tts.stop() }
-            enCours.toList().forEach(::termine)
-        }
-    }
+    fun coupe() = voix.coupe()
 
-    private fun parle(texte: String, cle: String) {
-        runCatching { audio?.requestAudioFocus(focus) }
-        enCours += cle
-        if (tts.speak(texte, TextToSpeech.QUEUE_ADD, null, cle) != TextToSpeech.SUCCESS) termine(cle)
-    }
+    /** La voix d'Igor choisie de nouveau : on la redemande au site, même après un refus. */
+    fun oublie() = voix.oublie()
 
-    override fun onInit(status: Int) {
-        principal.post {
-            if (status != TextToSpeech.SUCCESS) { enAttente.toList().forEach { fini(it.second) }; enAttente.clear(); return@post }
-            runCatching { tts.language = Locale.FRANCE }
-            runCatching { tts.setAudioAttributes(attributs) }
-            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) { utteranceId?.let { principal.post { termine(it) } } }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { utteranceId?.let { principal.post { termine(it) } } }
-                override fun onStop(utteranceId: String?, interrupted: Boolean) { utteranceId?.let { principal.post { termine(it) } } }
-            })
-            pret = true
-            while (enAttente.isNotEmpty()) enAttente.removeFirst().let { (t, c) -> parle(t, c) }
-        }
-    }
+    companion object {
+        val ATTRIBUTS: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
 
-    private fun termine(cle: String) {
-        if (!enCours.remove(cle)) return
-        if (enCours.isEmpty()) runCatching { audio?.abandonAudioFocusRequest(focus) }
-        runCatching { fini(cle) }
+        /** Le guidage et le mode dégradé périment (le virage passe) ; Igor et la réponse de « Parler à Igor », non. */
+        fun perissable(cle: String): Boolean = cle.startsWith("guidage:") || cle.startsWith("relais:")
     }
 }

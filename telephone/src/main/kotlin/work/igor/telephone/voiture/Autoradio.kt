@@ -331,8 +331,13 @@ object Autoradio {
 
     private fun lectureMessages(): Boolean = memoire.lit(CLE_LECTURE_MESSAGES) == "1"
 
+    /** Quand le flux s'est rouvert (horloge écoulée) : le silence du téléphone ne court que flux ouvert ([GraceLien]). */
+    private var fluxOuvertA: Long? = null
+
     private fun vuTelephone(s: work.igor.commun.PhoneState?, lien: LinkStatus, lecture: Boolean): TelephoneVu? {
-        val depuis = android.os.SystemClock.elapsedRealtime() - RemotePhone.recuA
+        val maintenant = android.os.SystemClock.elapsedRealtime()
+        if (lien != LinkStatus.Connected) fluxOuvertA = null else if (fluxOuvertA == null) fluxOuvertA = maintenant
+        val depuis = GraceLien.silenceTelephone(maintenant, RemotePhone.recuA, fluxOuvertA)
         val present = work.igor.commun.CarReport.present(s, depuis, lien == LinkStatus.Connected)
         return Conversions.telephone(s, lecture, present)
     }
@@ -349,6 +354,7 @@ object Autoradio {
     private val hoteRoute = object : HoteRoute {
         override fun client(): SiteClient? = this@Autoradio.client()
         override fun lien(): EtatLien = _lien.value
+        override fun coupeDepuis(): Long? = grace.coupeDepuis
         override fun reglages(): ReglagesAutoradio = _reglages.value
         override fun telephonePresent(): Boolean = _telephone.value?.present == true
         override fun proposeReprise(): Boolean = memoire.lit(CLE_REPRENDRE) != "0"
@@ -386,6 +392,8 @@ object Autoradio {
         }
         MessagesAutoradio.demarre(app, hoteMessages, portee)
         portee.launch { envoyeur.joint.collect { majLien() } }
+        // Le délai de grâce du lien ([GraceLien]) : relu chaque seconde, pour dire « hors ligne » quand il est écoulé.
+        portee.launch { while (true) { delay(1_000); majLien() } }
         // Le kilométrage vivant suit la lecture de la voiture (et la file, pour un recalage qui part).
         portee.launch { Voiture.etat.collect { majKm() } }
         portee.launch { House.me.collect { rafraichit() } }
@@ -419,8 +427,11 @@ object Autoradio {
 
     private fun texteGps(e: EtatGpsUsb): String? = if (e is EtatGpsUsb.Arret) null else e.texte
 
-    private fun majLien() {
-        _lien.value = Conversions.lien(appaire(), Connection.status.value, envoyeur.joint.value)
+    /** La seule règle du « hors ligne » de l'autoradio : une coupure courte ne se voit pas ([GraceLien]). */
+    private val grace = GraceLien()
+
+    @Synchronized private fun majLien() {
+        _lien.value = grace.lien(System.currentTimeMillis(), appaire(), Connection.status.value, envoyeur.joint.value, envoyeur.echecs.value)
     }
 
     /** Pourquoi la dernière lecture du carnet a échoué (montré en clair, jamais d'adresse) ; null : lue. */
@@ -650,6 +661,7 @@ object Autoradio {
                 if (s.geste is GesteAutoradio.ActionEncart && s.geste.action == work.igor.voiture.igor.ActionIgor.VoirCarnet) litCarnet()
             }
             is Suite.Voix -> RouteAutoradio.voix(s.mode)
+            is Suite.VoixGuidage -> RouteAutoradio.voixGuidage(s.choix)
             is Suite.Waze -> RouteAutoradio.waze(s.lien)
             is Suite.Reprise -> RouteAutoradio.reprise(s.oui)
             is Suite.Lanceurs -> RouteAutoradio.lanceurs(s.barre)

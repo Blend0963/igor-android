@@ -90,6 +90,7 @@ object Jeu {
     val MOTEUR = MoteurUsine(150, 4000, 340, 1750)
     val REGLAGES = ReglagesAutoradio(
         vehicule = "Ma voiture",
+        quiParleGuidage = "La voix d'Android parle : Igor n'a pas de voix réglée.",
         adaptateurs = listOf(
             AdaptateurVu("a", "ELM327 mini", "Classique · 00:1D:…", true), AdaptateurVu("b", "OBDII", "BLE", false),
             AdaptateurVu("c", "Téléphone", "pas un adaptateur", false),

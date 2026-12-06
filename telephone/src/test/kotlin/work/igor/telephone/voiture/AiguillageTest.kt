@@ -127,6 +127,7 @@ class AiguillageTest {
         assertEquals(Suite.Trajet(aller), Aiguillage.suit(GesteAutoradio.Trajet(aller), c))
         sansEffet(GesteAutoradio.Trajet(aller), c.copy(appaire = false))
         assertEquals(Suite.Voix(work.igor.commun.explorer.guidage.ModeVoix.MUET), Aiguillage.suit(GesteAutoradio.Voix(work.igor.commun.explorer.guidage.ModeVoix.MUET), c))
+        assertEquals(Suite.VoixGuidage(work.igor.commun.explorer.guidage.ChoixVoix.TELEPHONE), Aiguillage.suit(GesteAutoradio.VoixGuidage(work.igor.commun.explorer.guidage.ChoixVoix.TELEPHONE), c))
         // Les gestes de l'écran Route qui ne quittent pas l'autoradio : le pilote les fait.
         for (g in listOf(GesteAutoradio.PointFrise("p1"), GesteAutoradio.ToucheVignette, GesteAutoradio.BulleIgor, GesteAutoradio.OeilIgor, GesteAutoradio.Itineraire(2))) {
             assertEquals(Suite.Route(g), Aiguillage.suit(g, c))

@@ -30,7 +30,9 @@ import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.RaisonGeo
 import work.igor.commun.explorer.RegleRecherche
 import work.igor.commun.explorer.guidage.LectureGuidage
+import work.igor.commun.explorer.guidage.ChoixVoix
 import work.igor.commun.explorer.guidage.ModeVoix
+import work.igor.commun.explorer.guidage.RefusVoix
 import work.igor.commun.explorer.guidage.Radar
 import work.igor.commun.explorer.guidage.Releve
 import work.igor.commun.guidage.GesteTrajet
@@ -70,11 +72,14 @@ import work.igor.voiture.guidage.EtatColonne
 import work.igor.voiture.trajet.PasReprise
 import work.igor.voiture.trajet.Reprise
 import work.igor.voiture.trajet.SuiviReprise
+import work.igor.voiture.voix.QuiParle
 
 /** Ce que la route demande au reste de l'autoradio ([Autoradio]). */
 interface HoteRoute {
     fun client(): SiteClient?
     fun lien(): EtatLien
+    /** Depuis quand le lien est coupé, délai de grâce compris ([GraceLien]) ; null : il ne l'est pas. */
+    fun coupeDepuis(): Long? = null
     fun reglages(): ReglagesAutoradio
     fun telephonePresent(): Boolean
     /** Le réglage « Proposer de reprendre le trajet ». */
@@ -99,6 +104,7 @@ interface HoteRoute {
 @SuppressLint("StaticFieldLeak")
 object RouteAutoradio {
     private const val CLE_VOIX = "route.voix"
+    private const val CLE_VOIX_GUIDAGE = "route.voix.qui"
     private const val CLE_LANCEURS = "route.lanceurs"
     private const val CLE_SENSIBILITE = "route.sensibilite"
     private const val CLE_IGOR = "igor.reglages"
@@ -149,11 +155,13 @@ object RouteAutoradio {
         runCatching { m.ecrit(CLE_RECENTS, null) }
         litLieux()
         reprise = SuiviReprise(m)
-        voix = runCatching { VoixRoute(app, ::phraseDite) }.getOrNull()
+        voix = runCatching { VoixRoute(app, { hote.client() }, { voixGuidage() }, ::noteRefusVoix, ::phraseDite) }.getOrNull()
         demarre = true
         portee.launch { work.igor.voiture.android.Voiture.etat.collect(::voiture) }
         portee.launch {
             while (true) {
+                // Le délai de grâce du lien (GraceLien) : depuis quand il est coupé, même encore montré « en direct ».
+                runCatching { pilote.coupeDepuis = hote.coupeDepuis() }
                 runCatching { tour() }
                 delay(1_000)
             }
@@ -329,6 +337,22 @@ object RouteAutoradio {
 
     fun modeVoix(): ModeVoix = runCatching { ModeVoix.valueOf(memoire.lit(CLE_VOIX) ?: "TOUT") }.getOrDefault(ModeVoix.TOUT)
     fun voix(m: ModeVoix) { memoire.ecrit(CLE_VOIX, m.name); if (m == ModeVoix.MUET) voix?.coupe() }
+
+    /** « Voix du guidage » : Igor (par défaut) ou Android. */
+    fun voixGuidage(): ChoixVoix = ChoixVoix.lis(if (::memoire.isInitialized) memoire.lit(CLE_VOIX_GUIDAGE) else null)
+    fun voixGuidage(c: ChoixVoix) {
+        memoire.ecrit(CLE_VOIX_GUIDAGE, c.cle)
+        if (c == ChoixVoix.IGOR) voix?.oublie()
+        if (demarre) hote.change()
+    }
+
+    /** Pourquoi Android parle à la place d'Igor (null : la voix d'Igor est essayée), pour les réglages. */
+    @Volatile private var refusVoix: RefusVoix? = null
+    private fun noteRefusVoix(r: RefusVoix?) {
+        if (r == refusVoix) return
+        refusVoix = r
+        portee.launch { if (demarre) hote.change() }
+    }
     fun lanceurs(b: BarreLanceurs) = memoire.ecrit(CLE_LANCEURS, BarreLanceurs.ecrit(b))
     fun sensibilite(s: Sensibilite) = memoire.ecrit(CLE_SENSIBILITE, s.mot)
     fun sensibilite(): Sensibilite = Sensibilite.de(if (::memoire.isInitialized) memoire.lit(CLE_SENSIBILITE) else null)
@@ -347,6 +371,8 @@ object RouteAutoradio {
             rapportsManuels = memoire.lit(CLE_RAPPORTS)?.let(Boite::lit),
             rapportsAppris = if (demarre) pilote.rapports.appris else emptyList(),
             voix = modeVoix(),
+            voixGuidage = voixGuidage(),
+            quiParleGuidage = QuiParle.texte(voixGuidage(), refusVoix),
             wazeInstalle = wazeInstalle(),
             carburant = Carburant.entries.firstOrNull { it.code == memoire.lit(CLE_CARBURANT) } ?: Carburant.Gazole,
         )
