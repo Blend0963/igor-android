@@ -44,6 +44,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.igor.commun.DeviceRules
 import work.igor.commun.Silence
+import work.igor.commun.musique.DemandeMusique
+import work.igor.commun.musique.EcouteMusique
 import work.igor.telephone.voiture.Autoradio
 
 /**
@@ -209,14 +211,24 @@ class AskActivity : ComponentActivity() {
         parole.envoiParLaVoix()
         state = AskState.Thinking("…")
         lifecycleScope.launch {
-            House.talk.spoken(audio, Recorder.MIME)
-            show()
+            // « C'est quoi cette chanson ? » : le téléphone répond lui-même (MusiqueAsk) ; rien ne part à Igor.
+            var entendue = ""
+            val musique = House.talk.spoken(audio, Recorder.MIME) { t -> DemandeMusique.est(t).also { if (it) entendue = t } }
+            if (musique) musique(entendue) else show()
         }
+    }
+
+    /** La question de musique, dite ou tapée : la réponse suit la règle de la voix ([ParoleReponse]). */
+    private fun musique(question: String) {
+        state = AskState.Thinking(EcouteMusique.ECOUTE)
+        // Dans [listening] : fermer le volet arrête l'écoute, et rien n'est envoyé.
+        listening = lifecycleScope.launch { montre(AskState.Answered(question, MusiqueAsk.repond(applicationContext, recorder, autoradio), emptyList())) }
     }
 
     private fun ask(question: String) {
         // Tapée : la réponse s'affiche sans voix (mais l'assistant est « que du vocal » : le style de la voix, court).
         if (parole.envoiAuClavier()) voix.coupe()
+        if (DemandeMusique.est(question)) { musique(question); return }
         state = AskState.Thinking(question)
         lifecycleScope.launch {
             House.talk.say(question, voix = true)
@@ -228,12 +240,17 @@ class AskActivity : ComponentActivity() {
         val lines = House.talk.lines.value
         val answer = lines.lastOrNull()
         val question = lines.getOrNull(lines.size - 2)?.takeIf { it.fromMe }?.text
-        state = when {
+        montre(when {
             answer == null -> Micro.repli(autoradio, "Igor n'a pas répondu.")
             answer.failed -> AskState.Failed(question, answer.text)
             else -> AskState.Answered(question ?: "", answer.text, answer.done)
-        }
+        })
         if (answer?.done?.isNotEmpty() == true) lifecycleScope.launch { WidgetData.refreshAll(applicationContext) }
+    }
+
+    /** La réponse montrée, dite si la question l'a été, puis le volet se retire. */
+    private fun montre(s: AskState) {
+        state = s
         // La voix d'Igor, seulement si la question a été dite au micro.
         val dite = voix.dit(parole.aDire(state))
         // The panel withdraws by itself once read (and heard), unless it is touched.

@@ -80,6 +80,7 @@ import work.igor.commun.explorer.PoisMapbox
 import work.igor.commun.explorer.StylesCarte
 import work.igor.commun.explorer.ThemeApplique
 import work.igor.commun.explorer.ThemeCarte
+import work.igor.commun.explorer.guidage.DegradeTrafic
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
@@ -608,7 +609,8 @@ class CarteMapbox(
             runCatching {
                 s.addSource(geoJsonSource(z) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
                 s.addLayer(fillLayer(z, z) { fillColor(Expression.get("couleur")); fillOpacity(Expression.get("opacite")); fillEmissiveStrength(1.0) })
-                s.addSource(geoJsonSource(l) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
+                // L'itinéraire : lineMetrics, pour le colorer selon le trafic en dégradé (line-gradient, DegradeTrafic).
+                s.addSource(geoJsonSource(l) { featureCollection(FeatureCollection.fromFeatures(emptyList())); if (c == Couche.ITINERAIRE) lineMetrics(true) })
                 // Le liseré d'un sentier ou d'une ligne de transport, sous la ligne.
                 pose(s, CalquesPoints.liseres("$l-lisere", l))
                 s.addLayer(lineLayer("$l-halo", l) {
@@ -667,7 +669,25 @@ class CarteMapbox(
         runCatching {
             s.getSourceAs<GeoJsonSource>(src(c, "zone"))?.featureCollection(FeatureCollection.fromFeatures(listOfNotNull(zones[c]?.let(::zoneEnFeature))))
             s.getSourceAs<GeoJsonSource>(src(c, "lignes"))?.featureCollection(FeatureCollection.fromFeatures(lignes[c].orEmpty().map(::ligneEnFeature)))
+            if (c == Couche.ITINERAIRE) degrade(s, src(c, "lignes"), lignes[c].orEmpty().firstOrNull { it.degrade.size >= 2 }?.degrade)
             s.getSourceAs<GeoJsonSource>(src(c, "points"))?.featureCollection(FeatureCollection.fromFeatures(points[c].orEmpty().map { pointEnFeature(s, it) }))
+        }
+    }
+
+    /**
+     * Le tracé de l'itinéraire selon le trafic (bleu, ambre, rouge, fondus : DegradeTrafic), sur la ligne et son halo ;
+     * sans arrêts, la propriété est retirée et la couleur unie revient. line-gradient ne se règle que par calque : la
+     * couche ITINERAIRE n'a qu'une ligne. Valable aussi sur la carte de secours (le même moteur, une autre feuille de style).
+     */
+    private fun degrade(s: Style, l: String, arrets: List<Pair<Double, String>>?) {
+        for (id in listOf(l, "$l-halo")) {
+            if (!s.styleLayerExists(id)) continue
+            runCatching {
+                if (arrets == null) { s.setStyleLayerProperty(id, "line-gradient", Value.nullValue()); return@runCatching }
+                // Fondu dans l'espace Lab comme le site ; refusé par le moteur : en RVB.
+                val lab = valeur(DegradeTrafic.expression(arrets))?.let { s.setStyleLayerProperty(id, "line-gradient", it) }
+                if (lab == null || lab.isError) valeur(DegradeTrafic.expression(arrets, lab = false))?.let { s.setStyleLayerProperty(id, "line-gradient", it) }
+            }
         }
     }
 

@@ -164,6 +164,12 @@ data class LigneCarte(
     val lisere: String? = null,
     /** Ce qui s'écrit le long de la ligne, dans sa couleur (le numéro d'une ligne, le nom d'un sentier). */
     val texte: String? = null,
+    /**
+     * Le tracé coloré selon le trafic (work.igor.commun.explorer.guidage.DegradeTrafic) : des arrêts (fraction de la
+     * ligne, de 0 à 1, strictement croissante ; couleur « #RRGGBB ») fondus d'un à l'autre. Vide : [couleur] unie.
+     * Seule la couche ITINERAIRE le dessine (une ligne à la fois).
+     */
+    val degrade: List<Pair<Double, String>> = emptyList(),
 )
 
 data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f)

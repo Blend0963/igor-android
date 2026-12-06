@@ -27,4 +27,13 @@ class MicroTest {
         assertTrue(Micro.seuil(autoradio = true) < Micro.seuil(autoradio = false))
         assertTrue(Micro.seuil(autoradio = true) > 0f)
     }
+
+    @Test fun `la musique s'ecoute par le micro brut, jamais par celui des appels`() {
+        for (autoradio in listOf(true, false)) {
+            val s = Micro.sourcesMusique(autoradio)
+            assertEquals(listOf(MediaRecorder.AudioSource.UNPROCESSED, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION), s)
+            // L'annulation d'écho et la réduction du bruit des appels effaceraient la musique des haut-parleurs.
+            assertTrue(MediaRecorder.AudioSource.VOICE_COMMUNICATION !in s)
+        }
+    }
 }

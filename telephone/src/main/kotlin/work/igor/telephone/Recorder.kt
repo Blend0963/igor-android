@@ -36,8 +36,14 @@ class Recorder(private val context: Context) {
     /**
      * Records from the first of [sources] that works (`MediaRecorder.AudioSource`; the car radio's call microphone may
      * not exist): each one refused is released and the next is tried; none at all, the last error is thrown.
+     * [maxMs] : la durée la plus longue ; [debit] : le débit de l'AAC (64 kb/s pour écouter un morceau, 32 pour la voix).
      */
-    fun start(sources: List<Int> = listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION), onLimit: () -> Unit) {
+    fun start(
+        sources: List<Int> = listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION),
+        maxMs: Int = 30_000,
+        debit: Int = 32_000,
+        onLimit: () -> Unit,
+    ) {
         stopQuietly()
         meter = VoiceMeter()
         // A recording left by a process killed half-way is not kept either.
@@ -52,8 +58,8 @@ class Recorder(private val context: Context) {
                 r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 r.setAudioChannels(1)
                 r.setAudioSamplingRate(16_000)
-                r.setAudioEncodingBitRate(32_000)
-                r.setMaxDuration(30_000)
+                r.setAudioEncodingBitRate(debit)
+                r.setMaxDuration(maxMs)
                 r.setOutputFile(f.absolutePath)
                 r.setOnInfoListener { _, what, _ -> if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onLimit() }
                 r.prepare()

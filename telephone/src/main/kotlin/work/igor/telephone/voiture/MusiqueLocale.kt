@@ -72,6 +72,16 @@ class MusiqueLocale(private val ctx: Context, private val change: (MusiqueVue?) 
         )
     }
 
+    /**
+     * Remet en lecture la session montrée (la relance après « Parler », RepriseMusique) : `play()`, jamais la bascule
+     * lecture/pause de [commande], qui pourrait remettre en pause. False : aucune session.
+     */
+    fun lecture(): Boolean {
+        val c = choisie() ?: return false
+        c.transportControls.play()
+        return true
+    }
+
     /** Une commande à la session montrée ; false : aucune session. */
     fun commande(cmd: CommandeMusique): Boolean {
         val c = choisie() ?: return false

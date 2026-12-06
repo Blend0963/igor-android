@@ -151,6 +151,30 @@ class NavigationTest {
         assertEquals("car", corps["mode"]!!.jsonPrimitive.content)
     }
 
+    @Test fun `the chosen route is coloured by the traffic, in a gradient, then only what is left to drive`() = runTest {
+        val b = banc()
+        // Le même trajet tout droit, un bouchon (rouge) de 1,5 à 2 km et un ralentissement (ambre) de 2,5 à 2,8 km.
+        val pts = (0..30).joinToString(",") { "[${GeoFacticeGuidage.LON},${GeoFacticeGuidage.LAT0 + it * GeoFacticeGuidage.PAS}]" }
+        b.geo.routeRepond = """{"enabled":true,"ok":true,"source":"tomtom","routes":[{"coords":[$pts],"distance":3000,"duration":300,"mode":"car","delay":120,
+            "steps":[{"at":3000,"loc":[${GeoFacticeGuidage.LON},${GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS}],"maneuver":"ARRIVE"}],
+            "jams":[{"start":15,"end":20,"level":2,"delay":120,"kind":"jam"},{"start":25,"end":28,"level":1,"delay":0,"kind":"slow"}]}]}"""
+        versPontoise(b)
+        val choisi = b.carte.lignes[Couche.ITINERAIRE]!!.single()
+        assertEquals("#6CC4F5", choisi.couleur)
+        assertEquals(setOf("#6CC4F5", "#E2A94A", "#E0372F"), choisi.degrade.map { it.second }.toSet())
+        assertEquals(0.0, choisi.degrade.first().first, 1e-9); assertEquals(1.0, choisi.degrade.last().first, 1e-9)
+        // Les autres itinéraires restent gris, sans dégradé.
+        assertTrue(b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.all { it.degrade.isEmpty() })
+
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(1_500); runCurrent()
+        va(b, 22.0)
+        // Le bouchon est passé : il ne reste que le ralentissement, sur ce qui reste à faire.
+        val route = b.carte.lignes[Couche.ITINERAIRE]!!.single()
+        assertEquals(setOf("#6CC4F5", "#E2A94A"), route.degrade.map { it.second }.toSet())
+        assertTrue(b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.all { it.degrade.isEmpty() })
+    }
+
     @Test fun `no route - the real reason is shown (no key in igor-geo, TomTom's word, the site's refusal)`() = runTest {
         // igor-geo sans aucune clé (essayé en local) : {"enabled": false}, sans un mot.
         val b = banc()
