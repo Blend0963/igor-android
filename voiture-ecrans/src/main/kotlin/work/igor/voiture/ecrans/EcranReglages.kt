@@ -441,6 +441,10 @@ private fun Demarrage(v: Vue) {
             Interrupteur.EcranAccueil to "Igor en écran d'accueil de l'autoradio",
         )
         Filet()
+        LigneInterrupteur("Son au démarrage", v.allume(Interrupteur.SonDemarrage), "une courte montée ; jamais par-dessus la musique en cours") {
+            v.geste(GesteAutoradio.Regler(Interrupteur.SonDemarrage, it))
+        }
+        Filet()
         if (v.reglages.batterieIgnoree) Ligne("Ignorer l'économie de batterie", "autorisé ✓", couleurValeur = Couleurs.vert)
         else Ligne("Ignorer l'économie de batterie", "à autoriser ›", couleurValeur = Couleurs.ambre, onClick = { v.geste(GesteAutoradio.Systeme(EcranSysteme.EconomieBatterie)) })
     }

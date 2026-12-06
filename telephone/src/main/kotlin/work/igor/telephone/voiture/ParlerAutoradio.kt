@@ -57,6 +57,8 @@ internal object ParlerAutoradio {
         val musique = remember { FocusMusique.android(ctx) }
         var etat by remember { mutableStateOf<EtatParler>(EtatParler.Ecoute(LectureMicro.REPOS)) }
         var heure by remember { mutableStateOf(LocalTime.now().format(HEURE)) }
+        // La fin (croquis 74, 2.1) : l'œil file en haut à gauche et cligne une fois, puis l'écran se retire.
+        var fin by remember { mutableStateOf(false) }
         // Chaque tour d'écoute (première écoute, ou réécoute après une question « oui ou non »).
         var tour by remember { mutableIntStateOf(0) }
         val reduits = remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
@@ -108,10 +110,13 @@ internal object ParlerAutoradio {
                 delay(attente(e.texte)); musique.aucun()
                 delay(4_000)
             } else delay(5_000)
-            // L'écran se retire seul une fois lu.
-            onFerme()
+            // L'écran se retire seul une fois lu : l'œil file à sa place en haut à gauche, puis onFerme.
+            fin = true
         }
-        EcranParler(etat, heure, onArreter = { enregistreur.stopQuietly(); RouteAutoradio.tais(); musique.aucun(); onFerme() }, mouvementsReduits = reduits)
+        EcranParler(
+            etat, heure, onArreter = { enregistreur.stopQuietly(); RouteAutoradio.tais(); musique.aucun(); onFerme() },
+            mouvementsReduits = reduits, fermeture = fin, onFermeture = onFerme,
+        )
     }
 
     /** L'écoute, jusqu'à la fin de la phrase ; null : rien entendu ou micro muet (l'état d'échec est déjà posé). */

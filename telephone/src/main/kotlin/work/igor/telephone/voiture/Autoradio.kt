@@ -118,6 +118,7 @@ object Autoradio {
     private const val CLE_MICRO = "micro.appel"
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
+    private const val CLE_SON_DEMARRAGE = "demarrage.son"
     private const val CARNET_MS = 5 * 60_000L
     private const val APPLICATIONS_MAX = 40
 
@@ -466,7 +467,11 @@ object Autoradio {
         if (memoire.lit(CLE_MICRO) != "0") add(Interrupteur.MicroAppel)
         if (lectureMessages()) add(Interrupteur.LectureAutoMessages)
         if (runCatching { Store(app).homeWanted && Kiosk.homeEnabled(app) }.getOrDefault(false)) add(Interrupteur.EcranAccueil)
+        if (sonDemarrage()) add(Interrupteur.SonDemarrage)
     }
+
+    /** Le son du démarrage (croquis 74, 1.4) : éteint au départ. */
+    fun sonDemarrage(): Boolean = memoire.lit(CLE_SON_DEMARRAGE) == "1"
 
     /** Le lanceur d'origine, ouvert par son nom : la sortie quand Igor est l'écran d'accueil (un plantage ne bloque jamais l'écran). */
     private fun ancienAccueil() {
@@ -667,6 +672,7 @@ object Autoradio {
                 memoire.ecrit(CLE_LECTURE_MESSAGES, if (allume) "1" else null)
                 _telephone.value = Conversions.telephone(RemotePhone.state.value, allume)
             }
+            Interrupteur.SonDemarrage -> memoire.ecrit(CLE_SON_DEMARRAGE, if (allume) "1" else null)
         }
     }
 
