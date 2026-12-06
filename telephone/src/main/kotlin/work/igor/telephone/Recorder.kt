@@ -23,12 +23,29 @@ class Recorder(private val context: Context) {
 
     private var meter = VoiceMeter()
 
+    // Le micro muet : une source qui s'ouvre mais ne rend que du silence (sur l'autoradio, le micro des appels relié au
+    // Bluetooth hors appel) est remplacée par la suivante (Micro.changer).
+    private var restantes: List<Int> = emptyList()
+    private var parametres: Triple<Int, Int, () -> Unit>? = null
+    private var debut = 0L
+    private var plusFort = 0
+
     /**
      * The loudness since the last reading (0 when not recording). Each reading
      * (every ~100 ms, by the watch for the end of the sentence) also moves [level].
      */
     fun amplitude(): Int {
         val a = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+        if (recorder != null) {
+            plusFort = maxOf(plusFort, a)
+            val p = parametres
+            if (p != null && Micro.changer(android.os.SystemClock.elapsedRealtime() - debut, plusFort, restantes.size)) {
+                val suite = restantes
+                val m = meter
+                runCatching { ouvre(suite, p.first, p.second, p.third) }
+                meter = m
+            }
+        }
         if (recorder != null) _level.value = meter.feed(a)
         return a
     }
@@ -46,10 +63,16 @@ class Recorder(private val context: Context) {
     ) {
         stopQuietly()
         meter = VoiceMeter()
+        ouvre(sources, maxMs, debit, onLimit)
+    }
+
+    private fun ouvre(sources: List<Int>, maxMs: Int, debit: Int, onLimit: () -> Unit) {
+        stopQuietly()
         // A recording left by a process killed half-way is not kept either.
         context.cacheDir.listFiles { f -> f.name.startsWith("voix") && f.name.endsWith(".m4a") }?.forEach { it.delete() }
         var erreur: Exception? = null
-        for (source in sources.ifEmpty { listOf(MediaRecorder.AudioSource.MIC) }) {
+        val liste = sources.ifEmpty { listOf(MediaRecorder.AudioSource.MIC) }
+        for ((i, source) in liste.withIndex()) {
             val f = File.createTempFile("voix", ".m4a", context.cacheDir)
             val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
             try {
@@ -66,6 +89,10 @@ class Recorder(private val context: Context) {
                 r.start()
                 recorder = r
                 file = f
+                restantes = liste.drop(i + 1)
+                parametres = Triple(maxMs, debit, onLimit)
+                debut = android.os.SystemClock.elapsedRealtime()
+                plusFort = 0
                 return
             } catch (e: Exception) {
                 runCatching { r.release() }

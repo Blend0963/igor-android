@@ -284,8 +284,8 @@ object Autoradio {
         rafraichit()
     }
 
-    /** « Micro des appels » pour « Parler à Igor » (allumé d'origine) ; lu sans les écrans (le volet de la voix). */
-    fun microAppel(ctx: Context): Boolean = runCatching { ReglagesVoiture(ctx).lit(CLE_MICRO) != "0" }.getOrDefault(true)
+    /** « Micro des appels » pour « Parler à Igor » (éteint d'origine) ; lu sans les écrans (le volet de la voix). */
+    fun microAppel(ctx: Context): Boolean = runCatching { ReglagesVoiture(ctx).lit(CLE_MICRO) == "1" }.getOrDefault(false)
 
     /** « Garder l'écran allumé » (allumé d'origine). */
     fun ecranAllume(): Boolean = memoire.lit(CLE_ECRAN) != "0"
@@ -335,7 +335,7 @@ object Autoradio {
     private val hoteMessages = object : MessagesAutoradio.Hote {
         override fun client(): SiteClient? = this@Autoradio.client()
         override fun sensibilite() = _reglages.value.sensibilite
-        override fun microAppel(): Boolean = memoire.lit(CLE_MICRO) != "0"
+        override fun microAppel(): Boolean = memoire.lit(CLE_MICRO) == "1"
         override fun lectureAuto(): Boolean = lectureMessages()
     }
 
@@ -482,7 +482,7 @@ object Autoradio {
         if (runCatching { Notices.allowed(app) }.getOrDefault(false)) add(Interrupteur.Notifications)
         if (r.filet) add(Interrupteur.FiletDeSecurite)
         if (ecranAllume()) add(Interrupteur.EcranAllume)
-        if (memoire.lit(CLE_MICRO) != "0") add(Interrupteur.MicroAppel)
+        if (memoire.lit(CLE_MICRO) == "1") add(Interrupteur.MicroAppel)
         if (lectureMessages()) add(Interrupteur.LectureAutoMessages)
         if (runCatching { Store(app).homeWanted && Kiosk.homeEnabled(app) }.getOrDefault(false)) add(Interrupteur.EcranAccueil)
         if (sonDemarrage()) add(Interrupteur.SonDemarrage)
@@ -685,7 +685,8 @@ object Autoradio {
             }
             Interrupteur.EcranAllume -> garde(CLE_ECRAN)
             // Lu par le volet de la voix à chaque écoute.
-            Interrupteur.MicroAppel -> garde(CLE_MICRO)
+            // Éteint d'origine (6 décembre 2026) : sur certains autoradios, le micro des appels ne rend que du silence hors appel.
+            Interrupteur.MicroAppel -> memoire.ecrit(CLE_MICRO, if (allume) "1" else null)
             Interrupteur.LectureAutoMessages -> {
                 memoire.ecrit(CLE_LECTURE_MESSAGES, if (allume) "1" else null)
                 _telephone.value = Conversions.telephone(RemotePhone.state.value, allume)
