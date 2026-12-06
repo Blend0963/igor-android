@@ -57,6 +57,7 @@ import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
 import work.igor.explorer.ecrans.ui.EcranExplorer
 import work.igor.explorer.ecrans.ui.HoteTrajets
+import work.igor.explorer.ecrans.ui.MoteurDeFond
 import work.igor.explorer.ecrans.ui.Texte
 import work.igor.explorer.ecrans.ui.margeDesCoins
 
@@ -81,7 +82,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val gardes = ReglagesGardes(this)
-        explorer = ExplorerEtat(gardes.lis(), gardes::garde)
+        // Un guidage qui a continué sans l'écran (MoteurDeFond) : l'écran rouvert retrouve son état, rien ne recommence.
+        explorer = MoteurDeFond.etat { ExplorerEtat(gardes.lis(), gardes::garde) }
         geo = SourceGeo.geo
         hote = HoteTrajets(this, explorer)
         hote.intent(intent)
