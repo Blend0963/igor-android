@@ -331,6 +331,12 @@ object Autoradio {
 
     private fun lectureMessages(): Boolean = memoire.lit(CLE_LECTURE_MESSAGES) == "1"
 
+    private fun vuTelephone(s: work.igor.commun.PhoneState?, lien: LinkStatus, lecture: Boolean): TelephoneVu? {
+        val depuis = android.os.SystemClock.elapsedRealtime() - RemotePhone.recuA
+        val present = work.igor.commun.CarReport.present(s, depuis, lien == LinkStatus.Connected)
+        return Conversions.telephone(s, lecture, present)
+    }
+
     /** Ce que les messages lus à voix haute demandent au reste de l'autoradio. */
     private val hoteMessages = object : MessagesAutoradio.Hote {
         override fun client(): SiteClient? = this@Autoradio.client()
@@ -370,7 +376,13 @@ object Autoradio {
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
-        portee.launch { RemotePhone.state.collect { _telephone.value = Conversions.telephone(it, lectureMessages()) } }
+        // Le téléphone, relu à chaque état reçu, à chaque changement du flux et toutes les 10 s (pour le dire absent
+        // quand il se tait : éteint, application arrêtée, plus de réseau en partant).
+        portee.launch {
+            val tic = kotlinx.coroutines.flow.flow { while (true) { emit(Unit); kotlinx.coroutines.delay(10_000) } }
+            kotlinx.coroutines.flow.combine(RemotePhone.state, Connection.status, tic) { s, l, _ -> s to l }
+                .collect { (s, l) -> _telephone.value = vuTelephone(s, l, lectureMessages()) }
+        }
         MessagesAutoradio.demarre(app, hoteMessages, portee)
         portee.launch { envoyeur.joint.collect { majLien() } }
         // Le kilométrage vivant suit la lecture de la voiture (et la file, pour un recalage qui part).
@@ -689,7 +701,7 @@ object Autoradio {
             Interrupteur.MicroAppel -> memoire.ecrit(CLE_MICRO, if (allume) "1" else null)
             Interrupteur.LectureAutoMessages -> {
                 memoire.ecrit(CLE_LECTURE_MESSAGES, if (allume) "1" else null)
-                _telephone.value = Conversions.telephone(RemotePhone.state.value, allume)
+                _telephone.value = vuTelephone(RemotePhone.state.value, Connection.status.value, allume)
             }
             Interrupteur.SonDemarrage -> memoire.ecrit(CLE_SON_DEMARRAGE, if (allume) "1" else null)
         }

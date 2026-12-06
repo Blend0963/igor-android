@@ -88,7 +88,10 @@ object RemotePhone {
     private val _state = MutableStateFlow<PhoneState?>(null)
     val state: StateFlow<PhoneState?> = _state.asStateFlow()
 
-    fun update(s: PhoneState) { _state.value = s }
+    /** Quand le dernier état est arrivé (horloge monotone) : un téléphone muet trop longtemps est dit absent ([work.igor.commun.CarReport.present]). */
+    @Volatile var recuA: Long = 0L; private set
+
+    fun update(s: PhoneState) { recuA = android.os.SystemClock.elapsedRealtime(); _state.value = s }
 
     /** L'appareil est oublié (désappairé) : rien du téléphone de l'ancien propriétaire ne reste. */
     fun clear() { _state.value = null }
