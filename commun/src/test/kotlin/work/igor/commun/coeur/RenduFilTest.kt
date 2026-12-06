@@ -223,4 +223,43 @@ class RenduFilTest {
         // (la voix retire l'espace avant la ponctuation finale, comme pour toute ligne)
         assertEquals(listOf("Deux questions. Le chauffage? Hors-gel, Éco."), LireAVoixHaute.morceaux(t))
     }
+
+    // ── Relecture de sécurité ─────────────────────────────────────────────────
+
+    @Test fun `des valeurs demesurees ne font jamais planter le dessin`() {
+        val bar = un("```chart\n{\"type\":\"bar\",\"labels\":[\"a\",\"b\",\"c\"],\"series\":[{\"name\":\"x\",\"data\":[1e308,-1e308,2]}]}\n```") as Bloc.Graphique
+        assertEquals(listOf(null, null, 2.0), bar.spec.series[0].valeurs)
+        assertEquals(0.0 to 2.0, bar.spec.bornes())
+        // Toutes démesurées : plus de valeur, montré comme du code.
+        assertTrue(un("```chart\n{\"type\":\"bar\",\"labels\":[\"a\",\"b\"],\"series\":[{\"name\":\"x\",\"data\":[1e308,-1e308]}]}\n```") is Bloc.Code)
+        assertTrue(un("```chart\n{\"type\":\"stacked\",\"labels\":[\"a\"],\"series\":[{\"name\":\"x\",\"data\":[1e308]},{\"name\":\"y\",\"data\":[1e308]}]}\n```") is Bloc.Code)
+        val pile = SpecGraphique(TypeGraphique.STACKED, null, null, listOf("a"), listOf(SerieGraphique("x", listOf(1e308)), SerieGraphique("y", listOf(1e308))))
+        val (bas, haut) = pile.bornes()
+        assertTrue(bas.isFinite() && haut.isFinite() && haut > bas)
+        assertEquals(0.0 to 1.0, SpecGraphique(TypeGraphique.BAR, null, null, listOf("a", "b"), listOf(SerieGraphique("x", listOf(1e308, -1e308)))).bornes())
+        for (v in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 1e300, -1e300, Double.MAX_VALUE, Double.MIN_VALUE)) RenduFil.nombre(v)
+        assertEquals("—", RenduFil.nombre(Double.NaN))
+        pile.bulle(0, 0)
+    }
+
+    @Test fun `les caracteres invisibles sont retires des sondages et des graphiques`() {
+        val tags = String(Character.toChars(0xE0041)) + String(Character.toChars(0xE0042))
+        val q = "Le chauffage\u202E ?$tags\u200B\uFE0F\u2028suite"
+        val corps = "{\"question\":\"${q.replace("\u2028", "\\u2028")}\",\"choix\":[\"Éco\u0007$tags\",\"Hors-gel\uE000\"]}"
+        val s = (un("```sondage\n$corps\n```") as Bloc.Sondage).spec
+        assertEquals("Le chauffage ? suite", s.question)
+        assertEquals(listOf("Éco", "Hors-gel"), s.choix)
+        val envoye = RenduFil.reponseSondages(listOf(s), listOf(setOf("Éco")))
+        assertEquals("${s.question} : ${s.choix[0]}", envoye)
+        assertTrue(envoye.codePoints().noneMatch { it in 0xE0000..0xE007F || it == 0x202E || it == 0x200B })
+        val g = un("```chart\n{\"title\":\"T\u202Eitre\",\"labels\":[\"a$tags\"],\"series\":[{\"name\":\"s\u200Fx\",\"data\":[1]}]}\n```") as Bloc.Graphique
+        assertEquals("Titre", g.spec.titre)
+        assertEquals(listOf("a"), g.spec.etiquettes)
+        assertEquals("sx", g.spec.series[0].nom)
+    }
+
+    @Test fun `couper ne casse jamais une paire de substitution`() {
+        val emoji = "😀".repeat(5)
+        assertEquals("😀😀😀", RenduFil.net(emoji, 3))
+    }
 }

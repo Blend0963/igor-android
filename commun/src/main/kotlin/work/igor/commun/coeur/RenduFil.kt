@@ -10,7 +10,6 @@ import kotlinx.serialization.json.doubleOrNull
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToLong
 
 /*
  * Le rendu riche d'une réponse d'Igor dans un fil (croquis 77, « le contrat commun ») : le texte devient des blocs
@@ -50,9 +49,12 @@ data class SpecGraphique(
         val vals = if (type == TypeGraphique.STACKED) {
             etiquettes.indices.map { i -> series.sumOf { s -> s.valeurs[i]?.takeIf { it > 0 } ?: 0.0 } }
         } else series.flatMap { s -> s.valeurs.filterNotNull() }
-        val min = (vals + 0.0).min()
-        var max = (vals + 0.0).max()
-        if (max == min) max = min + 1
+        val finies = vals.filter { it.isFinite() } + 0.0
+        val min = finies.min()
+        val max = finies.max()
+        // Un écart nul ou qui n'est pas fini (valeurs démesurées) : un axe neutre, jamais de NaN au dessin.
+        val ecart = max - min
+        if (!ecart.isFinite() || ecart == 0.0) return if (ecart == 0.0 && min.isFinite()) min to min + 1 else 0.0 to 1.0
         return min to max
     }
 
@@ -247,15 +249,48 @@ object RenduFil {
     private fun json(corps: String): JsonObject? = runCatching { CoeurWire.json.parseToJsonElement(corps) as? JsonObject }.getOrNull()
 
     private fun mot(e: JsonElement?, max: Int): String? =
-        (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.replace(Regex("\\s+"), " ")?.trim()?.take(max)?.ifEmpty { null }
+        (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { net(it, max) }?.ifEmpty { null }
 
-    private fun etiquette(e: JsonElement): String = when (e) {
+    private fun etiquette(e: JsonElement): String = net(when (e) {
         is JsonPrimitive -> e.content
         else -> e.toString()
-    }.replace(Regex("\\s+"), " ").trim().take(80)
+    }, 80)
+
+    /** La plus grande valeur gardée (au-delà : absente), pour que sommes et écarts restent finis. */
+    const val VALEUR_MAX = 1e15
 
     private fun valeur(e: JsonElement): Double? =
-        (e as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.doubleOrNull?.takeIf { it.isFinite() }
+        (e as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.doubleOrNull?.takeIf { it.isFinite() && abs(it) <= VALEUR_MAX }
+
+    /** Un caractère qu'on ne montre ni n'envoie : contrôle, format (bidi, Tag…), privé, non attribué, sélecteur de variante. */
+    private fun invisible(cp: Int): Boolean = when (Character.getType(cp).toByte()) {
+        Character.CONTROL, Character.FORMAT, Character.PRIVATE_USE, Character.UNASSIGNED, Character.SURROGATE -> true
+        else -> cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF
+    }
+
+    private fun blanc(cp: Int) = Character.isWhitespace(cp) || Character.isSpaceChar(cp) || cp == 0x2028 || cp == 0x2029 ||
+        cp == '\t'.code || cp == '\n'.code || cp == '\r'.code
+
+    /**
+     * Un texte venu du modèle, nettoyé point de code par point de code (jamais une paire de substitution coupée) :
+     * blancs (séparateurs de ligne compris) en une espace, invisibles retirés, puis bords retirés et [max] points de code.
+     */
+    fun net(t: String, max: Int): String {
+        val sb = StringBuilder()
+        var i = 0
+        while (i < t.length) {
+            val cp = t.codePointAt(i)
+            i += Character.charCount(cp)
+            when {
+                blanc(cp) -> if (sb.isNotEmpty() && sb.last() != ' ') sb.append(' ')
+                invisible(cp) -> {}
+                else -> sb.appendCodePoint(cp)
+            }
+        }
+        val propre = sb.toString().trim()
+        val n = propre.codePointCount(0, propre.length)
+        return if (n <= max) propre else propre.substring(0, propre.offsetByCodePoints(0, max)).trim()
+    }
 
     /** Un bloc ```` ```chart ```` lu et borné, ou null (à montrer comme du code). */
     fun graphique(corps: String): SpecGraphique? {
@@ -278,9 +313,12 @@ object RenduFil {
 
     /** Un nombre comme le site : entier dès 100, sinon deux décimales au plus, à la française ; « — » sans valeur. */
     fun nombre(v: Double?): String {
-        if (v == null) return "—"
-        val f = NumberFormat.getNumberInstance(Locale.FRANCE).apply { maximumFractionDigits = 2 }
-        return if (abs(v) >= 100) f.format(v.roundToLong()) else f.format((v * 100).roundToLong() / 100.0)
+        if (v == null || !v.isFinite()) return "—"
+        val f = NumberFormat.getNumberInstance(Locale.FRANCE).apply {
+            maximumFractionDigits = if (abs(v) >= 100) 0 else 2
+            roundingMode = java.math.RoundingMode.HALF_UP
+        }
+        return f.format(v)
     }
 
     // ── Les sondages ─────────────────────────────────────────────────────────
