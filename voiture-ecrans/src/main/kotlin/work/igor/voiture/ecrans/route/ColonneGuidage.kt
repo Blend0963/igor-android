@@ -38,7 +38,10 @@ import work.igor.voiture.ecrans.Barlow
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.guidage.EtatColonne
-import work.igor.voiture.guidage.JonctionModele
+import work.igor.fleches.BarreDeVoies
+import work.igor.fleches.Manoeuvre
+import work.igor.fleches.ManoeuvreAnimee
+import work.igor.fleches.couleurDe
 import work.igor.voiture.guidage.VoieFleche
 import work.igor.voiture.guidage.VueArrivee
 import work.igor.voiture.guidage.VueEtape
@@ -97,8 +100,13 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
 fun BlocVirage(v: VueVirage, k: Color = Couleurs.cyan) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(k, 0.22f)), contentAlignment = Alignment.Center) {
-                PictoRoute(v.picto, k, 46.dp)
+            // La tuile : la manœuvre de la famille d'Igor (croquis 78), qui se trace à chaque nouvelle manœuvre et luit une fois à 50 m.
+            val tuile = Couleurs.teinte(couleurDe(v.picto, k), 0.22f)
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(tuile), contentAlignment = Alignment.Center) {
+                ManoeuvreAnimee(
+                    v.picto, k, 44.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
+                    fond = tuile, rang = v.rang, angle = v.angle, police = Barlow,
+                )
             }
             if (v.distance.isNotEmpty()) Distance(v.distance, v.approx, Modifier.padding(start = 10.dp))
         }
@@ -115,8 +123,9 @@ fun BlocVirage(v: VueVirage, k: Color = Couleurs.cyan) {
         }
         if (v.puis.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PictoRoute(pictoDe(v.puis), Couleurs.pale, 20.dp)
-                Texte(v.puis, 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp))
+                // Le pictogramme dit par le téléphone (`virage.puisPicto`), jamais deviné d'après les mots.
+                if (v.puisPicto.isNotEmpty()) Manoeuvre(v.puisPicto, Couleurs.pale, 24.dp, Modifier.padding(end = 6.dp), fond = Couleurs.carte)
+                Texte(v.puis, 14, Couleurs.pale, lignes = 1)
             }
         }
     }
@@ -149,17 +158,17 @@ private fun LigneDirection(v: VueVirage) {
     val vers = v.direction.ifEmpty { if (v.rue.isNotEmpty() && !v.continuez) "vers ${v.rue}" else "" }
     if (v.sortie.isEmpty() && v.numeros.isEmpty() && vers.isEmpty()) return
     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (v.sortie.isNotEmpty()) NumeroSortie(v.sortie)
+        if (v.sortie.isNotEmpty()) NumeroSortie(v.sortie, v.coteSortie)
         for (n in v.numeros.take(2)) Ecusson(n)
         if (vers.isNotEmpty()) Texte(vers, 14, Couleurs.pale, lignes = 1)
     }
 }
 
-/** Le numéro de sortie : un panneau blanc à chiffres noirs, comme sur l'autoroute. */
+/** Le numéro de sortie : un panneau blanc à chiffres noirs, comme sur l'autoroute ; la flèche du côté de la sortie ([cote] -1 : à gauche). */
 @Composable
-fun NumeroSortie(n: String) {
+fun NumeroSortie(n: String, cote: Int = 1) {
     Box(Modifier.clip(RoundedCornerShape(3.dp)).background(Color.White).padding(horizontal = 5.dp)) {
-        Text("⇗ $n", maxLines = 1, style = TextStyle(color = Color(0xFF111111), fontSize = 13.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow))
+        Text((if (cote < 0) "⇖ " else "⇗ ") + n, maxLines = 1, style = TextStyle(color = Color(0xFF111111), fontSize = 13.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow))
     }
 }
 
@@ -179,35 +188,18 @@ internal fun couleursEcusson(n: String): Pair<Color, Color> = when (n.trim().fir
     else -> Color(0xFFC8102E) to Color.White
 }
 
-/** Le pictogramme d'un « puis … » : d'après ses mots (gauche, droite, rond-point, demi-tour), tout droit sinon. */
-internal fun pictoDe(puis: String): String = when {
-    "demi-tour" in puis -> "arrow-u-left-top"
-    "rond-point" in puis -> "rotate-left"
-    "gauche" in puis -> "arrow-left-top"
-    "droite" in puis -> "arrow-right-top"
-    else -> "arrow-up"
-}
+/** À 50 m du virage, la flèche luit une fois. */
+internal const val PROCHE_M = 50
 
-/** Les voies : une case par voie, la flèche de son sens ; celles à prendre en cyan. */
+/** La place de la barre des voies dans la colonne (250 dp moins ses marges). */
+internal val PLACE_VOIES = 224.dp
+
+/** Les voies : une case par voie, toutes leurs flèches, celles à prendre en [k] ; la largeur suit le nombre de voies, rien n'est coupé. */
 @Composable
-fun Voies(voies: List<VoieFleche>, k: Color = Couleurs.cyan) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (l in voies.take(8)) {
-            Box(
-                Modifier.width(32.dp).height(28.dp).clip(RoundedCornerShape(8.dp)).background(if (l.prendre) Couleurs.teinte(k, 0.24f) else Couleurs.carte2),
-                contentAlignment = Alignment.Center,
-            ) { PictoRoute(pictoVoie(l.sens), if (l.prendre) k else Couleurs.sourd, 24.dp) }
-        }
-    }
-}
+fun Voies(voies: List<VoieFleche>, k: Color = Couleurs.cyan, place: Dp = PLACE_VOIES) = BarreDeVoies(voies, place, k, police = Barlow, caseMax = CASE_COLONNE)
 
-/** La flèche d'une voie selon son sens (-1, 0, 1, ou le demi-tour). */
-internal fun pictoVoie(sens: Int): String = when (sens) {
-    -1 -> "arrow-left-top"
-    1 -> "arrow-right-top"
-    JonctionModele.DEMI_TOUR -> "arrow-u-left-top"
-    else -> "arrow-up"
-}
+/** La case la plus large dans la colonne : 24 dp (29 de haut), pour que la colonne tienne à 1024×600. */
+internal val CASE_COLONNE = 24.dp
 
 /** La grille de quatre cases : arrivée, reste, trafic, destination. */
 @Composable
@@ -279,8 +271,9 @@ fun Plaques(p: VuePlaque) {
             ) { Text(p.rue, maxLines = 1, style = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow)) }
         }
         if (p.ville.isNotEmpty()) {
-            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).border(3.dp, Color(0xFFC8102E), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 1.dp)) {
-                Text(p.ville.uppercase(), maxLines = 1, style = TextStyle(color = Color(0xFF111111), fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = 0.5.sp))
+            // Le texte se tient À L'INTÉRIEUR du liseré de 3 dp (marge de 3 dp en plus) : le haut des lettres n'est plus rogné.
+            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).border(3.dp, Color(0xFFC8102E), RoundedCornerShape(4.dp)).padding(horizontal = 9.dp, vertical = 5.dp)) {
+                Text(p.ville.uppercase(), maxLines = 1, style = TextStyle(color = Color(0xFF111111), fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = 0.5.sp, lineHeight = 16.sp))
             }
         }
     }
@@ -291,7 +284,7 @@ fun Plaques(p: VuePlaque) {
 private fun BlocArrive(texte: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.vert, 0.22f)), contentAlignment = Alignment.Center) {
-            PictoRoute("flag-checkered", Couleurs.vert, 40.dp)
+            Manoeuvre(work.igor.commun.guidage.Pictos.ARRIVEE, Couleurs.vert, 44.dp, fond = Couleurs.teinte(Couleurs.vert, 0.22f))
         }
         Column(Modifier.padding(start = 10.dp)) {
             Texte("Vous êtes arrivé", 21, lignes = 1)
@@ -327,7 +320,7 @@ internal object MotsColonne {
 /** Un pictogramme de la route par son nom (liste fermée des manœuvres, points de la frise, lignes des vignettes). */
 @Composable
 fun PictoRoute(nom: String, couleur: Color = Couleurs.pale, taille: Dp = 22.dp, modifier: Modifier = Modifier) {
-    val trace = PictosRoute.traces[nom] ?: PictosRoute.traces.getValue("arrow-up")
+    val trace = PictosRoute.traces[nom] ?: PictosRoute.traces.getValue("chevron-right")
     val chemin = remember(trace) { PathParser().parsePathString(trace).toPath() }
     Canvas(modifier.size(taille)) {
         scale(size.minDimension / 24f, pivot = Offset.Zero) { drawPath(chemin, couleur) }
@@ -335,26 +328,14 @@ fun PictoRoute(nom: String, couleur: Color = Couleurs.pale, taille: Dp = 22.dp, 
 }
 
 /**
- * Les tracés (Material Design Icons, Pictogrammers, licence Apache 2.0, grille de 24) : les quinze pictogrammes de
- * la trame (`TrameGuidageWire.PICTOS`), puis ceux de la frise, des vignettes et du radar. Aucun logo de marque.
+ * Les tracés (Material Design Icons, Pictogrammers, licence Apache 2.0, grille de 24) de la frise, des vignettes, du
+ * radar et des boutons. Les manœuvres n'en sont plus : elles sont dessinées par Igor (`work.igor.fleches.Manoeuvre`,
+ * croquis 78). Aucun logo de marque.
  */
 internal object PictosRoute {
     val traces: Map<String, String> = mapOf(
-        "arrow-up" to "M13,20H11V8L5.5,13.5L4.08,12.08L12,4.16L19.92,12.08L18.5,13.5L13,8V20Z",
-        "arrow-left-top" to "M20 13.5V20H18V13.5C18 11 16 9 13.5 9H7.83L10.91 12.09L9.5 13.5L4 8L9.5 2.5L10.92 3.91L7.83 7H13.5C17.09 7 20 9.91 20 13.5Z",
-        "arrow-right-top" to "M20 8L14.5 13.5L13.09 12.09L16.17 9H10.5C8 9 6 11 6 13.5V20H4V13.5C4 9.91 6.91 7 10.5 7H16.17L13.08 3.91L14.5 2.5L20 8Z",
-        "arrow-top-left" to "M19,17.59L17.59,19L7,8.41V15H5V5H15V7H8.41L19,17.59Z",
-        "arrow-top-right" to "M5,17.59L15.59,7H9V5H19V15H17V8.41L6.41,19L5,17.59Z",
-        "arrow-left-bottom" to "M20 4V10.5C20 14.09 17.09 17 13.5 17H7.83L10.92 20.09L9.5 21.5L4 16L9.5 10.5L10.91 11.91L7.83 15H13.5C16 15 18 13 18 10.5V4H20Z",
-        "arrow-right-bottom" to "M20 16L14.5 21.5L13.08 20.09L16.17 17H10.5C6.91 17 4 14.09 4 10.5V4H6V10.5C6 13 8 15 10.5 15H16.17L13.09 11.91L14.5 10.5L20 16Z",
-        "arrow-u-left-top" to "M20 13.5C20 17.09 17.09 20 13.5 20H6V18H13.5C16 18 18 16 18 13.5S16 9 13.5 9H7.83L10.91 12.09L9.5 13.5L4 8L9.5 2.5L10.92 3.91L7.83 7H13.5C17.09 7 20 9.91 20 13.5Z",
-        "rotate-left" to "M13,4.07V1L8.45,5.55L13,10V6.09C15.84,6.57 18,9.03 18,12C18,14.97 15.84,17.43 13,17.91V19.93C16.95,19.44 20,16.08 20,12C20,7.92 16.95,4.56 13,4.07M7.1,18.32C8.26,19.22 9.61,19.76 11,19.93V17.9C10.13,17.75 9.29,17.41 8.54,16.87L7.1,18.32M6.09,13H4.07C4.24,14.39 4.79,15.73 5.69,16.89L7.1,15.47C6.58,14.72 6.23,13.88 6.09,13M7.11,8.53L5.7,7.11C4.8,8.27 4.24,9.61 4.07,11H6.09C6.23,10.13 6.58,9.28 7.11,8.53Z",
-        "call-split" to "M14,4L16.29,6.29L13.41,9.17L14.83,10.59L17.71,7.71L20,10V4M10,4H4V10L6.29,7.71L11,12.41V20H13V11.59L7.71,6.29",
-        "call-merge" to "M17,20.41L18.41,19L15,15.59L13.59,17M7.5,8H11V13.59L5.59,19L7,20.41L13,14.41V8H16.5L12,3.5",
-        "navigation-variant" to "M21 3L3 10.53V11.5L9.84 14.16L12.5 21H13.46L21 3Z",
         "flag-checkered" to "M14.4,6H20V16H13L12.6,14H7V21H5V4H14L14.4,6M14,14H16V12H18V10H16V8H14V10L13,8V6H11V8H9V6H7V8H9V10H7V12H9V10H11V12H13V10L14,12V14M11,10V8H13V10H11M14,10H16V12H14V10Z",
         "ferry" to "M6,6H18V9.96L12,8L6,9.96M3.94,19H4C5.6,19 7,18.12 8,17C9,18.12 10.4,19 12,19C13.6,19 15,18.12 16,17C17,18.12 18.4,19 20,19H20.05L21.95,12.31C22.03,12.06 22,11.78 21.89,11.54C21.76,11.3 21.55,11.12 21.29,11.04L20,10.62V6C20,4.89 19.1,4 18,4H15V1H9V4H6A2,2 0 0,0 4,6V10.62L2.71,11.04C2.45,11.12 2.24,11.3 2.11,11.54C2,11.78 1.97,12.06 2.05,12.31M20,21C18.61,21 17.22,20.53 16,19.67C13.56,21.38 10.44,21.38 8,19.67C6.78,20.53 5.39,21 4,21H2V23H4C5.37,23 6.74,22.65 8,22C10.5,23.3 13.5,23.3 16,22C17.26,22.65 18.62,23 20,23H22V21H20Z",
-        "bus-clock" to "M16.5,4V8.25L19.36,9.94L18.61,11.16L15,9V4H16.5M16,13C17.36,13 18.54,12.5 19.5,11.53C20.5,10.56 21,9.39 21,8C21,6.64 20.5,5.46 19.5,4.5C18.54,3.5 17.36,3 16,3C14.61,3 13.44,3.5 12.47,4.5C11.5,5.46 11,6.64 11,8C11,9.39 11.5,10.56 12.47,11.53C13.44,12.5 14.61,13 16,13M13.5,19C13.94,19 14.3,18.84 14.58,18.54C14.86,18.24 15,17.89 15,17.5C15,17.08 14.86,16.73 14.58,16.43C14.3,16.13 13.94,16 13.5,16C13.06,16 12.7,16.13 12.42,16.43C12.14,16.73 12,17.08 12,17.5C12,17.89 12.14,18.24 12.42,18.54C12.7,18.84 13.06,19 13.5,19M3,13H11.11C9.7,11.64 9,10 9,8H3V13M4.5,19C4.94,19 5.3,18.84 5.58,18.54C5.86,18.24 6,17.89 6,17.5C6,17.08 5.86,16.73 5.58,16.43C5.3,16.13 4.94,16 4.5,16C4.06,16 3.7,16.13 3.42,16.43C3.14,16.73 3,17.08 3,17.5C3,17.89 3.14,18.24 3.42,18.54C3.7,18.84 4.06,19 4.5,19M16,1C17.92,1 19.58,1.67 20.95,3.05C22.33,4.42 23,6.08 23,8C23,9.77 22.44,11.29 21.28,12.59C20.13,13.88 18.7,14.66 17,14.91V18C17,18.84 16.67,19.58 16,20.2V22C16,22.27 15.89,22.5 15.7,22.71C15.5,22.91 15.28,23 15,23H14C13.73,23 13.5,22.91 13.29,22.71C13.09,22.5 13,22.27 13,22V21H5V22C5,22.27 4.91,22.5 4.71,22.71C4.5,22.91 4.27,23 4,23H3C2.72,23 2.5,22.91 2.3,22.71C2.11,22.5 2,22.27 2,22V20.2C1.33,19.58 1,18.84 1,18V8C1,6.42 1.67,5.35 3.05,4.8C4.42,4.26 6.41,4 9,4C9.13,4 9.33,4 9.61,4C9.89,4 10.09,4.03 10.22,4.03C11.63,2 13.55,1 16,1Z",
         "cctv" to "M6.03 12.03L8.03 15.5L5.5 18.68L2 12.62L6.03 12.03M17 18V15.29C17.88 14.9 18.5 14.03 18.5 13C18.5 12.43 18.3 11.9 17.97 11.5L19.94 10.35C20.95 9.76 21.3 8.47 20.71 7.46L19.33 5.06C18.74 4.05 17.45 3.7 16.44 4.28L8.31 9C7.36 9.53 7.03 10.75 7.58 11.71L9.08 14.31C9.63 15.26 10.86 15.59 11.81 15.04L13.69 13.96C13.94 14.55 14.41 15.03 15 15.29V18C15 19.1 15.9 20 17 20H22V18H17Z",
         "gas-station" to "M18,10A1,1 0 0,1 17,9A1,1 0 0,1 18,8A1,1 0 0,1 19,9A1,1 0 0,1 18,10M12,10H6V5H12M19.77,7.23L19.78,7.22L16.06,3.5L15,4.56L17.11,6.67C16.17,7 15.5,7.93 15.5,9A2.5,2.5 0 0,0 18,11.5C18.36,11.5 18.69,11.42 19,11.29V18.5A1,1 0 0,1 18,19.5A1,1 0 0,1 17,18.5V14C17,12.89 16.1,12 15,12H14V5C14,3.89 13.1,3 12,3H6C4.89,3 4,3.89 4,5V21H14V13.5H15.5V18.5A2.5,2.5 0 0,0 18,21A2.5,2.5 0 0,0 20.5,18.5V9C20.5,8.31 20.22,7.68 19.77,7.23Z",
         "alert" to "M13 14H11V9H13M13 18H11V16H13M1 21H23L12 2L1 21Z",

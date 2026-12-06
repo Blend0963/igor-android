@@ -3,6 +3,7 @@ package work.igor.voiture.guidage
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import work.igor.commun.guidage.JonctionTrame
+import work.igor.commun.guidage.SensVoie
 import work.igor.commun.guidage.VirageTrame
 
 /** La vue de jonction lit les compléments du contrat (jonction.codeVoies, sortieNumero, numeros, vers, route), le virage à défaut. */
@@ -22,7 +23,7 @@ class JonctionComplementsTest {
             ),
             v.panneaux,
         )
-        assertEquals(listOf(false, false, false, true), v.voies.map { it.prendre })
+        assertEquals(listOf(false, false, false, true), v.voies.map { it.conseillee })
     }
 
     @Test fun `the junction wins over the turn, the turn fills what the junction lacks`() {
@@ -38,12 +39,15 @@ class JonctionComplementsTest {
 
     @Test fun `the phone's lane code and the original's read the same`() {
         // Ce que le téléphone écrit (laneEncode : TomTom STRAIGHT s, LEFT l, RIGHT r, SLIGHT a/b, SHARP c/d, U-TURN u)…
-        assertEquals(listOf(VoieFleche(false, 0), VoieFleche(true, 1), VoieFleche(true, 1)), JonctionModele.voies("s,sb*b,r*r"))
+        val v = JonctionModele.voies("s,sb*b,r*r")
+        assertEquals(listOf(false, true, true), v.map { it.conseillee })
+        assertEquals(listOf(SensVoie.ToutDroit, SensVoie.LegerDroite), v[1].sens); assertEquals(SensVoie.LegerDroite, v[1].suivre)
         // … et l'exemple de l'original.
-        assertEquals(listOf(VoieFleche(false, -1), VoieFleche(true, 0), VoieFleche(true, 1)), JonctionModele.voies("l,s*s,sr*r"))
-        assertEquals(listOf(-1, -1, -1, 0, 1, 1, 1), JonctionModele.voies("l,a,c,s,r,b,d").map { it.sens })
-        // Le demi-tour (u) n'est plus pris pour « tout droit ».
-        assertEquals(listOf(VoieFleche(true, JonctionModele.DEMI_TOUR), VoieFleche(false, JonctionModele.DEMI_TOUR), VoieFleche(false, 0)), JonctionModele.voies("lu*u,u,s"))
+        assertEquals(listOf(false, true, true), JonctionModele.voies("l,s*s,sr*r").map { it.conseillee })
+        assertEquals(listOf(SensVoie.Gauche, SensVoie.LegerGauche, SensVoie.FortGauche, SensVoie.ToutDroit, SensVoie.Droite, SensVoie.LegerDroite, SensVoie.FortDroite),
+            JonctionModele.voies("l,a,c,s,r,b,d").map { it.sens.single() })
+        // Toutes les lettres d'une voie sont lues (le demi-tour et la gauche de « lu »).
+        assertEquals(VoieFleche(listOf(SensVoie.Gauche, SensVoie.DemiTour), SensVoie.DemiTour), JonctionModele.voies("lu*u,u,s")[0])
     }
 
     @Test fun `inside the junction the distance stays at its floor`() {

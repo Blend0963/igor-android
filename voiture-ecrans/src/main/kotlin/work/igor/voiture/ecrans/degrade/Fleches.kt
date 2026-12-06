@@ -3,8 +3,8 @@ package work.igor.voiture.ecrans.degrade
 import work.igor.voiture.ecrans.route.PictosRoute
 
 /**
- * Les tracés propres aux écrans du mode dégradé (24 × 24, Material Design Icons, licence Apache 2.0). Les flèches du
- * virage sont celles de la colonne de guidage (`PictosRoute`) : un nom inconnu donne la flèche tout droit.
+ * Les tracés propres aux écrans du mode dégradé (24 × 24, Material Design Icons, licence Apache 2.0). La flèche du
+ * virage est celle de la famille d'Igor, en ambre (`work.igor.fleches.Manoeuvre`, croquis 78).
  */
 internal object Fleches {
     /** Le radar (cctv), le même que celui de la frise et des vignettes. */
@@ -19,7 +19,4 @@ internal object Fleches {
     const val ARRET = "M18,18H6V6H18V18Z"
     /** Le guidage interrompu (alert-octagon-outline). */
     const val INTERROMPU = "M8.27,3L3,8.27V15.73L8.27,21H15.73C17.5,19.24 21,15.73 21,15.73V8.27L15.73,3M9.1,5H14.9L19,9.1V14.9L14.9,19H9.1L5,14.9V9.1M11,15H13V17H11V15M11,7H13V13H11V7"
-
-    /** Le tracé d'un pictogramme de la trame : celui de la colonne de guidage (`PictosRoute`), une seule liste. */
-    fun trace(picto: String): String = PictosRoute.traces[picto] ?: PictosRoute.traces.getValue("arrow-up")
 }

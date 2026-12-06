@@ -68,14 +68,14 @@ class GuidageTest {
     @Test fun `TomTom manoeuvres in French`() {
         fun e(m: String, t: String = "", sortie: String = "") = Etape(0.0, null, m, t, "", emptyList(), sortie, "")
         val c = Manoeuvres.deTomTom(e("TURN_RIGHT", "Tournez à droite sur la Rue de Paris"))
-        assertEquals("Tournez à droite sur la Rue de Paris", c.texte); assertEquals("Tournez à droite", c.court); assertEquals("arrow-right-top", c.picto)
+        assertEquals("Tournez à droite sur la Rue de Paris", c.texte); assertEquals("Tournez à droite", c.court); assertEquals("tourner-droite", c.picto)
         assertEquals("Au rond-point, prenez la 2e sortie", Manoeuvres.deTomTom(e("ROUNDABOUT_RIGHT", "x", "2")).court)
-        assertEquals("rotate-left", Manoeuvres.deTomTom(e("ROUNDABOUT_LEFT")).picto)
+        assertEquals("rond-point", Manoeuvres.deTomTom(e("ROUNDABOUT_LEFT")).picto)
         // Sans phrase de TomTom : la manœuvre, pas « Continuez ».
         assertEquals("Tournez à droite", Manoeuvres.deTomTom(e("TURN_RIGHT")).texte)
         assertEquals("Prenez la sortie 12", Manoeuvres.deTomTom(e("MOTORWAY_EXIT_RIGHT", "x", "12")).court)
         assertEquals("Arrivée à destination", Manoeuvres.deTomTom(e("ARRIVE")).texte)
-        assertEquals("flag-checkered", Manoeuvres.deTomTom(e("ARRIVE_LEFT")).picto)
+        assertEquals("arrivee-gauche", Manoeuvres.deTomTom(e("ARRIVE_LEFT")).picto)
         assertEquals("Faites demi-tour", Manoeuvres.deTomTom(e("MAKE_UTURN")).court)
         assertEquals("Restez à gauche", Manoeuvres.deTomTom(e("KEEP_LEFT")).court)
         assertEquals("Insérez-vous", Manoeuvres.deTomTom(e("ENTER_MOTORWAY")).court)
@@ -157,7 +157,7 @@ class GuidageTest {
     @Test fun `the next turn, its distance, the voice at 450, 130 and 40 m (stages)`() {
         val g = Guide(Parcours(route()), dest, 0)
         val t0 = g.avance(releve(4.0, 10_000))
-        assertEquals("arrow-right-top", t0.bandeau!!.picto)
+        assertEquals("tourner-droite", t0.bandeau!!.picto)
         assertEquals("600 m", t0.bandeau!!.distance)
         assertEquals("Tournez à droite", t0.bandeau!!.texte)  // de loin : l'action seule
         assertTrue(t0.annonces.isEmpty())

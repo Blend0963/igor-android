@@ -313,7 +313,7 @@ class NavigationTest {
         advanceTimeBy(1_500); runCurrent()  // route_along et la météo du trajet, par la boucle
         va(b, 5.6)
         val bandeau = b.etat.guidage.bandeau.value!!
-        assertEquals("arrow-right-top", bandeau.picto)
+        assertEquals("tourner-droite", bandeau.picto)
         assertEquals("450 m", bandeau.distance)
         assertTrue(b.dit.last(), b.dit.last().contains("droite"))
         assertEquals(50, b.etat.guidage.limitation.value!!.kmh)

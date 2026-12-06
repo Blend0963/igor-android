@@ -1,0 +1,177 @@
+package work.igor.fleches
+
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import work.igor.commun.guidage.BarreVoies
+import work.igor.commun.guidage.CodeVoies
+import work.igor.commun.guidage.Dessin
+import work.igor.commun.guidage.Encre
+import work.igor.commun.guidage.Fleches
+import work.igor.commun.guidage.Forme
+import kotlin.math.min
+
+/*
+ * La peinture des dessins de `commun/guidage/Fleches.kt` dans un DrawScope : une manœuvre dans un carré, une barre de
+ * voies. Les composables (Manoeuvre, BarreDeVoies) et la vue de jonction de l'autoradio s'en servent ; rien d'autre ne
+ * dessine une flèche de guidage.
+ */
+
+/** Les couleurs de la famille (croquis 78). */
+object CouleursFleches {
+    val cyan = Color(0xFF59D0E0)
+    val ambre = Color(0xFFE2A94A)
+    val vert = Color(0xFF5CC28F)
+    val violet = Color(0xFFB48CE0)
+    /** Les flèches grises d'une voie, la route quittée. */
+    val gris = Color(0xFF8A847A)
+    val fondVoies = Color(0xFF22201E)
+    val trait = Color(0xFF6B665E)
+    val pale = Color(0xFF9A948A)
+
+    /** La couleur d'une encre ; [chemin] : celle du chemin à prendre, [fond] : celle de la tuile. */
+    fun de(e: Encre, chemin: Color, fond: Color): Color = when (e) {
+        Encre.Chemin -> chemin
+        Encre.Fond -> fond
+        else -> Color(e.argb!!)
+    }
+}
+
+/** Les tracés déjà lus (une centaine de chaînes au plus en usage : le catalogue, quelques ronds-points). */
+private val TRACES = object : LinkedHashMap<String, Path>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Path>?): Boolean = size > 256
+}
+
+internal fun trace(d: String): Path = TRACES.getOrPut(d) { PathParser().parsePathString(d).toPath() }
+
+/** Le début d'un tracé, [part] de 0 à 1 de sa longueur (l'animation du trait). */
+private fun debut(p: Path, part: Float): Path {
+    if (part >= 1f) return p
+    val m = PathMeasure()
+    m.setPath(p, false)
+    val out = Path()
+    if (part > 0f) m.getSegment(0f, m.length * part, out, true)
+    return out
+}
+
+/**
+ * Peint [d] dans le carré (ou la case) qui commence en ([x], [y]) à [echelle] pixels par unité de la grille.
+ * [trace] : la part du chemin déjà tracée (1 : entier) ; la pointe n'apparaît qu'au bout. [halo] : 0 à 1, le halo
+ * autour du chemin. [alpha] : l'opacité de tout le dessin.
+ */
+fun DrawScope.peinsDessin(
+    d: Dessin, x: Float, y: Float, echelle: Float, chemin: Color, fond: Color,
+    trace: Float = 1f, halo: Float = 0f, alpha: Float = 1f, mesure: TextMeasurer? = null, police: FontFamily? = null,
+) {
+    translate(x, y) {
+        scale(echelle, echelle, pivot = Offset.Zero) {
+            scale(if (d.miroir) -1f else 1f, 1f, pivot = Offset((d.largeur / 2).toFloat(), 0f)) {
+                if (halo > 0f) for (f in d.formes) if (f is Forme.Trait && f.chemin && f.encre == Encre.Chemin) {
+                    drawPath(trace(f.d), chemin.copy(alpha = 0.22f * halo * alpha), style = Stroke(16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+                for (f in d.formes) {
+                    when (f) {
+                        is Forme.Trait -> {
+                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            val p = if (f.chemin) debut(trace(f.d), trace) else trace(f.d)
+                            drawPath(
+                                p, c, alpha = alpha,
+                                style = Stroke(
+                                    f.largeur.toFloat(), cap = if (f.rond) StrokeCap.Round else StrokeCap.Butt, join = StrokeJoin.Round,
+                                    pathEffect = if (f.tirets) PathEffect.dashPathEffect(floatArrayOf(4f, 4f)) else null,
+                                ),
+                            )
+                        }
+                        is Forme.Plein -> {
+                            if (f.pointe && trace < 1f) continue
+                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            drawPath(trace(f.d), c, alpha = alpha, style = Fill)
+                            if (f.contour > 0) drawPath(trace(f.d), c, alpha = alpha, style = Stroke(f.contour.toFloat(), join = StrokeJoin.Round))
+                        }
+                        is Forme.Rond -> {
+                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            drawCircle(c, f.r.toFloat(), Offset(f.cx.toFloat(), f.cy.toFloat()), alpha = alpha, style = f.largeur?.let { Stroke(it.toFloat()) } ?: Fill)
+                        }
+                        is Forme.Lettre -> {
+                            val m = mesure ?: continue
+                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            // La taille en unités de la grille : mesurée en pixels « non agrandis », puis agrandie avec le reste.
+                            val style = TextStyle(color = c, fontSize = f.taille.toFloat().toSp(), fontWeight = FontWeight.Medium, fontFamily = police)
+                            val t = m.measure(f.texte, style, softWrap = false, maxLines = 1, density = this@peinsDessin)
+                            drawText(t, topLeft = Offset(f.x.toFloat() - t.size.width / 2f, f.y.toFloat() - t.firstBaseline), alpha = alpha)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Peint une manœuvre (grille 48) dans le carré de [cote] px qui commence en ([x], [y]). */
+fun DrawScope.peinsManoeuvre(
+    d: Dessin, x: Float, y: Float, cote: Float, chemin: Color, fond: Color,
+    trace: Float = 1f, halo: Float = 0f, mesure: TextMeasurer? = null, police: FontFamily? = null,
+) = peinsDessin(d, x, y, cote / 48f, chemin, fond, trace, halo, 1f, mesure, police)
+
+/**
+ * Peint la barre des voies [b] (mesures en dp) depuis ([x], [y]) : fond, compteurs « ‹ n » / « n › », une case par
+ * voie (tireté entre les voies, trait plein aux bords), toutes les flèches d'une voie depuis le même pied, la
+ * direction à suivre en [couleur] par-dessus ; voie conseillée : fond à 16 % et filet de 3 dp en bas ; voie
+ * déconseillée : flèches grises à 55 %.
+ */
+fun DrawScope.peinsVoies(b: BarreVoies, x: Float, y: Float, couleur: Color, mesure: TextMeasurer?, police: FontFamily? = null) {
+    if (b.voies.isEmpty()) return
+    val k = density
+    val w = b.case.toFloat() * k
+    val h = b.hauteur.toFloat() * k
+    val cpt = CodeVoies.COMPTEUR.toFloat() * k
+    drawRoundRect(CouleursFleches.fondVoies, Offset(x, y), Size(b.largeur.toFloat() * k, h), CornerRadius(8 * k))
+    var cx = x
+    fun compteur(t: String) {
+        if (mesure != null) {
+            val m = mesure.measure(t, TextStyle(color = CouleursFleches.pale, fontSize = (12 * k).toSp(), fontFamily = police), softWrap = false, maxLines = 1)
+            drawText(m, topLeft = Offset(cx + (cpt - m.size.width) / 2f, y + (h - m.size.height) / 2f))
+        }
+        cx += cpt
+    }
+    if (b.avant > 0) compteur("‹ ${b.avant}")
+    val x0 = cx
+    val e = min(w / 24f, h / 30f)
+    b.voies.forEachIndexed { i, l ->
+        if (l.conseillee) {
+            drawRect(couleur.copy(alpha = 0.16f), Offset(cx, y), Size(w, h))
+            drawRect(couleur, Offset(cx, y + h - 3 * k), Size(w, 3 * k))
+        }
+        val fx = cx + (w - 24 * e) / 2
+        val fy = y + (h - 30 * e) / 2
+        for (s in l.dessus) {
+            val suivie = l.conseillee && s == l.suivre
+            peinsDessin(Fleches.voie(s), fx, fy, e, if (suivie) couleur else CouleursFleches.gris, Color.Transparent, alpha = if (l.conseillee) 1f else 0.55f)
+        }
+        if (i > 0) drawLine(
+            CouleursFleches.trait, Offset(cx, y + 3 * k), Offset(cx, y + h - 3 * k), 1.5f * k,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * k, 4 * k)),
+        )
+        cx += w
+    }
+    drawLine(CouleursFleches.trait, Offset(x0 + k, y), Offset(x0 + k, y + h), 2 * k)
+    drawLine(CouleursFleches.trait, Offset(cx - k, y), Offset(cx - k, y + h), 2 * k)
+    if (b.apres > 0) compteur("${b.apres} ›")
+}

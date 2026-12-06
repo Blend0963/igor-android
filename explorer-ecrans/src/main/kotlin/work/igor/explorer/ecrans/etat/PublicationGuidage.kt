@@ -46,6 +46,8 @@ import work.igor.commun.guidage.SortePhrase
 import work.igor.commun.guidage.SortePoint
 import work.igor.commun.guidage.SuiteGeste
 import work.igor.commun.guidage.TrameGuidage
+import work.igor.commun.guidage.CodeVoies
+import work.igor.commun.guidage.Pictos
 import work.igor.commun.guidage.TrameGuidageWire
 import work.igor.commun.guidage.VirageSuivant
 import work.igor.commun.guidage.VirageTrame
@@ -97,7 +99,7 @@ object ConversionGuidage {
     const val PEAGE_DERRIERE_M = 1_500.0
 
     private fun metres(m: Double): Int = m.roundToInt().coerceIn(0, TrameGuidageWire.MAX_METRES)
-    private fun picto(p: String): String = if (p in TrameGuidageWire.PICTOS) p else "arrow-up"
+    private fun picto(p: String): String = if (p in TrameGuidageWire.PICTOS) p else Pictos.TOUT_DROIT
     private fun nom(s: String, sinon: String): String = s.trim().ifEmpty { sinon }
 
     fun destination(d: Destination): DestinationTrame = DestinationTrame(
@@ -130,7 +132,7 @@ object ConversionGuidage {
     )
 
     /** Le code des voies de l'original (laneEncode) : « s,s*s,r*r » — une voie par virgule, ses flèches, « * » puis celle à suivre. */
-    fun codeVoies(v: VoiesTroncon): String? = v.voies.take(8).joinToString(",") { l ->
+    fun codeVoies(v: VoiesTroncon): String? = v.voies.take(CodeVoies.MAX_VOIES).joinToString(",") { l ->
         val d = l.directions.joinToString("") { LETTRES[it].orEmpty() }.ifEmpty { "s" }
         d + if (l.suivre.isNotEmpty()) "*" + (LETTRES[l.suivre] ?: d.take(1)) else ""
     }.takeIf { it.isNotEmpty() && it.length <= 64 }
@@ -141,9 +143,9 @@ object ConversionGuidage {
      */
     fun virage(g: GuidageVu, revele: Boolean): VirageTrame {
         val p = g.parcours
-        val v = p.prochain(g.a) ?: return VirageTrame("flag-checkered", metres(p.reste(g.a)), nom(g.destination.nom, "destination"))
+        val v = p.prochain(g.a) ?: return VirageTrame(Pictos.ARRIVEE, metres(p.reste(g.a)), nom(g.destination.nom, "destination"))
         val dn = v.a - g.a
-        if (!revele) return VirageTrame("arrow-up", metres(dn), "Continuez" + (rue(p, g.a)?.let { " sur $it" } ?: ""), continuez = true)
+        if (!revele) return VirageTrame(Pictos.TOUT_DROIT, metres(dn), "Continuez" + (rue(p, g.a)?.let { " sur $it" } ?: ""), continuez = true)
         val c = v.consigne
         val apres = p.suivant(v)?.takeIf { it.a - v.a <= 200 }
         val voies = p.voies(g.a, g.vitesse)
@@ -156,6 +158,9 @@ object ConversionGuidage {
             numeros = c.numeros.map { it.trim() }.filter { it.isNotEmpty() }.take(TrameGuidageWire.MAX_NUMEROS),
             sortie = c.sortie.trim().ifEmpty { null },
             voies = code, voiesM = if (code != null) metres(max(0.0, p.aIndice(voies.debut) - g.a)) else null,
+            // Croquis 78 : le pictogramme du « puis … », le rang et le cap de la sortie d'un rond-point (bornés comme la trame).
+            puisPicto = apres?.let { picto(it.consigne.picto) },
+            rang = c.rang?.takeIf { it in 1..12 }, angle = c.angle?.takeIf { it in -360..360 },
         )
     }
 
@@ -203,7 +208,7 @@ object ConversionGuidage {
             ModeleJonction(modele, cote2, n, max(1, bonnes), angle2.roundToInt().coerceIn(-360, 360), sortie)
         val suivant = p.suivant(v)
         return when {
-            m.startsWith("ROUNDABOUT") || "rotate" in c.picto || e?.carrefour == "ROUNDABOUT" -> j("rond_point", sortie = (c.sortie.toIntOrNull() ?: 1).coerceIn(0, 12))
+            m.startsWith("ROUNDABOUT") || Pictos.estRondPoint(c.picto) || e?.carrefour == "ROUNDABOUT" -> j("rond_point", sortie = (c.sortie.toIntOrNull() ?: 1).coerceIn(0, 12))
             "UTURN" in m -> j("demi_tour")
             "ENTER" in m || "ENTRANCE" in m -> j("insertion")
             "EXIT" in m || t.contains("sortie", ignoreCase = true) -> {
@@ -223,7 +228,7 @@ object ConversionGuidage {
     fun longueurPassage(v: Virage): Double {
         val c = v.consigne
         return when {
-            "rotate" in c.picto || "ROUNDABOUT" in c.manoeuvre -> 90.0
+            Pictos.estRondPoint(c.picto) || "ROUNDABOUT" in c.manoeuvre -> 90.0
             Regex("EXIT|KEEP|BEAR|sortie", RegexOption.IGNORE_CASE).containsMatchIn(c.manoeuvre + c.texte) -> 60.0
             else -> 30.0
         }
