@@ -79,7 +79,9 @@ fun HoteAutoradio(
     horloge: () -> Long = System::currentTimeMillis,
     zone: TimeZone = TimeZone.getDefault(),
 ) {
-    val voiture by portes.voiture.collectAsState()
+    // L'écran suit l'état de la voiture au plus quatre fois par seconde : l'OBD en donne une dizaine (KWP2000), et
+    // chaque fois tout l'écran se recomposait sur l'Unisoc de l'autoradio. Les barres glissent entre deux ([Fluidite]).
+    val voiture by remember(portes.voiture) { portes.voiture.auPlusToutesLes(Fluidite.ECRAN_MS) }.collectAsState(portes.voiture.value)
     val lien by portes.lien.collectAsState()
     val carnet by portes.carnet.collectAsState()
     val telephone by portes.telephone.collectAsState()
@@ -95,7 +97,10 @@ fun HoteAutoradio(
             maintenant = horloge()
         }
     }
-    LaunchedEffect(voiture, maintenant) { etat.recoit(voiture, reglages.moteur, maintenant) }
+    // Les courbes de la télémétrie gardent chaque relevé, même ceux que l'écran saute ; et l'heure fait encore avancer
+    // l'effacement des défauts une fois par seconde.
+    LaunchedEffect(portes.voiture) { portes.voiture.collect { etat.recoit(it, portes.reglages.etat.value.moteur, horloge()) } }
+    LaunchedEffect(maintenant) { etat.recoit(portes.voiture.value, reglages.moteur, maintenant) }
     LaunchedEffect(etat.refus) {
         if (etat.refus != null) {
             delay(6_000)
@@ -113,14 +118,8 @@ fun HoteAutoradio(
             Bandeau(vue, meteo, route.igor)
             Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
             Box(Modifier.fillMaxWidth().weight(1f)) {
-                when {
-                    etat.plus -> EcranPlus(vue)
-                    etat.onglet == Onglet.Route -> EcranRoute(vue, route)
-                    etat.onglet == Onglet.Telemetrie -> EcranTelemetrie(vue)
-                    etat.onglet == Onglet.Diagnostic -> EcranDiagnostic(vue)
-                    etat.onglet == Onglet.Carnet -> EcranCarnet(vue)
-                    else -> EcranReglages(vue)
-                }
+                // Les onglets, d'une page à l'autre au doigt ([PagesOnglets]) ; « Plus » par-dessus.
+                if (etat.plus) EcranPlus(vue) else PagesOnglets(vue, route)
             }
         }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.

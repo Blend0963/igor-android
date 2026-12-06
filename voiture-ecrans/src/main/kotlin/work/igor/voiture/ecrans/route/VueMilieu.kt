@@ -44,6 +44,7 @@ import work.igor.voiture.conduite.Sens
 import work.igor.voiture.ecrans.Barlow
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Grand
+import work.igor.voiture.ecrans.suit
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.Textes
 import work.igor.voiture.ecrans.Titre
@@ -210,11 +211,14 @@ private fun BarreMesure(nom: String, valeur: String, part: Double, pic: Double?)
             Texte(nom, 15, Couleurs.pale, lignes = 1, modifier = Modifier.weight(1f))
             Texte(valeur, 15, Couleurs.ambre, lignes = 1)
         }
+        // La part et le pic glissent sur la seconde (le pilote les donne une fois par seconde) ; lus dans le dessin seul.
+        val p = suit(part.toFloat().coerceIn(0f, 1f), nom = "barre moteur")
+        val haut = suit((pic ?: part).toFloat().coerceIn(0f, 1f), nom = "pic")
         Canvas(Modifier.fillMaxWidth().height(10.dp).padding(top = 2.dp)) {
             val r = CornerRadius(4.dp.toPx())
             drawRoundRect(Couleurs.trait, cornerRadius = r)
-            drawRoundRect(Couleurs.ambre, size = Size(size.width * part.toFloat().coerceIn(0f, 1f), size.height), cornerRadius = r)
-            if (pic != null) drawRect(Couleurs.rouge, Offset(size.width * pic.toFloat().coerceIn(0f, 1f) - 1.5.dp.toPx(), -2.dp.toPx()), Size(3.dp.toPx(), size.height + 4.dp.toPx()))
+            drawRoundRect(Couleurs.ambre, size = Size(size.width * p.value, size.height), cornerRadius = r)
+            if (pic != null) drawRect(Couleurs.rouge, Offset(size.width * haut.value - 1.5.dp.toPx(), -2.dp.toPx()), Size(3.dp.toPx(), size.height + 4.dp.toPx()))
         }
     }
 }
@@ -223,6 +227,9 @@ private fun BarreMesure(nom: String, valeur: String, part: Double, pic: Double?)
 @Composable
 private fun CompteTours(v: VueMoteur, modifier: Modifier) {
     val k = when (v.zone) { ZoneRegime.Rouge -> Couleurs.rouge; ZoneRegime.Ambre -> Couleurs.ambre; ZoneRegime.Vert -> Couleurs.vert; ZoneRegime.Inconnu -> Couleurs.pale }
+    // L'aiguille (l'arc du régime) et le pic glissent d'une seconde à l'autre au lieu de sauter ; lus dans le dessin seul.
+    val regime = suit(v.partRegime.toFloat().coerceIn(0f, 1f), nom = "régime")
+    val pic = suit((v.partPic ?: v.partRegime).toFloat().coerceIn(0f, 1f), nom = "pic")
     Canvas(modifier) {
         val e = size.minDimension * 0.085f
         val d = size.minDimension - e
@@ -232,9 +239,9 @@ private fun CompteTours(v: VueMoteur, modifier: Modifier) {
         drawArc(Couleurs.trait, debut, tour, false, coin, taille, style = Stroke(e, cap = StrokeCap.Butt))
         drawArc(Couleurs.rouge.copy(alpha = 0.35f), debut + tour * v.partRouge.toFloat(), tour * (1 - v.partRouge.toFloat()), false, coin, taille, style = Stroke(e))
         drawArc(Couleurs.ambre.copy(alpha = 0.3f), debut + tour * v.partAmbre.toFloat(), tour * (v.partRouge - v.partAmbre).toFloat(), false, coin, taille, style = Stroke(e))
-        drawArc(k, debut, tour * v.partRegime.toFloat(), false, coin, taille, style = Stroke(e, cap = StrokeCap.Round))
-        v.partPic?.let { p ->
-            val a = Math.toRadians((debut + tour * p).toDouble())
+        drawArc(k, debut, tour * regime.value, false, coin, taille, style = Stroke(e, cap = StrokeCap.Round))
+        if (v.partPic != null) {
+            val a = Math.toRadians((debut + tour * pic.value).toDouble())
             val c = Offset(size.width / 2, size.height / 2)
             val r1 = d / 2 - e * 0.8f; val r2 = d / 2 + e * 0.8f
             drawLine(Couleurs.rouge, c + Offset((cos(a) * r1).toFloat(), (sin(a) * r1).toFloat()), c + Offset((cos(a) * r2).toFloat(), (sin(a) * r2).toFloat()), strokeWidth = 4.dp.toPx())

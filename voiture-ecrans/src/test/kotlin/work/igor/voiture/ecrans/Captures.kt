@@ -120,7 +120,13 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         assertTrue(r.cibles.any { it.startsWith("Lire mes messages") })
         assertTrue(r.textes.any { it == qui })
     }
-    @Test fun messagesLecture() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Lecture(qui))) }
+    @Test fun messagesLecture() {
+        // Une bande en bas, l'écran Route reste visible dessous ; « Arrêter » toujours là.
+        val r = capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Lecture(qui)))
+        assertTrue(r.cibles.any { it.startsWith("Arrêter") })
+        assertTrue(r.textes.any { it == "Lecture" })
+        assertTrue(r.cibles.any { it.startsWith("Lire mes messages") })
+    }
     @Test fun messagesRepondre() {
         val r = capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Question(qui, work.igor.voiture.ecrans.messages.QuestionMessage.Repondre)))
         assertTrue(r.cibles.any { it.startsWith("Oui") } && r.cibles.any { it.startsWith("Non") })

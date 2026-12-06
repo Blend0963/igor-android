@@ -88,6 +88,12 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     var trace by mutableIntStateOf(0)
         private set
 
+    /** Un glissé du doigt a posé la page [i] des onglets (dans l'ordre du bandeau) : on y va, sauf si on y est déjà. */
+    fun glisseVers(i: Int) {
+        val o = Onglet.entries.getOrNull(i) ?: return
+        if (o != onglet) va(o)
+    }
+
     fun va(o: Onglet) {
         onglet = o
         plus = false

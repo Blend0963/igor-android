@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.BarreFluide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -74,9 +75,7 @@ fun ChoixItineraires(vue: VueItineraires, onChoix: (Int) -> Unit, meteoArrivee: 
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Texte(vue.note, 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(end = 12.dp))
             val part = (vue.resteS.toFloat() / ITINERAIRES_DELAI_S).coerceIn(0f, 1f)
-            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(part).background(Couleurs.cyan))
-            }
+            BarreFluide(part, Couleurs.cyan, Modifier.weight(1f).height(4.dp))
         }
     }
 }
