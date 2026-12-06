@@ -62,7 +62,7 @@ class PiloteRouteTest {
     }
 
     @Test fun `coupe mais dans le delai de grace, aucun encart hors ligne`() {
-        val r = JeuRoute.route(JeuRoute.GUIDEE, entree = { it.copy(horsLigneDepuis = T - 5_000) })
+        val r = JeuRoute.route(JeuRoute.GUIDEE, avant = { it.coupeDepuis = T - 5_000 })
         assertNull(r.horsLigne)
         assertEquals(EtatColonne.Guide, r.guidage.etat)
         // La grâce écoulée, le lien dit « hors ligne » : l'encart dit depuis quand la coupure dure.

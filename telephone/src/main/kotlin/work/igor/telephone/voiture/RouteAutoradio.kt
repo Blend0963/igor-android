@@ -150,6 +150,8 @@ object RouteAutoradio {
         portee.launch { work.igor.voiture.android.Voiture.etat.collect(::voiture) }
         portee.launch {
             while (true) {
+                // Le délai de grâce du lien (GraceLien) : depuis quand il est coupé, même encore montré « en direct ».
+                runCatching { pilote.coupeDepuis = hote.coupeDepuis() }
                 runCatching { tour() }
                 delay(1_000)
             }
@@ -204,7 +206,7 @@ object RouteAutoradio {
         litLieux()
         val r = hote.reglages()
         val lien = hote.lien()
-        horsLigneDepuis = if (lien == EtatLien.NonAppaire) null else hote.coupeDepuis()
+        horsLigneDepuis = if (lien == EtatLien.EnDirect) null else horsLigneDepuis ?: a
         val pas: PasReprise? = if (hote.proposeReprise() && (Regles.enLecture(e) || e.trajet != null || e.dernierTrajet != null))
             runCatching { reprise.pas(a, e.trajet?.takeIf { it.active }, pilote.guidage.guide(a), null) }.getOrNull() else null
         if (pas?.envoyerReprise == true) hote.reprendre()
