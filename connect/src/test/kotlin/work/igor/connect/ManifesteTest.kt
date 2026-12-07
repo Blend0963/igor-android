@@ -77,4 +77,21 @@ class ManifesteTest {
         }
         assertTrue("work.igor.telephone" in paquets)
     }
+
+    @Test
+    fun `rien ne part dans la sauvegarde ni vers un nouveau telephone`() {
+        val app = elements("application").single()
+        assertEquals("false", app.a("allowBackup"))
+        assertEquals("false", app.a("fullBackupContent"))
+        assertEquals("@xml/aucune_sauvegarde", app.a("dataExtractionRules"))
+        val regles = File("src/main/res/xml/aucune_sauvegarde.xml")
+        assertTrue("règles de sauvegarde absentes", regles.exists())
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(regles)
+        for (partie in listOf("cloud-backup", "device-transfer")) {
+            val exclus = (doc.getElementsByTagName(partie).item(0) as Element).getElementsByTagName("exclude")
+            val domaines = (0 until exclus.length).map { (exclus.item(it) as Element).getAttribute("domain") }.toSet()
+            assertEquals(partie, setOf("root", "file", "database", "sharedpref", "external"), domaines)
+        }
+    }
 }
+

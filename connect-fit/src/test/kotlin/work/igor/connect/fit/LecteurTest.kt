@@ -292,4 +292,12 @@ class LecteurTest {
 
     /** Comme les essais de Gadgetbridge (GarminSupportTest). */
     private fun texte(fit: FitFile) = fit.toString().replace("}, Fit", "},\nFit").replace("}, RecordData{", "},\nRecordData{")
+
+    @Test
+    fun `une Error pendant la lecture rend un fichier abime, jamais un plantage`() {
+        val lu = Lecteur.lire(FabriqueFit.salle(), null, java.time.ZoneOffset.UTC) { throw StackOverflowError() }
+        assertTrue(lu is Lu.Abime)
+        val lu2 = Lecteur.lire(FabriqueFit.salle(), null, java.time.ZoneOffset.UTC) { throw OutOfMemoryError() }
+        assertTrue(lu2 is Lu.Abime)
+    }
 }

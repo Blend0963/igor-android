@@ -78,17 +78,25 @@ object Lecteur {
      */
     @JvmStatic
     @JvmOverloads
-    fun lire(octets: ByteArray, numeroSerie: Long?, zone: ZoneId = ZoneId.systemDefault()): Lu {
+    fun lire(octets: ByteArray, numeroSerie: Long?, zone: ZoneId = ZoneId.systemDefault()): Lu =
+        lire(octets, numeroSerie, zone) { FitFile.parseIncoming(it) }
+
+    /**
+     * [analyser] : la lecture du FIT (remplaçable dans les essais). Toute erreur, même une `Error` (pile trop profonde,
+     * mémoire épuisée sur un fichier hostile), rend un fichier abîmé : jamais un plantage qui reviendrait à chaque
+     * démarrage sur le même fichier.
+     */
+    internal fun lire(octets: ByteArray, numeroSerie: Long?, zone: ZoneId, analyser: (ByteArray) -> FitFile): Lu {
         val fit = try {
-            FitFile.parseIncoming(octets)
+            analyser(octets)
         } catch (e: FitParseException) {
             return Lu.Abime("fichier FIT illisible : ${e.message}")
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             return Lu.Abime("fichier FIT illisible (${e.javaClass.simpleName})")
         }
         return try {
             traduire(fit.records, numeroSerie, zone)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Lu.Abime("fichier FIT incompris (${e.javaClass.simpleName})")
         }
     }

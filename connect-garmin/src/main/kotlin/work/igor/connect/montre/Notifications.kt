@@ -32,6 +32,14 @@ class Notifications(private val session: Session) {
     private val identifiants = HashMap<Int, String>()
     private val reponses = HashMap<Int, List<String>>()
     private val enAttente = LinkedHashMap<String, Notifier>()
+    /**
+     * Les poignées des réponses réellement données à la montre ([POIGNEES_MAX] dernières). Pour CUSTOM_ACTION_k sans
+     * k-ième action, Gadgetbridge laisse comme poignée le numéro brut de la notification, que [traduire] lirait comme
+     * `(numéro shl 8) | index` : après 256 notifications, une réponse viserait une autre notification. D'où deux
+     * gardes : chaque poignée émise porte la marque [MARQUE] (bit 40, qu'un numéro de notification, entier sur 31 bits,
+     * n'a jamais), et toute poignée absente d'ici est refusée.
+     */
+    private val poignees = LinkedHashSet<Long>()
     private var prochain = 1
 
     val demandes: Flow<Demande> = session.controles.mapNotNull { traduire(it) }
@@ -91,8 +99,11 @@ class Notifications(private val session: Session) {
         reponses[numero] = choix
         val actions = ArrayList<NotificationSpec.Action>()
         choix.forEachIndexed { i, texte ->
-            actions += NotificationSpec.Action(NotificationSpec.Action.TYPE_CUSTOM_SIMPLE, poignee(numero, i), texte)
+            val p = poignee(numero, i)
+            poignees.remove(p); poignees.add(p)
+            actions += NotificationSpec.Action(NotificationSpec.Action.TYPE_CUSTOM_SIMPLE, p, texte)
         }
+        while (poignees.size > POIGNEES_MAX) poignees.remove(poignees.first())
         actions += NotificationSpec.Action(NotificationSpec.Action.TYPE_SYNTHETIC_DISMISS, poignee(numero, 0xff), "Effacer")
         return NotificationSpec(numero).apply {
             title = n.titre
@@ -114,9 +125,9 @@ class Notifications(private val session: Session) {
             when (e.event) {
                 GBDeviceEventNotificationControl.Event.DISMISS ->
                     identifiants[e.handle.toInt()]?.let { Demande(SorteDemande.Rejet, it) }
-                GBDeviceEventNotificationControl.Event.REPLY -> {
+                GBDeviceEventNotificationControl.Event.REPLY -> if (e.handle !in poignees) null else {
                     // Une action personnalisée : la poignée porte le numéro de la notification et celui de la réponse.
-                    val numero = (e.handle shr 8).toInt()
+                    val numero = ((e.handle and MARQUE.inv()) shr 8).toInt()
                     val index = (e.handle and 0xff).toInt()
                     val id = identifiants[numero]
                     val texte = reponses[numero]?.getOrNull(index)
@@ -128,10 +139,12 @@ class Notifications(private val session: Session) {
         else -> null
     }
 
-    private fun poignee(numero: Int, index: Int): Long = (numero.toLong() shl 8) or index.toLong()
+    private fun poignee(numero: Int, index: Int): Long = MARQUE or (numero.toLong() shl 8) or index.toLong()
 
     private companion object {
         const val EN_ATTENTE_MAX = 20
+        const val POIGNEES_MAX = 200
+        const val MARQUE = 1L shl 40
         const val REPONSES_MAX = 5
         /** La montre reçoit les libellés des actions avec une taille sur un octet. */
         const val TAILLE_REPONSE_MAX = 60

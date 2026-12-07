@@ -124,6 +124,29 @@ class NotificationsTest {
     }
 
     @Test
+    fun `une action sans reponse attachee ne vise jamais une autre notification`() = runTest {
+        val montre = FausseMontre()
+        montre.lireNotifications = false
+        val (_, notifs) = ouvrir(montre)
+        montre.abonner()
+        runCurrent()
+        // La notification 1 a deux réponses ; la 257e n'en a aucune : son numéro brut, 257, vaut (1 shl 8) | 1.
+        notifs.notifier(message("n1", "Oui", "Non"))
+        for (i in 2..257) notifs.notifier(message("n$i"))
+        runCurrent()
+        val demande = async(start = CoroutineStart.UNDISPATCHED) { notifs.demandes.first() }
+        montre.agir(257, 1) // CUSTOM_ACTION_1 sur la 257e, qui n'a pas d'action personnalisée
+        runCurrent()
+        // Rien n'est parti pour la 257e : la première demande reçue est celle, réelle, de la notification 1 (remise à
+        // jour, car Gadgetbridge ne garde que les 64 dernières).
+        notifs.notifier(message("n1", "Oui", "Non"))
+        runCurrent()
+        montre.agir(1, 1)
+        runCurrent()
+        assertEquals(Demande(SorteDemande.Reponse, "n1", "1", "Oui"), demande.await())
+    }
+
+    @Test
     fun `effacer sur la montre devient un rejet`() = runTest {
         val montre = FausseMontre()
         val (_, notifs) = ouvrir(montre)

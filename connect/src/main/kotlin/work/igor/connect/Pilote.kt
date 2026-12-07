@@ -64,6 +64,8 @@ class Pilote(
     private val scope: CoroutineScope,
     private val io: CoroutineContext = Dispatchers.IO,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    /** La lecture d'un fichier FIT (remplaçable dans les essais). */
+    private val lecteur: (ByteArray, Long?, ZoneId) -> Lu = { o, s, z -> Lecteur.lire(o, s, z) },
 ) {
     /** Le seul destinataire (l'application Igor liée) ; null quand personne n'écoute. */
     @Volatile var client: Sortie? = null
@@ -296,7 +298,7 @@ class Pilote(
                 continue
             }
             try {
-                when (val lu = Lecteur.lire(octets, depot.numeroSerie, zone)) {
+                when (val lu = lecteur(octets, depot.numeroSerie, zone)) {
                     is Lu.UneSeance -> {
                         val s = lu.seance
                         // Le FIT brut d'abord : la séance annoncée peut toujours y renvoyer.
@@ -321,10 +323,14 @@ class Pilote(
                     }
                 }
                 depot.oublierEntrant(e)
+            } catch (c: CancellationException) {
+                throw c
             } catch (_: IOException) {
                 journal.note(Evenement.RangementImpossible) // stockage : on réessaiera à la prochaine lecture
-            } catch (_: Exception) {
-                depot.mettreDeCote(e) // un identifiant refusé, une donnée impossible à écrire : de côté
+            } catch (_: Throwable) {
+                // Un identifiant refusé, une donnée impossible à écrire, ou même une Error (pile, mémoire) : de côté,
+                // sinon le même fichier ferait planter Connect à chaque démarrage.
+                runCatching { depot.mettreDeCote(e) }
                 journal.note(Evenement.FichierAbime)
             }
         }

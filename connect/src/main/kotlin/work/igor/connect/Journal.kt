@@ -16,6 +16,7 @@ enum class Evenement(val texte: String) {
     MontrePerdue("montre perdue (hors de portée ou éteinte)"),
     OuvertureEchouee("la montre n'a pas ouvert la session"),
     ConnexionEchouee("connexion impossible, nouvel essai plus tard"),
+    MontreNonLiee("montre appairée mais pas liée (Bluetooth) : session non ouverte"),
     SynchroDebut("synchronisation"),
     SynchroFinie("synchronisation terminée"),
     SeanceRecue("séance reçue"),

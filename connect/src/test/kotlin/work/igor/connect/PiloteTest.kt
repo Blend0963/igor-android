@@ -75,11 +75,13 @@ class PiloteTest {
 
     private class Banc(val pilote: Pilote, val liaison: FausseLiaison, val client: FauxClient, val depot: Depot)
 
-    private fun TestScope.banc(): Banc {
+    private fun TestScope.banc(lecteur: ((ByteArray, Long?, java.time.ZoneId) -> work.igor.connect.fit.Lu)? = null): Banc {
         val depot = Depot(File(dossier.root, "depot"), { maintenant })
         val liaison = FausseLiaison()
         val journal = Journal(File(dossier.root, "journal.txt"), { maintenant })
-        val pilote = Pilote(depot, liaison, journal, { maintenant }, backgroundScope, StandardTestDispatcher(testScheduler), ZoneOffset.UTC)
+        val io = StandardTestDispatcher(testScheduler)
+        val pilote = if (lecteur == null) Pilote(depot, liaison, journal, { maintenant }, backgroundScope, io, ZoneOffset.UTC)
+        else Pilote(depot, liaison, journal, { maintenant }, backgroundScope, io, ZoneOffset.UTC, lecteur)
         val client = FauxClient()
         pilote.client = client
         return Banc(pilote, liaison, client, depot)
@@ -168,6 +170,20 @@ class PiloteTest {
         attendre { b.depot.misDeCote().isNotEmpty() }
         assertTrue(b.client.disponibles().isEmpty())
         assertTrue(b.depot.entrants().isEmpty())
+    }
+
+    @Test
+    fun `un fichier qui fait planter le lecteur (Error) est mis de cote, les autres sont lus`() = runTest {
+        var appels = 0
+        val b = banc { octets, serie, zone ->
+            if (appels++ == 0) throw StackOverflowError() else work.igor.connect.fit.Lecteur.lire(octets, serie, zone)
+        }
+        b.depot.garder("4-1-1796003600", 4, FabriqueFit.salle())
+        b.depot.garder("4-2-1796007200", 4, FabriqueFit.salle())
+        b.pilote.demarrer()
+        attendre { b.depot.misDeCote().isNotEmpty() && b.depot.entrants().isEmpty() }
+        assertEquals(1, b.depot.misDeCote().size)
+        assertTrue(b.client.disponibles().any { it.sorte == Sorte.Seance })
     }
 
     @Test
