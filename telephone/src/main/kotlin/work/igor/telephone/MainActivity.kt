@@ -84,7 +84,7 @@ import work.igor.telephone.coeur.ReveilPage
 import work.igor.telephone.coeur.rememberExtrasConversation
 import androidx.compose.foundation.layout.fillMaxWidth
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -435,7 +435,7 @@ class MainActivity : FragmentActivity() {
         BackHandler(enabled = screen != Screen.Board || sheet != null || way?.canGoBack == true) {
             when {
                 sheet != null -> sheet = null
-                screen == Screen.Boards || screen == Screen.ReglagesCoeur -> screen = Screen.Settings
+                screen == Screen.Boards || screen == Screen.ReglagesCoeur || screen == Screen.Montre -> screen = Screen.Settings
                 screen != Screen.Board -> screen = Screen.Board
                 else -> trail = way?.back()
             }
@@ -575,6 +575,8 @@ class MainActivity : FragmentActivity() {
                         onReglagesCoeur = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ReglagesCoeur }) else null,
                         // Mises à jour : le téléphone administrateur seulement, et seulement si le site les a (un site ancien ne dit rien).
                         onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ majDepuis = Screen.Settings; screen = Screen.Maj }) else null,
+                        // La montre (Igor Connect) : Santé et Sport, sur le téléphone seulement, si Connect est là ou des données déjà gardées.
+                        onMontre = if (!wall && DeviceRules.phoneActions(info.role) && work.igor.telephone.montre.montreVisible(ctx)) ({ screen = Screen.Montre }) else null,
                         onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
                     ), positionAndCar = {
                         val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
@@ -594,6 +596,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board })
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
+                screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
                 else -> key(here?.board) { BoardView(
                     shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,

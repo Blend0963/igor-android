@@ -1,0 +1,189 @@
+package work.igor.telephone.montre
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import work.igor.commun.montre.CacheMontre
+import work.igor.commun.montre.ClientMontre
+import work.igor.commun.montre.EtatFileMontre
+import work.igor.commun.montre.FileMontre
+import work.igor.commun.montre.RangementDossier
+import work.igor.commun.montre.Recolte
+import work.igor.commun.montre.RecuMontre
+import work.igor.commun.montre.ReglagesMontre
+import work.igor.connect.contrat.Appairer
+import work.igor.connect.contrat.Canal
+import work.igor.connect.contrat.DeConnect
+import work.igor.connect.contrat.Demande
+import work.igor.connect.contrat.Direct
+import work.igor.connect.contrat.Etat
+import work.igor.connect.contrat.Oublier
+import work.igor.connect.contrat.Pouls
+import work.igor.connect.contrat.Reglages
+import work.igor.connect.contrat.Synchroniser
+import work.igor.connect.contrat.VersConnect
+import work.igor.telephone.Site
+import java.io.File
+
+/** Ce que l'application sait de la montre, pour les pages et les réglages. */
+data class EtatMontre(
+    /** Igor Connect est installée (et de la même clé). */
+    val installee: Boolean = false,
+    /** Le service de Connect est lié. */
+    val liee: Boolean = false,
+    val connectee: Boolean = false,
+    val nom: String? = null,
+    val batterie: Int? = null,
+    val derniereSynchro: Long? = null,
+    val direct: Boolean = false,
+    val file: EtatFileMontre = EtatFileMontre(0, 0, null, null),
+)
+
+/**
+ * La montre dans l'application (conception, § 4.3) : le lien avec Igor Connect, la récolte de ce qu'elle annonce, la
+ * file d'envoi au site, le pouls en direct (seulement page ouverte), les réglages gardés sur le téléphone, le cache des
+ * pages. Rangé dans `filesDir/montre/` (stockage privé de l'application). Le journal d'Android ne reçoit que des
+ * événements sans valeur (« séance reçue »).
+ */
+object Montre {
+    private const val JOURNAL = "IgorMontre"
+    private const val PREFS = "montre"
+    private const val CLE_REGLAGES = "reglages"
+
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _etat = MutableStateFlow(EtatMontre())
+    val etat: StateFlow<EtatMontre> = _etat.asStateFlow()
+
+    /** Les pouls en direct des 60 dernières secondes (seulement pendant un abonnement). */
+    private val _pouls = MutableStateFlow<List<Pouls>>(emptyList())
+    val pouls: StateFlow<List<Pouls>> = _pouls.asStateFlow()
+
+    private var appli: Context? = null
+    private var lien: LienConnect? = null
+    private var file: FileMontre? = null
+    private var recolte: Recolte? = null
+    private var cache: CacheMontre? = null
+    private val envoiEnCours = Mutex()
+    private var finDirect: Job? = null
+
+    /** Est-ce qu'Igor Connect est installée ? */
+    fun installee(ctx: Context): Boolean =
+        runCatching { ctx.packageManager.getPackageInfo(Canal.PAQUET_CONNECT, 0); true }.getOrDefault(false)
+
+    /** Branche la montre (une fois par processus) ; sans Connect, seulement la file et le cache (lisibles sans montre). */
+    @Synchronized fun branche(ctx: Context) {
+        if (appli != null) { if (lien?.lie?.value != true) lien?.ouvre(); return }
+        val c = ctx.applicationContext
+        appli = c
+        val dossier = File(c.filesDir, "montre")
+        val f = FileMontre(RangementDossier(File(dossier, "file")), System::currentTimeMillis)
+        file = f
+        cache = CacheMontre(RangementDossier(File(dossier, "cache"))).also { k -> portee.launch { k.purge(System.currentTimeMillis()) } }
+        val l = LienConnect(CanalAndroid(c), ::recu) { entete, octets -> recolte?.fichier(entete, octets) }
+        lien = l
+        recolte = Recolte(l::envoie, f, System::currentTimeMillis) { r -> recuDonnee(c, r) }
+        _etat.value = _etat.value.copy(installee = installee(c), file = f.etat())
+        if (_etat.value.installee && l.ouvre()) {
+            l.envoie(Reglages(reglages(c).synchroMin))
+            portee.launch { l.lie.collect { lie -> _etat.value = _etat.value.copy(liee = lie) } }
+        }
+        envoie()
+    }
+
+    fun cache(ctx: Context): CacheMontre { branche(ctx); return cache!! }
+
+    /** Le téléphone garde-t-il déjà des pages de la montre (sans rien brancher) ? */
+    fun aDesDonnees(ctx: Context): Boolean = runCatching {
+        File(ctx.filesDir, "montre/cache").listFiles()?.any { it.name == "resume.txt" || it.name == "seances.txt" } == true
+    }.getOrDefault(false)
+
+    fun reglages(ctx: Context): ReglagesMontre =
+        ReglagesMontre.lis(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CLE_REGLAGES, null))
+
+    fun reglages(ctx: Context, r: ReglagesMontre) {
+        val avant = reglages(ctx)
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(CLE_REGLAGES, r.json()).apply()
+        if (avant.synchroMin != r.synchroMin) ordre(Reglages(r.synchroMin))
+    }
+
+    fun ordre(m: VersConnect) { lien?.envoie(m) }
+
+    fun synchroniser() = ordre(Synchroniser)
+    fun appairer() = ordre(Appairer)
+
+    /** « Oublier la montre » : Connect désappaire et efface ; la file et le cache du téléphone s'en vont aussi. */
+    fun oublier() {
+        ordre(Oublier)
+        file?.vide(); cache?.vide(); recolte?.oublie()
+        _etat.value = _etat.value.copy(nom = null, batterie = null, derniereSynchro = null, connectee = false, file = file?.etat() ?: _etat.value.file)
+    }
+
+    /**
+     * Le pouls en direct : seulement page ouverte (la batterie de la montre), et jamais plus de [DIRECT_MAX_MS] d'affilée.
+     */
+    fun direct(actif: Boolean) {
+        finDirect?.cancel()
+        ordre(Direct(actif))
+        if (actif) finDirect = portee.launch { delay(DIRECT_MAX_MS); ordre(Direct(false)) }
+        else _pouls.value = emptyList()
+    }
+
+    const val DIRECT_MAX_MS = 10 * 60_000L
+
+    /** Rejoue la file vers le site (une seule fois à la fois). */
+    fun envoie() {
+        val c = appli ?: return
+        val f = file ?: return
+        portee.launch {
+            if (!envoiEnCours.tryLock()) return@launch
+            try {
+                val porte = Site.client(c)?.porte() ?: return@launch
+                val e = f.envoie(ClientMontre(porte)::envoie) { id -> recolte?.accuse(id) }
+                _etat.value = _etat.value.copy(file = e)
+            } catch (_: Exception) {
+            } finally { envoiEnCours.unlock() }
+        }
+    }
+
+    private fun recu(m: DeConnect) {
+        when (m) {
+            is Etat -> {
+                val avant = _etat.value
+                _etat.value = avant.copy(connectee = m.connectee, nom = m.nom ?: avant.nom, batterie = m.batterie, derniereSynchro = m.derniereSynchro ?: avant.derniereSynchro, direct = m.direct)
+                appli?.let { AlertesMontre.etat(it, m) }
+            }
+            is Pouls -> {
+                val l = (_pouls.value + m).filter { m.t - it.t <= 60_000 }
+                _pouls.value = l.takeLast(120)
+            }
+            is Demande -> appli?.let { NotifsMontre.demande(it, m) }
+            else -> recolte?.message(m)
+        }
+    }
+
+    private fun recuDonnee(c: Context, r: RecuMontre) {
+        Log.i(JOURNAL, when (r) { is RecuMontre.UnJour -> "jour reçu"; is RecuMontre.UneNuit -> "nuit reçue"; is RecuMontre.UneSeance -> "séance reçue"; is RecuMontre.UnFit -> "fichier FIT reçu" })
+        _etat.value = _etat.value.copy(file = file?.etat() ?: _etat.value.file)
+        AlertesMontre.recu(c, r)
+        envoie()
+    }
+
+    /** La page d'Igor Connect dans le magasin des versions d'Igor (GitHub), quand elle n'est pas installée. */
+    fun installer(ctx: Context) {
+        runCatching {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Blend0963/igor-android/releases/latest")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
