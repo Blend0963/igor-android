@@ -20,8 +20,11 @@ import kotlin.math.abs
  * shows each message once, follows the fresh orders and acknowledges them.
  */
 
-/** A notification from Igor: plain text, never HTML, bounded (80 and 1000 characters). */
-data class DeviceMessage(val id: String, val title: String, val text: String, val at: Long)
+/**
+ * A notification from Igor: plain text, never HTML, bounded (80 and 1000 characters). [trace] : le message `retour`
+ * du mur (M2), le tracé seul d'une séance qui finit à la maison, pour les tablettes ([RetourMur]) ; null sinon.
+ */
+data class DeviceMessage(val id: String, val title: String, val text: String, val at: Long, val trace: List<work.igor.commun.explorer.PointGeo>? = null)
 
 /** Where « ouvrir » leads: the conversation, or a board (and one of its views). */
 sealed interface OpenTarget {
@@ -107,6 +110,8 @@ internal object Inbox {
 
     fun message(o: JsonObject): Event? {
         val id = o.id() ?: return null
+        // Le retour à la maison sur le mur : seulement des coordonnées, lues strictement ; le reste du message est ignoré.
+        if (o.str("kind") == "retour") return RetourMur.points(o)?.let { Event.Message(DeviceMessage(id, "", "", o.long("at") ?: 0, trace = it)) } ?: Event.Ignored(id)
         if (o.str("kind") != "notification") return Event.Ignored(id)
         val title = plain(o.str("title") ?: "", 80)
         val text = plain(o.str("text") ?: "", 1000)
@@ -337,6 +342,9 @@ object DeviceRules {
     const val TABLET = "tablette"
     const val CAR = "autoradio"
     const val PHONE = "telephone"
+
+    /** Le retour à la maison sur le mur (M2) : le tracé seul, sur la tablette seulement (jamais le téléphone ni l'autoradio). */
+    fun retourMur(role: String?): Boolean = role == TABLET
 
     /** « Position du téléphone » is offered to every role but the tablet and the car radio (an unknown role: a phone). */
     fun sendsOwnPosition(role: String?): Boolean = role != TABLET && role != CAR

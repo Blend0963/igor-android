@@ -15,7 +15,7 @@ class GuidageEnCoursTest {
 
     @Test fun laProchaineManoeuvreAvecSaDistance() {
         val r = GuidageEnCours.resume("Le bureau", Bandeau("arrow-right", "300 m", "Tournez à droite"))
-        assertEquals(ResumeGuidage("Le bureau", "300 m · Tournez à droite"), r)
+        assertEquals(ResumeGuidage("Le bureau", "300 m · Tournez à droite"), r.copy(fleche = null))
     }
 
     @Test fun leResumePorteLaDistanceRestante() {

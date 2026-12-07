@@ -124,6 +124,8 @@ data class ReglagesSite(
     val minutes: Int = 10,
     val objectifPas: Int? = null,
     val objectifKmSemaine: Double? = null,
+    /** « Retour à la maison sur le mur » (M2) : le tracé d'une séance finie près de la maison, montré aux tablettes. */
+    val murRetour: Boolean = false,
 ) {
     fun seuils() = Seuils(seuilHaut, seuilBas, minutes)
 
@@ -131,6 +133,7 @@ data class ReglagesSite(
     fun json(): String = buildJsonObject {
         put("seuilHaut", seuilHaut); put("seuilBas", seuilBas); put("minutes", minutes)
         put("zonesMax", zonesMax); put("objectifPas", objectifPas); put("objectifKmSemaine", objectifKmSemaine)
+        put("murRetour", murRetour)
     }.toString()
 }
 
@@ -200,6 +203,7 @@ object LecturesSite {
             minutes = o.entier("minutes")?.takeIf { it in 1..120 } ?: d.minutes,
             objectifPas = o.entier("objectifPas")?.takeIf { it in 1..200_000 },
             objectifKmSemaine = o.reel("objectifKmSemaine")?.takeIf { it > 0 && it <= 2_000 },
+            murRetour = o.nombre("murRetour")?.booleanOrNull ?: d.murRetour,
         )
     }
 

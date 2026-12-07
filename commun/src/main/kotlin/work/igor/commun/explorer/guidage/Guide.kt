@@ -25,6 +25,10 @@ data class Bandeau(
     /** Rond-point : le rang de la sortie et son cap (croquis 78) ; étape : son numéro. */
     val rang: Int? = null,
     val angle: Int? = null,
+    /** La rue de la manœuvre (pour la montre), même quand [texte] est encore court. */
+    val rue: String = "",
+    /** Change à chaque nouvelle manœuvre (sa place sur le parcours) : la montre ne reçoit qu'une notification par manœuvre. */
+    val cle: String = "",
 )
 
 /** Ce qui reste : distance, secondes, l'heure d'arrivée, les minutes de bouchons, l'heure de la prochaine étape. */
@@ -155,8 +159,8 @@ class Guide(
                 annonces += Annonce(Manoeuvres.annonce(c, dn, etage == 3), SorteAnnonce.VIRAGE)
             }
             Bandeau(c.picto, Manoeuvres.metres(dn), texte, p.puis(prochain), if (bientot) Manoeuvres.direction(c, texte) else "",
-                if (bientot) c.numeros else emptyList(), p.voies(a, r.vitesse), rang = c.rang, angle = c.angle)
-        } else Bandeau(Pictos.ARRIVEE, Manoeuvres.metres(reste), destination.nom)
+                if (bientot) c.numeros else emptyList(), p.voies(a, r.vitesse), rang = c.rang, angle = c.angle, rue = c.route, cle = cle)
+        } else Bandeau(Pictos.ARRIVEE, Manoeuvres.metres(reste), destination.nom, rue = destination.nom, cle = "arrivee")
 
         val secondes = p.secondesRestantes(a)
         val bouchons = if (p.itineraire.source == "tomtom" && p.itineraire.retardS >= 60) (p.itineraire.retardS / 60).roundToInt() else 0

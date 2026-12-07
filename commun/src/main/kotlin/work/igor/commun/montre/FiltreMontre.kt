@@ -55,6 +55,19 @@ data class ReglagesMontre(
     val alerteMontre: Boolean = true,
     /** La montre vibre aussi pour une alerte. */
     val vibrer: Boolean = false,
+    // M2 : ce que la montre fait de plus.
+    /** La météo d'igor-geo, donnée à la montre (à la connexion, toutes les 30 min, à sa demande). */
+    val meteo: Boolean = true,
+    /** Ce qui joue sur le téléphone, et les commandes de la montre. */
+    val musique: Boolean = true,
+    /** « Trouver le téléphone » lancé de la montre fait sonner le téléphone. */
+    val trouverTelephone: Boolean = true,
+    /** Les flèches du guidage d'Explorer, une notification par manœuvre. */
+    val flechesGuidage: Boolean = true,
+    /** La maison au poignet : une notification « La maison » avec les actions des tuiles choisies. */
+    val maisonPoignet: Boolean = false,
+    /** Les tuiles choisies (entités), [MaisonPoignet.MAX] au plus, jamais une serrure ni l'alarme. */
+    val maisonTuiles: List<String> = emptyList(),
 ) {
     fun json(): String = buildJsonObject {
         put("messages", messages); put("agenda", agenda); put("autres", autres)
@@ -63,6 +76,8 @@ data class ReglagesMontre(
         put("filtreSport", filtreSport); put("filtreVoiture", filtreVoiture); put("synchroMin", synchroMin)
         put("alertePouls", alertePouls); put("alerteNuit", alerteNuit); put("alerteSeance", alerteSeance); put("alerteMontre", alerteMontre)
         put("vibrer", vibrer)
+        put("meteo", meteo); put("musique", musique); put("trouverTelephone", trouverTelephone); put("flechesGuidage", flechesGuidage)
+        put("maisonPoignet", maisonPoignet); put("maisonTuiles", JsonArray(maisonTuiles.map(::JsonPrimitive)))
     }.toString()
 
     companion object {
@@ -85,6 +100,11 @@ data class ReglagesMontre(
                 synchroMin = (o["synchroMin"] as? JsonPrimitive)?.intOrNull?.takeIf { it in SYNCHROS } ?: d.synchroMin,
                 alertePouls = b("alertePouls", d.alertePouls), alerteNuit = b("alerteNuit", d.alerteNuit),
                 alerteSeance = b("alerteSeance", d.alerteSeance), alerteMontre = b("alerteMontre", d.alerteMontre), vibrer = b("vibrer", d.vibrer),
+                meteo = b("meteo", d.meteo), musique = b("musique", d.musique), trouverTelephone = b("trouverTelephone", d.trouverTelephone),
+                flechesGuidage = b("flechesGuidage", d.flechesGuidage), maisonPoignet = b("maisonPoignet", d.maisonPoignet),
+                maisonTuiles = (o["maisonTuiles"] as? JsonArray)?.let { l ->
+                    MaisonPoignet.garde(l.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content })
+                } ?: d.maisonTuiles,
             )
         }
     }
