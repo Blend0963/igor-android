@@ -102,6 +102,8 @@ fun BoardView(
     fill: Boolean = false,
     /** La tablette : aucun texte d'erreur ni avis ; un petit point dans un coin quand la maison n'est pas en direct. */
     quiet: Boolean = false,
+    /** Un onglet de l'application au bout de ceux de la maison (« Santé ») : le toucher ouvre sa page. */
+    extraTab: ExtraTab? = null,
 ) {
     var ticking by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(now) { while (now == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); ticking = LocalDateTime.now() } }
@@ -125,7 +127,7 @@ fun BoardView(
                     "‹  ${board.title}", style = style.copy(fontSize = 20.sp),
                     modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 8.dp, vertical = 10.dp),
                 )
-                if (showTabs && board.tabs.size > 1) Tabs(board, pages.getOrNull(pager.targetPage)?.path ?: current?.path, onView)
+                if (showTabs && (board.tabs.size > 1 || extraTab != null)) Tabs(board, pages.getOrNull(pager.targetPage)?.path ?: current?.path, onView, extraTab)
                 val said = if (quiet) null else notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
@@ -221,7 +223,7 @@ private fun FilledTiles(cards: List<Card.Tiles>, env: CardEnv) {
  * l'ouverture, en glissant ensuite (voir [work.igor.commun.TabScroll]).
  */
 @Composable
-private fun Tabs(board: Board, current: String?, onView: (String) -> Unit) {
+private fun Tabs(board: Board, current: String?, onView: (String) -> Unit, extra: ExtraTab? = null) {
     val scroll = rememberScrollState()
     // Où est chaque onglet dans le contenu de la rangée (pixels, indépendant du défilement), et la largeur visible.
     val placed = remember(board) { mutableStateMapOf<String, Pair<Int, Int>>() }
@@ -258,8 +260,21 @@ private fun Tabs(board: Board, current: String?, onView: (String) -> Unit) {
                 Box(Modifier.height(2.dp).width(28.dp).background(if (on) IgorColors.rouge else IgorColors.fond))
             }
         }
+        // L'onglet de l'application, après ceux de la maison : jamais choisi ici, il ouvre sa propre page.
+        if (extra != null) Column(
+            Modifier.clip(RoundedCornerShape(10.dp)).semantics { selected = false }
+                .clickable(role = Role.Tab, onClick = extra.onOpen).padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(extra.title, style = style.copy(fontSize = 15.sp, color = IgorColors.sourd))
+            Spacer(Modifier.height(5.dp))
+            Box(Modifier.height(2.dp).width(28.dp).background(IgorColors.fond))
+        }
     }
 }
+
+/** Un onglet de l'application dans la rangée de la maison : son nom, et ce que le toucher ouvre. */
+data class ExtraTab(val title: String, val onOpen: () -> Unit)
 
 /** The bar at the bottom: the conversation with Igor (croquis 51). */
 @Composable

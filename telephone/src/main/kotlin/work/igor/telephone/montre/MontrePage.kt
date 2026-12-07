@@ -72,7 +72,8 @@ fun MontrePage(onRetour: () -> Unit) {
     remember { Montre.branche(ctx); 0 }
     val etat by Montre.etat.collectAsState()
     val pouls by Montre.pouls.collectAsState()
-    var onglet by rememberSaveable { mutableStateOf(if (Montre.etat.value.nom == null && Montre.installee(ctx)) OngletMontre.Montre else OngletMontre.Sante) }
+    // Pas de montre appairée et rien de gardé (Connect à installer ou à appairer) : l'onglet Montre, qui dit quoi faire.
+    var onglet by rememberSaveable { mutableStateOf(if (Montre.etat.value.nom == null && (Montre.installee(ctx) || !montreVisible(ctx))) OngletMontre.Montre else OngletMontre.Sante) }
     var ongletSante by rememberSaveable { mutableStateOf(OngletSante.Aujourdhui) }
     var coeur by rememberSaveable { mutableStateOf(false) }
     var seanceOuverte by rememberSaveable { mutableStateOf<String?>(null) }
@@ -217,7 +218,7 @@ private fun probleme(e: Exception, cache: Boolean): String {
     return if (cache) "$raison Voici ce qui est gardé sur le téléphone." else raison
 }
 
-/** Les pages de la montre se montrent si Igor Connect est installée, ou si le téléphone garde déjà des données. */
+/** La montre est-elle déjà là : Igor Connect installée, ou des données gardées sur le téléphone (sinon, l'onglet Montre d'abord). */
 fun montreVisible(ctx: Context): Boolean =
     Montre.installee(ctx) || Montre.aDesDonnees(ctx)
 
