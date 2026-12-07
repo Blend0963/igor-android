@@ -27,6 +27,9 @@ protobuf {
 
 dependencies {
     api(project(":connect-contrat"))
+    // Les classes communes reprises de Gadgetbridge (lecteur d'octets, CRC, temps Garmin, types de fichiers) et le
+    // décodeur FIT : une seule copie dans l'application.
+    api(project(":connect-fit"))
     api(libs.kotlinx.coroutines.core)
     implementation(libs.protobuf.javalite)
     implementation(libs.slf4j.api)
