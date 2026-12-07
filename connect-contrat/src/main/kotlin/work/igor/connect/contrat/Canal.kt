@@ -1,0 +1,26 @@
+package work.igor.connect.contrat
+
+/**
+ * Le transport entre les deux applications : un service lié d'Igor Connect (action [ACTION], paquet [PAQUET_CONNECT]),
+ * exporté seulement aux applications qui ont la permission de signature [PERMISSION] (déclarée à l'identique par les
+ * deux applications, signées de la même clé). Les échanges passent par un `android.os.Messenger` :
+ *
+ * - `what` = [QUOI_JSON] : `data.getString(CLE_JSON)` porte un message du contrat (Wire) ; le client met son propre
+ *   Messenger dans `replyTo` : c'est là que Connect envoie Etat, Pouls, Disponible, Demande.
+ * - `what` = [QUOI_FICHIER] : la réponse à Lire. `CLE_JSON` porte l'en-tête (Fichier) et `CLE_FICHIER` un
+ *   `ParcelFileDescriptor` ouvert en lecture seule sur la donnée.
+ *
+ * Connect vérifie aussi, à la liaison, que l'appelant est le paquet [PAQUET_IGOR] ; Igor vérifie que le service vient
+ * du paquet [PAQUET_CONNECT] signé de la même clé.
+ */
+object Canal {
+    const val QUOI_JSON = 1
+    const val QUOI_FICHIER = 2
+    const val CLE_JSON = "json"
+    const val CLE_FICHIER = "fichier"
+    const val ACTION = "work.igor.connect.LIER"
+    const val PAQUET_CONNECT = "work.igor.connect"
+    const val SERVICE = "work.igor.connect.ConnectService"
+    const val PAQUET_IGOR = "work.igor.telephone"
+    const val PERMISSION = "work.igor.permission.CONNECT"
+}

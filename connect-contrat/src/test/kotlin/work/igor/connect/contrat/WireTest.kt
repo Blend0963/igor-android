@@ -1,0 +1,101 @@
+package work.igor.connect.contrat
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WireTest {
+    private val flux = Flux(
+        t = listOf(0, 1, 2),
+        lat = listOf(45.1, 45.2, null),
+        lon = listOf(5.1, 5.2, null),
+        alt = listOf(200.0, 201.5, 203.0),
+        bpm = listOf(120, 130, 140),
+        cadence = listOf(80, 82, 84),
+        vitesse = listOf(2.5, 2.6, 2.7),
+        temp = emptyList(),
+    )
+    private val seance = Seance(
+        id = "s-1-2", sport = "course", debut = 1_000L, dureeS = 3, distanceM = 10.0, dPlus = 3.0, dMoins = 0.0,
+        calories = 1, poulsMoy = 130, poulsMax = 140, cadenceMoy = 82,
+        tours = listOf(Tour(1_000L, 3, 10.0)), flux = flux, fitId = "f-1",
+    )
+
+    @Test fun allerRetourDeConnect() {
+        val messages = listOf(
+            Etat(connectee = true, batterie = 80, derniereSynchro = 5L, nom = "Instinct 2", direct = false),
+            Pouls(t = 1L, bpm = 60, repos = 52),
+            Disponible(id = "a", sorte = Sorte.Seance, taille = 42L),
+            Demande(sorte = SorteDemande.Reponse, notification = "n1", action = "r1", texte = "J'arrive"),
+        )
+        for (m in messages) assertEquals(m, Wire.decodeDeConnect(Wire.encode(m)))
+    }
+
+    @Test fun allerRetourVersConnect() {
+        val ordres = listOf(
+            Notifier("n1", "SMS", "Paul", "Tu viens ?", listOf("Oui", "Non"), 3L),
+            Retirer("n1"), Appel(EtatAppel.Sonne, "Paul"), Direct(true), Synchroniser, Oublier, Lire("a"), Accuser("a"),
+            Appairer, Reglages(15),
+        )
+        for (o in ordres) assertEquals(o, Wire.decodeVersConnect(Wire.encode(o)))
+    }
+
+    @Test fun allerRetourDesDonnees() {
+        val jour = Jour("2026-12-07", listOf(PointJour(1L, 60, 20, 80, 97, 14.5, 100)), repos = 52, pas = 100, calories = 2000)
+        val nuit = Nuit("n-1", 0L, 10L, listOf(Phase(0L, 10L, TypePhase.Profond)), score = 80)
+        assertEquals(jour, Wire.decodeJour(Wire.encode(jour)))
+        assertEquals(nuit, Wire.decodeNuit(Wire.encode(nuit)))
+        assertEquals(seance, Wire.decodeSeance(Wire.encode(seance)))
+    }
+
+    @Test fun uneVersionPlusRecenteEstIgnoree() {
+        assertNull(Wire.decodeDeConnect("""{"v":2,"type":"pouls","t":1,"bpm":60}"""))
+    }
+
+    @Test fun unTypeInconnuEstIgnore() {
+        assertNull(Wire.decodeDeConnect("""{"v":1,"type":"bonjour"}"""))
+        assertNull(Wire.decodeVersConnect("""{"v":1,"type":"pouls","t":1,"bpm":60}"""))
+    }
+
+    @Test fun unJsonCasseEstIgnore() {
+        assertNull(Wire.decodeDeConnect("{"))
+        assertNull(Wire.decodeDeConnect("[]"))
+        assertNull(Wire.decodeSeance("""{"v":1}"""))
+    }
+
+    @Test fun lesTextesSontBornes() {
+        val n = Notifier("n", "a".repeat(500), "t".repeat(300), "x".repeat(5_000), List(9) { "r".repeat(100) }, 0L)
+        val lu = Wire.decodeVersConnect(Wire.encode(n)) as Notifier
+        assertEquals(1_000, lu.texte.length)
+        assertEquals(200, lu.titre.length)
+        assertEquals(8, lu.reponses.size)
+        assertTrue(lu.reponses.all { it.length == 60 })
+    }
+
+    @Test fun unFluxBoiteuxEstRefuse() {
+        val boiteux = seance.copy(flux = flux.copy(bpm = listOf(1)))
+        assertNull(Wire.decodeSeance(Wire.encode(boiteux)))
+    }
+
+    @Test fun uneColonneVideEstPermise() {
+        assertEquals(seance, Wire.decodeSeance(Wire.encode(seance)))
+        assertTrue(Wire.decodeSeance(Wire.encode(seance))!!.flux.temp.isEmpty())
+    }
+
+    @Test fun unSportInconnuDevientAutre() {
+        assertEquals("autre", Wire.decodeSeance(Wire.encode(seance.copy(sport = "curling")))!!.sport)
+    }
+
+    @Test fun tropDePointsEstRefuse() {
+        val n = Flux.MAX_POINTS + 1
+        val gros = Flux(t = List(n) { it }, lat = emptyList(), lon = emptyList(), alt = emptyList(), bpm = List(n) { 60 },
+            cadence = emptyList(), vitesse = emptyList(), temp = emptyList())
+        assertNull(Wire.decodeSeance(Wire.encode(seance.copy(flux = gros))))
+    }
+
+    @Test fun leFichierAnnonceSonIdentifiant() {
+        val f = Fichier("a", Sorte.Fit)
+        assertEquals(f, Wire.decodeFichier(Wire.encode(f)))
+    }
+}

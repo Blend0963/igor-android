@@ -48,4 +48,6 @@ include(":voiture", ":voiture-android", ":voiture-ecrans")
 include(":fleches-ecrans")
 // Igor Liaison : la petite application à part (cible Android 11) qui allume le Bluetooth et le connecte à la voiture.
 include(":liaison")
+// Igor Connect : la montre Garmin (application à part, AGPL-3.0, sans Internet) et son contrat avec Igor (MIT).
+include(":connect-contrat")
 if (mapboxDownloads != null) include(":explorer")
