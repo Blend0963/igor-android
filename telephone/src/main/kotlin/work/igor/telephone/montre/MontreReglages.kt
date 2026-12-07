@@ -36,6 +36,8 @@ class ActionsMontre(
     val onSynchroniser: () -> Unit = {},
     val onInstaller: () -> Unit = {},
     val onOublier: () -> Unit = {},
+    /** Efface tout le carnet de santé et de sport gardé sur le site (et le cache du téléphone) ; null : pas de bouton. */
+    val onEffacerTout: (() -> Unit)? = null,
 )
 
 private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02d".format(m % 60)}"
@@ -90,7 +92,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
 
             Section("Igor filtre")
             Interrupteur("La nuit, de ${hm(r.nuitDebut)} à ${hm(r.nuitFin)}", r.filtreNuit, "Rien, sauf les appels et messages des favoris et les alertes d'Igor.") { a.onReglages(r.copy(filtreNuit = it)) }
-            Interrupteur("En séance de sport", r.filtreSport, "Les appels seulement.") { a.onReglages(r.copy(filtreSport = it)) }
+            // « En séance de sport » viendra quand la montre dira qu'une séance est en cours (le contrat ne le porte pas encore).
             Interrupteur("En voiture", r.filtreVoiture, "Rien : l'autoradio s'en charge.") { a.onReglages(r.copy(filtreVoiture = it)) }
 
             Section("Synchronisation")
@@ -145,6 +147,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                 ).forEach { Ligne("·", IgorColors.pale, it) }
             }
 
+            a.onEffacerTout?.let { BoutonConfirme("Effacer ma santé et mon sport sur le site", "Tout effacer pour de bon ?", it) }
             if (e.nom != null) Bouton("Oublier la montre", a.onOublier, Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth(), SorteBouton.DANGER)
         }
     }

@@ -60,6 +60,7 @@
     <permission
         android:name="work.igor.permission.CONNECT"
         android:label="Parler à Igor Connect (la montre)"
+        android:description="@string/connect_permission_description"
         android:protectionLevel="signature" />
     <uses-permission android:name="work.igor.permission.CONNECT" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

@@ -168,7 +168,18 @@ fun MontrePage(onRetour: () -> Unit) {
                             Text(detailProbleme ?: "Chargement…", style = txt.copy(fontSize = 15.sp, color = IgorColors.pale), modifier = Modifier.padding(18.dp))
                         }
                         courbes -> CourbesVue(d, site?.zonesMax, { courbes = false })
-                        else -> SeanceVue(d, mode, { mode = it }, site?.zonesMax, maintenant, zone, { seanceOuverte = null }, { courbes = true }, carte)
+                        else -> SeanceVue(d, mode, { mode = it }, site?.zonesMax, maintenant, zone, { seanceOuverte = null }, { courbes = true }, carte,
+                            onEffacer = {
+                                val id = d.seance.id
+                                scope.launch {
+                                    val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.efface(id) != null }.getOrDefault(false)
+                                    if (fait) {
+                                        cache.efface("seance-$id")
+                                        sport = sport.copy(liste = sport.liste?.let { l -> l.copy(seances = l.seances.filter { it.id != id }) })
+                                        seanceOuverte = null
+                                    } else detailProbleme = "L'effacement n'a pas pu se faire : le site ne répond pas."
+                                }
+                            })
                     }
                 }
                 onglet == OngletMontre.Sport -> SportVue(sport.copy(montre = etat), maintenant, zone) { seanceOuverte = it }
@@ -188,6 +199,12 @@ fun MontrePage(onRetour: () -> Unit) {
                     onSynchroniser = { Montre.synchroniser() },
                     onInstaller = { Montre.installer(ctx) },
                     onOublier = { Montre.oublier(); sante = DonneesSante(); sport = DonneesSport() },
+                    onEffacerTout = {
+                        scope.launch {
+                            val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.effaceTout() != null }.getOrDefault(false)
+                            if (fait) { withContext(Dispatchers.IO) { cache.vide() }; sante = DonneesSante(); sport = DonneesSport() }
+                        }
+                    },
                 ))
             }
         }

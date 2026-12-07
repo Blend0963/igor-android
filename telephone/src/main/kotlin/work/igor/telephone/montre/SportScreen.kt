@@ -181,7 +181,7 @@ val carteDessinee: CarteSeance = { m, s, a -> TraceDessinee(trace(s.flux), a, m.
 /** Une séance (croquis 84, écran 6) : le tracé coloré, les chiffres, les meilleurs temps, la météo, les portions (du site). */
 @Composable
 fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit, zonesMax: Int?, maintenant: Long, zone: ZoneId,
-              onRetour: () -> Unit, onCourbes: () -> Unit, carte: CarteSeance = carteDessinee) {
+              onRetour: () -> Unit, onCourbes: () -> Unit, carte: CarteSeance = carteDessinee, onEffacer: (() -> Unit)? = null) {
     val s = d.seance
     val zones = Zones.de(d.resume.zonesMax ?: zonesMax, s.poulsMax)
     val arrets = remember(s, mode, zones) { couleurs(s.flux, mode, zones) }
@@ -233,7 +233,16 @@ fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit,
             }
         }
         if (s.flux.t.size >= 2) work.igor.telephone.coeur.Bouton("Courbes et rejouer", onCourbes, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth())
+        if (onEffacer != null) BoutonConfirme("Effacer cette séance", "Effacer pour de bon ?", onEffacer)
     }
+}
+
+/** Un bouton qui efface : un premier appui demande la confirmation, le second efface. */
+@Composable
+internal fun BoutonConfirme(texte: String, confirmation: String, onConfirme: () -> Unit) {
+    var arme by remember { mutableStateOf(false) }
+    work.igor.telephone.coeur.Bouton(if (arme) confirmation else texte, { if (arme) { arme = false; onConfirme() } else arme = true },
+        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth(), work.igor.telephone.coeur.SorteBouton.DANGER)
 }
 
 /** Les mesures d'une séance au point [i], pour le curseur commun. */

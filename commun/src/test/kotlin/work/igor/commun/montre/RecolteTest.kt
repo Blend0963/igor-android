@@ -101,6 +101,15 @@ class CacheMontreTest {
         assertEquals(null, c.lit("resume"))
     }
 
+    @Test fun `une seance effacee sur le site sort du cache, pas les autres`() {
+        val c = CacheMontre(FauxRangement())
+        c.garde("seance-s1", "{}", t0)
+        c.garde("seance-s2", "{}", t0)
+        c.efface("seance-s1")
+        assertEquals(null, c.lit("seance-s1"))
+        assertEquals("{}", c.lit("seance-s2"))
+    }
+
     @Test fun `une cle bizarre n'ecrit rien`() {
         val r = FauxRangement()
         CacheMontre(r).garde("../x", "1", t0)

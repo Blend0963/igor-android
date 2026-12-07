@@ -219,8 +219,8 @@ class MontreLonguesShots {
     @Test fun reglagesEntier() = paparazzi.snapshot {
         Cadre(OngletMontre.Montre) {
             MontreReglagesVue(m.appairee.copy(file = EtatFileMontre(2, 1, m.h - 12 * 60_000L, work.igor.commun.montre.ArretMontre.entries.first())),
-                ReglagesMontre(), m.site, m.h, m.zone, ActionsMontre())
+                ReglagesMontre(), m.site, m.h, m.zone, ActionsMontre(onEffacerTout = {}))
         }
     }
-    @Test fun seanceEntiere() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { SeanceVue(m.detail, ModeCouleur.Pente, {}, 188, m.h, m.zone, {}, {}) } }
+    @Test fun seanceEntiere() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { SeanceVue(m.detail, ModeCouleur.Pente, {}, 188, m.h, m.zone, {}, {}, onEffacer = {}) } }
 }

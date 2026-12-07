@@ -22,6 +22,7 @@ import work.igor.commun.montre.nuitCourte
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Notifier
 import work.igor.telephone.MainActivity
+import work.igor.telephone.Notices
 import work.igor.telephone.R
 
 /** Une alerte prête à montrer : un titre et une phrase, jamais un diagnostic. */
@@ -59,8 +60,8 @@ object PhrasesAlertes {
  * « Igor · Santé ».
  */
 object AlertesMontre {
-    /** Les identifiants de ces notifications : [ALERTES_ID] + la sorte (0 à 3). À ranger dans Notices à l'assemblage. */
-    const val ALERTES_ID = 600
+    /** Les identifiants de ces notifications : [ALERTES_ID] + la sorte (0 à 3), rangés dans Notices. */
+    const val ALERTES_ID = Notices.MONTRE_ALERTES_ID
     const val CANAL = "sante"
     private const val PREFS = "montre-alertes"
 

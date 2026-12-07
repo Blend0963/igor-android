@@ -25,6 +25,11 @@ class CacheMontre(private val rangement: RangementFile) {
         }
     }
 
+    /** Oublie une réponse gardée (une séance effacée sur le site). */
+    fun efface(cle: String) {
+        if (CLE.matches(cle)) rangement.effacer("$cle.txt")
+    }
+
     fun vide() = rangement.noms().forEach(rangement::effacer)
 
     companion object {
