@@ -1,0 +1,364 @@
+// Igor Connect (AGPL-3.0, voir LICENSE) : le pilote de la montre, sans Android (essayable sur la JVM).
+package work.igor.connect
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import work.igor.connect.contrat.Accuser
+import work.igor.connect.contrat.Appairer
+import work.igor.connect.contrat.Appel
+import work.igor.connect.contrat.DeConnect
+import work.igor.connect.contrat.Direct
+import work.igor.connect.contrat.Etat
+import work.igor.connect.contrat.Fichier
+import work.igor.connect.contrat.Lire
+import work.igor.connect.contrat.Notifier
+import work.igor.connect.contrat.Oublier
+import work.igor.connect.contrat.Pouls
+import work.igor.connect.contrat.Reglages
+import work.igor.connect.contrat.Retirer
+import work.igor.connect.contrat.Sorte
+import work.igor.connect.contrat.Synchroniser
+import work.igor.connect.contrat.VersConnect
+import work.igor.connect.contrat.Wire
+import work.igor.connect.fit.Lecteur
+import work.igor.connect.fit.Lu
+import work.igor.connect.montre.EtatSession
+import work.igor.connect.montre.Notifications
+import work.igor.connect.montre.Ouverture
+import work.igor.connect.montre.Rangement
+import work.igor.connect.montre.Session
+import java.io.IOException
+import java.time.ZoneId
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * Le pilote : il reçoit les ordres d'Igor ([recevoir]), tient une Session par connexion à la montre, synchronise à
+ * chaque retour de la montre puis toutes les `synchroMin` minutes, lit chaque fichier reçu avec le Lecteur, range la
+ * donnée du contrat dans le Dépôt et l'annonce à Igor (Disponible). Il relaie le pouls en direct (seulement pendant un
+ * abonnement), les notifications et les réponses de la montre. Rien d'Android ici : le Bluetooth est derrière
+ * [Liaison], Igor derrière [Sortie].
+ */
+class Pilote(
+    private val depot: Depot,
+    private val liaison: Liaison,
+    private val journal: Journal,
+    private val horloge: () -> Long,
+    private val scope: CoroutineScope,
+    private val io: CoroutineContext = Dispatchers.IO,
+    private val zone: ZoneId = ZoneId.systemDefault(),
+) {
+    /** Le seul destinataire (l'application Igor liée) ; null quand personne n'écoute. */
+    @Volatile var client: Sortie? = null
+
+    private val _etat = MutableStateFlow(Etat(connectee = false, derniereSynchro = depot.derniereSynchro))
+    val etat: StateFlow<Etat> = _etat.asStateFlow()
+
+    private val _pouls = MutableSharedFlow<Pouls>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Le pouls en direct, pendant un abonnement seulement ; jamais gardé. */
+    val pouls: SharedFlow<Pouls> = _pouls.asSharedFlow()
+
+    private val ordres = Channel<VersConnect>(Channel.UNLIMITED)
+    private val versMontre = Channel<VersConnect>(Channel.UNLIMITED) // Notifier, Retirer, Appel
+    private val demandeSynchro = Channel<Unit>(Channel.CONFLATED)
+    private val aLire = Channel<Unit>(Channel.CONFLATED)
+    private val reveil = Channel<Unit>(Channel.CONFLATED)
+    private val directVoulu = MutableStateFlow(false)
+    @Volatile private var session: Session? = null
+    private var boucle: Job? = null
+    private var demarre = false
+
+    /** Le rangement donné à la Session : le Dépôt, et le signal de lire ce qui vient d'arriver. */
+    private val rangement = object : Rangement {
+        override fun garder(nom: String, type: Int, octets: ByteArray): String =
+            depot.garder(nom, type, octets).also { aLire.trySend(Unit) }
+
+        override fun dejaRecu(cle: String): Boolean = depot.dejaRecu(cle)
+    }
+
+    @Synchronized
+    fun demarrer() {
+        if (demarre) return
+        demarre = true
+        scope.launch(io) {
+            runCatching { depot.purger() }
+            for (o in ordres) {
+                try {
+                    traiter(o)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Un ordre qui échoue n'arrête pas les suivants.
+                }
+            }
+        }
+        scope.launch(io) { for (s in aLire) lireLesEntrants() }
+        aLire.trySend(Unit) // ce qui a été reçu avant un arrêt de l'application
+        boucle = lancerLaBoucle()
+    }
+
+    /** Un ordre d'Igor (ou de l'écran « Essai ») ; il est traité dans l'ordre d'arrivée, sans attendre ici. */
+    fun recevoir(ordre: VersConnect) {
+        ordres.trySend(ordre)
+    }
+
+    /** Un nouveau client : l'état, puis tout ce qui attend encore son accusé. */
+    fun annoncer() {
+        val c = client ?: return
+        runCatching {
+            c.message(_etat.value)
+            depot.disponibles().forEach { c.message(it) }
+        }
+    }
+
+    /** Igor n'écoute plus : le pouls en direct s'arrête (la batterie de la montre d'abord). */
+    fun clientParti() {
+        client = null
+        directVoulu.value = false
+    }
+
+    /** La montre est revenue à portée (Android l'a vue) : on n'attend pas la fin de la pause pour s'y connecter. */
+    fun montreRevenue() {
+        reveil.trySend(Unit)
+    }
+
+    // ---------- Les ordres ----------
+
+    private suspend fun traiter(o: VersConnect) {
+        when (o) {
+            is Notifier, is Retirer, is Appel ->
+                if (session != null) versMontre.trySend(o) else if (o is Notifier) journal.note(Evenement.NotificationNonTransmise)
+            is Direct -> directVoulu.value = o.actif
+            Synchroniser -> {
+                demandeSynchro.trySend(Unit)
+                if (session == null) reveil.trySend(Unit)
+            }
+            is Lire -> {
+                val (sorte, fichier) = depot.fichier(o.id) ?: return
+                client?.fichier(Fichier(o.id, sorte), fichier)
+                journal.note(Evenement.DonneeLue)
+            }
+            is Accuser -> if (depot.accuser(o.id)) journal.note(Evenement.DonneeAccusee)
+            is Reglages -> if (o.synchroMin in SYNCHROS) depot.synchroMin = o.synchroMin
+            Appairer -> {
+                journal.note(Evenement.Appairage)
+                liaison.appairer()
+            }
+            Oublier -> oublier()
+        }
+    }
+
+    private suspend fun oublier() {
+        boucle?.cancelAndJoin()
+        session = null
+        directVoulu.value = false
+        runCatching { liaison.oublier() }
+        depot.toutEffacer()
+        journal.effacer()
+        journal.note(Evenement.Oubli)
+        publier(Etat(connectee = false))
+        boucle = lancerLaBoucle()
+    }
+
+    // ---------- La montre ----------
+
+    private fun lancerLaBoucle(): Job = scope.launch {
+        liaison.appairee.collectLatest { appairee -> if (appairee) tenirLaMontre() }
+    }
+
+    /** Se connecter, tenir la session jusqu'à la coupure, puis recommencer (pauses croissantes après un échec). */
+    private suspend fun tenirLaMontre() {
+        var echecs = 0
+        while (true) {
+            val connexion = try {
+                liaison.connecter()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (connexion == null) {
+                journal.note(Evenement.ConnexionEchouee)
+                patienter(PAUSES[minOf(echecs, PAUSES.lastIndex)])
+                echecs++
+                continue
+            }
+            echecs = 0
+            try {
+                tenir(connexion)
+            } finally {
+                session = null
+                runCatching { connexion.fermer() }
+                publier(_etat.value.copy(connectee = false, batterie = null, direct = false))
+            }
+            patienter(PAUSE_APRES_COUPURE)
+        }
+    }
+
+    private suspend fun patienter(ms: Long) {
+        withTimeoutOrNull(ms) { reveil.receive() }
+    }
+
+    private suspend fun tenir(c: Connexion) = coroutineScope {
+        val travail = SupervisorJob(coroutineContext[Job])
+        val portee = CoroutineScope(coroutineContext + io + travail)
+        try {
+            val s = Session(c.gatt, horloge, rangement, portee)
+            if (s.ouvrir(c.premiere) is Ouverture.Echec) {
+                journal.note(Evenement.OuvertureEchouee)
+                return@coroutineScope
+            }
+            s.etat.value.numeroSerie?.let { depot.numeroSerie = it }
+            while (versMontre.tryReceive().isSuccess) Unit // les ordres d'avant la connexion sont périmés
+            session = s
+            journal.note(Evenement.MontreConnectee)
+            val notifs = Notifications(s)
+            portee.launch { s.etat.collect { publier(it) } }
+            portee.launch {
+                s.pouls.collect { p ->
+                    if (!directVoulu.value) return@collect
+                    val m = Pouls(p.t, p.bpm, p.repos)
+                    _pouls.tryEmit(m)
+                    envoyer(m)
+                }
+            }
+            portee.launch { notifs.demandes.collect { envoyer(it) } }
+            portee.launch {
+                for (o in versMontre) when (o) {
+                    is Notifier -> notifs.notifier(o)
+                    is Retirer -> notifs.retirer(o.id)
+                    is Appel -> notifs.appel(o)
+                    else -> Unit
+                }
+            }
+            portee.launch {
+                var avant = false
+                directVoulu.collect { voulu ->
+                    val fait = s.direct(voulu)
+                    when {
+                        voulu && fait -> journal.note(Evenement.DirectOuvert)
+                        voulu -> journal.note(Evenement.DirectRefuse)
+                        avant -> journal.note(Evenement.DirectFerme)
+                    }
+                    avant = voulu && fait
+                }
+            }
+            portee.launch { synchroniserSouvent(s) }
+            s.etat.first { !it.connectee }
+            journal.note(Evenement.MontrePerdue)
+            s.fermer()
+        } finally {
+            travail.cancel()
+        }
+    }
+
+    /** À chaque connexion (la montre revient), puis toutes les synchroMin minutes ou sur demande. */
+    private suspend fun synchroniserSouvent(s: Session) {
+        while (demandeSynchro.tryReceive().isSuccess) Unit
+        while (true) {
+            journal.note(Evenement.SynchroDebut)
+            s.synchroniser()
+            if (s.etat.value.connectee) {
+                depot.derniereSynchro = horloge()
+                publier(s.etat.value)
+                journal.note(Evenement.SynchroFinie)
+            }
+            aLire.trySend(Unit)
+            withTimeoutOrNull(depot.synchroMin * 60_000L) { demandeSynchro.receive() }
+        }
+    }
+
+    // ---------- Les fichiers reçus ----------
+
+    /** Lit chaque fichier reçu : la donnée va au Dépôt et est annoncée ; un fichier abîmé va de côté. */
+    private suspend fun lireLesEntrants() = withContext(io) {
+        for (e in depot.entrants()) {
+            val octets = try {
+                depot.lireEntrant(e)
+            } catch (_: IOException) {
+                continue
+            }
+            try {
+                when (val lu = Lecteur.lire(octets, depot.numeroSerie, zone)) {
+                    is Lu.UneSeance -> {
+                        val s = lu.seance
+                        // Le FIT brut d'abord : la séance annoncée peut toujours y renvoyer.
+                        s.fitId?.let { annoncer(depot.ecrire(it, Sorte.Fit, octets)) }
+                        annoncer(depot.ecrire(s.id, Sorte.Seance, Wire.encode(s).toByteArray()))
+                        journal.note(Evenement.SeanceRecue)
+                    }
+                    is Lu.UnJour -> lu.jours.forEach { j ->
+                        // Un fichier de suivi par moment de la journée : l'identifiant porte la clé du fichier.
+                        annoncer(depot.ecrire("j-${j.date}-${e.cle}", Sorte.Jour, Wire.encode(j).toByteArray()))
+                        journal.note(Evenement.JourRecu)
+                    }
+                    is Lu.UneNuit -> {
+                        annoncer(depot.ecrire(lu.nuit.id, Sorte.Nuit, Wire.encode(lu.nuit).toByteArray()))
+                        journal.note(Evenement.NuitRecue)
+                    }
+                    is Lu.Autre -> journal.note(Evenement.FichierIgnore)
+                    is Lu.Abime -> {
+                        depot.mettreDeCote(e)
+                        journal.note(Evenement.FichierAbime)
+                        continue
+                    }
+                }
+                depot.oublierEntrant(e)
+            } catch (_: IOException) {
+                journal.note(Evenement.RangementImpossible) // stockage : on réessaiera à la prochaine lecture
+            } catch (_: Exception) {
+                depot.mettreDeCote(e) // un identifiant refusé, une donnée impossible à écrire : de côté
+                journal.note(Evenement.FichierAbime)
+            }
+        }
+    }
+
+    // ---------- Vers Igor ----------
+
+    private fun annoncer(m: DeConnect) = envoyer(m)
+
+    private fun envoyer(m: DeConnect) {
+        runCatching { client?.message(m) }
+    }
+
+    private fun publier(e: EtatSession) = publier(
+        Etat(
+            connectee = e.connectee,
+            batterie = e.batterie,
+            derniereSynchro = depot.derniereSynchro,
+            nom = e.nom,
+            direct = e.direct,
+        ),
+    )
+
+    @Synchronized
+    private fun publier(e: Etat) {
+        if (_etat.value == e) return
+        _etat.value = e
+        envoyer(e)
+    }
+
+    private companion object {
+        val SYNCHROS = setOf(5, 15, 30, 60)
+        /** Les pauses après une connexion échouée : 10 s, 30 s, 1 min, 2 min, puis 5 min. */
+        val PAUSES = longArrayOf(10_000L, 30_000L, 60_000L, 120_000L, 300_000L)
+        const val PAUSE_APRES_COUPURE = 5_000L
+    }
+}

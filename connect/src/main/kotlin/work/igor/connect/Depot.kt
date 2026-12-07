@@ -1,0 +1,203 @@
+// Igor Connect (AGPL-3.0, voir LICENSE) : ce que Connect garde, dans son stockage privé, jusqu'à l'accusé d'Igor.
+package work.igor.connect
+
+import work.igor.connect.contrat.Disponible
+import work.igor.connect.contrat.Sorte
+import work.igor.connect.montre.Rangement
+import java.io.File
+import java.io.IOException
+import java.util.Properties
+
+/**
+ * Le dépôt de Connect, sous [racine] (filesDir/depot) :
+ * - `entrants/<clé>.<type>.fit` : les fichiers FIT tels que la montre les a remis, pas encore lus (ils survivent à un
+ *   arrêt de l'application : rien n'est perdu entre la remise et la lecture) ;
+ * - `donnees/<id>.<sorte>` : les données du contrat (JSON) et le FIT brut des séances, annoncés à Igor, effacés à
+ *   l'accusé ;
+ * - `misdecote/<heure>-<clé>.fit` : les fichiers illisibles, gardés 7 jours pour comprendre, jamais envoyés ;
+ * - `cles.txt` : les clés des fichiers reçus (90 jours), pour ne pas redemander un fichier à la montre ;
+ * - `reglages.properties` : la fréquence de synchronisation, le numéro de série, la dernière synchronisation.
+ *
+ * Les noms viennent de la montre (clés) ou du Lecteur (identifiants) : ils sont vérifiés avant de toucher un fichier
+ * (lettres minuscules, chiffres et tirets seulement), pour ne jamais sortir du dossier.
+ */
+class Depot(private val racine: File, private val horloge: () -> Long) : Rangement {
+    data class Entrant(val cle: String, val type: Int, val fichier: File)
+
+    private val entrants = File(racine, "entrants")
+    private val donnees = File(racine, "donnees")
+    private val deCote = File(racine, "misdecote")
+    private val fichierCles = File(racine, "cles.txt")
+    private val fichierReglages = File(racine, "reglages.properties")
+    private val cles = LinkedHashMap<String, Long>()
+    private val reglages = Properties()
+
+    init {
+        runCatching {
+            if (fichierCles.exists()) fichierCles.readLines().forEach { l ->
+                val (cle, t) = l.split(' ').takeIf { it.size == 2 } ?: return@forEach
+                val quand = t.toLongOrNull() ?: return@forEach
+                if (valide(cle)) cles[cle] = quand
+            }
+        }
+        runCatching { if (fichierReglages.exists()) fichierReglages.inputStream().use { reglages.load(it) } }
+    }
+
+    // ---------- Rangement (appelé par la Session, sous son verrou) ----------
+
+    @Synchronized
+    override fun garder(nom: String, type: Int, octets: ByteArray): String {
+        require(valide(nom)) { "nom de fichier refusé" }
+        ecrireSur(File(entrants, "$nom.$type.fit"), octets)
+        cles[nom] = horloge()
+        ecrireCles()
+        return nom
+    }
+
+    @Synchronized
+    override fun dejaRecu(cle: String): Boolean = cle in cles
+
+    // ---------- Les fichiers reçus, pas encore lus ----------
+
+    @Synchronized
+    fun entrants(): List<Entrant> = (entrants.listFiles() ?: emptyArray())
+        .mapNotNull { f ->
+            val m = ENTRANT.matchEntire(f.name) ?: return@mapNotNull null
+            Entrant(m.groupValues[1], m.groupValues[2].toInt(), f)
+        }
+        .sortedBy { it.fichier.name }
+
+    fun lireEntrant(e: Entrant): ByteArray = e.fichier.readBytes()
+
+    @Synchronized
+    fun oublierEntrant(e: Entrant) {
+        e.fichier.delete()
+    }
+
+    /** Un fichier illisible : gardé 7 jours dans misdecote/, jamais annoncé. */
+    @Synchronized
+    fun mettreDeCote(e: Entrant) {
+        deCote.mkdirs()
+        val cible = File(deCote, "${horloge()}-${e.cle}.fit")
+        if (!e.fichier.renameTo(cible)) {
+            ecrireSur(cible, e.fichier.readBytes())
+            e.fichier.delete()
+        }
+    }
+
+    @Synchronized
+    fun misDeCote(): List<String> = (deCote.listFiles() ?: emptyArray())
+        .mapNotNull { DE_COTE.matchEntire(it.name)?.groupValues?.get(2) }
+        .sorted()
+
+    // ---------- Les données annoncées à Igor ----------
+
+    @Synchronized
+    fun ecrire(id: String, sorte: Sorte, octets: ByteArray): Disponible {
+        require(valide(id)) { "identifiant refusé" }
+        ecrireSur(File(donnees, "$id.${sorte.name.lowercase()}"), octets)
+        return Disponible(id, sorte, octets.size.toLong())
+    }
+
+    @Synchronized
+    fun disponibles(): List<Disponible> = (donnees.listFiles() ?: emptyArray())
+        .mapNotNull { f -> donnee(f)?.let { (id, sorte) -> Disponible(id, sorte, f.length()) } }
+        .sortedBy { it.id }
+
+    /** Le fichier d'une donnée annoncée, ou null (inconnue, déjà accusée, identifiant douteux). */
+    @Synchronized
+    fun fichier(id: String): Pair<Sorte, File>? {
+        if (!valide(id)) return null
+        return Sorte.entries.firstNotNullOfOrNull { s ->
+            File(donnees, "$id.${s.name.lowercase()}").takeIf { it.isFile }?.let { s to it }
+        }
+    }
+
+    /** Igor a bien reçu la donnée : elle est effacée. */
+    @Synchronized
+    fun accuser(id: String): Boolean = fichier(id)?.second?.delete() ?: false
+
+    // ---------- Réglages ----------
+
+    var synchroMin: Int
+        @Synchronized get() = reglages.getProperty("synchroMin")?.toIntOrNull() ?: SYNCHRO_PAR_DEFAUT
+        @Synchronized set(v) = regler("synchroMin", v.toString())
+
+    var numeroSerie: Long?
+        @Synchronized get() = reglages.getProperty("numeroSerie")?.toLongOrNull()
+        @Synchronized set(v) = regler("numeroSerie", v?.toString())
+
+    var derniereSynchro: Long?
+        @Synchronized get() = reglages.getProperty("derniereSynchro")?.toLongOrNull()
+        @Synchronized set(v) = regler("derniereSynchro", v?.toString())
+
+    // ---------- Entretien ----------
+
+    /** Les fichiers mis de côté depuis plus de 7 jours et les clés de plus de 90 jours s'en vont. */
+    @Synchronized
+    fun purger() {
+        val maintenant = horloge()
+        (deCote.listFiles() ?: emptyArray()).forEach { f ->
+            val t = DE_COTE.matchEntire(f.name)?.groupValues?.get(1)?.toLongOrNull()
+            if (t == null || maintenant - t > DE_COTE_MS) f.delete()
+        }
+        val avant = cles.size
+        cles.entries.removeAll { maintenant - it.value > CLES_MS }
+        if (cles.size != avant) ecrireCles()
+    }
+
+    /** Oublier la montre : plus rien ne reste. */
+    @Synchronized
+    fun toutEffacer() {
+        racine.deleteRecursively()
+        cles.clear()
+        reglages.clear()
+    }
+
+    // ---------- Fichiers ----------
+
+    private fun regler(nom: String, valeur: String?) {
+        if (valeur == null) reglages.remove(nom) else reglages.setProperty(nom, valeur)
+        racine.mkdirs()
+        val tmp = File(racine, "reglages.properties.tmp")
+        tmp.outputStream().use { reglages.store(it, null) }
+        remplacer(tmp, fichierReglages)
+    }
+
+    private fun ecrireCles() {
+        ecrireSur(fichierCles, cles.entries.joinToString("") { "${it.key} ${it.value}\n" }.toByteArray())
+    }
+
+    /** Écrit d'abord à côté, puis remplace : un arrêt au milieu ne laisse jamais un fichier à moitié écrit. */
+    private fun ecrireSur(cible: File, octets: ByteArray) {
+        cible.parentFile?.mkdirs()
+        val tmp = File(cible.parentFile, cible.name + ".tmp")
+        tmp.writeBytes(octets)
+        remplacer(tmp, cible)
+    }
+
+    private fun remplacer(tmp: File, cible: File) {
+        if (tmp.renameTo(cible)) return
+        cible.delete()
+        if (!tmp.renameTo(cible)) throw IOException("écriture impossible")
+    }
+
+    private fun donnee(f: File): Pair<String, Sorte>? {
+        val point = f.name.lastIndexOf('.')
+        if (point <= 0) return null
+        val id = f.name.substring(0, point)
+        val sorte = Sorte.entries.firstOrNull { it.name.lowercase() == f.name.substring(point + 1) } ?: return null
+        return if (valide(id)) id to sorte else null
+    }
+
+    companion object {
+        const val SYNCHRO_PAR_DEFAUT = 15
+        private val NOM = Regex("[a-z0-9][a-z0-9-]{0,127}")
+        private val ENTRANT = Regex("([a-z0-9][a-z0-9-]{0,127})\\.(\\d{1,5})\\.fit")
+        private val DE_COTE = Regex("(\\d+)-([a-z0-9][a-z0-9-]{0,127})\\.fit")
+        private const val DE_COTE_MS = 7 * 24 * 3600 * 1000L
+        private const val CLES_MS = 90 * 24 * 3600 * 1000L
+
+        fun valide(nom: String): Boolean = NOM.matches(nom)
+    }
+}

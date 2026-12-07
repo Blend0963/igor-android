@@ -54,4 +54,6 @@ include(":connect-contrat")
 include(":connect-fit")
 // Le protocole Garmin repris de Gadgetbridge (bibliothèque JVM, AGPL-3.0), utilisé par l'application Igor Connect.
 include(":connect-garmin")
+// L'application Igor Connect (AGPL-3.0, sans Internet) : Bluetooth, service lié, dépôt, pilote, écran « Essai ».
+include(":connect")
 if (mapboxDownloads != null) include(":explorer")
