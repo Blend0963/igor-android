@@ -129,7 +129,8 @@ public class CommunicatorV2 implements ICommunicator {
             return;
         final Integer gfdiHandle = handleByService.get(Service.GFDI);
         if (gfdiHandle == null) {
-            LOG.error("CANNOT SEND GFDI MESSAGE, HANDLE NOT YET SET. MESSAGE {}", GB.lazyHexdump(message));
+            // Igor Connect : la taille seulement (un message peut porter le texte d'une notification).
+            LOG.error("CANNOT SEND GFDI MESSAGE, HANDLE NOT YET SET. {} bytes", message.length);
             return;
         }
         final byte[] payload = CobsCoDec.encode(message);
@@ -174,7 +175,7 @@ public class CommunicatorV2 implements ICommunicator {
                 LOG.warn("Got message for {}, but no callback found", service);
             }
         } else {
-            LOG.warn("Got message for unknown service on handle {}: {}", handle, GB.lazyHexdump(value));
+            LOG.warn("Got message for unknown service on handle {}: {} bytes", handle, value.length); // Igor Connect : sans le contenu
         }
 
         return true;

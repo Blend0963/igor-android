@@ -78,7 +78,8 @@ public abstract class GFDIMessage {
 
             return gfdiMessage;
         } catch (final Exception e) {
-            LOG.error("UNHANDLED GFDI MESSAGE TYPE {}, MESSAGE {}", messageType, message, e);
+            // Igor Connect : sans le contenu (un morceau de fichier FIT porte des données de santé).
+            LOG.error("UNHANDLED GFDI MESSAGE TYPE {}, {} bytes", messageType, message.length, e);
             return new UnhandledMessage(messageType);
         } finally {
             messageReader.warnIfLeftover(messageType, supportedType);
@@ -276,9 +277,9 @@ public abstract class GFDIMessage {
                 byteBuffer.get(leftover);
                 byteBuffer.position(pos);
                 if (supportedType){
-                    LOG.warn("Leftover bytes when parsing message type {}. Bytes: {}, complete message: {}", messageType, GB.hexdump(leftover), GB.hexdump(byteBuffer.array()));
+                    LOG.warn("Leftover bytes when parsing message type {}: {} bytes", messageType, leftover.length); // Igor Connect : sans le contenu
                 } else {
-                    LOG.warn("Unknown message type {}. Bytes: {}", messageType, GB.hexdump(leftover));
+                    LOG.warn("Unknown message type {}: {} bytes", messageType, leftover.length); // Igor Connect : sans le contenu
                 }
             }
         }
