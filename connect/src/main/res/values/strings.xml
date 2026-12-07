@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_description">Recevoir les données de la montre Garmin, lui envoyer les notifications du téléphone et suivre le pouls en direct.</string>
+</resources>

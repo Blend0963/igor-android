@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Igor Connect (AGPL-3.0) : tient la montre Garmin pour l'application Igor. Pas d'Internet : Android garantit
+     qu'elle ne joint personne (un essai lit le manifeste fusionné). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Seule l'application Igor signée de la même clé peut se lier à Connect (déclarée à l'identique par les deux). -->
+    <permission
+        android:name="work.igor.permission.CONNECT"
+        android:label="Parler à Igor Connect"
+        android:description="@string/permission_description"
+        android:protectionLevel="signature" />
+    <!-- Connect la demande aussi : Igor vérifie que le service qu'il lie vient d'une application qui l'a. -->
+    <uses-permission android:name="work.igor.permission.CONNECT" />
+
+    <!-- Bluetooth : Android 12 et plus (« Appareils à proximité »), sans localisation ; avant, les anciennes permissions. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <!-- Tenir la montre en arrière-plan : service de premier plan « appareil connecté », appareil compagnon. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+
+    <!-- Vérifier que l'application Igor est là et autorisée (visibilité des paquets, Android 11). -->
+    <queries>
+        <package android:name="work.igor.telephone" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="Igor Connect"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Connect">
+
+        <!-- L'écran « Essai » : l'état de la montre, l'appairage, une synchronisation, le pouls en direct. -->
+        <activity
+            android:name=".EssaiActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Le service lié d'Igor : seulement pour les applications qui ont la permission de signature. -->
+        <service
+            android:name=".ConnectService"
+            android:exported="true"
+            android:foregroundServiceType="connectedDevice"
+            android:permission="work.igor.permission.CONNECT">
+            <intent-filter>
+                <action android:name="work.igor.connect.LIER" />
+            </intent-filter>
+        </service>
+
+        <!-- Android prévient quand la montre appairée revient à portée (Android 12 et plus) ; seul le système s'y lie. -->
+        <service
+            android:name=".PresenceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
