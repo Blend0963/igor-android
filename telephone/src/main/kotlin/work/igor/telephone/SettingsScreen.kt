@@ -88,6 +88,8 @@ class SettingsActions(
     val onReglagesCoeur: (() -> Unit)? = null,
     /** « Mises à jour » (Igor, la maison, l'application) : un téléphone administrateur seulement (MajScreen.kt). */
     val onMaj: (() -> Unit)? = null,
+    /** « La montre » : Igor Connect (installer, appairer, réglages), sur le téléphone seulement (montre/MontrePage.kt). */
+    val onMontre: (() -> Unit)? = null,
     /** « Ce qu'Igor peut faire sur ce téléphone » : un téléphone seulement (contrat téléphone-IA). */
     val onAbilities: (() -> Unit)? = null,
 )
@@ -156,6 +158,7 @@ fun SettingsView(
             actions.onReglages?.let { Line("Réglages d'Igor", it) }
             actions.onReglagesCoeur?.let { Line("Réglages du cœur", it) }
             actions.onMaj?.let { Line("Mises à jour", it) }
+            actions.onMontre?.let { Line("La montre (Igor Connect)", it) }
             actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }
             if (!info.tablet) Line("Igor comme assistant du téléphone", actions.onAssistant)
             info.assistantReminder?.let { Toggle("Me prévenir si Igor n'est plus l'assistant", it, actions.onAssistantReminder) }

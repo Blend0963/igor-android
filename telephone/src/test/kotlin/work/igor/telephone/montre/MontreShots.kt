@@ -169,12 +169,11 @@ object MaquetteMontre {
 
 private val FOLD_OPEN = DeviceConfig.PIXEL_5.copy(screenWidth = 2208, screenHeight = 1840, xdpi = 420, ydpi = 420, density = Density.create(420))
 
-/** La page entière : le contenu et la barre Santé · Sport · Montre, comme MontrePage. */
+/** La page seule (dans l'application : un onglet du tableau, ou la page Montre des options). */
 @Composable
-private fun Cadre(onglet: OngletMontre, contenu: @Composable () -> Unit) {
+private fun Cadre(contenu: @Composable () -> Unit) {
     PageCoeur {
         Box(Modifier.weight(1f).fillMaxWidth()) { contenu() }
-        BarreMontre(onglet) {}
     }
 }
 
@@ -183,22 +182,32 @@ class MontreShots {
     private val m = MaquetteMontre
     private val sante = DonneesSante(m.appairee, m.resume, zonesMax = 188, direct = m.direct)
 
-    @Test fun santeAujourdhui() = paparazzi.snapshot { Cadre(OngletMontre.Sante) { SanteVue(sante, OngletSante.Aujourdhui, {}, {}, m.h, m.zone) } }
+    @Test fun santeAujourdhui() = paparazzi.snapshot { Cadre { SanteVue(sante, OngletSante.Aujourdhui, {}, {}, m.h, m.zone) } }
     @Test fun santeSansSite() = paparazzi.snapshot {
-        Cadre(OngletMontre.Sante) { SanteVue(sante.copy(probleme = "Pas de réseau. Voici ce qui est gardé sur le téléphone.", direct = emptyList()), OngletSante.Aujourdhui, {}, {}, m.h, m.zone) }
+        Cadre { SanteVue(sante.copy(probleme = "Pas de réseau. Voici ce qui est gardé sur le téléphone.", direct = emptyList()), OngletSante.Aujourdhui, {}, {}, m.h, m.zone) }
     }
-    @Test fun santeVide() = paparazzi.snapshot { Cadre(OngletMontre.Sante) { SanteVue(DonneesSante(m.aPreparer), OngletSante.Aujourdhui, {}, {}, m.h, m.zone) } }
-    @Test fun coeurDirect() = paparazzi.snapshot { Cadre(OngletMontre.Sante) { CoeurVue(sante) {} } }
-    @Test fun sommeil() = paparazzi.snapshot { Cadre(OngletMontre.Sante) { SanteVue(sante, OngletSante.Sommeil, {}, {}, m.h, m.zone) } }
-    @Test fun semaine() = paparazzi.snapshot { Cadre(OngletMontre.Sante) { SanteVue(sante, OngletSante.Semaine, {}, {}, m.h, m.zone) } }
-    @Test fun sport() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { SportVue(DonneesSport(m.appairee, m.liste), m.h, m.zone) {} } }
-    @Test fun seance() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { SeanceVue(m.detail, ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}) } }
-    @Test fun seanceAllure() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { SeanceVue(m.detail, ModeCouleur.Allure, {}, 188, m.h, m.zone, {}, {}) } }
-    @Test fun seanceSansGps() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { SeanceVue(m.detailSalle, ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}) } }
-    @Test fun courbes() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { CourbesVue(m.detail, 188, {}, curseurDepart = 0.42f) } }
-    @Test fun reglagesAppairee() = paparazzi.snapshot { Cadre(OngletMontre.Montre) { MontreReglagesVue(m.appairee, ReglagesMontre(), m.site, m.h, m.zone, ActionsMontre()) } }
-    @Test fun reglagesAPreparer() = paparazzi.snapshot { Cadre(OngletMontre.Montre) { MontreReglagesVue(m.aPreparer, ReglagesMontre(), null, m.h, m.zone, ActionsMontre()) } }
-    @Test fun reglagesSansConnect() = paparazzi.snapshot { Cadre(OngletMontre.Montre) { MontreReglagesVue(m.absente, ReglagesMontre(), null, m.h, m.zone, ActionsMontre()) } }
+    @Test fun santeVide() = paparazzi.snapshot { Cadre { SanteVue(DonneesSante(m.aPreparer), OngletSante.Aujourdhui, {}, {}, m.h, m.zone) } }
+    @Test fun coeurDirect() = paparazzi.snapshot { Cadre { CoeurVue(sante) {} } }
+    @Test fun sommeil() = paparazzi.snapshot { Cadre { SanteVue(sante, OngletSante.Sommeil, {}, {}, m.h, m.zone) } }
+    @Test fun semaine() = paparazzi.snapshot { Cadre { SanteVue(sante, OngletSante.Semaine, {}, {}, m.h, m.zone) } }
+    @Test fun sport() = paparazzi.snapshot { Cadre { SportVue(DonneesSport(m.appairee, m.liste), m.h, m.zone) {} } }
+    @Test fun seance() = paparazzi.snapshot { Cadre { SeanceVue(m.detail, ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}) } }
+    @Test fun seanceAllure() = paparazzi.snapshot { Cadre { SeanceVue(m.detail, ModeCouleur.Allure, {}, 188, m.h, m.zone, {}, {}) } }
+    @Test fun seanceSansGps() = paparazzi.snapshot { Cadre { SeanceVue(m.detailSalle, ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}) } }
+    @Test fun courbes() = paparazzi.snapshot { Cadre { CourbesVue(m.detail, 188, {}, curseurDepart = 0.42f) } }
+    @Test fun reglagesAppairee() = paparazzi.snapshot { Cadre { MontreReglagesVue(m.appairee, ReglagesMontre(), m.site, m.h, m.zone, ActionsMontre()) } }
+    @Test fun reglagesAPreparer() = paparazzi.snapshot { Cadre { MontreReglagesVue(m.aPreparer, ReglagesMontre(), null, m.h, m.zone, ActionsMontre()) } }
+    // Les onglets Santé et Sport dans le tableau, en deuxième et troisième place, glissables comme les autres.
+    @Test fun ongletSanteDansLeTableau() = paparazzi.snapshot {
+        val b = work.igor.telephone.Maquette.board.let { it.copy(views = it.views.filter { v -> v.path in setOf("pieces", "commandes", "musique", "securite") }) }
+        val pages = listOf(
+            work.igor.telephone.ExtraPage(work.igor.telephone.ONGLET_SANTE, "Santé") { SanteVue(sante, OngletSante.Aujourdhui, {}, {}, m.h, m.zone) },
+            work.igor.telephone.ExtraPage(work.igor.telephone.ONGLET_SPORT, "Sport") { SportVue(DonneesSport(m.appairee, m.liste), m.h, m.zone) {} },
+        )
+        work.igor.telephone.BoardView(b, work.igor.telephone.ONGLET_SANTE, {}, work.igor.telephone.Maquette.env, work.igor.commun.Freshness.Live,
+            bottomBar = { work.igor.telephone.AskBar({}) }, extraPages = pages)
+    }
+    @Test fun reglagesSansConnect() = paparazzi.snapshot { Cadre { MontreReglagesVue(m.absente, ReglagesMontre(), null, m.h, m.zone, ActionsMontre()) } }
 }
 
 class MontreFoldShots {
@@ -206,9 +215,9 @@ class MontreFoldShots {
     private val m = MaquetteMontre
     private val sante = DonneesSante(m.appairee, m.resume, zonesMax = 188, direct = m.direct)
 
-    @Test fun santeAujourdhui() = paparazzi.snapshot { Cadre(OngletMontre.Sante) { SanteVue(sante, OngletSante.Aujourdhui, {}, {}, m.h, m.zone) } }
-    @Test fun seance() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { SeanceVue(m.detail, ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}) } }
-    @Test fun courbes() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { CourbesVue(m.detail, 188, {}, curseurDepart = 0.42f) } }
+    @Test fun santeAujourdhui() = paparazzi.snapshot { Cadre { SanteVue(sante, OngletSante.Aujourdhui, {}, {}, m.h, m.zone) } }
+    @Test fun seance() = paparazzi.snapshot { Cadre { SeanceVue(m.detail, ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}) } }
+    @Test fun courbes() = paparazzi.snapshot { Cadre { CourbesVue(m.detail, 188, {}, curseurDepart = 0.42f) } }
 }
 
 /** Les pages longues en entier (un écran très haut), pour relire ce qui est sous le pli. */
@@ -217,10 +226,10 @@ class MontreLonguesShots {
     private val m = MaquetteMontre
 
     @Test fun reglagesEntier() = paparazzi.snapshot {
-        Cadre(OngletMontre.Montre) {
+        Cadre {
             MontreReglagesVue(m.appairee.copy(file = EtatFileMontre(2, 1, m.h - 12 * 60_000L, work.igor.commun.montre.ArretMontre.entries.first())),
                 ReglagesMontre(), m.site, m.h, m.zone, ActionsMontre(onEffacerTout = {}))
         }
     }
-    @Test fun seanceEntiere() = paparazzi.snapshot { Cadre(OngletMontre.Sport) { SeanceVue(m.detail, ModeCouleur.Pente, {}, 188, m.h, m.zone, {}, {}, onEffacer = {}) } }
+    @Test fun seanceEntiere() = paparazzi.snapshot { Cadre { SeanceVue(m.detail, ModeCouleur.Pente, {}, 188, m.h, m.zone, {}, {}, onEffacer = {}) } }
 }
