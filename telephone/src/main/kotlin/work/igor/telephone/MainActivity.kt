@@ -634,7 +634,7 @@ class MainActivity : FragmentActivity() {
             }
             AnimatedVisibility(st != null, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                 if (st != null) Box(Modifier.clickable(interactionSource = null, indication = null) {}) {
-                    OptionsPanel(spec, st, onSources = { visibles -> House.sourcesAffichees(this@MainActivity, st.entityId, visibles) }) { call ->
+                    OptionsPanel(spec, st, onSources = { visibles -> House.sourcesAffichees(this@MainActivity, st.entityId, visibles) }, others = states::get) { call ->
                         scope.launch { House.run(this@MainActivity, call) }
                     }
                 }

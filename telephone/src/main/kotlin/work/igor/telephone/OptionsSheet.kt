@@ -100,7 +100,8 @@ private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
  * [page]: the page open at first (a capture); [recent]: the last colours
  * (a capture; otherwise those kept on the phone). [onSources]: saves a
  * player's shown sources on its tiles, on the site (« Sources affichées › ») ;
- * without it, the line is not offered.
+ * without it, the line is not offered. [others]: the other states the device
+ * reads (a vacuum's cleaning mode).
  */
 @Composable
 fun OptionsPanel(
@@ -109,12 +110,13 @@ fun OptionsPanel(
     page: String? = null,
     recent: List<Hs>? = null,
     onSources: (suspend (List<String>) -> Outcome)? = null,
+    others: (String) -> EntityState? = { null },
     onCall: (ServiceCall) -> Unit,
 ) {
     // The tile's sources as just set here, shown at once (the board is read again behind).
     var setHere by remember(state.entityId, spec) { mutableStateOf<Map<String, String>?>(null) }
     val shown = setHere?.let { s -> spec?.copy(sources = s) } ?: spec
-    val options = remember(state, shown) { optionsFor(state, shown) }
+    val options = optionsFor(state, shown, others)
     val lines = remember(state, shown) { SourcesAffichees.lignes(state, shown) }
     val offersSources = onSources != null && spec != null && lines.isNotEmpty()
     val look = tileLook(shown ?: TileSpec(state.entityId, null, null), state)
