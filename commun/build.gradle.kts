@@ -16,6 +16,8 @@ java {
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
+    // Le contrat avec Igor Connect (la montre) : ses données sont lues et envoyées au site par commun/montre.
+    api(project(":connect-contrat"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

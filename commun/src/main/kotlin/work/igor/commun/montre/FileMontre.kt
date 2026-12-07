@@ -1,0 +1,225 @@
+package work.igor.commun.montre
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import work.igor.commun.Answer
+import work.igor.connect.contrat.Sorte
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** Où la file range ses éléments : un dossier de l'application (un fichier par nom), ou la mémoire dans les essais. */
+interface RangementFile {
+    fun ecrire(nom: String, octets: ByteArray)
+    fun lire(nom: String): ByteArray?
+    fun effacer(nom: String)
+    fun noms(): List<String>
+}
+
+/** Un [RangementFile] dans un dossier : écrit à côté puis renommé (jamais un fichier à moitié écrit). */
+class RangementDossier(private val dossier: File) : RangementFile {
+    private fun f(nom: String): File? = if (NOM.matches(nom)) File(dossier, nom) else null
+
+    @Synchronized override fun ecrire(nom: String, octets: ByteArray) {
+        val f = f(nom) ?: return
+        try {
+            dossier.mkdirs()
+            val voisin = File(dossier, "$nom.tmp")
+            voisin.writeBytes(octets)
+            try {
+                Files.move(voisin.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(voisin.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (_: Exception) {
+            // Disque plein : l'élément n'est pas gardé ; la file le sait (lire rend null) et le laisse chez Connect.
+        }
+    }
+
+    @Synchronized override fun lire(nom: String): ByteArray? = try { f(nom)?.takeIf { it.isFile }?.readBytes() } catch (_: Exception) { null }
+    @Synchronized override fun effacer(nom: String) { try { f(nom)?.delete() } catch (_: Exception) { } }
+    @Synchronized override fun noms(): List<String> =
+        try { dossier.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") }?.map { it.name }?.sorted() } catch (_: Exception) { null } ?: emptyList()
+
+    private companion object { val NOM = Regex("^[a-z0-9][a-z0-9._-]{0,80}$") }
+}
+
+/** Un élément de la file : [id] est celui de la donnée chez Connect (accusé après le site), [chemin] la route du site. */
+data class ElementMontre(val id: String, val sorte: Sorte, val methode: String, val chemin: String)
+
+/** Pourquoi le dernier envoi s'est arrêté avant la fin (en clair, sans adresse ni valeur). */
+enum class ArretMontre(val phrase: String) {
+    HorsLigne("hors ligne"),
+    NonAutorise("ce téléphone n'a pas le droit (403)"),
+    TropTot("trop de demandes, nouvel essai plus tard (429)"),
+    MaisonInjoignable("site injoignable (502)"),
+    NonRegle("non réglé sur la machine d'Igor (503)"),
+    SiteTropAncien("site d'Igor trop ancien (404)"),
+    Autre("réponse inattendue du site"),
+    ;
+
+    companion object {
+        fun deStatut(s: Int): ArretMontre = when (s) {
+            401, 403 -> NonAutorise
+            404 -> SiteTropAncien
+            429 -> TropTot
+            502 -> MaisonInjoignable
+            503 -> NonRegle
+            else -> Autre
+        }
+    }
+}
+
+data class EtatFileMontre(val enAttente: Int, val misDeCote: Int, val dernierEnvoi: Long?, val arret: ArretMontre?)
+
+/**
+ * La file d'envoi au site de ce que la montre a donné (jours, nuits, séances, FIT), gardée sur le téléphone et rejouée
+ * quand le réseau revient : rien n'est perdu sans réseau. Les mêmes règles que la file de la voiture (FileEnvoi) :
+ *
+ * - un élément à la fois, dans l'ordre d'arrivée ;
+ * - 200 (dont `deja:true`) : fait, effacé, puis accusé à Connect, qui efface sa copie ;
+ * - 400, 409, 413 : refusé pour de bon, mis de côté (les [COTE_MAX] derniers sont gardés), et accusé aussi : Igor tient
+ *   la donnée, Connect n'a plus à la garder ni à l'annoncer ;
+ * - 401, 403, 404, 429, 5xx, tout autre statut, pas de réseau : on garde tout et on s'arrête, sans accuser ;
+ * - bornes : [maxElements] éléments et [maxOctets] octets ; pleine, la file refuse (rien n'est perdu : non accusée, la
+ *   donnée reste chez Connect, qui l'annoncera encore).
+ *
+ * Chaque élément : deux fichiers `e<numéro>.json` (son en-tête) et `e<numéro>.bin` (le corps envoyé tel quel).
+ */
+class FileMontre(
+    private val rangement: RangementFile,
+    private val horloge: () -> Long,
+    private val maxElements: Int = 500,
+    private val maxOctets: Long = 200L * 1024 * 1024,
+) {
+    private class Place(val nom: String, val element: ElementMontre, val taille: Int)
+
+    private val verrou = Any()
+    private val unSeulEnvoi = Mutex()
+    private val attente = LinkedHashMap<String, Place>()
+    private val cote = LinkedHashMap<String, Place>()
+    private var octets = 0L
+    private var suivant = 0L
+    private var dernierEnvoi: Long? = null
+    private var generation = 0
+
+    @Volatile var arret: ArretMontre? = null
+        private set
+
+    init {
+        for (nom in rangement.noms()) {
+            val m = META.matchEntire(nom) ?: continue
+            val (lettre, num) = m.destructured
+            suivant = maxOf(suivant, num.toLong() + 1)
+            val e = rangement.lire(nom)?.let { lisEntete(String(it)) }
+            val corps = "$lettre$num.bin"
+            val taille = rangement.lire(corps)?.size
+            if (e == null || taille == null) { rangement.effacer(nom); rangement.effacer(corps); continue }
+            val p = Place("$lettre$num", e, taille)
+            if (lettre == "e") { attente[e.id]?.let { efface(it); octets -= it.taille }; attente[e.id] = p; octets += taille } else cote[e.id] = p
+        }
+        dernierEnvoi = rangement.lire(DERNIER)?.let { String(it).toLongOrNull() }
+    }
+
+    /** Met un élément dans la file ; faux s'il n'y entre pas (pleine). Le même identifiant remplace l'ancien. */
+    fun ajoute(e: ElementMontre, corps: ByteArray): Boolean = synchronized(verrou) {
+        val ancien = attente[e.id]
+        val sans = octets - (ancien?.taille ?: 0)
+        if ((ancien == null && attente.size >= maxElements) || sans + corps.size > maxOctets) return false
+        val nom = "e%010d".format(suivant++)
+        rangement.ecrire("$nom.bin", corps)
+        rangement.ecrire("$nom.json", entete(e, null).toByteArray())
+        if (rangement.lire("$nom.json") == null) { rangement.effacer("$nom.bin"); return false }
+        ancien?.let { efface(it); attente.remove(e.id) }
+        attente[e.id] = Place(nom, e, corps.size)
+        octets = sans + corps.size
+        true
+    }
+
+    fun contient(id: String): Boolean = synchronized(verrou) { id in attente }
+    fun misDeCote(id: String): Boolean = synchronized(verrou) { id in cote }
+
+    fun etat(): EtatFileMontre = synchronized(verrou) { EtatFileMontre(attente.size, cote.size, dernierEnvoi, arret) }
+
+    /** « Oublier la montre », « Oublier cet appareil » : tout s'en va. */
+    fun vide() = synchronized(verrou) {
+        rangement.noms().forEach(rangement::effacer)
+        attente.clear(); cote.clear(); octets = 0; dernierEnvoi = null; arret = null
+        generation++
+    }
+
+    /**
+     * Rejoue la file : [poste] envoie au site (ClientMontre::envoie ; lève sans réseau), [accuser] dit à Connect
+     * qu'il peut effacer sa copie.
+     */
+    suspend fun envoie(poste: suspend (String, String, ByteArray) -> Answer, accuser: (String) -> Unit): EtatFileMontre = unSeulEnvoi.withLock {
+        while (true) {
+            val (tete, depart) = synchronized(verrou) { attente.values.firstOrNull()?.let { it to generation } } ?: break
+            val corps = rangement.lire("${tete.nom}.bin")
+            if (corps == null) { synchronized(verrou) { if (attente[tete.element.id] === tete) { attente.remove(tete.element.id); octets -= tete.taille; efface(tete) } }; continue }
+            val r = try {
+                poste(tete.element.methode, tete.element.chemin, corps)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (synchronized(verrou) { depart == generation }) arret = ArretMontre.HorsLigne
+                return@withLock etat()
+            }
+            if (synchronized(verrou) { depart != generation }) return@withLock etat()
+            when (r.status) {
+                200 -> { fait(tete); accuser(tete.element.id) }
+                400, 409, 413 -> { metDeCote(tete, r.status); accuser(tete.element.id) }
+                else -> { arret = ArretMontre.deStatut(r.status); return@withLock etat() }
+            }
+        }
+        arret = null
+        etat()
+    }
+
+    private fun fait(p: Place) = synchronized(verrou) {
+        if (attente[p.element.id] === p) { attente.remove(p.element.id); octets -= p.taille; efface(p) }
+        dernierEnvoi = horloge()
+        rangement.ecrire(DERNIER, dernierEnvoi.toString().toByteArray())
+    }
+
+    private fun metDeCote(p: Place, statut: Int) = synchronized(verrou) {
+        if (attente[p.element.id] !== p) return@synchronized
+        attente.remove(p.element.id); octets -= p.taille
+        val nom = "c" + p.nom.drop(1)
+        rangement.lire("${p.nom}.bin")?.let { rangement.ecrire("$nom.bin", it) }
+        rangement.ecrire("$nom.json", entete(p.element, statut).toByteArray())
+        efface(p)
+        cote.remove(p.element.id)?.let(::efface)
+        cote[p.element.id] = Place(nom, p.element, p.taille)
+        while (cote.size > COTE_MAX) { val vieux = cote.keys.first(); efface(cote.remove(vieux)!!) }
+    }
+
+    private fun efface(p: Place) { rangement.effacer("${p.nom}.json"); rangement.effacer("${p.nom}.bin") }
+
+    private fun entete(e: ElementMontre, statut: Int?): String = buildJsonObject {
+        put("id", e.id); put("sorte", e.sorte.name); put("methode", e.methode); put("chemin", e.chemin)
+        statut?.let { put("statut", it) }
+    }.toString()
+
+    private fun lisEntete(s: String): ElementMontre? = try {
+        val o = Json.parseToJsonElement(s) as JsonObject
+        fun t(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val sorte = Sorte.entries.firstOrNull { it.name == t("sorte") }
+        val chemin = t("chemin")?.takeIf { it.startsWith(ClientMontre.BASE + "/") }
+        val methode = t("methode")?.takeIf { it == "POST" || it == "PUT" }
+        val id = t("id")
+        if (sorte == null || chemin == null || methode == null || id == null) null else ElementMontre(id, sorte, methode, chemin)
+    } catch (_: Exception) { null }
+
+    private companion object {
+        const val COTE_MAX = 20
+        const val DERNIER = "dernier"
+        val META = Regex("^([ec])(\\d{10})\\.json$")
+    }
+}

@@ -1,0 +1,131 @@
+package work.igor.commun.montre
+
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import work.igor.commun.Answer
+import work.igor.connect.contrat.Jour
+import work.igor.connect.contrat.Nuit
+import work.igor.connect.contrat.PointJour
+import work.igor.connect.contrat.Sorte
+import work.igor.connect.contrat.Wire
+
+/** La file d'envoi des données de la montre au site (même règles que la file de la voiture). */
+class FileMontreTest {
+    @get:Rule val dossier = TemporaryFolder()
+    private var heure = 1_765_000_000_000
+    private val accuses = mutableListOf<String>()
+    private fun jour(i: Int) = ElementsMontre.jour("j$i", Jour("2026-12-0$i", listOf(PointJour(t = 1L, bpm = 60))))!!
+    private fun file(r: RangementFile = FauxRangement(), max: Int = 500, octets: Long = 200L * 1024 * 1024) = FileMontre(r, { heure }, max, octets)
+    private suspend fun FileMontre.envoieA(p: FaussePorte) = envoie(ClientMontre(p)::envoie) { accuses += it }
+
+    @Test fun `un element a la fois, dans l'ordre, efface et accuse apres 200`() = runTest {
+        val f = file()
+        (1..3).forEach { val (e, c) = jour(it); assertTrue(f.ajoute(e, c)) }
+        val p = FaussePorte()
+        val etat = f.envoieA(p)
+        assertEquals(listOf("j1", "j2", "j3"), accuses)
+        assertEquals(3, p.appels.size)
+        assertTrue(p.appels.all { it.first == "POST" && it.second == "/site/app/montre/jour" })
+        assertEquals(0, etat.enAttente)
+        assertEquals(heure, etat.dernierEnvoi)
+        assertNull(etat.arret)
+        assertEquals("2026-12-01", Wire.decodeJour(String(p.appels[0].third!!))!!.date)
+    }
+
+    @Test fun `deja recu par le site, efface et accuse`() = runTest {
+        val f = file(); val (e, c) = jour(1); f.ajoute(e, c)
+        f.envoieA(FaussePorte(Answer(200, """{"ok":true,"deja":true}""")))
+        assertEquals(listOf("j1"), accuses)
+        assertFalse(f.contient("j1"))
+    }
+
+    @Test fun `hors ligne, 401, 403, 429, 502, 503 et 404 gardent tout et s'arretent, sans accuser`() = runTest {
+        for ((r, arret) in listOf(
+            null to ArretMontre.HorsLigne, Answer(401, "{}") to ArretMontre.NonAutorise, Answer(403, """{"ok":false,"error":"not allowed"}""") to ArretMontre.NonAutorise,
+            Answer(429, "{}") to ArretMontre.TropTot, Answer(502, "{}") to ArretMontre.MaisonInjoignable, Answer(503, "{}") to ArretMontre.NonRegle,
+            Answer(404, "{}") to ArretMontre.SiteTropAncien, Answer(500, "{}") to ArretMontre.Autre,
+        )) {
+            accuses.clear()
+            val f = file(); (1..2).forEach { val (e, c) = jour(it); f.ajoute(e, c) }
+            val p = FaussePorte(r)
+            val etat = f.envoieA(p)
+            assertEquals("$arret", 1, p.appels.size)
+            assertEquals(2, etat.enAttente)
+            assertEquals(arret, etat.arret)
+            assertEquals(emptyList<String>(), accuses)
+        }
+    }
+
+    @Test fun `400, 409 et 413 mettent de cote, accusent (Igor garde la donnee) et continuent`() = runTest {
+        for (s in listOf(400, 409, 413)) {
+            accuses.clear()
+            val f = file(); (1..2).forEach { val (e, c) = jour(it); f.ajoute(e, c) }
+            val etat = f.envoieA(FaussePorte(Answer(s, """{"ok":false,"error":"requête refusée"}""")))
+            assertEquals(0, etat.enAttente)
+            assertEquals(1, etat.misDeCote)
+            assertTrue(f.misDeCote("j1"))
+            assertEquals(listOf("j1", "j2"), accuses)
+        }
+    }
+
+    @Test fun `la file garde ce qu'elle a apres un redemarrage, dans l'ordre`() = runTest {
+        val r = RangementDossier(dossier.newFolder("montre"))
+        val f = file(r); (1..3).forEach { val (e, c) = jour(it); f.ajoute(e, c) }
+        f.envoieA(FaussePorte(Answer(200, "{}"), null))
+        val g = file(RangementDossier(dossier.root.resolve("montre")))
+        assertEquals(2, g.etat().enAttente)
+        val p = FaussePorte()
+        g.envoieA(p)
+        assertEquals(listOf("j1", "j2", "j3"), accuses)
+    }
+
+    @Test fun `le meme identifiant remis remplace l'ancien`() = runTest {
+        val f = file(); val (e, c) = jour(1); f.ajoute(e, c); f.ajoute(e, c)
+        assertEquals(1, f.etat().enAttente)
+    }
+
+    @Test fun `pleine, la file refuse sans rien perdre (la donnee reste chez Connect)`() = runTest {
+        val f = file(max = 2)
+        (1..2).forEach { val (e, c) = jour(it); assertTrue(f.ajoute(e, c)) }
+        val (e, c) = jour(3)
+        assertFalse(f.ajoute(e, c))
+        assertEquals(2, f.etat().enAttente)
+        val petite = file(octets = 10)
+        assertFalse(petite.ajoute(e, c))
+    }
+
+    @Test fun `vider efface tout, une reponse en route ne remet rien`() = runTest {
+        val r = FauxRangement()
+        val f = file(r); (1..2).forEach { val (e, c) = jour(it); f.ajoute(e, c) }
+        f.vide()
+        assertEquals(0, f.etat().enAttente)
+        assertTrue(r.fichiers.isEmpty())
+    }
+
+    @Test fun `une nuit, une seance reduite et un FIT vont a leur route`() = runTest {
+        val f = file()
+        ElementsMontre.nuit("n1", Nuit("n1", 1, 2, emptyList()))!!.let { (e, c) -> f.ajoute(e, c) }
+        val s = Fabrique.seance(Fabrique.flux(9_000))
+        ElementsMontre.seance("s1", s)!!.let { (e, c) -> f.ajoute(e, c) }
+        ElementsMontre.fit("f-1-1000", byteArrayOf(1, 2, 3))!!.let { (e, c) -> f.ajoute(e, c) }
+        val p = FaussePorte()
+        f.envoieA(p)
+        assertEquals(listOf("POST /site/app/montre/nuit", "POST /site/app/montre/seance", "PUT /site/app/montre/fit/f-1-1000"), p.appels.map { "${it.first} ${it.second}" })
+        assertTrue(Wire.decodeSeance(String(p.appels[1].third!!))!!.flux.t.size <= 5_000)
+        assertEquals(listOf<Byte>(1, 2, 3), p.appels[2].third!!.toList())
+        assertEquals(Sorte.Fit, ElementsMontre.fit("f-1", byteArrayOf(1))!!.first.sorte)
+    }
+
+    @Test fun `un identifiant de FIT qui sortirait de la route est refuse`() {
+        assertNull(ElementsMontre.fit("../x", byteArrayOf(1)))
+        assertNull(ElementsMontre.fit("a/b", byteArrayOf(1)))
+        assertNull(ElementsMontre.fit("", byteArrayOf(1)))
+        assertNull(ElementsMontre.fit("a?b=c", byteArrayOf(1)))
+    }
+}
