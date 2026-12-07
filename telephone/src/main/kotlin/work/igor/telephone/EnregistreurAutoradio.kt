@@ -20,6 +20,14 @@ class EnregistreurAutoradio(context: Context) : EnregistreurVoix {
     private var refusAvant: List<Pair<Int, String>> = emptyList()
     private var refusTout = false
 
+    /** L'oreille de la musique, posée avant [start] : seul `AudioRecord` la nourrit (pas `MediaRecorder`). */
+    var oreille: OreilleMusique?
+        get() = pcm.oreille
+        set(v) { pcm.oreille = v }
+
+    /** L'écoute passe par `AudioRecord` : l'oreille entend (sinon, `MediaRecorder` a pris la main : rien à analyser). */
+    val analysable: Boolean get() = actif === pcm && pcm.recording
+
     /** La méthode du réglage, prise par [start]. */
     var methode: MethodeMicro = MethodeMicro.Automatique
 

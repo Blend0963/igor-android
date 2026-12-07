@@ -23,7 +23,8 @@ import work.igor.telephone.actions.MediaAbility
  * Non essayé sur un vrai téléphone : le micro brut, son niveau devant une enceinte, la qualité pour ACRCloud.
  */
 internal object MusiqueAsk {
-    suspend fun repond(ctx: Context, recorder: Recorder, autoradio: Boolean): ReponseMusique {
+    /** [cherche] : l'extrait part au site (l'écran passe à « Je cherche le morceau… »). */
+    suspend fun repond(ctx: Context, recorder: Recorder, autoradio: Boolean, cherche: () -> Unit = {}): ReponseMusique {
         val joue = runCatching { MediaAbility.state(ctx) }.getOrNull()
         joue?.let { PhraseMusique.deCeQuiJoue(it.app, it.title, it.artist, it.playing) }?.let { return ReponseMusique(true, it) }
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return ReponseMusique(false, EcouteMusique.PAS_DE_MICRO)
@@ -36,6 +37,7 @@ internal object MusiqueAsk {
             recorder.stopQuietly(); return ReponseMusique(false, EcouteMusique.PAS_DE_MICRO)
         }
         val client = Site.client(ctx, readTimeoutMs = ATTENTE_SITE_MS) ?: return ReponseMusique(false, "Ce téléphone n'est pas appairé.")
+        cherche()
         try {
             return ClientMusique(client.porte()).identifie(audio, EcouteMusique.FORMAT)
         } finally {

@@ -45,13 +45,15 @@ class MusiqueAutoradio(private val p: PiecesMusique) {
     }
 
     private suspend fun ecoute(): ReponseMusique {
-        p.montre(EtatParler.Reflechit(EcouteMusique.ECOUTE))
+        // Croquis 83 : le disque tourne pendant l'écoute (l'égaliseur, posé par les pièces), puis la recherche.
+        p.montre(EtatParler.Musique())
         return try {
             p.rend()
             p.relance()
             delay(STABILISATION_MS)
             val x = p.ecoute() ?: return ReponseMusique(false, EcouteMusique.PAS_DE_MICRO)
             val audio = x.audio?.takeIf { EcouteMusique.entendue(x.niveauMax, autoradio = true) } ?: return ReponseMusique(false, EcouteMusique.PAS_DE_MUSIQUE)
+            p.montre(EtatParler.Musique(cherche = true))
             p.envoie(audio)
         } catch (e: CancellationException) {
             throw e

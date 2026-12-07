@@ -18,6 +18,20 @@ abstract class CapturesParlerDeezer(config: DeviceConfig) {
     @Test fun reponseDeezer() = paparazzi.snapshot {
         EcranParler(EtatParler.Repond("C'est Le Phare, de Lune Rousse.", deezer = "3135556"), "17:54", onArreter = {}, mouvementsReduits = true)
     }
+
+    /** Croquis 83, 1 : Igor écoute le morceau (le disque, l'arc des 10 s, l'égaliseur rouge). */
+    @Test fun ecouteMorceau() = paparazzi.snapshot {
+        EcranParler(EtatParler.Musique(niveau = 0.7f, tick = 5), "17:54", onArreter = {}, mouvementsReduits = true)
+    }
+
+    @Test fun chercheMorceau() = paparazzi.snapshot {
+        EcranParler(EtatParler.Musique(cherche = true), "17:54", onArreter = {}, mouvementsReduits = true)
+    }
+
+    /** Le mode essai de « Musique entendue » : ce que le petit modèle entend, sous la jauge. */
+    @Test fun ecouteEssai() = paparazzi.snapshot {
+        EcranParler(EtatParler.Ecoute(LectureMicro(0.5f, 0.3f, faible = false, entendu = true, verdict = Verdict.Continue, tick = 3), essai = "musique 85 % · parole 5 %"), "17:54", onArreter = {}, mouvementsReduits = true)
+    }
 }
 
 private fun gabarit(largeur: Int, hauteur: Int, dpi: Int, densite: Density) = DeviceConfig.NEXUS_7.copy(

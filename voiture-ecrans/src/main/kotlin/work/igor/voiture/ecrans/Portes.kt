@@ -113,6 +113,8 @@ data class ReglagesAutoradio(
     val moteur: MoteurUsine? = null,
     /** La musique qui joue sur l'autoradio même (Deezer, radio…), lue par l'accès aux notifications ; null : aucune. */
     val musiqueLocale: MusiqueVue? = null,
+    /** « Musique entendue » : le petit modèle local, en essai, allumé ou éteint (croquis 83). */
+    val musique: work.igor.voiture.ecrans.parler.DetectionMusique = work.igor.voiture.ecrans.parler.DetectionMusique.DEPART,
     /** Igor a l'accès aux notifications de l'autoradio (sans lui, sa musique n'est pas visible). */
     val accesMusique: Boolean = true,
     /** Les chiffres d'usine réglés sur l'autoradio, et ceux du carnet d'Igor (qui ne remplissent que les champs vides). */
@@ -239,6 +241,8 @@ sealed interface GesteAutoradio {
     /** « Micro de Parler à Igor » : la source et la méthode choisies. */
     data class ReglerMicro(val reglage: work.igor.voiture.ecrans.parler.ReglageMicro) : GesteAutoradio
     data class ReglerIgor(val reglages: ReglagesIgor) : GesteAutoradio
+    /** « Musique entendue » : essai, allumée ou éteinte. */
+    data class ReglerMusique(val detection: work.igor.voiture.ecrans.parler.DetectionMusique) : GesteAutoradio
     /** Les rapports saisis à la main ; null : retour à l'apprentissage. */
     data class Rapports(val k: List<Double>?) : GesteAutoradio
     /** Oublier les rapports appris (autre voiture, boîte changée). */

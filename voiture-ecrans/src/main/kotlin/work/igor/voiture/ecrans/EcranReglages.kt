@@ -424,6 +424,10 @@ private fun Igor(v: Vue) {
         Ligne("Méthode", motMicro(r.micro.methode.nom), detail = r.micro.methode.detail,
             onClick = { v.etat.ouvre(PageReglages.Micro) })
         Filet()
+        // Touchée : essai → allumée → éteinte → essai.
+        Ligne(work.igor.voiture.ecrans.parler.DetectionMusique.TITRE, r.musique.nom + " ›", detail = r.musique.detail,
+            onClick = { v.geste(GesteAutoradio.ReglerMusique(r.musique.suivant())) })
+        Filet()
         LigneInterrupteur("Notifications d'Igor", v.allume(Interrupteur.Notifications)) { v.geste(GesteAutoradio.Regler(Interrupteur.Notifications, it)) }
         Filet()
         LigneInterrupteur("Lire les messages à leur arrivée", v.allume(Interrupteur.LectureAutoMessages), "« Message de… je le lis ? » ; à la voix seulement") {

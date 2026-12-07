@@ -533,6 +533,7 @@ class MainActivity : FragmentActivity() {
                         tablet = kiosk, home = st.homeWanted && Kiosk.homeEnabled(ctx),
                         followBrightness = followBrightness, brightness = brightness,
                         assistantReminder = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.previent(ctx) else null,
+                        musique = if (kiosk) null else st.detectionMusique,
                     )
                     SettingsView(info, SettingsActions(
                         onLock = { m ->
@@ -563,6 +564,7 @@ class MainActivity : FragmentActivity() {
                         onDisarm = if (me?.disarm == true) ({ startActivity(Intent(ctx, DisarmActivity::class.java)) }) else null,
                         onAssistant = { open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                         onAssistantReminder = { on -> AssistantRappel.previent(ctx, on); settingsTick++ },
+                        onMusique = { d -> st.detectionMusique = d; settingsTick++ },
                         onForget = onForget,
                         onBack = { screen = Screen.Board },
                         onBoards = if (tablet) null else ({ screen = Screen.Boards }),

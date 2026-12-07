@@ -47,6 +47,9 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
     private var debut = 0L
     private var plusFort = 0
 
+    /** L'oreille de la musique ([OreilleMusique]) : nourrie par le fil de lecture, du son à 16 kHz ; null : aucune. */
+    @Volatile var oreille: OreilleMusique? = null
+
     override val recording: Boolean get() = lecture != null && enCours
     /** Change à chaque ouverture : un `onLimit` posté pour un enregistrement fini ne touche pas le suivant. */
     @Volatile private var session = 0
@@ -163,6 +166,7 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
                 val c = Pcm.crete(tampon, n)
                 crete.accumulateAndGet(c) { a, b -> maxOf(a, b) }
                 val s = r.passe(tampon, n)
+                oreille?.nourrit(s, s.size)
                 val k = minOf(s.size.toLong(), (max - octets) / 2).toInt()
                 octetsTampon.clear()
                 for (j in 0 until k) octetsTampon.putShort(s[j])

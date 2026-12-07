@@ -17,6 +17,8 @@ fragment = "1.8.9"
 paparazzi = "2.0.0-alpha05.1"
 # L'essai de la carte (module essai-carte, construit seulement avec le jeton de téléchargement de Mapbox).
 mapbox = "11.36.0"
+# Le petit modèle local qui distingue la parole de la musique (YAMNet), pendant une écoute seulement.
+litert = "1.4.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -35,6 +37,7 @@ androidx-glance-material3 = { group = "androidx.glance", name = "glance-material
 androidx-fragment = { group = "androidx.fragment", name = "fragment-ktx", version.ref = "fragment" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
 mapbox-maps = { group = "com.mapbox.maps", name = "android", version.ref = "mapbox" }
 
 [plugins]

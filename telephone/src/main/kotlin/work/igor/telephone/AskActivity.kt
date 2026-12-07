@@ -1,6 +1,9 @@
 package work.igor.telephone
 
 import android.Manifest
+import work.igor.commun.musique.DetecteurMusique
+import work.igor.commun.musique.SonClasse
+import work.igor.voiture.ecrans.parler.DetectionMusique
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -45,7 +48,6 @@ import kotlinx.coroutines.launch
 import work.igor.commun.DeviceRules
 import work.igor.commun.Silence
 import work.igor.commun.musique.DemandeMusique
-import work.igor.commun.musique.EcouteMusique
 import work.igor.telephone.voiture.Autoradio
 
 /**
@@ -60,8 +62,14 @@ private val SPRING_ROOM = 16.dp
 
 class AskActivity : ComponentActivity() {
     private var state by mutableStateOf<AskState>(AskState.Listening(""))
-    /** Sur l'autoradio, le micro suit son réglage ([EnregistreurAutoradio], dont `media` écoute les morceaux). */
-    private val autoradioMicro by lazy { if (autoradio) EnregistreurAutoradio(applicationContext) else null }
+    /** « Musique entendue » (croquis 83) : lu à l'ouverture du volet. */
+    private val detection by lazy { runCatching { Store(applicationContext).detectionMusique }.getOrDefault(DetectionMusique.DEPART) }
+    /**
+     * Sur l'autoradio, le micro suit son réglage ([EnregistreurAutoradio], dont `media` écoute les morceaux). Sur le
+     * téléphone, il ne sert que si « Musique entendue » analyse : `AudioRecord` d'abord (l'oreille l'entend), sinon
+     * `MediaRecorder` comme avant ; éteinte, le téléphone garde son micro d'avant ([Recorder]).
+     */
+    private val autoradioMicro by lazy { if (autoradio || detection.analyse) EnregistreurAutoradio(applicationContext) else null }
     /** `MediaRecorder` : la voix du téléphone, et l'écoute d'un morceau partout. */
     private val recorder: Recorder by lazy { autoradioMicro?.media ?: Recorder(applicationContext) }
     /** La voix : celle de l'autoradio, ou [recorder] sur le téléphone. */
@@ -179,23 +187,54 @@ class AskActivity : ComponentActivity() {
 
     private fun listen() {
         listening?.cancel()
+        val a = autoradioMicro
+        // L'oreille de la musique (croquis 83) : nourrie par le micro, lue ici toutes les 100 ms.
+        val sons = java.util.concurrent.ConcurrentLinkedQueue<SonClasse>()
+        val oreille = if (a != null && detection.analyse) OreilleMusique(applicationContext) { sons.add(it) } else null
+        a?.oreille = oreille
         try {
-            val a = autoradioMicro
-            if (a != null) a.start(Autoradio.reglageMicro(applicationContext)) { send() } else recorder.start(Micro.sources(autoradio = false)) { send() }
+            when {
+                a != null && autoradio -> a.start(Autoradio.reglageMicro(applicationContext)) { send() }
+                a != null -> a.start(Micro.sources(autoradio = false)) { send() }
+                else -> recorder.start(Micro.sources(autoradio = false)) { send() }
+            }
         } catch (_: Exception) {
+            a?.oreille = null
+            oreille?.ferme()
             state = Micro.repli(autoradio, "Le micro ne répond pas.")
             return
         }
         state = AskState.Listening("")
         listening = lifecycleScope.launch {
+            try { ecouteJusquAuBout(a, sons) } finally { a?.oreille = null; oreille?.ferme() }
+        }
+    }
+
+    /** L'écoute, jusqu'à la fin de la phrase ; ou, 2 s de musique sans voix ([DetecteurMusique]), la bascule sur le morceau. */
+    private suspend fun ecouteJusquAuBout(a: EnregistreurAutoradio?, sons: java.util.Queue<SonClasse>) {
+        run {
             val silence = Micro.silence(autoradio)
+            val detecteur = DetecteurMusique()
             val t0 = SystemClock.elapsedRealtime()
             while (micro.recording) {
                 delay(100)
+                var bascule = false
+                while (true) { val son = sons.poll() ?: break; if (detecteur.lit(son)) bascule = true }
+                if (bascule && detection.bascule && a?.analysable == true) {
+                    // Rien de ce qui a été entendu ne part : seul l'extrait du morceau, comme « C'est quoi cette chanson ? ».
+                    micro.stopQuietly()
+                    parole.envoiParLaVoix()
+                    musique("")
+                    return
+                }
+                if (detection == DetectionMusique.Essai) detecteur.dernierSon?.let { son ->
+                    val e = DetecteurMusique.essai(son)
+                    (state as? AskState.Listening)?.let { if (it.essai != e) state = it.copy(essai = e) }
+                }
                 when (silence.feed(micro.amplitude(), SystemClock.elapsedRealtime() - t0)) {
                     Silence.Verdict.Go -> {}
-                    Silence.Verdict.Done -> { send(); return@launch }
-                    Silence.Verdict.Nothing -> { micro.stopQuietly(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return@launch }
+                    Silence.Verdict.Done -> { send(); return }
+                    Silence.Verdict.Nothing -> { micro.stopQuietly(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return }
                 }
             }
         }
@@ -228,10 +267,11 @@ class AskActivity : ComponentActivity() {
 
     /** La question de musique, dite ou tapée : la réponse suit la règle de la voix ([ParoleReponse]). */
     private fun musique(question: String) {
-        state = AskState.Thinking(EcouteMusique.ECOUTE)
+        // Croquis 83 : le disque tourne, l'égaliseur suit le micro ; puis « Je cherche le morceau… ».
+        state = AskState.Musique()
         // Dans [listening] : fermer le volet arrête l'écoute, et rien n'est envoyé.
         listening = lifecycleScope.launch {
-            val r = MusiqueAsk.repond(applicationContext, recorder, autoradio)
+            val r = MusiqueAsk.repond(applicationContext, recorder, autoradio) { state = AskState.Musique(cherche = true) }
             montre(AskState.Answered(question, r.phrase, emptyList(), deezer = r.deezer))
         }
     }

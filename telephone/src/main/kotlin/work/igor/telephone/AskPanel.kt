@@ -60,18 +60,22 @@ import kotlinx.coroutines.delay
 import work.igor.commun.VoiceLevel
 import work.igor.commun.coeur.LireAVoixHaute
 import work.igor.commun.musique.MusiqueParIgor
-import work.igor.voiture.ecrans.parler.LectureMicro
-import work.igor.voiture.ecrans.parler.OeilEcoutePaupiere
-import work.igor.voiture.ecrans.parler.OeilEcoutePaupiereFrame
-import work.igor.voiture.ecrans.parler.SpecPaupiere
-import work.igor.voiture.ecrans.parler.Verdict
+import work.igor.voiture.ecrans.parler.CHERCHE_MORCEAU
+import work.igor.voiture.ecrans.parler.CompteRebours
+import work.igor.voiture.ecrans.parler.CourbeVoix
+import work.igor.voiture.ecrans.parler.DisqueMusique
+import work.igor.voiture.ecrans.parler.ECOUTE_MORCEAU
+import work.igor.voiture.ecrans.parler.EXTRAIT_MS
+import work.igor.voiture.ecrans.parler.Egaliseur
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 
 /** What the bottom panel (croquis 50, A) shows. */
 sealed interface AskState {
-    /** Listening; the words heard so far. */
-    data class Listening(val partial: String) : AskState
+    /** Listening; the words heard so far. [essai] : ce que le petit modèle entend, en mode essai (croquis 83). */
+    data class Listening(val partial: String, val essai: String? = null) : AskState
+    /** Igor écoute un morceau (croquis 83, 1) : le disque tourne ; [cherche] : l'extrait est parti. */
+    data class Musique(val cherche: Boolean = false) : AskState
     /** No microphone (refused, or none): the question is typed. */
     data class Typing(val text: String) : AskState
     data class Thinking(val question: String) : AskState
@@ -137,22 +141,27 @@ fun AskPanel(
             ) {
                 when {
                     fin -> {}
-                    // Croquis 74, 2.1 « la fente » : un trait rouge s'élargit, la paupière s'ouvre, puis la pupille
-                    // se dilate avec la voix jusqu'au cercle pointillé du seuil.
-                    state is AskState.Listening -> {
-                        val lecture = LectureMicro(voice.level, seuil, faible = false, entendu = voice.level >= seuil, verdict = Verdict.Continue, tick = voice.tick)
-                        val toucher = Modifier.clickableNoRipple(onListen)
-                        if (still) OeilEcoutePaupiereFrame(lecture, SpecPaupiere.OUVERTE + 200, reduit, OEIL, toucher)
-                        else OeilEcoutePaupiere(lecture, reduit, OEIL, toucher)
-                    }
+                    // Croquis 83, 1 : l'œil d'avant pendant l'écoute (la courbe de la voix est à côté) ; pour un
+                    // morceau, la pupille devient le disque qui tourne, et il reste arrêté sur le morceau trouvé.
+                    state is AskState.Musique -> DisqueMusique(OEIL, tourne = !reduit)
+                    state is AskState.Answered && state.deezer != null -> DisqueMusique(OEIL, tourne = false, modifier = Modifier.clickableNoRipple(onListen))
                     else -> Eye(OEIL, if (state is AskState.Thinking) Modifier else Modifier.clickableNoRipple(onListen))
                 }
                 // The end of the sentence heard: Igor thinks, a ring turns around his eye.
-                if (state is AskState.Thinking && !fin) ThinkingRing(56.dp)
+                if ((state is AskState.Thinking || (state is AskState.Musique && state.cherche)) && !fin) ThinkingRing(56.dp)
+                // Les 10 s d'écoute du morceau : un arc clair fait le tour.
+                if (state is AskState.Musique && !state.cherche && !fin) CompteRebours(56.dp, EXTRAIT_MS, Unit, epaisseur = 2.5f)
+            }
+            Spacer(Modifier.width(14.dp))
+            // À côté de l'œil (croquis 83, 1) : la courbe suit la voix ; pour un morceau, elle se casse en barres rouges.
+            when {
+                fin -> {}
+                state is AskState.Listening -> CourbeVoix(voice.level, 120.dp, 34.dp)
+                state is AskState.Musique -> Egaliseur(if (state.cherche) 0f else voice.level, voice.tick, 120.dp, 34.dp)
             }
             Spacer(Modifier.weight(1f))
             // À côté de l'œil : écrire plutôt que parler (pas pendant qu'Igor réfléchit, ni quand on écrit déjà).
-            if (clavier && state !is AskState.Thinking && state !is AskState.Typing) Box(
+            if (clavier && state !is AskState.Thinking && state !is AskState.Typing && state !is AskState.Musique) Box(
                 Modifier.size(48.dp).clip(CircleShape).background(IgorColors.carte)
                     .semantics { contentDescription = "Écrire au clavier" }.clickable(role = Role.Button, onClick = onKeyboard),
                 contentAlignment = Alignment.Center,
@@ -160,7 +169,12 @@ fun AskPanel(
         }
         Spacer(Modifier.height(12.dp))
         when (state) {
-            is AskState.Listening -> Text(state.partial.ifBlank { "Je vous écoute. Touchez l'œil quand vous avez fini." }, style = base.copy(fontSize = 18.sp, color = if (state.partial.isBlank()) IgorColors.pale else IgorColors.texte))
+            is AskState.Listening -> {
+                Text(state.partial.ifBlank { "Je vous écoute. Touchez l'œil quand vous avez fini." }, style = base.copy(fontSize = 18.sp, color = if (state.partial.isBlank()) IgorColors.pale else IgorColors.texte))
+                // Le mode essai de « Musique entendue » : ce que le petit modèle entend, sans rien lancer.
+                state.essai?.let { Text("essai · $it", style = base.copy(color = IgorColors.cyan, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp)) }
+            }
+            is AskState.Musique -> Text(if (state.cherche) CHERCHE_MORCEAU else ECOUTE_MORCEAU, style = base.copy(fontSize = 18.sp))
             is AskState.Typing -> Row(
                 Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(IgorColors.carte).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,

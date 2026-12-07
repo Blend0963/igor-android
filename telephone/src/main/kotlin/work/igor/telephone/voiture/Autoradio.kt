@@ -565,6 +565,7 @@ object Autoradio {
                 // Les chiffres d'usine : ceux réglés ici, sinon ceux du carnet ; sans les quatre, rien n'est estimé.
                 chiffresLocaux = locaux,
                 micro = micro(),
+                musique = runCatching { Store(app).detectionMusique }.getOrDefault(work.igor.voiture.ecrans.parler.DetectionMusique.DEPART),
                 chiffresIgor = igor,
                 moteur = ChiffresMoteur.fusion(locaux, igor),
                 refusCarnet = refusCarnet,
@@ -690,6 +691,7 @@ object Autoradio {
             // Lu à chaque écoute (« Parler à Igor », le volet de la voix, les réponses aux messages).
             is Suite.Micro -> { ChoixMicro.garde(s.reglage, memoire::ecrit); _reglages.update { it.copy(micro = s.reglage) } }
             is Suite.ReglesIgor -> RouteAutoradio.reglesIgor(s.reglages)
+            is Suite.MusiqueEntendue -> { runCatching { Store(app).detectionMusique = s.detection }; _reglages.update { it.copy(musique = s.detection) } }
             is Suite.Rapports -> RouteAutoradio.rapports(s.k)
             Suite.OublierRapports -> RouteAutoradio.oublieRapports()
             is Suite.Carburant -> RouteAutoradio.carburant(s.carburant)
