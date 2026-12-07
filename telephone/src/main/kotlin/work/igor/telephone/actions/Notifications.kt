@@ -50,6 +50,8 @@ class IgorNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() { instance = null }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // La montre (Igor Connect) : ses propres réglages et filtres décident (NotifsMontre).
+        runCatching { work.igor.telephone.montre.NotifsMontre.postee(this, sbn) }
         if (!retient()) { forgetAll(); return }
         // Un résumé de groupe n'est gardé que seul de son groupe : il faut voir les autres, tout est relu.
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) { relit(); return }
@@ -58,6 +60,7 @@ class IgorNotificationListener : NotificationListenerService() {
 
     /** Retirée d'Android (lue ou effacée sur le téléphone) : l'autoradio ne la compte plus parmi les non lus. */
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        runCatching { work.igor.telephone.montre.NotifsMontre.retiree(this, sbn) }
         MessagesVoiture.table.retire(sbn.key, System.currentTimeMillis())
         MessagesVoiture.change()
     }

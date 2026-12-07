@@ -54,6 +54,15 @@
         android:description="@string/liaison_permission_description"
         android:protectionLevel="signature" />
     <uses-permission android:name="work.igor.permission.LIAISON" />
+    <!-- Igor Connect (application à part, AGPL-3.0, sans Internet, signée de la même clé) : la montre Garmin. Son service
+         n'est lié que par une application qui a cette permission de signature ; déclarée à l'identique par les deux
+         applications, comme celle de Liaison. -->
+    <permission
+        android:name="work.igor.permission.CONNECT"
+        android:label="Parler à Igor Connect (la montre)"
+        android:description="@string/connect_permission_description"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="work.igor.permission.CONNECT" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Un téléphone sans fonction téléphone (tablette, autoradio) installe quand même l'application. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -64,6 +73,8 @@
     <queries>
         <!-- Igor Liaison : est-elle installée, de la même clé ? -->
         <package android:name="work.igor.liaison" />
+        <!-- Igor Connect : est-elle installée, de la même clé ? -->
+        <package android:name="work.igor.connect" />
         <!-- L'autoradio : « Continuer avec Waze » (lien waze.com/ul ouvert dans Waze seulement). -->
         <package android:name="com.waze" />
         <intent>

@@ -1,0 +1,162 @@
+package work.igor.telephone.montre
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.montre.Formats
+import work.igor.commun.montre.ReglagesMontre
+import work.igor.commun.montre.ReglagesSite
+import work.igor.telephone.IgorColors
+import work.igor.telephone.coeur.Bouton
+import work.igor.telephone.coeur.Pastille
+import work.igor.telephone.coeur.Section
+import work.igor.telephone.coeur.SorteBouton
+import work.igor.telephone.coeur.txt
+import java.time.ZoneId
+
+/** Ce que la page des réglages de la montre peut faire. */
+class ActionsMontre(
+    val onReglages: (ReglagesMontre) -> Unit = {},
+    val onSite: (ReglagesSite) -> Unit = {},
+    val onAppairer: () -> Unit = {},
+    val onSynchroniser: () -> Unit = {},
+    val onInstaller: () -> Unit = {},
+    val onOublier: () -> Unit = {},
+    /** Efface tout le carnet de santé et de sport gardé sur le site (et le cache du téléphone) ; null : pas de bouton. */
+    val onEffacerTout: (() -> Unit)? = null,
+)
+
+private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02d".format(m % 60)}"
+
+/**
+ * Les réglages de la montre (croquis 84, écrans 11 à 13) : la préparer et l'appairer, son état, ce qui part à la
+ * montre et les filtres d'Igor, la synchronisation, les alertes et leurs seuils (gardés sur le site), la
+ * confidentialité, et « Oublier la montre ».
+ */
+@Composable
+fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, maintenant: Long, zone: ZoneId, a: ActionsMontre) {
+    Column(Modifier.fillMaxWidth()) {
+        TitrePage("Montre", null, when {
+            e.connectee -> "⌚ connectée"
+            e.nom != null -> "⌚ hors de portée"
+            else -> null
+        }, if (e.connectee) vertSante else IgorColors.pale)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            when {
+                !e.installee -> Tuile("Igor Connect", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+                    Text("La montre se relie par une petite application à part, Igor Connect : sans Internet, elle ne parle qu'à Igor.",
+                        style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 6.dp))
+                    Bouton("Installer Igor Connect", a.onInstaller, Modifier.padding(top = 12.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
+                }
+                e.nom == null -> Tuile("Préparer la montre", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+                    listOf(
+                        "Retirez Gadgetbridge et Garmin Connect de ce téléphone : une seule application peut tenir la montre.",
+                        "Dans le Bluetooth d'Android, oubliez la montre ; sur la montre, oubliez le téléphone.",
+                        "Touchez « Appairer », puis choisissez la montre (Instinct 2).",
+                    ).forEachIndexed { i, t -> Text("${i + 1}. $t", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 6.dp)) }
+                    Bouton("Appairer", a.onAppairer, Modifier.padding(top = 12.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
+                }
+                else -> Tuile(e.nom, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), droite = e.batterie?.let { "batterie $it %" }) {
+                    Sous(listOfNotNull(
+                        if (e.connectee) "connectée" else "hors de portée",
+                        e.derniereSynchro?.let { "synchronisée ${quand(it, maintenant, zone)}" },
+                    ).joinToString(" · "))
+                    val f = e.file
+                    if (f.enAttente > 0) Sous("${f.enAttente} envoi${if (f.enAttente > 1) "s" else ""} en attente vers le site" + (f.arret?.let { " : ${it.phrase}" } ?: ""), IgorColors.ambre)
+                    if (f.misDeCote > 0) Sous("${f.misDeCote} refusé${if (f.misDeCote > 1) "s" else ""} par le site (gardé${if (f.misDeCote > 1) "s" else ""} sur le téléphone)", IgorColors.sourd)
+                    if (!e.liee) Sous("Igor Connect ne répond pas : rouvrez-la une fois.", IgorColors.ambre)
+                    Bouton("Synchroniser maintenant", a.onSynchroniser, Modifier.padding(top = 10.dp).fillMaxWidth())
+                }
+            }
+
+            Section("Envoyer à la montre")
+            Interrupteur("Messages, SMS, appels", r.messages) { a.onReglages(r.copy(messages = it)) }
+            Interrupteur("Agenda (rappels)", r.agenda) { a.onReglages(r.copy(agenda = it)) }
+            Interrupteur("Toutes les autres applications", r.autres,
+                if (!r.autres && r.applications.isNotEmpty()) "Seulement : ${r.applications.size} choisie${if (r.applications.size > 1) "s" else ""}" else null) { a.onReglages(r.copy(autres = it)) }
+            Interrupteur("Réponses rapides (Oui, Non, Plus tard…)", r.reponsesRapides) { a.onReglages(r.copy(reponsesRapides = it)) }
+
+            Section("Igor filtre")
+            Interrupteur("La nuit, de ${hm(r.nuitDebut)} à ${hm(r.nuitFin)}", r.filtreNuit, "Rien, sauf les appels et messages des favoris et les alertes d'Igor.") { a.onReglages(r.copy(filtreNuit = it)) }
+            // « En séance de sport » viendra quand la montre dira qu'une séance est en cours (le contrat ne le porte pas encore).
+            Interrupteur("En voiture", r.filtreVoiture, "Rien : l'autoradio s'en charge.") { a.onReglages(r.copy(filtreVoiture = it)) }
+
+            Section("Synchronisation")
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("toutes les", style = txt.copy(fontSize = 15.sp, color = IgorColors.pale))
+                ReglagesMontre.SYNCHROS.forEach { m -> Pastille("$m min", m == r.synchroMin) { a.onReglages(r.copy(synchroMin = m)) } }
+            }
+            Text("Quand la montre est à portée. Les alertes arrivent avec la synchronisation.", style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+
+            Section("Alertes sur le téléphone")
+            val s = site ?: ReglagesSite()
+            Interrupteur("Pouls au repos hors de vos seuils", r.alertePouls) { a.onReglages(r.copy(alertePouls = it)) }
+            if (r.alertePouls) {
+                Pas("au-dessus de", "${s.seuilHaut} bpm", { a.onSite(s.copy(seuilHaut = (s.seuilHaut - 5).coerceAtLeast(60))) }, { a.onSite(s.copy(seuilHaut = (s.seuilHaut + 5).coerceAtMost(220))) })
+                Pas("en dessous de", "${s.seuilBas} bpm", { a.onSite(s.copy(seuilBas = (s.seuilBas - 5).coerceAtLeast(20))) }, { a.onSite(s.copy(seuilBas = (s.seuilBas + 5).coerceAtMost(80))) })
+                Pas("pendant", "${s.minutes} min", { a.onSite(s.copy(minutes = (s.minutes - 5).coerceAtLeast(5))) }, { a.onSite(s.copy(minutes = (s.minutes + 5).coerceAtMost(60))) })
+            }
+            Interrupteur("Nuit courte", r.alerteNuit) { a.onReglages(r.copy(alerteNuit = it)) }
+            Interrupteur("Séance enregistrée", r.alerteSeance) { a.onReglages(r.copy(alerteSeance = it)) }
+            Interrupteur("Montre injoignable", r.alerteMontre) { a.onReglages(r.copy(alerteMontre = it)) }
+            Interrupteur("La montre vibre aussi", r.vibrer) { a.onReglages(r.copy(vibrer = it)) }
+            Text("Igor signale un chiffre hors de vos seuils ; il ne pose jamais de diagnostic.", style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+
+            Section("Zones et objectifs")
+            Pas("pouls maximum", s.zonesMax?.let { "$it bpm" } ?: "auto", { a.onSite(s.copy(zonesMax = ((s.zonesMax ?: 190) - 1).coerceAtLeast(100))) }, { a.onSite(s.copy(zonesMax = ((s.zonesMax ?: 190) + 1).coerceAtMost(240))) })
+            Pas("pas par jour", s.objectifPas?.let(Formats::entier) ?: "aucun", { a.onSite(s.copy(objectifPas = (s.objectifPas ?: 10_000).minus(1_000).takeIf { it >= 1_000 })) }, { a.onSite(s.copy(objectifPas = (s.objectifPas ?: 9_000) + 1_000)) })
+            Pas("km par semaine", s.objectifKmSemaine?.let { "${it.toInt()}" } ?: "aucun", { a.onSite(s.copy(objectifKmSemaine = (s.objectifKmSemaine ?: 10.0).minus(5).takeIf { it >= 5 })) }, { a.onSite(s.copy(objectifKmSemaine = (s.objectifKmSemaine ?: 0.0) + 5)) })
+
+            Section("Confidentialité")
+            Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) {
+                Text("● Aucune connexion vers Internet depuis la montre", style = txt.copy(fontSize = 14.sp, color = vertSante))
+                Text("Igor Connect n'a pas Internet : la montre ne parle qu'à Igor, qui ne relaie aucune de ses demandes et ne contacte jamais Garmin.",
+                    style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 4.dp))
+                Spacer(Modifier.height(6.dp))
+                listOf(
+                    true to "Données gardées sur le téléphone, puis le site d'Igor (chez vous)",
+                    true to "Pas de compte Garmin, pas de Garmin Connect",
+                    true to "Heure et notifications : fournies par Igor",
+                    false to "Demandes web de la montre : refusées",
+                    false to "Envoi des activités chez Garmin : jamais",
+                    false to "Mises à jour de la montre : aucune automatiquement",
+                    false to "Santé vers Home Assistant, le mur ou la mémoire d'Igor : jamais",
+                ).forEach { (oui, t) -> Ligne(if (oui) "✓" else "✕", if (oui) vertSante else IgorColors.rouge, t) }
+            }
+
+            Section("Bientôt sur la montre")
+            Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) {
+                listOf(
+                    "Alertes de la maison et rappels d'Igor",
+                    "Guidage d'Explorer : la flèche au virage",
+                    "Météo d'igor-geo, musique du téléphone, trouver le téléphone",
+                ).forEach { Ligne("·", IgorColors.pale, it) }
+            }
+
+            a.onEffacerTout?.let { BoutonConfirme("Effacer ma santé et mon sport sur le site", "Tout effacer pour de bon ?", it) }
+            if (e.nom != null) Bouton("Oublier la montre", a.onOublier, Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth(), SorteBouton.DANGER)
+        }
+    }
+}
+
+@Composable
+private fun Ligne(signe: String, c: Color, t: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(signe, style = txt.copy(fontSize = 14.sp, color = c), modifier = Modifier.width(20.dp))
+        Text(t, style = txt.copy(fontSize = 14.sp))
+    }
+}

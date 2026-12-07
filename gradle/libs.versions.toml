@@ -19,6 +19,13 @@ paparazzi = "2.0.0-alpha05.1"
 mapbox = "11.36.0"
 # Le petit modèle local qui distingue la parole de la musique (YAMNet), pendant une écoute seulement.
 litert = "1.4.2"
+# Igor Connect, lecture des fichiers FIT (code repris de Gadgetbridge) : ses dépendances JVM.
+androidxAnnotation = "1.9.1"
+slf4j = "1.7.30"
+commonsLang3 = "3.16.0"
+# Igor Connect (module connect-garmin) : protobuf-lite comme Gadgetbridge.
+protobuf = "4.36.2"
+protobufPlugin = "0.10.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -38,6 +45,11 @@ androidx-fragment = { group = "androidx.fragment", name = "fragment-ktx", versio
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
+protobuf-javalite = { group = "com.google.protobuf", name = "protobuf-javalite", version.ref = "protobuf" }
+protoc = { group = "com.google.protobuf", name = "protoc", version.ref = "protobuf" }
+androidx-annotation-jvm = { group = "androidx.annotation", name = "annotation-jvm", version.ref = "androidxAnnotation" }
+slf4j-api = { group = "org.slf4j", name = "slf4j-api", version.ref = "slf4j" }
+commons-lang3 = { group = "org.apache.commons", name = "commons-lang3", version.ref = "commonsLang3" }
 mapbox-maps = { group = "com.mapbox.maps", name = "android", version.ref = "mapbox" }
 
 [plugins]
@@ -47,3 +59,4 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+protobuf = { id = "com.google.protobuf", version.ref = "protobufPlugin" }

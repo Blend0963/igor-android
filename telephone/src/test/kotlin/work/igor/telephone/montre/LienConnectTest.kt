@@ -1,0 +1,111 @@
+package work.igor.telephone.montre
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import work.igor.connect.contrat.Canal
+import work.igor.connect.contrat.DeConnect
+import work.igor.connect.contrat.Direct
+import work.igor.connect.contrat.Etat
+import work.igor.connect.contrat.Fichier
+import work.igor.connect.contrat.Lire
+import work.igor.connect.contrat.Pouls
+import work.igor.connect.contrat.Reglages
+import work.igor.connect.contrat.Sorte
+import work.igor.connect.contrat.Synchroniser
+import work.igor.connect.contrat.Wire
+
+/** Un faux service de Connect, côté JVM : il note ce qu'Igor lui envoie et parle quand l'essai le dit. */
+private class FauxCanal(var present: Boolean = true) : CanalConnect {
+    var recepteur: RecepteurConnect? = null
+    val recus = mutableListOf<String>()
+    var delie = false
+    override fun lie(recepteur: RecepteurConnect): Boolean { if (!present) return false; this.recepteur = recepteur; return true }
+    override fun envoie(json: String): Boolean { recus += json; return true }
+    override fun delie() { delie = true; recepteur = null }
+}
+
+class LienConnectTest {
+    private val messages = mutableListOf<DeConnect>()
+    private val fichiers = mutableListOf<Pair<Fichier, ByteArray?>>()
+    private val canal = FauxCanal()
+    private val lien = LienConnect(canal, { messages += it }, { f, o -> fichiers += f to o })
+
+    @Test fun `avant la liaison, les ordres attendent, puis partent dans l'ordre`() {
+        assertTrue(lien.ouvre())
+        lien.envoie(Reglages(15)); lien.envoie(Synchroniser)
+        assertTrue(canal.recus.isEmpty())
+        canal.recepteur!!.connecte()
+        assertTrue(lien.lie.value)
+        assertEquals(listOf(Wire.encode(Reglages(15)), Wire.encode(Synchroniser)), canal.recus)
+        lien.envoie(Lire("j1"))
+        assertEquals(Wire.encode(Lire("j1")), canal.recus.last())
+    }
+
+    @Test fun `les messages de Connect sont lus, l'inconnu est ignore`() {
+        lien.ouvre(); canal.recepteur!!.connecte()
+        canal.recepteur!!.json(Wire.encode(Etat(connectee = true, batterie = 80)))
+        canal.recepteur!!.json(Wire.encode(Pouls(1, 70)))
+        canal.recepteur!!.json("""{"v":2,"type":"pouls","t":1,"bpm":60}""")
+        canal.recepteur!!.json("n'importe quoi")
+        assertEquals(listOf(Etat(connectee = true, batterie = 80), Pouls(1, 70)), messages)
+    }
+
+    @Test fun `un fichier arrive avec son en-tete, un en-tete illisible est jete`() {
+        lien.ouvre(); canal.recepteur!!.connecte()
+        canal.recepteur!!.fichier(Wire.encode(Fichier("j1", Sorte.Jour)), byteArrayOf(1))
+        canal.recepteur!!.fichier("pas un en-tête", byteArrayOf(1))
+        assertEquals(1, fichiers.size)
+        assertEquals(Fichier("j1", Sorte.Jour), fichiers[0].first)
+    }
+
+    @Test fun `deconnecte, il attend de nouveau, puis rejoue`() {
+        lien.ouvre(); canal.recepteur!!.connecte()
+        canal.recepteur!!.deconnecte()
+        assertFalse(lien.lie.value)
+        lien.envoie(Direct(true))
+        val avant = canal.recus.size
+        canal.recepteur!!.connecte()
+        assertEquals(avant + 1, canal.recus.size)
+    }
+
+    @Test fun `la file d'attente est bornee, les plus anciens tombent`() {
+        lien.ouvre()
+        repeat(80) { lien.envoie(Lire("x$it")) }
+        canal.recepteur!!.connecte()
+        assertEquals(LienConnect.ATTENTE_MAX, canal.recus.size)
+        assertEquals(Wire.encode(Lire("x79")), canal.recus.last())
+    }
+
+    @Test fun `sans Connect, rien ne se lie, et fermer delie`() {
+        val absent = LienConnect(FauxCanal(present = false), {}, { _, _ -> })
+        assertFalse(absent.ouvre())
+        lien.ouvre(); lien.ferme()
+        assertTrue(canal.delie)
+        assertFalse(lien.lie.value)
+    }
+
+    @Test fun `le service n'est accepte que de Connect, signe de la meme cle, protege par la permission`() {
+        val ok = LienRegles.SIGNATURE_PAREILLE
+        assertTrue(LienRegles.serviceAcceptable(ok, Canal.PAQUET_CONNECT, Canal.PERMISSION))
+        assertFalse(LienRegles.serviceAcceptable(-3, Canal.PAQUET_CONNECT, Canal.PERMISSION))
+        assertFalse(LienRegles.serviceAcceptable(ok, "com.imposteur", Canal.PERMISSION))
+        assertFalse(LienRegles.serviceAcceptable(ok, Canal.PAQUET_CONNECT, null))
+        assertFalse(LienRegles.serviceAcceptable(ok, Canal.PAQUET_CONNECT, "android.permission.INTERNET"))
+    }
+
+    @Test fun `seul un message envoye par Connect est lu, jamais avant de connaitre Connect`() {
+        assertTrue(LienRegles.expediteurAcceptable(uidConnect = 10123, sendingUid = 10123))
+        assertFalse(LienRegles.expediteurAcceptable(uidConnect = 10123, sendingUid = 10456))
+        assertFalse(LienRegles.expediteurAcceptable(uidConnect = 10123, sendingUid = -1))
+        assertFalse(LienRegles.expediteurAcceptable(uidConnect = -1, sendingUid = 10123))
+        assertFalse(LienRegles.expediteurAcceptable(uidConnect = -1, sendingUid = -1))
+    }
+
+    @Test fun `Connect n'est installee que signee de la meme cle qu'Igor`() {
+        assertTrue(LienRegles.memeCle(LienRegles.SIGNATURE_PAREILLE))
+        assertFalse(LienRegles.memeCle(-3)) // SIGNATURE_NO_MATCH
+        assertFalse(LienRegles.memeCle(-4)) // SIGNATURE_UNKNOWN_PACKAGE
+    }
+}

@@ -1,0 +1,59 @@
+# Code repris de Gadgetbridge
+
+Le module `:connect-garmin` reprend le code Garmin de [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge), commit `87c7c32a6a4aa63b61d88aa817d1063eef656ea7` (4 décembre 2026), sous licence GNU AGPL-3.0 (texte complet dans `LICENSE`). Chaque fichier repris garde son en-tête de licence et porte la ligne « Repris de Gadgetbridge (commit 87c7c32), modifié pour Igor Connect. ». Les paquets d'origine sont gardés, pour comparer facilement avec Codeberg.
+
+Origine des fichiers Java : `app/src/main/java/` + le même chemin. Origine des `.proto` : `GBProtobufGenerator/src/main/proto/garmin/`.
+
+Les classes communes déjà reprises par le lot C (`GarminByteBufferReader`, `ChecksumCalculator`, `GarminTimeUtils`, `FileType`, `messages/MessageWriter`) viennent de `:connect-fit` (dépendance `api`), pour n'en avoir qu'une copie dans l'application.
+
+## Fichiers repris
+
+Chemins relatifs à `src/main/java/nodomain/freeyourgadget/gadgetbridge/service/devices/garmin/`.
+
+| Fichier | Ce qui a changé |
+|---|---|
+| `communicator/ICommunicator.java` | Sans les types Android : `initializeDevice(Set<UUID>)`, `onCharacteristicChanged(UUID, byte[])` ; `calcMaxWriteChunk(mtu)` gardé. |
+| `communicator/CobsCoDec.java` | En-tête seulement. |
+| `communicator/v1/CommunicatorV1.java` | Choisit la paire V1 ou V0 parmi les caractéristiques de la montre ; écrit par `GarminSupport.write`. |
+| `communicator/v2/CommunicatorV2.java` | Multilink simple seulement (pas de MLR) ; seuls les canaux GFDI et REALTIME_HR ; pas de transfert de fichiers par canal ; pas de caractéristique unique à double sens ; écrit par `GarminSupport.write` ; le pouls va à `onRealtimeHeartRate` sans être écrit au journal ; `closeAllServices`, `registerService`, `closeService` publics ; journaux sans contenu. |
+| `FileTransferHandler.java` | Réception seulement (pas d'envoi de fichiers) ; le fichier entier est remis à `onFileDownloaded` au lieu d'être écrit sur le stockage ; `onDirectoryParsed` à la fin du répertoire ; la synchronisation lancée par la montre envoie tout de suite le filtre ; un morceau faux (décalage, CRC) répond ABORT et met le fichier en échec sans exception ; taille limitée à 64 Mo. |
+| `ProtocolBufferHandler.java` | Réduit : batterie (DeviceStatus), requêtes web (refusées par `HttpHandler`), liste de réponses SMS (vide), service « core » (accusé simple) ; tout le reste reçoit DISCARDED / UNKNOWN_REQUEST_ID ; découpage en morceaux gardé ; journaux sans contenu. |
+| `http/HttpHandler.java` | Sans réseau : toute requête (web ou ressource brute) reçoit NETWORK_REQUEST_TIMED_OUT ; une page à ouvrir est ignorée ; l'adresse n'est pas écrite au journal. |
+| `NotificationsHandler.java` | Sans Android : « Inconnu » au lieu d'une ressource, nom d'application fourni par `setApplicationLabel`, `HashMap` au lieu de `SparseArray`, `isEnabled()`. |
+| `GarminUtils.java` | Sans `toLocationData` (Android). |
+| `MessageHandler.java` | En-tête seulement. |
+| `deviceevents/CapabilitiesDeviceEvent.java`, `FileDownloadedDeviceEvent.java`, `MaxPacketSizeDeviceEvent.java`, `NotificationSubscriptionDeviceEvent.java`, `SupportedFileTypesDeviceEvent.java` | Sans `evaluate(Context, GBDevice)` : la Session les lit. |
+| `messages/GFDIMessage.java` | Les messages non repris (FIT, météo, musique, appareil photo…) deviennent `UnhandledMessage` ; journaux sans contenu. |
+| `messages/DeviceInformationMessage.java` | Nom de l'hôte fixe (« Igor Connect », « Igor », « Igor ») au lieu de celui du téléphone ; accesseurs du nom, du numéro de série et du protocole ; numéro de série absent du journal. |
+| `messages/CurrentTimeRequestMessage.java` | `setNowMillis` : l'heure vient de l'horloge de la Session. |
+| `messages/FileTransferDataMessage.java` | `setStatusMessage` (réponse ABORT à un morceau faux). |
+| `messages/AuthNegotiationMessage.java`, `BatteryStatusMessage.java`, `ConfigurationMessage.java`, `DownloadRequestMessage.java`, `FileAvailableMessage.java`, `FilterMessage.java`, `NotificationControlMessage.java`, `NotificationDataMessage.java`, `NotificationSubscriptionMessage.java`, `NotificationUpdateMessage.java`, `ProtobufMessage.java`, `SetDeviceSettingsMessage.java`, `SetFileFlagsMessage.java`, `SupportedFileTypesMessage.java`, `SynchronizationMessage.java`, `SystemEventMessage.java`, `UnhandledMessage.java` | En-tête seulement. |
+| `messages/status/GFDIStatusMessage.java` | Sans les réponses des envois de fichiers (upload, création) ni des messages FIT. |
+| `messages/status/AuthNegotiationStatusMessage.java`, `DownloadRequestStatusMessage.java`, `FileTransferDataStatusMessage.java`, `FilterStatusMessage.java`, `GenericStatusMessage.java`, `NotificationControlStatusMessage.java`, `NotificationDataStatusMessage.java`, `NotificationSubscriptionStatusMessage.java`, `ProtobufStatusMessage.java`, `SetFileFlagsStatusMessage.java`, `SupportedFileTypesStatusMessage.java` | En-tête seulement. |
+| `../../../devices/garmin/GarminCapability.java` | `getGBDeviceEvent` ne rend que l'événement des capacités (pas de préférences). |
+
+Les fichiers sans en-tête d'origine ont reçu un en-tête d'une ligne rappelant la licence AGPL-3.0 de Gadgetbridge.
+
+## Fichiers `.proto` (`src/main/proto/garmin/`)
+
+| Fichier | Ce qui a changé |
+|---|---|
+| `gdi_connect_iq_http.proto`, `gdi_data_types.proto`, `gdi_device_status.proto`, `gdi_sms_notification.proto` | Sans changement (une ligne d'en-tête). |
+| `gdi_smart.proto` | Réduit : seuls les services utilisés gardent leur type (requêtes web, état de l'appareil, SMS) ; les autres services lus (transfert de données, core, identifiants, accès aux fichiers) sont déclarés `bytes`, ce qui est le même encodage sur le fil. Même paquet Java (`GdiSmartProto`). |
+
+## Remplaçants minimaux au même nom
+
+Ces classes du cœur de Gadgetbridge (Android, base, préférences) sont remplacées par des versions minimales, au même nom de paquet, qui ne gardent que ce dont le code repris a besoin. Ce sont des fichiers d'Igor Connect (AGPL-3.0), pas des copies.
+
+| Classe | Ce qu'elle garde |
+|---|---|
+| `service/devices/garmin/GarminSupport.java` | Une interface : `onMessage`, `write`, `sendOutgoingMessage`, `evaluateGBDeviceEvent`, la file des téléchargements, `onFileDownloaded`, `onDirectoryParsed`, `onRealtimeHeartRate`. La Session (`work.igor.connect.montre.Session`) l'implémente. |
+| `deviceevents/GBDeviceEvent.java` | Classe abstraite vide. |
+| `deviceevents/GBDeviceEventVersionInfo.java`, `GBDeviceEventBatteryInfo.java`, `GBDeviceEventCallControl.java`, `GBDeviceEventNotificationControl.java` | Les champs lus par le code repris. |
+| `model/NotificationSpec.java`, `model/CallSpec.java`, `model/NotificationType.java` | Les champs, constantes et types de notification employés. |
+| `util/GB.java` | `hexdump`, `lazyHexdump`, `hexStringToByteArray`. |
+| `util/LimitedQueue.java` | La file bornée des actions de réponse. |
+
+## Code propre à Igor Connect
+
+`src/main/kotlin/work/igor/connect/montre/` : `Session.kt` (le rôle de `GarminSupport`, sans Android) et `Notifications.kt`. Les essais (`src/test/kotlin/work/igor/connect/montre/`) jouent la montre (`FausseMontre.kt`) ; `CobsTest.kt` reprend les cas de `CobsCoDecTest` de Gadgetbridge, sans ses trames « météo » réelles (elles contiennent un jeton et un numéro d'appareil).

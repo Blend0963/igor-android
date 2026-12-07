@@ -1,0 +1,37 @@
+/*  Igor Connect : remplaçant, au même nom, de GarminSupport de Gadgetbridge (voir GADGETBRIDGE.md).
+    Dans Gadgetbridge, GarminSupport est la classe Android qui tient la montre (file BLE, base, préférences).
+    Ici, ce n'est plus que ce que le code repris appelle sur elle ; l'enchaînement lui-même (ouverture,
+    synchronisation, archivage) est réécrit en Kotlin dans work.igor.connect.montre.Session, en suivant
+    GarminSupport.java du commit 87c7c32.
+    Ce fichier fait partie d'Igor Connect, sous licence GNU AGPL-3.0 (voir LICENSE). */
+package nodomain.freeyourgadget.gadgetbridge.service.devices.garmin;
+
+import java.util.UUID;
+
+import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEvent;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.GFDIMessage;
+
+public interface GarminSupport {
+    /** Un message GFDI complet (décodé de COBS), ou null s'il n'est pas encore complet. */
+    void onMessage(byte[] message);
+
+    /** Écrire des octets sur une caractéristique de la montre (mis en file, dans l'ordre). */
+    void write(UUID characteristic, byte[] value);
+
+    void sendOutgoingMessage(String taskName, GFDIMessage message);
+
+    void evaluateGBDeviceEvent(GBDeviceEvent deviceEvent);
+
+    void addFileToDownloadList(FileTransferHandler.DirectoryEntry directoryEntry);
+
+    void onFileDownloadProgress(int progress);
+
+    /** Remplace l'écriture du fichier sur le stockage (saveFileToExternalStorage) : le fichier est entier. */
+    void onFileDownloaded(FileTransferHandler.DirectoryEntry directoryEntry, byte[] contents);
+
+    /** Le répertoire de la montre est lu (ses fichiers sont en file). */
+    void onDirectoryParsed();
+
+    /** Le pouls en direct (canal REALTIME_HR) : [type][bpm][repos]. */
+    void onRealtimeHeartRate(int type, int heartRate, int resting);
+}

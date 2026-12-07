@@ -1,0 +1,23 @@
+// Repris de Gadgetbridge (commit 87c7c32), modifié pour Igor Connect : seuls les services utilisés par Igor Connect
+// gardent leur type ; les autres champs lus (pour savoir qu'ils sont présents) sont déclarés en « bytes », ce qui est
+// le même encodage sur le fil. Gadgetbridge est sous licence AGPL-3.0 (voir LICENSE).
+syntax = "proto2";
+
+package GDI.Proto.Smart;
+
+option java_package = "nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiSmartProto";
+option java_multiple_files = true;
+
+import "garmin/gdi_connect_iq_http.proto";
+import "garmin/gdi_device_status.proto";
+import "garmin/gdi_sms_notification.proto";
+
+message Smart {
+    optional GDI.Proto.ConnectIQHTTP.ConnectIQHTTPService connect_iq_http_service = 2;
+    optional bytes data_transfer_service = 7;
+    optional GDI.Proto.DeviceStatus.DeviceStatusService device_status_service = 8;
+    optional bytes core_service = 13;
+    optional GDI.Proto.SmsNotification.SmsNotificationService sms_notification_service = 16;
+    optional bytes credentials_service = 27;
+    optional bytes file_access_service = 43;
+}

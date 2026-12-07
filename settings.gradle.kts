@@ -48,4 +48,12 @@ include(":voiture", ":voiture-android", ":voiture-ecrans")
 include(":fleches-ecrans")
 // Igor Liaison : la petite application à part (cible Android 11) qui allume le Bluetooth et le connecte à la voiture.
 include(":liaison")
+// Igor Connect : la montre Garmin (application à part, AGPL-3.0, sans Internet) et son contrat avec Igor (MIT).
+include(":connect-contrat")
+// La lecture des fichiers FIT de la montre (code repris de Gadgetbridge, AGPL-3.0), Kotlin et Java purs, sans Android.
+include(":connect-fit")
+// Le protocole Garmin repris de Gadgetbridge (bibliothèque JVM, AGPL-3.0), utilisé par l'application Igor Connect.
+include(":connect-garmin")
+// L'application Igor Connect (AGPL-3.0, sans Internet) : Bluetooth, service lié, dépôt, pilote, écran « Essai ».
+include(":connect")
 if (mapboxDownloads != null) include(":explorer")

@@ -44,6 +44,8 @@ object Notices {
     const val TRACES_NOMBRE = 10
     /** Le lien ou le texte proposé (Traces). */
     const val TRACES_OFFRE_ID = 520
+    /** Les alertes de la montre (montre/AlertesMontre.kt) : [MONTRE_ALERTES_ID] + la sorte d'alerte (0 à 3). */
+    const val MONTRE_ALERTES_ID = 600
 
     private const val CH_IGOR = "igor"
     private const val CH_CONNECTION = "connexion"
