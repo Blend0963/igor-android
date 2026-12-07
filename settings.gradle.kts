@@ -50,4 +50,6 @@ include(":fleches-ecrans")
 include(":liaison")
 // Igor Connect : la montre Garmin (application à part, AGPL-3.0, sans Internet) et son contrat avec Igor (MIT).
 include(":connect-contrat")
+// Le protocole Garmin repris de Gadgetbridge (bibliothèque JVM, AGPL-3.0), utilisé par l'application Igor Connect.
+include(":connect-garmin")
 if (mapboxDownloads != null) include(":explorer")
