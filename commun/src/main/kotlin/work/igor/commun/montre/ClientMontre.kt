@@ -19,8 +19,9 @@ import java.time.LocalDate
  *
  * Écritures (par la file, [FileMontre]) : `POST jour`, `POST nuit`, `POST seance` (flux réduit à 5 000 points),
  * `PUT fit/<id>` (octets bruts) → `{"ok":true}` ou `{"ok":true,"deja":true}`.
- * Lectures : `GET resume?de&a`, `GET seances?avant&n`, `GET seance/<id>`, `GET`/`POST reglages`. Leur forme est lue
- * dans [LecturesSite] (un seul fichier à ajuster).
+ * Lectures : `GET resume?de&a`, `GET seances?avant&n`, `GET seance/<id>`, `GET`/`POST reglages`, lues dans
+ * [LecturesSite]. Effacer : `DELETE seance/<id>`, `POST effacer-tout` avec exactement `{"confirmer":true}`.
+ * Quotas du site : 120 écritures et 240 lectures par minute (429 : la file s'arrête et reprend plus tard).
  */
 class ClientMontre(private val porte: Porte) {
     /** Un élément de la file, rendu tel quel à [FileMontre.envoie] ; hors ligne, l'appel lève. */
@@ -39,8 +40,23 @@ class ClientMontre(private val porte: Porte) {
 
     suspend fun reglages(): ReglagesSite = lis("$BASE/reglages", LecturesSite::reglages)
 
-    suspend fun ecrisReglages(r: ReglagesSite) {
+    /** Changement strict (un champ à null est retiré) ; rend les réglages obtenus, ou [r] si la réponse est illisible. */
+    suspend fun ecrisReglages(r: ReglagesSite): ReglagesSite {
         val a = porte.appel("POST", "$BASE/reglages", r.json().toByteArray())
+        if (a.status != 200) throw refus(a)
+        return LecturesSite.reglages(a.body)?.takeIf { a.body.contains("\"seuilHaut\"") } ?: r
+    }
+
+    /** Efface une séance du site (son FIT compris, côté site). */
+    suspend fun efface(id: String) {
+        if (!ID.matches(id)) throw SiteException(400, "Identifiant de séance illisible.")
+        val a = porte.appel("DELETE", "$BASE/seance/$id", null)
+        if (a.status != 200) throw refus(a)
+    }
+
+    /** Efface toute la santé gardée sur le site ; la confirmation exacte est exigée par le site. */
+    suspend fun effaceTout() {
+        val a = porte.appel("POST", "$BASE/effacer-tout", """{"confirmer":true}""".toByteArray())
         if (a.status != 200) throw refus(a)
     }
 
@@ -52,8 +68,8 @@ class ClientMontre(private val porte: Porte) {
 
     companion object {
         const val BASE = "/site/app/montre"
-        /** Un identifiant qui peut entrer dans une adresse : lettres, chiffres, « - » et « _ ». */
-        val ID = Regex("^[A-Za-z0-9_-]{1,100}$")
+        /** Un identifiant qui peut entrer dans une adresse (règle du site) : minuscules, chiffres, « - » et « _ », 80 au plus. */
+        val ID = Regex("^[a-z0-9_-]{1,80}$")
 
         fun refus(a: Answer): SiteException {
             val phrase = when (a.status) {

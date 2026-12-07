@@ -100,8 +100,17 @@ fun trace(flux: Flux): List<PointTrace> {
     return idx.mapIndexed { k, i -> PointTrace(i, flux.lat[i]!!, flux.lon[i]!!, if (k == idx.size - 1) 1.0 else cumul[k] / total) }
 }
 
+/**
+ * Le tracé en GeoJSON (une Feature LineString, coordonnées [lon, lat] à six décimales) pour la source de Mapbox
+ * (avec lineMetrics, pour line-gradient). Vide (sans coordonnées) s'il n'y a pas de tracé.
+ */
+fun ligneGeoJson(points: List<PointTrace>): String =
+    points.joinToString(",", "{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[", "]}}") {
+        "[" + "%.6f".format(java.util.Locale.ROOT, it.lon) + "," + "%.6f".format(java.util.Locale.ROOT, it.lat) + "]"
+    }
+
 /** Les distances cumulées (m) aux points qui ont une position ; null ailleurs. */
-internal fun distances(flux: Flux): List<Double?> {
+fun distances(flux: Flux): List<Double?> {
     val out = MutableList<Double?>(flux.t.size) { null }
     if (flux.lat.size != flux.t.size || flux.lon.size != flux.t.size) return out
     var prec: PointGeo? = null

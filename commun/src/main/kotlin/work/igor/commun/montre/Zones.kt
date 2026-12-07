@@ -1,6 +1,5 @@
 package work.igor.commun.montre
 
-import work.igor.connect.contrat.Flux
 
 /**
  * Les cinq zones de pouls d'une personne, d'après son pouls maximum [max] : 1 repos (< 60 %), 2 léger (60–70 %),
@@ -18,24 +17,8 @@ data class Zones(val max: Int) {
         }
     }
 
-    /**
-     * Les secondes passées dans chaque zone (indices 0 à 4) : chaque intervalle entre deux mesures compte pour la zone
-     * de la première ; un intervalle de plus de [PAUSE_S] secondes (montre en pause) ne compte pas.
-     */
-    fun tempsParZone(flux: Flux): IntArray {
-        val out = IntArray(5)
-        if (flux.bpm.size != flux.t.size) return out
-        for (i in 0 until flux.t.size - 1) {
-            val b = flux.bpm[i] ?: continue
-            val dt = flux.t[i + 1] - flux.t[i]
-            if (dt in 1..PAUSE_S) out[zone(b) - 1] += dt
-        }
-        return out
-    }
-
     companion object {
         const val MAX_DEFAUT = 190
-        const val PAUSE_S = 30
         val NOMS = listOf("repos", "léger", "modéré", "intense", "max")
 
         /** Le réglage s'il est plausible, sinon le plus haut pouls des 90 derniers jours, sinon [MAX_DEFAUT]. */

@@ -29,6 +29,6 @@ class CacheMontre(private val rangement: RangementFile) {
 
     companion object {
         const val JOURS = 30
-        private val CLE = Regex("^[a-z][a-z0-9_-]{0,70}$")
+        private val CLE = Regex("^[a-z][a-z0-9_-]{0,99}$")
     }
 }

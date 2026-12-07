@@ -25,19 +25,6 @@ class ZonesTest {
         assertEquals(190, Zones.de(null, null).max)
         assertEquals(190, Zones.de(10, null).max)
     }
-
-    @Test fun `le temps par zone compte les secondes de chaque zone`() {
-        val f = Fabrique.flux(601, bpm = { if (it < 300) 100 else 185 })
-        val t = Zones(200).tempsParZone(f)
-        assertEquals(300, t[0])
-        assertEquals(300, t[4])
-        assertEquals(600, t.sum())
-    }
-
-    @Test fun `une pause longue ne compte pas dans le temps par zone`() {
-        val f = Flux(t = listOf(0, 1, 2, 600, 601), bpm = listOf(100, 100, 100, 100, 100))
-        assertEquals(3, Zones(200).tempsParZone(f).sum())
-    }
 }
 
 class ColorationTest {
@@ -89,6 +76,11 @@ class ColorationTest {
     @Test fun `l'expression de Mapbox suit line-progress`() {
         val e = Coloration.expression(listOf(Arret(0.0, Coloration.FROID), Arret(1.0, Coloration.BRULANT)))
         assertEquals("""["interpolate",["linear"],["line-progress"],0.0,"#59D0E0",1.0,"#E0372F"]""", e)
+    }
+
+    @Test fun `le trace en GeoJSON pour Mapbox`() {
+        val g = ligneGeoJson(trace(Fabrique.flux(2)))
+        assertEquals("""{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[[5.000000,45.000000],[5.000000,45.000027]]}}""", g)
     }
 
     @Test fun `la trace garde les points avec position et leur fraction`() {

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -20,60 +21,100 @@ import work.igor.connect.contrat.Wire
 import java.time.LocalDate
 
 /*
- * Les lectures du site pour la montre, en un seul fichier : leur forme n'était pas figée quand ce code a été écrit
- * (le site, lot G, est fait en parallèle). Chaque lecteur est strict sur la forme générale (un objet JSON, sinon null)
- * et tolérant sur les champs : un champ absent ou faux devient null (ou une liste vide), un élément de liste illisible
- * est sauté, jamais une exception. Les champs inconnus sont ignorés.
+ * Les lectures du site pour la montre (routes du lot G), en un seul fichier. Chaque lecteur est strict sur la forme
+ * générale (un objet JSON, sinon null) et tolérant sur les champs : un champ absent ou faux devient null (ou une liste
+ * vide), un élément de liste illisible est sauté, jamais une exception. Les champs inconnus sont ignorés. Les zones,
+ * les records, la charge et les portions viennent du site : le téléphone ne les recalcule pas.
  *
- * La forme supposée (un objet peut aussi porter "ok":true) :
+ * Les formes (JSON simple, sans "ok" ; une erreur est {"ok":false,"error":"<mot>"}) :
  *
- * GET montre/resume?de=AAAA-MM-JJ&a=AAAA-MM-JJ
- *   { "jours": [ { "date":"2026-12-06", "repos":54, "pas":8412, "calories":2100, "bpmMin":49, "bpmMax":152,
- *                  "stress":23, "energie":62, "spo2":95, "spo2Min":91,
- *                  "points":[ {"t":<ms>,"bpm":68,"stress":20,"energie":60,"spo2":96,"respiration":14.5,"pas":1200} ] } ],
- *     "nuits": [ { "id":"n-…", "debut":<ms>, "fin":<ms>, "score":80, "phases":[{"debut":<ms>,"fin":<ms>,"type":"Profond"}] } ],
- *     "charge": { "j7":320, "j28":1100 },                     // minutes pondérées par zone
- *     "objectifs": { "pas":10000, "kmSemaine":30, "pasFaits":8412, "kmFaits":12.3 } }
+ * GET montre/resume?de=AAAA-MM-JJ&a=AAAA-MM-JJ   (de ≤ a, 93 jours au plus)
+ *   { de, a,
+ *     jours: [{ date, repos, pas, calories, bpmMin, bpmMax, bpmMoy, stressMoy, energieMin, energieMax, energieFin,
+ *               spo2Min, spo2Moy, respirationMoy, points: [{ t, bpm, stress, energie, spo2, respiration, pas }] }],  (un point par 5 min)
+ *     nuits: [{ id, debut, fin, score, dureeMin, profondMin, legerMin, paradoxalMin, eveilMin, phases: [{ debut, fin, type }] }],
+ *     charge: { j7, j28, ratio },                         (ratio = j7/(j28/4) ou null)
+ *     objectifs: { pas: { objectif, fait, date } | null, kmSemaine: { objectif, fait, debut } | null },
+ *     semaine: [{ date, pas, repos, sommeilMin }] }        (7 entrées finissant à a)
  *
- * GET montre/seances?avant=<ms>&n=<≤50>
- *   { "seances": [ { "id", "sport", "debut", "dureeS", "distanceM", "dPlus", "poulsMoy",
- *                    "apercu": [[lat,lon], …] /* 200 points au plus, pour la miniature */ } ],
- *     "records": [ { "titre":"5 km", "valeur":"24:51" } ] }
+ * GET montre/seances?avant=<ms>&n=<1..50>  →  { seances: [Resume], suite: <ms> | null, records: [Record] }
+ *   Resume = { id, sport, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy, fitId, gps,
+ *              allureMoyS, apercu: [[lat,lon]] (≤ 64), meilleurs: { "1000", "5000", "10000" } (secondes ou null),
+ *              zonesS: [5 nombres], zonesMax, meteo: { temp, condition, vent, pluie, source } | null }
+ *   Record = { sport, distanceM: { valeur, seance } | null, dureeS: (idem), dPlus: (idem), temps: { "1000": (idem), "5000", "10000" } }
  *
- * GET montre/seance/<id>
- *   { "seance": <une Seance du contrat, avec ou sans "v" et "type">,
- *     "meteo": { "temp":12.5, "condition":"nuageux", "vent":15, "pluie":0 },
- *     "portions": [ { "nom":"…", "dureeS":312, "meilleurS":298 } ],
- *     "phrase": "…" /* une phrase d'Igor, facultative */ }
+ * GET montre/seance/<id>  →  Resume + { tours: [{ debut, dureeS, distanceM }], flux: { t, lat, lon, alt, bpm, cadence, vitesse, temp },
+ *   portions: [{ id, longueurM, debut: [lat,lon], fin: [lat,lon], passages: [{ seance, tempsS, de, a }], meilleur: <un passage> }] }
  *
- * GET / POST montre/reglages
- *   { "zonesMax"?, "seuilHaut", "seuilBas", "minutes", "objectifPas"?, "objectifKmSemaine"? }  (à plat, ou dans "reglages")
+ * GET montre/reglages  →  { seuilHaut, seuilBas, minutes, zonesMax?, objectifPas?, objectifKmSemaine? }  (défauts 110, 40, 10)
+ * POST montre/reglages : changement strict (null retire un champ) ; rend les réglages obtenus.
  */
 
 data class JourResume(
     val date: String,
     val repos: Int? = null, val pas: Int? = null, val calories: Int? = null,
-    val bpmMin: Int? = null, val bpmMax: Int? = null,
-    val stress: Int? = null, val energie: Int? = null, val spo2: Int? = null, val spo2Min: Int? = null,
+    val bpmMin: Int? = null, val bpmMax: Int? = null, val bpmMoy: Int? = null,
+    val stressMoy: Int? = null,
+    val energieMin: Int? = null, val energieMax: Int? = null, val energieFin: Int? = null,
+    val spo2Min: Int? = null, val spo2Moy: Int? = null,
+    val respirationMoy: Double? = null,
     val points: List<PointJour> = emptyList(),
 )
 
-data class Charge(val j7: Int?, val j28: Int?)
+/** Une nuit et ses durées comptées par le site (minutes) ; [minutes] : par phase, celles que le site a données. */
+data class NuitResume(
+    val nuit: Nuit,
+    val dureeMin: Int? = null,
+    val minutes: Map<TypePhase, Int> = emptyMap(),
+)
+
+data class Charge(val j7: Int?, val j28: Int?, val ratio: Double? = null)
 data class Objectifs(val pas: Int?, val kmSemaine: Double?, val pasFaits: Int?, val kmFaits: Double?)
-data class ResumeMontre(val jours: List<JourResume>, val nuits: List<Nuit>, val charge: Charge?, val objectifs: Objectifs?)
+data class JourSemaine(val date: String, val pas: Int? = null, val repos: Int? = null, val sommeilMin: Int? = null)
+data class ResumeMontre(
+    val jours: List<JourResume>,
+    val nuits: List<NuitResume>,
+    val charge: Charge? = null,
+    val objectifs: Objectifs? = null,
+    val semaine: List<JourSemaine> = emptyList(),
+)
+
+data class Meteo(val temp: Double?, val condition: String?, val vent: Double?, val pluie: Double?)
 
 data class SeanceResume(
     val id: String, val sport: String, val debut: Long, val dureeS: Int,
-    val distanceM: Double? = null, val dPlus: Double? = null, val poulsMoy: Int? = null,
+    val distanceM: Double? = null, val dPlus: Double? = null, val dMoins: Double? = null, val calories: Int? = null,
+    val poulsMoy: Int? = null, val poulsMax: Int? = null, val cadenceMoy: Int? = null,
+    val fitId: String? = null, val gps: Boolean? = null, val allureMoyS: Int? = null,
     val apercu: List<PointGeo> = emptyList(),
+    /** Les meilleurs temps de la séance, par distance en mètres (1000, 5000, 10000), en secondes. */
+    val meilleurs: Map<Int, Int> = emptyMap(),
+    /** Le temps passé dans chaque zone (5 nombres, en secondes), compté par le site ; vide sinon. */
+    val zonesS: List<Int> = emptyList(),
+    val zonesMax: Int? = null,
+    val meteo: Meteo? = null,
 )
 
-data class Record(val titre: String, val valeur: String)
-data class ListeSeances(val seances: List<SeanceResume>, val records: List<Record>)
+/** Une valeur de record et la séance qui la porte. */
+data class ValeurRecord(val valeur: Double, val seance: String?)
+data class Record(
+    val sport: String,
+    val distanceM: ValeurRecord? = null,
+    val dureeS: ValeurRecord? = null,
+    val dPlus: ValeurRecord? = null,
+    /** Les meilleurs temps (secondes), par distance en mètres. */
+    val temps: Map<Int, ValeurRecord> = emptyMap(),
+)
+data class ListeSeances(val seances: List<SeanceResume>, val records: List<Record> = emptyList(), val suite: Long? = null)
 
-data class Meteo(val temp: Double?, val condition: String?, val vent: Double?, val pluie: Double?)
-data class Portion(val nom: String?, val dureeS: Int?, val meilleurS: Int?)
-data class SeanceDetail(val seance: Seance, val meteo: Meteo? = null, val portions: List<Portion> = emptyList(), val phrase: String? = null)
+data class Passage(val seance: String, val tempsS: Int, val de: Long? = null, val a: Long? = null)
+data class Portion(
+    val id: String, val longueurM: Double?, val debut: PointGeo?, val fin: PointGeo?,
+    val passages: List<Passage>, val meilleur: Passage?,
+) {
+    fun passage(seance: String): Passage? = passages.filter { it.seance == seance }.minByOrNull { it.tempsS }
+}
+data class SeanceDetail(val seance: Seance, val resume: SeanceResume, val portions: List<Portion> = emptyList())
 
 /** Les réglages de la montre gardés sur le site : zones, seuils d'alerte, objectifs. */
 data class ReglagesSite(
@@ -86,11 +127,10 @@ data class ReglagesSite(
 ) {
     fun seuils() = Seuils(seuilHaut, seuilBas, minutes)
 
+    /** Pour POST montre/reglages : changement strict, un champ à null est retiré du site. */
     fun json(): String = buildJsonObject {
-        zonesMax?.let { put("zonesMax", it) }
         put("seuilHaut", seuilHaut); put("seuilBas", seuilBas); put("minutes", minutes)
-        objectifPas?.let { put("objectifPas", it) }
-        objectifKmSemaine?.let { put("objectifKmSemaine", it) }
+        put("zonesMax", zonesMax); put("objectifPas", objectifPas); put("objectifKmSemaine", objectifKmSemaine)
     }.toString()
 }
 
@@ -100,43 +140,53 @@ object LecturesSite {
 
     fun resume(s: String): ResumeMontre? {
         val o = objet(s) ?: return null
+        val obj = o["objectifs"] as? JsonObject
+        val pas = obj?.get("pas") as? JsonObject
+        val km = obj?.get("kmSemaine") as? JsonObject
         return ResumeMontre(
             jours = liste(o["jours"]).mapNotNull { jour(it as? JsonObject) },
             nuits = liste(o["nuits"]).mapNotNull { nuit(it as? JsonObject) },
-            charge = (o["charge"] as? JsonObject)?.let { Charge(it.entier("j7"), it.entier("j28")) },
-            objectifs = (o["objectifs"] as? JsonObject)?.let { Objectifs(it.entier("pas"), it.reel("kmSemaine"), it.entier("pasFaits"), it.reel("kmFaits")) },
+            charge = (o["charge"] as? JsonObject)?.let { Charge(it.entier("j7"), it.entier("j28"), it.reel("ratio")) },
+            objectifs = obj?.let { Objectifs(pas?.entier("objectif"), km?.reel("objectif"), pas?.entier("fait"), km?.reel("fait")) },
+            semaine = liste(o["semaine"]).take(31).mapNotNull { e ->
+                val x = e as? JsonObject ?: return@mapNotNull null
+                val d = x.date("date") ?: return@mapNotNull null
+                JourSemaine(d, x.entier("pas"), x.entier("repos"), x.entier("sommeilMin"))
+            },
         )
     }
 
     fun seances(s: String): ListeSeances? {
         val o = objet(s) ?: return null
         return ListeSeances(
-            seances = liste(o["seances"]).mapNotNull { resumeSeance(it as? JsonObject) },
-            records = liste(o["records"]).mapNotNull { r ->
-                val x = r as? JsonObject ?: return@mapNotNull null
-                val t = x.texte("titre"); val v = x.texte("valeur")
-                if (t == null || v == null) null else Record(t.take(60), v.take(60))
-            },
+            seances = liste(o["seances"]).take(50).mapNotNull { resumeSeance(it as? JsonObject) },
+            records = liste(o["records"]).take(20).mapNotNull { record(it as? JsonObject) },
+            suite = o.long("suite"),
         )
     }
 
     fun seance(s: String): SeanceDetail? {
         val o = objet(s) ?: return null
-        val brute = o["seance"] as? JsonObject ?: return null
-        val avecVersion = buildJsonObject {
+        val resume = resumeSeance(o) ?: return null
+        val flux = o["flux"] as? JsonObject ?: return null
+        // La séance du contrat, refaite avec ses seuls champs : Wire vérifie le flux (listes de même longueur, bornes).
+        val propre = buildJsonObject {
             put("v", 1); put("type", "seance")
-            brute.forEach { (k, v) -> if (k != "v" && k != "type") put(k, v) }
+            put("id", resume.id); put("sport", resume.sport); put("debut", resume.debut); put("dureeS", resume.dureeS)
+            resume.distanceM?.let { put("distanceM", it) }; resume.dPlus?.let { put("dPlus", it) }; resume.dMoins?.let { put("dMoins", it) }
+            resume.calories?.let { put("calories", it) }; resume.poulsMoy?.let { put("poulsMoy", it) }
+            resume.poulsMax?.let { put("poulsMax", it) }; resume.cadenceMoy?.let { put("cadenceMoy", it) }
+            put("tours", JsonArray(liste(o["tours"]).take(500).mapNotNull { e ->
+                val x = e as? JsonObject ?: return@mapNotNull null
+                val d = x.long("debut") ?: return@mapNotNull null
+                val du = x.entier("dureeS") ?: return@mapNotNull null
+                buildJsonObject { put("debut", d); put("dureeS", du); x.reel("distanceM")?.let { put("distanceM", it) } }
+            }))
+            put("flux", flux)
+            resume.fitId?.let { put("fitId", it) }
         }
-        val seance = Wire.decodeSeance(avecVersion.toString()) ?: return null
-        return SeanceDetail(
-            seance = seance,
-            meteo = (o["meteo"] as? JsonObject)?.let { Meteo(it.reel("temp"), it.texte("condition")?.take(60), it.reel("vent"), it.reel("pluie")) },
-            portions = liste(o["portions"]).mapNotNull { p ->
-                val x = p as? JsonObject ?: return@mapNotNull null
-                Portion(x.texte("nom")?.take(80), x.entier("dureeS"), x.entier("meilleurS")).takeIf { it.dureeS != null || it.meilleurS != null }
-            },
-            phrase = o.texte("phrase")?.take(500),
-        )
+        val seance = Wire.decodeSeance(propre.toString()) ?: return null
+        return SeanceDetail(seance, resume, liste(o["portions"]).take(50).mapNotNull { portion(it as? JsonObject) })
     }
 
     fun reglages(s: String): ReglagesSite? {
@@ -157,11 +207,13 @@ object LecturesSite {
 
     private fun jour(o: JsonObject?): JourResume? {
         o ?: return null
-        val date = o.texte("date")?.takeIf { DATE.matches(it) && runCatching { LocalDate.parse(it) }.isSuccess } ?: return null
+        val date = o.date("date") ?: return null
         return JourResume(
             date = date, repos = o.entier("repos"), pas = o.entier("pas"), calories = o.entier("calories"),
-            bpmMin = o.entier("bpmMin"), bpmMax = o.entier("bpmMax"), stress = o.entier("stress"), energie = o.entier("energie"),
-            spo2 = o.entier("spo2"), spo2Min = o.entier("spo2Min"),
+            bpmMin = o.entier("bpmMin"), bpmMax = o.entier("bpmMax"), bpmMoy = o.entier("bpmMoy"),
+            stressMoy = o.entier("stressMoy"),
+            energieMin = o.entier("energieMin"), energieMax = o.entier("energieMax"), energieFin = o.entier("energieFin"),
+            spo2Min = o.entier("spo2Min"), spo2Moy = o.entier("spo2Moy"), respirationMoy = o.reel("respirationMoy"),
             points = liste(o["points"]).take(5_000).mapNotNull { p ->
                 val x = p as? JsonObject ?: return@mapNotNull null
                 val t = x.long("t") ?: return@mapNotNull null
@@ -170,7 +222,7 @@ object LecturesSite {
         )
     }
 
-    private fun nuit(o: JsonObject?): Nuit? {
+    private fun nuit(o: JsonObject?): NuitResume? {
         o ?: return null
         val id = o.texte("id") ?: return null
         val debut = o.long("debut") ?: return null
@@ -182,24 +234,68 @@ object LecturesSite {
             val f = x.long("fin")?.takeIf { it >= d } ?: return@mapNotNull null
             Phase(d, f, type)
         }.sortedBy { it.debut }
-        return Nuit(id.take(100), debut, fin, phases, o.entier("score"))
+        val minutes = listOf(TypePhase.Profond to "profondMin", TypePhase.Leger to "legerMin", TypePhase.Paradoxal to "paradoxalMin", TypePhase.Eveil to "eveilMin")
+            .mapNotNull { (t, k) -> o.entier(k)?.takeIf { it >= 0 }?.let { t to it } }.toMap()
+        return NuitResume(Nuit(id.take(100), debut, fin, phases, o.entier("score")), o.entier("dureeMin")?.takeIf { it >= 0 }, minutes)
     }
 
     private fun resumeSeance(o: JsonObject?): SeanceResume? {
         o ?: return null
         val id = o.texte("id")?.takeIf { ClientMontre.ID.matches(it) } ?: return null
         val debut = o.long("debut") ?: return null
+        val meilleurs = (o["meilleurs"] as? JsonObject)?.let { m -> DISTANCES.mapNotNull { d -> m.entier(d.toString())?.takeIf { it > 0 }?.let { d to it } }.toMap() }.orEmpty()
+        val zones = liste(o["zonesS"]).map { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.doubleOrNull?.takeIf { v -> v.isFinite() && v >= 0 }?.toInt() }
         return SeanceResume(
-            id = id, sport = o.texte("sport")?.takeIf { it in SPORTS } ?: "autre", debut = debut, dureeS = o.entier("dureeS") ?: 0,
-            distanceM = o.reel("distanceM"), dPlus = o.reel("dPlus"), poulsMoy = o.entier("poulsMoy"),
-            apercu = liste(o["apercu"]).take(200).mapNotNull { p ->
-                val a = p as? JsonArray ?: return@mapNotNull null
-                val la = (a.getOrNull(0) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
-                val lo = (a.getOrNull(1) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
-                if (la == null || lo == null || la !in -90.0..90.0 || lo !in -180.0..180.0) null else PointGeo(la, lo)
-            },
+            id = id, sport = o.texte("sport")?.takeIf { it in SPORTS } ?: "autre", debut = debut, dureeS = o.entier("dureeS")?.takeIf { it >= 0 } ?: 0,
+            distanceM = o.reel("distanceM"), dPlus = o.reel("dPlus"), dMoins = o.reel("dMoins"), calories = o.entier("calories"),
+            poulsMoy = o.entier("poulsMoy"), poulsMax = o.entier("poulsMax"), cadenceMoy = o.entier("cadenceMoy"),
+            fitId = o.texte("fitId")?.takeIf { ClientMontre.ID.matches(it) },
+            gps = (o["gps"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull,
+            allureMoyS = o.entier("allureMoyS")?.takeIf { it > 0 },
+            apercu = liste(o["apercu"]).take(64).mapNotNull(::point),
+            meilleurs = meilleurs,
+            zonesS = if (zones.size == 5 && zones.all { it != null }) zones.filterNotNull() else emptyList(),
+            zonesMax = o.entier("zonesMax")?.takeIf { it in 100..240 },
+            meteo = (o["meteo"] as? JsonObject)?.let { Meteo(it.reel("temp"), it.texte("condition")?.take(60), it.reel("vent"), it.reel("pluie")) },
         )
     }
+
+    private fun valeurRecord(e: JsonElement?): ValeurRecord? {
+        val x = e as? JsonObject ?: return null
+        val v = x.reel("valeur") ?: return null
+        return ValeurRecord(v, x.texte("seance")?.takeIf { ClientMontre.ID.matches(it) })
+    }
+
+    private fun record(o: JsonObject?): Record? {
+        o ?: return null
+        val sport = o.texte("sport")?.takeIf { it in SPORTS } ?: return null
+        val temps = (o["temps"] as? JsonObject)?.let { t -> DISTANCES.mapNotNull { d -> valeurRecord(t[d.toString()])?.let { d to it } }.toMap() }.orEmpty()
+        return Record(sport, valeurRecord(o["distanceM"]), valeurRecord(o["dureeS"]), valeurRecord(o["dPlus"]), temps)
+    }
+
+    private fun passage(e: JsonElement?): Passage? {
+        val x = e as? JsonObject ?: return null
+        val s = x.texte("seance")?.takeIf { ClientMontre.ID.matches(it) } ?: return null
+        val t = x.entier("tempsS")?.takeIf { it >= 0 } ?: return null
+        return Passage(s, t, x.long("de"), x.long("a"))
+    }
+
+    private fun portion(o: JsonObject?): Portion? {
+        o ?: return null
+        val id = o.texte("id")?.take(100) ?: return null
+        val passages = liste(o["passages"]).take(500).mapNotNull(::passage)
+        return Portion(id, o.reel("longueurM"), point(o["debut"]), point(o["fin"]), passages, passage(o["meilleur"]))
+    }
+
+    private fun point(e: JsonElement?): PointGeo? {
+        val a = e as? JsonArray ?: return null
+        val la = (a.getOrNull(0) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+        val lo = (a.getOrNull(1) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+        return if (la == null || lo == null || la !in -90.0..90.0 || lo !in -180.0..180.0) null else PointGeo(la, lo)
+    }
+
+    /** Les distances des meilleurs temps et des records, en mètres. */
+    val DISTANCES = listOf(1000, 5000, 10000)
 
     private val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
@@ -213,4 +309,5 @@ object LecturesSite {
     private fun JsonObject.entier(k: String): Int? = long(k)?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()
     private fun JsonObject.reel(k: String): Double? = nombre(k)?.doubleOrNull?.takeIf { it.isFinite() }
     private fun JsonObject.texte(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    private fun JsonObject.date(k: String): String? = texte(k)?.takeIf { DATE.matches(it) && runCatching { LocalDate.parse(it) }.isSuccess }
 }
