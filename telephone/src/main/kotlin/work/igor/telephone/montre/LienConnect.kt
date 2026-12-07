@@ -51,7 +51,16 @@ object LienRegles {
      * une autre application qui imiterait Connect n'a ni la clé ni le nom.
      */
     fun serviceAcceptable(signatures: Int, paquet: String?, permission: String?): Boolean =
-        signatures == SIGNATURE_PAREILLE && paquet == Canal.PAQUET_CONNECT && permission == Canal.PERMISSION
+        memeCle(signatures) && paquet == Canal.PAQUET_CONNECT && permission == Canal.PERMISSION
+
+    /** `checkSignatures(Igor, Connect)` dit que Connect est signée de la même clé qu'Igor. */
+    fun memeCle(signatures: Int): Boolean = signatures == SIGNATURE_PAREILLE
+
+    /**
+     * Un message n'est lu que s'il vient de Connect : son uid connu (le service lié), et l'uid de l'expéditeur que le
+     * Messenger d'Android a noté identique. Avant la liaison, ou sans expéditeur connu, rien n'est lu.
+     */
+    fun expediteurAcceptable(uidConnect: Int, sendingUid: Int): Boolean = uidConnect >= 0 && sendingUid == uidConnect
 }
 
 /**
@@ -159,7 +168,7 @@ class CanalAndroid(context: Context) : CanalConnect {
     private fun recoit(m: Message) {
         val r = recepteur ?: return
         // Seulement Connect : un message d'un autre processus est jeté.
-        if (uidConnect >= 0 && m.sendingUid != uidConnect && m.sendingUid != -1) return
+        if (!LienRegles.expediteurAcceptable(uidConnect, m.sendingUid)) return
         val json = runCatching { m.data?.getString(Canal.CLE_JSON) }.getOrNull() ?: return
         when (m.what) {
             Canal.QUOI_JSON -> r.json(json)

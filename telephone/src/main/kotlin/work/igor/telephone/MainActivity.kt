@@ -292,6 +292,7 @@ class MainActivity : FragmentActivity() {
                     val oublie = {
                         Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
                         House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
+                        work.igor.telephone.montre.Montre.oublieAppareil(this)
                         screen = Screen.Board; appairer = false; paired = false
                     }
                     forget = oublie

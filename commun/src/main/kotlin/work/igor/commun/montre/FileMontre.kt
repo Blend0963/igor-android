@@ -84,8 +84,8 @@ data class EtatFileMontre(val enAttente: Int, val misDeCote: Int, val dernierEnv
  *
  * - un élément à la fois, dans l'ordre d'arrivée ;
  * - 200 (dont `deja:true`) : fait, effacé, puis accusé à Connect, qui efface sa copie ;
- * - 400, 409, 413 : refusé pour de bon, mis de côté (les [COTE_MAX] derniers sont gardés), et accusé aussi : Igor tient
- *   la donnée, Connect n'a plus à la garder ni à l'annoncer ;
+ * - 400, 409, 413 : refusé pour de bon, mis de côté (les [COTE_MAX] derniers sont gardés, [COTE_JOURS] jours au plus),
+ *   et accusé aussi : Igor tient la donnée, Connect n'a plus à la garder ni à l'annoncer ;
  * - 401, 403, 404, 429, 5xx, tout autre statut, pas de réseau : on garde tout et on s'arrête, sans accuser ;
  * - bornes : [maxElements] éléments et [maxOctets] octets ; pleine, la file refuse (rien n'est perdu : non accusée, la
  *   donnée reste chez Connect, qui l'annoncera encore).
@@ -98,7 +98,8 @@ class FileMontre(
     private val maxElements: Int = 500,
     private val maxOctets: Long = 200L * 1024 * 1024,
 ) {
-    private class Place(val nom: String, val element: ElementMontre, val taille: Int)
+    /** [quand] : pour un élément mis de côté, l'heure où il l'a été (il s'en va après [COTE_JOURS] jours). */
+    private class Place(val nom: String, val element: ElementMontre, val taille: Int, val quand: Long = 0)
 
     private val verrou = Any()
     private val unSeulEnvoi = Mutex()
@@ -117,14 +118,22 @@ class FileMontre(
             val m = META.matchEntire(nom) ?: continue
             val (lettre, num) = m.destructured
             suivant = maxOf(suivant, num.toLong() + 1)
-            val e = rangement.lire(nom)?.let { lisEntete(String(it)) }
+            val texte = rangement.lire(nom)?.let { String(it) }
+            val e = texte?.let(::lisEntete)
             val corps = "$lettre$num.bin"
             val taille = rangement.lire(corps)?.size
             if (e == null || taille == null) { rangement.effacer(nom); rangement.effacer(corps); continue }
-            val p = Place("$lettre$num", e, taille)
-            if (lettre == "e") { attente[e.id]?.let { efface(it); octets -= it.taille }; attente[e.id] = p; octets += taille } else cote[e.id] = p
+            if (lettre == "e") {
+                val p = Place("$lettre$num", e, taille)
+                attente[e.id]?.let { efface(it); octets -= it.taille }; attente[e.id] = p; octets += taille
+            } else {
+                // Un élément mis de côté sans date (version précédente) prend celle d'aujourd'hui : il partira dans 30 jours.
+                val quand = lisQuand(texte) ?: horloge().also { rangement.ecrire(nom, entete(e, lisStatut(texte), it).toByteArray()) }
+                cote[e.id] = Place("$lettre$num", e, taille, quand)
+            }
         }
         dernierEnvoi = rangement.lire(DERNIER)?.let { String(it).toLongOrNull() }
+        purgeCote()
     }
 
     /** Met un élément dans la file ; faux s'il n'y entre pas (pleine). Le même identifiant remplace l'ancien. */
@@ -147,7 +156,10 @@ class FileMontre(
 
     fun etat(): EtatFileMontre = synchronized(verrou) { EtatFileMontre(attente.size, cote.size, dernierEnvoi, arret) }
 
-    /** « Oublier la montre », « Oublier cet appareil » : tout s'en va. */
+    /**
+     * Tout s'en va : appelé par « Oublier la montre » (Montre.oublier) et par « Oublier cet appareil »
+     * (OubliMontre.appareil, qui efface aussi le dossier).
+     */
     fun vide() = synchronized(verrou) {
         rangement.noms().forEach(rangement::effacer)
         attente.clear(); cote.clear(); octets = 0; dernierEnvoi = null; arret = null
@@ -159,6 +171,7 @@ class FileMontre(
      * qu'il peut effacer sa copie.
      */
     suspend fun envoie(poste: suspend (String, String, ByteArray) -> Answer, accuser: (String) -> Unit): EtatFileMontre = unSeulEnvoi.withLock {
+        purgeCote()
         while (true) {
             val (tete, depart) = synchronized(verrou) { attente.values.firstOrNull()?.let { it to generation } } ?: break
             val corps = rangement.lire("${tete.nom}.bin")
@@ -193,19 +206,33 @@ class FileMontre(
         attente.remove(p.element.id); octets -= p.taille
         val nom = "c" + p.nom.drop(1)
         rangement.lire("${p.nom}.bin")?.let { rangement.ecrire("$nom.bin", it) }
-        rangement.ecrire("$nom.json", entete(p.element, statut).toByteArray())
+        val quand = horloge()
+        rangement.ecrire("$nom.json", entete(p.element, statut, quand).toByteArray())
         efface(p)
         cote.remove(p.element.id)?.let(::efface)
-        cote[p.element.id] = Place(nom, p.element, p.taille)
+        cote[p.element.id] = Place(nom, p.element, p.taille, quand)
         while (cote.size > COTE_MAX) { val vieux = cote.keys.first(); efface(cote.remove(vieux)!!) }
+    }
+
+    /** Oublie ce qui est de côté depuis plus de [COTE_JOURS] jours. */
+    private fun purgeCote() = synchronized(verrou) {
+        val limite = horloge() - COTE_JOURS * 24 * 3_600_000L
+        cote.values.filter { it.quand < limite }.forEach { cote.remove(it.element.id); efface(it) }
     }
 
     private fun efface(p: Place) { rangement.effacer("${p.nom}.json"); rangement.effacer("${p.nom}.bin") }
 
-    private fun entete(e: ElementMontre, statut: Int?): String = buildJsonObject {
+    private fun entete(e: ElementMontre, statut: Int?, quand: Long? = null): String = buildJsonObject {
         put("id", e.id); put("sorte", e.sorte.name); put("methode", e.methode); put("chemin", e.chemin)
         statut?.let { put("statut", it) }
+        quand?.let { put("quand", it) }
     }.toString()
+
+    private fun nombre(s: String, cle: String): Long? = try {
+        ((Json.parseToJsonElement(s) as JsonObject)[cle] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()
+    } catch (_: Exception) { null }
+    private fun lisQuand(s: String): Long? = nombre(s, "quand")
+    private fun lisStatut(s: String): Int? = nombre(s, "statut")?.toInt()
 
     private fun lisEntete(s: String): ElementMontre? = try {
         val o = Json.parseToJsonElement(s) as JsonObject
@@ -219,6 +246,7 @@ class FileMontre(
 
     private companion object {
         const val COTE_MAX = 20
+        const val COTE_JOURS = 30
         const val DERNIER = "dernier"
         val META = Regex("^([ec])(\\d{10})\\.json$")
     }

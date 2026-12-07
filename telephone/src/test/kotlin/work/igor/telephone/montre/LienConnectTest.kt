@@ -94,4 +94,18 @@ class LienConnectTest {
         assertFalse(LienRegles.serviceAcceptable(ok, Canal.PAQUET_CONNECT, null))
         assertFalse(LienRegles.serviceAcceptable(ok, Canal.PAQUET_CONNECT, "android.permission.INTERNET"))
     }
+
+    @Test fun `seul un message envoye par Connect est lu, jamais avant de connaitre Connect`() {
+        assertTrue(LienRegles.expediteurAcceptable(uidConnect = 10123, sendingUid = 10123))
+        assertFalse(LienRegles.expediteurAcceptable(uidConnect = 10123, sendingUid = 10456))
+        assertFalse(LienRegles.expediteurAcceptable(uidConnect = 10123, sendingUid = -1))
+        assertFalse(LienRegles.expediteurAcceptable(uidConnect = -1, sendingUid = 10123))
+        assertFalse(LienRegles.expediteurAcceptable(uidConnect = -1, sendingUid = -1))
+    }
+
+    @Test fun `Connect n'est installee que signee de la meme cle qu'Igor`() {
+        assertTrue(LienRegles.memeCle(LienRegles.SIGNATURE_PAREILLE))
+        assertFalse(LienRegles.memeCle(-3)) // SIGNATURE_NO_MATCH
+        assertFalse(LienRegles.memeCle(-4)) // SIGNATURE_UNKNOWN_PACKAGE
+    }
 }

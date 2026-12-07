@@ -19,6 +19,7 @@ import work.igor.commun.montre.CacheMontre
 import work.igor.commun.montre.ClientMontre
 import work.igor.commun.montre.EtatFileMontre
 import work.igor.commun.montre.FileMontre
+import work.igor.commun.montre.OubliMontre
 import work.igor.commun.montre.RangementDossier
 import work.igor.commun.montre.Recolte
 import work.igor.commun.montre.RecuMontre
@@ -78,9 +79,15 @@ object Montre {
     private val envoiEnCours = Mutex()
     private var finDirect: Job? = null
 
-    /** Est-ce qu'Igor Connect est installée ? */
-    fun installee(ctx: Context): Boolean =
-        runCatching { ctx.packageManager.getPackageInfo(Canal.PAQUET_CONNECT, 0); true }.getOrDefault(false)
+    /**
+     * Est-ce qu'Igor Connect est installée, et signée de la même clé qu'Igor (comme LienConnect le vérifie avant de
+     * se lier) ? Une application qui porterait son nom sans sa clé compte comme absente.
+     */
+    fun installee(ctx: Context): Boolean = runCatching {
+        val pm = ctx.packageManager
+        pm.getPackageInfo(Canal.PAQUET_CONNECT, 0)
+        LienRegles.memeCle(pm.checkSignatures(Canal.PAQUET_IGOR, Canal.PAQUET_CONNECT))
+    }.getOrDefault(false)
 
     /** Branche la montre (une fois par processus) ; sans Connect, seulement la file et le cache (lisibles sans montre). */
     @Synchronized fun branche(ctx: Context) {
@@ -126,6 +133,7 @@ object Montre {
      * depuis l'arrière-plan) ; si l'écran ne s'ouvre pas, l'ordre passe par le service.
      */
     fun appairer(ctx: Context) {
+        if (!installee(ctx)) return
         val ouvert = runCatching {
             ctx.startActivity(Intent(Canal.ACTION_APPAIRER).setClassName(Canal.PAQUET_CONNECT, Canal.ACTIVITE_ESSAI)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -138,6 +146,16 @@ object Montre {
         ordre(Oublier)
         file?.vide(); cache?.vide(); recolte?.oublie()
         _etat.value = _etat.value.copy(nom = null, batterie = null, derniereSynchro = null, connectee = false, file = file?.etat() ?: _etat.value.file)
+    }
+
+    /**
+     * « Oublier cet appareil » (le téléphone quitte la maison) : la file d'envoi, le cache et la récolte s'en vont, pour
+     * que rien ne parte au carnet d'un prochain propriétaire. La montre reste appairée à Connect : rien ne lui est dit.
+     */
+    @Synchronized fun oublieAppareil(ctx: Context) {
+        OubliMontre.appareil(File(ctx.applicationContext.filesDir, "montre"), file, cache, recolte)
+        _pouls.value = emptyList()
+        _etat.value = _etat.value.copy(derniereSynchro = null, file = file?.etat() ?: EtatFileMontre(0, 0, null, null))
     }
 
     /**

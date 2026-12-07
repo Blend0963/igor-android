@@ -74,6 +74,30 @@ class FileMontreTest {
         }
     }
 
+    @Test fun `les elements mis de cote sont gardes au plus 30 jours`() = runTest {
+        val r = RangementDossier(dossier.newFolder("cote"))
+        val f = file(r); val (e, c) = jour(1); f.ajoute(e, c)
+        f.envoieA(FaussePorte(Answer(400, "{}")))
+        assertTrue(f.misDeCote("j1"))
+        heure += 29L * 24 * 3_600_000
+        assertEquals(1, f.envoieA(FaussePorte()).misDeCote)
+        assertEquals(1, file(r).etat().misDeCote)
+        heure += 2L * 24 * 3_600_000
+        assertEquals(0, f.envoieA(FaussePorte()).misDeCote)
+        assertFalse(f.misDeCote("j1"))
+        assertEquals(0, file(r).etat().misDeCote)
+        assertTrue(r.noms().isEmpty())
+    }
+
+    @Test fun `un element mis de cote relu apres un redemarrage expire aussi`() = runTest {
+        val r = RangementDossier(dossier.newFolder("cote2"))
+        val f = file(r); val (e, c) = jour(1); f.ajoute(e, c)
+        f.envoieA(FaussePorte(Answer(409, "{}")))
+        heure += 31L * 24 * 3_600_000
+        assertEquals(0, file(r).etat().misDeCote)
+        assertTrue(r.noms().isEmpty())
+    }
+
     @Test fun `la file garde ce qu'elle a apres un redemarrage, dans l'ordre`() = runTest {
         val r = RangementDossier(dossier.newFolder("montre"))
         val f = file(r); (1..3).forEach { val (e, c) = jour(it); f.ajoute(e, c) }

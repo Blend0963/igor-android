@@ -46,7 +46,7 @@ object IdsMontre {
 object NotifsMontre {
     /** L'identifiant donné à la montre → la clé d'Android (200 au plus, en mémoire vive). */
     private val cles = LinkedHashMap<String, String>()
-    private var appel: String? = null
+    private val appel = AppelRelaye()
 
     fun postee(ctx: Context, sbn: StatusBarNotification) {
         if (!Montre.installee(ctx)) return
@@ -59,9 +59,11 @@ object NotifsMontre {
         val sonne = n.category == Notification.CATEGORY_CALL && sbn.isOngoing
         if (sbn.isOngoing && !sonne) return
         val x = n.extras
-        val titre = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val texte = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
-        if (titre.isBlank() && texte.isBlank()) return
+        val brut = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val texteBrut = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        if (brut.isBlank() && texteBrut.isBlank()) return
+        // Un code de vérification ne part jamais à la montre (le même masque que l'autoradio).
+        val (titre, texte) = ReglesNotifsMontre.contenu(brut, texteBrut)
         val sorte = sorteDe(sbn.packageName, n.category, propre)
         val repondable = n.actions?.any { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true } == true
         val notif = NotifPhone(sbn.packageName, sorte, favori(ctx, n, sorte), repondable)
@@ -70,7 +72,7 @@ object NotifsMontre {
         val reglages = Montre.reglages(ctx)
         if (!passe(notif, reglages, contexte)) return
         if (sonne) {
-            appel = sbn.key
+            appel.sonne(sbn.key)
             Montre.ordre(Appel(EtatAppel.Sonne, titre.takeIf { it.isNotBlank() }))
             return
         }
@@ -84,7 +86,7 @@ object NotifsMontre {
     }
 
     fun retiree(ctx: Context, sbn: StatusBarNotification) {
-        if (sbn.key == appel) { appel = null; Montre.ordre(Appel(EtatAppel.Fini)); return }
+        if (appel.fini(sbn.key)) { Montre.ordre(Appel(EtatAppel.Fini)); return }
         val id = IdsMontre.de(sbn.key)
         val connue = synchronized(cles) { cles.remove(id) != null }
         if (connue) Montre.ordre(Retirer(id))
@@ -99,8 +101,9 @@ object NotifsMontre {
                 cle?.let { NotificationsAbility.run(ctx, PhoneAction.ReplyNotification(it, texte)) }
             }
             SorteDemande.Rejet -> cle?.let { k -> runCatching { IgorNotificationListener.instance?.get()?.cancelNotification(k) } }
-            SorteDemande.AppelAccepte -> if (Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.Pickup)
-            SorteDemande.AppelRejete -> if (Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.HangUp)
+            // Seulement l'appel relayé à la montre : jamais décrocher ou raccrocher un appel qu'elle n'a pas montré.
+            SorteDemande.AppelAccepte -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.Pickup)
+            SorteDemande.AppelRejete -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.HangUp)
         }
     }
 
