@@ -206,7 +206,8 @@ class AskActivity : ComponentActivity() {
         }
         state = AskState.Listening("")
         listening = lifecycleScope.launch {
-            try { ecouteJusquAuBout(a, sons) } finally { a?.oreille = null; oreille?.ferme() }
+            // Seulement la sienne : une écoute relancée par-dessus a déjà posé la nouvelle oreille.
+            try { ecouteJusquAuBout(a, sons) } finally { if (a?.oreille === oreille) a?.oreille = null; oreille?.ferme() }
         }
     }
 
@@ -260,8 +261,9 @@ class AskActivity : ComponentActivity() {
         lifecycleScope.launch {
             // « C'est quoi cette chanson ? » : le téléphone répond lui-même (MusiqueAsk) ; rien ne part à Igor.
             var entendue = ""
+            val avant = House.talk.lines.value.size
             val musique = House.talk.spoken(audio, micro.mime) { t -> DemandeMusique.est(t).also { if (it) entendue = t } }
-            if (musique) musique(entendue) else show()
+            if (musique) musique(entendue) else show(avant, dite = true)
         }
     }
 
@@ -282,18 +284,28 @@ class AskActivity : ComponentActivity() {
         if (DemandeMusique.est(question)) { musique(question); return }
         state = AskState.Thinking(question)
         lifecycleScope.launch {
+            val avant = House.talk.lines.value.size
             House.talk.say(question, voix = true)
-            show()
+            show(avant, dite = false)
         }
     }
 
-    private fun show() {
-        val lines = House.talk.lines.value
-        val answer = lines.lastOrNull()
-        val question = lines.getOrNull(lines.size - 2)?.takeIf { it.fromMe }?.text
+    /**
+     * La réponse à la question posée : seules les lignes ajoutées depuis [avant] comptent (la conversation est partagée
+     * avec l'application, une vieille réponse ne doit jamais relancer quoi que ce soit). [dite] : la question a été dite
+     * au micro.
+     */
+    private fun show(avant: Int, dite: Boolean) {
+        val nouvelles = House.talk.lines.value.drop(avant)
+        val answer = nouvelles.lastOrNull { !it.fromMe }
+        val question = nouvelles.firstOrNull { it.fromMe }?.text
         // Une autre façon de le demander (« tu sais ce que c'est, ce son ? ») : Igor a compris qu'il faut écouter (la
-        // puce `musique`) ; le même déroulé que la liste fixe, au lieu de montrer « J'écoute. ».
-        if (answer != null && !answer.failed && answer.ecouteMusique) { musique(question ?: ""); return }
+        // puce `musique`) ; le même déroulé que la liste fixe, au lieu de montrer « J'écoute. ». Seulement pour une
+        // question dite au micro : tapée, le micro ne s'ouvre pas sans un geste de plus.
+        if (answer != null && !answer.failed && answer.ecouteMusique) {
+            if (dite) musique(question ?: "") else montre(AskState.Answered(question ?: "", ECOUTE_AU_MICRO, emptyList()))
+            return
+        }
         montre(when {
             answer == null -> Micro.repli(autoradio, "Igor n'a pas répondu.")
             answer.failed -> AskState.Failed(question, answer.text)
@@ -315,6 +327,8 @@ class AskActivity : ComponentActivity() {
 
     companion object {
         const val TOUCHEZ = "Touchez pour parler."
+        /** La puce `musique` après une question tapée : le micro ne s'ouvre pas tout seul. */
+        const val ECOUTE_AU_MICRO = "Pour que j'écoute la musique, touchez l'œil et demandez-le à voix haute."
         /** Posé par [AssistActivity] juste avant d'ouvrir le volet pour une autre application (heure d'horloge système). */
         @Volatile var attendreToucher: Long = 0L
         private fun prendAttente(): Boolean {

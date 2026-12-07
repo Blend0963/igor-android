@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Non essayé sur le vrai autoradio : écrit d'après la documentation d'Android, les calculs seuls sont essayés (ChoixMicroTest).
  */
 class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
-    private var lecture: AudioRecord? = null
+    @Volatile private var lecture: AudioRecord? = null
     private var fil: Thread? = null
     @Volatile private var enCours = false
     private var file: File? = null
@@ -188,8 +188,10 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
         val f0 = fil
         runCatching { f0?.join(1_000) }
         fil = null
-        // Le fil encore vivant après 1 s : le fichier pourrait encore bouger sous l'en-tête, il n'est pas envoyé.
+        // Le fil encore vivant après 1 s : le fichier pourrait encore bouger sous l'en-tête, il n'est pas envoyé ; et il
+        // ne nourrit plus l'oreille (un nouveau fil, après un changement de source, la nourrirait en même temps).
         val vivant = f0?.isAlive == true
+        if (vivant) oreille = null
         session++
         ar.release()
         Recorder._level.value = VoiceLevel.Quiet

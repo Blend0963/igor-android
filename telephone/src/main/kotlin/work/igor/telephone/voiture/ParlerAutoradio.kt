@@ -185,7 +185,8 @@ internal object ParlerAutoradio {
         try {
             return ecouteAvecOreille(ctx, r, s, actif, montre, detection, sons)
         } finally {
-            r.oreille = null
+            // Seulement la sienne : une réécoute a pu poser la suivante.
+            if (r.oreille === oreille) r.oreille = null
             oreille?.ferme()
         }
     }
@@ -200,7 +201,12 @@ internal object ParlerAutoradio {
             val reglage = Autoradio.reglageMicro(ctx)
             withContext(Dispatchers.IO) { r.start(reglage) {} }
             if (!actif.get()) { withContext(Dispatchers.IO) { r.stopQuietly() }; return null }
-        } catch (e: CancellationException) { throw e } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            // Annulé pendant l'ouverture (Arrêter, écran caché) : le micro a pu s'ouvrir après l'arrêt demandé ; il est
+            // refermé ici, sans quoi il resterait pris.
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { r.stopQuietly() }
+            throw e
+        } catch (_: Exception) {
             montre(EtatParler.Echec("Le micro ne répond pas.")); return null
         }
         val ecoute = EcouteMicro(s)

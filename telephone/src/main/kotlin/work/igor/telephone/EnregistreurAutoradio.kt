@@ -15,7 +15,7 @@ import work.igor.voiture.ecrans.parler.ReglageMicro
 class EnregistreurAutoradio(context: Context) : EnregistreurVoix {
     private val pcm = EnregistreurPcm(context)
     val media = Recorder(context)
-    private var actif: EnregistreurVoix = pcm
+    @Volatile private var actif: EnregistreurVoix = pcm
     /** Les refus des méthodes qui ne se sont pas ouvertes. */
     private var refusAvant: List<Pair<Int, String>> = emptyList()
     private var refusTout = false
