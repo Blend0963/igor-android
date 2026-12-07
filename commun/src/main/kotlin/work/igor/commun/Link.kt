@@ -353,6 +353,13 @@ object DeviceRules {
      */
     fun siteSettings(role: String?, admin: Boolean): Boolean = admin && role != TABLET && role != CAR
 
+    /**
+     * L'onglet « Santé » au bout des onglets de la maison (la montre : santé, sport, réglages) : le téléphone seulement.
+     * Jamais la tablette, le mur ni l'autoradio : les données de santé n'y vont pas ([wall] : un appareil aux vues
+     * imposées ou en kiosque, même avec le rôle « telephone »).
+     */
+    fun healthTab(role: String?, wall: Boolean): Boolean = role == PHONE && !wall
+
     /** The « Téléphone » screen that drives the owner's phone (`phone: "telecommande"`): the car radio only. */
     fun phoneRemote(role: String?): Boolean = role == CAR
 

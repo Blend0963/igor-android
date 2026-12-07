@@ -409,6 +409,15 @@ class PhoneWireTest {
         assertFalse(DeviceRules.phoneRemote("telephone"))
     }
 
+    @Test fun `the health tab belongs to the phone alone`() {
+        assertTrue(DeviceRules.healthTab("telephone", wall = false))
+        // La tablette, le mur et l'autoradio ne montrent jamais la santé, même avec le rôle « telephone ».
+        assertFalse(DeviceRules.healthTab("telephone", wall = true))
+        assertFalse(DeviceRules.healthTab("tablette", wall = false))
+        assertFalse(DeviceRules.healthTab("autoradio", wall = false))
+        assertFalse(DeviceRules.healthTab(null, wall = false))
+    }
+
     @Test fun `the state tells the capabilities and the triggers`() {
         val b = json(DeviceStateWire.body(DeviceState(50, false, true, listOf(Capability.Sms, Capability.Remote), listOf(Trigger.Car, Trigger.Home)))!!)
         assertEquals(listOf("sms", "telecommande"), b["capacites"]!!.jsonArray.map { it.jsonPrimitive.content })
