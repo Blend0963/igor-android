@@ -29,6 +29,8 @@ import work.igor.connect.contrat.Direct
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Fichier
 import work.igor.connect.contrat.Lire
+import work.igor.connect.contrat.Meteo
+import work.igor.connect.contrat.Musique
 import work.igor.connect.contrat.Notifier
 import work.igor.connect.contrat.Oublier
 import work.igor.connect.contrat.Pouls
@@ -164,6 +166,8 @@ class Pilote(
                 liaison.appairer()
             }
             Oublier -> oublier()
+            // M2 (lot G) : la météo et la musique vont à la session ; d'ici là, ignorées.
+            is Meteo, is Musique -> Unit
         }
     }
 

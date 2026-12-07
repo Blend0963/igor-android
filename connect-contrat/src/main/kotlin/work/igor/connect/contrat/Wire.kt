@@ -71,6 +71,19 @@ object Wire {
             texte = m.texte.take(TEXTE_MAX),
             reponses = m.reponses.take(REPONSES_MAX).map { it.take(REPONSE_MAX) },
         )
+        is Meteo -> m.copy(
+            lieu = m.lieu.take(TITRE_MAX),
+            heures = m.heures.take(Meteo.HEURES_MAX),
+            jours = m.jours.take(Meteo.JOURS_MAX),
+        )
+        is Musique -> m.copy(
+            titre = m.titre?.take(TITRE_MAX),
+            artiste = m.artiste?.take(TITRE_MAX),
+            album = m.album?.take(TITRE_MAX),
+            dureeS = m.dureeS?.coerceIn(0, 86_400),
+            positionS = m.positionS?.coerceIn(0, 86_400),
+            volume = m.volume?.coerceIn(0, 100),
+        )
         else -> m
     }
 }

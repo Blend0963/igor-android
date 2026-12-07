@@ -104,6 +104,8 @@ object NotifsMontre {
             // Seulement l'appel relayé à la montre : jamais décrocher ou raccrocher un appel qu'elle n'a pas montré.
             SorteDemande.AppelAccepte -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.Pickup)
             SorteDemande.AppelRejete -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.HangUp)
+            // M2 (lot T) : trouver le téléphone, la musique et la météo ont leurs propres modules.
+            SorteDemande.TrouverTelephone, SorteDemande.TrouverTelephoneFin, SorteDemande.Musique, SorteDemande.Meteo -> Unit
         }
     }
 
