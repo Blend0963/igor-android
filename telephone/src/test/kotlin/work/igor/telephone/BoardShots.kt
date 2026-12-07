@@ -124,11 +124,15 @@ class BoardShots {
     @Test fun tableaux() = paparazzi.snapshot {
         BoardsView(listOf(work.igor.commun.BoardRef("igor-admin", "Téléphone"), work.igor.commun.BoardRef("igor-pc", "Ordinateur"), work.igor.commun.BoardRef("igor-banque", "Ma banque")), null, "igor-admin", {}, {})
     }
-    // L'onglet Santé de l'application, au bout de ceux de la maison (le téléphone seulement).
+    // Les onglets Santé et Sport de l'application, en deuxième et troisième place (le téléphone seulement).
     @Test fun ongletSante() = paparazzi.snapshot {
-        // Trois onglets de la maison seulement, pour voir « Santé » au bout de la rangée.
+        // Trois onglets de la maison : Santé et Sport viennent juste après le premier, choisis comme les autres.
         val b = Maquette.board.copy(views = Maquette.board.views.filter { it.path in setOf("pieces", "commandes", "musique") })
-        BoardView(b, "commandes", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }, extraTab = ExtraTab("Santé") {})
+        val pages = listOf(
+            ExtraPage(ONGLET_SANTE, "Santé") { androidx.compose.material3.Text("La page Santé", color = androidx.compose.ui.graphics.Color.White) },
+            ExtraPage(ONGLET_SPORT, "Sport") { androidx.compose.material3.Text("La page Sport", color = androidx.compose.ui.graphics.Color.White) },
+        )
+        BoardView(b, ONGLET_SANTE, {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }, extraPages = pages)
     }
     @Test fun horsLigne() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Lost, bottomBar = { AskBar({}) }) }
     @Test fun systemePlie() = paparazzi.snapshot { BoardView(Maquette.board, "systeme", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }

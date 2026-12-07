@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,47 +50,24 @@ import work.igor.telephone.coeur.txt
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class OngletMontre(val titre: String) { Sante("Santé"), Sport("Sport"), Montre("Montre") }
+/**
+ * Le carnet de la montre, partagé par les onglets Santé et Sport et la page Montre des options : le cache d'abord
+ * (sans réseau), puis le site. Chargé une fois quand un onglet de la montre se montre ; [recharge] pour relire.
+ */
+@Stable
+class CarnetMontre internal constructor(private val ctx: Context) {
+    var sante by mutableStateOf(DonneesSante())
+    var sport by mutableStateOf(DonneesSport())
+    var site by mutableStateOf<ReglagesSite?>(null)
+    var reglages by mutableStateOf(Montre.reglages(ctx))
+    val cache = Montre.cache(ctx)
+    private var charge = false
 
-/** La barre du bas : Santé, Sport, Montre. */
-@Composable
-internal fun BarreMontre(actif: OngletMontre, onChoix: (OngletMontre) -> Unit) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(IgorColors.trait))
-    Row(Modifier.fillMaxWidth().background(IgorColors.fond)) {
-        OngletMontre.entries.forEach { o ->
-            Text(o.titre, style = txt.copy(fontSize = 14.sp, color = if (o == actif) IgorColors.texte else IgorColors.sourd, fontWeight = if (o == actif) FontWeight.Medium else FontWeight.Normal),
-                textAlign = TextAlign.Center, modifier = Modifier.weight(1f).clickable(role = Role.Tab) { onChoix(o) }.padding(vertical = 14.dp))
-        }
-    }
-}
+    /** Une seule lecture par vie de l'écran, même si les deux onglets la demandent. */
+    suspend fun chargeUneFois() { if (!charge) { charge = true; recharge() } }
 
-/** Les pages de la montre, écran vivant : le cache d'abord, puis le site ; le direct seulement page Santé ouverte. */
-@Composable
-fun MontrePage(onRetour: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val zone = remember { ZoneId.systemDefault() }
-    remember { Montre.branche(ctx); 0 }
-    val etat by Montre.etat.collectAsState()
-    val pouls by Montre.pouls.collectAsState()
-    // Pas de montre appairée et rien de gardé (Connect à installer ou à appairer) : l'onglet Montre, qui dit quoi faire.
-    var onglet by rememberSaveable { mutableStateOf(if (Montre.etat.value.nom == null && (Montre.installee(ctx) || !montreVisible(ctx))) OngletMontre.Montre else OngletMontre.Sante) }
-    var ongletSante by rememberSaveable { mutableStateOf(OngletSante.Aujourdhui) }
-    var coeur by rememberSaveable { mutableStateOf(false) }
-    var seanceOuverte by rememberSaveable { mutableStateOf<String?>(null) }
-    var courbes by rememberSaveable { mutableStateOf(false) }
-    var mode by rememberSaveable { mutableStateOf(ModeCouleur.Effort) }
-    var sante by remember { mutableStateOf(DonneesSante()) }
-    var sport by remember { mutableStateOf(DonneesSport()) }
-    var site by remember { mutableStateOf<ReglagesSite?>(null) }
-    var detail by remember { mutableStateOf<SeanceDetail?>(null) }
-    var detailProbleme by remember { mutableStateOf<String?>(null) }
-    var reglages by remember { mutableStateOf(Montre.reglages(ctx)) }
-    val cache = remember { Montre.cache(ctx) }
-    val carte = remember { carteExplorer() ?: carteDessinee }
-
-    LaunchedEffect(Unit) {
-        // Le cache d'abord (sans réseau), puis le site.
+    suspend fun recharge() {
+        val zone = ZoneId.systemDefault()
         withContext(Dispatchers.IO) {
             val r = cache.lit("resume")?.let(LecturesSite::resume)
             val l = cache.lit("seances")?.let(LecturesSite::seances)
@@ -98,7 +76,7 @@ fun MontrePage(onRetour: () -> Unit) {
             sport = sport.copy(liste = l)
         }
         val client = Site.client(ctx)?.porte()?.let(::ClientMontre)
-        if (client == null) { sante = sante.copy(probleme = "Ce téléphone n'est pas appairé à Igor."); return@LaunchedEffect }
+        if (client == null) { sante = sante.copy(probleme = "Ce téléphone n'est pas appairé à Igor."); return }
         val maintenant = System.currentTimeMillis()
         val auj = LocalDate.now(zone)
         try {
@@ -123,93 +101,134 @@ fun MontrePage(onRetour: () -> Unit) {
         }
         Montre.envoie()
     }
+}
+
+/** Le carnet de la montre pour cet écran (branche aussi Igor Connect). */
+@Composable
+fun rememberCarnetMontre(): CarnetMontre {
+    val ctx = LocalContext.current
+    return remember { Montre.branche(ctx); CarnetMontre(ctx.applicationContext) }
+}
+
+/**
+ * L'onglet Santé, page du tableau qu'on fait glisser comme les autres. [visible] : la page est celle qu'on regarde
+ * (le direct ne tourne qu'alors, pour la batterie de la montre ; le retour ne ferme le cœur qu'alors).
+ */
+@Composable
+fun SanteOnglet(c: CarnetMontre, visible: Boolean) {
+    val zone = remember { ZoneId.systemDefault() }
+    val etat by Montre.etat.collectAsState()
+    val pouls by Montre.pouls.collectAsState()
+    var ongletSante by rememberSaveable { mutableStateOf(OngletSante.Aujourdhui) }
+    var coeur by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { c.chargeUneFois() }
+    // Le pouls en direct : seulement l'onglet regardé, sur le jour ou le cœur ouvert.
+    val directVoulu = visible && (coeur || ongletSante == OngletSante.Aujourdhui) && etat.nom != null
+    DisposableEffect(directVoulu) {
+        if (directVoulu) Montre.direct(true)
+        onDispose { if (directVoulu) Montre.direct(false) }
+    }
+    BackHandler(enabled = visible && coeur) { coeur = false }
+    val d = c.sante.copy(montre = etat, direct = pouls)
+    if (coeur) CoeurVue(d) { coeur = false }
+    else SanteVue(d, ongletSante, { ongletSante = it }, { coeur = true }, System.currentTimeMillis(), zone)
+}
+
+/** L'onglet Sport : les séances ; une séance s'ouvre dans l'onglet même (le retour la referme). */
+@Composable
+fun SportOnglet(c: CarnetMontre, visible: Boolean) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val zone = remember { ZoneId.systemDefault() }
+    val etat by Montre.etat.collectAsState()
+    var seanceOuverte by rememberSaveable { mutableStateOf<String?>(null) }
+    var courbes by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableStateOf(ModeCouleur.Effort) }
+    var detail by remember { mutableStateOf<SeanceDetail?>(null) }
+    var detailProbleme by remember { mutableStateOf<String?>(null) }
+    val carte = remember { carteExplorer() ?: carteDessinee }
+    LaunchedEffect(Unit) { c.chargeUneFois() }
     LaunchedEffect(seanceOuverte) {
         val id = seanceOuverte?.takeIf { ClientMontre.ID.matches(it) } ?: run { detail = null; return@LaunchedEffect }
         val cle = "seance-$id"
-        detail = withContext(Dispatchers.IO) { cache.lit(cle)?.let(LecturesSite::seance) }
+        detail = withContext(Dispatchers.IO) { c.cache.lit(cle)?.let(LecturesSite::seance) }
         detailProbleme = null
         try {
             val brut = Site.client(ctx)?.porte()?.appel("GET", "${ClientMontre.BASE}/seance/$id", null) ?: return@LaunchedEffect
             if (brut.status != 200) throw ClientMontre.refus(brut)
             val d = LecturesSite.seance(brut.body) ?: throw SiteException(200, "La séance reçue est illisible.")
             detail = d
-            cache.garde(cle, brut.body, d.seance.debut)
+            c.cache.garde(cle, brut.body, d.seance.debut)
         } catch (e: Exception) {
             if (detail == null) detailProbleme = probleme(e, false)
         }
     }
-
-    // Le pouls en direct : seulement l'onglet du jour ou le cœur ouverts (la batterie de la montre).
-    val directVoulu = onglet == OngletMontre.Sante && (coeur || ongletSante == OngletSante.Aujourdhui) && etat.nom != null
-    DisposableEffect(directVoulu) {
-        if (directVoulu) Montre.direct(true)
-        onDispose { if (directVoulu) Montre.direct(false) }
-    }
-
-    BackHandler {
-        when {
-            courbes -> courbes = false
-            seanceOuverte != null -> seanceOuverte = null
-            coeur -> coeur = false
-            else -> onRetour()
-        }
+    BackHandler(enabled = visible && (courbes || seanceOuverte != null)) {
+        if (courbes) courbes = false else seanceOuverte = null
     }
     val maintenant = System.currentTimeMillis()
-    val donneesSante = sante.copy(montre = etat, direct = pouls)
+    if (seanceOuverte == null) return SportVue(c.sport.copy(montre = etat), maintenant, zone) { seanceOuverte = it }
+    val d = detail
+    when {
+        d == null -> Column {
+            TitrePage("Séance", { seanceOuverte = null })
+            Text(detailProbleme ?: "Chargement…", style = txt.copy(fontSize = 15.sp, color = IgorColors.pale), modifier = Modifier.padding(18.dp))
+        }
+        courbes -> CourbesVue(d, c.site?.zonesMax, { courbes = false })
+        else -> SeanceVue(d, mode, { mode = it }, c.site?.zonesMax, maintenant, zone, { seanceOuverte = null }, { courbes = true }, carte,
+            onEffacer = {
+                val id = d.seance.id
+                scope.launch {
+                    val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.efface(id) != null }.getOrDefault(false)
+                    if (fait) {
+                        c.cache.efface("seance-$id")
+                        c.sport = c.sport.copy(liste = c.sport.liste?.let { l -> l.copy(seances = l.seances.filter { it.id != id }) })
+                        seanceOuverte = null
+                    } else detailProbleme = "L'effacement n'a pas pu se faire : le site ne répond pas."
+                }
+            })
+    }
+}
+
+/**
+ * La montre dans les options d'Igor : installer et appairer Igor Connect, synchroniser, les réglages (seuils, zones,
+ * objectifs, notifications), « Tout effacer » et « Oublier la montre ». Une page à part, avec son retour.
+ */
+@Composable
+fun MontrePage(onRetour: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val zone = remember { ZoneId.systemDefault() }
+    val c = rememberCarnetMontre()
+    val etat by Montre.etat.collectAsState()
+    LaunchedEffect(Unit) { c.chargeUneFois() }
+    BackHandler { onRetour() }
     PageCoeur {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                onglet == OngletMontre.Sante && coeur -> CoeurVue(donneesSante) { coeur = false }
-                onglet == OngletMontre.Sante -> SanteVue(donneesSante, ongletSante, { ongletSante = it }, { coeur = true }, maintenant, zone)
-                onglet == OngletMontre.Sport && seanceOuverte != null -> {
-                    val d = detail
-                    when {
-                        d == null -> Column {
-                            TitrePage("Séance", { seanceOuverte = null })
-                            Text(detailProbleme ?: "Chargement…", style = txt.copy(fontSize = 15.sp, color = IgorColors.pale), modifier = Modifier.padding(18.dp))
-                        }
-                        courbes -> CourbesVue(d, site?.zonesMax, { courbes = false })
-                        else -> SeanceVue(d, mode, { mode = it }, site?.zonesMax, maintenant, zone, { seanceOuverte = null }, { courbes = true }, carte,
-                            onEffacer = {
-                                val id = d.seance.id
-                                scope.launch {
-                                    val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.efface(id) != null }.getOrDefault(false)
-                                    if (fait) {
-                                        cache.efface("seance-$id")
-                                        sport = sport.copy(liste = sport.liste?.let { l -> l.copy(seances = l.seances.filter { it.id != id }) })
-                                        seanceOuverte = null
-                                    } else detailProbleme = "L'effacement n'a pas pu se faire : le site ne répond pas."
-                                }
-                            })
+            MontreReglagesVue(etat, c.reglages, c.site, System.currentTimeMillis(), zone, ActionsMontre(
+                onReglages = { r -> c.reglages = r; Montre.reglages(ctx, r) },
+                onSite = { s ->
+                    c.site = s
+                    c.sante = c.sante.copy(seuils = s.seuils(), zonesMax = s.zonesMax)
+                    scope.launch {
+                        // Le site rend les réglages obtenus : ce sont eux qu'on garde.
+                        val obtenus = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.ecrisReglages(s) }.getOrNull()
+                        if (obtenus != null) c.site = obtenus
+                        c.cache.garde("reglages", (obtenus ?: s).json(), System.currentTimeMillis())
                     }
-                }
-                onglet == OngletMontre.Sport -> SportVue(sport.copy(montre = etat), maintenant, zone) { seanceOuverte = it }
-                else -> MontreReglagesVue(etat, reglages, site, maintenant, zone, ActionsMontre(
-                    onReglages = { r -> reglages = r; Montre.reglages(ctx, r) },
-                    onSite = { s ->
-                        site = s
-                        sante = sante.copy(seuils = s.seuils(), zonesMax = s.zonesMax)
-                        scope.launch {
-                            // Le site rend les réglages obtenus : ce sont eux qu'on garde.
-                            val obtenus = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.ecrisReglages(s) }.getOrNull()
-                            if (obtenus != null) site = obtenus
-                            cache.garde("reglages", (obtenus ?: s).json(), System.currentTimeMillis())
-                        }
-                    },
-                    onAppairer = { Montre.appairer(ctx) },
-                    onSynchroniser = { Montre.synchroniser() },
-                    onInstaller = { Montre.installer(ctx) },
-                    onOublier = { Montre.oublier(); sante = DonneesSante(); sport = DonneesSport() },
-                    onEffacerTout = {
-                        scope.launch {
-                            val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.effaceTout() != null }.getOrDefault(false)
-                            if (fait) { withContext(Dispatchers.IO) { cache.vide() }; sante = DonneesSante(); sport = DonneesSport() }
-                        }
-                    },
-                ))
-            }
+                },
+                onAppairer = { Montre.appairer(ctx) },
+                onSynchroniser = { Montre.synchroniser() },
+                onInstaller = { Montre.installer(ctx) },
+                onOublier = { Montre.oublier(); c.sante = DonneesSante(); c.sport = DonneesSport() },
+                onEffacerTout = {
+                    scope.launch {
+                        val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.effaceTout() != null }.getOrDefault(false)
+                        if (fait) { withContext(Dispatchers.IO) { c.cache.vide() }; c.sante = DonneesSante(); c.sport = DonneesSport() }
+                    }
+                },
+            ), onRetour)
         }
-        BarreMontre(onglet) { onglet = it; coeur = false; courbes = false; seanceOuverte = null }
     }
 }
 
@@ -217,10 +236,6 @@ private fun probleme(e: Exception, cache: Boolean): String {
     val raison = if (e is SiteException && e.status != 0) e.message ?: "Le site ne répond pas." else "Pas de réseau."
     return if (cache) "$raison Voici ce qui est gardé sur le téléphone." else raison
 }
-
-/** La montre est-elle déjà là : Igor Connect installée, ou des données gardées sur le téléphone (sinon, l'onglet Montre d'abord). */
-fun montreVisible(ctx: Context): Boolean =
-    Montre.installee(ctx) || Montre.aDesDonnees(ctx)
 
 /**
  * La carte d'Explorer (Mapbox), quand le module `explorer` est dans l'application : on l'appelle par son nom

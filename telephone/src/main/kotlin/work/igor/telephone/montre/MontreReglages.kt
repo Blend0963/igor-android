@@ -48,9 +48,9 @@ private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02
  * confidentialité, et « Oublier la montre ».
  */
 @Composable
-fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, maintenant: Long, zone: ZoneId, a: ActionsMontre) {
+fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, maintenant: Long, zone: ZoneId, a: ActionsMontre, onRetour: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth()) {
-        TitrePage("Montre", null, when {
+        TitrePage("Montre", onRetour, when {
             e.connectee -> "⌚ connectée"
             e.nom != null -> "⌚ hors de portée"
             else -> null

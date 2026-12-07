@@ -58,6 +58,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import work.igor.telephone.cards.AnyCard
 import work.igor.telephone.cards.Tile
@@ -102,22 +103,35 @@ fun BoardView(
     fill: Boolean = false,
     /** La tablette : aucun texte d'erreur ni avis ; un petit point dans un coin quand la maison n'est pas en direct. */
     quiet: Boolean = false,
-    /** Un onglet de l'application au bout de ceux de la maison (« Santé ») : le toucher ouvre sa page. */
-    extraTab: ExtraTab? = null,
+    /**
+     * Les pages de l'application (Santé, Sport), mêlées aux onglets de la maison juste après le premier : on les
+     * touche ou on les fait glisser comme les autres.
+     */
+    extraPages: List<ExtraPage> = emptyList(),
 ) {
     var ticking by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(now) { while (now == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); ticking = LocalDateTime.now() } }
     val clock = now ?: ticking
     val homePath = remember(board) { board.home()?.path }
-    val current = board.view(viewPath) ?: board.tabs.firstOrNull() ?: board.views.firstOrNull()
-    // The pages a finger slides through: the tabs (a subview, or the tablet's single view, alone).
-    val pages = if (showTabs && current != null && board.tabs.any { it.path == current.path }) board.tabs else listOfNotNull(current)
-    val start = pages.indexOfFirst { it.path == current?.path }.coerceAtLeast(0)
+    val extras = if (showTabs) extraPages else emptyList()
+    val extra = extras.firstOrNull { it.path == viewPath }
+    val current = if (extra != null) null else board.view(viewPath) ?: board.tabs.firstOrNull() ?: board.views.firstOrNull()
+    val currentPath = extra?.path ?: current?.path
+    // The pages a finger slides through: the tabs, the application's pages after the first (a subview, or the
+    // tablet's single view, alone).
+    val allTabs: List<Onglet> = remember(board, extras.map { it.path }) {
+        val maison = board.tabs.map { Onglet.Maison(it) }
+        maison.take(1) + extras.map { Onglet.Appli(it) } + maison.drop(1)
+    }
+    val pages: List<Onglet> = if (showTabs && (extra != null || (current != null && board.tabs.any { it.path == current.path }))) allTabs
+        else listOfNotNull(current?.let { Onglet.Maison(it) })
+    val start = pages.indexOfFirst { it.path == currentPath }.coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = start) { pages.size }
     // A tab touched: the pages slide there; a page slid to: the tab follows.
     LaunchedEffect(start) { if (pager.currentPage != start) pager.animateScrollToPage(start) }
-    LaunchedEffect(pager, pages) {
-        snapshotFlow { pager.settledPage }.collect { p -> pages.getOrNull(p)?.let { if (it.path != current?.path) onView(it.path) } }
+    val shownPath by rememberUpdatedState(currentPath)
+    LaunchedEffect(pager, pages.map { it.path }) {
+        snapshotFlow { pager.settledPage }.collect { p -> pages.getOrNull(p)?.let { if (it.path != shownPath) onView(it.path) } }
     }
     CompositionLocalProvider(LocalIcons provides board.icons) { Box(Modifier.fillMaxSize()) {
         // imePadding : un champ d'une carte (texte d'Home Assistant) touché, la page se raccourcit au-dessus du clavier.
@@ -127,11 +141,16 @@ fun BoardView(
                     "‹  ${board.title}", style = style.copy(fontSize = 20.sp),
                     modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 8.dp, vertical = 10.dp),
                 )
-                if (showTabs && (board.tabs.size > 1 || extraTab != null)) Tabs(board, pages.getOrNull(pager.targetPage)?.path ?: current?.path, onView, extraTab)
+                if (showTabs && allTabs.size > 1) Tabs(board, allTabs, pages.getOrNull(pager.targetPage)?.path ?: currentPath, onView)
                 val said = if (quiet) null else notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
-                    androidx.compose.runtime.CompositionLocalProvider(work.igor.telephone.cards.LocalCardsShown provides (page == pager.currentPage)) { ViewPage(pages[page], env, pages[page].path == homePath, clock, fill) }
+                    androidx.compose.runtime.CompositionLocalProvider(work.igor.telephone.cards.LocalCardsShown provides (page == pager.currentPage)) {
+                        when (val o = pages[page]) {
+                            is Onglet.Maison -> ViewPage(o.view, env, o.path == homePath, clock, fill)
+                            is Onglet.Appli -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { o.page.content(page == pager.currentPage) }
+                        }
+                    }
                 }
                 bottomBar?.invoke()
             }
@@ -223,7 +242,7 @@ private fun FilledTiles(cards: List<Card.Tiles>, env: CardEnv) {
  * l'ouverture, en glissant ensuite (voir [work.igor.commun.TabScroll]).
  */
 @Composable
-private fun Tabs(board: Board, current: String?, onView: (String) -> Unit, extra: ExtraTab? = null) {
+private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (String) -> Unit) {
     val scroll = rememberScrollState()
     // Où est chaque onglet dans le contenu de la rangée (pixels, indépendant du défilement), et la largeur visible.
     val placed = remember(board) { mutableStateMapOf<String, Pair<Int, Int>>() }
@@ -242,7 +261,7 @@ private fun Tabs(board: Board, current: String?, onView: (String) -> Unit, extra
     Row(
         Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        board.tabs.forEach { v ->
+        tabs.forEach { v ->
             val on = v.path == current
             Column(
                 Modifier
@@ -260,21 +279,22 @@ private fun Tabs(board: Board, current: String?, onView: (String) -> Unit, extra
                 Box(Modifier.height(2.dp).width(28.dp).background(if (on) IgorColors.rouge else IgorColors.fond))
             }
         }
-        // L'onglet de l'application, après ceux de la maison : jamais choisi ici, il ouvre sa propre page.
-        if (extra != null) Column(
-            Modifier.clip(RoundedCornerShape(10.dp)).semantics { selected = false }
-                .clickable(role = Role.Tab, onClick = extra.onOpen).padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(extra.title, style = style.copy(fontSize = 15.sp, color = IgorColors.sourd))
-            Spacer(Modifier.height(5.dp))
-            Box(Modifier.height(2.dp).width(28.dp).background(IgorColors.fond))
-        }
     }
 }
 
-/** Un onglet de l'application dans la rangée de la maison : son nom, et ce que le toucher ouvre. */
-data class ExtraTab(val title: String, val onOpen: () -> Unit)
+/**
+ * Une page de l'application parmi les onglets de la maison : son chemin (qui ne ressemble à aucune vue, « igor:… »),
+ * son nom, et son contenu, qui sait s'il est la page regardée.
+ */
+data class ExtraPage(val path: String, val title: String, val content: @Composable (visible: Boolean) -> Unit)
+
+/** Un onglet de la rangée : une vue de la maison, ou une page de l'application. */
+private sealed interface Onglet {
+    val path: String
+    val title: String
+    data class Maison(val view: work.igor.commun.View) : Onglet { override val path get() = view.path; override val title get() = view.title }
+    data class Appli(val page: ExtraPage) : Onglet { override val path get() = page.path; override val title get() = page.title }
+}
 
 /** The bar at the bottom: the conversation with Igor (croquis 51). */
 @Composable
@@ -289,3 +309,7 @@ fun AskBar(onAsk: () -> Unit, label: String = "Demander à Igor…") {
         Text(label, style = style.copy(color = IgorColors.sourd, fontSize = 15.sp))
     }
 }
+
+/** Les chemins des onglets de la montre : aucune vue de la maison n'a de « : » dans son chemin. */
+const val ONGLET_SANTE = "igor:sante"
+const val ONGLET_SPORT = "igor:sport"
