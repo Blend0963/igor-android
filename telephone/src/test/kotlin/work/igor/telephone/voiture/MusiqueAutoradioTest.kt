@@ -43,8 +43,22 @@ class MusiqueAutoradioTest {
         assertEquals(listOf("aucun", "relance", "écoute", "envoi", "parole:C'est Le Phare, de Lune Rousse.", "aucun", "relance"), p.gestes)
         // Une seconde de stabilisation entre la relance et l'écoute.
         assertEquals(MusiqueAutoradio.STABILISATION_MS, p.ecouteA)
-        assertEquals(EtatParler.Reflechit(EcouteMusique.ECOUTE), p.etats.first())
+        // Croquis 83 : le disque pendant l'écoute, puis « Je cherche le morceau… » avant l'envoi.
+        assertEquals(EtatParler.Musique(), p.etats.first())
+        assertEquals(EtatParler.Musique(cherche = true), p.etats[p.etats.size - 2])
         assertEquals(EtatParler.Repond("C'est Le Phare, de Lune Rousse."), p.etats.last())
+    }
+
+    @Test fun `reconnue avec un numero Deezer - le bouton s'affiche, et l'ecran reste le temps de le toucher`() = runTest {
+        val p = Pieces(reponse = { ReponseMusique(true, "C'est Le Phare, de Lune Rousse.", "3135556") })
+        val deezer = MusiqueAutoradio(p).deroule(null)
+        assertEquals("3135556", deezer)
+        assertEquals(EtatParler.Repond("C'est Le Phare, de Lune Rousse.", deezer = "3135556"), p.etats.last())
+        assertTrue(MusiqueAutoradio.attenteFin(deezer) >= 8_000)
+        // Sans numéro (sur place, ou pas chez Deezer) : l'écran se retire comme avant.
+        assertEquals(null, MusiqueAutoradio(Pieces()).deroule(MusiqueVue("Deezer", "Le Phare", "Lune Rousse", joue = true)))
+        assertEquals(null, MusiqueAutoradio(Pieces()).deroule(null))
+        assertEquals(MusiqueAutoradio.FIN_MS, MusiqueAutoradio.attenteFin(null))
     }
 
     @Test fun `pas de musique entendue - rien ne part`() = runTest {

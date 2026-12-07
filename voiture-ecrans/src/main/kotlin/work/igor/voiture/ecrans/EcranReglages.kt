@@ -26,7 +26,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import work.igor.voiture.EtatLiaison
 import work.igor.voiture.SourceGps
+import work.igor.voiture.ecrans.parler.ChoixMicro
 import work.igor.voiture.ecrans.parler.PageEssaiMicro
+import work.igor.voiture.ecrans.parler.PageMicro
 
 /** Croquis 57, planches 5 à 15 : l'accueil des réglages, puis chaque menu avec sa liste à gauche et son détail à droite. */
 @Composable
@@ -59,6 +61,7 @@ internal fun EcranReglages(v: Vue) {
                 PageReglages.Voix -> PageVoix(v)
                 PageReglages.IgorRoute -> PageIgor(v)
                 PageReglages.EssaiMicro -> PageEssaiMicro(v.reglages.essaiMicro) { v.geste(GesteAutoradio.EssayerMicro) }
+                PageReglages.Micro -> PageMicro(v.reglages.micro, { v.geste(GesteAutoradio.ReglerMicro(it)) })
                 PageReglages.Lanceurs -> PageLanceurs(v)
                 PageReglages.Accueil -> Unit
             }
@@ -415,14 +418,20 @@ private fun Igor(v: Vue) {
         }
         Ligne("État", mot, couleurValeur = k, hauteur = 46.dp)
         Filet()
+        // Les deux lignes du micro, assez haut pour se voir sans défiler (le réglage à essayer sur place).
+        Ligne("Micro de Parler à Igor", motMicro(r.micro.source.nom), detail = ChoixMicro.AIDE, onClick = { v.etat.ouvre(PageReglages.Micro) })
+        Filet()
+        Ligne("Méthode", motMicro(r.micro.methode.nom), detail = r.micro.methode.detail,
+            onClick = { v.etat.ouvre(PageReglages.Micro) })
+        Filet()
+        // Touchée : essai → allumée → éteinte → essai.
+        Ligne(work.igor.voiture.ecrans.parler.DetectionMusique.TITRE, r.musique.nom + " ›", detail = r.musique.detail,
+            onClick = { v.geste(GesteAutoradio.ReglerMusique(r.musique.suivant())) })
+        Filet()
         LigneInterrupteur("Notifications d'Igor", v.allume(Interrupteur.Notifications)) { v.geste(GesteAutoradio.Regler(Interrupteur.Notifications, it)) }
         Filet()
         LigneInterrupteur("Lire les messages à leur arrivée", v.allume(Interrupteur.LectureAutoMessages), "« Message de… je le lis ? » ; à la voix seulement") {
             v.geste(GesteAutoradio.Regler(Interrupteur.LectureAutoMessages, it))
-        }
-        Filet()
-        LigneInterrupteur("Parler à Igor : micro des appels", v.allume(Interrupteur.MicroAppel), "réduction du bruit ; éteint : le micro brut") {
-            v.geste(GesteAutoradio.Regler(Interrupteur.MicroAppel, it))
         }
         Filet()
         Ligne("Voix d'Igor", v.reglages.sensibilite.nom.lowercase() + " ›", onClick = { v.etat.ouvre(PageReglages.Voix) })
@@ -436,6 +445,9 @@ private fun Igor(v: Vue) {
         Bouton("Oublier cet appareil", Icone.Oublier, Couleurs.rouge) { v.geste(GesteAutoradio.OublierAppareil) }
     }
 }
+
+/** La valeur d'une ligne du micro : « automatique › », ou le choix tel quel (« Micro des appels (VC) › »). */
+private fun motMicro(nom: String): String = (if (nom == "Automatique") "automatique" else nom) + " ›"
 
 @Composable
 private fun Demarrage(v: Vue) {

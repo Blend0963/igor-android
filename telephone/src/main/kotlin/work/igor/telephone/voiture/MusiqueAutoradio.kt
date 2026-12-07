@@ -30,30 +30,35 @@ interface PiecesMusique {
  * l'appui sur « Parler », relevé avant la pause. S'il jouait avec un titre et un artiste (et pas le nom d'une station),
  * la phrase est faite sur place. Sinon : le focus rendu, la lecture relancée, 1 s de stabilisation, 10 s d'écoute sans
  * focus, l'envoi au site. Dans tous les cas : la phrase dite musique baissée, puis le focus rendu et la lecture relancée.
- * Sans Android : les pièces sont données par l'écran (MusiqueAutoradioTest).
+ * Sans Android : les pièces sont données par l'écran (MusiqueAutoradioTest). Lancé par la liste fixe
+ * (`DemandeMusique`) ou par Igor quand il a compris qu'il faut écouter (la puce `musique`, `MusiqueParIgor`).
+ * Rend le numéro Deezer du morceau reconnu (« Ouvrir dans Deezer »), ou null.
  */
 class MusiqueAutoradio(private val p: PiecesMusique) {
-    suspend fun deroule(avant: MusiqueVue?) {
-        val phrase = avant?.let { PhraseMusique.deCeQuiJoue(it.source, it.titre, it.artiste, it.joue) } ?: ecoute()
-        p.montre(EtatParler.Repond(phrase))
-        p.dit(phrase)
+    suspend fun deroule(avant: MusiqueVue?): String? {
+        val r = avant?.let { PhraseMusique.deCeQuiJoue(it.source, it.titre, it.artiste, it.joue) }?.let { ReponseMusique(true, it) } ?: ecoute()
+        p.montre(EtatParler.Repond(r.phrase, deezer = r.deezer))
+        p.dit(r.phrase)
         p.rend()
         p.relance()
+        return r.deezer
     }
 
-    private suspend fun ecoute(): String {
-        p.montre(EtatParler.Reflechit(EcouteMusique.ECOUTE))
+    private suspend fun ecoute(): ReponseMusique {
+        // Croquis 83 : le disque tourne pendant l'écoute (l'égaliseur, posé par les pièces), puis la recherche.
+        p.montre(EtatParler.Musique())
         return try {
             p.rend()
             p.relance()
             delay(STABILISATION_MS)
-            val x = p.ecoute() ?: return EcouteMusique.PAS_DE_MICRO
-            val audio = x.audio?.takeIf { EcouteMusique.entendue(x.niveauMax, autoradio = true) } ?: return EcouteMusique.PAS_DE_MUSIQUE
-            p.envoie(audio).phrase
+            val x = p.ecoute() ?: return ReponseMusique(false, EcouteMusique.PAS_DE_MICRO)
+            val audio = x.audio?.takeIf { EcouteMusique.entendue(x.niveauMax, autoradio = true) } ?: return ReponseMusique(false, EcouteMusique.PAS_DE_MUSIQUE)
+            p.montre(EtatParler.Musique(cherche = true))
+            p.envoie(audio)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            PANNE
+            ReponseMusique(false, PANNE)
         }
     }
 
@@ -61,5 +66,11 @@ class MusiqueAutoradio(private val p: PiecesMusique) {
         /** Le temps que la musique reprenne pour de bon avant d'écouter. */
         const val STABILISATION_MS = 1_000L
         const val PANNE = "Je n'ai pas pu écouter la musique."
+        /** Le temps que l'écran reste après la phrase dite, avant de se retirer. */
+        const val FIN_MS = 2_500L
+        /** Avec « Ouvrir dans Deezer » : le temps de le toucher. */
+        const val FIN_DEEZER_MS = 10_000L
+
+        fun attenteFin(deezer: String?): Long = if (deezer != null) FIN_DEEZER_MS else FIN_MS
     }
 }

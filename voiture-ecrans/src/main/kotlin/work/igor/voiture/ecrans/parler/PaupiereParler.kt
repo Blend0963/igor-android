@@ -1,7 +1,11 @@
 package work.igor.voiture.ecrans.parler
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -13,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -57,6 +62,13 @@ fun DrawScope.oeilVivant(
         )
         return
     }
+    if (lid >= 0.995f) {
+        // Grand ouvert, l'ovale de la paupière ne coupe rien : pas de découpage (coûteux sur l'autoradio).
+        drawCircle(couleur.copy(alpha = alpha), radius = d * 105f / 256f, center = Offset(p.ex, p.ey), style = Stroke(d * 36f / 256f))
+        if (lueur > 0.01f) drawCircle(couleur.copy(alpha = alpha * 0.3f * lueur.coerceIn(0f, 1f)), radius = d * pupille * 1.9f, center = Offset(p.ex + px, p.ey + py))
+        drawCircle(couleur.copy(alpha = alpha), radius = d * pupille, center = Offset(p.ex + px, p.ey + py))
+        return
+    }
     val ry = max(0.3f, d * 0.62f * lid)
     val forme = Path().apply { addOval(Rect(Offset(p.ex - d * 0.62f, p.ey - ry), Size(d * 1.24f, ry * 2))) }
     clipPath(forme) {
@@ -83,34 +95,54 @@ fun DrawScope.cercleSeuil(p: PlaceOeil, rayonFrac: Float, faible: Boolean, alpha
 }
 
 /**
- * L'œil de l'écoute (croquis 74, 2.1) : la fente s'élargit, la paupière s'ouvre, puis la pupille se dilate avec la voix
- * jusqu'au cercle du seuil ; cercle et bords ambre quand la voix est trop faible. [reduits] : grande ouverte tout de
- * suite, sans ouverture ni tremblement. [taille] : le diamètre de l'œil.
+ * L'œil de l'écoute (croquis 74, 2.1) : un trait rouge s'élargit puis s'ouvre en œil, puis la pupille se dilate avec la
+ * voix jusqu'au cercle du seuil ; cercle et bords ambre quand la voix est trop faible. [reduits] : grand ouvert tout de
+ * suite. [taille] : le diamètre de l'œil.
+ *
+ * Retour de l'autoradio (6 décembre) : l'ouverture saccadait. L'œil est maintenant dessiné une fois, grand ouvert, dans
+ * sa propre couche ; l'ouverture n'est qu'un étirement de cette couche (largeur [SpecPaupiere.fente], hauteur
+ * [SpecPaupiere.ouverture]), fait par la carte graphique sans rien redessiner ni recomposer, comme les autres
+ * animations fluides de l'application. La pupille suit la voix en douceur.
  */
 @Composable
 fun OeilEcoutePaupiere(micro: LectureMicro, reduits: Boolean, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val t0 = remember { System.currentTimeMillis() }
-    var ms by remember { mutableLongStateOf(if (reduits) 10_000L else 0L) }
+    val ms = remember { mutableLongStateOf(if (reduits) 10_000L else 0L) }
     LaunchedEffect(reduits) {
         if (reduits) return@LaunchedEffect
-        while (ms < SpecPaupiere.OUVERTE + 200) withFrameMillis { ms = System.currentTimeMillis() - t0 }
+        while (ms.longValue < SpecPaupiere.OUVERTE + 200) withFrameMillis { ms.longValue = System.currentTimeMillis() - t0 }
     }
-    OeilEcoutePaupiereFrame(micro, ms, reduits, taille, modifier)
+    // Lu seulement dans la couche : chaque image ne change que l'étirement, l'œil n'est pas redessiné.
+    OeilEcoute(micro, { ms.longValue }, reduits, taille, modifier, lisse = !reduits)
 }
 
 /** L'image de l'œil de l'écoute à l'instant [ms] (les captures la posent ; l'animation la fait avancer). */
 @Composable
-fun OeilEcoutePaupiereFrame(micro: LectureMicro, ms: Long, reduits: Boolean, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(taille)) {
+fun OeilEcoutePaupiereFrame(micro: LectureMicro, ms: Long, reduits: Boolean, taille: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) =
+    OeilEcoute(micro, { ms }, reduits, taille, modifier, lisse = false)
+
+@Composable
+private fun OeilEcoute(
+    micro: LectureMicro, ms: () -> Long, reduits: Boolean, taille: androidx.compose.ui.unit.Dp, modifier: Modifier, lisse: Boolean,
+) {
+    val cible = SpecPaupiere.rayonPupille(micro.niveau)
+    val pupille = if (lisse) animateFloatAsState(cible, tween(90, easing = LinearEasing), label = "pupille").value else cible
+    Box(
+        modifier.size(taille).graphicsLayer {
+            val t = ms()
+            val lid = if (reduits) 1f else SpecPaupiere.ouverture(t)
+            scaleX = if (reduits) 1f else SpecPaupiere.fente(t)
+            // Fermé, un trait d'environ 2,5 % de la hauteur : la fente.
+            scaleY = 0.025f + 0.975f * lid
+        },
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val p = PlaceOeil(size.width / 2, size.height / 2, size.minDimension)
-            val lid = if (reduits) 1f else SpecPaupiere.ouverture(ms)
-            val fente = if (reduits) 1f else SpecPaupiere.fente(ms)
             val faible = micro.faible
             val couleur = if (faible) Couleurs.ambre else Couleurs.rouge
-            if (lid > 0.2f) cercleSeuil(p, SpecPaupiere.rayonSeuil(micro.seuil), faible, alpha = lid)
+            cercleSeuil(p, SpecPaupiere.rayonSeuil(micro.seuil), faible)
             oeilVivant(
-                p, lid, fente, pupille = SpecPaupiere.rayonPupille(micro.niveau), couleur = couleur,
+                p, 1f, pupille = pupille, couleur = couleur,
                 lueur = if (!reduits && micro.niveau >= micro.seuil) micro.niveau else 0f,
             )
         }
@@ -134,25 +166,48 @@ fun FinParlerAutoradio(reduits: Boolean = false, onFini: () -> Unit = {}, modifi
             if (ms >= fin) { fini = true; onFini() }
         }
     }
-    FinParlerAutoradioFrame(ms, reduits, fini, modifier)
+    FinParlerAutoradioCouche({ ms }, reduits, fini, modifier)
 }
 
-/** L'image de la fin autoradio à l'instant [ms] (les captures la posent). */
+/**
+ * L'image de la fin autoradio à l'instant [ms] (les captures la posent). L'œil est dessiné une fois, grand ouvert ; le
+ * vol (vers la place en haut à gauche) et le clin ne sont que des déplacements, réductions et écrasements de sa couche.
+ */
 @Composable
-fun FinParlerAutoradioFrame(ms: Long, reduits: Boolean, fini: Boolean = false, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxSize()) {
-        if (fini) return@Canvas
-        // Le milieu de l'écoute → la place en haut à gauche (barre de la Route).
-        val depart = PlaceOeil(size.width / 2, size.height * 0.46f, size.height * 0.4f)
-        val place = PlaceOeil(29.dp.toPx(), 30.dp.toPx(), 26.dp.toPx())
-        if (reduits) {
-            val a = 1f - smooth(ms.toFloat() / SpecPaupiere.REDUIT_DUREE)
-            oeilVivant(depart, 1f, alpha = a)
-            return@Canvas
+fun FinParlerAutoradioFrame(ms: Long, reduits: Boolean, fini: Boolean = false, modifier: Modifier = Modifier) =
+    FinParlerAutoradioCouche({ ms }, reduits, fini, modifier)
+
+@Composable
+private fun FinParlerAutoradioCouche(ms: () -> Long, reduits: Boolean, fini: Boolean, modifier: Modifier) {
+    if (fini) return
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val d = maxHeight * 0.4f
+        val dPlace = 26.dp
+        Canvas(
+            Modifier.size(d).graphicsLayer {
+                val t = ms()
+                // Départ : centré à 46 % de la hauteur ; arrivée : centre (29, 30) dp, diamètre 26 dp.
+                val w = size.width
+                val departX = this@BoxWithConstraints.constraints.maxWidth / 2f - w / 2
+                val departY = this@BoxWithConstraints.constraints.maxHeight * 0.46f - w / 2
+                val placeX = 29.dp.toPx() - w / 2
+                val placeY = 30.dp.toPx() - w / 2
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                if (reduits) {
+                    translationX = departX; translationY = departY
+                    alpha = 1f - smooth(t.toFloat() / SpecPaupiere.REDUIT_DUREE)
+                    return@graphicsLayer
+                }
+                val v = SpecPaupiere.volOeil(t)
+                translationX = lerp(departX, placeX, v)
+                translationY = lerp(departY, placeY, v)
+                val k = lerp(1f, dPlace.toPx() / w, v)
+                scaleX = k
+                scaleY = k * (0.025f + 0.975f * SpecPaupiere.clinVol(t))
+            },
+        ) {
+            oeilVivant(PlaceOeil(size.width / 2, size.height / 2, size.minDimension), 1f)
         }
-        val v = SpecPaupiere.volOeil(ms)
-        val p = PlaceOeil(lerp(depart.ex, place.ex, v), lerp(depart.ey, place.ey, v), lerp(depart.d, place.d, v))
-        oeilVivant(p, SpecPaupiere.clinVol(ms))
     }
 }
 

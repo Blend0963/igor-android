@@ -4,17 +4,22 @@ import android.media.MediaRecorder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.voiture.ecrans.parler.ReglageMicro
+import work.igor.voiture.ecrans.parler.SourceMicro
 
 /** Le micro de « Parler à Igor » : la source, et ce qui se passe quand rien n'est entendu, sur l'autoradio et ailleurs. */
 class MicroTest {
-    @Test fun `l'autoradio ecoute par le micro des appels, avec repli sur le micro brut`() {
+    @Test fun `l'autoradio suit son reglage, le telephone garde la reconnaissance vocale`() {
         assertEquals(
-            listOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION),
-            Micro.sources(autoradio = true, appel = true),
+            listOf(MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                MediaRecorder.AudioSource.CAMCORDER, MediaRecorder.AudioSource.DEFAULT),
+            Micro.sources(autoradio = true),
         )
-        assertEquals(listOf(MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION), Micro.sources(autoradio = true, appel = false))
-        // Le téléphone garde la reconnaissance vocale, quel que soit le réglage (il est celui de l'autoradio)
-        assertEquals(listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION), Micro.sources(autoradio = false, appel = true))
+        val vc = ReglageMicro(SourceMicro.Vc)
+        assertEquals(MediaRecorder.AudioSource.VOICE_COMMUNICATION, Micro.sources(autoradio = true, reglage = vc).first())
+        // Le téléphone garde la reconnaissance vocale, quel que soit le réglage (il est celui de l'autoradio).
+        assertEquals(listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION), Micro.sources(autoradio = false, reglage = vc))
+        assertEquals(MediaRecorder.AudioSource.UNPROCESSED, SourceMicro.Brut.numero)
     }
 
     @Test fun `sur l'autoradio, jamais de clavier - reecouter ou fermer`() {

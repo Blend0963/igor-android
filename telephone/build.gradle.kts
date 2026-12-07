@@ -45,6 +45,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures { compose = true }
+    // Le modèle YAMNet (assets/yamnet.tflite) est lu en place, sans être décompressé.
+    androidResources { noCompress += "tflite" }
     testOptions { unitTests.isReturnDefaultValues = true }
     // The captures draw the real phone dashboard (anonymised), kept once, in commun's test resources.
     sourceSets["test"].resources.srcDir("../commun/src/test/resources")
@@ -65,6 +67,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.litert)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment)

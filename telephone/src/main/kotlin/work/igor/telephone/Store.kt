@@ -53,6 +53,11 @@ class Store(context: Context) {
         get() = p.getBoolean("accueil", false)
         set(v) { p.edit().putBoolean("accueil", v).apply() }
 
+    /** « Musique entendue » (croquis 83) : le petit modèle local pendant l'écoute ; en essai au départ. */
+    var detectionMusique: work.igor.voiture.ecrans.parler.DetectionMusique
+        get() = work.igor.voiture.ecrans.parler.DetectionMusique.lit(p.getString("musique-entendue", null))
+        set(v) { p.edit().putString("musique-entendue", v.name).apply() }
+
     /** Igor's « luminosité » orders followed (on unless turned off), and the last one. */
     var followBrightness: Boolean
         get() = p.getBoolean("luminosite-suivie", true)

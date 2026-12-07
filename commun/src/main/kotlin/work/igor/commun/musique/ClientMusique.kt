@@ -9,8 +9,11 @@ import work.igor.commun.SiteException
 import work.igor.commun.coeur.CoeurWire
 import java.util.Base64
 
-/** Ce que le site a répondu : [ok] : un morceau reconnu ; [phrase] : à dire, toujours (succès ou non). */
-data class ReponseMusique(val ok: Boolean, val phrase: String)
+/**
+ * Ce que le site a répondu : [ok] : un morceau reconnu ; [phrase] : à dire, toujours (succès ou non) ; [deezer] : le
+ * numéro du morceau chez Deezer, pour « Ouvrir dans Deezer » (seulement reconnu, revalidé : [MusiqueParIgor.numeroDeezer]).
+ */
+data class ReponseMusique(val ok: Boolean, val phrase: String, val deezer: String? = null)
 
 /**
  * La reconnaissance musicale par le site (`POST /site/app/igor/musique`, conception du 6 décembre 2026, § 2) : l'extrait
@@ -40,7 +43,9 @@ class ClientMusique(private val porte: Porte) {
             ?.let { CoeurWire.propre(it, PHRASE_MAX).replace('\n', ' ').trim() }?.takeIf { it.isNotEmpty() }
         if (a.status == 200) {
             if (phrase == null) return ReponseMusique(false, CoeurWire.ILLISIBLE)
-            return ReponseMusique((o["ok"] as? JsonPrimitive)?.booleanOrNull == true, phrase)
+            val ok = (o["ok"] as? JsonPrimitive)?.booleanOrNull == true
+            val deezer = if (ok) (o["deezer"] as? JsonPrimitive)?.takeIf { it.isString }?.content.let(MusiqueParIgor::numeroDeezer) else null
+            return ReponseMusique(ok, phrase, deezer)
         }
         // Un refus n'est jamais un succès, quoi que dise le corps.
         return ReponseMusique(false, phrase ?: refus(a.status))

@@ -84,7 +84,8 @@ sealed interface Disarm {
 }
 
 /** Igor's answer, what he did as short labels, and the cards that answer (as the dashboards keep them). */
-data class Reply(val text: String, val done: List<String>, val scene: List<JsonObject> = emptyList())
+/** [ecouteMusique] : Igor a compris qu'il faut écouter la musique (la puce `musique`, [work.igor.commun.musique.MusiqueParIgor]). */
+data class Reply(val text: String, val done: List<String>, val scene: List<JsonObject> = emptyList(), val ecouteMusique: Boolean = false)
 
 /** `error`: the site's own word for a refusal (« refused », « replayed »…), when it gave one. */
 class SiteException(val status: Int, message: String, val error: String? = null) : Exception(message)
@@ -387,6 +388,27 @@ class SiteClient(
         }
     }
 
+    /**
+     * Les sources affichées d'un lecteur, sur ses tuiles (« Sources affichées › ») : pour tous les écrans.
+     * Rien ne part pour ce que le site refuserait (pas un lecteur, aucune source, plus de vingt).
+     */
+    suspend fun sourcesAffichees(entity: String, visibles: List<String>): Outcome {
+        if (!Regex("^media_player\\.[a-z0-9_]{1,100}$").matches(entity)) return Outcome.Failed("Ce n'est pas un lecteur.")
+        if (visibles.isEmpty() || visibles.size > SourcesAffichees.MAX_VISIBLES || visibles.any { !SourcesAffichees.acceptee(it) }) return Outcome.Failed("Le site a refusé ce réglage.")
+        val body = JsonObject(mapOf("entity_id" to JsonPrimitive(entity), "visibles" to JsonArray(visibles.map(::JsonPrimitive))))
+        val a = signed("POST", "/site/app/sources", body.toString().toByteArray())
+        return when (a.status) {
+            200 -> Outcome.Done
+            403 -> Outcome.Failed("Cet appareil n'a pas le droit de régler ce lecteur.")
+            404 -> Outcome.Failed("Ce lecteur n'est sur aucune tuile des tableaux de cet appareil.")
+            429 -> Outcome.Failed("Trop de réglages d'un coup : réessayez dans quelques minutes.")
+            503 -> Outcome.Failed("Le site ne peut pas encore écrire les tableaux : réglez son compte d'écriture.")
+            502 -> Outcome.Failed("Home Assistant ne répond pas.")
+            400 -> Outcome.Failed("Le site a refusé ce réglage.")
+            else -> Outcome.Failed("Le site a répondu ${a.status}.")
+        }
+    }
+
     suspend fun disarm(code: String): Disarm {
         if (!Regex("^\\d{4,12}$").matches(code)) return Disarm.Invalid
         val a = signed("POST", "/site/app/alarme/desarmer", JsonObject(mapOf("code" to JsonPrimitive(code))).toString().toByteArray())
@@ -426,7 +448,7 @@ class SiteClient(
         val o = obj(ok(a).body)
         val done = (o["actions"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("label") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
         val scene = (o["scene"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-        return Reply(o.str("answer"), done, scene)
+        return Reply(o.str("answer"), done, scene, work.igor.commun.musique.MusiqueParIgor.demandee(o["actions"] as? JsonArray))
     }
 
     /**

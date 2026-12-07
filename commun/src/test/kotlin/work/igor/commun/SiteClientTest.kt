@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.KeyPairGenerator
@@ -131,6 +132,12 @@ class SiteClientReviewTest {
         assertEquals(Paired.Refused("Réponse du site illisible."), SiteClient(site, signer, ScriptedTransport(200 to """{"deviceId":"../x"}"""), null).pair("ABCD2EFGH"))
         assertTrue(runCatching { client(200 to """{"not":"a list"}""").states() }.exceptionOrNull() is SiteException)
         assertEquals(Reply("ok", emptyList()), client(200 to """{"answer":"ok","actions":[{"label":{"x":1}},3]}""").ask("x"))
+    }
+
+    @Test fun `une reponse qui porte la puce musique demande l'ecoute`() = runTest {
+        val r = client(200 to """{"answer":"J'écoute.","actions":[{"kind":"musique","label":"Musique · écoute"}]}""").ask("écoute cette musique")
+        assertEquals(Reply("J'écoute.", listOf("Musique · écoute"), ecouteMusique = true), r)
+        assertFalse(client(200 to """{"answer":"ok","actions":[{"kind":"on","label":"Salon · allumé"}]}""").ask("x").ecouteMusique)
     }
 
     @Test fun `a disarm whose answer is uncertain says to check, never that it failed`() = runTest {

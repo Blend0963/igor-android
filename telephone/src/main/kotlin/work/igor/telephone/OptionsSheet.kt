@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,9 +70,12 @@ import androidx.compose.ui.unit.sp
 import work.igor.commun.EntityState
 import work.igor.commun.Hs
 import work.igor.commun.Layout
+import work.igor.commun.LigneSource
 import work.igor.commun.Option
+import work.igor.commun.Outcome
 import work.igor.commun.RecentColors
 import work.igor.commun.ServiceCall
+import work.igor.commun.SourcesAffichees
 import work.igor.commun.TileSpec
 import work.igor.commun.kelvinColor
 import work.igor.commun.lightColor
@@ -81,6 +85,7 @@ import work.igor.commun.tileLook
 import work.igor.commun.wheelHs
 import work.igor.commun.wheelPoint
 import work.igor.commun.whiteWords
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
@@ -93,7 +98,10 @@ private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
  * tile are big buttons there. A slider sends once, when let go.
  *
  * [page]: the page open at first (a capture); [recent]: the last colours
- * (a capture; otherwise those kept on the phone).
+ * (a capture; otherwise those kept on the phone). [onSources]: saves a
+ * player's shown sources on its tiles, on the site (« Sources affichées › ») ;
+ * without it, the line is not offered. [others]: the other states the device
+ * reads (a vacuum's cleaning mode).
  */
 @Composable
 fun OptionsPanel(
@@ -101,14 +109,38 @@ fun OptionsPanel(
     state: EntityState,
     page: String? = null,
     recent: List<Hs>? = null,
+    onSources: (suspend (List<String>) -> Outcome)? = null,
+    others: (String) -> EntityState? = { null },
     onCall: (ServiceCall) -> Unit,
 ) {
-    val options = remember(state, spec) { optionsFor(state, spec) }
-    val look = tileLook(spec ?: TileSpec(state.entityId, null, null), state)
+    // The tile's sources as just set here, shown at once (the board is read again behind).
+    var setHere by remember(state.entityId, spec) { mutableStateOf<Map<String, String>?>(null) }
+    val shown = setHere?.let { s -> spec?.copy(sources = s) } ?: spec
+    val options = optionsFor(state, shown, others)
+    val lines = remember(state, shown) { SourcesAffichees.lignes(state, shown) }
+    val offersSources = onSources != null && spec != null && lines.isNotEmpty()
+    val look = tileLook(shown ?: TileSpec(state.entityId, null, null), state)
     val name = spec?.name ?: state.name
     var open by remember(state.entityId) { mutableStateOf(page) }
-    val opened = options.firstOrNull { it.label == open }
+    val opened: Any? = if (open == SOURCES_PAGE && offersSources) SOURCES_PAGE else options.firstOrNull { it.label == open }
     if (opened == null && open != null) open = null
+
+    val scope = rememberCoroutineScope()
+    var sending by remember(state.entityId) { mutableStateOf(false) }
+    var sourcesWord by remember(state.entityId) { mutableStateOf<String?>(null) }
+    val toggle: (String) -> Unit = toggle@{ source ->
+        if (sending || onSources == null) return@toggle
+        val next = SourcesAffichees.bascule(lines, source) ?: run { sourcesWord = SourcesAffichees.refus(lines, source); return@toggle }
+        val before = setHere
+        setHere = SourcesAffichees.tuile(next)
+        sourcesWord = null
+        sending = true
+        scope.launch {
+            val r = onSources(SourcesAffichees.visibles(next))
+            sending = false
+            if (r is Outcome.Failed) { setHere = before; sourcesWord = r.reason }
+        }
+    }
 
     val context = LocalContext.current
     val still = LocalInspectionMode.current
@@ -134,15 +166,16 @@ fun OptionsPanel(
             },
             label = "page",
         ) { o ->
-            if (o == null) MainPage(state, name, look.detail, options, onOpen = { open = it }, onCall = onCall)
+            if (o == null) MainPage(state, name, look.detail, options, offersSources, lines, onOpen = { open = it }, onCall = onCall)
             else Column(Modifier.fillMaxWidth()) {
                 Text("‹ $name", style = style.copy(color = IgorColors.pale, fontSize = 15.sp),
                     modifier = Modifier.semantics { contentDescription = "Retour à $name" }.clickable(role = Role.Button) { open = null }.padding(vertical = 4.dp))
-                Text(o.label, style = style.copy(fontSize = 20.sp), modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                Text(if (o is Option) o.label else SOURCES_PAGE, style = style.copy(fontSize = 20.sp), modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 when (o) {
                     is Option.Hue -> HuePage(o, colours, onCall, chosen)
                     is Option.White -> WhitePage(o, onCall)
                     is Option.Choices -> o.choices.forEach { c -> ListRow(c.label, c.detail, c.selected) { onCall(c.call) } }
+                    SOURCES_PAGE -> SourcesPage(lines, sourcesWord, toggle)
                     else -> {}
                 }
             }
@@ -151,7 +184,10 @@ fun OptionsPanel(
 }
 
 @Composable
-private fun MainPage(state: EntityState, name: String, detail: String, options: List<Option>, onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit) {
+private fun MainPage(
+    state: EntityState, name: String, detail: String, options: List<Option>, offersSources: Boolean, lines: List<LigneSource>,
+    onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         Text(name, style = style.copy(fontSize = 20.sp))
         Text(detail, style = style.copy(color = IgorColors.pale, fontSize = 14.sp))
@@ -198,10 +234,49 @@ private fun MainPage(state: EntityState, name: String, detail: String, options: 
                 }
             }
         }
-        // The sources are chosen and named on Igor's site, on the tile.
+        // Which sources are shown is chosen here, for every screen (on the tile, on the site); their names on the site.
+        if (offersSources) {
+            Spacer(Modifier.height(16.dp))
+            val n = lines.count { it.affichee }
+            Line(SOURCES_PAGE, if (n == lines.size) "toutes" else "$n sur ${lines.size}", null) { onOpen(SOURCES_PAGE) }
+        }
         if (state.domain == "media_player" && options.any { it.label == "Source" }) {
             Spacer(Modifier.height(14.dp))
-            Text("Les sources se choisissent et se nomment sur le site d'Igor, sur la tuile.", style = style.copy(color = IgorColors.sourd, fontSize = 13.sp))
+            Text(SOURCES_HELP, style = style.copy(color = IgorColors.sourd, fontSize = 13.sp))
+        }
+    }
+}
+
+private const val SOURCES_PAGE = "Sources affichées"
+private const val SOURCES_HELP = "Les sources se nomment sur le site d'Igor, sur la tuile."
+
+/** « Sources affichées » : every source of the player, each with its switch; a hidden one leaves the big buttons of every screen. */
+@Composable
+private fun SourcesPage(lines: List<LigneSource>, word: String?, onToggle: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        lines.forEach { l -> SourceSwitch(l) { onToggle(l.source) } }
+        Text(word ?: "Masquée, une source disparaît des boutons sur tous les écrans d'Igor. Une au moins reste affichée. " +
+            "Pour les renommer : le site d'Igor, sur la tuile.",
+            style = style.copy(color = if (word != null) IgorColors.texte else IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+@Composable
+private fun SourceSwitch(l: LigneSource, onClick: () -> Unit) {
+    val view = LocalView.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+            .semantics { stateDescription = if (l.affichee) "affichée" else "masquée" }
+            .clickable(role = Role.Switch) { Haptics.touch(view); onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(l.nom, style = style.copy(fontSize = 15.sp, color = if (l.affichee) IgorColors.texte else IgorColors.pale), maxLines = 1)
+            if (l.nom != l.source) Text(l.source, style = style.copy(fontSize = 12.sp, color = IgorColors.pale), maxLines = 1)
+        }
+        Box(Modifier.width(40.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (l.affichee) IgorColors.texte else IgorColors.trait).padding(3.dp),
+            contentAlignment = if (l.affichee) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(if (l.affichee) IgorColors.fond else IgorColors.sourd))
         }
     }
 }

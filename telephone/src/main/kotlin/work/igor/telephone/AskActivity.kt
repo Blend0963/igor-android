@@ -1,6 +1,9 @@
 package work.igor.telephone
 
 import android.Manifest
+import work.igor.commun.musique.DetecteurMusique
+import work.igor.commun.musique.SonClasse
+import work.igor.voiture.ecrans.parler.DetectionMusique
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -45,7 +48,6 @@ import kotlinx.coroutines.launch
 import work.igor.commun.DeviceRules
 import work.igor.commun.Silence
 import work.igor.commun.musique.DemandeMusique
-import work.igor.commun.musique.EcouteMusique
 import work.igor.telephone.voiture.Autoradio
 
 /**
@@ -60,7 +62,18 @@ private val SPRING_ROOM = 16.dp
 
 class AskActivity : ComponentActivity() {
     private var state by mutableStateOf<AskState>(AskState.Listening(""))
-    private val recorder by lazy { Recorder(applicationContext) }
+    /** « Musique entendue » (croquis 83) : lu à l'ouverture du volet. */
+    private val detection by lazy { runCatching { Store(applicationContext).detectionMusique }.getOrDefault(DetectionMusique.DEPART) }
+    /**
+     * Sur l'autoradio, le micro suit son réglage ([EnregistreurAutoradio], dont `media` écoute les morceaux). Sur le
+     * téléphone, il ne sert que si « Musique entendue » analyse : `AudioRecord` d'abord (l'oreille l'entend), sinon
+     * `MediaRecorder` comme avant ; éteinte, le téléphone garde son micro d'avant ([Recorder]).
+     */
+    private val autoradioMicro by lazy { if (autoradio || detection.analyse) EnregistreurAutoradio(applicationContext) else null }
+    /** `MediaRecorder` : la voix du téléphone, et l'écoute d'un morceau partout. */
+    private val recorder: Recorder by lazy { autoradioMicro?.media ?: Recorder(applicationContext) }
+    /** La voix : celle de l'autoradio, ou [recorder] sur le téléphone. */
+    private val micro: EnregistreurVoix get() = autoradioMicro ?: recorder
     private var closing: Job? = null
     /** La fin du volet se joue ([ferme]). */
     private var fin by mutableStateOf(false)
@@ -109,6 +122,8 @@ class AskActivity : ComponentActivity() {
                 onDragDown = ::ferme,
                 fin = fin,
                 onFini = ::finish,
+                // Un appui seulement : le morceau s'ouvre dans Deezer (le volet se retire en passant derrière).
+                onDeezer = { n -> closing?.cancel(); OuvrirDeezer.ouvre(applicationContext, n) },
             )
         }
         start()
@@ -129,7 +144,7 @@ class AskActivity : ComponentActivity() {
         closing?.cancel()
         if (parole.fermeture()) voix.coupe()
         listening?.cancel()
-        recorder.stopQuietly()
+        micro.stopQuietly()
         fin = true
     }
 
@@ -172,22 +187,55 @@ class AskActivity : ComponentActivity() {
 
     private fun listen() {
         listening?.cancel()
+        val a = autoradioMicro
+        // L'oreille de la musique (croquis 83) : nourrie par le micro, lue ici toutes les 100 ms.
+        val sons = java.util.concurrent.ConcurrentLinkedQueue<SonClasse>()
+        val oreille = if (a != null && detection.analyse) OreilleMusique(applicationContext) { sons.add(it) } else null
+        a?.oreille = oreille
         try {
-            recorder.start(Micro.sources(autoradio, Autoradio.microAppel(applicationContext))) { send() }
+            when {
+                a != null && autoradio -> a.start(Autoradio.reglageMicro(applicationContext)) { send() }
+                a != null -> a.start(Micro.sources(autoradio = false)) { send() }
+                else -> recorder.start(Micro.sources(autoradio = false)) { send() }
+            }
         } catch (_: Exception) {
+            a?.oreille = null
+            oreille?.ferme()
             state = Micro.repli(autoradio, "Le micro ne répond pas.")
             return
         }
         state = AskState.Listening("")
         listening = lifecycleScope.launch {
+            // Seulement la sienne : une écoute relancée par-dessus a déjà posé la nouvelle oreille.
+            try { ecouteJusquAuBout(a, sons) } finally { if (a?.oreille === oreille) a?.oreille = null; oreille?.ferme() }
+        }
+    }
+
+    /** L'écoute, jusqu'à la fin de la phrase ; ou, 2 s de musique sans voix ([DetecteurMusique]), la bascule sur le morceau. */
+    private suspend fun ecouteJusquAuBout(a: EnregistreurAutoradio?, sons: java.util.Queue<SonClasse>) {
+        run {
             val silence = Micro.silence(autoradio)
+            val detecteur = DetecteurMusique()
             val t0 = SystemClock.elapsedRealtime()
-            while (recorder.recording) {
+            while (micro.recording) {
                 delay(100)
-                when (silence.feed(recorder.amplitude(), SystemClock.elapsedRealtime() - t0)) {
+                var bascule = false
+                while (true) { val son = sons.poll() ?: break; if (detecteur.lit(son)) bascule = true }
+                if (bascule && detection.bascule && a?.analysable == true) {
+                    // Rien de ce qui a été entendu ne part : seul l'extrait du morceau, comme « C'est quoi cette chanson ? ».
+                    micro.stopQuietly()
+                    parole.envoiParLaVoix()
+                    musique("")
+                    return
+                }
+                if (detection == DetectionMusique.Essai) detecteur.dernierSon?.let { son ->
+                    val e = DetecteurMusique.essai(son)
+                    (state as? AskState.Listening)?.let { if (it.essai != e) state = it.copy(essai = e) }
+                }
+                when (silence.feed(micro.amplitude(), SystemClock.elapsedRealtime() - t0)) {
                     Silence.Verdict.Go -> {}
-                    Silence.Verdict.Done -> { send(); return@launch }
-                    Silence.Verdict.Nothing -> { recorder.stopQuietly(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return@launch }
+                    Silence.Verdict.Done -> { send(); return }
+                    Silence.Verdict.Nothing -> { micro.stopQuietly(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return }
                 }
             }
         }
@@ -199,30 +247,35 @@ class AskActivity : ComponentActivity() {
         closing?.cancel()
         if (parole.clavier()) voix.coupe()
         listening?.cancel()
-        recorder.stopQuietly()
+        micro.stopQuietly()
         state = AskState.Typing("")
     }
 
     /** The sentence is over: to the site, transcribed, then asked. */
     private fun send() {
         listening?.cancel()
-        val audio = recorder.stop() ?: run { state = Micro.repli(autoradio, "C'était trop court."); return }
+        val audio = micro.stop() ?: run { state = Micro.repli(autoradio, "C'était trop court."); return }
         // Dite au micro : la réponse sera dite à voix haute.
         parole.envoiParLaVoix()
         state = AskState.Thinking("…")
         lifecycleScope.launch {
             // « C'est quoi cette chanson ? » : le téléphone répond lui-même (MusiqueAsk) ; rien ne part à Igor.
             var entendue = ""
-            val musique = House.talk.spoken(audio, Recorder.MIME) { t -> DemandeMusique.est(t).also { if (it) entendue = t } }
-            if (musique) musique(entendue) else show()
+            val avant = House.talk.lines.value.size
+            val musique = House.talk.spoken(audio, micro.mime) { t -> DemandeMusique.est(t).also { if (it) entendue = t } }
+            if (musique) musique(entendue) else show(avant, dite = true)
         }
     }
 
     /** La question de musique, dite ou tapée : la réponse suit la règle de la voix ([ParoleReponse]). */
     private fun musique(question: String) {
-        state = AskState.Thinking(EcouteMusique.ECOUTE)
+        // Croquis 83 : le disque tourne, l'égaliseur suit le micro ; puis « Je cherche le morceau… ».
+        state = AskState.Musique()
         // Dans [listening] : fermer le volet arrête l'écoute, et rien n'est envoyé.
-        listening = lifecycleScope.launch { montre(AskState.Answered(question, MusiqueAsk.repond(applicationContext, recorder, autoradio), emptyList())) }
+        listening = lifecycleScope.launch {
+            val r = MusiqueAsk.repond(applicationContext, recorder, autoradio) { state = AskState.Musique(cherche = true) }
+            montre(AskState.Answered(question, r.phrase, emptyList(), deezer = r.deezer))
+        }
     }
 
     private fun ask(question: String) {
@@ -231,15 +284,28 @@ class AskActivity : ComponentActivity() {
         if (DemandeMusique.est(question)) { musique(question); return }
         state = AskState.Thinking(question)
         lifecycleScope.launch {
+            val avant = House.talk.lines.value.size
             House.talk.say(question, voix = true)
-            show()
+            show(avant, dite = false)
         }
     }
 
-    private fun show() {
-        val lines = House.talk.lines.value
-        val answer = lines.lastOrNull()
-        val question = lines.getOrNull(lines.size - 2)?.takeIf { it.fromMe }?.text
+    /**
+     * La réponse à la question posée : seules les lignes ajoutées depuis [avant] comptent (la conversation est partagée
+     * avec l'application, une vieille réponse ne doit jamais relancer quoi que ce soit). [dite] : la question a été dite
+     * au micro.
+     */
+    private fun show(avant: Int, dite: Boolean) {
+        val nouvelles = House.talk.lines.value.drop(avant)
+        val answer = nouvelles.lastOrNull { !it.fromMe }
+        val question = nouvelles.firstOrNull { it.fromMe }?.text
+        // Une autre façon de le demander (« tu sais ce que c'est, ce son ? ») : Igor a compris qu'il faut écouter (la
+        // puce `musique`) ; le même déroulé que la liste fixe, au lieu de montrer « J'écoute. ». Seulement pour une
+        // question dite au micro : tapée, le micro ne s'ouvre pas sans un geste de plus.
+        if (answer != null && !answer.failed && answer.ecouteMusique) {
+            if (dite) musique(question ?: "") else montre(AskState.Answered(question ?: "", ECOUTE_AU_MICRO, emptyList()))
+            return
+        }
         montre(when {
             answer == null -> Micro.repli(autoradio, "Igor n'a pas répondu.")
             answer.failed -> AskState.Failed(question, answer.text)
@@ -254,11 +320,15 @@ class AskActivity : ComponentActivity() {
         // La voix d'Igor, seulement si la question a été dite au micro.
         val dite = voix.dit(parole.aDire(state))
         // The panel withdraws by itself once read (and heard), unless it is touched.
-        closing = lifecycleScope.launch { dite?.join(); delay(9_000); ferme() }
+        // Avec « Ouvrir dans Deezer » : le temps de le toucher.
+        val lu = if ((s as? AskState.Answered)?.deezer != null) 15_000L else 9_000L
+        closing = lifecycleScope.launch { dite?.join(); delay(lu); ferme() }
     }
 
     companion object {
         const val TOUCHEZ = "Touchez pour parler."
+        /** La puce `musique` après une question tapée : le micro ne s'ouvre pas tout seul. */
+        const val ECOUTE_AU_MICRO = "Pour que j'écoute la musique, touchez l'œil et demandez-le à voix haute."
         /** Posé par [AssistActivity] juste avant d'ouvrir le volet pour une autre application (heure d'horloge système). */
         @Volatile var attendreToucher: Long = 0L
         private fun prendAttente(): Boolean {
@@ -279,7 +349,7 @@ class AskActivity : ComponentActivity() {
         // Out of sight, it stops listening, nothing recorded is kept, and the panel is gone:
         // coming back (the phone unlocked hours later) never finds it open past Igor's lock.
         listening?.cancel()
-        recorder.stopQuietly()
+        micro.stopQuietly()
         // Out of sight (the screen off, another application): Igor's voice stops too.
         parole.fermeture()
         voix.ferme()
@@ -310,6 +380,7 @@ internal fun AskVolet(
     fin: Boolean = false,
     onFini: () -> Unit = {},
     finFige: Long? = null,
+    onDeezer: (String) -> Unit = {},
 ) {
     val still = LocalInspectionMode.current
     // « Le ressort » (croquis 53, A): the panel rises, goes a little past its place, and settles.
@@ -346,7 +417,7 @@ internal fun AskVolet(
                 AskPanel(
                     state, onTyped = onTyped, onSend = onSend, onListen = onListen,
                     voice = voice, pop = true, onKeyboard = onKeyboard, clavier = clavier,
-                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it },
+                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer,
                 )
             }
         }

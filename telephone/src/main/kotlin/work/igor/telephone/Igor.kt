@@ -23,6 +23,8 @@ object IgorColors {
     val sourd = Color(0xFF6B665E)
     val rouge = Color(0xFFE0372F)
     val ambre = Color(0xFFE2A94A)
+    /** Les essais (le mode essai de « Musique entendue »), comme sur l'autoradio. */
+    val cyan = Color(0xFF59D0E0)
 }
 
 val Barlow = FontFamily(

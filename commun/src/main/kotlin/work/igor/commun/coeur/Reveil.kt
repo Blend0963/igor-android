@@ -89,3 +89,32 @@ object Reveils {
 
     private fun bascule(id: String, on: Boolean) = ServiceCall(if (on) "switch.turn_on" else "switch.turn_off", id, aim = Aim(if (on) "on" else "off"))
 }
+
+/**
+ * Les rouleaux de l'heure du réveil (heures 00 à 23, minutes 00 à 59) : une très longue liste de [TOTAL] éléments dont
+ * l'indice, ramené modulo le nombre de valeurs, donne la valeur ; on part du milieu, si bien qu'il « boucle » en pratique.
+ */
+object Rouleau {
+    const val TOTAL = 100_000
+
+    /** La valeur de l'élément [indice] d'un rouleau de [n] valeurs (0 à n - 1). */
+    fun valeur(indice: Int, n: Int): Int = if (n <= 0) 0 else Math.floorMod(indice, n)
+
+    /** L'indice de départ, au milieu de la liste, qui montre [valeur] (ramenée entre 0 et n - 1). */
+    fun depart(valeur: Int, n: Int): Int {
+        if (n <= 0) return 0
+        val milieu = TOTAL / 2
+        return milieu - Math.floorMod(milieu, n) + Math.floorMod(valeur, n)
+    }
+
+    /** « HH:MM » à partir de l'heure et des minutes (ramenées dans leurs bornes). */
+    fun hhmm(h: Int, m: Int): String = String.format(java.util.Locale.ROOT, "%02d:%02d", Math.floorMod(h, 24), Math.floorMod(m, 60))
+
+    /** L'heure et les minutes d'une heure lue (« 07:30 », « 06:45:00 ») ; 07:00 si elle est illisible. */
+    fun lit(s: String): Pair<Int, Int> {
+        val h = Reveils.heure(s) ?: return 7 to 0
+        return h.substring(0, 2).toInt() to h.substring(3, 5).toInt()
+    }
+
+    fun deux(v: Int): String = String.format(java.util.Locale.ROOT, "%02d", v)
+}

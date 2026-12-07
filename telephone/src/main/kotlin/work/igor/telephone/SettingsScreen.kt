@@ -57,6 +57,8 @@ data class SettingsInfo(
     val brightness: Int?,
     /** « Me prévenir si Igor n'est plus l'assistant » (AssistantRappel.kt) ; null : la ligne n'est pas montrée (tablette, autoradio). */
     val assistantReminder: Boolean? = null,
+    /** « Musique entendue » (croquis 83) ; null : la ligne n'est pas montrée (tablette). */
+    val musique: work.igor.voiture.ecrans.parler.DetectionMusique? = null,
 )
 
 /** What the settings page can do. */
@@ -73,6 +75,7 @@ class SettingsActions(
     val onDisarm: (() -> Unit)? = null,
     val onAssistant: () -> Unit = {},
     val onAssistantReminder: (Boolean) -> Unit = {},
+    val onMusique: (work.igor.voiture.ecrans.parler.DetectionMusique) -> Unit = {},
     val onForget: () -> Unit = {},
     val onBack: () -> Unit = {},
     /** « Tableaux »: the boards of this device's role (croquis 53 §3). */
@@ -156,6 +159,14 @@ fun SettingsView(
             actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }
             if (!info.tablet) Line("Igor comme assistant du téléphone", actions.onAssistant)
             info.assistantReminder?.let { Toggle("Me prévenir si Igor n'est plus l'assistant", it, actions.onAssistantReminder) }
+            info.musique?.let { m ->
+                // Le petit modèle local pendant l'écoute : en essai au départ, le temps de vérifier qu'il entend juste.
+                Text(work.igor.voiture.ecrans.parler.DetectionMusique.TITRE, style = style.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 14.dp))
+                work.igor.voiture.ecrans.parler.DetectionMusique.entries.forEach { d ->
+                    Choice(d.nom.replaceFirstChar { it.uppercase() }, m == d) { actions.onMusique(d) }
+                }
+                Text(m.detail.replaceFirstChar { it.uppercase() } + ".", style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+            }
             actions.onDisarm?.let { Line("Désarmer l'alarme", it) }
             Line("Oublier cet appareil", actions.onForget, warn = true)
             Spacer(Modifier.height(22.dp))

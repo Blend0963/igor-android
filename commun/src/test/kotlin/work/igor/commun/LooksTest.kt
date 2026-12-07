@@ -204,6 +204,28 @@ class OptionsTest {
         assertEquals(listOf("vacuum.start", "vacuum.pause", "vacuum.return_to_base", "vacuum.locate"), (v[0] as Option.Actions).actions.map { it.call.service })
     }
 
+    @Test fun `a vacuum offers its cleaning mode, from its select of the same name`() {
+        val mode = s("select.robot_cleaning_mode", "sweeping", """{"options":["sweeping","mopping","sweeping_and_mopping","custom_x"]}""")
+        val v = optionsFor(s("vacuum.robot", "docked"), others = mapOf(mode.entityId to mode)::get)
+        val m = v.one<Option.Choices>("Nettoyage")
+        assertEquals(Layout.Inline, m.layout)
+        assertEquals(listOf("Balayage", "Serpillère", "Les deux", "custom_x"), m.choices.map { it.label })
+        assertEquals(listOf(true, false, false, false), m.choices.map { it.selected })
+        val both = m.choices[2].call
+        assertEquals("select.select_option", both.service)
+        assertEquals("select.robot_cleaning_mode", both.entityId)
+        assertEquals(JsonPrimitive("sweeping_and_mopping"), both.data["option"])
+        assertEquals("sweeping_and_mopping", both.aim?.state)
+    }
+
+    @Test fun `no cleaning mode without its select, or when it is gone`() {
+        assertTrue(optionsFor(s("vacuum.robot", "docked")).none { it.label == "Nettoyage" })
+        val gone = s("select.robot_cleaning_mode", "unavailable", """{"options":["sweeping"]}""")
+        assertTrue(optionsFor(s("vacuum.robot", "docked"), others = mapOf(gone.entityId to gone)::get).none { it.label == "Nettoyage" })
+        val other = s("select.autre_cleaning_mode", "sweeping", """{"options":["sweeping"]}""")
+        assertTrue(optionsFor(s("vacuum.robot", "docked"), others = mapOf(other.entityId to other)::get).none { it.label == "Nettoyage" })
+    }
+
     @Test fun `the lock and the alarm offer nothing here`() {
         assertTrue(optionsFor(s("lock.a", "locked")).isEmpty())
         assertTrue(optionsFor(s("alarm_control_panel.a", "armed_away")).isEmpty())

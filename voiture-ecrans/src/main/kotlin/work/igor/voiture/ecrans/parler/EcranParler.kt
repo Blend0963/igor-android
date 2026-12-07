@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -56,15 +57,27 @@ import work.igor.voiture.ecrans.cible
 sealed interface EtatParler {
     /**
      * [phrase] : ce qui a été compris jusqu'ici, s'il y a lieu (sinon rien) ; [diagnostic] : en petit sous la jauge, la
-     * source ouverte et la crête brute ([EssaiMicro.diagnostic]), pour l'essai sur l'autoradio.
+     * source ouverte et la crête brute ([EssaiMicro.diagnostic]), pour l'essai sur l'autoradio. [essai] : ce que le
+     * petit modèle entend (« musique 85 % · parole 5 % »), en mode essai de « Musique entendue » ([DetectionMusique]).
      */
-    data class Ecoute(val micro: LectureMicro, val phrase: String? = null, val diagnostic: String? = null) : EtatParler
+    data class Ecoute(val micro: LectureMicro, val phrase: String? = null, val diagnostic: String? = null, val essai: String? = null) : EtatParler
+    /**
+     * Igor écoute un morceau (croquis 83, 1) : le disque tourne, l'égaliseur suit [niveau] (0 à 1, mesure [tick]), l'arc
+     * fait le tour des 10 s d'écoute ; [cherche] : l'extrait est parti, Igor attend le nom du morceau.
+     */
+    data class Musique(val cherche: Boolean = false, val niveau: Float = 0f, val tick: Int = 0) : EtatParler
     data class Reflechit(val texte: String = "") : EtatParler
-    /** [ouiNon] : Igor attend « oui » ou « non » (l'hôte réécoute aussitôt). */
-    data class Repond(val texte: String, val ouiNon: Boolean = false) : EtatParler
+    /**
+     * [ouiNon] : Igor attend « oui » ou « non » (l'hôte réécoute aussitôt). [deezer] : le numéro du morceau reconnu chez
+     * Deezer (déjà revalidé) : le bouton « Ouvrir dans Deezer » s'affiche, rien ne s'ouvre sans un appui.
+     */
+    data class Repond(val texte: String, val ouiNon: Boolean = false, val deezer: String? = null) : EtatParler
     /** Rien entendu, site injoignable… : dit sans bloquer. */
     data class Echec(val texte: String) : EtatParler
 }
+
+/** Le bouton après une reconnaissance réussie (le texte seul : ni le logo ni les couleurs de Deezer). */
+const val OUVRIR_DEEZER = "Ouvrir dans Deezer"
 
 /** Ce que l'écran dit sous la phrase quand la voix est trop faible (croquis, animation C). */
 const val PARLEZ_PLUS_FORT = "Je vous entends mal : parlez plus fort"
@@ -73,6 +86,7 @@ const val PARLEZ_PLUS_FORT = "Je vous entends mal : parlez plus fort"
 internal fun motEtat(e: EtatParler): String = when (e) {
     is EtatParler.Ecoute -> "écoute"
     is EtatParler.Reflechit -> "réfléchit"
+    is EtatParler.Musique -> if (e.cherche) "cherche" else "musique"
     is EtatParler.Repond -> "répond"
     is EtatParler.Echec -> "pas compris"
 }
@@ -86,6 +100,8 @@ fun EcranParler(
     etat: EtatParler, heure: String, onArreter: () -> Unit, mouvementsReduits: Boolean = false,
     /** La fin : l'œil file en haut à gauche et cligne une fois ; [onFermeture] une fois posé (l'écran se retire). */
     fermeture: Boolean = false, onFermeture: () -> Unit = {}, modifier: Modifier = Modifier,
+    /** « Ouvrir dans Deezer » touché, avec le numéro du morceau ([EtatParler.Repond.deezer]). */
+    onDeezer: (String) -> Unit = {},
 ) {
     val faible = (etat as? EtatParler.Ecoute)?.micro?.faible == true
     Box(
@@ -104,11 +120,22 @@ fun EcranParler(
         when (etat) {
             is EtatParler.Ecoute -> Ecoute(etat, mouvementsReduits)
             is EtatParler.Reflechit -> Reflechit(etat, mouvementsReduits)
-            is EtatParler.Repond -> Reponse(etat.texte, if (etat.ouiNon) "dites « oui » ou « non »" else "", Couleurs.texte)
+            is EtatParler.Musique -> Morceau(etat, mouvementsReduits)
+            is EtatParler.Repond -> Reponse(etat.texte, if (etat.ouiNon) "dites « oui » ou « non »" else "", Couleurs.texte, disque = etat.deezer != null)
             is EtatParler.Echec -> Reponse(etat.texte, "touchez « Parler à Igor » pour recommencer", Couleurs.ambre)
         }
-        Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.BottomEnd) {
+        Row(Modifier.fillMaxSize().padding(22.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.End) {
             val forme = RoundedCornerShape(14.dp)
+            // Après une reconnaissance réussie : le morceau dans Deezer, d'un appui (le texte seul, les couleurs d'Igor).
+            val deezer = (etat as? EtatParler.Repond)?.deezer
+            if (deezer != null && !fermeture) Row(
+                Modifier.padding(end = 16.dp).height(72.dp).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.texte.copy(alpha = 0.55f), forme)
+                    .cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 26.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                Picto(Icone.Musique, Couleurs.texte, 24.dp, Modifier.padding(end = 12.dp))
+                Texte(OUVRIR_DEEZER, 21, Couleurs.texte, lignes = 1)
+            }
             Row(
                 Modifier.height(72.dp).width(150.dp).clip(forme).background(Couleurs.teinte(Couleurs.rouge, 0.10f)).border(1.5.dp, Couleurs.rouge.copy(alpha = 0.65f), forme)
                     .cible("Arrêter", onClick = onArreter),
@@ -143,7 +170,34 @@ private fun Ecoute(e: EtatParler.Ecoute, reduits: Boolean) {
             else -> Texte("Je vous écoute…", 24, Couleurs.pale, lignes = 1, centre = true)
         }
         BarreMicro(m, Modifier.padding(top = 14.dp))
+        if (!e.essai.isNullOrBlank()) Texte("essai · ${e.essai}", 15, Couleurs.cyan, lignes = 1, centre = true, modifier = Modifier.padding(top = 6.dp))
         if (!e.diagnostic.isNullOrBlank()) Texte(e.diagnostic, 12, Couleurs.sourd, lignes = 1, centre = true, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Les phrases de l'écoute d'un morceau (croquis 83). */
+const val ECOUTE_MORCEAU = "J'écoute la musique…"
+const val CHERCHE_MORCEAU = "Je cherche le morceau…"
+/** La durée de l'écoute du morceau, pour l'arc (EcouteMusique.EXTRAIT_MS, dans commun). */
+const val EXTRAIT_MS = 10_000
+
+/** Croquis 83, 1 : le disque qui tourne, l'arc des 10 s (ou l'arc rouge de la recherche), l'égaliseur rouge dessous. */
+@Composable
+private fun Morceau(e: EtatParler.Musique, reduits: Boolean) {
+    Column(Modifier.fillMaxSize().padding(top = 62.dp, bottom = 22.dp, start = 180.dp, end = 180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            if (e.cherche) {
+                val t = rememberInfiniteTransition(label = "recherche")
+                val angle = t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "arc")
+                Canvas(Modifier.size(300.dp).graphicsLayer { rotationZ = if (reduits) 300f else angle.value }) {
+                    val e2 = 4.dp.toPx()
+                    drawArc(Couleurs.rouge, 0f, 70f, false, Offset(e2, e2), Size(size.width - 2 * e2, size.height - 2 * e2), style = Stroke(e2, cap = StrokeCap.Round))
+                }
+            } else CompteRebours(300.dp, EXTRAIT_MS, Unit, epaisseur = 3.5f)
+            DisqueMusique(236.dp, tourne = !reduits)
+        }
+        Texte(if (e.cherche) CHERCHE_MORCEAU else ECOUTE_MORCEAU, 24, lignes = 1, centre = true)
+        Egaliseur(if (e.cherche) 0f else e.niveau, e.tick, 300.dp, 40.dp, modifier = Modifier.padding(top = 14.dp))
     }
 }
 
@@ -157,7 +211,7 @@ internal fun BarreMicro(m: LectureMicro, modifier: Modifier = Modifier) {
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Texte("micro", 14, Couleurs.pale, lignes = 1)
-        Canvas(Modifier.padding(horizontal = 10.dp).width(240.dp).height(14.dp)) {
+        Canvas(Modifier.padding(horizontal = 10.dp).width(240.dp).height(14.dp).graphicsLayer()) {
             val h = size.height
             drawRoundRect(Couleurs.trait, size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
             val w = size.width * m.niveau.coerceIn(0f, 1f)
@@ -171,16 +225,18 @@ internal fun BarreMicro(m: LectureMicro, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Reflechit(e: EtatParler.Reflechit, reduits: Boolean) {
-    val angle = if (reduits) 300f else {
-        val t = rememberInfiniteTransition(label = "réflexion")
-        t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "arc").value
-    }
+    // L'arc tourne par sa couche (lu seulement là) : rien n'est redessiné ni recomposé à chaque image.
+    val t = rememberInfiniteTransition(label = "réflexion")
+    val angle = t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "arc")
     Column(Modifier.fillMaxSize().padding(top = 62.dp, bottom = 22.dp, start = 180.dp, end = 180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(210.dp)) {
                 val e2 = 5.dp.toPx()
                 drawCircle(Couleurs.trait, radius = size.minDimension / 2 - e2, style = Stroke(e2))
-                drawArc(Couleurs.rouge, angle, 70f, false, Offset(e2, e2), Size(size.width - 2 * e2, size.height - 2 * e2), style = Stroke(e2, cap = StrokeCap.Round))
+            }
+            Canvas(Modifier.size(210.dp).graphicsLayer { rotationZ = if (reduits) 300f else angle.value }) {
+                val e2 = 5.dp.toPx()
+                drawArc(Couleurs.rouge, 0f, 70f, false, Offset(e2, e2), Size(size.width - 2 * e2, size.height - 2 * e2), style = Stroke(e2, cap = StrokeCap.Round))
             }
             Oeil(118.dp)
         }
@@ -189,9 +245,10 @@ private fun Reflechit(e: EtatParler.Reflechit, reduits: Boolean) {
 }
 
 @Composable
-private fun Reponse(texte: String, sous: String, k: Color) {
+private fun Reponse(texte: String, sous: String, k: Color, disque: Boolean = false) {
     Row(Modifier.fillMaxSize().padding(top = 80.dp, bottom = 110.dp, start = 40.dp, end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-        Oeil(110.dp)
+        // Un morceau reconnu : le disque, arrêté (croquis 83).
+        if (disque) DisqueMusique(110.dp, tourne = false) else Oeil(110.dp)
         Column(Modifier.padding(start = 34.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
             Texte(texte, 34, k, FontWeight.Light, lignes = 5)
             if (sous.isNotEmpty()) Texte(sous, 17, Couleurs.pale, modifier = Modifier.padding(top = 18.dp), lignes = 1)

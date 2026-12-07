@@ -25,6 +25,8 @@ class OptionsShots {
     private val salon = s("light.salon", "on", """{"brightness":158,"color_mode":"color_temp","color_temp_kelvin":2700,"hs_color":[30,60],"supported_color_modes":["color_temp","hs"],"effect_list":["Arc-en-ciel","Respire"],"min_color_temp_kelvin":2200,"max_color_temp_kelvin":6500}""")
     private val bleue = s("light.salon", "on", """{"brightness":200,"color_mode":"hs","hs_color":[220,70],"supported_color_modes":["color_temp","hs"],"min_color_temp_kelvin":2200,"max_color_temp_kelvin":6500}""")
     private val projecteur = s("media_player.projecteur", "on", """{"source_list":["HDMI 1","HDMI 2","Netflix","YouTube","USB"],"source":"HDMI 1","volume_level":0.4}""")
+    private val robot = s("vacuum.robot", "docked", """{"battery_level":100}""")
+    private val mode = s("select.robot_cleaning_mode", "sweeping_and_mopping", """{"options":["sweeping","mopping","sweeping_and_mopping"]}""")
     private val recent = listOf(Hs(34, 62), Hs(218, 56), Hs(275, 45), Hs(150, 52))
 
     @Composable private fun Sheet(content: @Composable () -> Unit) =
@@ -38,4 +40,7 @@ class OptionsShots {
         Sheet { OptionsPanel(TileSpec("media_player.projecteur", "Projecteur", null, sources = linkedMapOf("HDMI 1" to "Shield", "HDMI 2" to "PS5")), projecteur) {} }
     }
     @Test fun projecteurToutes() = paparazzi.snapshot { Sheet { OptionsPanel(TileSpec("media_player.projecteur", "Projecteur", null), projecteur) {} } }
+    @Test fun aspirateur() = paparazzi.snapshot {
+        Sheet { OptionsPanel(TileSpec("vacuum.robot", "Aspirateur", null), robot, others = mapOf(mode.entityId to mode)::get) {} }
+    }
 }

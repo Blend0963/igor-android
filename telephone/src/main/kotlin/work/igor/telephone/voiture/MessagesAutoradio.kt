@@ -27,8 +27,7 @@ import work.igor.commun.PhoneAction
 import work.igor.commun.PhoneState
 import work.igor.commun.SiteClient
 import work.igor.commun.explorer.guidage.Synthese
-import work.igor.telephone.Micro
-import work.igor.telephone.Recorder
+import work.igor.telephone.EnregistreurAutoradio
 import work.igor.telephone.VoixLocale
 import work.igor.telephone.joueMp3
 import work.igor.telephone.actions.RemotePhone
@@ -58,7 +57,8 @@ internal object MessagesAutoradio {
     interface Hote {
         fun client(): SiteClient?
         fun sensibilite(): Sensibilite
-        fun microAppel(): Boolean
+        /** Le réglage « Micro de Parler à Igor ». */
+        fun micro(): work.igor.voiture.ecrans.parler.ReglageMicro
         fun lectureAuto(): Boolean
     }
 
@@ -174,20 +174,20 @@ private class PiecesAndroid(
         if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return null
         val c = hote.client() ?: return null
         musique.ecoute()
-        val r = Recorder(app)
+        val r = EnregistreurAutoradio(app)
         val son = try {
             withTimeoutOrNull(DICTEE_MS) { enregistre(r) }
         } finally {
             r.stopQuietly()
         } ?: return null
         return withContext(Dispatchers.IO) {
-            try { c.transcribe(son, Recorder.MIME) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            try { c.transcribe(son, r.mime) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         }
     }
 
     /** L'enregistrement jusqu'à la fin de la phrase ([EcouteMicro], la sensibilité réglée) ; null : rien entendu. */
-    private suspend fun enregistre(r: Recorder): ByteArray? {
-        try { r.start(Micro.sources(autoradio = true, appel = hote.microAppel())) {} } catch (e: CancellationException) { throw e } catch (_: Exception) { return null }
+    private suspend fun enregistre(r: EnregistreurAutoradio): ByteArray? {
+        try { r.start(hote.micro()) {} } catch (e: CancellationException) { throw e } catch (_: Exception) { return null }
         val e = EcouteMicro(hote.sensibilite())
         val t0 = SystemClock.elapsedRealtime()
         while (r.recording) {

@@ -285,8 +285,9 @@ fun tapOf(spec: TileSpec, s: EntityState?): Tap {
 /**
  * What an entity offers on a long press, as Home Assistant's own dialog, each with the call it makes.
  * With its tile ([spec]), a player offers only the sources kept there.
+ * [others]: the other states the device reads (a vacuum's cleaning mode is its own `select`).
  */
-fun optionsFor(s: EntityState, spec: TileSpec? = null): List<Option> {
+fun optionsFor(s: EntityState, spec: TileSpec? = null, others: (String) -> EntityState? = { null }): List<Option> {
     if (s.state in GONE) return emptyList()
     val id = s.entityId
     val on = s.state == "on"
@@ -405,12 +406,15 @@ fun optionsFor(s: EntityState, spec: TileSpec? = null): List<Option> {
                 if (sources.isNotEmpty()) add(Option.Choices("Source", sources.map { pick(it, it, null) }, none = "aucune"))
             }
         }
-        "vacuum" -> listOf(Option.Actions("Aspirateur", listOf(
-            Choice("Démarrer", false, ServiceCall("vacuum.start", id, aim = Aim("cleaning")), "mdi:play"),
-            Choice("Pause", false, ServiceCall("vacuum.pause", id, aim = Aim("paused")), "mdi:pause"),
-            Choice("À la base", false, ServiceCall("vacuum.return_to_base", id, aim = Aim("returning")), "mdi:home-import-outline"),
-            Choice("Où es-tu ?", false, ServiceCall("vacuum.locate", id), "mdi:map-marker"),
-        )))
+        "vacuum" -> buildList {
+            add(Option.Actions("Aspirateur", listOf(
+                Choice("Démarrer", false, ServiceCall("vacuum.start", id, aim = Aim("cleaning")), "mdi:play"),
+                Choice("Pause", false, ServiceCall("vacuum.pause", id, aim = Aim("paused")), "mdi:pause"),
+                Choice("À la base", false, ServiceCall("vacuum.return_to_base", id, aim = Aim("returning")), "mdi:home-import-outline"),
+                Choice("Où es-tu ?", false, ServiceCall("vacuum.locate", id), "mdi:map-marker"),
+            )))
+            cleaningMode(s, others)?.let(::add)
+        }
         "switch", "input_boolean" -> listOf(Option.Toggle("Activé", on, ServiceCall("${s.domain}.toggle", id, aim = Aim(if (on) "off" else "on"))))
         "button" -> listOf(Option.Actions("Bouton", listOf(Choice("Appuyer", false, ServiceCall("button.press", id), "mdi:gesture-tap-button"))))
         "input_number", "number" -> {
@@ -427,6 +431,28 @@ fun optionsFor(s: EntityState, spec: TileSpec? = null): List<Option> {
         else -> emptyList()
     }
 }
+
+/**
+ * A vacuum's cleaning mode (sweeping, mopping, both): Home Assistant keeps it in a `select`
+ * of the same name, `select.<the vacuum's name>_cleaning_mode` (the Dreame integration).
+ * Offered only when the device reads it; its words in French when they are known.
+ */
+private fun cleaningMode(s: EntityState, others: (String) -> EntityState?): Option? {
+    val mode = others("select.${s.entityId.substringAfter('.')}_cleaning_mode") ?: return null
+    if (mode.state in GONE) return null
+    val options = mode.strings("options").take(MAX_CHOICES)
+    if (options.isEmpty()) return null
+    return Option.Choices("Nettoyage", options.map { o ->
+        Choice(CLEANING[o] ?: o, mode.state == o, ServiceCall("select.select_option", mode.entityId, data("option" to o), Aim(o)))
+    }, if (options.size <= 5) Layout.Inline else Layout.Page)
+}
+
+private val CLEANING = mapOf(
+    "sweeping" to "Balayage",
+    "mopping" to "Serpillère",
+    "sweeping_and_mopping" to "Les deux",
+    "mopping_after_sweeping" to "L'un puis l'autre",
+)
 
 /**
  * How many tiles per line when they share a whole screen ([width] × [height]):
