@@ -121,7 +121,17 @@ object Montre {
     fun ordre(m: VersConnect) { lien?.envoie(m) }
 
     fun synchroniser() = ordre(Synchroniser)
-    fun appairer() = ordre(Appairer)
+    /**
+     * L'appairage : ouvre l'écran de Connect sur le choix de la montre (Android peut refuser à son service de l'ouvrir
+     * depuis l'arrière-plan) ; si l'écran ne s'ouvre pas, l'ordre passe par le service.
+     */
+    fun appairer(ctx: Context) {
+        val ouvert = runCatching {
+            ctx.startActivity(Intent(Canal.ACTION_APPAIRER).setClassName(Canal.PAQUET_CONNECT, Canal.ACTIVITE_ESSAI)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (!ouvert) ordre(Appairer)
+    }
 
     /** « Oublier la montre » : Connect désappaire et efface ; la file et le cache du téléphone s'en vont aussi. */
     fun oublier() {

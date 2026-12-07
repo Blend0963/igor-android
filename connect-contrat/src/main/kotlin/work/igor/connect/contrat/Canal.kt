@@ -23,4 +23,11 @@ object Canal {
     const val SERVICE = "work.igor.connect.ConnectService"
     const val PAQUET_IGOR = "work.igor.telephone"
     const val PERMISSION = "work.igor.permission.CONNECT"
+
+    /**
+     * L'appairage se montre à l'écran : Igor ouvre lui-même l'écran de Connect (intention explicite), parce qu'Android
+     * peut refuser à un service en arrière-plan d'ouvrir une activité.
+     */
+    const val ACTIVITE_ESSAI = "work.igor.connect.EssaiActivity"
+    const val ACTION_APPAIRER = "work.igor.connect.APPAIRER"
 }

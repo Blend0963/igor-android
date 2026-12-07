@@ -195,7 +195,7 @@ fun MontrePage(onRetour: () -> Unit) {
                             cache.garde("reglages", (obtenus ?: s).json(), System.currentTimeMillis())
                         }
                     },
-                    onAppairer = { Montre.appairer() },
+                    onAppairer = { Montre.appairer(ctx) },
                     onSynchroniser = { Montre.synchroniser() },
                     onInstaller = { Montre.installer(ctx) },
                     onOublier = { Montre.oublier(); sante = DonneesSante(); sport = DonneesSport() },

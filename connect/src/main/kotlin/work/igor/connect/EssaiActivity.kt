@@ -209,7 +209,7 @@ class EssaiActivity : Activity() {
 
     companion object {
         /** Ouvrir l'écran et montrer tout de suite le choix de la montre (ordre Appairer d'Igor). */
-        const val ACTION_APPAIRER = "work.igor.connect.APPAIRER"
+        const val ACTION_APPAIRER = work.igor.connect.contrat.Canal.ACTION_APPAIRER
         private const val DEMANDE_PERMISSIONS = 1
         private val FOND = Color.parseColor("#131211")
         private val CARTE = Color.parseColor("#1B1A18")
