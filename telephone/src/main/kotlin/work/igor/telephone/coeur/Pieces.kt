@@ -35,7 +35,10 @@ import java.io.File
  * Rend (joindre, photo). La galerie d'Android (GetMultipleContents) ; l'appareil photo écrit dans un fichier du cache.
  */
 @Composable
-fun rememberPieces(onImage: (ImageJointe) -> Unit, onRefus: (String) -> Unit): Pair<() -> Unit, () -> Unit> = rememberPieces(onImage, null, onRefus)
+fun rememberPieces(onImage: (ImageJointe) -> Unit, onRefus: (String) -> Unit): Pair<() -> Unit, () -> Unit> {
+    val (joindre, photo, _) = rememberPieces(onImage, null, onRefus)
+    return joindre to photo
+}
 
 /**
  * Le trombone et la photo, plus le sélecteur de fichiers de tout type. Rend (joindre image, photo, joindre fichier).
@@ -64,7 +67,7 @@ fun rememberPieces(onImage: (ImageJointe) -> Unit, onFichier: ((work.igor.commun
         scope.launch {
             uris.take(work.igor.commun.coeur.Fichiers.MAX).forEach { u ->
                 val f = Photos.fichier(ctx, u)
-                if (f != null) onFichier?.invoke(f) else onRefus("Ce type de fichier ne passe pas.")
+                if (f != null) { onFichier?.invoke(f) } else onRefus("Ce type de fichier ne passe pas.")
             }
         }
     }
