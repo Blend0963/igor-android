@@ -196,6 +196,10 @@ class FilActions(
     val onArreter: () -> Unit = {},
     val onJoindre: (() -> Unit)? = null,
     val onPhoto: (() -> Unit)? = null,
+    val onFichier: (() -> Unit)? = null,
+    val onDicter: (() -> Unit)? = null,
+    val onOuvreMedia: ((String) -> Unit)? = null,
+    val onRetireFichier: (Int) -> Unit = {},
     val onRetireImage: (Int) -> Unit = {},
     val onCopier: (String) -> Unit = {},
     val onLire: ((String) -> Unit)? = null,
@@ -257,7 +261,11 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
 private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?, sondages: SondagesFil) {
     if (m.deMoi) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            if (m.pieces.isNotEmpty()) Text(if (m.pieces.size == 1) "1 image jointe" else "${m.pieces.size} images jointes", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(bottom = 3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (m.dictee) Text("🎤 ", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
+                if (m.pieces.isNotEmpty()) Text(m.pieces.joinToString(" · ") { "📎 ${it.nom}" }.take(120), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
+            }
+            if (m.pieces.isNotEmpty()) Spacer(Modifier.height(3.dp))
             Text(m.texte, style = txt.copy(fontSize = 15.sp, lineHeight = 21.sp),
                 modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2).padding(horizontal = 14.dp, vertical = 10.dp))
         }
@@ -269,7 +277,7 @@ private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?
             Text("  Igor" + (if (m.a > 0) " · " + java.time.Instant.ofEpochMilli(m.a).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) } else ""), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
         }
         if (m.etapes.isNotEmpty()) Text(m.etapes.joinToString(" · ") { it.resume.ifBlank { it.outil } }.take(300), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
-        RenduRiche(remember(m.texte) { RenduFil.blocs(m.texte) }, a.onCopier, sondages, Modifier.padding(top = 4.dp))
+        RenduRiche(remember(m.texte) { RenduFil.blocs(m.texte) }, a.onCopier, sondages, Modifier.padding(top = 4.dp), a.onOuvreMedia)
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Copier", style = txt.copy(fontSize = 12.sp, color = IgorColors.pale), modifier = Modifier.clickable(role = Role.Button) { a.onCopier(m.texte) }.padding(vertical = 4.dp))
             a.onLire?.let { lire ->
@@ -293,13 +301,20 @@ private fun EnTravail(e: FilEtat, a: FilActions) {
             Text((if (derniere) "⋯  " else "✓  ") + s.resume.ifBlank { s.outil },
                 style = txt.copy(fontSize = 13.sp, color = if (derniere) IgorColors.texte else IgorColors.sourd), modifier = Modifier.padding(start = 4.dp, top = 3.dp))
         }
-        if (e.partiel.isNotEmpty()) RenduRiche(remember(e.partiel) { RenduFil.blocs(e.partiel) }, a.onCopier, modifier = Modifier.padding(top = 6.dp))
+        if (e.partiel.isNotEmpty()) RenduRiche(remember(e.partiel) { RenduFil.blocs(e.partiel) }, a.onCopier, modifier = Modifier.padding(top = 6.dp), onOuvreMedia = a.onOuvreMedia)
     }
 }
 
 @Composable
 private fun Saisie(e: FilEtat, a: FilActions) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(10.dp)) {
+        if (e.fichiers.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            e.fichiers.forEachIndexed { i, f ->
+                Text("📎 ${f.nom} · ${(f.octets.size + 1023) / 1024} Ko  ×", style = txt.copy(fontSize = 12.sp),
+                    modifier = Modifier.semantics { contentDescription = "Retirer ${f.nom}" }.clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                        .clickable(role = Role.Button) { a.onRetireFichier(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
+            }
+        }
         if (e.images.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             e.images.forEachIndexed { i, im ->
                 Text("Image ${i + 1} · ${(im.octets.size + 1023) / 1024} Ko  ×", style = txt.copy(fontSize = 12.sp),
@@ -325,13 +340,17 @@ private fun Saisie(e: FilEtat, a: FilActions) {
             a.onJoindre?.let { Pastille("Joindre", false, IgorColors.pale, it) }
             Spacer(Modifier.width(6.dp))
             a.onPhoto?.let { Pastille("Photo", false, IgorColors.pale, it) }
+            Spacer(Modifier.width(6.dp))
+            a.onFichier?.let { Pastille("Fichier", false, IgorColors.pale, it) }
+            Spacer(Modifier.width(6.dp))
+            a.onDicter?.let { Pastille("🎤 Dicter", false, IgorColors.pale, it) }
             Spacer(Modifier.weight(1f))
             if (e.enCours) {
                 Box(Modifier.semantics { contentDescription = "Arrêter Igor" }.size(36.dp).clip(RoundedCornerShape(18.dp)).background(IgorColors.texte).clickable(role = Role.Button, onClick = a.onArreter), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(12.dp).background(IgorColors.fond))
                 }
             } else {
-                val pret = e.saisie.isNotBlank() || e.images.isNotEmpty()
+                val pret = e.saisie.isNotBlank() || e.images.isNotEmpty() || e.fichiers.isNotEmpty()
                 Box(Modifier.semantics { contentDescription = "Envoyer" }.size(36.dp).clip(RoundedCornerShape(18.dp)).background(if (pret) IgorColors.texte else IgorColors.carte2)
                     .clickable(enabled = pret, role = Role.Button, onClick = a.onEnvoyer), contentAlignment = Alignment.Center) {
                     Text("↑", style = txt.copy(fontSize = 18.sp, color = if (pret) IgorColors.fond else IgorColors.sourd, fontWeight = FontWeight.Medium))

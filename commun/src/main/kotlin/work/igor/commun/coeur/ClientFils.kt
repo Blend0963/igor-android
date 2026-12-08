@@ -37,7 +37,7 @@ data class Etape(val outil: String, val resume: String)
 
 data class Piece(val nom: String, val type: String)
 
-data class MessageFil(val deMoi: Boolean, val texte: String, val a: Long, val etapes: List<Etape> = emptyList(), val pieces: List<Piece> = emptyList())
+data class MessageFil(val deMoi: Boolean, val texte: String, val a: Long, val etapes: List<Etape> = emptyList(), val pieces: List<Piece> = emptyList(), val dictee: Boolean = false)
 
 data class Fil(
     val id: String, val titre: String, val mode: ModeFil, val memoire: MemoireFil, val projet: ProjetRef?, val messages: List<MessageFil>,
@@ -46,6 +46,31 @@ data class Fil(
     val enCours: Boolean = false,
     val partiel: String = "",
 )
+
+/** Un fichier joint de tout type (PDF, texte, audio…) : son nom, son type et ses octets. */
+class FichierJoint(val nom: String, val type: String, val octets: ByteArray) {
+    override fun toString() = "FichierJoint($nom, $type, ${octets.size} octets)"
+}
+
+/** Les règles des pièces jointes (K3) : 4 au plus, 20 Mo en tout, types du contrat. */
+object Fichiers {
+    const val MAX = 4
+    const val MAX_OCTETS = 20 * 1024 * 1024
+    val TYPES = setOf("application/pdf", "text/plain", "text/csv", "text/markdown", "application/json", "audio/mp4", "audio/mpeg", "audio/wav", "audio/webm", "video/mp4")
+
+    fun probleme(fichiers: List<FichierJoint>): String? = when {
+        fichiers.size > MAX -> "$MAX pièces jointes au plus."
+        fichiers.any { it.type !in TYPES } -> "Type de fichier non accepté."
+        fichiers.sumOf { it.octets.size.toLong() } > MAX_OCTETS -> "Les pièces jointes sont trop lourdes (20 Mo en tout au plus)."
+        fichiers.any { it.octets.isEmpty() } -> "Un fichier est vide."
+        fichiers.any { it.nom.isBlank() } -> "Un fichier n'a pas de nom."
+        else -> null
+    }
+
+    fun json(fichiers: List<FichierJoint>): JsonArray = JsonArray(fichiers.map {
+        JsonObject(mapOf("type" to JsonPrimitive(it.type), "nom" to JsonPrimitive(it.nom), "donnees" to JsonPrimitive(Base64.getEncoder().encodeToString(it.octets))))
+    })
+}
 
 /** Une image à joindre (photo, capture) : son type et ses octets, jamais montrés dans un toString. */
 class ImageJointe(val type: String, val octets: ByteArray) {
@@ -70,9 +95,9 @@ object Images {
     fun accepte(deja: List<ImageJointe>, nouvelle: ImageJointe): Boolean = probleme(deja + nouvelle) == null
 
     /** Le texte envoyé : la question, ou « Qu'est-ce que c'est ? » pour une image seule (comme le panneau d'origine). */
-    fun question(texte: String, images: List<ImageJointe>): String? {
+    fun question(texte: String, images: List<ImageJointe>, fichiers: List<FichierJoint> = emptyList()): String? {
         val t = texte.trim().take(TEXTE_MAX)
-        return if (t.isEmpty()) (if (images.isEmpty()) null else "Qu'est-ce que c'est ?") else t
+        return if (t.isEmpty()) (if (images.isEmpty() && fichiers.isEmpty()) null else "Qu'est-ce que c'est ?") else t
     }
 
     fun json(images: List<ImageJointe>): JsonArray = JsonArray(images.map {
@@ -128,6 +153,11 @@ class LecteurFlux {
     }
 
     private companion object { const val MAX = 512 * 1024 }
+}
+
+/** La porte qui sait poser un corps brut avec son type (STT audio). Implémentée par le client du site. */
+interface PorteStt {
+    suspend fun appelBrut(method: String, path: String, body: ByteArray, contentType: String): work.igor.commun.Answer
 }
 
 class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) {
@@ -191,13 +221,16 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
      * images refusées : un [EvenementFil.Erreur] en mots, et rien n'est envoyé quand le problème se voit avant.
      * Une panne du réseau, elle, se lève (à qui écoute de garder le message dans la saisie).
      */
-    fun envoie(id: String, texte: String, images: List<ImageJointe> = emptyList()): Flow<EvenementFil> = flow {
+    fun envoie(id: String, texte: String, images: List<ImageJointe> = emptyList(), fichiers: List<FichierJoint> = emptyList(), voix: Boolean = false): Flow<EvenementFil> = flow {
         Images.probleme(images)?.let { emit(EvenementFil.Erreur(it)); return@flow }
-        val q = Images.question(texte, images) ?: run { emit(EvenementFil.Erreur("Écrivez quelque chose ou joignez une image.")); return@flow }
+        Fichiers.probleme(fichiers)?.let { emit(EvenementFil.Erreur(it)); return@flow }
+        val q = Images.question(texte, images, fichiers) ?: run { emit(EvenementFil.Erreur("Écrivez quelque chose ou joignez un fichier.")); return@flow }
         val chemin = "$BASE/${CoeurWire.id(id)}/message"
         val corps = JsonObject(buildMap {
             put("texte", JsonPrimitive(q))
             if (images.isNotEmpty()) put("images", Images.json(images))
+            if (fichiers.isNotEmpty()) put("fichiers", Fichiers.json(fichiers))
+            if (voix) put("voix", JsonPrimitive(true))
         }).toString().toByteArray()
         val lecteur = LecteurFlux()
         val f = flux
@@ -215,6 +248,22 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
         } finally {
             a.close()
         }
+    }
+
+    /** `GET /fils/:id/media/:mid` : télécharge un fichier produit par un outil (image, graphique, pièce d'Igor). */
+    suspend fun media(id: String, mid: String): ByteArray {
+        val a = porte.appel("GET", "$BASE/${CoeurWire.id(id)}/media/${CoeurWire.id(mid)}", null)
+        if (a.status != 200) throw SiteException(a.status, CoeurWire.refus(a.status, "Fichier introuvable."))
+        return a.body.toByteArray()
+    }
+
+    /** `POST /igor/stt` : transcrit un enregistrement audio ; rend le texte (corps brut signé, voir [PorteStt]). */
+    suspend fun stt(audio: ByteArray, mime: String): String {
+        val p = porte as? PorteStt ?: throw SiteException(0, "La transcription n'est pas branchée.")
+        val a = p.appelBrut("POST", "/site/app/igor/stt", audio, mime)
+        if (a.status != 200) throw SiteException(a.status, "Transcription indisponible.")
+        val o = CoeurWire.objet(a.body)
+        return o.texte("text")?.take(TEXTE_MAX_STT) ?: throw SiteException(0, "Réponse illisible.")
     }
 
     private fun mode(s: String?) = if (s == "code") ModeFil.CODE else ModeFil.FIL
@@ -241,12 +290,14 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
             deMoi = deMoi, texte = o.texte("texte", 200_000) ?: "", a = o.long("a") ?: 0,
             etapes = o.objets("etapes").map { Etape(it.texte("outil", 80) ?: "", it.texte("resume", 300) ?: "") },
             pieces = o.objets("pieces").mapNotNull { p -> p.texte("nom", 200)?.let { Piece(it, p.texte("type", 100) ?: "") } },
+            dictee = o.oui("dictee"),
         )
     }
 
     companion object {
         const val BASE = "/site/app/fils"
         const val TITRE_MAX = 120
+        const val TEXTE_MAX_STT = 20_000
         private const val PARTI = "Ce fil n'existe plus."
     }
 }

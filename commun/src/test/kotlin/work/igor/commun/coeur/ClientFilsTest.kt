@@ -174,7 +174,7 @@ class ClientFilsTest {
         val gif = ImageJointe("image/gif", ByteArray(3))
         assertEquals(listOf(EvenementFil.Erreur("Seules les photos JPEG, PNG ou WebP passent.")), ClientFils(p).envoie("f-1", "x", listOf(gif)).toList())
         assertTrue(p.appels.isEmpty())
-        assertEquals(listOf(EvenementFil.Erreur("Écrivez quelque chose ou joignez une image.")), ClientFils(p).envoie("f-1", "  ").toList())
+        assertEquals(listOf(EvenementFil.Erreur("Écrivez quelque chose ou joignez un fichier.")), ClientFils(p).envoie("f-1", "  ").toList())
     }
 
     @Test fun `images go as base64 with their type, and never show in a toString`() = runTest {
@@ -236,5 +236,16 @@ class ClientFilsTest {
         assertEquals(EvenementFil.Etat("Je cherche dans l'historique"), lu("""{"type":"etat","texte":"Je cherche dans l'historique"}"""))
         assertNull(lu("""{"type":"titre","titre":"   "}"""))
         assertEquals(EvenementFil.Fin("Fini."), lu("""{"type":"fin","texte":"Fini.","interrompu":true}"""))
+    }
+    @Test fun `fichiers are checked and sent like images`() = runTest {
+        val p = FaussePorte(200 to """data: {\"type\":\"fin\",\"texte\":\"ok\"}\n\n""")
+        val pdf = work.igor.commun.coeur.FichierJoint("doc.pdf", "application/pdf", ByteArray(10) { 2 })
+        ClientFils(p).envoie("f-1", "regarde ce pdf", fichiers = listOf(pdf), voix = true).toList()
+        assertEquals(1, p.appels.size)
+        val corps = p.appels[0].third ?: ""
+        assertTrue(corps.contains("\"fichiers\""))
+        assertTrue(corps.contains("\"voix\":true"))
+        val gif = work.igor.commun.coeur.FichierJoint("a.gif", "image/gif", ByteArray(3))
+        assertEquals(listOf(EvenementFil.Erreur("Type de fichier non accepté.")), ClientFils(p).envoie("f-1", "x", fichiers = listOf(gif)).toList())
     }
 }
