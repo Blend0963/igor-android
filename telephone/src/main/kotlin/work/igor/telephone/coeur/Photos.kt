@@ -66,3 +66,16 @@ object Photos {
         return f to FileProvider.getUriForFile(ctx, "${ctx.packageName}.photos", f)
     }
 }
+
+    /** Lit un fichier quelconque (trombone « tout type ») : nom, type déclaré, octets lus en mémoire. */
+    suspend fun fichier(ctx: Context, uri: Uri): work.igor.commun.coeur.FichierJoint? = withContext(Dispatchers.IO) {
+    runCatching {
+        val nom = uri.lastPathSegment?.substringAfterLast('/')?.take(200)?.ifBlank { "fichier" } ?: "fichier"
+        val type = ctx.contentResolver.getType(uri)?.take(100) ?: "application/octet-stream"
+        if (type !in work.igor.commun.coeur.Fichiers.TYPES) return@runCatching null
+        val taille = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+        if (taille > work.igor.commun.coeur.Fichiers.MAX_OCTETS.toLong()) return@runCatching null
+        val octets = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+        work.igor.commun.coeur.FichierJoint(nom, type, octets)
+    }.getOrNull()
+}

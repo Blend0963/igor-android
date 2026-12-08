@@ -2,6 +2,8 @@ package work.igor.telephone.coeur
 
 import work.igor.commun.coeur.Etape
 import work.igor.commun.coeur.EvenementFil
+import work.igor.commun.coeur.FichierJoint
+import work.igor.commun.coeur.Fichiers
 import work.igor.commun.coeur.Fil
 import work.igor.commun.coeur.FilResume
 import work.igor.commun.coeur.ImageJointe
@@ -57,9 +59,9 @@ data class FilsEtat(
     }
 }
 
-/** Ce qui part : le texte et les images (jamais gardées après l'envoi). */
-class EnvoiFil(val texte: String, val images: List<ImageJointe>) {
-    override fun toString() = "EnvoiFil(${texte.length} caractères, ${images.size} images)"
+/** Ce qui part : le texte, les images et les pièces jointes (jamais gardées après l'envoi). */
+class EnvoiFil(val texte: String, val images: List<ImageJointe>, val fichiers: List<FichierJoint> = emptyList(), val voix: Boolean = false) {
+    override fun toString() = "EnvoiFil(${texte.length} caractères, ${images.size} images, ${fichiers.size} fichiers, voix=$voix)"
 }
 
 data class FilEtat(
@@ -68,6 +70,9 @@ data class FilEtat(
     val probleme: String? = null,
     val saisie: String = "",
     val images: List<ImageJointe> = emptyList(),
+    val fichiers: List<FichierJoint> = emptyList(),
+    /** Le dernier envoi était une dictée vocale (transcription). */
+    val voix: Boolean = false,
     val enCours: Boolean = false,
     val etapes: List<Etape> = emptyList(),
     val partiel: String = "",
@@ -92,16 +97,24 @@ data class FilEtat(
 
     fun retire(index: Int) = copy(images = images.filterIndexed { i, _ -> i != index })
 
+    fun ajouteFichier(f: FichierJoint): FilEtat {
+        val pb = Fichiers.probleme(fichiers + f)
+        return if (pb != null) copy(dit = pb) else copy(fichiers = fichiers + f, dit = null)
+    }
+
+    fun retireFichier(index: Int) = copy(fichiers = fichiers.filterIndexed { i, _ -> i != index })
+
     /** « Envoyer » : le message s'affiche tout de suite, la saisie se vide ; rien ne part s'il n'y a rien. */
     fun envoi(maintenant: Long): Pair<FilEtat, EnvoiFil?> {
         if (enCours) return this to null
-        val q = Images.question(saisie, images) ?: return this to null
+        val q = Images.question(saisie, images, fichiers) ?: return this to null
         val f = fil ?: return this to null
-        val moi = MessageFil(true, q, maintenant, pieces = images.mapIndexed { i, im -> Piece("image ${i + 1}", im.type) })
+        val pieces = images.mapIndexed { i, im -> Piece("image ${i + 1}", im.type) } + fichiers.map { Piece(it.nom, it.type) }
+        val moi = MessageFil(true, q, maintenant, pieces = pieces, dictee = voix)
         return copy(
-            fil = f.copy(messages = f.messages + moi), saisie = "", images = emptyList(), enCours = true,
+            fil = f.copy(messages = f.messages + moi), saisie = "", images = emptyList(), fichiers = emptyList(), voix = false, enCours = true,
             etapes = emptyList(), etat = null, partiel = "", erreur = null, coupe = false, dit = null, envoye = saisie,
-        ) to EnvoiFil(q, images)
+        ) to EnvoiFil(q, images, fichiers, voix)
     }
 
     /**
@@ -109,7 +122,7 @@ data class FilEtat(
      * ce qui était en cours d'écriture reste dans la saisie.
      */
     fun repond(texte: String, maintenant: Long): Pair<FilEtat, EnvoiFil?> {
-        val (suite, quoi) = copy(saisie = texte, images = emptyList()).envoi(maintenant)
+        val (suite, quoi) = copy(saisie = texte, images = emptyList(), fichiers = emptyList()).envoi(maintenant)
         quoi ?: return this to null
         return suite.copy(saisie = saisie, images = images) to quoi
     }
@@ -144,5 +157,5 @@ data class FilEtat(
         return copy(fil = f.copy(messages = f.messages + m), enCours = false, partiel = "", etapes = emptyList(), etat = null, envoye = "")
     }
 
-    override fun toString() = "FilEtat($id, ${fil?.messages?.size ?: 0} messages, saisie=${saisie.length}, images=${images.size}, enCours=$enCours)"
+    override fun toString() = "FilEtat($id, ${fil?.messages?.size ?: 0} messages, saisie=${saisie.length}, images=${images.size}, fichiers=${fichiers.size}, enCours=$enCours)"
 }

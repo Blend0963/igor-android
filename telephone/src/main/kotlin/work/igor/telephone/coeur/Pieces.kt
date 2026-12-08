@@ -35,7 +35,13 @@ import java.io.File
  * Rend (joindre, photo). La galerie d'Android (GetMultipleContents) ; l'appareil photo écrit dans un fichier du cache.
  */
 @Composable
-fun rememberPieces(onImage: (ImageJointe) -> Unit, onRefus: (String) -> Unit): Pair<() -> Unit, () -> Unit> {
+fun rememberPieces(onImage: (ImageJointe) -> Unit, onRefus: (String) -> Unit): Pair<() -> Unit, () -> Unit> = rememberPieces(onImage, null, onRefus)
+
+/**
+ * Le trombone et la photo, plus le sélecteur de fichiers de tout type. Rend (joindre image, photo, joindre fichier).
+ */
+@Composable
+fun rememberPieces(onImage: (ImageJointe) -> Unit, onFichier: ((work.igor.commun.coeur.FichierJoint) -> Unit)?, onRefus: (String) -> Unit): Triple<() -> Unit, () -> Unit, () -> Unit> {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var photo by remember { mutableStateOf<File?>(null) }
@@ -54,7 +60,16 @@ fun rememberPieces(onImage: (ImageJointe) -> Unit, onRefus: (String) -> Unit): P
             img?.let(onImage) ?: onRefus("La photo ne se lit pas.")
         }
     }
-    return { runCatching { galerie.launch("image/*") }.onFailure { onRefus("Aucune galerie sur ce téléphone.") }; Unit } to {
+    val fichiers = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        scope.launch {
+            uris.take(work.igor.commun.coeur.Fichiers.MAX).forEach { u ->
+                val f = Photos.fichier(ctx, u)
+                if (f != null) onFichier?.invoke(f) else onRefus("Ce type de fichier ne passe pas.")
+            }
+        }
+    }
+    val joindre = { runCatching { galerie.launch("image/*") }.onFailure { onRefus("Aucune galerie sur ce téléphone.") }; Unit }
+    val prendrePhoto = {
         runCatching {
             val (f, uri) = Photos.nouvellePhoto(ctx)
             photo = f
@@ -62,6 +77,8 @@ fun rememberPieces(onImage: (ImageJointe) -> Unit, onRefus: (String) -> Unit): P
         }.onFailure { onRefus("Aucun appareil photo sur ce téléphone.") }
         Unit
     }
+    val choisirFichier = { runCatching { fichiers.launch(arrayOf("*/*")) }.onFailure { onRefus("Aucun sélecteur de fichiers.") }; Unit }
+    return Triple(joindre, prendrePhoto, choisirFichier)
 }
 
 /**

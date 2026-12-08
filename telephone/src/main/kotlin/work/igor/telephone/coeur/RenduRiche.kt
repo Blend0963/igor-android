@@ -101,7 +101,7 @@ class SondagesFil(
 )
 
 @Composable
-fun RenduRiche(blocs: List<Bloc>, onCopier: (String) -> Unit, sondages: SondagesFil = SondagesFil(), modifier: Modifier = Modifier) {
+fun RenduRiche(blocs: List<Bloc>, onCopier: (String) -> Unit, sondages: SondagesFil = SondagesFil(), modifier: Modifier = Modifier, onOuvreMedia: ((String) -> Unit)? = null) {
     val specs = remember(blocs) { RenduFil.sondages(blocs) }
     val choix = remember(blocs, sondages.choixInitiaux) {
         mutableStateListOf(*Array(specs.size) { sondages.choixInitiaux.getOrElse(it) { emptySet() } })
@@ -121,18 +121,29 @@ fun RenduRiche(blocs: List<Bloc>, onCopier: (String) -> Unit, sondages: Sondages
                             { BoutonEnvoyer(RenduFil.pret(specs, choix)) { sondages.onRepondre(RenduFil.reponseSondages(specs, choix.toList())) } }
                         } else null)
                 }
-                else -> BlocRiche(b, onCopier)
+                else -> BlocRiche(b, onCopier, onOuvreMedia)
             }
         }
     }
 }
 
 @Composable
-private fun BlocRiche(b: Bloc, onCopier: (String) -> Unit) {
+private fun BlocRiche(b: Bloc, onCopier: (String) -> Unit, onOuvreMedia: ((String) -> Unit)? = null) {
     when (b) {
         is Bloc.Titre -> Text(enLigne(b.contenu), style = txt.copy(fontSize = when (b.niveau) { 1 -> 20.sp; 2 -> 18.sp; else -> 16.sp }, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
             modifier = Modifier.padding(top = 4.dp))
-        is Bloc.Paragraphe -> Text(enLigne(b.contenu), style = txt.copy(fontSize = 15.sp, lineHeight = 22.sp))
+        is Bloc.Paragraphe -> {
+            val images = b.contenu.filterIsInstance<EnLigne.Image>().filter { it.media }
+            if (images.isNotEmpty() && onOuvreMedia != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    images.forEach { img ->
+                        val mid = RenduFil.mediaId(img.adresse)
+                        if (mid != null) ApercuMedia(mid, img.alt.ifBlank { "image" }, onOuvreMedia)
+                    }
+                    Text(enLigne(b.contenu.filterNot { it is EnLigne.Image && it.media }), style = txt.copy(fontSize = 15.sp, lineHeight = 22.sp))
+                }
+            } else Text(enLigne(b.contenu), style = txt.copy(fontSize = 15.sp, lineHeight = 22.sp))
+        }
         is Bloc.Liste -> Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             b.elements.forEachIndexed { k, el ->
                 Row {
@@ -153,6 +164,17 @@ private fun BlocRiche(b: Bloc, onCopier: (String) -> Unit) {
     }
 }
 
+// ── Aperçu d'une image d'Igor ────────────────────────────────────────────────
+
+/** Un aperçu d'image produite par Igor (`api/media/…`) : vignette cliquable ouvrant la visionneuse plein écran. */
+@Composable
+private fun ApercuMedia(mid: String, alt: String, onOuvre: (String) -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, IgorColors.trait, RoundedCornerShape(12.dp))
+        .clickable(role = Role.Image) { onOuvre(mid) }.background(IgorColors.carte).padding(12.dp), contentAlignment = Alignment.Center) {
+        Text("🖼 $alt", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale))
+    }
+}
+
 // ── Le texte en ligne ────────────────────────────────────────────────────────
 
 private val lienStyle = TextLinkStyles(SpanStyle(color = IgorColors.texte, textDecoration = TextDecoration.Underline))
@@ -164,7 +186,7 @@ internal fun enLigne(c: List<EnLigne>): AnnotatedString = buildAnnotatedString {
         is EnLigne.Gras -> withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(x.texte) }
         is EnLigne.Italique -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(x.texte) }
         is EnLigne.Code -> withStyle(SpanStyle(fontFamily = mono, fontSize = 13.sp, background = IgorColors.carte2)) { append(" ${x.texte} ") }
-        is EnLigne.Lien -> if (x.media) fichier(x.texte) else withLink(LinkAnnotation.Url(x.adresse, lienStyle)) { append(x.texte) }
+        is EnLigne.Lien -> if (x.media) withLink(LinkAnnotation.Url(x.adresse, lienStyle)) { append(if (x.texte.startsWith("📎")) x.texte else "📎 ${x.texte}") } else withLink(LinkAnnotation.Url(x.adresse, lienStyle)) { append(x.texte) }
         is EnLigne.Image -> if (x.media) fichier(x.alt.ifBlank { "image" }) else withLink(LinkAnnotation.Url(x.adresse, lienStyle)) { append("🖼 " + x.alt.ifBlank { "image" }) }
     }
 }
