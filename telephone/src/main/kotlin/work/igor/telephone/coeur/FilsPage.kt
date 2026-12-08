@@ -65,7 +65,7 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
         onActualiser = { relis() },
         onCommencer = {
             val f = e.feuille as? FeuilleFils.Creer ?: return@FilsActions
-            e = e.copy(occupe = true)
+            e = e.copy(enCours = true)
             scope.launch {
                 appelCoeur(ctx) { ClientFilsDe(it).cree(f.titre.ifBlank { null }, if (f.code) ModeFil.CODE else null, f.memoire) }
                     .fold({ nouveau -> e = e.copy(occupe = false, feuille = null); ouvert = nouveau }, { e = e.copy(occupe = false, dit = it.enMots()) })
@@ -73,7 +73,7 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
         },
         onRenommer = {
             val f = e.feuille as? FeuilleFils.Renommer ?: return@FilsActions
-            e = e.copy(occupe = true)
+            e = e.copy(enCours = true)
             scope.launch {
                 appelCoeur(ctx) { ClientFilsDe(it).modifie(f.id, titre = f.texte) }
                     .fold({ e = e.copy(occupe = false, feuille = null, fils = e.fils?.map { x -> if (x.id == f.id) x.copy(titre = f.texte.trim()) else x }) },
@@ -82,7 +82,7 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
         },
         onSupprimer = {
             val f = e.feuille as? FeuilleFils.Supprimer ?: return@FilsActions
-            e = e.copy(occupe = true)
+            e = e.copy(enCours = true)
             scope.launch {
                 appelCoeur(ctx) { ClientFilsDe(it).supprime(f.id) }
                     .fold({ e = e.copy(occupe = false, feuille = null, fils = e.fils?.filterNot { x -> x.id == f.id }, dit = "Fil supprimé.") },
@@ -149,9 +149,9 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
                 val audio = EnregistrementAudio.dicte(ctx)
                 enregistrement = null
                 if (audio == null) { e = e.copy(dit = "Aucun micro disponible."); return@launch }
-                e = e.copy(occupe = true)
+                e = e.copy(enCours = true)
                 val texte = appelCoeur(ctx) { c -> ClientFilsDe(c).stt(audio.octets, audio.mime) }
-                e = e.copy(occupe = false, voix = true)
+                e = e.copy(enCours = false, voix = true)
                 texte.fold(
                     { e = e.copy(saisie = if (e.saisie.isBlank()) it else e.saisie + " " + it, voix = true) },
                     { e = e.copy(dit = it.enMots(), voix = false) },
@@ -165,7 +165,7 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
         onLire = { t -> LectureVoix.bascule(ctx, t) { why -> e = e.copy(dit = why) } },
         onReprendre = { e = e.tape("Continuez, s'il vous plaît.") },
         onMenu = { menu = true },
-    ), System.currentTimeMillis(), zone, lecture, onOuvreMedia = { mediaOuvert = it })
+    ), System.currentTimeMillis(), zone, lecture)
     mediaOuvert?.let { mid -> VisionneuseMedia(mid, onFerme = { mediaOuvert = null }, onTelecharge = { m ->
         scope.launch {
             appelCoeur(ctx) { c -> ClientFilsDe(c).media(id, m) }.fold(

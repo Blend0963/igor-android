@@ -54,10 +54,10 @@ object EnregistrementAudio {
                 rec.stop()
             } finally {
                 runCatching { rec.release() }
-                val octets = f.readBytes()
-                f.delete()
-                if (octets.isEmpty()) null else AudioJoint("audio/mp4", octets)
             }
+            val octets = f.readBytes()
+            f.delete()
+            if (octets.isEmpty()) null else AudioJoint("audio/mp4", octets)
         }.getOrNull()
     }
 }
