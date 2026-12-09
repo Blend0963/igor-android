@@ -117,13 +117,13 @@ data class FilEtat(
     fun envoi(maintenant: Long): Pair<FilEtat, EnvoiFil?> {
         val q = Images.question(saisie, images, fichiers) ?: return this to null
         val envoi = EnvoiFil(q, images, fichiers, voix)
-        val vide = copy(saisie = "", images = emptyList(), fichiers = emptyList(), voix = false, dit = null, envoye = saisie)
+        val vide = copy(saisie = "", images = emptyList(), fichiers = emptyList(), voix = false, dit = null)
         if (enCours) return vide.copy(file = file + envoi) to null
         val f = fil ?: return this to null
         val pieces = images.mapIndexed { i, im -> Piece("image ${i + 1}", im.type) } + fichiers.map { Piece(it.nom, it.type) }
         val moi = MessageFil(true, q, maintenant, pieces = pieces, dictee = voix)
         return vide.copy(
-            fil = f.copy(messages = f.messages + moi), enCours = true,
+            fil = f.copy(messages = f.messages + moi), enCours = true, envoye = saisie,
             etapes = emptyList(), etat = null, partiel = "", erreur = null, coupe = false,
         ) to envoi
     }
