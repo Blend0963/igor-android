@@ -103,7 +103,7 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
     var supprimer by remember { mutableStateOf(false) }
     val lecture by LectureVoix.texte.collectAsState()
     val zone = remember { ZoneId.systemDefault() }
-    val (joindre, photo, choisirFichier) = rememberPieces(
+    val (_, photo, choisirFichier) = rememberPieces(
         onImage = { e = e.ajoute(it) },
         onFichier = { e = e.ajouteFichier(it) },
         onRefus = { e = e.copy(dit = it) },
@@ -125,8 +125,16 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
             val r = appelCoeur(ctx, 120_000) { c ->
                 ClientFilsDe(c).envoie(id, quoi.texte, quoi.images, quoi.fichiers, quoi.voix).collect { ev -> e = e.recoit(ev, System.currentTimeMillis()) }
             }
-            r.onFailure { if (it !is CancellationException) e = e.panne(it.enMots(), System.currentTimeMillis()) }
-            if (e.enCours) e = e.panne("La réponse s'est arrêtée.", System.currentTimeMillis())
+            var panne = false
+            r.onFailure {
+                if (it !is CancellationException) { panne = true; e = e.panne(it.enMots(), System.currentTimeMillis()) }
+            }
+            if (e.enCours) { panne = true; e = e.panne("La réponse s'est arrêtée.", System.currentTimeMillis()) }
+            // Le tour est fini sans panne : le premier message posé pendant la réponse part à son tour.
+            if (!panne) {
+                val (ensuite, prochain) = e.suivant(System.currentTimeMillis())
+                if (prochain != null) envoie(ensuite to prochain)
+            }
         }
     }
 
@@ -140,8 +148,11 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
             envoi?.cancel()
             e = e.arrete(System.currentTimeMillis())
             scope.launch { appelCoeur(ctx) { ClientFilsDe(it).arrete(id) } }
+            // Igor a été arrêté : les messages posés pendant sa réponse partent tout de même.
+            val (suite, prochain) = e.suivant(System.currentTimeMillis())
+            if (prochain != null) envoie(suite to prochain)
         },
-        onJoindre = joindre, onPhoto = photo,
+        onPhoto = photo,
         onFichier = choisirFichier,
         onDicter = {
             if (enregistrement != null) return@FilActions
@@ -149,9 +160,9 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
                 val audio = EnregistrementAudio.dicte(ctx)
                 enregistrement = null
                 if (audio == null) { e = e.copy(dit = "Aucun micro disponible."); return@launch }
-                e = e.copy(enCours = true)
+                e = e.copy(dicteeEnCours = true)
                 val texte = appelCoeur(ctx) { c -> ClientFilsDe(c).stt(audio.octets, audio.mime) }
-                e = e.copy(enCours = false, voix = true)
+                e = e.copy(dicteeEnCours = false, voix = true)
                 texte.fold(
                     { e = e.copy(saisie = if (e.saisie.isBlank()) it else e.saisie + " " + it, voix = true) },
                     { e = e.copy(dit = it.enMots(), voix = false) },
@@ -161,6 +172,7 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
         onOuvreMedia = { mediaOuvert = it },
         onRetireImage = { e = e.retire(it) },
         onRetireFichier = { e = e.retireFichier(it) },
+        onRetireFile = { i -> e = e.retireFile(i) },
         onCopier = { copie(ctx, it); e = e.copy(dit = "Copié.") },
         onLire = { t -> LectureVoix.bascule(ctx, t) { why -> e = e.copy(dit = why) } },
         onReprendre = { e = e.tape("Continuez, s'il vous plaît.") },
