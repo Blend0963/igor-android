@@ -65,7 +65,7 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
         onActualiser = { relis() },
         onCommencer = {
             val f = e.feuille as? FeuilleFils.Creer ?: return@FilsActions
-            e = e.copy(enCours = true)
+            e = e.copy(occupe = true)
             scope.launch {
                 appelCoeur(ctx) { ClientFilsDe(it).cree(f.titre.ifBlank { null }, if (f.code) ModeFil.CODE else null, f.memoire) }
                     .fold({ nouveau -> e = e.copy(occupe = false, feuille = null); ouvert = nouveau }, { e = e.copy(occupe = false, dit = it.enMots()) })
@@ -73,7 +73,7 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
         },
         onRenommer = {
             val f = e.feuille as? FeuilleFils.Renommer ?: return@FilsActions
-            e = e.copy(enCours = true)
+            e = e.copy(occupe = true)
             scope.launch {
                 appelCoeur(ctx) { ClientFilsDe(it).modifie(f.id, titre = f.texte) }
                     .fold({ e = e.copy(occupe = false, feuille = null, fils = e.fils?.map { x -> if (x.id == f.id) x.copy(titre = f.texte.trim()) else x }) },
@@ -82,7 +82,7 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
         },
         onSupprimer = {
             val f = e.feuille as? FeuilleFils.Supprimer ?: return@FilsActions
-            e = e.copy(enCours = true)
+            e = e.copy(occupe = true)
             scope.launch {
                 appelCoeur(ctx) { ClientFilsDe(it).supprime(f.id) }
                     .fold({ e = e.copy(occupe = false, feuille = null, fils = e.fils?.filterNot { x -> x.id == f.id }, dit = "Fil supprimé.") },
