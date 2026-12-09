@@ -74,6 +74,10 @@ data class FilEtat(
     /** Le dernier envoi était une dictée vocale (transcription). */
     val voix: Boolean = false,
     val enCours: Boolean = false,
+    /** Une dictée est enregistrée ou transcrite ; Igor, lui, ne travaille pas. */
+    val dicteeEnCours: Boolean = false,
+    /** Les messages posés pendant qu'Igor répond ; envoyés l'un après l'autre, dès qu'il a fini. */
+    val file: List<EnvoiFil> = emptyList(),
     val etapes: List<Etape> = emptyList(),
     val partiel: String = "",
     /** Ce qu'Igor fait en ce moment (« Je cherche… »), tant qu'il répond. */
@@ -104,18 +108,40 @@ data class FilEtat(
 
     fun retireFichier(index: Int) = copy(fichiers = fichiers.filterIndexed { i, _ -> i != index })
 
-    /** « Envoyer » : le message s'affiche tout de suite, la saisie se vide ; rien ne part s'il n'y a rien. */
+    /**
+     * « Envoyer » : le message s'affiche tout de suite, la saisie se vide ; rien ne part s'il n'y a rien.
+     * Pendant qu'Igor répond, le message part en file (montré en jeton, pas dans la conversation) ;
+     * il sera posté et envoyé par `suivant` à la fin du tour — sauf après une panne : on ne tire pas
+     * sur la file sans réseau, elle reste en place.
+     */
     fun envoi(maintenant: Long): Pair<FilEtat, EnvoiFil?> {
-        if (enCours) return this to null
         val q = Images.question(saisie, images, fichiers) ?: return this to null
+        val envoi = EnvoiFil(q, images, fichiers, voix)
+        val vide = copy(saisie = "", images = emptyList(), fichiers = emptyList(), voix = false, dit = null, envoye = saisie)
+        if (enCours) return vide.copy(file = file + envoi) to null
         val f = fil ?: return this to null
         val pieces = images.mapIndexed { i, im -> Piece("image ${i + 1}", im.type) } + fichiers.map { Piece(it.nom, it.type) }
         val moi = MessageFil(true, q, maintenant, pieces = pieces, dictee = voix)
-        return copy(
-            fil = f.copy(messages = f.messages + moi), saisie = "", images = emptyList(), fichiers = emptyList(), voix = false, enCours = true,
-            etapes = emptyList(), etat = null, partiel = "", erreur = null, coupe = false, dit = null, envoye = saisie,
-        ) to EnvoiFil(q, images, fichiers, voix)
+        return vide.copy(
+            fil = f.copy(messages = f.messages + moi), enCours = true,
+            etapes = emptyList(), etat = null, partiel = "", erreur = null, coupe = false,
+        ) to envoi
     }
+
+    /** Le tour est fini (ou Igor a été arrêté) : le premier message de la file s'affiche et part. */
+    fun suivant(maintenant: Long): Pair<FilEtat, EnvoiFil?> {
+        val prochain = file.firstOrNull() ?: return this to null
+        val f = fil ?: return this to null
+        val pieces = prochain.images.mapIndexed { i, im -> Piece("image ${i + 1}", im.type) } + prochain.fichiers.map { Piece(it.nom, it.type) }
+        val moi = MessageFil(true, prochain.texte, maintenant, pieces = pieces, dictee = prochain.voix)
+        return copy(
+            fil = f.copy(messages = f.messages + moi), file = file.drop(1), enCours = true,
+            etapes = emptyList(), etat = null, partiel = "", erreur = null, coupe = false, dit = null,
+        ) to prochain
+    }
+
+    /** Retire un message de la file avant son tour. */
+    fun retireFile(index: Int) = copy(file = file.filterIndexed { i, _ -> i != index })
 
     /**
      * La réponse à un sondage (croquis 77) : un message ordinaire de la personne, envoyé tout de suite, sans images ;
