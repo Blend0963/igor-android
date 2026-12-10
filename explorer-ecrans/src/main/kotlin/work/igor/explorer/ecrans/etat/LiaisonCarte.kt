@@ -36,8 +36,6 @@ class LiaisonCarte(
     private val carte: Carte,
     private val horloge: () -> Long = System::currentTimeMillis,
     private val heureLocale: () -> Int = { java.time.LocalTime.now().hour },
-    /** Le thème Randonnée choisi (Relief.allume) : un autre lot le fournit. */
-    private val themeRandonnee: kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false),
 ) : EcouteurCarte {
     suspend fun suis() = coroutineScope {
         carte.ecouteur(this@LiaisonCarte)
@@ -102,13 +100,13 @@ class LiaisonCarte(
     override fun suiviCoupe() = etat.carte.arreteSuivi()
 
     /**
-     * Ce que la carte fait en ce moment, pour le relief. [themeRandonnee] : le thème Randonnée choisi (fourni par le
-     * lot des thèmes ; faux tant qu'il n'existe pas).
+     * Ce que la carte fait en ce moment, pour le relief. le thème Randonnée choisi compte
+     * ([ExplorerEtat.themeRandonnee]).
      */
     private fun usageCarte(): kotlinx.coroutines.flow.Flow<UsageCarte> {
         val trajet = combine(etat.guidage.actif, etat.itineraires.mode) { g, m -> if (g) m else null }
         val trace = etat.sentiers.gardees.map { l -> l.any { it.visible } }
-        return combine(etat.seance.vue.map { it != null }, trace, trajet, etat.mode, themeRandonnee) { s, t, m, mode, rando ->
+        return combine(etat.seance.vue.map { it != null }, trace, trajet, etat.mode, etat.themeRandonnee) { s, t, m, mode, rando ->
             UsageCarte(seance = s, traceAffiche = t, trajet = m, trajetVoiture = mode == ModeExplorer.TRAJET, themeRandonnee = rando)
         }.distinctUntilChanged()
     }
