@@ -36,7 +36,12 @@ import work.igor.telephone.House
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import work.igor.commun.SiteException
+import work.igor.commun.montre.Categorie
 import work.igor.commun.montre.ClientMontre
+import work.igor.commun.montre.SeanceExplorer
+import work.igor.commun.montre.Sommeil
+import work.igor.commun.montre.titre
+import work.igor.telephone.Explorer
 import work.igor.commun.montre.Coloration
 import work.igor.commun.montre.LecturesSite
 import work.igor.commun.montre.ModeCouleur
@@ -122,6 +127,9 @@ fun SanteOnglet(c: CarnetMontre, visible: Boolean) {
     val pouls by Montre.pouls.collectAsState()
     var ongletSante by rememberSaveable { mutableStateOf(OngletSante.Aujourdhui) }
     var coeur by rememberSaveable { mutableStateOf(false) }
+    // Le sommeil (demande 8) : la nuit choisie (null : la dernière) et son détail ouvert.
+    var nuitId by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailNuit by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { c.chargeUneFois() }
     // Le pouls en direct : seulement l'onglet regardé, sur le jour ou le cœur ouvert.
     val directVoulu = visible && (coeur || ongletSante == OngletSante.Aujourdhui) && etat.nom != null
@@ -129,10 +137,15 @@ fun SanteOnglet(c: CarnetMontre, visible: Boolean) {
         if (directVoulu) Montre.direct(true)
         onDispose { if (directVoulu) Montre.direct(false) }
     }
-    BackHandler(enabled = visible && coeur) { coeur = false }
+    BackHandler(enabled = visible && (coeur || detailNuit)) { if (coeur) coeur = false else detailNuit = false }
     val d = c.sante.copy(montre = etat, direct = pouls)
-    if (coeur) CoeurVue(d) { coeur = false }
-    else SanteVue(d, ongletSante, { ongletSante = it }, { coeur = true }, System.currentTimeMillis(), zone)
+    val nuit = if (detailNuit) Sommeil.choisie(d.resume?.nuits.orEmpty(), nuitId) else null
+    when {
+        coeur -> CoeurVue(d) { coeur = false }
+        nuit != null -> NuitVue(nuit, d.resume?.jours.orEmpty().flatMap { it.points }, zone, { detailNuit = false })
+        else -> SanteVue(d, ongletSante, { ongletSante = it }, { coeur = true }, System.currentTimeMillis(), zone,
+            nuitId = nuitId, onNuit = { nuitId = it }, onDetailNuit = { detailNuit = true })
+    }
 }
 
 /** L'onglet Sport : les séances ; une séance s'ouvre dans l'onglet même (le retour la referme). */
@@ -147,6 +160,13 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     var mode by rememberSaveable { mutableStateOf(ModeCouleur.Effort) }
     var detail by remember { mutableStateOf<SeanceDetail?>(null) }
     var detailProbleme by remember { mutableStateOf<String?>(null) }
+    // Les demandes 9 et 10 : le filtre par catégorie, la page « Renommer », l'ouverture dans Explorer.
+    var filtre by rememberSaveable { mutableStateOf<Categorie?>(null) }
+    var renommer by rememberSaveable { mutableStateOf(false) }
+    var renommerProbleme by remember { mutableStateOf<String?>(null) }
+    var envoi by remember { mutableStateOf(false) }
+    var listeProbleme by remember { mutableStateOf<String?>(null) }
+    val avecExplorer = remember { Explorer.present(ctx) }
     val carte = remember { carteExplorer() ?: carteDessinee }
     LaunchedEffect(Unit) { c.chargeUneFois() }
     LaunchedEffect(seanceOuverte) {
@@ -164,15 +184,39 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
             if (detail == null) detailProbleme = probleme(e, false)
         }
     }
-    BackHandler(enabled = visible && (courbes || seanceOuverte != null)) {
-        if (courbes) courbes = false else seanceOuverte = null
+    BackHandler(enabled = visible && (courbes || renommer || seanceOuverte != null)) {
+        when { courbes -> courbes = false; renommer -> renommer = false; else -> seanceOuverte = null }
+    }
+    /** Le détail d'une séance : celui ouvert, sinon le cache, sinon le site. */
+    suspend fun detailDe(id: String): SeanceDetail? {
+        detail?.takeIf { it.seance.id == id }?.let { return it }
+        withContext(Dispatchers.IO) { c.cache.lit("seance-$id")?.let(LecturesSite::seance) }?.let { return it }
+        val brut = runCatching { Site.client(ctx)?.porte()?.appel("GET", "${ClientMontre.BASE}/seance/$id", null) }.getOrNull() ?: return null
+        if (brut.status != 200) return null
+        return LecturesSite.seance(brut.body)?.also { c.cache.garde("seance-$id", brut.body, it.seance.debut) }
+    }
+    /** Explorer sur la séance (demande 10) : le tracé coloré selon l'effort (sinon l'allure), le relief allumé. */
+    fun versExplorer(id: String) {
+        scope.launch {
+            listeProbleme = null
+            val d = ClientMontre.ID.matches(id).let { if (it) detailDe(id) else null }
+            val t = d?.let { SeanceExplorer.de(it, it.resume.titre(), c.site?.zonesMax) }
+            listeProbleme = when {
+                d == null -> "La séance n'a pas pu être lue : le site ne répond pas."
+                t == null -> "Cette séance n'a pas de tracé GPS."
+                else -> { SeanceExplorer.pose(t); if (Explorer.ouvreSeance(ctx)) null else "Explorer n'est pas dans cette application." }
+            }
+        }
     }
     val maintenant = System.currentTimeMillis()
     val ctxEnvoi = androidx.compose.ui.platform.LocalContext.current
     val envoyerGpx: (() -> Unit)? = if (etat.installee) {
         { runCatching { ctxEnvoi.startActivity(android.content.Intent(ctxEnvoi, EnvoiParcoursActivity::class.java)) } }
     } else null
-    if (seanceOuverte == null) return SportVue(c.sport.copy(montre = etat), maintenant, zone, envoyerGpx) { seanceOuverte = it }
+    if (seanceOuverte == null) return Column {
+        listeProbleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
+        SportVue(c.sport.copy(montre = etat), maintenant, zone, filtre, { filtre = it }, if (avecExplorer) ::versExplorer else null, envoyerGpx) { seanceOuverte = it }
+    }
     val d = detail
     when {
         d == null -> Column {
@@ -180,7 +224,24 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
             Text(detailProbleme ?: "Chargement…", style = txt.copy(fontSize = 15.sp, color = IgorColors.pale), modifier = Modifier.padding(18.dp))
         }
         courbes -> CourbesVue(d, c.site?.zonesMax, { courbes = false })
+        renommer -> RenommerVue(d.resume, { nom, cat ->
+            val id = d.seance.id
+            envoi = true; renommerProbleme = null
+            scope.launch {
+                val obtenu = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.renomme(id, nom, cat) }.getOrNull()
+                envoi = false
+                if (obtenu == null) { renommerProbleme = "Le nom n'a pas pu être gardé : le site ne répond pas."; return@launch }
+                val (n, k) = obtenu
+                // La liste, la séance ouverte et le cache suivent ce que le site a gardé.
+                c.sport = c.sport.copy(liste = c.sport.liste?.let { l -> l.copy(seances = l.seances.map { if (it.id == id) it.copy(nom = n, categorie = k) else it }) })
+                detail = d.copy(resume = d.resume.copy(nom = n, categorie = k))
+                withContext(Dispatchers.IO) { c.cache.efface("seance-$id") }
+                renommer = false
+            }
+        }, { renommer = false }, renommerProbleme, envoi)
         else -> SeanceVue(d, mode, { mode = it }, c.site?.zonesMax, maintenant, zone, { seanceOuverte = null }, { courbes = true }, carte,
+            onRenommer = { renommerProbleme = null; renommer = true },
+            onExplorer = if (avecExplorer) ({ versExplorer(d.seance.id) }) else null,
             onEffacer = {
                 val id = d.seance.id
                 scope.launch {

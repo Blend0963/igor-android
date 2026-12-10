@@ -87,6 +87,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         geo = SourceGeo.geo
         hote = HoteTrajets(this, explorer)
         hote.intent(intent)
+        prendSeance(intent)
         // La carte de secours d'igor-geo (si Mapbox ne charge pas) passe par la porte signée du site : la carte pose la
         // signature de ses tuiles seulement alors (CarteMapbox.passeAuSecours), et la retire en s'en allant.
         charge()
@@ -97,6 +98,16 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         hote.intent(intent)
+        prendSeance(intent)
+    }
+
+    /**
+     * Ouverte par la page Sport du téléphone (demande 10) : la séance posée juste avant dans le même processus
+     * (work.igor.commun.montre.SeanceExplorer), prise une seule fois ; rien ne passe par l'Intent que ce drapeau.
+     */
+    private fun prendSeance(i: Intent?) {
+        if (i?.getBooleanExtra(EXTRA_SEANCE, false) != true) return
+        work.igor.commun.montre.SeanceExplorer.prends()?.let { explorer.panneaux.fermeTout(); explorer.seance.montre(it) }
     }
 
     override fun onDestroy() {
@@ -212,5 +223,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     private companion object {
         const val MAISON = "work.igor.telephone.MainActivity"
         const val DEMANDER = "work.igor.telephone.AskActivity"
+        /** Le drapeau d'une séance de la montre à montrer (le même nom côté téléphone, Explorer.ouvreSeance). */
+        const val EXTRA_SEANCE = "igor.seance"
     }
 }

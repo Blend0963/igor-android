@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import work.igor.commun.montre.Arret
+import work.igor.commun.montre.Categorie
+import work.igor.commun.montre.de
+import work.igor.commun.montre.titre
 import work.igor.commun.montre.Coloration
 import work.igor.commun.montre.Formats
 import work.igor.commun.montre.ListeSeances
@@ -93,9 +96,14 @@ internal fun quand(t: Long, maintenant: Long, zone: ZoneId, avecHeure: Boolean =
 
 private val PAS_DE_DISTANCE = setOf("salle", "natation")
 
-/** Sport, les séances (croquis 84, écran 5). */
+/**
+ * Sport, les séances (croquis 84, écran 5) : la dernière sortie en grand (demande 10 : [onApercu] l'ouvre dans
+ * Explorer, null sans Explorer : elle s'ouvre alors comme une séance), puis la semaine et la liste, que [filtre] limite à
+ * une catégorie (demande 9).
+ */
 @Composable
-fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, onEnvoyerGpx: (() -> Unit)? = null, onSeance: (String) -> Unit) {
+fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie? = null, onFiltre: (Categorie?) -> Unit = {},
+             onApercu: ((String) -> Unit)? = null, onEnvoyerGpx: (() -> Unit)? = null, onSeance: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Sport", null, etatCourt(d.montre, zone, batterie = false))
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -106,6 +114,7 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, onEnvoyerGpx: (() 
                 work.igor.telephone.coeur.Vide("Pas encore de séance", "Une séance enregistrée par la montre arrive ici à la synchronisation suivante.")
                 return@Column
             }
+            derniereSortie(seances)?.let { a -> ApercuSortie(a, maintenant, zone, onApercu != null) { (onApercu ?: onSeance)(a.id) } }
             val s = semaineSport(seances, maintenant, zone)
             Tuile("Cette semaine", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 2.dp)) {
@@ -116,7 +125,10 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, onEnvoyerGpx: (() 
                 Barres(s.kmParJour.map { it.toFloat() }, listOf("l", "m", "m", "j", "v", "s", "d"), IgorColors.rouge, Modifier.fillMaxWidth().padding(top = 8.dp), hauteur = 48.dp)
             }
             Spacer(Modifier.height(4.dp))
-            seances.forEach { LigneSeance(it, maintenant, zone) { onSeance(it.id) } }
+            FiltreCategories(categoriesPresentes(seances), filtre, onFiltre)
+            val visibles = seances.de(filtre)
+            if (visibles.isEmpty()) Sous("    Aucune séance dans cette catégorie.", IgorColors.sourd)
+            visibles.forEach { LigneSeance(it, maintenant, zone) { onSeance(it.id) } }
             d.liste?.records?.takeIf { it.isNotEmpty() }?.let { r ->
                 Tuile("Records", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
                     lignesRecords(r).forEach { Text(it, style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 4.dp)) }
@@ -130,13 +142,13 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, onEnvoyerGpx: (() 
 private fun LigneSeance(s: SeanceResume, maintenant: Long, zone: ZoneId, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2), contentAlignment = Alignment.Center) {
-            if (s.apercu.size >= 2) TraceDessinee(apercu(s.apercu), emptyList(), Modifier.fillMaxSize().padding(4.dp), epaisseur = 2.5.dp, quadrillage = false, unie = couleurSport(s.sport))
+            if (s.apercu.size >= 2) TraceDessinee(apercu(s.apercu), emptyList(), Modifier.fillMaxSize().padding(4.dp), epaisseur = 2.5.dp, quadrillage = false, unie = couleurCategorie(s.categorie))
             else Text("⏱", style = txt.copy(fontSize = 22.sp, color = IgorColors.pale))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(Formats.sport(s.sport), style = txt.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(quand(s.debut, maintenant, zone), Formats.duree(s.dureeS),
+            Text(s.titre(), style = txt.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(categorieEnPlus(s), quand(s.debut, maintenant, zone), Formats.duree(s.dureeS),
                 if (s.sport in setOf("course", "trail", "marche")) (s.allureMoyS?.let(Formats::duree) ?: Formats.allure(s.distanceM, s.dureeS))?.let { "$it /km" } else s.dPlus?.takeIf { it > 0 }?.let { "+" + Formats.entier(it.toInt()) + " m" },
                 if (s.gps == false || s.apercu.size < 2) "sans GPS" else null,
             ).joinToString(" · "), style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -148,13 +160,6 @@ private fun LigneSeance(s: SeanceResume, maintenant: Long, zone: ZoneId, onClick
         }
     }
     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(IgorColors.trait))
-}
-
-/** La couleur unie d'une miniature (sans les mesures, pas de coloration inventée). */
-internal fun couleurSport(s: String): Color = when (s) {
-    "velo", "vtt" -> IgorColors.cyan
-    "marche", "randonnee" -> vertSante
-    else -> IgorColors.ambre
 }
 
 private fun apercu(p: List<PointGeo>): List<PointTrace> = p.mapIndexed { i, g -> PointTrace(i, g.lat, g.lon, i.toDouble() / (p.size - 1)) }
@@ -171,8 +176,8 @@ internal fun lignesRecords(r: List<Record>): List<String> = r.mapNotNull { x ->
     if (morceaux.isEmpty()) null else (listOf(Formats.sport(x.sport)) + morceaux.map { it.replace(' ', '\u00A0') }).joinToString(" · ")
 }
 
-/** Le titre d'une séance : « Course · hier 18:12 ». */
-internal fun titreSeance(s: Seance, maintenant: Long, zone: ZoneId) = "${Formats.sport(s.sport)} · ${quand(s.debut, maintenant, zone)}"
+/** Le titre d'une séance : son nom, sinon son sport, et quand (« Course · hier 18:12 », « Tour du lac · hier 18:12 »). */
+internal fun titreSeance(d: SeanceDetail, maintenant: Long, zone: ZoneId) = "${d.resume.titre()} · ${quand(d.seance.debut, maintenant, zone)}"
 
 /** Une carte de séance : Explorer (Mapbox) s'il est dans l'application, sinon le tracé dessiné ([TraceDessinee]). */
 typealias CarteSeance = @Composable (Modifier, Seance, List<Arret>) -> Unit
@@ -182,13 +187,19 @@ val carteDessinee: CarteSeance = { m, s, a -> TraceDessinee(trace(s.flux), a, m.
 /** Une séance (croquis 84, écran 6) : le tracé coloré, les chiffres, les meilleurs temps, la météo, les portions (du site). */
 @Composable
 fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit, zonesMax: Int?, maintenant: Long, zone: ZoneId,
-              onRetour: () -> Unit, onCourbes: () -> Unit, carte: CarteSeance = carteDessinee, onEffacer: (() -> Unit)? = null) {
+              onRetour: () -> Unit, onCourbes: () -> Unit, carte: CarteSeance = carteDessinee, onEffacer: (() -> Unit)? = null,
+              onRenommer: (() -> Unit)? = null, onExplorer: (() -> Unit)? = null) {
     val s = d.seance
     val zones = Zones.de(d.resume.zonesMax ?: zonesMax, s.poulsMax)
     val arrets = remember(s, mode, zones) { couleurs(s.flux, mode, zones) }
     val avecGps = remember(s) { trace(s.flux).size >= 2 }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        TitrePage(titreSeance(s, maintenant, zone), onRetour)
+        TitrePage(titreSeance(d, maintenant, zone), onRetour)
+        if (categorieEnPlus(d.resume) != null || onRenommer != null) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(d.resume.categorie.nom, style = txt.copy(fontSize = 13.sp, color = couleurCategorie(d.resume.categorie)), modifier = Modifier.weight(1f))
+            if (onRenommer != null) Text("Renommer", style = txt.copy(fontSize = 14.sp, color = IgorColors.cyan),
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onRenommer).padding(horizontal = 10.dp, vertical = 6.dp))
+        }
         if (avecGps) {
             carte(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(300.dp), s, arrets)
             PucesModes(mode, onMode)
@@ -233,6 +244,8 @@ fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit,
                 }
             }
         }
+        TuileTousLesChiffres(tousLesChiffres(s, d.resume, zone))
+        if (avecGps && onExplorer != null) work.igor.telephone.coeur.Bouton("Voir dans Explorer", onExplorer, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), work.igor.telephone.coeur.SorteBouton.PRINCIPAL)
         if (s.flux.t.size >= 2) work.igor.telephone.coeur.Bouton("Courbes et rejouer", onCourbes, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth())
         if (onEffacer != null) BoutonConfirme("Effacer cette séance", "Effacer pour de bon ?", onEffacer)
     }

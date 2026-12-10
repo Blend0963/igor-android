@@ -637,8 +637,8 @@ class CarteMapbox(
             runCatching {
                 s.addSource(geoJsonSource(z) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
                 s.addLayer(fillLayer(z, z) { fillColor(Expression.get("couleur")); fillOpacity(Expression.get("opacite")); fillEmissiveStrength(1.0) })
-                // L'itinéraire : lineMetrics, pour le colorer selon le trafic en dégradé (line-gradient, DegradeTrafic).
-                s.addSource(geoJsonSource(l) { featureCollection(FeatureCollection.fromFeatures(emptyList())); if (c == Couche.ITINERAIRE) lineMetrics(true) })
+                // L'itinéraire et la séance de la montre : lineMetrics, pour les colorer selon le trafic en dégradé (line-gradient, DegradeTrafic).
+                s.addSource(geoJsonSource(l) { featureCollection(FeatureCollection.fromFeatures(emptyList())); if (c.degradee) lineMetrics(true) })
                 // Le liseré d'un sentier ou d'une ligne de transport, sous la ligne.
                 pose(s, CalquesPoints.liseres("$l-lisere", l))
                 s.addLayer(lineLayer("$l-halo", l) {
@@ -700,7 +700,7 @@ class CarteMapbox(
         runCatching {
             s.getSourceAs<GeoJsonSource>(src(c, "zone"))?.featureCollection(FeatureCollection.fromFeatures(listOfNotNull(zones[c]?.let(::zoneEnFeature))))
             s.getSourceAs<GeoJsonSource>(src(c, "lignes"))?.featureCollection(FeatureCollection.fromFeatures(lignes[c].orEmpty().map(::ligneEnFeature)))
-            if (c == Couche.ITINERAIRE) degrade(s, src(c, "lignes"), lignes[c].orEmpty().firstOrNull { it.degrade.size >= 2 }?.degrade)
+            if (c.degradee) degrade(s, src(c, "lignes"), lignes[c].orEmpty().firstOrNull { it.degrade.size >= 2 }?.degrade)
             s.getSourceAs<GeoJsonSource>(src(c, "points"))?.featureCollection(FeatureCollection.fromFeatures(points[c].orEmpty().map { pointEnFeature(s, it) }))
         }
     }

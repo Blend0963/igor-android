@@ -82,20 +82,21 @@ internal fun dort(r: NuitResume): Int {
     return if (n.phases.isEmpty()) ((n.fin - n.debut) / 1000).toInt() else dureesPhases(r).filterKeys { it != TypePhase.Eveil }.values.sum()
 }
 
-/** Santé, l'onglet du jour (croquis 84, écran 1). */
+/**
+ * Santé, l'onglet du jour (croquis 84, écran 1). Le sommeil (demande 8) : [nuitId] la nuit choisie (null : la
+ * dernière), [onNuit] en choisit une autre, [onDetailNuit] ouvre son détail (null : la nuit ne s'ouvre pas).
+ */
 @Composable
-fun SanteVue(d: DonneesSante, onglet: OngletSante, onOnglet: (OngletSante) -> Unit, onCoeur: () -> Unit, maintenant: Long, zone: ZoneId) {
+fun SanteVue(d: DonneesSante, onglet: OngletSante, onOnglet: (OngletSante) -> Unit, onCoeur: () -> Unit, maintenant: Long, zone: ZoneId,
+             nuitId: String? = null, onNuit: (String) -> Unit = {}, onDetailNuit: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth()) {
-        TitrePage("Santé", null, when (onglet) {
-            OngletSante.Sommeil -> d.nuit?.nuit?.let { n -> "nuit du ${Instant.ofEpochMilli(n.debut).atZone(zone).dayOfMonth} au ${Instant.ofEpochMilli(n.fin).atZone(zone).dayOfMonth}" }
-            else -> etatCourt(d.montre, zone)
-        })
+        TitrePage("Santé", null, if (onglet == OngletSante.Sommeil) etatCourt(d.montre, zone, batterie = false) else etatCourt(d.montre, zone))
         Segments(OngletSante.entries.map { it.titre }, onglet.ordinal, Modifier.padding(vertical = 6.dp)) { onOnglet(OngletSante.entries[it]) }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
             when (onglet) {
-                OngletSante.Aujourdhui -> Aujourdhui(d, onCoeur, maintenant, zone)
-                OngletSante.Sommeil -> Sommeil(d, zone)
+                OngletSante.Aujourdhui -> Aujourdhui(d, onCoeur, { d.nuit?.let { onNuit(it.nuit.id) }; onOnglet(OngletSante.Sommeil) }, maintenant, zone)
+                OngletSante.Sommeil -> SommeilChoix(d, nuitId, onNuit, onDetailNuit, zone)
                 OngletSante.Semaine -> Semaine(d, zone)
             }
         }
@@ -103,7 +104,7 @@ fun SanteVue(d: DonneesSante, onglet: OngletSante, onOnglet: (OngletSante) -> Un
 }
 
 @Composable
-private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, maintenant: Long, zone: ZoneId) {
+private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, onSommeil: () -> Unit, maintenant: Long, zone: ZoneId) {
     val j = d.aujourdhui
     if (j == null && d.direct.isEmpty()) {
         work.igor.telephone.coeur.Vide("Rien de la montre aujourd'hui", if (d.montre.installee) "La montre n'a pas encore été synchronisée aujourd'hui." else "Installez Igor Connect et appairez la montre (onglet Montre).")
@@ -132,7 +133,7 @@ private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, maintenant: Long, z
     d.nuit?.let { r ->
         val n = r.nuit
         val profond = dureesPhases(r)[TypePhase.Profond] ?: 0
-        Tuile("Sommeil · nuit dernière", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        Tuile("Sommeil · nuit dernière", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), onClick = onSommeil, droite = "›") {
             Row(verticalAlignment = Alignment.Bottom) {
                 Chiffre(Formats.heures(dort(r)), taille = 32.sp)
                 Spacer(Modifier.width(10.dp))
@@ -166,46 +167,6 @@ private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, maintenant: Long, z
 }
 
 internal fun motScore(s: Int): String = when { s >= 80 -> "bon"; s >= 60 -> "correct"; else -> "court" }
-
-@Composable
-private fun Sommeil(d: DonneesSante, zone: ZoneId) {
-    val n = d.nuit
-    if (n == null) {
-        work.igor.telephone.coeur.Vide("Pas encore de nuit", "La nuit arrive avec la première synchronisation du matin.")
-        return
-    }
-    Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Chiffre(Formats.heures(dort(n)), taille = 38.sp)
-            Spacer(Modifier.width(10.dp))
-            Sous("${heure(n.nuit.debut, zone)} → ${heure(n.nuit.fin, zone)}")
-        }
-        Hypnogramme(n.nuit.phases, n.nuit.debut, n.nuit.fin, Modifier.fillMaxWidth().height(120.dp).padding(vertical = 10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val h = dureesPhases(n)
-            listOf(TypePhase.Profond, TypePhase.Leger, TypePhase.Paradoxal, TypePhase.Eveil).forEach { t ->
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).padding(0.dp)) { androidx.compose.foundation.Canvas(Modifier.size(8.dp)) { drawRect(couleurPhase(t)) } }
-                        Text(" ${nomPhase(t)}", style = txt.copy(fontSize = 12.sp, color = IgorColors.pale))
-                    }
-                    Text(Formats.heures(h[t] ?: 0), style = txt.copy(fontSize = 14.sp))
-                }
-            }
-        }
-    }
-    val pendant = d.resume?.jours.orEmpty().flatMap { it.points }.filter { it.t in n.nuit.debut..n.nuit.fin }.sortedBy { it.t }
-    if (pendant.any { it.bpm != null }) Tuile("Pouls et oxygène pendant la nuit", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
-        Courbe(pendant.map { it.bpm?.toFloat() }, IgorColors.rouge, Modifier.fillMaxWidth().height(60.dp).padding(top = 6.dp), ecartMin = 20f)
-        if (pendant.any { it.spo2 != null }) Courbe(pendant.map { it.spo2?.toFloat() }, IgorColors.cyan, Modifier.fillMaxWidth().height(36.dp).padding(top = 4.dp), ecartMin = 8f)
-        Sous("rouge : pouls · cyan : oxygène", IgorColors.sourd)
-    }
-    val nuits = d.resume?.nuits.orEmpty().sortedBy { it.nuit.fin }.takeLast(7)
-    if (nuits.size >= 2) Tuile("${nuits.size} dernières nuits", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
-        Barres(nuits.map { dort(it) / 3600f }, nuits.map { jourCourt(Instant.ofEpochMilli(it.nuit.fin).atZone(zone).toLocalDate()) }, IgorColors.cyan,
-            Modifier.fillMaxWidth().padding(top = 8.dp), surligne = nuits.size - 1, hauteur = 64.dp)
-    }
-}
 
 /** Une phrase sur la forme, d'après le rapport de charge 7 jours / 28 jours calculé par le site. Jamais un diagnostic. */
 internal fun phraseForme(ratio: Double?): String? {
