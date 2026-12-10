@@ -35,7 +35,14 @@ data class Etat(
 
 /** Le pouls en direct, seulement pendant un abonnement (Direct(true)). */
 @Serializable @SerialName("pouls")
-data class Pouls(val t: Long, val bpm: Int, val repos: Int? = null) : DeConnect
+data class Pouls(val t: Long, val bpm: Int, val repos: Int? = null) : DeConnect {
+    companion object {
+        const val MIN = 25
+        const val MAX = 240
+        /** Une vraie mesure : la montre dit 255 (ou 0) quand elle n'en a pas, retirée du poignet par exemple. */
+        fun valide(bpm: Int?): Boolean = bpm != null && bpm in MIN..MAX
+    }
+}
 
 enum class Sorte { Jour, Nuit, Seance, Fit }
 
@@ -43,7 +50,24 @@ enum class Sorte { Jour, Nuit, Seance, Fit }
 @Serializable @SerialName("disponible")
 data class Disponible(val id: String, val sorte: Sorte, val taille: Long) : DeConnect
 
-enum class SorteDemande { Reponse, Rejet, AppelAccepte, AppelRejete }
+/**
+ * [TrouverTelephone] / [TrouverTelephoneFin] : « trouver le téléphone » lancé ou arrêté sur la montre ; [Musique] : une
+ * commande de musique ([Demande.action] : une de [CommandeMusique]) ; [Meteo] : la montre demande la météo (M2).
+ * Une sorte inconnue d'une version plus ancienne rend la demande illisible (null), jamais une exception.
+ */
+enum class SorteDemande { Reponse, Rejet, AppelAccepte, AppelRejete, TrouverTelephone, TrouverTelephoneFin, Musique, Meteo }
+
+/** Les commandes de musique de la montre (Demande.action). */
+object CommandeMusique {
+    const val BASCULE = "bascule"
+    const val LECTURE = "lecture"
+    const val PAUSE = "pause"
+    const val SUIVANT = "suivant"
+    const val PRECEDENT = "precedent"
+    const val VOLUME_PLUS = "volume+"
+    const val VOLUME_MOINS = "volume-"
+    val TOUTES = setOf(BASCULE, LECTURE, PAUSE, SUIVANT, PRECEDENT, VOLUME_PLUS, VOLUME_MOINS)
+}
 
 /** Un appui sur la montre : une réponse rapide à une notification, un rejet, un appel accepté ou rejeté. */
 @Serializable @SerialName("demande")
@@ -104,6 +128,53 @@ data object Appairer : VersConnect
 /** Les réglages de Connect. [synchroMin] : 5, 15, 30 ou 60. */
 @Serializable @SerialName("reglages")
 data class Reglages(val synchroMin: Int) : VersConnect
+
+/**
+ * Un moment de la météo : [t] en ms, [temp] et [ressentie] en °C, [code] : code météo de l'OMM (WMO 0 à 99, celui
+ * d'Open-Meteo), [ventKmh], [ventDir] en degrés (d'où vient le vent), [humidite] et [pluieProba] en %.
+ */
+@Serializable
+data class Temps(
+    val t: Long,
+    val temp: Double,
+    val code: Int,
+    val ventKmh: Double? = null,
+    val ventDir: Int? = null,
+    val humidite: Int? = null,
+    val pluieProba: Int? = null,
+    val ressentie: Double? = null,
+)
+
+/** Un jour de prévision : [date] AAAA-MM-JJ local, températures en °C, [code] WMO. */
+@Serializable
+data class JourMeteo(val date: String, val min: Double, val max: Double, val code: Int, val pluieProba: Int? = null)
+
+/**
+ * La météo à donner à la montre (Igor la tient du site, igor-geo) : Connect la garde et répond lui-même aux demandes
+ * de la montre, sans Internet. [lieu] : un nom court (la ville), jamais une adresse.
+ */
+@Serializable @SerialName("meteo")
+data class Meteo(
+    val lieu: String,
+    val t: Long,
+    val maintenant: Temps,
+    val heures: List<Temps> = emptyList(),
+    val jours: List<JourMeteo> = emptyList(),
+) : VersConnect {
+    companion object { const val HEURES_MAX = 24; const val JOURS_MAX = 7 }
+}
+
+/** Ce qui joue sur le téléphone, pour l'écran musique de la montre. [volume] : 0 à 100. */
+@Serializable @SerialName("musique")
+data class Musique(
+    val lecture: Boolean,
+    val titre: String? = null,
+    val artiste: String? = null,
+    val album: String? = null,
+    val dureeS: Int? = null,
+    val positionS: Int? = null,
+    val volume: Int? = null,
+) : VersConnect
 
 /** L'en-tête de la réponse à Lire : le fichier lui-même est à côté (Canal.CLE_FICHIER). */
 @Serializable @SerialName("fichier")

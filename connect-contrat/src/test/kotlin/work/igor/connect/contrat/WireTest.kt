@@ -1,6 +1,7 @@
 package work.igor.connect.contrat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -97,5 +98,56 @@ class WireTest {
     @Test fun leFichierAnnonceSonIdentifiant() {
         val f = Fichier("a", Sorte.Fit)
         assertEquals(f, Wire.decodeFichier(Wire.encode(f)))
+    }
+
+    // ---------- M2 : météo, musique, trouver le téléphone ----------
+
+    private val meteo = Meteo(
+        lieu = "Ici", t = 1_000L,
+        maintenant = Temps(1_000L, 12.5, 3, ventKmh = 10.0, ventDir = 270, humidite = 80, pluieProba = 20, ressentie = 11.0),
+        heures = listOf(Temps(4_600_000L, 13.0, 61)),
+        jours = listOf(JourMeteo("2026-12-08", 4.0, 14.0, 2, 30)),
+    )
+
+    @Test fun laMeteoFaitLAllerRetour() {
+        assertEquals(meteo, Wire.decodeVersConnect(Wire.encode(meteo)))
+    }
+
+    @Test fun laMeteoEstBornee() {
+        val longue = meteo.copy(lieu = "x".repeat(500), heures = List(100) { Temps(it.toLong(), 1.0, 0) }, jours = List(30) { JourMeteo("2026-12-08", 0.0, 1.0, 0) })
+        val lu = Wire.decodeVersConnect(Wire.encode(longue)) as Meteo
+        assertEquals(Wire.TITRE_MAX, lu.lieu.length)
+        assertEquals(Meteo.HEURES_MAX, lu.heures.size)
+        assertEquals(Meteo.JOURS_MAX, lu.jours.size)
+    }
+
+    @Test fun laMusiqueFaitLAllerRetourEtEstBornee() {
+        val m = Musique(lecture = true, titre = "Un titre", artiste = "Quelqu'un", album = "Un album", dureeS = 200, positionS = 12, volume = 40)
+        assertEquals(m, Wire.decodeVersConnect(Wire.encode(m)))
+        val lu = Wire.decodeVersConnect(Wire.encode(m.copy(titre = "t".repeat(900), volume = 150))) as Musique
+        assertEquals(Wire.TITRE_MAX, lu.titre!!.length)
+        assertEquals(100, lu.volume)
+    }
+
+    @Test fun lesNouvellesDemandesFontLAllerRetour() {
+        for (d in listOf(
+            Demande(SorteDemande.TrouverTelephone),
+            Demande(SorteDemande.TrouverTelephoneFin),
+            Demande(SorteDemande.Musique, action = CommandeMusique.SUIVANT),
+            Demande(SorteDemande.Meteo),
+        )) assertEquals(d, Wire.decodeDeConnect(Wire.encode(d)))
+    }
+
+    @Test fun uneSorteDeDemandeInconnueEstIgnoree() {
+        assertNull(Wire.decodeDeConnect("""{"v":1,"type":"demande","sorte":"Voler"}"""))
+    }
+
+    @Test fun `un pouls valide est entre 25 et 240, 255 (aucune mesure) ne l est pas`() {
+        assertTrue(Pouls.valide(72))
+        assertTrue(Pouls.valide(25))
+        assertTrue(Pouls.valide(240))
+        assertFalse(Pouls.valide(255))
+        assertFalse(Pouls.valide(0))
+        assertFalse(Pouls.valide(null))
     }
 }

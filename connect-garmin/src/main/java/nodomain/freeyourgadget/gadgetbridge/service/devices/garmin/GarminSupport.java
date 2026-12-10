@@ -8,7 +8,10 @@ package nodomain.freeyourgadget.gadgetbridge.service.devices.garmin;
 
 import java.util.UUID;
 
+import androidx.annotation.Nullable;
+
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEvent;
+import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.GFDIMessage;
 
 public interface GarminSupport {
@@ -34,4 +37,14 @@ public interface GarminSupport {
 
     /** Le pouls en direct (canal REALTIME_HR) : [type][bpm][repos]. */
     void onRealtimeHeartRate(int type, int heartRate, int resting);
+
+    /** Un gestionnaire temporaire (FitLocalMessageHandler) a fini : il se retire de la liste. */
+    void unregisterHandler(MessageHandler handler);
+
+    /** Remplace le singleton Weather de Gadgetbridge : la météo donnée par Igor, ou null s'il n'y en a pas. */
+    @Nullable
+    WeatherSpec getWeatherSpec();
+
+    /** La montre a demandé la météo (HTTP) ; [served] : une réponse lui a été donnée. */
+    void onWeatherRequested(boolean served);
 }

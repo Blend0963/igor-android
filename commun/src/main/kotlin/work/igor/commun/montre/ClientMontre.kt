@@ -19,7 +19,7 @@ import java.time.LocalDate
  *
  * Écritures (par la file, [FileMontre]) : `POST jour`, `POST nuit`, `POST seance` (flux réduit à 5 000 points),
  * `PUT fit/<id>` (octets bruts) → `{"ok":true}` ou `{"ok":true,"deja":true}`.
- * Lectures : `GET resume?de&a`, `GET seances?avant&n`, `GET seance/<id>`, `GET`/`POST reglages`, lues dans
+ * Lectures : `GET meteo?lat&lon` (M2, [MeteoSite]), `GET resume?de&a`, `GET seances?avant&n`, `GET seance/<id>`, `GET`/`POST reglages`, lues dans
  * [LecturesSite]. Effacer : `DELETE seance/<id>`, `POST effacer-tout` avec exactement `{"confirmer":true}`.
  * Quotas du site : 120 écritures et 240 lectures par minute (429 : la file s'arrête et reprend plus tard).
  */
@@ -39,6 +39,9 @@ class ClientMontre(private val porte: Porte) {
     }
 
     suspend fun reglages(): ReglagesSite = lis("$BASE/reglages", LecturesSite::reglages)
+
+    /** La météo pour la montre (M2), à la position donnée arrondie à 0,01°, ou à la maison ; hors ligne ou refusée, lève. */
+    suspend fun meteo(lat: Double?, lon: Double?): work.igor.connect.contrat.Meteo = lis(MeteoSite.chemin(lat, lon), MeteoSite::lis)
 
     /** Changement strict (un champ à null est retiré) ; rend les réglages obtenus, ou [r] si la réponse est illisible. */
     suspend fun ecrisReglages(r: ReglagesSite): ReglagesSite {

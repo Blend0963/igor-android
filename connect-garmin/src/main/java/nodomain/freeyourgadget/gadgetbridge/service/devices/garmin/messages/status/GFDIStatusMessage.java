@@ -30,6 +30,10 @@ public abstract class GFDIStatusMessage extends GFDIMessage {
             return AuthNegotiationStatusMessage.parseIncoming(reader, originalGarminMessage);
         } else if (GarminMessage.FILTER.equals(originalGarminMessage)) {
             return FilterStatusMessage.parseIncoming(reader, originalGarminMessage);
+        } else if (GarminMessage.FIT_DEFINITION.equals(originalGarminMessage)) {
+            return FitDefinitionStatusMessage.parseIncoming(reader, originalGarminMessage);
+        } else if (GarminMessage.FIT_DATA.equals(originalGarminMessage)) {
+            return FitDataStatusMessage.parseIncoming(reader, originalGarminMessage);
         } else {
             final Status status = Status.fromCode(reader.readByte());
 

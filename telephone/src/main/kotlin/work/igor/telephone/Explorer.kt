@@ -40,6 +40,8 @@ class IgorApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val ctx = applicationContext
+        // Une sonnerie (Igor ou la montre) interrompue par la mort du processus : le volume de l'alarme est remis.
+        runCatching { VolumeAlarme.remetSiBesoin(ctx) }
         // Un enregistrement de la voix laissé par un processus tué en route : au démarrage, aucune écoute n'est en cours,
         // tout ce qui reste est effacé (rien n'est gardé).
         runCatching { ctx.cacheDir.listFiles { f -> f.name.startsWith("voix") && (f.name.endsWith(".wav") || f.name.endsWith(".m4a")) }?.forEach { it.delete() } }
@@ -60,6 +62,9 @@ class IgorApp : Application() {
         work.igor.telephone.actions.TrajetDistant.branche(ctx)
         // Le guidage qui continue sans l'écran d'Explorer : la notification « Guidage en cours », l'arrêt hors de la voiture.
         work.igor.telephone.guidage.GuidageNotification.branche(ctx)
+        // La montre (M2) : avec Igor Connect installée, la montre est branchée dès le démarrage, pour que la météo, la
+        // musique, les flèches du guidage et la maison suivent sa connexion sans que l'application soit ouverte.
+        runCatching { if (work.igor.telephone.montre.Montre.installee(ctx)) work.igor.telephone.montre.Montre.branche(ctx) }
         // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor », « Igor prépare » une randonnée) et la maison
         // (zone.home, zones, présence).
         // Sur l'autoradio (rôle voiture), le repli court est coupé à 120 caractères.

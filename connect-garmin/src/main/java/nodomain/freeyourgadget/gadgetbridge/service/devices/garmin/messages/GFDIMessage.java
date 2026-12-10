@@ -14,8 +14,9 @@
 
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
-// Repris de Gadgetbridge (commit 87c7c32), modifié pour Igor Connect : les messages non repris (FIT, météo,
-// « trouver le téléphone », musique, création de fichier) sont lus comme « non pris en charge » (UnhandledMessage).
+// Repris de Gadgetbridge (commit 87c7c32), modifié pour Igor Connect : les messages non repris (FIT venus de la
+// montre, création de fichier) sont lus comme « non pris en charge » (UnhandledMessage) ; la météo (5014),
+// « trouver le téléphone » (5039, 5040) et la musique (5041, 5042) sont lus depuis M2.
 package nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages;
 
 import androidx.annotation.Nullable;
@@ -60,11 +61,16 @@ public abstract class GFDIMessage {
                 case RESPONSE -> GFDIStatusMessage.parseIncoming(messageReader, garminMessage);
                 case FILE_TRANSFER_DATA -> FileTransferDataMessage.parseIncoming(messageReader, garminMessage);
                 case FILE_AVAILABLE -> FileAvailableMessage.parseIncoming(messageReader, garminMessage);
+                case WEATHER_REQUEST -> WeatherRequestMessage.parseIncoming(messageReader, garminMessage);
                 case BATTERY_STATUS -> BatteryStatusMessage.parseIncoming(messageReader, garminMessage);
                 case DEVICE_INFORMATION -> DeviceInformationMessage.parseIncoming(messageReader, garminMessage);
                 case NOTIFICATION_CONTROL -> NotificationControlMessage.parseIncoming(messageReader, garminMessage);
                 case NOTIFICATION_SUBSCRIPTION -> NotificationSubscriptionMessage.parseIncoming(messageReader, garminMessage);
                 case SYNCHRONIZATION -> SynchronizationMessage.parseIncoming(messageReader, garminMessage);
+                case FIND_MY_PHONE_REQUEST -> FindMyPhoneRequestMessage.parseIncoming(messageReader, garminMessage);
+                case FIND_MY_PHONE_CANCEL -> FindMyPhoneCancelMessage.parseIncoming(messageReader, garminMessage);
+                case MUSIC_CONTROL -> MusicControlMessage.parseIncoming(messageReader, garminMessage);
+                case MUSIC_CONTROL_CAPABILITIES -> MusicControlCapabilitiesMessage.parseIncoming(messageReader, garminMessage);
                 case PROTOBUF_REQUEST -> ProtobufMessage.parseIncoming(messageReader, garminMessage);
                 case PROTOBUF_RESPONSE -> ProtobufMessage.parseIncoming(messageReader, garminMessage);
                 case CONFIGURATION -> ConfigurationMessage.parseIncoming(messageReader, garminMessage);

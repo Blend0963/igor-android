@@ -25,6 +25,12 @@ import work.igor.connect.contrat.Disponible
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Fichier
 import work.igor.connect.contrat.Lire
+import work.igor.connect.contrat.Meteo
+import work.igor.connect.contrat.Musique
+import work.igor.connect.contrat.CommandeMusique
+import work.igor.connect.contrat.Temps
+import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCapability
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiHttp
 import work.igor.connect.contrat.Notifier
 import work.igor.connect.contrat.Oublier
 import work.igor.connect.contrat.Pouls
@@ -43,6 +49,8 @@ class PiloteTest {
     @get:Rule val dossier = TemporaryFolder()
 
     private val maintenant = 1_796_500_000_000L
+    /** L'horloge donnée au pilote (elle ne bouge que si un essai la fait avancer). */
+    private var horloge = maintenant
 
     /** La liaison Bluetooth jouée par l'essai : chaque connexion est une fausse montre poussée dans [connexions]. */
     class FausseLiaison : Liaison {
@@ -73,18 +81,18 @@ class PiloteTest {
         fun disponibles() = messages.filterIsInstance<Disponible>()
     }
 
-    private class Banc(val pilote: Pilote, val liaison: FausseLiaison, val client: FauxClient, val depot: Depot)
+    private class Banc(val pilote: Pilote, val liaison: FausseLiaison, val client: FauxClient, val depot: Depot, val journal: Journal)
 
     private fun TestScope.banc(lecteur: ((ByteArray, Long?, java.time.ZoneId) -> work.igor.connect.fit.Lu)? = null): Banc {
-        val depot = Depot(File(dossier.root, "depot"), { maintenant })
+        val depot = Depot(File(dossier.root, "depot"), { horloge })
         val liaison = FausseLiaison()
-        val journal = Journal(File(dossier.root, "journal.txt"), { maintenant })
+        val journal = Journal(File(dossier.root, "journal.txt"), { horloge })
         val io = StandardTestDispatcher(testScheduler)
-        val pilote = if (lecteur == null) Pilote(depot, liaison, journal, { maintenant }, backgroundScope, io, ZoneOffset.UTC)
-        else Pilote(depot, liaison, journal, { maintenant }, backgroundScope, io, ZoneOffset.UTC, lecteur)
+        val pilote = if (lecteur == null) Pilote(depot, liaison, journal, { horloge }, backgroundScope, io, ZoneOffset.UTC)
+        else Pilote(depot, liaison, journal, { horloge }, backgroundScope, io, ZoneOffset.UTC, lecteur)
         val client = FauxClient()
         pilote.client = client
-        return Banc(pilote, liaison, client, depot)
+        return Banc(pilote, liaison, client, depot, journal)
     }
 
     /** Avance le temps par petits pas jusqu'à ce que [condition] soit vraie (2 minutes de temps virtuel au plus). */
@@ -217,6 +225,22 @@ class PiloteTest {
     }
 
     @Test
+    fun `un pouls de 255 ou hors des bornes, montre retiree, n est jamais envoye`() = runTest {
+        val b = banc()
+        val montre = FausseMontre()
+        b.pilote.demarrer()
+        b.liaison.brancher(montre)
+        attendre { b.pilote.etat.value.connectee }
+        b.pilote.recevoir(Direct(true))
+        attendre { montre.canalPoulsOuvert() }
+        assertTrue(montre.pouls(255, 51))
+        assertTrue(montre.pouls(0, 51))
+        assertTrue(montre.pouls(72, 51))
+        attendre { b.client.messages.any { it is Pouls } }
+        assertEquals(listOf(72), b.client.messages.filterIsInstance<Pouls>().map { it.bpm })
+    }
+
+    @Test
     fun `le depart d Igor coupe le direct`() = runTest {
         val b = banc()
         val montre = FausseMontre()
@@ -335,5 +359,158 @@ class PiloteTest {
         val etat = b.client.messages.filterIsInstance<Etat>().last()
         assertFalse(etat.connectee)
         assertNull(etat.derniereSynchro)
+    }
+
+    // ---------- M2 : météo, trouver le téléphone, musique ----------
+
+    private fun meteo(t: Long = horloge) = Meteo("Lieu-Essai", t, Temps(t, 9.6, 61), jours = listOf(
+        work.igor.connect.contrat.JourMeteo("2026-12-05", 4.0, 11.0, 61),
+    ))
+
+    private fun TestScope.connecter(b: Banc, montre: FausseMontre) {
+        b.pilote.demarrer()
+        b.liaison.brancher(montre)
+        attendre { b.pilote.etat.value.connectee }
+        runCurrent()
+    }
+
+    private fun FausseMontre.reponsesWeb() = reponsesProtobuf.filter { it.hasConnectIqHttpService() }
+        .map { it.connectIqHttpService.rawResourceResponse.status }
+
+    private val actuelle = "https://api.gcs.garmin.com/weather/v2/current?lat=1&lon=2&tempUnit=CELSIUS"
+
+    private fun FauxClient.demandesMeteo() = messages.count { it == Demande(SorteDemande.Meteo) }
+
+    @Test
+    fun `sans meteo la demande de la montre est refusee et Igor est prevenu une fois par 10 minutes`() = runTest {
+        val b = banc()
+        val montre = FausseMontre()
+        connecter(b, montre)
+        montre.demanderRessourceBrute(actuelle)
+        attendre { b.client.demandesMeteo() == 1 }
+        assertEquals(listOf(GdiHttp.RawResourceResponse.ResponseStatus.NETWORK_REQUEST_TIMED_OUT), montre.reponsesWeb())
+        montre.demanderRessourceBrute(actuelle, demande = 45)
+        attendre { montre.reponsesWeb().size == 2 }
+        assertEquals(1, b.client.demandesMeteo())
+        horloge += 11 * 60_000L
+        montre.demanderRessourceBrute(actuelle, demande = 46)
+        attendre { b.client.demandesMeteo() == 2 }
+    }
+
+    @Test
+    fun `une meteo recue d Igor est servie a la montre sans redemander`() = runTest {
+        val b = banc()
+        val montre = FausseMontre()
+        b.pilote.demarrer()
+        b.pilote.recevoir(meteo()) // avant la connexion : gardée
+        runCurrent()
+        connecter(b, montre)
+        montre.demanderRessourceBrute(actuelle)
+        attendre { montre.reponsesWeb().isNotEmpty() }
+        assertEquals(listOf(GdiHttp.RawResourceResponse.ResponseStatus.OK), montre.reponsesWeb())
+        assertEquals(0, b.client.demandesMeteo())
+        assertTrue(b.journal.derniers().any { it.evenement == Evenement.MeteoServie })
+    }
+
+    @Test
+    fun `une meteo de plus de 30 minutes est servie et redemandee`() = runTest {
+        val b = banc()
+        val montre = FausseMontre()
+        b.pilote.demarrer()
+        b.pilote.recevoir(meteo())
+        runCurrent()
+        horloge += 31 * 60_000L
+        connecter(b, montre)
+        montre.demanderRessourceBrute(actuelle)
+        attendre { b.client.demandesMeteo() == 1 }
+        assertEquals(listOf(GdiHttp.RawResourceResponse.ResponseStatus.OK), montre.reponsesWeb())
+    }
+
+    @Test
+    fun `la meteo est poussee en FIT a la connexion et a chaque nouvelle meteo`() = runTest {
+        val b = banc()
+        val montre = FausseMontre(capacitesEnPlus = setOf(GarminCapability.WEATHER_CONDITIONS))
+        b.pilote.demarrer()
+        b.pilote.recevoir(meteo())
+        runCurrent()
+        connecter(b, montre)
+        attendre { montre.definitionsFit.size == 1 && montre.donneesFit.isNotEmpty() }
+        attendre { montre.trames(5000).isNotEmpty() && montre.meteoRecue().size >= 2 }
+        val avant = montre.definitionsFit.size
+        horloge += 60_000L
+        b.pilote.recevoir(meteo())
+        attendre { montre.definitionsFit.size == avant + 1 }
+    }
+
+    @Test
+    fun `la demande de meteo en FIT est servie`() = runTest {
+        val b = banc()
+        val montre = FausseMontre(capacitesEnPlus = setOf(GarminCapability.WEATHER_CONDITIONS))
+        connecter(b, montre)
+        montre.demanderMeteoFit()
+        attendre { b.client.demandesMeteo() == 1 }
+        assertTrue(montre.definitionsFit.isEmpty())
+        b.pilote.recevoir(meteo())
+        attendre { montre.definitionsFit.isNotEmpty() }
+    }
+
+    @Test
+    fun `trouver le telephone va a Igor et au journal`() = runTest {
+        val b = banc()
+        val montre = FausseMontre()
+        connecter(b, montre)
+        montre.trouverTelephone()
+        attendre { b.client.messages.contains(Demande(SorteDemande.TrouverTelephone)) }
+        montre.arreterTrouverTelephone()
+        attendre { b.client.messages.contains(Demande(SorteDemande.TrouverTelephoneFin)) }
+        assertTrue(b.journal.derniers().any { it.evenement == Evenement.TrouverTelephone })
+    }
+
+    @Test
+    fun `les commandes de musique vont a Igor`() = runTest {
+        val b = banc()
+        val montre = FausseMontre()
+        connecter(b, montre)
+        montre.commandeMusique(1)
+        attendre { b.client.messages.contains(Demande(SorteDemande.Musique, action = CommandeMusique.SUIVANT)) }
+    }
+
+    @Test
+    fun `la musique recue sans montre part a la connexion, puis a chaque changement`() = runTest {
+        val b = banc()
+        val montre = FausseMontre()
+        b.pilote.demarrer()
+        b.pilote.recevoir(Musique(true, "Titre-Essai", "Artiste-Essai"))
+        runCurrent()
+        connecter(b, montre)
+        attendre { montre.musique().toMap()[2 to 2] == "Titre-Essai" }
+        b.pilote.recevoir(Musique(false, "Autre-Titre"))
+        attendre { montre.musique().last { it.first == (2 to 2) }.second == "Autre-Titre" }
+    }
+
+    @Test
+    fun `Oublier efface la meteo gardee`() = runTest {
+        val b = banc()
+        b.pilote.demarrer()
+        b.pilote.recevoir(meteo())
+        attendre { b.depot.meteo() != null }
+        b.pilote.recevoir(Oublier)
+        attendre { b.liaison.oublis == 1 }
+        assertNull(b.depot.meteo())
+    }
+
+    @Test
+    fun `le journal ne garde aucune valeur de meteo ni de musique`() = runTest {
+        val b = banc()
+        val montre = FausseMontre()
+        b.pilote.demarrer()
+        b.pilote.recevoir(meteo())
+        b.pilote.recevoir(Musique(true, "Titre-Essai"))
+        runCurrent()
+        connecter(b, montre)
+        montre.demanderRessourceBrute(actuelle)
+        attendre { montre.reponsesWeb().isNotEmpty() }
+        val texte = File(dossier.root, "journal.txt").readText()
+        assertFalse(texte.contains("Lieu-Essai") || texte.contains("Titre-Essai"))
     }
 }

@@ -212,6 +212,12 @@
         <receiver android:name=".actions.CopyReceiver" android:exported="false" />
         <!-- « Arrêter » de la notification « Guidage en cours » (guidage.GuidageNotification) : privé. -->
         <receiver android:name=".guidage.ArretGuidage" android:exported="false" />
+        <!-- « Trouver le téléphone » lancé de la montre : l'écran plein (même verrouillé) et « Arrêter » ; privés. La
+             notification plein écran utilise USE_FULL_SCREEN_INTENT, déjà déclarée. -->
+        <activity android:name=".montre.TrouverActivity" android:exported="false" android:excludeFromRecents="true"
+            android:launchMode="singleTop" android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
+        <receiver android:name=".montre.ArretTrouver" android:exported="false" />
         <activity android:name=".actions.AbilitiesActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
         <!-- L'écran « Téléphone » de l'autoradio (rôle autoradio seulement). -->

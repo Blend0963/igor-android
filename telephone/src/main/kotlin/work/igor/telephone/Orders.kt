@@ -114,18 +114,16 @@ object Orders {
 object Ringer {
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
-    private var restore: Int? = null
+    private var held = false
 
     fun start(ctx: Context) {
         val c = ctx.applicationContext
         stop(c)
-        val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val uri = RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_RINGTONE)
             ?: android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI
         try {
-            restore = am.getStreamVolume(AudioManager.STREAM_ALARM)
-            runCatching { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
+            VolumeAlarme.prends(c); held = true
             player = MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 setDataSource(c, uri)
@@ -146,9 +144,52 @@ object Ringer {
         main.removeCallbacksAndMessages(null)
         player?.let { runCatching { it.stop() }; it.release() }
         player = null
-        restore?.let { v -> runCatching { (c.getSystemService(Context.AUDIO_SERVICE) as AudioManager).setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } }
-        restore = null
+        if (held) { held = false; VolumeAlarme.rends(c) }
         Notices.cancelRinging(c)
+    }
+}
+
+/**
+ * Le volume de l'alarme mis au maximum le temps de sonner, puis remis : partagé entre « sonner » (Igor) et « trouver
+ * le téléphone » (la montre), qui peuvent se chevaucher. Le premier qui prend garde le volume d'avant ; le dernier
+ * qui rend le remet.
+ */
+object VolumeAlarme {
+    private const val PREFS = "igor-volume-alarme"
+    private const val CLE = "avant"
+    private var avant: Int? = null
+    private var prises = 0
+
+    private fun am(c: Context) = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    @Synchronized fun prends(c: Context) {
+        val am = am(c)
+        if (prises++ == 0) {
+            avant = runCatching { am.getStreamVolume(AudioManager.STREAM_ALARM) }.getOrNull()
+            // Écrit sur le disque : si Android tue le processus pendant la sonnerie, le volume est remis au démarrage.
+            avant?.let { prefs(c).edit().putInt(CLE, it).commit() }
+        }
+        runCatching { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
+    }
+
+    @Synchronized fun rends(c: Context) {
+        if (prises == 0) return
+        if (--prises == 0) {
+            avant?.let { v -> runCatching { am(c).setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } }
+            avant = null
+            prefs(c).edit().remove(CLE).apply()
+        }
+    }
+
+    /** Au démarrage du processus : un volume resté au maximum par une sonnerie interrompue est remis. */
+    @Synchronized fun remetSiBesoin(c: Context) {
+        if (prises > 0) return
+        val p = prefs(c)
+        if (!p.contains(CLE)) return
+        val v = p.getInt(CLE, -1)
+        if (v >= 0) runCatching { am(c).setStreamVolume(AudioManager.STREAM_ALARM, v, 0) }
+        p.edit().remove(CLE).apply()
     }
 }
 

@@ -9,7 +9,13 @@ import work.igor.commun.explorer.guidage.Bandeau
  * Le guidage en cours, en deux mots, pour la notification « Guidage en cours » : où l'on va, et la prochaine manœuvre ;
  * et la distance qui reste (mètres, null : pas encore connue), pour le plafond du guidage à pied ([VeilleVoiture]).
  */
-data class ResumeGuidage(val destination: String, val texte: String, val restantM: Double? = null)
+data class ResumeGuidage(val destination: String, val texte: String, val restantM: Double? = null, val fleche: FlecheGuidage? = null)
+
+/**
+ * La manœuvre qui vient, pour la montre (M2) : son pictogramme (`Pictos`), sa distance dite (« 300 m »), la rue,
+ * [cle] qui change à chaque nouvelle manœuvre, le rang d'une sortie de rond-point, et [arrivee] : on est arrivé.
+ */
+data class FlecheGuidage(val picto: String, val distance: String, val rue: String, val cle: String, val rang: Int? = null, val arrivee: Boolean = false)
 
 /**
  * Le guidage qui tourne hors de l'écran d'Explorer (décision du 6 décembre 2026) : le moteur d'Explorer
@@ -47,7 +53,9 @@ object GuidageEnCours {
             bandeau.distance.isBlank() -> bandeau.texte
             else -> "${bandeau.distance} · ${bandeau.texte}"
         }
-        return ResumeGuidage(destination, if (texte.length <= TEXTE_MAX) texte else texte.take(TEXTE_MAX - 1).trimEnd() + "…", restantM)
+        // En attente d'un calcul (route déviée) : pas de flèche, la montre garde la précédente.
+        val fleche = bandeau?.takeIf { it.sorte != "attente" }?.let { FlecheGuidage(it.picto, it.distance, it.rue, it.cle, it.rang, it.sorte == "arrive") }
+        return ResumeGuidage(destination, if (texte.length <= TEXTE_MAX) texte else texte.take(TEXTE_MAX - 1).trimEnd() + "…", restantM, fleche)
     }
 }
 

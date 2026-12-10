@@ -31,6 +31,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.sleep.EstimatedStage
 import nodomain.freeyourgadget.gadgetbridge.util.sleep.SleepStageEstimator
 import work.igor.connect.contrat.Flux
 import work.igor.connect.contrat.Jour
+import work.igor.connect.contrat.Pouls
 import work.igor.connect.contrat.Nuit
 import work.igor.connect.contrat.Phase
 import work.igor.connect.contrat.PointJour
@@ -158,7 +159,7 @@ object Lecteur {
                 p.lat = lat; p.lon = lon
             }
             (r.enhancedAltitude ?: r.altitude?.toDouble())?.let { p.alt = it }
-            r.heartRate?.let { p.bpm = it }
+            r.heartRate?.takeIf { Pouls.valide(it) }?.let { p.bpm = it }
             r.cadence?.let { p.cadence = it + (r.fractionalCadence ?: 0f).toDouble() }
             r.distance?.let { p.distance = it }
             (r.enhancedSpeed ?: r.speed?.toDouble())?.let { p.vitesse = it }
@@ -203,8 +204,8 @@ object Lecteur {
             dPlus = session?.totalAscent?.toDouble() ?: denivele(altitudes, monte = true),
             dMoins = session?.totalDescent?.toDouble() ?: denivele(altitudes, monte = false),
             calories = session?.totalCalories,
-            poulsMoy = session?.avgHeartRate ?: bpms.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
-            poulsMax = session?.maxHeartRate ?: bpms.maxOrNull(),
+            poulsMoy = session?.avgHeartRate?.takeIf { Pouls.valide(it) } ?: bpms.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
+            poulsMax = session?.maxHeartRate?.takeIf { Pouls.valide(it) } ?: bpms.maxOrNull(),
             cadenceMoy = (cadenceSession?.toDouble() ?: cadences.takeIf { it.isNotEmpty() }?.average())
                 ?.let { (it * parJambe).roundToInt() },
             tours = tours,
@@ -290,7 +291,7 @@ object Lecteur {
                 cyclesParType.clear(); caloriesParType.clear(); jourCourant = date
             }
             val activite = m.computedActivityType.orElse(-1)
-            m.heartRate?.takeIf { it > 0 }?.let { point(t).bpm = it }
+            m.heartRate?.takeIf { Pouls.valide(it) }?.let { point(t).bpm = it }
             m.cycles?.let {
                 cyclesParType[activite] = it
                 val pas = (cyclesParType.values.sum() * 2).roundToInt()
@@ -314,7 +315,7 @@ object Lecteur {
                 is FitMonitoringHrData -> {
                     // Comme Gadgetbridge : la valeur du jour d'abord, c'est celle que la montre affiche.
                     val valeur = r.currentDayRestingHeartRate ?: r.restingHeartRate
-                    if (valeur != null && valeur > 0) repos[Instant.ofEpochSecond(t).atZone(zone).toLocalDate()] = valeur
+                    if (valeur != null && Pouls.valide(valeur)) repos[Instant.ofEpochSecond(t).atZone(zone).toLocalDate()] = valeur
                 }
                 else -> Unit
             }

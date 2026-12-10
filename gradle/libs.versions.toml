@@ -26,6 +26,8 @@ commonsLang3 = "3.16.0"
 # Igor Connect (module connect-garmin) : protobuf-lite comme Gadgetbridge.
 protobuf = "4.36.2"
 protobufPlugin = "0.10.1"
+# Igor Connect (module connect-garmin) : Gson, comme Gadgetbridge, pour les réponses locales (météo, faux OAuth).
+gson = "2.11.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -49,6 +51,7 @@ protobuf-javalite = { group = "com.google.protobuf", name = "protobuf-javalite",
 protoc = { group = "com.google.protobuf", name = "protoc", version.ref = "protobuf" }
 androidx-annotation-jvm = { group = "androidx.annotation", name = "annotation-jvm", version.ref = "androidxAnnotation" }
 slf4j-api = { group = "org.slf4j", name = "slf4j-api", version.ref = "slf4j" }
+gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 commons-lang3 = { group = "org.apache.commons", name = "commons-lang3", version.ref = "commonsLang3" }
 mapbox-maps = { group = "com.mapbox.maps", name = "android", version.ref = "mapbox" }
 
