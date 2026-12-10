@@ -45,7 +45,10 @@ jobs:
       - name: Captures en échec
         if: failure()
         uses: actions/upload-artifact@v6
+        # Un dépôt refusé (quota plein) ne bloque ni l'APK signé ni la publication.
+        continue-on-error: true
         with:
+          retention-days: 7
           name: captures-en-echec
           path: |
             **/out/failures/**
@@ -54,17 +57,26 @@ jobs:
       - name: APK de débogage
         run: ./gradlew --console=plain :telephone:assembleDebug :liaison:assembleDebug :connect:assembleDebug
       - uses: actions/upload-artifact@v6
+        # Un dépôt refusé (quota plein) ne bloque ni l'APK signé ni la publication.
+        continue-on-error: true
         with:
+          retention-days: 7
           name: igor-telephone-debug
           path: telephone/build/outputs/apk/debug/*.apk
       # Igor Liaison (application à part, cible Android 11) : allume le Bluetooth et le connecte à la voiture.
       - uses: actions/upload-artifact@v6
+        # Un dépôt refusé (quota plein) ne bloque ni l'APK signé ni la publication.
+        continue-on-error: true
         with:
+          retention-days: 7
           name: igor-liaison-debug
           path: liaison/build/outputs/apk/debug/*.apk
       # Igor Connect (application à part, AGPL-3.0, sans Internet) : la montre Garmin.
       - uses: actions/upload-artifact@v6
+        # Un dépôt refusé (quota plein) ne bloque ni l'APK signé ni la publication.
+        continue-on-error: true
         with:
+          retention-days: 7
           name: igor-connect-debug
           path: connect/build/outputs/apk/debug/*.apk
       - name: APK signé
@@ -82,18 +94,27 @@ jobs:
           SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/igor.jks" ./gradlew --console=plain :telephone:assembleRelease :liaison:assembleRelease :connect:assembleRelease
           rm -f "$RUNNER_TEMP/igor.jks"
       - uses: actions/upload-artifact@v6
+        # Un dépôt refusé (quota plein) ne bloque ni l'APK signé ni la publication.
+        continue-on-error: true
         if: env.HAS_SIGNING == 'true'
         with:
+          retention-days: 7
           name: igor-telephone
           path: telephone/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v6
+        # Un dépôt refusé (quota plein) ne bloque ni l'APK signé ni la publication.
+        continue-on-error: true
         if: env.HAS_SIGNING == 'true'
         with:
+          retention-days: 7
           name: igor-liaison
           path: liaison/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v6
+        # Un dépôt refusé (quota plein) ne bloque ni l'APK signé ni la publication.
+        continue-on-error: true
         if: env.HAS_SIGNING == 'true'
         with:
+          retention-days: 7
           name: igor-connect
           path: connect/build/outputs/apk/release/*.apk
       # Une publication : les trois APK signés, nommés avec leur version, dans « Releases » (étiquette créée au besoin) :
