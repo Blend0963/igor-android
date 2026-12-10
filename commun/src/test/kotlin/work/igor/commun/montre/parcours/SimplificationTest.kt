@@ -105,4 +105,14 @@ class SimplificationTest {
     @Test fun nomInvisibleRetire() {
         assertEquals("Lac Blanc", Simplification.nomCourt("Lac​ Blanc\u0007‮"))
     }
+
+    @Test fun sinueuxEnTempsLineaire() {
+        // Un zigzag de 30 m : aucun point ne peut partir. Sans fenêtres, le coût était le carré de la taille.
+        val n = 200_000
+        val p = PointsParcours(DoubleArray(n) { 45.0 + it * 20 * M }, DoubleArray(n) { 6.0 + if (it % 2 == 0) 0.0 else 30 * M }, DoubleArray(n) { 0.0 })
+        val t0 = System.nanoTime()
+        val s = Simplification.simplifie(p)
+        assertTrue("trop lent", System.nanoTime() - t0 < 5_000_000_000L)
+        assertEquals(n, s.taille)
+    }
 }

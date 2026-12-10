@@ -16,6 +16,8 @@ object Simplification {
     const val FUSION_M = 1.0
     const val ETAPE_MAX = 20_000
     const val NOM_MAX = 15
+    /** La taille des fenêtres de la simplification (voir [simplifie]). */
+    const val FENETRE = 2_000
     private const val R = 6_371_000.0
 
     fun simplifie(p: PointsParcours): PointsParcours {
@@ -36,8 +38,16 @@ object Simplification {
         val tenu = BooleanArray(idx.size)
         tenu[0] = true; tenu[idx.size - 1] = true
         val seuil2 = (TOLERANCE_M / R) * (TOLERANCE_M / R)
+        // Par fenêtres de FENETRE points (leurs bornes gardées) : un tracé où presque tout reste (sinueux, bruité) ne
+        // coûte plus le carré de sa taille. Le tracé reste à moins de TOLERANCE_M du vrai dans chaque fenêtre.
         val pile = ArrayDeque<Long>()
-        if (idx.size > 2) pile.addLast(paire(0, idx.size - 1))
+        var debut = 0
+        while (debut < idx.size - 1) {
+            val fin = minOf(debut + FENETRE, idx.size - 1)
+            tenu[fin] = true
+            if (fin - debut > 1) pile.addLast(paire(debut, fin))
+            debut = fin
+        }
         while (pile.isNotEmpty()) {
             val v = pile.removeLast()
             val a = (v ushr 32).toInt(); val b = (v and 0xFFFFFFFFL).toInt()
