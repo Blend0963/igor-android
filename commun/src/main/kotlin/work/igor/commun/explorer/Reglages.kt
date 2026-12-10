@@ -44,6 +44,8 @@ data class ReglagesCarte(
      * [theme] (Igor ou Mapbox). Le même thème partout : il vient du site ; seul son choix est gardé ici.
      */
     val perso: String? = null,
+    /** Aux ronds-points et sorties, la carte se pose à plat sur l'intersection (croquis 86) ; « carrefour=non » le coupe. */
+    val zoomCarrefour: Boolean = true,
 ) {
     /** L'éclairage que la carte doit suivre : la nuit pour le thème Igor, le choix (peut-être AUTO) pour Mapbox. */
     val eclairageVoulu: Eclairage get() = if (theme.eclairages) eclairage else Eclairage.NUIT
@@ -52,7 +54,7 @@ data class ReglagesCarte(
         "v=2", "theme=${theme.cle}", "eclairage=${eclairage.cle}",
         "calques=" + Calque.entries.filter { it in calques }.joinToString(",") { it.cle },
         "vue=" + if (vue3d) "3d" else "2d",
-    ).plus(listOfNotNull(perso?.let { "perso=$it" })).joinToString(";")
+    ).plus(listOfNotNull(perso?.let { "perso=$it" }, "carrefour=non".takeIf { !zoomCarrefour })).joinToString(";")
 
     fun avec(calque: Calque, allume: Boolean): ReglagesCarte = copy(calques = if (allume) calques + calque else calques - calque)
 
@@ -74,6 +76,7 @@ data class ReglagesCarte(
                 calques = parts["calques"]?.let { c -> c.split(',').mapNotNull { k -> Calque.entries.firstOrNull { it.cle == k.trim() } }.toSet() } ?: d.calques,
                 vue3d = when (parts["vue"]) { "2d" -> false; "3d" -> true; else -> d.vue3d },
                 perso = parts["perso"]?.takeIf { ThemesSite.idValide(it) },
+                zoomCarrefour = parts["carrefour"] != "non",
             )
         }
     }
