@@ -18,6 +18,10 @@ public abstract class GFDIStatusMessage extends GFDIMessage {
             return NotificationDataStatusMessage.parseIncoming(reader, originalGarminMessage);
         } else if (GarminMessage.DOWNLOAD_REQUEST.equals(originalGarminMessage)) {
             return DownloadRequestStatusMessage.parseIncoming(reader, originalGarminMessage);
+        } else if (GarminMessage.CREATE_FILE.equals(originalGarminMessage)) {
+            return CreateFileStatusMessage.parseIncoming(reader, originalGarminMessage);
+        } else if (GarminMessage.UPLOAD_REQUEST.equals(originalGarminMessage)) {
+            return UploadRequestStatusMessage.parseIncoming(reader, originalGarminMessage);
         } else if (GarminMessage.FILE_TRANSFER_DATA.equals(originalGarminMessage)) {
             return FileTransferDataStatusMessage.parseIncoming(reader, originalGarminMessage);
         } else if (GarminMessage.SUPPORTED_FILE_TYPES_REQUEST.equals(originalGarminMessage)) {

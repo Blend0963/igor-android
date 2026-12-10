@@ -61,6 +61,7 @@ import work.igor.connect.contrat.CommandeMusique
 import work.igor.connect.contrat.Demande
 import work.igor.connect.contrat.Meteo
 import work.igor.connect.contrat.Musique
+import work.igor.connect.contrat.RaisonParcours
 import work.igor.connect.contrat.SorteDemande
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
@@ -180,6 +181,7 @@ class Session(
     private var attenteDirect: CompletableDeferred<Boolean>? = null
     private var cibleDirect = false
     private var attenteHeure: CompletableDeferred<Unit>? = null
+    private var envoiParcours: CompletableDeferred<String?>? = null
 
     /** Ouvre la session : canaux, informations, configuration, puis l'initialisation de Gadgetbridge. */
     suspend fun ouvrir(premiereConnexion: Boolean = false): Ouverture {
@@ -316,6 +318,73 @@ class Session(
     }
 
     /** Arrête la session (sans fermer la liaison Bluetooth, qui appartient au lot D). */
+    // ---------- Envoyer un parcours ----------
+
+    /**
+     * Envoie un parcours (un FIT déjà relu) à la montre. Rend null s'il est arrivé, sinon une raison de
+     * [RaisonParcours]. Seulement si la montre annonce [GarminCapability.COURSE_DOWNLOAD] ; un envoi à la fois ; une
+     * synchronisation en cours est attendue (2 min au plus). 30 s sans nouvelle de la montre : coupure, et l'envoi
+     * suivant repart du début. Le type de fichier est fixé ici (parcours) et vérifié encore par FileTransferHandler.
+     */
+    suspend fun envoyerParcours(fit: ByteArray, progres: (Int) -> Unit): String? {
+        var attendu0 = 0L
+        var fin: CompletableDeferred<String?>? = null
+        while (fin == null) {
+            val refus: String? = verrou.withLock {
+                when {
+                    coupee || !ouverte -> RaisonParcours.MONTRE_ABSENTE
+                    GarminCapability.COURSE_DOWNLOAD !in capacites -> RaisonParcours.NON_PRIS
+                    envoiParcours != null -> RaisonParcours.OCCUPE
+                    enSynchro || fichiers.isDownloading -> null
+                    else -> {
+                        val d = CompletableDeferred<String?>()
+                        envoiParcours = d
+                        support.envoyer(fichiers.initiateUpload(fit, FileType.FILETYPE.COURSES, object : FileTransferHandler.UploadListener {
+                            override fun onProgress(percentage: Int) {
+                                activite++
+                                runCatching { progres(percentage) }
+                            }
+
+                            override fun onComplete(success: Boolean) {
+                                d.complete(if (success) null else RaisonParcours.MONTRE_REFUSE)
+                                support.envoyer(fichiers.takeDeferredFilter())
+                            }
+                        }))
+                        fin = d
+                        null
+                    }
+                }
+            }
+            if (refus != null) return refus
+            if (fin == null) {
+                if (attendu0 >= DELAI_ATTENTE_SYNCHRO) return RaisonParcours.OCCUPE
+                kotlinx.coroutines.delay(500)
+                attendu0 += 500
+            }
+        }
+        val attendu = fin!!
+        var r: String? = null
+        var fini = false
+        while (!fini) {
+            val vu = activite
+            val issue = withTimeoutOrNull(DELAI_ENVOI_SILENCE) { attendu.await() }
+            when {
+                attendu.isCompleted -> { r = issue; fini = true }
+                activite == vu -> { r = RaisonParcours.COUPURE; fini = true }
+            }
+        }
+        verrou.withLock {
+            if (r != null) {
+                attendu.complete(r)
+                fichiers.abandonUpload()
+            }
+            envoiParcours = null
+        }
+        vider()
+        LOG.info(if (r == null) "Parcours envoyé" else "Parcours refusé : {}", r)
+        return r
+    }
+
     fun fermer() {
         coupure("session fermée")
         lecture?.cancel()
@@ -420,6 +489,7 @@ class Session(
         finSynchro?.complete(Bilan(recus, misDeCote))
         attenteDirect?.complete(false)
         attenteHeure?.complete(Unit)
+        envoiParcours?.complete(RaisonParcours.COUPURE)
         sortie.close()
     }
 
@@ -693,6 +763,9 @@ class Session(
         const val DELAI_HEURE = 10_000L
         const val DELAI_VIDANGE = 30_000L
         const val DELAI_ENVOI_METEO = 60_000L
+        /** Sans nouvelle de la montre pendant un envoi de parcours : coupure. */
+        const val DELAI_ENVOI_SILENCE = 30_000L
+        const val DELAI_ATTENTE_SYNCHRO = 120_000L
         /** Comme Gadgetbridge avant que la montre donne la sienne (DeviceInformation). */
         const val TAILLE_PAQUET_PAR_DEFAUT = 375
         const val TEXTE_MUSIQUE_MAX = 90
