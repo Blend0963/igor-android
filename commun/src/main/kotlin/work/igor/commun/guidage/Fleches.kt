@@ -2,7 +2,6 @@ package work.igor.commun.guidage
 
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
@@ -11,20 +10,25 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /*
- * Les flèches de manœuvre et les voies du guidage (croquis 78) : une seule famille, dessinée par Igor, la même sur
- * l'autoradio, le téléphone et le site (cards/src/shared/fleches.js en est la copie en SVG : changer l'un, c'est
- * changer l'autre). Pur Kotlin : les dessins sont des DONNÉES (tracés SVG dans une grille), l'écran les peint.
+ * Les flèches de manœuvre et les voies du guidage (croquis 78, finition du croquis 85, variante A) : une seule famille,
+ * dessinée par Igor, la même sur l'autoradio, le téléphone et le site (cards/src/shared/fleches.js en est la copie en
+ * SVG : changer l'un, c'est changer l'autre). Pur Kotlin : les dessins sont des DONNÉES (tracés SVG dans une grille),
+ * l'écran les peint.
  *
  * La règle :
- *   - Manœuvre : grille 48 × 48, marge de 4. Chemin à prendre : trait 6, bouts et angles ronds, liseré de la couleur
- *     du fond de 1,5 de chaque côté. Route quittée : trait 3,5 (#57524B). Pointe pleine 11 × 17 sur la tangente de la
- *     fin du trait. « À gauche » = miroir exact de « à droite » ; demi-tour par la gauche.
- *   - Rond-point : anneau de rayon 9 centré en (24, 25), entrée par le bas, rotation dans le sens inverse des aiguilles
- *     d'une montre, sortie à son angle réel, numéro dans l'îlot ; chemin en trait 5 et pointe 9 × 15.
- *   - Deux niveaux : ≥ 28 dp le dessin complet ; < 28 dp le chemin seul en trait 7 (le rond-point garde son anneau).
- *   - Voie : grille 24 × 30, pied commun en (12, 28) (demi-tour en (15, 28)), trait 3,6, pointe 7 × 10.
- *   - Barre des voies : case w = clamp(L / n, 20, 36), hauteur 1,2 w ; trop de voies : les conseillées et une
- *     voisine de chaque côté, le reste en compteurs « ‹ n » / « n › ». Rien n'est jamais coupé, jusqu'à 12 voies.
+ *   - Une flèche = UNE seule forme fermée (le trait et la tête, voir FormePleine), remplie d'une couleur opaque ; le
+ *     liseré (couleur de la tuile) est le contour de cette même forme. Rien ne se superpose, rien n'est transparent.
+ *   - Manœuvre : grille 48 × 48. Chemin : trait 6,5, tête 13 de long et 19 de large, liseré de 3 (1,5 dehors). Route
+ *     quittée : trait 3,5 (#57524B). « À gauche » = miroir exact de « à droite » ; demi-tour par la gauche.
+ *   - Rond-point : anneau de rayon 8,5 centré en (24, 24), entrée par le bas, rotation dans le sens inverse des
+ *     aiguilles d'une montre, sortie à son angle réel ; chemin en trait 5,5 et tête 10 × 16. Le numéro de la sortie
+ *     dans une pastille cyan au coin haut-droit de la tuile (hors de la grille), jamais sous le trait.
+ *   - Deux niveaux : ≥ 28 dp le dessin complet ; < 28 dp le chemin seul en trait 8 (le rond-point garde son anneau
+ *     et sa pastille, agrandie).
+ *   - Voie : grille 32 × 36, pied commun en (16, 35) (demi-tour en (21, 35)), trait 4,4, tête 8 × 14 ; les virages
+ *     ont un vrai bras horizontal.
+ *   - Barre des voies : case w = clamp(L / n, 20, 40), hauteur 1,2 w (40 × 48 dp) ; trop de voies : les conseillées et
+ *     une voisine de chaque côté, le reste en compteurs « ‹ n » / « n › ». Rien n'est jamais coupé, jusqu'à 12 voies.
  */
 
 /** Les pictogrammes de manœuvre de la trame (liste fermée), et ceux d'avant le croquis 78, toujours lus. */
@@ -125,6 +129,20 @@ sealed interface Forme {
 
     /** Un texte centré sur [x], posé sur sa ligne de base [y] (Barlow 500). */
     data class Lettre(val x: Double, val y: Double, val texte: String, val taille: Double, val encre: Encre) : Forme
+
+    /**
+     * Une flèche pleine (croquis 85) : [contour] est la forme fermée (trait + tête, voir [FormePleine.fleche]) qui se
+     * remplit d'une couleur opaque ; [axe] son axe, du pied à la pointe (l'animation le trace, le halo le suit) ;
+     * [trait], [tete], [largeurTete] ses mesures ; [lisere] : la largeur du contour de la couleur du fond, peint
+     * dessous (0 : aucun).
+     */
+    data class Fleche(
+        val contour: String, val axe: String, val trait: Double, val tete: Double, val largeurTete: Double,
+        val encre: Encre = Encre.Chemin, val lisere: Double = 0.0,
+    ) : Forme
+
+    /** La pastille du numéro de rond-point : un disque de la couleur du chemin cerné de nuit, le [texte] en nuit, centré. */
+    data class Pastille(val cx: Double, val cy: Double, val r: Double, val texte: String, val taille: Double) : Forme
 }
 
 /** Un dessin : ses formes dans l'ordre, dans une grille de [largeur] × [hauteur] ; [miroir] : à retourner autour du milieu. */
@@ -153,7 +171,7 @@ data class BarreVoies(val voies: List<VoieLue>, val premiere: Int, val avant: In
 /** Le code des voies (« l,s,s,sr*r ») : sa lecture complète et la règle de largeur. */
 object CodeVoies {
     const val MIN = 20.0
-    const val MAX = 36.0
+    const val MAX = 40.0
     /** La place d'un compteur « ‹ n ». */
     const val COMPTEUR = 26.0
     const val MAX_VOIES = 12
@@ -171,7 +189,7 @@ object CodeVoies {
     }
 
     /**
-     * La barre des [voies] dans [place] dp : `w = clamp(L / n, 20, 36)` ; trop de voies, les conseillées ± 1 et des
+     * La barre des [voies] dans [place] dp : `w = clamp(L / n, 20, 40)` ; trop de voies, les conseillées ± 1 et des
      * compteurs. [caseMax] : une case plus petite là où la hauteur manque (la colonne de l'autoradio).
      */
     fun barre(voies: List<VoieLue>, place: Double, caseMax: Double = MAX): BarreVoies {
@@ -204,34 +222,58 @@ object CodeVoies {
 
 /** Le catalogue des dessins. */
 object Fleches {
-    /** En dessous (dp), le dessin simplifié : le chemin seul, trait 7. */
+    /** En dessous (dp), le dessin simplifié : le chemin seul, trait 8. */
     const val SEUIL_SIMPLE = 28.0
+
+    /** Les mesures de la manœuvre (grille 48) : trait, tête (longueur × largeur), liseré. */
+    const val TRAIT = 6.5
+    const val TETE = 13.0
+    const val TETE_LARGEUR = 19.0
+    const val LISERE = 3.0
+    /** Le trait du dessin simplifié (< 28 dp). */
+    const val TRAIT_SIMPLE = 8.0
+
+    /** Les mesures des flèches de voie (grille 32 × 36). */
+    const val VOIE_TRAIT = 4.4
+    const val VOIE_TETE = 8.0
+    const val VOIE_TETE_LARGEUR = 14.0
 
     private fun r1(v: Double): String {
         val r = (v * 100).roundToLong() / 100.0
         return if (r == floor(r)) r.toLong().toString() else r.toString()
     }
 
-    /** Une pointe : (x, y) sa base, [a] son angle (degrés, 0 = droite, -90 = haut), [l] sa longueur, [w] sa demi-largeur. */
-    fun pointe(x: Double, y: Double, a: Double, l: Double = 11.0, w: Double = 8.5): String {
-        val t = a * PI / 180; val dx = cos(t); val dy = sin(t); val px = -dy; val py = dx
-        return "M${r1(x + dx * l)} ${r1(y + dy * l)}L${r1(x + px * w)} ${r1(y + py * w)}L${r1(x - px * w)} ${r1(y - py * w)}Z"
+    /** Les formes pleines déjà calculées (une flèche se calcule une fois). */
+    private val FORMES = HashMap<String, String>()
+
+    /** La forme pleine de l'axe [d] (calculée une fois, puis gardée). */
+    fun forme(d: String, trait: Double, tete: Double, largeurTete: Double): String = synchronized(FORMES) {
+        FORMES.getOrPut("$d|$trait|$tete|$largeurTete") { FormePleine.fleche(d, trait, tete, largeurTete) }
     }
 
-    /** Une manœuvre « à droite » : la route quittée, ses tirets, une branche, le chemin, la pointe ; [gauche] : déjà dessinée à gauche. */
-    private class M(val ctx: String = "", val tir: String = "", val branche: String = "", val d: String, val h: Triple<Double, Double, Double>, val gauche: Boolean = false)
+    /** La flèche pleine d'un axe. */
+    private fun fleche(axe: String, trait: Double, tete: Double, largeur: Double, lisere: Double, encre: Encre = Encre.Chemin) =
+        Forme.Fleche(forme(axe, trait, tete, largeur), axe, trait, tete, largeur, encre, lisere)
 
-    private val CATALOGUE = mapOf(
-        "droit" to M(d = "M24 44V15", h = Triple(24.0, 15.0, -90.0)),
-        "leger" to M(ctx = "M24 30V4", d = "M24 44V31Q24 24 29 19L31 17", h = Triple(31.0, 17.0, -45.0)),
-        "tourner" to M(ctx = "M24 4V44M4 18H24", d = "M24 44V26Q24 18 32 18H33", h = Triple(33.0, 18.0, 0.0)),
-        "fort" to M(ctx = "M17 4V44", d = "M17 44V15Q17 8 23 11.5L29 17.5", h = Triple(29.0, 17.5, 45.0)),
-        "demitour" to M(d = "M33 44V20A8 8 0 0 0 17 20V26", h = Triple(17.0, 26.0, 90.0), gauche = true),
-        "sortie" to M(ctx = "M12 4V44M30 44V30Q30 24 24 4", tir = "M18 4V44", d = "M21 44V31Q21 22 28 16L30 14", h = Triple(30.0, 14.0, -45.0)),
-        "insertion" to M(ctx = "M14 4V44M30 4V30", tir = "M22 4V44", d = "M40 44C40 34 26 34 26 24V15", h = Triple(26.0, 15.0, -90.0)),
-        "fourche" to M(branche = "M24 30Q24 22 16 15L8 8", d = "M24 44V30Q24 22 32 15L33.5 13.5", h = Triple(33.5, 13.5, -45.0)),
-        "finvoie" to M(ctx = "M14 4V44M38 44V30L30 20V4", tir = "M26 44V26", d = "M32 44V33C32 26 22 27 22 20V15", h = Triple(22.0, 15.0, -90.0), gauche = true),
-    )
+    /**
+     * Une manœuvre « à droite » (croquis 85) : l'axe du chemin jusqu'à la pointe, la route quittée en trait fin, ses
+     * tirets, une branche (la fourche) ; [gauche] : déjà dessinée à gauche.
+     */
+    private class M(val d: String, val ctx: String = "", val tir: String = "", val branche: String = "", val gauche: Boolean = false)
+
+    private val CATALOGUE: Map<String, M> by lazy {
+        mapOf(
+            "droit" to M(Tortue(24.0, 45.0).av(41.0).d),
+            "leger" to M(Tortue(19.0, 45.0).av(15.0).vire(10.0, 45.0).av(25.5).d, ctx = "M19 30V4"),
+            "tourner" to M(Tortue(17.0, 45.0).av(17.0).vire(9.0, 90.0).av(18.0).d, ctx = "M17 4V28M4 19H17"),
+            "fort" to M(Tortue(15.0, 45.0).av(23.0).vire(8.0, 135.0).av(15.0).d, ctx = "M15 4V22"),
+            "demitour" to M(Tortue(32.0, 45.0).av(21.0).vire(8.0, -180.0).av(18.0).d, gauche = true),
+            "sortie" to M(Tortue(22.0, 45.0).av(13.0).vire(14.0, 40.0).av(23.0).d, ctx = "M10 4V44M22 31V4", tir = "M16 4V44"),
+            "insertion" to M("M40 44C40 34 26 34 26 24V4", ctx = "M14 4V44M30 4V30", tir = "M22 4V44"),
+            "fourche" to M(Tortue(24.0, 45.0).av(13.0).vire(12.0, 40.0).av(22.0).d, branche = Tortue(24.0, 32.0).vire(12.0, -40.0).av(18.0).d),
+            "finvoie" to M("M32 44V33C32 26 22 27 22 20V4", ctx = "M14 4V44M38 44V30L30 20V4", tir = "M26 44V26", gauche = true),
+        )
+    }
 
     /**
      * Le dessin d'un pictogramme de la trame (les anciens noms compris). [simple] : la version des petites tailles.
@@ -257,16 +299,13 @@ object Fleches {
 
     private fun manoeuvre(nom: String, cote: String, simple: Boolean): Dessin {
         val k = CATALOGUE.getValue(nom)
-        val s = if (simple) 7.0 else 6.0
         val f = mutableListOf<Forme>()
         if (!simple) {
             if (k.ctx.isNotEmpty()) f += Forme.Trait(k.ctx, Encre.Contexte, 3.5)
             if (k.tir.isNotEmpty()) f += Forme.Trait(k.tir, Encre.Contexte, 2.0, tirets = true, rond = false)
-            if (k.branche.isNotEmpty()) f += Forme.Trait(k.branche, Encre.Contexte, 6.0)
-            f += Forme.Trait(k.d, Encre.Fond, s + 3, chemin = true)
+            if (k.branche.isNotEmpty()) f += Forme.Trait(k.branche, Encre.Contexte, TRAIT)
         }
-        f += Forme.Trait(k.d, Encre.Chemin, s, chemin = true)
-        f += Forme.Plein(pointe(k.h.first, k.h.second, k.h.third), Encre.Chemin, contour = 1.0, pointe = true)
+        f += if (simple) fleche(k.d, TRAIT_SIMPLE, TETE, TETE_LARGEUR, 0.0) else fleche(k.d, TRAIT, TETE, TETE_LARGEUR, LISERE)
         return Dessin(f, miroir = cote == "g" && !k.gauche)
     }
 
@@ -276,7 +315,7 @@ object Fleches {
     /**
      * Le rond-point : entrée par le bas, on tourne dans le sens inverse des aiguilles d'une montre (par la droite), la
      * sortie au cap [angle] (0 en face, 90 à droite, ±180 demi-tour) ou, à défaut, à la [rang]-ième branche régulière
-     * d'un rond-point de quatre branches (ou plus si le rang le demande). Le numéro de la sortie dans l'îlot.
+     * d'un rond-point de quatre branches (ou plus si le rang le demande). Le numéro de la sortie dans une pastille.
      */
     fun rondPoint(rang: Int?, angle: Int?, simple: Boolean = false): Dessin {
         val nb = max(4, (rang?.coerceIn(0, CodeVoies.MAX_VOIES) ?: 0) + 1)
@@ -291,38 +330,37 @@ object Fleches {
         return rond(bx, branches + 180.0, rang?.takeIf { it in 1..99 }, simple)
     }
 
+    /** Le centre du rond-point, son rayon, la distance de la pointe de sortie au centre, la longueur des branches. */
+    private const val RP_CX = 24.0
+    private const val RP_CY = 24.0
+    private const val RP_R = 8.5
+    private const val RP_POINTE = 20.5
+    private const val RP_BRANCHE = 21.0
+
     private fun rond(bxDonne: Double, branches: List<Double>, n: Int?, simple: Boolean): Dessin {
-        val cx = 24.0; val cy = 25.0; val r = 9.0
+        val cx = RP_CX; val cy = RP_CY; val r = RP_R
         fun pt(b: Double, d: Double) = Pair(cx + d * sin(b * PI / 180), cy - d * cos(b * PI / 180))
-        fun dmax(b: Double): Double {
-            val sx = sin(b * PI / 180); val sy = -cos(b * PI / 180); var d = 99.0
-            if (sx > 1e-6) d = min(d, (44 - cx) / sx); if (sx < -1e-6) d = min(d, (4 - cx) / sx)
-            if (sy > 1e-6) d = min(d, (44 - cy) / sy); if (sy < -1e-6) d = min(d, (4 - cy) / sy)
-            return d
-        }
         var be = 180.0
         var bx = bxDonne
         if (abs(((bx % 360) + 360) % 360 - 180) < 1) { be = 162.0; bx = -162.0 }
         val f = mutableListOf<Forme>()
         f += Forme.Rond(cx, cy, r, if (simple) Encre.ContexteClair else Encre.Contexte, if (simple) 4.0 else 3.5)
         if (!simple) for (b in branches) {
-            val a = pt(b, r); val z = pt(b, dmax(b) - 1)
+            val a = pt(b, r); val z = pt(b, RP_BRANCHE)
             f += Forme.Trait("M${r1(a.first)} ${r1(a.second)}L${r1(z.first)} ${r1(z.second)}", Encre.Contexte, 3.5)
         }
-        val e0 = pt(be, dmax(be)); val e1 = pt(be, r); val x0 = pt(bx, r)
-        val base = max(r + 2, dmax(bx) - 9); val x1 = pt(bx, base)
+        val e0 = pt(be, RP_BRANCHE); val e1 = pt(be, r); val x0 = pt(bx, r); val x1 = pt(bx, RP_POINTE)
         val span = ((be - bx) % 360 + 360) % 360
         val d = "M${r1(e0.first)} ${r1(e0.second)}L${r1(e1.first)} ${r1(e1.second)}A${r1(r)} ${r1(r)} 0 ${if (span > 180) 1 else 0} 0 ${r1(x0.first)} ${r1(x0.second)}L${r1(x1.first)} ${r1(x1.second)}"
-        val ang = atan2(-cos(bx * PI / 180), sin(bx * PI / 180)) * 180 / PI
-        if (!simple) f += Forme.Trait(d, Encre.Fond, 8.0, chemin = true)
-        f += Forme.Trait(d, Encre.Chemin, if (simple) 7.0 else 5.0, chemin = true)
-        f += Forme.Plein(pointe(x1.first, x1.second, ang, 9.0, 7.5), Encre.Chemin, contour = 1.0, pointe = true)
-        if (n != null && !simple) f += Forme.Lettre(cx, cy + 3.6, n.toString(), 10.5, Encre.Texte)
+        f += if (simple) fleche(d, TRAIT_SIMPLE, 11.0, 18.0, 0.0) else fleche(d, 5.5, 10.0, 16.0, LISERE)
+        // Le numéro : dans une pastille au coin haut-droit de la tuile, par-dessus tout, jamais sous le trait.
+        if (n != null) f += if (simple) Forme.Pastille(50.0, -2.0, 14.0, n.toString(), 19.0) else Forme.Pastille(50.0, -1.0, 12.0, n.toString(), 15.0)
         return Dessin(f)
     }
 
     private fun special(nom: String, simple: Boolean, rang: Int?): Dessin {
-        val s = if (simple) 7.0 else 6.0
+        val s = if (simple) TRAIT_SIMPLE else TRAIT
+        val lis = if (simple) 0.0 else LISERE
         fun tige(d: String) = Forme.Trait(d, Encre.Chemin, s, chemin = true)
         fun pin(x: Double, y: Double, k: Encre, txt: String?): List<Forme> = listOf(
             Forme.Plein("M${r1(x)} ${r1(y + 13)}C${r1(x - 3)} ${r1(y + 8)} ${r1(x - 9)} ${r1(y + 4)} ${r1(x - 9)} ${r1(y - 2)}A9 9 0 0 1 ${r1(x + 9)} ${r1(y - 2)}" +
@@ -343,10 +381,10 @@ object Fleches {
             Pictos.ETAPE -> { f += tige("M24 44V36"); f += pin(24.0, 18.0, Encre.Etape, rang?.takeIf { it in 1..9 && !simple }?.toString()) }
             Pictos.DEPART -> {
                 f += Forme.Rond(24.0, 34.0, 6.0, Encre.Chemin, 4.0); f += Forme.Rond(24.0, 34.0, 1.8, Encre.Chemin)
-                f += tige("M24 26V16"); f += Forme.Plein(pointe(24.0, 16.0, -90.0), Encre.Chemin, pointe = true)
+                f += fleche("M24 26V4", s, TETE, TETE_LARGEUR, 0.0)
             }
             Pictos.PEAGE -> {
-                f += tige("M24 44V15"); f += Forme.Plein(pointe(24.0, 15.0, -90.0), Encre.Chemin, pointe = true)
+                f += fleche("M24 44V4", s, TETE, TETE_LARGEUR, lis)
                 f += Forme.Trait("M7 22H12A2 2 0 0 1 14 24V32A2 2 0 0 1 12 34H7A2 2 0 0 1 5 32V24A2 2 0 0 1 7 22Z", if (simple) Encre.Chemin else Encre.Pale, 3.0)
                 f += Forme.Trait("M14 26H43", Encre.Texte, 4.0)
                 f += Forme.Trait("M22 26H27M33 26H38", Encre.Rouge, 4.0, rond = false)
@@ -362,17 +400,19 @@ object Fleches {
         return Dessin(f)
     }
 
-    /* ----- les flèches de voie (grille 24 × 30, pied en (12, 28)) ----- */
+    /* ----- les flèches de voie (grille 32 × 36, pied en (16, 35) ; croquis 85) ----- */
 
-    private val VOIE = mapOf(
-        'S' to Pair("M12 28V11", Triple(12.0, 11.0, -90.0)),
-        'B' to Pair("M12 28V18Q12 14 14.5 11.5L15 11", Triple(15.0, 11.0, -45.0)),
-        'R' to Pair("M12 28V16Q12 11 14 11", Triple(14.0, 11.0, 0.0)),
-        'D' to Pair("M12 28V14Q12 10 14.5 12.5", Triple(14.5, 12.5, 45.0)),
-        'U' to Pair("M15 28V12A4 4 0 0 0 7 12V15", Triple(7.0, 15.0, 90.0)),
-    )
+    private val VOIE: Map<Char, String> by lazy {
+        mapOf(
+            'S' to Tortue(16.0, 35.0).av(31.0).d,
+            'B' to Tortue(16.0, 35.0).av(13.0).vire(8.0, 45.0).av(15.0).d,
+            'R' to Tortue(16.0, 35.0).av(12.0).vire(6.0, 90.0).av(8.5).d,
+            'D' to Tortue(16.0, 35.0).av(17.0).vire(5.5, 135.0).av(9.0).d,
+            'U' to Tortue(21.0, 35.0).av(17.0).vire(5.5, -180.0).av(12.0).d,
+        )
+    }
 
-    /** La flèche d'une voie dans le sens [s] (les « à gauche » en miroir) : trait 3,6, pointe 7 × 10. */
+    /** La flèche d'une voie dans le sens [s] (les « à gauche » en miroir) : une forme pleine, trait 4,4, tête 8 × 14. */
     fun voie(s: SensVoie): Dessin {
         val (k, miroir) = when (s) {
             SensVoie.ToutDroit -> 'S' to false
@@ -381,10 +421,6 @@ object Fleches {
             SensVoie.FortDroite -> 'D' to false; SensVoie.FortGauche -> 'D' to true
             SensVoie.DemiTour -> 'U' to false
         }
-        val (d, h) = VOIE.getValue(k)
-        return Dessin(
-            listOf(Forme.Trait(d, Encre.Chemin, 3.6, chemin = true), Forme.Plein(pointe(h.first, h.second, h.third, 7.0, 5.0), Encre.Chemin, pointe = true)),
-            miroir = miroir, largeur = 24.0, hauteur = 30.0,
-        )
+        return Dessin(listOf(fleche(VOIE.getValue(k), VOIE_TRAIT, VOIE_TETE, VOIE_TETE_LARGEUR, 0.0)), miroir = miroir, largeur = 32.0, hauteur = 36.0)
     }
 }

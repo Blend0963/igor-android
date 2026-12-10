@@ -274,11 +274,44 @@ class TrajetsEtatTest {
         assertTrue(e.sentiers.importe(gpx, "b.gpx", coroutineContext)); runCurrent()
         assertEquals("Boucle", e.sentiers.gardees.value.single().nom)
         assertEquals(listOf("Boucle"), ranges.single().map { it.nom })
-        assertEquals("#FF8A1F", c.lignes[Couche.SENTIERS]!!.single().couleur)
+        // Sur sa couche, à part des sentiers balisés.
+        assertEquals("#FF8A1F", c.lignes[Couche.TRACES_GPX]!!.single().couleur)
+        assertTrue(c.lignes[Couche.SENTIERS].isNullOrEmpty())
         assertFalse(e.sentiers.importe("rien", "x.gpx", coroutineContext))
         assertEquals("Ce fichier n'est pas un tracé GPX lisible.", e.sentiers.message.value)
         e.sentiers.supprime(e.sentiers.gardees.value.single()); runCurrent()
-        assertTrue(c.lignes[Couche.SENTIERS]!!.isEmpty())
+        assertTrue(c.lignes[Couche.TRACES_GPX]!!.isEmpty())
+    }
+
+    @Test fun `mes traces - renommes, colores, masques, et le trace choisi suit`() = runTest {
+        val e = ExplorerEtat()
+        val c = CarteFactice()
+        val ranges = mutableListOf<List<work.igor.commun.explorer.TraceGpx>>()
+        e.sentiers.range = { ranges += it }
+        lance(e, c, null)
+        fun gpx(n: String, lat: Double) = "<gpx><trk><name>$n</name><trkseg><trkpt lat=\"$lat\" lon=\"6\"/><trkpt lat=\"${lat + 0.01}\" lon=\"6\"/></trkseg></trk></gpx>"
+        assertTrue(e.sentiers.importe(gpx("Boucle", 45.0), "a.gpx", coroutineContext))
+        assertTrue(e.sentiers.importe(gpx("Crête", 45.1), "b.gpx", coroutineContext)); runCurrent()
+        // La première couleur libre pour le second ; chacun dans la sienne sur la carte.
+        assertEquals(listOf("#FF8A1F", work.igor.commun.explorer.TracesGardees.COULEURS[1]), c.lignes[Couche.TRACES_GPX]!!.map { it.couleur })
+        val crete = e.sentiers.gardees.value[1]
+        assertEquals(crete, e.sentiers.trace.value)
+
+        e.sentiers.renomme(crete, "Tour des crêtes"); runCurrent()
+        assertEquals("Tour des crêtes", e.sentiers.trace.value?.nom)
+        assertEquals("Tour des crêtes", ranges.last()[1].nom)
+
+        e.sentiers.colore(e.sentiers.gardees.value[0], work.igor.commun.explorer.PaletteExplorer.VIOLET); runCurrent()
+        assertEquals(work.igor.commun.explorer.PaletteExplorer.VIOLET, c.lignes[Couche.TRACES_GPX]!!.first().couleur)
+
+        // Masqué : plus dessiné, plus touchable, sa fiche fermée ; choisi à nouveau, il revient.
+        e.sentiers.montre(e.sentiers.gardees.value[1], false); runCurrent()
+        assertEquals(1, c.lignes[Couche.TRACES_GPX]!!.size)
+        assertNull(e.sentiers.trace.value)
+        assertFalse(ranges.last()[1].visible)
+        e.sentiers.choisisTrace(e.sentiers.gardees.value[1]); runCurrent()
+        assertEquals(2, c.lignes[Couche.TRACES_GPX]!!.size)
+        assertTrue(e.sentiers.trace.value!!.visible)
     }
 
     @Test fun `a GPX is read on the background dispatcher by default, the screen's thread stays free`() = runTest {

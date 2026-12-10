@@ -40,7 +40,12 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
         if (id != null && !work.igor.commun.explorer.ThemesSite.idValide(id)) return
         change { it.copy(perso = id) }
     }
-    fun bascule(c: Calque, allume: Boolean) = change { it.avec(c, allume) }
+    /** Le relief n'est plus un interrupteur (ModeRelief) : l'allumer donne Auto, l'éteindre Jamais. */
+    fun bascule(c: Calque, allume: Boolean) =
+        if (c == Calque.RELIEF) choisisRelief(if (allume) work.igor.commun.explorer.ModeRelief.AUTO else work.igor.commun.explorer.ModeRelief.JAMAIS)
+        else change { it.avec(c, allume) }
+    /** Le relief : Auto (selon l'usage), Toujours, Jamais. */
+    fun choisisRelief(m: work.igor.commun.explorer.ModeRelief) = change { it.copy(relief = m) }
     /**
      * Ce que la carte montre : penchée (3D) ou à plat. Elle se penche seule selon le zoom (Inclinaison) : c'est la
      * caméra qui le dit ; avant la première caméra, le dernier choix gardé.
@@ -87,6 +92,18 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
         _en3d.value = Inclinaison.en3d(c.inclinaison)
         if (parLeDoigt) arreteSuivi()
     }
+
+    // --- le zoom de jonction (croquis 86 et 88), posé par le moteur (ZoomCarrefour.kt) ---
+    private val _zoomJonction = MutableStateFlow<work.igor.explorer.ecrans.carte.ZoomJonction?>(null)
+    /** La carte posée à plat sur la jonction qui vient, ou null. Gardé avec l'état : il survit au pli du Fold. */
+    val zoomJonction: StateFlow<work.igor.explorer.ecrans.carte.ZoomJonction?> = _zoomJonction.asStateFlow()
+    /** La jonction dont la puce « 2D carrefour » a été touchée : la 3D pour elle seule. */
+    @Volatile var jonctionRefusee: Double? = null; private set
+    internal fun poseZoomJonction(z: work.igor.explorer.ecrans.carte.ZoomJonction?) { _zoomJonction.value = z }
+    /** La puce « 2D carrefour » touchée : retour à la 3D pour cette jonction. */
+    fun refuseZoomJonction() { _zoomJonction.value?.let { jonctionRefusee = it.cle }; _zoomJonction.value = null }
+    /** Le réglage : la carte se pose sur les ronds-points et sorties, ou jamais. */
+    fun zoomCarrefour(oui: Boolean) { change { it.copy(zoomCarrefour = oui) }; if (!oui) _zoomJonction.value = null }
 
     private fun change(f: (ReglagesCarte) -> ReglagesCarte) {
         val r = f(_reglages.value)

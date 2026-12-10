@@ -36,6 +36,7 @@ import work.igor.explorer.ecrans.etat.ChoixVu
 import work.igor.explorer.ecrans.etat.ConversionGuidage
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.GuidageVu
+import work.igor.explorer.ecrans.etat.JonctionsDuGuidage
 import work.igor.explorer.ecrans.etat.PublicationGuidage
 import work.igor.explorer.ecrans.etat.RepliGuidage
 
@@ -59,7 +60,13 @@ private val DEST = Destination(pt(30.0), "Pontoise", emptyList(), emptyList())
 private fun vu(
     r: Itineraire, a: Double, vitesse: Double = 13.9, destination: Destination = DEST, restant: Restant? = null, limite: Int? = null, alerte: AlerteRadar? = null,
     radars: List<Radar> = emptyList(), stations: List<StationTrajet> = emptyList(), meteo: MeteoTrajet? = null,
-) = GuidageVu(Parcours(r), a, pt(a / 100), vitesse, destination, restant, limite, alerte, radars, stations, meteo)
+    /** Les jonctions du guidage, comme le moteur les tient (la fenêtre part dans la trame). */
+    jonctions: JonctionsDuGuidage? = null, parcours: Parcours? = null, maintenant: Long = 0,
+): GuidageVu {
+    val p = parcours ?: Parcours(r)
+    val j = jonctions?.avance(p, a, vitesse, true, null, pt(a / 100), true, null, maintenant)?.jonction
+    return GuidageVu(p, a, pt(a / 100), vitesse, destination, restant, limite, alerte, radars, stations, meteo, j)
+}
 
 class ConversionGuidageTest {
     private val droite = pas(1000, "TURN_RIGHT", ""","text":"Tournez à droite sur la rue de Pontoise","road":"Rue de Pontoise","refs":["D 14"],"to":"Pontoise, Cergy","exit":"12"""")
@@ -364,7 +371,8 @@ class PublicationGuidageTest {
         assertEquals("Pontoise", t.destination!!.nom)
         assertEquals("tourner-droite", t.virage!!.picto); assertEquals(100, t.virage!!.m)
         assertEquals(2100, t.reste!!.m); assertEquals(50, t.route!!.limite)
-        assertEquals("carrefour", t.jonction!!.modele); assertEquals(100, t.jonction!!.m)
+        // Un virage simple à un carrefour : jamais de vue de jonction (croquis 88), la colonne suffit.
+        assertNull(t.jonction)
         assertEquals(listOf(SortePoint.Peage, SortePoint.Peage), t.devant.map { it.t })
         assertEquals(t, TrameGuidageWire.lire(String(TrameGuidageWire.body(t)!!)))
         b.p.resultat(0)
@@ -381,15 +389,52 @@ class PublicationGuidageTest {
         b.guidage = vu(r, 850.0)
         // Le virage se révèle (150 m, moins de 195 m à 50 km/h) : la trame part dès la seconde passée, sans attendre 2 s.
         val pres = b.envoi(0, apres = 1_100)!!
-        assertFalse(pres.virage!!.continuez); assertEquals("tourner-droite", pres.virage!!.picto); assertEquals("carrefour", pres.jonction!!.modele)
+        assertFalse(pres.virage!!.continuez); assertEquals("tourner-droite", pres.virage!!.picto); assertNull(pres.jonction)
         // À l'arrêt devant le virage (la portée rétrécit) : il reste montré.
         b.guidage = vu(r, 860.0, vitesse = 0.0)
         assertFalse(b.envoi(0)!!.virage!!.continuez)
-        // Le virage passé : la jonction reste 30 m, le temps d'en sortir, puis s'en va.
         b.guidage = vu(r, 1020.0)
-        b.envoi(0, apres = 1_100)!!.let { assertTrue(it.virage!!.continuez); assertEquals("carrefour", it.jonction!!.modele); assertEquals(-20, it.jonction!!.m) }
-        b.guidage = vu(r, 1040.0)
+        b.envoi(0, apres = 1_100)!!.let { assertTrue(it.virage!!.continuez); assertNull(it.jonction) }
+    }
+
+    @Test fun `the junction window - the roundabout leaves at its threshold, held inside the ring, gone 40 m after the exit`() {
+        val b = Banc()
+        val r = itineraire(etapes = pas(1000, "ROUNDABOUT_RIGHT", ""","exit":"2"""") + "," + pas(3000, "ARRIVE"))
+        val p = Parcours(r)
+        val j = JonctionsDuGuidage()
+        // 50 km/h : la fenêtre s'ouvre à 200 m (croquis 86), pas avant.
+        b.guidage = vu(r, 790.0, vitesse = 13.9, jonctions = j, parcours = p, maintenant = b.t)
+        assertNull(b.envoi(0)!!.jonction)
+        b.guidage = vu(r, 805.0, vitesse = 13.9, jonctions = j, parcours = p, maintenant = b.t)
+        b.envoi(0, apres = 1_100)!!.jonction!!.let { assertEquals("rond_point", it.modele); assertEquals(195, it.m); assertEquals(2, it.sortie) }
+        // Dans l'anneau (la sortie à 50 m de l'entrée), puis 40 m après : la jonction quitte la trame.
+        b.guidage = vu(r, 1080.0, vitesse = 8.0, jonctions = j, parcours = p, maintenant = b.t)
+        assertEquals(-80, b.envoi(0)!!.jonction!!.m)
+        b.guidage = vu(r, 1095.0, vitesse = 8.0, jonctions = j, parcours = p, maintenant = b.t)
         assertNull(b.envoi(0, apres = 1_100)!!.jonction)
+    }
+
+    @Test fun `the junction window - a motorway exit 12 s before its nose, at most 500 m, not 600 m any more`() {
+        val b = Banc()
+        val r = itineraire(etapes = pas(500, "STRAIGHT", ""","refs":["A 99"]""") + "," + pas(1500, "MOTORWAY_EXIT_RIGHT", ""","text":"Prenez la sortie 14","exit":"14"""") + "," + pas(3000, "ARRIVE"))
+        val p = Parcours(r)
+        val j = JonctionsDuGuidage()
+        b.guidage = vu(r, 950.0, vitesse = 33.3, jonctions = j, parcours = p, maintenant = b.t)
+        assertNull(b.envoi(0)!!.jonction)
+        b.guidage = vu(r, 1110.0, vitesse = 33.3, jonctions = j, parcours = p, maintenant = b.t)
+        b.envoi(0, apres = 1_100)!!.jonction!!.let { assertEquals("sortie_droite", it.modele); assertEquals(390, it.m); assertEquals("14", it.sortieNumero) }
+    }
+
+    @Test fun `a complicated crossroads leaves as a crossroads, an old car radio reads it as one`() {
+        val b = Banc()
+        // Deux virages à 60 m l'un de l'autre : un carrefour compliqué (croquis 86).
+        val r = itineraire(etapes = pas(1000, "TURN_RIGHT") + "," + pas(1060, "TURN_LEFT") + "," + pas(3000, "ARRIVE"))
+        val p = Parcours(r)
+        val j = JonctionsDuGuidage()
+        b.guidage = vu(r, 860.0, vitesse = 13.9, jonctions = j, parcours = p, maintenant = b.t)
+        val t = b.envoi(0)!!
+        assertEquals("carrefour", t.jonction!!.modele); assertEquals(140, t.jonction!!.m)
+        assertEquals(t, TrameGuidageWire.lire(String(TrameGuidageWire.body(t)!!)))
     }
 
     @Test fun `a car radio listens - the phone is silent, the sentence leaves once in a frame`() {

@@ -35,7 +35,9 @@ fun couleurDe(picto: String, chemin: Color): Color = when (Pictos.teinte(picto))
 
 /**
  * Une manœuvre de la famille d'Igor, dans un carré de [taille] : le dessin complet à 28 dp et plus, le chemin seul en
- * dessous. [fond] : la couleur de la tuile (le liseré du chemin). [rang] / [angle] : le rond-point, l'étape.
+ * dessous. [fond] : la couleur de la tuile (le liseré du chemin). [rang] / [angle] : le rond-point, l'étape. Le numéro
+ * d'un rond-point est dans une pastille qui déborde du carré vers le coin haut-droit de la tuile : la tuile ne doit
+ * pas couper ce qu'elle contient (son fond par `background(couleur, forme)`, sans `clip`).
  */
 @Composable
 fun Manoeuvre(
@@ -92,7 +94,7 @@ const val DUREE_HALO_MS = 400
 /**
  * La barre des voies dans [place] (la règle de largeur de `CodeVoies.barre`) : jamais plus large que [place], rien de
  * coupé jusqu'à 12 voies (au-delà de la place, les voies conseillées ± 1 et des compteurs). [caseMax] : la case la
- * plus large permise (36 dp ; moins là où la hauteur manque).
+ * plus large permise (40 dp, soit 40 × 48 ; moins là où la hauteur manque).
  */
 @Composable
 fun BarreDeVoies(

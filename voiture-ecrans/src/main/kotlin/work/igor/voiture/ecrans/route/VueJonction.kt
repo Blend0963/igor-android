@@ -1,6 +1,11 @@
 package work.igor.voiture.ecrans.route
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -65,29 +70,84 @@ private object Nuit {
     val barre = Color(0xF01B1A18)
     val barreBord = Color(0xFF2C2A27)
     val panneau = Color(0xFF1D4B9B)
+    /** La voiture du plan de dessus : le rouge du repère du téléphone. */
+    val voiture = Couleurs.rouge
 }
 
-/** La vue de jonction, sur toute la place donnée. */
+/**
+ * La vue de jonction, sur toute la place donnée. Deux caméras du même dessin (croquis 88) : la perspective (sorties,
+ * fourches, échangeurs, présélection) et le plan vu de dessus (ronds-points, carrefours compliqués : [VueJonction.dessus]),
+ * où la voiture est posée sur le tracé par la distance de la trame et les sorties du rond-point sont numérotées.
+ */
 @Composable
 fun CadreJonction(vue: VueJonction, modifier: Modifier = Modifier) {
     val mesure = rememberTextMeasurer()
     val dit = listOf(vue.distance, vue.mot).filter { it.isNotEmpty() }.joinToString(" · ")
     // Le dessin ne change qu'avec le modèle et le rapport de l'écran : calculé une fois (la caméra se cherche par pas).
     val memo = remember(vue.modele) { arrayOfNulls<Pair<Double, DessinJonction>>(1) }
-    Canvas(modifier.fillMaxSize().semantics { contentDescription = "jonction · $dit" }) {
+    val dessus = vue.dessus
+    // Vu de dessus, les routes filent hors du cadre : le dessin est borné au milieu.
+    Canvas(modifier.fillMaxSize().then(if (dessus) Modifier.clipToBounds() else Modifier).semantics { contentDescription = "jonction · $dit" }) {
         val w = size.width
         val h = size.height
         drawRect(Nuit.sol)
         val m = vue.modele
         if (m != null) {
             val aspect = (w / h).toDouble()
-            val d = memo[0]?.takeIf { it.first == aspect }?.second ?: JonctionModele.dessin(m, aspect).also { memo[0] = aspect to it }
+            val d = memo[0]?.takeIf { it.first == aspect }?.second
+                ?: (if (dessus) JonctionModele.dessinDessus(m, aspect) else JonctionModele.dessin(m, aspect)).also { memo[0] = aspect to it }
             dessine(d)
+            if (dessus) {
+                sorties(d, mesure)
+                voiture(JonctionModele.voitureDessus(m, aspect, vue.metres))
+            }
         }
-        // Au loin, la route se fond dans le sol (pas d'horizon).
-        drawRect(Brush.verticalGradient(0f to Nuit.sol, 0.22f to Nuit.sol.copy(alpha = 0f)))
+        // Au loin, la route se fond dans le sol (pas d'horizon) ; vu de dessus, il n'y a pas de loin.
+        if (!dessus) drawRect(Brush.verticalGradient(0f to Nuit.sol, 0.22f to Nuit.sol.copy(alpha = 0f)))
         panneaux(vue.panneaux, mesure)
         barre(vue, mesure)
+    }
+}
+
+/**
+ * Quand la jonction suivante arrive (à moins de 300 m), la vue passe directement de l'une à l'autre, en fondu de
+ * 200 ms (croquis 88) ; la distance qui change ne fait pas de fondu.
+ */
+@Composable
+fun CadreJonctionEnchaine(vue: VueJonction, modifier: Modifier = Modifier) {
+    val derniers = remember { mutableMapOf<Any?, VueJonction>() }
+    val cle: Any? = vue.nom to vue.modele
+    // La vue qui s'en va (pour le fondu) et celle qui vient : rien de plus n'est gardé.
+    if (cle !in derniers && derniers.isNotEmpty()) { val avant = derniers.keys.last(); derniers.keys.retainAll { it == avant } }
+    derniers[cle] = vue
+    Crossfade(cle, modifier, animationSpec = tween(200), label = "jonction") { k -> CadreJonction(derniers[k] ?: vue, Modifier.fillMaxSize()) }
+}
+
+/** Plan de dessus d'un rond-point : le numéro de chaque sortie, en gris ; celle à prendre dans une pastille cyan. */
+private fun DrawScope.sorties(d: DessinJonction, mesure: TextMeasurer) {
+    val k = density
+    val r = 11f * k
+    d.sorties.forEach { (p, n) ->
+        val c = Offset(p.x.toFloat() * size.width, p.y.toFloat() * size.height)
+        if (c.x < r || c.y < r || c.x > size.width - r || c.y > size.height - r) return@forEach
+        val prise = n == d.rang
+        drawCircle(if (prise) Nuit.route else Nuit.chaussee, if (prise) r * 1.25f else r, c)
+        if (!prise) drawCircle(Nuit.bord, r, c, style = Stroke(1.2f * k))
+        texteCentre(mesure, "$n", c.x, c.y + (if (prise) 5.5f else 4.5f) * k, if (prise) 15f else 12f, if (prise) Nuit.sol else Nuit.sourd, FontWeight.Bold)
+    }
+}
+
+/** La voiture vue de dessus : la flèche rouge liserée du téléphone (croquis 60), tournée dans le sens du tracé. */
+private fun DrawScope.voiture(v: Pair<Pt2, Double>) {
+    val (p, cap) = v
+    val k = density
+    val c = Offset(p.x.toFloat() * size.width, p.y.toFloat() * size.height)
+    val fleche = Path().apply { moveTo(0f, -13f * k); lineTo(9f * k, 9f * k); lineTo(0f, 4f * k); lineTo(-9f * k, 9f * k); close() }
+    rotate(cap.toFloat(), pivot = c) {
+        translate(c.x, c.y) {
+            drawPath(fleche, Nuit.voiture)
+            drawPath(fleche, Nuit.texte, style = Stroke(2f * k, join = StrokeJoin.Round))
+        }
     }
 }
 

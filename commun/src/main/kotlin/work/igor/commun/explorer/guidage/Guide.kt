@@ -73,13 +73,19 @@ class Guide(
     var meteo: MeteoTrajet? = null
     private var segment = 1
     private var horsRoute = 0
+    /** Les relevés de suite calés sur une autre route que l'itinéraire (CalageRoute). */
+    private var autreRoute = 0
     private var arrive = false
     var parkingsDemandes = destination.nom.contains("parking", ignoreCase = true)
     var pauseDite = false
     private val etapesA: List<Double?> = destination.etapes.map { parcours.aLongDe(it.position) }
     var derniere: Place? = null; private set
 
-    fun avance(r: Releve): Tour {
+    /**
+     * Un relevé. [routeCalee] : la route où CalageRoute l'a calé (null : pas calé) ; calé 3 relevés de suite sur une
+     * autre route que l'itinéraire, le recalcul part sans attendre la marge (une parallèle à 15 m n'est plus confondue).
+     */
+    fun avance(r: Releve, routeCalee: String? = null): Tour {
         val p = parcours
         val pl = p.place(r.point, segment) ?: return Tour(null, false, null, null)
         segment = pl.segment
@@ -94,8 +100,9 @@ class Guide(
         val ev = mutableSetOf<Evenement>()
 
         horsRoute = if (!surLaRoute && roule) horsRoute + 1 else 0
-        if (horsRoute >= 5 && r.instant - calculeA > 8_000) {
-            horsRoute = 0
+        autreRoute = if (roule && routeCalee != null && routeCalee != CalageRoute.ITINERAIRE) autreRoute + 1 else 0
+        if ((horsRoute >= 5 || autreRoute >= CalageRoute.RELEVES) && r.instant - calculeA > 8_000) {
+            horsRoute = 0; autreRoute = 0
             return Tour(pl, false, Bandeau("routes", "", "Route déviée · nouvel itinéraire", sorte = "attente"), null,
                 listOf(Annonce("Nouvel itinéraire", SorteAnnonce.ALERTE)), listOf("Route déviée · nouvel itinéraire"), setOf(Evenement.RECALCUL))
         }

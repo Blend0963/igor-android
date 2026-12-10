@@ -93,7 +93,7 @@ abstract class CapturesFleches(config: DeviceConfig) {
     private fun Tuile(p: String, rang: Int?, angle: Int?, k: androidx.compose.ui.graphics.Color = Couleurs.cyan) {
         Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val fond = Couleurs.teinte(work.igor.fleches.couleurDe(p, k), 0.22f)
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(fond), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).background(fond, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                 Manoeuvre(p, k, 44.dp, fond = fond, rang = rang, angle = angle, police = work.igor.voiture.ecrans.Barlow)
             }
             Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {

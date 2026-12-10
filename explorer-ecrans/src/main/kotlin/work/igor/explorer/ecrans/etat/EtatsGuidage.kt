@@ -160,6 +160,8 @@ class EtatGuidage {
     val confirmeArret = MutableStateFlow(false)
     /** Un autoradio reçoit le guidage (PublicationGuidage) : il affiche et il parle ; sur le socle, le téléphone ne montre que la carte. */
     val autoradioEcoute = MutableStateFlow(false)
+    /** La fenêtre de jonction ouverte (FenetreJonction) : la même pour la trame de l'autoradio et le zoom de la carte. */
+    val jonction = MutableStateFlow<work.igor.commun.guidage.JonctionOuverte?>(null)
 
     /** « Partir à l'heure » (sensor.igor_prochain_depart), hors guidage ; [departFerme] : l'heure de départ refusée. */
     val depart = MutableStateFlow<ProchainDepart?>(null)

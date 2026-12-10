@@ -5,8 +5,8 @@ package work.igor.commun.explorer
  * (aucune vue, aucun réseau, aucun Mapbox : elle se teste seule). Elle sert :
  * - la FEUILLE « Fond de carte » et les réglages d'Explorer sur le téléphone ;
  * - le SÉLECTEUR de l'autoradio (de grandes tuiles avec la pastille de
- *   lisibilité : il CHOISIT seulement, sans Standard) ;
- * - les RETOUCHES sur le téléphone fermé (un sous-ensemble sûr de couches).
+ *   lisibilité : il CHOISIT seulement, sans Standard).
+ * Les retouches (l'éditeur de cartes) sont retirées le 10 décembre 2026.
  *
  * Le même thème partout (décision de l'utilisateur), gardé par igor-geo et
  * recopié en local pour rouler hors ligne. Le contrôle de lisibilité AVERTIT
@@ -15,9 +15,6 @@ package work.igor.commun.explorer
  * 2 « lisible » — exactement comme [ThemeCartePerso.controleLisibilite].
  */
 object SelecteurThemePerso {
-
-    /** Les couches qu'on retouche sur le téléphone fermé : les plus utiles, sûres. */
-    val RETOUCHES = listOf("trace", "position", "radar", "major", "minor", "water", "earth", "city")
 
     /** Une tuile du sélecteur : son nom, sa base, ses niveaux de lisibilité et un
      *  ruban de couleurs d'aperçu (nuit et jour), sans dessiner de carte. */

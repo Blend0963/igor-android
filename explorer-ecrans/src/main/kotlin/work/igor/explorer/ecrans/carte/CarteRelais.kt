@@ -60,4 +60,6 @@ class CarteRelais : Carte {
     override fun ecouteur(e: EcouteurCarte?) { vers?.ecouteur(e) }
     override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, insignes, enRoute) }
     override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = vers?.lieuxAutour(centre, rayonM).orEmpty()
+    override suspend fun routesAutour(centre: PointGeo, rayonM: Int) = vers?.routesAutour(centre, rayonM).orEmpty()
+    override fun positionCalee(p: PositionCarte?) { vers?.positionCalee(p) }
 }

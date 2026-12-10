@@ -104,7 +104,9 @@ private val SORTIE = JonctionTrame(
     "sortie_droite", 600, cote = "d", voies = 3, voiesSortie = 1, ville = "Valombre", suivant = VirageSuivant("arrow-right-top", "Tournez à droite", 800),
     codeVoies = "s,s,s,r*r", sortieNumero = "17", numeros = listOf("N 999"), vers = "Saint-Imaginaire", route = listOf("A 99"),
 )
-private val ROND_POINT = JonctionTrame("rond_point", 180, cote = "d", branches = 5, sortie = 3, suivant = VirageSuivant("arrow-left-top", "Tournez à gauche", 220))
+private val ROND_POINT = JonctionTrame("rond_point", 60, cote = "d", branches = 5, sortie = 3, suivant = VirageSuivant("arrow-left-top", "Tournez à gauche", 220))
+/** Un carrefour compliqué (croquis 88 : la patte d'oie, deux branches à 30°), comme le téléphone l'envoie. */
+private val PATTE_OIE = JonctionTrame("patte_oie", 50, cote = "d", angle = 30, suivant = VirageSuivant("flag-checkered", "Arrivée : Bureau", 2_300))
 
 private fun guidage(t: TrameGuidage, adresse: AdresseVoiture? = null, jx: JonctionAffichee? = null): VueGuidage =
     EtatGuidage(UTC).apply { recoit(t, T0) }.vue(Ambiance(T0, adresse = adresse, jonction = jx))
@@ -202,15 +204,30 @@ abstract class CapturesGuidage(config: DeviceConfig) {
     }
 
     @Test fun jonctionRondPoint() {
-        val t = GUIDEE.copy(virage = VirageTrame("rotate-left", 180, "Au rond-point, 3e sortie", rue = "Rue des Écoles"), jonction = ROND_POINT, route = RouteTrame("Avenue de la Gare", 50))
-        val jx = JonctionAffichee(ROND_POINT, 180.0)
-        capture {
+        val t = GUIDEE.copy(virage = VirageTrame("rotate-left", 60, "Au rond-point, 3e sortie", rue = "Rue des Écoles"), jonction = ROND_POINT, route = RouteTrame("Avenue de la Gare", 50))
+        val jx = JonctionAffichee(ROND_POINT, 60.0)
+        // Croquis 88 : le rond-point vu de dessus, la voiture à 60 m sur le tracé, la sortie à prendre dans sa pastille.
+        val r = capture {
             Montage(
                 gauche = { ColonneGuidage(guidage(t, AdresseVoiture(ville = "Val-Songe"), jx), it) },
-                milieu = { CadreJonction(JonctionModele.vue(ROND_POINT, 180.0, t.virage), it) },
+                milieu = { CadreJonction(JonctionModele.vue(ROND_POINT, 60.0, t.virage), it) },
                 frise = false,
             )
         }
+        assertTrue(r.textes.any { it.contains("après le rond-point") })
+    }
+
+    @Test fun jonctionCarrefourComplique() {
+        val t = GUIDEE.copy(virage = VirageTrame("arrow-top-right", 50, "Serrez à droite", rue = "Rue des Tilleuls"), jonction = PATTE_OIE, route = RouteTrame("Rue des Tilleuls", 50))
+        val jx = JonctionAffichee(PATTE_OIE, 50.0)
+        val r = capture {
+            Montage(
+                gauche = { ColonneGuidage(guidage(t, jx = jx), it) },
+                milieu = { CadreJonction(JonctionModele.vue(PATTE_OIE, 50.0, t.virage), it) },
+                frise = false,
+            )
+        }
+        assertTrue(r.textes.any { it.contains("après le carrefour") })
     }
 
     /** Sans la jonction au milieu : la sortie et ses écussons dans la colonne, la consigne longue qui défile. */

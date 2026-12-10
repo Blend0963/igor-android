@@ -11,8 +11,12 @@ import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.LieuxEnRoute
+import work.igor.commun.explorer.SentiersWaymarked
 import work.igor.commun.explorer.ThemeApplique
+import work.igor.commun.explorer.VueRandonnee
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.Relief
+import work.igor.commun.explorer.UsageCarte
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
@@ -43,9 +47,10 @@ class LiaisonCarte(
                 .distinctUntilChanged()
                 .collect { (th, e) -> carte.theme(th, e) }
         }
-        // Une séance de la montre ouverte (demande 10) : le relief allumé tant qu'elle est là, sans toucher aux réglages gardés.
+        // Le relief selon l'usage (Relief.allume) : séance de la montre, tracé GPX affiché, trajet à pied ou à vélo,
+        // guidage voiture… sans toucher aux réglages gardés.
         launch {
-            combine(ec.reglages.map { it.calques }, etat.seance.vue.map { it != null }) { c, s -> if (s) c + Calque.RELIEF else c }
+            combine(ec.reglages, usageCarte()) { r, u -> r.calques - Calque.RELIEF + listOfNotNull(Calque.RELIEF.takeIf { Relief.allume(r.relief, u) }) }
                 .distinctUntilChanged().collect { carte.calques(it) }
         }
         // Un de mes thèmes (croquis 75) : sa variante suit l'heure (« Auto selon l'heure »), comme l'éclairage AUTO.
@@ -55,6 +60,12 @@ class LiaisonCarte(
             combine(ec.reglages.map { it.perso }.distinctUntilChanged(), etat.themes.vue, ici, minute) { id, v, p, t ->
                 ThemeApplique.de(id, v.theme(id), clair = Eclairage.AUTO.resolu(t, p, heureLocale()).clair)
             }.distinctUntilChanged().collect { carte.themePerso(it) }
+        }
+        // La randonnée : les sentiers de Waymarked Trails (calque Sentiers ou thème Randonnée), les courbes (thème Randonnée).
+        launch {
+            combine(ec.reglages.map { Calque.SENTIERS in it.calques }, etat.themeRandonnee) { s, r ->
+                VueRandonnee(SentiersWaymarked.visible(s, r), SentiersWaymarked.courbes(r))
+            }.distinctUntilChanged().collect { carte.randonnee(it) }
         }
         // Le bouton 3D / 2D : chaque appui va à la carte (sans appui, elle se penche seule selon le zoom).
         launch { ec.demande3d.collect { (rang, oui) -> if (rang > 0) carte.vue3d(oui) } }
@@ -69,6 +80,8 @@ class LiaisonCarte(
         launch {
             combine(etat.guidage.actif, etat.mode) { g, m -> g || m == ModeExplorer.TRAJET }.distinctUntilChanged().collect { carte.pointBas(it) }
         }
+        // Le zoom de jonction (croquis 86) : la carte s'y pose tant qu'elle suit ; une carte recréée (pli du Fold) le reprend.
+        launch { ec.zoomJonction.collect { carte.zoomJonction(it) } }
         launch {
             var avant: Pair<Boolean, Orientation>? = null
             // Le rang de la demande : « suivre » est toujours appliqué, même si l'état croyait la carte déjà suivie.
@@ -87,6 +100,18 @@ class LiaisonCarte(
     override fun cameraBougee(camera: CameraCarte, parLeDoigt: Boolean) = etat.carte.cameraBougee(camera, parLeDoigt)
     override fun position(p: PositionCarte) = etat.carte.recoitPosition(p)
     override fun suiviCoupe() = etat.carte.arreteSuivi()
+
+    /**
+     * Ce que la carte fait en ce moment, pour le relief. le thème Randonnée choisi compte
+     * ([ExplorerEtat.themeRandonnee]).
+     */
+    private fun usageCarte(): kotlinx.coroutines.flow.Flow<UsageCarte> {
+        val trajet = combine(etat.guidage.actif, etat.itineraires.mode) { g, m -> if (g) m else null }
+        val trace = etat.sentiers.gardees.map { l -> l.any { it.visible } }
+        return combine(etat.seance.vue.map { it != null }, trace, trajet, etat.mode, etat.themeRandonnee) { s, t, m, mode, rando ->
+            UsageCarte(seance = s, traceAffiche = t, trajet = m, trajetVoiture = mode == ModeExplorer.TRAJET, themeRandonnee = rando)
+        }.distinctUntilChanged()
+    }
 
     /** Au centième de degré (≈ 1 km) : l'éclairage ne se recalcule pas à chaque pas. */
     private fun PointGeo.arrondi() = PointGeo(Math.round(lat * 100) / 100.0, Math.round(lon * 100) / 100.0)

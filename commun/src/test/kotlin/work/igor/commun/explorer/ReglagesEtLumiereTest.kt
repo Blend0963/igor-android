@@ -15,14 +15,15 @@ class ReglagesEtLumiereTest {
         val r = ReglagesCarte()
         assertEquals(ThemeCarte.IGOR, r.theme)
         assertEquals(Eclairage.AUTO, r.eclairage)
-        assertEquals(setOf(Calque.TRAFIC, Calque.RELIEF, Calque.TRAJETS), r.calques)
+        assertEquals(setOf(Calque.TRAFIC, Calque.TRAJETS), r.calques)
+        assertEquals(ModeRelief.AUTO, r.relief)
         assertTrue(r.vue3d)
     }
 
     @Test fun `settings go to text and back`() {
         val r = ReglagesCarte(ThemeCarte.MAPBOX, Eclairage.CREPUSCULE, setOf(Calque.SENTIERS, Calque.SOUVENIRS), vue3d = false)
         val t = r.enTexte()
-        assertEquals("v=2;theme=mapbox;eclairage=crepuscule;calques=sentiers,souvenirs;vue=2d", t)
+        assertEquals("v=2;theme=mapbox;eclairage=crepuscule;calques=sentiers,relief,souvenirs;vue=2d", t)
         assertEquals(r, ReglagesCarte.lis(t))
         assertEquals(ReglagesCarte(), ReglagesCarte.lis(ReglagesCarte().enTexte()))
     }
@@ -40,7 +41,8 @@ class ReglagesEtLumiereTest {
 
     @Test fun `old settings (v=1, five backgrounds) become one of the two themes, the rest kept`() {
         // Mapbox recoloré la nuit ou en auto : c'était le thème Igor.
-        assertEquals(ReglagesCarte(ThemeCarte.IGOR, Eclairage.AUTO, setOf(Calque.TRAFIC), vue3d = false),
+        // (Le calque « relief » absent : le relief à « Jamais ».)
+        assertEquals(ReglagesCarte(ThemeCarte.IGOR, Eclairage.AUTO, setOf(Calque.TRAFIC), vue3d = false, relief = ModeRelief.JAMAIS),
             ReglagesCarte.lis("v=1;fond=mapbox;eclairage=auto;calques=trafic;vue=2d"))
         assertEquals(ThemeCarte.IGOR, ReglagesCarte.lis("v=1;fond=mapbox;eclairage=nuit").theme)
         // Un éclairage clair choisi (aube, jour, crépuscule) : seul le thème Mapbox les a.

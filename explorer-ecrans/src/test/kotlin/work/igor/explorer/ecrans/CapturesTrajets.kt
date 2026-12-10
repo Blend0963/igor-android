@@ -24,6 +24,11 @@ import work.igor.commun.explorer.Souvenir
 import work.igor.commun.explorer.Souvenirs
 import work.igor.commun.explorer.Station
 import work.igor.commun.explorer.TraceGpx
+import work.igor.commun.explorer.TracesGardees
+import work.igor.explorer.ecrans.panneaux.MesTraces
+import work.igor.explorer.ecrans.panneaux.OuvertTrace
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import work.igor.commun.explorer.Trajet
 import work.igor.commun.explorer.TrajetLocal
 import work.igor.explorer.ecrans.carte.CarteFactice
@@ -84,7 +89,9 @@ internal object DonneesTrajets {
         val s = e.sentiers
         s.gardees.value = listOf(
             TraceGpx("Boucle du Semnoz", listOf(ligne(30, PointGeo(45.8, 6.1), 0.001)), emptyList(), 12.4, 610.0),
-            TraceGpx("GR 96 · Tour du lac", listOf(ligne(30, PointGeo(45.9, 6.8), 0.001)), emptyList(), 11.4, 540.0),
+            TraceGpx("GR 96 · Tour du lac", listOf(ligne(30, PointGeo(45.9, 6.8), 0.001)), emptyList(), 11.4, 540.0, TracesGardees.COULEURS[1]),
+            TraceGpx("Crêtes du Parmelan, par le plateau et la grotte", listOf(ligne(30, PointGeo(45.95, 6.3), 0.001)), emptyList(), 9.8, 720.0,
+                TracesGardees.COULEURS[3], visible = false),
         )
         e.panneaux.ouvre(Panneau.SENTIER)
     }
@@ -142,6 +149,13 @@ private fun EcranTrajets(etat: ExplorerEtat) = Box(Modifier.fillMaxSize().backgr
     EcranExplorer(etat, ContexteExplorer(null, CarteFactice(), RienTrajets)) { FondFactice(Eclairage.NUIT) }
 }
 
+/** La liste « Mes tracés » seule, un tracé ouvert (le deuxième). */
+@Composable
+private fun ListeMesTraces(o: OuvertTrace) = Box(Modifier.fillMaxSize().background(Couleurs.carte).padding(16.dp)) {
+    val e = DonneesTrajets.randonnee(ExplorerEtat())
+    MesTraces(e.sentiers, e.sentiers.gardees.value[1].nom to o)
+}
+
 /** Une photo de remplacement (un dégradé du soir), en PNG, pour la visionneuse. */
 private fun photo(): ByteArray? = runCatching {
     val b = android.graphics.Bitmap.createBitmap(512, 340, android.graphics.Bitmap.Config.ARGB_8888)
@@ -167,6 +181,10 @@ class TrajetsShots {
     @Test fun sentier() = paparazzi.snapshot { EcranTrajets(DonneesTrajets.sentier(ExplorerEtat())) }
     /** Inventaire § 14 : la randonnée, les tracés GPX gardés. */
     @Test fun randonnee() = paparazzi.snapshot { EcranTrajets(DonneesTrajets.randonnee(ExplorerEtat())) }
+    /** « Mes tracés » : la palette ouverte sous un tracé, puis son renommage (conception GPS, § 4). */
+    @Test fun mesTracesCouleur() = paparazzi.snapshot { ListeMesTraces(OuvertTrace.COULEUR) }
+    @Test fun mesTracesRenommer() = paparazzi.snapshot { ListeMesTraces(OuvertTrace.NOM) }
+    @Test fun mesTracesSupprimer() = paparazzi.snapshot { ListeMesTraces(OuvertTrace.SUPPRIMER) }
     /** Inventaire § 18 : la visionneuse des souvenirs. */
     @Test fun souvenir() = paparazzi.snapshot { EcranTrajets(DonneesTrajets.souvenir(ExplorerEtat(), photo())) }
     /** Souvenirs sans Nextcloud. */
@@ -189,6 +207,7 @@ class TrajetsAutoradioShots {
 
     @Test fun gare() = paparazzi.snapshot { EcranTrajets(DonneesTrajets.transport(ExplorerEtat())) }
     @Test fun sentier() = paparazzi.snapshot { EcranTrajets(DonneesTrajets.sentier(ExplorerEtat())) }
+    @Test fun randonnee() = paparazzi.snapshot { EcranTrajets(DonneesTrajets.randonnee(ExplorerEtat())) }
     @Test fun mesTrajets() = paparazzi.snapshot { EcranTrajets(DonneesTrajets.trajets(ExplorerEtat())) }
     @Test fun modeTrajet() = paparazzi.snapshot { EcranTrajets(DonneesTrajets.modeTrajet(ExplorerEtat())) }
 }
