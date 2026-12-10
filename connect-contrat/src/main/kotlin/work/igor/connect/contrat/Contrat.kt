@@ -35,7 +35,14 @@ data class Etat(
 
 /** Le pouls en direct, seulement pendant un abonnement (Direct(true)). */
 @Serializable @SerialName("pouls")
-data class Pouls(val t: Long, val bpm: Int, val repos: Int? = null) : DeConnect
+data class Pouls(val t: Long, val bpm: Int, val repos: Int? = null) : DeConnect {
+    companion object {
+        const val MIN = 25
+        const val MAX = 240
+        /** Une vraie mesure : la montre dit 255 (ou 0) quand elle n'en a pas, retirée du poignet par exemple. */
+        fun valide(bpm: Int?): Boolean = bpm != null && bpm in MIN..MAX
+    }
+}
 
 enum class Sorte { Jour, Nuit, Seance, Fit }
 

@@ -1,6 +1,7 @@
 package work.igor.connect.contrat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -139,5 +140,14 @@ class WireTest {
 
     @Test fun uneSorteDeDemandeInconnueEstIgnoree() {
         assertNull(Wire.decodeDeConnect("""{"v":1,"type":"demande","sorte":"Voler"}"""))
+    }
+
+    @Test fun `un pouls valide est entre 25 et 240, 255 (aucune mesure) ne l est pas`() {
+        assertTrue(Pouls.valide(72))
+        assertTrue(Pouls.valide(25))
+        assertTrue(Pouls.valide(240))
+        assertFalse(Pouls.valide(255))
+        assertFalse(Pouls.valide(0))
+        assertFalse(Pouls.valide(null))
     }
 }

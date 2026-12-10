@@ -258,7 +258,9 @@ class Pilote(
             portee.launch {
                 s.pouls.collect { p ->
                     if (!directVoulu.value) return@collect
-                    val m = Pouls(p.t, p.bpm, p.repos)
+                    // 255 (ou 0) : la montre n'a pas de mesure (retirée du poignet) ; jamais pris pour un pouls.
+                    if (!Pouls.valide(p.bpm)) return@collect
+                    val m = Pouls(p.t, p.bpm, p.repos?.takeIf { Pouls.valide(it) })
                     _pouls.tryEmit(m)
                     envoyer(m)
                 }

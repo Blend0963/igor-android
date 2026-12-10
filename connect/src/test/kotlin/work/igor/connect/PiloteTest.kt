@@ -225,6 +225,22 @@ class PiloteTest {
     }
 
     @Test
+    fun `un pouls de 255 ou hors des bornes, montre retiree, n est jamais envoye`() = runTest {
+        val b = banc()
+        val montre = FausseMontre()
+        b.pilote.demarrer()
+        b.liaison.brancher(montre)
+        attendre { b.pilote.etat.value.connectee }
+        b.pilote.recevoir(Direct(true))
+        attendre { montre.canalPoulsOuvert() }
+        assertTrue(montre.pouls(255, 51))
+        assertTrue(montre.pouls(0, 51))
+        assertTrue(montre.pouls(72, 51))
+        attendre { b.client.messages.any { it is Pouls } }
+        assertEquals(listOf(72), b.client.messages.filterIsInstance<Pouls>().map { it.bpm })
+    }
+
+    @Test
     fun `le depart d Igor coupe le direct`() = runTest {
         val b = banc()
         val montre = FausseMontre()
