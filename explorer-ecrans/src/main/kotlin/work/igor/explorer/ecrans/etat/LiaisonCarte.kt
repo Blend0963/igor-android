@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
@@ -42,7 +43,11 @@ class LiaisonCarte(
                 .distinctUntilChanged()
                 .collect { (th, e) -> carte.theme(th, e) }
         }
-        launch { ec.reglages.map { it.calques }.distinctUntilChanged().collect { carte.calques(it) } }
+        // Une séance de la montre ouverte (demande 10) : le relief allumé tant qu'elle est là, sans toucher aux réglages gardés.
+        launch {
+            combine(ec.reglages.map { it.calques }, etat.seance.vue.map { it != null }) { c, s -> if (s) c + Calque.RELIEF else c }
+                .distinctUntilChanged().collect { carte.calques(it) }
+        }
         // Un de mes thèmes (croquis 75) : sa variante suit l'heure (« Auto selon l'heure »), comme l'éclairage AUTO.
         launch {
             val minute = kotlinx.coroutines.flow.flow { while (true) { emit(horloge()); delay(60_000) } }

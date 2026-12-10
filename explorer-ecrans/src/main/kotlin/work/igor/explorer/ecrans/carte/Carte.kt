@@ -106,6 +106,8 @@ enum class Couche {
     ITINERAIRES_AUTRES,
     ITINERAIRE,
     TRACE,
+    /** Une séance de la montre ouverte par le téléphone (demande 10), en dégradé selon l'effort ([LigneCarte.degrade]). */
+    SEANCE,
     SOUVENIRS,
     LIEUX,
     CATEGORIES,
@@ -132,6 +134,9 @@ enum class Couche {
      */
     val zoomMin: Double?
         get() = when (this) { TRANSPORTS_ARRETS -> Gares.ZOOM_STATIONS; ALERTES -> Alertes.ZOOM_INCIDENTS; else -> null }
+
+    /** Une couche dont la ligne peut être en dégradé (line-gradient, une seule ligne par couche). */
+    val degradee: Boolean get() = this == ITINERAIRE || this == SEANCE
 
     /** Le zoom à partir duquel le texte sous les épingles de cette couche s'écrit (les lignes d'une station : 15,2). */
     val zoomTitres: Double?
@@ -183,7 +188,7 @@ data class LigneCarte(
     /**
      * Le tracé coloré selon le trafic (work.igor.commun.explorer.guidage.DegradeTrafic) : des arrêts (fraction de la
      * ligne, de 0 à 1, strictement croissante ; couleur « #RRGGBB ») fondus d'un à l'autre. Vide : [couleur] unie.
-     * Seule la couche ITINERAIRE le dessine (une ligne à la fois).
+     * Seules les couches [Couche.degradee] le dessinent (ITINERAIRE, SEANCE ; une ligne à la fois).
      */
     val degrade: List<Pair<Double, String>> = emptyList(),
 )

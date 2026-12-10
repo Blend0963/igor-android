@@ -38,7 +38,7 @@ import java.time.LocalDate
  *     semaine: [{ date, pas, repos, sommeilMin }] }        (7 entrées finissant à a)
  *
  * GET montre/seances?avant=<ms>&n=<1..50>  →  { seances: [Resume], suite: <ms> | null, records: [Record] }
- *   Resume = { id, sport, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy, fitId, gps,
+ *   Resume = { id, sport, nom, categorie, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy, fitId, gps,
  *              allureMoyS, apercu: [[lat,lon]] (≤ 64), meilleurs: { "1000", "5000", "10000" } (secondes ou null),
  *              zonesS: [5 nombres], zonesMax, meteo: { temp, condition, vent, pluie, source } | null }
  *   Record = { sport, distanceM: { valeur, seance } | null, dureeS: (idem), dPlus: (idem), temps: { "1000": (idem), "5000", "10000" } }
@@ -48,6 +48,7 @@ import java.time.LocalDate
  *
  * GET montre/reglages  →  { seuilHaut, seuilBas, minutes, zonesMax?, objectifPas?, objectifKmSemaine? }  (défauts 110, 40, 10)
  * POST montre/reglages : changement strict (null retire un champ) ; rend les réglages obtenus.
+ * POST montre/seance/<id>/nom  { nom: texte | null, categorie: <Categorie.cle> | null } → { ok, nom, categorie }
  */
 
 data class JourResume(
@@ -93,6 +94,10 @@ data class SeanceResume(
     val zonesS: List<Int> = emptyList(),
     val zonesMax: Int? = null,
     val meteo: Meteo? = null,
+    /** Le nom choisi par la personne (demande 9) ; null : le titre est celui du sport. */
+    val nom: String? = null,
+    /** La catégorie choisie, sinon celle du sport de la montre. */
+    val categorie: Categorie = Categorie.deSport(sport),
 )
 
 /** Une valeur de record et la séance qui la porte. */
@@ -249,8 +254,9 @@ object LecturesSite {
         val debut = o.long("debut") ?: return null
         val meilleurs = (o["meilleurs"] as? JsonObject)?.let { m -> DISTANCES.mapNotNull { d -> m.entier(d.toString())?.takeIf { it > 0 }?.let { d to it } }.toMap() }.orEmpty()
         val zones = liste(o["zonesS"]).map { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.doubleOrNull?.takeIf { v -> v.isFinite() && v >= 0 }?.toInt() }
+        val sport = o.texte("sport")?.takeIf { it in SPORTS } ?: "autre"
         return SeanceResume(
-            id = id, sport = o.texte("sport")?.takeIf { it in SPORTS } ?: "autre", debut = debut, dureeS = o.entier("dureeS")?.takeIf { it >= 0 } ?: 0,
+            id = id, sport = sport, debut = debut, dureeS = o.entier("dureeS")?.takeIf { it >= 0 } ?: 0,
             distanceM = o.reel("distanceM"), dPlus = o.reel("dPlus"), dMoins = o.reel("dMoins"), calories = o.entier("calories"),
             poulsMoy = o.entier("poulsMoy"), poulsMax = o.entier("poulsMax"), cadenceMoy = o.entier("cadenceMoy"),
             fitId = o.texte("fitId")?.takeIf { ClientMontre.ID.matches(it) },
@@ -261,7 +267,16 @@ object LecturesSite {
             zonesS = if (zones.size == 5 && zones.all { it != null }) zones.filterNotNull() else emptyList(),
             zonesMax = o.entier("zonesMax")?.takeIf { it in 100..240 },
             meteo = (o["meteo"] as? JsonObject)?.let { Meteo(it.reel("temp"), it.texte("condition")?.take(60), it.reel("vent"), it.reel("pluie")) },
+            nom = Categorie.nettoyerNom(o.texte("nom")?.take(400)),
+            categorie = Categorie.de(o.texte("categorie")) ?: Categorie.deSport(sport),
         )
+    }
+
+    /** La réponse de `POST montre/seance/<id>/nom` : le nom et la catégorie obtenus ; null si elle est illisible. */
+    fun etiquette(s: String): Pair<String?, Categorie>? {
+        val o = objet(s) ?: return null
+        val c = Categorie.de(o.texte("categorie")) ?: return null
+        return Categorie.nettoyerNom(o.texte("nom")?.take(400)) to c
     }
 
     private fun valeurRecord(e: JsonElement?): ValeurRecord? {

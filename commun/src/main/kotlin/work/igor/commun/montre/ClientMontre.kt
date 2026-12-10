@@ -3,6 +3,8 @@ package work.igor.commun.montre
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import work.igor.commun.Answer
 import work.igor.commun.Porte
 import work.igor.commun.SiteException
@@ -20,7 +22,7 @@ import java.time.LocalDate
  * Écritures (par la file, [FileMontre]) : `POST jour`, `POST nuit`, `POST seance` (flux réduit à 5 000 points),
  * `PUT fit/<id>` (octets bruts) → `{"ok":true}` ou `{"ok":true,"deja":true}`.
  * Lectures : `GET meteo?lat&lon` (M2, [MeteoSite]), `GET resume?de&a`, `GET seances?avant&n`, `GET seance/<id>`, `GET`/`POST reglages`, lues dans
- * [LecturesSite]. Effacer : `DELETE seance/<id>`, `POST effacer-tout` avec exactement `{"confirmer":true}`.
+ * [LecturesSite]. Renommer : `POST seance/<id>/nom` ([renomme]). Effacer : `DELETE seance/<id>`, `POST effacer-tout` avec exactement `{"confirmer":true}`.
  * Quotas du site : 120 écritures et 240 lectures par minute (429 : la file s'arrête et reprend plus tard).
  */
 class ClientMontre(private val porte: Porte) {
@@ -48,6 +50,19 @@ class ClientMontre(private val porte: Porte) {
         val a = porte.appel("POST", "$BASE/reglages", r.json().toByteArray())
         if (a.status != 200) throw refus(a)
         return LecturesSite.reglages(a.body)?.takeIf { a.body.contains("\"seuilHaut\"") } ?: r
+    }
+
+    /**
+     * Renomme une séance et la range dans une catégorie (demande 9) ; un nom vide (ou null) rend le titre du sport.
+     * Rend le nom et la catégorie gardés par le site (ceux demandés si la réponse est illisible).
+     */
+    suspend fun renomme(id: String, nom: String?, categorie: Categorie): Pair<String?, Categorie> {
+        if (!ID.matches(id)) throw SiteException(400, "Identifiant de séance illisible.")
+        val propre = Categorie.nettoyerNom(nom)
+        val corps = buildJsonObject { put("nom", propre); put("categorie", categorie.cle) }.toString()
+        val a = porte.appel("POST", "$BASE/seance/$id/nom", corps.toByteArray())
+        if (a.status != 200) throw refus(a)
+        return LecturesSite.etiquette(a.body) ?: (propre to categorie)
     }
 
     /** Efface une séance du site (son FIT compris, côté site). */
