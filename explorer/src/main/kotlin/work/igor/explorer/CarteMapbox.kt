@@ -263,6 +263,7 @@ class CarteMapbox(
     fun ferme() {
         SignatureSite.retire(signature)
         signature = null
+        fournisseur?.eteins()
     }
 
     private fun styleDuSite(chemin: String, parametres: Map<String, String>) {
@@ -339,6 +340,7 @@ class CarteMapbox(
             valeur(Epingles.source(Epingles.TUILES_MAPBOX))?.let { v -> runCatching { s.addStyleSource(Epingles.SOURCE_MAPBOX, v) } }
             // Un calque qui ne dessine rien : il garde chargées les tuiles des lieux, que « Autour de moi » lit ([lieuxAutour]).
             pose(s, VEILLE_JSON)
+            pose(s, RoutesMapbox.VEILLE_JSON)
             pose(s, Epingles.calqueLieux(theme, eteintes, enVoiture))
             pose(s, Epingles.calqueArrets(eteintes, insignes))
         }
@@ -604,23 +606,31 @@ class CarteMapbox(
         return LocationPuck2D(topImage = ImageHolder.from(image))
     }
 
-    // --- la position du téléphone ---
+    // --- la position du téléphone : lue par notre fournisseur (PositionCalee.kt), le repère nourri par la position calée ---
+    private var fournisseur: FournisseurPosition? = null
+
     fun allumePosition() {
+        val f = fournisseur ?: FournisseurPosition(vue.context) { p ->
+            if (p.instant - dernierePosition >= 1000) {
+                dernierePosition = p.instant
+                ecouteur?.position(p)
+            }
+        }.also { fournisseur = it }
         vue.location.apply {
+            setLocationProvider(f)
             locationPuck = repere()
             puckBearingEnabled = true
             puckBearing = PuckBearing.COURSE
             enabled = true
-            var cap: Double? = null
-            addOnIndicatorBearingChangedListener { cap = it }
-            addOnIndicatorPositionChangedListener { p ->
-                val t = System.currentTimeMillis()
-                if (t - dernierePosition < 1000) return@addOnIndicatorPositionChangedListener
-                dernierePosition = t
-                ecouteur?.position(PositionCarte(PointGeo(p.latitude(), p.longitude()), cap, null, null, t))
-            }
         }
+        f.allume()
     }
+
+    override fun positionCalee(p: PositionCarte?) { fournisseur?.cale(p) }
+
+    /** Les routes de la voiture autour (calage) : rien sur la carte de secours, ni avant le style. */
+    override suspend fun routesAutour(centre: PointGeo, rayonM: Int): List<work.igor.commun.explorer.guidage.RouteProche> =
+        if (secours || style == null) emptyList() else RoutesMapbox.autour(carte, centre, rayonM)
 
     // --- points, lignes, zones ---
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; style?.let { remets(it, couche) } }

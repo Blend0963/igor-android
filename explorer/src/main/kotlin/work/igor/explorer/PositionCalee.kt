@@ -1,0 +1,156 @@
+package work.igor.explorer
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
+import com.mapbox.geojson.Feature
+import com.mapbox.geojson.LineString
+import com.mapbox.geojson.MultiLineString
+import com.mapbox.geojson.Point
+import com.mapbox.maps.MapboxMap
+import com.mapbox.maps.SourceQueryOptions
+import com.mapbox.maps.extension.style.expressions.generated.Expression
+import com.mapbox.maps.plugin.locationcomponent.LocationConsumer
+import com.mapbox.maps.plugin.locationcomponent.LocationProvider
+import kotlinx.coroutines.suspendCancellableCoroutine
+import work.igor.commun.explorer.Epingles
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.guidage.CalageRoute
+import work.igor.commun.explorer.guidage.Geodesie
+import work.igor.commun.explorer.guidage.RouteProche
+import work.igor.explorer.ecrans.carte.PositionCarte
+import java.util.concurrent.CopyOnWriteArraySet
+import kotlin.coroutines.resume
+
+/*
+ * Le calage sur la route côté Mapbox (conception GPS du 10 décembre 2026, § 3) : la lecture des routes autour de la
+ * voiture dans les tuiles chargées, et le fournisseur de position du repère, nourri par la position calée.
+ *
+ * Écrit sans pouvoir être construit ici (le moteur ne se télécharge qu'avec le jeton de GitHub Actions) : à essayer
+ * sur l'appareil. Les appels au moteur sont ceux déjà employés par CarteMapbox (querySourceFeatures), plus l'interface
+ * LocationProvider du composant de position (registerLocationConsumer / unRegisterLocationConsumer) et deux
+ * méthodes de LocationConsumer (onLocationUpdated, onBearingUpdated) : c'est la part à vérifier d'abord.
+ */
+
+/** Les routes de la voiture autour d'un point, lues dans la source Mapbox Streets d'Igor (couche « road »). */
+internal object RoutesMapbox {
+    /**
+     * Un calque qui ne dessine rien : il garde chargées les tuiles des routes dès le zoom 11 (la carte suivie en
+     * voiture descend jusqu'à 13,7), comme le calque de veille des lieux.
+     */
+    val VEILLE_JSON = """{"id":"igor-mbx-veille-routes","type":"line","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"road","minzoom":11,"paint":{"line-opacity":0,"line-width":1}}"""
+
+    suspend fun autour(carte: MapboxMap, centre: PointGeo, rayonM: Int): List<RouteProche> = suspendCancellableCoroutine { suite ->
+        fun rends(l: List<RouteProche>) { if (suite.isActive) suite.resume(l) }
+        runCatching {
+            carte.querySourceFeatures(Epingles.SOURCE_MAPBOX, SourceQueryOptions(listOf("road"), Expression.literal(true))) { r ->
+                rends(runCatching {
+                    r.value.orEmpty().flatMap { q -> lis(q.queriedFeature.feature, centre, rayonM) }.take(400)
+                }.getOrDefault(emptyList()))
+            }
+        }.onFailure { rends(emptyList()) }
+    }
+
+    /** Un élément « road » : ses lignes proches, s'il est d'une classe où roule une voiture. */
+    private fun lis(f: Feature, centre: PointGeo, rayonM: Int): List<RouteProche> {
+        val classe = texte(f, "class")
+        if (!CalageRoute.pourLaVoiture(classe)) return emptyList()
+        val lignes: List<List<Point>> = when (val g = f.geometry()) {
+            is LineString -> listOf(g.coordinates())
+            is MultiLineString -> g.coordinates()
+            else -> return emptyList()
+        }
+        // Le même identifiant d'un morceau de tuile à l'autre ; sinon le nom et la classe.
+        val id = f.id() ?: "${texte(f, "name").orEmpty()}|$classe|${lignes.firstOrNull()?.firstOrNull()?.let { "%.4f,%.4f".format(java.util.Locale.ROOT, it.latitude(), it.longitude()) }}"
+        val sens = texte(f, "oneway") == "true" || runCatching { f.getBooleanProperty("oneway") }.getOrNull() == true
+        return lignes.mapNotNull { l ->
+            val pts = l.map { PointGeo(it.latitude(), it.longitude()) }
+            if (pts.size < 2) return@mapNotNull null
+            val d = Geodesie.surLigne(centre, pts)?.distance ?: return@mapNotNull null
+            if (d > rayonM) null else RouteProche(id, pts, sens)
+        }
+    }
+
+    private fun texte(f: Feature, nom: String): String? = runCatching { f.getStringProperty(nom) }.getOrNull()
+}
+
+/**
+ * Le fournisseur de position du repère : il lit lui-même le GPS du téléphone (et le réseau, faute de GPS récent),
+ * donne chaque position brute à [surBrut] (les écrans, qui calent), et montre au repère la position calée
+ * ([cale]) tant qu'elle est fraîche, sinon la brute.
+ */
+internal class FournisseurPosition(context: Context, private val surBrut: (PositionCarte) -> Unit) : LocationProvider {
+    private val gestionnaire = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+    private val consommateurs = CopyOnWriteArraySet<LocationConsumer>()
+    private var derniere: PositionCarte? = null
+    private var calee: PositionCarte? = null
+    private var dernierGps = 0L
+    private var allume = false
+    private val ecoute = LocationListener { l -> recois(l) }
+
+    override fun registerLocationConsumer(locationConsumer: LocationConsumer) {
+        consommateurs += locationConsumer
+        (calee?.takeIf(::fraiche) ?: derniere)?.let { montre(it, locationConsumer) }
+    }
+
+    override fun unRegisterLocationConsumer(locationConsumer: LocationConsumer) {
+        consommateurs -= locationConsumer
+    }
+
+    /** Le GPS et le réseau, une fois par seconde, sur le fil principal. Sans permission : rien (la carte la demande). */
+    @SuppressLint("MissingPermission")
+    fun allume() {
+        val g = gestionnaire ?: return
+        if (allume) return
+        allume = true
+        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) runCatching {
+            if (g.isProviderEnabled(p)) g.requestLocationUpdates(p, 1000L, 0f, ecoute, Looper.getMainLooper())
+        }
+        runCatching { g.getLastKnownLocation(LocationManager.GPS_PROVIDER) ?: g.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()?.let(::recois)
+    }
+
+    fun eteins() {
+        allume = false
+        runCatching { gestionnaire?.removeUpdates(ecoute) }
+    }
+
+    /** La position calée par les écrans (null : la brute reprend la main). */
+    fun cale(p: PositionCarte?) {
+        calee = p
+        (p ?: derniere)?.let { q -> consommateurs.forEach { montre(q, it) } }
+    }
+
+    private fun recois(l: Location) {
+        val t = System.currentTimeMillis()
+        if (l.provider == LocationManager.GPS_PROVIDER) dernierGps = t
+        else if (t - dernierGps < GPS_RECENT_MS) return
+        val p = PositionCarte(
+            PointGeo(l.latitude, l.longitude),
+            if (l.hasBearing()) l.bearing.toDouble() else null,
+            if (l.hasSpeed()) l.speed.toDouble() else null,
+            if (l.hasAccuracy()) l.accuracy.toDouble() else null,
+            t,
+        )
+        derniere = p
+        surBrut(p)
+        // Calée et fraîche : le repère attend la position calée de ce relevé (elle suit aussitôt).
+        if (calee?.let(::fraiche) != true) consommateurs.forEach { montre(p, it) }
+    }
+
+    private fun fraiche(p: PositionCarte) = System.currentTimeMillis() - p.instant < CALEE_FRAICHE_MS
+
+    private fun montre(p: PositionCarte, c: LocationConsumer) {
+        c.onLocationUpdated(Point.fromLngLat(p.point.lon, p.point.lat))
+        p.cap?.let { c.onBearingUpdated(it) }
+    }
+
+    companion object {
+        /** Une position réseau n'est prise que sans GPS depuis 10 s. */
+        const val GPS_RECENT_MS = 10_000L
+        /** Au-delà de 3 s sans position calée, le repère reprend la brute. */
+        const val CALEE_FRAICHE_MS = 3_000L
+    }
+}
