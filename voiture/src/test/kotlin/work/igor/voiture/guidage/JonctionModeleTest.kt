@@ -182,4 +182,48 @@ class JonctionModeleTest {
         fun pre(n: Int) = JonctionModele.hauteurCamera(JonctionModele.modele("preselection", ParamsJonction(voiesCode = n, voieAPrendre = n - 1, angle = 90))!!, 456.0 / 360)
         assertEquals(40.0, pre(3), 0.0); assertTrue(pre(12) >= pre(3))
     }
+    @Test fun `the top view - roundabouts and complicated crossroads, the perspective kept for the motorway and the preselection`() {
+        for (nom in listOf("rond_point", "carrefour", "patte_oie", "t")) assertTrue(nom, JonctionModele.planDessus(nom))
+        for (nom in listOf("sortie_droite", "sortie_gauche", "bifurcation", "echangeur", "insertion", "preselection", "demi_tour", "peage", "inconnu")) assertFalse(nom, JonctionModele.planDessus(nom))
+        assertTrue(JonctionModele.vue(JonctionTrame("rond_point", 60, sortie = 3), 60.0, null).dessus)
+        assertFalse(JonctionModele.vue(JonctionTrame("sortie_droite", 400), 400.0, null).dessus)
+    }
+
+    @Test fun `the top view of a roundabout - the ring and the exit fit above the bar at both sizes, the exits numbered`() {
+        val m = JonctionModele.modele("rond_point", ParamsJonction(sortie = 3, bras = listOf(90, 0, -90)))!!
+        assertEquals(3, m.rang); assertEquals(3, m.sorties.size)
+        // Les milieux de l'écran Route à 1024 × 600 et 1280 × 720 (≈ 0,95 et 1,1), et plus large.
+        for (aspect in listOf(0.95, 1.1, 1.6)) {
+            val c = JonctionModele.cadreDessus(m, aspect)
+            val d = JonctionModele.dessinDessus(m, aspect)
+            val il = m.ilot!!
+            for (a in 0 until 360 step 15) {
+                val q = Pt(il.centre.x + (il.rayon + lw * 2) * kotlin.math.cos(Math.toRadians(a.toDouble())), il.centre.z + (il.rayon + lw * 2) * kotlin.math.sin(Math.toRadians(a.toDouble())))
+                val p = JonctionModele.projetteDessus(c, aspect, q)
+                assertTrue("$aspect $a $p", p.x in 0.05..0.95 && p.y in JonctionModele.HAUT_DESSUS - 1e-9..JonctionModele.BAS_DE_VUE + 1e-9)
+            }
+            // Le nord en haut : ce qui est devant est plus haut à l'écran ; l'anneau reste rond (même échelle en x et en y).
+            val o = JonctionModele.projetteDessus(c, aspect, il.centre)
+            val e = JonctionModele.projetteDessus(c, aspect, Pt(il.centre.x + 10, il.centre.z))
+            val n = JonctionModele.projetteDessus(c, aspect, Pt(il.centre.x, il.centre.z + 10))
+            assertTrue(n.y < o.y)
+            assertEquals((e.x - o.x) * aspect, o.y - n.y, 1e-9)
+            assertEquals(listOf(1, 2, 3), d.sorties.map { it.second }); assertEquals(3, d.rang)
+            assertTrue(d.trace.points.size > 10 && d.ilot != null)
+        }
+    }
+
+    @Test fun `the car on the top view moves along the trace with the distance`() {
+        val m = JonctionModele.modele("rond_point", ParamsJonction(sortie = 2))!!
+        val (loin, capLoin) = JonctionModele.voitureDessus(m, 1.1, 60.0)
+        val (pres, _) = JonctionModele.voitureDessus(m, 1.1, 10.0)
+        val (dedans, _) = JonctionModele.voitureDessus(m, 1.1, -20.0)
+        assertTrue(pres.y < loin.y); assertEquals(0.0, capLoin, 1.0)
+        assertTrue("on fait le tour par la droite", dedans.x > pres.x + 0.05)
+        assertTrue(dedans.y < pres.y)
+        // Avant le début du tracé : au début ; au-delà : au bout, jamais hors du nombre.
+        val (avant, _) = JonctionModele.voitureDessus(m, 1.1, 5_000.0)
+        assertTrue(avant.x.isFinite() && avant.y.isFinite())
+    }
 }
+
