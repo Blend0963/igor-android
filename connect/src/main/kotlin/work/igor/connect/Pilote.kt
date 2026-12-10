@@ -24,6 +24,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.connect.contrat.Accuser
 import work.igor.connect.contrat.Appairer
 import work.igor.connect.contrat.Appel
+import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.Demande
 import work.igor.connect.contrat.Direct
@@ -183,6 +184,8 @@ class Pilote(
                 musique = o
                 if (session != null) versMontre.trySend(o)
             }
+            // Un parcours arrive avec ses points, par un fichier : voir parcours().
+            is EnvoyerParcours -> Unit
         }
     }
 

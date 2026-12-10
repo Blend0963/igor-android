@@ -78,6 +78,23 @@ data class Demande(
     val texte: String? = null,
 ) : DeConnect
 
+/** Où en est l'envoi d'un parcours à la montre ([EnvoyerParcours]). [raison] : une valeur de [RaisonParcours]. */
+@Serializable @SerialName("parcoursEtat")
+data class ParcoursEtat(val id: String, val etape: EtapeParcours, val pourcent: Int = 0, val raison: String? = null) : DeConnect
+
+enum class EtapeParcours { Envoi, Envoye, Refuse }
+
+/** Les raisons d'un refus, liste fermée (une autre est lue comme [INVALIDE]). */
+object RaisonParcours {
+    const val MONTRE_ABSENTE = "montre_absente"
+    const val NON_PRIS = "non_pris_en_charge"
+    const val OCCUPE = "occupe"
+    const val INVALIDE = "fichier_invalide"
+    const val COUPURE = "coupure"
+    const val MONTRE_REFUSE = "refuse_par_montre"
+    val TOUTES = setOf(MONTRE_ABSENTE, NON_PRIS, OCCUPE, INVALIDE, COUPURE, MONTRE_REFUSE)
+}
+
 // ---------- D'Igor vers Connect ----------
 
 @Serializable
@@ -128,6 +145,16 @@ data object Appairer : VersConnect
 /** Les réglages de Connect. [synchroMin] : 5, 15, 30 ou 60. */
 @Serializable @SerialName("reglages")
 data class Reglages(val synchroMin: Int) : VersConnect
+
+/**
+ * Envoyer un parcours à la montre (conception : atelier, architecture/2026-12-10-gpx-vers-montre.md). Voyage en
+ * `QUOI_FICHIER` (voir [Canal]) : ce message en en-tête, et les [points] dans le fichier, au format de [PointsFichier].
+ * [id] : un uuid, que reprennent les [ParcoursEtat] de la réponse. [virages] : annoncer les virages sur la montre.
+ */
+@Serializable @SerialName("parcours")
+data class EnvoyerParcours(val id: String, val nom: String, val virages: Boolean, val points: Int) : VersConnect {
+    companion object { const val POINTS_MAX = 200_000; const val NOM_MAX = 15 }
+}
 
 /**
  * Un moment de la météo : [t] en ms, [temp] et [ressentie] en °C, [code] : code météo de l'OMM (WMO 0 à 99, celui
