@@ -10,7 +10,8 @@ package work.igor.connect.contrat
  * - `what` = [QUOI_FICHIER] : la réponse à Lire. `CLE_JSON` porte l'en-tête (Fichier) et `CLE_FICHIER` un
  *   `ParcelFileDescriptor` ouvert en lecture seule sur la donnée. Dans l'autre sens, Igor envoie aussi un
  *   `QUOI_FICHIER` : l'en-tête est un [EnvoyerParcours], le descripteur porte ses points ([PointsFichier]) ; Connect ne
- *   lit pas plus de `POINTS_MAX × 12` octets.
+ *   lit pas plus de `POINTS_MAX × 12` octets. L'en-tête peut aussi être un [ImporterFit] : le descripteur porte alors
+ *   un fichier FIT de l'historique de Gadgetbridge ([ImporterFit.TAILLE_MAX] octets au plus).
  *
  * Connect vérifie aussi, à la liaison, que l'appelant est le paquet [PAQUET_IGOR] ; Igor vérifie que le service vient
  * du paquet [PAQUET_CONNECT] signé de la même clé.
