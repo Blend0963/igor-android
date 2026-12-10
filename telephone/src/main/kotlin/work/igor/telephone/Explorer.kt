@@ -33,6 +33,23 @@ object Explorer {
     fun ouvre(ctx: Context) {
         runCatching { ctx.startActivity(Intent().setComponent(composant(ctx)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
+
+    /**
+     * Ouvre Explorer sur une séance de la montre (demande 10) : le tracé est déjà posé dans
+     * [work.igor.commun.montre.SeanceExplorer] (même processus) ; l'Intent ne porte qu'un drapeau, aucune donnée.
+     * Faux si Explorer n'est pas dans l'application.
+     */
+    fun ouvreSeance(ctx: Context): Boolean {
+        if (!present(ctx)) return false
+        return runCatching {
+            ctx.startActivity(Intent().setComponent(composant(ctx)).putExtra(EXTRA_SEANCE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Le même nom que `ExplorerActivity.EXTRA_SEANCE` (le module `explorer` n'est pas toujours là). */
+    const val EXTRA_SEANCE = "igor.seance"
 }
 
 /** L'application : branche le client du site pour Explorer, ouvert aussi par sa propre icône. */

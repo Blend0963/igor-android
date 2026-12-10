@@ -85,6 +85,29 @@ class FausseMontre(
     /** Lire chaque notification annoncée (5034) ; sinon la montre ne fait rien. */
     var lireNotifications = true
 
+    // ---------- L'envoi d'un fichier vers la montre (5005, 5003, 5004) ----------
+    /** Les fichiers que l'application a demandé à créer : (type, sous-type, taille). */
+    val creations = mutableListOf<Triple<Int, Int, Int>>()
+    /** Les fichiers reçus en entier. */
+    val fichiersRecus = mutableListOf<ByteArray>()
+    /** La réponse à la création (CreateStatus : 0 OK, 2 NO_SPACE, 3 UNSUPPORTED…). */
+    var statutCreation = 0
+    /** Couper la liaison au lieu d'accepter ce morceau (numéro à partir de 0). */
+    var couperEnvoiAu: Int? = null
+    /** Ne plus rien répondre à partir de ce morceau. */
+    var muetteAu: Int? = null
+    /** Refuser ce morceau (TransferStatus 2, CRC faux). */
+    var refuserMorceau: Int? = null
+    /** La taille maximale annoncée en réponse à la demande d'envoi (null : la taille demandée). */
+    var tailleMaxAnnoncee: Int? = null
+    private var envoi: Envoi? = null
+
+    private class Envoi(val taille: Int) {
+        val octets = ByteArrayOutputStream()
+        var crc = 0
+        var morceaux = 0
+    }
+
     private val decodeur = CobsCoDec()
     private val canaux = linkedMapOf<Int, Int>() // service → canal
     private var transfert: Transfert? = null
@@ -180,6 +203,9 @@ class FausseMontre(
             5033 -> miseAJourNotification(l)
             5035 -> donneesNotification(l)
             5043, 5044 -> protobuf(type, l)
+            5005 -> creation(l)
+            5003 -> demandeEnvoi(l)
+            5004 -> morceauRecu(l)
             5011 -> {
                 definitionsFit += message
                 envoyer(5000, octetsLE { putShort(5011); put(0); put(0) }) // APPLIED
@@ -216,6 +242,50 @@ class FausseMontre(
             }
             5036 -> abonnementConfirme = true
             5042 -> commandesMusique = List(l.get().toInt()) { l.get().toInt() }
+        }
+    }
+
+    private fun creation(l: ByteBuffer) {
+        val taille = l.int
+        val type = l.get().toInt() and 0xff
+        val sousType = l.get().toInt() and 0xff
+        creations += Triple(type, sousType, taille)
+        if (statutCreation == 0) envoi = Envoi(taille)
+        envoyer(5000, octetsLE {
+            putShort(5005); put(0); put(statutCreation.toByte()); putShort(0x42); put(type.toByte()); put(sousType.toByte()); putShort(1)
+        })
+    }
+
+    private fun demandeEnvoi(l: ByteBuffer) {
+        val index = l.short.toInt() and 0xffff
+        val taille = l.int
+        check(index == 0x42) { "index $index" }
+        check(taille == envoi?.taille) { "taille $taille" }
+        envoyer(5000, octetsLE { putShort(5003); put(0); put(0); putInt(0); putInt(tailleMaxAnnoncee ?: taille); putShort(0) })
+    }
+
+    private fun morceauRecu(l: ByteBuffer) {
+        val e = envoi ?: error("morceau sans envoi")
+        l.get() // drapeaux
+        val crc = l.short.toInt() and 0xffff
+        val position = l.int
+        val donnees = ByteArray(l.remaining()).also { l.get(it) }
+        check(position == e.octets.size()) { "décalage $position pour ${e.octets.size()}" }
+        if (couperEnvoiAu == e.morceaux) { couper(); return }
+        if (muetteAu == e.morceaux) return
+        if (refuserMorceau == e.morceaux) {
+            envoyer(5000, octetsLE { putShort(5004); put(0); put(2); putInt(position) })
+            envoi = null
+            return
+        }
+        e.crc = ChecksumCalculator.computeCrc(e.crc, donnees, 0, donnees.size)
+        check(crc == e.crc) { "CRC du morceau faux" }
+        e.octets.write(donnees)
+        e.morceaux++
+        envoyer(5000, octetsLE { putShort(5004); put(0); put(0); putInt(e.octets.size()) })
+        if (e.octets.size() >= e.taille) {
+            fichiersRecus += e.octets.toByteArray()
+            envoi = null
         }
     }
 

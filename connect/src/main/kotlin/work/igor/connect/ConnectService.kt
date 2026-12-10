@@ -18,11 +18,14 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.DeConnect
+import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.Fichier
+import work.igor.connect.contrat.PointsFichier
 import work.igor.connect.contrat.Wire
 import java.io.File
 
@@ -88,15 +91,61 @@ class ConnectService : Service() {
     // ---------- Les messages d'Igor ----------
 
     private fun recevoir(msg: Message) {
-        if (msg.what != Canal.QUOI_JSON) return
+        if (msg.what != Canal.QUOI_JSON && msg.what != Canal.QUOI_FICHIER) return
         if (!estIgor(msg.sendingUid)) {
             connect.journal.note(Evenement.ClientRefuse)
+            fermerDescripteur(msg)
             return
         }
         msg.replyTo?.let { if (it != clientCourant) lier(it) }
-        val texte = msg.data?.getString(Canal.CLE_JSON) ?: return
-        val ordre = Wire.decodeVersConnect(texte) ?: return // version plus récente, type inconnu : ignoré
-        connect.pilote.recevoir(ordre)
+        val texte = msg.data?.getString(Canal.CLE_JSON)
+        val ordre = texte?.let { Wire.decodeVersConnect(it) } // version plus récente, type inconnu : ignoré
+        if (msg.what == Canal.QUOI_FICHIER) {
+            val pfd = descripteur(msg)
+            if (ordre !is EnvoyerParcours) {
+                fermer(pfd)
+                return
+            }
+            // Les points sont lus hors du fil principal, bornés à ce que l'en-tête annonce.
+            connect.scope.launch(Dispatchers.IO) { connect.pilote.parcours(ordre, pfd?.let { lirePoints(it, ordre.points) }) }
+            return
+        }
+        if (ordre != null) connect.pilote.recevoir(ordre)
+    }
+
+    private fun descripteur(msg: Message): ParcelFileDescriptor? = try {
+        val b = msg.data ?: return null
+        b.classLoader = ParcelFileDescriptor::class.java.classLoader
+        @Suppress("DEPRECATION")
+        b.getParcelable(Canal.CLE_FICHIER) as? ParcelFileDescriptor
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun fermerDescripteur(msg: Message) = fermer(descripteur(msg))
+
+    private fun fermer(pfd: ParcelFileDescriptor?) {
+        try {
+            pfd?.close()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Au plus `points` × 12 octets : un octet de trop, et le fichier est refusé (null). */
+    private fun lirePoints(pfd: ParcelFileDescriptor, points: Int): ByteArray? = try {
+        ParcelFileDescriptor.AutoCloseInputStream(pfd).use { entree ->
+            val attendu = points * PointsFichier.OCTETS
+            val tampon = ByteArray(attendu + 1)
+            var lu = 0
+            while (lu < tampon.size) {
+                val n = entree.read(tampon, lu, tampon.size - lu)
+                if (n < 0) break
+                lu += n
+            }
+            if (lu == attendu) tampon.copyOf(attendu) else null
+        }
+    } catch (_: Exception) {
+        null
     }
 
     private fun estIgor(uid: Int): Boolean =

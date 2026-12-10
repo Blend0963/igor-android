@@ -15,7 +15,8 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 // Repris de Gadgetbridge (commit 87c7c32), modifié pour Igor Connect :
-// - seulement la réception des fichiers (l'envoi vers la montre n'est pas repris) ;
+// - la réception des fichiers, et un envoi réduit à un seul type : les parcours (COURSES), un à la fois, sans file
+//   d'attente ni notification Android ; tout autre type est refusé par initiateUpload (liste blanche) ;
 // - le fichier reçu est remis à GarminSupport.onFileDownloaded (au lieu d'être écrit sur le stockage) ;
 // - pas de synchronisation « V2 » (protobuf) ni de repli RFCOMM ; onDirectoryParsed signale la fin du répertoire ;
 // - pas de réglage « fichiers inconnus » (éteint par défaut dans Gadgetbridge) ;
@@ -36,7 +37,13 @@ import java.io.File;
 import java.util.Date;
 
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.deviceevents.FileDownloadedDeviceEvent;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.CreateFileMessage;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.DownloadRequestMessage;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.SystemEventMessage;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.UploadRequestMessage;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.status.CreateFileStatusMessage;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.status.FileTransferDataStatusMessage;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.status.UploadRequestStatusMessage;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.FileAvailableMessage;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.FileTransferDataMessage;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.FilterMessage;
@@ -74,6 +81,12 @@ public class FileTransferHandler implements MessageHandler {
             download.processDownloadChunkedMessage((FileTransferDataMessage) message);
         else if (message instanceof SynchronizationMessage)
             return processSynchronizationMessage((SynchronizationMessage) message);
+        else if (message instanceof CreateFileStatusMessage created)
+            return upload == null ? null : upload.created(created);
+        else if (message instanceof UploadRequestStatusMessage accepted)
+            return upload == null ? null : upload.accepted(accepted);
+        else if (message instanceof FileTransferDataStatusMessage chunkStatus)
+            return upload == null ? null : upload.chunkAcknowledged(chunkStatus);
         else if (message instanceof FilterStatusMessage)
             return initiateDownload();
         else if (message instanceof FileAvailableMessage available) {
@@ -86,7 +99,11 @@ public class FileTransferHandler implements MessageHandler {
     private FilterMessage processSynchronizationMessage(SynchronizationMessage message) {
         if (!message.shouldProceed())
             return null;
-        // Igor Connect n'envoie pas de fichier à la montre : le filtre part tout de suite.
+        // Comme Gadgetbridge : pendant un envoi, le filtre (et donc les téléchargements) attend la fin de l'envoi.
+        if (upload != null) {
+            filterDeferred = true;
+            return null;
+        }
         return new FilterMessage(ONLY_NEW_3);
     }
 
@@ -102,6 +119,133 @@ public class FileTransferHandler implements MessageHandler {
 
     public DirectoryEntry getDeviceXmlDirectoryEntry() {
         return new DirectoryEntry(0xFFFD, FileType.FILETYPE.DEVICE_XML, 0xFFFD, 0, 0, 0, new Date());
+    }
+
+    // ---------- Igor Connect : l'envoi d'un parcours vers la montre ----------
+
+    /** Les parcours les plus longs (200 000 points) font quelques Mo ; au-delà, refus. */
+    public static final int MAX_UPLOAD_SIZE = 16 * 1024 * 1024;
+
+    public interface UploadListener {
+        void onProgress(int percentage);
+
+        void onComplete(boolean success);
+    }
+
+    @Nullable
+    private Upload upload;
+    private boolean filterDeferred;
+
+    public boolean isUploading() {
+        return upload != null;
+    }
+
+    /**
+     * La seule porte d'envoi vers la montre. Liste blanche : seul un parcours (COURSES, 128/6) peut partir ; tout autre
+     * type (micrologiciel, réglages, applications…) lève IllegalArgumentException. Un envoi à la fois.
+     */
+    public CreateFileMessage initiateUpload(byte[] contents, FileType.FILETYPE filetype, @Nullable UploadListener listener) {
+        if (filetype != FileType.FILETYPE.COURSES)
+            throw new IllegalArgumentException("Seuls les parcours peuvent partir vers la montre");
+        if (contents == null || contents.length == 0 || contents.length > MAX_UPLOAD_SIZE)
+            throw new IllegalArgumentException("Taille de fichier refusée");
+        if (upload != null)
+            throw new IllegalStateException("Un envoi est déjà en cours");
+        upload = new Upload(contents, listener);
+        return new CreateFileMessage(contents.length, FileType.FILETYPE.COURSES);
+    }
+
+    /** L'envoi est abandonné (coupure, silence de la montre) : rien n'est gardé, l'envoi suivant repart de zéro. */
+    /** Igor Connect : une synchronisation abandonnée (montre muette) oublie le téléchargement en cours. */
+    public void abandonDownload() {
+        download.setCurrentlyDownloading(null);
+    }
+
+    public void abandonUpload() {
+        final Upload u = upload;
+        if (u != null) u.finish(false);
+    }
+
+    /** Le filtre que la montre attend depuis une synchronisation lancée pendant l'envoi, ou null. */
+    @Nullable
+    public FilterMessage takeDeferredFilter() {
+        if (!filterDeferred || upload != null) return null;
+        filterDeferred = false;
+        return new FilterMessage(ONLY_NEW_3);
+    }
+
+    private class Upload {
+        private final byte[] data;
+        @Nullable
+        private final UploadListener listener;
+        private int position;
+        private int runningCrc;
+
+        Upload(byte[] data, @Nullable UploadListener listener) {
+            this.data = data;
+            this.listener = listener;
+        }
+
+        GFDIMessage created(CreateFileStatusMessage status) {
+            if (!status.canProceed()) return fail("création refusée");
+            // Igor Connect : la montre doit avoir créé un fichier de parcours, rien d'autre.
+            if (status.getFiletype() != FileType.FILETYPE.COURSES) return fail("type créé inattendu");
+            return new UploadRequestMessage(status.getFileIndex(), data.length);
+        }
+
+        GFDIMessage accepted(UploadRequestStatusMessage status) {
+            if (!status.canProceed() || status.getDataOffset() != position) return fail("envoi refusé");
+            // Igor Connect : un fichier plus gros que ce que la montre accepte ne part pas.
+            if (status.getMaxFileSize() < data.length) return fail("fichier trop gros pour la montre");
+            return take();
+        }
+
+        GFDIMessage chunkAcknowledged(FileTransferDataStatusMessage status) {
+            if (!status.canProceed()) return fail("morceau refusé");
+            if (status.getDataOffset() >= data.length && position >= data.length) {
+                progress(100);
+                finish(true);
+                return new SystemEventMessage(SystemEventMessage.GarminSystemEventType.SYNC_COMPLETE, 0);
+            }
+            if (status.getDataOffset() != position) return fail("décalage inattendu");
+            progress((int) (100L * position / data.length));
+            return take();
+        }
+
+        private FileTransferDataMessage take() {
+            final int offset = position;
+            final int size = Math.min(data.length - position, Math.max(1, maxPacketSize - 13)); // la charge utile d'un morceau
+            final byte[] chunk = new byte[size];
+            System.arraycopy(data, position, chunk, 0, size);
+            runningCrc = ChecksumCalculator.computeCrc(runningCrc, chunk, 0, size);
+            position += size;
+            return new FileTransferDataMessage(chunk, offset, runningCrc);
+        }
+
+        private GFDIMessage fail(String why) {
+            LOG.warn("Envoi vers la montre arrêté : {}", why);
+            finish(false);
+            return null;
+        }
+
+        private void progress(int percentage) {
+            if (listener == null) return;
+            try {
+                listener.onProgress(percentage);
+            } catch (final Exception e) {
+                LOG.error("Upload progress listener failed", e);
+            }
+        }
+
+        void finish(boolean success) {
+            if (upload == this) upload = null;
+            if (listener == null) return;
+            try {
+                listener.onComplete(success);
+            } catch (final Exception e) {
+                LOG.error("Upload completion listener failed", e);
+            }
+        }
     }
 
     public class Download {
