@@ -23,11 +23,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEvent
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventBatteryInfo
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCallControl
+import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventFindPhone
+import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventMusicControl
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventNotificationControl
+import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCapability
+import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiDeviceStatus
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiSmartProto.Smart
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.FileTransferHandler
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.FileType
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.FitLocalMessageHandler
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.GarminSupport
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.MessageHandler
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.NotificationsHandler
@@ -39,9 +44,11 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.deviceevents.
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.deviceevents.FileDownloadedDeviceEvent
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.deviceevents.MaxPacketSizeDeviceEvent
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.deviceevents.NotificationSubscriptionDeviceEvent
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.deviceevents.WeatherRequestDeviceEvent
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.CurrentTimeRequestMessage
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.DeviceInformationMessage
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.GFDIMessage
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.MusicControlEntityUpdateMessage
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.SetDeviceSettingsMessage
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.SetFileFlagsMessage
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.SupportedFileTypesMessage
@@ -50,6 +57,13 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.Syst
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.status.FilterStatusMessage
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.status.NotificationSubscriptionStatusMessage
 import org.slf4j.LoggerFactory
+import work.igor.connect.contrat.CommandeMusique
+import work.igor.connect.contrat.Demande
+import work.igor.connect.contrat.Meteo
+import work.igor.connect.contrat.Musique
+import work.igor.connect.contrat.SorteDemande
+import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -113,12 +127,28 @@ class Session(
     private val fichiers = FileTransferHandler(support)
     private val protobufs = ProtocolBufferHandler(support)
     internal val notificationsHandler = NotificationsHandler()
-    private val gestionnaires: List<MessageHandler> = listOf(fichiers, protobufs, notificationsHandler)
+    /** Les gestionnaires des messages ; un envoi de météo en FIT y ajoute le sien le temps de l'envoi. */
+    private val gestionnaires = CopyOnWriteArrayList<MessageHandler>(listOf(fichiers, protobufs, notificationsHandler))
 
     private val _etat = MutableStateFlow(EtatSession())
     val etat: StateFlow<EtatSession> = _etat.asStateFlow()
     private val _pouls = MutableSharedFlow<PoulsBrut>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val pouls: Flow<PoulsBrut> = _pouls.asSharedFlow()
+
+    private val _demandes = MutableSharedFlow<Demande>(extraBufferCapacity = 64)
+    /** Les appuis sur la montre qui vont à Igor tels quels : trouver le téléphone (5039, 5040), musique (5041). */
+    val demandes: Flow<Demande> = _demandes.asSharedFlow()
+
+    private val _meteoDemandee = MutableSharedFlow<Boolean>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** La montre a demandé la météo (HTTP ou FIT 5014) : true si elle a été servie, false si rien n'était gardé. */
+    val meteoDemandee: Flow<Boolean> = _meteoDemandee.asSharedFlow()
+
+    /** La météo servie à la montre (celle d'Igor, traduite) ; null : les demandes sont refusées. */
+    @Volatile private var meteo: WeatherSpec? = null
+    private var capacites: Set<GarminCapability> = emptySet()
+    private var taillePaquet = TAILLE_PAQUET_PAR_DEFAUT
+    private var envoiMeteo: FitLocalMessageHandler? = null
+    private var debutEnvoiMeteo = 0L
 
     /** Pour Notifications : la montre est-elle abonnée (5036) ? */
     internal val abonnement = MutableStateFlow(false)
@@ -239,6 +269,49 @@ class Session(
             }
         }
         withTimeoutOrNull(DELAI_HEURE) { attente.await() }
+        vider()
+    }
+
+    /** La météo à servir aux demandes de la montre (null : les refuser, comme avant M2). */
+    fun donnerMeteo(m: Meteo?) {
+        meteo = m?.let { MeteoGarmin.spec(it) }
+    }
+
+    /**
+     * Pousse la météo gardée sans demande, en FIT, comme onSendWeather de Gadgetbridge : seulement si la montre annonce
+     * WEATHER_CONDITIONS (sinon elle la demandera en HTTP). Rend true si l'envoi est parti.
+     */
+    suspend fun pousserMeteo(): Boolean {
+        val parti = verrou.withLock {
+            if (coupee || !ouverte) return false
+            envoyerMeteoFit()
+        }
+        vider()
+        return parti
+    }
+
+    /** Ce qui joue sur le téléphone, comme onSetMusicInfo puis onSetMusicState et onSetPhoneVolume de Gadgetbridge. */
+    suspend fun musique(m: Musique) {
+        verrou.withLock {
+            if (coupee || !ouverte) return
+            val info = LinkedHashMap<MusicControlEntityUpdateMessage.MusicEntity, String>()
+            info[MusicControlEntityUpdateMessage.TRACK.ARTIST] = court(m.artiste)
+            info[MusicControlEntityUpdateMessage.TRACK.ALBUM] = court(m.album)
+            info[MusicControlEntityUpdateMessage.TRACK.TITLE] = court(m.titre)
+            info[MusicControlEntityUpdateMessage.TRACK.DURATION] = (m.dureeS ?: 0).coerceAtLeast(0).toString()
+            support.envoyer(MusicControlEntityUpdateMessage(info))
+            val etat = LinkedHashMap<MusicControlEntityUpdateMessage.MusicEntity, String>()
+            val position = (m.positionS ?: 0).coerceAtLeast(0).toFloat()
+            etat[MusicControlEntityUpdateMessage.PLAYER.PLAYBACK_INFO] = if (m.lecture) {
+                String.format(Locale.ROOT, "%d,%.1f,%.3f", 1, 1.0f, position)
+            } else {
+                String.format(Locale.ROOT, "%d,%.1f,%.3f", 0, 0f, position)
+            }
+            m.volume?.let {
+                etat[MusicControlEntityUpdateMessage.PLAYER.VOLUME] = String.format(Locale.ROOT, "%.2f", it.coerceIn(0, 100) / 100f)
+            }
+            support.envoyer(MusicControlEntityUpdateMessage(etat))
+        }
         vider()
     }
 
@@ -376,13 +449,40 @@ class Session(
         ).build()
     )
 
+    /**
+     * Sous le verrou : la météo gardée en FIT (GarminSupport.sendWeatherConditions de Gadgetbridge), si la montre a
+     * WEATHER_CONDITIONS. Un seul envoi à la fois ; un envoi resté sans réponse plus de [DELAI_ENVOI_METEO] est remplacé.
+     */
+    private fun envoyerMeteoFit(): Boolean {
+        val spec = meteo ?: return false
+        if (GarminCapability.WEATHER_CONDITIONS !in capacites) return false
+        envoiMeteo?.let { ancien ->
+            if (ancien in gestionnaires && horloge() - debutEnvoiMeteo < DELAI_ENVOI_METEO) return false
+            gestionnaires.remove(ancien)
+        }
+        val envoi = FitLocalMessageHandler(support, MeteoFit.encoder(spec), taillePaquet)
+        gestionnaires.add(envoi)
+        envoiMeteo = envoi
+        debutEnvoiMeteo = horloge()
+        support.envoyer(envoi.init())
+        return true
+    }
+
+    /** Un texte de musique pour la montre : 90 octets UTF-8 au plus, sans couper un caractère. */
+    private fun court(texte: String?): String {
+        var t = texte ?: return ""
+        while (t.toByteArray(Charsets.UTF_8).size > TEXTE_MUSIQUE_MAX) t = t.dropLast(1)
+        if (t.isNotEmpty() && Character.isHighSurrogate(t.last())) t = t.dropLast(1)
+        return t
+    }
+
     /** Comme completeInitialization de Gadgetbridge (sans la liste des applications ni les réglages temps réel). */
     private fun terminerInitialisation() {
         support.envoyer(SupportedFileTypesMessage())
-        // Gadgetbridge allume aussi la météo ; Igor Connect n'en donne pas (les requêtes web sont refusées).
+        // Comme Gadgetbridge : la météo allumée (Igor Connect la sert lui-même, sans Internet), pas ses alertes.
         support.envoyer(SetDeviceSettingsMessage(linkedMapOf<SetDeviceSettingsMessage.GarminDeviceSetting, Any>(
             SetDeviceSettingsMessage.GarminDeviceSetting.AUTO_UPLOAD_ENABLED to true,
-            SetDeviceSettingsMessage.GarminDeviceSetting.WEATHER_CONDITIONS_ENABLED to false,
+            SetDeviceSettingsMessage.GarminDeviceSetting.WEATHER_CONDITIONS_ENABLED to true,
             SetDeviceSettingsMessage.GarminDeviceSetting.WEATHER_ALERTS_ENABLED to false,
         )))
         support.envoyer(SystemEventMessage(GarminSystemEventType.TIME_UPDATED, 0))
@@ -443,6 +543,7 @@ class Session(
             is CapabilitiesDeviceEvent -> {
                 if (ouverte) return
                 ouverte = true
+                capacites = evenement.capabilities.toSet()
                 terminerInitialisation()
                 val capacites = evenement.capabilities.map { it.name }.toSet()
                 _etat.update {
@@ -461,6 +562,7 @@ class Session(
                 abonnement.value = evenement.enable
             }
             is MaxPacketSizeDeviceEvent -> {
+                taillePaquet = evenement.maxPacketSize
                 fichiers.setMaxPacketSize(evenement.maxPacketSize)
                 protobufs.setMaxPacketSize(evenement.maxPacketSize)
             }
@@ -479,8 +581,29 @@ class Session(
                 _etat.update { it.copy(batterie = evenement.level.toInt()) }
             }
             is GBDeviceEventNotificationControl, is GBDeviceEventCallControl -> controles.tryEmit(evenement)
+            is WeatherRequestDeviceEvent -> _meteoDemandee.tryEmit(envoyerMeteoFit())
+            is GBDeviceEventFindPhone -> when (evenement.event) {
+                GBDeviceEventFindPhone.Event.START, GBDeviceEventFindPhone.Event.START_VIBRATE ->
+                    _demandes.tryEmit(Demande(SorteDemande.TrouverTelephone))
+                GBDeviceEventFindPhone.Event.STOP -> _demandes.tryEmit(Demande(SorteDemande.TrouverTelephoneFin))
+                else -> Unit
+            }
+            is GBDeviceEventMusicControl -> commandeMusique(evenement.event)?.let {
+                _demandes.tryEmit(Demande(SorteDemande.Musique, action = it))
+            }
             else -> Unit
         }
+    }
+
+    private fun commandeMusique(e: GBDeviceEventMusicControl.Event?): String? = when (e) {
+        GBDeviceEventMusicControl.Event.PLAYPAUSE -> CommandeMusique.BASCULE
+        GBDeviceEventMusicControl.Event.PLAY -> CommandeMusique.LECTURE
+        GBDeviceEventMusicControl.Event.PAUSE -> CommandeMusique.PAUSE
+        GBDeviceEventMusicControl.Event.NEXT -> CommandeMusique.SUIVANT
+        GBDeviceEventMusicControl.Event.PREVIOUS -> CommandeMusique.PRECEDENT
+        GBDeviceEventMusicControl.Event.VOLUMEUP -> CommandeMusique.VOLUME_PLUS
+        GBDeviceEventMusicControl.Event.VOLUMEDOWN -> CommandeMusique.VOLUME_MOINS
+        else -> null // avance et retour rapides : pas dans le contrat
     }
 
     /** Ce que les fichiers repris de Gadgetbridge appellent (toujours sous le verrou). */
@@ -549,6 +672,17 @@ class Session(
         override fun onRealtimeHeartRate(type: Int, heartRate: Int, resting: Int) {
             _pouls.tryEmit(PoulsBrut(horloge(), heartRate, resting.takeIf { it in 1..254 }))
         }
+
+        override fun unregisterHandler(handler: MessageHandler) {
+            gestionnaires.remove(handler)
+            if (handler === envoiMeteo) envoiMeteo = null
+        }
+
+        override fun getWeatherSpec(): WeatherSpec? = meteo
+
+        override fun onWeatherRequested(served: Boolean) {
+            _meteoDemandee.tryEmit(served)
+        }
     }
 
     private companion object {
@@ -558,5 +692,9 @@ class Session(
         const val DELAI_DIRECT = 10_000L
         const val DELAI_HEURE = 10_000L
         const val DELAI_VIDANGE = 30_000L
+        const val DELAI_ENVOI_METEO = 60_000L
+        /** Comme Gadgetbridge avant que la montre donne la sienne (DeviceInformation). */
+        const val TAILLE_PAQUET_PAR_DEFAUT = 375
+        const val TEXTE_MUSIQUE_MAX = 90
     }
 }

@@ -15,20 +15,44 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 // Repris de Gadgetbridge (commit 87c7c32), modifié pour Igor Connect : Igor Connect n'a pas accès à Internet et
-// refuse TOUTES les requêtes web de la montre. Dans Gadgetbridge, une requête bloquée par FirewallInterceptor
-// (domaines de Garmin, pare-feu, pas d'Internet) donne un intercepteur qui rend null, et la montre reçoit
-// NETWORK_REQUEST_TIMED_OUT : c'est ce que fait ici chaque requête. Aucun intercepteur n'est repris (ni OAuth, ni
-// météo, ni AGPS : ils viendront plus tard par Igor). La page web à ouvrir (OpenWebpageNotification) est ignorée,
-// comme dans Gadgetbridge.
+// n'en aura jamais (pas de permission INTERNET ; aucune connexion n'est ouverte ici). Seuls deux intercepteurs sont
+// repris, qui répondent eux-mêmes : WeatherInterceptor (la météo donnée par Igor) et OauthInterceptor (de faux jetons,
+// pour que la montre demande la météo). FirewallInterceptor n'est pas repris : tout le reste est refusé par défaut,
+// comme le faisait Gadgetbridge pour une requête bloquée (NETWORK_REQUEST_TIMED_OUT). Ne sont lues que les ressources
+// brutes (RawResourceRequest, celles de la montre elle-même) ; les requêtes des applications Connect IQ, les envois
+// de formulaires et les réponses par data_xfer (DataTransferHandler n'est pas repris) sont refusés. La page web à
+// ouvrir (OpenWebpageNotification) est ignorée, comme dans Gadgetbridge. Aucune adresse n'est écrite au journal.
 package nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.http;
+
+import com.google.protobuf.ByteString;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.GZIPOutputStream;
+
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiHttp;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.GarminSupport;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.http.interceptors.HttpInterceptor;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.http.interceptors.OauthInterceptor;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.http.interceptors.WeatherInterceptor;
 
 public class HttpHandler {
     private static final Logger LOG = LoggerFactory.getLogger(HttpHandler.class);
+
+    private final List<HttpInterceptor> interceptors;
+
+    public HttpHandler(final GarminSupport deviceSupport) {
+        this.interceptors = Arrays.asList(
+                new WeatherInterceptor(deviceSupport),
+                new OauthInterceptor()
+        );
+    }
 
     public GdiHttp.ConnectIQHTTPService handle(final GdiHttp.ConnectIQHTTPService httpService, final int messageRequestId) {
         if (httpService.hasRawResourceRequest()) {
@@ -59,10 +83,96 @@ public class HttpHandler {
 
     public GdiHttp.RawResourceResponse handleRawRequest(final GdiHttp.RawResourceRequest rawRequest,
                                                         final int messageRequestId) {
-        // Igor Connect : l'adresse n'est pas écrite au journal (elle peut porter une position ou un identifiant).
-        LOG.debug("Refusing rawRequest {}", messageRequestId);
+        LOG.debug("Got rawRequest {}", messageRequestId);
+
+        if (rawRequest.getFormsCount() > 0 || (rawRequest.hasUseDataXfer() && rawRequest.getUseDataXfer())) {
+            LOG.debug("Refusing rawRequest {} (form or data_xfer)", messageRequestId);
+            return refused();
+        }
+
+        final GarminHttpRequest request;
+        try {
+            request = new GarminHttpRequest(rawRequest, messageRequestId);
+        } catch (final Exception e) {
+            LOG.debug("Refusing rawRequest {} (unreadable url)", messageRequestId);
+            return refused();
+        }
+
+        final GarminHttpResponse response = handleRequest(request);
+
+        if (response == null || !response.isComplete()) {
+            LOG.debug("Refusing rawRequest {}", messageRequestId);
+            return refused();
+        }
+
+        final GdiHttp.RawResourceResponse raw = createRawResponse(request, response);
+        return raw != null ? raw : refused();
+    }
+
+    private static GdiHttp.RawResourceResponse refused() {
         return GdiHttp.RawResourceResponse.newBuilder()
                 .setStatus(GdiHttp.RawResourceResponse.ResponseStatus.NETWORK_REQUEST_TIMED_OUT)
+                .build();
+    }
+
+    private GarminHttpResponse handleRequest(final GarminHttpRequest request) {
+        for (final HttpInterceptor interceptor : interceptors) {
+            if (interceptor.supports(request)) {
+                LOG.debug("Handling request to {}", interceptor.getClass().getSimpleName());
+                try {
+                    return interceptor.handle(request);
+                } catch (final Exception e) {
+                    LOG.warn("Interceptor failed: {}", e.getClass().getSimpleName());
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    public static GdiHttp.RawResourceResponse createRawResponse(
+            final GarminHttpRequest request,
+            final GarminHttpResponse response
+    ) {
+        final List<GdiHttp.RawResourceResponse.HTTPHeader> responseHeaders = new ArrayList<>();
+        for (final Map.Entry<String, String> h : response.getHeaders().entrySet()) {
+            responseHeaders.add(
+                    GdiHttp.RawResourceResponse.HTTPHeader.newBuilder()
+                            .setKey(h.getKey())
+                            .setValue(h.getValue())
+                            .build()
+            );
+        }
+
+        final byte[] responseBody;
+        if ("gzip".equals(request.getHeaders().get("accept-encoding"))) {
+            LOG.debug("Compressing response");
+            responseHeaders.add(
+                    GdiHttp.RawResourceResponse.HTTPHeader.newBuilder()
+                            .setKey("Content-Encoding")
+                            .setValue("gzip")
+                            .build()
+            );
+
+            final ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            try (GZIPOutputStream gzos = new GZIPOutputStream(baos)) {
+                gzos.write(response.getBody());
+                gzos.finish();
+                gzos.flush();
+                responseBody = baos.toByteArray();
+            } catch (final Exception e) {
+                LOG.error("Failed to compress response");
+                return null;
+            }
+        } else {
+            responseBody = response.getBody();
+        }
+
+        return GdiHttp.RawResourceResponse.newBuilder()
+                .setStatus(GdiHttp.RawResourceResponse.ResponseStatus.OK)
+                .setHttpStatusCode(response.getStatus())
+                .setResourceData(ByteString.copyFrom(responseBody))
+                .addAllHeaders(responseHeaders)
                 .build();
     }
 

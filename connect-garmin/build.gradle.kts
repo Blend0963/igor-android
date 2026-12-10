@@ -34,6 +34,8 @@ dependencies {
     implementation(libs.protobuf.javalite)
     implementation(libs.slf4j.api)
     implementation(libs.commons.lang3)
+    // Les réponses locales aux requêtes web de la montre (météo, faux OAuth), comme Gadgetbridge.
+    implementation(libs.gson)
     compileOnly(libs.androidx.annotation.jvm)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

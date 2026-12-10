@@ -38,7 +38,7 @@ public class ProtocolBufferHandler implements MessageHandler {
     public ProtocolBufferHandler(GarminSupport deviceSupport) {
         this.deviceSupport = deviceSupport;
         chunkedFragmentsMap = new HashMap<>();
-        httpHandler = new HttpHandler();
+        httpHandler = new HttpHandler(deviceSupport);
     }
 
     private int getNextProtobufRequestId() {
