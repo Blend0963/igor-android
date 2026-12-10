@@ -29,8 +29,10 @@ import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.Demande
 import work.igor.connect.contrat.Direct
+import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Oublier
+import work.igor.connect.contrat.ParcoursEtat
 import work.igor.connect.contrat.Pouls
 import work.igor.connect.contrat.Reglages
 import work.igor.connect.contrat.Synchroniser
@@ -74,6 +76,10 @@ object Montre {
     /** Les réglages de la montre, suivis (M2 : météo, musique, flèches et maison s'allument et s'éteignent avec eux). */
     private val _reglages = MutableStateFlow(ReglagesMontre())
     val reglagesFlux: StateFlow<ReglagesMontre> = _reglages.asStateFlow()
+
+    /** L'envoi de parcours en cours (écran « Envoyer à la montre ») : son dernier état reçu de Connect. */
+    private val suiviParcours = SuiviParcours()
+    val parcours: StateFlow<ParcoursEtat?> = suiviParcours.etat
 
     private var appli: Context? = null
     private var lien: LienConnect? = null
@@ -136,6 +142,13 @@ object Montre {
     fun ordre(m: VersConnect) { lien?.envoie(m) }
 
     fun synchroniser() = ordre(Synchroniser)
+
+    /** Un parcours vers la montre, par Connect ; faux si Connect n'est pas lié (rien ne part). */
+    fun envoieParcours(m: EnvoyerParcours, octets: ByteArray): Boolean {
+        suiviParcours.commence(m.id)
+        return lien?.envoieParcours(m, octets) == true
+    }
+
     /**
      * L'appairage : ouvre l'écran de Connect sur le choix de la montre (Android peut refuser à son service de l'ouvrir
      * depuis l'arrière-plan) ; si l'écran ne s'ouvre pas, l'ordre passe par le service.
@@ -205,6 +218,7 @@ object Montre {
                 _pouls.value = l.takeLast(120)
             }
             is Demande -> appli?.let { NotifsMontre.demande(it, m) }
+            is ParcoursEtat -> suiviParcours.recu(m)
             else -> recolte?.message(m)
         }
     }

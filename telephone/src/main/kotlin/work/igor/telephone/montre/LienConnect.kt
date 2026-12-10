@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.DeConnect
+import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.Fichier
+import work.igor.connect.contrat.ParcoursEtat
 import work.igor.connect.contrat.VersConnect
 import work.igor.connect.contrat.Wire
 import java.io.FileInputStream
@@ -29,6 +31,8 @@ interface CanalConnect {
     fun lie(recepteur: RecepteurConnect): Boolean
     /** Un message du contrat (JSON) ; faux s'il n'a pas pu partir. */
     fun envoie(json: String): Boolean
+    /** Un en-tête (JSON) et ses octets, par un tube ([Canal.QUOI_FICHIER]) ; faux s'il n'a pas pu partir. */
+    fun envoieFichier(entete: String, octets: ByteArray): Boolean
     fun delie()
 }
 
@@ -101,6 +105,15 @@ class LienConnect(
         }
     }
 
+    /**
+     * Un parcours et ses points ([work.igor.connect.contrat.PointsFichier]). Pas de file d'attente : sans liaison, faux
+     * tout de suite, et l'écran le dit (un fichier de plusieurs Mo n'attend pas en mémoire).
+     */
+    fun envoieParcours(m: EnvoyerParcours, octets: ByteArray): Boolean {
+        if (!_lie.value) return false
+        return canal.envoieFichier(Wire.encode(m), octets)
+    }
+
     override fun connecte() {
         synchronized(this) {
             _lie.value = true
@@ -115,6 +128,22 @@ class LienConnect(
     override fun fichier(entete: String, octets: ByteArray?) { Wire.decodeFichier(entete)?.let { fichier(it, octets) } }
 
     companion object { const val ATTENTE_MAX = 50 }
+}
+
+/** L'état de l'envoi de parcours en cours : seuls les [ParcoursEtat] de son id comptent. */
+class SuiviParcours {
+    private val _etat = MutableStateFlow<ParcoursEtat?>(null)
+    val etat: StateFlow<ParcoursEtat?> = _etat.asStateFlow()
+    @Volatile private var id: String? = null
+
+    fun commence(id: String) { this.id = id; _etat.value = null }
+
+    /** Vrai si l'état est celui de l'envoi en cours (et alors gardé). */
+    fun recu(e: ParcoursEtat): Boolean {
+        if (e.id != id) return false
+        _etat.value = e
+        return true
+    }
 }
 
 /**
@@ -158,6 +187,29 @@ class CanalAndroid(context: Context) : CanalConnect {
             replyTo = moi
         }
         return runCatching { s.send(m) }.isSuccess
+    }
+
+    override fun envoieFichier(entete: String, octets: ByteArray): Boolean {
+        val s = service ?: return false
+        val (lecture, ecriture) = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: return false
+        // L'écriture dans le tube se fait à part : Connect lit pendant qu'on écrit (le tube ne garde que 64 Ko).
+        Thread({
+            try {
+                ParcelFileDescriptor.AutoCloseOutputStream(ecriture).use { it.write(octets) }
+            } catch (_: Exception) {
+            }
+        }, "igor-connect-parcours").start()
+        val m = Message.obtain(null, Canal.QUOI_FICHIER).apply {
+            data = Bundle().apply {
+                putString(Canal.CLE_JSON, entete)
+                putParcelable(Canal.CLE_FICHIER, lecture)
+            }
+            replyTo = moi
+        }
+        val ok = runCatching { s.send(m) }.isSuccess
+        // Le message a sa propre copie du descripteur : la nôtre se ferme. Si rien n'est parti, l'écrivain s'arrête.
+        runCatching { lecture.close() }
+        return ok
     }
 
     override fun delie() {
