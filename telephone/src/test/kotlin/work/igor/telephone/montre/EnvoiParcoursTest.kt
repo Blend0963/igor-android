@@ -7,6 +7,7 @@ import org.junit.Test
 import work.igor.commun.montre.parcours.LectureGpx
 import work.igor.commun.montre.parcours.PointsParcours
 import work.igor.commun.montre.parcours.RaisonGpx
+import work.igor.commun.montre.parcours.Simplification
 import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.EtapeParcours
 import work.igor.connect.contrat.ParcoursEtat
@@ -183,5 +184,10 @@ class EnvoiParcoursTest {
         assertEquals("La montre a refusé ce parcours.", EnvoiParcours.texteRaison(RaisonParcours.MONTRE_REFUSE))
         for (r in RaisonParcours.TOUTES) assertTrue(r, EnvoiParcours.texteRaison(r).isNotBlank())
         assertEquals("Ce parcours n'a pas pu être préparé.", EnvoiParcours.texteRaison("autre"))
+    }
+
+    @Test fun tropDEtapesRefuse() {
+        envoi.lu(LectureGpx.Ok("Infini", zigzag(EnvoiParcours.ETAPES_MAX * Simplification.ETAPE_MAX * 2), 1))
+        assertEquals(EtatEnvoi.Refus("Ce parcours est trop long pour la montre (plus de ${EnvoiParcours.ETAPES_MAX} étapes).", false), envoi.etat.value)
     }
 }

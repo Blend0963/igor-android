@@ -117,4 +117,31 @@ class EnvoiParcoursTest {
         s.fermer()
         assertEquals(RaisonParcours.MONTRE_ABSENTE, s.envoyerParcours(fit) {})
     }
+
+    @Test fun synchroAttendLaFinDeLEnvoi() = runTest {
+        val (montre, s) = ouverte()
+        montre.muetteAu = 1
+        val envoi = async { s.envoyerParcours(fit) {} }
+        runCurrent()
+        val avant = montre.trames(5002).size
+        val synchro = async { s.synchroniser() }
+        advanceTimeBy(10_000)
+        runCurrent()
+        // Pas de téléchargement mêlé à l'envoi.
+        assertEquals(avant, montre.trames(5002).size)
+        advanceTimeBy(25_000)
+        runCurrent()
+        assertEquals(RaisonParcours.COUPURE, envoi.await())
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertTrue(montre.trames(5002).size > avant)
+        synchro.cancel()
+    }
+
+    @Test fun montreTropPetitePourLeFichier() = runTest {
+        val (montre, s) = ouverte()
+        montre.tailleMaxAnnoncee = fit.size - 1
+        assertEquals(RaisonParcours.MONTRE_REFUSE, s.envoyerParcours(fit) {})
+        assertTrue(montre.trames(5004).isEmpty())
+    }
 }

@@ -98,6 +98,8 @@ class FausseMontre(
     var muetteAu: Int? = null
     /** Refuser ce morceau (TransferStatus 2, CRC faux). */
     var refuserMorceau: Int? = null
+    /** La taille maximale annoncée en réponse à la demande d'envoi (null : la taille demandée). */
+    var tailleMaxAnnoncee: Int? = null
     private var envoi: Envoi? = null
 
     private class Envoi(val taille: Int) {
@@ -259,7 +261,7 @@ class FausseMontre(
         val taille = l.int
         check(index == 0x42) { "index $index" }
         check(taille == envoi?.taille) { "taille $taille" }
-        envoyer(5000, octetsLE { putShort(5003); put(0); put(0); putInt(0); putInt(taille); putShort(0) })
+        envoyer(5000, octetsLE { putShort(5003); put(0); put(0); putInt(0); putInt(tailleMaxAnnoncee ?: taille); putShort(0) })
     }
 
     private fun morceauRecu(l: ByteBuffer) {

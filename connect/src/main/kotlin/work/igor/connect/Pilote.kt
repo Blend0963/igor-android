@@ -187,8 +187,9 @@ class Pilote(
         envoyer(ParcoursEtat(m.id, EtapeParcours.Envoi, 0))
         var dit = 0
         return s.envoyerParcours(fit) { p ->
-            if (p >= dit + 10 && p < 100) {
-                dit = p - p % 10
+            // À chaque point de plus : un envoi lent (Bluetooth faible) donne quand même signe de vie au téléphone.
+            if (p > dit && p < 100) {
+                dit = p
                 envoyer(ParcoursEtat(m.id, EtapeParcours.Envoi, dit))
             }
         }

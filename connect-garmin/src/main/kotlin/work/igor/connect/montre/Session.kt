@@ -170,6 +170,7 @@ class Session(
 
     // La synchronisation en cours (lancée par synchroniser() ou par la montre).
     private var enSynchro = false
+    @Volatile private var activiteEnvoi = 0
     private var repertoireLu = false
     private val aTelecharger = ArrayDeque<FileTransferHandler.DirectoryEntry>()
     private var courant: FileTransferHandler.DirectoryEntry? = null
@@ -219,6 +220,8 @@ class Session(
 
     /** Récupère les fichiers FIT nouveaux de la montre ; chaque fichier rangé est ensuite archivé sur la montre. */
     suspend fun synchroniser(): Bilan {
+        // Un envoi de parcours en cours finit d'abord (il a sa propre limite de silence) : jamais deux transferts mêlés.
+        while (verrou.withLock { envoiParcours != null && !coupee }) kotlinx.coroutines.delay(500)
         val fin = verrou.withLock {
             if (coupee || !ouverte) return Bilan(0, 0)
             finSynchro ?: CompletableDeferred<Bilan>().also {
@@ -343,6 +346,7 @@ class Session(
                         support.envoyer(fichiers.initiateUpload(fit, FileType.FILETYPE.COURSES, object : FileTransferHandler.UploadListener {
                             override fun onProgress(percentage: Int) {
                                 activite++
+                                activiteEnvoi++
                                 runCatching { progres(percentage) }
                             }
 
@@ -369,11 +373,12 @@ class Session(
         var r: String? = null
         var fini = false
         while (!fini) {
-            val vu = activite
+            // Seuls les accusés de l'envoi comptent : le pouls, la musique ou la météo ne le tiennent pas en vie.
+            val vu = activiteEnvoi
             val issue = withTimeoutOrNull(DELAI_ENVOI_SILENCE) { attendu.await() }
             when {
                 attendu.isCompleted -> { r = issue; fini = true }
-                activite == vu -> { r = RaisonParcours.COUPURE; fini = true }
+                activiteEnvoi == vu -> { r = RaisonParcours.COUPURE; fini = true }
             }
         }
         verrou.withLock {

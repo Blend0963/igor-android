@@ -162,7 +162,8 @@ class EnvoiParcoursActivity : ComponentActivity() {
         val interne = i?.getStringExtra(EXTRA_INTERNE)?.let(::fichierInterne)
         when {
             uri != null -> lis(uri)
-            interne != null -> lis { interne.inputStream() }
+            // Le fichier préparé par Explorer est lu une fois, puis effacé (une trace de position ne reste pas).
+            interne != null -> lis { val o = interne.readBytes(); interne.delete(); o.inputStream() }
             else -> runCatching { choix.launch(arrayOf("application/gpx+xml", "application/octet-stream", "text/xml", "application/xml")) }
                 .onFailure { finish() }
         }
@@ -181,7 +182,10 @@ class EnvoiParcoursActivity : ComponentActivity() {
             val l = withContext(Dispatchers.IO) {
                 try { ouvre().use { GpxFlux.lis(it) } } catch (_: Exception) { LectureGpx.Refus(RaisonGpx.ILLISIBLE) }
             }
-            envoi.lu(l)
+            // La simplification d'un gros tracé prend du temps : jamais sur le fil de l'écran.
+            withContext(Dispatchers.Default) {
+                try { envoi.lu(l) } catch (_: OutOfMemoryError) { envoi.lu(LectureGpx.Refus(RaisonGpx.TROP_DE_POINTS)) }
+            }
         }
     }
 

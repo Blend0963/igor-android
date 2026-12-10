@@ -68,6 +68,7 @@ class EnvoiParcours(
     private var idEnCours: String? = null
     private var dernierSigne = 0L
 
+    /** Long (simplification d'un gros tracé) : à appeler hors du fil de l'écran. */
     @Synchronized fun lu(l: LectureGpx) {
         when (l) {
             is LectureGpx.Refus -> _etat.value = EtatEnvoi.Refus(l.raison.texte, false)
@@ -75,6 +76,10 @@ class EnvoiParcours(
                 val p = Simplification.simplifie(l.points)
                 points = p
                 val etapes = Simplification.etapes(p)
+                if (etapes.size > ETAPES_MAX) {
+                    _etat.value = EtatEnvoi.Refus("Ce parcours est trop long pour la montre (plus de $ETAPES_MAX étapes).", false)
+                    return
+                }
                 val long = etapes.size > 1
                 montre(EtatEnvoi.Apercu(
                     resume = Simplification.resume(p),
@@ -159,6 +164,8 @@ class EnvoiParcours(
 
     companion object {
         const val SILENCE_MS = 60_000L
+        /** Au-delà, la mémoire des parcours de la montre se remplirait d'un seul coup. */
+        const val ETAPES_MAX = 15
         const val SILENCE = "Igor Connect ne répond pas : mettez-le à jour."
         const val INJOIGNABLE = "Igor Connect n'est pas joignable : ouvrez-le, puis réessayez."
         private val REESSAYABLES = setOf(RaisonParcours.COUPURE, RaisonParcours.OCCUPE, RaisonParcours.MONTRE_ABSENTE)

@@ -18,6 +18,7 @@ enum class RaisonGpx(val texte: String) {
     SANS_TRACE("Ce GPX n'a pas de tracé."),
     TROP_PEU("Ce tracé a moins de deux points."),
     ILLISIBLE("Ce fichier n'est pas un GPX lisible."),
+    TROP_DE_POINTS("Ce tracé a plus de 2 millions de points."),
 }
 
 /**
@@ -41,9 +42,14 @@ object GpxFlux {
     private val LAT = Regex("\\blat\\s*=\\s*[\"']([^\"']{0,40})[\"']")
     private val LON = Regex("\\blon\\s*=\\s*[\"']([^\"']{0,40})[\"']")
 
-    fun lis(flux: InputStream): LectureGpx {
+    /** Au-delà, la mémoire d'un téléphone ne suffirait plus à simplifier le tracé. */
+    const val POINTS_MAX = 2_000_000
+
+    fun lis(flux: InputStream, pointsMax: Int = POINTS_MAX): LectureGpx {
         val compte = Compteur(flux)
-        val r = runCatching { Balayage(InputStreamReader(compte, Charsets.UTF_8)).lis() }.getOrElse { LectureGpx.Refus(RaisonGpx.ILLISIBLE) }
+        val r = runCatching { Balayage(InputStreamReader(compte, Charsets.UTF_8), pointsMax).lis() }.getOrElse {
+            LectureGpx.Refus(if (it is TropDePoints) RaisonGpx.TROP_DE_POINTS else RaisonGpx.ILLISIBLE)
+        }
         return if (compte.depasse) LectureGpx.Refus(RaisonGpx.TROP_GROS) else r
     }
 
@@ -68,7 +74,7 @@ object GpxFlux {
     private class Illisible : Exception()
     private class Declaration : Exception()
 
-    private class Balayage(private val r: Reader) {
+    private class Balayage(private val r: Reader, pointsMax: Int) {
         private val buf = CharArray(64 * 1024)
         private var pos = 0
         private var fin = 0
@@ -88,8 +94,8 @@ object GpxFlux {
         private var dansTrk = false
         private var rte = 0
         private var dansRte = false
-        private val ptsTrk = PointsEnCours()
-        private val ptsRte = PointsEnCours()
+        private val ptsTrk = PointsEnCours(pointsMax)
+        private val ptsRte = PointsEnCours(pointsMax)
         private var nomTrk: String? = null
         private var nomRte: String? = null
         private var dansPoint = false

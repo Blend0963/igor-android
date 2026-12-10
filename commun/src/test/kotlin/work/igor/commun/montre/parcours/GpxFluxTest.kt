@@ -121,4 +121,10 @@ class GpxFluxTest {
         val r = ok(sb.toString())
         assertEquals(400_000, r.points.taille)
     }
+
+    @Test fun tropDePointsArrete() {
+        val gpx = "<gpx><trk><trkseg>" + (1..20).joinToString("") { "<trkpt lat=\"45.$it\" lon=\"5.$it\"/>" } + "</trkseg></trk></gpx>"
+        assertEquals(LectureGpx.Refus(RaisonGpx.TROP_DE_POINTS), GpxFlux.lis(gpx.byteInputStream(), pointsMax = 10))
+        assertTrue(GpxFlux.lis(gpx.byteInputStream(), pointsMax = 20) is LectureGpx.Ok)
+    }
 }

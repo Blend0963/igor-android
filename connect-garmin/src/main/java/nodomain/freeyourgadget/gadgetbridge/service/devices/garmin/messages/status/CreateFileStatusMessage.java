@@ -41,6 +41,10 @@ public class CreateFileStatusMessage extends GFDIStatusMessage {
         return new CreateFileStatusMessage(garminMessage, status, createStatus, fileIndex, filetype, fileNumber);
     }
 
+    public FileType.FILETYPE getFiletype() {
+        return filetype;
+    }
+
     public int getFileIndex() {
         return fileIndex;
     }

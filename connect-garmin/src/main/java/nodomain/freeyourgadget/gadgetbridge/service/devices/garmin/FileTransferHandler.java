@@ -188,11 +188,15 @@ public class FileTransferHandler implements MessageHandler {
 
         GFDIMessage created(CreateFileStatusMessage status) {
             if (!status.canProceed()) return fail("création refusée");
+            // Igor Connect : la montre doit avoir créé un fichier de parcours, rien d'autre.
+            if (status.getFiletype() != FileType.FILETYPE.COURSES) return fail("type créé inattendu");
             return new UploadRequestMessage(status.getFileIndex(), data.length);
         }
 
         GFDIMessage accepted(UploadRequestStatusMessage status) {
             if (!status.canProceed() || status.getDataOffset() != position) return fail("envoi refusé");
+            // Igor Connect : un fichier plus gros que ce que la montre accepte ne part pas.
+            if (status.getMaxFileSize() < data.length) return fail("fichier trop gros pour la montre");
             return take();
         }
 

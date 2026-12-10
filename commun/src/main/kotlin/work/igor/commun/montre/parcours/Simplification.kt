@@ -68,7 +68,10 @@ object Simplification {
                 if (b - k > 1) pile.addLast(paire(k, b))
             }
         }
-        val finaux = idx.indices.filter { tenu[it] }.map { idx[it] }
+        // Des entiers bruts (pas de liste d'objets) : des millions de points tiennent en mémoire.
+        val finaux = IntArray(tenu.count { it })
+        var j = 0
+        for (i in idx.indices) if (tenu[i]) finaux[j++] = idx[i]
         return PointsParcours(
             DoubleArray(finaux.size) { p.lat[finaux[it]] },
             DoubleArray(finaux.size) { p.lon[finaux[it]] },

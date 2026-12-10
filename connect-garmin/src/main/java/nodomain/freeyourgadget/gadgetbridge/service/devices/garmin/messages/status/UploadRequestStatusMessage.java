@@ -38,6 +38,10 @@ public class UploadRequestStatusMessage extends GFDIStatusMessage {
         return new UploadRequestStatusMessage(garminMessage, status, uploadStatus, dataOffset, maxFileSize, crcSeed);
     }
 
+    public int getMaxFileSize() {
+        return maxFileSize;
+    }
+
     public int getDataOffset() {
         return dataOffset;
     }
