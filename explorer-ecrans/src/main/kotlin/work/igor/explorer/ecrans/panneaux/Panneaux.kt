@@ -36,8 +36,6 @@ fun ContenuPanneau(p: Panneau, etat: ExplorerEtat, ctx: ContexteExplorer) = when
     Panneau.SENTIER -> PanneauSentier(etat, ctx)
     Panneau.SOUVENIR -> PanneauSouvenir(etat, ctx)
     Panneau.TRAJET -> PanneauTrajet(etat, ctx)
-    // Le thème de la carte (croquis 75).
-    Panneau.THEME -> PanneauTheme(etat, ctx)
 }
 
 /**

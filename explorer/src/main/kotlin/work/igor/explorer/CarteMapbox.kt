@@ -282,6 +282,7 @@ class CarteMapbox(
             images.clear()
             if (!secours) recolore(s)
             calquesDuMoteur(s)
+            CoucheRandonnee.applique(s, randonnee, !secours)
             fond(s)
             couches(s)
             Couche.entries.forEach { remets(s, it) }
@@ -406,6 +407,13 @@ class CarteMapbox(
 
     /** Une propriété de texte d'un élément de la carte, ou null (absente, ou pas un texte). */
     private fun texte(f: Feature, nom: String): String? = runCatching { f.getStringProperty(nom) }.getOrNull()
+
+    // --- la randonnée : sentiers de Waymarked Trails, courbes de niveau (CoucheRandonnee.kt) ---
+    private var randonnee = work.igor.commun.explorer.VueRandonnee(sentiers = false, courbes = false)
+    override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {
+        randonnee = vue
+        style?.let { CoucheRandonnee.applique(it, vue, !secours) }
+    }
 
     // --- les calques que le moteur dessine (trafic et relief : Mapbox seulement) ---
     override fun calques(actifs: Set<Calque>) {

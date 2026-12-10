@@ -148,7 +148,7 @@ object Lecture {
         val g = o["geojson"] as? JsonObject ?: JsonObject(emptyMap())
         return SentiersTuile(o.bool("pending"), o.bool("outside"), g.arr("features").mapNotNull { f ->
             val (geo, p) = feature(f) ?: return@mapNotNull null
-            Sentier(p.s("id").orEmpty(), p.s("name").orEmpty(), p.s("ref").orEmpty(), p.s("net").orEmpty(), p.s("colour").orEmpty(), lignes(geo))
+            Sentier(p.s("id").orEmpty(), p.s("name").orEmpty(), p.s("ref").orEmpty(), p.s("net").orEmpty(), p.s("colour").orEmpty(), lignes(geo), p.s("osmc").orEmpty().take(60))
         })
     }
 

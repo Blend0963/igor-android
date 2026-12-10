@@ -11,7 +11,9 @@ import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.LieuxEnRoute
+import work.igor.commun.explorer.SentiersWaymarked
 import work.igor.commun.explorer.ThemeApplique
+import work.igor.commun.explorer.VueRandonnee
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.Relief
 import work.igor.commun.explorer.UsageCarte
@@ -60,6 +62,12 @@ class LiaisonCarte(
             combine(ec.reglages.map { it.perso }.distinctUntilChanged(), etat.themes.vue, ici, minute) { id, v, p, t ->
                 ThemeApplique.de(id, v.theme(id), clair = Eclairage.AUTO.resolu(t, p, heureLocale()).clair)
             }.distinctUntilChanged().collect { carte.themePerso(it) }
+        }
+        // La randonnée : les sentiers de Waymarked Trails (calque Sentiers ou thème Randonnée), les courbes (thème Randonnée).
+        launch {
+            combine(ec.reglages.map { Calque.SENTIERS in it.calques }, etat.themeRandonnee) { s, r ->
+                VueRandonnee(SentiersWaymarked.visible(s, r), SentiersWaymarked.courbes(r))
+            }.distinctUntilChanged().collect { carte.randonnee(it) }
         }
         // Le bouton 3D / 2D : chaque appui va à la carte (sans appui, elle se penche seule selon le zoom).
         launch { ec.demande3d.collect { (rang, oui) -> if (rang > 0) carte.vue3d(oui) } }

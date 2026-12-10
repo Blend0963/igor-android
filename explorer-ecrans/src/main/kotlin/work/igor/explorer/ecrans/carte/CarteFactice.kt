@@ -34,6 +34,8 @@ class CarteFactice : Carte {
     }
     var themePerso: work.igor.commun.explorer.ThemeApplique? = null; private set
     override fun themePerso(applique: work.igor.commun.explorer.ThemeApplique?) { themePerso = applique; journal += "themePerso ${applique?.cle}" }
+    var randonnee: work.igor.commun.explorer.VueRandonnee? = null; private set
+    override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) { randonnee = vue; journal += "randonnee $vue" }
     override fun calques(actifs: Set<Calque>) { calques = actifs; journal += "calques ${actifs.sorted()}" }
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
     override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
