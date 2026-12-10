@@ -93,12 +93,16 @@ object Wire {
             pourcent = m.pourcent.coerceIn(0, 100),
             raison = m.raison?.let { if (it in RaisonParcours.TOUTES) it else RaisonParcours.INVALIDE },
         )
+        is ImportEtat -> if (!UUID.matches(m.id)) null
+            else m.copy(raison = m.raison?.let { if (it in RaisonImport.TOUTES) it else RaisonImport.INVALIDE })
         else -> m
     }
 
     private fun borne(m: VersConnect): VersConnect? = when (m) {
         is EnvoyerParcours -> if (!UUID.matches(m.id) || m.points !in 2..EnvoyerParcours.POINTS_MAX) null
             else m.copy(nom = nomParcours(m.nom))
+        // Le nom, le type et la taille sont vérifiés par Connect, qui répond alors par un refus (ImportEtat).
+        is ImporterFit -> if (!UUID.matches(m.id)) null else m
         is Notifier -> m.copy(
             app = m.app.take(APP_MAX),
             titre = m.titre.take(TITRE_MAX),

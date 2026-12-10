@@ -140,4 +140,14 @@ class LienConnectTest {
         suivi.commence(autre)
         assertEquals(null, suivi.etat.value)
     }
+
+    @Test fun `un fichier importe part par le tube seulement quand Connect est lie`() {
+        val m = work.igor.connect.contrat.ImporterFit("0f8fad5b-d9cb-469f-a165-70867728950e", "gb-a", 4, 3)
+        lien.ouvre()
+        assertFalse(lien.envoieImport(m, byteArrayOf(1, 2, 3)))
+        assertTrue(canal.fichiersEnvoyes.isEmpty())
+        canal.recepteur!!.connecte()
+        assertTrue(lien.envoieImport(m, byteArrayOf(1, 2, 3)))
+        assertEquals(m, Wire.decodeVersConnect(canal.fichiersEnvoyes.single().first))
+    }
 }

@@ -44,6 +44,8 @@ class ActionsMontre(
     val onOublier: () -> Unit = {},
     /** Efface tout le carnet de santé et de sport gardé sur le site (et le cache du téléphone) ; null : pas de bouton. */
     val onEffacerTout: (() -> Unit)? = null,
+    /** Ouvre « Importer l'historique de Gadgetbridge » ; null : pas de bouton. */
+    val onImporter: (() -> Unit)? = null,
 )
 
 private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02d".format(m % 60)}"
@@ -138,6 +140,13 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
             Pas("pouls maximum", s.zonesMax?.let { "$it bpm" } ?: "auto", { a.onSite(s.copy(zonesMax = ((s.zonesMax ?: 190) - 1).coerceAtLeast(100))) }, { a.onSite(s.copy(zonesMax = ((s.zonesMax ?: 190) + 1).coerceAtMost(240))) })
             Pas("pas par jour", s.objectifPas?.let(Formats::entier) ?: "aucun", { a.onSite(s.copy(objectifPas = (s.objectifPas ?: 10_000).minus(1_000).takeIf { it >= 1_000 })) }, { a.onSite(s.copy(objectifPas = (s.objectifPas ?: 9_000) + 1_000)) })
             Pas("km par semaine", s.objectifKmSemaine?.let { "${it.toInt()}" } ?: "aucun", { a.onSite(s.copy(objectifKmSemaine = (s.objectifKmSemaine ?: 10.0).minus(5).takeIf { it >= 5 })) }, { a.onSite(s.copy(objectifKmSemaine = (s.objectifKmSemaine ?: 0.0) + 5)) })
+
+            a.onImporter?.let { importer ->
+                Section("Historique")
+                Text("Vos séances, nuits et jours gardés par Gadgetbridge : exportez-les (Gadgetbridge › Réglages › Gestion des données › Exporter), puis choisissez le zip.",
+                    style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+                Bouton("Importer l'historique de Gadgetbridge", importer, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth())
+            }
 
             Section("Confidentialité")
             Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) {

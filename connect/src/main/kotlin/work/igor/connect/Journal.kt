@@ -44,6 +44,7 @@ enum class Evenement(val texte: String) {
     TrouverTelephone("trouver le téléphone"),
     ParcoursEnvoye("parcours envoyé à la montre"),
     ParcoursRefuse("parcours refusé (voir l'application)"),
+    ImportRefuse("fichier de l'historique importé refusé"),
 }
 
 class Journal(private val fichier: File, private val horloge: () -> Long, private val max: Int = 200) {

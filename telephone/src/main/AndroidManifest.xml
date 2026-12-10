@@ -218,6 +218,9 @@
             android:launchMode="singleTop" android:taskAffinity=""
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
         <receiver android:name=".montre.ArretTrouver" android:exported="false" />
+        <!-- « Importer l'historique de Gadgetbridge » : le zip choisi est lu en flux, ses FIT passent par Igor Connect. -->
+        <activity android:name=".montre.ImportGadgetbridgeActivity" android:exported="false" android:label="Historique de Gadgetbridge"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
         <!-- « Envoyer à la montre » : un GPX partagé ou ouvert devient un parcours de la montre (par Igor Connect). -->
         <activity android:name=".montre.EnvoiParcoursActivity" android:exported="true" android:label="Envoyer à la montre"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density"

@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.EnvoyerParcours
+import work.igor.connect.contrat.ImporterFit
 import work.igor.connect.contrat.Fichier
 import work.igor.connect.contrat.PointsFichier
 import work.igor.connect.contrat.Wire
@@ -102,12 +103,18 @@ class ConnectService : Service() {
         val ordre = texte?.let { Wire.decodeVersConnect(it) } // version plus récente, type inconnu : ignoré
         if (msg.what == Canal.QUOI_FICHIER) {
             val pfd = descripteur(msg)
-            if (ordre !is EnvoyerParcours) {
-                fermer(pfd)
-                return
+            when (ordre) {
+                // Les points sont lus hors du fil principal, bornés à ce que l'en-tête annonce.
+                is EnvoyerParcours -> connect.scope.launch(Dispatchers.IO) {
+                    connect.pilote.parcours(ordre, pfd?.let { lireExactement(it, ordre.points.toLong() * PointsFichier.OCTETS) })
+                }
+                // Un fichier de l'historique de Gadgetbridge : jamais plus de 10 Mo lus (le pilote refuse au-delà).
+                is ImporterFit -> connect.scope.launch(Dispatchers.IO) {
+                    val octets = if (ordre.taille in 1..ImporterFit.TAILLE_MAX) pfd?.let { lireExactement(it, ordre.taille) } else { fermer(pfd); null }
+                    connect.pilote.importer(ordre, octets)
+                }
+                else -> fermer(pfd)
             }
-            // Les points sont lus hors du fil principal, bornés à ce que l'en-tête annonce.
-            connect.scope.launch(Dispatchers.IO) { connect.pilote.parcours(ordre, pfd?.let { lirePoints(it, ordre.points) }) }
             return
         }
         if (ordre != null) connect.pilote.recevoir(ordre)
@@ -131,18 +138,17 @@ class ConnectService : Service() {
         }
     }
 
-    /** Au plus `points` × 12 octets : un octet de trop, et le fichier est refusé (null). */
-    private fun lirePoints(pfd: ParcelFileDescriptor, points: Int): ByteArray? = try {
+    /** Exactement [attendu] octets : un de plus ou de moins, et le fichier est refusé (null). */
+    private fun lireExactement(pfd: ParcelFileDescriptor, attendu: Long): ByteArray? = try {
         ParcelFileDescriptor.AutoCloseInputStream(pfd).use { entree ->
-            val attendu = points * PointsFichier.OCTETS
-            val tampon = ByteArray(attendu + 1)
+            val tampon = ByteArray((attendu + 1).toInt())
             var lu = 0
             while (lu < tampon.size) {
                 val n = entree.read(tampon, lu, tampon.size - lu)
                 if (n < 0) break
                 lu += n
             }
-            if (lu == attendu) tampon.copyOf(attendu) else null
+            if (lu.toLong() == attendu) tampon.copyOf(lu) else null
         }
     } catch (_: Exception) {
         null

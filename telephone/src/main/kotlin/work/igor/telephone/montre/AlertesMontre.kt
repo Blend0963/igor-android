@@ -80,11 +80,14 @@ object AlertesMontre {
                         montre(ctx, PhrasesAlertes.pouls(a))
                     }
             }
-            is RecuMontre.UneNuit -> if (reg.alerteNuit && nuitCourte(r.nuit.debut, r.nuit.fin)) montre(ctx, PhrasesAlertes.nuit(r.nuit.debut, r.nuit.fin))
-            is RecuMontre.UneSeance -> if (reg.alerteSeance) montre(ctx, PhrasesAlertes.seance(r.seance.sport, r.seance.distanceM, r.seance.dureeS))
+            // Seulement ce qui vient de finir : l'historique importé de Gadgetbridge ne sonne pas une fois par nuit.
+            is RecuMontre.UneNuit -> if (reg.alerteNuit && recent(r.nuit.fin) && nuitCourte(r.nuit.debut, r.nuit.fin)) montre(ctx, PhrasesAlertes.nuit(r.nuit.debut, r.nuit.fin))
+            is RecuMontre.UneSeance -> if (reg.alerteSeance && recent(r.seance.debut + r.seance.dureeS * 1000L)) montre(ctx, PhrasesAlertes.seance(r.seance.sport, r.seance.distanceM, r.seance.dureeS))
             is RecuMontre.UnFit -> {}
         }
     }
+
+    private fun recent(fin: Long) = System.currentTimeMillis() - fin < 24 * 3_600_000L
 
     /** La montre ne répond plus depuis plus de 2 h : une fois par absence. */
     fun etat(ctx: Context, e: Etat) {
