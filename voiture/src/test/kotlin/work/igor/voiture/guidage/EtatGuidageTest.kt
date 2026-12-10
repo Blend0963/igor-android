@@ -202,7 +202,7 @@ class EtatGuidageTest {
         assertEquals("après la sortie · Tournez à gauche", e.vue(Ambiance(t0, jonction = jx("sortie_droite"))).virage!!.texte)
         assertEquals("après la sortie · Tournez à gauche", e.vue(Ambiance(t0, jonction = jx("echangeur"))).virage!!.texte)
         assertEquals("après la bifurcation · Tournez à gauche", e.vue(Ambiance(t0, jonction = jx("bifurcation"))).virage!!.texte)
-        assertEquals("ensuite · Tournez à gauche", e.vue(Ambiance(t0, jonction = jx("carrefour"))).virage!!.texte)
+        assertEquals("après le carrefour · Tournez à gauche", e.vue(Ambiance(t0, jonction = jx("carrefour"))).virage!!.texte)
         // Dans la jonction (distance négative) : la distance du suivant seule.
         assertEquals("200 m", e.vue(Ambiance(t0, jonction = jx("rond_point").copy(m = -30.0))).virage!!.distance)
         // Sans suivant : le virage reste.
