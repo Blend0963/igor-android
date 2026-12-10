@@ -34,6 +34,9 @@ import work.igor.connect.contrat.Demande
 import work.igor.connect.contrat.Direct
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Fichier
+import work.igor.connect.contrat.ImportEtat
+import work.igor.connect.contrat.ImporterFit
+import work.igor.connect.contrat.RaisonImport
 import work.igor.connect.contrat.Lire
 import work.igor.connect.contrat.Meteo
 import work.igor.connect.contrat.Musique
@@ -195,6 +198,43 @@ class Pilote(
         }
     }
 
+    // ---------- Importer l'historique de Gadgetbridge ----------
+
+    /**
+     * Un fichier FIT d'un export de Gadgetbridge ([ImporterFit] et ses octets, ou null s'ils n'ont pas pu être lus) :
+     * vérifié (taille, type, nom, en-tête FIT), puis rangé avec les fichiers reçus de la montre ; la suite est la même
+     * (lecture, Disponible). Igor reçoit un [ImportEtat] : rangé ou refusé. Le journal ne dit que « refusé ».
+     */
+    fun importer(m: ImporterFit, octets: ByteArray?) {
+        scope.launch(io) {
+            val raison = try {
+                importerFichier(m, octets)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                RaisonImport.STOCKAGE
+            } catch (_: Exception) {
+                RaisonImport.INVALIDE
+            }
+            if (raison != null) journal.note(Evenement.ImportRefuse)
+            envoyer(ImportEtat(m.id, raison == null, raison))
+        }
+    }
+
+    private fun importerFichier(m: ImporterFit, octets: ByteArray?): String? {
+        if (m.taille > ImporterFit.TAILLE_MAX || (octets != null && octets.size > ImporterFit.TAILLE_MAX)) return RaisonImport.TROP_GROS
+        if (m.typeFit !in ImporterFit.TYPES) return RaisonImport.TYPE
+        if (!ImporterFit.nomValide(m.nom) || !Depot.valide(m.nom)) return RaisonImport.NOM
+        if (octets == null || octets.size.toLong() != m.taille || !enteteFit(octets)) return RaisonImport.INVALIDE
+        depot.garderImporte(m.nom, m.typeFit, octets)
+        aLire.trySend(Unit)
+        return null
+    }
+
+    /** Un en-tête FIT : 12 ou 14 octets, « .FIT » aux octets 8 à 11. */
+    private fun enteteFit(o: ByteArray): Boolean =
+        o.size >= 14 && (o[0].toInt() == 12 || o[0].toInt() == 14) && String(o, 8, 4, Charsets.US_ASCII) == ".FIT"
+
     /** Un nouveau client : l'état, puis tout ce qui attend encore son accusé. */
     fun annoncer() {
         val c = client ?: return
@@ -246,8 +286,8 @@ class Pilote(
                 musique = o
                 if (session != null) versMontre.trySend(o)
             }
-            // Un parcours arrive avec ses points, par un fichier : voir parcours().
-            is EnvoyerParcours -> Unit
+            // Un parcours (ou un fichier importé) arrive avec ses octets, par un fichier : voir parcours() et importer().
+            is EnvoyerParcours, is ImporterFit -> Unit
         }
     }
 

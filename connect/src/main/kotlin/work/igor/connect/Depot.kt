@@ -63,6 +63,17 @@ class Depot(private val racine: File, private val horloge: () -> Long) : Rangeme
     @Synchronized
     override fun dejaRecu(cle: String): Boolean = cle in cles
 
+    /**
+     * Un fichier de l'historique de Gadgetbridge, rangé avec ceux de la montre (même lecture ensuite). Son nom n'entre
+     * pas dans les clés de la montre : il n'en est pas une, et des milliers de fichiers récriraient `cles.txt` à chaque
+     * fois.
+     */
+    @Synchronized
+    fun garderImporte(nom: String, type: Int, octets: ByteArray) {
+        require(valide(nom)) { "nom de fichier refusé" }
+        ecrireSur(File(entrants, "$nom.$type.fit"), octets)
+    }
+
     // ---------- Les fichiers reçus, pas encore lus ----------
 
     @Synchronized
