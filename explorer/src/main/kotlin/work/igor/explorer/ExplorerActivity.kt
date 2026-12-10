@@ -177,7 +177,16 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         LaunchedEffect(Unit) { if (!permise) demandeDePosition?.invoke() }
         DisposableEffect(permise) {
             if (permise) carte.allumePosition()
-            onDispose { }
+            // Le GPS du repère suit l'activité : coupé en arrière-plan, repris au retour (relecture du 10 décembre).
+            val cycle = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+                when (ev) {
+                    androidx.lifecycle.Lifecycle.Event.ON_STOP -> carte.suspendsPosition()
+                    androidx.lifecycle.Lifecycle.Event.ON_START -> if (permise) carte.reprendsPosition()
+                    else -> Unit
+                }
+            }
+            lifecycle.addObserver(cycle)
+            onDispose { lifecycle.removeObserver(cycle) }
         }
         // L'état du socle et la carte, liés tant que l'écran est là.
         LaunchedEffect(carte) { LiaisonCarte(explorer, carte).suis() }

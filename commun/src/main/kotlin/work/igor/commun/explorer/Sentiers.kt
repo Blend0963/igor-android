@@ -501,9 +501,13 @@ object TracesGardees {
         return a.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val nom = (o["nom"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-            val lignes = (o["lignes"] as? JsonArray).orEmpty().map { ln -> (ln as? JsonArray).orEmpty().mapNotNull(::pt) }.filter { it.size >= 2 }
+            // Les mêmes bornes qu'à l'import d'un GPX (relecture du 10 décembre) : le fichier n'en dépasse jamais.
+            var points = 0
+            val lignes = (o["lignes"] as? JsonArray).orEmpty().take(Gpx.LIGNES_MAX).map { ln ->
+                (ln as? JsonArray).orEmpty().asSequence().take((Gpx.POINTS_MAX - points).coerceAtLeast(0)).mapNotNull(::pt).toList().also { points += it.size }
+            }.filter { it.size >= 2 }
             if (lignes.isEmpty()) return@mapNotNull null
-            val reperes = (o["reperes"] as? JsonArray).orEmpty().mapNotNull { r -> pt(r)?.let { it to ((r as JsonArray).getOrNull(2) as? JsonPrimitive)?.content.orEmpty() } }
+            val reperes = (o["reperes"] as? JsonArray).orEmpty().take(Gpx.REPERES_MAX).mapNotNull { r -> pt(r)?.let { it to ((r as JsonArray).getOrNull(2) as? JsonPrimitive)?.content.orEmpty().take(40) } }
             val couleur = (o["couleur"] as? JsonPrimitive)?.content?.takeIf { it in COULEURS } ?: Gpx.COULEUR
             val visible = (o["visible"] as? JsonPrimitive)?.booleanOrNull ?: true
             TraceGpx(nom.take(NOM_MAX), lignes, reperes, (o["km"] as? JsonPrimitive)?.doubleOrNull ?: 0.0, (o["montee"] as? JsonPrimitive)?.doubleOrNull ?: 0.0, couleur, visible)

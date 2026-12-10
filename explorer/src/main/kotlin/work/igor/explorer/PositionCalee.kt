@@ -15,7 +15,9 @@ import com.mapbox.maps.SourceQueryOptions
 import com.mapbox.maps.extension.style.expressions.generated.Expression
 import com.mapbox.maps.plugin.locationcomponent.LocationConsumer
 import com.mapbox.maps.plugin.locationcomponent.LocationProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.CalageRoute
@@ -43,15 +45,19 @@ internal object RoutesMapbox {
      */
     val VEILLE_JSON = """{"id":"igor-mbx-veille-routes","type":"line","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"road","minzoom":11,"paint":{"line-opacity":0,"line-width":1}}"""
 
-    suspend fun autour(carte: MapboxMap, centre: PointGeo, rayonM: Int): List<RouteProche> = suspendCancellableCoroutine { suite ->
-        fun rends(l: List<RouteProche>) { if (suite.isActive) suite.resume(l) }
-        runCatching {
-            carte.querySourceFeatures(Epingles.SOURCE_MAPBOX, SourceQueryOptions(listOf("road"), Expression.literal(true))) { r ->
-                rends(runCatching {
-                    r.value.orEmpty().flatMap { q -> lis(q.queriedFeature.feature, centre, rayonM) }.take(400)
-                }.getOrDefault(emptyList()))
-            }
-        }.onFailure { rends(emptyList()) }
+    suspend fun autour(carte: MapboxMap, centre: PointGeo, rayonM: Int): List<RouteProche> {
+        // Le moteur rend les éléments sur le fil principal : on les prend tels quels, le tri se fait à côté.
+        val brutes = suspendCancellableCoroutine<List<Feature>> { suite ->
+            fun rends(l: List<Feature>) { if (suite.isActive) suite.resume(l) }
+            runCatching {
+                carte.querySourceFeatures(Epingles.SOURCE_MAPBOX, SourceQueryOptions(listOf("road"), Expression.literal(true))) { r ->
+                    rends(runCatching { r.value.orEmpty().map { it.queriedFeature.feature } }.getOrDefault(emptyList()))
+                }
+            }.onFailure { rends(emptyList()) }
+        }
+        return withContext(Dispatchers.Default) {
+            runCatching { brutes.asSequence().flatMap { lis(it, centre, rayonM).asSequence() }.take(400).toList() }.getOrDefault(emptyList())
+        }
     }
 
     /** Un élément « road » : ses lignes proches, s'il est d'une classe où roule une voiture. */
@@ -66,9 +72,14 @@ internal object RoutesMapbox {
         // Le même identifiant d'un morceau de tuile à l'autre ; sinon le nom et la classe.
         val id = f.id() ?: "${texte(f, "name").orEmpty()}|$classe|${lignes.firstOrNull()?.firstOrNull()?.let { "%.4f,%.4f".format(java.util.Locale.ROOT, it.latitude(), it.longitude()) }}"
         val sens = texte(f, "oneway") == "true" || runCatching { f.getBooleanProperty("oneway") }.getOrNull() == true
+        // Hors de l'emprise de la ligne élargie du rayon : trop loin, sans calcul de distance.
+        val dLat = rayonM / 111_000.0
+        val dLon = dLat / kotlin.math.cos(Math.toRadians(centre.lat)).coerceAtLeast(0.1)
         return lignes.mapNotNull { l ->
+            if (l.size < 2) return@mapNotNull null
+            if (centre.lat < l.minOf { it.latitude() } - dLat || centre.lat > l.maxOf { it.latitude() } + dLat ||
+                centre.lon < l.minOf { it.longitude() } - dLon || centre.lon > l.maxOf { it.longitude() } + dLon) return@mapNotNull null
             val pts = l.map { PointGeo(it.latitude(), it.longitude()) }
-            if (pts.size < 2) return@mapNotNull null
             val d = Geodesie.surLigne(centre, pts)?.distance ?: return@mapNotNull null
             if (d > rayonM) null else RouteProche(id, pts, sens)
         }
@@ -110,7 +121,7 @@ internal class FournisseurPosition(context: Context, private val surBrut: (Posit
     @SuppressLint("MissingPermission")
     fun allume() {
         voulu = true
-        demarre()
+        if (consommateurs.isNotEmpty()) demarre()
     }
 
     @SuppressLint("MissingPermission")

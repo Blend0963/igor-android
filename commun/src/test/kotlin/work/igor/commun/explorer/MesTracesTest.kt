@@ -63,4 +63,14 @@ class MesTracesTest {
         assertEquals(TracesGardees.COULEURS[1], l[1].couleur)
         assertEquals(l, TracesGardees.lis(TracesGardees.enTexte(l)))
     }
+
+    @Test fun `un fichier demesure est relu dans les bornes de l import`() {
+        val ligne = (0 until Gpx.POINTS_MAX + 500).joinToString(",") { "[2.0,48.${it % 9000}]" }
+        val reperes = (0 until Gpx.REPERES_MAX + 50).joinToString(",") { "[2.0,48.0,\"${"x".repeat(100)}\"]" }
+        val json = """[{"nom":"Long","lignes":[[$ligne]],"reperes":[$reperes]}]"""
+        val t = TracesGardees.lis(json).single()
+        assertTrue(t.lignes.sumOf { it.size } <= Gpx.POINTS_MAX)
+        assertEquals(Gpx.REPERES_MAX, t.reperes.size)
+        assertTrue(t.reperes.all { it.second.length <= 40 })
+    }
 }

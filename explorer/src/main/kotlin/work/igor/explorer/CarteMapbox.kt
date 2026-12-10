@@ -663,6 +663,10 @@ class CarteMapbox(
 
     override fun positionCalee(p: PositionCarte?) { fournisseur?.cale(p) }
 
+    /** L'activité s'arrête (arrière-plan) : le GPS du repère aussi ; il reprend au retour. */
+    fun suspendsPosition() { fournisseur?.eteins() }
+    fun reprendsPosition() { fournisseur?.allume() }
+
     /** Les routes de la voiture autour (calage) : rien sur la carte de secours, ni avant le style. */
     override suspend fun routesAutour(centre: PointGeo, rayonM: Int): List<work.igor.commun.explorer.guidage.RouteProche> =
         if (secours || style == null) emptyList() else RoutesMapbox.autour(carte, centre, rayonM)
