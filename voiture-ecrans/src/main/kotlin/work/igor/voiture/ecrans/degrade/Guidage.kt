@@ -110,7 +110,7 @@ fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, 
         if (v != null) {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val tuile = Couleurs.teinte(couleurDe(v.picto, Couleurs.ambre), 0.22f)
-                Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(tuile), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(56.dp).background(tuile, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                     // Le même dessin que la colonne de guidage, en ambre ; sans animation (le mode dégradé reste sobre).
                     Manoeuvre(v.picto, Couleurs.ambre, 44.dp, fond = tuile, rang = v.rang, angle = v.angle, police = Barlow)
                 }
