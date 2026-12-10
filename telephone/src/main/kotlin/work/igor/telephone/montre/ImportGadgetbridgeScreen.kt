@@ -97,6 +97,25 @@ object ImportMontre {
 
     fun arrete() { travail?.cancel() }
 
+    /**
+     * Un effacement (« Oublier la montre », « Oublier cet appareil », « Effacer ma santé… ») : l'import en cours
+     * s'arrête, et l'écran revient au départ. Appelé avant d'effacer.
+     */
+    @Synchronized fun annule() {
+        travail?.cancel(); relais?.cancel()
+        travail = null; relais = null
+        import?.remetAZero(); import = null
+        dernier = null
+        _etat.value = EtatImport()
+    }
+
+    /** [annule], puis attend (2 s au plus) que l'import soit bien arrêté. */
+    suspend fun annuleEtAttends() {
+        val t = travail
+        annule()
+        withTimeoutOrNull(2_000) { t?.join() }
+    }
+
     /** « Effacer ma santé et mon sport sur le site » : un prochain import renverra tout. */
     fun oublie(ctx: Context) { runCatching { File(ctx.applicationContext.filesDir, MEMOIRE).delete() } }
 }
@@ -143,6 +162,7 @@ fun ImportVue(e: EtatImport, a: ActionsImport) {
                     Tuile("Import terminé", Modifier.fillMaxWidth()) {
                         Chiffre(Formats.entier(e.envoyes), if (e.envoyes > 1) "fichiers importés" else "fichier importé")
                         Compteurs(e)
+                        e.message?.let { Sous(it, IgorColors.ambre, 3) }
                         Sous("Igor range chaque donnée et l'envoie au site : comptez quelques minutes.", IgorColors.texte, 3)
                     }
                     Bouton("Terminé", a.onFermer, Modifier.padding(top = 18.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)

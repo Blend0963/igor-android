@@ -56,5 +56,7 @@ object RaisonImport {
     const val TROP_GROS = "trop_gros"
     const val INVALIDE = "fichier_invalide"
     const val STOCKAGE = "stockage"
-    val TOUTES = setOf(NOM, TYPE, TROP_GROS, INVALIDE, STOCKAGE)
+    /** Aucune montre appairée à Connect (jamais, ou plus depuis « Oublier la montre ») : rien n'est rangé. */
+    const val NON_APPAIREE = "montre_non_appairee"
+    val TOUTES = setOf(NOM, TYPE, TROP_GROS, INVALIDE, STOCKAGE, NON_APPAIREE)
 }

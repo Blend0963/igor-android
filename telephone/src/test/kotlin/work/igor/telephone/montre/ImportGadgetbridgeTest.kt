@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -39,6 +40,8 @@ class ImportGadgetbridgeTest {
         var repond = true
         var refus: (ImporterFit) -> String? = { null }
         var place = true
+        var places = 0
+        var lecture = LectureGadgetbridge()
         var fins = 0
         private var n = 0
         lateinit var import: ImportGadgetbridge
@@ -54,7 +57,8 @@ class ImportGadgetbridgeTest {
                 },
                 memoire = memoire,
                 nouvelId = { "0f8fad5b-d9cb-469f-a165-7086772895%02d".format(n++) },
-                place = { place },
+                place = { places++; place },
+                lecture = lecture,
                 fin = { fins++ },
             )
             return import
@@ -190,5 +194,63 @@ class ImportGadgetbridgeTest {
         assertEquals(false, mem.contient("n'importe quoi"))
         mem.ajoute("49:gb-s1")
         assertTrue(MemoireImportFichier(f).contient("49:gb-s1"))
+    }
+
+    @Test fun `une borne atteinte est dite a la fin`() = runTest {
+        val b = Banc(); b.lecture = LectureGadgetbridge(maxEntrees = 3); b.cree()
+        lance(b).join()
+        val e = b.import.etat.value
+        assertEquals(PhaseImport.Fini, e.phase)
+        assertEquals(ImportGadgetbridge.BORNE, e.message)
+    }
+
+    @Test fun `sans montre appairee l import s arrete avec un message`() = runTest {
+        val b = Banc(); b.refus = { RaisonImport.NON_APPAIREE }; b.cree()
+        lance(b).join()
+        assertEquals(PhaseImport.Erreur, b.import.etat.value.phase)
+        assertEquals(ImportGadgetbridge.NON_APPAIREE, b.import.etat.value.message)
+        assertEquals(1, b.envoyes.size)
+    }
+
+    @Test fun `l attente de place s espace puis s arrete apres 30 minutes`() = runTest {
+        val b = Banc(); b.place = false; b.cree()
+        val job = lance(b)
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        // 2 s, 4 s, 8 s… puis une fois par minute : une vingtaine de relances en 10 minutes, pas 300.
+        assertTrue("${b.places}", b.places in 5..25)
+        job.join()
+        assertEquals(PhaseImport.Erreur, b.import.etat.value.phase)
+        assertEquals(ImportGadgetbridge.SANS_PLACE, b.import.etat.value.message)
+        assertEquals(false, b.import.etat.value.attenteSite)
+        assertTrue(b.envoyes.isEmpty())
+        assertTrue(currentTime >= ImportGadgetbridge.ATTENTE_PLACE_MAX_MS)
+    }
+
+    @Test fun `la memoire est bornee, les plus anciennes cles s oublient`() {
+        val f = File(dossier.root, "borne.txt")
+        val mem = MemoireImportFichier(f, max = 3)
+        (1..5).forEach { mem.ajoute("4:gb-a$it") }
+        assertEquals(false, mem.contient("4:gb-a1"))
+        assertTrue(mem.contient("4:gb-a5"))
+        val relue = MemoireImportFichier(f, max = 3)
+        assertEquals(listOf(false, false, true, true, true), (1..5).map { relue.contient("4:gb-a$it") })
+        assertTrue(f.readLines().size <= 3)
+        assertEquals(50_000, MemoireImportFichier.MAX)
+    }
+
+    @Test fun `annuler remet l etat a zero et n envoie plus rien`() = runTest {
+        val b = Banc(); b.repond = false; b.cree()
+        val job = lance(b)
+        runCurrent()
+        job.cancel(); runCurrent()
+        b.import.remetAZero()
+        assertEquals(EtatImport(), b.import.etat.value)
+        assertEquals(1, b.envoyes.size)
+    }
+
+    @Test fun `ImportMontre annule revient au depart sans rien a reprendre`() {
+        ImportMontre.annule()
+        assertEquals(EtatImport(), ImportMontre.etat.value)
+        assertEquals(null, ImportMontre.dernier)
     }
 }

@@ -182,6 +182,7 @@ object Montre {
 
     /** « Oublier la montre » : Connect désappaire et efface ; la file et le cache du téléphone s'en vont aussi. */
     fun oublier() {
+        ImportMontre.annule() // avant d'effacer : plus rien ne part à Connect
         ordre(Oublier)
         file?.vide(); cache?.vide(); recolte?.oublie()
         _etat.value = _etat.value.copy(nom = null, batterie = null, derniereSynchro = null, connectee = false, file = file?.etat() ?: _etat.value.file)
@@ -192,6 +193,7 @@ object Montre {
      * que rien ne parte au carnet d'un prochain propriétaire. La montre reste appairée à Connect : rien ne lui est dit.
      */
     @Synchronized fun oublieAppareil(ctx: Context) {
+        ImportMontre.annule() // avant d'effacer : la mémoire de l'import part avec le dossier
         OubliMontre.appareil(File(ctx.applicationContext.filesDir, "montre"), file, cache, recolte)
         _pouls.value = emptyList()
         _etat.value = _etat.value.copy(derniereSynchro = null, file = file?.etat() ?: EtatFileMontre(0, 0, null, null))

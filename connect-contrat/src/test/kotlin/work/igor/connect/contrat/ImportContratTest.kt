@@ -58,4 +58,10 @@ class ImportContratTest {
         assertFalse(ImporterFit.nomValide("Gb-ABC"))
         assertFalse(ImporterFit.nomValide("gb-" + "a".repeat(ImporterFit.NOM_MAX)))
     }
+
+    @Test fun `sans montre appairee, la raison est connue`() {
+        assertTrue(RaisonImport.NON_APPAIREE in RaisonImport.TOUTES)
+        val r = Wire.decodeDeConnect(Wire.encode(ImportEtat(id, false, RaisonImport.NON_APPAIREE))) as ImportEtat
+        assertEquals(RaisonImport.NON_APPAIREE, r.raison)
+    }
 }

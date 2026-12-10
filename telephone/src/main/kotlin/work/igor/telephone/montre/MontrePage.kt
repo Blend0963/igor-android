@@ -295,6 +295,7 @@ fun MontrePage(onRetour: () -> Unit) {
                 onOublier = { Montre.oublier(); c.sante = DonneesSante(); c.sport = DonneesSport() },
                 onEffacerTout = {
                     scope.launch {
+                        ImportMontre.annuleEtAttends() // avant d'effacer : un import en cours renverrait l'historique
                         val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.effaceTout() != null }.getOrDefault(false)
                         if (fait) { withContext(Dispatchers.IO) { c.cache.vide(); ImportMontre.oublie(ctx) }; c.sante = DonneesSante(); c.sport = DonneesSport() }
                     }

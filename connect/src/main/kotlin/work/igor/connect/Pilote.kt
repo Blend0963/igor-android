@@ -222,6 +222,8 @@ class Pilote(
     }
 
     private fun importerFichier(m: ImporterFit, octets: ByteArray?): String? {
+        // L'historique appartient à la montre appairée : sans elle (ou après « Oublier »), rien n'est gardé.
+        if (!liaison.appairee.value) return RaisonImport.NON_APPAIREE
         if (m.taille > ImporterFit.TAILLE_MAX || (octets != null && octets.size > ImporterFit.TAILLE_MAX)) return RaisonImport.TROP_GROS
         if (m.typeFit !in ImporterFit.TYPES) return RaisonImport.TYPE
         if (!ImporterFit.nomValide(m.nom) || !Depot.valide(m.nom)) return RaisonImport.NOM

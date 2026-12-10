@@ -26,7 +26,7 @@ class PiloteImportTest {
     private val maintenant = 1_796_500_000_000L
     private val id = "0f8fad5b-d9cb-469f-a165-70867728950e"
 
-    private class Banc(val pilote: Pilote, val client: PiloteTest.FauxClient, val depot: Depot, val journal: Journal) {
+    private class Banc(val pilote: Pilote, val client: PiloteTest.FauxClient, val depot: Depot, val journal: Journal, val liaison: PiloteTest.FausseLiaison) {
         fun etats() = client.messages.filterIsInstance<ImportEtat>()
     }
 
@@ -34,11 +34,12 @@ class PiloteImportTest {
         val depot = Depot(File(dossier.root, "depot"), { maintenant })
         val journal = Journal(File(dossier.root, "journal.txt"), { maintenant })
         val io = StandardTestDispatcher(testScheduler)
-        val pilote = Pilote(depot, PiloteTest.FausseLiaison(), journal, { maintenant }, backgroundScope, io, ZoneOffset.UTC)
+        val liaison = PiloteTest.FausseLiaison()
+        val pilote = Pilote(depot, liaison, journal, { maintenant }, backgroundScope, io, ZoneOffset.UTC)
         val client = PiloteTest.FauxClient()
         pilote.client = client
         pilote.demarrer()
-        return Banc(pilote, client, depot, journal)
+        return Banc(pilote, client, depot, journal, liaison)
     }
 
     private fun TestScope.attendre(condition: () -> Boolean) {
@@ -121,5 +122,22 @@ class PiloteImportTest {
         refus(b, ImporterFit(id, "gb-reglages", 2, o.size.toLong()), o)
         assertEquals(Evenement.ImportRefuse, b.journal.derniers(5).first().evenement)
         assertFalse(File(dossier.root, "journal.txt").readText().contains("gb-"))
+    }
+
+    @Test fun `sans montre appairee rien n est range`() = runTest {
+        val b = banc()
+        b.liaison.appairee.value = false
+        val o = FabriqueFit.salle()
+        assertEquals(RaisonImport.NON_APPAIREE, refus(b, ImporterFit(id, "gb-a", 4, o.size.toLong()), o))
+        assertTrue(b.depot.entrants().isEmpty())
+    }
+
+    @Test fun `apres Oublier un import est refuse`() = runTest {
+        val b = banc()
+        b.pilote.recevoir(work.igor.connect.contrat.Oublier)
+        attendre { b.journal.derniers(5).any { it.evenement == Evenement.Oubli } }
+        val o = FabriqueFit.salle()
+        assertEquals(RaisonImport.NON_APPAIREE, refus(b, ImporterFit(id, "gb-a", 4, o.size.toLong()), o))
+        assertTrue(b.depot.entrants().isEmpty())
     }
 }
