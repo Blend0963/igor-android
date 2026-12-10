@@ -1,7 +1,8 @@
 // Igor Connect : une fausse montre Garmin pour les essais (AGPL-3.0, voir LICENSE). Copie de connect-garmin/src/test (même fichier).
 // Elle joue la montre en suivant le code de Gadgetbridge (commit 87c7c32) : la gestion des canaux ML de
-// CommunicatorV2, les trames GFDI des messages repris (5024, 5050, 5002/5004, 5008, 5033 à 5036, 5043/5044, 5052)
-// et les cas de CommunicatorV2Test. Toutes les valeurs (nom, numéro de série, fichiers, pouls) sont inventées.
+// CommunicatorV2, les trames GFDI des messages repris (5024, 5050, 5002/5004, 5008, 5033 à 5036, 5043/5044, 5052 ;
+// M2 : 5011/5012 et 5014 pour la météo, 5039/5040 pour « trouver le téléphone », 5041/5042/5049 pour la musique)
+// et les cas de CommunicatorV2Test. Toutes les valeurs (nom, numéro de série, fichiers, pouls, météo) sont inventées.
 package work.igor.connect.montre
 
 import kotlinx.coroutines.channels.Channel
@@ -13,6 +14,10 @@ import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiHttp
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiSmartProto.Smart
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.ChecksumCalculator
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.CobsCoDec
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.RecordData
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.FitDataMessage
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.FitDefinitionMessage
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.GFDIMessage
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -39,6 +44,8 @@ class FausseMontre(
     val etat: EtatMontre = EtatMontre(),
     val v1: Boolean = false,
     override val mtu: Int = 247,
+    /** Des capacités en plus de celles de base (WEATHER_CONDITIONS pour la météo en FIT, par exemple). */
+    val capacitesEnPlus: Set<GarminCapability> = emptySet(),
 ) : Gatt {
     /** Une trame GFDI reçue de l'application : son type et sa charge (sans taille ni CRC). */
     class Trame(val type: Int, val charge: ByteArray) {
@@ -56,6 +63,12 @@ class FausseMontre(
     val evenements = mutableListOf<Int>()
     val heuresRecues = mutableListOf<Int>()
     val reponsesProtobuf = mutableListOf<Smart>()
+    /** Les messages FIT reçus (5011 définitions, 5012 données), entiers (taille, type, charge, CRC). */
+    val definitionsFit = mutableListOf<ByteArray>()
+    val donneesFit = mutableListOf<ByteArray>()
+    /** Les commandes de musique annoncées par l'application (réponse à 5042). */
+    var commandesMusique: List<Int>? = null
+        private set
     val notifications = linkedMapOf<Int, NotifMontre>()
     val misesAJour = mutableListOf<Pair<Int, Int>>() // (type de mise à jour, id)
     var abonnementConfirme = false
@@ -76,6 +89,7 @@ class FausseMontre(
     private val canaux = linkedMapOf<Int, Int>() // service → canal
     private var transfert: Transfert? = null
     private var notifEnCours: ByteArrayOutputStream? = null
+    private val protobufsEnCours = HashMap<Int, ByteArrayOutputStream>()
 
     private class Transfert(val index: Int, val octets: ByteArray) {
         var position = 0
@@ -166,6 +180,14 @@ class FausseMontre(
             5033 -> miseAJourNotification(l)
             5035 -> donneesNotification(l)
             5043, 5044 -> protobuf(type, l)
+            5011 -> {
+                definitionsFit += message
+                envoyer(5000, octetsLE { putShort(5011); put(0); put(0) }) // APPLIED
+            }
+            5012 -> {
+                donneesFit += message
+                envoyer(5000, octetsLE { putShort(5012); put(0); put(0) }) // APPLIED
+            }
             else -> accuser(type)
         }
     }
@@ -180,7 +202,7 @@ class FausseMontre(
                     val capacites = GarminCapability.setToBinary(EnumSet.of(
                         GarminCapability.CONNECT_MOBILE_FIT_LINK, GarminCapability.SYNC,
                         GarminCapability.DEVICE_INITIATES_SYNC, GarminCapability.GNCS, GarminCapability.CONNECTIQ_HTTP,
-                    ))
+                    ).apply { addAll(capacitesEnPlus) })
                     put(capacites.size.toByte()); put(capacites)
                 })
             }
@@ -193,6 +215,7 @@ class FausseMontre(
                 heuresRecues += l.int
             }
             5036 -> abonnementConfirme = true
+            5042 -> commandesMusique = List(l.get().toInt()) { l.get().toInt() }
         }
     }
 
@@ -246,11 +269,17 @@ class FausseMontre(
     private fun protobuf(type: Int, l: ByteBuffer) {
         val demande = l.short
         val decalage = l.int
-        l.int // taille totale
+        val total = l.int
         val longueur = l.int
-        val octets = ByteArray(longueur).also { l.get(it) }
+        val morceau = ByteArray(longueur).also { l.get(it) }
         envoyer(5000, octetsLE { putShort(type.toShort()); put(0); putShort(demande); putInt(decalage); put(0); put(0) })
-        val smart = Smart.parseFrom(octets)
+        // Une réponse longue arrive en morceaux : on les recolle (GFDI 5044, décalage et taille totale).
+        val enCours = if (decalage == 0) ByteArrayOutputStream().also { protobufsEnCours[demande.toInt()] = it }
+        else protobufsEnCours[demande.toInt()] ?: return
+        enCours.write(morceau)
+        if (enCours.size() < total) return
+        protobufsEnCours.remove(demande.toInt())
+        val smart = Smart.parseFrom(enCours.toByteArray())
         if (type == 5044) {
             reponsesProtobuf += smart
         } else if (smart.hasDeviceStatusService() && smart.deviceStatusService.hasRemoteDeviceBatteryStatusRequest()) {
@@ -356,6 +385,64 @@ class FausseMontre(
             )
         ).build()
         envoyerProtobuf(5043, 43, smart.toByteArray())
+    }
+
+    /** Une requête web de la montre elle-même (5043, RawResourceRequest), comme la météo ou le jeton OAuth. */
+    fun demanderRessourceBrute(
+        adresse: String,
+        methode: GdiHttp.RawResourceRequest.HTTPMethod = GdiHttp.RawResourceRequest.HTTPMethod.GET,
+        corps: String? = null,
+        gzip: Boolean = false,
+        demande: Int = 44,
+    ) {
+        val requete = GdiHttp.RawResourceRequest.newBuilder().setUrl(adresse).setMethod(methode)
+        if (corps != null) requete.setRawBody(com.google.protobuf.ByteString.copyFromUtf8(corps))
+        if (gzip) requete.addHeaders(GdiHttp.RawResourceRequest.HTTPHeader.newBuilder().setKey("Accept-Encoding").setValue("gzip"))
+        val smart = Smart.newBuilder().setConnectIqHttpService(
+            GdiHttp.ConnectIQHTTPService.newBuilder().setRawResourceRequest(requete)
+        ).build()
+        envoyerProtobuf(5043, demande, smart.toByteArray())
+    }
+
+    /** La montre demande la météo en FIT (5014, WeatherRequestMessage) : format, position (inventée), heures. */
+    fun demanderMeteoFit(heures: Int = 12) = envoyer(5014, octetsLE { put(0); putInt(123_456_789); putInt(23_456_789); put(heures.toByte()) })
+
+    /** Les enregistrements FIT reçus (5011 puis 5012), décodés avec les classes reprises de Gadgetbridge. */
+    fun meteoRecue(): List<RecordData> {
+        val definitions = definitionsFit.flatMap {
+            FitDefinitionMessage.parseIncoming(lecteur(it), GFDIMessage.GarminMessage.FIT_DEFINITION).recordDefinitions
+        }
+        return donneesFit.flatMap {
+            FitDataMessage.parseIncoming(lecteur(it), GFDIMessage.GarminMessage.FIT_DATA).applyDefinitions(definitions)
+        }
+    }
+
+    private fun lecteur(message: ByteArray) = GFDIMessage.MessageReader(message).also { it.readShort() } // le type
+
+    /** « Trouver le téléphone » lancé (5039, durée en secondes) puis arrêté (5040) sur la montre. */
+    fun trouverTelephone(duree: Int = 30) = envoyer(5039, octetsLE { put(duree.toByte()) })
+
+    fun arreterTrouverTelephone() = envoyer(5040, ByteArray(0))
+
+    /** La montre demande les commandes de musique possibles (5042, sans charge comme certaines montres). */
+    fun demanderCapacitesMusique() = envoyer(5042, ByteArray(0))
+
+    /** Une commande de musique (5041) : l'ordinal de GarminMusicControlCommand. */
+    fun commandeMusique(numero: Int) = envoyer(5041, octetsLE { put(numero.toByte()) })
+
+    /** Les attributs de musique reçus (5049) : (entité, attribut) → valeur, dans l'ordre d'arrivée. */
+    fun musique(): List<Pair<Pair<Int, Int>, String>> = trames(5049).flatMap { t ->
+        val l = t.lecteur()
+        val liste = mutableListOf<Pair<Pair<Int, Int>, String>>()
+        while (l.hasRemaining()) {
+            val taille = l.get().toInt() and 0xff
+            val entite = l.get().toInt()
+            val attribut = l.get().toInt()
+            l.get()
+            val valeur = ByteArray(taille - 3).also { l.get(it) }
+            liste += (entite to attribut) to String(valeur, Charsets.UTF_8)
+        }
+        liste
     }
 
     fun abonner(actif: Boolean = true) = envoyer(5036, octetsLE { put(if (actif) 1 else 0); put(0) })

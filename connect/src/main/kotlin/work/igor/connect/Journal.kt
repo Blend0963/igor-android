@@ -40,6 +40,8 @@ enum class Evenement(val texte: String) {
     Oubli("montre oubliée, tout est effacé"),
     PremierPlanImpossible("Android a refusé le premier plan"),
     BluetoothRefuse("autorisation Bluetooth manquante"),
+    MeteoServie("météo servie"),
+    TrouverTelephone("trouver le téléphone"),
 }
 
 class Journal(private val fichier: File, private val horloge: () -> Long, private val max: Int = 200) {

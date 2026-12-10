@@ -25,6 +25,7 @@ import work.igor.connect.contrat.Accuser
 import work.igor.connect.contrat.Appairer
 import work.igor.connect.contrat.Appel
 import work.igor.connect.contrat.DeConnect
+import work.igor.connect.contrat.Demande
 import work.igor.connect.contrat.Direct
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Fichier
@@ -37,6 +38,7 @@ import work.igor.connect.contrat.Pouls
 import work.igor.connect.contrat.Reglages
 import work.igor.connect.contrat.Retirer
 import work.igor.connect.contrat.Sorte
+import work.igor.connect.contrat.SorteDemande
 import work.igor.connect.contrat.Synchroniser
 import work.igor.connect.contrat.VersConnect
 import work.igor.connect.contrat.Wire
@@ -55,7 +57,10 @@ import kotlin.coroutines.CoroutineContext
  * Le pilote : il reçoit les ordres d'Igor ([recevoir]), tient une Session par connexion à la montre, synchronise à
  * chaque retour de la montre puis toutes les `synchroMin` minutes, lit chaque fichier reçu avec le Lecteur, range la
  * donnée du contrat dans le Dépôt et l'annonce à Igor (Disponible). Il relaie le pouls en direct (seulement pendant un
- * abonnement), les notifications et les réponses de la montre. Rien d'Android ici : le Bluetooth est derrière
+ * abonnement), les notifications et les réponses de la montre. Depuis M2 : il garde la dernière météo d'Igor (Dépôt)
+ * et la sert à la montre, prévient Igor quand elle est absente ou vieille, relaie « trouver le téléphone » et les
+ * commandes de musique, et donne à la montre ce qui joue (gardé en mémoire tant que la montre est absente). Rien
+ * d'Android ici : le Bluetooth est derrière
  * [Liaison], Igor derrière [Sortie].
  */
 class Pilote(
@@ -80,12 +85,16 @@ class Pilote(
     val pouls: SharedFlow<Pouls> = _pouls.asSharedFlow()
 
     private val ordres = Channel<VersConnect>(Channel.UNLIMITED)
-    private val versMontre = Channel<VersConnect>(Channel.UNLIMITED) // Notifier, Retirer, Appel
+    private val versMontre = Channel<VersConnect>(Channel.UNLIMITED) // Notifier, Retirer, Appel, Meteo, Musique
     private val demandeSynchro = Channel<Unit>(Channel.CONFLATED)
     private val aLire = Channel<Unit>(Channel.CONFLATED)
     private val reveil = Channel<Unit>(Channel.CONFLATED)
     private val directVoulu = MutableStateFlow(false)
     @Volatile private var session: Session? = null
+    /** Ce qui joue sur le téléphone : donné à la montre à chaque connexion. Jamais écrit sur le disque. */
+    @Volatile private var musique: Musique? = null
+    @Volatile private var derniereDemandeMeteo: Long? = null
+    @Volatile private var dernierJournalMeteo: Long? = null
     private var boucle: Job? = null
     private var demarre = false
 
@@ -166,8 +175,14 @@ class Pilote(
                 liaison.appairer()
             }
             Oublier -> oublier()
-            // M2 (lot G) : la météo et la musique vont à la session ; d'ici là, ignorées.
-            is Meteo, is Musique -> Unit
+            is Meteo -> {
+                depot.garderMeteo(o)
+                if (session != null) versMontre.trySend(o)
+            }
+            is Musique -> {
+                musique = o
+                if (session != null) versMontre.trySend(o)
+            }
         }
     }
 
@@ -175,6 +190,8 @@ class Pilote(
         boucle?.cancelAndJoin()
         session = null
         directVoulu.value = false
+        musique = null
+        derniereDemandeMeteo = null
         runCatching { liaison.oublier() }
         depot.toutEffacer()
         journal.effacer()
@@ -233,6 +250,7 @@ class Pilote(
             }
             s.etat.value.numeroSerie?.let { depot.numeroSerie = it }
             while (versMontre.tryReceive().isSuccess) Unit // les ordres d'avant la connexion sont périmés
+            s.donnerMeteo(runCatching { depot.meteo() }.getOrNull())
             session = s
             journal.note(Evenement.MontreConnectee)
             val notifs = Notifications(s)
@@ -247,10 +265,25 @@ class Pilote(
             }
             portee.launch { notifs.demandes.collect { envoyer(it) } }
             portee.launch {
+                s.demandes.collect { d ->
+                    if (d.sorte == SorteDemande.TrouverTelephone) journal.note(Evenement.TrouverTelephone)
+                    envoyer(d)
+                }
+            }
+            portee.launch { s.meteoDemandee.collect { meteoDemandee(it) } }
+            portee.launch {
+                // Ce qu'Igor a donné pendant l'absence de la montre : la météo gardée et ce qui joue.
+                s.pousserMeteo()
+                musique?.let { s.musique(it) }
                 for (o in versMontre) when (o) {
                     is Notifier -> notifs.notifier(o)
                     is Retirer -> notifs.retirer(o.id)
                     is Appel -> notifs.appel(o)
+                    is Meteo -> {
+                        s.donnerMeteo(o)
+                        s.pousserMeteo()
+                    }
+                    is Musique -> s.musique(o)
                     else -> Unit
                 }
             }
@@ -289,6 +322,25 @@ class Pilote(
             aLire.trySend(Unit)
             withTimeoutOrNull(depot.synchroMin * 60_000L) { demandeSynchro.receive() }
         }
+    }
+
+    /**
+     * La montre a demandé la météo ([servie] : elle l'a eue). Sans météo gardée, ou gardée depuis plus de 30 min,
+     * Igor est prévenu (Demande Meteo), au plus une fois par 10 min. Le journal ne dit que « météo servie », au plus
+     * une fois par 5 min (la montre demande l'actuelle, les heures et les jours d'un coup).
+     */
+    private fun meteoDemandee(servie: Boolean) {
+        val t = horloge()
+        if (servie && dernierJournalMeteo.let { it == null || t - it >= JOURNAL_METEO_MS }) {
+            dernierJournalMeteo = t
+            journal.note(Evenement.MeteoServie)
+        }
+        val recue = depot.meteoRecue
+        val aRenouveler = !servie || recue == null || t - recue > METEO_VIEILLE_MS
+        if (!aRenouveler) return
+        if (derniereDemandeMeteo.let { it != null && t - it < DEMANDE_METEO_MS }) return
+        derniereDemandeMeteo = t
+        envoyer(Demande(SorteDemande.Meteo))
     }
 
     // ---------- Les fichiers reçus ----------
@@ -370,5 +422,8 @@ class Pilote(
         /** Les pauses après une connexion échouée : 10 s, 30 s, 1 min, 2 min, puis 5 min. */
         val PAUSES = longArrayOf(10_000L, 30_000L, 60_000L, 120_000L, 300_000L)
         const val PAUSE_APRES_COUPURE = 5_000L
+        const val METEO_VIEILLE_MS = 30 * 60_000L
+        const val DEMANDE_METEO_MS = 10 * 60_000L
+        const val JOURNAL_METEO_MS = 5 * 60_000L
     }
 }

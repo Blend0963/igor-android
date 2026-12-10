@@ -2,7 +2,10 @@
 package work.igor.connect
 
 import work.igor.connect.contrat.Disponible
+import work.igor.connect.contrat.Meteo
 import work.igor.connect.contrat.Sorte
+import work.igor.connect.contrat.VersConnect
+import work.igor.connect.contrat.Wire
 import work.igor.connect.montre.Rangement
 import java.io.File
 import java.io.IOException
@@ -16,7 +19,9 @@ import java.util.Properties
  *   l'accusé ;
  * - `misdecote/<heure>-<clé>.fit` : les fichiers illisibles, gardés 7 jours pour comprendre, jamais envoyés ;
  * - `cles.txt` : les clés des fichiers reçus (90 jours), pour ne pas redemander un fichier à la montre ;
- * - `reglages.properties` : la fréquence de synchronisation, le numéro de série, la dernière synchronisation.
+ * - `reglages.properties` : la fréquence de synchronisation, le numéro de série, la dernière synchronisation ;
+ * - `meteo.json` : la dernière météo donnée par Igor (M2), servie à la montre ; son heure de réception est dans les
+ *   réglages. Elle est remplacée par la suivante et effacée par « Oublier ».
  *
  * Les noms viennent de la montre (clés) ou du Lecteur (identifiants) : ils sont vérifiés avant de toucher un fichier
  * (lettres minuscules, chiffres et tirets seulement), pour ne jamais sortir du dossier.
@@ -29,6 +34,7 @@ class Depot(private val racine: File, private val horloge: () -> Long) : Rangeme
     private val deCote = File(racine, "misdecote")
     private val fichierCles = File(racine, "cles.txt")
     private val fichierReglages = File(racine, "reglages.properties")
+    private val fichierMeteo = File(racine, "meteo.json")
     private val cles = LinkedHashMap<String, Long>()
     private val reglages = Properties()
 
@@ -130,6 +136,25 @@ class Depot(private val racine: File, private val horloge: () -> Long) : Rangeme
     var derniereSynchro: Long?
         @Synchronized get() = reglages.getProperty("derniereSynchro")?.toLongOrNull()
         @Synchronized set(v) = regler("derniereSynchro", v?.toString())
+
+    // ---------- La météo (M2) ----------
+
+    /** Garde [m], la dernière météo d'Igor, et l'heure de sa réception. */
+    @Synchronized
+    fun garderMeteo(m: Meteo) {
+        ecrireSur(fichierMeteo, Wire.encode(m as VersConnect).toByteArray())
+        regler("meteoRecue", horloge().toString())
+    }
+
+    /** La météo gardée, ou null (aucune, ou fichier illisible). */
+    @Synchronized
+    fun meteo(): Meteo? = runCatching {
+        if (fichierMeteo.isFile) Wire.decodeVersConnect(fichierMeteo.readText()) as? Meteo else null
+    }.getOrNull()
+
+    /** L'heure (ms) où la météo gardée a été reçue d'Igor. */
+    val meteoRecue: Long?
+        @Synchronized get() = reglages.getProperty("meteoRecue")?.toLongOrNull()
 
     // ---------- Entretien ----------
 

@@ -10,7 +10,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import work.igor.connect.contrat.Disponible
+import work.igor.connect.contrat.Meteo
 import work.igor.connect.contrat.Sorte
+import work.igor.connect.contrat.Temps
 
 class DepotTest {
     @get:Rule val dossier = TemporaryFolder()
@@ -134,5 +136,18 @@ class DepotTest {
         assertTrue(d.misDeCote().isEmpty())
         assertFalse(d.dejaRecu("4-7-1796003600"))
         assertNull(depot().numeroSerie)
+    }
+
+    @Test
+    fun `la derniere meteo est gardee avec son heure de reception, puis effacee`() {
+        val m = Meteo("Lieu-Essai", maintenant, Temps(maintenant, 12.5, 3))
+        assertNull(depot().meteo())
+        depot().garderMeteo(m)
+        val d = depot() // après un redémarrage
+        assertEquals(m, d.meteo())
+        assertEquals(maintenant, d.meteoRecue)
+        d.toutEffacer()
+        assertNull(d.meteo())
+        assertNull(d.meteoRecue)
     }
 }
