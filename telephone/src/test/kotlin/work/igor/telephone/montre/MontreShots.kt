@@ -171,7 +171,7 @@ private val FOLD_OPEN = DeviceConfig.PIXEL_5.copy(screenWidth = 2208, screenHeig
 
 /** La page seule (dans l'application : un onglet du tableau, ou la page Montre des options). */
 @Composable
-private fun Cadre(contenu: @Composable () -> Unit) {
+internal fun Cadre(contenu: @Composable () -> Unit) {
     PageCoeur {
         Box(Modifier.weight(1f).fillMaxWidth()) { contenu() }
     }

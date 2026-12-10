@@ -44,6 +44,8 @@ internal class Kept(val entry: NotificationEntry, val pkg: String, val reply: Pa
 class IgorNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         instance = WeakReference(this)
+        // La musique de la montre attendait peut-être l'accès.
+        runCatching { work.igor.telephone.montre.MusiqueMontre.reessaie() }
         // Celles déjà là (le processus a pu renaître, l'application être mise à jour) : relues, pas seulement les suivantes.
         relit()
     }

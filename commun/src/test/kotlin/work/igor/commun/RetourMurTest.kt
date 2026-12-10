@@ -45,10 +45,10 @@ class RetourMurTest {
         assertFalse(DeviceRules.retourMur(null))
     }
 
-    @Test fun `frais quinze minutes, ou sans heure`() {
+    @Test fun `frais cinq minutes, ou sans heure`() {
         assertTrue(RetourMur.frais(0, 1_000_000))
-        assertTrue(RetourMur.frais(1_000_000, 1_000_000 + 14 * 60_000))
-        assertFalse(RetourMur.frais(1_000_000, 1_000_000 + 16 * 60_000))
+        assertTrue(RetourMur.frais(1_000_000, 1_000_000 + 4 * 60_000))
+        assertFalse(RetourMur.frais(1_000_000, 1_000_000 + 6 * 60_000))
     }
 
     @Test fun `le trace tient dans le cadre, centre, sans deformer`() {

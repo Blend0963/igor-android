@@ -20,8 +20,8 @@ object RetourMur {
     const val DUREE_MS = 5 * 60_000L
     /** Le site simplifie à 300 points ; au-delà de [POINTS_MAX], le message est refusé. */
     const val POINTS_MAX = 500
-    /** Un message arrivé trop tard (la tablette hors ligne) n'est plus montré. */
-    const val FRAIS_MS = 15 * 60_000L
+    /** Un message de plus de 5 minutes (la tablette hors ligne) n'est plus montré : le site ne le garde pas plus longtemps. */
+    const val FRAIS_MS = 5 * 60_000L
 
     /** Les points du message : au moins deux lisibles ; un point faux est sauté ; trop de points, rien. */
     fun points(o: JsonObject): List<PointGeo>? {

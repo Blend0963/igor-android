@@ -114,7 +114,7 @@ object Orders {
 object Ringer {
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
-    private var restore: Int? = null
+    private var held = false
 
     fun start(ctx: Context) {
         val c = ctx.applicationContext
@@ -124,8 +124,7 @@ object Ringer {
             ?: RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_RINGTONE)
             ?: android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI
         try {
-            restore = am.getStreamVolume(AudioManager.STREAM_ALARM)
-            runCatching { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
+            VolumeAlarme.prends(am); held = true
             player = MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 setDataSource(c, uri)
@@ -146,9 +145,28 @@ object Ringer {
         main.removeCallbacksAndMessages(null)
         player?.let { runCatching { it.stop() }; it.release() }
         player = null
-        restore?.let { v -> runCatching { (c.getSystemService(Context.AUDIO_SERVICE) as AudioManager).setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } }
-        restore = null
+        if (held) { held = false; VolumeAlarme.rends(c.getSystemService(Context.AUDIO_SERVICE) as AudioManager) }
         Notices.cancelRinging(c)
+    }
+}
+
+/**
+ * Le volume de l'alarme mis au maximum le temps de sonner, puis remis : partagé entre « sonner » (Igor) et « trouver
+ * le téléphone » (la montre), qui peuvent se chevaucher. Le premier qui prend garde le volume d'avant ; le dernier
+ * qui rend le remet.
+ */
+object VolumeAlarme {
+    private var avant: Int? = null
+    private var prises = 0
+
+    @Synchronized fun prends(am: AudioManager) {
+        if (prises++ == 0) avant = runCatching { am.getStreamVolume(AudioManager.STREAM_ALARM) }.getOrNull()
+        runCatching { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
+    }
+
+    @Synchronized fun rends(am: AudioManager) {
+        if (prises == 0) return
+        if (--prises == 0) { avant?.let { v -> runCatching { am.setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } }; avant = null }
     }
 }
 

@@ -71,6 +71,10 @@ object Montre {
     private val _pouls = MutableStateFlow<List<Pouls>>(emptyList())
     val pouls: StateFlow<List<Pouls>> = _pouls.asStateFlow()
 
+    /** Les réglages de la montre, suivis (M2 : météo, musique, flèches et maison s'allument et s'éteignent avec eux). */
+    private val _reglages = MutableStateFlow(ReglagesMontre())
+    val reglagesFlux: StateFlow<ReglagesMontre> = _reglages.asStateFlow()
+
     private var appli: Context? = null
     private var lien: LienConnect? = null
     private var file: FileMontre? = null
@@ -102,6 +106,9 @@ object Montre {
         lien = l
         recolte = Recolte(l::envoie, f, System::currentTimeMillis) { r -> recuDonnee(c, r) }
         _etat.value = _etat.value.copy(installee = installee(c), file = f.etat())
+        _reglages.value = reglages(c)
+        // M2 : météo, musique, flèches du guidage, la maison au poignet (chacun suit l'état et les réglages).
+        PoignetMontre.branche(c, portee)
         if (_etat.value.installee && l.ouvre()) {
             l.envoie(Reglages(reglages(c).synchroMin))
             portee.launch { l.lie.collect { lie -> _etat.value = _etat.value.copy(liee = lie) } }
@@ -122,6 +129,7 @@ object Montre {
     fun reglages(ctx: Context, r: ReglagesMontre) {
         val avant = reglages(ctx)
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(CLE_REGLAGES, r.json()).apply()
+        _reglages.value = r
         if (avant.synchroMin != r.synchroMin) ordre(Reglages(r.synchroMin))
     }
 

@@ -170,7 +170,7 @@ class ConnectionService : Service() {
         val client = Site.client(applicationContext) ?: run { stopSelf(); return }
         // Le flux partagé avec l'écran : un seul par appareil (Live) ; les acquittements passent par le client.
         val source = object : LinkSource by client { override fun events() = Live.events(applicationContext) }
-        val link = DeviceLink(source, Handler(), SeenIds.decode(store.seen), onSeen = { store.seen = it.encode() })
+        val link = DeviceLink(source, Handler(client::siteNow), SeenIds.decode(store.seen), onSeen = { store.seen = it.encode() })
         // Le flux perdu : les messages du téléphone poussés à l'autoradio ne sont plus tenus à jour. Ils ne sont oubliés
         // qu'après le délai de grâce du lien (GraceLien) : une coupure courte (réseau mobile en roulant) ne les efface pas.
         var oubli: Job? = null
@@ -210,8 +210,10 @@ class ConnectionService : Service() {
         stopSelf()
     }
 
-    private inner class Handler : LinkHandler {
-        override suspend fun message(m: DeviceMessage) = Notices.message(this@ConnectionService, m)
+    private inner class Handler(private val siteNow: () -> Long) : LinkHandler {
+        // Le retour à la maison (M2) : le tracé seul, pour la tablette ; jamais une notification.
+        override suspend fun message(m: DeviceMessage) =
+            if (m.trace != null) RetourMurTablette.recu(this@ConnectionService, m, siteNow()) else Notices.message(this@ConnectionService, m)
         override suspend fun order(o: DeviceOrder) = Orders.run(this@ConnectionService, o)
         override fun position(from: String, fix: Fix) {
             Connection.listeners.forEach { runCatching { it.onPosition(this@ConnectionService, from, fix) } }
