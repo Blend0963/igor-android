@@ -64,6 +64,20 @@ object Wire {
         null
     }
 
+    /** Une heure plausible (jusqu'en 2100), en ms : (t / 1000) tient dans un Int pour le FIT. */
+    private const val T_MAX = 4_102_444_800_000L
+
+    /** Une heure de météo aux valeurs physiques : températures de -90 à 60 °C, vent jusqu'à 500 km/h. */
+    private fun borneTemps(x: Temps) = x.copy(
+        t = x.t.coerceIn(0L, T_MAX),
+        temp = x.temp.coerceIn(-90.0, 60.0),
+        ressentie = x.ressentie?.coerceIn(-90.0, 60.0),
+        ventKmh = x.ventKmh?.coerceIn(0.0, 500.0),
+        ventDir = x.ventDir?.coerceIn(0, 360),
+        humidite = x.humidite?.coerceIn(0, 100),
+        pluieProba = x.pluieProba?.coerceIn(0, 100),
+    )
+
     private fun borne(m: VersConnect): VersConnect = when (m) {
         is Notifier -> m.copy(
             app = m.app.take(APP_MAX),
@@ -73,8 +87,12 @@ object Wire {
         )
         is Meteo -> m.copy(
             lieu = m.lieu.take(TITRE_MAX),
-            heures = m.heures.take(Meteo.HEURES_MAX),
-            jours = m.jours.take(Meteo.JOURS_MAX),
+            t = m.t.coerceIn(0L, T_MAX),
+            maintenant = borneTemps(m.maintenant),
+            heures = m.heures.take(Meteo.HEURES_MAX).map(::borneTemps),
+            jours = m.jours.take(Meteo.JOURS_MAX).map { j ->
+                j.copy(min = j.min.coerceIn(-90.0, 60.0), max = j.max.coerceIn(-90.0, 60.0), pluieProba = j.pluieProba?.coerceIn(0, 100))
+            },
         )
         is Musique -> m.copy(
             titre = m.titre?.take(TITRE_MAX),

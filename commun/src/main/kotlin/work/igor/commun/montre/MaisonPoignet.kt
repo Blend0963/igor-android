@@ -36,10 +36,26 @@ object MaisonPoignet {
 
     private val INTERDITS = setOf("lock", "alarm_control_panel")
     /** Les domaines qu'un toucher de tuile fait agir (Looks.tapOf), sans service nommé. */
-    private val AGISSENT = setOf("light", "switch", "input_boolean", "fan", "cover", "scene", "script", "media_player", "vacuum", "input_button")
+    // Relecture de sécurité M2 : ni script, ni scène, ni bouton (ils peuvent tout faire, déverrouiller compris).
+    private val AGISSENT = setOf("light", "switch", "input_boolean", "fan", "cover", "media_player", "vacuum")
+    /** Les volets et stores s'ouvrent du poignet ; toute autre ouverture (portail, garage, porte, sans type) se ferme seulement. */
+    private val OUVRABLES = setOf("shutter", "blind", "curtain", "shade", "awning")
+    /** Un interrupteur dont le nom évoque un accès ou l'alarme n'est jamais au poignet (gâche, portail, sirène…). */
+    private val ACCES = Regex("port[ae]|portail|garage|g[aâ]che|serrure|verrou|alarm|sir[eè]ne|door|gate|lock", RegexOption.IGNORE_CASE)
     private val ENTITE = Regex("^[a-z_]+\\.[a-z0-9_]+$")
 
     fun interdite(entite: String): Boolean = entite.substringBefore('.') in INTERDITS
+
+    private fun nomAcces(entite: String, nom: String?): Boolean =
+        entite.substringBefore('.') in setOf("switch", "input_boolean") && (ACCES.containsMatchIn(entite) || (nom != null && ACCES.containsMatchIn(nom)))
+
+    /** Ouvrir un accès (portail, garage, porte, ouverture sans type) : jamais du poignet. */
+    private fun ouvreUnAcces(appel: ServiceCall, s: EntityState): Boolean {
+        if (appel.service.substringBefore('.') != "cover") return false
+        val classe = (s.attributes["device_class"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        if (classe in OUVRABLES) return false
+        return appel.service.substringAfter('.') !in setOf("close_cover", "stop_cover")
+    }
 
     /** Les entités gardées dans les réglages : lisibles, sans serrure ni alarme, sans doublon, [MAX] au plus. */
     fun garde(l: List<String>): List<String> = l.filter { it.length <= 120 && ENTITE.matches(it) && !interdite(it) }.distinct().take(MAX)
@@ -47,9 +63,10 @@ object MaisonPoignet {
     /** Une tuile qu'on peut choisir : une entité que son toucher fait agir, ni réveil, ni options, ni serrure, ni alarme. */
     fun choisissable(t: TileSpec): Boolean {
         val e = t.entity ?: return false
-        if (t.alarm || t.tap == "more-info" || interdite(e)) return false
+        if (t.alarm || t.tap == "more-info" || interdite(e) || nomAcces(e, t.name)) return false
+        if (e.substringBefore('.') !in AGISSENT) return false
         val s = t.service
-        return if (s != null) NEVER_TOUCHED.none(s::startsWith) else e.substringBefore('.') in AGISSENT
+        return s == null || (NEVER_TOUCHED.none(s::startsWith) && s.substringBefore('.') in AGISSENT)
     }
 
     /** Les tuiles du tableau qu'on peut choisir, dans l'ordre du tableau, une par entité. */
@@ -105,6 +122,7 @@ object MaisonPoignet {
             val s = etats[e] ?: continue
             val appel = (tapOf(t, s) as? Tap.Call)?.call ?: continue
             if (interdite(appel.entityId) || appel.entityId != e || NEVER_TOUCHED.any(appel.service::startsWith)) continue
+            if (appel.service.substringBefore('.') !in AGISSENT || nomAcces(e, s.name) || ouvreUnAcces(appel, s)) continue
             val l = libelle(nom(t, s), verbe(appel, s))
             if (out.none { it.libelle == l }) out += ActionMaison(e, l, appel)
         }

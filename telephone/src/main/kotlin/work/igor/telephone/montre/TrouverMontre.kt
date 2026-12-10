@@ -83,12 +83,11 @@ object TrouverMontre {
         _sonne.value = true
         // La minuterie d'abord : quoi qu'il arrive ensuite, l'arrêt est prévu.
         main.postDelayed(fin, TrouverRegles.DUREE_MS)
-        val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val uri = RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_RINGTONE)
             ?: android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI
         try {
-            VolumeAlarme.prends(am); volumePris = true
+            VolumeAlarme.prends(c); volumePris = true
             lecteur = MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 setDataSource(c, uri)
@@ -109,7 +108,7 @@ object TrouverMontre {
         main.removeCallbacks(fin)
         lecteur?.let { runCatching { it.stop() }; runCatching { it.release() } }
         lecteur = null
-        if (volumePris) { volumePris = false; VolumeAlarme.rends(c.getSystemService(Context.AUDIO_SERVICE) as AudioManager) }
+        if (volumePris) { volumePris = false; VolumeAlarme.rends(c) }
         runCatching { NotificationManagerCompat.from(c).cancel(NOTIF_ID) }
         _sonne.value = false
     }

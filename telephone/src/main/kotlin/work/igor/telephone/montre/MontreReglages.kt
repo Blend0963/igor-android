@@ -152,6 +152,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                     false to "Demandes web de la montre : refusées",
                     false to "Envoi des activités chez Garmin : jamais",
                     false to "Mises à jour de la montre : aucune automatiquement",
+                    false to "Assistance et détection d'incident : ne marchent pas sans Garmin Connect",
                     false to "Santé vers Home Assistant, le mur ou la mémoire d'Igor : jamais",
                 ).forEach { (oui, t) -> Ligne(if (oui) "✓" else "✕", if (oui) vertSante else IgorColors.rouge, t) }
             }
@@ -166,7 +167,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
 @Composable
 private fun ChoixTuiles(r: ReglagesMontre, tuiles: List<TuileChoix>, a: ActionsMontre) {
     Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
-        Text("Jusqu'à ${MaisonPoignet.MAX} tuiles du tableau du téléphone (${r.maisonTuiles.size} choisie${if (r.maisonTuiles.size > 1) "s" else ""}). Jamais l'alarme ni une serrure : elles se confirment sur le téléphone.",
+        Text("Jusqu'à ${MaisonPoignet.MAX} tuiles du tableau du téléphone (${r.maisonTuiles.size} choisie${if (r.maisonTuiles.size > 1) "s" else ""}). Jamais l'alarme, une serrure, un portail, un garage, un script ni une scène ; un portail ou une porte se ferme seulement.",
             style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd))
         if (tuiles.isEmpty()) Text("Aucune tuile à choisir : le tableau du téléphone n'est pas lu.", style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(top = 6.dp))
         @OptIn(ExperimentalLayoutApi::class)
