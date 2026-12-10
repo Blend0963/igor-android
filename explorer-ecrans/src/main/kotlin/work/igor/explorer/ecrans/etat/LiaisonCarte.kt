@@ -69,6 +69,8 @@ class LiaisonCarte(
         launch {
             combine(etat.guidage.actif, etat.mode) { g, m -> g || m == ModeExplorer.TRAJET }.distinctUntilChanged().collect { carte.pointBas(it) }
         }
+        // Le zoom de jonction (croquis 86) : la carte s'y pose tant qu'elle suit ; une carte recréée (pli du Fold) le reprend.
+        launch { ec.zoomJonction.collect { carte.zoomJonction(it) } }
         launch {
             var avant: Pair<Boolean, Orientation>? = null
             // Le rang de la demande : « suivre » est toujours appliqué, même si l'état croyait la carte déjà suivie.

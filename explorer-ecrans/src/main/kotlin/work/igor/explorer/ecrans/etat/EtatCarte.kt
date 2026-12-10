@@ -88,6 +88,18 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
         if (parLeDoigt) arreteSuivi()
     }
 
+    // --- le zoom de jonction (croquis 86 et 88), posé par le moteur (ZoomCarrefour.kt) ---
+    private val _zoomJonction = MutableStateFlow<work.igor.explorer.ecrans.carte.ZoomJonction?>(null)
+    /** La carte posée à plat sur la jonction qui vient, ou null. Gardé avec l'état : il survit au pli du Fold. */
+    val zoomJonction: StateFlow<work.igor.explorer.ecrans.carte.ZoomJonction?> = _zoomJonction.asStateFlow()
+    /** La jonction dont la puce « 2D carrefour » a été touchée : la 3D pour elle seule. */
+    @Volatile var jonctionRefusee: Double? = null; private set
+    internal fun poseZoomJonction(z: work.igor.explorer.ecrans.carte.ZoomJonction?) { _zoomJonction.value = z }
+    /** La puce « 2D carrefour » touchée : retour à la 3D pour cette jonction. */
+    fun refuseZoomJonction() { _zoomJonction.value?.let { jonctionRefusee = it.cle }; _zoomJonction.value = null }
+    /** Le réglage : la carte se pose sur les ronds-points et sorties, ou jamais. */
+    fun zoomCarrefour(oui: Boolean) { change { it.copy(zoomCarrefour = oui) }; if (!oui) _zoomJonction.value = null }
+
     private fun change(f: (ReglagesCarte) -> ReglagesCarte) {
         val r = f(_reglages.value)
         if (r == _reglages.value) return

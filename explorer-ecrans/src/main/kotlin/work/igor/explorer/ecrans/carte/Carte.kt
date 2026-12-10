@@ -90,6 +90,13 @@ interface Carte {
      * comme des lieux d'Igor ; vide si le moteur n'en sait rien. Pour « Autour de moi », comme le site.
      */
     suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = emptyList()
+
+    /**
+     * Le zoom de jonction (croquis 86, [ZoomJonction]) ou null (retour à la 3D qui suit, en 1,5 s). Tant que la carte
+     * suit, elle se pose dessus (à plat, 1,2 s) au lieu de suivre la voiture, cache les épingles des lieux, et ne le
+     * compte pas comme un déplacement au doigt ; [suivi] (« Recentrer ») y ramène s'il dure encore.
+     */
+    fun zoomJonction(zoom: ZoomJonction?) {}
 }
 
 enum class Orientation { NORD, ROUTE }
