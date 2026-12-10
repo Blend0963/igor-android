@@ -80,7 +80,8 @@ private fun DrawScope.dessine(ms: Long) {
     val ex = lerp(size.width / 2, bx, d)
     val ey = lerp(size.height / 2, by, d)
     val taille = lerp(106f, 26f, d) // l'icône du démarrage (D_SPLASH) → l'œil de la barre
-    oeilTelephone(ex, ey, taille, SpecOuverture.clin(ms), 1f)
+    // À la fin, l'œil s'efface en fondu (SpecOuverture.opaciteSortie) au lieu de disparaître d'un coup.
+    oeilTelephone(ex, ey, taille, SpecOuverture.clin(ms), SpecOuverture.opaciteSortie(ms))
 }
 
 private fun DrawScope.dessineReduit(ms: Long) {
