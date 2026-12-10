@@ -3,6 +3,8 @@ package work.igor.telephone.coeur
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +45,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -194,8 +206,12 @@ class FilActions(
     val onTape: (String) -> Unit = {},
     val onEnvoyer: () -> Unit = {},
     val onArreter: () -> Unit = {},
-    val onJoindre: (() -> Unit)? = null,
     val onPhoto: (() -> Unit)? = null,
+    val onFichier: (() -> Unit)? = null,
+    val onDicter: (() -> Unit)? = null,
+    val onOuvreMedia: ((String) -> Unit)? = null,
+    val onRetireFichier: (Int) -> Unit = {},
+    val onRetireFile: (Int) -> Unit = {},
     val onRetireImage: (Int) -> Unit = {},
     val onCopier: (String) -> Unit = {},
     val onLire: ((String) -> Unit)? = null,
@@ -257,7 +273,11 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
 private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?, sondages: SondagesFil) {
     if (m.deMoi) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            if (m.pieces.isNotEmpty()) Text(if (m.pieces.size == 1) "1 image jointe" else "${m.pieces.size} images jointes", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(bottom = 3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (m.dictee) Text("🎤 ", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
+                if (m.pieces.isNotEmpty()) Text(m.pieces.joinToString(" · ") { "📎 ${it.nom}" }.take(120), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
+            }
+            if (m.pieces.isNotEmpty()) Spacer(Modifier.height(3.dp))
             Text(m.texte, style = txt.copy(fontSize = 15.sp, lineHeight = 21.sp),
                 modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2).padding(horizontal = 14.dp, vertical = 10.dp))
         }
@@ -268,8 +288,14 @@ private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?
             Eye(12.dp)
             Text("  Igor" + (if (m.a > 0) " · " + java.time.Instant.ofEpochMilli(m.a).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) } else ""), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
         }
-        if (m.etapes.isNotEmpty()) Text(m.etapes.joinToString(" · ") { it.resume.ifBlank { it.outil } }.take(300), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
-        RenduRiche(remember(m.texte) { RenduFil.blocs(m.texte) }, a.onCopier, sondages, Modifier.padding(top = 4.dp))
+        // Toutes les actions d'Igor pour ce message, inscrites sous son nom, comme le fil d'un agent.
+        if (m.etapes.isNotEmpty()) Column(Modifier.padding(top = 3.dp)) {
+            m.etapes.forEach { s ->
+                Text("·  " + s.resume.ifBlank { s.outil }, style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd),
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        RenduRiche(remember(m.texte) { RenduFil.blocs(m.texte) }, a.onCopier, sondages, Modifier.padding(top = 4.dp), a.onOuvreMedia)
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Copier", style = txt.copy(fontSize = 12.sp, color = IgorColors.pale), modifier = Modifier.clickable(role = Role.Button) { a.onCopier(m.texte) }.padding(vertical = 4.dp))
             a.onLire?.let { lire ->
@@ -293,13 +319,27 @@ private fun EnTravail(e: FilEtat, a: FilActions) {
             Text((if (derniere) "⋯  " else "✓  ") + s.resume.ifBlank { s.outil },
                 style = txt.copy(fontSize = 13.sp, color = if (derniere) IgorColors.texte else IgorColors.sourd), modifier = Modifier.padding(start = 4.dp, top = 3.dp))
         }
-        if (e.partiel.isNotEmpty()) RenduRiche(remember(e.partiel) { RenduFil.blocs(e.partiel) }, a.onCopier, modifier = Modifier.padding(top = 6.dp))
+        if (e.partiel.isNotEmpty()) RenduRiche(remember(e.partiel) { RenduFil.blocs(e.partiel) }, a.onCopier, modifier = Modifier.padding(top = 6.dp), onOuvreMedia = a.onOuvreMedia)
     }
 }
 
 @Composable
 private fun Saisie(e: FilEtat, a: FilActions) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(10.dp)) {
+        if (e.fichiers.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            e.fichiers.forEachIndexed { i, f ->
+                Text("📎 ${f.nom} · ${(f.octets.size + 1023) / 1024} Ko  ×", style = txt.copy(fontSize = 12.sp),
+                    modifier = Modifier.semantics { contentDescription = "Retirer ${f.nom}" }.clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                        .clickable(role = Role.Button) { a.onRetireFichier(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
+            }
+        }
+        if (e.file.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            e.file.forEachIndexed { i, en ->
+                Text("⏳ ${en.texte}  ×", style = txt.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { contentDescription = "Retirer le message en attente" }.clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                        .clickable(role = Role.Button) { a.onRetireFile(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
+            }
+        }
         if (e.images.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             e.images.forEachIndexed { i, im ->
                 Text("Image ${i + 1} · ${(im.octets.size + 1023) / 1024} Ko  ×", style = txt.copy(fontSize = 12.sp),
@@ -313,30 +353,60 @@ private fun Saisie(e: FilEtat, a: FilActions) {
         val focus = remember { FocusRequester() }
         LaunchedEffect(e.saisieDemandee) { if (e.saisieDemandee > 0) runCatching { focus.requestFocus() } }
         BasicTextField(
-            value = valeur, onValueChange = { champ = it; a.onTape(it.text) }, enabled = !e.enCours, maxLines = 6,
+            value = valeur, onValueChange = { champ = it; a.onTape(it.text) }, maxLines = 6,
             textStyle = txt.copy(fontSize = 16.sp), cursorBrush = SolidColor(IgorColors.texte),
             decorationBox = { inner ->
-                if (e.saisie.isEmpty()) Text(if (e.enCours) "Igor travaille…" else "Écrivez à Igor…", style = txt.copy(color = IgorColors.sourd, fontSize = 15.sp))
+                if (e.saisie.isEmpty()) Text(
+                    when { e.dicteeEnCours -> "Je transcris…"; e.enCours -> "Igor travaille…"; else -> "Écrivez à Igor…" },
+                    style = txt.copy(color = IgorColors.sourd, fontSize = 15.sp))
                 inner()
             },
             modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(horizontal = 4.dp, vertical = 6.dp),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            a.onJoindre?.let { Pastille("Joindre", false, IgorColors.pale, it) }
-            Spacer(Modifier.width(6.dp))
-            a.onPhoto?.let { Pastille("Photo", false, IgorColors.pale, it) }
+            if (a.onPhoto != null || a.onFichier != null) PlusMenu(a)
             Spacer(Modifier.weight(1f))
+            a.onDicter?.let { dicter -> BoutonMicro(e.dicteeEnCours, dicter); Spacer(Modifier.width(6.dp)) }
             if (e.enCours) {
                 Box(Modifier.semantics { contentDescription = "Arrêter Igor" }.size(36.dp).clip(RoundedCornerShape(18.dp)).background(IgorColors.texte).clickable(role = Role.Button, onClick = a.onArreter), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(12.dp).background(IgorColors.fond))
                 }
-            } else {
-                val pret = e.saisie.isNotBlank() || e.images.isNotEmpty()
-                Box(Modifier.semantics { contentDescription = "Envoyer" }.size(36.dp).clip(RoundedCornerShape(18.dp)).background(if (pret) IgorColors.texte else IgorColors.carte2)
-                    .clickable(enabled = pret, role = Role.Button, onClick = a.onEnvoyer), contentAlignment = Alignment.Center) {
-                    Text("↑", style = txt.copy(fontSize = 18.sp, color = if (pret) IgorColors.fond else IgorColors.sourd, fontWeight = FontWeight.Medium))
-                }
+                Spacer(Modifier.width(6.dp))
+            }
+            val pret = e.saisie.isNotBlank() || e.images.isNotEmpty() || e.fichiers.isNotEmpty()
+            Box(Modifier.semantics { contentDescription = "Envoyer" }.size(36.dp).clip(RoundedCornerShape(18.dp)).background(if (pret) IgorColors.texte else IgorColors.carte2)
+                .clickable(enabled = pret, role = Role.Button, onClick = a.onEnvoyer), contentAlignment = Alignment.Center) {
+                Text("↑", style = txt.copy(fontSize = 18.sp, color = if (pret) IgorColors.fond else IgorColors.sourd, fontWeight = FontWeight.Medium))
             }
         }
+    }
+}
+
+/** Le « + » à gauche : au clic, prendre une photo ou joindre un fichier de tout type. */
+@Composable
+private fun PlusMenu(a: FilActions) {
+    var ouvert by remember { mutableStateOf(false) }
+    Box {
+        Box(Modifier.semantics { contentDescription = "Joindre" }.size(36.dp).clip(RoundedCornerShape(18.dp)).background(IgorColors.carte2)
+            .clickable(role = Role.Button) { ouvert = true }, contentAlignment = Alignment.Center) {
+            Icon(painterResource(work.igor.telephone.R.drawable.ic_plus), contentDescription = null, tint = IgorColors.texte, modifier = Modifier.size(20.dp))
+        }
+        DropdownMenu(expanded = ouvert, onDismissRequest = { ouvert = false }) {
+            DropdownMenuItem(text = { Text("Prendre une photo", style = txt.copy(fontSize = 15.sp)) }, enabled = a.onPhoto != null, onClick = { ouvert = false; a.onPhoto?.invoke() })
+            DropdownMenuItem(text = { Text("Joindre un fichier", style = txt.copy(fontSize = 15.sp)) }, enabled = a.onFichier != null, onClick = { ouvert = false; a.onFichier?.invoke() })
+        }
+    }
+}
+
+/** Le micro à droite, à côté de l'envoi ; il pulse tant que la dictée se transcrit. */
+@Composable
+private fun BoutonMicro(enCours: Boolean, dicter: () -> Unit) {
+    val pouls = rememberInfiniteTransition(label = "micro")
+    val alpha by pouls.animateFloat(1f, 0.35f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "microAlpha")
+    Box(Modifier.semantics { contentDescription = "Dicter" }.size(36.dp)
+        .clickable(enabled = !enCours, role = Role.Button, onClick = dicter), contentAlignment = Alignment.Center) {
+        Icon(painterResource(work.igor.telephone.R.drawable.ic_micro), contentDescription = null,
+            tint = if (enCours) IgorColors.ambre else IgorColors.texte,
+            modifier = Modifier.size(20.dp).alpha(if (enCours) alpha else 1f))
     }
 }

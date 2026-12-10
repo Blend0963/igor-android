@@ -72,6 +72,48 @@ class EtatsCoeurTest {
         assertEquals(listOf(Etape("Historique", "porte du garage")), dernier.etapes)
     }
 
+    @Test fun `a message typed while Igor works is queued, then posted and sent when the turn ends`() {
+        val (e1, premier) = ouvert.tape("Et la porte ?").envoi(maintenant)
+        assertTrue(premier != null)
+        val (e2, rien) = e1.tape("Et la fenêtre ?").envoi(maintenant + 1)
+        assertNull(rien)
+        assertEquals(listOf("Et la fenêtre ?"), e2.file.map { it.texte })
+        assertEquals("", e2.saisie)
+        assertTrue(e2.enCours)
+        assertEquals("Et la porte ?", e2.fil!!.messages.last().texte)
+        val e3 = e2.recoit(EvenementFil.Fin("Fermée depuis 21 h."), maintenant)
+        assertFalse(e3.enCours)
+        val (e4, second) = e3.suivant(maintenant + 2)
+        assertEquals("Et la fenêtre ?", second!!.texte)
+        assertTrue(e4.enCours)
+        assertTrue(e4.file.isEmpty())
+        assertEquals("Et la fenêtre ?", e4.fil!!.messages.last().texte)
+        assertEquals("Fermée depuis 21 h.", e4.fil!!.messages[e4.fil!!.messages.size - 2].texte)
+    }
+
+    @Test fun `a failed turn keeps the queue and returns the current text, the queue is not pulled`() {
+        val (e1, _) = ouvert.tape("Première").envoi(maintenant)
+        val (e2, _) = e1.tape("Deuxième").envoi(maintenant + 1)
+        val e3 = e2.recoit(EvenementFil.Erreur("Igor ne répond pas."))
+        assertEquals("Première", e3.saisie)
+        assertEquals(listOf("Deuxième"), e3.file.map { it.texte })
+        assertFalse(e3.enCours)
+    }
+
+    @Test fun `queued messages can be removed before their turn`() {
+        val (e1, _) = ouvert.tape("A").envoi(maintenant)
+        val (e2, _) = e1.tape("B").envoi(maintenant + 1)
+        val (e3, _) = e2.tape("C").envoi(maintenant + 2)
+        assertEquals(listOf("B", "C"), e3.file.map { it.texte })
+        assertEquals(listOf("C"), e3.retireFile(0).file.map { it.texte })
+    }
+
+    @Test fun `dictation has its own state and does not block a send`() {
+        val (e1, envoi) = ouvert.copy(dicteeEnCours = true).tape("Va-y").envoi(maintenant)
+        assertTrue(envoi != null && envoi.texte == "Va-y")
+        assertTrue(e1.dicteeEnCours)
+    }
+
     @Test fun `answering a poll sends the answer as a normal message, the draft and images stay`() {
         val brouillon = ouvert.tape("un brouillon").ajoute(ImageJointe("image/jpeg", ByteArray(10)))
         val (suite, quoi) = brouillon.repond("Le chauffage ? : Éco", 5)

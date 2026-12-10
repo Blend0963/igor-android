@@ -157,7 +157,10 @@ class SiteClient(
     }
 
     /** La porte signée, pour les clients écrits hors d'ici (Porte.kt) : la voiture, les mises à jour, le lieu touché. */
-    fun porte(): Porte = Porte { m, p, b -> signed(m, p, b) }
+    fun porte(): Porte = object : Porte, work.igor.commun.coeur.PorteStt {
+        override suspend fun appel(method: String, path: String, body: ByteArray?) = signed(method, path, body)
+        override suspend fun appelBrut(method: String, path: String, body: ByteArray, contentType: String) = signed(method, path, body, contentType)
+    }
 
     /**
      * Le flux signé d'un envoi (`POST`, la réponse en `text/event-stream`) : la réponse d'Igor dans un fil (K3).

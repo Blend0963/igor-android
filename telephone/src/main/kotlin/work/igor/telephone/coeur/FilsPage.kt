@@ -103,7 +103,13 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
     var supprimer by remember { mutableStateOf(false) }
     val lecture by LectureVoix.texte.collectAsState()
     val zone = remember { ZoneId.systemDefault() }
-    val (joindre, photo) = rememberPieces(onImage = { e = e.ajoute(it) }, onRefus = { e = e.copy(dit = it) })
+    val (_, photo, choisirFichier) = rememberPieces(
+        onImage = { e = e.ajoute(it) },
+        onFichier = { e = e.ajouteFichier(it) },
+        onRefus = { e = e.copy(dit = it) },
+    )
+    var mediaOuvert by remember { mutableStateOf<String?>(null) }
+    var enregistrement by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(id) {
         appelCoeur(ctx) { ClientFilsDe(it).lit(id) }.fold({ e = e.copy(fil = it, probleme = null) }, { e = e.copy(probleme = it.enMots()) })
@@ -117,10 +123,18 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
         envoi = scope.launch {
             // Igor peut chercher longtemps : la lecture du flux attend jusqu'à 120 s entre deux évènements.
             val r = appelCoeur(ctx, 120_000) { c ->
-                ClientFilsDe(c).envoie(id, quoi.texte, quoi.images).collect { ev -> e = e.recoit(ev, System.currentTimeMillis()) }
+                ClientFilsDe(c).envoie(id, quoi.texte, quoi.images, quoi.fichiers, quoi.voix).collect { ev -> e = e.recoit(ev, System.currentTimeMillis()) }
             }
-            r.onFailure { if (it !is CancellationException) e = e.panne(it.enMots(), System.currentTimeMillis()) }
-            if (e.enCours) e = e.panne("La réponse s'est arrêtée.", System.currentTimeMillis())
+            var panne = false
+            r.onFailure {
+                if (it !is CancellationException) { panne = true; e = e.panne(it.enMots(), System.currentTimeMillis()) }
+            }
+            if (e.enCours) { panne = true; e = e.panne("La réponse s'est arrêtée.", System.currentTimeMillis()) }
+            // Le tour est fini sans panne : le premier message posé pendant la réponse part à son tour.
+            if (!panne) {
+                val (ensuite, prochain) = e.suivant(System.currentTimeMillis())
+                if (prochain != null) envoie(ensuite to prochain)
+            }
         }
     }
 
@@ -134,14 +148,44 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
             envoi?.cancel()
             e = e.arrete(System.currentTimeMillis())
             scope.launch { appelCoeur(ctx) { ClientFilsDe(it).arrete(id) } }
+            // Igor a été arrêté : les messages posés pendant sa réponse partent tout de même.
+            val (suite, prochain) = e.suivant(System.currentTimeMillis())
+            if (prochain != null) envoie(suite to prochain)
         },
-        onJoindre = joindre, onPhoto = photo,
+        onPhoto = photo,
+        onFichier = choisirFichier,
+        onDicter = {
+            if (enregistrement != null) return@FilActions
+            enregistrement = scope.launch {
+                val audio = EnregistrementAudio.dicte(ctx)
+                enregistrement = null
+                if (audio == null) { e = e.copy(dit = "Aucun micro disponible."); return@launch }
+                e = e.copy(dicteeEnCours = true)
+                val texte = appelCoeur(ctx) { c -> ClientFilsDe(c).stt(audio.octets, audio.mime) }
+                e = e.copy(dicteeEnCours = false, voix = true)
+                texte.fold(
+                    { e = e.copy(saisie = if (e.saisie.isBlank()) it else e.saisie + " " + it, voix = true) },
+                    { e = e.copy(dit = it.enMots(), voix = false) },
+                )
+            }
+        },
+        onOuvreMedia = { mediaOuvert = it },
         onRetireImage = { e = e.retire(it) },
+        onRetireFichier = { e = e.retireFichier(it) },
+        onRetireFile = { i -> e = e.retireFile(i) },
         onCopier = { copie(ctx, it); e = e.copy(dit = "Copié.") },
         onLire = { t -> LectureVoix.bascule(ctx, t) { why -> e = e.copy(dit = why) } },
         onReprendre = { e = e.tape("Continuez, s'il vous plaît.") },
         onMenu = { menu = true },
     ), System.currentTimeMillis(), zone, lecture)
+    mediaOuvert?.let { mid -> VisionneuseMedia(mid, onFerme = { mediaOuvert = null }, onTelecharge = { m ->
+        scope.launch {
+            appelCoeur(ctx) { c -> ClientFilsDe(c).media(id, m) }.fold(
+                { octets -> Telechargeur.enregistre(ctx, m, octets); e = e.copy(dit = "Téléchargé.") },
+                { e = e.copy(dit = it.enMots()) },
+            )
+        }
+    }) }
 
     if (menu) Feuille({ menu = false }) {
         TitreFeuille(e.fil?.titre ?: "Ce fil")
