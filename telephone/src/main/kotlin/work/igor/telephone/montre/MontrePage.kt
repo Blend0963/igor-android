@@ -168,7 +168,11 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
         if (courbes) courbes = false else seanceOuverte = null
     }
     val maintenant = System.currentTimeMillis()
-    if (seanceOuverte == null) return SportVue(c.sport.copy(montre = etat), maintenant, zone) { seanceOuverte = it }
+    val ctxEnvoi = androidx.compose.ui.platform.LocalContext.current
+    val envoyerGpx: (() -> Unit)? = if (etat.installee) {
+        { runCatching { ctxEnvoi.startActivity(android.content.Intent(ctxEnvoi, EnvoiParcoursActivity::class.java)) } }
+    } else null
+    if (seanceOuverte == null) return SportVue(c.sport.copy(montre = etat), maintenant, zone, envoyerGpx) { seanceOuverte = it }
     val d = detail
     when {
         d == null -> Column {

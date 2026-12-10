@@ -95,11 +95,12 @@ private val PAS_DE_DISTANCE = setOf("salle", "natation")
 
 /** Sport, les séances (croquis 84, écran 5). */
 @Composable
-fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, onSeance: (String) -> Unit) {
+fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, onEnvoyerGpx: (() -> Unit)? = null, onSeance: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Sport", null, etatCourt(d.montre, zone, batterie = false))
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
+            onEnvoyerGpx?.let { work.igor.telephone.coeur.Bouton("Envoyer un GPX à la montre", it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) }
             val seances = d.liste?.seances.orEmpty()
             if (seances.isEmpty()) {
                 work.igor.telephone.coeur.Vide("Pas encore de séance", "Une séance enregistrée par la montre arrive ici à la synchronisation suivante.")

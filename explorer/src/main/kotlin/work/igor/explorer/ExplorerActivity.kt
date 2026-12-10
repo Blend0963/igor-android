@@ -182,6 +182,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     override fun partage(titre: String, texte: String): Boolean { hote.partage(titre, texte); return true }
     override fun ouvreLien(url: String): Boolean { hote.ouvreLien(url); return true }
     override fun importeGpx() = hote.importeGpx()
+    override fun montrePossible(): Boolean = hote.montrePossible()
+    override fun envoieMontre(t: work.igor.commun.explorer.TraceGpx) = hote.envoieMontre(t)
 
     /** Ouvre un écran de l'application Igor par son nom : Explorer ne dépend pas de son code. */
     private fun ouvre(activite: String) {

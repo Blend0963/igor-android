@@ -165,10 +165,13 @@ private fun Fiche(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val voir: () -> Unit = { ctx.carte.cadre(lignes.flatten()) }
     if (gpx != null) {
         Boutons(
-            Triple("Voir", "eye-outline", voir),
-            Triple("Igor prépare", "chart-areaspline", prepare),
-            Triple("Aller au départ", "directions") { depart?.let { va(etat, it, gpx.nom) } },
-            Triple("Supprimer", "delete-outline") { s.supprime(gpx) },
+            *listOfNotNull<Triple<String, String, () -> Unit>>(
+                Triple("Voir", "eye-outline", voir),
+                Triple("Igor prépare", "chart-areaspline", prepare),
+                Triple("Aller au départ", "directions") { depart?.let { va(etat, it, gpx.nom) } },
+                if (ctx.actions.montrePossible()) Triple("Montre", "watch") { ctx.actions.envoieMontre(gpx) } else null,
+                Triple("Supprimer", "delete-outline") { s.supprime(gpx) },
+            ).toTypedArray(),
             premierPrincipal = false,
         )
     } else {
