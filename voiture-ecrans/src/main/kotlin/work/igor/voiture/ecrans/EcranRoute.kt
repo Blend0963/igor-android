@@ -42,7 +42,7 @@ import work.igor.voiture.ecrans.lanceurs.EcranLanceur
 import work.igor.voiture.ecrans.lanceurs.Lanceur
 import work.igor.voiture.ecrans.lanceurs.RangeeLanceurs
 import work.igor.voiture.ecrans.route.BarreGps
-import work.igor.voiture.ecrans.route.CadreJonction
+import work.igor.voiture.ecrans.route.CadreJonctionEnchaine
 import work.igor.voiture.ecrans.route.CarteVitesse
 import work.igor.voiture.ecrans.route.CarteVitesseRegles
 import work.igor.voiture.ecrans.route.ChoixItineraires
@@ -289,7 +289,7 @@ private fun Milieu(v: Vue, r: RouteVue, modifier: Modifier) {
     VueMilieuRoute(
         r.milieu, r.croisiere, modifier, r.moteur,
         itineraires = { vue, m -> ChoixItineraires(vue, { n -> v.geste(GesteAutoradio.Itineraire(n)) }, r.meteoArrivee, m) },
-        jonction = { j, m -> CadreJonction(j.vue, m) },
+        jonction = { j, m -> CadreJonctionEnchaine(j.vue, m) },
         dernierTrajet = { m -> CarteTrajet(v, r, m) },
     )
 }

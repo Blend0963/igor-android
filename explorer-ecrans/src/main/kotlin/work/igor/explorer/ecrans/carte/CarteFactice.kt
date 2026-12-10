@@ -51,6 +51,8 @@ class CarteFactice : Carte {
     var zoomSuivi: Double? = null; private set
     override fun repere(voiture: Boolean) { fleche = voiture; journal += "repere ${if (voiture) "fleche" else "point"}" }
     override fun zoomSuivi(zoom: Double?) { zoomSuivi = zoom }
+    var zoomJonction: ZoomJonction? = null; private set
+    override fun zoomJonction(zoom: ZoomJonction?) { if (zoom?.cle != zoomJonction?.cle) journal += "zoomJonction ${zoom?.cle}"; zoomJonction = zoom }
 
     /** Ce que le fond montre de ses lieux : les familles éteintes, « en voiture », « les insignes sont là ». */
     var lieuxDuFond: Triple<Set<Famille>, Boolean, Boolean>? = null; private set

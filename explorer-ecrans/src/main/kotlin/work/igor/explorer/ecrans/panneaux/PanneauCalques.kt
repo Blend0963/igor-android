@@ -79,6 +79,7 @@ fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
         themes = themes, sansSite = geo == null,
         onThemePerso = { id -> if (geo != null) portee.launch { etat.themes.choisis(geo, etat.carte, id) } },
         onSupprime = { id -> if (geo != null) portee.launch { etat.themes.supprime(geo, etat.carte, id) } },
+        onZoomCarrefour = etat.carte::zoomCarrefour,
     )
 }
 
@@ -91,6 +92,7 @@ fun VueCalques(
     onRelief: (work.igor.commun.explorer.ModeRelief) -> Unit = {},
     onThemePerso: (String) -> Unit = {}, onSupprime: (String) -> Unit = {},
     aSupprimerAuDepart: String? = null,
+    onZoomCarrefour: (Boolean) -> Unit = {},
 ) {
     TitrePanneau("Calques")
     Section("Thème de la carte")
@@ -110,6 +112,27 @@ fun VueCalques(
             if (c == Calque.RELIEF) LigneRelief(r.relief, derniere = i == Calque.entries.lastIndex, onRelief)
             else Ligne(c, c in r.calques, derniere = i == Calque.entries.lastIndex) { onCalque(c, it) }
         }
+    }
+    // Croquis 86 : le réglage qui coupe le zoom aux ronds-points et sorties (la carte reste en 3D qui suit).
+    Section("En route", Modifier.padding(top = 6.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
+        LigneReglage("source-branch", "Zoom aux carrefours", "à plat sur les ronds-points et les sorties", r.zoomCarrefour, Couleurs.cyan, onZoomCarrefour)
+    }
+}
+
+@Composable
+private fun LigneReglage(picto: String, nom: String, detail: String, allume: Boolean, couleur: Color, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Switch) { onChange(!allume) }.padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Picto(picto, if (allume) couleur else Couleurs.pale, 22.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Texte(nom, Couleurs.texte, 15.5.sp)
+            Texte(detail, Couleurs.sourd, 12.5.sp)
+        }
+        Interrupteur(allume, nom, onChange)
     }
 }
 

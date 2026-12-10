@@ -85,6 +85,8 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
                 VitesseEtLimite(etat)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Croquis 86 : la carte posée à plat sur la jonction ; la toucher rend la 3D.
+                    PuceCarrefour(etat, Modifier.align(Alignment.End))
                     radar?.let { r ->
                         Carton(if (r.respecte) Couleurs.ambre else Couleurs.rouge) {
                             Picto("cctv", if (r.respecte) Couleurs.ambre else Couleurs.rouge, 22.dp)
