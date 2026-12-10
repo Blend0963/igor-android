@@ -111,6 +111,8 @@ class Navigation(
     private val publication: PublicationGuidage = PublicationGuidage(etat, horloge = horloge),
 ) {
     private val it_ = etat.itineraires
+    /** Le calage sur la route (CalageRoute), qui nourrit le repère et dit au guidage sur quelle route l'on roule. */
+    private val caleur = Caleur(carte)
     private val gu = etat.guidage
     private val st = etat.stations
 
@@ -153,6 +155,8 @@ class Navigation(
     /** Pendant le guidage, la seule source de la couche STATIONS : celles du trajet, gardées tant que la réponse suivante n'est pas là. */
     private var stationsTrajet: List<StationTrajet> = emptyList()
     private var stationsVues: List<PointCarte>? = null
+    /** Les jonctions du guidage : la fenêtre (trame et caméra) et le zoom de la carte (ZoomCarrefour.kt). */
+    private val jonctions = JonctionsDuGuidage()
 
     suspend fun suis() = coroutineScope {
         reprendsLesReglages()
@@ -161,7 +165,8 @@ class Navigation(
             val g = guide; val p = dernier; val pl = g?.derniere
             if (g == null || p == null || pl == null || option?.route?.mode != "car") null
             else GuidageVu(g.parcours, pl.a, p.point, vitesse, g.destination, gu.restant.value, gu.limitation.value?.kmh, gu.radar.value,
-                (long?.radars.orEmpty() + radarsOfficiels).distinctBy { "%.4f,%.4f".format(it.position.lat, it.position.lon) }, long?.stations.orEmpty(), g.meteo)
+                (long?.radars.orEmpty() + radarsOfficiels).distinctBy { "%.4f,%.4f".format(it.position.lat, it.position.lon) }, long?.stations.orEmpty(), g.meteo,
+                gu.jonction.value)
         }
         publication.auTelephone = ::disIci
         publication.pret = { geo != null }
@@ -440,6 +445,7 @@ class Navigation(
         if (guide == null && !gu.actif.value) { videChoix(); return }
         guide = null; option = null; options = emptyList()
         gu.actif.value = false
+        jonctions.oublie(); gu.jonction.value = null; etat.carte.poseZoomJonction(null)
         gu.bandeau.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList()
         gu.limitation.value = null; gu.vitesseKmh.value = null; gu.parkings.value = emptyList(); gu.pause.value = null
         if (!silencieux) it_.destination.value = null
@@ -466,13 +472,21 @@ class Navigation(
             val dt = (p.instant - a.instant) / 1000.0
             if (dt in 0.3..10.0) Geodesie.distance(a.point, p.point) / dt else null
         } ?: if (avant != null && p.instant - avant.instant > 10_000) 0.0 else vitesse
+        // En voiture (guidage, ou trajet en voiture suivi) : la position calée sur la route (conception GPS, § 3).
+        val enVoiture = (guide != null && option?.route?.mode == "car") || (guide == null && etat.mode.value == ModeExplorer.TRAJET)
+        val cale = caleur.cale(p, vitesse, guide?.parcours?.trace, Geodesie.confiance(p.precision, 25.0, 120.0, 45.0), enVoiture, portee)
         val g = guide ?: return
         val maintenant = horloge()
-        val tour = g.avance(Releve(p.point, p.cap, vitesse, p.precision, maintenant))
+        val tour = g.avance(Releve(p.point, p.cap, vitesse, p.precision, maintenant), routeCalee = cale.route)
         val a = tour.place?.a ?: 0.0
         gu.vitesseKmh.value = Math.round(vitesse * 3.6).toInt()
         if (tour.bandeau != null && (maintenant >= bandeauGardeJusqua || Evenement.RECALCUL in tour.evenements)) gu.bandeau.value = tour.bandeau
         tour.restant?.let { gu.restant.value = it }
+        // Les jonctions (croquis 86 et 88) : une seule fenêtre, pour la trame de l'autoradio et le zoom de la carte.
+        val j = jonctions.avance(g.parcours, a, vitesse, tour.place != null && tour.surLaRoute && option?.route?.mode == "car",
+            g.parcours.voies(a, vitesse)?.let(ConversionGuidage::codeVoies), p.point, etat.carte.reglages.value.zoomCarrefour, etat.carte.jonctionRefusee, maintenant)
+        gu.jonction.value = j.jonction
+        etat.carte.poseZoomJonction(j.zoom)
         tour.annonces.forEach(::dis)
         tour.messages.lastOrNull()?.let { montre(it, 6000) }
         // La limitation : celle de la route, sinon celle de TomTom (car_limit), bornée.

@@ -2,6 +2,7 @@ package work.igor.explorer.ecrans.etat
 
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,8 +53,18 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     val souvenirs = EtatSouvenirs()
     val trajets = EtatTrajets()
     val trajetEnCours = EtatTrajetEnCours()
-    /** Mes thèmes de carte (croquis 75) : lus du site, retouchés ; le choix est gardé par [carte]. */
+    /** Mes thèmes de carte (croquis 75) : lus du site, choisis, supprimés ; le choix est gardé par [carte]. */
     val themes = EtatThemes()
+    /**
+     * Le thème Randonnée est-il actif ? (le thème choisi porte l'usage « randonnee ») : la carte y allume les sentiers de
+     * Waymarked Trails et les courbes de niveau ; le relief automatique s'y branche (conception GPS, § 5 et 6).
+     */
+    val themeRandonnee: kotlinx.coroutines.flow.Flow<Boolean> get() = themes.randonnee(carte.reglages.map { it.perso })
+    /** La même chose, lue à l'instant. */
+    fun themeRandonneeActif(): Boolean =
+        work.igor.commun.explorer.ThemesUsage.randonnee(themes.vue.value.theme(carte.reglages.value.perso))
+    /** Une séance de la montre ouverte par le téléphone (demande 10) : EtatSeance.kt. */
+    val seance = EtatSeance()
 
     private val _mode = MutableStateFlow(ModeExplorer.EXPLORATION)
     val mode: StateFlow<ModeExplorer> = _mode.asStateFlow()
@@ -83,6 +94,7 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
         if (p == Panneau.ITINERAIRES && !guidage.actif.value) { itineraires.annuler(); panneaux.retour(); return true }
         if (p != null) return panneaux.retour()
         if (guidage.actif.value) { guidage.confirmeArret.value = true; return true }
+        if (seance.vue.value != null) { seance.ferme(); return true }
         return false
     }
 

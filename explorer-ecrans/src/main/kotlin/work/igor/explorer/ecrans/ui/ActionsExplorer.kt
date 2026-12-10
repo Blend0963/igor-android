@@ -21,6 +21,10 @@ interface ActionsExplorer {
     fun appelle(numero: String): Boolean = false
     /** Choisir un fichier GPX ; l'hôte le lit et le donne à `etat.sentiers.importe` (sans corps : rien, captures et essais). */
     fun importeGpx() {}
+    /** Igor Connect est là : la fiche d'un tracé gardé propose « Montre » (sans corps : non, captures et essais). */
+    fun montrePossible(): Boolean = false
+    /** Envoyer un tracé gardé à la montre (l'écran « Envoyer à la montre » de l'application). */
+    fun envoieMontre(t: work.igor.commun.explorer.TraceGpx) {}
 }
 
 /**

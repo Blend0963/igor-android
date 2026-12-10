@@ -14,7 +14,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.flow.first
+import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.VueRandonnee
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.GeoException
 import work.igor.commun.explorer.ReglagesCarte
@@ -24,7 +27,6 @@ import work.igor.commun.explorer.ThemeCartePerso
 import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.LiaisonCarte
-import work.igor.explorer.ecrans.etat.Panneau
 
 /** igor-geo, joué pour les thèmes : une réponse par chemin exact, chaque demande et chaque corps notés. */
 class GeoThemes : Geo {
@@ -40,13 +42,14 @@ class GeoThemes : Geo {
     }
     override suspend fun get(chemin: String, parametres: Map<String, String>) = rep("GET $chemin")
     override suspend fun post(chemin: String, corps: JsonElement): JsonElement { this.corps += corps; return rep("POST $chemin") }
+    override suspend fun supprime(chemin: String): JsonElement = rep("DELETE $chemin")
     override suspend fun appel(service: String, donnees: JsonObject) = rep("call/$service") as JsonObject
     override suspend fun octets(chemin: String, parametres: Map<String, String>): ByteArray? = null
     override fun entetes(methode: String, url: String): Map<String, String>? = null
 }
 
-internal fun themeJson(nom: String, trace: String = "#6CC4F5", base: String = "igor"): String = if (base == "igor") """
-    {"v":1,"nom":"$nom","base":"igor","variantes":{
+internal fun themeJson(nom: String, trace: String = "#6CC4F5", base: String = "igor", usage: String? = null): String = if (base == "igor") """
+    {"v":1,"nom":"$nom","base":"igor",${usage?.let { "\"usage\":\"$it\"," } ?: ""}"variantes":{
       "nuit":{"couleurs":{"earth":"#1f3a3d","water":"#2a2f66","major":"#8c90c2","city":"#e2e4ff","halo":"#11122a","trace":"$trace","position":"#E0372F","radar":"#e2a94a"},"tailles":{"trace_px":7.0},"polices":{}},
       "jour":{"couleurs":{"earth":"#a9c6a2","water":"#3fb2d6","major":"#ffffff","city":"#20303f","halo":"#ffffff","trace":"#1c6fb0","position":"#c21f17","radar":"#b07a1a"},"tailles":{"trace_px":7.0},"polices":{}}}}
 """.trimIndent() else """
@@ -133,76 +136,72 @@ class EtatThemesTest {
         assertEquals("Nuit bleue", e.themes.vue.value.theme(ID_A)?.nom)
     }
 
-    @Test fun `retouching a starting theme makes a copy, saved as a new theme of mine`() = runTest {
+    @Test fun `choosing one of Igor's themes keeps a copy of mine and chooses it, then takes that copy again`() = runTest {
         val g = GeoThemes().apply { remplis() }
+        g.reponses["GET themes/defauts"] = """{"ok":true,"defauts":[{"id":"depart:randonnee","ligne":"pour marcher","theme":${themeJson("Randonnée", usage = "randonnee")}}]}"""
+        g.reponses["POST themes"] = """{"ok":true,"id":"cccccccccccc","theme":${themeJson("Randonnée", usage = "randonnee")}}"""
         val e = ExplorerEtat()
         e.themes.charge(g)
-        assertTrue(e.themes.ouvre("depart:igor"))
-        e.themes.retouche { choisir("trace"); poseCouleur("trace", "#E2A94A") }
-        val r = e.themes.retouche.value!!
-        assertEquals("Igor (copie)", r.edition.theme.nom)
-        assertTrue(r.edition.peutAnnuler)
-        assertNull(r.id)
-        g.reponses["POST themes"] = """{"ok":true,"id":"cccccccccccc","theme":${themeJson("Igor (copie)", trace = "#E2A94A")}}"""
-        val id = e.themes.enregistre(g)
-        assertEquals("cccccccccccc", id)
-        // Une copie neuve part sans identifiant.
-        assertFalse("id" in g.corps.single().jsonObject)
-        assertEquals("cccccccccccc", e.themes.retouche.value!!.id)
-        assertEquals("cccccccccccc", e.themes.vue.value.miens.first().id)
-        assertEquals("Version enregistrée.", e.themes.retouche.value!!.message)
-    }
-
-    @Test fun `saving one of my themes again sends a new version with its id`() = runTest {
-        val g = GeoThemes().apply { remplis() }
-        val e = ExplorerEtat()
-        e.themes.charge(g)
-        assertTrue(e.themes.ouvre(ID_A))
-        e.themes.retouche { variante("jour"); poseCouleur("major", "#ECE7DE") }
-        g.reponses["POST themes"] = """{"ok":true,"id":"$ID_A","theme":${themeJson("Nuit bleue")}}"""
-        assertEquals(ID_A, e.themes.enregistre(g))
-        assertEquals(ID_A, (g.corps.single().jsonObject["id"] as kotlinx.serialization.json.JsonPrimitive).content)
-        assertEquals(2, e.themes.vue.value.miens.size)
-    }
-
-    @Test fun `use everywhere - saves only what must be, then chooses it on the map`() = runTest {
-        val g = GeoThemes().apply { remplis() }
-        val e = ExplorerEtat()
-        e.themes.charge(g)
-        // Un des miens, sans retouche : rien n'est envoyé, il est choisi.
-        e.themes.ouvre(ID_A)
-        assertEquals(ID_A, e.themes.utilise(g, e.carte))
-        assertTrue(g.corps.isEmpty())
-        assertEquals(ID_A, e.carte.reglages.value.perso)
-        // Un thème de départ : enregistré d'abord comme une copie, puis choisi.
-        e.themes.ouvre("depart:igor")
-        g.reponses["POST themes"] = """{"ok":true,"id":"cccccccccccc","theme":${themeJson("Igor (copie)")}}"""
-        assertEquals("cccccccccccc", e.themes.utilise(g, e.carte))
-        assertEquals(1, g.corps.size)
+        assertEquals("cccccccccccc", e.themes.choisis(g, e.carte, "depart:randonnee"))
         assertEquals("cccccccccccc", e.carte.reglages.value.perso)
-        assertFalse(e.themes.retouche.value!!.modifie)
+        // La copie part sans identifiant, avec son usage.
+        val corps = g.corps.single().jsonObject
+        assertFalse("id" in corps)
+        assertEquals("randonnee", (corps["theme"]!!.jsonObject["usage"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertTrue(e.themeRandonneeActif())
+        // Choisi de nouveau : sa copie est reprise, rien ne repart.
+        e.carte.choisisTheme(ThemeCarte.IGOR)
+        assertFalse(e.themeRandonneeActif())
+        assertEquals("cccccccccccc", e.themes.choisis(g, e.carte, "depart:randonnee"))
+        assertEquals(1, g.corps.size)
+        // Un des miens est choisi tel quel.
+        assertEquals(ID_A, e.themes.choisis(g, e.carte, ID_A))
+        assertEquals(1, g.corps.size)
     }
 
-    @Test fun `a refused save is said and the retouch is kept`() = runTest {
+    @Test fun `deleting one of my themes - it leaves the list, and the map if it was chosen`() = runTest {
+        val g = GeoThemes().apply { remplis() }
+        g.reponses["DELETE themes/$ID_A"] = """{"ok":true,"removed":true}"""
+        val e = ExplorerEtat()
+        e.themes.charge(g)
+        e.carte.choisisThemePerso(ID_A)
+        assertTrue(e.themes.supprime(g, e.carte, ID_A))
+        assertTrue("DELETE themes/$ID_A" in g.demandes)
+        assertEquals(listOf(ID_B), e.themes.vue.value.miens.map { it.id })
+        assertNull(e.carte.reglages.value.perso)
+        assertEquals("« Nuit bleue » est supprimé.", e.themes.vue.value.message)
+    }
+
+    @Test fun `Igor's themes are never deleted, and a refusal is said`() = runTest {
         val g = GeoThemes().apply { remplis() }
         val e = ExplorerEtat()
         e.themes.charge(g)
-        e.themes.ouvre(ID_A)
-        e.themes.retouche { poseCouleur("trace", "#E2A94A") }
-        g.reponses.remove("POST themes")
-        assertNull(e.themes.enregistre(g))
-        val r = e.themes.retouche.value!!
-        assertNotNull(r.message)
-        assertTrue(r.edition.peutAnnuler)
+        assertFalse(e.themes.supprime(g, e.carte, "depart:igor"))
+        assertTrue(g.demandes.none { it.startsWith("DELETE") })
+        // Le site refuse : le thème reste, le refus est dit.
+        assertFalse(e.themes.supprime(g, e.carte, ID_B))
+        assertEquals(2, e.themes.vue.value.miens.size)
+        assertNotNull(e.themes.vue.value.erreur)
     }
 
-    @Test fun `the retouch opens as its own panel above the layers, and back returns to them`() {
+    @Test fun `the Randonnee theme lights Waymarked Trails and the contour lines, the Trails layer lights Waymarked Trails only`() = runTest {
+        val g = GeoThemes().apply { remplis() }
+        g.reponses["GET themes"] = """{"ok":true,"themes":[{"id":"$ID_A","nom":"Randonnée","base":"igor","versions":1,"at":2,"usage":"randonnee"}]}"""
+        g.reponses["GET themes/$ID_A"] = """{"ok":true,"id":"$ID_A","theme":${themeJson("Randonnée", usage = "randonnee")}}"""
         val e = ExplorerEtat()
-        e.onglet(Panneau.CALQUES)
-        e.panneaux.ouvre(Panneau.THEME)
-        assertEquals(Panneau.THEME, e.panneaux.ouvert.value)
-        assertTrue(e.retour())
-        assertEquals(Panneau.CALQUES, e.panneaux.ouvert.value)
+        val carte = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, carte, horloge = { 0L }, heureLocale = { 12 }).suis() }
+        runCurrent()
+        assertEquals(VueRandonnee(sentiers = false, courbes = false), carte.randonnee)
+        e.carte.bascule(Calque.SENTIERS, true); runCurrent()
+        assertEquals(VueRandonnee(sentiers = true, courbes = false), carte.randonnee)
+        e.carte.bascule(Calque.SENTIERS, false)
+        e.themes.charge(g)
+        e.carte.choisisThemePerso(ID_A); runCurrent()
+        assertEquals(VueRandonnee(sentiers = true, courbes = true), carte.randonnee)
+        assertTrue(e.themeRandonnee.first())
+        e.carte.choisisTheme(ThemeCarte.MAPBOX); runCurrent()
+        assertEquals(VueRandonnee(sentiers = false, courbes = false), carte.randonnee)
     }
 
     @Test fun `the readability check only warns - a hard-to-read theme can still be chosen`() = runTest {

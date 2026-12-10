@@ -15,6 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import work.igor.commun.explorer.Gpx
+import work.igor.commun.explorer.TraceGpx
+import work.igor.commun.montre.parcours.EchangeParcours
 import work.igor.commun.explorer.TracesGardees
 import work.igor.commun.explorer.SocleTrajets
 import work.igor.explorer.ecrans.etat.ExplorerEtat
@@ -69,6 +71,28 @@ class HoteTrajets(private val activite: ComponentActivity, private val etat: Exp
     fun importeGpx() {
         try { choix?.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/octet-stream", "*/*")) }
         catch (_: ActivityNotFoundException) { etat.sentiers.message.value = "Aucune application pour choisir un fichier sur ce téléphone." }
+    }
+
+    /** Igor Connect est installée (elle porte l'envoi à la montre). */
+    fun montrePossible(): Boolean = runCatching {
+        activite.packageManager.getPackageInfo(EchangeParcours.PAQUET_CONNECT, 0); true
+    }.getOrDefault(false)
+
+    /** Le tracé devient un petit GPX du cache privé, que l'écran « Envoyer à la montre » de l'application relit. */
+    fun envoieMontre(t: TraceGpx) {
+        activite.lifecycleScope.launch {
+            val nom = withContext(disque) {
+                runCatching {
+                    val dossier = File(activite.cacheDir, EchangeParcours.DOSSIER).apply { mkdirs() }
+                    // Les anciens fichiers d'Explorer s'en vont (un seul à la fois suffit).
+                    dossier.listFiles()?.forEach { if (it.name.startsWith("explorer-")) it.delete() }
+                    val n = EchangeParcours.nouveauNom(System.currentTimeMillis())
+                    File(dossier, n).writeText(EchangeParcours.gpx(t.nom, t.lignes))
+                    n
+                }.getOrNull()
+            } ?: return@launch
+            lance(Intent().setClassName(activite.packageName, EchangeParcours.ACTIVITE).putExtra(EchangeParcours.EXTRA, nom))
+        }
     }
 
     /** Le fichier des tracés ; la première fois, ce que les préférences gardaient (repris, puis effacé d'elles). */

@@ -7,6 +7,9 @@ import org.junit.Test
 import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.Direct
+import work.igor.connect.contrat.EnvoyerParcours
+import work.igor.connect.contrat.EtapeParcours
+import work.igor.connect.contrat.ParcoursEtat
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Fichier
 import work.igor.connect.contrat.Lire
@@ -20,9 +23,11 @@ import work.igor.connect.contrat.Wire
 private class FauxCanal(var present: Boolean = true) : CanalConnect {
     var recepteur: RecepteurConnect? = null
     val recus = mutableListOf<String>()
+    val fichiersEnvoyes = mutableListOf<Pair<String, ByteArray>>()
     var delie = false
     override fun lie(recepteur: RecepteurConnect): Boolean { if (!present) return false; this.recepteur = recepteur; return true }
     override fun envoie(json: String): Boolean { recus += json; return true }
+    override fun envoieFichier(entete: String, octets: ByteArray): Boolean { fichiersEnvoyes += entete to octets; return true }
     override fun delie() { delie = true; recepteur = null }
 }
 
@@ -107,5 +112,32 @@ class LienConnectTest {
         assertTrue(LienRegles.memeCle(LienRegles.SIGNATURE_PAREILLE))
         assertFalse(LienRegles.memeCle(-3)) // SIGNATURE_NO_MATCH
         assertFalse(LienRegles.memeCle(-4)) // SIGNATURE_UNKNOWN_PACKAGE
+    }
+
+    @Test fun `un parcours part en fichier avec son en-tete, seulement lie`() {
+        val m = EnvoyerParcours("0f8fad5b-d9cb-469f-a165-70867728950e", "Lac", true, 2)
+        val octets = ByteArray(24) { it.toByte() }
+        lien.ouvre()
+        assertFalse(lien.envoieParcours(m, octets)) // pas encore lié : pas de file d'attente pour un fichier
+        canal.recepteur!!.connecte()
+        assertTrue(lien.envoieParcours(m, octets))
+        assertEquals(1, canal.fichiersEnvoyes.size)
+        assertEquals(m, Wire.decodeVersConnect(canal.fichiersEnvoyes[0].first))
+        assertTrue(octets.contentEquals(canal.fichiersEnvoyes[0].second))
+        assertTrue(canal.recus.none { it.contains("parcours") })
+    }
+
+    @Test fun `seul l'etat du parcours en cours est garde`() {
+        val suivi = SuiviParcours()
+        val id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+        val autre = "1f8fad5b-d9cb-469f-a165-70867728950e"
+        assertFalse(suivi.recu(ParcoursEtat(id, EtapeParcours.Envoi, 10)))
+        suivi.commence(id)
+        assertEquals(null, suivi.etat.value)
+        assertTrue(suivi.recu(ParcoursEtat(id, EtapeParcours.Envoi, 10)))
+        assertFalse(suivi.recu(ParcoursEtat(autre, EtapeParcours.Envoye, 100)))
+        assertEquals(ParcoursEtat(id, EtapeParcours.Envoi, 10), suivi.etat.value)
+        suivi.commence(autre)
+        assertEquals(null, suivi.etat.value)
     }
 }

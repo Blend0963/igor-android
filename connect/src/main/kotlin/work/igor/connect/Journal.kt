@@ -42,6 +42,8 @@ enum class Evenement(val texte: String) {
     BluetoothRefuse("autorisation Bluetooth manquante"),
     MeteoServie("météo servie"),
     TrouverTelephone("trouver le téléphone"),
+    ParcoursEnvoye("parcours envoyé à la montre"),
+    ParcoursRefuse("parcours refusé (voir l'application)"),
 }
 
 class Journal(private val fichier: File, private val horloge: () -> Long, private val max: Int = 200) {

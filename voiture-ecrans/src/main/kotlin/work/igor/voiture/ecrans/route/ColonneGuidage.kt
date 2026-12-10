@@ -102,7 +102,7 @@ fun BlocVirage(v: VueVirage, k: Color = Couleurs.cyan) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // La tuile : la manœuvre de la famille d'Igor (croquis 78), qui se trace à chaque nouvelle manœuvre et luit une fois à 50 m.
             val tuile = Couleurs.teinte(couleurDe(v.picto, k), 0.22f)
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(tuile), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).background(tuile, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                 ManoeuvreAnimee(
                     v.picto, k, 44.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
                     fond = tuile, rang = v.rang, angle = v.angle, police = Barlow,
@@ -198,8 +198,11 @@ internal val PLACE_VOIES = 224.dp
 @Composable
 fun Voies(voies: List<VoieFleche>, k: Color = Couleurs.cyan, place: Dp = PLACE_VOIES) = BarreDeVoies(voies, place, k, police = Barlow, caseMax = CASE_COLONNE)
 
-/** La case la plus large dans la colonne : 24 dp (29 de haut), pour que la colonne tienne à 1024×600. */
-internal val CASE_COLONNE = 24.dp
+/**
+ * La case la plus large dans la colonne : 40 dp (48 de haut, croquis 85), comme au téléphone ; cinq voies tiennent
+ * dans les 224 dp de la colonne, au-delà la case rétrécit (20 dp au moins), puis les compteurs « ‹ n » / « n › ».
+ */
+internal val CASE_COLONNE = 40.dp
 
 /** La grille de quatre cases : arrivée, reste, trafic, destination. */
 @Composable

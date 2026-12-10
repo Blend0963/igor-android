@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -40,9 +41,16 @@ object CouleursFleches {
     val ambre = Color(0xFFE2A94A)
     val vert = Color(0xFF5CC28F)
     val violet = Color(0xFFB48CE0)
-    /** Les flèches grises d'une voie, la route quittée. */
+    /** La route quittée (anneau du petit rond-point). */
     val gris = Color(0xFF8A847A)
+    /** Les flèches d'une voie qu'on ne prend pas : gris opaque (croquis 85), jamais de transparence. */
+    val grisVoie = Color(0xFF77716A)
     val fondVoies = Color(0xFF22201E)
+    /** Le contour sombre de la pastille du rond-point, son chiffre. */
+    val nuit = Color(0xFF131211)
+
+    /** Le fond opaque d'une voie conseillée : 16 % de [c] sur le fond des voies (#2B3C3D pour le cyan). */
+    fun fondConseille(c: Color): Color = lerp(fondVoies, c.copy(alpha = 1f), 0.16f)
     val trait = Color(0xFF6B665E)
     val pale = Color(0xFF9A948A)
 
@@ -83,8 +91,9 @@ fun DrawScope.peinsDessin(
     translate(x, y) {
         scale(echelle, echelle, pivot = Offset.Zero) {
             scale(if (d.miroir) -1f else 1f, 1f, pivot = Offset((d.largeur / 2).toFloat(), 0f)) {
-                if (halo > 0f) for (f in d.formes) if (f is Forme.Trait && f.chemin && f.encre == Encre.Chemin) {
-                    drawPath(trace(f.d), chemin.copy(alpha = 0.22f * halo * alpha), style = Stroke(16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                if (halo > 0f) for (f in d.formes) {
+                    val axe = when { f is Forme.Fleche && f.encre == Encre.Chemin -> f.axe; f is Forme.Trait && f.chemin && f.encre == Encre.Chemin -> f.d; else -> null } ?: continue
+                    drawPath(trace(axe), chemin.copy(alpha = 0.22f * halo * alpha), style = Stroke(16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 for (f in d.formes) {
                     when (f) {
@@ -108,6 +117,26 @@ fun DrawScope.peinsDessin(
                         is Forme.Rond -> {
                             val c = CouleursFleches.de(f.encre, chemin, fond)
                             drawCircle(c, f.r.toFloat(), Offset(f.cx.toFloat(), f.cy.toFloat()), alpha = alpha, style = f.largeur?.let { Stroke(it.toFloat()) } ?: Fill)
+                        }
+                        is Forme.Fleche -> {
+                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            if (trace < 1f) {
+                                // L'animation : l'axe se trace du pied vers la pointe (un seul trait), puis la forme pleine.
+                                drawPath(debut(trace(f.axe), trace), c, alpha = alpha, style = Stroke(f.trait.toFloat(), cap = StrokeCap.Butt, join = StrokeJoin.Round))
+                                continue
+                            }
+                            // Une seule forme opaque : le liseré (contour de la même forme, couleur de la tuile) dessous, puis le plein.
+                            if (f.lisere > 0 && fond.alpha > 0f) drawPath(trace(f.contour), fond, alpha = alpha, style = Stroke(f.lisere.toFloat(), join = StrokeJoin.Round))
+                            drawPath(trace(f.contour), c, alpha = alpha, style = Fill)
+                        }
+                        is Forme.Pastille -> {
+                            val centre = Offset(f.cx.toFloat(), f.cy.toFloat())
+                            drawCircle(CouleursFleches.nuit, f.r.toFloat() + 2f, centre, alpha = alpha)
+                            drawCircle(chemin, f.r.toFloat(), centre, alpha = alpha)
+                            val m = mesure ?: continue
+                            val style = TextStyle(color = CouleursFleches.nuit, fontSize = f.taille.toFloat().toSp(), fontWeight = FontWeight.Medium, fontFamily = police)
+                            val t = m.measure(f.texte, style, softWrap = false, maxLines = 1, density = this@peinsDessin)
+                            drawText(t, topLeft = Offset(centre.x - t.size.width / 2f, centre.y - t.size.height / 2f), alpha = alpha)
                         }
                         is Forme.Lettre -> {
                             val m = mesure ?: continue
@@ -133,8 +162,8 @@ fun DrawScope.peinsManoeuvre(
 /**
  * Peint la barre des voies [b] (mesures en dp) depuis ([x], [y]) : fond, compteurs « ‹ n » / « n › », une case par
  * voie (tireté entre les voies, trait plein aux bords), toutes les flèches d'une voie depuis le même pied, la
- * direction à suivre en [couleur] par-dessus ; voie conseillée : fond à 16 % et filet de 3 dp en bas ; voie
- * déconseillée : flèches grises à 55 %.
+ * direction à suivre en [couleur] par-dessus (croquis 85) : chaque flèche est une forme pleine et opaque ; voie
+ * conseillée : fond opaque (#2B3C3D pour le cyan) et filet de 3 dp en bas ; les autres flèches en gris opaque #77716A.
  */
 fun DrawScope.peinsVoies(b: BarreVoies, x: Float, y: Float, couleur: Color, mesure: TextMeasurer?, police: FontFamily? = null) {
     if (b.voies.isEmpty()) return
@@ -153,20 +182,22 @@ fun DrawScope.peinsVoies(b: BarreVoies, x: Float, y: Float, couleur: Color, mesu
     }
     if (b.avant > 0) compteur("‹ ${b.avant}")
     val x0 = cx
-    val e = min(w / 24f, h / 30f)
+    // La grille des flèches de voie (32 × 36) : 1,2 dp par unité dans une case de 40 × 48.
+    val e = min(w / 32f, h / 36f) * 0.96f
+    val conseille = CouleursFleches.fondConseille(couleur)
     b.voies.forEachIndexed { i, l ->
         if (l.conseillee) {
-            drawRect(couleur.copy(alpha = 0.16f), Offset(cx, y), Size(w, h))
+            drawRect(conseille, Offset(cx, y), Size(w, h))
             drawRect(couleur, Offset(cx, y + h - 3 * k), Size(w, 3 * k))
         }
-        val fx = cx + (w - 24 * e) / 2
-        val fy = y + (h - 30 * e) / 2
+        val fx = cx + (w - 32 * e) / 2
+        val fy = y + (h - 36 * e) / 2 - k
         for (s in l.dessus) {
             val suivie = l.conseillee && s == l.suivre
-            peinsDessin(Fleches.voie(s), fx, fy, e, if (suivie) couleur else CouleursFleches.gris, Color.Transparent, alpha = if (l.conseillee) 1f else 0.55f)
+            peinsDessin(Fleches.voie(s), fx, fy, e, if (suivie) couleur else CouleursFleches.grisVoie, Color.Transparent)
         }
         if (i > 0) drawLine(
-            CouleursFleches.trait, Offset(cx, y + 3 * k), Offset(cx, y + h - 3 * k), 1.5f * k,
+            CouleursFleches.trait, Offset(cx, y + 4 * k), Offset(cx, y + h - 4 * k), 1.5f * k,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * k, 4 * k)),
         )
         cx += w

@@ -75,6 +75,14 @@ le Lecteur traduit directement les numéros de sport FIT), les classes manuelles
 `fieldDefinitions/FieldDefinitionWeatherAqi.java`, `FieldDefinitionWeatherStatus.java` (météo, M2 : le générateur
 fournit alors leurs versions simples).
 
+## Réécrit en Kotlin (parcours vers la montre)
+
+`src/main/kotlin/work/igor/connect/fit/ParcoursFit.kt` réécrit `service/devices/garmin/fit/GpxRouteFileConverter.java`
+et `util/gpx/GpxTurnDetector.java` (même commit) : mêmes enregistrements dans le même ordre (file_id de type parcours,
+file_creator, course, lap, event START, records, event STOP_DISABLE_ALL après les records, course_point des virages),
+même vitesse supposée (1,4 m/s), mêmes seuils de virage ; nom de produit « Igor » ; sans profondeur, température ni
+vitesse ; ajout de la relecture (`relis`) avant tout envoi.
+
 ## Dépendances
 
 `androidx.annotation:annotation-jvm` (les `@Nullable`, bibliothèque JVM sans Android), `org.slf4j:slf4j-api` (les

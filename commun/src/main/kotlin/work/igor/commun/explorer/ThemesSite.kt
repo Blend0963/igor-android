@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
@@ -12,8 +13,8 @@ import kotlinx.serialization.json.put
 
 /**
  * Les thèmes de carte de la personne (croquis 75), gardés par igor-geo et lus par le site d'Igor
- * (la porte signée des appareils, [Geo]) : `themes` (la liste), `themes/defauts` (les six de départ),
- * `themes/{id}` (un thème), POST `themes` (une copie neuve sans id, une nouvelle version avec).
+ * (la porte signée des appareils, [Geo]) : `themes` (la liste), `themes/defauts` (ceux d'Igor, par usage d'abord),
+ * `themes/{id}` (un thème), POST `themes` (une copie neuve sans id, une nouvelle version avec), DELETE `themes/{id}`.
  *
  * Tout ce qui revient du site repasse par [ThemeCartePerso.verifier] : un thème refusé est laissé de côté.
  * La lecture des réponses est pure (essayée sur la JVM) ; les appels sont de simples relais vers [Geo].
@@ -23,6 +24,12 @@ object ThemesSite {
 
     /** Un identifiant de thème gardé par igor-geo (12 chiffres hexadécimaux) ; un thème de départ (« depart:… ») n'en est pas un. */
     fun idValide(id: String?): Boolean = id != null && ID.matches(id)
+
+    /** Un thème qui se supprime : seulement un des miens (identifiant d'igor-geo), jamais un thème d'Igor (« depart:… »). */
+    fun supprimable(id: String?): Boolean = idValide(id)
+
+    /** La réponse d'une suppression : vrai si le thème a bien été effacé. */
+    fun lisSuppression(r: JsonElement): Boolean = ((r as? JsonObject)?.get("removed") as? JsonPrimitive)?.booleanOrNull == true
 
     /** Une ligne de la liste : le thème lui-même se lit à part ([lisUn]). */
     data class Resume(val id: String, val nom: String, val base: String, val versions: Int, val at: Long)
@@ -70,6 +77,7 @@ object ThemesSite {
         put("v", ThemeCartePerso.V)
         put("nom", theme.nom)
         put("base", theme.base)
+        theme.usage?.let { put("usage", it) }
         put("variantes", buildJsonObject {
             for ((nom, v) in theme.variantes) put(nom, variante(v))
         })
@@ -104,6 +112,11 @@ object ThemesSite {
     suspend fun charge(geo: Geo, id: String): ThemeCartePerso.Theme {
         require(idValide(id)) { "identifiant de thème refusé" }
         return lisUn(geo.get("themes/$id"))
+    }
+    /** Supprime un de mes thèmes (DELETE themes/{id}) ; vrai s'il a été effacé. Un thème d'Igor ne part jamais. */
+    suspend fun supprime(geo: Geo, id: String): Boolean {
+        require(supprimable(id)) { "un thème d'Igor ne se supprime pas" }
+        return lisSuppression(geo.supprime("themes/$id"))
     }
     /** Enregistre (copie neuve sans [id], nouvelle version avec) ; l'identifiant gardé par igor-geo. */
     suspend fun enregistre(geo: Geo, id: String?, theme: ThemeCartePerso.Theme): String {

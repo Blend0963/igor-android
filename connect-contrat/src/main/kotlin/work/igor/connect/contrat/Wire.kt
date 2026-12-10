@@ -34,7 +34,7 @@ object Wire {
     fun encode(n: Nuit): String = avecType("nuit", json.encodeToJsonElement(Nuit.serializer(), n).jsonObject)
     fun encode(s: Seance): String = avecType("seance", json.encodeToJsonElement(Seance.serializer(), s).jsonObject)
 
-    fun decodeDeConnect(s: String): DeConnect? = lis(s, null, DeConnect.serializer())
+    fun decodeDeConnect(s: String): DeConnect? = lis(s, null, DeConnect.serializer())?.let(::borneDe)
     fun decodeVersConnect(s: String): VersConnect? = lis(s, null, VersConnect.serializer())?.let(::borne)
     fun decodeFichier(s: String): Fichier? = lis(s, "fichier", Fichier.serializer())
     fun decodeJour(s: String): Jour? = lis(s, "jour", Jour.serializer())?.takeIf { it.points.size <= Jour.MAX_POINTS }
@@ -78,7 +78,27 @@ object Wire {
         pluieProba = x.pluieProba?.coerceIn(0, 100),
     )
 
-    private fun borne(m: VersConnect): VersConnect = when (m) {
+    private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    private val INVISIBLES = Regex("[\\p{Cc}\\p{Cf}\\u2028\\u2029]")
+
+    /** Le nom d'un parcours pour la montre : sans contrôle ni invisible, 15 caractères au plus, « Parcours » si vide. */
+    fun nomParcours(nom: String): String {
+        val n = nom.replace(INVISIBLES, "").replace(Regex("\\s+"), " ").trim()
+        val cp = n.codePoints().limit(EnvoyerParcours.NOM_MAX.toLong()).toArray()
+        return String(cp, 0, cp.size).trim().ifEmpty { "Parcours" }
+    }
+
+    private fun borneDe(m: DeConnect): DeConnect? = when (m) {
+        is ParcoursEtat -> if (!UUID.matches(m.id)) null else m.copy(
+            pourcent = m.pourcent.coerceIn(0, 100),
+            raison = m.raison?.let { if (it in RaisonParcours.TOUTES) it else RaisonParcours.INVALIDE },
+        )
+        else -> m
+    }
+
+    private fun borne(m: VersConnect): VersConnect? = when (m) {
+        is EnvoyerParcours -> if (!UUID.matches(m.id) || m.points !in 2..EnvoyerParcours.POINTS_MAX) null
+            else m.copy(nom = nomParcours(m.nom))
         is Notifier -> m.copy(
             app = m.app.take(APP_MAX),
             titre = m.titre.take(TITRE_MAX),

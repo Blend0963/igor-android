@@ -34,6 +34,8 @@ class CarteFactice : Carte {
     }
     var themePerso: work.igor.commun.explorer.ThemeApplique? = null; private set
     override fun themePerso(applique: work.igor.commun.explorer.ThemeApplique?) { themePerso = applique; journal += "themePerso ${applique?.cle}" }
+    var randonnee: work.igor.commun.explorer.VueRandonnee? = null; private set
+    override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) { randonnee = vue; journal += "randonnee $vue" }
     override fun calques(actifs: Set<Calque>) { calques = actifs; journal += "calques ${actifs.sorted()}" }
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
     override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
@@ -49,6 +51,8 @@ class CarteFactice : Carte {
     var zoomSuivi: Double? = null; private set
     override fun repere(voiture: Boolean) { fleche = voiture; journal += "repere ${if (voiture) "fleche" else "point"}" }
     override fun zoomSuivi(zoom: Double?) { zoomSuivi = zoom }
+    var zoomJonction: ZoomJonction? = null; private set
+    override fun zoomJonction(zoom: ZoomJonction?) { if (zoom?.cle != zoomJonction?.cle) journal += "zoomJonction ${zoom?.cle}"; zoomJonction = zoom }
 
     /** Ce que le fond montre de ses lieux : les familles éteintes, « en voiture », « les insignes sont là ». */
     var lieuxDuFond: Triple<Set<Famille>, Boolean, Boolean>? = null; private set
@@ -67,6 +71,12 @@ class CarteFactice : Carte {
         demandesAutour += centre to rayonM
         return lieuxDuMoteur.filter { work.igor.commun.explorer.Distance.metres(centre, it.position) <= rayonM }
     }
+
+    /** Les routes que le fond « connaît » (à poser dans un essai) ; et la dernière position calée donnée au repère. */
+    var routesDuMoteur: List<work.igor.commun.explorer.guidage.RouteProche> = emptyList()
+    var positionCalee: PositionCarte? = null; private set
+    override suspend fun routesAutour(centre: PointGeo, rayonM: Int) = routesDuMoteur
+    override fun positionCalee(p: PositionCarte?) { positionCalee = p }
 
     // L'utilisateur, joué.
     fun touche(couche: Couche, id: String) = ecouteur?.pointTouche(couche, id)
