@@ -156,6 +156,11 @@ public class FileTransferHandler implements MessageHandler {
     }
 
     /** L'envoi est abandonné (coupure, silence de la montre) : rien n'est gardé, l'envoi suivant repart de zéro. */
+    /** Igor Connect : une synchronisation abandonnée (montre muette) oublie le téléchargement en cours. */
+    public void abandonDownload() {
+        download.setCurrentlyDownloading(null);
+    }
+
     public void abandonUpload() {
         final Upload u = upload;
         if (u != null) u.finish(false);

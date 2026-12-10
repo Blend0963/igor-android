@@ -323,11 +323,12 @@ class Session(
     /**
      * Envoie un parcours (un FIT déjà relu) à la montre. Rend null s'il est arrivé, sinon une raison de
      * [RaisonParcours]. Seulement si la montre annonce [GarminCapability.COURSE_DOWNLOAD] ; un envoi à la fois ; une
-     * synchronisation en cours est attendue (2 min au plus). 30 s sans nouvelle de la montre : coupure, et l'envoi
+     * synchronisation en cours est attendue tant qu'elle avance (2 min de silence au plus). 30 s sans nouvelle de la montre : coupure, et l'envoi
      * suivant repart du début. Le type de fichier est fixé ici (parcours) et vérifié encore par FileTransferHandler.
      */
     suspend fun envoyerParcours(fit: ByteArray, progres: (Int) -> Unit): String? {
-        var attendu0 = 0L
+        var silence = 0L
+        var vuSynchro = activite
         var fin: CompletableDeferred<String?>? = null
         while (fin == null) {
             val refus: String? = verrou.withLock {
@@ -357,9 +358,11 @@ class Session(
             }
             if (refus != null) return refus
             if (fin == null) {
-                if (attendu0 >= DELAI_ATTENTE_SYNCHRO) return RaisonParcours.OCCUPE
+                // Une synchronisation qui avance est attendue jusqu'au bout ; muette trop longtemps : occupé.
+                if (activite != vuSynchro) { vuSynchro = activite; silence = 0 }
+                if (silence >= DELAI_ATTENTE_SYNCHRO) return RaisonParcours.OCCUPE
                 kotlinx.coroutines.delay(500)
-                attendu0 += 500
+                silence += 500
             }
         }
         val attendu = fin!!
@@ -501,7 +504,7 @@ class Session(
     }
 
     private fun terminerSynchro(envoyerFin: Boolean): Bilan {
-        if (envoyerFin) support.envoyer(SystemEventMessage(GarminSystemEventType.SYNC_COMPLETE, 0))
+        if (envoyerFin) support.envoyer(SystemEventMessage(GarminSystemEventType.SYNC_COMPLETE, 0)) else fichiers.abandonDownload()
         enSynchro = false
         aTelecharger.clear()
         courant = null

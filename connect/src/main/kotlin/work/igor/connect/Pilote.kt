@@ -25,6 +25,10 @@ import work.igor.connect.contrat.Accuser
 import work.igor.connect.contrat.Appairer
 import work.igor.connect.contrat.Appel
 import work.igor.connect.contrat.EnvoyerParcours
+import work.igor.connect.contrat.EtapeParcours
+import work.igor.connect.contrat.ParcoursEtat
+import work.igor.connect.contrat.PointsFichier
+import work.igor.connect.contrat.RaisonParcours
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.Demande
 import work.igor.connect.contrat.Direct
@@ -45,12 +49,14 @@ import work.igor.connect.contrat.VersConnect
 import work.igor.connect.contrat.Wire
 import work.igor.connect.fit.Lecteur
 import work.igor.connect.fit.Lu
+import work.igor.connect.fit.ParcoursFit
 import work.igor.connect.montre.EtatSession
 import work.igor.connect.montre.Notifications
 import work.igor.connect.montre.Ouverture
 import work.igor.connect.montre.Rangement
 import work.igor.connect.montre.Session
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.time.ZoneId
 import kotlin.coroutines.CoroutineContext
 
@@ -74,6 +80,9 @@ class Pilote(
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** La lecture d'un fichier FIT (remplaçable dans les essais). */
     private val lecteur: (ByteArray, Long?, ZoneId) -> Lu = { o, s, z -> Lecteur.lire(o, s, z) },
+    /** La construction et la relecture du FIT d'un parcours (remplaçables dans les essais). */
+    private val construire: (String, DoubleArray, DoubleArray, DoubleArray, Boolean, Long) -> ByteArray = ParcoursFit::construis,
+    private val relire: (ByteArray, DoubleArray, DoubleArray) -> Boolean = ParcoursFit::relis,
 ) {
     /** Le seul destinataire (l'application Igor liée) ; null quand personne n'écoute. */
     @Volatile var client: Sortie? = null
@@ -131,6 +140,58 @@ class Pilote(
     /** Un ordre d'Igor (ou de l'écran « Essai ») ; il est traité dans l'ordre d'arrivée, sans attendre ici. */
     fun recevoir(ordre: VersConnect) {
         ordres.trySend(ordre)
+    }
+
+    // ---------- Envoyer un parcours à la montre ----------
+
+    private val envoiEnCours = AtomicBoolean(false)
+
+    /**
+     * Un parcours d'Igor ([EnvoyerParcours] et ses points, au format de [PointsFichier]) : lu, construit en FIT de
+     * parcours, relu, puis envoyé à la montre ; Igor reçoit des [ParcoursEtat] (envoi, puis envoyé ou refusé). Un envoi
+     * à la fois. Le journal ne dit que « envoyé » ou « refusé » : ni nom, ni coordonnée.
+     */
+    fun parcours(m: EnvoyerParcours, octets: ByteArray?) {
+        if (!envoiEnCours.compareAndSet(false, true)) {
+            envoyer(ParcoursEtat(m.id, EtapeParcours.Refuse, raison = RaisonParcours.OCCUPE))
+            return
+        }
+        scope.launch(io) {
+            try {
+                val raison = try {
+                    envoyerParcours(m, octets)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    RaisonParcours.INVALIDE
+                }
+                if (raison == null) {
+                    journal.note(Evenement.ParcoursEnvoye)
+                    envoyer(ParcoursEtat(m.id, EtapeParcours.Envoye, 100))
+                } else {
+                    journal.note(Evenement.ParcoursRefuse)
+                    envoyer(ParcoursEtat(m.id, EtapeParcours.Refuse, raison = raison))
+                }
+            } finally {
+                envoiEnCours.set(false)
+            }
+        }
+    }
+
+    private suspend fun envoyerParcours(m: EnvoyerParcours, octets: ByteArray?): String? {
+        val (lat, lon, ele) = octets?.let { PointsFichier.lis(it, m.points) } ?: return RaisonParcours.INVALIDE
+        val s = session ?: return RaisonParcours.MONTRE_ABSENTE
+        val fit = construire(Wire.nomParcours(m.nom), lat, lon, ele, m.virages, horloge() / 1000)
+        // Un fichier que nous ne savons pas relire ne part pas.
+        if (!relire(fit, lat, lon)) return RaisonParcours.INVALIDE
+        envoyer(ParcoursEtat(m.id, EtapeParcours.Envoi, 0))
+        var dit = 0
+        return s.envoyerParcours(fit) { p ->
+            if (p >= dit + 10 && p < 100) {
+                dit = p - p % 10
+                envoyer(ParcoursEtat(m.id, EtapeParcours.Envoi, dit))
+            }
+        }
     }
 
     /** Un nouveau client : l'état, puis tout ce qui attend encore son accusé. */
