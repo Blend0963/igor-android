@@ -89,20 +89,32 @@ internal class FournisseurPosition(context: Context, private val surBrut: (Posit
     private var calee: PositionCarte? = null
     private var dernierGps = 0L
     private var allume = false
+    /** La carte veut la position ([allume]) ; le GPS ne tourne que si le repère a un consommateur (carte visible). */
+    private var voulu = false
     private val ecoute = LocationListener { l -> recois(l) }
 
     override fun registerLocationConsumer(locationConsumer: LocationConsumer) {
         consommateurs += locationConsumer
+        if (voulu) demarre()
         (calee?.takeIf(::fraiche) ?: derniere)?.let { montre(it, locationConsumer) }
     }
 
     override fun unRegisterLocationConsumer(locationConsumer: LocationConsumer) {
         consommateurs -= locationConsumer
+        // Le moteur retire son consommateur quand la carte s'arrête (application en arrière-plan) : comme le
+        // fournisseur de Mapbox, on coupe alors le GPS.
+        if (consommateurs.isEmpty()) arrete()
     }
 
     /** Le GPS et le réseau, une fois par seconde, sur le fil principal. Sans permission : rien (la carte la demande). */
     @SuppressLint("MissingPermission")
     fun allume() {
+        voulu = true
+        demarre()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun demarre() {
         val g = gestionnaire ?: return
         if (allume) return
         allume = true
@@ -113,6 +125,12 @@ internal class FournisseurPosition(context: Context, private val surBrut: (Posit
     }
 
     fun eteins() {
+        voulu = false
+        arrete()
+    }
+
+    private fun arrete() {
+        if (!allume) return
         allume = false
         runCatching { gestionnaire?.removeUpdates(ecoute) }
     }
