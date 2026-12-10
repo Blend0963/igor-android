@@ -88,7 +88,11 @@ object ThemeCartePerso {
         val overlayTailles: Map<String, Double>,
     ) : Variante
 
-    data class Theme(val nom: String, val base: String, val variantes: Map<String, Variante>)
+    /** [usage] : facultatif, l'un de [USAGES] (ce que la carte allume avec le thème : Randonnée → sentiers, relief, courbes). */
+    data class Theme(val nom: String, val base: String, val variantes: Map<String, Variante>, val usage: String? = null)
+
+    /** Les usages connus (liste fermée, la même qu'igor-geo et le site). */
+    val USAGES = setOf("conduite", "ville", "randonnee", "transports")
 
     // ----- vérification stricte -----
     private fun verifierCouleur(v: JsonElement?, quoi: String): String {
@@ -220,7 +224,7 @@ object ThemeCartePerso {
     /** Le thème vérifié (nettoyé) et la liste des couches ignorées ; ThemeRefuse sinon. */
     fun verifier(brut: JsonElement): Pair<Theme, List<String>> {
         val notices = mutableListOf<String>()
-        val o = sansAutresCles(brut, setOf("v", "nom", "base", "variantes"), "thème")
+        val o = sansAutresCles(brut, setOf("v", "nom", "base", "variantes", "usage"), "thème")
         if ((o["v"] as? JsonPrimitive)?.intOrNull != V) throw ThemeRefuse("thème refusé : version du format inconnue")
         val base = (o["base"] as? JsonPrimitive)?.contentOrNull
         if (base != "igor" && base != "standard") throw ThemeRefuse("thème refusé : base inconnue (igor ou standard)")
@@ -233,7 +237,11 @@ object ThemeCartePerso {
             if (base == "igor") varianteIgor(variantes[nomV], "variantes.$nomV", notices)
             else varianteStandard(variantes[nomV], "variantes.$nomV", notices)
         }
-        return Theme(nom, base, out) to notices
+        val usage = if ("usage" in o) {
+            (o["usage"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it in USAGES }
+                ?: throw ThemeRefuse("thème refusé : usage inconnu (conduite, ville, randonnee ou transports)")
+        } else null
+        return Theme(nom, base, out, usage) to notices
     }
 
     // ----- application d'une base Standard (setStyleImportConfigProperty) -----

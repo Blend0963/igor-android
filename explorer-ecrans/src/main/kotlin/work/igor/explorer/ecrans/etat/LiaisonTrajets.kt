@@ -61,6 +61,7 @@ class LiaisonTrajets(
         launch { transports() }
         launch { sentiers() }
         launch { dessineSentiers() }
+        launch { dessineTraces() }
         launch { souvenirs() }
         launch { dessineSouvenirs() }
         launch { trajets() }
@@ -196,20 +197,28 @@ class LiaisonTrajets(
         val s = etat.sentiers
         // Au demi-zoom près : la largeur et les noms suivent le zoom sans tout redessiner à chaque geste.
         val zoom = etat.carte.camera.map { Math.floor((it?.zoom ?: 14.0) * 2) / 2 }.distinctUntilChanged()
-        combine(s.visibles, s.gardees, s.choisi, s.trace, zoom) { _, _, _, _, z -> z }.collect { z ->
+        combine(s.visibles, s.choisi, zoom) { _, _, z -> z }.collect { z ->
             val choisi = s.choisi.value?.id
             val large = Sentiers.largeur(z)
             val lignes = s.visibles.value.flatMapIndexed { i, st ->
-                val couleur = Sentiers.couleur(st.reseau, st.couleur)
+                val couleur = Sentiers.couleur(st.reseau, st.couleur, st.osmc)
                 val lisere = Sentiers.lisere(st.reseau)
                 val texte = Sentiers.texte(st, z)
                 st.traces.mapIndexed { j, tr ->
                     LigneCarte("s-$i-$j-${st.id}", tr, couleur, if (st.id == choisi) large * 1.6f else large, halo = st.id == choisi, lisere = lisere, texte = texte)
                 }
-            } + s.gardees.value.flatMapIndexed { i, t ->
-                t.lignes.mapIndexed { j, tr -> LigneCarte("gpx-$i-$j", tr, Gpx.COULEUR, 4f, halo = t == s.trace.value, lisere = "#FFFFFF") }
             }
             carte.lignes(Couche.SENTIERS, lignes)
+        }
+    }
+
+    /** Mes tracés GPX affichés, sur leur couche, chacun dans sa couleur sur un liseré blanc ; le tracé choisi en halo. */
+    private suspend fun dessineTraces() {
+        val s = etat.sentiers
+        combine(s.gardees, s.trace) { l, choisi -> l to choisi?.nom }.distinctUntilChanged().collect { (l, choisi) ->
+            carte.lignes(Couche.TRACES_GPX, l.withIndex().filter { it.value.visible }.flatMap { (i, t) ->
+                t.lignes.mapIndexed { j, tr -> LigneCarte("gpx-$i-$j", tr, t.couleur, 4f, halo = t.nom == choisi, lisere = "#FFFFFF") }
+            })
         }
     }
 
@@ -358,8 +367,9 @@ sealed interface SentierSous {
 fun ExplorerEtat.sentierSous(p: work.igor.commun.explorer.PointGeo): SentierSous? {
     val cam = carte.camera.value ?: return null
     val tol = Sentiers.tolerance(cam.zoom, p.lat)
-    val gardees = sentiers.gardees.value
-    val gardes = gardees.mapIndexed { i, t -> Sentier("gpx-$i", t.nom, "", "", Gpx.COULEUR, t.lignes) }
+    // Seuls les tracés affichés se touchent.
+    val gardees = sentiers.gardees.value.filter { it.visible }
+    val gardes = gardees.mapIndexed { i, t -> Sentier("gpx-$i", t.nom, "", "", t.couleur, t.lignes) }
     Sentiers.touche(p, gardes, tol)?.let { g -> gardees.getOrNull(g.id.removePrefix("gpx-").toInt())?.let { return SentierSous.Trace(it) } }
     if (Calque.SENTIERS !in carte.reglages.value.calques) return null
     return Sentiers.touche(p, sentiers.visibles.value, tol)?.let(SentierSous::Balise)

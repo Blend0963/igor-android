@@ -351,6 +351,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
                 modele == "rond_point" -> "après le rond-point"
                 modele.startsWith("sortie") || modele.startsWith("echangeur") -> "après la sortie"
                 modele == "bifurcation" -> "après la bifurcation"
+                JonctionModele.planDessus(modele) -> "après le carrefour"
                 else -> "ensuite"
             }
             return VueVirage(suivant.picto, Mots.metres(maxOf(0.0, jx.m) + suivant.m), false, "$apres · ${suivant.texte}", "", "", "", emptyList(), "",

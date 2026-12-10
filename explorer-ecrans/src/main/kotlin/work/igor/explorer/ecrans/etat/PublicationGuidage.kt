@@ -31,7 +31,9 @@ import work.igor.commun.guidage.ChoixItineraire
 import work.igor.commun.guidage.DestinationTrame
 import work.igor.commun.guidage.EtapeReste
 import work.igor.commun.guidage.GesteTrajet
+import work.igor.commun.guidage.JonctionOuverte
 import work.igor.commun.guidage.JonctionTrame
+import work.igor.commun.guidage.SorteJonction
 import work.igor.commun.guidage.LieuTrame
 import work.igor.commun.guidage.MeteoArriveeTrame
 import work.igor.commun.guidage.OffreItineraires
@@ -74,6 +76,8 @@ class GuidageVu(
     val radars: List<Radar>,
     val stations: List<StationTrajet>,
     val meteo: MeteoTrajet?,
+    /** La fenêtre de jonction ouverte (FenetreJonction, calculée par le moteur) : la même que le zoom de la carte. */
+    val jonction: JonctionOuverte? = null,
 )
 
 /** La jonction qui vient et le virage d'après : ce que [ConversionGuidage.modele] tire de l'itinéraire. */
@@ -113,9 +117,6 @@ object ConversionGuidage {
         vitesse <= 25 -> (vitesse * 12).coerceIn(250.0, 300.0)
         else -> (vitesse * 16).coerceIn(400.0, 600.0)
     }
-
-    /** À quelle distance la jonction se dessine (gpsJunctionReveal). */
-    fun revelationJonction(vitesse: Double): Double = if (vitesse <= 14) 150.0 else if (vitesse <= 25) 250.0 else 600.0
 
     /** La dernière manœuvre passée : la route où l'on roule est celle qu'elle a fait prendre. */
     private fun passe(p: Parcours, a: Double): Virage? = p.virages.lastOrNull { it.a <= a + 8 }
@@ -230,15 +231,8 @@ object ConversionGuidage {
         }
     }
 
-    /** Combien de mètres après son point une jonction reste celle que l'on montre (un rond-point jusqu'à sa sortie). */
-    fun longueurPassage(v: Virage): Double {
-        val c = v.consigne
-        return when {
-            Pictos.estRondPoint(c.picto) || "ROUNDABOUT" in c.manoeuvre -> 90.0
-            Regex("EXIT|KEEP|BEAR|sortie", RegexOption.IGNORE_CASE).containsMatchIn(c.manoeuvre + c.texte) -> 60.0
-            else -> 30.0
-        }
-    }
+    /** Les modèles que l'autoradio dessine en plan de dessus : un carrefour compliqué part sous l'un d'eux (un autoradio ancien le lit comme un carrefour). */
+    val CARREFOURS = setOf("carrefour", "patte_oie", "t")
 
     /**
      * La jonction dans la trame. [m] : la distance au point de la jonction, négative une fois dedans (le rond-point se
@@ -416,7 +410,6 @@ class PublicationGuidage(
     private var radarTenu: String? = null
     private var parcoursVu: Parcours? = null
     private val reveles = mutableSetOf<Double>()
-    private val jonctionsMontrees = mutableSetOf<Double>()
     private val modeles = mutableMapOf<Double, ModeleJonction?>()
     private var signatureOffre: String? = null
 
@@ -488,7 +481,7 @@ class PublicationGuidage(
 
     private fun deGuidage(g: GuidageVu): TrameGuidage {
         val p = g.parcours
-        if (p !== parcoursVu) { parcoursVu = p; reveles.clear(); jonctionsMontrees.clear(); modeles.clear() }
+        if (p !== parcoursVu) { parcoursVu = p; reveles.clear(); modeles.clear() }
         val prochain = p.prochain(g.a)
         if (prochain != null && prochain.a - g.a <= ConversionGuidage.revelation(g.vitesse)) reveles += prochain.a
         val virage = ConversionGuidage.virage(g, prochain == null || prochain.a in reveles)
@@ -501,17 +494,20 @@ class PublicationGuidage(
         )
     }
 
-    /** La jonction à montrer (publishJunction) : celle qu'on vient d'atteindre tant qu'on n'en est pas sorti, sinon la prochaine une fois révélée. */
+    /**
+     * La jonction à montrer (publishJunction) : celle de la fenêtre ouverte par le moteur (FenetreJonction), au même
+     * instant que le zoom de la carte du téléphone. Un carrefour compliqué part comme un carrefour (plan de dessus).
+     */
     private fun jonction(g: GuidageVu, prochain: Virage?, code: String?): JonctionTrame? {
+        val o = g.jonction ?: return null
         val p = g.parcours
-        val autoroute = p.virages.lastOrNull { it.a <= g.a + 8 }?.consigne?.numeros.orEmpty().any { Regex("^[AE] ?\\d").containsMatchIn(it.trim()) }
-        fun modele(v: Virage) = modeles.getOrPut(v.a) { ConversionGuidage.modele(p, v, code, autoroute) }
-        val tenue = p.virages.firstOrNull { it !== prochain && it.a <= g.a + 8 && g.a - it.a < ConversionGuidage.longueurPassage(it) && modele(it) != null }
-        val v = tenue ?: prochain ?: return null
-        val d = v.a - g.a
-        if (d <= ConversionGuidage.revelationJonction(g.vitesse)) jonctionsMontrees += v.a
-        if (v.a !in jonctionsMontrees || d <= -100) return null
-        return modele(v)?.let { ConversionGuidage.jonction(p, v, it, d, code.takeIf { v === prochain }) }
+        val v = p.virages.firstOrNull { kotlin.math.abs(it.a - o.manoeuvre.a) < 0.5 } ?: return null
+        val autoroute = ManoeuvresDuParcours.autorouteAvant(p, v)
+        var j = modeles.getOrPut(v.a) { ConversionGuidage.modele(p, v, code.takeIf { v === prochain }, autoroute) } ?: return null
+        if (o.sorte == SorteJonction.CARREFOUR_COMPLIQUE && j.modele !in ConversionGuidage.CARREFOURS) j = j.copy(modele = "carrefour")
+        return ConversionGuidage.jonction(p, v, j, o.m, code.takeIf { v === prochain }).let { t ->
+            if (o.sorte == SorteJonction.CARREFOUR_COMPLIQUE) t.copy(branches = o.manoeuvre.branches?.takeIf { it in 0..12 }) else t
+        }
     }
 
     /** L'offre : tant que la feuille des itinéraires propose des choix en voiture, hors guidage ; sa date ne change que si les choix changent. */

@@ -174,6 +174,26 @@ class GuidageTest {
         assertEquals(SorteAnnonce.VIRAGE, t3.annonces.single().sorte)
     }
 
+    @Test fun `cale trois releves de suite sur une autre route que l itineraire, le recalcul sans attendre la marge`() {
+        val g = Guide(Parcours(route()), dest, 0)
+        g.calculeA = 0
+        // 15 m à côté (sous la marge de 25 m) : le guidage seul n'y voit rien ; le calage dit « une autre route ».
+        assertFalse(Evenement.RECALCUL in g.avance(releve(5.0, 10_000, decale = 0.0002), routeCalee = "parallele").evenements)
+        assertFalse(Evenement.RECALCUL in g.avance(releve(5.1, 10_001, decale = 0.0002), routeCalee = "parallele").evenements)
+        val t = g.avance(releve(5.2, 10_002, decale = 0.0002), routeCalee = "parallele")
+        assertTrue(Evenement.RECALCUL in t.evenements)
+        // Revenu sur l'itinéraire entre deux : le compte repart.
+        val h = Guide(Parcours(route()), dest, 0).also { it.calculeA = 0 }
+        for ((i, r) in listOf("x", "x", CalageRoute.ITINERAIRE, "x", "x").withIndex())
+            assertFalse(Evenement.RECALCUL in h.avance(releve(5.0 + i * 0.1, 10_000L + i, decale = 0.0002), routeCalee = r).evenements)
+        // Sans calage (null : à pied, à l'arrêt) : rien ne change.
+        val k = Guide(Parcours(route()), dest, 0).also { it.calculeA = 0 }
+        repeat(5) { assertFalse(Evenement.RECALCUL in k.avance(releve(5.0 + it * 0.1, 10_000L + it, decale = 0.0002), routeCalee = null).evenements) }
+        // Juste après un calcul : on attend aussi.
+        val m = Guide(Parcours(route()), dest, 0).also { it.calculeA = 30_000 }
+        repeat(5) { assertFalse(Evenement.RECALCUL in m.avance(releve(5.0 + it * 0.1, 31_000L + it, decale = 0.0002), routeCalee = "x").evenements) }
+    }
+
     @Test fun `remaining distance, time and arrival hour`() {
         val g = Guide(Parcours(route()), dest, 0)
         val r = g.avance(releve(15.0, 1_000_000)).restant!!

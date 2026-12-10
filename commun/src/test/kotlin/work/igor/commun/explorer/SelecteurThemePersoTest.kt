@@ -2,13 +2,10 @@ package work.igor.commun.explorer
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Le choix et les retouches d'un thème de carte (croquis 75), côté application : logique pure. */
+/** Le choix d'un thème de carte (croquis 75), côté application : logique pure (les retouches sont retirées). */
 class SelecteurThemePersoTest {
     private fun lire(s: String) = ThemeCartePerso.verifier(Json.parseToJsonElement(s)).first
 
@@ -50,52 +47,5 @@ class SelecteurThemePersoTest {
         val radio = SelecteurThemePerso.vignettes(defauts, emptyList(), sansStandard = true)
         assertEquals(2, tous.size)
         assertEquals(listOf("Igor"), radio.map { it.nom })
-    }
-
-    @Test fun `retoucher un theme de depart en fait une copie`() {
-        val e = RetoucheThemePerso(themeIgor(), estDepart = true)
-        assertFalse(e.copieCreee)
-        e.poseCouleur("trace", "#00ff88")
-        assertTrue(e.copieCreee)
-        assertTrue(e.theme.nom.endsWith("(copie)"))
-        assertEquals("#00ff88", e.couleur("trace"))
-    }
-
-    @Test fun `annuler remet la couleur d'avant`() {
-        val e = RetoucheThemePerso(themeIgor())
-        val avant = e.couleur("major")
-        e.poseCouleur("major", "#ff00ff")
-        assertEquals("#ff00ff", e.couleur("major"))
-        assertTrue(e.peutAnnuler)
-        e.annule()
-        assertEquals(avant, e.couleur("major"))
-        assertNotEquals("#ff00ff", e.couleur("major"))
-    }
-
-    @Test fun `on retouche la taille du trace`() {
-        val e = RetoucheThemePerso(themeIgor())
-        assertEquals(7.0, e.taille("trace")!!, 0.001)
-        e.poseTaille("trace", 11.0)
-        assertEquals(11.0, e.taille("trace")!!, 0.001)
-    }
-
-    @Test fun `base Standard verrouille les couches du fond`() {
-        val e = RetoucheThemePerso(themeStandard())
-        assertTrue(e.verrou("major"))
-        assertFalse(e.verrou("trace"))
-        val avant = e.theme
-        e.poseCouleur("major", "#123456") // verrouillée : rien ne change
-        assertEquals(avant, e.theme)
-        e.poseCouleur("trace", "#123456") // l'overlay se règle
-        assertEquals("#123456", e.couleur("trace"))
-    }
-
-    @Test fun `les transformations sont pures`() {
-        val t = themeIgor()
-        val t2 = avecCouleur(t, "nuit", "trace", "#abcdef")!!
-        assertEquals("#6CC4F5", SelecteurThemePerso.couleur(t, "nuit", "trace")) // l'original ne bouge pas
-        assertEquals("#abcdef", SelecteurThemePerso.couleur(t2, "nuit", "trace"))
-        // Sur une base Standard, une couche du fond ne se transforme pas (null).
-        assertNull(avecCouleur(themeStandard(), "nuit", "major", "#000000"))
     }
 }

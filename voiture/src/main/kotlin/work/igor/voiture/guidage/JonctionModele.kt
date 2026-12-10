@@ -56,6 +56,10 @@ data class ModeleJonction(
     val camZ: Double? = null,
     /** Les bords (x, en mètres) des voies qui doivent toutes tenir dans le cadre : la caméra s'éloigne s'il le faut. */
     val cadre: Pair<Double, Double>? = null,
+    /** Rond-point : un point de chaque sortie, dans l'ordre où la voiture les rencontre (plan de dessus : leurs numéros). */
+    val sorties: List<Pt> = emptyList(),
+    /** Rond-point : le rang de la sortie à prendre (1 : la première). */
+    val rang: Int? = null,
 )
 
 /** Les réglages d'un modèle (ceux que l'original lisait dans `publish_junction`). */
@@ -89,6 +93,9 @@ data class DessinJonction(
     /** Le halo du tracé (flou), puis le tracé. */
     val halo: Polygone,
     val trace: Polygone,
+    /** Plan de dessus d'un rond-point : où écrire le numéro de chaque sortie (1, 2, 3…) ; [rang] : celle à prendre. */
+    val sorties: List<Pair<Pt2, Int>> = emptyList(),
+    val rang: Int? = null,
 )
 
 /** Un panneau au-dessus de la route (autoroute) : numéro de sortie, écussons, lieux, flèche (-1, 0 tout droit, 1), allumé ou non. */
@@ -104,7 +111,12 @@ data class VueJonction(
     val distance: String,
     /** « sortie 12 · Pontoise », « 2e sortie », « restez à droite », ou vide. */
     val mot: String,
-)
+    /** La distance à la jonction (m, négative une fois dedans) : place la voiture sur le plan de dessus. */
+    val metres: Double = 0.0,
+) {
+    /** La caméra : le plan vu de dessus (ronds-points, carrefours compliqués), sinon la perspective (croquis 88). */
+    val dessus: Boolean get() = JonctionModele.planDessus(nom)
+}
 
 object JonctionModele {
     const val LARGEUR_VOIE = 3.5
@@ -290,7 +302,8 @@ object JonctionModele {
         val tE = Pt(-sin(tb), cos(tb)); val x1 = add(add(ep, cote), d2, 6.0)
         val trace = dens(listOf(p(LW / 2, -10.0), p(LW / 2, J - 9)), 4.0) + bez(p(LW / 2, J - 9), p(LW / 2, s0.z - 2), s0, 14).drop(1) + arc(c, rr, ta, tb, 48).drop(1) +
             bez(e0, add(e0, tE, 5.0), x1, 14).drop(1) + dens(listOf(x1, add(add(c, d2, r + 140), cote)), 6.0).drop(1)
-        return ModeleJonction(false, chaussees, trace, LW, ilot = Ilot(c, r - LW), camX = 0.0, camZ = 24.0)
+        return ModeleJonction(false, chaussees, trace, LW, ilot = Ilot(c, r - LW), camX = 0.0, camZ = 24.0,
+            sorties = caps.drop(1).map { add(c, dir(it), r + 12) }, rang = ex)
     }
 
     private fun demiTour(): ModeleJonction {
@@ -342,6 +355,11 @@ object JonctionModele {
             val zc = hc * sp + z * cp; val yc = -hc * cp + z * sp
             return Pt2(0.5 + 0.55 * x / zc, cy - 0.55 * aspect * yc / zc)
         }
+        return trace(m, zMin, ::proj)
+    }
+
+    /** Le dessin de [m] par une projection [proj], coupé devant la caméra à la profondeur [zMin]. */
+    private fun trace(m: ModeleJonction, zMin: Double, proj: (Pt) -> Pt2): DessinJonction {
         fun coupe(poly: List<Pt>): List<Pt> {
             val out = mutableListOf<Pt>()
             for (i in poly.indices) {
@@ -352,7 +370,7 @@ object JonctionModele {
             }
             return out
         }
-        fun polygone(poly: List<Pt>): Polygone? = coupe(poly).takeIf { it.size >= 2 }?.let { c -> Polygone(c.map(::proj)) }
+        fun polygone(poly: List<Pt>): Polygone? = coupe(poly).takeIf { it.size >= 2 }?.let { c -> Polygone(c.map(proj)) }
         fun ruban(pts: List<Pt>, w: Double): Polygone? = polygone(decale(pts, -w / 2) + decale(pts, w / 2).reversed())
         fun lignes(pts: List<Pt>): List<List<Pt2>> {
             val o = mutableListOf<List<Pt2>>(); var cur = mutableListOf<Pt2>()
@@ -379,7 +397,80 @@ object JonctionModele {
             portique = cab?.let { c -> ruban(dens(listOf(p(-c.largeur / 2 - 1, c.z + 3), p(c.largeur / 2 + 1, c.z + 3)), 2.0), 1.2) },
             halo = ruban(m.trace, rw * 1.9) ?: vide,
             trace = ruban(m.trace, rw) ?: vide,
+            sorties = m.sorties.mapIndexed { i, q -> proj(q) to i + 1 },
+            rang = m.rang,
         )
+    }
+
+    /* ----- la seconde caméra : le plan vu de dessus (croquis 88) ----- */
+
+    /** Les modèles vus de dessus sur l'autoradio : le rond-point et le carrefour compliqué (sous ses noms de carrefour). */
+    val PLAN_DESSUS: Set<String> = setOf("rond_point", "carrefour", "patte_oie", "t")
+
+    fun planDessus(nom: String): Boolean = nom in PLAN_DESSUS
+
+    /** Le haut de la vue de dessus (part de la hauteur) ; le bas est [BAS_DE_VUE], au-dessus de la barre. */
+    const val HAUT_DESSUS = 0.05
+
+    /** Le cadre du plan de dessus : son centre (m) et son échelle ([k] : part de la hauteur du cadre par mètre). */
+    data class CadreDessus(val cx: Double, val cz: Double, val k: Double)
+
+    /** Le centre de la jonction : l'îlot du rond-point, ou le carrefour. */
+    private fun centre(m: ModeleJonction): Pt = m.ilot?.centre ?: Pt(0.0, J)
+
+    /**
+     * Le cadre du plan de dessus : l'anneau (ou le carrefour), le tracé de 30 m avant à 30 m après, et les sorties,
+     * tiennent avec leur marge, entre [HAUT_DESSUS] et [BAS_DE_VUE] (la barre du bas reste libre), quel que soit le gabarit.
+     */
+    fun cadreDessus(m: ModeleJonction, aspect: Double): CadreDessus {
+        val c = centre(m)
+        val anneau = m.ilot?.let { it.rayon + LW * 2 } ?: (LW * 2)
+        val portee = anneau + 30
+        val pts = m.trace.filter { hypot(it.x - c.x, it.z - c.z) <= portee } + m.sorties +
+            listOf(Pt(c.x - anneau, c.z - anneau), Pt(c.x + anneau, c.z + anneau))
+        val x0 = pts.minOf { it.x } - LW; val x1 = pts.maxOf { it.x } + LW
+        val z0 = pts.minOf { it.z } - LW; val z1 = pts.maxOf { it.z } + LW
+        val k = minOf((BAS_DE_VUE - HAUT_DESSUS) / (z1 - z0), (1 - 2 * MARGE_DESSUS) * aspect / (x1 - x0))
+        return CadreDessus((x0 + x1) / 2, (z0 + z1) / 2, k)
+    }
+
+    /** La marge de chaque côté du plan de dessus (part de la largeur). */
+    const val MARGE_DESSUS = 0.08
+
+    /** Le point du cadre d'un point de la route, vu de dessus (le sens d'arrivée vers le haut, comme la carte du téléphone). */
+    fun projetteDessus(c: CadreDessus, aspect: Double, q: Pt): Pt2 =
+        Pt2(0.5 + (q.x - c.cx) * c.k / aspect, (HAUT_DESSUS + BAS_DE_VUE) / 2 - (q.z - c.cz) * c.k)
+
+    /** Le dessin de [m] vu de dessus, dans un cadre de rapport [aspect] (rien n'est coupé : l'écran borne le dessin). */
+    fun dessinDessus(m: ModeleJonction, aspect: Double): DessinJonction {
+        val c = cadreDessus(m, aspect)
+        return trace(m, Double.NEGATIVE_INFINITY) { projetteDessus(c, aspect, it) }
+    }
+
+    /**
+     * La voiture sur le plan de dessus, à [metres] de la jonction (négatif : dedans), posée sur le tracé : son point
+     * et son cap à l'écran (degrés, 0 vers le haut, 90 vers la droite). Le point de la jonction est l'entrée de l'anneau
+     * (ou le carrefour).
+     */
+    fun voitureDessus(m: ModeleJonction, aspect: Double, metres: Double): Pair<Pt2, Double> {
+        val c = cadreDessus(m, aspect)
+        val t = m.trace
+        val longueurs = DoubleArray(t.size)
+        for (i in 1 until t.size) longueurs[i] = longueurs[i - 1] + hypot(t[i].x - t[i - 1].x, t[i].z - t[i - 1].z)
+        val i0 = m.ilot?.let { il -> t.indexOfFirst { hypot(it.x - il.centre.x, it.z - il.centre.z) <= il.rayon + LW * 1.6 } }?.takeIf { it >= 0 }
+            ?: t.indexOfFirst { it.z >= J - 9 }.takeIf { it >= 0 } ?: 0
+        fun en(s: Double): Pair<Pt2, Double> {
+            var i = 1
+            while (i < t.size - 1 && longueurs[i] < s) i++
+            val a = t[i - 1]; val b = t[i]
+            val l = (longueurs[i] - longueurs[i - 1]).takeIf { it > 0 } ?: 1.0
+            val f = ((s - longueurs[i - 1]) / l).coerceIn(0.0, 1.0)
+            return projetteDessus(c, aspect, Pt(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f)) to Math.toDegrees(kotlin.math.atan2(b.x - a.x, b.z - a.z))
+        }
+        var s = (longueurs[i0] - metres).coerceIn(0.0, longueurs.last())
+        // Encore loin : la voiture attend au bas de la vue, sur l'approche, au-dessus de la barre (la distance y est écrite).
+        while (s < longueurs[i0] && en(s).first.y > BAS_DE_VUE) s += 1.0
+        return en(s)
     }
 
     /** Où le bas de la vue (au-dessus de la barre des voies) coupe la route : les voies doivent y tenir. */
@@ -462,6 +553,6 @@ object JonctionModele {
             nom == "bifurcation" -> if (gauche) "restez à gauche" else "restez à droite"
             else -> ""
         }
-        return VueJonction(nom, modele(nom, params), panneaux, voies, Mots.metres(max(0.0, m)), mot)
+        return VueJonction(nom, modele(nom, params), panneaux, voies, Mots.metres(max(0.0, m)), mot, m)
     }
 }

@@ -28,31 +28,68 @@ internal fun pointsDe(d: String): List<Pair<Double, Double>> {
     return out
 }
 
+/** La tête d'une flèche pleine : (coin gauche, pointe, coin droit), lus dans sa forme (voir FormePleine.fleche). */
+internal fun teteDe(f: Forme.Fleche): Triple<Pair<Double, Double>, Pair<Double, Double>, Pair<Double, Double>> {
+    val p = pointsDe(f.contour)
+    val m = (p.size - 3) / 2
+    return Triple(p[m], p[m + 1], p[m + 2])
+}
+
+private fun dist(a: Pair<Double, Double>, b: Pair<Double, Double>) = Math.hypot(a.first - b.first, a.second - b.second)
+
 class FlechesTest {
     private val tailles = listOf(false, true)
 
-    /** Tous les points des formes, avec la demi-largeur du trait. */
+    /** Tous les points des formes, avec la demi-largeur du trait (la pastille du rond-point est à part). */
     private fun etendue(d: Dessin): List<Triple<Double, Double, Double>> = d.formes.flatMap { f ->
         when (f) {
-            // Le liseré (couleur du fond) peut déborder : il ne se voit pas sur la tuile.
-            is Forme.Trait -> pointsDe(f.d).map { Triple(it.first, it.second, if (f.encre == Encre.Fond) 0.0 else f.largeur / 2) }
+            is Forme.Trait -> pointsDe(f.d).map { Triple(it.first, it.second, f.largeur / 2) }
             is Forme.Plein -> pointsDe(f.d).map { Triple(it.first, it.second, f.contour / 2) }
+            // Le liseré (couleur du fond) peut déborder : il ne se voit pas sur la tuile.
+            is Forme.Fleche -> pointsDe(f.contour).map { Triple(it.first, it.second, 0.0) }
             is Forme.Rond -> listOf(Triple(f.cx - f.r, f.cy - f.r, (f.largeur ?: 0.0) / 2), Triple(f.cx + f.r, f.cy + f.r, (f.largeur ?: 0.0) / 2))
             is Forme.Lettre -> listOf(Triple(f.x, f.y, 0.0))
+            is Forme.Pastille -> emptyList()
         }
     }
 
+    private val tousLesCas = Pictos.NOUVEAUX.map { Triple(it, null as Int?, null as Int?) } + (1..7).map { Triple(Pictos.ROND_POINT, it, null) } +
+        listOf(-180, -135, -90, -45, 0, 30, 45, 60, 90, 135, 180, 270, -300).map { Triple(Pictos.ROND_POINT, 2, it) }
+
     @Test fun `chaque manoeuvre se dessine dans sa grille, rien hors du cadre, aux deux tailles`() {
-        val cas = Pictos.NOUVEAUX.map { Triple(it, null as Int?, null as Int?) } + (1..7).map { Triple(Pictos.ROND_POINT, it, null) } +
-            listOf(-180, -135, -90, -45, 0, 45, 90, 135, 180, 270, -300).map { Triple(Pictos.ROND_POINT, 2, it) }
-        for ((p, rang, angle) in cas) for (simple in tailles) {
+        for ((p, rang, angle) in tousLesCas) for (simple in tailles) {
             val d = Fleches.dessin(p, simple, rang, angle)
             assertTrue(p, d.formes.isNotEmpty())
             for ((x, y, w) in etendue(d)) {
-                // Le centre du trait dans la marge de 4 (2 pour les bouts ronds des routes), et son bord dans la grille.
                 assertTrue("$p $rang $angle : ($x, $y)", x - w >= 0.0 && x + w <= 48.0 && y - w >= 0.0 && y + w <= 48.0)
-                assertTrue("$p $rang $angle : ($x, $y) dans la marge", x in 1.5..46.5 && y in 1.5..46.5)
             }
+        }
+    }
+
+    @Test fun `une fleche est une seule forme fermee, jamais un trait et une tete a part`() {
+        for ((p, rang, angle) in tousLesCas) for (simple in tailles) {
+            val d = Fleches.dessin(p, simple, rang, angle)
+            for (f in d.formes.filterIsInstance<Forme.Fleche>()) {
+                assertTrue(p, f.contour.startsWith("M") && f.contour.endsWith("Z"))
+                assertEquals("$p : un seul chemin", 1, f.contour.count { it == 'M' })
+                assertEquals("$p : rien que des droites", 0, f.contour.count { it in "QCAHV" })
+            }
+            // Le chemin à prendre n'est plus jamais peint en trait + pointe (l'arrivée et l'étape : une tige et une épingle, sans pointe).
+            if (!Pictos.estArrivee(p) && p != Pictos.ETAPE) assertTrue(p, d.formes.none { it is Forme.Trait && it.chemin && it.encre == Encre.Chemin })
+            assertTrue(p, d.formes.none { it is Forme.Plein && it.pointe })
+        }
+    }
+
+    @Test fun `la tete de manoeuvre fait 13 de long et 19 de large, le trait 6,5`() {
+        for (p in Pictos.NOUVEAUX.filter { it != Pictos.FERRY && !Pictos.estArrivee(it) && it != Pictos.ETAPE && it != Pictos.ROND_POINT }) {
+            val f = Fleches.dessin(p).formes.filterIsInstance<Forme.Fleche>().single()
+            assertEquals(p, 6.5, f.trait, 0.0); assertEquals(13.0, f.tete, 0.0); assertEquals(19.0, f.largeurTete, 0.0)
+            val (g, pointe, dr) = teteDe(f)
+            assertEquals(p, 19.0, dist(g, dr), 0.05)
+            assertEquals(p, 13.0, dist(pointe, Pair((g.first + dr.first) / 2, (g.second + dr.second) / 2)), 0.05)
+            // Le bord du trait juste au pied : 6,5 de large, le pied plat.
+            val pts = pointsDe(f.contour)
+            assertEquals(p, 6.5, dist(pts.first(), pts.last()), 0.05)
         }
     }
 
@@ -60,11 +97,11 @@ class FlechesTest {
         for (p in Pictos.NOUVEAUX.filter { it != Pictos.FERRY && !Pictos.estArrivee(it) && it != Pictos.ETAPE }) {
             val grand = Fleches.dessin(p)
             val petit = Fleches.dessin(p, simple = true)
-            assertTrue(p, grand.formes.any { it is Forme.Plein && it.pointe })
-            assertTrue(p, grand.formes.any { it is Forme.Trait && it.chemin && it.encre == Encre.Chemin })
-            // En petit : pas de route quittée, le chemin plus épais (7).
+            assertTrue(p, grand.formes.any { it is Forme.Fleche && it.encre == Encre.Chemin })
+            // En grand, le liseré de la couleur de la tuile ; en petit, pas de route quittée, le chemin plus épais.
+            if (p != Pictos.DEPART && p != Pictos.PEAGE) assertTrue(p, grand.formes.filterIsInstance<Forme.Fleche>().all { it.lisere > 0 })
             if (p != Pictos.ROND_POINT && p != Pictos.PEAGE) assertFalse(p, petit.formes.any { it is Forme.Trait && it.encre == Encre.Contexte })
-            assertTrue(p, petit.formes.any { it is Forme.Trait && it.chemin && it.largeur == 7.0 })
+            assertTrue(p, petit.formes.any { it is Forme.Fleche && it.trait == Fleches.TRAIT_SIMPLE })
         }
     }
 
@@ -75,8 +112,7 @@ class FlechesTest {
             assertEquals(n, d.formes, g.formes)
         }
         assertFalse(Fleches.dessin(Pictos.DEMI_TOUR).miroir)
-        val pointe = Fleches.dessin(Pictos.DEMI_TOUR).formes.filterIsInstance<Forme.Plein>().first { it.pointe }
-        assertTrue(pointsDe(pointe.d).first().first < 24)
+        assertTrue(pointeDe(Fleches.dessin(Pictos.DEMI_TOUR)).first < 24)
     }
 
     @Test fun `les anciens noms sont toujours lus, un inconnu va tout droit`() {
@@ -88,37 +124,63 @@ class FlechesTest {
         assertEquals(Encre.Arrivee, Pictos.teinte("arrivee-droite")); assertEquals(Encre.Etape, Pictos.teinte("etape")); assertEquals(Encre.Chemin, Pictos.teinte("peage"))
     }
 
-    private fun pointeDe(d: Dessin) = pointsDe(d.formes.filterIsInstance<Forme.Plein>().first { it.pointe }.d)
+    /** La pointe du chemin (le sommet de la tête). */
+    private fun pointeDe(d: Dessin) = teteDe(d.formes.filterIsInstance<Forme.Fleche>().last()).second
 
-    @Test fun `le rond-point sort a son angle reel et ecrit son numero dans l'ilot`() {
-        val droite = pointeDe(Fleches.dessin(Pictos.ROND_POINT, rang = 1, angle = 90))
-        assertTrue(droite.all { it.first > 30 })
-        val face = pointeDe(Fleches.dessin(Pictos.ROND_POINT, rang = 2, angle = 0))
-        assertTrue(face.all { it.second < 16 })
-        val gauche = pointeDe(Fleches.dessin(Pictos.ROND_POINT, rang = 3))
-        assertTrue(gauche.all { it.first < 18 })
+    @Test fun `le rond-point sort a son angle reel, son numero dans une pastille au coin`() {
+        assertTrue(pointeDe(Fleches.dessin(Pictos.ROND_POINT, rang = 1, angle = 90)).first > 38)
+        assertTrue(pointeDe(Fleches.dessin(Pictos.ROND_POINT, rang = 2, angle = 0)).second < 8)
+        assertTrue(pointeDe(Fleches.dessin(Pictos.ROND_POINT, rang = 3)).first < 10)
         // Sans angle : les branches régulières de quatre branches (1re à droite, 2e en face, 3e à gauche).
         assertEquals(listOf(90.0, 0.0, -90.0), Fleches.branchesRegulieres(4))
-        val n = Fleches.dessin(Pictos.ROND_POINT, rang = 4).formes.filterIsInstance<Forme.Lettre>().single()
-        assertEquals("4", n.texte); assertEquals(24.0, n.x, 0.0)
-        // En petit : l'anneau, sans numéro.
-        val petit = Fleches.dessin(Pictos.ROND_POINT, simple = true, rang = 4)
-        assertTrue(petit.formes.none { it is Forme.Lettre }); assertNotNull(petit.formes.filterIsInstance<Forme.Rond>().firstOrNull())
+        val d = Fleches.dessin(Pictos.ROND_POINT, rang = 4)
+        assertTrue("plus de numéro dans l'îlot", d.formes.none { it is Forme.Lettre })
+        val p = d.formes.last() as Forme.Pastille
+        assertEquals("4", p.texte)
+        // Au coin haut-droit de la tuile, peinte par-dessus tout le reste.
+        assertTrue(p.cx > 44 && p.cy < 4)
         // Le demi-tour au rond-point : la sortie juste à gauche de l'entrée.
-        assertTrue(pointeDe(Fleches.dessin(Pictos.ROND_POINT, angle = 180)).all { it.second > 25 })
+        assertTrue(pointeDe(Fleches.dessin(Pictos.ROND_POINT, angle = 180)).second > 25)
+        // Sans rang, pas de pastille.
+        assertTrue(Fleches.dessin(Pictos.ROND_POINT, angle = 90).formes.none { it is Forme.Pastille })
     }
 
-    @Test fun `les fleches de voie tiennent dans leur case, partent du meme pied`() {
+    @Test fun `le numero du rond-point n'est jamais sous le trait, en grand comme en petit`() {
+        for (simple in tailles) for (rang in 1..9) for (angle in listOf(null, -170, -135, -90, -45, -20, 0, 20, 30, 45, 60, 90, 135, 170, 180)) {
+            val d = Fleches.dessin(Pictos.ROND_POINT, simple, rang, angle)
+            val p = d.formes.filterIsInstance<Forme.Pastille>().single()
+            assertEquals(rang.toString(), p.texte)
+            for (f in d.formes.filterIsInstance<Forme.Fleche>()) for (q in pointsDe(f.contour)) {
+                assertTrue("$simple $rang $angle : $q", dist(q, Pair(p.cx, p.cy)) > p.r + f.lisere / 2 + 0.5)
+            }
+        }
+    }
+
+    @Test fun `les fleches de voie tiennent dans leur case 32 x 36, partent du meme pied`() {
         for (s in SensVoie.entries) {
             val d = Fleches.voie(s)
-            assertEquals(24.0, d.largeur, 0.0); assertEquals(30.0, d.hauteur, 0.0)
-            val trait = d.formes.filterIsInstance<Forme.Trait>().single()
-            val pied = pointsDe(trait.d).first()
-            assertEquals(28.0, pied.second, 0.0)
-            assertEquals(if (s == SensVoie.DemiTour) 15.0 else 12.0, pied.first, 0.0)
-            for ((x, y) in pointsDe(trait.d) + pointeDe(d)) assertTrue("$s ($x, $y)", x in 2.0..22.0 && y in 2.0..28.0)
+            assertEquals(32.0, d.largeur, 0.0); assertEquals(36.0, d.hauteur, 0.0)
+            val f = d.formes.single() as Forme.Fleche
+            assertEquals(4.4, f.trait, 0.0); assertEquals(8.0, f.tete, 0.0); assertEquals(14.0, f.largeurTete, 0.0)
+            val pts = pointsDe(f.contour)
+            // Le pied plat, centré sur (16, 35) (le demi-tour en (21, 35)).
+            val pied = Pair((pts.first().first + pts.last().first) / 2, (pts.first().second + pts.last().second) / 2)
+            assertEquals(if (s == SensVoie.DemiTour) 21.0 else 16.0, pied.first, 0.01); assertEquals(35.0, pied.second, 0.01)
+            for ((x, y) in pts) assertTrue("$s ($x, $y)", x in 0.0..32.0 && y in 0.0..36.0)
+            val (g, pointe, dr) = teteDe(f)
+            assertEquals("$s", 14.0, dist(g, dr), 0.05)
+            assertEquals("$s", 8.0, dist(pointe, Pair((g.first + dr.first) / 2, (g.second + dr.second) / 2)), 0.05)
         }
         assertTrue(Fleches.voie(SensVoie.Gauche).miroir); assertFalse(Fleches.voie(SensVoie.Droite).miroir)
+    }
+
+    @Test fun `la voie a droite a un vrai bras horizontal, elle ne ressemble plus a un 1`() {
+        val f = Fleches.voie(SensVoie.Droite).formes.single() as Forme.Fleche
+        val (g, pointe, dr) = teteDe(f)
+        // La tête regarde à droite : ses deux coins l'un au-dessus de l'autre, la pointe à leur hauteur.
+        assertEquals(g.first, dr.first, 0.05); assertEquals((g.second + dr.second) / 2, pointe.second, 0.05)
+        // Le bras s'écarte franchement du pied : la pointe à 14 au moins à droite du trait montant.
+        assertTrue("pointe en ${pointe.first}", pointe.first - 16 >= 14)
     }
 }
 
@@ -136,7 +198,7 @@ class CodeVoiesTest {
 
     @Test fun `une case plus petite la ou la hauteur manque, jamais sous 20`() {
         val v = CodeVoies.lire("s,s,sr*r")
-        assertEquals(36.0, CodeVoies.barre(v, 224.0).case, 0.0)
+        assertEquals(40.0, CodeVoies.barre(v, 224.0).case, 0.0)
         val b = CodeVoies.barre(v, 224.0, caseMax = 28.0)
         assertEquals(28.0, b.case, 0.0); assertEquals(28.0 * 1.2, b.hauteur, 1e-9)
         assertEquals(20.0, CodeVoies.barre(v, 224.0, caseMax = 5.0).case, 0.0)
@@ -170,12 +232,14 @@ class CodeVoiesTest {
         val voies = CodeVoies.lire("l,s,s,s,s,s,s,s,s,s,s*s,sd*s")
         val b = CodeVoies.barre(voies, 224.0)
         assertEquals(9, b.avant); assertEquals(0, b.apres); assertEquals(3, b.voies.size)
-        assertEquals(36.0, b.case, 0.0)
+        assertEquals(40.0, b.case, 0.0); assertEquals(48.0, b.hauteur, 1e-9)
         // Assez de place : tout est montré, cases de 224 / 9.
         val neuf = CodeVoies.barre(CodeVoies.lire("l,l,s,s,s,s,s*s,s*s,r"), 224.0)
         assertEquals(0, neuf.avant + neuf.apres); assertEquals(224.0 / 9, neuf.case, 1e-9)
         // Une voie : la plus grande case.
-        assertEquals(36.0, CodeVoies.barre(CodeVoies.lire("s*s"), 224.0).case, 0.0)
+        assertEquals(40.0, CodeVoies.barre(CodeVoies.lire("s*s"), 224.0).case, 0.0)
+        // Cinq voies de 40 dp tiennent dans la colonne de l'autoradio (224 dp).
+        assertEquals(40.0, CodeVoies.barre(CodeVoies.lire("l,s,s,sr*r,r*r"), 224.0).case, 0.0)
         // Douze voies toutes conseillées dans une petite place : une fenêtre qui tient.
         val toutes = CodeVoies.barre(CodeVoies.lire(List(12) { "s*s" }.joinToString(",")), 224.0)
         assertTrue(toutes.largeur <= 224.0); assertTrue(toutes.avant + toutes.apres > 0)

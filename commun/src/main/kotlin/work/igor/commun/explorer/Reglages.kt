@@ -44,20 +44,26 @@ data class ReglagesCarte(
      * [theme] (Igor ou Mapbox). Le même thème partout : il vient du site ; seul son choix est gardé ici.
      */
     val perso: String? = null,
+    /** Le relief : Auto (selon l'usage, Relief.allume), Toujours, Jamais. Plus un calque à interrupteur. */
+    val relief: ModeRelief = ModeRelief.AUTO,
+    /** Aux ronds-points et sorties, la carte se pose à plat sur l'intersection (croquis 86) ; « carrefour=non » le coupe. */
+    val zoomCarrefour: Boolean = true,
 ) {
     /** L'éclairage que la carte doit suivre : la nuit pour le thème Igor, le choix (peut-être AUTO) pour Mapbox. */
     val eclairageVoulu: Eclairage get() = if (theme.eclairages) eclairage else Eclairage.NUIT
 
     fun enTexte(): String = listOf(
         "v=2", "theme=${theme.cle}", "eclairage=${eclairage.cle}",
-        "calques=" + Calque.entries.filter { it in calques }.joinToString(",") { it.cle },
+        // Le relief s'écrit comme avant (le calque « relief » tant qu'il n'est pas « Jamais ») : un texte déjà gardé ne change pas.
+        "calques=" + Calque.entries.filter { it in calques - Calque.RELIEF || (it == Calque.RELIEF && relief != ModeRelief.JAMAIS) }.joinToString(",") { it.cle },
         "vue=" + if (vue3d) "3d" else "2d",
-    ).plus(listOfNotNull(perso?.let { "perso=$it" })).joinToString(";")
+    ).plus(listOfNotNull(if (relief == ModeRelief.TOUJOURS) "relief=toujours" else null, perso?.let { "perso=$it" }, "carrefour=non".takeIf { !zoomCarrefour })).joinToString(";")
 
     fun avec(calque: Calque, allume: Boolean): ReglagesCarte = copy(calques = if (allume) calques + calque else calques - calque)
 
     companion object {
-        val PAR_DEFAUT = setOf(Calque.TRAFIC, Calque.RELIEF, Calque.TRAJETS)
+        /** Le relief n'en est plus (ModeRelief) : [Calque.RELIEF] ne sert plus qu'à le dire au moteur. */
+        val PAR_DEFAUT = setOf(Calque.TRAFIC, Calque.TRAJETS)
         private val CLAIRS = setOf(Eclairage.AUBE, Eclairage.JOUR, Eclairage.CREPUSCULE)
 
         fun lis(texte: String?): ReglagesCarte {
@@ -68,12 +74,16 @@ data class ReglagesCarte(
             val theme = if (parts["v"] == "2" || "theme" in parts) {
                 ThemeCarte.entries.firstOrNull { it.cle == parts["theme"] } ?: d.theme
             } else if (parts["fond"] == "mapbox" && eclairage in CLAIRS) ThemeCarte.MAPBOX else ThemeCarte.IGOR
+            val calques = parts["calques"]?.let { c -> c.split(',').mapNotNull { k -> Calque.entries.firstOrNull { it.cle == k.trim() } }.toSet() }
             return ReglagesCarte(
                 theme = theme,
                 eclairage = eclairage,
-                calques = parts["calques"]?.let { c -> c.split(',').mapNotNull { k -> Calque.entries.firstOrNull { it.cle == k.trim() } }.toSet() } ?: d.calques,
+                calques = (calques ?: d.calques) - Calque.RELIEF,
                 vue3d = when (parts["vue"]) { "2d" -> false; "3d" -> true; else -> d.vue3d },
                 perso = parts["perso"]?.takeIf { ThemesSite.idValide(it) },
+                // Avant le 10 décembre 2026, le relief était un calque : allumé (ou jamais écrit) donne Auto, éteint Jamais.
+                relief = ModeRelief.entries.firstOrNull { it.cle == parts["relief"] } ?: Relief.depuisCalques(calques),
+                zoomCarrefour = parts["carrefour"] != "non",
             )
         }
     }

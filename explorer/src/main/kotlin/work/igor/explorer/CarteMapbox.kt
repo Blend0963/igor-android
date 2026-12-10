@@ -57,6 +57,7 @@ import com.mapbox.maps.plugin.logo.logo
 import com.mapbox.maps.plugin.scalebar.scalebar
 import com.mapbox.maps.plugin.viewport.ViewportStatus
 import com.mapbox.maps.plugin.viewport.ViewportStatusObserver
+import com.mapbox.maps.plugin.viewport.data.DefaultViewportTransitionOptions
 import com.mapbox.maps.plugin.viewport.data.FollowPuckViewportStateBearing
 import com.mapbox.maps.plugin.viewport.data.FollowPuckViewportStateOptions
 import com.mapbox.maps.plugin.viewport.viewport
@@ -65,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import work.igor.commun.explorer.Calque
+import work.igor.explorer.ecrans.carte.ZoomJonction
 import work.igor.commun.explorer.CalquesPoints
 import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Eclairage
@@ -141,6 +143,8 @@ class CarteMapbox(
     private var calques: Set<Calque> = emptySet()
     /** 2D ou 3D selon le zoom, et ce que l'utilisateur tient lui-même (le bouton, deux doigts). */
     private val inclinaison = Inclinaison()
+    /** Le zoom de jonction (croquis 86) : déclaré avant init, qui y branche les gestes. */
+    private val jonction = CameraJonction(vue)
     /** Deux doigts penchent la carte en ce moment : la loi du zoom attend. */
     private var penchage = false
     private var enReglage = false
@@ -179,6 +183,8 @@ class CarteMapbox(
             }
         })
         carte.subscribeMapIdle { ecouteur?.cameraBougee(camera(), false) }
+        // Pendant le zoom de jonction, le viewport est au repos : le doigt se voit par les gestes (CameraJonction).
+        jonction.ecouteDoigt { if (suivi) { suivi = false; ecouteur?.cameraBougee(camera(), true) } }
         // La vue se penche seule selon le zoom, comme sur le site (pitchLaw) ; ce que l'utilisateur penche à deux doigts est tenu.
         carte.subscribeCameraChanged { suisLeZoom(); ditLePalier() }
         vue.gestures.addOnShoveListener(object : OnShoveListener {
@@ -263,6 +269,7 @@ class CarteMapbox(
     fun ferme() {
         SignatureSite.retire(signature)
         signature = null
+        fournisseur?.eteins()
     }
 
     private fun styleDuSite(chemin: String, parametres: Map<String, String>) {
@@ -281,6 +288,7 @@ class CarteMapbox(
             images.clear()
             if (!secours) recolore(s)
             calquesDuMoteur(s)
+            CoucheRandonnee.applique(s, randonnee, !secours)
             fond(s)
             couches(s)
             Couche.entries.forEach { remets(s, it) }
@@ -339,6 +347,7 @@ class CarteMapbox(
             valeur(Epingles.source(Epingles.TUILES_MAPBOX))?.let { v -> runCatching { s.addStyleSource(Epingles.SOURCE_MAPBOX, v) } }
             // Un calque qui ne dessine rien : il garde chargées les tuiles des lieux, que « Autour de moi » lit ([lieuxAutour]).
             pose(s, VEILLE_JSON)
+            pose(s, RoutesMapbox.VEILLE_JSON)
             pose(s, Epingles.calqueLieux(theme, eteintes, enVoiture))
             pose(s, Epingles.calqueArrets(eteintes, insignes))
         }
@@ -375,6 +384,7 @@ class CarteMapbox(
         regle(s, Epingles.CALQUE_SOMMETS, "text-halo-color", Value.valueOf(if (clair) "#ffffff" else "#07080a"))
         val taille = valeur(CalquesPoints.tailleEpingles(enVoiture))
         for (c in Couche.entries) regle(s, "${src(c, "points")}-epingle", "icon-size", taille)
+        if (jonction.actif) jonction.masque(s, ::calquesDePoints)
     }
 
     /**
@@ -404,6 +414,13 @@ class CarteMapbox(
 
     /** Une propriété de texte d'un élément de la carte, ou null (absente, ou pas un texte). */
     private fun texte(f: Feature, nom: String): String? = runCatching { f.getStringProperty(nom) }.getOrNull()
+
+    // --- la randonnée : sentiers de Waymarked Trails, courbes de niveau (CoucheRandonnee.kt) ---
+    private var randonnee = work.igor.commun.explorer.VueRandonnee(sentiers = false, courbes = false)
+    override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {
+        randonnee = vue
+        style?.let { CoucheRandonnee.applique(it, vue, !secours) }
+    }
 
     // --- les calques que le moteur dessine (trafic et relief : Mapbox seulement) ---
     override fun calques(actifs: Set<Calque>) {
@@ -488,20 +505,40 @@ class CarteMapbox(
         suivi = actif
         this.orientation = orientation
         // Déjà arrêtée (un geste, un cadre) : rien à couper, l'animation en cours continue.
-        if (actif) suis() else if (suivait) vue.viewport.idle()
+        if (actif) suis(recentre = !suivait) else if (suivait) vue.viewport.idle()
     }
 
-    private fun suis() {
+    /** [recentre] : la carte reprend après un geste (« Recentrer ») ; [retourMs] : la durée du retour au suivi. */
+    private fun suis(recentre: Boolean = false, retourMs: Long? = null) {
+        // Un zoom de jonction en cours : la carte s'y pose au lieu de suivre la voiture (CameraJonction).
+        if (jonction.actif) { jonction.applique(force = recentre); return }
         val vp = vue.viewport
-        vp.transitionTo(vp.makeFollowPuckViewportState(
+        val etat = vp.makeFollowPuckViewportState(
             FollowPuckViewportStateOptions.Builder()
                 .bearing(if (orientation == Orientation.ROUTE) FollowPuckViewportStateBearing.SyncWithLocationPuck else FollowPuckViewportStateBearing.Constant(0.0))
                 .pitch(inclinaison.zoom(zoomSuivi ?: ZOOM_SUIVI))
                 .zoom(zoomSuivi ?: ZOOM_SUIVI)
                 .padding(margeSuivi())
                 .build(),
-        ))
+        )
+        if (retourMs == null) vp.transitionTo(etat)
+        else vp.transitionTo(etat, vp.makeDefaultViewportTransition(DefaultViewportTransitionOptions.Builder().maxDurationMs(retourMs).build()))
     }
+
+    // --- le zoom de jonction (croquis 86 et 88 ; CameraJonction.kt) ---
+
+    override fun zoomJonction(zoom: ZoomJonction?) {
+        if (zoom == jonction.zoom) return
+        val avant = jonction.zoom
+        jonction.zoom = zoom
+        style?.let { s -> if (zoom == null) regleLeFond(s); if ((avant == null) != (zoom == null)) jonction.masque(s, ::calquesDePoints) }
+        if (!suivi) return
+        if (zoom != null) jonction.applique(force = false)
+        else { jonction.lache(); suis(retourMs = ZoomJonction.RETOUR_MS) }
+    }
+
+    /** Les calques de points d'une couche (pastilles, symboles, épingles, insignes, étiquettes). */
+    private fun calquesDePoints(c: Couche): List<String> = src(c, "points").let { p -> listOf("$p-pastille", p, "$p-epingle", "$p-insigne", "$p-etiquette") }
 
     /**
      * En route (carte orientée dans le sens de la marche, un trajet en cours) : le point du véhicule n'est pas au milieu
@@ -604,23 +641,35 @@ class CarteMapbox(
         return LocationPuck2D(topImage = ImageHolder.from(image))
     }
 
-    // --- la position du téléphone ---
+    // --- la position du téléphone : lue par notre fournisseur (PositionCalee.kt), le repère nourri par la position calée ---
+    private var fournisseur: FournisseurPosition? = null
+
     fun allumePosition() {
+        val f = fournisseur ?: FournisseurPosition(vue.context) { p ->
+            if (p.instant - dernierePosition >= 1000) {
+                dernierePosition = p.instant
+                ecouteur?.position(p)
+            }
+        }.also { fournisseur = it }
         vue.location.apply {
+            setLocationProvider(f)
             locationPuck = repere()
             puckBearingEnabled = true
             puckBearing = PuckBearing.COURSE
             enabled = true
-            var cap: Double? = null
-            addOnIndicatorBearingChangedListener { cap = it }
-            addOnIndicatorPositionChangedListener { p ->
-                val t = System.currentTimeMillis()
-                if (t - dernierePosition < 1000) return@addOnIndicatorPositionChangedListener
-                dernierePosition = t
-                ecouteur?.position(PositionCarte(PointGeo(p.latitude(), p.longitude()), cap, null, null, t))
-            }
         }
+        f.allume()
     }
+
+    override fun positionCalee(p: PositionCarte?) { fournisseur?.cale(p) }
+
+    /** L'activité s'arrête (arrière-plan) : le GPS du repère aussi ; il reprend au retour. */
+    fun suspendsPosition() { fournisseur?.eteins() }
+    fun reprendsPosition() { fournisseur?.allume() }
+
+    /** Les routes de la voiture autour (calage) : rien sur la carte de secours, ni avant le style. */
+    override suspend fun routesAutour(centre: PointGeo, rayonM: Int): List<work.igor.commun.explorer.guidage.RouteProche> =
+        if (secours || style == null) emptyList() else RoutesMapbox.autour(carte, centre, rayonM)
 
     // --- points, lignes, zones ---
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; style?.let { remets(it, couche) } }

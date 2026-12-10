@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import java.time.Instant
@@ -60,15 +61,18 @@ object Sentiers {
     )
 
     /**
-     * La couleur que le sentier déclare (« #c0392b », « red »), sinon celle de son réseau : rouge pour les GR et les
-     * GRP, jaune pour les PR, mauve pour les autres (le site).
+     * La couleur que le sentier déclare (« #c0392b », « red »), sinon celle de son balisage ([osmc], « red:white:red_bar » :
+     * le premier champ, cas fréquent des GR et PR français), sinon celle de son réseau : rouge pour les GR et les GRP,
+     * jaune pour les PR, mauve pour les autres (le site).
      */
-    fun couleur(net: String, colour: String): String {
-        val propre = Lecture.couleur(colour, "")
-        if (propre.isNotEmpty()) return propre
-        NOMMEES[colour.trim().lowercase()]?.let { return it }
+    fun couleur(net: String, colour: String, osmc: String = ""): String {
+        nommee(colour)?.let { return it }
+        osmc.substringBefore(':', "").takeIf { ':' in osmc }?.let { nommee(it) }?.let { return it }
         return when (net) { "iwn", "nwn", "rwn" -> "#E5323B"; "lwn" -> "#F2C14E"; else -> "#C06CD8" }
     }
+
+    /** « #c0392b » ou un nom d'OpenStreetMap (« red ») en #RRGGBB ; null sinon. */
+    private fun nommee(c: String): String? = Lecture.couleur(c.trim(), "").ifEmpty { null } ?: NOMMEES[c.trim().lowercase()]
 
     /** Le liseré sous le sentier : blanc pour les GR (rouge sur blanc), jaune pour les GRP, sombre pour les autres. */
     fun lisere(net: String): String = when (net) { "iwn", "nwn" -> "#FFFFFF"; "rwn" -> "#F2C14E"; else -> "rgba(7,8,10,0.45)" }
@@ -250,7 +254,10 @@ object Sentiers {
     const val LIEUX_RANDO = "drinking_water,toilets,viewpoint,picnic_site,parking,restaurant,cafe,bakery,campsite,attraction,castle,monument,ruins"
 }
 
-/** Un tracé gardé (GPX importé ou sentier gardé) : en orange sur la carte (le site : igor-gpx). */
+/**
+ * Un tracé gardé (GPX importé ou sentier gardé) (le site : igor-gpx) : son [nom] (modifiable), sa [couleur] (une des
+ * huit de [TracesGardees.COULEURS]), [visible] affiché ou masqué sur la carte.
+ */
 data class TraceGpx(
     val nom: String,
     val lignes: List<List<PointGeo>>,
@@ -258,6 +265,8 @@ data class TraceGpx(
     val reperes: List<Pair<PointGeo, String>>,
     val km: Double,
     val montee: Double,
+    val couleur: String = Gpx.COULEUR,
+    val visible: Boolean = true,
 )
 
 /**
@@ -424,15 +433,57 @@ object Gpx {
     }
 }
 
-/** Les tracés gardés sur l'appareil (le site : localStorage igor-gpx) : huit au plus, un nom une fois. */
+/**
+ * Les tracés gardés sur l'appareil (le site : localStorage igor-gpx) : huit au plus, un nom une fois. Le fichier
+ * d'avant (sans couleur ni « visible ») se relit : couleur par défaut (l'orange), affiché.
+ */
 object TracesGardees {
     const val MAX = 8
+    const val NOM_MAX = 60
 
-    fun ajoute(liste: List<TraceGpx>, t: TraceGpx): List<TraceGpx> = (liste.filter { it.nom != t.nom } + t).takeLast(MAX)
+    /** Les huit couleurs d'un tracé, dans la palette d'Igor ; la première est celle des tracés d'avant. */
+    val COULEURS = listOf(
+        Gpx.COULEUR, PaletteExplorer.CYAN, PaletteExplorer.VERT, PaletteExplorer.VIOLET,
+        PaletteExplorer.ROUGE, PaletteExplorer.BLEU, PaletteExplorer.AMBRE, PaletteExplorer.TEXTE,
+    )
+
+    /** La première couleur qu'aucun tracé de [liste] n'a (la première si toutes sont prises). */
+    fun couleurLibre(liste: List<TraceGpx>): String = COULEURS.firstOrNull { c -> liste.none { it.couleur == c } } ?: COULEURS.first()
+
+    /**
+     * Garde [t] : un nouveau prend la première couleur libre, affiché ; un tracé du même nom est remplacé (sa couleur
+     * gardée, réaffiché).
+     */
+    fun ajoute(liste: List<TraceGpx>, t: TraceGpx): List<TraceGpx> {
+        val autres = liste.filter { it.nom != t.nom }
+        val couleur = liste.firstOrNull { it.nom == t.nom }?.couleur ?: couleurLibre(autres.takeLast(MAX - 1))
+        return (autres + t.copy(couleur = couleur, visible = true)).takeLast(MAX)
+    }
+
+    /**
+     * Renomme [t] : le nom nettoyé (espaces, 60 caractères) ; vide, rien ne change ; pris par un autre tracé, suivi
+     * d'un numéro (« Boucle 2 »). Rend la liste et le tracé renommé.
+     */
+    fun renomme(liste: List<TraceGpx>, t: TraceGpx, nom: String): Pair<List<TraceGpx>, TraceGpx> {
+        val propre = nom.replace(Regex("\\s+"), " ").trim().take(NOM_MAX)
+        if (propre.isEmpty() || propre == t.nom || t !in liste) return liste to t
+        val pris = liste.filter { it != t }.map { it.nom }.toSet()
+        var n = propre; var k = 2
+        while (n in pris) { val suffixe = " $k"; n = propre.take(NOM_MAX - suffixe.length) + suffixe; k++ }
+        val nouveau = t.copy(nom = n)
+        return liste.map { if (it == t) nouveau else it } to nouveau
+    }
+
+    /** Change un tracé de [liste] (sa couleur, affiché ou non) ; rend la liste et le tracé changé. */
+    fun change(liste: List<TraceGpx>, t: TraceGpx, couleur: String = t.couleur, visible: Boolean = t.visible): Pair<List<TraceGpx>, TraceGpx> {
+        if (t !in liste) return liste to t
+        val nouveau = t.copy(couleur = couleur.takeIf { it in COULEURS } ?: t.couleur, visible = visible)
+        return liste.map { if (it == t) nouveau else it } to nouveau
+    }
 
     fun enTexte(l: List<TraceGpx>): String = buildJsonArray {
         for (t in l) add(buildJsonObject {
-            put("nom", t.nom); put("km", t.km); put("montee", t.montee)
+            put("nom", t.nom); put("km", t.km); put("montee", t.montee); put("couleur", t.couleur); put("visible", t.visible)
             put("lignes", buildJsonArray { t.lignes.forEach { ln -> add(buildJsonArray { ln.forEach { p -> add(buildJsonArray { add(JsonPrimitive(p.lon)); add(JsonPrimitive(p.lat)) }) } }) } })
             put("reperes", buildJsonArray { t.reperes.forEach { (p, n) -> add(buildJsonArray { add(JsonPrimitive(p.lon)); add(JsonPrimitive(p.lat)); add(JsonPrimitive(n)) }) } })
         })
@@ -450,10 +501,16 @@ object TracesGardees {
         return a.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val nom = (o["nom"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-            val lignes = (o["lignes"] as? JsonArray).orEmpty().map { ln -> (ln as? JsonArray).orEmpty().mapNotNull(::pt) }.filter { it.size >= 2 }
+            // Les mêmes bornes qu'à l'import d'un GPX (relecture du 10 décembre) : le fichier n'en dépasse jamais.
+            var points = 0
+            val lignes = (o["lignes"] as? JsonArray).orEmpty().take(Gpx.LIGNES_MAX).map { ln ->
+                (ln as? JsonArray).orEmpty().asSequence().take((Gpx.POINTS_MAX - points).coerceAtLeast(0)).mapNotNull(::pt).toList().also { points += it.size }
+            }.filter { it.size >= 2 }
             if (lignes.isEmpty()) return@mapNotNull null
-            val reperes = (o["reperes"] as? JsonArray).orEmpty().mapNotNull { r -> pt(r)?.let { it to ((r as JsonArray).getOrNull(2) as? JsonPrimitive)?.content.orEmpty() } }
-            TraceGpx(nom.take(60), lignes, reperes, (o["km"] as? JsonPrimitive)?.doubleOrNull ?: 0.0, (o["montee"] as? JsonPrimitive)?.doubleOrNull ?: 0.0)
+            val reperes = (o["reperes"] as? JsonArray).orEmpty().take(Gpx.REPERES_MAX).mapNotNull { r -> pt(r)?.let { it to ((r as JsonArray).getOrNull(2) as? JsonPrimitive)?.content.orEmpty().take(40) } }
+            val couleur = (o["couleur"] as? JsonPrimitive)?.content?.takeIf { it in COULEURS } ?: Gpx.COULEUR
+            val visible = (o["visible"] as? JsonPrimitive)?.booleanOrNull ?: true
+            TraceGpx(nom.take(NOM_MAX), lignes, reperes, (o["km"] as? JsonPrimitive)?.doubleOrNull ?: 0.0, (o["montee"] as? JsonPrimitive)?.doubleOrNull ?: 0.0, couleur, visible)
         }.takeLast(MAX)
     }
 }

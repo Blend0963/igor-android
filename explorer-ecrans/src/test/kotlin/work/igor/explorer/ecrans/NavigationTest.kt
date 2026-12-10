@@ -646,6 +646,82 @@ class NavigationTest {
         assertNull(c.etat.guidage.depart.value)
     }
 
+    /** Un trajet tout droit vers le nord, un rond-point à 1 km (index 10), l'arrivée à 3 km. */
+    private val ROND_POINT = run {
+        val L0 = GeoFacticeGuidage.LAT0; val L = GeoFacticeGuidage.LON; val P = GeoFacticeGuidage.PAS
+        val pts = (0..30).joinToString(",") { "[$L,${L0 + it * P}]" }
+        """{"enabled":true,"ok":true,"source":"tomtom","routes":[{"coords":[$pts],"distance":3000,"duration":300,"mode":"car",
+            "steps":[{"at":1000,"loc":[$L,${L0 + 10 * P}],"maneuver":"ROUNDABOUT_RIGHT","exit":"2","road":"Rue de Pontoise"},
+                     {"at":3000,"loc":[$L,${L0 + 30 * P}],"maneuver":"ARRIVE"}],
+            "limits":[{"start":0,"end":30,"v":50}]}]}"""
+    }
+
+    private fun TestScope.enRouteVersLeRondPoint(): Banc {
+        val b = banc()
+        b.geo.routeRepond = ROND_POINT
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(1_500); runCurrent()
+        return b
+    }
+
+    @Test fun `junction zoom - flat on the roundabout at its threshold, kept when the car radio goes silent, the finger and Recentrer, back after the exit`() = runTest {
+        val b = enRouteVersLeRondPoint()
+        val c = b.etat.carte
+        va(b, 7.0)
+        assertNull(c.zoomJonction.value); assertNull(b.etat.guidage.jonction.value)
+        advanceTimeBy(1_000); runCurrent()
+        va(b, 8.3)
+        val z = c.zoomJonction.value!!
+        assertEquals(1000.0, z.cle, 15.0)
+        assertTrue(z.zoom in 16.0..18.5); assertFalse(z.autoroute)
+        // La même fenêtre part dans la trame (PublicationGuidage la lit), et la carte l'a reçue sans quitter le suivi.
+        assertEquals(z.cle, b.etat.guidage.jonction.value!!.manoeuvre.a, 0.01)
+        assertEquals(z, b.carte.zoomJonction)
+        assertTrue(c.suivi.value)
+        // L'autoradio écoute, puis se tait : la caméra ne rejoue pas la bascule.
+        b.etat.guidage.autoradioEcoute.value = true; runCurrent()
+        b.etat.guidage.autoradioEcoute.value = false; runCurrent()
+        advanceTimeBy(1_000); runCurrent()
+        va(b, 8.8)
+        val z2 = c.zoomJonction.value!!
+        assertEquals(z.depuis, z2.depuis); assertEquals(z.centre, z2.centre); assertTrue(z2.zoom >= z.zoom)
+        // Le doigt déplace la carte : « Recentrer » ; le toucher ramène au zoom, qui dure encore.
+        b.carte.glisse(); runCurrent()
+        assertFalse(c.suivi.value)
+        c.suivre(); runCurrent()
+        assertTrue(b.carte.suivi); assertNotNull(b.carte.zoomJonction)
+        // 40 m après la sortie de l'anneau : retour à la 3D qui suit.
+        advanceTimeBy(1_000); runCurrent()
+        va(b, 11.0, kmh = 30.0)
+        assertNull(c.zoomJonction.value); assertNull(b.carte.zoomJonction); assertNull(b.etat.guidage.jonction.value)
+    }
+
+    @Test fun `junction zoom - off the route nothing zooms, the chip and the setting turn it off`() = runTest {
+        val b = enRouteVersLeRondPoint()
+        val c = b.etat.carte
+        va(b, 8.3)
+        assertNotNull(c.zoomJonction.value)
+        // Hors itinéraire (300 m à l'est) : plus de fenêtre, plus de zoom.
+        advanceTimeBy(1_000); runCurrent()
+        b.carte.recoit(PositionCarte(PointGeo(GeoFacticeGuidage.LAT0 + 8.5 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON + 0.004), 0.0, 13.9, 5.0, T0 + testScheduler.currentTime)); runCurrent()
+        assertNull(c.zoomJonction.value); assertNull(b.etat.guidage.jonction.value)
+        // De retour : la puce « 2D carrefour » touchée rend la 3D pour cette jonction.
+        advanceTimeBy(1_000); runCurrent()
+        va(b, 8.5)
+        assertNotNull(c.zoomJonction.value)
+        c.refuseZoomJonction()
+        assertNull(c.zoomJonction.value)
+        advanceTimeBy(1_000); runCurrent()
+        va(b, 8.8)
+        assertNull(c.zoomJonction.value)
+        assertNotNull(b.etat.guidage.jonction.value)  // l'autoradio garde sa vue de jonction
+        // Le réglage coupé : jamais de zoom, et il est gardé.
+        c.zoomCarrefour(false)
+        assertFalse(c.reglages.value.zoomCarrefour)
+        assertTrue(c.reglages.value.enTexte().contains("carrefour=non"))
+    }
+
     private companion object {
         /** Un instant fixe (le 3 décembre 2026, 18 h UTC). */
         const val T0 = 1_796_320_800_000L

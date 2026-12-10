@@ -33,6 +33,12 @@ interface Carte {
     fun calques(actifs: Set<Calque>)
 
     /**
+     * La randonnée (conception GPS, § 6) : la couche raster des sentiers de Waymarked Trails (calque Sentiers allumé ou
+     * thème Randonnée) et les courbes de niveau de Mapbox dès le zoom 12 (thème Randonnée) ; work.igor.commun.explorer.SentiersWaymarked.
+     */
+    fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {}
+
+    /**
      * Le bouton 3D / 2D. Sans lui, la carte se penche seule selon le zoom (à plat vue de haut, penchée de près :
      * work.igor.commun.explorer.Inclinaison) ; « 2D » la tient à plat jusqu'à ce que l'on dézoome puis rezoome ;
      * « 3D » a toujours le dernier mot.
@@ -90,6 +96,24 @@ interface Carte {
      * comme des lieux d'Igor ; vide si le moteur n'en sait rien. Pour « Autour de moi », comme le site.
      */
     suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = emptyList()
+
+    // Ajouts « calage sur la route » (conception GPS du 10 décembre 2026, § 3 ; corps vides par défaut).
+
+    /**
+     * Les routes où roule une voiture à [rayonM] mètres de [centre], lues dans les tuiles affichées
+     * (work.igor.commun.explorer.guidage.CalageRoute) ; vide si le moteur n'en sait rien.
+     */
+    suspend fun routesAutour(centre: PointGeo, rayonM: Int): List<work.igor.commun.explorer.guidage.RouteProche> = emptyList()
+
+    /** La position calée sur la route, qui nourrit le repère ; null : le repère reprend la position brute. */
+    fun positionCalee(p: PositionCarte?) {}
+
+    /**
+     * Le zoom de jonction (croquis 86, [ZoomJonction]) ou null (retour à la 3D qui suit, en 1,5 s). Tant que la carte
+     * suit, elle se pose dessus (à plat, 1,2 s) au lieu de suivre la voiture, cache les épingles des lieux, et ne le
+     * compte pas comme un déplacement au doigt ; [suivi] (« Recentrer ») y ramène s'il dure encore.
+     */
+    fun zoomJonction(zoom: ZoomJonction?) {}
 }
 
 enum class Orientation { NORD, ROUTE }
@@ -101,6 +125,8 @@ enum class Orientation { NORD, ROUTE }
 enum class Couche {
     ZONE,
     SENTIERS,
+    /** Mes tracés GPX (EtatSentiers.gardees) : à part des sentiers balisés, chacun dans sa couleur. */
+    TRACES_GPX,
     TRANSPORTS_LIGNES,
     TRAJETS,
     ITINERAIRES_AUTRES,

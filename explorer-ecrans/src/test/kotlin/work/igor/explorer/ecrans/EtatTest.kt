@@ -43,7 +43,7 @@ class EtatTest {
         val r = e.carte.reglages.value
         // Le thème Igor choisi : l'éclairage de Mapbox reste gardé pour la prochaine fois.
         assertEquals(ThemeCarte.IGOR, r.theme); assertEquals(Eclairage.CREPUSCULE, r.eclairage); assertFalse(r.vue3d)
-        assertEquals(setOf(Calque.RELIEF, Calque.TRAJETS, Calque.SENTIERS), r.calques)
+        assertEquals(setOf(Calque.TRAJETS, Calque.SENTIERS), r.calques)
         assertEquals(6, gardes.size)
         assertEquals(r, ReglagesCarte.lis(gardes.last()))
     }

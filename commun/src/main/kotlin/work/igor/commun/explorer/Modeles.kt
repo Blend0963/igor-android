@@ -116,7 +116,8 @@ data class Station(val position: PointGeo, val mode: String, val couleur: String
 data class LignesTransport(val enAttente: Boolean, val lignes: List<LigneTransport>, val stations: List<Station>)
 
 // --- sentiers (trails, trails/info, elevation) ---
-data class Sentier(val id: String, val nom: String, val ref: String, val reseau: String, val couleur: String, val traces: List<List<PointGeo>>)
+/** [osmc] : le balisage d'OpenStreetMap (« red:white:red_bar »), vide s'il n'est pas dit (anciens carreaux). */
+data class Sentier(val id: String, val nom: String, val ref: String, val reseau: String, val couleur: String, val traces: List<List<PointGeo>>, val osmc: String = "")
 
 data class SentiersTuile(val enAttente: Boolean, val horsFrance: Boolean, val sentiers: List<Sentier>)
 
