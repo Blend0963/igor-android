@@ -17,7 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import work.igor.commun.montre.Formats
+import work.igor.commun.montre.MaisonPoignet
 import work.igor.commun.montre.ReglagesMontre
 import work.igor.commun.montre.ReglagesSite
 import work.igor.telephone.IgorColors
@@ -27,6 +30,9 @@ import work.igor.telephone.coeur.Section
 import work.igor.telephone.coeur.SorteBouton
 import work.igor.telephone.coeur.txt
 import java.time.ZoneId
+
+/** Une tuile du tableau du téléphone qu'on peut mettre au poignet. */
+data class TuileChoix(val entite: String, val nom: String)
 
 /** Ce que la page des réglages de la montre peut faire. */
 class ActionsMontre(
@@ -48,7 +54,8 @@ private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02
  * confidentialité, et « Oublier la montre ».
  */
 @Composable
-fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, maintenant: Long, zone: ZoneId, a: ActionsMontre, onRetour: (() -> Unit)? = null) {
+fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, maintenant: Long, zone: ZoneId, a: ActionsMontre, onRetour: (() -> Unit)? = null,
+                      tuilesMaison: List<TuileChoix> = emptyList()) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Montre", onRetour, when {
             e.connectee -> "⌚ connectée"
@@ -95,6 +102,17 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
             // « En séance de sport » viendra quand la montre dira qu'une séance est en cours (le contrat ne le porte pas encore).
             Interrupteur("En voiture", r.filtreVoiture, "Rien : l'autoradio s'en charge.") { a.onReglages(r.copy(filtreVoiture = it)) }
 
+            Section("Sur la montre")
+            Interrupteur("Météo", r.meteo, "D'igor-geo, à votre position arrondie (ou à la maison).") { a.onReglages(r.copy(meteo = it)) }
+            Interrupteur("Musique", r.musique, "Ce qui joue sur le téléphone ; lecture, pause, suivant et volume depuis la montre.") { a.onReglages(r.copy(musique = it)) }
+            Interrupteur("Trouver le téléphone", r.trouverTelephone, "Il sonne fort, même en silencieux, deux minutes au plus.") { a.onReglages(r.copy(trouverTelephone = it)) }
+            Interrupteur("Flèches du guidage", r.flechesGuidage, "Le prochain virage d'Explorer, une notification par manœuvre.") { a.onReglages(r.copy(flechesGuidage = it)) }
+            Interrupteur("La maison au poignet", r.maisonPoignet, "Une notification « La maison » avec les actions des tuiles choisies.") { a.onReglages(r.copy(maisonPoignet = it)) }
+            if (r.maisonPoignet) ChoixTuiles(r, tuilesMaison, a)
+            Interrupteur("Retour à la maison sur le mur", site?.murRetour == true, "Le tracé seul d'une sortie qui finit à la maison, 5 minutes sur la tablette. Aucun chiffre.") {
+                a.onSite((site ?: ReglagesSite()).copy(murRetour = it))
+            }
+
             Section("Synchronisation")
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("toutes les", style = txt.copy(fontSize = 15.sp, color = IgorColors.pale))
@@ -130,7 +148,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                 listOf(
                     true to "Données gardées sur le téléphone, puis le site d'Igor (chez vous)",
                     true to "Pas de compte Garmin, pas de Garmin Connect",
-                    true to "Heure et notifications : fournies par Igor",
+                    true to "Heure, notifications et météo : fournies par Igor",
                     false to "Demandes web de la montre : refusées",
                     false to "Envoi des activités chez Garmin : jamais",
                     false to "Mises à jour de la montre : aucune automatiquement",
@@ -138,17 +156,29 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                 ).forEach { (oui, t) -> Ligne(if (oui) "✓" else "✕", if (oui) vertSante else IgorColors.rouge, t) }
             }
 
-            Section("Bientôt sur la montre")
-            Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) {
-                listOf(
-                    "Alertes de la maison et rappels d'Igor",
-                    "Guidage d'Explorer : la flèche au virage",
-                    "Météo d'igor-geo, musique du téléphone, trouver le téléphone",
-                ).forEach { Ligne("·", IgorColors.pale, it) }
-            }
-
             a.onEffacerTout?.let { BoutonConfirme("Effacer ma santé et mon sport sur le site", "Tout effacer pour de bon ?", it) }
             if (e.nom != null) Bouton("Oublier la montre", a.onOublier, Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth(), SorteBouton.DANGER)
+        }
+    }
+}
+
+/** Le choix des tuiles de la maison au poignet : [MaisonPoignet.MAX] au plus, dans l'ordre où on les touche. */
+@Composable
+private fun ChoixTuiles(r: ReglagesMontre, tuiles: List<TuileChoix>, a: ActionsMontre) {
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+        Text("Jusqu'à ${MaisonPoignet.MAX} tuiles du tableau du téléphone (${r.maisonTuiles.size} choisie${if (r.maisonTuiles.size > 1) "s" else ""}). Jamais l'alarme ni une serrure : elles se confirment sur le téléphone.",
+            style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd))
+        if (tuiles.isEmpty()) Text("Aucune tuile à choisir : le tableau du téléphone n'est pas lu.", style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(top = 6.dp))
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            tuiles.forEach { t ->
+                val oui = t.entite in r.maisonTuiles
+                val plein = r.maisonTuiles.size >= MaisonPoignet.MAX
+                Pastille(t.nom, oui, if (!oui && plein) IgorColors.sourd else IgorColors.texte) {
+                    val l = if (oui) r.maisonTuiles - t.entite else if (plein) r.maisonTuiles else r.maisonTuiles + t.entite
+                    a.onReglages(r.copy(maisonTuiles = l))
+                }
+            }
         }
     }
 }

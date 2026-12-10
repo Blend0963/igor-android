@@ -60,6 +60,9 @@ class IgorApp : Application() {
         work.igor.telephone.actions.TrajetDistant.branche(ctx)
         // Le guidage qui continue sans l'écran d'Explorer : la notification « Guidage en cours », l'arrêt hors de la voiture.
         work.igor.telephone.guidage.GuidageNotification.branche(ctx)
+        // La montre (M2) : avec Igor Connect installée, la montre est branchée dès le démarrage, pour que la météo, la
+        // musique, les flèches du guidage et la maison suivent sa connexion sans que l'application soit ouverte.
+        runCatching { if (work.igor.telephone.montre.Montre.installee(ctx)) work.igor.telephone.montre.Montre.branche(ctx) }
         // Igor sur la carte (sa phrase sur un lieu, « Demander à Igor », « Igor prépare » une randonnée) et la maison
         // (zone.home, zones, présence).
         // Sur l'autoradio (rôle voiture), le repli court est coupé à 120 caractères.

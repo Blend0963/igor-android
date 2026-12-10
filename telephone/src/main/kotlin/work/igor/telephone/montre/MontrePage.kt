@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
+import work.igor.telephone.House
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import work.igor.commun.SiteException
@@ -202,6 +203,12 @@ fun MontrePage(onRetour: () -> Unit) {
     val c = rememberCarnetMontre()
     val etat by Montre.etat.collectAsState()
     LaunchedEffect(Unit) { c.chargeUneFois() }
+    // Les tuiles du tableau du téléphone qu'on peut mettre au poignet (lues une fois, quand le réglage est allumé).
+    var tuilesMaison by remember { mutableStateOf<List<TuileChoix>>(emptyList()) }
+    LaunchedEffect(c.reglages.maisonPoignet) {
+        if (c.reglages.maisonPoignet && tuilesMaison.isEmpty())
+            tuilesMaison = withContext(Dispatchers.IO) { MaisonMontre.choisissables(ctx) }.map { TuileChoix(it.entity!!, it.name ?: House.store.states.value[it.entity]?.name ?: it.entity!!) }
+    }
     BackHandler { onRetour() }
     PageCoeur {
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -227,7 +234,7 @@ fun MontrePage(onRetour: () -> Unit) {
                         if (fait) { withContext(Dispatchers.IO) { c.cache.vide() }; c.sante = DonneesSante(); c.sport = DonneesSport() }
                     }
                 },
-            ), onRetour)
+            ), onRetour, tuilesMaison)
         }
     }
 }

@@ -118,7 +118,7 @@ class LecturesSiteTest {
         assertEquals(ReglagesSite(188, 115, 38, 12, 9000, null), a)
         val b = LecturesSite.reglages("""{"seuilHaut":120}""")!!
         assertEquals(120, b.seuilHaut); assertEquals(40, b.seuilBas); assertEquals(10, b.minutes)
-        assertEquals("""{"seuilHaut":120,"seuilBas":40,"minutes":10,"zonesMax":null,"objectifPas":null,"objectifKmSemaine":null}""", b.json())
+        assertEquals("""{"seuilHaut":120,"seuilBas":40,"minutes":10,"zonesMax":null,"objectifPas":null,"objectifKmSemaine":null,"murRetour":false}""", b.json())
         assertEquals(Seuils(120, 40, 10), b.seuils())
     }
 }

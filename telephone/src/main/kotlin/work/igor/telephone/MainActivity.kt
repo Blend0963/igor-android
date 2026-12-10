@@ -654,6 +654,9 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+            // Le retour à la maison sur le mur (M2) : le tracé seul, plein écran, 5 min ; touché, fermé. La tablette seulement.
+            val retour by RetourMurTablette.trace.collectAsState()
+            retour?.takeIf { kiosk }?.let { RetourMurVue(it) { RetourMurTablette.ferme() } }
         }
     }
 
