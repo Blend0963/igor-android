@@ -111,6 +111,8 @@ class Navigation(
     private val publication: PublicationGuidage = PublicationGuidage(etat, horloge = horloge),
 ) {
     private val it_ = etat.itineraires
+    /** Le calage sur la route (CalageRoute), qui nourrit le repère et dit au guidage sur quelle route l'on roule. */
+    private val caleur = Caleur(carte)
     private val gu = etat.guidage
     private val st = etat.stations
 
@@ -466,9 +468,12 @@ class Navigation(
             val dt = (p.instant - a.instant) / 1000.0
             if (dt in 0.3..10.0) Geodesie.distance(a.point, p.point) / dt else null
         } ?: if (avant != null && p.instant - avant.instant > 10_000) 0.0 else vitesse
+        // En voiture (guidage, ou trajet en voiture suivi) : la position calée sur la route (conception GPS, § 3).
+        val enVoiture = (guide != null && option?.route?.mode == "car") || (guide == null && etat.mode.value == ModeExplorer.TRAJET)
+        val cale = caleur.cale(p, vitesse, guide?.parcours?.trace, Geodesie.confiance(p.precision, 25.0, 120.0, 45.0), enVoiture, portee)
         val g = guide ?: return
         val maintenant = horloge()
-        val tour = g.avance(Releve(p.point, p.cap, vitesse, p.precision, maintenant))
+        val tour = g.avance(Releve(p.point, p.cap, vitesse, p.precision, maintenant), routeCalee = cale.route)
         val a = tour.place?.a ?: 0.0
         gu.vitesseKmh.value = Math.round(vitesse * 3.6).toInt()
         if (tour.bandeau != null && (maintenant >= bandeauGardeJusqua || Evenement.RECALCUL in tour.evenements)) gu.bandeau.value = tour.bandeau

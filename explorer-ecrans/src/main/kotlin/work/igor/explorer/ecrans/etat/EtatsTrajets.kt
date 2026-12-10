@@ -103,7 +103,11 @@ class EtatSentiers {
     private fun change(l: List<TraceGpx>) { gardees.value = l; range(l) }
 
     fun choisisSentier(s: Sentier) { choisi.value = s; trace.value = null; sentier.value = null; ficheMot.value = "Fiche du sentier…"; oublieProfil() }
-    fun choisisTrace(t: TraceGpx) { trace.value = t; choisi.value = null; sentier.value = null; ficheMot.value = null; oublieProfil() }
+    /** Un tracé choisi (masqué, il se réaffiche : on vient de le demander). */
+    fun choisisTrace(t: TraceGpx) {
+        val vu = if (!t.visible && t in gardees.value) TracesGardees.change(gardees.value, t, visible = true).also { change(it.first) }.second else t
+        trace.value = vu; choisi.value = null; sentier.value = null; ficheMot.value = null; oublieProfil()
+    }
     fun oublie() { choisi.value = null; trace.value = null; sentier.value = null; ficheMot.value = null; oublieProfil() }
     private fun oublieProfil() { profil.value = null; profilMot.value = null; igor.value = null }
 
@@ -121,7 +125,8 @@ class EtatSentiers {
         if (t == null) { message.value = "Ce fichier n'est pas un tracé GPX lisible."; return false }
         change(TracesGardees.ajoute(gardees.value, t))
         message.value = "Tracé « ${t.nom} » gardé."
-        choisisTrace(t)
+        // Le tracé tel que gardé (sa couleur libre).
+        choisisTrace(gardees.value.firstOrNull { it.nom == t.nom } ?: t)
         return true
     }
 
@@ -135,6 +140,22 @@ class EtatSentiers {
     }
 
     fun supprime(t: TraceGpx) { change(gardees.value.filter { it != t }); if (trace.value == t) oublie() }
+
+    // « Mes tracés » : nom, couleur, affiché ou masqué, par tracé (conception GPS du 10 décembre 2026, § 4).
+    /** Renomme [t] (nettoyé ; vide : rien ; pris : numéroté) ; le tracé choisi suit. */
+    fun renomme(t: TraceGpx, nom: String) = remplace(t, TracesGardees.renomme(gardees.value, t, nom))
+    fun colore(t: TraceGpx, couleur: String) = remplace(t, TracesGardees.change(gardees.value, t, couleur = couleur))
+    /** Affiché ou masqué ; masquer le tracé choisi ferme sa fiche. */
+    fun montre(t: TraceGpx, visible: Boolean) {
+        remplace(t, TracesGardees.change(gardees.value, t, visible = visible))
+        if (!visible && trace.value?.nom == t.nom) oublie()
+    }
+
+    private fun remplace(t: TraceGpx, r: Pair<List<TraceGpx>, TraceGpx>) {
+        if (r.second == t) return
+        change(r.first)
+        if (trace.value == t) trace.value = r.second
+    }
 
     suspend fun lisFiche(geo: Geo?) {
         val c = choisi.value ?: return

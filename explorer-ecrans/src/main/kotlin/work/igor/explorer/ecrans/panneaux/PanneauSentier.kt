@@ -83,20 +83,9 @@ private fun Randonnee(etat: ExplorerEtat, ctx: ContexteExplorer) {
             Interrupteur(Calque.SENTIERS in reglages.calques, "Sentiers balisés", { etat.carte.bascule(Calque.SENTIERS, it) })
         }
     }
-    Section("Mes tracés GPX")
+    Section("Mes tracés")
     if (gardees.isEmpty()) Mot("Aucun tracé gardé. Importez un fichier GPX, ou gardez un sentier depuis sa fiche.")
-    else Bloc {
-        gardees.forEachIndexed { i, t ->
-            Rangee(derniere = i == gardees.lastIndex, onClick = { s.choisisTrace(t) }) {
-                Picto("map-marker-path", hex(work.igor.commun.explorer.Gpx.COULEUR), 22.dp)
-                Column(Modifier.weight(1f)) {
-                    Texte(t.nom, Couleurs.texte, 15.5.sp, lignes = 1)
-                    Texte(resume(t.km, t.montee), Couleurs.pale, 12.5.sp)
-                }
-                Picto("chevron-right", Couleurs.sourd, 20.dp)
-            }
-        }
-    }
+    else MesTraces(s)
     message?.let { Texte(it, Couleurs.ambre, 13.5.sp, Modifier.padding(top = 8.dp)) }
     Boutons(Triple("Importer un fichier GPX", "file-upload-outline") { ctx.actions.importeGpx() })
 }
@@ -222,7 +211,7 @@ internal fun lienWikipedia(v: String): String? {
 }
 
 private fun fmt(km: Double) = "%.1f".format(java.util.Locale.FRANCE, km)
-private fun resume(km: Double, montee: Double) = listOfNotNull("${fmt(km)} km", montee.takeIf { it > 0 }?.let { "+${it.roundToInt()} m" }).joinToString(" · ")
+internal fun resume(km: Double, montee: Double) = listOfNotNull("${fmt(km)} km", montee.takeIf { it > 0 }?.let { "+${it.roundToInt()} m" }).joinToString(" · ")
 
 /** Le profil (le site : trailProfile) : l'aire, le trait vert, et en bas le point bas, le point haut, montée et descente. */
 @Composable

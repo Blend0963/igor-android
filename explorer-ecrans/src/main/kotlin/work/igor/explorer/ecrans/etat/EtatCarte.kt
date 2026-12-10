@@ -40,7 +40,12 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
         if (id != null && !work.igor.commun.explorer.ThemesSite.idValide(id)) return
         change { it.copy(perso = id) }
     }
-    fun bascule(c: Calque, allume: Boolean) = change { it.avec(c, allume) }
+    /** Le relief n'est plus un interrupteur (ModeRelief) : l'allumer donne Auto, l'éteindre Jamais. */
+    fun bascule(c: Calque, allume: Boolean) =
+        if (c == Calque.RELIEF) choisisRelief(if (allume) work.igor.commun.explorer.ModeRelief.AUTO else work.igor.commun.explorer.ModeRelief.JAMAIS)
+        else change { it.avec(c, allume) }
+    /** Le relief : Auto (selon l'usage), Toujours, Jamais. */
+    fun choisisRelief(m: work.igor.commun.explorer.ModeRelief) = change { it.copy(relief = m) }
     /**
      * Ce que la carte montre : penchée (3D) ou à plat. Elle se penche seule selon le zoom (Inclinaison) : c'est la
      * caméra qui le dit ; avant la première caméra, le dernier choix gardé.

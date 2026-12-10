@@ -68,6 +68,12 @@ class CarteFactice : Carte {
         return lieuxDuMoteur.filter { work.igor.commun.explorer.Distance.metres(centre, it.position) <= rayonM }
     }
 
+    /** Les routes que le fond « connaît » (à poser dans un essai) ; et la dernière position calée donnée au repère. */
+    var routesDuMoteur: List<work.igor.commun.explorer.guidage.RouteProche> = emptyList()
+    var positionCalee: PositionCarte? = null; private set
+    override suspend fun routesAutour(centre: PointGeo, rayonM: Int) = routesDuMoteur
+    override fun positionCalee(p: PositionCarte?) { positionCalee = p }
+
     // L'utilisateur, joué.
     fun touche(couche: Couche, id: String) = ecouteur?.pointTouche(couche, id)
     fun toucheCarte(p: PointGeo) = ecouteur?.carteTouchee(p)

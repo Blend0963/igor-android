@@ -13,6 +13,8 @@ import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.LieuxEnRoute
 import work.igor.commun.explorer.ThemeApplique
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.Relief
+import work.igor.commun.explorer.UsageCarte
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
@@ -32,6 +34,8 @@ class LiaisonCarte(
     private val carte: Carte,
     private val horloge: () -> Long = System::currentTimeMillis,
     private val heureLocale: () -> Int = { java.time.LocalTime.now().hour },
+    /** Le thème Randonnée choisi (Relief.allume) : un autre lot le fournit. */
+    private val themeRandonnee: kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false),
 ) : EcouteurCarte {
     suspend fun suis() = coroutineScope {
         carte.ecouteur(this@LiaisonCarte)
@@ -43,9 +47,10 @@ class LiaisonCarte(
                 .distinctUntilChanged()
                 .collect { (th, e) -> carte.theme(th, e) }
         }
-        // Une séance de la montre ouverte (demande 10) : le relief allumé tant qu'elle est là, sans toucher aux réglages gardés.
+        // Le relief selon l'usage (Relief.allume) : séance de la montre, tracé GPX affiché, trajet à pied ou à vélo,
+        // guidage voiture… sans toucher aux réglages gardés.
         launch {
-            combine(ec.reglages.map { it.calques }, etat.seance.vue.map { it != null }) { c, s -> if (s) c + Calque.RELIEF else c }
+            combine(ec.reglages, usageCarte()) { r, u -> r.calques - Calque.RELIEF + listOfNotNull(Calque.RELIEF.takeIf { Relief.allume(r.relief, u) }) }
                 .distinctUntilChanged().collect { carte.calques(it) }
         }
         // Un de mes thèmes (croquis 75) : sa variante suit l'heure (« Auto selon l'heure »), comme l'éclairage AUTO.
@@ -87,6 +92,18 @@ class LiaisonCarte(
     override fun cameraBougee(camera: CameraCarte, parLeDoigt: Boolean) = etat.carte.cameraBougee(camera, parLeDoigt)
     override fun position(p: PositionCarte) = etat.carte.recoitPosition(p)
     override fun suiviCoupe() = etat.carte.arreteSuivi()
+
+    /**
+     * Ce que la carte fait en ce moment, pour le relief. [themeRandonnee] : le thème Randonnée choisi (fourni par le
+     * lot des thèmes ; faux tant qu'il n'existe pas).
+     */
+    private fun usageCarte(): kotlinx.coroutines.flow.Flow<UsageCarte> {
+        val trajet = combine(etat.guidage.actif, etat.itineraires.mode) { g, m -> if (g) m else null }
+        val trace = etat.sentiers.gardees.map { l -> l.any { it.visible } }
+        return combine(etat.seance.vue.map { it != null }, trace, trajet, etat.mode, themeRandonnee) { s, t, m, mode, rando ->
+            UsageCarte(seance = s, traceAffiche = t, trajet = m, trajetVoiture = mode == ModeExplorer.TRAJET, themeRandonnee = rando)
+        }.distinctUntilChanged()
+    }
 
     /** Au centième de degré (≈ 1 km) : l'éclairage ne se recalcule pas à chaque pas. */
     private fun PointGeo.arrondi() = PointGeo(Math.round(lat * 100) / 100.0, Math.round(lon * 100) / 100.0)

@@ -69,6 +69,7 @@ fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
     LaunchedEffect(geo) { if (geo != null) etat.themes.charge(geo) }
     VueCalques(
         r, onTheme = etat.carte::choisisTheme, onEclairage = etat.carte::choisisEclairage, onCalque = etat.carte::bascule,
+        onRelief = etat.carte::choisisRelief,
         themes = themes, sansSite = geo == null, onThemePerso = etat.carte::choisisThemePerso,
         onRetouche = { id -> if (etat.themes.ouvre(id)) etat.panneaux.ouvre(Panneau.THEME) },
     )
@@ -81,6 +82,7 @@ fun VueCalques(
     onTheme: (ThemeCarte) -> Unit, onEclairage: (Eclairage) -> Unit, onCalque: (Calque, Boolean) -> Unit,
     themes: VueThemes = VueThemes(), sansSite: Boolean = false,
     onThemePerso: (String) -> Unit = {}, onRetouche: (String) -> Unit = {},
+    onRelief: (work.igor.commun.explorer.ModeRelief) -> Unit = {},
 ) {
     TitrePanneau("Calques")
     Section("Thème de la carte")
@@ -97,7 +99,8 @@ fun VueCalques(
     Section("Sur la carte", Modifier.padding(top = 6.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
         Calque.entries.forEachIndexed { i, c ->
-            Ligne(c, c in r.calques, derniere = i == Calque.entries.lastIndex) { onCalque(c, it) }
+            if (c == Calque.RELIEF) LigneRelief(r.relief, derniere = i == Calque.entries.lastIndex, onRelief)
+            else Ligne(c, c in r.calques, derniere = i == Calque.entries.lastIndex) { onCalque(c, it) }
         }
     }
 }
@@ -185,6 +188,32 @@ private fun pictoDe(c: Calque) = when (c) {
     Calque.TRANSPORTS -> "subway-variant"
     Calque.SOUVENIRS -> "image-multiple"
     Calque.TRAJETS -> "map-marker-path"
+}
+
+/** Le relief, à trois positions (Auto, Toujours, Jamais) au lieu d'un interrupteur. */
+@Composable
+private fun LigneRelief(mode: work.igor.commun.explorer.ModeRelief, derniere: Boolean, onRelief: (work.igor.commun.explorer.ModeRelief) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .drawBehind { if (!derniere) drawLine(Couleurs.trait, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+            .padding(vertical = 11.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Picto(pictoDe(Calque.RELIEF), if (mode != work.igor.commun.explorer.ModeRelief.JAMAIS) couleurDe(Calque.RELIEF) else Couleurs.pale, 22.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Texte(Calque.RELIEF.nom, Couleurs.texte, 15.5.sp)
+                Texte(when (mode) {
+                    work.igor.commun.explorer.ModeRelief.AUTO -> "pour la randonnée, la montre, à pied, à vélo ; pas en voiture"
+                    work.igor.commun.explorer.ModeRelief.TOUJOURS -> "relief 3D et ombrage, partout"
+                    work.igor.commun.explorer.ModeRelief.JAMAIS -> "la carte à plat, partout"
+                }, Couleurs.sourd, 12.5.sp)
+            }
+        }
+        Row(Modifier.padding(top = 8.dp, start = 34.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (m in work.igor.commun.explorer.ModeRelief.entries) Choix(m.nom, m == mode, Modifier.weight(1f)) { onRelief(m) }
+        }
+    }
 }
 
 @Composable

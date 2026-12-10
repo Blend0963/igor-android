@@ -90,6 +90,17 @@ interface Carte {
      * comme des lieux d'Igor ; vide si le moteur n'en sait rien. Pour « Autour de moi », comme le site.
      */
     suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = emptyList()
+
+    // Ajouts « calage sur la route » (conception GPS du 10 décembre 2026, § 3 ; corps vides par défaut).
+
+    /**
+     * Les routes où roule une voiture à [rayonM] mètres de [centre], lues dans les tuiles affichées
+     * (work.igor.commun.explorer.guidage.CalageRoute) ; vide si le moteur n'en sait rien.
+     */
+    suspend fun routesAutour(centre: PointGeo, rayonM: Int): List<work.igor.commun.explorer.guidage.RouteProche> = emptyList()
+
+    /** La position calée sur la route, qui nourrit le repère ; null : le repère reprend la position brute. */
+    fun positionCalee(p: PositionCarte?) {}
 }
 
 enum class Orientation { NORD, ROUTE }
@@ -101,6 +112,8 @@ enum class Orientation { NORD, ROUTE }
 enum class Couche {
     ZONE,
     SENTIERS,
+    /** Mes tracés GPX (EtatSentiers.gardees) : à part des sentiers balisés, chacun dans sa couleur. */
+    TRACES_GPX,
     TRANSPORTS_LIGNES,
     TRAJETS,
     ITINERAIRES_AUTRES,
