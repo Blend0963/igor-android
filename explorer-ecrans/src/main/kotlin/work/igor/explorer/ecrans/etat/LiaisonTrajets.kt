@@ -200,7 +200,7 @@ class LiaisonTrajets(
             val choisi = s.choisi.value?.id
             val large = Sentiers.largeur(z)
             val lignes = s.visibles.value.flatMapIndexed { i, st ->
-                val couleur = Sentiers.couleur(st.reseau, st.couleur)
+                val couleur = Sentiers.couleur(st.reseau, st.couleur, st.osmc)
                 val lisere = Sentiers.lisere(st.reseau)
                 val texte = Sentiers.texte(st, z)
                 st.traces.mapIndexed { j, tr ->

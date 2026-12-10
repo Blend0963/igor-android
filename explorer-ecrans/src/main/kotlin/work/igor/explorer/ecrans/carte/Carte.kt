@@ -33,6 +33,12 @@ interface Carte {
     fun calques(actifs: Set<Calque>)
 
     /**
+     * La randonnée (conception GPS, § 6) : la couche raster des sentiers de Waymarked Trails (calque Sentiers allumé ou
+     * thème Randonnée) et les courbes de niveau de Mapbox dès le zoom 12 (thème Randonnée) ; work.igor.commun.explorer.SentiersWaymarked.
+     */
+    fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {}
+
+    /**
      * Le bouton 3D / 2D. Sans lui, la carte se penche seule selon le zoom (à plat vue de haut, penchée de près :
      * work.igor.commun.explorer.Inclinaison) ; « 2D » la tient à plat jusqu'à ce que l'on dézoome puis rezoome ;
      * « 3D » a toujours le dernier mot.

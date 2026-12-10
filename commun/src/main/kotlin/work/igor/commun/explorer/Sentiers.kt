@@ -60,15 +60,18 @@ object Sentiers {
     )
 
     /**
-     * La couleur que le sentier déclare (« #c0392b », « red »), sinon celle de son réseau : rouge pour les GR et les
-     * GRP, jaune pour les PR, mauve pour les autres (le site).
+     * La couleur que le sentier déclare (« #c0392b », « red »), sinon celle de son balisage ([osmc], « red:white:red_bar » :
+     * le premier champ, cas fréquent des GR et PR français), sinon celle de son réseau : rouge pour les GR et les GRP,
+     * jaune pour les PR, mauve pour les autres (le site).
      */
-    fun couleur(net: String, colour: String): String {
-        val propre = Lecture.couleur(colour, "")
-        if (propre.isNotEmpty()) return propre
-        NOMMEES[colour.trim().lowercase()]?.let { return it }
+    fun couleur(net: String, colour: String, osmc: String = ""): String {
+        nommee(colour)?.let { return it }
+        osmc.substringBefore(':', "").takeIf { ':' in osmc }?.let { nommee(it) }?.let { return it }
         return when (net) { "iwn", "nwn", "rwn" -> "#E5323B"; "lwn" -> "#F2C14E"; else -> "#C06CD8" }
     }
+
+    /** « #c0392b » ou un nom d'OpenStreetMap (« red ») en #RRGGBB ; null sinon. */
+    private fun nommee(c: String): String? = Lecture.couleur(c.trim(), "").ifEmpty { null } ?: NOMMEES[c.trim().lowercase()]
 
     /** Le liseré sous le sentier : blanc pour les GR (rouge sur blanc), jaune pour les GRP, sombre pour les autres. */
     fun lisere(net: String): String = when (net) { "iwn", "nwn" -> "#FFFFFF"; "rwn" -> "#F2C14E"; else -> "rgba(7,8,10,0.45)" }

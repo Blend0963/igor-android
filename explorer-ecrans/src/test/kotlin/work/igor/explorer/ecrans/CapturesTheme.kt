@@ -2,12 +2,7 @@ package work.igor.explorer.ecrans
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
@@ -16,16 +11,12 @@ import com.android.resources.ScreenOrientation
 import kotlinx.serialization.json.Json
 import org.junit.Rule
 import org.junit.Test
-import work.igor.commun.explorer.RetoucheThemePerso
 import work.igor.commun.explorer.SelecteurThemePerso
 import work.igor.commun.explorer.ThemeCartePerso
-import work.igor.explorer.ecrans.ui.CoucheRetouche
 import work.igor.explorer.ecrans.ui.Couleurs
-import work.igor.explorer.ecrans.ui.LigneLisibilite
-import work.igor.explorer.ecrans.ui.RetoucheTheme
 import work.igor.explorer.ecrans.ui.SelecteurTheme
 
-/** Le choix et les retouches d'un thème de carte (croquis 75), côté application : les captures. */
+/** Le choix d'un thème de carte (croquis 75), côté application : les captures (l'éditeur est retiré). */
 private fun lire(s: String) = ThemeCartePerso.verifier(Json.parseToJsonElement(s)).first
 
 private fun igor(nom: String, trace: String = "#6CC4F5", earth: String = "#1f3a3d") = lire(
@@ -64,73 +55,12 @@ private val MIENS = listOf(Triple("mien:x", "le vôtre", durALire()))
 private fun vignettes(sansStandard: Boolean = false) =
     SelecteurThemePerso.vignettes(DEFAUTS, MIENS, sansStandard = sansStandard)
 
-/** Les noms et bornes des couches qu'on retouche sur le téléphone fermé. */
-private val NOMS = mapOf(
-    "trace" to "Tracé d'Igor", "position" to "Position", "radar" to "Radars", "major" to "Grands axes",
-    "minor" to "Petites rues", "water" to "Eau", "earth" to "Sol", "city" to "Noms de ville",
-)
-private val BORNES = mapOf(
-    "trace" to (2.0 to 14.0), "position" to (8.0 to 34.0), "radar" to (6.0 to 22.0), "city" to (10.0 to 30.0),
-)
-
-private fun couches(e: RetoucheThemePerso) = SelecteurThemePerso.RETOUCHES.map { k ->
-    val b = BORNES[k]
-    CoucheRetouche(
-        key = k, nom = NOMS[k] ?: k, couleur = e.couleur(k), verrou = e.verrou(k),
-        taille = e.taille(k), tailleMin = b?.first ?: 0.0, tailleMax = b?.second ?: 1.0,
-    )
-}
-
-@Composable
-private fun EcranRetouche(e: RetoucheThemePerso, modifier: Modifier = Modifier.fillMaxSize()) {
-    val ctl = e.controle()
-    Box(modifier.background(Couleurs.fond)) {
-        RetoucheTheme(
-            nom = e.theme.nom, variante = e.variante, couches = couches(e), choisie = e.choisie,
-            controleMot = ctl.mot, controleNiveau = ctl.niveau,
-            controles = ctl.controles.map { LigneLisibilite(it.nom, it.niveau) },
-            peutAnnuler = e.peutAnnuler, modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-/** Le téléphone (Pixel 5) : le sélecteur, puis les retouches. */
+/** Le téléphone (Pixel 5) : le sélecteur (les retouches sont retirées). */
 class ThemeShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
     @Test fun selecteur() = paparazzi.snapshot {
         Box(Modifier.fillMaxSize().background(Couleurs.fond)) { SelecteurTheme(vignettes(), "depart:igor", Modifier.fillMaxSize()) }
-    }
-
-    @Test fun retouche() = paparazzi.snapshot {
-        val e = RetoucheThemePerso(igor("Igor"), estDepart = true); e.choisir("trace")
-        EcranRetouche(e)
-    }
-
-    @Test fun retoucheAvertit() = paparazzi.snapshot {
-        val e = RetoucheThemePerso(durALire()); e.choisir("trace")
-        EcranRetouche(e)
-    }
-
-    /** Base Standard : les couches du fond sont verrouillées (cadenas), on ne retouche que l'overlay. */
-    @Test fun retoucheStandard() = paparazzi.snapshot {
-        val e = RetoucheThemePerso(standard(), estDepart = true); e.choisir("major")
-        EcranRetouche(e)
-    }
-}
-
-/** Le Pixel Fold ouvert : l'éditeur plus large (le sélecteur et les retouches côte à côte). */
-class ThemeFoldShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(
-        screenWidth = 1600, screenHeight = 1440, xdpi = 360, ydpi = 360, density = Density.XHIGH, orientation = ScreenOrientation.LANDSCAPE,
-    ))
-
-    @Test fun editeur() = paparazzi.snapshot {
-        val e = RetoucheThemePerso(igor("Igor"), estDepart = true); e.choisir("major")
-        Row(Modifier.fillMaxSize().background(Couleurs.fond)) {
-            SelecteurTheme(vignettes(), "depart:igor", Modifier.weight(1f).fillMaxHeight())
-            EcranRetouche(e, Modifier.width(700.dp).fillMaxHeight())
-        }
     }
 }
 
