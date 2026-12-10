@@ -20,6 +20,7 @@ import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.Fichier
+import work.igor.connect.contrat.ImporterFit
 import work.igor.connect.contrat.ParcoursEtat
 import work.igor.connect.contrat.VersConnect
 import work.igor.connect.contrat.Wire
@@ -110,6 +111,12 @@ class LienConnect(
      * tout de suite, et l'écran le dit (un fichier de plusieurs Mo n'attend pas en mémoire).
      */
     fun envoieParcours(m: EnvoyerParcours, octets: ByteArray): Boolean {
+        if (!_lie.value) return false
+        return canal.envoieFichier(Wire.encode(m), octets)
+    }
+
+    /** Un fichier de l'historique de Gadgetbridge ; comme un parcours, sans file d'attente : faux sans liaison. */
+    fun envoieImport(m: ImporterFit, octets: ByteArray): Boolean {
         if (!_lie.value) return false
         return canal.envoieFichier(Wire.encode(m), octets)
     }

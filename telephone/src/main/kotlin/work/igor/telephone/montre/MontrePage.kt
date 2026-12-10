@@ -296,9 +296,10 @@ fun MontrePage(onRetour: () -> Unit) {
                 onEffacerTout = {
                     scope.launch {
                         val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.effaceTout() != null }.getOrDefault(false)
-                        if (fait) { withContext(Dispatchers.IO) { c.cache.vide() }; c.sante = DonneesSante(); c.sport = DonneesSport() }
+                        if (fait) { withContext(Dispatchers.IO) { c.cache.vide(); ImportMontre.oublie(ctx) }; c.sante = DonneesSante(); c.sport = DonneesSport() }
                     }
                 },
+                onImporter = { runCatching { ctx.startActivity(android.content.Intent(ctx, ImportGadgetbridgeActivity::class.java)) } },
             ), onRetour, tuilesMaison)
         }
     }

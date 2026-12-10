@@ -31,6 +31,8 @@ import work.igor.connect.contrat.Demande
 import work.igor.connect.contrat.Direct
 import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.Etat
+import work.igor.connect.contrat.ImportEtat
+import work.igor.connect.contrat.ImporterFit
 import work.igor.connect.contrat.Oublier
 import work.igor.connect.contrat.ParcoursEtat
 import work.igor.connect.contrat.Pouls
@@ -149,6 +151,22 @@ object Montre {
         return lien?.envoieParcours(m, octets) == true
     }
 
+    /** Un fichier de l'historique de Gadgetbridge vers Connect ; faux si Connect n'est pas lié (rien ne part). */
+    fun envoieImport(m: ImporterFit, octets: ByteArray): Boolean = lien?.envoieImport(m, octets) == true
+
+    /**
+     * La file vers le site a-t-elle de la place pour ce qu'un import va faire naître ? Sinon, son envoi est relancé et
+     * l'import attend (rien ne reste coincé chez Connect faute de place dans la file).
+     */
+    fun placePourImport(): Boolean {
+        val n = file?.etat()?.enAttente ?: return true
+        if (n < FILE_IMPORT_MAX) return true
+        envoie()
+        return false
+    }
+
+    private const val FILE_IMPORT_MAX = 300
+
     /**
      * L'appairage : ouvre l'écran de Connect sur le choix de la montre (Android peut refuser à son service de l'ouvrir
      * depuis l'arrière-plan) ; si l'écran ne s'ouvre pas, l'ordre passe par le service.
@@ -219,6 +237,7 @@ object Montre {
             }
             is Demande -> appli?.let { NotifsMontre.demande(it, m) }
             is ParcoursEtat -> suiviParcours.recu(m)
+            is ImportEtat -> ImportMontre.recu(m)
             else -> recolte?.message(m)
         }
     }
@@ -226,6 +245,7 @@ object Montre {
     private fun recuDonnee(c: Context, r: RecuMontre) {
         Log.i(JOURNAL, when (r) { is RecuMontre.UnJour -> "jour reçu"; is RecuMontre.UneNuit -> "nuit reçue"; is RecuMontre.UneSeance -> "séance reçue"; is RecuMontre.UnFit -> "fichier FIT reçu" })
         _etat.value = _etat.value.copy(file = file?.etat() ?: _etat.value.file)
+        if (r is RecuMontre.UnJour) ImportMontre.jour(r.jour.date)
         AlertesMontre.recu(c, r)
         envoie()
     }
