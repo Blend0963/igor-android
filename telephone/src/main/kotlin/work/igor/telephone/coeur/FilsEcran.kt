@@ -166,10 +166,10 @@ private fun FeuilleDesFils(f: FeuilleFils, e: FilsEtat, a: FilsActions, propriet
                 LigneMenu("Supprimer le fil…", danger = true) { a.onFeuille(FeuilleFils.Supprimer(f.id)) }
             }
             is FeuilleFils.Renommer -> {
-                TitreFeuille("Renommer", "Le nom se voit dans la liste, ici et sur vos autres écrans.")
+                TitreFeuille("Renommer", "Le nom se voit dans la liste, ici et sur vos autres écrans. Laissez vide : Igor le choisit.")
                 Spacer(Modifier.height(10.dp))
                 Champ(f.texte, { a.onFeuille(f.copy(texte = it.take(120))) }, "Nom du fil")
-                DeuxBoutons("Annuler", ferme, "Renommer", a.onRenommer, droiteActif = f.texte.isNotBlank() && !e.occupe)
+                DeuxBoutons("Annuler", ferme, if (f.texte.isBlank()) "Laisser Igor choisir" else "Renommer", a.onRenommer, droiteActif = !e.occupe)
             }
             is FeuilleFils.Supprimer -> {
                 val fil = e.fil(f.id)
