@@ -65,7 +65,7 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
     // Mon thème de carte déjà choisi (croquis 75) : relu du site à l'ouverture, pour que la carte le montre (LiaisonCarte).
     LaunchedEffect(ctx) { ctx.geo?.let { etat.themes.chargeLeChoisi(it, etat.carte.reglages.value.perso) } }
     Box(Modifier.fillMaxSize()) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().carteIci(etat.carte.obstacles)) {
         vueCarte()
         // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
         val large = maxWidth > 600.dp
@@ -85,7 +85,8 @@ fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12
         // Le guidage (équipe itinéraires, guidage : EcranGuidage.kt) ; un panneau ouvert passe par-dessus.
         if (guidage) {
             EcranGuidage(etat, large, haut, Modifier.align(Alignment.BottomStart)) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
-            ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) { ContenuPanneau(p, etat, ctx) } }
+            // Un panneau ouvert à la main pendant le guidage reste ouvert : le zoom de jonction cadre à côté (ZoneCarte.kt).
+            ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau).masqueLaCarte(etat.carte.obstacles, "feuille"), pied = piedPanneau(p, etat)) { ContenuPanneau(p, etat, ctx) } }
             return@BoxWithConstraints
         }
         Column(haut.fillMaxWidth()) {

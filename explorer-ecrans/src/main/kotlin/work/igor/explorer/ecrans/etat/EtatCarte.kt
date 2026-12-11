@@ -97,6 +97,8 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     private val _zoomJonction = MutableStateFlow<work.igor.explorer.ecrans.carte.ZoomJonction?>(null)
     /** La carte posée à plat sur la jonction qui vient, ou null. Gardé avec l'état : il survit au pli du Fold. */
     val zoomJonction: StateFlow<work.igor.explorer.ecrans.carte.ZoomJonction?> = _zoomJonction.asStateFlow()
+    /** Ce qui masque la carte (bandeau, vitesse, boutons, panneaux), mesuré par l'interface : le zoom de jonction cadre dans le reste. */
+    val obstacles = work.igor.explorer.ecrans.carte.ObstaclesCarte()
     /** La jonction dont la puce « 2D carrefour » a été touchée : la 3D pour elle seule. */
     @Volatile var jonctionRefusee: Double? = null; private set
     internal fun poseZoomJonction(z: work.igor.explorer.ecrans.carte.ZoomJonction?) { _zoomJonction.value = z }

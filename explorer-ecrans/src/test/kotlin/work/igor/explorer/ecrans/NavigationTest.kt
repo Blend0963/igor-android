@@ -674,7 +674,7 @@ class NavigationTest {
         va(b, 8.3)
         val z = c.zoomJonction.value!!
         assertEquals(1000.0, z.cle, 15.0)
-        assertTrue(z.zoom in 16.0..18.5); assertFalse(z.autoroute)
+        assertTrue(z.zoom in 15.0..17.5); assertFalse(z.autoroute)
         // La même fenêtre part dans la trame (PublicationGuidage la lit), et la carte l'a reçue sans quitter le suivi.
         assertEquals(z.cle, b.etat.guidage.jonction.value!!.manoeuvre.a, 0.01)
         assertEquals(z, b.carte.zoomJonction)
@@ -685,7 +685,7 @@ class NavigationTest {
         advanceTimeBy(1_000); runCurrent()
         va(b, 8.8)
         val z2 = c.zoomJonction.value!!
-        assertEquals(z.depuis, z2.depuis); assertEquals(z.centre, z2.centre); assertTrue(z2.zoom >= z.zoom)
+        assertEquals(z.depuis, z2.depuis); assertEquals(z.jonction, z2.jonction); assertTrue(z2.zoom >= z.zoom)
         // Le doigt déplace la carte : « Recentrer » ; le toucher ramène au zoom, qui dure encore.
         b.carte.glisse(); runCurrent()
         assertFalse(c.suivi.value)

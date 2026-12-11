@@ -14,6 +14,7 @@ import work.igor.commun.explorer.ReglagesCarte
 import work.igor.commun.explorer.guidage.Parcours
 import work.igor.commun.guidage.GenreManoeuvre
 import work.igor.commun.guidage.SorteJonction
+import work.igor.explorer.ecrans.carte.CadrageJonction
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.ZoomJonction
 import work.igor.explorer.ecrans.etat.EtatCarte
@@ -59,20 +60,22 @@ class ZoomCarrefourTest {
         assertNull(va(7.0).zoom)
         val z = va(8.1, t = 1_000).zoom!!
         // Centre : entre l'entrée et la sortie de l'anneau ; cap d'arrivée : le nord.
-        assertEquals(LAT0 + 10.25 * PAS, z.centre.lat, PAS * 0.05); assertEquals(LON, z.centre.lon, 1e-9)
+        assertEquals(LAT0 + 10.25 * PAS, z.jonction.lat, PAS * 0.05); assertEquals(LON, z.jonction.lon, 1e-9)
         assertEquals(0.0, z.cap, 0.5)
-        assertEquals(16.0, z.zoom, 0.3)
+        // Cadré (CadrageJonction) : 200 m avant, large (la voiture en bas de la zone, la jonction au milieu).
+        assertTrue("${z.zoom}", z.zoom in CadrageJonction.ZOOM_MIN_VILLE..16.5)
         assertEquals(1_000, z.depuis)
-        // Il se resserre en approchant, jusqu'à 18,5 au plus ; ralentir ou reculer dans le cadre ne le desserre pas.
+        // Il se resserre en approchant, jusqu'à 17,5 au plus ; ralentir ou reculer dans le cadre ne le desserre pas.
         val z2 = va(9.6, t = 5_000).zoom!!
-        assertTrue(z2.zoom > z.zoom); assertTrue(z2.zoom <= 18.5)
-        assertEquals(z.centre, z2.centre); assertEquals(1_000, z2.depuis)
+        assertTrue(z2.zoom > z.zoom); assertTrue(z2.zoom <= CadrageJonction.ZOOM_MAX)
+        assertEquals(z.jonction, z2.jonction); assertEquals(1_000, z2.depuis)
         assertEquals(z2.zoom, va(9.5, kmh(10.0), t = 6_000).zoom!!.zoom, 1e-9)
-        assertEquals(18.5, va(10.2, kmh(20.0), t = 8_000).zoom!!.zoom, 1e-9)
+        val z3 = va(10.2, kmh(20.0), t = 8_000).zoom!!
+        assertTrue(z3.zoom >= z2.zoom && z3.zoom <= CadrageJonction.ZOOM_MAX)
         assertNull(va(11.0, t = 12_000).zoom)
     }
 
-    @Test fun `motorway zoom stays between 16 and 17,5, chained to the roundabout without going back`() {
+    @Test fun `motorway zoom stays between 14,5 and 17,5, chained to the roundabout without going back`() {
         val r = itineraire(listOf(
             pas(500, "STRAIGHT", ""","refs":["A 99"]"""), pas(2000, "MOTORWAY_EXIT_RIGHT", ""","text":"Prenez la sortie 14""""),
             pas(2250, "ROUNDABOUT_RIGHT", ""","exit":"1""""), pas(4000, "ARRIVE"),
@@ -82,8 +85,8 @@ class ZoomCarrefourTest {
         fun va(i: Double, v: Double, t: Long) = j.avance(p, i * 100, v, true, null, pt(i), true, null, t)
         assertNull(va(15.0, kmh(120.0), 0).zoom)
         val z = va(16.2, kmh(120.0), 1_000).zoom!!
-        assertTrue(z.autoroute); assertEquals(16.0, z.zoom, 0.01)
-        assertEquals(17.5, va(19.9, kmh(90.0), 10_000).zoom!!.zoom, 1e-9)
+        assertTrue(z.autoroute); assertTrue(z.zoom in CadrageJonction.ZOOM_MIN_AUTOROUTE..15.5)
+        assertTrue(va(19.9, kmh(90.0), 10_000).zoom!!.zoom in 16.5..CadrageJonction.ZOOM_MAX)
         // 40 m après le nez : le rond-point est à 250 m, on y glisse sans repasser par la 3D.
         val e = va(20.45, kmh(60.0), 12_000)
         assertEquals(SorteJonction.ROND_POINT, e.jonction!!.sorte); assertTrue(e.jonction!!.enchainee)

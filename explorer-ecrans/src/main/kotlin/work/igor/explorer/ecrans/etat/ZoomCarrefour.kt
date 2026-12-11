@@ -2,7 +2,7 @@ package work.igor.explorer.ecrans.etat
 
 // Les jonctions du guidage (croquis 86 et 88) : un seul calcul, fait par le moteur à chaque relevé ; la fenêtre
 // (commun/guidage/FenetreJonction.kt) va dans la trame de l'autoradio, et le zoom de la carte du téléphone en suit
-// les bornes. Pur : ni Android, ni moteur de carte (l'heure est donnée).
+// les bornes, cadré dans ce que les panneaux laissent voir (carte/CadrageJonction.kt). Pur : ni Android, ni moteur de carte (l'heure est donnée).
 
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.Geodesie
@@ -15,11 +15,12 @@ import work.igor.commun.guidage.ManoeuvreVue
 import work.igor.commun.guidage.Pictos
 import work.igor.commun.guidage.SorteJonction
 import work.igor.commun.guidage.SuiviJonction
+import work.igor.explorer.ecrans.carte.CadrageJonction
+import work.igor.explorer.ecrans.carte.ZoneVisible
 import work.igor.explorer.ecrans.carte.ZoomJonction
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Les manœuvres d'un itinéraire telles que la fenêtre les voit, tirées du même modèle que la vue de jonction
@@ -76,46 +77,58 @@ class ManoeuvresDuParcours(val parcours: Parcours) {
 }
 
 /**
- * Le zoom de la carte pendant une fenêtre de jonction (croquis 86) : centre sur l'intersection, cap d'arrivée, zoom
- * de 16 à 17,5 (autoroute) ou 18,5 (rond-point, carrefour) qui ne fait que se resserrer avec la distance. Rien pour
- * une fenêtre que seul l'autoradio montre, ni quand le réglage est coupé ou la puce touchée pour cette jonction.
+ * Le zoom de la carte pendant une fenêtre de jonction (croquis 86), cadré à chaque relevé (CadrageJonction) : la
+ * jonction au milieu de la zone que les panneaux laissent voir ([zone], mesurée dans la mise en page), la voiture
+ * toujours dedans, le cap d'arrivée. Le zoom ne fait que se resserrer, de [CadrageJonction.VITESSE_ZOOM] par seconde
+ * au plus ; il ne recule que si la voiture ou la jonction sortiraient de la zone. Rien pour une fenêtre que seul
+ * l'autoradio montre, ni quand le réglage est coupé ou la puce touchée pour cette jonction.
  */
 class ZoomCarrefour(
-    /** La hauteur de la carte (dp) : le zoom garde la voiture dans le cadre. */
-    private val hauteurDp: () -> Double = { HAUTEUR_DP },
+    /** La carte et ce qui la masque, mesurés ; null avant la première mesure ([ZoneVisible.DEFAUT]). */
+    private val zone: () -> ZoneVisible? = { null },
 ) {
     private var courant: ZoomJonction? = null
+    private var vuA = 0L
 
     fun avance(o: JonctionOuverte?, p: Parcours?, voiture: PointGeo?, permis: Boolean, refusee: Double?, maintenant: Long): ZoomJonction? {
         if (o == null || p == null || !o.sorte.zoom || !permis || refusee == o.manoeuvre.a) { courant = null; return null }
         val autoroute = o.sorte == SorteJonction.AUTOROUTE
-        val max = if (autoroute) ZOOM_MAX_AUTOROUTE else ZOOM_MAX_VILLE
-        val c = courant
-        if (c == null || c.cle != o.manoeuvre.a) {
-            val centre = centre(p, o.manoeuvre)
-            val z = zoom(voiture?.let { Geodesie.distance(it, centre) } ?: abs(o.m), centre.lat, max)
-            return ZoomJonction(o.manoeuvre.a, centre, cap(p, o.manoeuvre.a), z, autoroute, maintenant, enchainee = c != null || o.enchainee).also { courant = it }
+        val zMin = if (autoroute) CadrageJonction.ZOOM_MIN_AUTOROUTE else CadrageJonction.ZOOM_MIN_VILLE
+        val z0 = zone() ?: ZoneVisible.DEFAUT
+        val c = courant?.takeIf { it.cle == o.manoeuvre.a }
+        val m = o.manoeuvre
+        val jonction = c?.jonction ?: centre(p, m)
+        val cap = c?.cap ?: cap(p, m.a)
+        val a = m.a - o.m
+        val v = voiture ?: Geodesie.pointA(p.trace, p.cumuls, max(0.0, a))
+        val autres = route(p, a, FenetreJonction.fin(m))
+        val cible = CadrageJonction.zoomCible(jonction, autres, v, cap, z0, zMin, CadrageJonction.ZOOM_MAX)
+        val zoom = if (c == null) cible else {
+            val dt = (maintenant - vuA).coerceIn(0L, 5_000L) / 1000.0
+            when {
+                cible >= c.zoom -> min(cible, c.zoom + CadrageJonction.VITESSE_ZOOM * dt)
+                // Plus large demandé (le GPS a sauté, la route tourne) : on garde le zoom tant que tout tient encore.
+                CadrageJonction.cadre(jonction, autres, v, cap, z0, c.zoom).tout -> c.zoom
+                else -> cible
+            }
         }
-        // Le cadre ne bouge plus : seul le zoom se resserre, par pas d'un dixième au moins.
-        val z = zoom(voiture?.let { Geodesie.distance(it, c.centre) } ?: abs(o.m), c.centre.lat, max)
-        if (z - c.zoom < PAS_ZOOM) return c
-        return c.copy(zoom = z).also { courant = it }
-    }
-
-    /** Le zoom le plus serré qui garde la voiture, à [d] mètres du centre, dans le cadre (40 % de la hauteur), borné. */
-    private fun zoom(d: Double, lat: Double, max: Double): Double {
-        val metresParDpAuZoom0 = 40_075_016.686 * cos(Math.toRadians(lat)) / 512
-        val z = ln(PART_CADRE * hauteurDp() * metresParDpAuZoom0 / max(d, 20.0)) / ln(2.0)
-        return z.coerceIn(ZOOM_MIN, max)
+        vuA = maintenant
+        val cadre = CadrageJonction.cadre(jonction, autres, v, cap, z0, zoom)
+        if (c != null && abs(zoom - c.zoom) < 0.02 &&
+            Geodesie.distance(cadre.centre, c.centre) * CadrageJonction.dpParMetre(zoom, jonction.lat) < 2.0) return c
+        return ZoomJonction(m.a, cadre.centre, jonction, cap, zoom, autoroute, c?.depuis ?: maintenant,
+            enchainee = c?.enchainee ?: (courant != null || o.enchainee)).also { courant = it }
     }
 
     companion object {
-        const val ZOOM_MIN = 16.0
-        const val ZOOM_MAX_AUTOROUTE = 17.5
-        const val ZOOM_MAX_VILLE = 18.5
-        const val HAUTEUR_DP = 640.0
-        const val PART_CADRE = 0.4
-        const val PAS_ZOOM = 0.1
+        /** Les points de l'itinéraire de [de] à [a] mètres (la route jusqu'à la jonction, l'anneau, la sortie), 60 au plus. */
+        fun route(p: Parcours, de: Double, a: Double): List<PointGeo> {
+            val d = max(0.0, de)
+            if (a <= d) return emptyList()
+            val pas = max(10.0, (a - d) / 60)
+            return generateSequence(d) { it + pas }.takeWhile { it <= a }.map { Geodesie.pointA(p.trace, p.cumuls, it) }.toList() +
+                Geodesie.pointA(p.trace, p.cumuls, a)
+        }
 
         /** Le centre : le nez de la sortie, le carrefour, ou le milieu de l'anneau (entre son entrée et sa sortie). */
         fun centre(p: Parcours, m: ManoeuvreVue): PointGeo {
@@ -135,10 +148,10 @@ class ZoomCarrefour(
  * Les jonctions d'un guidage, d'un seul tenant : les manœuvres de l'itinéraire, la fenêtre (la même pour la trame et
  * la caméra) et le zoom de la carte. Le moteur (Navigation) l'appelle à chaque relevé.
  */
-class JonctionsDuGuidage(hauteurDp: () -> Double = { ZoomCarrefour.HAUTEUR_DP }) {
+class JonctionsDuGuidage(zone: () -> ZoneVisible? = { null }) {
     private var manoeuvres: ManoeuvresDuParcours? = null
     private val suivi = SuiviJonction()
-    private val zoom = ZoomCarrefour(hauteurDp)
+    private val zoom = ZoomCarrefour(zone)
 
     /** Ce que le relevé donne : la fenêtre ouverte (pour la trame) et le zoom de la carte. */
     data class Etat(val jonction: JonctionOuverte?, val zoom: ZoomJonction?)
