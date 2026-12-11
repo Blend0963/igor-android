@@ -96,6 +96,24 @@ class ClientMontre(private val porte: Porte) {
         if (a.status != 200) throw refus(a)
     }
 
+    /**
+     * Les photos d'une séance (carte Sport, conception du 11 décembre 2026, § 3) : `GET seance/<id>/photos`. Leurs
+     * octets passent par la porte binaire du client du site (`SiteClient.photoSeance`), une réponse JPEG n'étant pas du texte.
+     */
+    suspend fun photos(id: String): List<work.igor.commun.sport.PhotoSeance> {
+        if (!ID.matches(id)) throw SiteException(400, "Identifiant de séance illisible.")
+        return lis("$BASE/seance/$id/photos", work.igor.commun.sport.LecturesSport::photos)
+    }
+
+    /**
+     * « Tous mes passages » : les tracés des séances du même [sport] (clé d'activité) des [jours] derniers jours
+     * (1 à 3 650), `GET passages?sport=&jours=` ; 200 tracés au plus, 300 points au plus chacun.
+     */
+    suspend fun passages(sport: String, jours: Int): List<List<work.igor.commun.explorer.PointGeo>> {
+        if (!work.igor.commun.sport.OptionsCarteSport.SPORT.matches(sport)) throw SiteException(400, "Sport illisible.")
+        return lis("$BASE/passages?sport=$sport&jours=${jours.coerceIn(1, 3650)}", work.igor.commun.sport.LecturesSport::passages)
+    }
+
     private suspend fun <T> lis(chemin: String, lecteur: (String) -> T?): T {
         val a = porte.appel("GET", chemin, null)
         if (a.status != 200) throw refus(a)

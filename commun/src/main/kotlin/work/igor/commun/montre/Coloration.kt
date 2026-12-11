@@ -180,10 +180,16 @@ fun pentes(flux: Flux): List<Double?> {
  * strictement croissantes de 0 à 1. Vide si la séance n'a pas de position (salle, piscine) ou pas la mesure du mode :
  * la ligne garde alors sa couleur unie.
  */
-fun couleurs(flux: Flux, mode: ModeCouleur, zones: Zones): List<Arret> {
+fun couleurs(flux: Flux, mode: ModeCouleur, zones: Zones): List<Arret> = arretsDe(flux, valeurs(flux, mode, zones))
+
+/**
+ * Les arrêts de « line-gradient » d'après des valeurs de 0 (froid) à 1 (chaud), une par point du flux (null : pas de
+ * mesure). Mêmes règles que [couleurs], dont c'est le cœur ; la carte Sport s'en sert pour ses propres mesures.
+ */
+fun arretsDe(flux: Flux, valeurs: List<Double?>): List<Arret> {
     val tr = trace(flux)
-    if (tr.size < 2) return emptyList()
-    val brutes: List<Double?> = valeurs(flux, mode, zones).let { v -> tr.map { v[it.index] } }
+    if (tr.size < 2 || valeurs.size != flux.t.size) return emptyList()
+    val brutes: List<Double?> = tr.map { valeurs[it.index] }
     if (brutes.all { it == null }) return emptyList()
     // Les trous : la valeur d'avant, sinon celle d'après.
     val v = DoubleArray(tr.size)
@@ -237,7 +243,7 @@ fun vitesses(flux: Flux): List<Double?> {
 }
 
 /** De 0 à 1 entre les quantiles [bas] et [haut] (les valeurs extrêmes ne volent pas toute l'échelle). */
-private fun normalise(c: List<Double?>, bas: Double, haut: Double): List<Double?> {
+internal fun normalise(c: List<Double?>, bas: Double, haut: Double): List<Double?> {
     val tri = c.filterNotNull().sorted()
     if (tri.isEmpty()) return c
     val a = tri[((tri.size - 1) * bas).toInt()]
