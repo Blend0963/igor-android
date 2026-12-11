@@ -16,7 +16,22 @@ data class Said(
     val pieces: Int = 0,
     /** Igor a compris qu'il faut écouter la musique : l'appareil lance la reconnaissance ([work.igor.commun.musique.MusiqueParIgor]). */
     val ecouteMusique: Boolean = false,
+    /** Dit en mode dégradé (Mistral depuis l'appareil, le site injoignable) : un petit signe l'accompagne. */
+    val degrade: Boolean = false,
 )
+
+/**
+ * Le mode dégradé vu de la conversation (conception du 11 décembre 2026) : quand le site d'Igor est injoignable, les
+ * questions partent à Mistral depuis l'appareil. [actif] : le suivi de la maison dit « site injoignable », l'appareil y
+ * a droit et garde une clé. [panne] : une panne du site, dite au suivi de la maison (qui peut passer à « site
+ * injoignable »).
+ */
+interface SecoursConversation {
+    fun actif(): Boolean
+    fun panne(e: Throwable) {}
+    suspend fun demande(question: String, voix: Boolean): Reply
+    suspend fun transcrit(audio: ByteArray, mime: String): String
+}
 
 enum class Busy { Transcribing, Thinking }
 
@@ -32,6 +47,8 @@ class Talk(
      * tapée.
      */
     private val askSpoken: (suspend (String) -> Reply)? = null,
+    /** Le mode dégradé ; sans lui, une panne du site est seulement dite. */
+    private val secours: SecoursConversation? = null,
 ) {
     private val _lines = MutableStateFlow<List<Said>>(emptyList())
     val lines: StateFlow<List<Said>> = _lines.asStateFlow()
@@ -54,6 +71,8 @@ class Talk(
         add(Said(true, q, pieces = images.size))
         _busy.value = Busy.Thinking
         try {
+            // Le site injoignable : Mistral depuis l'appareil, sans images (rien ne part de plus que la question).
+            if (secours?.actif() == true) { degrade(q, images.isNotEmpty(), dite); return }
             val r = when {
                 images.isNotEmpty() -> askWith!!(q, images)
                 dite && askSpoken != null -> askSpoken.invoke(q)
@@ -63,18 +82,53 @@ class Talk(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            add(Said(false, reason(e), failed = true))
+            // Le site ne répond pas : dit au suivi de la maison ; s'il passe en « site injoignable », le mode dégradé.
+            secours?.panne(e)
+            if (secours?.actif() == true && injoignable(e)) degrade(q, images.isNotEmpty(), dite)
+            else add(Said(false, reason(e), failed = true))
         } finally {
             _busy.value = null
         }
     }
+
+    private suspend fun degrade(q: String, avecImages: Boolean, dite: Boolean) {
+        val s = secours ?: return
+        if (avecImages) { add(Said(false, "Les images ne passent pas en mode dégradé.", failed = true, degrade = true)); return }
+        try {
+            val r = s.demande(q, dite)
+            add(Said(false, r.text, r.done, degrade = true))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            add(Said(false, (e as? work.igor.commun.degrade.MistralException)?.message ?: "Le mode dégradé n'a pas pu répondre.", failed = true, degrade = true))
+        }
+    }
+
+    private fun injoignable(e: Exception) = work.igor.commun.horsligne.CauseMaison.de(e) == work.igor.commun.horsligne.EtatMaison.SITE_INJOIGNABLE
+
+    /** La transcription : Mistral en mode dégradé, sinon le site (et Mistral si le site s'avère injoignable). */
+    private suspend fun transcrit(audio: ByteArray, mime: String): String {
+        val s = secours
+        if (s != null && s.actif()) return s.transcrit(audio, mime)
+        return try {
+            transcribe(audio, mime)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            s?.panne(e)
+            if (s != null && s.actif() && injoignable(e)) s.transcrit(audio, mime) else throw e
+        }
+    }
+
+    /** Remet dans la conversation des échanges passés (le mode dégradé gardé dans sa file), sans rien envoyer. */
+    fun reprend(echanges: List<Said>) { if (_lines.value.isEmpty()) _lines.value = echanges.takeLast(100) }
 
     /**
      * [prend] : une phrase que l'appareil fait lui-même (« lis mes messages » sur l'autoradio) ; elle ne part pas à Igor
      * et n'entre pas dans le fil. Vrai si elle a été prise.
      */
     suspend fun spoken(audio: ByteArray, mime: String, prend: (String) -> Boolean = { false }): Boolean =
-        entendu(prend) { transcribe(audio, mime) }
+        entendu(prend) { transcrit(audio, mime) }
 
     /**
      * Comme [spoken], le texte venant de [ecoute] : le micro en direct (demande 13) rend le texte final lui-même, ou
@@ -106,6 +160,7 @@ class Talk(
 
     private fun reason(e: Exception) = when (e) {
         is SiteException -> e.message ?: "Le site a refusé."
+        is work.igor.commun.degrade.MistralException -> e.message ?: "Mistral n'a pas répondu."
         is java.io.IOException -> "Le site ne répond pas."
         else -> "Réponse du site illisible."
     }

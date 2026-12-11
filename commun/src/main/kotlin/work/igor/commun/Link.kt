@@ -370,6 +370,12 @@ object DeviceRules {
      */
     fun siteSettings(role: String?, admin: Boolean): Boolean = admin && role != TABLET && role != CAR
 
+    /** Le mode dégradé avec Mistral (11 décembre 2026) : le téléphone et l'autoradio, jamais la tablette ni le mur. */
+    fun modeDegrade(role: String?): Boolean = role == PHONE || role == CAR
+
+    /** La clé Mistral du mode dégradé se saisit sur le téléphone administrateur seulement (l'autoradio la reçoit du site). */
+    fun cleDegradeeSaisie(role: String?, admin: Boolean): Boolean = admin && role == PHONE
+
     /**
      * L'onglet « Santé » au bout des onglets de la maison (la montre : santé, sport, réglages) : le téléphone seulement.
      * Jamais la tablette, le mur ni l'autoradio : les données de santé n'y vont pas ([wall] : un appareil aux vues
