@@ -38,4 +38,27 @@ class CopieMaisonTest {
         val t = CopieMaison(me, board, states, 7).texte().replace("\"etats\":[", "\"etats\":[{\"entity_id\":\"pas un id\",\"state\":\"x\"},")
         assertEquals(states, CopieMaison.lis(t)!!.etats)
     }
+
+    @Test fun `seules les entites nommees par le tableau sont gardees`() {
+        val tous = listOf(
+            EntityState("light.salon", "on", JsonObject(emptyMap())),
+            EntityState("sensor.inutile", "3", JsonObject(emptyMap())),
+            EntityState("switch.prise", "off", JsonObject(emptyMap())),
+        )
+        val c = CopieMaison.pour(me, board, tous, setOf("light.salon", "switch.prise"), 9)
+        assertEquals(listOf("light.salon", "switch.prise"), c.etats.map { it.entityId })
+    }
+
+    @Test fun `un plafond en nombre et en taille, meme sans tableau`() {
+        val beaucoup = (1..2_500).map { EntityState("sensor.s$it", "1", JsonObject(emptyMap())) }
+        assertEquals(CopieMaison.MAX_ENTITES, CopieMaison.pour(me, null, beaucoup, null, 1).etats.size)
+        val gros = JsonObject(mapOf("x" to JsonPrimitive("a".repeat(5_000))))
+        val lourds = (1..1_000).map { EntityState("sensor.g$it", "1", gros) }
+        val c = CopieMaison.pour(me, null, lourds, null, 1)
+        assert(c.texte().toByteArray().size <= CopieMaison.MAX_OCTETS) { "copie trop grande" }
+        assert(c.etats.isNotEmpty())
+        // Relue, une copie trop longue est aussi bornée.
+        val t = CopieMaison(me, null, beaucoup, 1).texte()
+        assertEquals(CopieMaison.MAX_ENTITES, CopieMaison.lis(t)!!.etats.size)
+    }
 }

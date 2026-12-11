@@ -26,6 +26,7 @@ import work.igor.commun.horsligne.ReculMaison
 import work.igor.commun.horsligne.SuiviMaison
 import java.io.File
 import work.igor.commun.Board
+import work.igor.commun.entities
 import work.igor.commun.BoardRef
 import work.igor.commun.Freshness
 import work.igor.commun.HouseSource
@@ -175,8 +176,12 @@ object House {
         if (!force && maintenant - copieEcriteA < 120_000) return
         copieEcriteA = maintenant
         val etats = store.states.value.values.toList()
-        val copie = CopieMaison(me, brut, etats, _releve.value ?: maintenant)
+        // Seulement ce que le tableau montre, avec un plafond (2 000 états, 2 Mo) : la copie ne grossit pas sans fin.
+        val nommees = _board.value?.let { b -> runCatching { b.entities() }.getOrNull() }
+        val releve = _releve.value ?: maintenant
+        val brutGarde = brut
         scope.launch(Dispatchers.IO) {
+            val copie = CopieMaison.pour(me, brutGarde, etats, nommees, releve)
             ecriture.withLock {
                 // Gardée seulement si l'appareil est toujours appairé (l'oubli a pu passer entre-temps).
                 if (Store(ctx).saved == null) return@withLock

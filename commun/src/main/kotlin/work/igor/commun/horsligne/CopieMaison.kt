@@ -45,6 +45,24 @@ data class CopieMaison(val me: Me, val tableau: RawBoard?, val etats: List<Entit
 
     companion object {
         const val VERSION = 1
+        /** Le plafond de la copie : 2 000 états et 2 Mo de texte au plus. */
+        const val MAX_ENTITES = 2_000
+        const val MAX_OCTETS = 2 * 1024 * 1024
+
+        /**
+         * La copie à garder : seulement les états des entités que le tableau nomme ([nommees], `Board.entities()` ;
+         * null : tableau inconnu, tous), [MAX_ENTITES] au plus et [MAX_OCTETS] de texte au plus (les derniers états
+         * partent jusqu'à ce que la copie tienne).
+         */
+        fun pour(me: Me, tableau: RawBoard?, etats: List<EntityState>, nommees: Set<String>?, lu: Long): CopieMaison {
+            var gardes = (if (nommees == null) etats else etats.filter { it.entityId in nommees }).take(MAX_ENTITES)
+            var c = CopieMaison(me, tableau, gardes, lu)
+            while (gardes.isNotEmpty() && c.texte().toByteArray(Charsets.UTF_8).size > MAX_OCTETS) {
+                gardes = gardes.take(gardes.size * 3 / 4)
+                c = CopieMaison(me, tableau, gardes, lu)
+            }
+            return c
+        }
         private val json = Json { ignoreUnknownKeys = true }
         private val ENTITE = Regex("^[a-z_]+\\.[a-z0-9_]+$")
 
@@ -68,7 +86,7 @@ data class CopieMaison(val me: Me, val tableau: RawBoard?, val etats: List<Entit
                 val x = e as? JsonObject ?: return@mapNotNull null
                 val id = x.str("entity_id")?.takeIf(ENTITE::matches) ?: return@mapNotNull null
                 EntityState(id, x.str("state") ?: return@mapNotNull null, x["attributes"] as? JsonObject ?: JsonObject(emptyMap()))
-            } ?: emptyList()
+            }?.take(MAX_ENTITES) ?: emptyList()
             CopieMaison(me, tableau, etats, (o["lu"] as? JsonPrimitive)?.longOrNull ?: return null)
         }.getOrNull()
 
