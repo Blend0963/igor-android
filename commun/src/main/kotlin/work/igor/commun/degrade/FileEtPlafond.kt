@@ -41,8 +41,18 @@ class PlafondDegrade(private val support: SupportPlafond, val max: Int = MAX) {
     }
 }
 
-/** Un échange du mode dégradé : la question, la réponse, l'heure. */
-data class EchangeDegrade(val question: String, val reponse: String, val a: Long)
+/**
+ * Un échange du mode dégradé : la question, la réponse, l'heure, et son identifiant (un uuid : le site ne range pas
+ * deux fois le même). Sans identifiant donné, un uuid tiré de l'heure et de la question (le même à chaque lecture).
+ */
+data class EchangeDegrade(val question: String, val reponse: String, val a: Long, val id: String = idDe(question, a)) {
+    companion object {
+        val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+        fun idDe(question: String, a: Long): String = java.util.UUID.nameUUIDFromBytes("$a\n$question".toByteArray(Charsets.UTF_8)).toString()
+        /** Un échange neuf : un uuid au hasard. */
+        fun neuf(question: String, reponse: String, a: Long) = EchangeDegrade(question, reponse, a, java.util.UUID.randomUUID().toString())
+    }
+}
 
 /**
  * Les échanges du mode dégradé, gardés (fichier privé) pour être rendus au site à son retour ; [MAX] au plus, les plus
@@ -53,8 +63,11 @@ data class FileDegradee(val echanges: List<EchangeDegrade>) {
     fun ajoute(e: EchangeDegrade): FileDegradee =
         FileDegradee((echanges.filter { e.a - it.a <= AGE_MAX_MS } + e.copy(question = e.question.take(QUESTION_MAX), reponse = e.reponse.take(REPONSE_MAX))).takeLast(MAX))
 
+    /** La file sans les échanges [ids] (versés au site). */
+    fun sans(ids: Set<String>): FileDegradee = FileDegradee(echanges.filter { it.id !in ids })
+
     fun texte(): String = JsonArray(echanges.map {
-        JsonObject(mapOf("q" to JsonPrimitive(it.question), "r" to JsonPrimitive(it.reponse), "a" to JsonPrimitive(it.a)))
+        JsonObject(mapOf("id" to JsonPrimitive(it.id), "q" to JsonPrimitive(it.question), "r" to JsonPrimitive(it.reponse), "a" to JsonPrimitive(it.a)))
     }).toString()
 
     companion object {
@@ -74,10 +87,10 @@ data class FileDegradee(val echanges: List<EchangeDegrade>) {
             return FileDegradee(l.mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                EchangeDegrade(
-                    s("q")?.take(QUESTION_MAX) ?: return@mapNotNull null, s("r")?.take(REPONSE_MAX) ?: return@mapNotNull null,
-                    (o["a"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: return@mapNotNull null,
-                )
+                val q = s("q")?.take(QUESTION_MAX) ?: return@mapNotNull null
+                val a = (o["a"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: return@mapNotNull null
+                EchangeDegrade(q, s("r")?.take(REPONSE_MAX) ?: return@mapNotNull null, a,
+                    s("id")?.lowercase()?.takeIf(EchangeDegrade.UUID::matches) ?: EchangeDegrade.idDe(q, a))
             }.filter { maintenant - it.a <= AGE_MAX_MS }.takeLast(MAX))
         }
     }

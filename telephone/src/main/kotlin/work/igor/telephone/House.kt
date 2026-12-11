@@ -166,7 +166,7 @@ object House {
         if (copieLue) return
         copieLue = true
         scope.launch {
-            // Les échanges du mode dégradé gardés (le site n'a pas encore de porte pour les reprendre) : remontrés ici.
+            // Les échanges du mode dégradé gardés (pas encore versés au site) : remontrés ici.
             runCatching { talk.reprend(work.igor.telephone.horsligne.ModeDegrade.echangesLocaux(ctx)) }
             val copie = withContext(Dispatchers.IO) { runCatching { fichierCopie(ctx).takeIf { it.exists() }?.readText() }.getOrNull()?.let(CopieMaison::lis) }
                 ?: return@launch
@@ -214,8 +214,9 @@ object House {
         val ctx = context ?: return
         if (!chargeOk) client(ctx)?.let { load(it) }
         _retours.tryEmit(Unit)
-        // La clé du mode dégradé : une clé saisie sans le site part maintenant ; relue au plus une fois par heure.
-        runCatching { work.igor.telephone.horsligne.ModeDegrade.connexion(ctx) }
+        // Le mode dégradé : sa file d'échanges versée au fil de l'appareil ; une clé saisie sans le site part maintenant
+        // (relue au plus une fois par heure).
+        runCatching { work.igor.telephone.horsligne.ModeDegrade.retour(ctx) }
         runCatching { WidgetData.refreshAll(ctx) }
         runCatching { work.igor.telephone.coeur.RejeuNotes.rejoue(ctx) }
     }

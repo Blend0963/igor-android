@@ -4,7 +4,9 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -31,6 +33,7 @@ import work.igor.commun.degrade.OutilsDegrades
 import work.igor.commun.degrade.OutilsLocaux
 import work.igor.commun.degrade.PlafondDegrade
 import work.igor.commun.degrade.SupportPlafond
+import work.igor.commun.degrade.VerseEchanges
 import work.igor.commun.horsligne.CopieAgenda
 import work.igor.commun.horsligne.SondeSite
 import work.igor.commun.meteo.LieuMeteo
@@ -51,8 +54,9 @@ import java.time.ZonedDateTime
  *   (au plus une fois par heure) et quand l'événement `cle_degradee` porte une autre version ;
  * - la conversation : seulement quand l'état de la maison dit « site injoignable » ([House.etat]) ;
  * - le plafond (60 appels par jour, préférences privées) ;
- * - la file des échanges (fichier privé `degrade/file.json`, 200 au plus), gardée pour le site : il n'a pas encore de
- *   porte pour les verser dans le fil de l'appareil ; en attendant, elle est remontrée dans la conversation locale.
+ * - la file des échanges (fichier privé `degrade/file.json`, 200 au plus, 7 jours au plus), versée au site à son retour
+ *   (`POST /site/app/degrade/echanges`, [VerseEchanges]) dans le fil de l'appareil, avant toute nouvelle question au
+ *   site ; tant qu'elle attend, elle est remontrée dans la conversation locale.
  * Tout s'efface à l'oubli de l'appairage. La clé n'est jamais journalisée ni montrée.
  */
 object ModeDegrade {
@@ -112,11 +116,35 @@ object ModeDegrade {
         fond.launch { porte(app)?.let { runCatching { garde(app).evenement(version, it) } } }
     }
 
-    /** Une connexion réussie (le flux ouvert, la maison revenue) : relire au plus une fois par heure. */
+    /** Une connexion réussie (le flux ouvert, la maison revenue) : la clé relue au plus une fois par heure, la file versée. */
     fun connexion(ctx: Context) {
         if (!roleOk()) return
         val app = ctx.applicationContext
-        fond.launch { porte(app)?.let { runCatching { garde(app).connexion(it) } } }
+        fond.launch {
+            runCatching { verse(app) }
+            porte(app)?.let { runCatching { garde(app).connexion(it) } }
+        }
+    }
+
+    /** La maison revenue (dégradé → direct) : un refus (403) de la file est oublié, puis comme [connexion]. */
+    fun retour(ctx: Context) {
+        refusJusquAuRetour = false
+        connexion(ctx)
+    }
+
+    private val verrouVerse = Mutex()
+    /** Le site a refusé la file (403) : plus d'essai avant le prochain retour de la maison. */
+    @Volatile private var refusJusquAuRetour = false
+
+    /** Verse la file des échanges au site, par lots de 20 dans l'ordre ; retire ce que le site a traité. */
+    private suspend fun verse(ctx: Context) = verrouVerse.withLock {
+        if (refusJusquAuRetour || !roleOk()) return@withLock
+        val echanges = file(ctx).echanges
+        if (echanges.isEmpty()) return@withLock
+        val p = porte(ctx) ?: return@withLock
+        val r = VerseEchanges.verse(echanges, p)
+        if (r.retires.isNotEmpty()) retire(ctx, r.retires)
+        if (r.fin == VerseEchanges.Fin.REFUSE) refusJusquAuRetour = true
     }
 
     /** Réglages : remplacer la clé (téléphone administrateur) ; rend la phrase à montrer. */
@@ -142,14 +170,19 @@ object ModeDegrade {
     private fun fichier(ctx: Context) = File(File(ctx.filesDir, "degrade"), "file.json")
 
     private suspend fun file(ctx: Context): FileDegradee = withContext(Dispatchers.IO) {
-        verrouFile.withLock { runCatching { fichier(ctx).takeIf { it.exists() }?.readText() }.getOrNull().let(FileDegradee::lis) }
+        verrouFile.withLock { runCatching { fichier(ctx).takeIf { it.exists() }?.readText() }.getOrNull().let { FileDegradee.lis(it) } }
     }
 
-    private suspend fun ajoute(ctx: Context, e: EchangeDegrade) = withContext(Dispatchers.IO) {
+    private suspend fun ajoute(ctx: Context, e: EchangeDegrade) = change(ctx) { it.ajoute(e) }
+
+    private suspend fun retire(ctx: Context, ids: Set<String>) = change(ctx) { it.sans(ids) }
+
+    /** Relit la file, la change et la réécrit sous le verrou ; rien n'est écrit si l'appareil n'est plus appairé. */
+    private suspend fun change(ctx: Context, quoi: (FileDegradee) -> FileDegradee) = withContext(Dispatchers.IO) {
         verrouFile.withLock {
             if (Store(ctx).saved == null) return@withLock
             val f = fichier(ctx)
-            val n = runCatching { f.takeIf { it.exists() }?.readText() }.getOrNull().let(FileDegradee::lis).ajoute(e)
+            val n = quoi(runCatching { f.takeIf { it.exists() }?.readText() }.getOrNull().let { FileDegradee.lis(it) })
             runCatching {
                 f.parentFile?.mkdirs()
                 val t = File(f.parentFile, f.name + ".tmp")
@@ -159,7 +192,7 @@ object ModeDegrade {
         }
     }
 
-    /** Les échanges gardés, à remontrer dans la conversation locale (ils attendent la porte du site). */
+    /** Les échanges gardés, à remontrer dans la conversation locale (ils attendent d'être versés au site). */
     suspend fun echangesLocaux(ctx: Context): List<Said> = file(ctx).echanges.takeLast(20).flatMap {
         listOf(Said(true, it.question, degrade = true), Said(false, it.reponse, degrade = true))
     }
@@ -178,6 +211,13 @@ object ModeDegrade {
         override fun panne(e: Throwable) = House.panne(e)
         override suspend fun siteRevenu(): Boolean = contexte()?.let { sonde(it) } == true
 
+        /** Avant une question au site : la file versée d'abord (4 s d'attente au plus ; le versement continue seul). */
+        override suspend fun avantSite() {
+            val ctx = contexte()?.applicationContext ?: return
+            val d = fond.async { runCatching { verse(ctx) } }
+            withTimeoutOrNull(SondeSite.DELAI_MS) { d.await() }
+        }
+
         override suspend fun demande(question: String, voix: Boolean): Reply {
             val ctx = contexte() ?: throw work.igor.commun.degrade.MistralException("Cet appareil n'est pas appairé.")
             val zone = ZoneId.systemDefault()
@@ -185,7 +225,7 @@ object ModeDegrade {
                 PlafondDegrade(plafondSupport(ctx)), { ZonedDateTime.now(zone) })
             val avant = file(ctx).echanges
             val r = withContext(Dispatchers.IO) { conv.demande(question, voix, avant) }
-            ajoute(ctx, EchangeDegrade(question, r.text, System.currentTimeMillis()))
+            ajoute(ctx, EchangeDegrade.neuf(question, r.text, System.currentTimeMillis()))
             return r
         }
 
