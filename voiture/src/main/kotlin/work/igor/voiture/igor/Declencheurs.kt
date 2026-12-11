@@ -1,7 +1,7 @@
 package work.igor.voiture.igor
 
 import work.igor.voiture.Trajet
-import work.igor.voiture.guidage.Mots
+import work.igor.commun.guidage.frise.Mots
 import work.igor.voiture.obd.DtcDescriptions
 import java.util.Locale
 import kotlin.math.roundToInt

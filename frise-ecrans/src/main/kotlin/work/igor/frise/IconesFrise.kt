@@ -1,4 +1,4 @@
-package work.igor.voiture.ecrans.route
+package work.igor.frise
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -18,11 +18,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
-import work.igor.voiture.ecrans.Couleurs
-import work.igor.voiture.guidage.IconeFrise
-import work.igor.voiture.guidage.TeinteFrise
+import work.igor.commun.guidage.frise.IconeFrise
+import work.igor.commun.guidage.frise.TeinteFrise
 
 /*
  * Les icônes de la frise (croquis 79) : une par sorte, sur une grille de 24, dessinées pour Igor (aucune n'est reprise
@@ -108,7 +114,7 @@ object IconesFrise {
      */
     fun DrawScope.pastille(i: IconeFrise, centre: Offset, rayon: Float, contour: Float, alpha: Float = 1f) {
         val k = teinteIgor(i.teinte).copy(alpha = alpha)
-        val sombre = Couleurs.fond.copy(alpha = alpha)
+        val sombre = CouleursFrise.fond.copy(alpha = alpha)
         if (i.meteo) {
             val r = rayon + contour / 2
             drawRoundRect(sombre, Offset(centre.x - r, centre.y - r), Size(2 * r, 2 * r), CornerRadius(r * 0.42f))
@@ -124,7 +130,7 @@ object IconesFrise {
 
 /** L'icône seule (vignettes, légende), en [couleur], ses creux en [fond]. */
 @Composable
-fun IconeDessinee(i: IconeFrise, couleur: Color, taille: Dp, fond: Color = Couleurs.carte2, modifier: Modifier = Modifier) {
+fun IconeDessinee(i: IconeFrise, couleur: Color, taille: Dp, fond: Color = CouleursFrise.carte2, modifier: Modifier = Modifier) {
     Canvas(modifier.size(taille)) { with(IconesFrise) { dessine(i, couleur, fond, Offset.Zero, size.minDimension) } }
 }
 
@@ -136,18 +142,26 @@ fun PastilleFrise(i: IconeFrise, taille: Dp, modifier: Modifier = Modifier) {
 
 /** Les teintes de la frise dans la palette d'Igor : une par sens (croquis 79). */
 fun teinteIgor(t: TeinteFrise): Color = when (t) {
-    TeinteFrise.Route -> Couleurs.cyan
-    TeinteFrise.Radar, TeinteFrise.Vent -> Couleurs.ambre
-    TeinteFrise.Station -> Couleurs.vert
+    TeinteFrise.Route -> CouleursFrise.cyan
+    TeinteFrise.Radar, TeinteFrise.Vent -> CouleursFrise.ambre
+    TeinteFrise.Station -> CouleursFrise.vert
     TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> ORANGE
-    TeinteFrise.Bouchon -> Couleurs.rouge
-    TeinteFrise.Peage, TeinteFrise.Orage -> Couleurs.violet
-    TeinteFrise.Pluie -> Couleurs.bleu
-    TeinteFrise.Neige, TeinteFrise.Etape, TeinteFrise.Arrivee -> Couleurs.texte
-    TeinteFrise.Verglas -> Couleurs.cyan
-    TeinteFrise.Brouillard -> Couleurs.pale
-    TeinteFrise.Suite -> Couleurs.sourd
+    TeinteFrise.Bouchon -> CouleursFrise.rouge
+    TeinteFrise.Peage, TeinteFrise.Orage -> CouleursFrise.violet
+    TeinteFrise.Pluie -> CouleursFrise.bleu
+    TeinteFrise.Neige, TeinteFrise.Etape, TeinteFrise.Arrivee -> CouleursFrise.texte
+    TeinteFrise.Verglas -> CouleursFrise.cyan
+    TeinteFrise.Brouillard -> CouleursFrise.pale
+    TeinteFrise.Suite -> CouleursFrise.sourd
 }
 
 /** L'orange du ralenti (croquis 68). */
 val ORANGE = Color(0xFFF08C1A)
+
+/** Le nombre d'un groupe : un petit rond clair cerclé de sombre. */
+fun DrawScope.badge(mesure: TextMeasurer, n: Int, c: Offset, r: Float, taille: Float, police: FontFamily) {
+    drawCircle(CouleursFrise.fond, r + 1.25.dp.toPx(), c)
+    drawCircle(CouleursFrise.texte, r - 1.dp.toPx(), c)
+    val t = mesure.measure(if (n > 9) "9+" else "$n", TextStyle(color = CouleursFrise.fond, fontSize = taille.sp, fontFamily = police, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center))
+    drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f))
+}

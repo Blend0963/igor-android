@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.frise.*
+
 import work.igor.voiture.ecrans.BarreFluide
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background

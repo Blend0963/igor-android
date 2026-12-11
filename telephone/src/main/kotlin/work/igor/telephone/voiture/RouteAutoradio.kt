@@ -58,7 +58,7 @@ import work.igor.voiture.ecrans.route.LieuTrouve
 import work.igor.voiture.ecrans.route.PiloteRoute
 import work.igor.voiture.ecrans.route.PrixStations
 import work.igor.voiture.ecrans.route.ReponseGeo
-import work.igor.voiture.guidage.DemandePrix
+import work.igor.commun.guidage.frise.DemandePrix
 import work.igor.voiture.guidage.DemandeRelais
 import work.igor.voiture.guidage.LieuChoisi
 import work.igor.voiture.guidage.ServicesRelais

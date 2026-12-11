@@ -1,4 +1,4 @@
-package work.igor.voiture.guidage
+package work.igor.commun.guidage.frise
 
 import work.igor.commun.explorer.guidage.Manoeuvres
 import java.time.Instant

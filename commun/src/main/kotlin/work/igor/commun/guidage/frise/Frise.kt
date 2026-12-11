@@ -1,4 +1,4 @@
-package work.igor.voiture.guidage
+package work.igor.commun.guidage.frise
 
 import work.igor.commun.guidage.PointDevant
 import work.igor.commun.guidage.SortePoint
@@ -229,16 +229,17 @@ object Frise {
     /**
      * La frise de [trame] (reçue à [recueA]), à l'instant [maintenant] ; nul quand elle ne guide pas (pas de frise).
      * [degrade] : la trame vient du mode dégradé (en-tête « radars : liste officielle · sans stations »).
-     * [pisteDp] : la largeur de la piste, pour le regroupement et les étiquettes.
+     * [pisteDp] : la largeur de la piste, pour le regroupement et les étiquettes. [porteeMax] : la longueur montrée au
+     * plus (30 km sur l'autoradio ; tout le trajet restant sur la barre d'Explorer, croquis 93).
      */
     fun vue(
         trame: TrameGuidage, recueA: Long, maintenant: Long, vitesseKmh: Double?, fuseau: ZoneId = ZoneId.systemDefault(), degrade: Boolean = false,
-        pisteDp: Double = PISTE_DP,
+        pisteDp: Double = PISTE_DP, porteeMax: Double = PORTEE_M,
     ): VueFrise? {
         if (!trame.guide) return null
         val gone = if (degrade) 0.0 else parcourus(recueA, maintenant, vitesseKmh)
         val reste = max(0.0, (trame.reste?.m ?: 0) - gone)
-        val portee = max(PORTEE_MIN_M, min(reste, PORTEE_M))
+        val portee = max(PORTEE_MIN_M, min(reste, porteeMax))
         fun part(d: Double) = (d / portee).coerceIn(0.0, 1.0)
         fun x(d: Double) = ICI + part(d) * (BOUT - ICI)
 
@@ -276,7 +277,7 @@ object Frise {
                 SortePoint.Etape -> Brut("e|${p.nom}", SorteFrise.Etape, IconeFrise.Etape, e.d, "", p)
             }
         }.toMutableList()
-        val dansLaFrise = reste <= PORTEE_M
+        val dansLaFrise = reste <= porteeMax
         bruts += if (dansLaFrise) Brut("dest", SorteFrise.Arrivee, IconeFrise.Arrivee, reste, "", null) else Brut("more", SorteFrise.Suite, IconeFrise.Suite, portee, "", null)
 
         val vus = mutableSetOf<String>()

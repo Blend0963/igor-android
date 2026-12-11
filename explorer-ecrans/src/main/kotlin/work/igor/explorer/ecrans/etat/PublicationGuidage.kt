@@ -260,13 +260,14 @@ object ConversionGuidage {
      * Ce qui attend sur la route (routeEvents de l'original), dans les 30 km, par distance, 24 au plus : radars (15 km,
      * à 25 m du tracé), les deux stations les moins chères en gazole (15 km, à 250 m du tracé), bouchons et
      * ralentissements avec leur longueur, barrières de péage (celle qu'on vient de passer aussi), zones de météo,
-     * étapes (ajout du 5 décembre).
+     * étapes (ajout du 5 décembre). [entier] : tout le trajet restant (la barre d'Explorer), sans les 15 km des radars
+     * et des stations ni les 30 km de la frise.
      */
-    fun devant(g: GuidageVu): List<PointDevant> {
+    fun devant(g: GuidageVu, entier: Boolean = false): List<PointDevant> {
         val p = g.parcours
         val ici = g.a
         val reste = p.reste(ici)
-        val pres = min(reste, 15_000.0)
+        val pres = if (entier) reste else min(reste, 15_000.0)
         val out = mutableListOf<PointDevant>()
         fun long(de: Double, a: Double) = metres(a - max(de, ici))
         g.radars.forEach { r ->
@@ -295,8 +296,21 @@ object ConversionGuidage {
                 sorte = z.sorte.takeIf { it in TrameGuidageWire.METEOS }, conseil = z.conseil.trim().ifEmpty { null })
         }
         g.destination.etapes.forEach { e -> p.aLongDe(e.position)?.minus(ici)?.takeIf { it > 0 }?.let { out += PointDevant(SortePoint.Etape, it.roundToInt(), nom(e.nom, "étape")) } }
+        if (entier) return out.filter { it.m <= reste }.sortedBy { it.m }.take(MAX_TRAJET)
         return out.filter { it.m <= PORTEE_M && it.m <= reste }.sortedBy { it.m }.take(TrameGuidageWire.MAX_DEVANT)
     }
+
+    /** Les points de la barre d'Explorer sur un long trajet : au plus autant (radars du trajet compris). */
+    const val MAX_TRAJET = 300
+
+    /**
+     * La trame du trajet entier, pour la barre et les vignettes d'Explorer (croquis 93) : les mêmes points que la frise
+     * de l'autoradio, jusqu'à l'arrivée. Elle reste sur le téléphone : la trame envoyée garde ses 30 km.
+     */
+    fun trameTrajet(g: GuidageVu): TrameGuidage = TrameGuidage(
+        seq = 0, a = 0, guide = true, destination = destination(g.destination), reste = g.restant?.let(::reste),
+        devant = devant(g, entier = true), meteoArrivee = meteoArrivee(g.meteo),
+    )
 
     /** Le temps à l'arrivée ; rien sans température ni mot (la trame les veut tous les deux). */
     fun meteoArrivee(m: MeteoTrajet?): MeteoArriveeTrame? {

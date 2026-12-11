@@ -21,6 +21,7 @@ android {
 dependencies {
     api(project(":voiture"))
     implementation(project(":fleches-ecrans"))
+    implementation(project(":frise-ecrans"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     api(platform(libs.androidx.compose.bom))

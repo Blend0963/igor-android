@@ -149,6 +149,8 @@ class EtatGuidage {
     val limitation = MutableStateFlow<Limitation?>(null)
     val radar = MutableStateFlow<AlerteRadar?>(null)
     val reperes = MutableStateFlow<List<Repere>>(emptyList())
+    /** Les pastilles de la barre du trajet et leurs vignettes (croquis 93). */
+    val vignettes = VignettesTrajet()
     /** Un mot montré quelques secondes (« Péage · dans 1,8 km »). */
     val message = MutableStateFlow<String?>(null)
     /** « Se garer près de l'arrivée » (90 s). */

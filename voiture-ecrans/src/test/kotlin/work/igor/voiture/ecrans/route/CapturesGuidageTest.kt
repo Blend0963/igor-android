@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.frise.*
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -51,19 +53,19 @@ import work.igor.voiture.guidage.AdresseVoiture
 import work.igor.voiture.guidage.Ambiance
 import work.igor.voiture.guidage.EtatColonne
 import work.igor.voiture.guidage.EtatGuidage
-import work.igor.voiture.guidage.Frise
+import work.igor.commun.guidage.frise.Frise
 import work.igor.voiture.guidage.JonctionAffichee
 import work.igor.voiture.guidage.JonctionModele
 import work.igor.voiture.guidage.NiveauRadar
 import work.igor.voiture.guidage.PanneauRadar
-import work.igor.voiture.guidage.SorteFrise
-import work.igor.voiture.guidage.StationPrix
+import work.igor.commun.guidage.frise.SorteFrise
+import work.igor.commun.guidage.frise.StationPrix
 import work.igor.voiture.guidage.VueDegrade
-import work.igor.voiture.guidage.VueFrise
+import work.igor.commun.guidage.frise.VueFrise
 import work.igor.voiture.guidage.VueGuidage
 import work.igor.voiture.guidage.VueRadar
-import work.igor.voiture.guidage.VueVignette
-import work.igor.voiture.guidage.Vignettes
+import work.igor.commun.guidage.frise.VueVignette
+import work.igor.commun.guidage.frise.Vignettes
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
@@ -165,7 +167,7 @@ abstract class CapturesGuidage(config: DeviceConfig) {
         val r = capture {
             Montage(
                 gauche = { ColonneGuidage(guidage(GUIDEE), it) },
-                vignette = { Vignette(vignette(id(SorteFrise.Meteo, "Forte pluie")), flecheX = 0.5f, onToucher = {}) },
+                vignette = { Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(id(SorteFrise.Meteo, "Forte pluie")), flecheX = 0.5f, onToucher = {}) },
                 vignetteX = FRISE.points.first { it.sorte == SorteFrise.Meteo }.x.toFloat(),
             )
         }
@@ -180,7 +182,7 @@ abstract class CapturesGuidage(config: DeviceConfig) {
         val r = capture {
             Montage(
                 gauche = { ColonneGuidage(guidage(GUIDEE, AdresseVoiture(ville = "Val-Songe")), it) },
-                vignette = { Vignette(vignette(id(SorteFrise.Station, "Station de la Vallée"), prix = PRIX_VALLEE), onToucher = {}, onAjouterEtape = {}) },
+                vignette = { Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(id(SorteFrise.Station, "Station de la Vallée"), prix = PRIX_VALLEE), onToucher = {}, onAjouterEtape = {}) },
                 vignetteX = FRISE.points.first { it.sorte == SorteFrise.Station }.x.toFloat(),
             )
         }
@@ -257,14 +259,14 @@ abstract class CapturesGuidage(config: DeviceConfig) {
         val r = capture {
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-                    Vignette(vignette(id(SorteFrise.Radar, "Radar fixe 90")), onToucher = {})
-                    Vignette(vignette(id(SorteFrise.Bouchon, "+6 min"), depuis = 4_500), onToucher = {})
-                    Vignette(vignette(id(SorteFrise.Peage, "péage")), flecheX = 0.15f, onToucher = {})
+                    Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(id(SorteFrise.Radar, "Radar fixe 90")), onToucher = {})
+                    Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(id(SorteFrise.Bouchon, "+6 min"), depuis = 4_500), onToucher = {})
+                    Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(id(SorteFrise.Peage, "péage")), flecheX = 0.15f, onToucher = {})
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-                    Vignette(vignette(id(SorteFrise.Etape, "Boulangerie du Marché")), onToucher = {})
-                    Vignette(vignette(FRISE.points.first { it.sorte == SorteFrise.Arrivee }.id), onToucher = {})
-                    Vignette(vignette(id(SorteFrise.Station, "Relais des Peupliers"), prix = null), flecheX = 0.85f, onToucher = {})
+                    Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(id(SorteFrise.Etape, "Boulangerie du Marché")), onToucher = {})
+                    Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(FRISE.points.first { it.sorte == SorteFrise.Arrivee }.id), onToucher = {})
+                    Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(id(SorteFrise.Station, "Relais des Peupliers"), prix = null), flecheX = 0.85f, onToucher = {})
                 }
             }
         }
@@ -277,8 +279,8 @@ abstract class CapturesGuidage(config: DeviceConfig) {
     @Test fun vignettesStations() {
         val r = capture {
             Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-                Vignette(vignette(id(SorteFrise.Station, "Station de la Vallée"), attendre = true), onToucher = {}, onAjouterEtape = {})
-                Vignette(vignette(id(SorteFrise.Station, "Station de la Vallée"), prix = PRIX_VALLEE), onToucher = {}, onAjouterEtape = {})
+                Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(id(SorteFrise.Station, "Station de la Vallée"), attendre = true), onToucher = {}, onAjouterEtape = {})
+                Vignette(h = HABILLAGE_AUTORADIO, vue = vignette(id(SorteFrise.Station, "Station de la Vallée"), prix = PRIX_VALLEE), onToucher = {}, onAjouterEtape = {})
             }
         }
         assertTrue(r.textes.any { "prix…" in it })
