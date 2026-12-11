@@ -128,4 +128,18 @@ class ManifestTest {
         val source = File("src/main/kotlin/work/igor/telephone/socle/Liaison.kt").readText()
         assertTrue(Regex("""sendOrderedBroadcast\(\s*i\s*,\s*LiaisonContrat\.PERMISSION\s*,""").containsMatchIn(source))
     }
+
+    @Test fun `the widgets are Igor's new family, the old ones are gone, none is exported`() {
+        val r = elements("receiver").map { it.attr("name") }
+        for (w in listOf(".widgets.VivantReceiver", ".widgets.VivantLoisirsReceiver", ".widgets.MeteoReceiver", ".widgets.MaisonReceiver", ".AgendaReceiver"))
+            assertEquals(w, "false", named("receiver", w).attr("exported"))
+        for (w in listOf(".ParlerReceiver", ".EtatReceiver", ".LampesReceiver", ".GrandReceiver", ".PageReceiver")) assertFalse(w, r.contains(w))
+        // Le choix du lieu : le lanceur doit pouvoir l'ouvrir, par l'action de configuration seulement.
+        val c = named("activity", ".widgets.MeteoWidgetConfig")
+        assertEquals("true", c.attr("exported"))
+        assertEquals(listOf("android.appwidget.action.APPWIDGET_CONFIGURE"), c.names("action"))
+        val meteo = doc("src/main/res/xml/widget_meteo.xml").documentElement
+        assertEquals("work.igor.telephone.widgets.MeteoWidgetConfig", meteo.getAttributeNS(ns, "configure"))
+        assertTrue(meteo.getAttributeNS(ns, "widgetFeatures").contains("configuration_optional"))
+    }
 }

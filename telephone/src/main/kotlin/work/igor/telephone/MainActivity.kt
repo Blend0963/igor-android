@@ -85,7 +85,7 @@ import work.igor.telephone.coeur.ReveilPage
 import work.igor.telephone.coeur.rememberExtrasConversation
 import androidx.compose.foundation.layout.fillMaxWidth
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre, Meteo }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -125,6 +125,8 @@ class MainActivity : FragmentActivity() {
     }
     /** Une note ou un événement à ouvrir (une notification d'Igor, le widget de l'agenda), dans les pages du cœur. */
     private var ouverture by mutableStateOf<OuvertureDemandee?>(null)
+    /** Le lieu de l'écran Météo (un widget Météo, le widget vivant, la carte météo du tableau) ; null : la maison. */
+    private var meteoLieu by mutableStateOf<String?>(null)
     /** An order of Igor « accueil »: back to the landing board. */
     private var homeTick by mutableStateOf(0)
     /** An order of Igor « ouvrir tableau/… », opened once the board is read. */
@@ -201,11 +203,25 @@ class MainActivity : FragmentActivity() {
      */
     private fun recoitOuverture(i: Intent?) {
         if (i == null) return
+        recoitWidget(i)
         val o = Ouverture.de(i.getStringExtra(Ouverture.EXTRA_OUVRE), i.getBooleanExtra(Ouverture.EXTRA_AGENDA, false), i.getBooleanExtra(Ouverture.EXTRA_NOUVEAU, false))
         i.removeExtra(Ouverture.EXTRA_OUVRE); i.removeExtra(Ouverture.EXTRA_AGENDA); i.removeExtra(Ouverture.EXTRA_NOUVEAU)
         if (o == null || DeviceRules.kiosk(Store(applicationContext).role) || !DeviceRules.healthTab(Store(applicationContext).role, false)) return
         ouverture = OuvertureDemandee(o)
         screen = Screen.Coeur
+    }
+
+    /**
+     * Les widgets d'Igor demandent l'écran Météo (`igor.meteo` : un lieu) ou un tableau (`igor.tableau` : son nom),
+     * relus ici. Ni la tablette ni l'autoradio.
+     */
+    private fun recoitWidget(i: Intent) {
+        val lieu = i.getStringExtra(work.igor.telephone.widgets.OuvreWidget.EXTRA_METEO)
+        val tableau = i.getStringExtra(work.igor.telephone.widgets.OuvreWidget.EXTRA_TABLEAU)
+        i.removeExtra(work.igor.telephone.widgets.OuvreWidget.EXTRA_METEO); i.removeExtra(work.igor.telephone.widgets.OuvreWidget.EXTRA_TABLEAU)
+        if (DeviceRules.kiosk(Store(applicationContext).role)) return
+        if (lieu != null && work.igor.commun.meteo.LieuMeteo.idValide(lieu)) { meteoLieu = lieu; screen = Screen.Meteo }
+        if (tableau != null && Regex("^[a-z0-9-]{1,60}$").matches(tableau)) { screen = Screen.Board; pendingGo = Go.Board(tableau, null) }
     }
 
     /** Les images partagées vers Igor (« Partager vers Igor ») attendent la prochaine question de la conversation. */
@@ -315,6 +331,8 @@ class MainActivity : FragmentActivity() {
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
                         // Le widget de l'agenda : sa dernière lecture s'efface, il dit « Ouvrez Igor ».
                         getSharedPreferences(DonneesAgendaWidget.PREFS, MODE_PRIVATE).edit().clear().apply()
+                        // Les autres widgets (vivant, météo, maison) et la position gardée pour la météo aussi.
+                        WidgetData.oublie(applicationContext)
                         redessineAgendaWidget()
                         screen = Screen.Board; appairer = false; paired = false
                     }
@@ -325,8 +343,8 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** Le widget de l'agenda suit le verrou d'Igor (titres masqués) et l'oubli de l'appairage : il se redessine. */
-    private fun redessineAgendaWidget() { lifecycleScope.launch { runCatching { AgendaWidget().updateAll(applicationContext) } } }
+    /** Les widgets suivent le verrou d'Igor (titres masqués) et l'oubli de l'appairage : ils se redessinent. */
+    private fun redessineAgendaWidget() { lifecycleScope.launch { WidgetData.refreshAll(applicationContext) } }
 
     /** L'autoradio sans appairage : la voiture se lit et s'affiche quand même ; une bande, en haut, mène à l'appairage. */
     @Composable
@@ -541,6 +559,8 @@ class MainActivity : FragmentActivity() {
             onGo = { g -> if (!tablet) go(g) },
             data = remember { work.igor.commun.SiteCardSource { House.client(this@MainActivity) } },
             onLink = { if (!tablet && it.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
+            // La carte météo du tableau ouvre l'écran Météo (la maison) : le téléphone seulement.
+            onMeteo = if (wall) null else ({ meteoLieu = null; screen = Screen.Meteo }),
         )
 
         // La sortie de la tablette, sans rien de dessiné : un doigt tenu 5 s dans le coin en haut à droite, puis le verrou.
@@ -639,6 +659,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
+                screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
                 else -> key(here?.board) { BoardView(
                     shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,

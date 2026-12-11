@@ -52,6 +52,8 @@ data class CardEnv(
     val now: () -> java.time.ZonedDateTime = { java.time.ZonedDateTime.now() },
     /** Opens a web page in the browser (an article, a link of a note): https only, never on the tablet. */
     val onLink: (String) -> Unit = {},
+    /** Ouvre l'écran Météo (la carte météo, « dehors » de l'accueil) ; null : rien (la tablette, le mur). */
+    val onMeteo: (() -> Unit)? = null,
 )
 
 val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte)

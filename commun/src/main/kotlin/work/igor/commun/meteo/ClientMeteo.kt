@@ -15,13 +15,18 @@ import java.net.URLEncoder
  * seulement pour `ici`. Ce qui est illisible ne part pas (400) ; un refus du site est dit en français.
  */
 class ClientMeteo(private val porte: Porte) {
-    suspend fun meteo(lieu: String, lat: Double?, lon: Double?): MeteoComplete {
+    suspend fun meteo(lieu: String, lat: Double?, lon: Double?): MeteoComplete = meteoEtCorps(lieu, lat, lon).first
+
+    /** La météo lue, et le corps tel quel (sans coordonnées) pour le cache des widgets, relu par [LectureMeteo.lis]. */
+    suspend fun meteoEtCorps(lieu: String, lat: Double?, lon: Double?): Pair<MeteoComplete, String> {
         if (!LieuMeteo.idValide(lieu)) throw SiteException(400, "Lieu illisible.")
         val chemin = if (lieu == LieuMeteo.ICI) {
             if (!plausible(lat, lon)) throw SiteException(400, "La position du téléphone est inconnue.")
             "$BASE?lieu=ici&lat=${MeteoSite.arrondi(lat!!)}&lon=${MeteoSite.arrondi(lon!!)}"
         } else "$BASE?lieu=$lieu"
-        return lis(chemin, LectureMeteo::lis)
+        val a = porte.appel("GET", chemin, null)
+        if (a.status != 200) throw refus(a)
+        return (LectureMeteo.lis(a.body) ?: throw SiteException(200, "La réponse du site est illisible.")) to a.body
     }
 
     suspend fun lieux(): List<LieuMeteo> = lis("$BASE/lieux", LectureMeteo::lieux)

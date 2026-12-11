@@ -16,10 +16,11 @@ import java.time.ZoneId
 /*
  * Le widget de l'agenda (chantier « agenda et notes », § 3), étirable autant qu'on veut : ce qu'il montre selon sa
  * taille, et ce qu'il en prend. Pur (essayé dans WidgetAgendaChoixTest).
- *   petit : le prochain rendez-vous et son heure ; moyen : la journée ; grand : les jours à venir ;
+ *   petit : le prochain rendez-vous et son heure ; moyen : la journée ; semaine (deux cellules de haut, toute la
+ *   largeur, croquis 98) : la semaine en cours avec des points, et le prochain rendez-vous ; grand : les jours à venir ;
  *   très grand : la grille du mois et la liste du jour choisi.
  */
-enum class FormeWidget { PETIT, MOYEN, GRAND, TRES_GRAND }
+enum class FormeWidget { PETIT, MOYEN, SEMAINE, GRAND, TRES_GRAND }
 
 /** Ce que le widget a le droit de montrer : rien (« Ouvrez Igor »), les heures seules, ou tout. */
 enum class AccesWidgetAgenda { RIEN, MASQUE, COMPLET }
@@ -30,7 +31,7 @@ object WidgetAgendaChoix {
 
     fun forme(largeur: Float, hauteur: Float): FormeWidget = when {
         hauteur < 120f || largeur < 150f -> FormeWidget.PETIT
-        hauteur < 220f -> FormeWidget.MOYEN
+        hauteur < 220f -> if (largeur >= 280f) FormeWidget.SEMAINE else FormeWidget.MOYEN
         largeur >= 280f && hauteur >= 400f -> FormeWidget.TRES_GRAND
         else -> FormeWidget.GRAND
     }
@@ -76,6 +77,12 @@ object WidgetAgendaChoix {
         val de = d.atStartOfDay(zone).toInstant().toEpochMilli()
         val a = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         return l.filter { it.debut < a && it.fin > de }.sortedWith(compareBy({ if (it.journee) 0 else 1 }, { it.debut }, { it.titre }))
+    }
+
+    /** Les sept jours de la semaine de [aujourdhui] (lundi d'abord), et s'ils sont occupés. */
+    fun semaine(l: List<OccurrenceAgenda>, aujourdhui: LocalDate, zone: ZoneId): List<Pair<LocalDate, Boolean>> {
+        val lundi = aujourdhui.minusDays((aujourdhui.dayOfWeek.value - 1).toLong())
+        return (0L until 7L).map { lundi.plusDays(it) }.map { it to duJour(l, it, zone).isNotEmpty() }
     }
 
     /** Ce que le widget lit : la grille du mois du jour, et au moins deux semaines devant. */

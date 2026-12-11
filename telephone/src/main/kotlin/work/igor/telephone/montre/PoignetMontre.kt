@@ -118,7 +118,7 @@ object MeteoMontre {
             lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
                 .filter { System.currentTimeMillis() - it.time <= POSITION_MAX_MS }
                 .maxByOrNull { it.time }
-        }.getOrNull()
+        }.getOrNull()?.also { work.igor.telephone.meteo.DernierePosition.garde(ctx, it) }
     }
 }
 
