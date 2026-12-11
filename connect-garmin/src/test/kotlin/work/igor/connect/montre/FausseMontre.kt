@@ -9,7 +9,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCapability
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCalendar
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCore
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiDeviceStatus
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiFindMyWatch
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiHttp
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiSmartProto.Smart
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.ChecksumCalculator
@@ -103,6 +106,12 @@ class FausseMontre(
     /** La taille maximale annoncée en réponse à la demande d'envoi (null : la taille demandée). */
     var tailleMaxAnnoncee: Int? = null
     private var envoi: Envoi? = null
+
+    // ---------- montre-fin ----------
+    /** « Trouver la montre » reçus : la durée demandée (s), ou -1 pour un arrêt. */
+    val chercheRecus = mutableListOf<Int>()
+    /** Le statut rendu à « trouver la montre » (100 OK, 200 ERROR) ; null : la montre ne répond pas. */
+    var reponseChercher: Int? = 100
 
     private class Envoi(val taille: Int) {
         val octets = ByteArrayOutputStream()
@@ -354,6 +363,17 @@ class FausseMontre(
         val smart = Smart.parseFrom(enCours.toByteArray())
         if (type == 5044) {
             reponsesProtobuf += smart
+        } else if (smart.hasFindMyWatchService()) {
+            // montre-fin : « trouver la montre » (ou son arrêt) ; la réponse dit OK (100), ERROR (200) ou rien.
+            val f = smart.findMyWatchService
+            chercheRecus += if (f.hasFindRequest()) f.findRequest.timeout else -1
+            reponseChercher?.let { statut ->
+                val st = GdiFindMyWatch.ResponseStatus.forNumber(statut)
+                val r = GdiFindMyWatch.FindMyWatchResponse.newBuilder().setStatus(st)
+                val svc = GdiFindMyWatch.FindMyWatchService.newBuilder()
+                if (f.hasFindRequest()) svc.setFindResponse(r) else svc.setCancelResponse(r)
+                envoyerProtobuf(5044, demande.toInt(), Smart.newBuilder().setFindMyWatchService(svc).build().toByteArray())
+            }
         } else if (smart.hasDeviceStatusService() && smart.deviceStatusService.hasRemoteDeviceBatteryStatusRequest()) {
             val reponse = Smart.newBuilder().setDeviceStatusService(
                 GdiDeviceStatus.DeviceStatusService.newBuilder().setRemoteDeviceBatteryStatusResponse(
@@ -474,6 +494,28 @@ class FausseMontre(
         val smart = Smart.newBuilder().setConnectIqHttpService(
             GdiHttp.ConnectIQHTTPService.newBuilder().setRawResourceRequest(requete)
         ).build()
+        envoyerProtobuf(5043, demande, smart.toByteArray())
+    }
+
+    /** montre-fin : la montre demande les événements de l'agenda (5043, CalendarService). */
+    fun demanderAgenda(debutS: Long, finS: Long, journees: Boolean = true, max: Int = 0, titreMax: Int = 0, lieu: Boolean = true, demande: Int = 60) {
+        val q = GdiCalendar.CalendarEventsRequest.newBuilder().setStartDate(debutS).setEndDate(finS)
+            .setIncludeAllDay(journees).setMaxEvents(max).setMaxTitleLength(titreMax).setIncludeLocation(lieu)
+        val smart = Smart.newBuilder().setCalendarEventsService(GdiCalendar.CalendarService.newBuilder().setCalendarEventsRequest(q)).build()
+        envoyerProtobuf(5043, demande, smart.toByteArray())
+    }
+
+    /** montre-fin : la montre demande la position du téléphone (5043, core GetLocationRequest). */
+    fun demanderPosition(demande: Int = 61) {
+        val smart = Smart.newBuilder().setCoreService(GdiCore.CoreService.newBuilder().setGetLocationRequest(GdiCore.GetLocationRequest.newBuilder())).build()
+        envoyerProtobuf(5043, demande, smart.toByteArray())
+    }
+
+    /** montre-fin : la montre demande le suivi de position en direct (5043, core LocationUpdatedSetEnabledRequest). */
+    fun demanderSuiviPosition(demande: Int = 62) {
+        val q = GdiCore.LocationUpdatedSetEnabledRequest.newBuilder().setEnabled(true).addRequests(
+            GdiCore.LocationUpdatedSetEnabledRequest.Request.newBuilder().setRequested(GdiCore.LocationData.DataType.REALTIME_TRACKING))
+        val smart = Smart.newBuilder().setCoreService(GdiCore.CoreService.newBuilder().setLocationUpdatedSetEnabledRequest(q)).build()
         envoyerProtobuf(5043, demande, smart.toByteArray())
     }
 

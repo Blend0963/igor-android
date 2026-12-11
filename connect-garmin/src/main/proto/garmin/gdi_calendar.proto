@@ -1,0 +1,50 @@
+// Igor Connect (AGPL-3.0, voir LICENSE) : le service « calendrier » du protocole Garmin, réduit à la demande
+// d'événements de la montre et à sa réponse. Écrit pour Igor : numéros de champs et valeurs relevés par Gadgetbridge
+// (commit 00d8747, GBProtobufGenerator/src/main/proto/garmin/gdi_calendar.proto).
+syntax = "proto2";
+
+package GDI.Proto.Calendar;
+option java_package = "nodomain.freeyourgadget.gadgetbridge.proto.garmin";
+option java_outer_classname = "GdiCalendar";
+
+message CalendarService {
+    optional CalendarEventsRequest calendar_events_request = 1;
+    optional CalendarEventsResponse calendar_events_response = 2;
+}
+
+message CalendarEventsRequest {
+    optional uint64 start_date = 1;
+    optional uint64 end_date = 2;
+    optional bool include_organizer = 3 [default = false];
+    optional bool include_title = 4 [default = true];
+    optional bool include_location = 5 [default = true];
+    optional bool include_description = 6 [default = false];
+    optional bool include_start_date = 7 [default = true];
+    optional bool include_end_date = 8 [default = false];
+    optional bool include_all_day = 9 [default = false];
+    optional uint32 max_organizer_length = 10 [default = 0];
+    optional uint32 max_title_length = 11 [default = 0];
+    optional uint32 max_location_length = 12 [default = 0];
+    optional uint32 max_description_length = 13 [default = 0];
+    optional uint32 max_events = 14 [default = 100];
+}
+
+message CalendarEvent {
+    optional string organizer = 1;
+    optional string title = 2;
+    optional string location = 3 [default = ""];
+    optional string description = 4 [default = ""];
+    optional uint64 start_date = 5;
+    optional uint64 end_date = 6;
+    optional bool all_day = 7;
+}
+
+message CalendarEventsResponse {
+    enum ResponseStatus {
+        UNKNOWN_RESPONSE_STATUS = 0;
+        OK = 1;
+        INVALID_DATE_RANGE = 2;
+    }
+    optional ResponseStatus status = 1;
+    repeated CalendarEvent events = 2;
+}
