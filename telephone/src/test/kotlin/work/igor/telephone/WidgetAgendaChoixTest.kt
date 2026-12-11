@@ -60,6 +60,17 @@ class WidgetAgendaChoixTest {
         assertEquals(listOf("b"), WidgetAgendaChoix.aVenir(l, jeudi, zone, lignes = 20, maintenant = a(10, 10, 30)).first().second.map { it.id })
     }
 
+    @Test fun `a widget column never holds more than ten children (Glance drops the rest)`() {
+        assertEquals(emptyList<IntRange>(), WidgetAgendaChoix.paquets(0))
+        assertEquals(listOf(0..6), WidgetAgendaChoix.paquets(7))
+        assertEquals(listOf(0..9, 10..10), WidgetAgendaChoix.paquets(11))
+        val p = WidgetAgendaChoix.paquets(250)
+        assertTrue(p.size <= WidgetAgendaChoix.ENFANTS_MAX)
+        assertTrue(p.all { it.count() <= WidgetAgendaChoix.ENFANTS_MAX })
+        assertEquals(0, p.first().first)
+        assertEquals(99, p.last().last) // au-delà de 100 lignes, rien ne tiendrait à l'écran de toute façon
+    }
+
     @Test fun `the period the widget reads covers the month grid and two weeks ahead`() {
         assertEquals(LocalDate.of(2026, 11, 30) to LocalDate.of(2027, 1, 3), WidgetAgendaChoix.periode(jeudi))
         assertEquals(LocalDate.of(2026, 11, 30) to LocalDate.of(2027, 1, 13), WidgetAgendaChoix.periode(LocalDate.of(2026, 12, 30)))

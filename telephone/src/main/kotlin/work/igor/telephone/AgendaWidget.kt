@@ -195,6 +195,7 @@ fun ContenuAgendaWidget(d: EtatWidgetAgenda, taille: DpSize, maintenant: Long, c
         val zone = d.zone()
         val aujourdhui = Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate()
         val l = d.visibles()
+        // Jamais plus de 10 enfants par colonne (WidgetAgendaChoix.ENFANTS_MAX) : l'en-tête, puis un seul bloc.
         Column(GlanceModifier.fillMaxSize()) {
             if (forme != FormeWidget.PETIT) Entete(HeuresAgenda.jour(aujourdhui).replaceFirstChar { it.uppercase() })
             when (forme) {
@@ -202,29 +203,45 @@ fun ContenuAgendaWidget(d: EtatWidgetAgenda, taille: DpSize, maintenant: Long, c
                 FormeWidget.MOYEN -> {
                     val jour = WidgetAgendaChoix.duJour(l, aujourdhui, zone).filter { it.fin > maintenant }
                     val n = WidgetAgendaChoix.lignes(taille.height.value)
-                    if (jour.isEmpty()) Text("Plus rien aujourd'hui.", style = A.t(13, A.pale))
-                    jour.take(n).forEach { Ligne(d, it, zone) }
-                    if (jour.size > n) Text("et ${jour.size - n} autre" + if (jour.size - n > 1) "s" else "", style = A.t(11, A.sourd))
+                    val elements = mutableListOf<@Composable () -> Unit>()
+                    if (jour.isEmpty()) elements += { Text("Plus rien aujourd'hui.", style = A.t(13, A.pale)) }
+                    jour.take(n).forEach { o -> elements += { Ligne(d, o, zone) } }
+                    if (jour.size > n) elements += { Text("et ${jour.size - n} autre" + if (jour.size - n > 1) "s" else "", style = A.t(11, A.sourd)) }
+                    Pile(elements)
                 }
                 FormeWidget.GRAND -> {
                     val jours = WidgetAgendaChoix.aVenir(l, aujourdhui, zone, WidgetAgendaChoix.lignes(taille.height.value), maintenant = maintenant)
-                    if (jours.isEmpty()) Text("Rien de prévu ces deux semaines.", style = A.t(13, A.pale))
+                    val elements = mutableListOf<@Composable () -> Unit>()
+                    if (jours.isEmpty()) elements += { Text("Rien de prévu ces deux semaines.", style = A.t(13, A.pale)) }
                     jours.forEach { (jour, evs) ->
-                        Text(jourCourt(jour, aujourdhui), style = A.t(11, if (jour == aujourdhui) A.rouge else A.sourd, FontWeight.Medium), modifier = GlanceModifier.padding(top = 4.dp))
-                        evs.forEach { Ligne(d, it, zone) }
+                        elements += { Text(jourCourt(jour, aujourdhui), style = A.t(11, if (jour == aujourdhui) A.rouge else A.sourd, FontWeight.Medium), modifier = GlanceModifier.padding(top = 4.dp)) }
+                        evs.forEach { o -> elements += { Ligne(d, o, zone) } }
                     }
+                    Pile(elements)
                 }
-                FormeWidget.TRES_GRAND -> {
+                FormeWidget.TRES_GRAND -> Column(GlanceModifier.fillMaxWidth()) {
                     val jour = choisi?.takeIf { it.month == aujourdhui.month && it.year == aujourdhui.year } ?: aujourdhui
                     Mois(d, l, aujourdhui, jour, zone, taille)
                     Spacer(GlanceModifier.height(6.dp))
-                    Text(jourCourt(jour, aujourdhui), style = A.t(11, A.sourd, FontWeight.Medium))
                     val ev = WidgetAgendaChoix.duJour(l, jour, zone)
                     val place = WidgetAgendaChoix.lignes(taille.height.value - 7 * 30f - 30f)
-                    if (ev.isEmpty()) Text("Rien de prévu.", style = A.t(13, A.pale))
-                    ev.take(place).forEach { Ligne(d, it, zone) }
+                    val elements = mutableListOf<@Composable () -> Unit>()
+                    elements += { Text(jourCourt(jour, aujourdhui), style = A.t(11, A.sourd, FontWeight.Medium)) }
+                    if (ev.isEmpty()) elements += { Text("Rien de prévu.", style = A.t(13, A.pale)) }
+                    ev.take(place).forEach { o -> elements += { Ligne(d, o, zone) } }
+                    Pile(elements)
                 }
             }
+        }
+    }
+}
+
+/** Une liste d'éléments rangée en paquets de 10 au plus (WidgetAgendaChoix.paquets) : Glance jetterait le reste. */
+@Composable
+private fun Pile(elements: List<@Composable () -> Unit>) {
+    Column(GlanceModifier.fillMaxWidth()) {
+        WidgetAgendaChoix.paquets(elements.size).forEach { r ->
+            Column(GlanceModifier.fillMaxWidth()) { r.forEach { elements[it]() } }
         }
     }
 }
@@ -276,7 +293,8 @@ private fun Petit(d: EtatWidgetAgenda.Pret, l: List<OccurrenceAgenda>, maintenan
 
 /** La grille du mois : chaque jour touché montre sa liste dessous ; un point sous les jours occupés. */
 @Composable
-private fun Mois(d: EtatWidgetAgenda.Pret, l: List<OccurrenceAgenda>, aujourdhui: LocalDate, choisi: LocalDate, zone: ZoneId, taille: DpSize) {
+private fun Mois(d: EtatWidgetAgenda.Pret, l: List<OccurrenceAgenda>, aujourdhui: LocalDate, choisi: LocalDate, zone: ZoneId, taille: DpSize) = Column(GlanceModifier.fillMaxWidth()) {
+    // Une colonne à elle (titre, lettres, 6 semaines au plus : 8 enfants) : la liste du jour ne tombe plus au-delà de 10.
     Text(aujourdhui.format(DateTimeFormatter.ofPattern("MMMM yyyy", FR)).replaceFirstChar { it.uppercase() }, style = A.t(12, A.pale))
     Row(GlanceModifier.fillMaxWidth()) {
         LETTRES.forEach { Text(it, style = A.t(10, A.sourd).copy(textAlign = TextAlign.Center), modifier = GlanceModifier.defaultWeight()) }
