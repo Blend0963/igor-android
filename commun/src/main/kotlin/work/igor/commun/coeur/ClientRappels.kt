@@ -22,12 +22,17 @@ enum class Ou(val cle: String, val nom: String) { TELEPHONE("telephone", "Télé
 
 enum class EtatRappel(val cle: String) { ACTIF("actif"), SUSPENDU("suspendu"), PASSE("passe") }
 
+/** [note] : la note attachée (site 0.78.0 et plus) ; null : aucune, ou une note partie ou illisible. */
 data class Rappel(
     val id: String, val texte: String, val quand: Long, val repete: Repete?, val ou: List<Ou>,
-    val etat: EtatRappel, val passeA: Long?, val commun: Boolean,
+    val etat: EtatRappel, val passeA: Long?, val commun: Boolean, val note: String? = null,
 )
 
-data class NouveauRappel(val texte: String, val quand: Long, val repete: Repete? = null, val ou: List<Ou> = listOf(Ou.TELEPHONE), val commun: Boolean = false)
+/** [note] : l'identifiant d'une note de la personne (« Me le rappeler ») ; le champ ne part que s'il est donné. */
+data class NouveauRappel(
+    val texte: String, val quand: Long, val repete: Repete? = null, val ou: List<Ou> = listOf(Ou.TELEPHONE), val commun: Boolean = false,
+    val note: String? = null,
+)
 
 class ClientRappels(private val porte: Porte) {
     suspend fun liste(): List<Rappel> {
@@ -38,11 +43,17 @@ class ClientRappels(private val porte: Porte) {
 
     suspend fun cree(n: NouveauRappel): String {
         val texte = verifie(n.texte, n.ou)
+        if (n.note != null && !ClientNotes.ID_NOTE.matches(n.note)) throw SiteException(0, "Identifiant illisible.")
         val corps = CoeurWire.corps(
             "texte" to JsonPrimitive(texte), "quand" to JsonPrimitive(n.quand),
             "repete" to n.repete?.let(::repete), "ou" to ou(n.ou), "commun" to JsonPrimitive(n.commun),
+            "note" to n.note?.let(::JsonPrimitive),
         )
-        val o = CoeurWire.objet(porte.demande("POST", BASE, corps))
+        // Un site d'avant la 0.78.0 ne connaît pas `note` et refuse tout le rappel (400) : on le dit, simplement.
+        val reponse = try { porte.demande("POST", BASE, corps) } catch (e: SiteException) {
+            if (n.note != null && e.status == 400) throw SiteException(400, NOTE_REFUSEE, e.error) else throw e
+        }
+        val o = CoeurWire.objet(reponse)
         return o.texte("id")?.takeIf { CoeurWire.ID.matches(it) } ?: CoeurWire.illisible()
     }
 
@@ -96,12 +107,15 @@ class ClientRappels(private val porte: Porte) {
         }
         val ou = o.textes("ou", 20).mapNotNull { m -> Ou.entries.firstOrNull { it.cle == m } }.distinct().ifEmpty { listOf(Ou.TELEPHONE) }
         val etat = EtatRappel.entries.firstOrNull { it.cle == o.texte("etat") } ?: EtatRappel.ACTIF
-        return Rappel(id, texte, quand, repete, ou, etat, o.long("passeA"), o.oui("commun"))
+        val note = o.texte("note", 200)?.takeIf { ClientNotes.ID_NOTE.matches(it) }
+        return Rappel(id, texte, quand, repete, ou, etat, o.long("passeA"), o.oui("commun"), note)
     }
 
     companion object {
         const val BASE = "/site/app/rappels"
         const val TEXTE_MAX = 500
+        /** Le refus d'un rappel avec note : le plus souvent un site d'avant la 0.78.0, qui ne connaît pas ce champ. */
+        const val NOTE_REFUSEE = "Le site n'a pas accepté le rappel de cette note : s'il date d'avant la version 0.78.0, mettez Igor à jour."
         private const val PARTI = "Ce rappel n'existe plus."
         private const val SANS_ENDROIT = "Choisissez au moins un endroit où il sonne."
     }

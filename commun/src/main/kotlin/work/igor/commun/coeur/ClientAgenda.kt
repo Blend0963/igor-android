@@ -52,19 +52,16 @@ data class ChangementEvenement(
 )
 
 class ClientAgenda(private val porte: Porte) {
-    suspend fun calendriers(): Agenda {
-        val o = CoeurWire.objet(demande("GET", "$BASE/calendriers"))
-        val l = o.objets("calendriers").mapNotNull(::calendrier)
-        val s = o["synchro"] as? JsonObject
-        val synchro = s?.texte("etat", 20)?.let { Synchro(it, s.long("a"), s.texte("erreur", 200)) }
-        return Agenda(o.texte("fuseau", 64)?.takeIf(::fuseauConnu), l, synchro)
-    }
+    suspend fun calendriers(): Agenda = lisAgenda(calendriersBruts())
+
+    /** La réponse telle quelle (le widget la garde pour la relire hors ligne, par [lisAgenda]). */
+    suspend fun calendriersBruts(): String = demande("GET", "$BASE/calendriers")
 
     /** Les occurrences des calendriers montrés, du jour [de] au jour [a] inclus (100 jours au plus). */
-    suspend fun evenements(de: LocalDate, a: LocalDate): List<OccurrenceAgenda> {
-        val o = CoeurWire.objet(demande("GET", "$BASE/evenements?de=$de&a=$a"))
-        return o.objets("occurrences").mapNotNull(::occurrence)
-    }
+    suspend fun evenements(de: LocalDate, a: LocalDate): List<OccurrenceAgenda> = lisOccurrences(evenementsBruts(de, a))
+
+    /** La réponse telle quelle (relue par [lisOccurrences]). */
+    suspend fun evenementsBruts(de: LocalDate, a: LocalDate): String = demande("GET", "$BASE/evenements?de=$de&a=$a")
 
     suspend fun ajoute(n: NouvelEvenement): OccurrenceAgenda? {
         val titre = titre(n.titre) ?: throw SiteException(0, "Écrivez un titre.")
@@ -119,26 +116,6 @@ class ClientAgenda(private val porte: Porte) {
         if (fin != null && (if (journee) fin < debut else fin <= debut)) throw SiteException(0, "La fin doit venir après le début.")
     }
 
-    private fun calendrier(o: JsonObject): CalendrierAgenda? {
-        val id = o.texte("id")?.takeIf { CoeurWire.ID.matches(it) } ?: return null
-        val nom = o.texte("nom", 80)?.takeIf { it.isNotBlank() } ?: return null
-        val couleur = o.texte("couleur", 7)?.takeIf { COULEUR.matches(it) }?.let { 0xFF000000L or it.drop(1).toLong(16) } ?: SOURD
-        val sorte = if (o.texte("sorte") == "nextcloud") SorteCalendrier.NEXTCLOUD else SorteCalendrier.LOCAL
-        return CalendrierAgenda(id, nom, couleur, sorte, o.oui("ecriture"), o.oui("montre"), o.oui("defaut"))
-    }
-
-    private fun occurrence(o: JsonObject): OccurrenceAgenda? {
-        val id = o.texte("id")?.takeIf { CoeurWire.ID.matches(it) && !it.contains("..") } ?: return null
-        val titre = o.texte("titre", TITRE_MAX)?.takeIf { it.isNotBlank() } ?: return null
-        val debut = o.long("debut") ?: return null
-        val fin = o.long("fin")?.takeIf { it >= debut } ?: return null
-        return OccurrenceAgenda(
-            id, o.texte("evenement")?.takeIf { CoeurWire.ID.matches(it) } ?: id, o.texte("calendrier", 100) ?: "", titre, debut, fin, o.oui("journee"),
-            o.texte("lieu", LIEU_MAX)?.ifBlank { null }, o.texte("notes", NOTES_MAX)?.ifBlank { null }, o.long("alerteMin")?.toInt()?.coerceIn(0, ALERTE_MAX),
-            o.oui("recurrent"), o.oui("enAttente"), o.oui("lectureSeule"),
-        )
-    }
-
     companion object {
         const val BASE = "/site/app/agenda"
         const val TITRE_MAX = 200
@@ -153,5 +130,37 @@ class ClientAgenda(private val porte: Porte) {
         private val HEURE = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$")
 
         fun fuseauConnu(z: String): Boolean = runCatching { ZoneId.of(z) }.isSuccess
+
+        /** Une réponse de `/agenda/calendriers`, lue avec la même tolérance que [calendriers]. */
+        fun lisAgenda(corps: String): Agenda {
+            val o = CoeurWire.objet(corps)
+            val l = o.objets("calendriers").mapNotNull(::calendrier)
+            val s = o["synchro"] as? JsonObject
+            val synchro = s?.texte("etat", 20)?.let { Synchro(it, s.long("a"), s.texte("erreur", 200)) }
+            return Agenda(o.texte("fuseau", 64)?.takeIf(::fuseauConnu), l, synchro)
+        }
+
+        /** Une réponse de `/agenda/evenements`. */
+        fun lisOccurrences(corps: String): List<OccurrenceAgenda> = CoeurWire.objet(corps).objets("occurrences").mapNotNull(::occurrence)
+
+        private fun calendrier(o: JsonObject): CalendrierAgenda? {
+            val id = o.texte("id")?.takeIf { CoeurWire.ID.matches(it) } ?: return null
+            val nom = o.texte("nom", 80)?.takeIf { it.isNotBlank() } ?: return null
+            val couleur = o.texte("couleur", 7)?.takeIf { COULEUR.matches(it) }?.let { 0xFF000000L or it.drop(1).toLong(16) } ?: SOURD
+            val sorte = if (o.texte("sorte") == "nextcloud") SorteCalendrier.NEXTCLOUD else SorteCalendrier.LOCAL
+            return CalendrierAgenda(id, nom, couleur, sorte, o.oui("ecriture"), o.oui("montre"), o.oui("defaut"))
+        }
+
+        private fun occurrence(o: JsonObject): OccurrenceAgenda? {
+            val id = o.texte("id")?.takeIf { CoeurWire.ID.matches(it) && !it.contains("..") } ?: return null
+            val titre = o.texte("titre", TITRE_MAX)?.takeIf { it.isNotBlank() } ?: return null
+            val debut = o.long("debut") ?: return null
+            val fin = o.long("fin")?.takeIf { it >= debut } ?: return null
+            return OccurrenceAgenda(
+                id, o.texte("evenement")?.takeIf { CoeurWire.ID.matches(it) } ?: id, o.texte("calendrier", 100) ?: "", titre, debut, fin, o.oui("journee"),
+                o.texte("lieu", LIEU_MAX)?.ifBlank { null }, o.texte("notes", NOTES_MAX)?.ifBlank { null }, o.long("alerteMin")?.toInt()?.coerceIn(0, ALERTE_MAX),
+                o.oui("recurrent"), o.oui("enAttente"), o.oui("lectureSeule"),
+            )
+        }
     }
 }
