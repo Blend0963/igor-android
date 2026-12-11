@@ -23,8 +23,8 @@ sealed interface Ouvre {
     }
 
     companion object {
-        /** Le motif du contrat, à la lettre. */
-        val MOTIF = Regex("^(note|agenda)/[0-9a-f-]{36}(_[0-9]{1,15})?$")
+        /** Le motif du contrat (site 0.78.0, `OUVRE`) : un uuid en minuscules 8-4-4-4-12, le suffixe seulement après `agenda/`. */
+        val MOTIF = Regex("^(note|agenda)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(_[0-9]{1,15})?$")
 
         fun lis(v: String?): Ouvre? {
             if (v == null) return null

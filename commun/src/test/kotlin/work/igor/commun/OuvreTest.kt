@@ -27,10 +27,10 @@ class OuvreTest {
         ).forEach { assertNull("« $it »", Ouvre.lis(it)) }
     }
 
-    @Test fun `the pattern is the contract's, letter for letter`() {
-        assertEquals("^(note|agenda)/[0-9a-f-]{36}(_[0-9]{1,15})?$", Ouvre.MOTIF.pattern)
-        // Le motif du contrat laisse passer 36 tirets ou chiffres sans forme d'uuid : on le suit tel quel.
-        assertEquals(Ouvre.Note("-".repeat(36)), Ouvre.lis("note/" + "-".repeat(36)))
+    @Test fun `only a real uuid shape passes`() {
+        assertNull(Ouvre.lis("note/" + "-".repeat(36)))
+        assertNull(Ouvre.lis("agenda/" + "0".repeat(36)))
+        assertNull(Ouvre.lis("note/tel-" + u.drop(4)))
     }
 
     @Test fun `a note is never given a start`() {
