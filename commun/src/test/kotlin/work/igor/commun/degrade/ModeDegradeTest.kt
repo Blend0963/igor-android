@@ -422,7 +422,7 @@ class TalkDegradeTest {
     private class Secours(var site: Boolean = true) : SecoursConversation {
         val questions = mutableListOf<String>()
         var pannes = 0
-        override fun actif() = !site
+        override suspend fun actif() = !site
         override fun panne(e: Throwable) { pannes++; site = false }
         override suspend fun demande(question: String, voix: Boolean): Reply { questions += question; return Reply("Réponse de secours.", emptyList()) }
         override suspend fun transcrit(audio: ByteArray, mime: String) = "dit au micro"
@@ -451,7 +451,7 @@ class TalkDegradeTest {
 
     @Test fun `Home Assistant muet (502)  - pas de mode degrade`() = runTest {
         val s = object : SecoursConversation {
-            override fun actif() = false
+            override suspend fun actif() = false
             override suspend fun demande(question: String, voix: Boolean): Reply = fail().let { Reply("", emptyList()) }
             override suspend fun transcrit(audio: ByteArray, mime: String) = ""
         }
@@ -459,6 +459,47 @@ class TalkDegradeTest {
         t.say("Allume")
         assertTrue(t.lines.value.last().failed)
         assertFalse(t.lines.value.last().degrade)
+    }
+
+    @Test fun `en mode degrade, le site est d'abord reessaye (sonde courte) - revenu, la question va au site`() = runTest {
+        val s = object : SecoursConversation {
+            var sondes = 0
+            var revenu = false
+            // Le site revenu, l'état de la maison repasse en direct : le mode dégradé ne sert plus.
+            override suspend fun actif() = !revenu
+            override suspend fun siteRevenu(): Boolean { sondes++; revenu = true; return true }
+            override suspend fun demande(question: String, voix: Boolean): Reply = fail().let { Reply("", emptyList()) }
+            override suspend fun transcrit(audio: ByteArray, mime: String) = fail().let { "" }
+        }
+        val t = Talk(ask = { Reply("Du site.", emptyList()) }, transcribe = { _, _ -> "entendu" }, secours = s)
+        t.say("Bonjour")
+        assertEquals(1, s.sondes)
+        assertEquals("Du site.", t.lines.value.last().text)
+        assertFalse(t.lines.value.last().degrade)
+        t.spoken(byteArrayOf(1), "audio/wav")
+        assertEquals(1, s.sondes)
+        assertEquals("Du site.", t.lines.value.last().text)
+    }
+
+    @Test fun `en mode degrade, la sonde sans reponse - Mistral, sans attendre le site`() = runTest {
+        val s = Secours(site = false)
+        val t = Talk(ask = { fail(); Reply("", emptyList()) }, transcribe = { _, _ -> "" }, secours = s)
+        t.say("Bonjour")
+        assertEquals(listOf("Bonjour"), s.questions)
+        assertTrue(t.lines.value.last().degrade)
+    }
+
+    @Test fun `avant une question au site, les echanges du mode degrade sont verses`() = runTest {
+        val ordre = mutableListOf<String>()
+        val s = object : SecoursConversation {
+            override suspend fun actif() = false
+            override suspend fun avantSite() { ordre += "versés" }
+            override suspend fun demande(question: String, voix: Boolean): Reply = fail().let { Reply("", emptyList()) }
+            override suspend fun transcrit(audio: ByteArray, mime: String) = ""
+        }
+        val t = Talk(ask = { ordre += "question"; Reply("Du site.", emptyList()) }, transcribe = { _, _ -> "" }, secours = s)
+        t.say("Bonjour")
+        assertEquals(listOf("versés", "question"), ordre)
     }
 
     @Test fun `la voix  - transcrite par le secours quand le site est injoignable`() = runTest {

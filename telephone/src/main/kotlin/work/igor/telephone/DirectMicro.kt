@@ -62,7 +62,7 @@ class DirectMicro private constructor(private val ctx: Context) {
             throw e
         } catch (e: Exception) {
             House.panne(e)
-            work.igor.telephone.horsligne.ModeDegrade.transcritSiActif(ctx, wav, mime) ?: throw e
+            work.igor.telephone.horsligne.ModeDegrade.transcritSiActif(ctx, wav, mime, sonde = false) ?: throw e
         }
     }
     private var micro: RobinetPcm? = null

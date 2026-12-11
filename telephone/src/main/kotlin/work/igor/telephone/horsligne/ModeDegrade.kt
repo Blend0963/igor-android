@@ -32,7 +32,7 @@ import work.igor.commun.degrade.OutilsLocaux
 import work.igor.commun.degrade.PlafondDegrade
 import work.igor.commun.degrade.SupportPlafond
 import work.igor.commun.horsligne.CopieAgenda
-import work.igor.commun.horsligne.EtatMaison
+import work.igor.commun.horsligne.SondeSite
 import work.igor.commun.meteo.LieuMeteo
 import work.igor.commun.meteo.MeteoComplete
 import work.igor.telephone.HttpTransport
@@ -71,9 +71,34 @@ object ModeDegrade {
     /** Le rôle de cet appareil y a droit (le dernier connu, sinon celui de la copie). */
     private fun roleOk(): Boolean = DeviceRules.modeDegrade(House.me.value?.role)
 
-    /** Le mode dégradé sert maintenant : le site injoignable, le rôle, une clé. */
-    fun actif(ctx: Context): Boolean =
-        House.etat.value == EtatMaison.SITE_INJOIGNABLE && roleOk() && runCatching { garde(ctx).cle() != null }.getOrDefault(false)
+    /**
+     * Le mode dégradé sert maintenant : le site injoignable depuis moins de 2 min ([House.injoignable]), le rôle, une
+     * clé (déchiffrée hors du fil principal).
+     */
+    suspend fun actif(ctx: Context): Boolean =
+        House.injoignable() && roleOk() && withContext(Dispatchers.IO) { runCatching { garde(ctx).cle() != null }.getOrDefault(false) }
+
+    /**
+     * Le site répond-il de nouveau ? `me` avec 4 s au plus ([SondeSite]) ; revenu, le suivi de la maison repasse en
+     * direct (ce qui verse aussi la file des échanges).
+     */
+    private suspend fun sonde(ctx: Context): Boolean {
+        val app = ctx.applicationContext
+        return SondeSite.repond(fond) {
+            val c = Site.client(app, SondeSite.DELAI_MS.toInt()) ?: throw work.igor.commun.SiteException(0, "Cet appareil n'est pas appairé.")
+            try {
+                c.me()
+                House.reussi()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                House.panne(e)
+                throw e
+            } finally {
+                Site.keep(app, c)
+            }
+        }
+    }
 
     private fun porte(ctx: Context): Porte? = runCatching { Site.client(ctx.applicationContext, 20_000)?.porte() }.getOrNull()
 
@@ -146,8 +171,9 @@ object ModeDegrade {
 
     /** Le secours de la conversation ([work.igor.commun.Talk]) : [contexte] rend l'application, une fois connue. */
     fun secours(contexte: () -> Context?): SecoursConversation = object : SecoursConversation {
-        override fun actif(): Boolean = contexte()?.let(::actif) == true
+        override suspend fun actif(): Boolean = contexte()?.let { actif(it) } == true
         override fun panne(e: Throwable) = House.panne(e)
+        override suspend fun siteRevenu(): Boolean = contexte()?.let { sonde(it) } == true
 
         override suspend fun demande(question: String, voix: Boolean): Reply {
             val ctx = contexte() ?: throw work.igor.commun.degrade.MistralException("Cet appareil n'est pas appairé.")
@@ -167,9 +193,15 @@ object ModeDegrade {
         }
     }
 
-    /** La transcription de secours du micro en direct (le site injoignable) ; null : le mode dégradé ne sert pas. */
-    suspend fun transcritSiActif(ctx: Context, audio: ByteArray, mime: String): String? =
-        if (actif(ctx)) secours { ctx.applicationContext }.transcrit(audio, mime) else null
+    /**
+     * La transcription de secours du micro en direct (le site injoignable) ; null : le mode dégradé ne sert pas.
+     * [sonde] : le site est d'abord réessayé (4 s au plus) ; faux juste après une panne du site.
+     */
+    suspend fun transcritSiActif(ctx: Context, audio: ByteArray, mime: String, sonde: Boolean = true): String? {
+        if (!actif(ctx)) return null
+        if (sonde && sonde(ctx)) return null
+        return secours { ctx.applicationContext }.transcrit(audio, mime)
+    }
 
     /** HTTPS d'Android, aucune redirection suivie, 20 s de lecture ; la clé lue au dernier moment dans le coffre. */
     private fun mistral(ctx: Context) = ClientMistral(HttpTransport(20_000), { garde(ctx).cle() })

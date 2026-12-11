@@ -113,6 +113,12 @@ object House {
     /** Une panne du site vue ailleurs (la conversation) : dite au suivi de la maison. */
     fun panne(e: Throwable) = suivi.echec(e)
 
+    /** Le site a répondu ailleurs (le flux de la connexion permanente ouvert, la sonde du mode dégradé). */
+    fun reussi() = suivi.reussi()
+
+    /** Le site est injoignable d'après une panne de moins de 2 min (le mode dégradé) ; ensuite il est réessayé. */
+    fun injoignable(): Boolean = suivi.injoignable()
+
     private suspend fun <T> withClient(timeoutMs: Int, block: suspend (SiteClient) -> T): T {
         val ctx = context ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
         val c = Site.client(ctx, timeoutMs) ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")

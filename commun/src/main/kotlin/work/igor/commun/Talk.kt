@@ -27,8 +27,16 @@ data class Said(
  * injoignable »).
  */
 interface SecoursConversation {
-    fun actif(): Boolean
+    /** Suspendue : la clé est lue (déchiffrée) hors du fil principal. */
+    suspend fun actif(): Boolean
     fun panne(e: Throwable) {}
+    /**
+     * En mode dégradé, avant Mistral : le site répond-il de nouveau (un essai court, 4 s au plus) ? Vrai : il est revenu,
+     * la question lui va. Une seule panne passagère ne laisse pas la conversation sur Mistral.
+     */
+    suspend fun siteRevenu(): Boolean = false
+    /** Avant une question au site : les échanges gardés du mode dégradé lui sont versés d'abord (borné dans le temps). */
+    suspend fun avantSite() {}
     suspend fun demande(question: String, voix: Boolean): Reply
     suspend fun transcrit(audio: ByteArray, mime: String): String
 }
@@ -72,7 +80,9 @@ class Talk(
         _busy.value = Busy.Thinking
         try {
             // Le site injoignable : Mistral depuis l'appareil, sans images (rien ne part de plus que la question).
-            if (secours?.actif() == true) { degrade(q, images.isNotEmpty(), dite); return }
+            // Mais le site est réessayé d'abord (4 s au plus) : revenu, la question lui va.
+            if (secours?.actif() == true && !secours.siteRevenu()) { degrade(q, images.isNotEmpty(), dite); return }
+            secours?.avantSite()
             val r = when {
                 images.isNotEmpty() -> askWith!!(q, images)
                 dite && askSpoken != null -> askSpoken.invoke(q)
@@ -109,7 +119,7 @@ class Talk(
     /** La transcription : Mistral en mode dégradé, sinon le site (et Mistral si le site s'avère injoignable). */
     private suspend fun transcrit(audio: ByteArray, mime: String): String {
         val s = secours
-        if (s != null && s.actif()) return s.transcrit(audio, mime)
+        if (s != null && s.actif() && !s.siteRevenu()) return s.transcrit(audio, mime)
         return try {
             transcribe(audio, mime)
         } catch (e: CancellationException) {
