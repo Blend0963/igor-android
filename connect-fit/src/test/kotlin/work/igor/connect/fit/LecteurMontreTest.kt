@@ -200,6 +200,8 @@ class LecteurMontreTest {
         assertEquals(FabriqueFit.DEBUT_SUIVI_COMPLET.toEpochMilli(), p.t)
         assertEquals(10.0, p.intensite, 0.01)
         assertEquals(60, p.gainS)
+        // Le gain est celui de chaque point (le site les additionne) : jamais un cumul, jamais des différences.
+        assertTrue(j.solaire.all { it.gainS == 60 })
         assertEquals(j.solaire.sortedBy { it.t }, j.solaire)
     }
 

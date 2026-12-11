@@ -471,6 +471,9 @@ object Lecteur {
             .sortedBy { it.debut }
             .groupBy { Instant.ofEpochMilli(it.debut).atZone(zone).toLocalDate() }
         // L'état de la montre : la recharge solaire (intensité en %, gain en ms) et la batterie (%), un point par heure t.
+        // Le gain du message 318 est celui du point seul, pas un cumul : Gadgetbridge (SolarChargingStats.computeGainMillis)
+        // additionne les points pour le gain du jour, comme le site. Il n'est donc pas converti en différences. Non vérifié
+        // sur la vraie montre : le message 318 n'est pas dans le SDK FIT public.
         val solaire = sortedMapOf<Long, PointSolaire>()
         val batterie = sortedMapOf<Long, PointBatterie>()
         for (r in records) {
