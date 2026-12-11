@@ -109,7 +109,17 @@ object Lecteur {
     private val VO2MAX = 10.0..100.0
     private val POURCENT = 0.0..100.0
     private const val RECUPERATION_MAX_H = 7 * 24
-    private const val PUISSANCE_MAX = 4_000
+    // Celles du site (montre-contrat.ts) : une seule valeur au-delà, et le site refuse toute la séance (400).
+    private const val PUISSANCE_MAX = 3_000
+    private const val CADENCE_MAX = 400
+    private const val TOURS_MAX = 1_000
+    private const val FLUX_T_MAX = 7 * 86_400
+    private val TEMP_FLUX = -80..80
+    private val ALT_FLUX = -1_000.0..10_000.0
+    private val VITESSE_FLUX = 0.0..200.0
+    private const val DISTANCE_MAX = 10_000_000.0
+    private const val DENIVELE_MAX = 100_000.0
+    private const val CALORIES_MAX = 100_000
     private val TEMPERATURE = -40.0..85.0
     private val VFC_MS = 1..500
     /** Un fichier METRICS ou HRV : ses dates à ±31 jours de sa création, 31 au plus. */
@@ -223,19 +233,22 @@ object Lecteur {
             val p = points.getOrPut(t) { Point(t) }
             val lat = r.positionLat
             val lon = r.positionLong
-            if (lat != null && lon != null) {
+            if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
                 p.lat = lat; p.lon = lon
             }
-            (r.enhancedAltitude ?: r.altitude?.toDouble())?.let { p.alt = it }
+            (r.enhancedAltitude ?: r.altitude?.toDouble())?.takeIf { it in ALT_FLUX }?.let { p.alt = it }
             r.heartRate?.takeIf { Pouls.valide(it) }?.let { p.bpm = it }
             r.cadence?.let { p.cadence = it + (r.fractionalCadence ?: 0f).toDouble() }
             r.distance?.let { p.distance = it }
-            (r.enhancedSpeed ?: r.speed?.toDouble())?.let { p.vitesse = it }
-            r.temperature?.let { p.temp = it.toDouble() }
+            (r.enhancedSpeed ?: r.speed?.toDouble())?.takeIf { it in VITESSE_FLUX }?.let { p.vitesse = it }
+            r.temperature?.takeIf { it in TEMP_FLUX }?.let { p.temp = it.toDouble() }
             r.power?.takeIf { it in 0..PUISSANCE_MAX }?.let { p.puissance = it }
         }
         val debutS = sessions.mapNotNull { it.startTime }.minOrNull() ?: points.keys.firstOrNull() ?: id.timeCreated
             ?: return Lu.Abime("séance sans date")
+        // Le flux se compte depuis le début de la séance (0 à 7 jours, borne du site) : un point d'avant (la montre
+        // enregistre parfois avant le départ) ou d'après est oublié, jamais un « t » négatif.
+        points.keys.removeAll { it < debutS || it - debutS > FLUX_T_MAX }
         val creeS = id.timeCreated ?: debutS
         val nomProfil = Wire.nomProfil(session?.sportProfileName)
         val activite = Activites.deFit(session?.sport, session?.subSport, nomProfil)
@@ -249,7 +262,7 @@ object Lecteur {
             lon = colonne(tous) { it.lon },
             alt = colonne(tous) { it.alt },
             bpm = colonne(tous) { it.bpm },
-            cadence = colonne(tous) { p -> p.cadence?.let { (it * parJambe).roundToInt() } },
+            cadence = colonne(tous) { p -> p.cadence?.let { (it * parJambe).roundToInt() }?.takeIf { it in 0..CADENCE_MAX } },
             vitesse = colonne(tous) { it.vitesse },
             temp = colonne(tous) { it.temp },
             puissance = colonne(tous) { it.puissance },
@@ -260,7 +273,7 @@ object Lecteur {
             sessions.size > 1 -> sessions.mapNotNull { x -> x.startTime?.let { it + (x.totalElapsedTime ?: 0.0) } }.maxOrNull()
                 ?.let { (it - debutS).roundToInt() }
             else -> session?.totalElapsedTime?.roundToInt()
-        } ?: derniere?.let { (it - debutS).toInt() } ?: 0
+        }?.coerceIn(0, FLUX_T_MAX) ?: derniere?.let { (it - debutS).toInt() } ?: 0
         val altitudes = points.values.mapNotNull { it.alt }
         val bpms = points.values.mapNotNull { it.bpm }
         val cadences = points.values.mapNotNull { it.cadence }.filter { it > 0 }
@@ -274,8 +287,8 @@ object Lecteur {
 
         val tours = records.filterIsInstance<FitLap>().mapNotNull { lap ->
             val debut = lap.startTime ?: return@mapNotNull null
-            Tour(debut * 1000, lap.totalElapsedTime?.roundToInt() ?: 0, lap.totalDistance)
-        }.sortedBy { it.debut }
+            Tour(debut * 1000, lap.totalElapsedTime?.roundToInt()?.coerceIn(0, FLUX_T_MAX) ?: 0, lap.totalDistance?.takeIf { it in 0.0..DISTANCE_MAX })
+        }.sortedBy { it.debut }.take(TOURS_MAX)
 
         // Ce que la montre calcule pour la séance : sessions d'abord, puis PHYSIOLOGICAL_METRICS (comme Gadgetbridge).
         val physio = records.filterIsInstance<FitPhysiologicalMetrics>().lastOrNull()
@@ -309,14 +322,15 @@ object Lecteur {
             sport = mot,
             debut = debutS * 1000,
             dureeS = duree,
-            distanceM = somme { it.totalDistance } ?: points.values.mapNotNull { it.distance }.maxOrNull() ?: distanceDesPositions(points.values),
-            dPlus = somme { it.totalAscent?.toDouble() } ?: denivele(altitudes, monte = true),
-            dMoins = somme { it.totalDescent?.toDouble() } ?: denivele(altitudes, monte = false),
-            calories = somme { it.totalCalories?.toDouble() }?.roundToInt(),
+            distanceM = (somme { it.totalDistance } ?: points.values.mapNotNull { it.distance }.maxOrNull() ?: distanceDesPositions(points.values))
+                ?.takeIf { it in 0.0..DISTANCE_MAX },
+            dPlus = (somme { it.totalAscent?.toDouble() } ?: denivele(altitudes, monte = true))?.takeIf { it in 0.0..DENIVELE_MAX },
+            dMoins = (somme { it.totalDescent?.toDouble() } ?: denivele(altitudes, monte = false))?.takeIf { it in 0.0..DENIVELE_MAX },
+            calories = somme { it.totalCalories?.toDouble() }?.roundToInt()?.takeIf { it in 0..CALORIES_MAX },
             poulsMoy = poulsMoySessions ?: bpms.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
             poulsMax = sessions.mapNotNull { it.maxHeartRate?.takeIf { b -> Pouls.valide(b) } }.maxOrNull() ?: bpms.maxOrNull(),
             cadenceMoy = (cadenceSession?.toDouble() ?: cadences.takeIf { it.isNotEmpty() }?.average())
-                ?.let { (it * parJambe).roundToInt() },
+                ?.let { (it * parJambe).roundToInt() }?.takeIf { it in 0..CADENCE_MAX },
             tours = tours,
             flux = flux,
             fitId = "f-$serie-$creeS",
