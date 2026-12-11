@@ -16,6 +16,7 @@ import com.mapbox.geojson.Polygon
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.ClickInteraction
 import com.mapbox.maps.EdgeInsets
+import com.mapbox.maps.LayerPosition
 import com.mapbox.maps.MapInitOptions
 import com.mapbox.maps.MapLoadingErrorType
 import com.mapbox.maps.MapboxExperimental
@@ -26,7 +27,9 @@ import com.mapbox.maps.ScreenCoordinate
 import com.mapbox.maps.SourceQueryOptions
 import com.mapbox.maps.Style
 import com.mapbox.maps.extension.style.expressions.generated.Expression
+import com.mapbox.maps.extension.style.layers.Layer
 import com.mapbox.maps.extension.style.layers.addLayer
+import com.mapbox.maps.extension.style.layers.addLayerBelow
 import com.mapbox.maps.extension.style.layers.generated.circleLayer
 import com.mapbox.maps.extension.style.layers.generated.fillLayer
 import com.mapbox.maps.extension.style.layers.generated.hillshadeLayer
@@ -80,8 +83,10 @@ import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PaletteExplorer
 import work.igor.commun.explorer.guidage.RognageTrace
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.PoliceCarte
 import work.igor.commun.explorer.PoisMapbox
 import work.igor.commun.explorer.StylesCarte
+import work.igor.commun.explorer.StylesIgorGeo
 import work.igor.commun.explorer.ThemeApplique
 import work.igor.commun.explorer.ThemeCarte
 import work.igor.commun.explorer.guidage.DegradeTrafic
@@ -102,8 +107,13 @@ import work.igor.explorer.ecrans.ui.Pictos
  * styles des autres fonds, éclairage, réglages) sont dans `commun` et `explorer-ecrans` ; ici, seulement les appels
  * au moteur.
  *
- * - Deux thèmes, tous deux sur Mapbox Standard (PaletteExplorer.configStandard) : IGOR (le style donné par igor-geo
+ * - Deux thèmes sur Mapbox Standard (PaletteExplorer.configStandard) : IGOR (le style donné par igor-geo
  *   ou Standard, recoloré en noir, thème « monochrome ») et MAPBOX (Standard tel quel, éclairé au choix).
+ * - Deux thèmes à nous, LAGUNE (thème lagon) et ARDOISE : le style complet servi par igor-geo (« styles/… », signé
+ *   par le site, sur les données Mapbox Streets), rechargé à chaque changement de variante (jour, nuit) ou de police ;
+ *   ni recoloration ni configuration de Standard. Les calques d'Igor vont sous son repère « igor-repere-calques »
+ *   (sous les noms). S'il ne charge pas : Standard avec la configuration du thème Igor, sans toucher au choix gardé ;
+ *   la carte de secours seulement si Standard échoue à son tour.
  *   Changer de thème recharge le style (aucune couleur d'Igor ne reste) ; changer d'éclairage, non. Dans les deux, les
  *   lieux sont les épingles d'Igor ([fond]) : les étiquettes de lieux de Mapbox ne sont jamais montrées.
  * - Secours : si le style de Mapbox ne se charge pas (jeton refusé, Mapbox injoignable), la carte d'Igor servie par
@@ -172,6 +182,12 @@ class CarteMapbox(
     private var dernierePosition = 0L
     /** La signature posée par cette carte (SignatureSite), tant que le fond passe par le site. */
     private var signature: SignatureSite? = null
+    /** La police des étiquettes des thèmes LAGUNE et ARDOISE. */
+    private var police: PoliceCarte = PoliceCarte.OSWALD
+    /** Le style chargé (ou en train de l'être) est celui d'igor-geo pour LAGUNE ou ARDOISE (ni Standard, ni recoloré). */
+    private var styleIgor = false
+    /** La clé (« thème|clair|police ») du style d'igor-geo demandé ; gardée après un repli, pour ne pas réessayer la même. */
+    private var styleIgorCharge: String? = null
 
     init {
         // Avant la première position : la France entière.
@@ -204,9 +220,12 @@ class CarteMapbox(
                 inclinaison.geste(c.pitch, c.zoom)
             }
         })
-        // Le style de Mapbox refusé ou injoignable : la carte de secours d'Igor, si igor-geo est là.
+        // Le style d'igor-geo (Lagune, Ardoise) refusé : Standard au thème Igor. Le style de Mapbox refusé ou
+        // injoignable : la carte de secours d'Igor, si igor-geo est là.
         carte.subscribeMapLoadingError { e ->
-            if (e.type == MapLoadingErrorType.STYLE && !secours && geo != null) vue.post { passeAuSecours() }
+            if (e.type == MapLoadingErrorType.STYLE && !secours) vue.post {
+                if (styleIgor) replie() else if (geo != null) passeAuSecours()
+            }
         }
         ecouteLesLieux()
     }
@@ -218,7 +237,7 @@ class CarteMapbox(
         val p = perso
         // Un thème d'Igor à moi : le style complet que le site en rend (sur les tuiles de la carte d'Igor, signées).
         if (p is ThemeApplique.StyleSite) {
-            if (persoCharge != p.cle) { persoCharge = p.cle; signe(true); styleDuSite(p.chemin, p.parametres) }
+            if (persoCharge != p.cle) { persoCharge = p.cle; styleIgor = false; signe(true); styleDuSite(p.chemin, p.parametres) }
             return
         }
         if (secours) { secoursEclaire(); return }
@@ -226,10 +245,32 @@ class CarteMapbox(
         if (p is ThemeApplique.Standard) {
             if (persoCharge == p.cle) { style?.let(::recolore); return }
             persoCharge = p.cle
+            styleIgor = false
             signe(false)
             charge(Style.STANDARD)
             return
         }
+        // Lagune, Ardoise : le style d'igor-geo, rechargé quand la variante ou la police change.
+        if (theme.styleIgorGeo) {
+            val cle = "$theme|${eclairage.clair}|$police"
+            if (styleIgorCharge == cle) { if (!styleIgor) style?.let(::recolore); return }
+            styleIgorCharge = cle
+            themeCharge = null
+            if (geo == null) { replie(); return }
+            styleIgor = true
+            signe(true)
+            styleDuSite(
+                StylesIgorGeo.chemin(theme),
+                StylesIgorGeo.parametres(eclairage.clair, police, b3 = true),
+                // Arrivé trop tard (un autre thème, une autre variante entre-temps) : laissé.
+                encore = { styleIgor && styleIgorCharge == cle && perso == null && !secours },
+                // Le site n'a pas rendu le style : le même repli qu'un style refusé par le moteur.
+                siEchec = ::replie,
+            )
+            return
+        }
+        styleIgorCharge = null
+        styleIgor = false
         signe(false)
         val s = style
         if (themeCharge == theme) { s?.let(::recolore); return }
@@ -238,18 +279,39 @@ class CarteMapbox(
         charge(if (theme == ThemeCarte.MAPBOX) Style.STANDARD else styleMapbox ?: Style.STANDARD)
     }
 
+    /** La police des étiquettes de Lagune et Ardoise : le style est rechargé si l'un d'eux est montré (sa clé change). */
+    override fun police(p: PoliceCarte) {
+        if (p == police) return
+        police = p
+        if (theme.styleIgorGeo && perso == null && !secours) theme(theme, eclairage)
+    }
+
+    /**
+     * Le style d'igor-geo n'a pas chargé (site sans réponse, style refusé par le moteur) : Standard avec la
+     * configuration du thème Igor ([recolore], car [styleIgor] est faux), sans signature. Le thème choisi reste
+     * LAGUNE ou ARDOISE (rien n'est gardé) ; si Standard échoue à son tour, la carte de secours ([passeAuSecours]).
+     */
+    private fun replie() {
+        styleIgor = false
+        themeCharge = null
+        signe(false)
+        charge(Style.STANDARD)
+    }
+
     /** Un de mes thèmes, ou null (retour au thème Igor ou Mapbox) : la carte recharge ce qu'il faut. */
     override fun themePerso(applique: ThemeApplique?) {
         if (applique == perso) return
         perso = applique
         persoCharge = null
         themeCharge = null
+        styleIgorCharge = null
         secoursClair = null
         theme(theme, eclairage)
     }
 
     private fun passeAuSecours() {
         secours = true
+        styleIgor = false
         themeCharge = null
         signe(true)
         secoursEclaire()
@@ -280,10 +342,21 @@ class CarteMapbox(
         fournisseur?.eteins()
     }
 
-    private fun styleDuSite(chemin: String, parametres: Map<String, String>) {
+    /**
+     * Un style rendu par le site. [encore] : ce style est-il toujours voulu à son arrivée (sinon il est laissé) ;
+     * [siEchec] est appelé si le site ne le rend pas (sans igor-geo : rien n'est appelé).
+     */
+    private fun styleDuSite(
+        chemin: String,
+        parametres: Map<String, String>,
+        encore: () -> Boolean = { true },
+        siEchec: (() -> Unit)? = null,
+    ) {
         val g = geo ?: return
         scope.launch {
-            val texte = runCatching { g.get(chemin, parametres).toString() }.getOrNull() ?: return@launch
+            val texte = runCatching { g.get(chemin, parametres).toString() }.getOrNull()
+            if (!encore()) return@launch
+            if (texte == null) { siEchec?.invoke(); return@launch }
             charge(StylesCarte.absolu(texte, g.base))
         }
     }
@@ -294,9 +367,9 @@ class CarteMapbox(
         carte.loadStyle(styleOuAdresse) { s ->
             style = s
             images.clear()
-            if (!secours) recolore(s)
+            if (!secours && !styleIgor) recolore(s)
             calquesDuMoteur(s)
-            CoucheRandonnee.applique(s, randonnee, !secours, varianteClaire())
+            CoucheRandonnee.applique(s, randonnee, mapbox = !secours && !styleIgor, varianteClaire(), sous = repereIgorGeo(s))
             fond(s)
             couches(s)
             Couche.entries.forEach { remets(s, it) }
@@ -308,7 +381,11 @@ class CarteMapbox(
      * est refusée sans dommage (une erreur rendue, ou levée : dans les deux cas les suivantes sont posées quand même).
      */
     private fun recolore(s: Style) {
-        val config = (perso as? ThemeApplique.Standard)?.config ?: PaletteExplorer.configStandard(theme, eclairage)
+        // Le style d'igor-geo n'est pas Standard : rien à configurer.
+        if (styleIgor) return
+        // Lagune ou Ardoise sur Standard : c'est le repli, à la configuration du thème Igor.
+        val config = (perso as? ThemeApplique.Standard)?.config
+            ?: PaletteExplorer.configStandard(if (theme.styleIgorGeo) ThemeCarte.IGOR else theme, eclairage)
         for ((nom, v) in config) {
             runCatching {
                 val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
@@ -330,13 +407,26 @@ class CarteMapbox(
     /** Un calque ou une expression de style écrits en JSON par `commun`, pour le moteur. */
     private fun valeur(json: String): Value? = Value.fromJson(json).value
 
-    private fun pose(s: Style, calque: String) { valeur(calque)?.let { v -> runCatching { s.addStyleLayer(v, null) } } }
+    /** Le repère du style d'igor-geo (sous les noms), s'il existe dans ce style ; sinon null : au-dessus de tout, comme avant. */
+    private fun repereIgorGeo(s: Style): String? = REPERE.takeIf { s.styleLayerExists(it) }
+
+    /** Un calque d'Igor écrit en JSON, sous le repère du style d'igor-geo s'il en a un (sinon au-dessus de tout). */
+    private fun pose(s: Style, calque: String) {
+        val position = repereIgorGeo(s)?.let { LayerPosition(null, it, null) }
+        valeur(calque)?.let { v -> runCatching { s.addStyleLayer(v, position) } }
+    }
+
+    /** Un calque d'Igor du moteur, sous le repère du style d'igor-geo s'il en a un. */
+    private fun ajoute(s: Style, calque: Layer) {
+        val r = repereIgorGeo(s)
+        if (r != null) s.addLayerBelow(calque, r) else s.addLayer(calque)
+    }
 
     private fun regle(s: Style, calque: String, propriete: String, v: Value?) {
         if (v != null && s.styleLayerExists(calque)) runCatching { s.setStyleLayerProperty(calque, propriete, v) }
     }
 
-    private val clair get() = theme == ThemeCarte.MAPBOX && eclairage.clair
+    private val clair get() = (theme == ThemeCarte.MAPBOX || styleIgor) && eclairage.clair
 
     /**
      * Les sources et les calques des lieux du fond, une fois par style, sous les couches d'Igor : les lieux de Mapbox
@@ -371,7 +461,8 @@ class CarteMapbox(
      */
     private fun regleLeFond(s: Style) {
         fun visible(oui: Boolean) = Value.valueOf(if (oui) "visible" else "none")
-        if (!secours) {
+        // Ni Standard sur la carte de secours, ni dans le style d'igor-geo : pas d'import « basemap » à régler.
+        if (!secours && !styleIgor) {
             runCatching { s.setStyleImportConfigProperty("basemap", "showPointOfInterestLabels", Value.valueOf(false)) }
             runCatching { s.setStyleImportConfigProperty("basemap", "showTransitLabels", Value.valueOf(false)) }
         }
@@ -431,7 +522,7 @@ class CarteMapbox(
 
     override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {
         randonnee = vue
-        style?.let { CoucheRandonnee.applique(it, vue, !secours, varianteClaire()) }
+        style?.let { CoucheRandonnee.applique(it, vue, mapbox = !secours && !styleIgor, varianteClaire(), sous = repereIgorGeo(it)) }
     }
 
     // --- les calques que le moteur dessine (trafic et relief : Mapbox seulement) ---
@@ -446,7 +537,7 @@ class CarteMapbox(
             if (mapbox && Calque.TRAFIC in calques) {
                 if (!s.styleSourceExists(TRAFIC)) {
                     s.addSource(vectorSource(TRAFIC) { url("mapbox://mapbox.mapbox-traffic-v1") })
-                    s.addLayer(lineLayer(TRAFIC, TRAFIC) {
+                    ajoute(s, lineLayer(TRAFIC, TRAFIC) {
                         sourceLayer("traffic")
                         lineWidth(3.0); lineCap(LineCap.ROUND); lineEmissiveStrength(1.0)
                         lineColor(Expression.match(Expression.get("congestion"),
@@ -464,7 +555,7 @@ class CarteMapbox(
             if (mapbox && Calque.RELIEF in calques) {
                 if (!s.styleSourceExists(RELIEF)) {
                     s.addSource(rasterDemSource(RELIEF) { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })
-                    s.addLayer(hillshadeLayer(OMBRAGE, RELIEF) { hillshadeExaggeration(0.35) })
+                    ajoute(s, hillshadeLayer(OMBRAGE, RELIEF) { hillshadeExaggeration(0.35) })
                 }
                 s.setTerrain(terrain(RELIEF) { exaggeration(1.3) })
             } else if (s.styleSourceExists(RELIEF)) {
@@ -789,22 +880,22 @@ class CarteMapbox(
             val z = src(c, "zone"); val l = src(c, "lignes"); val p = src(c, "points")
             runCatching {
                 s.addSource(geoJsonSource(z) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
-                s.addLayer(fillLayer(z, z) { fillColor(Expression.get("couleur")); fillOpacity(Expression.get("opacite")); fillEmissiveStrength(1.0) })
+                ajoute(s, fillLayer(z, z) { fillColor(Expression.get("couleur")); fillOpacity(Expression.get("opacite")); fillEmissiveStrength(1.0) })
                 // L'itinéraire : lineMetrics, pour les colorer selon le trafic en dégradé (line-gradient, DegradeTrafic).
                 s.addSource(geoJsonSource(l) { featureCollection(FeatureCollection.fromFeatures(emptyList())); if (c.degradee) lineMetrics(true) })
                 // Le liseré d'un sentier ou d'une ligne de transport, sous la ligne.
                 pose(s, CalquesPoints.liseres("$l-lisere", l))
-                s.addLayer(lineLayer("$l-halo", l) {
+                ajoute(s, lineLayer("$l-halo", l) {
                     filter(Expression.eq(Expression.get("halo"), Expression.literal(true)))
                     lineColor(Expression.get("couleur")); lineWidth(Expression.product(Expression.get("largeur"), Expression.literal(2.2)))
                     lineOpacity(0.28); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND); lineEmissiveStrength(1.0)
                 })
-                s.addLayer(lineLayer(l, l) {
+                ajoute(s, lineLayer(l, l) {
                     filter(Expression.eq(Expression.get("pointillee"), Expression.literal(false)))
                     lineColor(Expression.get("couleur")); lineWidth(Expression.get("largeur")); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
                     lineEmissiveStrength(1.0)
                 })
-                s.addLayer(lineLayer("$l-tirets", l) {
+                ajoute(s, lineLayer("$l-tirets", l) {
                     filter(Expression.eq(Expression.get("pointillee"), Expression.literal(true)))
                     lineColor(Expression.get("couleur")); lineWidth(Expression.get("largeur")); lineDasharray(listOf(1.5, 1.5))
                     lineEmissiveStrength(1.0)
@@ -814,13 +905,13 @@ class CarteMapbox(
                 s.addSource(geoJsonSource(p) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
                 // Une couche bornée par le zoom (les stations, les incidents) : « minzoom » sur chacun de ses calques.
                 val zmin = c.zoomMin
-                s.addLayer(circleLayer("$p-pastille", p) {
+                ajoute(s, circleLayer("$p-pastille", p) {
                     filter(Expression.eq(Expression.get("image"), Expression.literal("")))
                     circleColor(Expression.get("couleur")); circleRadius(Expression.get("rayon"))
                     circleStrokeColor(Expression.get("bord")); circleStrokeWidth(2.0)
                     circleEmissiveStrength(1.0)
                 })
-                s.addLayer(symbolLayer(p, p) {
+                ajoute(s, symbolLayer(p, p) {
                     // Les épingles ont leur calque (la pointe sur le lieu) : ici, les pastilles rondes et les titres.
                     filter(Expression.eq(Expression.get("forme"), Expression.literal("")))
                     iconImage(Expression.get("image")); iconAllowOverlap(true)
@@ -1011,6 +1102,8 @@ class CarteMapbox(
         /** Le point du véhicule en route : à 75 % de la hauteur de la carte, en partant du haut. */
         const val POINT_EN_ROUTE = 0.75
         const val RELIEF = "igor-relief"
+        /** Le repère des styles d'igor-geo (Lagune, Ardoise) : les calques d'Igor vont dessous, sous les noms. */
+        const val REPERE = "igor-repere-calques"
         const val OMBRAGE = "igor-ombrage"
         /** Le zoom du suivi quand le guidage n'en donne pas. */
         const val ZOOM_SUIVI = 16.0
