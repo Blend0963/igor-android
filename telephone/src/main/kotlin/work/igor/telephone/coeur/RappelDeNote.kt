@@ -3,8 +3,10 @@ package work.igor.telephone.coeur
 import work.igor.commun.coeur.Attente
 import work.igor.commun.coeur.ClientRappels
 import work.igor.commun.coeur.FileNotes
+import work.igor.commun.coeur.NiveauIgor
 import work.igor.commun.coeur.Note
 import work.igor.commun.coeur.Reveils
+import work.igor.commun.coeur.SorteNote
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -46,10 +48,23 @@ object RappelDeNote {
     }
 
     /**
-     * Ce que dit le rappel : le titre de la note, jamais ses lignes (l'écran verrouillé les montrerait) ; « Note privée »
-     * pour une note gardée au modèle local. Le site compte les articles d'une liste à la livraison.
+     * Ce que dit le rappel, qui s'affiche sur l'écran verrouillé : jamais les lignes de la note. Une note gardée au
+     * modèle local : « Note privée » ; fermée à Igor : « Votre note » ; sinon son titre, mais seulement s'il vient d'une
+     * vraie ligne de titre (`# …`, la première ligne écrite) : sans elle, le site prend la première ligne du texte
+     * (« Code du portail 4521 »), et le rappel dit « Note » ou « Liste ». Le site compte les articles d'une liste.
      */
-    fun texte(n: Note): String = if (n.local) "Note privée" else n.titre.trim().ifEmpty { "Note" }.take(ClientRappels.TEXTE_MAX)
+    fun texte(n: Note): String = when {
+        n.local -> "Note privée"
+        n.igor == NiveauIgor.FERMEE -> "Votre note"
+        else -> ligneDeTitre(n.corps) ?: if (n.sorte == SorteNote.LISTE) "Liste" else "Note"
+    }.take(ClientRappels.TEXTE_MAX)
+
+    /** Le texte de la ligne `# …` si c'est la première ligne écrite de [corps] ; null sinon. */
+    private fun ligneDeTitre(corps: String): String? =
+        corps.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+            ?.let { TITRE.matchEntire(it)?.groupValues?.get(1)?.trim() }?.ifEmpty { null }
+
+    private val TITRE = Regex("^# +(.*)$")
 
     /** Une note pas encore arrivée au site (créée hors ligne) ne peut pas encore porter de rappel : en mots ; null si elle le peut. */
     fun empechement(n: Note, file: FileNotes): String? =

@@ -20,8 +20,8 @@ import java.time.ZonedDateTime
 class RappelDeNoteTest {
     private val zone = ZoneId.of("Europe/Paris")
     private fun le(j: Int, h: Int, m: Int = 0) = ZonedDateTime.of(2026, 12, j, h, m, 0, 0, zone).toInstant().toEpochMilli()
-    private fun note(sorte: SorteNote = SorteNote.NOTE, local: Boolean = false, titre: String = "Banque") =
-        Note("3f2b8c1e-5a7d-4e2f-9b1c-0d4e6f8a2b3c", "", false, sorte, titre, "# $titre\n- [ ] lait\n- [x] pain", emptyList(), false, NiveauIgor.FERMEE, local, 1, 0, 0, "telephone", false)
+    private fun note(sorte: SorteNote = SorteNote.NOTE, local: Boolean = false, titre: String = "Banque", igor: NiveauIgor = NiveauIgor.LECTURE, corps: String = "# $titre\n- [ ] lait\n- [x] pain") =
+        Note("3f2b8c1e-5a7d-4e2f-9b1c-0d4e6f8a2b3c", "", false, sorte, titre, corps, emptyList(), false, igor, local, 1, 0, 0, "telephone", false)
 
     @Test fun `in one hour, this evening, tomorrow morning, a date`() {
         val m = le(11, 10, 12) + 30_000
@@ -46,6 +46,28 @@ class RappelDeNoteTest {
         assertEquals("Courses", RappelDeNote.texte(note(SorteNote.LISTE, titre = "Courses")))
         assertEquals("Note privée", RappelDeNote.texte(note(local = true)))
         assertEquals(500, RappelDeNote.texte(note(titre = "x".repeat(800))).length)
+    }
+
+    @Test fun `a note closed to Igor says only « Votre note », even with a title line`() {
+        assertEquals("Votre note", RappelDeNote.texte(note(igor = NiveauIgor.FERMEE)))
+        assertEquals("Votre note", RappelDeNote.texte(note(SorteNote.LISTE, titre = "Courses", igor = NiveauIgor.FERMEE)))
+        // Gardée au modèle local : « Note privée » d'abord.
+        assertEquals("Note privée", RappelDeNote.texte(note(local = true, igor = NiveauIgor.FERMEE)))
+        assertEquals("Banque", RappelDeNote.texte(note(igor = NiveauIgor.AJOUT)))
+    }
+
+    @Test fun `without a real title line, the first line of the text never goes on the lock screen`() {
+        // Le site prend la première ligne comme titre quand il n'y a pas de ligne « # … ».
+        val code = note(titre = "Code du portail 4521", corps = "Code du portail 4521\nderrière le pot")
+        assertEquals("Note", RappelDeNote.texte(code))
+        assertEquals("Liste", RappelDeNote.texte(note(SorteNote.LISTE, titre = "lait", corps = "- [ ] lait\n- [ ] pain")))
+        // Un titre plus bas que la première ligne, ou un « #mot-clé » sans espace, n'en est pas un.
+        assertEquals("Note", RappelDeNote.texte(note(titre = "4521", corps = "4521\n# Portail")))
+        assertEquals("Note", RappelDeNote.texte(note(titre = "#portail 4521", corps = "#portail 4521")))
+        assertEquals("Note", RappelDeNote.texte(note(titre = "", corps = "")))
+        assertEquals("Note", RappelDeNote.texte(note(titre = "x", corps = "#   \nx")))
+        // Une vraie ligne de titre, après des lignes vides : son texte.
+        assertEquals("Portail", RappelDeNote.texte(note(titre = "Portail", corps = "\n  # Portail  \n4521")))
     }
 
     @Test fun `a note still waiting to reach the site cannot carry a reminder yet`() {
