@@ -105,4 +105,11 @@ class ResumeTelephoneTest {
         t.oublie()
         assertTrue(t.liste().isEmpty())
     }
+
+    @Test fun `la reponse du site - envoye, site trop ancien (on arrete), ou on reessaie plus tard`() {
+        assertEquals(SuiteResume.ENVOYE, ResumeTelephone.suite(200))
+        assertEquals(SuiteResume.ENVOYE, ResumeTelephone.suite(204))
+        assertEquals(SuiteResume.ARRETER, ResumeTelephone.suite(404))
+        for (s in listOf(400, 401, 403, 429, 500, 502, 503)) assertEquals(s.toString(), SuiteResume.REESSAYER, ResumeTelephone.suite(s))
+    }
 }

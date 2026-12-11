@@ -13,6 +13,9 @@ import kotlin.math.abs
  * centième (≈ 1 km), seulement avec l'accord « Ici ». Pur.
  */
 
+/** Ce que fait le téléphone après un envoi : c'est parti, le site est trop ancien (on arrête jusqu'au prochain démarrage), ou on réessaiera. */
+enum class SuiteResume { ENVOYE, ARRETER, REESSAYER }
+
 /** « n messages de Prénom » dans une application. */
 data class MessagesResumes(val app: String, val de: String, val n: Int)
 
@@ -65,6 +68,13 @@ data class ResumeTelephone(
                 SEUILS.any { s -> (a.batterie >= s) != (b.batterie >= s) }
 
         private val SEUILS = listOf(20, 15)
+
+        /** 2xx : envoyé ; 404 : le site ne connaît pas cette porte (plus ancien) ; le reste (refus, trop de demandes, panne) : plus tard. */
+        fun suite(status: Int): SuiteResume = when (status) {
+            in 200..299 -> SuiteResume.ENVOYE
+            404 -> SuiteResume.ARRETER
+            else -> SuiteResume.REESSAYER
+        }
     }
 }
 

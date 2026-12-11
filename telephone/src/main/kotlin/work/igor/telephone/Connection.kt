@@ -143,6 +143,8 @@ class ConnectionService : Service() {
         Connection.register(work.igor.telephone.socle.SocleLink)
         // La montée en voiture : sur le socle, voiture ou autoradio démarrés, le Bluetooth allumé et connecté (Igor Liaison).
         Connection.register(work.igor.telephone.socle.MonteeLink)
+        // Le widget vivant v2 : le résumé du téléphone (batterie, casque, messages résumés), le téléphone seulement.
+        Connection.register(work.igor.telephone.resume.ResumeLink)
     }
 
     /** Android a refusé le premier plan (onCreate) : le service s'arrête sans rien lancer. */
