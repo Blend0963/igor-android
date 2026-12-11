@@ -24,8 +24,8 @@ class MomentsTest {
         assertNull(l.liste[1].mot)
     }
 
-    @Test fun `sans version 1, sans instant ou sans liste, rien n est lu`() {
-        assertNull(Moments.lis(liste(un).replace("\"v\":1", "\"v\":2")))
+    @Test fun `sans version connue, sans instant ou sans liste, rien n est lu`() {
+        assertNull(Moments.lis(liste(un).replace("\"v\":1", "\"v\":3")))
         assertNull(Moments.lis("""{"v":1,"liste":[]}"""))
         assertNull(Moments.lis("""{"v":1,"a":5}"""))
         assertNull(Moments.lis("""{"v":1,"a":-5,"liste":[]}"""))

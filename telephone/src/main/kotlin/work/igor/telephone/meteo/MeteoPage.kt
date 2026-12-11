@@ -16,7 +16,6 @@ import work.igor.commun.meteo.LieuMeteo
 import work.igor.commun.meteo.MeteoComplete
 import work.igor.telephone.coeur.appelCoeur
 import work.igor.telephone.coeur.enMots
-import work.igor.telephone.widgets.DonneesMeteoWidget
 import java.time.ZoneId
 
 /**
@@ -37,7 +36,15 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
     val onglets = OngletsMeteo.de(lieux, proche)
     val actuel = OngletsMeteo.choisi(choisi, onglets)
 
-    fun titre(id: String, m: MeteoComplete) = DonneesMeteoWidget.nom(id, m)
+    fun titre(id: String, m: MeteoComplete) = when (id) {
+        LieuMeteo.MAISON -> "Maison"
+        LieuMeteo.ICI -> when {
+            m.procheMaison -> "Ici · à la maison"
+            m.lieu.nom != "Ici" -> "Ici · ${m.lieu.nom}"
+            else -> "Ici"
+        }
+        else -> m.lieu.nom
+    }
 
     suspend fun charge(id: String, force: Boolean = false) {
         if (!force && pages[id] is PageMeteo.Prete) return

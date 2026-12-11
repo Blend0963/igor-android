@@ -40,7 +40,6 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
-import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.SiteException
@@ -49,7 +48,16 @@ import work.igor.commun.coeur.ClientAgenda
 import work.igor.commun.coeur.OccurrenceAgenda
 import work.igor.telephone.coeur.ChoixAgenda
 import work.igor.telephone.coeur.GrilleAgenda
-import work.igor.telephone.coeur.HeuresAgenda
+import work.igor.telephone.widgets.BarreAvancement
+import work.igor.telephone.widgets.CarteWidget
+import work.igor.telephone.widgets.Dessin
+import work.igor.telephone.widgets.EnTeteB
+import work.igor.telephone.widgets.OuvrezIgorWidget
+import work.igor.telephone.widgets.S
+import androidx.glance.ColorFilter
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.layout.ContentScale
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -60,7 +68,8 @@ import java.util.Locale
  * Le widget de l'agenda pour l'écran d'accueil (chantier « agenda et notes », § 3), étirable autant qu'on veut : le
  * contenu suit la taille (WidgetAgendaChoix, pur). Lu par le client signé du site (aucune clé dans le widget), au plus
  * toutes les 30 min, à l'ouverture de l'application et quand l'agenda change dans l'application ; la dernière lecture
- * est gardée (ce qu'il affiche seulement) pour les fois où le site ne répond pas. Pas d'écran verrouillé
+ * est gardée (ce qu'il affiche seulement) pour les fois où le site ne répond pas. Habillé comme le widget vivant B
+ * (croquis 100) : la forme qui compte est la grande forme mois (la date en tête, la grille, les rendez-vous du jour). Pas d'écran verrouillé
  * (`widgetCategory="home_screen"`). Réservé au téléphone ; avec le verrou d'Igor, les heures sans les titres.
  */
 
@@ -69,10 +78,16 @@ sealed interface EtatWidgetAgenda {
     /** Pas appairé, pas un téléphone, ou sans droit à l'agenda : « Ouvrez Igor ». */
     data object OuvrezIgor : EtatWidgetAgenda
     /** [masque] : le verrou d'Igor est choisi ; [occurrences] ne portent alors que leurs heures (WidgetAgendaChoix.masque). */
-    data class Pret(val agenda: Agenda, val occurrences: List<OccurrenceAgenda>, val masques: Set<String> = emptySet(), val masque: Boolean = false) : EtatWidgetAgenda {
+    /** [nouveaux] : les rendez-vous apparus depuis moins de 10 min (id → vu la première fois), pour leur bord dessiné. */
+    data class Pret(
+        val agenda: Agenda, val occurrences: List<OccurrenceAgenda>, val masques: Set<String> = emptySet(), val masque: Boolean = false,
+        val nouveaux: Map<String, Long> = emptyMap(),
+    ) : EtatWidgetAgenda {
         fun zone(): ZoneId = agenda.fuseau?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
         fun visibles() = occurrences.filter { it.calendrier !in masques }
         fun couleur(o: OccurrenceAgenda): Long = agenda.calendriers.firstOrNull { it.id == o.calendrier }?.couleur ?: ClientAgenda.SOURD
+        /** Le nom du calendrier (« Perso ») ; rien avec le verrou d'Igor (les heures seulement). */
+        fun nomCalendrier(o: OccurrenceAgenda): String = if (masque) "" else agenda.calendriers.firstOrNull { it.id == o.calendrier }?.nom ?: ""
     }
 }
 
@@ -108,18 +123,34 @@ internal object DonneesAgendaWidget {
                 } catch (_: Exception) { null }
             }
             if (r?.first == "refus") return EtatWidgetAgenda.OuvrezIgor
-            // Gardé : seulement ce que le widget affiche (ni lieu, ni notes, ni l'état de Nextcloud).
-            if (r != null) p.edit().putString("cal", WidgetAgendaChoix.cacheCalendriers(r.first)).putString("ev", WidgetAgendaChoix.cacheOccurrences(r.second))
-                .putLong("lu", System.currentTimeMillis()).apply()
+            // Gardé : seulement ce que le widget affiche (ni lieu, ni notes, ni l'état de Nextcloud) ; et, pour le bord
+            // dessiné des ajouts récents, les identifiants de la lecture et ceux apparus depuis moins de 10 min.
+            if (r != null) {
+                val ev = WidgetAgendaChoix.cacheOccurrences(r.second)
+                val ids = runCatching { ClientAgenda.lisOccurrences(ev).map { it.id }.toSet() }.getOrDefault(emptySet())
+                val maintenant = System.currentTimeMillis()
+                val nouveaux = AgendaB.nouveaux(lisNouveaux(p.getString("nouveaux", null)), p.getString("ids", null)?.let(::lisIds), ids, maintenant)
+                p.edit().putString("cal", WidgetAgendaChoix.cacheCalendriers(r.first)).putString("ev", ev)
+                    .putString("ids", ids.joinToString("\n")).putString("nouveaux", ecrisNouveaux(nouveaux))
+                    .putLong("lu", maintenant).apply()
+            }
         }
         val cal = p.getString("cal", null) ?: return EtatWidgetAgenda.OuvrezIgor
         val ev = p.getString("ev", null) ?: return EtatWidgetAgenda.OuvrezIgor
         val masque = acces == AccesWidgetAgenda.MASQUE
         return runCatching {
             val l = ClientAgenda.lisOccurrences(ev)
-            EtatWidgetAgenda.Pret(ClientAgenda.lisAgenda(cal), if (masque) WidgetAgendaChoix.masque(l) else l, masques, masque)
+            EtatWidgetAgenda.Pret(ClientAgenda.lisAgenda(cal), if (masque) WidgetAgendaChoix.masque(l) else l, masques, masque,
+                lisNouveaux(p.getString("nouveaux", null)))
         }.getOrElse { EtatWidgetAgenda.OuvrezIgor }
     }
+
+    private fun lisIds(s: String): Set<String> = s.split('\n').filter { it.isNotEmpty() }.toSet()
+    private fun lisNouveaux(s: String?): Map<String, Long> = s.orEmpty().split('\n').mapNotNull { l ->
+        val i = l.lastIndexOf(' ').takeIf { it > 0 } ?: return@mapNotNull null
+        l.substring(i + 1).toLongOrNull()?.let { l.substring(0, i) to it }
+    }.toMap()
+    private fun ecrisNouveaux(m: Map<String, Long>) = m.entries.joinToString("\n") { "${it.key} ${it.value}" }
 }
 
 /** Le jour choisi dans la grille du mois (très grand widget), gardé par widget. */
@@ -143,9 +174,10 @@ class AgendaWidget(private val donnees: EtatWidgetAgenda? = null, private val ma
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = donnees ?: DonneesAgendaWidget.charge(context)
+        val dessin = Dessin(context)
         provideContent {
             val choisi = currentState<Preferences>()[JOUR_CHOISI]?.let(LocalDate::ofEpochDay)
-            ContenuAgendaWidget(d, LocalSize.current, maintenant ?: System.currentTimeMillis(), choisi)
+            ContenuAgendaWidget(d, LocalSize.current, maintenant ?: System.currentTimeMillis(), choisi, dessin)
         }
     }
 
@@ -159,16 +191,12 @@ class AgendaWidget(private val donnees: EtatWidgetAgenda? = null, private val ma
 
 class AgendaReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = AgendaWidget() }
 
-private object A {
-    val fond = ColorProvider(IgorColors.fond)
-    val carte = ColorProvider(IgorColors.carte)
-    val carte2 = ColorProvider(IgorColors.carte2)
-    val texte = ColorProvider(IgorColors.texte)
-    val pale = ColorProvider(IgorColors.pale)
-    val sourd = ColorProvider(IgorColors.sourd)
-    val rouge = ColorProvider(IgorColors.rouge)
-    fun t(size: Int, color: ColorProvider = texte, weight: FontWeight = FontWeight.Normal) = TextStyle(color = color, fontSize = size.sp, fontWeight = weight)
-}
+
+/*
+ * Le dessin, dans l'habit du vivant B (croquis 100) : la carte, l'en-tête œil + « Agenda · heure » + « + », la ligne de
+ * titre (le jour et ce qui compte), des cases arrondies au trait de la couleur du calendrier, la barre d'avancement du
+ * rendez-vous en cours, le bord dessiné d'un ajout récent (10 min).
+ */
 
 private val FR = Locale.FRENCH
 private val LETTRES = listOf("L", "M", "M", "J", "V", "S", "D")
@@ -179,67 +207,78 @@ private fun ouvreAgenda(o: OccurrenceAgenda? = null, nouveau: Boolean = false) =
 )
 
 private fun heure(t: Long, zone: ZoneId) = Instant.ofEpochMilli(t).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) }
+private fun cp(argb: Long) = ColorProvider(Color(argb))
+private fun teinte(argb: Long, part: Float) = ColorProvider(Color(Dessin.melange(argb.toInt(), Dessin.CARTE2, part)))
+
+/** La hauteur d'une case (dp), et l'écart entre deux. */
+private const val CASE = 52f
+private const val CASE_PETITE = 44f
+private const val ECART = 6f
 
 /** Le contenu du widget pour une taille : une fonction de ses données seules (les captures la dessinent telle quelle). */
 @Composable
-fun ContenuAgendaWidget(d: EtatWidgetAgenda, taille: DpSize, maintenant: Long, choisi: LocalDate? = null) {
+fun ContenuAgendaWidget(d: EtatWidgetAgenda, taille: DpSize, maintenant: Long, choisi: LocalDate? = null, dessin: Dessin? = null) {
     val forme = WidgetAgendaChoix.forme(taille.width.value, taille.height.value)
-    Box(GlanceModifier.fillMaxSize().background(A.fond).cornerRadius(22.dp).padding(12.dp)) {
-        if (d !is EtatWidgetAgenda.Pret) {
-            Column(GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>()), verticalAlignment = Alignment.CenterVertically) {
-                Text("Agenda", style = A.t(12, A.pale))
-                Text("Ouvrez Igor", style = A.t(16))
-            }
-            return@Box
-        }
-        val zone = d.zone()
-        val aujourdhui = Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate()
-        val l = d.visibles()
-        // Jamais plus de 10 enfants par colonne (WidgetAgendaChoix.ENFANTS_MAX) : l'en-tête, puis un seul bloc.
+    if (d !is EtatWidgetAgenda.Pret) {
+        CarteWidget(GlanceModifier.fillMaxSize()) { OuvrezIgorWidget("Agenda") }
+        return
+    }
+    val zone = d.zone()
+    val aujourdhui = Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate()
+    val l = d.visibles()
+    val oeil = AgendaB.oeil(l, maintenant, zone, d::couleur)
+    val largeur = taille.width.value - 24f
+    val ctx = Contexte(d, l, maintenant, zone, aujourdhui, largeur, dessin)
+    CarteWidget(GlanceModifier.fillMaxSize()) {
+        // Jamais plus de 10 enfants par colonne (WidgetAgendaChoix.ENFANTS_MAX) : l'en-tête, la ligne de titre, puis des blocs.
         Column(GlanceModifier.fillMaxSize()) {
-            if (forme != FormeWidget.PETIT) Entete(HeuresAgenda.jour(aujourdhui).replaceFirstChar { it.uppercase() })
-            when (forme) {
-                FormeWidget.PETIT -> Petit(d, l, maintenant, zone)
-                FormeWidget.MOYEN -> {
-                    val jour = WidgetAgendaChoix.duJour(l, aujourdhui, zone).filter { it.fin > maintenant }
-                    val n = WidgetAgendaChoix.lignes(taille.height.value)
-                    val elements = mutableListOf<@Composable () -> Unit>()
-                    if (jour.isEmpty()) elements += { Text("Plus rien aujourd'hui.", style = A.t(13, A.pale)) }
-                    jour.take(n).forEach { o -> elements += { Ligne(d, o, zone) } }
-                    if (jour.size > n) elements += { Text("et ${jour.size - n} autre" + if (jour.size - n > 1) "s" else "", style = A.t(11, A.sourd)) }
-                    Pile(elements)
+            if (forme == FormeWidget.PETIT) { Petit(ctx, oeil, taille); return@Column }
+            EnTeteB(cp(oeil), "Agenda · ${heure(maintenant, zone)}", ouvreAgenda()) {
+                Box(GlanceModifier.size(26.dp).background(S.carte2).cornerRadius(13.dp).clickable(ouvreAgenda(nouveau = true)), contentAlignment = Alignment.Center) {
+                    Text("+", style = S.t(16, weight = FontWeight.Medium))
                 }
-                FormeWidget.SEMAINE -> Column(GlanceModifier.fillMaxWidth()) {
-                    Semaine(l, aujourdhui, zone)
+            }
+            val reste = taille.height.value - 24f - 24f
+            when (forme) {
+                FormeWidget.PETIT -> {}
+                FormeWidget.MOYEN -> {
+                    Titre(ctx, oeil)
+                    Jour(ctx, reste - 34f)
+                }
+                FormeWidget.SEMAINE -> Column(GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Semaine(ctx)
                     val o = WidgetAgendaChoix.prochain(l, maintenant, zone)
-                    if (taille.height.value >= 160f && o != null) { Spacer(GlanceModifier.height(4.dp)); Ligne(d, o, zone) }
+                    if (taille.height.value >= 160f && o != null) CaseRdv(ctx, o, CASE, top = 8f)
                 }
                 FormeWidget.GRAND -> {
-                    val jours = WidgetAgendaChoix.aVenir(l, aujourdhui, zone, WidgetAgendaChoix.lignes(taille.height.value), maintenant = maintenant)
-                    val elements = mutableListOf<@Composable () -> Unit>()
-                    if (jours.isEmpty()) elements += { Text("Rien de prévu ces deux semaines.", style = A.t(13, A.pale)) }
-                    jours.forEach { (jour, evs) ->
-                        elements += { Text(jourCourt(jour, aujourdhui), style = A.t(11, if (jour == aujourdhui) A.rouge else A.sourd, FontWeight.Medium), modifier = GlanceModifier.padding(top = 4.dp)) }
-                        evs.forEach { o -> elements += { Ligne(d, o, zone) } }
-                    }
-                    Pile(elements)
+                    Titre(ctx, oeil)
+                    AVenir(ctx, reste - 34f)
                 }
-                FormeWidget.TRES_GRAND -> Column(GlanceModifier.fillMaxWidth()) {
+                FormeWidget.TRES_GRAND -> {
+                    Titre(ctx, oeil)
                     val jour = choisi?.takeIf { it.month == aujourdhui.month && it.year == aujourdhui.year } ?: aujourdhui
-                    Mois(d, l, aujourdhui, jour, zone, taille)
-                    Spacer(GlanceModifier.height(6.dp))
-                    val ev = WidgetAgendaChoix.duJour(l, jour, zone)
-                    val place = WidgetAgendaChoix.lignes(taille.height.value - 7 * 30f - 30f)
+                    val semaines = GrilleAgenda.mois(aujourdhui).size
+                    Mois(ctx, jour)
+                    val ev = WidgetAgendaChoix.duJour(l, jour, zone).filter { jour != aujourdhui || it.fin > maintenant }
+                    val place = ((reste - 34f - 16f - semaines * 34f - 22f) / (CASE + ECART)).toInt().coerceAtLeast(1)
                     val elements = mutableListOf<@Composable () -> Unit>()
-                    elements += { Text(jourCourt(jour, aujourdhui), style = A.t(11, A.sourd, FontWeight.Medium)) }
-                    if (ev.isEmpty()) elements += { Text("Rien de prévu.", style = A.t(13, A.pale)) }
-                    ev.take(place).forEach { o -> elements += { Ligne(d, o, zone) } }
+                    elements += { Text(etiquetteJour(jour, aujourdhui), style = S.t(11, S.sourd, FontWeight.Medium), modifier = GlanceModifier.padding(top = 8.dp)) }
+                    val libre = jour == aujourdhui && WidgetAgendaChoix.duJour(l, jour, zone).isEmpty()
+                    if (libre) elements += { Libre(ctx) }
+                    else if (ev.isEmpty()) elements += { Text(if (jour == aujourdhui) "Plus rien aujourd'hui." else "Rien de prévu.", style = S.t(13, S.pale), modifier = GlanceModifier.padding(top = 4.dp)) }
+                    ev.take(place).forEach { o -> elements += { CaseRdv(ctx, o, CASE, top = ECART) } }
                     Pile(elements)
                 }
             }
         }
     }
 }
+
+/** Ce que chaque morceau du dessin lit. */
+private class Contexte(
+    val d: EtatWidgetAgenda.Pret, val l: List<OccurrenceAgenda>, val maintenant: Long, val zone: ZoneId,
+    val aujourdhui: LocalDate, val largeur: Float, val dessin: Dessin?,
+)
 
 /** Une liste d'éléments rangée en paquets de 10 au plus (WidgetAgendaChoix.paquets) : Glance jetterait le reste. */
 @Composable
@@ -251,88 +290,219 @@ private fun Pile(elements: List<@Composable () -> Unit>) {
     }
 }
 
-private fun jourCourt(j: LocalDate, aujourdhui: LocalDate) = when (j) {
-    aujourdhui -> "AUJOURD'HUI"
-    aujourdhui.plusDays(1) -> "DEMAIN"
-    else -> j.format(DateTimeFormatter.ofPattern("EEEE d MMMM", FR)).uppercase(FR)
-}
-
-@Composable
-private fun Entete(titre: String) {
-    Row(GlanceModifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(titre, style = A.t(14, weight = FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight().clickable(ouvreAgenda()))
-        Box(GlanceModifier.size(30.dp).background(A.carte2).cornerRadius(15.dp).clickable(ouvreAgenda(nouveau = true)), contentAlignment = Alignment.Center) {
-            Text("+", style = A.t(18, weight = FontWeight.Medium))
-        }
+private fun etiquetteJour(j: LocalDate, aujourdhui: LocalDate): String {
+    val nom = j.format(DateTimeFormatter.ofPattern("EEEE d", FR)).uppercase(FR)
+    return when (j) {
+        aujourdhui -> "AUJOURD'HUI · $nom"
+        aujourdhui.plusDays(1) -> "DEMAIN · $nom"
+        else -> j.format(DateTimeFormatter.ofPattern("EEEE d MMMM", FR)).uppercase(FR)
     }
 }
 
-/** Une ligne d'événement : sa couleur, son heure, son titre ; le toucher l'ouvre dans l'agenda. */
+/** La ligne de titre : le jour, et ce qui compte à la couleur de l'œil. */
 @Composable
-private fun Ligne(d: EtatWidgetAgenda.Pret, o: OccurrenceAgenda, zone: ZoneId) {
-    Row(GlanceModifier.fillMaxWidth().height(28.dp).clickable(ouvreAgenda(o)), verticalAlignment = Alignment.CenterVertically) {
-        Box(GlanceModifier.width(3.dp).height(18.dp).background(ColorProvider(Color(d.couleur(o)))).cornerRadius(2.dp)) {}
-        Spacer(GlanceModifier.width(8.dp))
-        Text(if (o.journee) "journée" else heure(o.debut, zone), style = A.t(12, A.pale), modifier = GlanceModifier.width(52.dp))
-        Text(o.titre, style = A.t(13), maxLines = 1)
+private fun Titre(c: Contexte, oeil: Long) {
+    val t = AgendaB.titre(c.l, c.maintenant, c.zone)
+    Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp).clickable(ouvreAgenda()), verticalAlignment = Alignment.CenterVertically) {
+        Text(t.debut, style = S.t(17), maxLines = 1)
+        Text(t.accent, style = S.t(17, cp(oeil)), maxLines = 1)
+        if (t.fin.isNotEmpty()) Text(t.fin, style = S.t(17), maxLines = 1)
     }
 }
 
+/**
+ * Une case de rendez-vous : le trait de la couleur du calendrier, l'heure et la fin, le titre (ou « Rendez-vous » avec
+ * le verrou), le calendrier et ce qui compte (« dans 2 h 48 », « encore 40 min », « ajouté à l'instant ») ; en cours,
+ * fond teinté et barre d'avancement ; ajouté il y a moins de 10 min, bord dessiné. [jour] : l'étiquette du jour à la place de l'heure.
+ */
 @Composable
-private fun Petit(d: EtatWidgetAgenda.Pret, l: List<OccurrenceAgenda>, maintenant: Long, zone: ZoneId) {
-    val o = WidgetAgendaChoix.prochain(l, maintenant, zone)
-    Column(GlanceModifier.fillMaxSize().clickable(ouvreAgenda(o))) {
-        Text("Prochain rendez-vous", style = A.t(11, A.pale), maxLines = 1)
-        if (o == null) { Text("Rien de prévu", style = A.t(16)); return@Column }
-        val aujourdhui = Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate()
-        val jour = WidgetAgendaChoix.jour(o.debut, zone)
-        Text((if (jour != aujourdhui && !o.journee) jourCourt(jour, aujourdhui).lowercase(FR) + " " else "") + if (o.journee) "Journée" else heure(o.debut, zone),
-            style = A.t(22, weight = FontWeight.Medium), maxLines = 1)
-        // Verrou d'Igor choisi : le nombre de rendez-vous du jour, pas le titre.
-        if (d.masque) {
-            val n = WidgetAgendaChoix.duJour(l, aujourdhui, zone).count { it.fin > maintenant }
-            Text(if (n > 0) "$n rendez-vous aujourd'hui" else "Verrouillé", style = A.t(13, A.pale), maxLines = 2)
-        } else Text(o.titre, style = A.t(13), maxLines = 2)
+private fun CaseRdv(c: Contexte, o: OccurrenceAgenda, hauteur: Float, top: Float = 0f, jour: String? = null) {
+    val couleur = c.d.couleur(o)
+    val nouveau = AgendaB.recent(c.d.nouveaux, o.id, c.maintenant)
+    val avance = AgendaB.avancement(o, c.maintenant)
+    val fond = when {
+        nouveau && c.dessin != null -> GlanceModifier
+        avance != null -> GlanceModifier.background(teinte(couleur, 0.16f)).cornerRadius(14.dp)
+        else -> GlanceModifier.background(S.carte2).cornerRadius(14.dp)
     }
-}
-
-/** La grille du mois : chaque jour touché montre sa liste dessous ; un point sous les jours occupés. */
-@Composable
-private fun Mois(d: EtatWidgetAgenda.Pret, l: List<OccurrenceAgenda>, aujourdhui: LocalDate, choisi: LocalDate, zone: ZoneId, taille: DpSize) = Column(GlanceModifier.fillMaxWidth()) {
-    // Une colonne à elle (titre, lettres, 6 semaines au plus : 8 enfants) : la liste du jour ne tombe plus au-delà de 10.
-    Text(aujourdhui.format(DateTimeFormatter.ofPattern("MMMM yyyy", FR)).replaceFirstChar { it.uppercase() }, style = A.t(12, A.pale))
-    Row(GlanceModifier.fillMaxWidth()) {
-        LETTRES.forEach { Text(it, style = A.t(10, A.sourd).copy(textAlign = TextAlign.Center), modifier = GlanceModifier.defaultWeight()) }
-    }
-    GrilleAgenda.mois(aujourdhui).forEach { s ->
-        Row(GlanceModifier.fillMaxWidth().height(30.dp)) {
-            s.forEach { j ->
-                val dans = j.month == aujourdhui.month
-                val occupe = dans && WidgetAgendaChoix.duJour(l, j, zone).isNotEmpty()
-                val fond = when { j == choisi -> A.texte; j == aujourdhui -> A.carte2; else -> A.fond }
-                val couleur = when { j == choisi -> A.fond; j == aujourdhui -> A.rouge; dans -> A.texte; else -> A.sourd }
-                Column(GlanceModifier.defaultWeight().height(28.dp).background(fond).cornerRadius(8.dp)
-                    .let { m -> if (dans) m.clickable(actionRunCallback<ChoisirJourAgenda>(actionParametersOf(JOUR to j.toEpochDay()))) else m },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-                    Text("${j.dayOfMonth}", style = A.t(12, couleur))
-                    if (occupe) Box(GlanceModifier.size(4.dp).background(if (j == choisi) A.fond else A.pale).cornerRadius(2.dp)) {}
+    Box(GlanceModifier.padding(top = top.dp)) {
+        Box(fond.width(c.largeur.dp).height(hauteur.dp).clickable(ouvreAgenda(o))) {
+            if (nouveau && c.dessin != null) Image(ImageProvider(c.dessin.fondPointille(c.largeur, hauteur, couleur.toInt())), null,
+                GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            Row(GlanceModifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(GlanceModifier.width(3.dp).height((hauteur * 0.62f).dp).background(cp(couleur)).cornerRadius(2.dp)) {}
+                Spacer(GlanceModifier.width(8.dp))
+                Column(GlanceModifier.width(56.dp)) {
+                    Text(jour ?: if (o.journee) "Jour." else heure(o.debut, c.zone), style = S.t(17, weight = FontWeight.Medium), maxLines = 1)
+                    if (hauteur >= CASE) Text(if (o.journee) "journée" else heure(o.fin, c.zone), style = S.t(11, S.sourd), maxLines = 1)
+                }
+                Spacer(GlanceModifier.width(6.dp))
+                Column(GlanceModifier.defaultWeight()) {
+                    Text(o.titre, style = S.t(15, weight = FontWeight.Medium), maxLines = 1)
+                    Row {
+                        val cal = c.d.nomCalendrier(o)
+                        if (cal.isNotEmpty()) Text("$cal · ", style = S.t(12, S.pale), maxLines = 1)
+                        Text(AgendaB.relatif(o, c.maintenant, nouveau, c.zone), style = S.t(12, cp(couleur)), maxLines = 1)
+                    }
+                    if (avance != null) BarreAvancement(c.largeur - 20f - 3f - 8f - 56f - 6f, avance, cp(couleur))
                 }
             }
         }
     }
 }
 
-/** La semaine en cours (croquis 98) : les lettres, les numéros, aujourd'hui en rouge, un point sous les jours occupés. */
+/** Le pied : demain, ou le rappel du verrou d'Igor. */
 @Composable
-private fun Semaine(l: List<OccurrenceAgenda>, aujourdhui: LocalDate, zone: ZoneId) {
+private fun Pied(c: Contexte) {
+    val texte = if (c.d.masque) "Verrou d'Igor : les titres restent dans l'application" else {
+        val (o, autres) = AgendaB.demain(c.l, c.aujourdhui, c.zone)
+        if (o == null) "Demain · rien de prévu"
+        else "Demain · " + (if (o.journee) "journée " else heure(o.debut, c.zone) + " ") + o.titre + if (autres > 0) " · et $autres autre" + (if (autres > 1) "s" else "") else ""
+    }
+    Text(texte, style = S.t(12, S.pale), maxLines = 1, modifier = GlanceModifier.padding(top = 8.dp).clickable(ouvreAgenda()))
+}
+
+/** La forme « jour » (B1) : une case par rendez-vous du jour, le pied ; un jour libre, ce qui vient ensuite. */
+@Composable
+private fun Jour(c: Contexte, hauteur: Float) {
+    val jour = WidgetAgendaChoix.duJour(c.l, c.aujourdhui, c.zone).filter { it.fin > c.maintenant }
+    val n = ((hauteur - 24f) / (CASE + ECART)).toInt().coerceAtLeast(1)
+    val elements = mutableListOf<@Composable () -> Unit>()
+    if (jour.isEmpty()) {
+        elements += { Libre(c) }
+        val suite = WidgetAgendaChoix.aVenir(c.l, c.aujourdhui.plusDays(1), c.zone, 99, jours = 7).flatMap { it.second }.take((n - 1).coerceAtLeast(0))
+        suite.forEach { o -> elements += { CaseRdv(c, o, CASE, top = ECART, jour = jourCourt(o, c)) } }
+    } else {
+        jour.take(n).forEach { o -> elements += { CaseRdv(c, o, CASE, top = ECART) } }
+        if (jour.size > n) elements += { Text("et ${jour.size - n} autre" + if (jour.size - n > 1) "s" else "", style = S.t(11, S.sourd), modifier = GlanceModifier.padding(top = 4.dp)) }
+    }
+    elements += { Pied(c) }
+    Pile(elements)
+}
+
+/** « Dim. », « Lun. » : le jour d'un rendez-vous à venir, dans la colonne de l'heure. */
+private fun jourCourt(o: OccurrenceAgenda, c: Contexte): String {
+    val j = WidgetAgendaChoix.jour(o.debut, c.zone)
+    return j.format(DateTimeFormatter.ofPattern("EEE", FR)).replaceFirstChar { it.uppercase() }.let { if (it.endsWith(".")) it else "$it." }
+}
+
+/** La case d'un jour libre. */
+@Composable
+private fun Libre(c: Contexte) {
+    Box(GlanceModifier.padding(top = ECART.dp)) {
+        Row(GlanceModifier.width(c.largeur.dp).height(CASE.dp).background(S.carte2).cornerRadius(14.dp).padding(horizontal = 12.dp).clickable(ouvreAgenda()),
+            verticalAlignment = Alignment.CenterVertically) {
+            Image(ImageProvider(R.drawable.ic_case_rdv), null, GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(S.cyan))
+            Spacer(GlanceModifier.width(12.dp))
+            Column {
+                val fini = WidgetAgendaChoix.duJour(c.l, c.aujourdhui, c.zone).isNotEmpty()
+                Text(if (fini) "Plus rien aujourd'hui" else "Rien de prévu aujourd'hui", style = S.t(15, weight = FontWeight.Medium), maxLines = 1)
+                val (o, _) = AgendaB.demain(c.l, c.aujourdhui, c.zone)
+                Text(if (o != null) "Rien avant demain" else "Profitez-en", style = S.t(12, S.pale), maxLines = 1)
+            }
+        }
+    }
+}
+
+/** La forme « jours à venir » : chaque jour et ses cases, plus petites. */
+@Composable
+private fun AVenir(c: Contexte, hauteur: Float) {
+    val lignes = (hauteur / (CASE_PETITE + ECART)).toInt().coerceAtLeast(2)
+    val jours = WidgetAgendaChoix.aVenir(c.l, c.aujourdhui, c.zone, lignes, maintenant = c.maintenant)
+    val elements = mutableListOf<@Composable () -> Unit>()
+    // Un jour libre (ou fini) : la case « Rien de prévu aujourd'hui » d'abord, puis ce qui vient (croquis 100, B1).
+    if (jours.firstOrNull()?.first != c.aujourdhui) elements += { Libre(c) }
+    jours.forEach { (jour, evs) ->
+        elements += { Text(etiquetteJour(jour, c.aujourdhui), style = S.t(11, if (jour == c.aujourdhui) S.rouge else S.sourd, FontWeight.Medium), modifier = GlanceModifier.padding(top = 8.dp)) }
+        evs.forEach { o -> elements += { CaseRdv(c, o, CASE_PETITE, top = 4f) } }
+    }
+    if (c.d.masque) elements += { Pied(c) }
+    Pile(elements)
+}
+
+/** La petite forme : l'œil, le prochain rendez-vous et son heure ; avec le verrou, le nombre de rendez-vous du jour. */
+@Composable
+private fun Petit(c: Contexte, oeil: Long, taille: DpSize) {
+    val o = WidgetAgendaChoix.prochain(c.l, c.maintenant, c.zone)
+    Column(GlanceModifier.fillMaxSize().clickable(ouvreAgenda(o))) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(ImageProvider(R.drawable.oeil), "Igor", GlanceModifier.size(12.dp), colorFilter = ColorFilter.tint(cp(oeil)))
+            Spacer(GlanceModifier.width(6.dp))
+            Text("Prochain rendez-vous", style = S.t(11, S.pale), maxLines = 1)
+        }
+        if (o == null) { Text("Rien de prévu", style = S.t(16)); return@Column }
+        val jour = WidgetAgendaChoix.jour(o.debut, c.zone)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(GlanceModifier.width(3.dp).height(18.dp).background(cp(c.d.couleur(o))).cornerRadius(2.dp)) {}
+            Spacer(GlanceModifier.width(6.dp))
+            Text((if (jour != c.aujourdhui && !o.journee) etiquetteJour(jour, c.aujourdhui).substringBefore(" ·").lowercase(FR) + " " else "") +
+                if (o.journee) "Journée" else heure(o.debut, c.zone), style = S.t(20, weight = FontWeight.Medium), maxLines = 1)
+        }
+        if (taille.height.value < 80f) return@Column
+        // Verrou d'Igor choisi : le nombre de rendez-vous du jour, pas le titre.
+        if (c.d.masque) {
+            val n = WidgetAgendaChoix.duJour(c.l, c.aujourdhui, c.zone).count { it.fin > c.maintenant }
+            Text(if (n > 0) "$n rendez-vous aujourd'hui" else "Verrouillé", style = S.t(13, S.pale), maxLines = 2)
+        } else Text(o.titre, style = S.t(13), maxLines = 2)
+    }
+}
+
+/** Les points d'un jour : une couleur par calendrier occupé (trois au plus). */
+@Composable
+private fun Points(c: Contexte, j: LocalDate) {
+    val couleurs = AgendaB.couleursDuJour(c.l, j, c.zone, c.d::couleur)
+    Row(GlanceModifier.height(5.dp)) {
+        couleurs.forEachIndexed { i, k ->
+            if (i > 0) Spacer(GlanceModifier.width(2.dp))
+            Box(GlanceModifier.size(4.dp).background(cp(k)).cornerRadius(2.dp)) {}
+        }
+    }
+}
+
+/** La grille du mois en petites cases : aujourd'hui en rouge, le jour choisi éclairé, des points par calendrier. */
+@Composable
+private fun Mois(c: Contexte, choisi: LocalDate) = Column(GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
+    Row(GlanceModifier.fillMaxWidth()) {
+        LETTRES.forEach { Text(it, style = S.t(10, S.sourd).copy(textAlign = TextAlign.Center), modifier = GlanceModifier.defaultWeight()) }
+    }
+    GrilleAgenda.mois(c.aujourdhui).forEach { s ->
+        Row(GlanceModifier.fillMaxWidth().height(34.dp).padding(top = 4.dp)) {
+            s.forEachIndexed { i, j ->
+                val dans = j.month == c.aujourdhui.month
+                val fond = when {
+                    j == c.aujourdhui -> teinte(AgendaB.ROUGE, 0.18f)
+                    j == choisi -> ColorProvider(Color(Dessin.melange(Dessin.TEXTE, Dessin.CARTE2, 0.22f)))
+                    dans -> S.carte2
+                    else -> S.fond
+                }
+                val couleur = when { j == c.aujourdhui -> S.rouge; dans -> S.texte; else -> S.sourd }
+                // Sept cases sans espaceur (Glance garde 10 enfants au plus par rangée) : l'écart est une marge de la case.
+                Box(GlanceModifier.defaultWeight().padding(horizontal = 2.dp)) {
+                    Column(GlanceModifier.fillMaxWidth().height(30.dp).background(fond).cornerRadius(9.dp)
+                        .let { m -> if (dans) m.clickable(actionRunCallback<ChoisirJourAgenda>(actionParametersOf(JOUR to j.toEpochDay()))) else m },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${j.dayOfMonth}", style = S.t(13, couleur, if (j == c.aujourdhui) FontWeight.Medium else FontWeight.Normal))
+                        if (dans) Points(c, j)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** La semaine en cours : sept cases, aujourd'hui en rouge, des points par calendrier occupé. */
+@Composable
+private fun Semaine(c: Contexte) {
     Row(GlanceModifier.fillMaxWidth().clickable(ouvreAgenda())) {
-        WidgetAgendaChoix.semaine(l, aujourdhui, zone).forEachIndexed { i, (j, occupe) ->
-            val auj = j == aujourdhui
-            Column(GlanceModifier.defaultWeight().height(52.dp).background(if (auj) A.carte2 else A.fond).cornerRadius(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-                Text(LETTRES[i], style = A.t(10, A.sourd))
-                Text("${j.dayOfMonth}", style = A.t(14, if (auj) A.rouge else A.texte, if (auj) FontWeight.Medium else FontWeight.Normal))
-                Box(GlanceModifier.size(4.dp).background(if (occupe) A.pale else A.fond).cornerRadius(2.dp)) {}
+        WidgetAgendaChoix.semaine(c.l, c.aujourdhui, c.zone).forEachIndexed { i, (j, _) ->
+            val auj = j == c.aujourdhui
+            Box(GlanceModifier.defaultWeight().padding(horizontal = 2.5.dp)) {
+                Column(GlanceModifier.fillMaxWidth().height(56.dp).background(if (auj) teinte(AgendaB.ROUGE, 0.18f) else S.carte2).cornerRadius(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                    Text(LETTRES[i], style = S.t(10, S.sourd))
+                    Text("${j.dayOfMonth}", style = S.t(16, if (auj) S.rouge else S.texte, FontWeight.Medium))
+                    Points(c, j)
+                }
             }
         }
     }

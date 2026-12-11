@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_vivant">Igor : ce qui se passe, en une phrase</string>
-    <string name="widget_vivant_loisirs">Igor · loisirs et homelab</string>
-    <string name="widget_meteo">Météo : ici, la maison ou un lieu enregistré</string>
-    <string name="widget_maison">Maison : la température et quatre gestes</string>
+    <string name="widget_vivant">Igor : ce qui se passe, la météo d\'ici et ce qui compte</string>
+    <string name="widget_retire">Widget retiré : posez le widget Igor</string>
     <string name="widget_agenda">L\'agenda : le prochain rendez-vous, la journée, la semaine, les jours à venir ou le mois</string>
     <string name="raccourci_parler">Parler à Igor</string>
     <!-- La même que dans Igor Liaison (permission work.igor.permission.LIAISON, déclarée par les deux applications). -->

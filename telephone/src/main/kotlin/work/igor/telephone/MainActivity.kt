@@ -600,6 +600,8 @@ class MainActivity : FragmentActivity() {
                         followBrightness = followBrightness, brightness = brightness,
                         assistantReminder = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.previent(ctx) else null,
                         musique = if (kiosk) null else st.detectionMusique,
+                        resumeMessages = if (!kiosk && DeviceRules.healthTab(me?.role ?: st.role, wall)) work.igor.telephone.resume.ResumePrefs.messages(ctx) else null,
+                        accesNotifications = work.igor.telephone.actions.Abilities.listenerGranted(ctx),
                     )
                     SettingsView(info, SettingsActions(
                         onLock = { m ->
@@ -631,6 +633,14 @@ class MainActivity : FragmentActivity() {
                         onAssistant = { open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                         onAssistantReminder = { on -> AssistantRappel.previent(ctx, on); settingsTick++ },
                         onMusique = { d -> st.detectionMusique = d; settingsTick++ },
+                        onResumeMessages = { on ->
+                            work.igor.telephone.resume.ResumePrefs.setMessages(ctx, on)
+                            // Allumé sans l'accès : la page d'Android qui le donne (l'écouteur est celui d'Igor, déjà déclaré).
+                            if (on && !work.igor.telephone.actions.Abilities.listenerGranted(ctx)) runCatching {
+                                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            }
+                            settingsTick++
+                        },
                         onForget = onForget,
                         onBack = { screen = Screen.Board },
                         onBoards = if (tablet) null else ({ screen = Screen.Boards }),

@@ -134,12 +134,18 @@ class ManifestTest {
         for (w in listOf(".widgets.VivantReceiver", ".widgets.VivantLoisirsReceiver", ".widgets.MeteoReceiver", ".widgets.MaisonReceiver", ".AgendaReceiver"))
             assertEquals(w, "false", named("receiver", w).attr("exported"))
         for (w in listOf(".ParlerReceiver", ".EtatReceiver", ".LampesReceiver", ".GrandReceiver", ".PageReceiver")) assertFalse(w, r.contains(w))
-        // Le choix du lieu : le lanceur doit pouvoir l'ouvrir, par l'action de configuration seulement.
-        val c = named("activity", ".widgets.MeteoWidgetConfig")
-        assertEquals("true", c.attr("exported"))
-        assertEquals(listOf("android.appwidget.action.APPWIDGET_CONFIGURE"), c.names("action"))
-        val meteo = doc("src/main/res/xml/widget_meteo.xml").documentElement
-        assertEquals("work.igor.telephone.widgets.MeteoWidgetConfig", meteo.getAttributeNS(ns, "configure"))
-        assertTrue(meteo.getAttributeNS(ns, "widgetFeatures").contains("configuration_optional"))
+        // Le widget vivant v2 retire Loisirs, Météo et Maison : leurs récepteurs restent, cachés de la liste, pour dire
+        // « posez le widget Igor » ; le choix du lieu de l'ancien widget Météo n'existe plus.
+        assertFalse(elements("activity").any { it.attr("name") == ".widgets.MeteoWidgetConfig" })
+        val vivant = doc("src/main/res/xml/widget_vivant.xml").documentElement
+        assertEquals("4", vivant.getAttributeNS(ns, "targetCellWidth"))
+        assertEquals("4", vivant.getAttributeNS(ns, "targetCellHeight"))
+        val retire = doc("src/main/res/xml/widget_retire.xml").documentElement
+        assertTrue(retire.getAttributeNS(ns, "widgetFeatures").contains("hide_from_picker"))
+        for (w in listOf(".widgets.VivantLoisirsReceiver", ".widgets.MeteoReceiver", ".widgets.MaisonReceiver")) {
+            val m = named("receiver", w).getElementsByTagName("meta-data").item(0) as org.w3c.dom.Element
+            assertEquals(w, "@xml/widget_retire", m.getAttributeNS(ns, "resource"))
+        }
+        for (f in listOf("widget_meteo.xml", "widget_maison.xml", "widget_vivant_loisirs.xml")) assertFalse(f, File("src/main/res/xml/$f").exists())
     }
 }
