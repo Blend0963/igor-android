@@ -9,7 +9,7 @@ import android.os.BatteryManager
 import android.os.Build
 import work.igor.telephone.AgendaReceiver
 
-/** Ce que le téléphone dit de lui-même au widget vivant et au résumé : la batterie, la charge, le casque. */
+/** Ce que le téléphone dit de lui-même : au résumé envoyé au site la batterie, la charge, le casque ; au widget vivant le casque. */
 data class TelephoneLocal(val batterie: Int, val enCharge: Boolean, val casque: Boolean)
 
 object EtatTelephone {

@@ -193,4 +193,27 @@ class PhraseIgorTest {
         assertTrue(d.contexte.contains("Tour du lac") && d.contexte.contains("WC 1"))
         assertTrue(d.contexte.length <= DemandePhrase.CONTEXTE_MAX)
     }
+
+    @Test fun `every prompt asks Igor to answer in French and always say vous, even when tutoyed`() {
+        // Décision de l'utilisateur : des réponses arrivaient en « tu ». Chaque invite porte la consigne, en tête du
+        // contexte, pour qu'elle survive à la coupe à CONTEXTE_MAX.
+        val zinc = Lieu("n42", PointGeo(48.8566, 2.357), "food", "restaurant", "Le Petit Zinc", 3)
+        val soir = LocalDateTime.of(2026, 12, 3, 20, 0)
+        val long = FicheLieu(resume = "x".repeat(9000))
+        val beaucoup = (1..400).map { Lieu("n$it", PointGeo(48.85 + it / 1e4, 2.35), "food", "restaurant", "Lieu numéro $it avec un long nom", 3) }
+        val invites = mapOf(
+            "surUnLieu" to InviteIgor.surUnLieu(zinc, long, PointGeo(48.85, 2.35), soir),
+            "repliCourt" to InviteIgor.repliCourt(zinc, long, PointGeo(48.85, 2.35)),
+            "question" to InviteIgor.question("tu connais un resto ?", PointGeo(48.85, 2.35), ModeDeplacement.A_PIED, 0.0, false, null, beaucoup, soir),
+            "preparation" to Sentiers.preparation("Tour du lac", 4.0, 100.0, "10:00", null, beaucoup),
+        )
+        assertTrue(DemandePhrase.VOUVOIEMENT.contains("français") && DemandePhrase.VOUVOIEMENT.contains("vouvoie") && DemandePhrase.VOUVOIEMENT.contains("tutoie"))
+        for ((nom, d) in invites) {
+            assertTrue(nom, d.contexte.startsWith(DemandePhrase.VOUVOIEMENT))
+            assertTrue(nom, d.contexte.length <= DemandePhrase.CONTEXTE_MAX)
+        }
+        // Le mode dégradé (Mistral depuis l'appareil) le disait déjà ; il le dit aussi quand on le tutoie.
+        val degrade = work.igor.commun.degrade.ConsigneDegradee.TEXTE
+        assertTrue(degrade.contains("français") && degrade.contains("vouvoyez toujours") && degrade.contains("tutoie"))
+    }
 }

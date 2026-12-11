@@ -155,13 +155,6 @@ object EnTeteVivant {
     /** « Igor · 07:42 », ou hors ligne « Igor · dernier relevé 07:12 ». */
     fun texte(maintenant: Long, horsLigne: Boolean, releve: Long?, zone: ZoneId): String =
         if (horsLigne && releve != null && releve > 0) "Igor · dernier relevé ${heure(releve, zone)}" else "Igor · ${heure(maintenant, zone)}"
-
-    /** La couleur de la batterie : verte en charge, ambre à 25 % et moins, sinon discrète (null). */
-    fun batterie(niveau: Int, enCharge: Boolean): TonOeil? = when {
-        enCharge -> TonOeil.VERT
-        niveau <= 25 -> TonOeil.AMBRE
-        else -> null
-    }
 }
 
 /** Ce qui tient dans la hauteur du widget : les lignes de la phrase, la bande météo, les rangées de cases. */

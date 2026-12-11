@@ -51,8 +51,9 @@ import java.time.ZoneId
 
 /*
  * Le widget vivant d'Igor, disposition B (croquis 99 B ; conception « widget vivant v2 ») : en tête l'œil (couleur du
- * ton), « Igor · heure » et la batterie ; la phrase d'Igor ; la bande météo du téléphone ; quatre cases au plus, qui
- * apparaissent et disparaissent (ce qui compte prend deux colonnes). Les moments arrivent par la connexion permanente
+ * ton), « Igor · heure » et le casque s'il est branché (plus de batterie : la case « Batterie » du site la dit sous
+ * 20 % ou en charge) ; la phrase d'Igor ; la bande météo du téléphone ; quatre cases au plus, qui apparaissent et
+ * disparaissent (ce qui compte prend deux colonnes). Les moments arrivent par la connexion permanente
  * (`event: moment` → [DonneesMoments.recu]) ; sans elle, le widget lit `GET /site/app/moment` quand Android le redessine
  * (30 min). Hors ligne : la dernière lecture, et « dernier relevé ». Rien n'agit sur la maison depuis ici : toucher
  * ouvre seulement des pages de l'application.
@@ -204,13 +205,7 @@ fun ContenuVivantWidget(
     CarteWidget(GlanceModifier.fillMaxSize(), bord = if (alerte) S.bord(ton) else null) {
         Column(GlanceModifier.fillMaxSize()) {
             EnTeteB(S.ton(ton), EnTeteVivant.texte(maintenant, d.horsLigne, d.releve, zone), OuvreWidget.demander(null)) {
-                if (tel.casque) {
-                    Image(ImageProvider(R.drawable.ic_casque), "Casque branché", GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(S.pale))
-                    Spacer(GlanceModifier.width(7.dp))
-                }
-                val cb = EnTeteVivant.batterie(tel.batterie, tel.enCharge)?.let { S.ton(it) } ?: S.pale
-                Image(ImageProvider(R.drawable.ic_batterie), "Batterie", GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(cb))
-                Text(" ${tel.batterie} %", style = S.t(12, cb), maxLines = 1)
+                if (tel.casque) Image(ImageProvider(R.drawable.ic_casque), "Casque branché", GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(S.pale))
             }
             // La phrase, dessinée en Barlow avec son mot coloré ; toucher ouvre la conversation.
             val phrase = m?.phrase ?: a.vide
