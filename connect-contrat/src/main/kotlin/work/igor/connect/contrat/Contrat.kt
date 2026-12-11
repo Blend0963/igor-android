@@ -425,3 +425,74 @@ data class Etape(
     val distanceM: Double? = null,
     val poulsMoy: Int? = null,
 )
+
+// ---------- Données satellites (AGPS) ----------
+// Conception : atelier, architecture/2026-12-11-montre-complete.md (AGPS). Comme Gadgetbridge : la montre demande un
+// chemin, Connect le note, l'utilisateur choisit dans Igor un fichier qu'il a lui-même téléchargé, et Connect le sert à
+// la montre. Connect ne sort jamais sur Internet ; aucune adresse de téléchargement n'est connue d'Igor.
+
+/**
+ * Le fichier de données satellites à servir pour [chemin] (le chemin demandé par la montre, sans la requête, par exemple
+ * `/ephemeris/cpe/sony/…`). Voyage en `QUOI_FICHIER` (voir [Canal]), comme [EnvoyerParcours] : ce message en en-tête, et
+ * les [taille] octets du fichier dans le descripteur ([TAILLE_MAX] au plus). [modifie] : la date (ms) du fichier choisi,
+ * si Android la donne, pour en dire l'âge. Connect répond par un [AgpsEtat].
+ */
+@Serializable @SerialName("donneesAgps")
+data class DonneesAgps(val chemin: String, val taille: Long, val modifie: Long? = null) : VersConnect {
+    companion object {
+        /** 1 Mo, comme Gadgetbridge (les vrais fichiers font environ 60 Ko). */
+        const val TAILLE_MAX = 1024 * 1024
+        const val CHEMIN_MAX = 200
+        private val CHEMIN = Regex("/(ephemeris|rxnetworks)/[A-Za-z0-9._/-]{1,$CHEMIN_MAX}")
+
+        /** Un chemin d'AGPS : `/ephemeris/…` ou `/rxnetworks/…`, des caractères simples, sans « .. » ni « // ». */
+        fun cheminValide(chemin: String?): Boolean =
+            chemin != null && chemin.length <= CHEMIN_MAX && CHEMIN.matches(chemin) && ".." !in chemin && "//" !in chemin
+    }
+}
+
+/** Retirer le fichier de données satellites gardé pour [chemin] (la montre n'en reçoit plus). */
+@Serializable @SerialName("effacerAgps")
+data class EffacerAgps(val chemin: String) : VersConnect
+
+/** Ce que Connect a répondu à la dernière demande d'un chemin (liste fermée ; une autre valeur est lue comme null). */
+object ResultatAgps {
+    const val SERVI = "servi"
+    /** Le fichier n'a pas changé depuis la dernière fois (réponse 304). */
+    const val INCHANGE = "inchange"
+    const val ABSENT = "absent"
+    const val TROP_GROS = "trop_gros"
+    /** RxNetworks de plus de 7 jours. */
+    const val TROP_VIEUX = "trop_vieux"
+    const val DATE_FUTURE = "date_future"
+    /** Le fichier n'a pas la forme attendue pour ce chemin (ou il manque une constellation demandée). */
+    const val FORMAT = "format"
+    /** Un chemin dont Connect ne connaît pas le format. */
+    const val INCONNU = "inconnu"
+    val TOUS = setOf(SERVI, INCHANGE, ABSENT, TROP_GROS, TROP_VIEUX, DATE_FUTURE, FORMAT, INCONNU)
+}
+
+/**
+ * Un chemin demandé par la montre et le fichier en place. [demande] : la dernière demande (ms) ; [resultat] : ce qui
+ * lui a été répondu ([ResultatAgps]) ; [taille] : le fichier en place (null : aucun) ; [recu] : quand Connect l'a reçu ;
+ * [date] : la date des données (celle écrite dans un RxNetworks, sinon celle du fichier choisi, sinon [recu]) ;
+ * [servi] : la dernière fois qu'il est parti vers la montre ; [refus] : pourquoi le dernier fichier envoyé par Igor a
+ * été refusé ([ResultatAgps.TROP_GROS], [ResultatAgps.FORMAT], [ResultatAgps.TROP_VIEUX]…), null s'il a été pris.
+ */
+@Serializable
+data class CheminAgps(
+    val chemin: String,
+    val demande: Long? = null,
+    val resultat: String? = null,
+    val taille: Long? = null,
+    val recu: Long? = null,
+    val date: Long? = null,
+    val servi: Long? = null,
+    val refus: String? = null,
+)
+
+/** Les chemins d'AGPS connus de Connect : à la liaison, à chaque demande de la montre, après DonneesAgps et EffacerAgps. */
+@Serializable @SerialName("agpsEtat")
+data class AgpsEtat(val chemins: List<CheminAgps> = emptyList()) : DeConnect {
+    companion object { const val MAX = 8 }
+}

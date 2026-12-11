@@ -46,6 +46,8 @@ class ActionsMontre(
     val onEffacerTout: (() -> Unit)? = null,
     /** Ouvre « Importer l'historique de Gadgetbridge » ; null : pas de bouton. */
     val onImporter: (() -> Unit)? = null,
+    /** Ouvre « Données satellites (AGPS) » ; null : pas de bouton. */
+    val onAgps: (() -> Unit)? = null,
 )
 
 private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02d".format(m % 60)}"
@@ -141,6 +143,13 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
             Pas("pas par jour", s.objectifPas?.let(Formats::entier) ?: "aucun", { a.onSite(s.copy(objectifPas = (s.objectifPas ?: 10_000).minus(1_000).takeIf { it >= 1_000 })) }, { a.onSite(s.copy(objectifPas = (s.objectifPas ?: 9_000) + 1_000)) })
             Pas("km par semaine", s.objectifKmSemaine?.let { "${it.toInt()}" } ?: "aucun", { a.onSite(s.copy(objectifKmSemaine = (s.objectifKmSemaine ?: 10.0).minus(5).takeIf { it >= 5 })) }, { a.onSite(s.copy(objectifKmSemaine = (s.objectifKmSemaine ?: 0.0) + 5)) })
 
+            a.onAgps?.let { agps ->
+                Section("Données satellites (AGPS)")
+                Text("La montre trouve sa position en quelques secondes au lieu de quelques minutes, avec un fichier que vous choisissez.",
+                    style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+                Bouton("Données satellites (AGPS)", agps, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth())
+            }
+
             a.onImporter?.let { importer ->
                 Section("Historique")
                 Text("Vos séances, nuits et jours gardés par Gadgetbridge : exportez-les (Gadgetbridge › Réglages › Gestion des données › Exporter), puis choisissez le zip.",
@@ -159,6 +168,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                     true to "Pas de compte Garmin, pas de Garmin Connect",
                     true to "Heure, notifications et météo : fournies par Igor",
                     false to "Demandes web de la montre : refusées",
+                    true to "Données satellites : seulement le fichier que vous choisissez",
                     false to "Envoi des activités chez Garmin : jamais",
                     false to "Mises à jour de la montre : aucune automatiquement",
                     false to "Assistance et détection d'incident : ne marchent pas sans Garmin Connect",

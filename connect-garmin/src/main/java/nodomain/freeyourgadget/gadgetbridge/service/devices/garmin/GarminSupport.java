@@ -12,6 +12,7 @@ import androidx.annotation.Nullable;
 
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEvent;
 import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.agps.AgpsSource;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.GFDIMessage;
 
 public interface GarminSupport {
@@ -47,4 +48,9 @@ public interface GarminSupport {
 
     /** La montre a demandé la météo (HTTP) ; [served] : une réponse lui a été donnée. */
     void onWeatherRequested(boolean served);
+
+    /** Remplace getAgpsFile de Gadgetbridge : les fichiers AGPS gardés par Connect ; par défaut, aucun. */
+    default AgpsSource getAgpsSource() {
+        return AgpsSource.NONE;
+    }
 }

@@ -20,7 +20,11 @@ Chemins relatifs à `src/main/java/nodomain/freeyourgadget/gadgetbridge/service/
 | `messages/CreateFileMessage.java`, `messages/UploadRequestMessage.java` | Tels quels (envoi d'un parcours). |
 | `messages/status/CreateFileStatusMessage.java`, `messages/status/UploadRequestStatusMessage.java` | Un refus (NACK) rend un message qui ne peut pas continuer, au lieu de null ; `canProceed` sans risque de null. |
 | `ProtocolBufferHandler.java` | Réduit : batterie (DeviceStatus), requêtes web (refusées par `HttpHandler`), liste de réponses SMS (vide), service « core » (accusé simple) ; tout le reste reçoit DISCARDED / UNKNOWN_REQUEST_ID ; découpage en morceaux gardé ; journaux sans contenu. |
-| `http/HttpHandler.java` | Sans réseau : toute requête (web ou ressource brute) reçoit NETWORK_REQUEST_TIMED_OUT ; une page à ouvrir est ignorée ; l'adresse n'est pas écrite au journal. |
+| `http/HttpHandler.java` | Sans réseau : toute requête (web ou ressource brute) reçoit NETWORK_REQUEST_TIMED_OUT, sauf celles des trois intercepteurs repris (météo, faux OAuth, AGPS) ; une page à ouvrir est ignorée ; l'adresse n'est pas écrite au journal. |
+| `http/interceptors/AgpsInterceptor.java` | Données satellites, repris plus tard du commit `00d8747ac7b42f15ca5a859107ca5071ec0e5c9b` (comme les trois lignes suivantes). Seulement `api.gcs.garmin.com`, chemins `/ephemeris/…` et `/rxnetworks/…` (`DonneesAgps.cheminValide`) ; le fichier vient d'`AgpsSource` (dépôt privé de Connect, rempli par l'application Igor), rangé par chemin **sans la requête**, au lieu d'un `DocumentFile` rangé par adresse ; chaque demande est rapportée (`onAgpsRequest`, chemin et résultat) au lieu des préférences ; 1 Mo au plus ; un RxNetworks trop vieux ou daté dans le futur est distingué d'un mauvais format ; MD5 par `MessageDigest` au lieu de `CheckSums`. Gardés : etag MD5, 304, `cache-control: max-age=14400`, contrôle du format selon la demande, `Content-Type` repris d'`Accept`. Aucun accès à Internet. |
+| `agps/GarminAgpsFile.java` | Horloge donnée (`nowMillis`) ; `getRxNetworksTimestamp` (l'heure écrite dans un RxNetworks) ; `isKnownFormat` (contrôle dès la réception) ; lecture complète de l'en-tête gzip (`readNBytes`) ; journaux sans contenu. |
+| `agps/GarminAgpsDataType.java` | Une ligne d'en-tête. |
+| `../../../util/GBTarFile.java` | `java.util.Arrays` au lieu de bouncycastle ; la lecture s'arrête sur une taille illisible, négative ou hors du fichier (pas d'exception, pas de boucle sans fin) ; sans journal. |
 | `NotificationsHandler.java` | Sans Android : « Inconnu » au lieu d'une ressource, nom d'application fourni par `setApplicationLabel`, `HashMap` au lieu de `SparseArray`, `isEnabled()`. |
 | `GarminUtils.java` | Sans `toLocationData` (Android). |
 | `MessageHandler.java` | En-tête seulement. |
@@ -49,8 +53,9 @@ Ces classes du cœur de Gadgetbridge (Android, base, préférences) sont remplac
 
 | Classe | Ce qu'elle garde |
 |---|---|
-| `service/devices/garmin/GarminSupport.java` | Une interface : `onMessage`, `write`, `sendOutgoingMessage`, `evaluateGBDeviceEvent`, la file des téléchargements, `onFileDownloaded`, `onDirectoryParsed`, `onRealtimeHeartRate`. La Session (`work.igor.connect.montre.Session`) l'implémente. |
+| `service/devices/garmin/GarminSupport.java` | Une interface : `onMessage`, `write`, `sendOutgoingMessage`, `evaluateGBDeviceEvent`, la file des téléchargements, `onFileDownloaded`, `onDirectoryParsed`, `onRealtimeHeartRate`, `getAgpsSource`. La Session (`work.igor.connect.montre.Session`) l'implémente. |
 | `deviceevents/GBDeviceEvent.java` | Classe abstraite vide. |
+| `service/devices/garmin/agps/AgpsSource.java` | Remplace `getAgpsFile` de `GarminSupport` et les préférences AGPS (adresses connues, état) : le fichier d'un chemin, le rapport de chaque demande, l'heure. Implémentée par `DepotAgps` (`:connect`). `GarminAgpsSettings.kt` (l'écran de Gadgetbridge) et `GarminAgpsStatus.java` ne sont pas repris : l'écran est dans l'application Igor. |
 | `deviceevents/GBDeviceEventVersionInfo.java`, `GBDeviceEventBatteryInfo.java`, `GBDeviceEventCallControl.java`, `GBDeviceEventNotificationControl.java` | Les champs lus par le code repris. |
 | `model/NotificationSpec.java`, `model/CallSpec.java`, `model/NotificationType.java` | Les champs, constantes et types de notification employés. |
 | `util/GB.java` | `hexdump`, `lazyHexdump`, `hexStringToByteArray`. |

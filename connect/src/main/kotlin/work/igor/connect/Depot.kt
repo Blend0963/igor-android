@@ -22,6 +22,7 @@ import java.util.Properties
  * - `reglages.properties` : la fréquence de synchronisation, le numéro de série, la dernière synchronisation ;
  * - `meteo.json` : la dernière météo donnée par Igor (M2), servie à la montre ; son heure de réception est dans les
  *   réglages. Elle est remplacée par la suivante et effacée par « Oublier ».
+ * - `agps/` : les données satellites choisies dans Igor ([DepotAgps]), effacées aussi par « Oublier ».
  *
  * Les noms viennent de la montre (clés) ou du Lecteur (identifiants) : ils sont vérifiés avant de toucher un fichier
  * (lettres minuscules, chiffres et tirets seulement), pour ne jamais sortir du dossier.
@@ -37,6 +38,9 @@ class Depot(private val racine: File, private val horloge: () -> Long) : Rangeme
     private val fichierMeteo = File(racine, "meteo.json")
     private val cles = LinkedHashMap<String, Long>()
     private val reglages = Properties()
+
+    /** Les données satellites (AGPS) : relues sur le disque à chaque fois, donc effacées avec [toutEffacer]. */
+    val agps = DepotAgps(File(racine, "agps"), horloge)
 
     init {
         runCatching {
