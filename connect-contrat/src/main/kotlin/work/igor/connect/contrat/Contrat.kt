@@ -84,10 +84,17 @@ data class Disponible(val id: String, val sorte: Sorte, val taille: Long, val ty
 
 /**
  * [TrouverTelephone] / [TrouverTelephoneFin] : « trouver le téléphone » lancé ou arrêté sur la montre ; [Musique] : une
- * commande de musique ([Demande.action] : une de [CommandeMusique]) ; [Meteo] : la montre demande la météo (M2).
+ * commande de musique ([Demande.action] : une de [CommandeMusique]) ; [Meteo] : la montre demande la météo (M2) ;
+ * [Agenda], [Position] : voir MontreFin.kt.
  * Une sorte inconnue d'une version plus ancienne rend la demande illisible (null), jamais une exception.
  */
-enum class SorteDemande { Reponse, Rejet, AppelAccepte, AppelRejete, TrouverTelephone, TrouverTelephoneFin, Musique, Meteo }
+enum class SorteDemande {
+    Reponse, Rejet, AppelAccepte, AppelRejete, TrouverTelephone, TrouverTelephoneFin, Musique, Meteo,
+    /** La montre a demandé l'agenda et Connect n'en a pas, ou un vieux (montre-fin, § 4) : Igor envoie un AgendaMontre. */
+    Agenda,
+    /** La montre a demandé la position du téléphone et Connect n'en a pas de fraîche : Igor envoie une PositionTelephone. */
+    Position,
+}
 
 /** Les commandes de musique de la montre (Demande.action). */
 object CommandeMusique {

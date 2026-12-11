@@ -15,7 +15,8 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 // Repris de Gadgetbridge (commit 87c7c32), modifié pour Igor Connect :
-// - la réception des fichiers, et un envoi réduit à un seul type : les parcours (COURSES), un à la fois, sans file
+// - la réception des fichiers, et un envoi réduit à trois types : parcours (COURSES), points (LOCATION) et réglages
+//   (SETTINGS, montre-fin § 4), un à la fois, sans file
 //   d'attente ni notification Android ; tout autre type est refusé par initiateUpload (liste blanche) ;
 // - le fichier reçu est remis à GarminSupport.onFileDownloaded (au lieu d'être écrit sur le stockage) ;
 // - pas de synchronisation « V2 » (protobuf) ni de repli RFCOMM ; onDirectoryParsed signale la fin du répertoire ;
@@ -142,18 +143,19 @@ public class FileTransferHandler implements MessageHandler {
     }
 
     /**
-     * La seule porte d'envoi vers la montre. Liste blanche : seul un parcours (COURSES, 128/6) peut partir ; tout autre
-     * type (micrologiciel, réglages, applications…) lève IllegalArgumentException. Un envoi à la fois.
+     * La seule porte d'envoi vers la montre. Liste blanche : un parcours (COURSES, 128/6), des points (LOCATION, 128/8) ou
+     * des réglages (SETTINGS, 128/2, alarmes) ; tout autre type (micrologiciel, applications…) lève
+     * IllegalArgumentException. Un envoi à la fois.
      */
     public CreateFileMessage initiateUpload(byte[] contents, FileType.FILETYPE filetype, @Nullable UploadListener listener) {
-        if (filetype != FileType.FILETYPE.COURSES)
-            throw new IllegalArgumentException("Seuls les parcours peuvent partir vers la montre");
+        if (filetype != FileType.FILETYPE.COURSES && filetype != FileType.FILETYPE.LOCATION && filetype != FileType.FILETYPE.SETTINGS)
+            throw new IllegalArgumentException("Seuls les parcours, les points et les réglages peuvent partir vers la montre");
         if (contents == null || contents.length == 0 || contents.length > MAX_UPLOAD_SIZE)
             throw new IllegalArgumentException("Taille de fichier refusée");
         if (upload != null)
             throw new IllegalStateException("Un envoi est déjà en cours");
-        upload = new Upload(contents, listener);
-        return new CreateFileMessage(contents.length, FileType.FILETYPE.COURSES);
+        upload = new Upload(contents, filetype, listener);
+        return new CreateFileMessage(contents.length, filetype);
     }
 
     /** L'envoi est abandonné (coupure, silence de la montre) : rien n'est gardé, l'envoi suivant repart de zéro. */
@@ -177,20 +179,22 @@ public class FileTransferHandler implements MessageHandler {
 
     private class Upload {
         private final byte[] data;
+        private final FileType.FILETYPE filetype;
         @Nullable
         private final UploadListener listener;
         private int position;
         private int runningCrc;
 
-        Upload(byte[] data, @Nullable UploadListener listener) {
+        Upload(byte[] data, FileType.FILETYPE filetype, @Nullable UploadListener listener) {
             this.data = data;
+            this.filetype = filetype;
             this.listener = listener;
         }
 
         GFDIMessage created(CreateFileStatusMessage status) {
             if (!status.canProceed()) return fail("création refusée");
-            // Igor Connect : la montre doit avoir créé un fichier de parcours, rien d'autre.
-            if (status.getFiletype() != FileType.FILETYPE.COURSES) return fail("type créé inattendu");
+            // Igor Connect : la montre doit avoir créé un fichier du type demandé, rien d'autre.
+            if (status.getFiletype() != filetype) return fail("type créé inattendu");
             return new UploadRequestMessage(status.getFileIndex(), data.length);
         }
 

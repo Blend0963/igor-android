@@ -56,6 +56,8 @@ class ActionsMontre(
     val onDiagnostic: (() -> Unit)? = null,
     /** Ouvre « Données satellites (AGPS) » ; null : pas de bouton. */
     val onAgps: (() -> Unit)? = null,
+    /** Ouvre « Sur la montre » (points, alarmes, trouver la montre, agenda, position, profil) ; null : pas de bouton. */
+    val onFonctions: (() -> Unit)? = null,
 )
 
 private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02d".format(m % 60)}"
@@ -124,6 +126,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
             Interrupteur("La maison au poignet", r.maisonPoignet, "Une notification « La maison » avec les actions des tuiles choisies.") { a.onReglages(r.copy(maisonPoignet = it)) }
             if (r.maisonPoignet) ChoixTuiles(r, tuilesMaison, a)
             QuestionsAIgor(r, a)
+            a.onFonctions?.let { Bouton("Points, alarmes, trouver la montre, agenda, profil", it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) }
             Interrupteur("Retour à la maison sur le mur", site?.murRetour == true, "Le tracé seul d'une sortie qui finit à la maison, 5 minutes sur la tablette. Aucun chiffre.") {
                 a.onSite((site ?: ReglagesSite()).copy(murRetour = it))
             }

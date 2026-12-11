@@ -119,6 +119,7 @@ object Wire {
         )
         is ImportEtat -> if (!UUID.matches(m.id)) null
             else m.copy(raison = m.raison?.let { if (it in RaisonImport.TOUTES) it else RaisonImport.INVALIDE })
+        is EnvoiMontreEtat -> BornesMontreFin.borneDe(m)
         else -> m
     }
 
@@ -150,6 +151,7 @@ object Wire {
             positionS = m.positionS?.coerceIn(0, 86_400),
             volume = m.volume?.coerceIn(0, 100),
         )
+        is EnvoyerPoints, is ChercherMontre, is EnvoyerAlarmes, is AgendaMontre, is PositionTelephone -> BornesMontreFin.borne(m)
         else -> m
     }
 }

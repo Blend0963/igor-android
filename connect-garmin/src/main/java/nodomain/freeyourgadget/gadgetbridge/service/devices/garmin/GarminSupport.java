@@ -12,6 +12,8 @@ import androidx.annotation.Nullable;
 
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEvent;
 import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec;
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCalendar;
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCore;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.agps.AgpsSource;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.GFDIMessage;
 
@@ -59,5 +61,22 @@ public interface GarminSupport {
     /** Remplace getAgpsFile de Gadgetbridge : les fichiers AGPS gardés par Connect ; par défaut, aucun. */
     default AgpsSource getAgpsSource() {
         return AgpsSource.NONE;
+    }
+
+    /**
+     * Igor Connect (montre-fin, § 4) : la montre demande les événements de l'agenda. La réponse est faite tout de
+     * suite, avec ce qui est gardé ; par défaut, aucun événement (comme Gadgetbridge quand l'agenda est éteint).
+     */
+    default GdiCalendar.CalendarEventsResponse onCalendarEventsRequest(GdiCalendar.CalendarEventsRequest request) {
+        return GdiCalendar.CalendarEventsResponse.newBuilder().setStatus(GdiCalendar.CalendarEventsResponse.ResponseStatus.OK).build();
+    }
+
+    /** Igor Connect (montre-fin, § 4) : la montre demande la position du téléphone ; par défaut, aucune. */
+    default GdiCore.GetLocationResponse onLocationRequest() {
+        return GdiCore.GetLocationResponse.newBuilder().setStatus(GdiCore.GetLocationResponse.Status.NO_VALID_LOCATION).build();
+    }
+
+    /** Igor Connect (montre-fin, § 4) : la réponse de la montre à « trouver la montre » (ou à son arrêt). */
+    default void onFindMyWatchResponse(boolean ok) {
     }
 }

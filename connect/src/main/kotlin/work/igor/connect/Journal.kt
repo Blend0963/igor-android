@@ -51,6 +51,10 @@ enum class Evenement(val texte: String) {
     ImportRefuse("fichier de l'historique importé refusé"),
     AgpsServi("données satellites servies à la montre"),
     AgpsRefuse("données satellites refusées (voir l'application)"),
+    PointsEnvoyes("points envoyés à la montre"),
+    AlarmesEnvoyees("alarmes envoyées à la montre"),
+    EnvoiMontreRefuse("envoi à la montre refusé (voir l'application)"),
+    MontreCherchee("trouver la montre"),
 }
 
 class Journal(private val fichier: File, private val horloge: () -> Long, private val max: Int = 200) {

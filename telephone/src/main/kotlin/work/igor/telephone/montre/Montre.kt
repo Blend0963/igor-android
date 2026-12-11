@@ -35,6 +35,7 @@ import work.igor.connect.contrat.Demande
 import work.igor.connect.contrat.Diagnostic
 import work.igor.connect.contrat.Direct
 import work.igor.connect.contrat.DonneesAgps
+import work.igor.connect.contrat.EnvoiMontreEtat
 import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.ImportEtat
@@ -302,6 +303,7 @@ object Montre {
             is ParcoursEtat -> suiviParcours.recu(m)
             is ImportEtat -> ImportMontre.recu(m)
             is AgpsEtat -> AgpsMontre.recu(m)
+            is EnvoiMontreEtat -> FinMontreApp.recu(m)
             else -> recolte?.message(m)
         }
     }

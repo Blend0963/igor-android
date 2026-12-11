@@ -7,14 +7,11 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCapability
-import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.FileTransferHandler
-import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.FileType
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.SystemEventMessage
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import work.igor.connect.contrat.RaisonParcours
 
@@ -30,17 +27,7 @@ class EnvoiParcoursTest {
         return montre to s
     }
 
-    @Test fun seulCoursesPeutPartir() {
-        val h = FileTransferHandler(null)
-        for (t in FileType.FILETYPE.values()) {
-            if (t == FileType.FILETYPE.COURSES) continue
-            try {
-                h.initiateUpload(fit, t, null)
-                fail("le type $t est parti")
-            } catch (_: IllegalArgumentException) {
-            }
-        }
-    }
+    // La liste blanche des types (parcours, points, réglages) : MontreFinTest.seulsParcoursPointsEtReglagesPeuventPartir.
 
     @Test fun parcoursEnvoye() = runTest {
         val (montre, s) = ouverte()

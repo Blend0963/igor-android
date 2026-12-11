@@ -299,9 +299,12 @@ fun MontrePage(onRetour: () -> Unit) {
     }
     var diagnosticOuvert by remember { mutableStateOf(false) }
     val diagnostic by Montre.diagnostic.collectAsState()
-    BackHandler { if (diagnosticOuvert) diagnosticOuvert = false else onRetour() }
+    var fonctionsOuvert by remember { mutableStateOf(false) }
+    BackHandler { if (fonctionsOuvert) fonctionsOuvert = false else if (diagnosticOuvert) diagnosticOuvert = false else onRetour() }
     PageCoeur {
-        if (diagnosticOuvert) Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (fonctionsOuvert) Box(Modifier.weight(1f).fillMaxWidth()) {
+            FonctionsMontrePage(etat, diagnostic?.capacites) { fonctionsOuvert = false }
+        } else if (diagnosticOuvert) Box(Modifier.weight(1f).fillMaxWidth()) {
             DiagnosticMontreVue(diagnostic, etat, { texte ->
                 val presse = ctx.getSystemService(android.content.ClipboardManager::class.java)
                 val copie = runCatching { presse?.setPrimaryClip(android.content.ClipData.newPlainText("Diagnostic de la montre", texte)) }.isSuccess
@@ -334,6 +337,7 @@ fun MontrePage(onRetour: () -> Unit) {
                 },
                 onImporter = { runCatching { ctx.startActivity(android.content.Intent(ctx, ImportGadgetbridgeActivity::class.java)) } },
                 onDiagnostic = { diagnosticOuvert = true },
+                onFonctions = { fonctionsOuvert = true },
                 onAgps = { runCatching { ctx.startActivity(android.content.Intent(ctx, AgpsActivity::class.java)) } },
             ), onRetour, tuilesMaison)
         }

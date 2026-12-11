@@ -171,6 +171,9 @@ class Pilote(
 
     private val envoiEnCours = AtomicBoolean(false)
 
+    /** montre-fin § 4 : points, alarmes, trouver la montre, agenda et position (voir FinMontre.kt). */
+    private val fin = FinMontre(scope, io, journal, horloge, { session }, envoiEnCours, ::envoyer)
+
     /**
      * Un parcours d'Igor ([EnvoyerParcours] et ses points, au format de [PointsFichier]) : lu, construit en FIT de
      * parcours, relu, puis envoyé à la montre ; Igor reçoit des [ParcoursEtat] (envoi, puis envoyé ou refusé). Un envoi
@@ -348,6 +351,7 @@ class Pilote(
                 depot.agps.effacer(o.chemin)
                 envoyer(depot.agps.etat())
             }
+            else -> fin.traiter(o)
         }
     }
 
@@ -360,6 +364,7 @@ class Pilote(
         diagnostic = null
         synchronized(inconnus) { inconnus.clear() }
         derniereDemandeMeteo = null
+        fin.oublier()
         runCatching { liaison.oublier() }
         depot.toutEffacer()
         journal.effacer()
@@ -420,6 +425,7 @@ class Pilote(
             s.etat.value.numeroSerie?.let { depot.numeroSerie = it }
             while (versMontre.tryReceive().isSuccess) Unit // les ordres d'avant la connexion sont périmés
             s.donnerMeteo(runCatching { depot.meteo() }.getOrNull())
+            fin.nouvelleSession(s)
             session = s
             // Ce qui a été envoyé pendant l'absence de la montre (20 au plus, de moins de 2 h, sans les retirées).
             enAttente.vider().forEach { versMontre.trySend(it) }
