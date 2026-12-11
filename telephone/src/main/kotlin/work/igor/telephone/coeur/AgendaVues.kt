@@ -107,10 +107,10 @@ internal fun VueSemaine(e: AgendaEtat, aujourdhui: LocalDate, zone: ZoneId, a: A
                 if (journees.size > 3) Text("+ ${journees.size - 3}", style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd))
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).padding(top = 0.dp).background(IgorColors.trait))
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(1.dp).background(IgorColors.trait))
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             val hauteur = HEURE * (heures.last - heures.first)
-            Box(Modifier.fillMaxWidth().height(hauteur + 8.dp)) {
+            Box(Modifier.fillMaxWidth().height(hauteur + 16.dp).padding(top = 8.dp)) {
                 // Les heures et leurs traits.
                 for (h in heures) {
                     val y = HEURE * (h - heures.first)

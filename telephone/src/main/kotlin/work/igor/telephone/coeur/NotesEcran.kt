@@ -76,7 +76,7 @@ fun NotesVue(e: NotesEtat, a: NotesActions, maintenant: Long, zone: ZoneId, lect
     Box(Modifier.fillMaxSize()) {
         val n = e.courante
         if (n == null) ListeDesNotes(e, a, maintenant, zone, onglets) else UneNote(n, e, a, lecture, dictee)
-        e.feuille?.let { FeuilleDesNotes(it, e, a) }
+        e.feuille?.let { FeuilleDesNotes(it, e, a, maintenant, zone) }
     }
 }
 
@@ -234,7 +234,7 @@ private fun LigneDuTexte(l: LigneNote, liste: Boolean, onCase: (Int) -> Unit) {
 }
 
 @Composable
-private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions) {
+private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions, maintenant: Long, zone: ZoneId) {
     val ferme = { a.onFeuille(null) }
     Feuille(ferme) {
         when (f) {
@@ -264,12 +264,12 @@ private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions) {
                 TitreFeuille(n?.titre ?: "Cette note", n?.let { ResumeNote.igor(it) })
                 Spacer(Modifier.height(6.dp))
                 LigneMenu(if (n?.epinglee == true) "Désépingler" else "Épingler") { a.onEpingler(f.id) }
-                LigneMenu("Me le rappeler…") { a.onFeuille(FeuilleNote.Rappel(f.id, jour = java.time.LocalDate.now().plusDays(1))) }
+                LigneMenu("Me le rappeler…") { a.onFeuille(FeuilleNote.Rappel(f.id, jour = java.time.Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate().plusDays(1))) }
                 LigneMenu("Igor et cette note…") { a.onFeuille(FeuilleNote.Igor(f.id)) }
                 LigneMenu("Modifier le texte") { a.onModifier() }
                 LigneMenu("Supprimer…", danger = true) { a.onFeuille(FeuilleNote.Supprimer(f.id)) }
             }
-            is FeuilleNote.Rappel -> FeuilleRappelNote(f, e, a, ferme)
+            is FeuilleNote.Rappel -> FeuilleRappelNote(f, e, a, ferme, maintenant, zone)
             is FeuilleNote.Supprimer -> {
                 val n = e.note(f.id)
                 TitreFeuille("Supprimer cette note ?", "« ${n?.titre ?: ""} » reste 30 jours dans la corbeille d'Igor.")
@@ -281,10 +281,8 @@ private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions) {
 
 /** « Me le rappeler » : dans 1 h, ce soir, demain matin, ou une date ; le rappel part par la page Rappels du site. */
 @Composable
-private fun FeuilleRappelNote(f: FeuilleNote.Rappel, e: NotesEtat, a: NotesActions, ferme: () -> Unit) {
+private fun FeuilleRappelNote(f: FeuilleNote.Rappel, e: NotesEtat, a: NotesActions, ferme: () -> Unit, maintenant: Long, zone: ZoneId) {
     val n = e.note(f.id)
-    val zone = java.time.ZoneId.systemDefault()
-    val maintenant = System.currentTimeMillis()
     TitreFeuille("Me le rappeler", n?.let { "« ${RappelDeNote.texte(it)} » sonnera sur vos téléphones ; le rappel ouvre la note." })
     val choix = RappelDeNote.choix(maintenant, zone)
     Pastilles(choix.map { it.titre to (it == f.quand) }) { a.onFeuille(f.copy(quand = choix[it])) }
