@@ -37,7 +37,7 @@ class WireTest {
         val ordres = listOf(
             Notifier("n1", "SMS", "Paul", "Tu viens ?", listOf("Oui", "Non"), 3L),
             Retirer("n1"), Appel(EtatAppel.Sonne, "Paul"), Direct(true), Synchroniser, Oublier, Lire("a"), Accuser("a"),
-            Appairer, Reglages(15),
+            Appairer, Reglages(15), Annoncer,
         )
         for (o in ordres) assertEquals(o, Wire.decodeVersConnect(Wire.encode(o)))
     }

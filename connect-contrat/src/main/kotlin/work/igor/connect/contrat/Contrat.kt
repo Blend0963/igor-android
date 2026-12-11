@@ -177,6 +177,13 @@ data class Lire(val id: String) : VersConnect
 @Serializable @SerialName("accuser")
 data class Accuser(val id: String) : VersConnect
 
+/**
+ * Redire tout ce qui attend encore son accusé (les `Disponible`), comme à une nouvelle liaison : Igor le demande quand
+ * sa file vers le site, pleine, avait refusé des données et a retrouvé de la place. Un Connect plus ancien l'ignore.
+ */
+@Serializable @SerialName("annoncer")
+data object Annoncer : VersConnect
+
 /** Lancer l'appairage (Connect montre le choix d'Android). */
 @Serializable @SerialName("appairer")
 data object Appairer : VersConnect

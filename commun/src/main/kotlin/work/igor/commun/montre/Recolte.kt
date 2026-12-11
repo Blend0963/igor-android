@@ -1,6 +1,7 @@
 package work.igor.commun.montre
 
 import work.igor.connect.contrat.Accuser
+import work.igor.connect.contrat.Annoncer
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.Disponible
 import work.igor.connect.contrat.Fichier
@@ -26,8 +27,12 @@ sealed interface RecuMontre {
  * La récolte de ce que Connect annonce (contrat, § 4.2) : à `Disponible`, lire la donnée (`Lire`) ; à la réception du
  * fichier, la ranger dans la [FileMontre] ; la file l'envoie au site, puis [accuse] dit à Connect de l'effacer.
  *
- * - Une donnée déjà dans la file n'est pas relue ; une donnée mise de côté (refusée par le site, gardée par Igor) est
- *   accusée de nouveau, pour que Connect cesse de l'annoncer.
+ * - Une donnée déjà dans la file n'est pas relue ; une donnée mise de côté (refusée par le site) et annoncée de
+ *   nouveau (un nouvel import, un accusé perdu) est relue pour un nouvel essai : le site, ou le lecteur de Connect, a
+ *   pu changer depuis. Pas de boucle : le refus suivant l'accuse, et Connect l'efface.
+ * - Pleine, la file refuse la donnée (non accusée, elle reste chez Connect), et une annonce n'est même pas lue tant
+ *   qu'elle n'y entrerait pas ; quand la file a retrouvé de la place,
+ *   [placeRetrouvee] redemande l'annonce à Connect (`Annoncer`), sans attendre une nouvelle liaison.
  * - Une lecture sans réponse est redemandée après [RELECTURE_MS] ; un fichier illisible n'est ni rangé ni accusé (une
  *   version plus récente de l'application saura peut-être le lire), et pas redemandé avant le prochain démarrage.
  * - Aucune valeur n'est notée nulle part : seulement « jour reçu », « séance reçue » par [recu].
@@ -40,6 +45,7 @@ class Recolte(
 ) {
     private val enLecture = HashMap<String, Long>()
     private val illisibles = HashSet<String>()
+    private var refusParFilePleine = false
 
     @Synchronized fun message(m: DeConnect) {
         if (m !is Disponible) return
@@ -47,8 +53,9 @@ class Recolte(
         when {
             m.taille > TAILLE_MAX || m.taille < 0 -> return
             id in illisibles || file.contient(id) -> return
-            file.misDeCote(id) -> envoyer(Accuser(id))
             enLecture[id]?.let { horloge() - it < RELECTURE_MS } == true -> return
+            // Pleine : pas de lecture (le fichier serait transféré pour être jeté) ; Connect le réannoncera.
+            !file.peutPrendre(m.taille) -> refusParFilePleine = true
             else -> { enLecture[id] = horloge(); envoyer(Lire(id)) }
         }
     }
@@ -72,13 +79,20 @@ class Recolte(
         val (element, quoi) = decode ?: return
         // Pleine : rien n'est accusé, la donnée reste chez Connect et sera annoncée de nouveau.
         if (file.ajoute(element.first, element.second)) recu(quoi)
+        else synchronized(this) { refusParFilePleine = true }
+    }
+
+    /** Après un envoi : si la file a refusé une donnée faute de place et en a de nouveau, Connect réannonce tout. */
+    fun placeRetrouvee() {
+        val annoncer = synchronized(this) { (refusParFilePleine && file.aDeLaPlace()).also { if (it) refusParFilePleine = false } }
+        if (annoncer) envoyer(Annoncer)
     }
 
     /** Le site a la donnée (ou Igor la garde de côté) : Connect peut l'effacer. */
     fun accuse(id: String) = envoyer(Accuser(id))
 
     /** « Oublier la montre » : ce qui était en route s'oublie aussi. */
-    @Synchronized fun oublie() { enLecture.clear(); illisibles.clear() }
+    @Synchronized fun oublie() { enLecture.clear(); illisibles.clear(); refusParFilePleine = false }
 
     companion object {
         const val RELECTURE_MS = 2 * 60_000L
