@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.igor.commun.SiteException
+import work.igor.commun.entities
 import work.igor.commun.musique.AppareilReconnu
 import work.igor.commun.musique.ClientReconnues
 import work.igor.commun.musique.Reconnue
@@ -177,6 +178,9 @@ private fun BoxScope.Volet(ouvert: Boolean, onFerme: () -> Unit, contenu: @Compo
 fun BoxScope.HoteReconnues() {
     val ctx = LocalContext.current
     val fiche by ReconnuesTel.fiche.collectAsState()
+    val board by House.board.collectAsState()
+    val autres by House.others.collectAsState()
+    val etats by House.store.states.collectAsState()
     val bandeau by ReconnuesTel.bandeau.collectAsState()
     val t = maintenant()
     var montree by remember { mutableStateOf<Reconnue?>(null) }
@@ -184,12 +188,14 @@ fun BoxScope.HoteReconnues() {
     BackHandler(enabled = fiche != null) { ReconnuesTel.ferme() }
     Volet(fiche != null, ReconnuesTel::ferme) {
         val r = montree ?: return@Volet
-        val enceinte = ReconnuesTel.lecteur?.let { House.store.states.value[it]?.name ?: "l'Enceinte du salon" }
+        // Seulement les lecteurs que l'application montre déjà (les vues du rôle) ; aucun : rien n'est proposé.
+        val montres = (listOfNotNull(board) + autres.values).flatMap { it.entities() }
+        val lecteurs = VueReconnues.lecteurs(montres, ReconnuesTel.lecteur) { etats[it]?.name }
         Box(Modifier.navigationBarsPadding()) {
             FicheReconnueVue(
-                r, t, ZoneId.systemDefault(), enceinte,
+                r, t, ZoneId.systemDefault(), lecteurs,
                 onDeezer = { ouvreDeezer(ctx, r) },
-                onJouer = { ReconnuesTel.ferme(); ReconnuesTel.joue(ctx, r) },
+                onJouer = { l -> ReconnuesTel.ferme(); ReconnuesTel.joue(ctx, r, l) },
                 onNote = { ReconnuesTel.ferme(); ReconnuesTel.ajouteALaNote(ctx, r) },
                 onSupprimer = { ReconnuesTel.supprime(ctx, r) },
             )

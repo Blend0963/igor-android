@@ -31,7 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import work.igor.commun.musique.AppareilReconnu
+import work.igor.commun.musique.LecteurMontre
 import work.igor.commun.musique.JourReconnues
 import work.igor.commun.musique.MusiquesAEcouter
 import work.igor.commun.musique.Reconnue
@@ -361,12 +365,17 @@ private fun LignePage(r: Reconnue, zone: ZoneId, onClick: () -> Unit, onSupprime
     }
 }
 
-/** La fiche d'un morceau (commun au croquis) : Deezer, l'enceinte, la note « Musiques à écouter », supprimer. */
+/**
+ * La fiche d'un morceau (commun au croquis) : Deezer, « Jouer sur … », la note « Musiques à écouter », supprimer.
+ * [lecteurs] : ceux que l'application montre déjà ; aucun, pas de « Jouer » ; un seul, il joue d'un appui ; plusieurs,
+ * l'appui déplie le choix ([choix] : déplié d'emblée, pour les captures).
+ */
 @Composable
 fun FicheReconnueVue(
-    r: Reconnue, maintenant: Long, zone: ZoneId, enceinte: String?,
-    onDeezer: () -> Unit = {}, onJouer: () -> Unit = {}, onNote: () -> Unit = {}, onSupprimer: () -> Unit = {},
+    r: Reconnue, maintenant: Long, zone: ZoneId, lecteurs: List<LecteurMontre>, choix: Boolean = false,
+    onDeezer: () -> Unit = {}, onJouer: (LecteurMontre) -> Unit = {}, onNote: () -> Unit = {}, onSupprimer: () -> Unit = {},
 ) {
+    var deplie by remember(r.id) { mutableStateOf(choix) }
     Column(
         Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(IgorColors.carte)
             .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp),
@@ -386,7 +395,20 @@ fun FicheReconnueVue(
             Text(VueReconnues.reconnueLe(r, maintenant, zone), style = st.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 8.dp), maxLines = 2)
         }
         Action(Pictos.OUVRIR, "Ouvrir dans Deezer", if (r.deezer == null) "recherche « ${r.titre} »" else null, onClick = onDeezer)
-        if (enceinte != null) Action(Pictos.ENCEINTE, "Jouer sur l'enceinte", "$enceinte · par Music Assistant", onClick = onJouer)
+        when (lecteurs.size) {
+            0 -> Unit
+            1 -> Action(Pictos.ENCEINTE, "Jouer sur l'enceinte", lecteurs[0].nom) { onJouer(lecteurs[0]) }
+            else -> {
+                Action(Pictos.ENCEINTE, "Jouer sur une enceinte", if (deplie) "choisissez le lecteur" else "${lecteurs.size} lecteurs") { deplie = !deplie }
+                if (deplie) lecteurs.forEach { l ->
+                    Text(
+                        l.nom, style = st.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 52.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button) { onJouer(l) }.padding(horizontal = 12.dp, vertical = 11.dp),
+                    )
+                }
+            }
+        }
         Action(Pictos.NOTE, "Ajouter à « ${MusiquesAEcouter.TITRE} »", "une note de l'onglet Notes", onClick = onNote)
         Action(Pictos.SUPPRIMER, "Supprimer", null, IgorColors.rouge, onClick = onSupprimer)
     }

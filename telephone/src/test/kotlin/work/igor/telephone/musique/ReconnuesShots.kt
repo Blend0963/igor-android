@@ -21,6 +21,7 @@ import work.igor.commun.EntityState
 import work.igor.commun.Favorite
 import work.igor.commun.MusicCard
 import work.igor.commun.musique.AppareilReconnu
+import work.igor.commun.musique.LecteurMontre
 import work.igor.commun.musique.Reconnue
 import work.igor.commun.musique.VueReconnues
 import work.igor.telephone.IgorColors
@@ -56,6 +57,7 @@ class ReconnuesShots {
     )
 
     private val lecteur = "media_player.salon"
+    private val salon = LecteurMontre(lecteur, "Enceinte du salon")
     private val etats = mapOf(lecteur to EntityState(lecteur, "paused", JsonObject(mapOf("friendly_name" to JsonPrimitive("Enceinte du salon"), "media_title" to JsonPrimitive("FIP")))))
     private val carteMusique = MusicCard("musique", listOf(lecteur), listOf(
         Favorite("Deezer · Top France", "deezer://top-france", "playlist", null), Favorite("Deezer · Top Monde", "deezer://top-monde", "playlist", null),
@@ -99,10 +101,23 @@ class ReconnuesShots {
     }
 
     /** La fiche d'un morceau (commun au croquis). */
-    @Test fun fiche() = paparazzi.snapshot { SurLaPage { FicheReconnueVue(liste[0], maintenant, zone, "Enceinte du salon") } }
+    @Test fun fiche() = paparazzi.snapshot { SurLaPage { FicheReconnueVue(liste[0], maintenant, zone, listOf(salon)) } }
 
-    /** Sans numéro Deezer : la recherche ; sans carte musique : pas de « Jouer ». */
-    @Test fun ficheSansDeezer() = paparazzi.snapshot { SurLaPage { FicheReconnueVue(liste[7], maintenant, zone, null) } }
+    /** Plusieurs lecteurs montrés : l'appui sur « Jouer sur une enceinte » déplie le choix. */
+    @Test fun ficheChoixLecteur() = paparazzi.snapshot {
+        SurLaPage { FicheReconnueVue(liste[0], maintenant, zone, listOf(salon, LecteurMontre("media_player.cuisine", "Radio de la cuisine")), choix = true) }
+    }
+
+    /** Sans numéro Deezer : la recherche ; aucun lecteur montré : pas de « Jouer ». */
+    @Test fun ficheSansDeezer() = paparazzi.snapshot { SurLaPage { FicheReconnueVue(liste[7], maintenant, zone, emptyList()) } }
+
+    /** Après « Jouer sur … » : le bandeau. */
+    @Test fun bandeauLecture() = paparazzi.snapshot {
+        Box(Modifier.fillMaxSize()) {
+            PageReconnuesVue(VueReconnues.jours(liste, maintenant, zone), zone, null, {}, null, {})
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)) { BandeauReconnues(Bandeau("Lecture lancée sur Enceinte du salon")) }
+        }
+    }
 
     @Test fun confirmeToutEffacer() = paparazzi.snapshot { SurLaPage { ConfirmeToutEffacer(8, {}, {}) } }
 
@@ -132,7 +147,7 @@ class ReconnuesPetitShots {
 
     @Test fun fiche() = paparazzi.snapshot {
         Box(Modifier.fillMaxSize().background(IgorColors.fond), contentAlignment = Alignment.BottomCenter) {
-            FicheReconnueVue(l[0].copy(album = "Lumières lentes", dureeS = 222), maintenant, zone, "Enceinte du salon")
+            FicheReconnueVue(l[0].copy(album = "Lumières lentes", dureeS = 222), maintenant, zone, listOf(LecteurMontre("media_player.salon", "Enceinte du salon")))
         }
     }
 }

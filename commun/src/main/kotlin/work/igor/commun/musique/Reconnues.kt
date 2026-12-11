@@ -7,7 +7,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import work.igor.commun.Porte
-import work.igor.commun.ServiceCall
 import work.igor.commun.SiteException
 import work.igor.commun.coeur.ClientNotes
 import work.igor.commun.coeur.CoeurWire
@@ -64,6 +63,29 @@ class ClientReconnues(private val porte: Porte) {
         return (o["effaces"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.coerceIn(0, Int.MAX_VALUE.toLong())?.toInt() ?: 0
     }
 
+    /**
+     * Joue le morceau rangé sous [id] sur [lecteur] (route du site 0.81.0) : le site construit lui-même la recherche à
+     * partir de la ligne rangée, l'application n'envoie que le lecteur. Un lecteur ou un identifiant mal formé ne part pas.
+     */
+    suspend fun joue(id: String, lecteur: String) {
+        val chemin = "$BASE/${idSur(id)}/jouer"
+        if (!LECTEUR.matches(lecteur)) throw SiteException(0, "Lecteur illisible.")
+        val a = porte.appel("POST", chemin, CoeurWire.corps("lecteur" to JsonPrimitive(lecteur)))
+        if (a.status in 200..299) {
+            val ok = CoeurWire.objet(a.body)["ok"] as? JsonPrimitive
+            if (ok == null || ok.isString || ok.content != "true") CoeurWire.illisible()
+            return
+        }
+        val mot = CoeurWire.mot(a.body)
+        val dit = when (a.status) {
+            404 -> if (mot == INCONNUE) DEJA_PARTIE else JOUER_PAS_ENCORE
+            403 -> LECTEUR_REFUSE
+            502 -> MAISON_INJOIGNABLE
+            else -> CoeurWire.refus(a.status)
+        }
+        throw SiteException(a.status, dit, mot)
+    }
+
     private suspend fun demande(methode: String, chemin: String, corps: ByteArray? = null, introuvable: String = PAS_ENCORE): String {
         val a = porte.appel(methode, chemin, corps)
         if (a.status in 200..299) return a.body
@@ -83,6 +105,16 @@ class ClientReconnues(private val porte: Porte) {
         const val PAS_ENCORE = "Le site n'a pas encore les musiques reconnues : mettez Igor à jour."
         const val REFUSE = "Cet appareil ne peut pas lire les musiques reconnues."
         const val DEJA_PARTIE = "Ce morceau n'est plus dans la liste."
+        const val JOUER_PAS_ENCORE = "Mettez Igor à jour pour jouer ce morceau."
+        const val LECTEUR_REFUSE = "Ce lecteur n'est pas permis à cet appareil."
+        const val MAISON_INJOIGNABLE = "La maison ne répond pas : réessayez dans un instant."
+        /** Le mot du site quand la ligne a été effacée ailleurs. */
+        const val INCONNUE = "musique inconnue"
+        /** Un `media_player` comme le site l'accepte. */
+        val LECTEUR = Regex("^media_player\\.[a-z0-9_]+$")
+
+        /** Le refus de jouer d'un morceau effacé ailleurs (404 `musique inconnue`) : la ligne peut partir d'ici aussi. */
+        fun musiqueInconnue(x: Throwable): Boolean = x is SiteException && x.status == 404 && x.error == INCONNUE
 
         /** Un identifiant (uuid) sûr pour l'adresse, ou une [SiteException] de statut 0 : rien ne part. */
         fun idSur(id: String): String {
@@ -259,12 +291,19 @@ object VueReconnues {
     /** L'adresse à ouvrir : le morceau par son numéro, sinon la recherche. */
     fun lienDeezer(r: Reconnue): String = MusiqueParIgor.lienDeezer(r.deezer) ?: rechercheDeezer(r)
 
-    /** Jouer sur l'Enceinte du salon : la lecture de Music Assistant, comme les raccourcis de la carte musique. */
-    fun jouer(lecteur: String, r: Reconnue): ServiceCall = ServiceCall(
-        "music_assistant.play_media", lecteur,
-        JsonObject(mapOf("media_id" to JsonPrimitive("${r.artiste} - ${r.titre}"), "media_type" to JsonPrimitive("track"))),
-    )
+    /**
+     * Les lecteurs à proposer pour « Jouer sur … » : seulement les `media_player` que l'application montre déjà (les
+     * vues du rôle), [premier] (celui de la carte musique) d'abord s'il en est ; [nom] : le nom montré, sinon l'entité.
+     */
+    fun lecteurs(montres: Collection<String>, premier: String?, nom: (String) -> String?): List<LecteurMontre> {
+        val ids = montres.filter { ClientReconnues.LECTEUR.matches(it) }.distinct()
+        val ordre = if (premier != null && premier in ids) listOf(premier) + (ids - premier) else ids
+        return ordre.map { LecteurMontre(it, nom(it)?.takeIf { n -> n.isNotBlank() } ?: it) }
+    }
 }
+
+/** Un lecteur proposé pour « Jouer sur … » : l'entité, et le nom montré. */
+data class LecteurMontre(val id: String, val nom: String)
 
 enum class AjoutNote { Ajoutee, DejaLa, Refusee }
 

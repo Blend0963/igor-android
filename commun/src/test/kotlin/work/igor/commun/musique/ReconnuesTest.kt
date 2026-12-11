@@ -309,12 +309,68 @@ class ReconnuesTest {
         assertEquals("https://www.deezer.com/search/A%2FB%20%3F%20C%26D", VueReconnues.rechercheDeezer(r("a", 0, "A/B ?", "C&D")))
     }
 
-    @Test fun `jouer sur l'enceinte passe par la lecture de Music Assistant, l'artiste et le titre seuls`() {
-        val c = VueReconnues.jouer("media_player.salon", r("a", 0, "Les Néons de minuit", "Clara Vesper"))
-        assertEquals("music_assistant.play_media", c.service)
-        assertEquals("media_player.salon", c.entityId)
-        assertEquals(setOf("media_id", "media_type"), c.data.keys)
-        assertEquals("Clara Vesper - Les Néons de minuit", c.data["media_id"]!!.jsonPrimitive.content)
-        assertEquals("track", c.data["media_type"]!!.jsonPrimitive.content)
+    // ----- Jouer sur un lecteur : la route dédiée du site (0.81.0) -----
+
+    @Test fun `jouer part au chemin du morceau, le corps exactement le lecteur, jamais titre ni artiste`() = runTest {
+        val p = FaussePorte(200 to """{"ok":true}""")
+        ClientReconnues(p).joue(id1, "media_player.enceinte_du_salon")
+        val (m, chemin, corps) = p.appels.single()
+        assertEquals("POST", m)
+        assertEquals("/site/app/musique/reconnues/$id1/jouer", chemin)
+        assertEquals("""{"lecteur":"media_player.enceinte_du_salon"}""", corps)
+    }
+
+    @Test fun `un lecteur ou un identifiant mal forme ne part jamais`() = runTest {
+        val p = FaussePorte()
+        val c = ClientReconnues(p)
+        for (l in listOf("light.salon", "media_player.", "media_player.Salon", "media_player.salon/x", "media_player.salon ", "media_player.sa-lon", "")) {
+            try { c.joue(id1, l); fail(l) } catch (e: SiteException) { assertEquals(0, e.status) }
+        }
+        try { c.joue("../x", "media_player.salon"); fail() } catch (e: SiteException) { assertEquals(0, e.status) }
+        assertTrue(p.appels.isEmpty())
+    }
+
+    @Test fun `une reponse 200 sans ok vrai est illisible`() = runTest {
+        for (corps in listOf("<html>", "{}", """{"ok":false}""", """{"ok":"true"}""")) {
+            try { ClientReconnues(FaussePorte(200 to corps)).joue(id1, "media_player.salon"); fail(corps) } catch (e: SiteException) {
+                assertEquals(corps, "Réponse du site illisible.", e.message)
+            }
+        }
+    }
+
+    private suspend fun refusJouer(statut: Int, corps: String): SiteException =
+        try { ClientReconnues(FaussePorte(statut to corps)).joue(id1, "media_player.salon"); throw AssertionError("pas de refus") } catch (e: SiteException) { e }
+
+    @Test fun `chaque refus de jouer devient un mot en francais`() = runTest {
+        refusJouer(400, """{"error":"bad request"}""").let { assertEquals(400, it.status); assertEquals("Le site a refusé la demande.", it.message) }
+        refusJouer(403, """{"error":"not allowed"}""").let { assertEquals(403, it.status); assertEquals(ClientReconnues.LECTEUR_REFUSE, it.message) }
+        refusJouer(429, """{"error":"trop de gestes"}""").let { assertEquals(429, it.status); assertEquals("Trop de demandes : réessayez dans une minute.", it.message) }
+        refusJouer(502, """{"error":"maison injoignable"}""").let { assertEquals(502, it.status); assertEquals(ClientReconnues.MAISON_INJOIGNABLE, it.message) }
+        refusJouer(503, """{"error":"magasin absent"}""").let { assertEquals(503, it.status); assertEquals("Igor n'est pas prêt : réessayez dans un instant.", it.message) }
+    }
+
+    @Test fun `un 404 musique inconnue dit que le morceau est parti, un autre 404 demande de mettre Igor a jour`() = runTest {
+        refusJouer(404, """{"error":"musique inconnue"}""").let {
+            assertEquals(404, it.status); assertEquals(ClientReconnues.DEJA_PARTIE, it.message)
+            assertTrue(ClientReconnues.musiqueInconnue(it))
+        }
+        for (corps in listOf("""{"error":"not found"}""", "Not Found", "")) {
+            refusJouer(404, corps).let {
+                assertEquals(404, it.status); assertEquals(ClientReconnues.JOUER_PAS_ENCORE, it.message)
+                assertFalse(ClientReconnues.musiqueInconnue(it))
+            }
+        }
+        assertFalse(ClientReconnues.musiqueInconnue(SiteException(403, "x", "musique inconnue")))
+    }
+
+    @Test fun `les lecteurs proposes sont les media_player montres, celui de la carte musique d'abord, sans doublon`() {
+        val montres = linkedSetOf("light.salon", "media_player.cuisine", "media_player.salon", "sensor.x", "media_player.Mauvais", "media_player.cuisine")
+        val noms = mapOf("media_player.salon" to "Enceinte du salon")
+        val l = VueReconnues.lecteurs(montres, "media_player.salon") { noms[it] }
+        assertEquals(listOf("media_player.salon", "media_player.cuisine"), l.map { it.id })
+        assertEquals(listOf("Enceinte du salon", "media_player.cuisine"), l.map { it.nom })
+        // Le lecteur de la carte musique n'est proposé que s'il est montré ; rien de montré : rien de proposé.
+        assertEquals(listOf("media_player.cuisine"), VueReconnues.lecteurs(setOf("media_player.cuisine"), "media_player.salon") { null }.map { it.id })
+        assertTrue(VueReconnues.lecteurs(setOf("light.salon"), null) { null }.isEmpty())
     }
 }

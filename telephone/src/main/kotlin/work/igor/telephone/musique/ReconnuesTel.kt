@@ -10,16 +10,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import work.igor.commun.Outcome
 import work.igor.commun.SiteException
 import work.igor.commun.coeur.ClientNotes
 import work.igor.commun.musique.AjoutNote
 import work.igor.commun.musique.ClientReconnues
+import work.igor.commun.musique.LecteurMontre
 import work.igor.commun.musique.LectureReconnues
 import work.igor.commun.musique.MusiquesAEcouter
 import work.igor.commun.musique.Reconnue
-import work.igor.commun.musique.VueReconnues
-import work.igor.telephone.House
 import work.igor.telephone.coeur.appelCoeur
 import work.igor.telephone.coeur.enMots
 import work.igor.telephone.coeur.passagere
@@ -47,6 +45,16 @@ data class EtatReconnues(
 ) {
     /** Ce qui se montre : sans les lignes balayées ni supprimées. */
     fun visibles(l: List<Reconnue>? = liste): List<Reconnue> = l.orEmpty().filter { it.id !in masques && it.id !in retirees }
+}
+
+/**
+ * Après « Jouer sur [nom] » : réussi, la liste ne bouge pas ; `musique inconnue` (effacée ailleurs), la ligne part
+ * d'ici aussi ; tout autre refus (dont un site trop ancien) ne touche à rien et se dit.
+ */
+fun EtatReconnues.apresJouer(id: String, nom: String, x: Throwable?): Pair<EtatReconnues, String> = when {
+    x == null -> this to "Lecture lancée sur $nom"
+    ClientReconnues.musiqueInconnue(x) -> copy(liste = liste?.filter { it.id != id }, masques = masques - id, retirees = retirees + id) to x.enMots()
+    else -> this to x.enMots()
 }
 
 /** Le bandeau en bas : un mot (fait, refusé) ; [annuler] : la suppression peut encore être reprise. */
@@ -78,7 +86,7 @@ object ReconnuesTel {
     private val _bandeau = MutableStateFlow<Bandeau?>(null)
     val bandeau: StateFlow<Bandeau?> = _bandeau
 
-    /** Le lecteur de la carte musique (l'Enceinte du salon), pour « Jouer sur l'enceinte » ; null : pas de carte musique. */
+    /** Le lecteur de la carte musique (l'Enceinte du salon), proposé en premier pour « Jouer sur … » ; null : pas de carte musique. */
     @Volatile var lecteur: String? = null
 
     private var copieLue = false
@@ -217,15 +225,14 @@ object ReconnuesTel {
         }
     }
 
-    /** « Jouer sur l'enceinte » : par la lecture de Music Assistant, comme les raccourcis de la carte musique. */
-    fun joue(ctx: Context, r: Reconnue) {
-        val l = lecteur ?: return dit("Aucune enceinte sur ce tableau.")
+    /** « Jouer sur [l] » : par la route du site, qui retrouve lui-même le morceau rangé (rien d'autre que le lecteur ne part). */
+    fun joue(ctx: Context, r: Reconnue, l: LecteurMontre) {
         val app = ctx.applicationContext
         scope.launch {
-            when (val o = House.run(app, VueReconnues.jouer(l, r))) {
-                Outcome.Done -> dit("Demandé à l'enceinte.")
-                is Outcome.Failed -> dit(o.reason)
-            }
+            val x = appelCoeur(app) { ClientReconnues(it.porte()).joue(r.id, l.id) }.exceptionOrNull()
+            val (e, mot) = _etat.value.apresJouer(r.id, l.nom, x)
+            if (e != _etat.value) { _etat.value = e; e.liste?.let { sauve(app, it) } }
+            dit(mot)
         }
     }
 }
