@@ -198,3 +198,26 @@ class FollowTest {
         assertEquals(Freshness.Refused, store.freshness.value)
     }
 }
+
+/** Ce que le suivi dit à l'état maison (application sans la maison) : chaque lecture réussie, chaque panne. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class FollowRappelsTest {
+    @Test fun `chaque lecture reussie et chaque panne sont dites`() = runTest {
+        val house = FakeHouse()
+        house.readings += Result.failure(java.io.IOException("tunnel"))
+        house.readings += Result.success(listOf(st("light.a", "off")))
+        house.streams += flow { throw SiteException(502, "x") }
+        house.readings += Result.success(listOf(st("light.a", "on")))
+        house.streams += flow { emit(Event.Opened); kotlinx.coroutines.awaitCancellation() }
+        val lus = mutableListOf<String>()
+        val store = HouseStore(backgroundScope)
+        backgroundScope.launch { follow(house.source, store, readEveryMs = 30_000, onLu = { lus += "lu" }, onErreur = { lus += it.javaClass.simpleName }) }
+        runCurrent()
+        assertEquals(listOf("IOException"), lus)
+        advanceTimeBy(30_001); runCurrent()
+        assertEquals(listOf("IOException", "lu", "SiteException"), lus)
+        advanceTimeBy(30_001); runCurrent()
+        // Le flux ouvert compte aussi comme une réponse de la maison.
+        assertEquals(listOf("IOException", "lu", "SiteException", "lu", "lu"), lus)
+    }
+}
