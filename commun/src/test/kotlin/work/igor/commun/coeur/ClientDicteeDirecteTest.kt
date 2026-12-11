@@ -3,6 +3,7 @@ package work.igor.commun.coeur
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -115,5 +116,18 @@ class ClientDicteeDirecteTest {
             assertEquals(413, e.status)
             assertEquals("trop", e.error)
         }
+    }
+
+    @Test fun `le direct non regle (503 non_reglee) est retenu cinq minutes, les autres refus non`() = runTest {
+        var t = 1_000_000L
+        val m = NonRegle { t }
+        assertNull(ClientDicteeDirecte(Porte2(503 to """{"error":"non_reglee"}"""), m).ouvre())
+        assertTrue(m.actif())
+        t += 4 * 60_000; assertTrue(m.actif())
+        t += 2 * 60_000; assertFalse(m.actif())
+        val m2 = NonRegle { t }
+        assertNull(ClientDicteeDirecte(Porte2(502 to """{"error":"indisponible"}"""), m2).ouvre())
+        assertNull(ClientDicteeDirecte(Porte2(503 to """{"error":"autre"}"""), m2).ouvre())
+        assertFalse(m2.actif())
     }
 }

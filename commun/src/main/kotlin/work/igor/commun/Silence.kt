@@ -39,6 +39,9 @@ class Silence(
     private var quietSince = -1L
     private var heard = false
 
+    /** Une voix a été entendue depuis le début. */
+    val entendu: Boolean get() = heard
+
     private fun loud(): Double = maxOf(floor * facteur, floor + marge, plancher)
     // Le retour au calme : un peu plus de la moitié du chemin vers la voix (1,6 et 250 pour le téléphone).
     private fun quiet(): Double = maxOf(floor * (1 + (facteur - 1) * 0.4), floor + marge / 2)

@@ -18,11 +18,12 @@ import work.igor.commun.VoieDirecte
  * - `DELETE …/direct/<id>` pour annuler.
  * Un identifiant n'entre dans une adresse que s'il a la forme permise ([CoeurWire.ID]).
  */
-class ClientDicteeDirecte(private val porte: Porte) : VoieDirecte {
+class ClientDicteeDirecte(private val porte: Porte, private val nonRegle: NonRegle = NonRegle.APPAREIL) : VoieDirecte {
     override suspend fun ouvre(): String? {
         if (porte !is PorteStt) return null
         val corps = CoeurWire.corps("v" to JsonPrimitive(1), "format" to JsonPrimitive("pcm_s16le"), "hz" to JsonPrimitive(16_000))
         val a = porte.appel("POST", BASE, corps)
+        if (a.status == 503 && CoeurWire.mot(a.body) == "non_reglee") nonRegle.retiens()
         if (a.status != 200) return null
         val id = runCatching { CoeurWire.objet(a.body).texte("id", 100) }.getOrNull() ?: return null
         return id.takeIf { CoeurWire.ID.matches(it) && !it.contains("..") }
@@ -52,5 +53,21 @@ class ClientDicteeDirecte(private val porte: Porte) : VoieDirecte {
         const val BASE = "/site/app/igor/stt/direct"
         const val MORCEAU_MAX = 65_536
         const val TEXTE_MAX = ClientFils.TEXTE_MAX_STT
+    }
+}
+
+/**
+ * Le site a dit « pas de temps réel » (503 `non_reglee`) : retenu quelques minutes, pour que les micros reprennent
+ * l'enregistrement d'avant (AAC, huit fois plus léger que le WAV) au lieu d'ouvrir une session pour rien.
+ */
+class NonRegle(private val horloge: () -> Long = System::currentTimeMillis) {
+    @Volatile private var jusqua = 0L
+    fun retiens() { jusqua = horloge() + DUREE_MS }
+    fun actif(): Boolean = horloge() < jusqua
+
+    companion object {
+        const val DUREE_MS = 5 * 60_000L
+        /** Celui de l'appareil (tous les micros le lisent). */
+        val APPAREIL = NonRegle()
     }
 }

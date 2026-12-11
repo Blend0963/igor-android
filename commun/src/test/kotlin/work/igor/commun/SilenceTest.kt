@@ -73,4 +73,12 @@ class SilenceTest {
         assertEquals(Silence.Verdict.Go, run(Silence.dictee(), 800 to 7_000L).first)
         assertEquals(Silence.Verdict.Nothing to 8_100L, run(Silence.dictee(), 800 to 10_000L))
     }
+
+    @Test fun `on sait si une voix a ete entendue`() {
+        val s = Silence.dictee()
+        run(s, 300 to 600L)
+        assertEquals(false, s.entendu)
+        run(s, 4000 to 1000L)
+        assertEquals(true, s.entendu)
+    }
 }

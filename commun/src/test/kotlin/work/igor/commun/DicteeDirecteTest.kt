@@ -1,10 +1,13 @@
 package work.igor.commun
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /** La dictée en direct (demande 13) : l'ordre des morceaux, le texte provisoire, la fin, le repli, l'annulation. */
@@ -43,8 +46,7 @@ class DicteeDirecteTest {
         val v = FausseVoie()
         val d = DicteeDirecte(v, Secours().f, morceauOctets = 100)
         d.demarre(this)
-        repeat(7) { d.nourrit(voix(25)) } // 7 × 50 octets = 350 : trois morceaux de 100, puis 50 à la fin
-        advanceUntilIdle()
+        repeat(7) { d.nourrit(voix(25)); advanceUntilIdle() } // 7 × 50 octets = 350 : trois morceaux de 100, puis 50 à la fin
         assertEquals(listOf(0 to 100, 1 to 100, 2 to 100), v.morceaux)
         assertEquals("Bonjour à tous.", d.termine())
         assertEquals(listOf(0 to 100, 1 to 100, 2 to 100, 3 to 50), v.morceaux)
@@ -72,7 +74,7 @@ class DicteeDirecteTest {
         val v = FausseVoie(textes = listOf(TexteDirect("Mets du lait", "Mets du"), TexteDirect("Mets du lait et", ""), TexteDirect("Mets", "")))
         val d = DicteeDirecte(v, Secours().f, morceauOctets = 10)
         d.demarre(this)
-        repeat(2) { d.nourrit(voix(5)) }; advanceUntilIdle()
+        repeat(2) { d.nourrit(voix(5)); runCurrent() }
         assertEquals(EtatDictee.Ecoute("Mets du lait et", "Mets du", direct = true), d.etat.value)
         // Un texte plus court que la partie confirmée : la partie confirmée reste montrée.
         d.nourrit(voix(5)); advanceUntilIdle()
@@ -193,7 +195,7 @@ class DicteeDirecteTest {
         val s = Secours()
         val d = DicteeDirecte(v, s.f, morceauOctets = 10)
         d.demarre(this)
-        repeat(3) { d.nourrit(voix(5)) }
+        repeat(3) { d.nourrit(voix(5)); runCurrent() }
         assertEquals("Final.", d.termine())
         assertEquals(listOf(0 to 10, 1 to 10, 1 to 10, 2 to 10), v.morceaux)
         assertTrue(s.appels.isEmpty())
@@ -204,7 +206,7 @@ class DicteeDirecteTest {
         val s = Secours()
         val d = DicteeDirecte(v, s.f, morceauOctets = 10)
         d.demarre(this)
-        repeat(2) { d.nourrit(voix(5)) }
+        repeat(2) { d.nourrit(voix(5)); runCurrent() }
         assertEquals("texte du secours", d.termine())
         assertEquals(listOf(0 to 10, 0 to 10), v.morceaux)
         assertEquals(1, s.appels.size)
@@ -216,7 +218,7 @@ class DicteeDirecteTest {
         val s = Secours()
         val d = DicteeDirecte(v, s.f, morceauOctets = 10)
         d.demarre(this)
-        repeat(2) { d.nourrit(voix(5)) }
+        repeat(2) { d.nourrit(voix(5)); runCurrent() }
         assertEquals("texte du secours", d.termine())
         assertEquals(listOf(0 to 10), v.morceaux)
     }
@@ -244,5 +246,158 @@ class DicteeDirecteTest {
         assertEquals("Un.", d.termine())
         assertEquals(2, v.nFins)
         assertTrue(s.appels.isEmpty())
+    }
+
+    // Relecture indépendante (11 décembre) : direct muet, annulation, bornes et délais, dernières réponses, DELETE.
+
+    /** Une voie dont chaque appel peut attendre une barrière (une réponse lente), ou ne jamais répondre. */
+    private class VoieLente(
+        val ouvreAttend: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
+        val morceauAttend: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
+        val morceauJamais: Boolean = false,
+        val finAttend: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
+        val finJamais: Boolean = false,
+        val finPanne: Boolean = false,
+        val textes: List<TexteDirect> = emptyList(),
+        val final: String = "",
+    ) : VoieDirecte {
+        val morceaux = mutableListOf<Pair<Int, Int>>()
+        val annules = mutableListOf<String>()
+        var fins = 0
+        override suspend fun ouvre(): String { ouvreAttend?.await(); return "s9" }
+        override suspend fun morceau(id: String, n: Int, pcm: ByteArray): TexteDirect {
+            morceaux += n to pcm.size
+            if (morceauJamais) kotlinx.coroutines.awaitCancellation()
+            if (morceaux.size == 1) morceauAttend?.await()
+            return textes.getOrElse(morceaux.size - 1) { textes.lastOrNull() ?: TexteDirect("", "") }
+        }
+        override suspend fun fin(id: String): String {
+            fins++
+            finAttend?.await()
+            if (finJamais) kotlinx.coroutines.awaitCancellation()
+            if (finPanne) throw java.io.IOException("coupé")
+            return final
+        }
+        override suspend fun annule(id: String) { annules += id }
+    }
+
+    @Test fun `un direct qui rend un texte vide apres plus d'une seconde d'audio passe au secours`() = runTest {
+        val v = VoieLente(final = "")
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f)
+        d.demarre(this)
+        repeat(10) { d.nourrit(voix(1_600)) } // 1 s
+        assertEquals("texte du secours", d.termine())
+        assertEquals(listOf(DicteeDirecte.ENTETE_WAV + 32_000 to "audio/wav"), s.appels)
+    }
+
+    @Test fun `un direct vide sur une voix entendue passe au secours, sur un bruit court non`() = runTest {
+        val s = Secours()
+        val d = DicteeDirecte(VoieLente(final = ""), s.f, morceauOctets = 10)
+        d.demarre(this)
+        d.nourrit(voix(5))
+        assertEquals("texte du secours", d.termine(voixEntendue = true))
+        val s2 = Secours()
+        val d2 = DicteeDirecte(VoieLente(final = ""), s2.f, morceauOctets = 10)
+        d2.demarre(this)
+        d2.nourrit(voix(5))
+        assertEquals("", d2.termine())
+        assertTrue(s2.appels.isEmpty())
+    }
+
+    @Test fun `apres annuler, la fin ne passe jamais au secours`() = runTest {
+        val barriere = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val v = VoieLente(finAttend = barriere, finPanne = true)
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f, morceauOctets = 10)
+        d.demarre(this)
+        repeat(4) { d.nourrit(voix(5)) }
+        val fin = async { d.termine() }
+        runCurrent()
+        d.annule()
+        barriere.complete(Unit)
+        assertEquals("", fin.await())
+        assertTrue(s.appels.isEmpty())
+        assertEquals(EtatDictee.Annulee, d.etat.value)
+    }
+
+    @Test fun `ce qui attend part en un seul envoi, borne et de longueur paire`() = runTest {
+        val barriere = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val v = VoieLente(morceauAttend = barriere, final = "ok")
+        val d = DicteeDirecte(v, Secours().f, morceauOctets = 10, envoiMax = 31)
+        d.demarre(this)
+        d.nourrit(voix(5)); runCurrent() // le morceau 0 attend sa réponse
+        repeat(5) { d.nourrit(voix(5)) }
+        barriere.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(0 to 10, 1 to 30, 2 to 20), v.morceaux)
+        d.annule()
+    }
+
+    @Test fun `un morceau sans reponse en 10 s est rejoue une fois, puis le secours`() = runTest {
+        val v = VoieLente(morceauJamais = true)
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f, morceauOctets = 10)
+        d.demarre(this)
+        d.nourrit(voix(5))
+        advanceUntilIdle()
+        assertEquals(listOf(0 to 10, 0 to 10), v.morceaux)
+        assertEquals("texte du secours", d.termine())
+        assertEquals(listOf("s9"), v.annules) // la session perdue est fermée
+    }
+
+    @Test fun `une fin sans reponse passe au secours apres le delai global`() = runTest {
+        val v = VoieLente(finJamais = true)
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f, morceauOctets = 10)
+        d.demarre(this)
+        d.nourrit(voix(5))
+        val t0 = testScheduler.currentTime
+        assertEquals("texte du secours", d.termine())
+        assertTrue(testScheduler.currentTime - t0 <= DicteeDirecte.DELAI_FIN_MS + 1)
+    }
+
+    @Test fun `un secours sans reponse leve une erreur a son delai`() = runTest {
+        val d = DicteeDirecte(null, { _, _ -> kotlinx.coroutines.awaitCancellation() })
+        d.nourrit(voix(5))
+        try { d.termine(); fail("pas d'erreur") } catch (e: SiteException) { assertEquals(0, e.status) }
+        assertTrue(testScheduler.currentTime >= DicteeDirecte.DELAI_SECOURS_MS)
+    }
+
+    @Test fun `les reponses arrivees apres Fini sont gardees`() = runTest {
+        val barriere = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val v = VoieLente(morceauAttend = barriere, textes = listOf(TexteDirect("bonjour", "")), final = "")
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f, morceauOctets = 10)
+        d.demarre(this)
+        d.nourrit(voix(5)); runCurrent()
+        val fin = async { d.termine() }
+        runCurrent()
+        barriere.complete(Unit)
+        assertEquals("bonjour", fin.await())
+        assertTrue(s.appels.isEmpty())
+    }
+
+    @Test fun `le repli ferme la session du site`() = runTest {
+        val v = FausseVoie(panneA = 0)
+        val d = DicteeDirecte(v, Secours().f, morceauOctets = 10)
+        d.demarre(this)
+        d.nourrit(voix(5)); advanceUntilIdle()
+        assertEquals(listOf("a1b2"), v.annules)
+        d.termine()
+    }
+
+    @Test fun `un identifiant arrive apres l'annulation, la session est fermee`() = runTest {
+        val barriere = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val v = VoieLente(ouvreAttend = barriere)
+        val d = DicteeDirecte(v, Secours().f, morceauOctets = 10)
+        d.demarre(this)
+        d.nourrit(voix(5)); runCurrent()
+        val a = async { d.annule() }
+        runCurrent()
+        barriere.complete(Unit)
+        a.await()
+        assertEquals(listOf("s9"), v.annules)
+        assertTrue(v.morceaux.isEmpty())
     }
 }

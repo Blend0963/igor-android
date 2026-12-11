@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -54,7 +55,10 @@ class DicteeDirecte(
     private val voie: VoieDirecte?,
     private val secours: suspend (ByteArray, String) -> String,
     private val morceauOctets: Int = MORCEAU,
+    /** Ce qui attend (une réponse lente) part en un seul envoi, jusqu'à cette taille (ramenée à un nombre pair). */
+    envoiMax: Int = ENVOI_MAX,
 ) {
+    private val envoiMax = (envoiMax / 2 * 2).coerceAtLeast(2)
     private val _etat = MutableStateFlow<EtatDictee>(EtatDictee.Ecoute(direct = voie != null))
     val etat: StateFlow<EtatDictee> = _etat.asStateFlow()
 
@@ -66,26 +70,42 @@ class DicteeDirecte(
     /** Le site a dit « trop » (413) : plus rien ne part, mais la fin du direct sert encore. */
     @Volatile private var plein = false
     @Volatile private var finie = false
+    @Volatile private var annulee = false
     @Volatile private var id: String? = null
+    /** La session du site est fermée (DELETE envoyé) : rien n'y part plus. */
+    @Volatile private var fermee = false
     private var envoi: Job? = null
-    /** Le dernier texte du direct, si sa fin ne rend rien. */
+    /** Le dernier texte du direct et sa partie confirmée, gardés même après la fin de l'écoute. */
     @Volatile private var dernier = ""
+    @Volatile private var dernierSur = ""
 
     /** Ouvre la session et envoie les morceaux au fil de l'eau, dans [scope]. */
     fun demarre(scope: CoroutineScope) {
         val v = voie ?: return
         if (envoi != null) return
         envoi = scope.launch {
-            val i = try { v.ouvre() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val i = try { withTimeoutOrNull(DELAI_MORCEAU_MS) { v.ouvre() } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             if (i == null) { bascule(); return@launch }
             id = i
+            // Annulé pendant l'ouverture : la session qui vient d'arriver est fermée tout de suite.
+            if (annulee) { ferme(v); return@launch }
             var n = 0
-            for (m in morceaux) {
-                if (repli || plein) continue
+            var report: ByteArray? = null
+            while (true) {
+                val premier = report ?: morceaux.receiveCatching().getOrNull() ?: break
+                report = null
+                // Ce qui attend (une réponse lente) part en un seul envoi, borné.
+                var m = premier
+                while (m.size < envoiMax) {
+                    val suite = morceaux.tryReceive().getOrNull() ?: break
+                    if (m.size + suite.size > envoiMax) { report = suite; break }
+                    m += suite
+                }
+                if (repli || plein || annulee) continue
                 try {
-                    // Une réponse perdue en route (réseau) : le même morceau est rejoué une fois ; le site le reconnaît
-                    // (même numéro, même taille) et ne le transcrit pas deux fois.
-                    val t = try { v.morceau(i, n, m) } catch (_: IOException) { v.morceau(i, n, m) }
+                    // Une réponse perdue en route (réseau, ou rien en 10 s) : le même morceau est rejoué une fois ; le
+                    // site le reconnaît (même numéro, même taille) et ne le transcrit pas deux fois.
+                    val t = unMorceau(v, i, n, m) ?: unMorceau(v, i, n, m) ?: throw IOException("pas de réponse")
                     montre(t)
                     n++
                 } catch (e: CancellationException) {
@@ -93,13 +113,18 @@ class DicteeDirecte(
                 } catch (e: SiteException) {
                     // Trop long (413, au-delà de 3 min) : la session reste ouverte, plus rien n'y part, la fin rend le
                     // texte déjà entendu. Tout autre refus (502, 400, 404…) : le secours, avec tout l'audio.
-                    if (e.status == 413) plein = true else bascule()
+                    if (e.status == 413) plein = true else { bascule(); ferme(v) }
                 } catch (_: Exception) {
                     bascule()
+                    ferme(v)
                 }
             }
         }
     }
+
+    /** Un envoi ; null : perdu en route (réseau, ou pas de réponse dans le délai). */
+    private suspend fun unMorceau(v: VoieDirecte, i: String, n: Int, m: ByteArray): TexteDirect? =
+        try { withTimeoutOrNull(DELAI_MORCEAU_MS) { v.morceau(i, n, m) } } catch (_: IOException) { null }
 
     /** Des échantillons du micro ([n] premiers de [s]) ; appelé depuis le fil de lecture. */
     fun nourrit(s: ShortArray, n: Int = s.size) {
@@ -123,38 +148,61 @@ class DicteeDirecte(
 
     /**
      * La parole est finie (« Fini », le calme, la durée) : le dernier morceau part, puis le texte final ; le secours si
-     * le direct a échoué. Une erreur du secours est levée (le texte n'a pas pu être lu).
+     * le direct a échoué, n'a pas répondu à temps ([DELAI_FIN_MS]), ou rend un texte vide alors qu'une voix a été
+     * entendue ([voixEntendue]) ou qu'il a reçu plus d'une seconde de son. Jamais de secours après [annule] (le texte
+     * rendu est alors vide). Une erreur du secours est levée (le texte n'a pas pu être lu).
      */
-    suspend fun termine(): String {
+    suspend fun termine(voixEntendue: Boolean = false): String {
         val fin = synchronized(this) { finie = true; reste.also { reste = ByteArray(0) } }
         if (!repli && !plein && fin.isNotEmpty()) morceaux.trySend(fin)
         morceaux.close()
         (_etat.value as? EtatDictee.Ecoute)?.let { _etat.value = EtatDictee.Transcrit(it.texte) }
-        envoi?.join()
-        val i = id
         val v = voie
-        val direct = if (!repli && i != null && v != null) {
+        val direct = if (v == null) null else withTimeoutOrNull(DELAI_FIN_MS) {
+            envoi?.join()
+            val i = id
+            if (repli || i == null || annulee) return@withTimeoutOrNull null
             // La fin perdue en route (réseau) est relancée une fois : le site rend la même réponse.
             try {
                 (try { v.fin(i) } catch (_: IOException) { v.fin(i) }).ifBlank { dernier }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-        } else null
-        val texte = direct ?: run {
-            val audio = synchronized(this) { tout.toByteArray() }
-            if (audio.isEmpty()) "" else secours(wav(audio), MIME)
         }
+        if (direct == null) envoi?.cancel()
+        if (annulee) { _etat.value = EtatDictee.Annulee; return "" }
+        val audio = synchronized(this) { tout.toByteArray() }
+        // Un direct muet (la session ignorée en route…) alors qu'on a parlé : le secours, avec tout l'audio.
+        val muet = direct != null && direct.isBlank() && (voixEntendue || audio.size >= SECOURS_SI_VIDE)
+        val texte = if (direct != null && !muet) direct else if (audio.isEmpty()) "" else {
+            withTimeoutOrNull(DELAI_SECOURS_MS) { secours(wav(audio), MIME) }
+                ?: throw SiteException(0, "La transcription n'a pas répondu.")
+        }
+        if (annulee) { _etat.value = EtatDictee.Annulee; return "" }
         _etat.value = EtatDictee.Pret(texte)
         return texte
     }
 
-    /** « Annuler » (ou rien entendu, ou l'écran quitté) : plus rien ne part ; la session du site est fermée. */
+    /**
+     * « Annuler » (ou rien entendu, ou l'écran quitté) : plus rien ne part, jamais de secours ; la session du site est
+     * fermée. Si son identifiant n'est pas encore arrivé, on l'attend (au plus le délai d'un envoi) pour la fermer.
+     */
     suspend fun annule() {
-        synchronized(this) { finie = true; repli = true; reste = ByteArray(0) }
+        synchronized(this) { finie = true; annulee = true; repli = true; reste = ByteArray(0) }
         morceaux.close()
-        envoi?.cancel()
         _etat.value = EtatDictee.Annulee
+        val v = voie ?: return
+        if (id == null) {
+            // L'ouverture est en cours : l'envoi fermera la session dès son arrivée.
+            withTimeoutOrNull(DELAI_MORCEAU_MS + 1_000) { envoi?.join() }
+        }
+        envoi?.cancel()
+        ferme(v)
+    }
+
+    /** Ferme la session du site (DELETE), une seule fois. */
+    private suspend fun ferme(v: VoieDirecte) {
         val i = id ?: return
-        try { voie?.annule(i) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        synchronized(this) { if (fermee) return; fermee = true }
+        try { withTimeoutOrNull(DELAI_MORCEAU_MS) { v.annule(i) } } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
 
     /** Le direct est perdu : l'onde seule ; ce qui a été compris reste montré, le secours donnera le texte. */
@@ -164,22 +212,35 @@ class DicteeDirecte(
         _etat.value = e.copy(direct = false)
     }
 
-    /** Le texte entendu remplace le précédent (jamais ajouté) ; la partie confirmée ne recule jamais. */
+    /**
+     * Le texte entendu remplace le précédent (jamais ajouté) ; la partie confirmée ne recule jamais. Gardé même quand
+     * l'écoute est finie (une réponse arrivée après « Fini ») ; montré seulement pendant l'écoute.
+     */
     private fun montre(t: TexteDirect) {
-        val e = _etat.value as? EtatDictee.Ecoute ?: return
-        val sur = if (t.sur.length >= e.sur.length && t.texte.startsWith(t.sur)) t.sur else e.sur
+        val avant = dernierSur
+        val sur = if (t.sur.length >= avant.length && t.texte.startsWith(t.sur)) t.sur else avant
         val texte = when {
             t.texte.startsWith(sur) -> t.texte
             t.texte.length > sur.length -> sur + t.texte.substring(sur.length)
             else -> sur
         }
         dernier = texte
+        dernierSur = sur
+        val e = _etat.value as? EtatDictee.Ecoute ?: return
         _etat.value = e.copy(texte = texte, sur = sur)
     }
 
     companion object {
         /** 400 ms de PCM 16 kHz mono 16 bits. */
         const val MORCEAU = 12_800
+        /** Le plus gros envoi permis par le site. */
+        const val ENVOI_MAX = 65_536
+        /** Une seconde de son : un direct qui rend un texte vide au-delà passe au secours. */
+        const val SECOURS_SI_VIDE = 32_000
+        /** Le délai d'un envoi (ouverture, morceau), celui de la fin après « Fini », et celui du secours. */
+        const val DELAI_MORCEAU_MS = 10_000L
+        const val DELAI_FIN_MS = 12_000L
+        const val DELAI_SECOURS_MS = 45_000L
         const val FREQUENCE = 16_000
         const val ENTETE_WAV = 44
         const val MIME = "audio/wav"
