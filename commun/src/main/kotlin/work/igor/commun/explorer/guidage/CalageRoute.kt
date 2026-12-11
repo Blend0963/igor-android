@@ -13,11 +13,12 @@ data class EtatCalage(val route: String? = null, val rivale: String? = null, val
 
 /**
  * La position à montrer : [point] et [cap] calés sur [route] (ou bruts si [cale] est faux). [ligne] : la route retenue
- * autour du point, orientée dans le sens de la marche, pour que le repère avance le long d'elle (Glisseur).
+ * autour du point, orientée dans le sens de la marche, pour que le repère avance le long d'elle (Glisseur). [sorte] :
+ * ce qu'en a fait la garde de la voiture ([GardeVoiture] : tenue à l'arrêt, jetée si impossible) ; PRISE hors d'elle.
  */
 data class Calage(
     val point: PointGeo, val cap: Double?, val route: String?, val cale: Boolean, val etat: EtatCalage,
-    val ligne: List<PointGeo>? = null,
+    val ligne: List<PointGeo>? = null, val sorte: SorteGarde = SorteGarde.PRISE,
 )
 
 /**

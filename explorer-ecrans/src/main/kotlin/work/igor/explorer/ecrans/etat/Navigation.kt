@@ -51,6 +51,7 @@ import work.igor.commun.explorer.guidage.Radar
 import work.igor.commun.explorer.guidage.Radars
 import work.igor.commun.explorer.guidage.Releve
 import work.igor.commun.explorer.guidage.SorteAnnonce
+import work.igor.commun.explorer.guidage.SorteGarde
 import work.igor.commun.explorer.guidage.SourceGuidage
 import work.igor.commun.explorer.guidage.StationService
 import work.igor.commun.explorer.guidage.StationTrajet
@@ -503,11 +504,17 @@ class Navigation(
         } ?: if (avant != null && p.instant - avant.instant > 10_000) 0.0 else vitesse
         // En voiture (guidage, ou trajet en voiture suivi) : la position calée sur la route (conception GPS, § 3).
         val enVoiture = (guide != null && option?.route?.mode == "car") || (guide == null && etat.mode.value == ModeExplorer.TRAJET)
-        val cale = if (estimee) null else caleur.cale(p, vitesse, guide?.parcours?.trace, Geodesie.confiance(p.precision, 25.0, 120.0, 45.0), enVoiture, portee)
-        if (cale != null && estimeeMontree) { if (!cale.cale) carte.positionCalee(null); estimeeMontree = false }
+        val cale = if (estimee) null else caleur.cale(p, vitesse, guide?.parcours?.trace, Geodesie.confiance(p.precision, 25.0, 120.0, 45.0), enVoiture, portee, vitesseReelle())
+        // En voiture, le Caleur donne toujours la position gardée au repère ; à pied, l'estime laisse la place à la brute.
+        if (cale != null && estimeeMontree) { if (!cale.cale && !enVoiture) carte.positionCalee(null); estimeeMontree = false }
+        // Un relevé impossible pour une voiture (GardeVoiture) : la flèche ne le suit pas (Caleur), le tracé pâli non plus.
+        val jete = cale?.sorte == SorteGarde.JETEE
         val g = guide ?: return
         val maintenant = horloge()
-        val tour = g.avance(Releve(p.point, p.cap, vitesse, p.precision, maintenant), routeCalee = cale?.route)
+        // Arrêtée, le guidage (et le tracé pâli sous la flèche) part de la position tenue, pas du bruit du GPS.
+        val ou = if (cale?.sorte == SorteGarde.TENUE) Releve(cale.point, cale.cap ?: p.cap, vitesse, p.precision, maintenant)
+        else Releve(p.point, p.cap, vitesse, p.precision, maintenant)
+        val tour = g.avance(ou, routeCalee = cale?.route)
         if (!estimee) estime.gps(tour.place?.a?.takeIf { tour.surLaRoute && option?.route?.mode == "car" }, vitesse, p.instant)
         val a = tour.place?.a ?: 0.0
         gu.vitesseKmh.value = Math.round(vitesse * 3.6).toInt()
@@ -555,7 +562,7 @@ class Navigation(
         // position, la carte rogne le bleu jusqu'à la flèche (Carte.avance), puis le suit image par image ; hors de
         // l'itinéraire, il reste où il était. Les radars et les stations, eux, au plus chaque seconde et tous les 15 m.
         zoomPourVitesse(tour.bandeau?.distance?.let { g.parcours.prochain(a)?.a?.minus(a) })
-        if (tour.surLaRoute) tour.place?.a?.let(::avance)
+        if (tour.surLaRoute && !jete) tour.place?.a?.let(::avance)
         if (maintenant - dessineA > 1000 && kotlin.math.abs(a - dessineDe) > 15) dessineGuidage(a)
         if (maintenant - reperesA > 5000) { reperesA = maintenant; gu.reperes.value = g.reperes(a, long?.radars.orEmpty() + radarsOfficiels, long?.stations.orEmpty()) }
         if (maintenant - trajetA > 2000) { trajetA = maintenant; gu.vignettes.trajet.value = publication.source()?.let { VignettesTrajet.Trajet(ConversionGuidage.trameTrajet(it), maintenant) } }
@@ -590,6 +597,7 @@ class Navigation(
         val e = EstimeTunnel.sur(g.parcours, a)
         val p = PositionCarte(e.point, e.cap, reelle ?: vitesse, PRECISION_ESTIMEE_M, maintenant, e.ligne)
         carte.positionCalee(p)
+        caleur.estimee(p)
         estimeeMontree = true
         recoit(p, portee, estimee = true)
     }

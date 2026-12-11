@@ -214,6 +214,35 @@ class NavigationTest {
         assertTrue(b.carte.avancees.isEmpty())
     }
 
+    /**
+     * Le défaut du 11 décembre 2026 : arrêtée, la flèche suivait le bruit du GPS (rue d'à côté, demi-tour) et le tracé
+     * pâli reculait avec elle. Arrêtée, la flèche est tenue où elle s'est arrêtée, et le rognage ne bouge plus.
+     */
+    @Test fun `guidance - stopped, the arrow and the trim stay where the car stopped despite the GPS noise`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        // On roule à 54 km/h jusqu'à 2 pas (200 m), puis arrêt.
+        var i = 0.0
+        while (i < 2.0) { advanceTimeBy(1_000); i += 15.0 / (GeoFacticeGuidage.PAS * 111_195.0); va(b, i, kmh = 54.0) }
+        advanceTimeBy(1_000); va(b, i, kmh = 0.0)
+        val tenue = b.carte.positionCalee!!
+        val rogne = b.carte.avancees[Couche.ITINERAIRE]!!
+        val hasard = kotlin.random.Random(11)
+        repeat(30) {
+            advanceTimeBy(1_000)
+            // 15 m de bruit (un pas vaut 100 m), dont 15 m en arrière, le cap au hasard.
+            b.carte.recoit(PositionCarte(PointGeo(GeoFacticeGuidage.LAT0 + i * GeoFacticeGuidage.PAS + hasard.nextDouble(-0.000135, 0.000135),
+                GeoFacticeGuidage.LON + hasard.nextDouble(-0.0002, 0.0002)), hasard.nextDouble(0.0, 360.0), 0.4, 15.0, T0 + testScheduler.currentTime))
+            runCurrent()
+            val vu = b.carte.positionCalee!!
+            assertEquals(0.0, work.igor.commun.explorer.guidage.Geodesie.distance(vu.point, tenue.point), 0.5)
+            assertEquals(0.0, work.igor.commun.explorer.guidage.Geodesie.ecart(vu.cap!!, 0.0), 1.0)
+            assertEquals(rogne, b.carte.avancees[Couche.ITINERAIRE]!!, 0.5)
+        }
+        assertTrue(b.etat.guidage.actif.value)
+    }
+
     @Test fun `guidance - a new route draws everything again, entire, the trim back to its start`() = runTest {
         val b = banc()
         versPontoise(b)
@@ -799,8 +828,9 @@ class NavigationTest {
         val b = banc(obd = obd)
         versPontoise(b)
         b.etat.itineraires.partir(); runCurrent()
-        advanceTimeBy(1_000); va(b, 2.0)
-        advanceTimeBy(1_000); va(b, 3.0)
+        // Une position par seconde à 50 km/h (une voiture ne se téléporte pas : GardeVoiture), jusqu'à 300 m.
+        var i = 0.0
+        while (i < 3.0) { advanceTimeBy(1_000); i = minOf(3.0, i + 50 / 3.6 / (GeoFacticeGuidage.PAS * 111_195.0)); va(b, i) }
         advanceTimeBy(silence); runCurrent()
         return b
     }
@@ -830,10 +860,10 @@ class NavigationTest {
         runCurrent()
         advanceTimeBy(1_000); runCurrent()
         assertTrue((b.carte.positionCalee!!.point.lat - GeoFacticeGuidage.LAT0) / GeoFacticeGuidage.PAS > 4.0)
-        // La sortie du tunnel : le GPS reprend.
-        va(b, 6.0)
+        // La sortie du tunnel : le GPS reprend, à 500 m (l'estime, en retard, disait environ 450 m).
+        va(b, 5.0)
         advanceTimeBy(1_000); runCurrent()
-        assertEquals(6.0, (b.carte.positionCalee!!.point.lat - GeoFacticeGuidage.LAT0) / GeoFacticeGuidage.PAS, 0.3)
+        assertEquals(5.0, (b.carte.positionCalee!!.point.lat - GeoFacticeGuidage.LAT0) / GeoFacticeGuidage.PAS, 0.1)
     }
 
     @Test fun `tunnel - the estimate reaching the end does not end the guidance nor ask a new route`() = runTest {
