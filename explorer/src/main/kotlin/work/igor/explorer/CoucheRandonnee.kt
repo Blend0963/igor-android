@@ -8,7 +8,7 @@ import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
 import com.mapbox.maps.extension.style.sources.addSource
 import com.mapbox.maps.extension.style.sources.generated.rasterSource
 import com.mapbox.maps.extension.style.sources.generated.vectorSource
-import work.igor.commun.explorer.PaletteExplorer
+import work.igor.commun.explorer.PaletteUsages
 import work.igor.commun.explorer.SentiersWaymarked
 import work.igor.commun.explorer.VueRandonnee
 
@@ -19,6 +19,8 @@ import work.igor.commun.explorer.VueRandonnee
  * - les courbes de niveau de Mapbox (« mapbox-terrain-v2 », calque « contour ») dès le zoom 12, avec le thème
  *   Randonnée, seulement sur le fond Mapbox ([mapbox]).
  * Le calque vectoriel des sentiers d'igor-geo reste à part (Couche.SENTIERS) : c'est lui qu'on touche pour la fiche.
+ * La couleur des courbes vient de la table des thèmes par usage ([PaletteUsages.courbes], croquis 94), selon la
+ * variante du thème ([clair]) ; le style est rechargé quand la variante change, et les courbes reposées avec.
  *
  * Écrit sur les appels Mapbox déjà employés par CarteMapbox (addSource, addLayer, vectorSource, lineLayer) ;
  * rasterSource et rasterLayer sont ceux de la même extension de style. Non construit ici (jeton Mapbox absent).
@@ -27,7 +29,7 @@ internal object CoucheRandonnee {
     private const val SENTIERS = "igor-wmt"
     private const val COURBES = "igor-courbes"
 
-    fun applique(s: Style, vue: VueRandonnee, mapbox: Boolean) {
+    fun applique(s: Style, vue: VueRandonnee, mapbox: Boolean, clair: Boolean = false) {
         runCatching {
             if (vue.sentiers) {
                 if (!s.styleSourceExists(SENTIERS)) {
@@ -53,8 +55,9 @@ internal object CoucheRandonnee {
                         sourceLayer(SentiersWaymarked.COURBES_CALQUE)
                         minZoom(SentiersWaymarked.COURBES_ZOOM)
                         lineJoin(LineJoin.ROUND)
-                        lineColor(PaletteExplorer.AMBRE)
-                        lineOpacity(0.45)
+                        val trait = PaletteUsages.courbes(clair)
+                        lineColor(trait.couleur)
+                        lineOpacity(trait.opacite)
                         lineWidth(0.8)
                         lineEmissiveStrength(1.0)
                     })
