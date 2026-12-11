@@ -110,7 +110,8 @@ object NotifsMontre {
             SorteDemande.AppelAccepte -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.Pickup)
             SorteDemande.AppelRejete -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.HangUp)
             // M2 : trouver le téléphone, la musique et la météo ont leurs propres modules (PoignetMontre).
-            SorteDemande.TrouverTelephone, SorteDemande.TrouverTelephoneFin, SorteDemande.Musique, SorteDemande.Meteo -> PoignetMontre.demande(ctx, d)
+            SorteDemande.TrouverTelephone, SorteDemande.TrouverTelephoneFin, SorteDemande.Musique, SorteDemande.Meteo,
+            SorteDemande.Agenda, SorteDemande.Position -> PoignetMontre.demande(ctx, d)
         }
     }
 
