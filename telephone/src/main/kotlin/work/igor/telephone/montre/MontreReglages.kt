@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import work.igor.commun.montre.ArretMontre
 import work.igor.commun.montre.Formats
 import work.igor.commun.montre.MaisonPoignet
 import work.igor.commun.montre.QuestionsPoignet
@@ -52,6 +53,8 @@ class ActionsMontre(
     val onEffacerTout: (() -> Unit)? = null,
     /** Ouvre « Importer l'historique de Gadgetbridge » ; null : pas de bouton. */
     val onImporter: (() -> Unit)? = null,
+    /** « Tout renvoyer » : oublie ce que l'import a déjà passé et ce que le site a refusé, puis rouvre l'import ; null : pas de bouton. */
+    val onToutRenvoyer: (() -> Unit)? = null,
     /** Ouvre « Diagnostic de la montre » ; null : pas de bouton. */
     val onDiagnostic: (() -> Unit)? = null,
     /** Ouvre « Données satellites (AGPS) » ; null : pas de bouton. */
@@ -99,7 +102,9 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                     ).joinToString(" · "))
                     e.micrologiciel?.let { Sous("micrologiciel $it", IgorColors.sourd, 1) }
                     val f = e.file
-                    if (f.enAttente > 0) Sous("${f.enAttente} envoi${if (f.enAttente > 1) "s" else ""} en attente vers le site" + (f.arret?.let { " : ${it.phrase}" } ?: ""), IgorColors.ambre)
+                    if (f.enAttente > 0) Sous("${f.enAttente} envoi${if (f.enAttente > 1) "s" else ""} en attente vers le site" +
+                        (f.arret?.takeIf { it != ArretMontre.Intermediaire }?.let { " : ${it.phrase}" } ?: ""), IgorColors.ambre)
+                    if (f.arret == ArretMontre.Intermediaire) Sous("Le serveur intermédiaire refuse les gros envois : rien n'est perdu, l'envoi reprendra quand il les acceptera.", IgorColors.ambre, 3)
                     if (f.misDeCote > 0) Sous("${f.misDeCote} refusé${if (f.misDeCote > 1) "s" else ""} par le site (gardé${if (f.misDeCote > 1) "s" else ""} sur le téléphone)", IgorColors.sourd)
                     if (!e.liee) Sous(Montre.causeLien()?.let { "Igor Connect ne répond pas : $it." } ?: "Igor Connect ne répond pas : rouvrez-la une fois.", IgorColors.ambre)
                     Bouton("Synchroniser maintenant", a.onSynchroniser, Modifier.padding(top = 10.dp).fillMaxWidth())
@@ -169,6 +174,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                 Text("Vos séances, nuits et jours gardés par Gadgetbridge : exportez-les (Gadgetbridge › Réglages › Gestion des données › Exporter), puis choisissez le zip.",
                     style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
                 Bouton("Importer l'historique de Gadgetbridge", importer, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth())
+                a.onToutRenvoyer?.let { ToutRenvoyer(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) }
             }
 
             a.onDiagnostic?.let { diagnostic ->

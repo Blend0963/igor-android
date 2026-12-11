@@ -25,6 +25,7 @@ import work.igor.commun.montre.OubliMontre
 import work.igor.commun.montre.RangementDossier
 import work.igor.commun.montre.Recolte
 import work.igor.commun.montre.RecuMontre
+import work.igor.commun.montre.RelanceMontre
 import work.igor.commun.montre.ReglagesMontre
 import work.igor.commun.montre.TexteDiagnostic
 import work.igor.connect.contrat.AgpsEtat
@@ -112,6 +113,9 @@ object Montre {
     private var recolte: Recolte? = null
     private var cache: CacheMontre? = null
     private val envoiEnCours = Mutex()
+    /** 429 : l'envoi repart seul après un délai croissant ([RelanceMontre]). */
+    private val relance = RelanceMontre()
+    private var relanceEnAttente: Job? = null
     private var finDirect: Job? = null
 
     /**
@@ -225,6 +229,7 @@ object Montre {
     /** « Oublier la montre » : Connect désappaire et efface ; la file et le cache du téléphone s'en vont aussi. */
     fun oublier() {
         ImportMontre.annule() // avant d'effacer : plus rien ne part à Connect
+        appli?.let(ImportMontre::oublie) // la mémoire de l'import : une autre montre (ou la même) réimportera tout
         ordre(Oublier)
         AgpsMontre.oublie()
         file?.vide(); cache?.vide(); recolte?.oublie()
@@ -265,7 +270,17 @@ object Montre {
 
     const val DIRECT_MAX_MS = 10 * 60_000L
 
-    /** Rejoue la file vers le site (une seule fois à la fois). */
+    /** « Tout renvoyer » : ce que la file a mis de côté s'oublie (un nouvel import le renverra). */
+    fun oublieDeCote() {
+        val f = file ?: return
+        f.videCote()
+        _etat.value = _etat.value.copy(file = f.etat())
+    }
+
+    /**
+     * Rejoue la file vers le site (une seule fois à la fois). Après l'envoi : sur 429, une relance après un délai
+     * croissant ; si la file, pleine, avait refusé des données et a retrouvé de la place, Connect les réannonce.
+     */
     fun envoie() {
         val c = appli ?: return
         val f = file ?: return
@@ -275,6 +290,12 @@ object Montre {
                 val porte = Site.client(c)?.porte() ?: return@launch
                 val e = f.envoie(ClientMontre(porte)::envoie) { id -> recolte?.accuse(id) }
                 _etat.value = _etat.value.copy(file = e)
+                recolte?.placeRetrouvee()
+                val delai = relance.apres(e.arret)
+                synchronized(relance) {
+                    relanceEnAttente?.cancel()
+                    relanceEnAttente = delai?.let { d -> portee.launch { delay(d); envoie() } }
+                }
             } catch (_: Exception) {
             } finally { envoiEnCours.unlock() }
         }
@@ -328,6 +349,7 @@ object Montre {
         Log.i(JOURNAL, when (r) { is RecuMontre.UnJour -> "jour reçu"; is RecuMontre.UneNuit -> "nuit reçue"; is RecuMontre.UneSeance -> "séance reçue"; is RecuMontre.UnFit -> "fichier FIT reçu"; is RecuMontre.UnBrut -> "fichier brut reçu" })
         _etat.value = _etat.value.copy(file = file?.etat() ?: _etat.value.file)
         if (r is RecuMontre.UnJour) ImportMontre.jour(r.jour.date)
+        if (r is RecuMontre.UneSeance && ImportGadgetbridge.estApercu(r.seance)) ImportMontre.apercu(r.seance.id)
         AlertesMontre.recu(c, r)
         envoie()
     }

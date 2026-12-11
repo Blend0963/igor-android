@@ -67,10 +67,15 @@ object ImportMontre {
     /** Le message quand Connect ne répond pas, avec sa raison quand on la connaît. */
     fun pasLie(cause: String?): String =
         if (cause == null) PAS_LIE else "Igor Connect ne répond pas : $cause, puis reprenez l'import."
-    private const val MEMOIRE = "montre/import-gadgetbridge.txt"
+    /** La mémoire des fichiers déjà passés, dans `filesDir`. */
+    const val MEMOIRE = "montre/import-gadgetbridge.txt"
+
+    /** Après « Tout renvoyer » : le zip n'est pas gardé par le téléphone. */
+    const val RECHOISIR = "Tout repartira : choisissez à nouveau l'export de Gadgetbridge (le téléphone ne le garde pas)."
 
     fun recu(e: ImportEtat) { import?.recu(e) }
     fun jour(date: String) { import?.jour(date) }
+    fun apercu(id: String) { import?.apercu(id) }
 
     @Synchronized fun lance(ctx: Context, uri: Uri) {
         if (travail?.isActive == true) return
@@ -125,8 +130,22 @@ object ImportMontre {
         withTimeoutOrNull(2_000) { t?.join() }
     }
 
-    /** « Effacer ma santé et mon sport sur le site » : un prochain import renverra tout. */
-    fun oublie(ctx: Context) { runCatching { File(ctx.applicationContext.filesDir, MEMOIRE).delete() } }
+    /** « Effacer ma santé et mon sport sur le site », « Oublier la montre » : un prochain import renverra tout. */
+    fun oublie(ctx: Context) = oublie(ctx.applicationContext.filesDir)
+
+    private fun oublie(filesDir: File) { runCatching { File(filesDir, MEMOIRE).delete() } }
+
+    /**
+     * « Tout renvoyer » ([filesDir] : celui de l'application) : l'import en cours s'arrête, sa mémoire et les éléments
+     * mis de côté par la file s'oublient ; l'écran demande de choisir à nouveau l'export. Sans risque : le site
+     * dédoublonne les séances par identifiant et fusionne les jours.
+     */
+    @Synchronized fun toutRenvoyer(filesDir: File) {
+        annule()
+        oublie(filesDir)
+        Montre.oublieDeCote()
+        _etat.value = EtatImport(message = RECHOISIR)
+    }
 }
 
 /** Ce que l'écran demande. */
@@ -135,6 +154,8 @@ class ActionsImport(
     val onArreter: () -> Unit = {},
     val onReprendre: (() -> Unit)? = null,
     val onFermer: () -> Unit = {},
+    /** « Tout renvoyer » : oublie ce qui est passé, puis demande l'export à nouveau ; null : pas de bouton. */
+    val onToutRenvoyer: (() -> Unit)? = null,
 )
 
 private val CHEMIN = "Gadgetbridge › Réglages › Gestion des données › Exporter"
@@ -153,6 +174,7 @@ fun ImportVue(e: EtatImport, a: ActionsImport) {
                         Text("1. Dans $CHEMIN.", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 8.dp))
                         Text("2. Ici, choisissez le fichier zip obtenu.", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 4.dp))
                     }
+                    e.message?.let { Sous(it, IgorColors.ambre, 3) }
                     Confidentialite()
                     Bouton("Choisir l'export (.zip)", a.onChoisir, Modifier.padding(top = 18.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
                 }
@@ -175,6 +197,7 @@ fun ImportVue(e: EtatImport, a: ActionsImport) {
                         Sous("Igor range chaque donnée et l'envoie au site : comptez quelques minutes.", IgorColors.texte, 3)
                     }
                     Bouton("Terminé", a.onFermer, Modifier.padding(top = 18.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
+                    a.onToutRenvoyer?.let { ToutRenvoyer(it) }
                 }
                 PhaseImport.Arrete -> {
                     Tuile("Import arrêté", Modifier.fillMaxWidth()) {
@@ -202,12 +225,25 @@ fun ImportVue(e: EtatImport, a: ActionsImport) {
 private fun Compteurs(e: EtatImport) {
     Sous("${e.seances} séance${s(e.seances)} · ${e.nuits} nuit${s(e.nuits)} · ${Formats.entier(e.suivis)} fichier${s(e.suivis)} de suivi", IgorColors.texte)
     if (e.jours > 0) Sous("${Formats.entier(e.jours)} jour${s(e.jours)} reçu${s(e.jours)} par Igor")
+    if (e.apercus > 0) Sous("${Formats.entier(e.apercus)} aperçu${s(e.apercus)} santé (dans Santé, pas dans Sport)")
     if (e.dejaLa > 0) Sous("${Formats.entier(e.dejaLa)} déjà importé${s(e.dejaLa)} : pas renvoyé${s(e.dejaLa)}")
     if (e.erreurs > 0) Sous("${e.erreurs} refusé${s(e.erreurs)} par Igor Connect", IgorColors.ambre)
     if (e.tropGros > 0) Sous("${e.tropGros} trop gros (plus de 10 Mo), laissé${s(e.tropGros)} de côté", IgorColors.ambre)
 }
 
 private fun s(n: Int) = if (n > 1) "s" else ""
+
+/** « Tout renvoyer », avec ce qu'il fait (aussi dans les réglages de la montre). */
+@Composable
+fun ToutRenvoyer(onToutRenvoyer: () -> Unit, modifier: Modifier = Modifier.padding(top = 10.dp).fillMaxWidth()) {
+    Column(modifier) {
+        Text(TOUT_RENVOYER, style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp))
+        Bouton("Tout renvoyer", onToutRenvoyer, Modifier.padding(top = 4.dp).fillMaxWidth())
+    }
+}
+
+const val TOUT_RENVOYER = "Une séance manque ? « Tout renvoyer » oublie ce qui est déjà passé et ce que le site a refusé ; " +
+    "choisissez ensuite à nouveau l'export : tout repart. Sans risque, le site ne garde rien en double."
 
 @Composable
 private fun Confidentialite() {
@@ -238,7 +274,7 @@ class ImportGadgetbridgeActivity : ComponentActivity() {
             val e by ImportMontre.etat.collectAsState()
             val reprendre = ImportMontre.dernier?.let { u -> { ImportMontre.lance(this, u) } }
             Box(Modifier.fillMaxSize().background(IgorColors.fond).systemBarsPadding()) {
-                ImportVue(e, ActionsImport(::choisir, ImportMontre::arrete, reprendre, ::finish))
+                ImportVue(e, ActionsImport(::choisir, ImportMontre::arrete, reprendre, ::finish) { ImportMontre.toutRenvoyer(filesDir) })
             }
         }
     }

@@ -253,4 +253,43 @@ class ImportGadgetbridgeTest {
         assertEquals(EtatImport(), ImportMontre.etat.value)
         assertEquals(null, ImportMontre.dernier)
     }
+
+    @Test fun `les apercus sante recus pendant l import sont comptes a part, une fois`() = runTest {
+        val b = Banc(); b.cree()
+        b.import.apercu("s-1") // avant l'import : pas compté
+        lance(b).join()
+        b.import.apercu("s-2"); b.import.apercu("s-2"); b.import.apercu("s-3")
+        assertEquals(2, b.import.etat.value.apercus)
+        b.import.remetAZero()
+        assertEquals(0, b.import.etat.value.apercus)
+    }
+
+    @Test fun `une seance aperçu sante (sport FIT 60) est reconnue, une course non`() {
+        val apercu = work.igor.connect.contrat.Seance("s-1", "autre", 0, 60, flux = work.igor.connect.contrat.Flux(emptyList()), sportFit = 60, sousSportFit = 0)
+        assertTrue(ImportGadgetbridge.estApercu(apercu))
+        assertTrue(ImportGadgetbridge.estApercu(apercu.copy(sportFit = null, activite = "apercu_sante")))
+        assertEquals(false, ImportGadgetbridge.estApercu(apercu.copy(sportFit = 1)))
+    }
+
+    @Test fun `vider la memoire oublie tout, dans le fichier aussi`() {
+        val f = File(dossier.root, "vide.txt")
+        val mem = MemoireImportFichier(f)
+        mem.ajoute("4:gb-a1"); mem.ajoute("32:gb-m1")
+        mem.vide()
+        assertEquals(false, mem.contient("4:gb-a1"))
+        assertEquals(false, MemoireImportFichier(f).contient("32:gb-m1"))
+        mem.ajoute("4:gb-a2")
+        assertTrue(MemoireImportFichier(f).contient("4:gb-a2"))
+    }
+
+    @Test fun `Tout renvoyer efface la memoire de l import et demande de choisir a nouveau l export`() {
+        val f = File(dossier.root, "files")
+        val memoire = File(f, ImportMontre.MEMOIRE)
+        memoire.parentFile.mkdirs(); memoire.writeText("4:gb-a1\n")
+        ImportMontre.toutRenvoyer(f)
+        assertEquals(false, memoire.exists())
+        assertEquals(PhaseImport.Repos, ImportMontre.etat.value.phase)
+        assertEquals(ImportMontre.RECHOISIR, ImportMontre.etat.value.message)
+        ImportMontre.annule()
+    }
 }

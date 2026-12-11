@@ -10,9 +10,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
+import work.igor.connect.contrat.Activites
 import work.igor.connect.contrat.ImportEtat
 import work.igor.connect.contrat.ImporterFit
 import work.igor.connect.contrat.RaisonImport
+import work.igor.connect.contrat.Seance
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -23,6 +25,7 @@ enum class PhaseImport { Repos, Lecture, Envoi, Fini, Arrete, Erreur }
  * Ce que montre l'écran d'import : [envoyes] sur [total] (ceux déjà passés lors d'un import précédent sont dans
  * [dejaLa]), par sorte ([seances], [nuits], fichiers de [suivis]), les [jours] reçus en retour, les [erreurs] (refus de
  * Connect), les fichiers [tropGros] sautés. [attenteSite] : la file vers le site est pleine, l'import attend.
+ * [apercus] : les séances reçues qui sont des aperçus santé (sport FIT 60) : rangées dans Santé, pas dans Sport.
  */
 data class EtatImport(
     val phase: PhaseImport = PhaseImport.Repos,
@@ -37,6 +40,7 @@ data class EtatImport(
     val tropGros: Int = 0,
     val attenteSite: Boolean = false,
     val message: String? = null,
+    val apercus: Int = 0,
 ) {
     val faits: Int get() = envoyes + dejaLa + erreurs
     val enCours: Boolean get() = phase == PhaseImport.Lecture || phase == PhaseImport.Envoi
@@ -46,6 +50,8 @@ data class EtatImport(
 interface MemoireImport {
     fun contient(cle: String): Boolean
     fun ajoute(cle: String)
+    /** « Tout renvoyer » : tout s'oublie, un prochain import renverra chaque fichier. */
+    fun vide()
 }
 
 /**
@@ -86,6 +92,11 @@ class MemoireImportFichier(private val fichier: File, private val max: Int = MAX
         }
     }
 
+    @Synchronized override fun vide() {
+        cles.clear(); lignes = 0
+        runCatching { fichier.delete() }
+    }
+
     companion object {
         const val MAX = 50_000
         private val CLE = Regex("\\d{1,3}:gb-[a-z0-9-]{1,61}")
@@ -113,6 +124,7 @@ class ImportGadgetbridge(
 
     @Volatile private var attendu: Pair<String, CompletableDeferred<ImportEtat>>? = null
     private val joursVus = HashSet<String>()
+    private val apercusVus = HashSet<String>()
 
     /** La réponse de Connect : seule celle du fichier en cours compte. */
     fun recu(e: ImportEtat) {
@@ -126,16 +138,22 @@ class ImportGadgetbridge(
         if (joursVus.add(date)) _etat.update { it.copy(jours = joursVus.size) }
     }
 
+    /** Un aperçu santé reçu de Connect (pendant ou après un import) : compté une fois, à part des séances. */
+    @Synchronized fun apercu(id: String) {
+        if (_etat.value.phase == PhaseImport.Repos) return
+        if (apercusVus.add(id)) _etat.update { it.copy(apercus = apercusVus.size) }
+    }
+
     /** Après une annulation (effacement) : l'écran revient au départ. */
     fun remetAZero() {
         attendu = null
-        synchronized(this) { joursVus.clear() }
+        synchronized(this) { joursVus.clear(); apercusVus.clear() }
         _etat.value = EtatImport()
     }
 
     /** Tout l'import ; [ouvrir] rouvre l'export à chaque lecture. */
     suspend fun importe(ouvrir: () -> InputStream) {
-        synchronized(this) { joursVus.clear() }
+        synchronized(this) { joursVus.clear(); apercusVus.clear() }
         _etat.value = EtatImport(PhaseImport.Lecture)
         try {
             val inventaire = ouvrir().use { lecture.parcours(it, emptySet()) { true } }
@@ -221,6 +239,10 @@ class ImportGadgetbridge(
     }
 
     companion object {
+        /** Une séance « aperçu santé » (sport FIT 60) : le site la range dans Santé, pas dans Sport. */
+        fun estApercu(s: Seance): Boolean =
+            Activites.type(s.activite?.takeIf(Activites::connu) ?: Activites.deFit(s.sportFit, s.sousSportFit, s.nomProfil)).groupe == "sante"
+
         const val DELAI_ACCUSE_MS = 60_000L
         const val ATTENTE_PLACE_MS = 2_000L
         const val ATTENTE_PLACE_PLAFOND_MS = 60_000L
