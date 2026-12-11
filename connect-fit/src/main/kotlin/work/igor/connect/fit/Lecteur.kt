@@ -109,7 +109,10 @@ object Lecteur {
     private val VO2MAX = 10.0..100.0
     private val POURCENT = 0.0..100.0
     private const val RECUPERATION_MAX_H = 7 * 24
-    // Celles du site (montre-contrat.ts) : une seule valeur au-delà, et le site refuse toute la séance (400).
+    // Celles du site (montre-contrat.ts). Pour le flux, le site met à null une valeur hors bornes (puissance comprise)
+    // et oublie un point dont « t » sort de 0 à 7 jours ; on fait de même ici, pour ne rien envoyer qu'il jetterait.
+    // Pour les champs de la séance (cadence moyenne, distance, dénivelés, calories, durée, tours), une valeur hors
+    // bornes peut faire refuser toute la séance (400) : on ne la donne jamais.
     private const val PUISSANCE_MAX = 3_000
     private const val CADENCE_MAX = 400
     private const val TOURS_MAX = 1_000
@@ -226,10 +229,17 @@ object Lecteur {
         // devenait une « Activité » de quelques secondes.
         val sessions = records.filterIsInstance<FitSession>()
         val session = sessions.maxByOrNull { it.totalElapsedTime ?: 0.0 }
+        // Le début avant la lecture des mesures : un point hors de la fenêtre de la séance (avant le départ, ou après
+        // 7 jours, borne du site) n'est jamais gardé, ni en mémoire ni dans le flux : « t » n'est jamais négatif.
+        val debutS = sessions.mapNotNull { it.startTime }.minOrNull()
+            ?: records.minOfOrNull { (it as? FitRecord)?.getComputedTimestamp() ?: Long.MAX_VALUE }?.takeIf { it != Long.MAX_VALUE }
+            ?: id.timeCreated
+            ?: return Lu.Abime("séance sans date")
         val points = sortedMapOf<Long, Point>()
         for (r in records) {
             if (r !is FitRecord) continue
             val t = r.getComputedTimestamp() ?: continue
+            if (t < debutS || t - debutS > FLUX_T_MAX) continue
             val p = points.getOrPut(t) { Point(t) }
             val lat = r.positionLat
             val lon = r.positionLong
@@ -244,11 +254,6 @@ object Lecteur {
             r.temperature?.takeIf { it in TEMP_FLUX }?.let { p.temp = it.toDouble() }
             r.power?.takeIf { it in 0..PUISSANCE_MAX }?.let { p.puissance = it }
         }
-        val debutS = sessions.mapNotNull { it.startTime }.minOrNull() ?: points.keys.firstOrNull() ?: id.timeCreated
-            ?: return Lu.Abime("séance sans date")
-        // Le flux se compte depuis le début de la séance (0 à 7 jours, borne du site) : un point d'avant (la montre
-        // enregistre parfois avant le départ) ou d'après est oublié, jamais un « t » négatif.
-        points.keys.removeAll { it < debutS || it - debutS > FLUX_T_MAX }
         val creeS = id.timeCreated ?: debutS
         val nomProfil = Wire.nomProfil(session?.sportProfileName)
         val activite = Activites.deFit(session?.sport, session?.subSport, nomProfil)

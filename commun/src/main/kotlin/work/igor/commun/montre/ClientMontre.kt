@@ -128,6 +128,19 @@ class ClientMontre(private val porte: Porte) {
             return SiteException(a.status, phrase, mot(a.body))
         }
 
+        /**
+         * Les mots fermés des erreurs que le site renvoie vraiment sous `/site/app/` (app-router.ts, app-montre.ts) :
+         * seul un de ceux-là dit que le refus vient du site. Tout autre corps, même un JSON avec « error »
+         * (`{"error":"Payload Too Large"}` d'un relais), vient d'un intermédiaire.
+         */
+        val MOTS_DU_SITE = setOf(
+            "requête refusée", "bad request", "too large", "introuvable", "not found", "too soon", "not allowed",
+            "refused", "no role", "clock", "replayed", "non réglé", "carnet plein",
+        )
+
+        /** Le mot d'erreur du site, seulement s'il est l'un de [MOTS_DU_SITE]. */
+        fun motDuSite(corps: String): String? = mot(corps)?.takeIf { it in MOTS_DU_SITE }
+
         /** Le mot d'erreur du site (`{"ok":false,"error":"<mot>"}`), borné. */
         fun mot(corps: String): String? = try {
             if (corps.length > 64 * 1024) null

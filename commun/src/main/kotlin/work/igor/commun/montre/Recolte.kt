@@ -30,7 +30,8 @@ sealed interface RecuMontre {
  * - Une donnée déjà dans la file n'est pas relue ; une donnée mise de côté (refusée par le site) et annoncée de
  *   nouveau (un nouvel import, un accusé perdu) est relue pour un nouvel essai : le site, ou le lecteur de Connect, a
  *   pu changer depuis. Pas de boucle : le refus suivant l'accuse, et Connect l'efface.
- * - Pleine, la file refuse la donnée (non accusée, elle reste chez Connect) ; quand la file a retrouvé de la place,
+ * - Pleine, la file refuse la donnée (non accusée, elle reste chez Connect), et une annonce n'est même pas lue tant
+ *   qu'elle n'y entrerait pas ; quand la file a retrouvé de la place,
  *   [placeRetrouvee] redemande l'annonce à Connect (`Annoncer`), sans attendre une nouvelle liaison.
  * - Une lecture sans réponse est redemandée après [RELECTURE_MS] ; un fichier illisible n'est ni rangé ni accusé (une
  *   version plus récente de l'application saura peut-être le lire), et pas redemandé avant le prochain démarrage.
@@ -53,6 +54,8 @@ class Recolte(
             m.taille > TAILLE_MAX || m.taille < 0 -> return
             id in illisibles || file.contient(id) -> return
             enLecture[id]?.let { horloge() - it < RELECTURE_MS } == true -> return
+            // Pleine : pas de lecture (le fichier serait transféré pour être jeté) ; Connect le réannoncera.
+            !file.peutPrendre(m.taille) -> refusParFilePleine = true
             else -> { enLecture[id] = horloge(); envoyer(Lire(id)) }
         }
     }

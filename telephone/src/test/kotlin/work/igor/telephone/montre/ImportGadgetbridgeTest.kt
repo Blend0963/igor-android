@@ -271,22 +271,11 @@ class ImportGadgetbridgeTest {
         assertEquals(false, ImportGadgetbridge.estApercu(apercu.copy(sportFit = 1)))
     }
 
-    @Test fun `vider la memoire oublie tout, dans le fichier aussi`() {
-        val f = File(dossier.root, "vide.txt")
-        val mem = MemoireImportFichier(f)
-        mem.ajoute("4:gb-a1"); mem.ajoute("32:gb-m1")
-        mem.vide()
-        assertEquals(false, mem.contient("4:gb-a1"))
-        assertEquals(false, MemoireImportFichier(f).contient("32:gb-m1"))
-        mem.ajoute("4:gb-a2")
-        assertTrue(MemoireImportFichier(f).contient("4:gb-a2"))
-    }
-
-    @Test fun `Tout renvoyer efface la memoire de l import et demande de choisir a nouveau l export`() {
+    @Test fun `Tout renvoyer efface la memoire de l import et demande de choisir a nouveau l export`() = runTest {
         val f = File(dossier.root, "files")
         val memoire = File(f, ImportMontre.MEMOIRE)
         memoire.parentFile.mkdirs(); memoire.writeText("4:gb-a1\n")
-        ImportMontre.toutRenvoyer(f)
+        ImportMontre.toutRenvoyerEtAttends(f)
         assertEquals(false, memoire.exists())
         assertEquals(PhaseImport.Repos, ImportMontre.etat.value.phase)
         assertEquals(ImportMontre.RECHOISIR, ImportMontre.etat.value.message)

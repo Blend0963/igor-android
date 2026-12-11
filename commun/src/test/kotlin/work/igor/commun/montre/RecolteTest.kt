@@ -70,6 +70,9 @@ class RecolteTest {
         val rp = Recolte({ ordres += it }, petite, { heure })
         (1..3).forEach { i -> rp.fichier(Fichier("j$i", Sorte.Jour), Wire.encode(jour.copy(date = "2026-12-0$i")).toByteArray()) }
         assertEquals(2, petite.etat().enAttente)
+        // Pleine : une annonce n'est même pas lue (rien à transférer pour le jeter).
+        rp.message(Disponible("j4", Sorte.Jour, 100))
+        assertTrue(ordres.isEmpty())
         rp.placeRetrouvee()
         assertTrue("encore pleine : rien", ordres.isEmpty())
         petite.envoie(ClientMontre(FaussePorte())::envoie, rp::accuse)
@@ -78,6 +81,18 @@ class RecolteTest {
         assertEquals(listOf<VersConnect>(Annoncer), ordres)
         rp.placeRetrouvee()
         assertEquals("une seule fois", 1, ordres.size)
+    }
+
+    @Test fun `seule une annonce pleine leve le drapeau, sans lecture`() = runTest {
+        val petite = FileMontre(FauxRangement(), { heure }, maxElements = 1)
+        val rp = Recolte({ ordres += it }, petite, { heure })
+        rp.fichier(Fichier("j1", Sorte.Jour), Wire.encode(jour).toByteArray())
+        rp.message(Disponible("j2", Sorte.Jour, 100))
+        assertTrue(ordres.isEmpty())
+        petite.envoie(ClientMontre(FaussePorte())::envoie, rp::accuse)
+        ordres.clear()
+        rp.placeRetrouvee()
+        assertEquals(listOf<VersConnect>(Annoncer), ordres)
     }
 
     @Test fun `sans file pleine, la place retrouvee ne demande rien`() {

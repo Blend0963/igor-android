@@ -156,6 +156,9 @@ class FileMontre(
         true
     }
 
+    /** Une donnée de [taille] octets entrerait-elle (taille annoncée par Connect, au plus celle de l'élément) ? */
+    fun peutPrendre(taille: Long): Boolean = synchronized(verrou) { attente.size < maxElements && octets + taille <= maxOctets }
+
     fun contient(id: String): Boolean = synchronized(verrou) { id in attente }
     fun misDeCote(id: String): Boolean = synchronized(verrou) { id in cote }
 
@@ -177,8 +180,10 @@ class FileMontre(
      */
     suspend fun envoie(poste: suspend (String, String, ByteArray) -> Answer, accuser: (String) -> Unit): EtatFileMontre = unSeulEnvoi.withLock {
         purgeCote()
+        // Ceux que l'intermédiaire a refusés pendant ce passage : gardés (non accusés), on passe aux suivants.
+        val bloques = HashSet<String>()
         while (true) {
-            val (tete, depart) = synchronized(verrou) { attente.values.firstOrNull()?.let { it to generation } } ?: break
+            val (tete, depart) = synchronized(verrou) { attente.values.firstOrNull { it.element.id !in bloques }?.let { it to generation } } ?: break
             val corps = rangement.lire("${tete.nom}.bin")
             if (corps == null) { synchronized(verrou) { if (attente[tete.element.id] === tete) { attente.remove(tete.element.id); octets -= tete.taille; efface(tete) } }; continue }
             val r = try {
@@ -193,13 +198,14 @@ class FileMontre(
             when (r.status) {
                 200 -> { fait(tete); accuser(tete.element.id) }
                 in REFUS_POSSIBLES -> {
-                    if (ClientMontre.mot(r.body) == null) { arret = ArretMontre.Intermediaire; return@withLock etat() }
-                    metDeCote(tete, r.status); accuser(tete.element.id)
+                    if (ClientMontre.motDuSite(r.body) == null) bloques += tete.element.id
+                    else { metDeCote(tete, r.status); accuser(tete.element.id) }
                 }
                 else -> { arret = ArretMontre.deStatut(r.status); return@withLock etat() }
             }
         }
-        arret = null
+        // Le passage est fini : s'il reste des éléments refusés par l'intermédiaire, l'écran le dit.
+        arret = if (bloques.isEmpty()) null else ArretMontre.Intermediaire
         etat()
     }
 
@@ -209,10 +215,27 @@ class FileMontre(
      */
     fun aDeLaPlace(): Boolean = synchronized(verrou) { attente.size <= maxElements / 2 && octets <= maxOctets / 2 }
 
-    /** « Tout renvoyer » : ce qui est mis de côté s'oublie (un prochain import le renverra) ; la file en attente reste. */
-    fun videCote() = synchronized(verrou) {
-        cote.values.forEach(::efface)
-        cote.clear()
+    /**
+     * « Tout renvoyer » : ce qui est mis de côté repart en attente, au bout de la file, du plus ancien au plus récent,
+     * tant qu'il entre dans ses bornes ; le reste reste de côté. Rien n'est effacé : une donnée accusée à Connect
+     * n'existe plus qu'ici. Rend le nombre d'éléments remis.
+     */
+    fun remetEnAttente(): Int = synchronized(verrou) {
+        var n = 0
+        for (p in cote.values.toList()) {
+            if (p.element.id in attente) continue // une version plus récente attend déjà
+            if (attente.size >= maxElements || octets + p.taille > maxOctets) break
+            val corps = rangement.lire("${p.nom}.bin") ?: continue
+            val nom = "e%010d".format(suivant++)
+            rangement.ecrire("$nom.bin", corps)
+            rangement.ecrire("$nom.json", entete(p.element, null).toByteArray())
+            if (rangement.lire("$nom.json") == null) { rangement.effacer("$nom.bin"); break } // disque plein : il reste de côté
+            attente[p.element.id] = Place(nom, p.element, p.taille)
+            octets += p.taille
+            cote.remove(p.element.id); efface(p)
+            n++
+        }
+        n
     }
 
     private fun fait(p: Place) = synchronized(verrou) {

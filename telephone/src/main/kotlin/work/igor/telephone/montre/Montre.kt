@@ -270,20 +270,27 @@ object Montre {
 
     const val DIRECT_MAX_MS = 10 * 60_000L
 
-    /** « Tout renvoyer » : ce que la file a mis de côté s'oublie (un nouvel import le renverra). */
-    fun oublieDeCote() {
+    /**
+     * « Tout renvoyer » : ce que la file a mis de côté repart en attente (dans ses bornes), puis l'envoi est relancé.
+     * Rien n'est effacé : une donnée accusée à Connect n'existe plus que là.
+     */
+    fun remetDeCoteEnAttente() {
         val f = file ?: return
-        f.videCote()
+        f.remetEnAttente()
         _etat.value = _etat.value.copy(file = f.etat())
+        envoie()
     }
 
     /**
      * Rejoue la file vers le site (une seule fois à la fois). Après l'envoi : sur 429, une relance après un délai
-     * croissant ; si la file, pleine, avait refusé des données et a retrouvé de la place, Connect les réannonce.
+     * croissant (une heure en tout au plus) ; si la file, pleine, avait refusé des données et a retrouvé de la place,
+     * Connect les réannonce. Tout appel qui ne vient pas d'une relance ([parRelance]) est un événement (nouvelle donnée,
+     * écran ouvert…) : les relances repartent de 30 s.
      */
-    fun envoie() {
+    fun envoie(parRelance: Boolean = false) {
         val c = appli ?: return
         val f = file ?: return
+        if (!parRelance) relance.reprise()
         portee.launch {
             if (!envoiEnCours.tryLock()) return@launch
             try {
@@ -294,7 +301,7 @@ object Montre {
                 val delai = relance.apres(e.arret)
                 synchronized(relance) {
                     relanceEnAttente?.cancel()
-                    relanceEnAttente = delai?.let { d -> portee.launch { delay(d); envoie() } }
+                    relanceEnAttente = delai?.let { d -> portee.launch { delay(d); envoie(parRelance = true) } }
                 }
             } catch (_: Exception) {
             } finally { envoiEnCours.unlock() }

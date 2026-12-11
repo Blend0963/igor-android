@@ -50,8 +50,6 @@ data class EtatImport(
 interface MemoireImport {
     fun contient(cle: String): Boolean
     fun ajoute(cle: String)
-    /** « Tout renvoyer » : tout s'oublie, un prochain import renverra chaque fichier. */
-    fun vide()
 }
 
 /**
@@ -90,11 +88,6 @@ class MemoireImportFichier(private val fichier: File, private val max: Int = MAX
                 lignes++
             }
         }
-    }
-
-    @Synchronized override fun vide() {
-        cles.clear(); lignes = 0
-        runCatching { fichier.delete() }
     }
 
     companion object {

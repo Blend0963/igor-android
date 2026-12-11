@@ -135,15 +135,19 @@ object ImportMontre {
 
     private fun oublie(filesDir: File) { runCatching { File(filesDir, MEMOIRE).delete() } }
 
+    /** [toutRenvoyerEtAttends], lancé hors de l'écran. */
+    fun toutRenvoyer(filesDir: File) { portee.launch { toutRenvoyerEtAttends(filesDir) } }
+
     /**
-     * « Tout renvoyer » ([filesDir] : celui de l'application) : l'import en cours s'arrête, sa mémoire et les éléments
-     * mis de côté par la file s'oublient ; l'écran demande de choisir à nouveau l'export. Sans risque : le site
-     * dédoublonne les séances par identifiant et fusionne les jours.
+     * « Tout renvoyer » ([filesDir] : celui de l'application) : l'import en cours s'arrête, et on attend qu'il soit
+     * bien arrêté (2 s au plus) avant d'effacer sa mémoire (sinon un dernier fichier passé l'y remettrait) ; ce que la
+     * file a mis de côté repart en attente vers le site ; l'écran demande de choisir à nouveau l'export. Sans risque :
+     * le site dédoublonne les séances par identifiant et fusionne les jours.
      */
-    @Synchronized fun toutRenvoyer(filesDir: File) {
-        annule()
+    suspend fun toutRenvoyerEtAttends(filesDir: File) {
+        annuleEtAttends()
         oublie(filesDir)
-        Montre.oublieDeCote()
+        Montre.remetDeCoteEnAttente()
         _etat.value = EtatImport(message = RECHOISIR)
     }
 }
@@ -154,7 +158,7 @@ class ActionsImport(
     val onArreter: () -> Unit = {},
     val onReprendre: (() -> Unit)? = null,
     val onFermer: () -> Unit = {},
-    /** « Tout renvoyer » : oublie ce qui est passé, puis demande l'export à nouveau ; null : pas de bouton. */
+    /** « Tout renvoyer » : oublie ce que l'import a passé, remet en attente ce qui était de côté, puis demande l'export ; null : pas de bouton. */
     val onToutRenvoyer: (() -> Unit)? = null,
 )
 
@@ -242,7 +246,7 @@ fun ToutRenvoyer(onToutRenvoyer: () -> Unit, modifier: Modifier = Modifier.paddi
     }
 }
 
-const val TOUT_RENVOYER = "Une séance manque ? « Tout renvoyer » oublie ce qui est déjà passé et ce que le site a refusé ; " +
+const val TOUT_RENVOYER = "Une séance manque ? « Tout renvoyer » oublie ce que l'import a déjà passé et redonne au site ce qu'il avait refusé ; " +
     "choisissez ensuite à nouveau l'export : tout repart. Sans risque, le site ne garde rien en double."
 
 @Composable
