@@ -51,7 +51,20 @@ class DirectMicro private constructor(private val ctx: Context) {
         override suspend fun fin(id: String) = ClientDicteeDirecte(porte()).fin(id)
         override suspend fun annule(id: String) = ClientDicteeDirecte(porte()).annule(id)
     }
-    private val dictee = DicteeDirecte(voie, secours = { wav, mime -> ClientFils(porte()).stt(wav, mime) })
+    private val dictee = DicteeDirecte(voie, secours = { wav, mime -> transcription(wav, mime) })
+
+    /** L'enregistrement entier : le site, ou Mistral en mode dégradé (le site injoignable). */
+    private suspend fun transcription(wav: ByteArray, mime: String): String {
+        work.igor.telephone.horsligne.ModeDegrade.transcritSiActif(ctx, wav, mime)?.let { return it }
+        return try {
+            ClientFils(porte()).stt(wav, mime)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            House.panne(e)
+            work.igor.telephone.horsligne.ModeDegrade.transcritSiActif(ctx, wav, mime) ?: throw e
+        }
+    }
     private var micro: RobinetPcm? = null
     private val robinet: (ShortArray, Int) -> Unit = { s, n -> dictee.nourrit(s, n) }
     @Volatile private var acheve = false

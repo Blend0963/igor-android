@@ -71,13 +71,17 @@ sealed interface EtatParler {
      * [ouiNon] : Igor attend « oui » ou « non » (l'hôte réécoute aussitôt). [deezer] : le numéro du morceau reconnu chez
      * Deezer (déjà revalidé) : le bouton « Ouvrir dans Deezer » s'affiche, rien ne s'ouvre sans un appui.
      */
-    data class Repond(val texte: String, val ouiNon: Boolean = false, val deezer: String? = null) : EtatParler
+    /** [degrade] : répondu en mode dégradé (Mistral depuis l'autoradio, le site injoignable) : la ligne du dessous le dit. */
+    data class Repond(val texte: String, val ouiNon: Boolean = false, val deezer: String? = null, val degrade: Boolean = false) : EtatParler
     /** Rien entendu, site injoignable… : dit sans bloquer. */
     data class Echec(val texte: String) : EtatParler
 }
 
 /** Le bouton après une reconnaissance réussie (le texte seul : ni le logo ni les couleurs de Deezer). */
 const val OUVRIR_DEEZER = "Ouvrir dans Deezer"
+
+/** Sous une réponse du mode dégradé (le site injoignable, Mistral depuis l'autoradio). */
+const val MODE_DEGRADE_VOITURE = "mode dégradé · sans la maison ni la mémoire"
 
 /** Ce que l'écran dit sous la phrase quand la voix est trop faible (croquis, animation C). */
 const val PARLEZ_PLUS_FORT = "Je vous entends mal : parlez plus fort"
@@ -121,7 +125,11 @@ fun EcranParler(
             is EtatParler.Ecoute -> Ecoute(etat, mouvementsReduits)
             is EtatParler.Reflechit -> Reflechit(etat, mouvementsReduits)
             is EtatParler.Musique -> Morceau(etat, mouvementsReduits)
-            is EtatParler.Repond -> Reponse(etat.texte, if (etat.ouiNon) "dites « oui » ou « non »" else "", Couleurs.texte, disque = etat.deezer != null)
+            is EtatParler.Repond -> Reponse(etat.texte, when {
+                etat.ouiNon -> "dites « oui » ou « non »"
+                etat.degrade -> MODE_DEGRADE_VOITURE
+                else -> ""
+            }, Couleurs.texte, disque = etat.deezer != null)
             is EtatParler.Echec -> Reponse(etat.texte, "touchez « Parler à Igor » pour recommencer", Couleurs.ambre)
         }
         Row(Modifier.fillMaxSize().padding(22.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.End) {

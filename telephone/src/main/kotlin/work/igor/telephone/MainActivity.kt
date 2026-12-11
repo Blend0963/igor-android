@@ -342,6 +342,8 @@ class MainActivity : FragmentActivity() {
                         // Les autres widgets (vivant, météo, maison) et la position gardée pour la météo aussi.
                         WidgetData.oublie(applicationContext)
                         // Sans la maison : le coffre des clés (le jeton de la carte) et la copie de l'agenda.
+                        // Le mode dégradé : sa clé et la file de ses échanges (avant le coffre, qui s'efface ensuite tout entier).
+                        work.igor.telephone.horsligne.ModeDegrade.oublie(applicationContext)
                         work.igor.telephone.horsligne.CoffreAppareil.oublie(applicationContext)
                         work.igor.telephone.coeur.CopieAgendaTelephone.oublie(applicationContext)
                         redessineAgendaWidget()
@@ -699,7 +701,7 @@ class MainActivity : FragmentActivity() {
                             position = { PositionSettings(senderStatus, onChange = { PositionLink.refresh() }) },
                             relay = { RelaySettings(relayStatus, onChange = { PositionLink.refresh() }) },
                         )
-                    })
+                    }, modeDegrade = { work.igor.telephone.horsligne.CleDegradeeSection(me?.role, me?.admin == true && !wall) })
                 }
                 screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
                 screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })

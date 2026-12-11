@@ -160,7 +160,7 @@ internal object ParlerAutoradio {
             etat = when {
                 reponse == null -> EtatParler.Echec("Igor n'a pas répondu.")
                 reponse.failed -> EtatParler.Echec(reponse.text)
-                else -> EtatParler.Repond(reponse.text, ouiNon = reecoute(attendOuiNon(reponse.text), tour))
+                else -> EtatParler.Repond(reponse.text, ouiNon = reecoute(attendOuiNon(reponse.text), tour), degrade = reponse.degrade)
             }
             val e = etat
             if (e is EtatParler.Repond) {

@@ -105,8 +105,13 @@ object House {
             askWith = { q, images -> withClient(95_000) { it.ask(q, images) } },
             // Une question dite au micro (le volet, la conversation, « Parler » de l'autoradio) : le style de la voix.
             askSpoken = { q -> withClient(95_000) { it.ask(q, voix = true) } },
+            // Le site injoignable : Mistral depuis l'appareil (mode dégradé, téléphone et autoradio).
+            secours = work.igor.telephone.horsligne.ModeDegrade.secours { context },
         )
     }
+
+    /** Une panne du site vue ailleurs (la conversation) : dite au suivi de la maison. */
+    fun panne(e: Throwable) = suivi.echec(e)
 
     private suspend fun <T> withClient(timeoutMs: Int, block: suspend (SiteClient) -> T): T {
         val ctx = context ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
@@ -155,6 +160,8 @@ object House {
         if (copieLue) return
         copieLue = true
         scope.launch {
+            // Les échanges du mode dégradé gardés (le site n'a pas encore de porte pour les reprendre) : remontrés ici.
+            runCatching { talk.reprend(work.igor.telephone.horsligne.ModeDegrade.echangesLocaux(ctx)) }
             val copie = withContext(Dispatchers.IO) { runCatching { fichierCopie(ctx).takeIf { it.exists() }?.readText() }.getOrNull()?.let(CopieMaison::lis) }
                 ?: return@launch
             if (chargeOk || _me.value != null || Store(ctx).saved == null) return@launch
@@ -201,6 +208,8 @@ object House {
         val ctx = context ?: return
         if (!chargeOk) client(ctx)?.let { load(it) }
         _retours.tryEmit(Unit)
+        // La clé du mode dégradé : une clé saisie sans le site part maintenant ; relue au plus une fois par heure.
+        runCatching { work.igor.telephone.horsligne.ModeDegrade.connexion(ctx) }
         runCatching { WidgetData.refreshAll(ctx) }
         runCatching { work.igor.telephone.coeur.RejeuNotes.rejoue(ctx) }
     }

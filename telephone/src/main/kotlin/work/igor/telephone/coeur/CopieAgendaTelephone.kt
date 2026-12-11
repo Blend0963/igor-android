@@ -15,6 +15,9 @@ internal object CopieAgendaTelephone {
     @Synchronized fun lecture(ctx: Context, de: LocalDate, a: LocalDate): CopieAgenda.Lecture? =
         CopieAgenda.lis(p(ctx).getString("copie", null)).lecture(de, a)
 
+    /** Toute la copie (le mode dégradé lit l'agenda des prochains jours). */
+    @Synchronized fun copie(ctx: Context): CopieAgenda = CopieAgenda.lis(p(ctx).getString("copie", null))
+
     @Synchronized fun garde(ctx: Context, de: LocalDate, a: LocalDate, calendriers: String, evenements: String) {
         // Gardée seulement si le téléphone est toujours appairé (l'oubli a pu passer pendant la lecture).
         if (work.igor.telephone.Store(ctx).saved == null) return
