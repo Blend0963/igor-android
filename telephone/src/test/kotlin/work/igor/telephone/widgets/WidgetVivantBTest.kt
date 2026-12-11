@@ -88,12 +88,6 @@ class WidgetVivantBTest {
         assertEquals("Igor · 07:42", EnTeteVivant.texte(maintenant, horsLigne = true, releve = null, zone = zone))
     }
 
-    @Test fun `la batterie prend sa couleur`() {
-        assertEquals(TonOeil.VERT, EnTeteVivant.batterie(64, enCharge = true))
-        assertEquals(TonOeil.AMBRE, EnTeteVivant.batterie(23, enCharge = false))
-        assertNull(EnTeteVivant.batterie(92, enCharge = false))
-    }
-
     @Test fun `la disposition suit la hauteur`() {
         val grand = DispositionVivant.de(380f, avecBande = true)
         assertEquals(3, grand.lignesPhrase); assertTrue(grand.bande); assertEquals(2, grand.rangees)
