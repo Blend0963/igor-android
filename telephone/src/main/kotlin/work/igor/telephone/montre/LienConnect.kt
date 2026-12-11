@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.DeConnect
+import work.igor.connect.contrat.DonneesAgps
 import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.Fichier
 import work.igor.connect.contrat.ImporterFit
@@ -117,6 +118,12 @@ class LienConnect(
 
     /** Un fichier de l'historique de Gadgetbridge ; comme un parcours, sans file d'attente : faux sans liaison. */
     fun envoieImport(m: ImporterFit, octets: ByteArray): Boolean {
+        if (!_lie.value) return false
+        return canal.envoieFichier(Wire.encode(m), octets)
+    }
+
+    /** Un fichier de données satellites (1 Mo au plus) ; comme un parcours, sans file d'attente : faux sans liaison. */
+    fun envoieAgps(m: DonneesAgps, octets: ByteArray): Boolean {
         if (!_lie.value) return false
         return canal.envoieFichier(Wire.encode(m), octets)
     }

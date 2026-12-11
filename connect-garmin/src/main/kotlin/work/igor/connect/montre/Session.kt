@@ -38,6 +38,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.GarminSupport
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.MessageHandler
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.NotificationsHandler
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.ProtocolBufferHandler
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.agps.AgpsSource
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.ICommunicator
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.v1.CommunicatorV1
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.v2.CommunicatorV2
@@ -127,6 +128,8 @@ class Session(
     private val horloge: () -> Long,
     private val rangement: Rangement,
     internal val scope: CoroutineScope,
+    /** Les données satellites (AGPS) gardées par Connect, servies aux demandes de la montre ; par défaut, aucune. */
+    private val agps: AgpsSource = AgpsSource.NONE,
 ) {
     private val verrou = Mutex()
     private val sortie = Channel<Any>(Channel.UNLIMITED) // Pair<UUID, ByteArray> ou un repère de vidange
@@ -154,13 +157,6 @@ class Session(
     /** Le dernier répertoire lu de la montre (diagnostic : type, sous-type, taille, archivé ; aucun nom ni date). */
     val repertoire: StateFlow<List<FichierMontre>> = _repertoire.asStateFlow()
     private val repertoireEnCours = ArrayList<FichierMontre>()
-
-    private val _agps = MutableStateFlow<List<String>>(emptyList())
-    /**
-     * Les chemins (sans hôte ni requête) des ressources que la montre a demandées et qui lui ont été refusées : les
-     * données satellites (AGPS), entre autres. Pour le diagnostic ; [AGPS_MAX] au plus, sans doublon.
-     */
-    val agps: StateFlow<List<String>> = _agps.asStateFlow()
 
     /** La météo servie à la montre (celle d'Igor, traduite) ; null : les demandes sont refusées. */
     @Volatile private var meteo: WeatherSpec? = null
@@ -780,10 +776,6 @@ class Session(
             repertoireEnCours += FichierMontre(dataType, subType, size.toLong() and 0xFFFFFFFFL, archive = flags and DRAPEAU_ARCHIVE != 0)
         }
 
-        override fun onRawRequestRefused(path: String?) {
-            val chemin = path?.take(CHEMIN_MAX)?.takeIf { it.isNotEmpty() } ?: return
-            _agps.update { l -> if (chemin in l || l.size >= AGPS_MAX) l else l + chemin }
-        }
 
         override fun onRealtimeHeartRate(type: Int, heartRate: Int, resting: Int) {
             _pouls.tryEmit(PoulsBrut(horloge(), heartRate, resting.takeIf { it in 1..254 }))
@@ -795,6 +787,8 @@ class Session(
         }
 
         override fun getWeatherSpec(): WeatherSpec? = meteo
+
+        override fun getAgpsSource(): AgpsSource = agps
 
         override fun onWeatherRequested(served: Boolean) {
             _meteoDemandee.tryEmit(served)
@@ -819,7 +813,5 @@ class Session(
         /** Le drapeau « archivé » d'une entrée du répertoire (SetFileFlagsMessage.FileFlags.ARCHIVE). */
         const val DRAPEAU_ARCHIVE = 0x10
         const val REPERTOIRE_MAX = 500
-        const val AGPS_MAX = 20
-        const val CHEMIN_MAX = 200
     }
 }

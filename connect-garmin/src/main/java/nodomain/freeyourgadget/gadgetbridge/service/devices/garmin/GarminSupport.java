@@ -12,6 +12,7 @@ import androidx.annotation.Nullable;
 
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEvent;
 import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.agps.AgpsSource;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.GFDIMessage;
 
 public interface GarminSupport {
@@ -55,10 +56,8 @@ public interface GarminSupport {
     default void onDirectoryEntry(int dataType, int subType, int size, int flags) {
     }
 
-    /**
-     * Igor Connect, pour le diagnostic : une ressource demandée par la montre et refusée (aucune réponse), réduite à
-     * son chemin, sans l'hôte ni la requête.
-     */
-    default void onRawRequestRefused(String path) {
+    /** Remplace getAgpsFile de Gadgetbridge : les fichiers AGPS gardés par Connect ; par défaut, aucun. */
+    default AgpsSource getAgpsSource() {
+        return AgpsSource.NONE;
     }
 }

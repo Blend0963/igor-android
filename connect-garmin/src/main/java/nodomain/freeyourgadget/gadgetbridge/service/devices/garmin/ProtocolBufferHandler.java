@@ -81,7 +81,6 @@ public class ProtocolBufferHandler implements MessageHandler {
             }
             if (smart.hasConnectIqHttpService()) {
                 final GdiHttp.ConnectIQHTTPService response = httpHandler.handle(smart.getConnectIqHttpService(), message.getRequestId());
-                signalerRefus(smart.getConnectIqHttpService(), response);
                 if (response != null) {
                     return prepareProtobufResponse(Smart.newBuilder().setConnectIqHttpService(response).build(), message.getRequestId());
                 }
@@ -162,24 +161,6 @@ public class ProtocolBufferHandler implements MessageHandler {
             default:
                 return null;
         }
-    }
-
-    /**
-     * Igor Connect, pour le diagnostic : une ressource brute demandée par la montre et refusée est signalée par son
-     * chemin seul (sans l'hôte ni la requête). Rien n'est écrit au journal.
-     */
-    private void signalerRefus(final GdiHttp.ConnectIQHTTPService demande, final GdiHttp.ConnectIQHTTPService response) {
-        if (!demande.hasRawResourceRequest()) return;
-        final boolean servie = response != null && response.hasRawResourceResponse()
-                && response.getRawResourceResponse().getStatus() == GdiHttp.RawResourceResponse.ResponseStatus.OK;
-        if (servie) return;
-        String chemin = null;
-        try {
-            chemin = new java.net.URI(demande.getRawResourceRequest().getUrl()).getPath();
-        } catch (final Exception e) {
-            // une adresse illisible n'a pas de chemin
-        }
-        deviceSupport.onRawRequestRefused(chemin == null ? "" : chemin);
     }
 
     private void processProtobufDeviceStatusResponse(GdiDeviceStatus.DeviceStatusService deviceStatusService) {

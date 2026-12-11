@@ -26,12 +26,14 @@ import work.igor.commun.montre.RangementDossier
 import work.igor.commun.montre.Recolte
 import work.igor.commun.montre.RecuMontre
 import work.igor.commun.montre.ReglagesMontre
+import work.igor.connect.contrat.AgpsEtat
 import work.igor.connect.contrat.Appairer
 import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.Demande
 import work.igor.connect.contrat.Diagnostic
 import work.igor.connect.contrat.Direct
+import work.igor.connect.contrat.DonneesAgps
 import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.ImportEtat
@@ -179,6 +181,9 @@ object Montre {
     /** Un fichier de l'historique de Gadgetbridge vers Connect ; faux si Connect n'est pas lié (rien ne part). */
     fun envoieImport(m: ImporterFit, octets: ByteArray): Boolean = lien?.envoieImport(m, octets) == true
 
+    /** Un fichier de données satellites vers Connect ([AgpsMontre]) ; faux si Connect n'est pas lié (rien ne part). */
+    fun envoieAgps(m: DonneesAgps, octets: ByteArray): Boolean = lien?.envoieAgps(m, octets) == true
+
     /**
      * La file vers le site a-t-elle de la place pour ce qu'un import va faire naître ? Sinon, son envoi est relancé et
      * l'import attend (rien ne reste coincé chez Connect faute de place dans la file).
@@ -209,6 +214,7 @@ object Montre {
     fun oublier() {
         ImportMontre.annule() // avant d'effacer : plus rien ne part à Connect
         ordre(Oublier)
+        AgpsMontre.oublie()
         file?.vide(); cache?.vide(); recolte?.oublie()
         oublieDiagnostic()
         portee.launch { envoiEtat.oublie() }
@@ -291,6 +297,7 @@ object Montre {
             is Demande -> appli?.let { NotifsMontre.demande(it, m) }
             is ParcoursEtat -> suiviParcours.recu(m)
             is ImportEtat -> ImportMontre.recu(m)
+            is AgpsEtat -> AgpsMontre.recu(m)
             else -> recolte?.message(m)
         }
     }

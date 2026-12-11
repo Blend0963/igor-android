@@ -15,9 +15,10 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 // Repris de Gadgetbridge (commit 87c7c32), modifié pour Igor Connect : Igor Connect n'a pas accès à Internet et
-// n'en aura jamais (pas de permission INTERNET ; aucune connexion n'est ouverte ici). Seuls deux intercepteurs sont
-// repris, qui répondent eux-mêmes : WeatherInterceptor (la météo donnée par Igor) et OauthInterceptor (de faux jetons,
-// pour que la montre demande la météo). FirewallInterceptor n'est pas repris : tout le reste est refusé par défaut,
+// n'en aura jamais (pas de permission INTERNET ; aucune connexion n'est ouverte ici). Seuls trois intercepteurs sont
+// repris, qui répondent eux-mêmes : WeatherInterceptor (la météo donnée par Igor), OauthInterceptor (de faux jetons,
+// pour que la montre demande la météo) et AgpsInterceptor (les données satellites que l'utilisateur a choisies dans
+// Igor, servies depuis le dépôt de Connect). FirewallInterceptor n'est pas repris : tout le reste est refusé par défaut,
 // comme le faisait Gadgetbridge pour une requête bloquée (NETWORK_REQUEST_TIMED_OUT). Ne sont lues que les ressources
 // brutes (RawResourceRequest, celles de la montre elle-même) ; les requêtes des applications Connect IQ, les envois
 // de formulaires et les réponses par data_xfer (DataTransferHandler n'est pas repris) sont refusés. La page web à
@@ -38,6 +39,7 @@ import java.util.zip.GZIPOutputStream;
 
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiHttp;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.GarminSupport;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.http.interceptors.AgpsInterceptor;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.http.interceptors.HttpInterceptor;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.http.interceptors.OauthInterceptor;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.http.interceptors.WeatherInterceptor;
@@ -49,6 +51,7 @@ public class HttpHandler {
 
     public HttpHandler(final GarminSupport deviceSupport) {
         this.interceptors = Arrays.asList(
+                new AgpsInterceptor(deviceSupport.getAgpsSource()),
                 new WeatherInterceptor(deviceSupport),
                 new OauthInterceptor()
         );

@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -25,7 +24,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.connect.contrat.Accuser
 import work.igor.connect.contrat.Appairer
 import work.igor.connect.contrat.Appel
+import work.igor.connect.contrat.DonneesAgps
+import work.igor.connect.contrat.EffacerAgps
 import work.igor.connect.contrat.EnvoyerParcours
+import work.igor.connect.contrat.ResultatAgps
 import work.igor.connect.contrat.EtapeParcours
 import work.igor.connect.contrat.ParcoursEtat
 import work.igor.connect.contrat.PointsFichier
@@ -112,6 +114,8 @@ class Pilote(
     private val enAttente = FileNotifications(horloge)
     /** Le dernier diagnostic de la montre (mémoire seulement), redonné à un nouveau client. */
     @Volatile private var diagnostic: Diagnostic? = null
+    /** Le diagnostic de la session en cours, une fois la première synchronisation faite ; null sans montre. */
+    @Volatile private var diagnosticSession: (() -> Diagnostic)? = null
     /** Les numéros des messages FIT non reconnus par le Lecteur, cumulés sur les fichiers lus (pour le diagnostic). */
     private val inconnus = sortedSetOf<Int>()
     @Volatile private var derniereDemandeMeteo: Long? = null
@@ -125,6 +129,16 @@ class Pilote(
             depot.garder(nom, type, octets).also { aLire.trySend(Unit) }
 
         override fun dejaRecu(cle: String): Boolean = depot.dejaRecu(cle)
+    }
+
+    init {
+        // Les données satellites : chaque demande de la montre est dite à Igor (l'écran « Données satellites »).
+        depot.agps.quandDemande = { r ->
+            if (r == ResultatAgps.SERVI) journal.note(Evenement.AgpsServi)
+            envoyer(depot.agps.etat())
+            // Un chemin nouveau : le diagnostic de la connexion repart.
+            diagnosticSession?.invoke()?.let { d -> if (d.agps != diagnostic?.agps) envoyerDiagnostic(d) }
+        }
     }
 
     @Synchronized
@@ -206,6 +220,28 @@ class Pilote(
         }
     }
 
+    // ---------- Les données satellites (AGPS) ----------
+
+    /**
+     * Le fichier de données satellites choisi dans Igor pour un chemin demandé par la montre ([DonneesAgps] et ses
+     * octets, ou null s'ils n'ont pas pu être lus) : vérifié et gardé par [DepotAgps], servi à la prochaine demande.
+     * Igor reçoit un [work.igor.connect.contrat.AgpsEtat] (avec la raison d'un refus). Les chemins demandés, pour
+     * `Diagnostic.agps` : `depot.agps.chemins()`.
+     */
+    fun agps(m: DonneesAgps, octets: ByteArray?) {
+        scope.launch(io) {
+            val refus = try {
+                depot.agps.garder(m, octets)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ResultatAgps.FORMAT
+            }
+            if (refus != null) journal.note(Evenement.AgpsRefuse)
+            envoyer(depot.agps.etat())
+        }
+    }
+
     // ---------- Importer l'historique de Gadgetbridge ----------
 
     /**
@@ -251,6 +287,7 @@ class Pilote(
         runCatching {
             c.message(_etat.value)
             diagnostic?.let { c.message(it) }
+            c.message(depot.agps.etat())
             depot.disponibles().forEach { c.message(it) }
         }
     }
@@ -306,7 +343,11 @@ class Pilote(
                 if (session != null) versMontre.trySend(o)
             }
             // Un parcours (ou un fichier importé) arrive avec ses octets, par un fichier : voir parcours() et importer().
-            is EnvoyerParcours, is ImporterFit -> Unit
+            is EnvoyerParcours, is ImporterFit, is DonneesAgps -> Unit
+            is EffacerAgps -> {
+                depot.agps.effacer(o.chemin)
+                envoyer(depot.agps.etat())
+            }
         }
     }
 
@@ -370,7 +411,7 @@ class Pilote(
         val travail = SupervisorJob(coroutineContext[Job])
         val portee = CoroutineScope(coroutineContext + io + travail)
         try {
-            val s = Session(c.gatt, horloge, rangement, portee)
+            val s = Session(c.gatt, horloge, rangement, portee, depot.agps)
             val ouverture = s.ouvrir(c.premiere)
             if (ouverture !is Ouverture.Ok) {
                 journal.note(Evenement.OuvertureEchouee)
@@ -432,19 +473,19 @@ class Pilote(
                 }
             }
             // Le diagnostic, à chaque connexion : après la première synchronisation (le répertoire est lu), puis à
-            // chaque nouvelle demande refusée de la montre (AGPS…).
-            val diagnosticPret = AtomicBoolean(false)
+            // chaque nouveau chemin de données satellites demandé par la montre (voir init).
             portee.launch {
                 synchroniserSouvent(s) {
-                    diagnosticPret.set(true)
+                    diagnosticSession = { diagnosticDe(s, ouverture) }
                     envoyerDiagnostic(diagnosticDe(s, ouverture))
                 }
             }
-            portee.launch { s.agps.drop(1).collect { if (diagnosticPret.get()) envoyerDiagnostic(diagnosticDe(s, ouverture)) } }
+
             s.etat.first { !it.connectee }
             journal.note(Evenement.MontrePerdue)
             s.fermer()
         } finally {
+            diagnosticSession = null
             travail.cancel()
         }
     }
@@ -562,17 +603,16 @@ class Pilote(
 
     /**
      * Ce que la montre annonce d'elle-même : protocole, capacités, répertoire (type, sous-type, taille, archivé) et
-     * chemins demandés et refusés (AGPS). Rien de personnel : ni nom de fichier, ni date, ni position.
+     * chemins de données satellites demandés (AGPS, ceux de [DepotAgps.chemins]). Rien de personnel : ni nom de fichier, ni date, ni position.
      * `inconnus` : les numéros de messages FIT que le Lecteur n'a pas reconnus, cumulés sur les fichiers lus ; un
      * nouveau numéro fait repartir le diagnostic.
-     * `agps` : branchement provisoire sur les ressources refusées ; l'AGPS (lot A) le remplacera.
      */
     private fun diagnosticDe(s: Session, o: Ouverture.Ok) = Diagnostic(
         protocole = o.protocole,
         capacites = o.capacites.sorted().take(Diagnostic.MAX),
         fichiers = s.repertoire.value.take(Diagnostic.MAX),
         inconnus = inconnusVus(),
-        agps = s.agps.value.take(Diagnostic.MAX),
+        agps = depot.agps.chemins().take(Diagnostic.MAX),
     )
 
     /** Vrai si un numéro nouveau est apparu. */

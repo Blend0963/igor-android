@@ -246,20 +246,21 @@ class PiloteMontreCompleteTest {
     }
 
     @Test
-    fun `une ressource refusee entre au diagnostic par son chemin seul`() = runTest {
+    fun `un chemin de donnees satellites demande entre au diagnostic, sans la requete`() = runTest {
         val b = banc()
         val montre = FausseMontre()
         b.pilote.demarrer()
         b.liaison.brancher(montre)
         attendre { b.diagnostics().isNotEmpty() }
-        montre.demanderRessourceBrute("https://exemple.invalid/agps/donnees.ept?jeton=XXX&lat=45.1")
+        assertTrue(b.diagnostics().last().agps.isEmpty())
+        montre.demanderRessourceBrute("https://api.gcs.garmin.com/ephemeris/cpe/sony/lle-7day.bin?jeton=XXX&lat=45.1")
         attendre { b.diagnostics().size == 2 }
         val d = b.diagnostics().last()
-        assertEquals(listOf("/agps/donnees.ept"), d.agps)
+        assertEquals(listOf("/ephemeris/cpe/sony/lle-7day.bin"), d.agps)
         val texte = Wire.encode(d)
-        assertFalse(texte.contains("exemple.invalid") || texte.contains("jeton") || texte.contains("45.1"))
+        assertFalse(texte.contains("garmin.com") || texte.contains("jeton") || texte.contains("45.1"))
         // La même demande, encore : rien de nouveau.
-        montre.demanderRessourceBrute("https://exemple.invalid/agps/donnees.ept?jeton=YYY", demande = 45)
+        montre.demanderRessourceBrute("https://api.gcs.garmin.com/ephemeris/cpe/sony/lle-7day.bin?jeton=YYY", demande = 45)
         attendre { montre.reponsesProtobuf.size >= 2 }
         advanceTimeBy(1_000); runCurrent()
         assertEquals(2, b.diagnostics().size)

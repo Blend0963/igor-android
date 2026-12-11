@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.DeConnect
+import work.igor.connect.contrat.DonneesAgps
 import work.igor.connect.contrat.EnvoyerParcours
 import work.igor.connect.contrat.ImporterFit
 import work.igor.connect.contrat.Fichier
@@ -112,6 +113,11 @@ class ConnectService : Service() {
                 is ImporterFit -> connect.scope.launch(Dispatchers.IO) {
                     val octets = if (ordre.taille in 1..ImporterFit.TAILLE_MAX) pfd?.let { lireExactement(it, ordre.taille) } else { fermer(pfd); null }
                     connect.pilote.importer(ordre, octets)
+                }
+                // Des données satellites choisies dans Igor : 1 Mo au plus (Connect refuse au-delà, sans rien lire).
+                is DonneesAgps -> connect.scope.launch(Dispatchers.IO) {
+                    val octets = if (ordre.taille in 1..DonneesAgps.TAILLE_MAX) pfd?.let { lireExactement(it, ordre.taille) } else { fermer(pfd); null }
+                    connect.pilote.agps(ordre, octets)
                 }
                 else -> fermer(pfd)
             }
