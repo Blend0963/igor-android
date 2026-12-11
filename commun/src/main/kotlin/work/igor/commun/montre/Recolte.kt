@@ -59,6 +59,8 @@ class Recolte(
                 Sorte.Nuit -> Wire.decodeNuit(String(it))?.let { n -> ElementsMontre.nuit(f.id, n)?.to(RecuMontre.UneNuit(n)) }
                 Sorte.Seance -> Wire.decodeSeance(String(it))?.let { s -> ElementsMontre.seance(f.id, s)?.to(RecuMontre.UneSeance(s)) }
                 Sorte.Fit -> ElementsMontre.fit(f.id, it)?.to(RecuMontre.UnFit(f.id))
+                // Le fichier brut (METRICS, HRV…) : rangé par le lot « fichiers bruts » ; d'ici là, illisible.
+                Sorte.Brut -> null
             }
         }
         synchronized(this) {

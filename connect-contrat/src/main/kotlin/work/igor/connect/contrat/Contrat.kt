@@ -34,7 +34,32 @@ data class Etat(
     val derniereSynchro: Long? = null,
     val nom: String? = null,
     val direct: Boolean = false,
+    /** La montre est sur son chargeur (état de la batterie du protocole) ; null : inconnu. */
+    val enCharge: Boolean? = null,
+    /** La version du micrologiciel telle que la montre la donne (« 19.10 ») ; null : inconnue. */
+    val micrologiciel: String? = null,
 ) : DeConnect
+
+/**
+ * Ce que la montre annonce d'elle-même, pour le premier essai sur la vraie montre (lecture seule) : rien de personnel.
+ * [protocole] : 1 ou 2 ; [capacites] : les noms des capacités annoncées (COURSE_DOWNLOAD…) ; [fichiers] : le
+ * répertoire de la montre ; [inconnus] : les numéros de messages FIT rencontrés et non reconnus ; [agps] : les chemins
+ * (sans la requête) des données satellites demandées par la montre.
+ */
+@Serializable @SerialName("diagnostic")
+data class Diagnostic(
+    val protocole: Int? = null,
+    val capacites: List<String> = emptyList(),
+    val fichiers: List<FichierMontre> = emptyList(),
+    val inconnus: List<Int> = emptyList(),
+    val agps: List<String> = emptyList(),
+) : DeConnect {
+    companion object { const val MAX = 500 }
+}
+
+/** Une entrée du répertoire de la montre : type et sous-type FIT (128/4 : activité…), taille en octets. */
+@Serializable
+data class FichierMontre(val type: Int, val sousType: Int, val taille: Long, val archive: Boolean = false)
 
 /** Le pouls en direct, seulement pendant un abonnement (Direct(true)). */
 @Serializable @SerialName("pouls")
@@ -47,11 +72,15 @@ data class Pouls(val t: Long, val bpm: Int, val repos: Int? = null) : DeConnect 
     }
 }
 
-enum class Sorte { Jour, Nuit, Seance, Fit }
+/**
+ * [Fit] : le FIT brut d'une séance ; [Brut] : un fichier FIT de la montre qu'Igor ne sait pas (encore) lire en entier
+ * (METRICS 44, HRV 68, HSA 70…), gardé tel quel pour ne jamais le perdre ([Disponible.typeFit] dit lequel).
+ */
+enum class Sorte { Jour, Nuit, Seance, Fit, Brut }
 
 /** Une donnée attend chez Connect : Igor la lit (Lire), puis accuse réception (Accuser). */
 @Serializable @SerialName("disponible")
-data class Disponible(val id: String, val sorte: Sorte, val taille: Long) : DeConnect
+data class Disponible(val id: String, val sorte: Sorte, val taille: Long, val typeFit: Int? = null) : DeConnect
 
 /**
  * [TrouverTelephone] / [TrouverTelephoneFin] : « trouver le téléphone » lancé ou arrêté sur la montre ; [Musique] : une
@@ -208,7 +237,7 @@ data class Musique(
 
 /** L'en-tête de la réponse à Lire : le fichier lui-même est à côté (Canal.CLE_FICHIER). */
 @Serializable @SerialName("fichier")
-data class Fichier(val id: String, val sorte: Sorte)
+data class Fichier(val id: String, val sorte: Sorte, val typeFit: Int? = null)
 
 // ---------- Les données ----------
 
@@ -237,6 +266,42 @@ data class Detection(val debut: Long, val dureeS: Int, val type: String) {
     }
 }
 
+/** La recharge solaire (message FIT 318) : [intensite] en % (0 à 100), [gainS] : secondes de batterie gagnées. */
+@Serializable
+data class PointSolaire(val t: Long, val intensite: Double, val gainS: Int? = null)
+
+/** Le niveau de batterie de la montre à l'heure [t] (message FIT 104), en %. */
+@Serializable
+data class PointBatterie(val t: Long, val pourcent: Int)
+
+/**
+ * Les mesures de forme calculées par la montre elle-même (fichiers METRICS, suivi) : toutes facultatives.
+ * [chargeAigue] / [chargeChronique] : charge d'entraînement (7 et 28 jours selon la montre) ; [recuperationH] : temps de
+ * récupération restant, en heures ; [ageForme] : âge physique.
+ */
+@Serializable
+data class Forme(
+    val vo2max: Double? = null,
+    val vo2maxVelo: Double? = null,
+    val ageForme: Int? = null,
+    val chargeAigue: Int? = null,
+    val chargeChronique: Int? = null,
+    val recuperationH: Int? = null,
+)
+
+/**
+ * La variabilité cardiaque de la nuit (fichier HRV 68), en millisecondes. [statut] : « equilibre », « desequilibre »,
+ * « bas », « faible » ou « aucun » ; tout autre mot est lu comme null.
+ */
+@Serializable
+data class Vfc(
+    val moyenneNuitMs: Int? = null,
+    val max5MinMs: Int? = null,
+    val baseBasseMs: Int? = null,
+    val baseHauteMs: Int? = null,
+    val statut: String? = null,
+)
+
 /**
  * Le suivi d'un jour. [date] : AAAA-MM-JJ, jour local. [detections] : les activités détectées seules par la montre
  * qui commencent ce jour-là (facultatif : absent dans les données d'avant, lu comme une liste vide).
@@ -249,8 +314,22 @@ data class Jour(
     val pas: Int? = null,
     val calories: Int? = null,
     val detections: List<Detection> = emptyList(),
+    /** Les cumuls du jour, facultatifs (distance en m, montée et descente en m, minutes d'intensité modérée et soutenue). */
+    val distanceM: Double? = null,
+    val montee: Double? = null,
+    val descente: Double? = null,
+    val minutesModerees: Int? = null,
+    val minutesSoutenues: Int? = null,
+    /** La température du boîtier sur la journée (°C). */
+    val tempMin: Double? = null,
+    val tempMax: Double? = null,
+    /** L'état de la montre elle-même (pas de la santé) : recharge solaire et batterie. */
+    val solaire: List<PointSolaire> = emptyList(),
+    val batterie: List<PointBatterie> = emptyList(),
+    val forme: Forme? = null,
+    val vfc: Vfc? = null,
 ) {
-    companion object { const val MAX_POINTS = 2_000; const val MAX_DETECTIONS = 100 }
+    companion object { const val MAX_POINTS = 2_000; const val MAX_DETECTIONS = 100; const val MAX_SOLAIRE = 2_000; const val MAX_BATTERIE = 500 }
 }
 
 enum class TypePhase { Profond, Leger, Paradoxal, Eveil }
@@ -278,10 +357,12 @@ data class Flux(
     val cadence: List<Int?> = emptyList(),
     val vitesse: List<Double?> = emptyList(),
     val temp: List<Double?> = emptyList(),
+    /** La puissance, en watts. */
+    val puissance: List<Int?> = emptyList(),
 ) {
     /** Chaque colonne est vide ou de la longueur de [t], et il n'y a pas trop de points. */
     fun valide(): Boolean = t.size <= MAX_POINTS &&
-        listOf(lat, lon, alt, bpm, cadence, vitesse, temp).all { it.isEmpty() || it.size == t.size }
+        listOf(lat, lon, alt, bpm, cadence, vitesse, temp, puissance).all { it.isEmpty() || it.size == t.size }
 
     companion object { const val MAX_POINTS = 50_000 }
 }
@@ -314,6 +395,33 @@ data class Seance(
     val sousSportFit: Int? = null,
     /** Le nom du profil d'activité tel que la montre l'affiche (« Tactique », « Jeux »…), [NOM_PROFIL_MAX] au plus. */
     val nomProfil: String? = null,
+    /** Ce que la montre calcule pour la séance : Training Effect (0 à 5), VO2max, récupération (h). */
+    val teAerobie: Double? = null,
+    val teAnaerobie: Double? = null,
+    val vo2max: Double? = null,
+    val recuperationH: Int? = null,
+    val puissanceMoy: Int? = null,
+    val puissanceMax: Int? = null,
+    /** Natation en bassin : le nombre de longueurs. */
+    val longueurs: Int? = null,
+    /** La recharge solaire pendant la séance : intensité moyenne (%) et secondes de batterie gagnées. */
+    val solaireIntensite: Double? = null,
+    val gainBatterieS: Int? = null,
+    /** Un multisport (triathlon, swimrun, « naviguer puis courir ») : chaque étape, dans l'ordre ; vide sinon. */
+    val etapes: List<Etape> = emptyList(),
 ) {
-    companion object { const val NOM_PROFIL_MAX = 40 }
+    companion object { const val NOM_PROFIL_MAX = 40; const val MAX_ETAPES = 20 }
 }
+
+/** Une étape d'un multisport : son sport (comme [Seance.sport]), son type précis, ses numéros FIT, ses mesures. */
+@Serializable
+data class Etape(
+    val sport: String,
+    val debut: Long,
+    val dureeS: Int,
+    val activite: String? = null,
+    val sportFit: Int? = null,
+    val sousSportFit: Int? = null,
+    val distanceM: Double? = null,
+    val poulsMoy: Int? = null,
+)
