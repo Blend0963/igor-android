@@ -66,7 +66,9 @@ internal val vert = Color(0xFF7FB58F)
 internal val txt = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 15.sp)
 
 /** Les pages, en onglets ; un appareil qui n'est pas administrateur ne voit que les fils et les notes. */
-enum class OngletCoeur(val titre: String) { FILS("Fils"), MEMOIRE("Mémoire"), RAPPELS("Rappels"), COUTS("Coûts"), NOTES("Notes") }
+enum class OngletCoeur(val titre: String) {
+    FILS("Fils"), MEMOIRE("Mémoire"), RAPPELS("Rappels"), AGENDA("Agenda"), NOTES("Notes"), COUTS("Coûts")
+}
 
 /** « ← Igor », l'œil et le titre ; à droite, ce que la page ajoute. */
 @Composable
