@@ -15,7 +15,10 @@ import kotlinx.serialization.Serializable
 
 const val VERSION = 1
 
-/** Les sports, liste fermée : un sport inconnu devient « autre ». */
+/**
+ * Les sports, liste fermée : un sport inconnu devient « autre ». Le détail (tactique, jeux, squash…) est dans
+ * `Seance.activite`, clé du catalogue [Activites].
+ */
 val SPORTS = setOf("course", "trail", "marche", "randonnee", "velo", "vtt", "natation", "salle", "autre")
 
 // ---------- De Connect vers Igor ----------
@@ -221,7 +224,23 @@ data class PointJour(
     val pas: Int? = null,
 )
 
-/** Le suivi d'un jour. [date] : AAAA-MM-JJ, jour local. */
+/**
+ * Une activité que la montre a détectée SEULE (Move IQ : une marche, une course sans rien lancer), à part des séances :
+ * [debut] en ms, [dureeS] en secondes, [type] une clé du catalogue ([Activites]). Champ facultatif d'un [Jour].
+ */
+@Serializable
+data class Detection(val debut: Long, val dureeS: Int, val type: String) {
+    companion object {
+        /** Plus courte, une détection n'est pas gardée (des bribes de quelques minutes). */
+        const val DUREE_MIN_S = 10 * 60
+        const val DUREE_MAX_S = 24 * 3_600
+    }
+}
+
+/**
+ * Le suivi d'un jour. [date] : AAAA-MM-JJ, jour local. [detections] : les activités détectées seules par la montre
+ * qui commencent ce jour-là (facultatif : absent dans les données d'avant, lu comme une liste vide).
+ */
 @Serializable @SerialName("jour")
 data class Jour(
     val date: String,
@@ -229,8 +248,9 @@ data class Jour(
     val repos: Int? = null,
     val pas: Int? = null,
     val calories: Int? = null,
+    val detections: List<Detection> = emptyList(),
 ) {
-    companion object { const val MAX_POINTS = 2_000 }
+    companion object { const val MAX_POINTS = 2_000; const val MAX_DETECTIONS = 100 }
 }
 
 enum class TypePhase { Profond, Leger, Paradoxal, Eveil }
@@ -283,4 +303,17 @@ data class Seance(
     val flux: Flux,
     /** L'identifiant du fichier FIT brut (annoncé à part, Sorte.Fit), pour l'export ; null s'il n'est pas gardé. */
     val fitId: String? = null,
-)
+    /**
+     * Le type précis (clé du catalogue [Activites] : « tactique », « jeux », « squash »…) ; null dans les données
+     * d'avant (il se déduit alors de [sportFit] / [sousSportFit], sinon de [sport]). Pas « type » : ce nom est pris
+     * par le discriminant du JSON (`"type":"seance"`).
+     */
+    val activite: String? = null,
+    /** Le sport et le sous-sport bruts du fichier FIT (numéros du profil FIT de Garmin), facultatifs. */
+    val sportFit: Int? = null,
+    val sousSportFit: Int? = null,
+    /** Le nom du profil d'activité tel que la montre l'affiche (« Tactique », « Jeux »…), [NOM_PROFIL_MAX] au plus. */
+    val nomProfil: String? = null,
+) {
+    companion object { const val NOM_PROFIL_MAX = 40 }
+}

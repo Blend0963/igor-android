@@ -29,6 +29,8 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitStressLevel
 import nodomain.freeyourgadget.gadgetbridge.util.sleep.EstimatedStage
 import nodomain.freeyourgadget.gadgetbridge.util.sleep.SleepStageEstimator
+import work.igor.connect.contrat.Activites
+import work.igor.connect.contrat.Detection
 import work.igor.connect.contrat.Flux
 import work.igor.connect.contrat.Jour
 import work.igor.connect.contrat.Pouls
@@ -38,6 +40,7 @@ import work.igor.connect.contrat.PointJour
 import work.igor.connect.contrat.Seance
 import work.igor.connect.contrat.Tour
 import work.igor.connect.contrat.TypePhase
+import work.igor.connect.contrat.Wire
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -119,18 +122,13 @@ object Lecteur {
 
     // ---------- Les séances ----------
 
-    /** Le sport de la montre (sport et sous-sport FIT) en mot du contrat. */
+    /**
+     * Le sport de la montre (sport et sous-sport FIT) en mot du contrat : celui du type du catalogue partagé
+     * ([Activites]) ; [profil] (le nom du profil de la montre) ne sert qu'à départager.
+     */
     @JvmStatic
-    fun sport(sport: Int?, sousSport: Int?): String = when (sport) {
-        1 -> if (sousSport == 3) "trail" else "course"
-        2 -> if (sousSport == 8 || sousSport == 47) "vtt" else "velo"
-        21 -> "velo"
-        5 -> "natation"
-        11 -> "marche"
-        16, 17 -> "randonnee"
-        4, 10 -> "salle"
-        else -> "autre"
-    }
+    @JvmOverloads
+    fun sport(sport: Int?, sousSport: Int?, profil: String? = null): String = Activites.sportDe(Activites.deFit(sport, sousSport, profil))
 
     private val SPORTS_A_PIED = setOf("course", "trail", "marche", "randonnee")
 
@@ -147,7 +145,11 @@ object Lecteur {
     }
 
     private fun seance(records: List<RecordData>, id: FitFileId, serie: Long): Lu {
-        val session = records.firstNotNullOfOrNull { it as? FitSession }
+        // Plusieurs sessions dans un fichier (« Naviguer » puis une course, un multisport) : la plus longue donne le sport,
+        // les totaux sont ceux de toutes. Avant, seule la première comptait : une course lancée après « Naviguer »
+        // devenait une « Activité » de quelques secondes.
+        val sessions = records.filterIsInstance<FitSession>()
+        val session = sessions.maxByOrNull { it.totalElapsedTime ?: 0.0 }
         val points = sortedMapOf<Long, Point>()
         for (r in records) {
             if (r !is FitRecord) continue
@@ -165,10 +167,12 @@ object Lecteur {
             (r.enhancedSpeed ?: r.speed?.toDouble())?.let { p.vitesse = it }
             r.temperature?.let { p.temp = it.toDouble() }
         }
-        val debutS = session?.startTime ?: points.keys.firstOrNull() ?: id.timeCreated
+        val debutS = sessions.mapNotNull { it.startTime }.minOrNull() ?: points.keys.firstOrNull() ?: id.timeCreated
             ?: return Lu.Abime("séance sans date")
         val creeS = id.timeCreated ?: debutS
-        val mot = sport(session?.sport, session?.subSport)
+        val nomProfil = Wire.nomProfil(session?.sportProfileName)
+        val activite = Activites.deFit(session?.sport, session?.subSport, nomProfil)
+        val mot = Activites.sportDe(activite)
         val parJambe = if (mot in SPORTS_A_PIED) 2.0 else 1.0
 
         val tous = reduire(points.values.toList())
@@ -184,11 +188,21 @@ object Lecteur {
         )
 
         val derniere = points.keys.lastOrNull()
-        val duree = session?.totalElapsedTime?.roundToInt() ?: derniere?.let { (it - debutS).toInt() } ?: 0
+        val duree = when {
+            sessions.size > 1 -> sessions.mapNotNull { x -> x.startTime?.let { it + (x.totalElapsedTime ?: 0.0) } }.maxOrNull()
+                ?.let { (it - debutS).roundToInt() }
+            else -> session?.totalElapsedTime?.roundToInt()
+        } ?: derniere?.let { (it - debutS).toInt() } ?: 0
         val altitudes = points.values.mapNotNull { it.alt }
         val bpms = points.values.mapNotNull { it.bpm }
         val cadences = points.values.mapNotNull { it.cadence }.filter { it > 0 }
         val cadenceSession = session?.avgCadence?.let { it + (session.avgFractionalCadence ?: 0f) }
+        fun somme(v: (FitSession) -> Double?): Double? = sessions.mapNotNull(v).takeIf { it.isNotEmpty() }?.sum()
+        // Le pouls moyen de toutes les sessions, chacune selon sa durée.
+        val poulsSessions = sessions.mapNotNull { x -> x.avgHeartRate?.takeIf { Pouls.valide(it) }?.let { it to (x.totalElapsedTime ?: 0.0) } }
+        val poulsMoySessions = if (poulsSessions.size > 1 && poulsSessions.sumOf { it.second } > 0)
+            (poulsSessions.sumOf { it.first * it.second } / poulsSessions.sumOf { it.second }).roundToInt()
+        else poulsSessions.firstOrNull()?.first
 
         val tours = records.filterIsInstance<FitLap>().mapNotNull { lap ->
             val debut = lap.startTime ?: return@mapNotNull null
@@ -200,17 +214,21 @@ object Lecteur {
             sport = mot,
             debut = debutS * 1000,
             dureeS = duree,
-            distanceM = session?.totalDistance ?: points.values.mapNotNull { it.distance }.maxOrNull() ?: distanceDesPositions(points.values),
-            dPlus = session?.totalAscent?.toDouble() ?: denivele(altitudes, monte = true),
-            dMoins = session?.totalDescent?.toDouble() ?: denivele(altitudes, monte = false),
-            calories = session?.totalCalories,
-            poulsMoy = session?.avgHeartRate?.takeIf { Pouls.valide(it) } ?: bpms.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
-            poulsMax = session?.maxHeartRate?.takeIf { Pouls.valide(it) } ?: bpms.maxOrNull(),
+            distanceM = somme { it.totalDistance } ?: points.values.mapNotNull { it.distance }.maxOrNull() ?: distanceDesPositions(points.values),
+            dPlus = somme { it.totalAscent?.toDouble() } ?: denivele(altitudes, monte = true),
+            dMoins = somme { it.totalDescent?.toDouble() } ?: denivele(altitudes, monte = false),
+            calories = somme { it.totalCalories?.toDouble() }?.roundToInt(),
+            poulsMoy = poulsMoySessions ?: bpms.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
+            poulsMax = sessions.mapNotNull { it.maxHeartRate?.takeIf { b -> Pouls.valide(b) } }.maxOrNull() ?: bpms.maxOrNull(),
             cadenceMoy = (cadenceSession?.toDouble() ?: cadences.takeIf { it.isNotEmpty() }?.average())
                 ?.let { (it * parJambe).roundToInt() },
             tours = tours,
             flux = flux,
             fitId = "f-$serie-$creeS",
+            activite = activite,
+            sportFit = session?.sport?.takeIf { it in 0..255 },
+            sousSportFit = session?.subSport?.takeIf { it in 0..255 },
+            nomProfil = nomProfil,
         )
         return Lu.UneSeance(seance)
     }
@@ -303,6 +321,26 @@ object Lecteur {
                 caloriesDuJour[date] = maxOf(caloriesDuJour[date] ?: 0, caloriesParType.values.sum())
             }
         }
+        // Les activités détectées seules par la montre (Move IQ) : un événement « auto_activity_detect » par activité,
+        // avec son début, son type (activity_type FIT) et sa durée en minutes. Une même détection relue (deux fichiers)
+        // ne compte qu'une fois ; trop courte, elle n'est pas gardée.
+        val detections = mutableMapOf<Pair<Long, String>, Int>()
+        for (r in records) {
+            if (r !is FitEvent || r.event != Event.AUTO_ACTIVITY_DETECT) continue
+            val type = Activites.deDetection(r.activityType) ?: continue
+            val debut = r.startTimestamp ?: continue
+            // La durée (minutes) : le champ « data », que l'Instinct 2 écrit en 16 bits (lu alors dans data16).
+            val minutes = r.data ?: r.data16?.toLong() ?: continue
+            if (minutes <= 0 || minutes > Detection.DUREE_MAX_S / 60) continue
+            val dureeS = (minutes * 60).toInt()
+            if (dureeS < Detection.DUREE_MIN_S) continue
+            val cle = debut to type
+            detections[cle] = maxOf(detections[cle] ?: 0, dureeS)
+        }
+        val detectionsParJour = detections.entries
+            .map { (k, d) -> Detection(k.first * 1000, d, k.second) }
+            .sortedBy { it.debut }
+            .groupBy { Instant.ofEpochMilli(it.debut).atZone(zone).toLocalDate() }
         for (r in records) {
             val t = r.getComputedTimestamp() ?: continue
             when (r) {
@@ -322,7 +360,7 @@ object Lecteur {
         }
 
         val parJour = parMinute.values.groupBy { Instant.ofEpochMilli(it.t).atZone(zone).toLocalDate() }
-        val dates = (parJour.keys + repos.keys).toSortedSet()
+        val dates = (parJour.keys + repos.keys + detectionsParJour.keys).toSortedSet()
         return dates.map { date ->
             Jour(
                 date = date.toString(),
@@ -332,6 +370,7 @@ object Lecteur {
                 repos = repos[date],
                 pas = pasDuJour[date],
                 calories = caloriesDuJour[date],
+                detections = (detectionsParJour[date] ?: emptyList()).take(Jour.MAX_DETECTIONS),
             )
         }
     }

@@ -37,11 +37,35 @@ object Wire {
     fun decodeDeConnect(s: String): DeConnect? = lis(s, null, DeConnect.serializer())?.let(::borneDe)
     fun decodeVersConnect(s: String): VersConnect? = lis(s, null, VersConnect.serializer())?.let(::borne)
     fun decodeFichier(s: String): Fichier? = lis(s, "fichier", Fichier.serializer())
-    fun decodeJour(s: String): Jour? = lis(s, "jour", Jour.serializer())?.takeIf { it.points.size <= Jour.MAX_POINTS }
+    fun decodeJour(s: String): Jour? = lis(s, "jour", Jour.serializer())?.takeIf { it.points.size <= Jour.MAX_POINTS }?.let(::borneJour)
     fun decodeNuit(s: String): Nuit? = lis(s, "nuit", Nuit.serializer())
     fun decodeSeance(s: String): Seance? = lis(s, "seance", Seance.serializer())
         ?.takeIf { it.flux.valide() }
         ?.let { if (it.sport in SPORTS) it else it.copy(sport = "autre") }
+        ?.let(::borneSeance)
+
+    /** Le nom du profil de la montre : sans contrôle ni invisible, [Seance.NOM_PROFIL_MAX] caractères au plus, null si vide. */
+    fun nomProfil(nom: String?): String? {
+        if (nom == null) return null
+        val n = nom.replace(Regex("[\\r\\n\\t]"), " ").replace(INVISIBLES, "").replace(Regex("\\s+"), " ").trim()
+        val cp = n.codePoints().limit(Seance.NOM_PROFIL_MAX.toLong()).toArray()
+        return String(cp, 0, cp.size).trim().ifEmpty { null }
+    }
+
+    /** Les champs facultatifs d'une séance : une clé de type mal formée et des numéros FIT hors bornes sont oubliés. */
+    private fun borneSeance(s: Seance) = s.copy(
+        activite = s.activite?.takeIf { Activites.CLE.matches(it) },
+        sportFit = s.sportFit?.takeIf { it in 0..255 },
+        sousSportFit = s.sousSportFit?.takeIf { it in 0..255 },
+        nomProfil = nomProfil(s.nomProfil),
+    )
+
+    /** Les détections d'un jour : bornées en nombre, une détection impossible (durée, clé, heure) est sautée. */
+    private fun borneJour(j: Jour) = j.copy(
+        detections = j.detections.filter {
+            it.debut in 0L..T_MAX && it.dureeS in 1..Detection.DUREE_MAX_S && Activites.CLE.matches(it.type)
+        }.take(Jour.MAX_DETECTIONS),
+    )
 
     private fun avecVersion(o: JsonObject): String = JsonObject(mapOf("v" to JsonPrimitive(VERSION)) + o).toString()
 
