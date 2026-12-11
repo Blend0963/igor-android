@@ -34,8 +34,13 @@ class EtatMontre {
     /** Les index demandés (DownloadRequest, 0 = le répertoire), toutes connexions confondues. */
     val demandes = mutableListOf<Int>()
 
-    fun ajouter(index: Int, sousType: Int = 4, taille: Int = 350, dateUnix: Long = 1_796_000_000L + index * 3600L): Fichier {
+    /** [fit] : les octets commencent par un en-tête FIT (14 octets, « .FIT » aux octets 8 à 11), le reste est inventé. */
+    fun ajouter(index: Int, sousType: Int = 4, taille: Int = 350, dateUnix: Long = 1_796_000_000L + index * 3600L, fit: Boolean = false): Fichier {
         val octets = ByteArray(taille) { ((it * 7 + index * 13) and 0xff).toByte() }
+        if (fit) {
+            octets[0] = 14
+            ".FIT".toByteArray(Charsets.US_ASCII).copyInto(octets, 8)
+        }
         return Fichier(index, 128, sousType, dateUnix, octets).also { fichiers += it }
     }
 }

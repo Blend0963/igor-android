@@ -538,7 +538,8 @@ class Pilote(
     /**
      * Lit chaque fichier reçu : la donnée va au Dépôt et est annoncée ; un fichier abîmé va de côté. Un fichier qui n'est
      * ni une activité, ni un suivi, ni un sommeil ([TYPES_LUS]) est d'abord gardé tel quel (Sorte.Brut, avec son type) :
-     * rien n'est jeté, même quand le Lecteur en tire aussi un jour. Plus gros que [BRUT_MAX], il va de côté.
+     * rien n'est jeté, même quand le Lecteur en tire aussi un jour. Plus gros que [BRUT_MAX], ou sans en-tête FIT
+     * ([enteteFit]), il va de côté.
      */
     private suspend fun lireLesEntrants() = withContext(io) {
         for (e in depot.entrants()) {
@@ -551,6 +552,12 @@ class Pilote(
             val octets = try {
                 depot.lireEntrant(e)
             } catch (_: IOException) {
+                continue
+            }
+            if (brut && !enteteFit(octets)) {
+                // Pas un FIT (un rapport d'erreur, un XML…) : le site le refuserait ; de côté, comme avant les bruts.
+                runCatching { depot.mettreDeCote(e) }
+                journal.note(Evenement.FichierAbime)
                 continue
             }
             try {

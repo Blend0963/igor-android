@@ -40,7 +40,7 @@ class MontreCompleteTest {
     // ---------- Le fichier brut, de bout en bout ----------
 
     @Test fun `un brut est lu, range, envoye en PUT brut avec son type, puis accuse`() = runTest {
-        val octets = ByteArray(300) { it.toByte() }
+        val octets = fit(ByteArray(300) { it.toByte() })
         recolteDurable.message(Disponible("b-44-1-1796003600", Sorte.Brut, 300, 44))
         assertEquals(listOf<VersConnect>(Lire("b-44-1-1796003600")), ordres)
         recolteDurable.fichier(Fichier("b-44-1-1796003600", Sorte.Brut, 44), octets)
@@ -57,7 +57,7 @@ class MontreCompleteTest {
     }
 
     @Test fun `un brut refuse par le site est mis de cote et accuse`() = runTest {
-        recolteDurable.fichier(Fichier("b-68-2-1796003600", Sorte.Brut, 68), byteArrayOf(1, 2))
+        recolteDurable.fichier(Fichier("b-68-2-1796003600", Sorte.Brut, 68), fit(ByteArray(20)))
         fileDurable.envoie(ClientMontre(FaussePorte(Answer(413, "{}")))::envoie, recolteDurable::accuse)
         assertEquals(listOf<VersConnect>(Accuser("b-68-2-1796003600")), ordres)
         assertTrue(fileDurable.misDeCote("b-68-2-1796003600"))
@@ -74,11 +74,25 @@ class MontreCompleteTest {
     }
 
     @Test fun `l element brut`() {
-        val (e, corps) = ElementsMontre.brut("b-44-1", 44, byteArrayOf(5))!!
+        val o = fit(ByteArray(14))
+        val (e, corps) = ElementsMontre.brut("b-44-1", 44, o)!!
         assertEquals(ElementMontre("b-44-1", Sorte.Brut, "PUT", "/site/app/montre/brut/b-44-1?type=44"), e)
-        assertArrayEquals(byteArrayOf(5), corps)
-        assertNull(ElementsMontre.brut("b-44-1", null, byteArrayOf(5)))
-        assertNull(ElementsMontre.brut("b-44-1", -1, byteArrayOf(5)))
+        assertArrayEquals(o, corps)
+        assertNull(ElementsMontre.brut("b-44-1", null, o))
+        assertNull(ElementsMontre.brut("b-44-1", -1, o))
+    }
+
+    @Test fun `un brut sans en-tete FIT ne part pas`() {
+        assertNull(ElementsMontre.brut("b-245-1", 245, "Rapport d'erreur inventé, en texte".toByteArray()))
+        assertNull(ElementsMontre.brut("b-44-1", 44, byteArrayOf(5)))
+        assertNull(ElementsMontre.brut("b-44-1", 44, fit(ByteArray(14)).copyOf(13))) // en-tête coupé
+        assertNull(ElementsMontre.brut("b-44-1", 44, ByteArray(14)))
+    }
+
+    /** Des octets avec « .FIT » aux octets 8 à 11 (l'en-tête d'un fichier FIT), le reste inventé. */
+    private fun fit(o: ByteArray): ByteArray = o.also {
+        it[0] = 14
+        ".FIT".toByteArray(Charsets.US_ASCII).copyInto(it, 8)
     }
 
     // ---------- L'état de la montre vers le site ----------

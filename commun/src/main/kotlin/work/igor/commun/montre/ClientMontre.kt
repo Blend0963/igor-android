@@ -145,12 +145,15 @@ object ElementsMontre {
 
     /**
      * Un fichier de la montre gardé tel quel (Sorte.Brut), avec son type FIT (0 à 255) : mêmes règles que [fit]. Sans
-     * type, ou plus gros que [BRUT_MAX] (le site le refuserait), il ne part pas.
+     * type, plus gros que [BRUT_MAX] ou sans en-tête FIT ([enteteFit]) — le site le refuserait —, il ne part pas.
      */
     fun brut(id: String, typeFit: Int?, octets: ByteArray): Pair<ElementMontre, ByteArray>? = when {
-        !ClientMontre.ID.matches(id) || typeFit == null || typeFit !in 0..255 || octets.size > BRUT_MAX -> null
+        !ClientMontre.ID.matches(id) || typeFit == null || typeFit !in 0..255 || octets.size > BRUT_MAX || !enteteFit(octets) -> null
         else -> ElementMontre(id, Sorte.Brut, "PUT", "${ClientMontre.BASE}/brut/$id?type=$typeFit") to octets
     }
 
     const val BRUT_MAX = 4 * 1024 * 1024
+
+    /** L'en-tête d'un fichier FIT : 14 octets au moins, « .FIT » aux octets 8 à 11. */
+    fun enteteFit(o: ByteArray): Boolean = o.size >= 14 && String(o, 8, 4, Charsets.US_ASCII) == ".FIT"
 }

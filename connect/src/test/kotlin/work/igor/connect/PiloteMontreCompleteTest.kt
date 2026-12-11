@@ -72,13 +72,19 @@ class PiloteMontreCompleteTest {
 
     private fun Banc.evenements() = journal.derniers(200).map { it.evenement }
 
+    /** Des octets inventés derrière un en-tête FIT (« .FIT » aux octets 8 à 11) : un brut que Connect garde. */
+    private fun fitBrut(taille: Int, remplissage: Int) = ByteArray(taille) { remplissage.toByte() }.also {
+        it[0] = 14
+        ".FIT".toByteArray(Charsets.US_ASCII).copyInto(it, 8)
+    }
+
     // ---------- Ne plus perdre de fichiers ----------
 
     @Test
     fun `un fichier METRICS (44) part tel quel avec son type, se lit puis s accuse`() = runTest {
         val b = banc()
         val montre = FausseMontre()
-        val f = montre.etat.ajouter(1, sousType = 44, taille = 500)
+        val f = montre.etat.ajouter(1, sousType = 44, taille = 500, fit = true)
         b.pilote.demarrer()
         b.liaison.brancher(montre)
         attendre { b.bruts().isNotEmpty() }
@@ -102,7 +108,7 @@ class PiloteMontreCompleteTest {
     fun `un type inconnu dont le Lecteur tire un jour donne le jour ET le fichier brut`() = runTest {
         val jour = Jour("2026-12-01", emptyList(), pas = 1_234)
         val b = banc { _, _, _ -> Lu.UnJour(listOf(jour)) }
-        b.depot.garder("68-1-1796003600", 68, ByteArray(64) { 7 })
+        b.depot.garder("68-1-1796003600", 68, fitBrut(64, 7))
         b.pilote.demarrer()
         attendre { b.client.disponibles().size == 2 }
         assertEquals(setOf(Sorte.Brut to 68, Sorte.Jour to null), b.client.disponibles().map { it.sorte to it.typeFit }.toSet())
@@ -111,9 +117,9 @@ class PiloteMontreCompleteTest {
 
     @Test
     fun `rien n est jete pour un type inconnu, que le Lecteur le dise autre ou abime`() = runTest {
-        val b = banc { o, _, _ -> if (o[0].toInt() == 1) Lu.Autre(70) else Lu.Abime("essai") }
-        b.depot.garder("70-1-1796003600", 70, ByteArray(10) { 1 })
-        b.depot.garder("71-2-1796003600", 71, ByteArray(10) { 2 })
+        val b = banc { o, _, _ -> if (o[12].toInt() == 1) Lu.Autre(70) else Lu.Abime("essai") }
+        b.depot.garder("70-1-1796003600", 70, fitBrut(20, 1))
+        b.depot.garder("71-2-1796003600", 71, fitBrut(20, 2))
         b.pilote.demarrer()
         attendre { b.bruts().size == 2 && b.depot.entrants().isEmpty() }
         assertEquals(setOf(70, 71), b.bruts().map { it.typeFit }.toSet())
@@ -133,10 +139,23 @@ class PiloteMontreCompleteTest {
     }
 
     @Test
+    fun `un fichier sans en-tete FIT ne part pas en brut, il va de cote`() = runTest {
+        val b = banc()
+        b.depot.garder("245-1-1796003600", 245, "Rapport d'erreur inventé, en texte".toByteArray())
+        b.depot.garder("44-2-1796003600", 44, ByteArray(10)) // trop court pour un en-tête
+        b.depot.garder("44-3-1796003600", 44, fitBrut(40, 0))
+        b.pilote.demarrer()
+        attendre { b.depot.entrants().isEmpty() }
+        assertEquals(listOf("245-1-1796003600", "44-2-1796003600"), b.depot.misDeCote())
+        assertEquals(listOf("b-44-3-1796003600"), b.bruts().map { it.id })
+        assertTrue(Evenement.FichierAbime in b.evenements())
+    }
+
+    @Test
     fun `un brut de plus de 4 Mo va de cote et au journal`() = runTest {
         val b = banc()
         b.depot.garder("44-1-1796003600", 44, ByteArray(4 * 1024 * 1024 + 1))
-        b.depot.garder("44-2-1796003600", 44, ByteArray(4 * 1024 * 1024))
+        b.depot.garder("44-2-1796003600", 44, fitBrut(4 * 1024 * 1024, 0))
         b.pilote.demarrer()
         attendre { b.depot.entrants().isEmpty() }
         assertEquals(listOf("44-1-1796003600"), b.depot.misDeCote())
@@ -277,8 +296,8 @@ class PiloteMontreCompleteTest {
             }
         }
         val montre = FausseMontre()
-        montre.etat.ajouter(1, sousType = 70, taille = 50)
-        montre.etat.ajouter(2, sousType = 44, taille = 60)
+        montre.etat.ajouter(1, sousType = 70, taille = 50, fit = true)
+        montre.etat.ajouter(2, sousType = 44, taille = 60, fit = true)
         b.pilote.demarrer()
         b.liaison.brancher(montre)
         attendre { b.diagnostics().isNotEmpty() && b.depot.entrants().isEmpty() && b.diagnostics().last().inconnus.size == 3 }
