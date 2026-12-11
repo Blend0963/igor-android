@@ -69,6 +69,7 @@ object InviteIgor {
         val dist = ici?.let { Distance.metres(it, l.position) }
         val horaires = l.infos["opening_hours"]?.take(200)
         val texte = buildString {
+            append(DemandePhrase.VOUVOIEMENT)
             append("Je regarde sur la carte « ").append(nom).append(" » (").append(g.nom)
             if (ou.isNotEmpty()) append(", ").append(ou)
             append(")")
@@ -105,6 +106,7 @@ object InviteIgor {
         val nom = l.nom.ifBlank { g.nom.ifBlank { "Lieu" } }.take(60)
         val dist = ici?.let { Distance.metres(it, l.position) }
         val texte = buildString {
+            append(DemandePhrase.VOUVOIEMENT)
             append("Lieu : « ").append(nom).append(" »")
             g.nom.takeIf { it.isNotBlank() }?.let { append(" (").append(it).append(")") }
             if (dist != null) append(", à ").append(distanceRonde(dist)).append(" de moi")
@@ -223,7 +225,7 @@ object InviteIgor {
             if (precisionM != null) append(" (GPS du téléphone, ±").append(Math.round(precisionM)).append(" m)")
             append(if (aLaMaison) ". Je suis chez moi, à la maison." else ".")
         }
-        val debut = "Tu es Igor, mon copilote, et tu réponds à ma question sur la carte.\n" + situation + "\nLieux autour (id | nom | type | distance | direction | infos) :\n"
+        val debut = DemandePhrase.VOUVOIEMENT + "Tu es Igor, mon copilote, et tu réponds à ma question sur la carte.\n" + situation + "\nLieux autour (id | nom | type | distance | direction | infos) :\n"
         val fin = "\nRéponds UNIQUEMENT par un objet JSON : {\"dire\": \"ta réponse, 1 à 3 phrases courtes à l'oral, en français\", \"lieux\": [\"id\", …]} — « lieux » : de 0 à 5 id de la liste, ceux que tu recommandes ou dont tu parles, le meilleur d'abord. Tiens compte de l'heure et des horaires."
         // Les lieux, les plus proches d'abord, tant que le contexte tient dans ce que le site accepte.
         val lignes = mutableListOf<String>()

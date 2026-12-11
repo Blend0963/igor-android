@@ -16,6 +16,11 @@ data class DemandePhrase(val question: String?, val contexte: String, val format
         /** Ce que le site accepte (/site/app/igor/phrase) : on reste dessous. */
         const val QUESTION_MAX = 500
         const val CONTEXTE_MAX = 4000
+        /**
+         * La consigne de vouvoiement, en tête de chaque invite (décision de l'utilisateur : des réponses arrivaient en
+         * « tu ») : ce qu'Igor dit est toujours en français et au « vous », même si la personne le tutoie.
+         */
+        const val VOUVOIEMENT = "Réponds toujours en français et vouvoie toujours la personne à qui tu parles (« vous », jamais « tu »), même si elle te tutoie.\n"
         /** Le site est plus ancien que la route des phrases : rien n'est demandé autrement, on le dit sans insister. */
         const val SITE_ANCIEN = "Mettez Igor à jour pour avoir l'avis d'Igor sur la carte."
     }

@@ -226,7 +226,7 @@ object Sentiers {
      */
     fun preparation(nom: String, km: Double, montee: Double, heureLocale: String, coucher: String?, lieux: List<Lieu>): DemandePhrase {
         val h = heures(km, montee)
-        val tete = "Prépare-moi cette randonnée : « ${nom.take(60)} », ${"%.1f".format(java.util.Locale.FRANCE, km)} km, D+ ${montee.roundToInt()} m, environ ${duree(h)} de marche. " +
+        val tete = DemandePhrase.VOUVOIEMENT + "Prépare-moi cette randonnée : « ${nom.take(60)} », ${"%.1f".format(java.util.Locale.FRANCE, km)} km, D+ ${montee.roundToInt()} m, environ ${duree(h)} de marche. " +
             "Il est $heureLocale" + (coucher?.let { ", coucher du soleil $it" } ?: "") + ".\n" +
             "Réponds en quatre phrases courtes : la difficulté, l'heure limite de départ pour rentrer avant la nuit, l'eau et les toilettes, ce qu'il ne faut pas manquer.\n" +
             "Le long du tracé (données de la carte) :\n"
