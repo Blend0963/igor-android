@@ -74,10 +74,105 @@ class FileMontreTest {
         }
     }
 
+    @Test fun `un autre 4xx du site (corps JSON reconnu) met aussi de cote`() = runTest {
+        val f = file(); val (e, c) = jour(1); f.ajoute(e, c)
+        val etat = f.envoieA(FaussePorte(Answer(422, """{"error":"bad request"}""")))
+        assertEquals(1, etat.misDeCote)
+        assertEquals(listOf("j1"), accuses)
+    }
+
+    @Test fun `un refus d'un intermediaire (corps qui n'est pas celui du site), sur tous, arrete la file sans rien accuser ni mettre de cote`() = runTest {
+        val nginx = "<html><head><title>413 Request Entity Too Large</title></head><body><center><h1>413 Request Entity Too Large</h1></center><hr><center>nginx</center></body></html>"
+        for (r in listOf(Answer(413, nginx), Answer(400, nginx), Answer(409, ""), Answer(413, "{}"), Answer(408, "délai"), Answer(422, """{"ok":false}"""),
+            Answer(413, """{"error":"Payload Too Large"}"""), Answer(400, """{"error":"invalid"}"""))) {
+            accuses.clear()
+            val f = file(); (1..2).forEach { val (e, c) = jour(it); f.ajoute(e, c) }
+            val p = FaussePorte(r).also { it.ensuite = r }
+            val etat = f.envoieA(p)
+            assertEquals("${r.status} ${r.body}", 2, p.appels.size)
+            assertEquals(2, etat.enAttente)
+            assertEquals(0, etat.misDeCote)
+            assertFalse(f.misDeCote("j1"))
+            assertEquals(ArretMontre.Intermediaire, etat.arret)
+            assertEquals(emptyList<String>(), accuses)
+        }
+        assertEquals("le serveur intermédiaire refuse les gros envois", ArretMontre.Intermediaire.phrase)
+    }
+
+    @Test fun `un element bloque par l'intermediaire n'arrete pas les suivants`() = runTest {
+        val f = file(); (1..3).forEach { val (e, c) = jour(it); f.ajoute(e, c) }
+        val p = FaussePorte(Answer(413, "<html>413</html>"))
+        val etat = f.envoieA(p)
+        assertEquals(3, p.appels.size)
+        assertEquals(listOf("j2", "j3"), accuses)
+        assertTrue(f.contient("j1"))
+        assertEquals(1, etat.enAttente)
+        assertEquals(0, etat.misDeCote)
+        assertEquals(ArretMontre.Intermediaire, etat.arret)
+        // Le passage suivant le réessaie ; le relais l'accepte : tout est parti.
+        assertNull(f.envoieA(FaussePorte()).arret)
+        assertEquals(listOf("j2", "j3", "j1"), accuses)
+    }
+
+    @Test fun `seuls les mots fermes du site le reconnaissent`() {
+        for (m in listOf("requête refusée", "too large", "bad request")) assertEquals(m, ClientMontre.motDuSite("""{"ok":false,"error":"$m"}"""))
+        for (b in listOf("""{"error":"Payload Too Large"}""", """{"error":"invalid"}""", "{}", "<html></html>", "")) assertNull(b, ClientMontre.motDuSite(b))
+    }
+
+    @Test fun `un element mis de cote puis renvoye avec succes n'est plus de cote`() = runTest {
+        val f = file(); val (e, c) = jour(1); f.ajoute(e, c)
+        f.envoieA(FaussePorte(Answer(400, REFUS_SITE)))
+        assertTrue(f.misDeCote("j1"))
+        assertTrue(f.ajoute(e, c))
+        val etat = f.envoieA(FaussePorte())
+        assertFalse(f.misDeCote("j1"))
+        assertEquals(0, etat.misDeCote)
+        assertEquals(0, etat.enAttente)
+    }
+
+    @Test fun `remettre en attente ce qui est de cote le renvoie, sans rien perdre`() = runTest {
+        val r = RangementDossier(dossier.newFolder("remet"))
+        val f = file(r); (1..2).forEach { val (e, c) = jour(it); f.ajoute(e, c) }
+        f.envoieA(FaussePorte(Answer(400, REFUS_SITE), null))
+        assertEquals(1, f.etat().misDeCote); assertEquals(1, f.etat().enAttente)
+        assertEquals(1, f.remetEnAttente())
+        assertEquals(0, f.etat().misDeCote)
+        assertFalse(f.misDeCote("j1"))
+        assertTrue(f.contient("j1"))
+        assertEquals(2, f.etat().enAttente)
+        assertEquals(2, file(r).etat().enAttente) // relu après un redémarrage
+        assertEquals(0, file(r).etat().misDeCote)
+        val p = FaussePorte()
+        f.envoieA(p)
+        assertEquals(2, p.appels.size)
+        assertEquals("2026-12-01", Wire.decodeJour(String(p.appels.last().third!!))!!.date)
+    }
+
+    @Test fun `remettre en attente respecte les bornes de la file, le reste reste de cote`() = runTest {
+        val f = file(max = 2); (1..2).forEach { val (e, c) = jour(it); f.ajoute(e, c) }
+        f.envoieA(FaussePorte(Answer(400, REFUS_SITE), Answer(400, REFUS_SITE)))
+        assertEquals(2, f.etat().misDeCote)
+        val (e, c) = jour(3); f.ajoute(e, c)
+        assertEquals(1, f.remetEnAttente())
+        assertEquals(2, f.etat().enAttente)
+        assertEquals(1, f.etat().misDeCote)
+        assertTrue(f.contient("j1"))
+        assertTrue(f.misDeCote("j2"))
+    }
+
+    @Test fun `la file a de la place quand elle est a moitie vide au plus`() = runTest {
+        val f = file(max = 4)
+        assertTrue(f.aDeLaPlace())
+        (1..3).forEach { val (e, c) = jour(it); f.ajoute(e, c) }
+        assertFalse(f.aDeLaPlace())
+        f.envoieA(FaussePorte(Answer(200, "{}"), null))
+        assertTrue(f.aDeLaPlace())
+    }
+
     @Test fun `les elements mis de cote sont gardes au plus 30 jours`() = runTest {
         val r = RangementDossier(dossier.newFolder("cote"))
         val f = file(r); val (e, c) = jour(1); f.ajoute(e, c)
-        f.envoieA(FaussePorte(Answer(400, "{}")))
+        f.envoieA(FaussePorte(Answer(400, REFUS_SITE)))
         assertTrue(f.misDeCote("j1"))
         heure += 29L * 24 * 3_600_000
         assertEquals(1, f.envoieA(FaussePorte()).misDeCote)
@@ -92,7 +187,7 @@ class FileMontreTest {
     @Test fun `un element mis de cote relu apres un redemarrage expire aussi`() = runTest {
         val r = RangementDossier(dossier.newFolder("cote2"))
         val f = file(r); val (e, c) = jour(1); f.ajoute(e, c)
-        f.envoieA(FaussePorte(Answer(409, "{}")))
+        f.envoieA(FaussePorte(Answer(409, REFUS_SITE)))
         heure += 31L * 24 * 3_600_000
         assertEquals(0, file(r).etat().misDeCote)
         assertTrue(r.noms().isEmpty())
@@ -152,4 +247,6 @@ class FileMontreTest {
         assertNull(ElementsMontre.fit("", byteArrayOf(1)))
         assertNull(ElementsMontre.fit("a?b=c", byteArrayOf(1)))
     }
+
+    private companion object { const val REFUS_SITE = """{"ok":false,"error":"requête refusée"}""" }
 }

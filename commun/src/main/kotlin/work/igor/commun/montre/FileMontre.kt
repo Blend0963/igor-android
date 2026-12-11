@@ -61,6 +61,8 @@ enum class ArretMontre(val phrase: String) {
     MaisonInjoignable("site injoignable (502)"),
     NonRegle("non réglé sur la machine d'Igor (503)"),
     SiteTropAncien("site d'Igor trop ancien (404)"),
+    /** Un 4xx sans le corps JSON du site : un relais devant lui (reverse proxy) a refusé, pas le site. */
+    Intermediaire("le serveur intermédiaire refuse les gros envois"),
     Autre("réponse inattendue du site"),
     ;
 
@@ -84,8 +86,11 @@ data class EtatFileMontre(val enAttente: Int, val misDeCote: Int, val dernierEnv
  *
  * - un élément à la fois, dans l'ordre d'arrivée ;
  * - 200 (dont `deja:true`) : fait, effacé, puis accusé à Connect, qui efface sa copie ;
- * - 400, 409, 413 : refusé pour de bon, mis de côté (les [COTE_MAX] derniers sont gardés, [COTE_JOURS] jours au plus),
- *   et accusé aussi : Igor tient la donnée, Connect n'a plus à la garder ni à l'annoncer ;
+ * - un 4xx (sauf 401, 403, 404, 429) dont le corps est le JSON d'erreur du site ([ClientMontre.mot]) : refusé pour de
+ *   bon par le site, mis de côté (les [COTE_MAX] derniers sont gardés, [COTE_JOURS] jours au plus), et accusé aussi :
+ *   Igor tient la donnée, Connect n'a plus à la garder ni à l'annoncer ;
+ * - le même 4xx sans ce corps (une page d'un relais, Nginx…) : ce n'est pas le site qui refuse ; on garde tout et on
+ *   s'arrête ([ArretMontre.Intermediaire]), sans accuser ;
  * - 401, 403, 404, 429, 5xx, tout autre statut, pas de réseau : on garde tout et on s'arrête, sans accuser ;
  * - bornes : [maxElements] éléments et [maxOctets] octets ; pleine, la file refuse (rien n'est perdu : non accusée, la
  *   donnée reste chez Connect, qui l'annoncera encore).
@@ -151,6 +156,9 @@ class FileMontre(
         true
     }
 
+    /** Une donnée de [taille] octets entrerait-elle (taille annoncée par Connect, au plus celle de l'élément) ? */
+    fun peutPrendre(taille: Long): Boolean = synchronized(verrou) { attente.size < maxElements && octets + taille <= maxOctets }
+
     fun contient(id: String): Boolean = synchronized(verrou) { id in attente }
     fun misDeCote(id: String): Boolean = synchronized(verrou) { id in cote }
 
@@ -172,8 +180,10 @@ class FileMontre(
      */
     suspend fun envoie(poste: suspend (String, String, ByteArray) -> Answer, accuser: (String) -> Unit): EtatFileMontre = unSeulEnvoi.withLock {
         purgeCote()
+        // Ceux que l'intermédiaire a refusés pendant ce passage : gardés (non accusés), on passe aux suivants.
+        val bloques = HashSet<String>()
         while (true) {
-            val (tete, depart) = synchronized(verrou) { attente.values.firstOrNull()?.let { it to generation } } ?: break
+            val (tete, depart) = synchronized(verrou) { attente.values.firstOrNull { it.element.id !in bloques }?.let { it to generation } } ?: break
             val corps = rangement.lire("${tete.nom}.bin")
             if (corps == null) { synchronized(verrou) { if (attente[tete.element.id] === tete) { attente.remove(tete.element.id); octets -= tete.taille; efface(tete) } }; continue }
             val r = try {
@@ -187,16 +197,51 @@ class FileMontre(
             if (synchronized(verrou) { depart != generation }) return@withLock etat()
             when (r.status) {
                 200 -> { fait(tete); accuser(tete.element.id) }
-                400, 409, 413 -> { metDeCote(tete, r.status); accuser(tete.element.id) }
+                in REFUS_POSSIBLES -> {
+                    if (ClientMontre.motDuSite(r.body) == null) bloques += tete.element.id
+                    else { metDeCote(tete, r.status); accuser(tete.element.id) }
+                }
                 else -> { arret = ArretMontre.deStatut(r.status); return@withLock etat() }
             }
         }
-        arret = null
+        // Le passage est fini : s'il reste des éléments refusés par l'intermédiaire, l'écran le dit.
+        arret = if (bloques.isEmpty()) null else ArretMontre.Intermediaire
         etat()
+    }
+
+    /**
+     * La file a-t-elle retrouvé de la place (moitié vide au plus) ? Alors Connect peut annoncer de nouveau ce qu'elle
+     * avait refusé, pleine ([Recolte.placeRetrouvee]).
+     */
+    fun aDeLaPlace(): Boolean = synchronized(verrou) { attente.size <= maxElements / 2 && octets <= maxOctets / 2 }
+
+    /**
+     * « Tout renvoyer » : ce qui est mis de côté repart en attente, au bout de la file, du plus ancien au plus récent,
+     * tant qu'il entre dans ses bornes ; le reste reste de côté. Rien n'est effacé : une donnée accusée à Connect
+     * n'existe plus qu'ici. Rend le nombre d'éléments remis.
+     */
+    fun remetEnAttente(): Int = synchronized(verrou) {
+        var n = 0
+        for (p in cote.values.toList()) {
+            if (p.element.id in attente) continue // une version plus récente attend déjà
+            if (attente.size >= maxElements || octets + p.taille > maxOctets) break
+            val corps = rangement.lire("${p.nom}.bin") ?: continue
+            val nom = "e%010d".format(suivant++)
+            rangement.ecrire("$nom.bin", corps)
+            rangement.ecrire("$nom.json", entete(p.element, null).toByteArray())
+            if (rangement.lire("$nom.json") == null) { rangement.effacer("$nom.bin"); break } // disque plein : il reste de côté
+            attente[p.element.id] = Place(nom, p.element, p.taille)
+            octets += p.taille
+            cote.remove(p.element.id); efface(p)
+            n++
+        }
+        n
     }
 
     private fun fait(p: Place) = synchronized(verrou) {
         if (attente[p.element.id] === p) { attente.remove(p.element.id); octets -= p.taille; efface(p) }
+        // Mis de côté autrefois, renvoyé (nouvel import) et reçu cette fois : il n'est plus de côté.
+        cote.remove(p.element.id)?.let(::efface)
         dernierEnvoi = horloge()
         rangement.ecrire(DERNIER, dernierEnvoi.toString().toByteArray())
     }
@@ -245,6 +290,8 @@ class FileMontre(
     } catch (_: Exception) { null }
 
     private companion object {
+        /** Les statuts d'un refus du site pour de bon (avec son corps JSON) : tout 4xx sauf 401, 403, 404 et 429. */
+        val REFUS_POSSIBLES = (400..499).toSet() - setOf(401, 403, 404, 429)
         const val COTE_MAX = 20
         const val COTE_JOURS = 30
         const val DERNIER = "dernier"

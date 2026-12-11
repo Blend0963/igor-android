@@ -2,10 +2,12 @@ package work.igor.commun.montre
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.Answer
 import work.igor.connect.contrat.Accuser
+import work.igor.connect.contrat.Annoncer
 import work.igor.connect.contrat.Disponible
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Fichier
@@ -48,13 +50,54 @@ class RecolteTest {
         assertEquals(listOf<VersConnect>(Lire("j1"), Lire("j1")), ordres)
     }
 
-    @Test fun `mis de cote par le site, puis annonce encore, accuse`() = runTest {
+    @Test fun `mis de cote par le site, puis annonce encore (un nouvel import), relu pour un nouvel essai`() = runTest {
         r.message(Disponible("j1", Sorte.Jour, 100))
         r.fichier(Fichier("j1", Sorte.Jour), Wire.encode(jour).toByteArray())
-        file.envoie(ClientMontre(FaussePorte(Answer(400, "{}")))::envoie) { }
+        file.envoie(ClientMontre(FaussePorte(Answer(400, """{"ok":false,"error":"requête refusée"}""")))::envoie) { }
+        assertTrue(file.misDeCote("j1"))
         ordres.clear()
         r.message(Disponible("j1", Sorte.Jour, 100))
-        assertEquals(listOf<VersConnect>(Accuser("j1")), ordres)
+        assertEquals(listOf<VersConnect>(Lire("j1")), ordres)
+        r.fichier(Fichier("j1", Sorte.Jour), Wire.encode(jour).toByteArray())
+        assertTrue(file.contient("j1"))
+        file.envoie(ClientMontre(FaussePorte())::envoie, r::accuse)
+        assertEquals(listOf(Lire("j1"), Accuser("j1")), ordres)
+        assertFalse(file.misDeCote("j1"))
+    }
+
+    @Test fun `une file pleine qui retrouve de la place redemande l'annonce a Connect, une fois`() = runTest {
+        val petite = FileMontre(FauxRangement(), { heure }, maxElements = 2)
+        val rp = Recolte({ ordres += it }, petite, { heure })
+        (1..3).forEach { i -> rp.fichier(Fichier("j$i", Sorte.Jour), Wire.encode(jour.copy(date = "2026-12-0$i")).toByteArray()) }
+        assertEquals(2, petite.etat().enAttente)
+        // Pleine : une annonce n'est même pas lue (rien à transférer pour le jeter).
+        rp.message(Disponible("j4", Sorte.Jour, 100))
+        assertTrue(ordres.isEmpty())
+        rp.placeRetrouvee()
+        assertTrue("encore pleine : rien", ordres.isEmpty())
+        petite.envoie(ClientMontre(FaussePorte())::envoie, rp::accuse)
+        ordres.clear()
+        rp.placeRetrouvee()
+        assertEquals(listOf<VersConnect>(Annoncer), ordres)
+        rp.placeRetrouvee()
+        assertEquals("une seule fois", 1, ordres.size)
+    }
+
+    @Test fun `seule une annonce pleine leve le drapeau, sans lecture`() = runTest {
+        val petite = FileMontre(FauxRangement(), { heure }, maxElements = 1)
+        val rp = Recolte({ ordres += it }, petite, { heure })
+        rp.fichier(Fichier("j1", Sorte.Jour), Wire.encode(jour).toByteArray())
+        rp.message(Disponible("j2", Sorte.Jour, 100))
+        assertTrue(ordres.isEmpty())
+        petite.envoie(ClientMontre(FaussePorte())::envoie, rp::accuse)
+        ordres.clear()
+        rp.placeRetrouvee()
+        assertEquals(listOf<VersConnect>(Annoncer), ordres)
+    }
+
+    @Test fun `sans file pleine, la place retrouvee ne demande rien`() {
+        r.placeRetrouvee()
+        assertTrue(ordres.isEmpty())
     }
 
     @Test fun `un fichier illisible n'est ni range, ni accuse, ni redemande`() {

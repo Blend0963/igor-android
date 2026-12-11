@@ -335,6 +335,10 @@ fun MontrePage(onRetour: () -> Unit) {
                     }
                 },
                 onImporter = { runCatching { ctx.startActivity(android.content.Intent(ctx, ImportGadgetbridgeActivity::class.java)) } },
+                onToutRenvoyer = {
+                    ImportMontre.toutRenvoyer(ctx.applicationContext.filesDir)
+                    runCatching { ctx.startActivity(android.content.Intent(ctx, ImportGadgetbridgeActivity::class.java)) }
+                },
                 onDiagnostic = { diagnosticOuvert = true },
                 onFonctions = { fonctionsOuvert = true },
                 onAgps = { runCatching { ctx.startActivity(android.content.Intent(ctx, AgpsActivity::class.java)) } },
