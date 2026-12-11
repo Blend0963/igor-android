@@ -13,7 +13,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import work.igor.commun.DeviceRules
 import work.igor.commun.meteo.ResumeMessages
 import work.igor.commun.meteo.ResumeTelephone
 import work.igor.commun.meteo.SuiteResume
@@ -36,7 +35,7 @@ import work.igor.telephone.widgets.EtatTelephone
 
 /** « Résumé des messages pour Igor » : éteint au départ ; l'accès aux notifications se donne en plus dans Android. */
 object ResumePrefs {
-    private const val PREFS = "igor-resume"
+    const val PREFS = "igor-resume"
     private const val CLE = "messages"
 
     fun messages(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(CLE, false)
@@ -47,7 +46,10 @@ object ResumePrefs {
     }
 
     /** Le résumé des messages sert-il ? L'interrupteur, le rôle téléphone, l'accès accordé dans Android. */
-    fun actif(ctx: Context): Boolean = messages(ctx) && DeviceRules.healthTab(Store(ctx).role, false) && Abilities.listenerGranted(ctx)
+    fun actif(ctx: Context): Boolean = messages(ctx) && permis(ctx) && Abilities.listenerGranted(ctx)
+
+    /** Le téléphone seulement, jamais en mode mur (vues imposées par le site). */
+    fun permis(ctx: Context): Boolean = ResumeTelephone.permis(Store(ctx).role, work.igor.telephone.House.me.value?.views != null)
 }
 
 /**
@@ -109,7 +111,7 @@ object ResumeLink : ConnectionListener {
 
     private suspend fun tour(ctx: Context) {
         val st = Store(ctx)
-        if (st.saved == null || !DeviceRules.healthTab(st.role, false)) return
+        if (st.saved == null || !ResumePrefs.permis(ctx)) return
         val tel = EtatTelephone.lis(ctx)
         val position = if (ConsentementIci.permis(ctx)) DernierePosition.lis(ctx)?.let { it.lat to it.lon } else null
         val messages = if (ResumePrefs.actif(ctx)) ResumeNotifs.table.liste() else emptyList()
@@ -120,6 +122,7 @@ object ResumeLink : ConnectionListener {
         val status = try { c.porte().appel("POST", ResumeTelephone.CHEMIN, ResumeTelephone.corps(r).toByteArray()).status } finally { Site.keep(ctx, c) }
         when (ResumeTelephone.suite(status)) {
             SuiteResume.ENVOYE -> { precedent = r; dernierEnvoi = SystemClock.elapsedRealtime() }
+            // 404 (site plus ancien), 401 ou 403 (plus le droit) : plus rien jusqu'au prochain démarrage.
             SuiteResume.ARRETER -> arrete = true
             // Refus, trop de demandes, panne : on attend au moins la minute suivante.
             SuiteResume.REESSAYER -> dernierEnvoi = SystemClock.elapsedRealtime()

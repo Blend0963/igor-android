@@ -86,7 +86,8 @@ sealed interface EtatWidgetAgenda {
         fun zone(): ZoneId = agenda.fuseau?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
         fun visibles() = occurrences.filter { it.calendrier !in masques }
         fun couleur(o: OccurrenceAgenda): Long = agenda.calendriers.firstOrNull { it.id == o.calendrier }?.couleur ?: ClientAgenda.SOURD
-        fun nomCalendrier(o: OccurrenceAgenda): String = agenda.calendriers.firstOrNull { it.id == o.calendrier }?.nom ?: ""
+        /** Le nom du calendrier (« Perso ») ; rien avec le verrou d'Igor (les heures seulement). */
+        fun nomCalendrier(o: OccurrenceAgenda): String = if (masque) "" else agenda.calendriers.firstOrNull { it.id == o.calendrier }?.nom ?: ""
     }
 }
 

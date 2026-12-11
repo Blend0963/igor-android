@@ -59,10 +59,14 @@ internal object WidgetData {
     /** Le cache de l'ancien widget Météo (retiré par le widget vivant v2). */
     private const val ANCIENNE_METEO = "igor-widget-meteo"
 
+    /** Ce que l'oubli de l'appairage efface : les widgets, et le réglage du résumé du téléphone. */
+    val PREFS_OUBLIEES: List<String> = listOf("igor-widgets", work.igor.telephone.widgets.DonneesMoments.PREFS, ANCIENNE_METEO,
+        DonneesAgendaWidget.PREFS, work.igor.telephone.resume.ResumePrefs.PREFS)
+
     /** L'oubli de l'appairage : ce que les widgets gardaient s'efface. */
     fun oublie(context: Context) {
-        for (p in listOf("igor-widgets", work.igor.telephone.widgets.DonneesMoments.PREFS, ANCIENNE_METEO, DonneesAgendaWidget.PREFS))
-            context.getSharedPreferences(p, Context.MODE_PRIVATE).edit().clear().apply()
+        for (p in PREFS_OUBLIEES) context.getSharedPreferences(p, Context.MODE_PRIVATE).edit().clear().apply()
+        work.igor.telephone.resume.ResumeNotifs.oublie()
         work.igor.telephone.meteo.DernierePosition.oublie(context)
     }
 }

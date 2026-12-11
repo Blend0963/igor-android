@@ -64,15 +64,21 @@ data class ResumeTelephone(
 
         private fun notable(a: ResumeTelephone, b: ResumeTelephone): Boolean =
             a.enCharge != b.enCharge || a.casque != b.casque || a.agendaPose != b.agendaPose || a.messages != b.messages ||
-                a.position != b.position || abs(a.batterie - b.batterie) >= 5 ||
+                centieme(a.position) != centieme(b.position) || abs(a.batterie - b.batterie) >= 5 ||
                 SEUILS.any { s -> (a.batterie >= s) != (b.batterie >= s) }
 
         private val SEUILS = listOf(20, 15)
 
-        /** 2xx : envoyé ; 404 : le site ne connaît pas cette porte (plus ancien) ; le reste (refus, trop de demandes, panne) : plus tard. */
+        /** Le téléphone seulement : ni la tablette, ni l'autoradio, ni un téléphone en mode mur (vues imposées). */
+        fun permis(role: String?, avecVues: Boolean): Boolean = work.igor.commun.DeviceRules.healthTab(role, avecVues)
+
+        /** Une position comparée au centième, comme elle part (un pas dans la rue n'est pas un changement). */
+        private fun centieme(p: Pair<Double, Double>?) = p?.let { MeteoSite.arrondi(it.first) to MeteoSite.arrondi(it.second) }
+
+        /** 2xx : envoyé ; 404 : le site ne connaît pas cette porte (plus ancien), 401 ou 403 : plus le droit (on arrête) ; le reste (refus, trop de demandes, panne) : plus tard. */
         fun suite(status: Int): SuiteResume = when (status) {
             in 200..299 -> SuiteResume.ENVOYE
-            404 -> SuiteResume.ARRETER
+            401, 403, 404 -> SuiteResume.ARRETER
             else -> SuiteResume.REESSAYER
         }
     }
@@ -89,7 +95,6 @@ object ResumeMessages {
         "com.whatsapp", "com.whatsapp.w4b", "org.thoughtcrime.securesms", "org.telegram.messenger", "org.telegram.messenger.web",
         "org.telegram.plus", "org.thunderdog.challegram", "com.facebook.orca", "ch.threema.app", "ch.threema.app.libre",
         "im.vector.app", "eu.siacs.conversations", "chat.simplex.app", "com.viber.voip", "jp.naver.line.android",
-        "com.instagram.android.direct",
     )
 
     fun messagerie(pkg: String): Boolean = pkg in MESSAGERIES
@@ -98,13 +103,13 @@ object ResumeMessages {
 
     /**
      * Le prénom tel qu'on le voit dans la notification : le premier mot du titre (ou de ce qui suit « : » dans un
-     * groupe), sans la parenthèse du compte ; un numéro ou rien devient [INCONNU]. 40 caractères au plus.
+     * groupe), sans la parenthèse du compte ; un numéro, une adresse e-mail ou rien devient [INCONNU]. 40 caractères au plus.
      */
     fun prenom(titre: String?): String {
         var t = LectureMeteo.propre(titre ?: "", 200)
         if (t.contains(':')) t = t.substringAfterLast(':').trim()
         t = t.substringBefore('(').trim()
-        if (t.isEmpty() || NUMERO.matches(t)) return INCONNU
+        if (t.isEmpty() || NUMERO.matches(t) || '@' in t) return INCONNU
         val mot = t.split(' ').first().trim { !it.isLetterOrDigit() }
         return mot.takeIf { it.isNotEmpty() && it.any(Char::isLetter) }?.take(ResumeTelephone.DE_MAX) ?: INCONNU
     }

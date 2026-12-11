@@ -38,7 +38,8 @@ class MomentsV2Test {
         assertEquals(TypeCase.JAUGE, c.type)
         assertEquals(TonCase.ALERTE, c.ton)
         assertTrue(c.large)
-        assertEquals(OuvreMoment.Tableau("homelab"), c.ouvre)
+        // `ouvre` d'une case : agenda, meteo ou conversation seulement ; « tableau/… » n'est pas suivi pour l'instant.
+        assertNull(c.ouvre)
         assertEquals(84.0, c.jauge!!.valeur, 0.0)
         assertEquals("°C", c.jauge!!.unite)
         assertEquals(12, c.jauge!!.courbe.size)
@@ -141,5 +142,23 @@ class MomentsV2Test {
         val v1 = Moments.lis(paquet(meteo, rdv).replace("\"v\":2", "\"v\":1"))!!
         assertEquals(v1, Moments.lis(Moments.ecris(v1)))
         assertNotNull(Moments.lis(Moments.ecris(l))!!.meteo)
+    }
+
+    @Test fun `ouvre d une case - agenda, meteo, conversation ou rien, jamais un tableau`() {
+        for (o in listOf("\"tableau/maison\"", "\"tableau/homelab\"", "\"demander\"", "\"x\"", "null"))
+            assertNull(o, Moments.lis(paquet(meteo, rdv.replace("\"agenda\"", o)))!!.cases.single().ouvre)
+        assertEquals(OuvreMoment.Agenda, Moments.lis(paquet(meteo, rdv))!!.cases.single().ouvre)
+    }
+
+    @Test fun `jauge seulement sur une case jauge, avancement seulement sur une case media, courbe bornee`() {
+        val jaugeObj = Regex("\"jauge\":\\{.*}}").find(jauge)!!.value.removeSuffix("}")
+        // Une jauge portée par une case « piles », un avancement porté par une case « rdv » : ignorés.
+        val p = Moments.lis(paquet(meteo, piles.removeSuffix("}") + ",$jaugeObj}"))!!.cases.single()
+        assertNull(p.jauge)
+        assertNull(Moments.lis(paquet(meteo, rdv.removeSuffix("}") + ",\"avancement\":0.5}"))!!.cases.single().avancement)
+        assertNotNull(Moments.lis(paquet(meteo, jauge))!!.cases.single().jauge)
+        // Un point de courbe hors de ±1e9 est écarté.
+        val k = Moments.lis(paquet(meteo, jauge.replace(Regex("\"courbe\":\\[[^]]*]"), "\"courbe\":[1,1e12,-2e9,3]")))!!.cases.single()
+        assertEquals(listOf(1.0, 3.0), k.jauge!!.courbe)
     }
 }

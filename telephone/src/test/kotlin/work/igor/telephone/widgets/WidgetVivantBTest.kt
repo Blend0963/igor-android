@@ -117,4 +117,40 @@ class WidgetVivantBTest {
         assertEquals(TonCouleur.AMBRE, TonCouleur.de(case("a", TypeCase.PILES).copy(ton = TonCase.SAVOIR)))
         assertEquals(TonCouleur.ORANGE, TonCouleur.de(case("a", TypeCase.MAISON).copy(ton = TonCase.ALERTE)))
     }
+
+    // — Les prénoms de la case « messages » (relecture de sécurité) —
+
+    private val messages = CaseMoment("msg", TypeCase.MESSAGES, TonCase.CALME, "3 messages", "Léa · 2 · SMS · 1", false, 0, OuvreMoment.Conversation)
+
+    @Test fun `la case messages sans prenoms dit seulement N messages`() {
+        val c = CasesVivant.sansPrenom(messages)
+        assertEquals("Messages", c.titre)
+        assertEquals("3 messages", c.texte)
+        assertEquals("1 message", CasesVivant.sansPrenom(messages.copy(titre = "1 message de Léa", texte = "WhatsApp")).texte)
+        // Le nombre pris dans le texte quand le titre n'en a pas ; rien du tout sinon.
+        assertEquals("3 messages", CasesVivant.sansPrenom(messages.copy(titre = "Léa et Marc")).texte)
+        assertEquals("", CasesVivant.sansPrenom(messages.copy(titre = "Léa", texte = "Marc")).texte)
+        // Les autres cases ne changent pas.
+        val m = case("maison")
+        assertEquals(m, CasesVivant.sansPrenom(m))
+    }
+
+    @Test fun `avec le verrou, la case messages n affiche aucun prenom`() {
+        val l = work.igor.commun.meteo.MomentListe(1, emptyList(), cases = listOf(messages, case("maison")), v = 2)
+        assertEquals("Léa · 2 · SMS · 1", CasesVivant.affichees(l, verrou = false)!!.cases[0].texte)
+        val v = CasesVivant.affichees(l, verrou = true)!!
+        assertEquals(listOf("Messages", "maison"), v.cases.map { it.titre })
+        assertEquals("3 messages", v.cases[0].texte)
+    }
+
+    @Test fun `aucun prenom n est ecrit sur le disque`() {
+        val l = work.igor.commun.meteo.MomentListe(1, emptyList(), cases = listOf(messages), v = 2)
+        val disque = DonneesMoments.pourDisque(l, 10)
+        assertFalse(disque, disque.contains("Léa"))
+        assertEquals("3 messages", work.igor.commun.meteo.Moments.lis(disque)!!.cases.single().texte)
+    }
+
+    @Test fun `l oubli de l appairage efface aussi le reglage du resume`() {
+        assertTrue(work.igor.telephone.WidgetData.PREFS_OUBLIEES.contains(work.igor.telephone.resume.ResumePrefs.PREFS))
+    }
 }

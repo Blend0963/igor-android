@@ -82,6 +82,29 @@ object CasesVivant {
 
     /** Ce qui vient d'apparaître garde un bord dessiné pendant 10 minutes. */
     fun nouvelle(c: CaseMoment, maintenant: Long) = c.apparu > 0 && maintenant - c.apparu in 0 until NOUVELLE_MS
+
+    private val NOMBRE = Regex("\\d+")
+
+    /**
+     * La case « messages » sans prénom : « Messages » et « N messages » (N pris dans le titre, sinon la somme des
+     * nombres du texte ; rien s'il n'y en a pas). Les autres cases ne changent pas.
+     */
+    fun sansPrenom(c: CaseMoment): CaseMoment {
+        if (c.type != TypeCase.MESSAGES) return c
+        val n = NOMBRE.find(c.titre)?.value?.toIntOrNull()
+            ?: NOMBRE.findAll(c.texte).mapNotNull { it.value.toIntOrNull() }.toList().takeIf { it.isNotEmpty() }?.sum()
+        val texte = when {
+            n == null || n <= 0 -> ""
+            n == 1 -> "1 message"
+            else -> "$n messages"
+        }
+        return c.copy(titre = "Messages", texte = texte)
+    }
+
+    fun sansPrenoms(l: work.igor.commun.meteo.MomentListe) = l.copy(cases = l.cases.map(::sansPrenom))
+
+    /** Ce que le widget montre : avec le verrou d'Igor, aucun prénom. */
+    fun affichees(l: work.igor.commun.meteo.MomentListe?, verrou: Boolean) = if (verrou) l?.let(::sansPrenoms) else l
 }
 
 /** La couleur du titre d'une case. */

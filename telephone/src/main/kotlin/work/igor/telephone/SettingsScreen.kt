@@ -142,7 +142,8 @@ fun SettingsView(
                 Toggle("Résumé des messages pour Igor", on, actions.onResumeMessages, detail = when {
                     on && !info.accesNotifications -> "À finir dans Android : touchez pour donner à Igor l'accès aux notifications."
                     else -> "Le widget dit « 2 messages de Léa » : Igor ne garde que l'application, le prénom et le nombre (SMS, WhatsApp, " +
-                        "Signal, Telegram…), jamais le texte, en mémoire seulement. Demande l'accès aux notifications d'Android."
+                        "Signal, Telegram…), jamais le texte, en mémoire seulement. Demande l'accès aux notifications d'Android, " +
+                        "le même qui sert aussi à la voiture et à la montre."
                 })
             }
 

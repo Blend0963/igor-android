@@ -90,4 +90,12 @@ class AgendaBTest {
         assertEquals(1, autres)
         assertNull(AgendaB.demain(matin, jeudi.plusDays(1), zone).first)
     }
+
+    @Test fun `avec le verrou d Igor, le nom du calendrier ne s affiche pas`() {
+        val agenda = work.igor.commun.coeur.Agenda("Europe/Paris", listOf(
+            work.igor.commun.coeur.CalendrierAgenda("perso", "Perso", 0xFFE2A94AL, work.igor.commun.coeur.SorteCalendrier.LOCAL, true, true, true)), null)
+        val occ = o("banque", "perso", a(10, 10, 30), a(10, 11, 15))
+        assertEquals("Perso", EtatWidgetAgenda.Pret(agenda, listOf(occ), emptySet(), false).nomCalendrier(occ))
+        assertEquals("", EtatWidgetAgenda.Pret(agenda, listOf(occ), emptySet(), true).nomCalendrier(occ))
+    }
 }

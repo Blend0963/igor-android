@@ -109,7 +109,27 @@ class ResumeTelephoneTest {
     @Test fun `la reponse du site - envoye, site trop ancien (on arrete), ou on reessaie plus tard`() {
         assertEquals(SuiteResume.ENVOYE, ResumeTelephone.suite(200))
         assertEquals(SuiteResume.ENVOYE, ResumeTelephone.suite(204))
-        assertEquals(SuiteResume.ARRETER, ResumeTelephone.suite(404))
-        for (s in listOf(400, 401, 403, 429, 500, 502, 503)) assertEquals(s.toString(), SuiteResume.REESSAYER, ResumeTelephone.suite(s))
+        // 404 (site plus ancien), 401 et 403 (plus le droit) : on arrête jusqu'au prochain démarrage.
+        for (s in listOf(401, 403, 404)) assertEquals(s.toString(), SuiteResume.ARRETER, ResumeTelephone.suite(s))
+        for (s in listOf(400, 429, 500, 502, 503)) assertEquals(s.toString(), SuiteResume.REESSAYER, ResumeTelephone.suite(s))
+    }
+
+    @Test fun `une position qui ne bouge qu au dela du centieme n est pas un changement notable`() {
+        val a = base.copy(position = 48.85661 to 2.35222)
+        assertFalse(ResumeTelephone.aEnvoyer(a, a.copy(position = 48.85839 to 2.35349), 2 * 60_000L))
+        assertTrue(ResumeTelephone.aEnvoyer(a, a.copy(position = 48.87 to 2.35222), 2 * 60_000L))
+        assertTrue(ResumeTelephone.aEnvoyer(a, a.copy(position = null), 2 * 60_000L))
+    }
+
+    @Test fun `une adresse e-mail n est jamais un prenom, Instagram n est pas une messagerie retenue`() {
+        assertEquals(ResumeMessages.INCONNU, ResumeMessages.prenom("lea.martin@exemple.fr"))
+        assertEquals(ResumeMessages.INCONNU, ResumeMessages.prenom("Groupe : lea@exemple.fr"))
+        assertFalse(ResumeMessages.messagerie("com.instagram.android.direct"))
+    }
+
+    @Test fun `le resume part du telephone seulement, jamais en mode mur`() {
+        assertTrue(ResumeTelephone.permis("telephone", avecVues = false))
+        assertFalse(ResumeTelephone.permis("telephone", avecVues = true))
+        for (r in listOf("tablette", "autoradio", null)) assertFalse(r.toString(), ResumeTelephone.permis(r, avecVues = false))
     }
 }

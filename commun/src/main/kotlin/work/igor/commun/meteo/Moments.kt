@@ -164,11 +164,16 @@ object Moments {
         val type = TypeCase.de(o.texte("type", 12)) ?: return null
         val ton = TonCase.de(o.texte("ton", 10)) ?: return null
         val titre = o.texte("titre", TITRE_CASE_MAX)?.takeIf { it.isNotEmpty() } ?: return null
-        val ouvre = OuvreMoment.lis(o.texte("ouvre", 80))?.takeIf { it != OuvreMoment.Demander }
+        // `ouvre` d'une case : l'agenda, la météo ou la conversation (contrat livré) ; « tableau/… » n'est pas suivi.
+        val ouvre = OuvreMoment.lis(o.texte("ouvre", 80))?.takeIf { it in OUVRE_CASE }
         val large = (o["large"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false
         return CaseMoment(id, type, ton, titre, o.texte("texte", TEXTE_CASE_MAX) ?: "", large, o.instant("apparu") ?: 0, ouvre,
-            (o["jauge"] as? JsonObject)?.let(::jauge), o.nombre("avancement", 0.0, 1.0))
+            // La jauge n'appartient qu'à une case « jauge », l'avancement qu'à une case « media ».
+            if (type == TypeCase.JAUGE) (o["jauge"] as? JsonObject)?.let(::jauge) else null,
+            if (type == TypeCase.MEDIA) o.nombre("avancement", 0.0, 1.0) else null)
     }
+
+    private val OUVRE_CASE: Set<OuvreMoment> = setOf(OuvreMoment.Agenda, OuvreMoment.Meteo, OuvreMoment.Conversation)
 
     private fun jauge(o: JsonObject): JaugeCase? {
         val min = o.nombre("min", -1e9, 1e9) ?: return null
@@ -176,7 +181,7 @@ object Moments {
         val valeur = o.nombre("valeur", -1e9, 1e9) ?: return null
         val normal = o.nombre("normal", -1e9, 1e9) ?: return null
         val courbe = (o["courbe"] as? JsonArray).orEmpty().mapNotNull { e ->
-            (e as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it.isFinite() }
+            (e as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it.isFinite() && it in -1e9..1e9 }
         }.take(COURBE_MAX)
         return JaugeCase(valeur, normal, o.texte("unite", UNITE_MAX) ?: "", min, max, courbe)
     }

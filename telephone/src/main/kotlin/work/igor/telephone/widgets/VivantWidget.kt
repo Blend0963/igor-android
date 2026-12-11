@@ -71,7 +71,7 @@ object DonneesMoments {
 
     suspend fun charge(ctx: Context): EtatVivantWidget {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (Store(ctx).saved == null) { p.edit().clear().apply(); return EtatVivantWidget.OuvrezIgor }
+        if (Store(ctx).saved == null) { p.edit().clear().apply(); enMemoire = null; return EtatVivantWidget.OuvrezIgor }
         var horsLigne = false
         if (System.currentTimeMillis() - p.getLong("lu", 0) !in 0..FRAIS_MS) {
             val r = withTimeoutOrNull(12_000) {
@@ -80,7 +80,7 @@ object DonneesMoments {
                     try { ClientMeteo(c.porte()).moment() } finally { Site.keep(ctx, c) }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: SiteException) {
                     // Plus de droit (401, 403) : rien n'est gardé.
-                    if (e.status == 401 || e.status == 403) { p.edit().clear().apply(); return@withTimeoutOrNull MomentListe(-1, emptyList()) }
+                    if (e.status == 401 || e.status == 403) { p.edit().clear().apply(); enMemoire = null; return@withTimeoutOrNull MomentListe(-1, emptyList()) }
                     null
                 } catch (_: Exception) { null }
             }
@@ -88,17 +88,30 @@ object DonneesMoments {
             if (r != null) garde(ctx, r) else horsLigne = true
         }
         val lu = p.getLong("lu", 0).takeIf { it > 0 }
-        return EtatVivantWidget.Pret(p.getString("liste", null)?.let(Moments::lis), lu, horsLigne && lu != null)
+        // La liste du disque (sans prénoms), ou la même gardée en mémoire avec ses prénoms.
+        val disque = p.getString("liste", null)?.let(Moments::lis)
+        val liste = enMemoire?.takeIf { disque != null && it.a == disque.a } ?: disque
+        return EtatVivantWidget.Pret(liste, lu, horsLigne && lu != null)
     }
 
     /** L'instant d'une liste, ramené à maintenant s'il est à plus de 5 min devant (une horloge du site en avance ne bloque rien). */
     fun borne(a: Long, maintenant: Long): Long = if (a > maintenant + 5 * 60_000L) maintenant else a
 
+    /**
+     * Ce qui s'écrit sur le disque : jamais un prénom (la case « messages » y devient « N messages »), pour que la
+     * promesse de l'interrupteur (« en mémoire seulement ») reste vraie. Les prénoms ne vivent qu'en mémoire ([enMemoire]).
+     */
+    fun pourDisque(l: MomentListe, maintenant: Long): String = Moments.ecris(CasesVivant.sansPrenoms(l.copy(a = borne(l.a, maintenant))))
+
+    /** La dernière liste reçue, avec ses prénoms, le temps du processus seulement. */
+    @Volatile private var enMemoire: MomentListe? = null
+
     /** Gardé seulement si le téléphone est toujours appairé (l'oubli a pu passer pendant la lecture). */
     private fun garde(ctx: Context, l: MomentListe) {
         if (Store(ctx).saved == null) return
         val maintenant = System.currentTimeMillis()
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("liste", Moments.ecris(l.copy(a = borne(l.a, maintenant)))).putLong("lu", maintenant).apply()
+        enMemoire = l.copy(a = borne(l.a, maintenant))
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("liste", pourDisque(l, maintenant)).putLong("lu", maintenant).apply()
     }
 
     /** Un moment poussé par le flux : gardé (jamais plus vieux que le précédent), puis le widget se redessine. */
@@ -182,7 +195,8 @@ fun ContenuVivantWidget(
     val ton = TonVivant.oeil(m?.niveau, heure)
     val alerte = TonVivant.alerte(m?.niveau)
     val meteo = d.liste?.meteo
-    val cases = CasesVivant.visibles(d.liste?.cases.orEmpty(), agendaPose)
+    // Avec le verrou d'Igor, la case « messages » ne montre aucun prénom.
+    val cases = CasesVivant.visibles(CasesVivant.affichees(d.liste, verrou)?.cases.orEmpty(), agendaPose)
     val disp = DispositionVivant.de(taille.height.value, meteo != null)
     val rangees = GrilleCases.rangees(cases, disp.rangees)
     // La largeur utile : le widget moins le cadre (12 dp de chaque côté, 2 de plus avec le liseré d'alerte).
