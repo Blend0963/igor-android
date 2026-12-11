@@ -150,7 +150,7 @@ class ClientMistralTest {
 class GardeCleDegradeeTest {
     private val support = SupportMemoire()
     private var heure = 1_000_000L
-    private val garde = GardeCleDegradee(CoffreCles(FauxChiffreur(), support)) { heure }
+    private val garde = GardeCleDegradee(CoffreCles(FauxChiffreur(), support), horloge = { heure })
 
     @Test fun `la cle recue du site est gardee chiffree avec sa version , null l'efface`() = runTest {
         var reponse = Answer(200, """{"cle":"$CLE","version":"0a1b2c3d"}""")
@@ -197,7 +197,7 @@ class GardeCleDegradeeTest {
         val porte = FaussePorte { m, _ -> if (m == "PUT") Answer(200, """{"ok":true,"version":"12345678"}""") else Answer(500, "") }
         val dit = garde.remplace(CLE, porte)
         assertFalse(dit.contains(CLE))
-        assertEquals("PUT" to """{"cle":"$CLE"}""", porte.appels.single())
+        assertEquals("PUT" to """{"cle":"$CLE","si_version":null}""", porte.appels.single())
         assertEquals("Enregistrée •••• 0001", garde.apercu().texte())
         assertEquals("12345678", garde.version())
         // Relue ensuite du site : la même clé reste « enregistrée » (saisie ici).

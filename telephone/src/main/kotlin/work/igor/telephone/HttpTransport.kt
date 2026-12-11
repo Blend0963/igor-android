@@ -50,9 +50,12 @@ class HttpTransport(private val readTimeoutMs: Int = 30_000) : Transport {
         c.readTimeout = readTimeoutMs
         // HttpURLConnection ne sait pas envoyer PATCH (les fils, la mémoire, les rappels) : un POST qui le dit dans
         // X-HTTP-Method-Override. La signature porte « PATCH » : le site remet la méthode avant de la vérifier.
-        c.requestMethod = if (method == "PATCH") "POST" else method
+        // Un DELETE avec un corps (la clé du mode dégradé, `si_version`) part de même : toutes les versions d'Android
+        // n'envoient pas le corps d'un DELETE. Le site accepte POST → PATCH ou DELETE, jamais l'inverse.
+        val remplace = method == "PATCH" || (method == "DELETE" && body != null)
+        c.requestMethod = if (remplace) "POST" else method
         headers.forEach(c::setRequestProperty)
-        if (method == "PATCH") c.setRequestProperty("X-HTTP-Method-Override", "PATCH")
+        if (remplace) c.setRequestProperty("X-HTTP-Method-Override", method)
         try {
             if (body != null) {
                 c.doOutput = true

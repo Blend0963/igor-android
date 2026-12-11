@@ -60,7 +60,11 @@ object ModeDegrade {
     private val fond = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val verrouFile = Mutex()
 
-    fun garde(ctx: Context) = GardeCleDegradee(CoffreAppareil.de(ctx))
+    /** La garde de la clé ; rien n'est écrit si l'appareil a été oublié pendant un appel au site. */
+    fun garde(ctx: Context): GardeCleDegradee {
+        val app = ctx.applicationContext
+        return GardeCleDegradee(CoffreAppareil.de(app), estAppaire = { Store(app).saved != null })
+    }
 
     fun apercu(ctx: Context): ApercuDegrade = runCatching { garde(ctx).apercu() }.getOrDefault(ApercuDegrade(ApercuDegrade.Sorte.AUCUNE, null, false))
 
