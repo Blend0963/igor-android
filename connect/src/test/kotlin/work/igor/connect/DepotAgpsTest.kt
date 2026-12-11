@@ -4,6 +4,7 @@ package work.igor.connect
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,6 +34,30 @@ class DepotAgpsTest {
         val sortie = ByteArrayOutputStream()
         GZIPOutputStream(sortie).use { it.write(ByteBuffer.allocate(32).put(1).put(0).putInt((heureMs / 1000).toInt()).array()) }
         return sortie.toByteArray()
+    }
+
+    @Test
+    fun `un fichier en cours d ecriture pendant Oublier ne recree pas le dossier agps`() {
+        // L'horloge est lue au milieu de garder : là, le fil qui écrit s'arrête pendant qu'un autre fil fait « Oublier ».
+        val entre = java.util.concurrent.CountDownLatch(1)
+        var ecrivain: Thread? = null
+        val racine = File(dossier.root, "depot")
+        val depot = Depot(racine, {
+            if (Thread.currentThread() === ecrivain) {
+                entre.countDown()
+                Thread.sleep(300)
+            }
+            maintenant
+        })
+        depot.agps.onAgpsRequest(sony, ResultatAgps.ABSENT)
+        val o = sonyCpe()
+        ecrivain = Thread { depot.agps.garder(DonneesAgps(sony, o.size.toLong(), modifie = maintenant), o) }
+        ecrivain!!.start()
+        assertTrue(entre.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        depot.toutEffacer()
+        ecrivain!!.join(5_000)
+        assertFalse("le dossier agps est revenu après « Oublier »", File(racine, "agps").exists())
+        assertTrue(depot.agps.etat().chemins.isEmpty())
     }
 
     @Test

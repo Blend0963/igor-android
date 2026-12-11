@@ -205,9 +205,13 @@ class Depot(private val racine: File, private val horloge: () -> Long) : Rangeme
         if (cles.size != avant) ecrireCles()
     }
 
-    /** Oublier la montre : plus rien ne reste. */
+    /**
+     * Oublier la montre : plus rien ne reste. Sous le verrou de [agps] aussi (ordre : Dépôt puis AGPS ; DepotAgps ne
+     * prend jamais celui du Dépôt) : une écriture AGPS en cours se termine avant l'effacement, et une écriture suivante
+     * ne trouve plus de chemin demandé, donc ne recrée pas `agps/`.
+     */
     @Synchronized
-    fun toutEffacer() {
+    fun toutEffacer() = synchronized(agps) {
         racine.deleteRecursively()
         cles.clear()
         reglages.clear()
