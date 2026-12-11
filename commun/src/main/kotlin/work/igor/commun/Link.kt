@@ -66,6 +66,8 @@ sealed interface DeviceOrder {
     data class Text(val text: String) : DeviceOrder
     /** La voiture (plan 7) : « effacer » ou « relire » les défauts ([OBD_VALUES]) ; suivi par l'autoradio seulement. */
     data class Obd(val value: String) : DeviceOrder
+    /** « Rentrer » (conception « Finir la montre », § 3) : l'itinéraire vers la maison, envoyé à la montre. */
+    data class Rentrer(val mode: work.igor.commun.montre.ModeRentrer) : DeviceOrder
 
     /** In words, for the person (the notification that brings Igor in front). */
     val label: String get() = when (this) {
@@ -80,6 +82,7 @@ sealed interface DeviceOrder {
         is Link -> "Ouvrir un lien"
         is Text -> "Un texte d'Igor"
         is Obd -> if (value == "effacer") "Effacer les défauts de la voiture" else "Relire les défauts de la voiture"
+        is Rentrer -> "Rentrer à la maison (${mode.dit})"
     }
 
     companion object {
@@ -135,6 +138,8 @@ internal object Inbox {
             "lien" -> DeviceOrder.safeLink(o.str("value"))?.let(DeviceOrder::Link)
             "texte" -> o.str("value")?.takeIf { it.length <= 1_000 }?.let { plain(it, 1_000) }?.takeIf { it.isNotEmpty() }?.let(DeviceOrder::Text)
             "obd" -> o.str("value")?.takeIf { it in DeviceOrder.OBD_VALUES }?.let(DeviceOrder::Obd)
+            // Le site envoie toujours « pied » ou « velo » ; toute autre valeur, ou aucune : seulement acquitté.
+            "rentrer" -> work.igor.commun.montre.ModeRentrer.lis(o.str("value"))?.let(DeviceOrder::Rentrer)
             else -> null
         }
         return order?.let { Event.Order(id, at, it) } ?: Event.Ignored(id)

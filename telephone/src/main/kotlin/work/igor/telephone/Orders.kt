@@ -68,6 +68,8 @@ object Orders {
             is DeviceOrder.Link, is DeviceOrder.Text -> work.igor.telephone.actions.Traces.order(ctx, o)
             // La voiture : suivi par l'autoradio seulement ; ailleurs, l'ordre est acquitté et rien ne se passe.
             is DeviceOrder.Obd -> if (DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.voiture.Autoradio.ordre(ctx, o)
+            // « Rentrer » (la montre) : le site ne l'envoie qu'aux téléphones « tout » ; jamais suivi par l'autoradio.
+            is DeviceOrder.Rentrer -> if (!DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.montre.RentrerMontre.lance(ctx, o.mode)
         }
     }
 

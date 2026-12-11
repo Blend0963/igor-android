@@ -68,6 +68,8 @@ data class ReglagesMontre(
     val maisonPoignet: Boolean = false,
     /** Les tuiles choisies (entités), [MaisonPoignet.MAX] au plus, jamais une serrure ni l'alarme. */
     val maisonTuiles: List<String> = emptyList(),
+    /** Les questions toutes faites de la notification « Igor » ([QuestionsPoignet]) ; vide : pas de notification. */
+    val questions: List<String> = QuestionsPoignet.DEFAUTS,
 ) {
     fun json(): String = buildJsonObject {
         put("messages", messages); put("agenda", agenda); put("autres", autres)
@@ -78,6 +80,7 @@ data class ReglagesMontre(
         put("vibrer", vibrer)
         put("meteo", meteo); put("musique", musique); put("trouverTelephone", trouverTelephone); put("flechesGuidage", flechesGuidage)
         put("maisonPoignet", maisonPoignet); put("maisonTuiles", JsonArray(maisonTuiles.map(::JsonPrimitive)))
+        put("questions", JsonArray(questions.map(::JsonPrimitive)))
     }.toString()
 
     companion object {
@@ -105,6 +108,9 @@ data class ReglagesMontre(
                 maisonTuiles = (o["maisonTuiles"] as? JsonArray)?.let { l ->
                     MaisonPoignet.garde(l.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content })
                 } ?: d.maisonTuiles,
+                questions = (o["questions"] as? JsonArray)?.let { l ->
+                    QuestionsPoignet.garde(l.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content })
+                } ?: d.questions,
             )
         }
     }

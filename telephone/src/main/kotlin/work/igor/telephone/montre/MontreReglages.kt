@@ -12,6 +12,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,10 +25,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import work.igor.commun.montre.Formats
 import work.igor.commun.montre.MaisonPoignet
+import work.igor.commun.montre.QuestionsPoignet
 import work.igor.commun.montre.ReglagesMontre
 import work.igor.commun.montre.ReglagesSite
 import work.igor.telephone.IgorColors
 import work.igor.telephone.coeur.Bouton
+import work.igor.telephone.coeur.Champ
 import work.igor.telephone.coeur.Pastille
 import work.igor.telephone.coeur.Section
 import work.igor.telephone.coeur.SorteBouton
@@ -117,6 +123,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
             Interrupteur("Flèches du guidage", r.flechesGuidage, "Le prochain virage d'Explorer, une notification par manœuvre.") { a.onReglages(r.copy(flechesGuidage = it)) }
             Interrupteur("La maison au poignet", r.maisonPoignet, "Une notification « La maison » avec les actions des tuiles choisies.") { a.onReglages(r.copy(maisonPoignet = it)) }
             if (r.maisonPoignet) ChoixTuiles(r, tuilesMaison, a)
+            QuestionsAIgor(r, a)
             Interrupteur("Retour à la maison sur le mur", site?.murRetour == true, "Le tracé seul d'une sortie qui finit à la maison, 5 minutes sur la tablette. Aucun chiffre.") {
                 a.onSite((site ?: ReglagesSite()).copy(murRetour = it))
             }
@@ -211,6 +218,36 @@ private fun ChoixTuiles(r: ReglagesMontre, tuiles: List<TuileChoix>, a: ActionsM
                 }
             }
         }
+    }
+}
+
+/**
+ * Les questions toutes faites de la notification « Igor » ([QuestionsPoignet.MAX] au plus, [QuestionsPoignet.LONGUEUR_MAX]
+ * caractères au plus) : modifiées ici, elles ne partent à la montre qu'à « Enregistrer » (pas à chaque lettre).
+ */
+@Composable
+private fun QuestionsAIgor(r: ReglagesMontre, a: ActionsMontre) {
+    var brouillon by remember(r.questions) { mutableStateOf(r.questions) }
+    val problemes = brouillon.map(QuestionsPoignet::probleme)
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+        Text("Questions à Igor", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 8.dp))
+        Text("Une notification « Igor » sur la montre : ces questions en réponses rapides (${QuestionsPoignet.MAX} au plus, ${QuestionsPoignet.LONGUEUR_MAX} caractères au plus). « Rentrer » envoie l'itinéraire de la maison ; « Rentrer à vélo » aussi. Aucune question : pas de notification.",
+            style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd))
+        brouillon.forEachIndexed { i, q ->
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Champ(q, { v -> brouillon = brouillon.toMutableList().also { it[i] = v.take(QuestionsPoignet.LONGUEUR_MAX + 20) } }, "Une question",
+                    Modifier.weight(1f), erreur = problemes[i] != null)
+                Spacer(Modifier.width(6.dp))
+                Pastille("✕", false) { brouillon = brouillon.filterIndexed { k, _ -> k != i } }
+            }
+            problemes[i]?.let { Text(it, style = txt.copy(fontSize = 12.sp, color = IgorColors.ambre)) }
+        }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (brouillon.size < QuestionsPoignet.MAX) Pastille("+ Ajouter", false) { brouillon = brouillon + "" }
+            if (brouillon != QuestionsPoignet.DEFAUTS) Pastille("Par défaut", false) { brouillon = QuestionsPoignet.DEFAUTS }
+        }
+        if (brouillon != r.questions) Bouton("Enregistrer les questions", { a.onReglages(r.copy(questions = QuestionsPoignet.garde(brouillon))) },
+            Modifier.padding(top = 10.dp).fillMaxWidth(), SorteBouton.PRINCIPAL, actif = problemes.none { it != null })
     }
 }
 

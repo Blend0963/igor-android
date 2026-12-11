@@ -41,6 +41,7 @@ object PoignetMontre {
         MusiqueMontre.branche(c, portee)
         GuidageMontre.branche(portee)
         MaisonMontre.branche(c, portee)
+        QuestionsMontre.branche(c, portee)
     }
 
     /** Un appui de la montre (M2). Rien ne lève : une erreur ne fait rien. */
