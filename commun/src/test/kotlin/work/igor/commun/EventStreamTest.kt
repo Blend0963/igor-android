@@ -147,4 +147,17 @@ class EventStreamTest {
         // L'autoradio le lit strictement ensuite (MessagesSite) ; ici, seul un objet passe.
         for (faux in listOf("[1]", "pas du json", "\"texte\"", "")) assertEquals(faux, null, igor(faux))
     }
+
+    private fun moment(data: String): Event? {
+        val p = SseParser()
+        p.feed("event: moment"); p.feed("data: $data")
+        return p.feed("")
+    }
+
+    @Test fun `the living widget's moments (event moment) are read strictly`() {
+        val e = moment("""{"v":1,"a":7,"liste":[{"id":"j","niveau":"journee","sujet":"meteo","phrase":"9°, pluie vers 17 h.","mot":"pluie","source":"Maison","depuis":1,"actions":[]}]}""") as Event.Moment
+        assertEquals(7L, e.liste.a)
+        assertEquals("pluie", e.liste.liste.single().mot)
+        for (faux in listOf("""{"v":2,"a":7,"liste":[]}""", """{"a":7,"liste":[]}""", "[1]", "pas du json", "")) assertEquals(faux, null, moment(faux))
+    }
 }
