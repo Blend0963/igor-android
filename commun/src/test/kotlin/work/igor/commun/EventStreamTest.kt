@@ -119,6 +119,19 @@ class EventStreamTest {
         )) assertEquals(faux, null, voiture(faux))
     }
 
+    private fun reconnues(data: String): Event? {
+        val p = SseParser()
+        p.feed("event: reconnues"); p.feed("data: $data")
+        return p.feed("")
+    }
+
+    @Test fun `a new recognised song (event reconnues) is read strictly, the instant alone`() {
+        assertEquals(Event.Reconnues(1_765_400_000_000), reconnues("""{"a":1765400000000}"""))
+        for (faux in listOf(
+            """{"a":-1}""", """{"a":"1"}""", """{"a":1.5}""", """{"a":1,"titre":"X"}""", """{}""", "[1]", "pas du json", "",
+        )) assertEquals(faux, null, reconnues(faux))
+    }
+
     private fun autoradio(data: String): Event? {
         val p = SseParser()
         p.feed("event: autoradio"); p.feed("data: $data")
