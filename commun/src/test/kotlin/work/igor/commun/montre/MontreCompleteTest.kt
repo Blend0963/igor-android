@@ -158,7 +158,8 @@ class MontreCompleteTest {
     }
 
     @Test fun `le texte a copier dit tout ce que la montre annonce, et rien d autre`() {
-        val t = TexteDiagnostic.texte(diagnostic, micrologiciel = "15.20", nom = "Instinct 2")
+        val t = TexteDiagnostic.texte(diagnostic, micrologiciel = "15.20")
+        assertFalse("le nom de la montre ne se copie pas", t.contains("Montre :"))
         listOf("Protocole : V2", "Micrologiciel : 15.20", "CONNECTIQ_HTTP, GNCS, SYNC", "128/4 (activité) : 12 345 octets",
             "128/44 (METRICS) : 321 octets, archivé", "255/245 : 10 octets", "/agps/donnees.ept", "Messages FIT inconnus : aucun",
         ).forEach { assertTrue("« $it » absent de :\n$t", t.contains(it)) }
@@ -175,6 +176,19 @@ class MontreCompleteTest {
         assertEquals(Diagnostic.MAX, b.capacites.size)
         assertTrue(b.agps.single().length <= TexteDiagnostic.TEXTE_MAX)
         assertFalse(TexteDiagnostic.borne(Diagnostic(capacites = listOf("A\u0007\nB"))).capacites.single().contains("\n"))
+    }
+
+    @Test fun `un diagnostic demesure, une fois borne, tient en peu de place pour etre garde`() {
+        val long = "x".repeat(5_000)
+        val d = Diagnostic(
+            capacites = List(1_000) { long },
+            fichiers = List(5_000) { FichierMontre(128, it, 1L) },
+            inconnus = List(5_000) { it },
+            agps = List(1_000) { "/$long" },
+        )
+        val b = TexteDiagnostic.borne(d)
+        assertTrue(Wire.encode(b).length < 300_000)
+        assertEquals(b, TexteDiagnostic.borne(b)) // borner deux fois ne change rien (relu au démarrage)
     }
 
     // ---------- L'alerte « montre injoignable », par une minuterie ----------

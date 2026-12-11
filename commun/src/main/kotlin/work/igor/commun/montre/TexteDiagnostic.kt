@@ -6,8 +6,8 @@ import work.igor.connect.contrat.FichierMontre
 /**
  * Le diagnostic de la montre (message `Diagnostic` de Connect) mis en texte, pour l'écran « Diagnostic de la montre »
  * et son bouton « Copier » : ce que l'utilisateur collera après son premier essai sur la vraie montre. Rien de
- * personnel : la montre n'annonce ni nom de fichier, ni date, ni position, et rien d'autre n'est ajouté que son nom
- * et la version de son micrologiciel.
+ * personnel : la montre n'annonce ni nom de fichier, ni date, ni position, et rien d'autre n'est ajouté que la
+ * version de son micrologiciel. Son nom (que l'utilisateur a pu personnaliser) reste à l'écran, hors du texte copié.
  */
 object TexteDiagnostic {
     const val TEXTE_MAX = 200
@@ -38,11 +38,10 @@ object TexteDiagnostic {
             if (f.archive) ", archivé" else ""
     }
 
-    fun texte(brut: Diagnostic, micrologiciel: String?, nom: String?): String {
+    fun texte(brut: Diagnostic, micrologiciel: String?): String {
         val d = borne(brut)
         return buildString {
             appendLine("Diagnostic de la montre (Igor Connect)")
-            nom?.let { appendLine("Montre : ${propre(it)}") }
             appendLine("Protocole : ${d.protocole?.let { "V$it" } ?: "inconnu"}")
             appendLine("Micrologiciel : ${micrologiciel?.let(::propre) ?: "inconnu"}")
             appendLine("Capacités annoncées (${d.capacites.size}) : ${d.capacites.joinToString(", ").ifEmpty { "aucune" }}")

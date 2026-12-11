@@ -38,7 +38,7 @@ fun DiagnosticMontreVue(d: Diagnostic?, e: EtatMontre, onCopier: (String) -> Uni
             val b = TexteDiagnostic.borne(d)
             Text("Ce que la montre annonce d'elle-même. Après votre premier essai, touchez « Copier » et collez le texte dans la discussion : il ne contient rien de personnel.",
                 style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
-            Bouton("Copier", { onCopier(TexteDiagnostic.texte(d, e.micrologiciel, e.nom)) },
+            Bouton("Copier", { onCopier(TexteDiagnostic.texte(d, e.micrologiciel)) },
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
 
             Section("La montre")

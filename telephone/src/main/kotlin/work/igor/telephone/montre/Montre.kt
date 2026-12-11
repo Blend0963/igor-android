@@ -26,6 +26,7 @@ import work.igor.commun.montre.RangementDossier
 import work.igor.commun.montre.Recolte
 import work.igor.commun.montre.RecuMontre
 import work.igor.commun.montre.ReglagesMontre
+import work.igor.commun.montre.TexteDiagnostic
 import work.igor.connect.contrat.AgpsEtat
 import work.igor.connect.contrat.Appairer
 import work.igor.connect.contrat.Canal
@@ -137,7 +138,7 @@ object Montre {
         _etat.value = _etat.value.copy(installee = installee(c), file = f.etat())
         _reglages.value = reglages(c)
         _diagnostic.value = runCatching {
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CLE_DIAGNOSTIC, null)?.let { Wire.decodeDeConnect(it) as? Diagnostic }
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CLE_DIAGNOSTIC, null)?.let { Wire.decodeDeConnect(it) as? Diagnostic }?.let(TexteDiagnostic::borne)
         }.getOrNull()
         // La minuterie de la montre : l'alerte « injoignable » (même sans nouvel état de Connect) et l'état vers le site.
         val veille = AlertesMontre.veille(c)
@@ -270,7 +271,9 @@ object Montre {
         envoiEtat.envoie(e.pourSite()) { ClientMontre(porte).etat(it) }
     }
 
-    private fun gardeDiagnostic(d: Diagnostic) {
+    /** Borné avant d'être gardé (listes de Diagnostic.MAX, textes courts) : un Connect bavard ne remplit pas les préférences. */
+    private fun gardeDiagnostic(recu: Diagnostic) {
+        val d = TexteDiagnostic.borne(recu)
         _diagnostic.value = d
         appli?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(CLE_DIAGNOSTIC, Wire.encode(d))?.apply()
     }
