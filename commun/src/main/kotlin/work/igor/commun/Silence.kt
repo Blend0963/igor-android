@@ -22,6 +22,11 @@ class Silence(
     companion object {
         /** L'autoradio : son micro est faible (souvent loin, derrière le tableau de bord) ; facteur 1,8, plancher 300. */
         fun voiture() = Silence(facteur = 1.8, marge = 300.0, plancher = PLANCHER_VOITURE)
+        /**
+         * La dictée du fil et des notes (demande 13) : on y réfléchit en parlant. 3 s de calme après la voix la
+         * finissent, 2 min au plus ; rien entendu en 8 s, « Je n'ai rien entendu ».
+         */
+        fun dictee() = Silence(pauseMs = 3_000, nothingMs = 8_000, longestMs = 120_000)
         /** Le moins fort qu'une voix puisse être (amplitude) : au téléphone, sur l'autoradio. */
         const val PLANCHER = 700.0
         const val PLANCHER_VOITURE = 300.0
