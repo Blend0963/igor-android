@@ -580,13 +580,19 @@ class CarteMapbox(
      * Un tracé entier (une séance de la montre), sous les panneaux, nord en haut, penché si [en3d] : la caméra vient de
      * Cadrage (commun, essayé), calculée quand la carte a sa taille, avec l'inclinaison qu'elle aura.
      */
+    /** Le numéro du dernier cadrage demandé : un cadrage qui attend la mesure de la vue ne part que s'il l'est encore. */
+    private var demandeCadre = 0
+
     override fun cadreTrace(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, en3d: Boolean) {
         val valides = points.filter(work.igor.commun.explorer.Cadrage::valide)
         if (valides.isEmpty()) return
+        val demande = ++demandeCadre
         suivi = false
         vue.viewport.idle()
         ecouteur?.suiviCoupe()
         vue.quandMesuree {
+            // La séance a été quittée, ou un autre cadrage demandé, ou le suivi repris, pendant l'attente : rien.
+            if (demande != demandeCadre || suivi) return@quandMesuree
             val l = vue.width / densite.toDouble(); val h = vue.height / densite.toDouble()
             var penche = if (en3d) inclinaison.base else carte.cameraState.pitch
             var c = work.igor.commun.explorer.Cadrage.camera(valides, l, h, marges, penche) ?: return@quandMesuree

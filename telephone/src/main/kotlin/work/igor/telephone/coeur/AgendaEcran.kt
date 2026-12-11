@@ -273,9 +273,12 @@ fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var e by remember { mutableStateOf(AgendaEtat()) }
 
+    // Une seule lecture à la fois : une réponse plus ancienne n'écrase jamais la période affichée.
+    var lecture by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun relis() {
         val etat = e
-        scope.launch {
+        lecture?.cancel()
+        lecture = scope.launch {
             appelCoeur(ctx) { s ->
                 val c = ClientAgenda(s.porte())
                 val ag = c.calendriers()

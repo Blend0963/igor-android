@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import work.igor.commun.SiteException
 import work.igor.commun.coeur.Attente
+import work.igor.commun.coeur.SuiteVersions
 import work.igor.commun.coeur.ClientFils
 import work.igor.commun.coeur.ClientNotes
 import work.igor.commun.coeur.FileNotes
@@ -69,6 +70,7 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var e by remember { mutableStateOf(NotesEtat()) }
     var rejeuEnCours by remember { mutableStateOf(false) }
+    val suite = remember { SuiteVersions() }
     val zone = remember { ZoneId.systemDefault() }
     val lecture by LectureVoix.texte.collectAsState()
 
@@ -97,12 +99,18 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
                     when (a) {
                         is Attente.Cree -> e = e.avec(cl.cree(a.note).first)
                         is Attente.Envoie -> {
-                            val env = cl.envoie(a.id, a.corps, a.base)
+                            val base = suite.base(a.id, a.base)
+                            val env = cl.envoie(a.id, a.corps, base)
+                            suite.recu(a.id, base, env.note.version)
                             e = e.avec(env.note)
                             env.copie?.let { e = e.avec(it) }
                             if (env.fusion == Fusion.COPIE) dit = "La note avait changé ailleurs : votre version est gardée à part, en copie."
                         }
-                        is Attente.Ops -> e = e.avec(cl.ops(a.id, a.ops).note)
+                        is Attente.Ops -> {
+                            val n = cl.ops(a.id, a.ops).note
+                            suite.recu(a.id, null, n.version)
+                            e = e.avec(n)
+                        }
                     }
                 }
             }

@@ -77,4 +77,22 @@ class NotesHorsLigneTest {
         assertEquals(1, r2.reste.attente.size)
         assertTrue(FileNotes.lis("{pas du json").attente.isEmpty())
     }
+
+    @Test fun `two of our own sends from the same version chain their base`() {
+        val v = SuiteVersions()
+        // Deux modifications faites depuis la version 3, avant toute réponse.
+        assertEquals(3, v.base("n1", 3))
+        v.recu("n1", envoyee = 3, nouvelle = 4)
+        assertEquals(4, v.base("n1", 3))
+        v.recu("n1", envoyee = 4, nouvelle = 5)
+        assertEquals(5, v.base("n1", 3))
+        assertEquals(5, v.base("n1", 4))
+        // Une opération de liste à nous fait avancer aussi.
+        v.recu("n1", envoyee = null, nouvelle = 6)
+        assertEquals(6, v.base("n1", 3))
+        // Une version que nous n'avons pas dépassée nous-mêmes reste telle quelle (le changement d'ailleurs sera fusionné).
+        assertEquals(9, v.base("n1", 9))
+        // Une autre note n'est pas touchée.
+        assertEquals(3, v.base("n2", 3))
+    }
 }

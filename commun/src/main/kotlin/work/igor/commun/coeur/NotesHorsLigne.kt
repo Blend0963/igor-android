@@ -94,6 +94,29 @@ sealed interface Attente {
     data class Ops(val id: String, val ops: List<OpListe>) : Attente
 }
 
+/**
+ * Les versions que nos propres envois ont déjà dépassées, note par note. La file garde, pour chaque modification, la
+ * version de la copie au moment du geste ; deux modifications faites avant la réponse du cœur partent donc de la même
+ * version. Au rejeu, une telle version est remplacée par la dernière que le cœur nous a rendue : la copie du téléphone
+ * contenait déjà nos gestes précédents, il n'y a pas de conflit. Une version que nous n'avons pas dépassée nous-mêmes
+ * reste telle quelle (un changement venu d'ailleurs sera fusionné par le cœur).
+ */
+class SuiteVersions {
+    private val depassees = mutableMapOf<String, MutableSet<Int>>()
+    private val derniere = mutableMapOf<String, Int>()
+
+    fun base(id: String, base: Int): Int = if (depassees[id]?.contains(base) == true) derniere[id] ?: base else base
+
+    /** Le cœur a accepté un geste à nous sur [id] : [envoyee] la base envoyée (null pour une opération de liste). */
+    fun recu(id: String, envoyee: Int?, nouvelle: Int) {
+        val d = depassees.getOrPut(id) { mutableSetOf() }
+        envoyee?.let { d += it }
+        derniere[id]?.let { d += it }
+        d -= nouvelle
+        derniere[id] = nouvelle
+    }
+}
+
 data class Rejeu(val reste: FileNotes, val faits: Int, val refus: List<String>)
 
 /** La file des gestes hors ligne (gardée par le téléphone, 200 au plus : les plus anciens d'abord). */
