@@ -77,7 +77,8 @@ val TWO_COLUMNS = 600.dp
 fun freshnessText(f: Freshness): String? = when (f) {
     Freshness.Live -> null
     Freshness.Reading -> "Pas en direct : relu toutes les 30 s."
-    Freshness.Lost -> "Le site ne répond pas : états du dernier relevé."
+    // Pourquoi (le site, ou Home Assistant) : le bandeau de l'application le dit, une fois (horsligne.SuiviMaison).
+    Freshness.Lost -> "États du dernier relevé."
     Freshness.Refused -> "Ce téléphone n'est plus reconnu par le site."
 }
 

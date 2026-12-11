@@ -60,7 +60,8 @@ class VoixReponse(private val ctx: Context, private val portee: CoroutineScope) 
     fun ferme() { coupe(); locale?.fin(); locale = null }
 
     private suspend fun unMorceau(m: String) {
-        if (repli.igorPossible()) {
+        // Le site injoignable (mode dégradé) : sa voix aussi ; la voix du téléphone tout de suite.
+        if (repli.igorPossible() && House.etat.value != work.igor.commun.horsligne.EtatMaison.SITE_INJOIGNABLE) {
             val r = withTimeoutOrNull(ATTENTE_MS) {
                 withContext(Dispatchers.IO) { appelCoeur(ctx.applicationContext, ATTENTE_MS.toInt()) { it.tts(m) } }.getOrElse { Synthese.Refus(RefusVoix.RESEAU) }
             } ?: Synthese.Refus(RefusVoix.LENTE)

@@ -16,7 +16,7 @@ import work.igor.commun.meteo.LieuMeteo
 import work.igor.commun.meteo.MeteoComplete
 import work.igor.telephone.coeur.appelCoeur
 import work.igor.telephone.coeur.enMots
-import work.igor.telephone.widgets.DonneesMeteoWidget
+import work.igor.telephone.coeur.passagere
 import java.time.ZoneId
 
 /**
@@ -37,7 +37,15 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
     val onglets = OngletsMeteo.de(lieux, proche)
     val actuel = OngletsMeteo.choisi(choisi, onglets)
 
-    fun titre(id: String, m: MeteoComplete) = DonneesMeteoWidget.nom(id, m)
+    fun titre(id: String, m: MeteoComplete) = when (id) {
+        LieuMeteo.MAISON -> "Maison"
+        LieuMeteo.ICI -> when {
+            m.procheMaison -> "Ici · à la maison"
+            m.lieu.nom != "Ici" -> "Ici · ${m.lieu.nom}"
+            else -> "Ici"
+        }
+        else -> m.lieu.nom
+    }
 
     suspend fun charge(id: String, force: Boolean = false) {
         if (!force && pages[id] is PageMeteo.Prete) return
@@ -49,7 +57,12 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
             pages = pages + (id to PageMeteo.Erreur("La position du téléphone est inconnue : autorisez la position pour Igor, ou choisissez un autre lieu."))
             return
         }
-        appelCoeur(ctx) { c -> ClientMeteo(c.porte()).meteo(id, pos?.lat, pos?.lon) }.fold({ m ->
+        appelCoeur(ctx) { c ->
+            val (m, corps) = ClientMeteo(c.porte()).meteoEtCorps(id, pos?.lat, pos?.lon)
+            // Gardée comme le fait le widget (même lieu, même clé) : la page s'en sert sans le site.
+            GardeMeteo.garde(ctx, id, corps)
+            m
+        }.fold({ m ->
             if (id == LieuMeteo.ICI && m.procheMaison) {
                 proche = true
                 val maison = appelCoeur(ctx) { c -> ClientMeteo(c.porte()).meteo(LieuMeteo.MAISON, null, null) }.getOrNull() ?: m
@@ -58,7 +71,11 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
                 if (id == LieuMeteo.ICI) proche = false
                 pages = pages + (id to PageMeteo.Prete(m, titre(id, m), System.currentTimeMillis()))
             }
-        }, { pages = pages + (id to PageMeteo.Erreur(it.enMots())) })
+        }, { x ->
+            // Sans le site : la dernière lecture gardée de ce lieu, avec une ligne discrète, plutôt que « Réessayer ».
+            val garde = if (x.passagere()) GardeMeteo.lis(ctx, id) else null
+            pages = pages + (id to (garde?.let { (m, lu) -> PageMeteo.Prete(m, titre(id, m), lu, horsLigne = true) } ?: PageMeteo.Erreur(x.enMots())))
+        })
     }
 
     fun relisLieux() = scope.launch { appelCoeur(ctx) { c -> ClientMeteo(c.porte()).lieux() }.onSuccess { lieux = it } }
@@ -72,6 +89,8 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
         if (actuel != LieuMeteo.ICI && ConsentementIci.permis(ctx)) launch { charge(LieuMeteo.ICI) }
     }
     LaunchedEffect(actuel) { charge(actuel) }
+    // La maison revenue (application sans la maison) : les lieux et la page montrée se relisent.
+    LaunchedEffect(Unit) { work.igor.telephone.House.retours.collect { relisLieux(); charge(actuel, force = true) } }
     BackHandler { if (feuille != null) feuille = null else onRetour() }
 
     MeteoVue(
@@ -119,4 +138,22 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
         ),
         System.currentTimeMillis(), ZoneId.systemDefault(),
     )
+}
+
+/**
+ * La dernière lecture de la météo d'un lieu, gardée avec la position de la météo (préférences privées « igor-meteo »,
+ * effacées à l'oubli de l'appairage par DernierePosition.oublie) : l'écran Météo la montre sans le site.
+ */
+internal object GardeMeteo {
+    private fun p(ctx: android.content.Context) = ctx.applicationContext.getSharedPreferences("igor-meteo", android.content.Context.MODE_PRIVATE)
+
+    fun garde(ctx: android.content.Context, lieu: String, corps: String) {
+        if (work.igor.telephone.Store(ctx).saved == null) return
+        p(ctx).edit().putString("m:$lieu", corps).putLong("lu:$lieu", System.currentTimeMillis()).apply()
+    }
+
+    fun lis(ctx: android.content.Context, lieu: String): Pair<MeteoComplete, Long>? {
+        val m = p(ctx).getString("m:$lieu", null)?.let(work.igor.commun.meteo.LectureMeteo::lis) ?: return null
+        return m to p(ctx).getLong("lu:$lieu", 0)
+    }
 }

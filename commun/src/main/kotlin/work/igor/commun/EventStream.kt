@@ -52,6 +52,11 @@ sealed interface Event {
      * `event: autoradio`. Un site ancien ne l'envoie pas : seul `voiture` compte alors.
      */
     data class Autoradio(val enLigne: Boolean, val a: Long) : Event
+    /**
+     * La clé Mistral du mode dégradé a changé sur le site (`event: cle_degradee`, `{version}` : 8 caractères
+     * hexadécimaux, ou null sans clé) ; jamais la clé : l'appareil relit la porte si la version diffère.
+     */
+    data class CleDegradee(val version: String?) : Event
     /** Les « moments » du widget vivant (`event: moment`, conception météo et widgets § 4.3), lus strictement. */
     data class Moment(val liste: work.igor.commun.meteo.MomentListe) : Event
     /**
@@ -108,11 +113,22 @@ class SseParser {
             "igor" -> obj(d)?.let(Event::Igor)
             "moment" -> obj(d)?.let(work.igor.commun.meteo.Moments::lis)?.let(Event::Moment)
             "reconnues" -> obj(d)?.let(::reconnues)
+            "cle_degradee" -> obj(d)?.let(::cleDegradee)
             else -> null
         }
     }
 
     private fun obj(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+
+    /** `{"version": "<8 hex>"|null}`, strictement : aucune autre clé. */
+    private fun cleDegradee(o: JsonObject): Event.CleDegradee? {
+        if (o.keys != setOf("version")) return null
+        val v = o["version"]
+        if (v is kotlinx.serialization.json.JsonNull) return Event.CleDegradee(null)
+        val p = v as? JsonPrimitive ?: return null
+        if (!p.isString || !Regex("^[0-9a-f]{8}$").matches(p.content)) return null
+        return Event.CleDegradee(p.content)
+    }
 
     /** `{"marche": true|false, "a": <ms>}`, strictement : un vrai booléen, un instant entier positif, aucune autre clé. */
     private fun voiture(o: JsonObject): Event.Voiture? = drapeau(o, "marche")?.let { (v, a) -> Event.Voiture(v, a) }

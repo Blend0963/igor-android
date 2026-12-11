@@ -412,8 +412,8 @@ object Fleches {
         )
     }
 
-    /** La flèche d'une voie dans le sens [s] (les « à gauche » en miroir) : une forme pleine, trait 4,4, tête 8 × 14. */
-    fun voie(s: SensVoie): Dessin {
+    /** L'axe de la flèche de voie [s] dans la grille 32 × 36 (dessiné « à droite »), et s'il faut le retourner (les « à gauche »). */
+    internal fun axeVoie(s: SensVoie): Pair<String, Boolean> {
         val (k, miroir) = when (s) {
             SensVoie.ToutDroit -> 'S' to false
             SensVoie.LegerDroite -> 'B' to false; SensVoie.LegerGauche -> 'B' to true
@@ -421,6 +421,15 @@ object Fleches {
             SensVoie.FortDroite -> 'D' to false; SensVoie.FortGauche -> 'D' to true
             SensVoie.DemiTour -> 'U' to false
         }
-        return Dessin(listOf(fleche(VOIE.getValue(k), VOIE_TRAIT, VOIE_TETE, VOIE_TETE_LARGEUR, 0.0)), miroir = miroir, largeur = 32.0, hauteur = 36.0)
+        return VOIE.getValue(k) to miroir
+    }
+
+    /**
+     * La flèche d'une voie dans le sens [s] (les « à gauche » en miroir) : une forme pleine, trait 4,4, tête 8 × 14,
+     * dans la grille 32 × 36. La barre des voies les pose dans ses cases par [CaseVoie] (centrées, même taille).
+     */
+    fun voie(s: SensVoie): Dessin {
+        val (axe, miroir) = axeVoie(s)
+        return Dessin(listOf(fleche(axe, VOIE_TRAIT, VOIE_TETE, VOIE_TETE_LARGEUR, 0.0)), miroir = miroir, largeur = 32.0, hauteur = 36.0)
     }
 }

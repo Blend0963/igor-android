@@ -59,6 +59,10 @@ data class SettingsInfo(
     val assistantReminder: Boolean? = null,
     /** « Musique entendue » (croquis 83) ; null : la ligne n'est pas montrée (tablette). */
     val musique: work.igor.voiture.ecrans.parler.DetectionMusique? = null,
+    /** « Résumé des messages pour Igor » (widget vivant v2) ; null : la ligne n'est pas montrée (ni tablette, ni autoradio). */
+    val resumeMessages: Boolean? = null,
+    /** L'accès aux notifications est-il accordé dans Android ? */
+    val accesNotifications: Boolean = false,
 )
 
 /** What the settings page can do. */
@@ -76,6 +80,7 @@ class SettingsActions(
     val onAssistant: () -> Unit = {},
     val onAssistantReminder: (Boolean) -> Unit = {},
     val onMusique: (work.igor.voiture.ecrans.parler.DetectionMusique) -> Unit = {},
+    val onResumeMessages: (Boolean) -> Unit = {},
     val onForget: () -> Unit = {},
     val onBack: () -> Unit = {},
     /** « Tableaux »: the boards of this device's role (croquis 53 §3). */
@@ -105,6 +110,8 @@ fun SettingsView(
     actions: SettingsActions,
     /** Position et autoradio : [PositionAndCarSection], à sa place dans la page. */
     positionAndCar: @Composable () -> Unit = {},
+    /** La clé Mistral du mode dégradé (téléphone et autoradio) : horsligne/CleDegradeeEcran.kt. */
+    modeDegrade: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -131,6 +138,17 @@ fun SettingsView(
 
             // Position et autoradio
             positionAndCar()
+
+            modeDegrade()
+            info.resumeMessages?.let { on ->
+                Section("Widget Igor")
+                Toggle("Résumé des messages pour Igor", on, actions.onResumeMessages, detail = when {
+                    on && !info.accesNotifications -> "À finir dans Android : touchez pour donner à Igor l'accès aux notifications."
+                    else -> "Le widget dit « 2 messages de Léa » : Igor ne garde que l'application, le prénom et le nombre (SMS, WhatsApp, " +
+                        "Signal, Telegram…), jamais le texte, en mémoire seulement. Demande l'accès aux notifications d'Android, " +
+                        "le même qui sert aussi à la voiture et à la montre."
+                })
+            }
 
             if (info.tablet) {
                 Section("Tablette")

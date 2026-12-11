@@ -80,7 +80,8 @@ sealed interface AskState {
     data class Typing(val text: String) : AskState
     data class Thinking(val question: String) : AskState
     /** [deezer] : le numéro du morceau reconnu chez Deezer (revalidé) : le bouton « Ouvrir dans Deezer ». */
-    data class Answered(val question: String, val answer: String, val done: List<String>, val deezer: String? = null) : AskState
+    /** [degrade] : répondu en mode dégradé (Mistral depuis l'appareil, le site injoignable) ; un petit signe le dit. */
+    data class Answered(val question: String, val answer: String, val done: List<String>, val deezer: String? = null, val degrade: Boolean = false) : AskState
     data class Failed(val question: String?, val reason: String) : AskState
 }
 
@@ -210,6 +211,7 @@ fun AskPanel(
                 LaunchedEffect(state) { shown.animateTo(1f, tween(260)) }
                 Column(Modifier.graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 6.dp.toPx() }) {
                     Text(LireAVoixHaute.affiche(state.answer), style = base.copy(color = IgorColors.pale, fontSize = 16.sp, lineHeight = 22.sp))
+                    if (state.degrade) Text(MODE_DEGRADE, style = base.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
                     if (state.done.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

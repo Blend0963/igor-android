@@ -171,6 +171,8 @@ class EventStreamTest {
         val e = moment("""{"v":1,"a":7,"liste":[{"id":"j","niveau":"journee","sujet":"meteo","phrase":"9°, pluie vers 17 h.","mot":"pluie","source":"Maison","depuis":1,"actions":[]}]}""") as Event.Moment
         assertEquals(7L, e.liste.a)
         assertEquals("pluie", e.liste.liste.single().mot)
-        for (faux in listOf("""{"v":2,"a":7,"liste":[]}""", """{"a":7,"liste":[]}""", "[1]", "pas du json", "")) assertEquals(faux, null, moment(faux))
+        // Le paquet v2 (widget vivant v2) se lit aussi ; une version inconnue, non.
+        assertEquals(2, (moment("""{"v":2,"a":7,"liste":[]}""") as Event.Moment).liste.v)
+        for (faux in listOf("""{"v":3,"a":7,"liste":[]}""", """{"a":7,"liste":[]}""", "[1]", "pas du json", "")) assertEquals(faux, null, moment(faux))
     }
 }

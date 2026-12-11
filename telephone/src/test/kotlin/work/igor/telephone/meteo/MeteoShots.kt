@@ -103,3 +103,13 @@ class MeteoFeuillesShots {
         MeteoVue(EtatMeteoEcran(Donnees.onglets, "ici", mapOf("ici" to PageMeteo.Accord)), ActionsMeteo(), maintenant, Donnees.zone)
     }
 }
+
+/** Sans le site : la dernière lecture gardée, avec sa ligne discrète (application sans la maison). */
+class MeteoHorsLigneShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+
+    @Test fun maisonHorsLigne() = paparazzi.snapshot {
+        MeteoVue(EtatMeteoEcran(Donnees.onglets, "maison", mapOf("maison" to PageMeteo.Prete(Donnees.maison, "Maison", Donnees.maintenant - 3 * 3_600_000, horsLigne = true))),
+            ActionsMeteo(), Donnees.maintenant, Donnees.zone)
+    }
+}

@@ -89,6 +89,8 @@ data class AgendaEtat(
     val occupe: Boolean = false,
     /** Les calendriers masqués par la personne (retenus dans les préférences du téléphone). */
     val masques: Set<String> = emptySet(),
+    /** Sans le site : l'heure de la lecture gardée montrée (null : lecture du site). */
+    val horsLigne: Long? = null,
 ) {
     /** Le fuseau de la maison (rendu par le site), sinon celui du téléphone. */
     fun zone(): ZoneId = agenda?.fuseau?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()

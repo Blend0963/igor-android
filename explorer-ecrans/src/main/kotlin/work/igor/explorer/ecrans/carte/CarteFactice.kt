@@ -51,7 +51,26 @@ class CarteFactice : Carte {
     }
     override fun marges(hautDp: Int, basDp: Int) { marges = hautDp to basDp }
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; journal += "points $couche ${points.size}" }
-    override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; journal += "lignes $couche ${lignes.size}" }
+    override fun lignes(couche: Couche, lignes: List<LigneCarte>) {
+        this.lignes[couche] = lignes; journal += "lignes $couche ${lignes.size}"
+        avancees.remove(couche)
+    }
+
+    /** Où chaque couche est rognée (Carte.avance, en mètres) ; et chaque appel, à part du [journal] (un par position). */
+    val avancees = mutableMapOf<Couche, Double>()
+    val journalAvance = mutableListOf<Pair<Couche, Double?>>()
+    override fun avance(couche: Couche, metres: Double?) {
+        if (!couche.degradee) return
+        journalAvance += couche to metres
+        if (metres == null) avancees.remove(couche) else avancees[couche] = metres
+    }
+
+    /** La fraction « line-progress » rognée de la ligne de [couche], comme le moteur la poserait ; 0 : entière. */
+    fun fraction(couche: Couche): Double {
+        val m = avancees[couche] ?: return 0.0
+        val l = lignes[couche]?.firstOrNull() ?: return 0.0
+        return work.igor.commun.explorer.guidage.RognageTrace(l.points).fraction(m)
+    }
     override fun zone(couche: Couche, zone: ZoneCarte?) { zones[couche] = zone; journal += "zone $couche" }
     override fun ecouteur(e: EcouteurCarte?) { ecouteur = e }
     var fleche: Boolean = false; private set

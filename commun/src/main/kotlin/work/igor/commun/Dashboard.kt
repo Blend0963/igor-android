@@ -28,7 +28,7 @@ data class Dashboard(
 
         fun of(states: List<EntityState>, now: LocalDateTime): Dashboard {
             val tiles = states
-                .filter { it.domain in SWITCHED && !it.entityId.startsWith("light.browser_mod_") }
+                .filter { it.domain in SWITCHED && !it.entityId.startsWith("light.browser_mod_") && !it.orpheline }
                 .map(::tile)
                 .sortedBy { it.name.lowercase(FR) }
             val lit = states.count { it.domain == "light" && it.state == "on" && !it.entityId.startsWith("light.browser_mod_") }

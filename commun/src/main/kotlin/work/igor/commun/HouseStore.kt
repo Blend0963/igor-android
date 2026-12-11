@@ -145,9 +145,15 @@ class HouseStore(private val scope: CoroutineScope, private val timeoutMs: Long 
  * every `readEveryMs` and a new stream. Returns only when the site refuses the
  * device (or the caller stops it).
  */
-suspend fun follow(source: HouseSource, store: HouseStore, readEveryMs: Long = 30_000) {
+suspend fun follow(
+    source: HouseSource, store: HouseStore, readEveryMs: Long = 30_000,
+    /** La maison a répondu (états lus, flux ouvert) : pour l'état maison (horsligne.SuiviMaison). */
+    onLu: () -> Unit = {},
+    /** Une panne de lecture ou du flux : pour l'état maison. */
+    onErreur: (Throwable) -> Unit = {},
+) {
     try {
-        following(source, store, readEveryMs)
+        following(source, store, readEveryMs, onLu, onErreur)
     } finally {
         // Stopped (the screen left): what is shown is no longer live, until the stream opens again.
         if (store._freshness.value == Freshness.Live) store._freshness.value = Freshness.Reading
@@ -157,15 +163,17 @@ suspend fun follow(source: HouseSource, store: HouseStore, readEveryMs: Long = 3
 /** Removed or not given a role: the only refusals that end the following. A restart (503), a replayed request, are not. */
 private fun refused(e: Throwable) = e is SiteException && (e.status == 403 || (e.status == 401 && e.error != "replayed" && e.error != "clock"))
 
-private suspend fun following(source: HouseSource, store: HouseStore, readEveryMs: Long) {
+private suspend fun following(source: HouseSource, store: HouseStore, readEveryMs: Long, onLu: () -> Unit, onErreur: (Throwable) -> Unit) {
     while (true) {
         try {
             store.replaceAll(source.states())
             // Read, the stream not open yet: not live.
             store._freshness.value = Freshness.Reading
+            onLu()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            onErreur(e)
             if (refused(e)) { store._freshness.value = Freshness.Refused; return }
             store._freshness.value = Freshness.Lost
             delay(readEveryMs)
@@ -174,8 +182,8 @@ private suspend fun following(source: HouseSource, store: HouseStore, readEveryM
         try {
             source.events().collect { e ->
                 when (e) {
-                    Event.Opened -> store._freshness.value = Freshness.Live
-                    Event.Reload -> store.replaceAll(source.states())
+                    Event.Opened -> { store._freshness.value = Freshness.Live; onLu() }
+                    Event.Reload -> { store.replaceAll(source.states()); onLu() }
                     is Event.State -> store.apply(e)
                     // The permanent connection's own events: not the screen's business.
                     else -> {}
@@ -184,6 +192,7 @@ private suspend fun following(source: HouseSource, store: HouseStore, readEveryM
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            onErreur(e)
             if (refused(e)) { store._freshness.value = Freshness.Refused; return }
         }
         store._freshness.value = Freshness.Reading

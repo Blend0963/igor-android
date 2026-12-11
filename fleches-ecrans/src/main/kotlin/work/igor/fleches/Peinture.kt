@@ -22,12 +22,11 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import work.igor.commun.guidage.BarreVoies
+import work.igor.commun.guidage.CaseVoie
 import work.igor.commun.guidage.CodeVoies
 import work.igor.commun.guidage.Dessin
 import work.igor.commun.guidage.Encre
-import work.igor.commun.guidage.Fleches
 import work.igor.commun.guidage.Forme
-import kotlin.math.min
 
 /*
  * La peinture des dessins de `commun/guidage/Fleches.kt` dans un DrawScope : une manœuvre dans un carré, une barre de
@@ -182,19 +181,17 @@ fun DrawScope.peinsVoies(b: BarreVoies, x: Float, y: Float, couleur: Color, mesu
     }
     if (b.avant > 0) compteur("‹ ${b.avant}")
     val x0 = cx
-    // La grille des flèches de voie (32 × 36) : 1,2 dp par unité dans une case de 40 × 48.
-    val e = min(w / 32f, h / 36f) * 0.96f
     val conseille = CouleursFleches.fondConseille(couleur)
     b.voies.forEachIndexed { i, l ->
         if (l.conseillee) {
             drawRect(conseille, Offset(cx, y), Size(w, h))
             drawRect(couleur, Offset(cx, y + h - 3 * k), Size(w, 3 * k))
         }
-        val fx = cx + (w - 32 * e) / 2
-        val fy = y + (h - 36 * e) / 2 - k
-        for (s in l.dessus) {
+        // Les flèches posées dans la case (CaseVoie, en dp) : même taille de case et même trait pour toutes, une
+        // marge constante, centrées tête comprise.
+        for ((s, d) in CaseVoie.fleches(l.dessus, b.case, b.hauteur)) {
             val suivie = l.conseillee && s == l.suivre
-            peinsDessin(Fleches.voie(s), fx, fy, e, if (suivie) couleur else CouleursFleches.grisVoie, Color.Transparent)
+            peinsDessin(d, cx, y, k, if (suivie) couleur else CouleursFleches.grisVoie, Color.Transparent)
         }
         if (i > 0) drawLine(
             CouleursFleches.trait, Offset(cx, y + 4 * k), Offset(cx, y + h - 4 * k), 1.5f * k,
