@@ -18,5 +18,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- La carte Sport (croquis 95) : une activité à part d'Explorer, ouverte par la page Sport du téléphone. -->
+        <activity
+            android:name="work.igor.explorer.SportCarteActivity"
+            android:exported="false"
+            android:label="Carte Sport"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
+        <!-- La vidéo du survol, prêtée au menu de partage (cache, dossier survol/). -->
+        <provider
+            android:name="work.igor.explorer.FichiersSurvol"
+            android:authorities="${applicationId}.survol"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/survol" />
+        </provider>
     </application>
 </manifest>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La vidéo du survol de la carte Sport, le temps de la partager (effacée ensuite, ou au plus tard après 24 h). -->
+<paths>
+    <cache-path name="survol" path="survol/" />
+</paths>

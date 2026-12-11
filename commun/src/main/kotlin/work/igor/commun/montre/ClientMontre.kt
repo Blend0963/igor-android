@@ -96,6 +96,15 @@ class ClientMontre(private val porte: Porte) {
         if (a.status != 200) throw refus(a)
     }
 
+    /**
+     * « Tous mes passages » : les tracés des séances du même [sport] (clé d'activité) des [jours] derniers jours
+     * (1 à 3 650), `GET passages?sport=&jours=` ; 200 tracés au plus, 300 points au plus chacun.
+     */
+    suspend fun passages(sport: String, jours: Int): List<List<work.igor.commun.explorer.PointGeo>> {
+        if (!work.igor.commun.sport.OptionsCarteSport.SPORT.matches(sport)) throw SiteException(400, "Sport illisible.")
+        return lis("$BASE/passages?sport=$sport&jours=${jours.coerceIn(1, 3650)}", work.igor.commun.sport.LecturesSport::passages)
+    }
+
     private suspend fun <T> lis(chemin: String, lecteur: (String) -> T?): T {
         val a = porte.appel("GET", chemin, null)
         if (a.status != 200) throw refus(a)

@@ -11,13 +11,12 @@ enum class ModeRelief(val cle: String, val nom: String) {
 }
 
 /**
- * Ce que la carte fait en ce moment, pour décider du relief : [seance] une séance de la montre ouverte,
+ * Ce que la carte fait en ce moment, pour décider du relief :
  * [traceAffiche] un tracé GPX affiché, [trajet] le mode du guidage en cours (null : pas de guidage),
  * [trajetVoiture] un trajet en voiture suivi (le téléphone sur le socle) sans guidage, [themeRandonnee] le thème
  * Randonnée choisi.
  */
 data class UsageCarte(
-    val seance: Boolean = false,
     val traceAffiche: Boolean = false,
     val trajet: ModeTrajet? = null,
     val trajetVoiture: Boolean = false,
@@ -26,7 +25,7 @@ data class UsageCarte(
 
 object Relief {
     /**
-     * Le relief allumé ou non. Toujours et Jamais ont le dernier mot. Auto : allumé pour une séance de la montre ;
+     * Le relief allumé ou non. Toujours et Jamais ont le dernier mot. Auto :
      * éteint en guidage voiture, en transports et en trajet en voiture ; allumé pour un tracé GPX affiché, un trajet
      * à pied ou à vélo ; ailleurs (exploration simple), il suit le thème (Randonnée : allumé).
      */
@@ -34,7 +33,6 @@ object Relief {
         ModeRelief.TOUJOURS -> true
         ModeRelief.JAMAIS -> false
         ModeRelief.AUTO -> when {
-            u.seance -> true
             u.trajet == ModeTrajet.VOITURE || u.trajet == ModeTrajet.TRANSPORTS || u.trajetVoiture -> false
             u.traceAffiche || u.trajet == ModeTrajet.A_PIED || u.trajet == ModeTrajet.VELO -> true
             else -> u.themeRandonnee

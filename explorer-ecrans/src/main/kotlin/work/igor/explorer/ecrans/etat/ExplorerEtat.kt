@@ -63,8 +63,6 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     /** La même chose, lue à l'instant. */
     fun themeRandonneeActif(): Boolean =
         work.igor.commun.explorer.ThemesUsage.randonnee(themes.vue.value.theme(carte.reglages.value.perso))
-    /** Une séance de la montre ouverte par le téléphone (demande 10) : EtatSeance.kt. */
-    val seance = EtatSeance()
 
     private val _mode = MutableStateFlow(ModeExplorer.EXPLORATION)
     val mode: StateFlow<ModeExplorer> = _mode.asStateFlow()
@@ -95,7 +93,6 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
         if (p == Panneau.ITINERAIRES && !guidage.actif.value) { itineraires.annuler(); panneaux.retour(); return true }
         if (p != null) return panneaux.retour()
         if (guidage.actif.value) { guidage.confirmeArret.value = true; return true }
-        if (seance.vue.value != null) { seance.ferme(); return true }
         return false
     }
 

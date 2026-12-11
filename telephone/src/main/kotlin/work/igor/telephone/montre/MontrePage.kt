@@ -38,7 +38,6 @@ import kotlinx.coroutines.withContext
 import work.igor.commun.SiteException
 import work.igor.commun.montre.Categorie
 import work.igor.commun.montre.ClientMontre
-import work.igor.commun.montre.SeanceExplorer
 import work.igor.commun.montre.Sommeil
 import work.igor.commun.montre.titre
 import work.igor.telephone.Explorer
@@ -180,13 +179,13 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     var mode by rememberSaveable { mutableStateOf(ModeCouleur.Effort) }
     var detail by remember { mutableStateOf<SeanceDetail?>(null) }
     var detailProbleme by remember { mutableStateOf<String?>(null) }
-    // Les demandes 9 et 10 : le filtre par catégorie, la page « Renommer », l'ouverture dans Explorer.
+    // Les demandes 9 et 10 : le filtre par catégorie, la page « Renommer » ; « voir sur la carte » (carte Sport, croquis 95).
     var filtre by rememberSaveable { mutableStateOf<Categorie?>(null) }
     var renommer by rememberSaveable { mutableStateOf(false) }
     var renommerProbleme by remember { mutableStateOf<String?>(null) }
     var envoi by remember { mutableStateOf(false) }
     var listeProbleme by remember { mutableStateOf<String?>(null) }
-    val avecExplorer = remember { Explorer.present(ctx) }
+    val avecCarte = remember { work.igor.telephone.CarteSport.presente(ctx) }
     val carte = remember { carteExplorer() ?: carteDessinee }
     LaunchedEffect(Unit) { c.chargeUneFois() }
     LaunchedEffect(seanceOuverte) {
@@ -215,16 +214,16 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
         if (brut.status != 200) return null
         return LecturesSite.seance(brut.body)?.also { c.cache.garde("seance-$id", brut.body, it.seance.debut) }
     }
-    /** Explorer sur la séance (demande 10) : le tracé coloré selon l'effort (sinon l'allure), le relief allumé. */
-    fun versExplorer(id: String) {
+    /** La séance sur la carte Sport (croquis 95) : Explorer ne reçoit plus de tracé de séance. */
+    fun versCarte(id: String) {
         scope.launch {
             listeProbleme = null
             val d = ClientMontre.ID.matches(id).let { if (it) detailDe(id) else null }
-            val t = d?.let { SeanceExplorer.de(it, it.resume.titre(), c.site?.zonesMax) }
             listeProbleme = when {
                 d == null -> "La séance n'a pas pu être lue : le site ne répond pas."
-                t == null -> "Cette séance n'a pas de tracé GPS."
-                else -> { SeanceExplorer.pose(t); if (Explorer.ouvreSeance(ctx)) null else "Explorer n'est pas dans cette application." }
+                trace(d.seance.flux).size < 2 -> "Cette séance n'a pas de tracé GPS."
+                work.igor.telephone.CarteSport.ouvre(ctx, d, c.site?.zonesMax) -> null
+                else -> "La carte Sport n'est pas dans cette application."
             }
         }
     }
@@ -235,7 +234,7 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     } else null
     if (seanceOuverte == null) return Column {
         listeProbleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
-        SportVue(c.sport.copy(montre = etat), maintenant, zone, filtre, { filtre = it }, if (avecExplorer) ::versExplorer else null, envoyerGpx,
+        SportVue(c.sport.copy(montre = etat), maintenant, zone, filtre, { filtre = it }, if (avecCarte) ::versCarte else null, envoyerGpx,
             onPlus = { scope.launch { c.plus() } }) { seanceOuverte = it }
     }
     val d = detail
@@ -262,7 +261,7 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
         }, { renommer = false }, renommerProbleme, envoi)
         else -> SeanceVue(d, mode, { mode = it }, c.site?.zonesMax, maintenant, zone, { seanceOuverte = null }, { courbes = true }, carte,
             onRenommer = { renommerProbleme = null; renommer = true },
-            onExplorer = if (avecExplorer) ({ versExplorer(d.seance.id) }) else null,
+            onCarte = if (avecCarte) ({ versCarte(d.seance.id) }) else null,
             photos = { TuilePhotosSeance(d.seance.id, d.seance.debut, d.seance.dureeS) },
             onEffacer = {
                 val id = d.seance.id

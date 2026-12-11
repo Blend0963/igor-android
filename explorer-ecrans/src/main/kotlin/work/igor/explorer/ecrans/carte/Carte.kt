@@ -61,7 +61,7 @@ interface Carte {
     fun cadre(points: List<PointGeo>, margeDp: Int = 64)
 
     /**
-     * Montre tout un tracé (une séance de la montre) dans la place que l'interface laisse libre ([marges], en dp), nord
+     * Montre tout un tracé dans la place que l'interface laisse libre ([marges], en dp), nord
      * en haut, penché si [en3d] : le zoom tient compte de l'inclinaison (Cadrage). Fait quand la carte a sa taille.
      * Coupe le suivi, et le dit à l'écouteur. Par défaut : [cadre] avec la plus grande marge, puis la 3D.
      */
@@ -142,8 +142,6 @@ enum class Couche {
     ITINERAIRES_AUTRES,
     ITINERAIRE,
     TRACE,
-    /** Une séance de la montre ouverte par le téléphone (demande 10), en dégradé selon l'effort ([LigneCarte.degrade]). */
-    SEANCE,
     SOUVENIRS,
     LIEUX,
     CATEGORIES,
@@ -172,7 +170,7 @@ enum class Couche {
         get() = when (this) { TRANSPORTS_ARRETS -> Gares.ZOOM_STATIONS; ALERTES -> Alertes.ZOOM_INCIDENTS; else -> null }
 
     /** Une couche dont la ligne peut être en dégradé (line-gradient, une seule ligne par couche). */
-    val degradee: Boolean get() = this == ITINERAIRE || this == SEANCE
+    val degradee: Boolean get() = this == ITINERAIRE
 
     /** Le zoom à partir duquel le texte sous les épingles de cette couche s'écrit (les lignes d'une station : 15,2). */
     val zoomTitres: Double?

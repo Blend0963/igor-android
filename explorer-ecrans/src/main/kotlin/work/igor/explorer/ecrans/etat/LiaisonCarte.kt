@@ -47,7 +47,7 @@ class LiaisonCarte(
                 .distinctUntilChanged()
                 .collect { (th, e) -> carte.theme(th, e) }
         }
-        // Le relief selon l'usage (Relief.allume) : séance de la montre, tracé GPX affiché, trajet à pied ou à vélo,
+        // Le relief selon l'usage (Relief.allume) : tracé GPX affiché, trajet à pied ou à vélo,
         // guidage voiture… sans toucher aux réglages gardés.
         launch {
             combine(ec.reglages, usageCarte()) { r, u -> r.calques - Calque.RELIEF + listOfNotNull(Calque.RELIEF.takeIf { Relief.allume(r.relief, u) }) }
@@ -108,8 +108,8 @@ class LiaisonCarte(
     private fun usageCarte(): kotlinx.coroutines.flow.Flow<UsageCarte> {
         val trajet = combine(etat.guidage.actif, etat.itineraires.mode) { g, m -> if (g) m else null }
         val trace = etat.sentiers.gardees.map { l -> l.any { it.visible } }
-        return combine(etat.seance.vue.map { it != null }, trace, trajet, etat.mode, etat.themeRandonnee) { s, t, m, mode, rando ->
-            UsageCarte(seance = s, traceAffiche = t, trajet = m, trajetVoiture = mode == ModeExplorer.TRAJET, themeRandonnee = rando)
+        return combine(trace, trajet, etat.mode, etat.themeRandonnee) { t, m, mode, rando ->
+            UsageCarte(traceAffiche = t, trajet = m, trajetVoiture = mode == ModeExplorer.TRAJET, themeRandonnee = rando)
         }.distinctUntilChanged()
     }
 
