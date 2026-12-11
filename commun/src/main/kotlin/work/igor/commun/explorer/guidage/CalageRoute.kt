@@ -11,8 +11,14 @@ data class RouteProche(val id: String, val ligne: List<PointGeo>, val sens: Bool
 /** Ce que le calage garde d'un relevé au suivant : la route retenue, celle qui la conteste et depuis combien de relevés. */
 data class EtatCalage(val route: String? = null, val rivale: String? = null, val fois: Int = 0, val cap: Double? = null)
 
-/** La position à montrer : [point] et [cap] calés sur [route] (ou bruts si [cale] est faux). */
-data class Calage(val point: PointGeo, val cap: Double?, val route: String?, val cale: Boolean, val etat: EtatCalage)
+/**
+ * La position à montrer : [point] et [cap] calés sur [route] (ou bruts si [cale] est faux). [ligne] : la route retenue
+ * autour du point, orientée dans le sens de la marche, pour que le repère avance le long d'elle (Glisseur).
+ */
+data class Calage(
+    val point: PointGeo, val cap: Double?, val route: String?, val cale: Boolean, val etat: EtatCalage,
+    val ligne: List<PointGeo>? = null,
+)
 
 /**
  * Le calage de la position sur la route la plus plausible (conception GPS du 10 décembre 2026, § 3), sans Android :
@@ -42,7 +48,7 @@ object CalageRoute {
 
     fun pourLaVoiture(classe: String?): Boolean = classe != null && classe in CLASSES_VOITURE
 
-    private class Candidat(val id: String, val sur: SurLigne, val sens: Boolean) {
+    private class Candidat(val id: String, val sur: SurLigne, val sens: Boolean, val ligne: List<PointGeo>) {
         val d get() = sur.distance
     }
 
@@ -65,14 +71,14 @@ object CalageRoute {
         val candidats = mutableListOf<Candidat>()
         if (itineraire != null && itineraire.size >= 2) {
             Geodesie.surLigne(r.point, itineraire)?.let { s ->
-                if (s.distance <= marge && (cap == null || Geodesie.ecart(cap, s.cap) < CAP_ITINERAIRE)) candidats += Candidat(ITINERAIRE, s, true)
+                if (s.distance <= marge && (cap == null || Geodesie.ecart(cap, s.cap) < CAP_ITINERAIRE)) candidats += Candidat(ITINERAIRE, s, true, autour(itineraire, s))
             }
         }
         // Une route coupée en morceaux (tuiles) : son morceau le plus proche.
         for ((id, morceaux) in routes.filter { it.ligne.size >= 2 && it.id != ITINERAIRE }.groupBy { it.id }) {
-            val proches = morceaux.mapNotNull { m -> Geodesie.surLigne(r.point, m.ligne)?.let { it to m.sens } }
+            val proches = morceaux.mapNotNull { m -> Geodesie.surLigne(r.point, m.ligne)?.let { Triple(it, m.sens, m.ligne) } }
                 .filter { (s, sens) -> s.distance <= RAYON_M && (cap == null || ecartCap(cap, s.cap, sens) < CAP_ROUTE) }
-            proches.minByOrNull { it.first.distance }?.let { (s, sens) -> candidats += Candidat(id, s, sens) }
+            proches.minByOrNull { it.first.distance }?.let { (s, sens, l) -> candidats += Candidat(id, s, sens, l) }
         }
         if (candidats.isEmpty()) return brut(EtatCalage(cap = avant.cap))
 
@@ -96,7 +102,16 @@ object CalageRoute {
             }
         }
         val capAffiche = capSur(retenue, cap)
-        return Calage(retenue.sur.point, capAffiche, retenue.id, true, EtatCalage(retenue.id, rivale, fois, capAffiche))
+        // Dans le sens de la marche : à rebours de la ligne si le cap montré est l'inverse du sien.
+        val ligne = if (Geodesie.ecart(capAffiche, retenue.sur.cap) > 90) retenue.ligne.asReversed() else retenue.ligne
+        return Calage(retenue.sur.point, capAffiche, retenue.id, true, EtatCalage(retenue.id, rivale, fois, capAffiche), ligne)
+    }
+
+    /** Le morceau de l'itinéraire autour de [s] : 100 m en arrière, 400 m devant (le repère n'en voit pas plus en une seconde). */
+    private fun autour(itineraire: List<PointGeo>, s: SurLigne): List<PointGeo> {
+        val cu = Geodesie.cumuls(itineraire)
+        val a = cu[s.segment - 1] + Geodesie.distance(itineraire[s.segment - 1], s.point)
+        return Geodesie.morceau(itineraire, cu, maxOf(0.0, a - 100.0), minOf(cu.last(), a + 400.0)).takeIf { it.size >= 2 } ?: itineraire
     }
 
     /** L'écart entre le cap suivi et celui d'une route : dans son sens seul pour un sens unique, sinon dans les deux. */

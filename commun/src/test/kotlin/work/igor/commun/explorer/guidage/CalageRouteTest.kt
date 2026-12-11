@@ -153,4 +153,25 @@ class CalageRouteTest {
         assertFalse(CalageRoute.pourLaVoiture("pedestrian"))
         assertFalse(CalageRoute.pourLaVoiture(null))
     }
+
+    @Test fun `la ligne de la route retenue est rendue, dans le sens de la marche`() {
+        val nord = CalageRoute.cale(releve(100.0, 4.0, cap = 0.0), routes = listOf(a))
+        val l = nord.ligne!!
+        assertTrue(l.first().lat < l.last().lat)
+        val sud = CalageRoute.cale(releve(100.0, 4.0, cap = 180.0), routes = listOf(a))
+        assertTrue(sud.ligne!!.first().lat > sud.ligne!!.last().lat)
+        // Le point calé est sur la ligne.
+        assertTrue(Geodesie.surLigne(nord.point, l)!!.distance < 0.5)
+        // Brute : pas de ligne.
+        assertNull(CalageRoute.cale(releve(100.0, 5.0).copy(vitesse = 1.0), routes = listOf(a)).ligne)
+    }
+
+    @Test fun `sur l itineraire, un morceau autour de la voiture seulement`() {
+        val itin = (0..400).map { ici(it * 25.0) }
+        val c = CalageRoute.cale(releve(5000.0, 3.0), itineraire = itin)
+        val l = c.ligne!!
+        val long = Geodesie.cumuls(l).last()
+        assertTrue("morceau de $long m", long in 200.0..600.0)
+        assertTrue(Geodesie.surLigne(c.point, l)!!.distance < 0.5)
+    }
 }

@@ -234,7 +234,14 @@ data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: S
 data class CameraCarte(val centre: PointGeo, val zoom: Double, val cap: Double, val inclinaison: Double)
 
 /** Une position reçue du téléphone (ou du GPS de l'autoradio) : cap en degrés, vitesse en m/s, précision en mètres. */
-data class PositionCarte(val point: PointGeo, val cap: Double?, val vitesse: Double?, val precision: Double?, val instant: Long)
+/**
+ * Une position de la carte. [ligne] : pour une position calée, la route retenue autour d'elle, orientée dans le sens de
+ * la marche (le repère avance le long d'elle, `Glisseur`) ; null pour une position brute.
+ */
+data class PositionCarte(
+    val point: PointGeo, val cap: Double?, val vitesse: Double?, val precision: Double?, val instant: Long,
+    val ligne: List<PointGeo>? = null,
+)
 
 /** Ce que la carte raconte aux écrans. Toutes les méthodes ont un corps vide : on n'écoute que ce qui sert. */
 interface EcouteurCarte {

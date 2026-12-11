@@ -75,6 +75,13 @@ data class Ambiance(
      * « en ligne ». Le silence du téléphone vient alors de cette coupure, pas de lui : le mode dégradé n'est pas lancé.
      */
     val lienCoupe: Boolean = false,
+    /** La vitesse lue sur la prise OBD (km/h), null si inconnue : l'estime dans un tunnel avance à cette vitesse. */
+    val vitesseObdKmh: Double? = null,
+    /**
+     * Le GPS de l'autoradio se tait aussi (ou il n'y en a pas). Avec le téléphone muet, c'est la signature d'un tunnel :
+     * seule condition où l'estime part (sous un ciel dégagé, une coupure de réseau garde les écrans d'avant).
+     */
+    val gpsMuet: Boolean = false,
 )
 
 /** Une voie de la barre des voies : toutes ses flèches, et celle à suivre quand elle est conseillée (croquis 78). */
@@ -179,6 +186,8 @@ data class VueGuidage(
     val trame: TrameGuidage? = null,
     /** L'heure de réception de [trame] (horloge de l'autoradio). */
     val trameRecueA: Long = 0,
+    /** Plus rien du téléphone (un tunnel) : sa dernière trame, avancée à la vitesse OBD ([TrameVieillie]). */
+    val estimee: Boolean = false,
 )
 
 class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
@@ -195,6 +204,9 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
     private var etaitDegrade = false
     private var retourA: Long? = null
     private var retourVers = ""
+    /** Le chemin fait depuis la réception de [trame] (vitesse OBD), et jusqu'à quand il est compté. */
+    private var parcouru = 0.0
+    private var compteA = 0L
 
     /**
      * Une trame du flux. Faux : écartée, parce qu'elle arrive dans le désordre (`seq` plus petit ou égal à la dernière).
@@ -205,6 +217,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         val d = trame
         if (d != null && t.seq <= d.seq && maintenant - recueA < Mots.FRAICHEUR_MS) return false
         trame = t; recueA = maintenant
+        parcouru = 0.0; compteA = maintenant
         val e = enCours
         when {
             t.guide || t.destination != null -> {
@@ -248,9 +261,53 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
 
     /** La vue du moment. À appeler à chaque trame et au moins toutes les 2 s (le silence est une nouvelle). */
     fun vue(a: Ambiance): VueGuidage {
+        compte(a)
         val v = vueSansTrame(a)
+        // L'estime garde ce que la colonne voudrait relayer : le mode dégradé (GPS de l'autoradio) peut partir, et passe devant.
+        estimee(a)?.let { return it.copy(relaisVoulu = v.relaisVoulu, bandeauRetour = v.bandeauRetour) }
         // Hors guidage aussi, la trame fraîche nourrit le milieu (un radar, une offre d'itinéraires).
         return if (v.trame == null && v.etat != EtatColonne.VehiculeSeul && fraiche(a.maintenant)) v.copy(trame = trame, trameRecueA = recueA) else v
+    }
+
+    /** Le chemin fait à la vitesse OBD depuis la dernière vue (une même heure n'est comptée qu'une fois ; 3 s au plus d'un coup). */
+    private fun compte(a: Ambiance) {
+        val dt = a.maintenant - compteA
+        if (dt <= 0) return
+        a.vitesseObdKmh?.let { parcouru += it.coerceAtLeast(0.0) / 3.6 * minOf(dt, COMPTE_MAX_MS) / 1000.0 }
+        compteA = a.maintenant
+    }
+
+    /**
+     * Le tunnel : le téléphone, dans la voiture, ne joint plus le site (hors ligne, ou sa trame a vieilli) alors qu'il
+     * guidait. Sa dernière trame continue, avancée du chemin fait à la vitesse OBD, 15 min au plus. Le mode dégradé de
+     * l'autoradio (son GPS) passe devant quand il guide.
+     */
+    private fun estimee(a: Ambiance): VueGuidage? {
+        val t = trame ?: return null
+        val now = a.maintenant
+        if (!a.appaire || !a.telephonePresent || !a.gpsMuet || a.vitesseObdKmh == null || a.relais is EtatRelais.Guide) return null
+        if (!t.guide || t.virage == null || now - recueA > ESTIME_MAX_MS) return null
+        // En ligne, elle prend la suite de la frise, qui ne prolonge que 12 s (pas de saut entre les deux).
+        if (a.lien != Lien.HorsLigne && now - recueA < ESTIME_EN_LIGNE_MS) return null
+        if (arriveA != null) return null
+        // Au-delà du dernier virage connu, on ne sait plus où va la route : rien n'est deviné.
+        if (TrameVieillie.depassee(t, parcouru)) return null
+        val g = TrameVieillie.avance(t, parcouru)
+        return VueGuidage(
+            etat = EtatColonne.Degrade,
+            titre = "guidage",
+            virage = virage(g, true, null),
+            arrivee = arrivee(g, enCours?.nom),
+            etape = g.reste?.etape?.let { VueEtape(it.nom, Mots.heure(it.arrivee, fuseau)) },
+            plaque = plaque(null, a.adresse),
+            limite = t.route?.limite,
+            degrade = VueDegrade("position estimée", "vitesse OBD", "sans GPS ni réseau : la position suit l'itinéraire"),
+            frise = true,
+            boutonsGps = a.lien == Lien.EnLigne,
+            trame = g,
+            trameRecueA = now,
+            estimee = true,
+        )
     }
 
     private fun vueSansTrame(a: Ambiance): VueGuidage {
@@ -399,6 +456,10 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         const val ARRIVEE_M = 40
         /** L'arrivée reste montrée 8 s (ajout : l'original retombait tout de suite sur « Où allons-nous ? »). */
         const val ARRIVEE_TENUE_MS = 8_000L
+        /** L'estime du tunnel s'arrête 15 min après la dernière trame. */
+        const val ESTIME_MAX_MS = 15 * 60_000L
+        const val COMPTE_MAX_MS = 3_000L
+        const val ESTIME_EN_LIGNE_MS = (Frise.PROLONGE_S * 1000).toLong()
         /** Une destination posée ici, sans guidage en retour : dit au bout de 6 s. */
         const val ATTENTE_MS = 6_000L
         /** Le bandeau du retour du téléphone. */

@@ -34,7 +34,7 @@ class Caleur(private val carte: Carte) {
         }
         val c = CalageRoute.cale(Releve(p.point, p.cap, vitesse, p.precision, p.instant), itineraire, marge, routes, etat, enVoiture)
         etat = c.etat
-        if (c.cale) carte.positionCalee(PositionCarte(c.point, c.cap, p.vitesse, p.precision, p.instant))
+        if (c.cale) carte.positionCalee(PositionCarte(c.point, c.cap, vitesse, p.precision, p.instant, c.ligne))
         else if (calee) carte.positionCalee(null)
         calee = c.cale
         return c

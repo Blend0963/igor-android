@@ -7,4 +7,9 @@ package work.igor.commun.explorer.guidage
  */
 object SourceGuidage {
     @Volatile var prochainDepart: (suspend () -> ProchainDepart?)? = null
+    /**
+     * La vitesse réelle de la voiture (m/s), lue sur la prise OBD quand l'application lit elle-même la voiture (rôle
+     * autoradio : Explorer y tourne dans le même processus) et la mesure fraîche ; null sinon (un téléphone). Sert à l'estime dans un tunnel (sans GPS, le repère avance à cette vitesse sur l'itinéraire).
+     */
+    @Volatile var vitesseReelle: (() -> Double?)? = null
 }
