@@ -35,10 +35,15 @@ fun Board.controlled(): Set<String> =
     }.toSet()
 
 /**
- * Une entité orpheline de Home Assistant : son intégration ne la fournit plus, Home Assistant la garde « restaurée »
- * (attribut `restored` vrai, un vrai booléen) et indisponible. Elle ne « ne répond plus » pas : elle n'existe plus.
+ * Une entité orpheline de Home Assistant, sans conséquence : `restored` vrai (un vrai booléen) ET un domaine anodin
+ * ([ANODINS] : lecteurs, télécommandes, mises à jour, boutons, scènes, scripts). Home Assistant met aussi `restored`
+ * à toutes les entités d'une intégration qui n'a pas démarré (une clé Zigbee débranchée) : un détecteur, une serrure,
+ * une alarme, un volet, un thermostat ne sont donc jamais tus.
  */
-val EntityState.orpheline: Boolean get() = (attributes["restored"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+val EntityState.orpheline: Boolean
+    get() = domain in ANODINS && (attributes["restored"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+
+private val ANODINS = setOf("media_player", "remote", "update", "button", "scene", "script")
 
 /** Les lecteurs et les consoles en veille sont indisponibles normalement : jamais « ne répond plus ». */
 private val VEILLE_NORMALE = setOf("media_player")
@@ -47,9 +52,8 @@ private val VEILLE_NORMALE = setOf("media_player")
  * « Ce qui ne va pas », in a few lines: a danger sensor on, a battery low, a
  * thing the board shows that no longer answers. The worst first, six at most.
  */
-fun alertsOf(all: Map<String, EntityState>, watched: Set<String>): List<String> {
-    // Les orphelines de Home Assistant ne disent rien, ni alerte, ni pile, ni « ne répond plus ».
-    val states = all.filterValues { !it.orpheline }
+fun alertsOf(states: Map<String, EntityState>, watched: Set<String>): List<String> {
+    // Aucune entité n'est tue parce qu'elle est « restored » : une intégration arrêtée doit se voir ici.
     val danger = states.values.filter { it.domain == "binary_sensor" && it.state == "on" && it.attr("device_class") in PROBLEMS }
         .map { "Alerte · ${it.name}" }
     val battery = states.values.filter { it.domain == "sensor" && it.attr("device_class") == "battery" }
