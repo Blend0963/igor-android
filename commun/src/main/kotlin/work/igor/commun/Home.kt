@@ -118,7 +118,12 @@ fun welcomeOf(view: View, states: Map<String, EntityState>, watched: Set<String>
         } else {
             val s = states[r.entity]
             val gone = s == null || s.state in GONE
-            val value = if (s == null || s.state == "unavailable") "injoignable" else factText(r, states).first
+            val value = when {
+                // Une orpheline anodine de Home Assistant (restored, un lecteur…) n'est pas « injoignable ».
+                s != null && s.orpheline -> "—"
+                s == null || s.state == "unavailable" -> "injoignable"
+                else -> factText(r, states).first
+            }
             Chip(capitalized(r.name), value, TileSpec(entity = r.entity, name = capitalized(r.name), icon = null), !gone && s!!.state in ON_STATES, gone)
         }
     }

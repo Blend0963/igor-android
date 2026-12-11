@@ -234,6 +234,10 @@ class ConnectionService : Service() {
                 // La voiture du même propriétaire tourne ou non, son autoradio en ligne ou non : la montée en voiture (MonteeLink).
                 is Event.Voiture -> work.igor.telephone.socle.MonteeLink.voitureEnMarche(e.marche)
                 is Event.Autoradio -> work.igor.telephone.socle.MonteeLink.autoradioEnLigne(e.enLigne)
+                // Le mode dégradé : la clé Mistral relue à la connexion (au plus une fois par heure) et quand elle change.
+                // Le flux ouvert : le site répond (le mode dégradé ne reste pas collé à une panne passée).
+                Event.Opened -> { House.reussi(); work.igor.telephone.horsligne.ModeDegrade.connexion(this@ConnectionService) }
+                is Event.CleDegradee -> work.igor.telephone.horsligne.ModeDegrade.evenement(this@ConnectionService, e.version)
                 // Le widget vivant (conception météo et widgets § 4.3) : gardé, puis les deux widgets se redessinent.
                 is Event.Moment -> scope.launch {
                     try { work.igor.telephone.widgets.DonneesMoments.recu(this@ConnectionService, e.liste) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) {}

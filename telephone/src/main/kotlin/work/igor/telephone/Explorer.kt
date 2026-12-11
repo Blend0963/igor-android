@@ -79,9 +79,10 @@ class IgorApp : Application() {
         work.igor.telephone.voiture.Autoradio.branche(this)
         // L'écouteur de notifications (messages et musique) : Android l'oublie parfois après une mise à jour.
         work.igor.telephone.actions.IgorNotificationListener.rebranche(ctx)
+        // Le jeton de la carte : le site d'abord ; sans lui, la copie gardée chiffrée (décision du 11 décembre 2026).
         SourceCarte.demande = {
             val client = Site.client(ctx) ?: throw SiteException(0, "Ouvrez d'abord Igor pour appairer ce téléphone.")
-            client.carte()
+            work.igor.telephone.horsligne.CoffreAppareil.jetonCarte(ctx).obtiens { client.carte() }
         }
         // igor-geo pour Explorer (lieux, itinéraires, transports…, et les tuiles du fond d'Igor, signées).
         // Le client est relu à chaque ouverture : un appairage refait est pris tel quel.

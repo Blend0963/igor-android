@@ -1,6 +1,7 @@
 package work.igor.commun
 
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /** Dangers of the house only: a generic « problem » (a train line, a machine's health) is not one. */
 private val PROBLEMS = setOf("safety", "smoke", "gas", "carbon_monoxide", "moisture", "heat", "cold", "tamper")
@@ -34,10 +35,25 @@ fun Board.controlled(): Set<String> =
     }.toSet()
 
 /**
+ * Une entité orpheline de Home Assistant, sans conséquence : `restored` vrai (un vrai booléen) ET un domaine anodin
+ * ([ANODINS] : lecteurs, télécommandes, mises à jour, boutons, scènes, scripts). Home Assistant met aussi `restored`
+ * à toutes les entités d'une intégration qui n'a pas démarré (une clé Zigbee débranchée) : un détecteur, une serrure,
+ * une alarme, un volet, un thermostat ne sont donc jamais tus.
+ */
+val EntityState.orpheline: Boolean
+    get() = domain in ANODINS && (attributes["restored"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+
+private val ANODINS = setOf("media_player", "remote", "update", "button", "scene", "script")
+
+/** Les lecteurs et les consoles en veille sont indisponibles normalement : jamais « ne répond plus ». */
+private val VEILLE_NORMALE = setOf("media_player")
+
+/**
  * « Ce qui ne va pas », in a few lines: a danger sensor on, a battery low, a
  * thing the board shows that no longer answers. The worst first, six at most.
  */
 fun alertsOf(states: Map<String, EntityState>, watched: Set<String>): List<String> {
+    // Aucune entité n'est tue parce qu'elle est « restored » : une intégration arrêtée doit se voir ici.
     val danger = states.values.filter { it.domain == "binary_sensor" && it.state == "on" && it.attr("device_class") in PROBLEMS }
         .map { "Alerte · ${it.name}" }
     val battery = states.values.filter { it.domain == "sensor" && it.attr("device_class") == "battery" }
@@ -46,6 +62,7 @@ fun alertsOf(states: Map<String, EntityState>, watched: Set<String>): List<Strin
         val s = states[id]
         when {
             s == null -> null
+            s.domain in VEILLE_NORMALE -> null
             s.state == "unavailable" -> "${s.name} ne répond plus"
             else -> null
         }

@@ -110,6 +110,8 @@ fun SettingsView(
     actions: SettingsActions,
     /** Position et autoradio : [PositionAndCarSection], à sa place dans la page. */
     positionAndCar: @Composable () -> Unit = {},
+    /** La clé Mistral du mode dégradé (téléphone et autoradio) : horsligne/CleDegradeeEcran.kt. */
+    modeDegrade: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -137,6 +139,7 @@ fun SettingsView(
             // Position et autoradio
             positionAndCar()
 
+            modeDegrade()
             info.resumeMessages?.let { on ->
                 Section("Widget Igor")
                 Toggle("Résumé des messages pour Igor", on, actions.onResumeMessages, detail = when {

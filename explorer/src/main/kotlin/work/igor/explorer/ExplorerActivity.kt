@@ -106,17 +106,24 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     }
 
     private fun charge() {
+        // Un guidage qui continue (MoteurDeFond) avec la carte déjà ouverte dans ce processus : rien à redemander, et
+        // jamais d'écran « Refus » pendant qu'il guide (application sans la maison).
+        val connue = derniere
+        if (connue != null && explorer.guidage.actif.value) { etat = Etat.Prete(connue); return }
         etat = Etat.Attente
         val demande = SourceCarte.demande
         if (demande == null) { etat = Etat.Refus("Ouvrez d'abord Igor pour appairer ce téléphone."); return }
         lifecycleScope.launch {
             etat = runCatching { demande() }.fold(
                 onSuccess = { c ->
-                    // Le jeton reste en mémoire : jamais enregistré, redemandé au site à chaque ouverture.
+                    // Le jeton vient du site, ou, sans lui, de la copie gardée chiffrée par l'application (coffre de clés).
                     MapboxOptions.accessToken = c.jeton
+                    derniere = c
                     Etat.Prete(c)
                 },
-                onFailure = { Etat.Refus(it.message ?: "La carte ne répond pas.") },
+                onFailure = { x ->
+                    connue?.takeIf { explorer.guidage.actif.value }?.let { Etat.Prete(it) } ?: Etat.Refus(x.message ?: "La carte ne répond pas.")
+                },
             )
         }
     }
@@ -223,6 +230,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     }
 
     private companion object {
+        /** La dernière carte ouverte dans ce processus (en mémoire seulement). */
+        @Volatile var derniere: JetonCarte? = null
         const val MAISON = "work.igor.telephone.MainActivity"
         const val DEMANDER = "work.igor.telephone.AskActivity"
     }

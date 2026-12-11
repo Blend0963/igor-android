@@ -19,6 +19,11 @@ abstract class CapturesParlerDeezer(config: DeviceConfig) {
         EcranParler(EtatParler.Repond("C'est Le Phare, de Lune Rousse.", deezer = "3135556"), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
+    /** Le mode dégradé (le site injoignable) : la réponse de Mistral, et le petit signe dessous. */
+    @Test fun reponseDegradee() = paparazzi.snapshot {
+        EcranParler(EtatParler.Repond("Minuteur lancé pour dix minutes. Je suis en mode dégradé : pas de maison pour l'instant.", degrade = true), "17:54", onArreter = {}, mouvementsReduits = true)
+    }
+
     /** Croquis 83, 1 : Igor écoute le morceau (le disque, l'arc des 10 s, l'égaliseur rouge). */
     @Test fun ecouteMorceau() = paparazzi.snapshot {
         EcranParler(EtatParler.Musique(niveau = 0.7f, tick = 5), "17:54", onArreter = {}, mouvementsReduits = true)

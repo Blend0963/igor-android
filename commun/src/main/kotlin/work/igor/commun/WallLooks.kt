@@ -146,7 +146,8 @@ private fun figure(g: Glance, s: EntityState?, zone: ZoneId): Pair<String, Strin
 }
 
 fun standbyLook(card: StandbyCard, states: Map<String, EntityState>, zone: ZoneId = ZoneId.systemDefault()): StandbyLook {
-    val wrong = card.watch.filter { w -> states[w.entity]?.state?.let { it in w.states } == true }
+    // Une orpheline anodine de Home Assistant (restored, un lecteur, un script…) ne dit rien ; le reste est signalé.
+    val wrong = card.watch.filter { w -> states[w.entity]?.takeIf { !it.orpheline }?.state?.let { it in w.states } == true }
     val sentences = when {
         wrong.size > 1 -> listOf("À regarder à la maison.")
         wrong.size == 1 -> listOf(wrong[0].text ?: wrong[0].entity)

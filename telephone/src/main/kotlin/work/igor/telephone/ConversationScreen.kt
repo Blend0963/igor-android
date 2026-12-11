@@ -105,6 +105,8 @@ fun ConversationView(
                                     modifier = Modifier.widthIn(max = cardWidth * 0.82f).clip(RoundedCornerShape(16.dp))
                                         .background(if (s.fromMe) IgorColors.carte2 else IgorColors.carte).padding(horizontal = 14.dp, vertical = 10.dp),
                                 )
+                                // Le mode dégradé (Mistral depuis l'appareil, le site injoignable) : un petit signe sous la réponse.
+                                if (!s.fromMe && s.degrade) Text(MODE_DEGRADE, style = style.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
                                 if (s.fromMe && s.pieces > 0) Text(if (s.pieces == 1) "1 image" else "${s.pieces} images", style = style.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
                                 if (!s.fromMe && !s.failed && extras != null && s.text.isNotBlank()) {
                                     val lit = extras.lecture == s.text
@@ -163,6 +165,9 @@ fun ConversationView(
         }
     }
 }
+
+/** Le signe du mode dégradé, sous une réponse d'Igor et dans le volet. */
+const val MODE_DEGRADE = "Mode dégradé · sans la maison ni la mémoire"
 
 /** Ce que le lot T ajoute à la conversation : les images qui partiront avec la question, et la lecture à voix haute. */
 class ExtrasConversation(
