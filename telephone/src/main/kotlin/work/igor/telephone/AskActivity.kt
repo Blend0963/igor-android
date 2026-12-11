@@ -310,6 +310,8 @@ class AskActivity : ComponentActivity() {
         // Dans [listening] : fermer le volet arrête l'écoute, et rien n'est envoyé.
         listening = lifecycleScope.launch {
             val r = MusiqueAsk.repond(applicationContext, recorder, autoradio) { state = AskState.Musique(cherche = true) }
+            // Rangé dans les musiques reconnues : la carte de l'onglet Musique le met en avant et se relit.
+            r.reconnue?.let(work.igor.telephone.musique.ReconnuesTel::reconnue)
             montre(AskState.Answered(question, r.phrase, emptyList(), deezer = r.deezer))
         }
     }

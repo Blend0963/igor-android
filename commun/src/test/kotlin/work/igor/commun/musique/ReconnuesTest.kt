@@ -229,6 +229,7 @@ class ReconnuesTest {
         assertEquals("ÉA", VueReconnues.initiales(r("a", 0, artiste = "élise l'ardente")))
         assertEquals("ST", VueReconnues.initiales(r("a", 0, artiste = "Stromae")))
         assertEquals("AO", VueReconnues.initiales(r("a", 0, artiste = "Les", titre = "Après l'orage")))
+        assertEquals("AN", VueReconnues.initiales(r("a", 0, artiste = "Un artiste au nom")))
         assertEquals("?", VueReconnues.initiales(r("a", 0, artiste = "!!", titre = "…")))
     }
 

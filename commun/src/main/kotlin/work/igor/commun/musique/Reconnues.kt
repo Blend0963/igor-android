@@ -164,7 +164,7 @@ data class JourReconnues(val titre: String, val compte: String, val reconnues: L
 /** Ce que l'écran montre d'une reconnue, sans Android : textes, initiales, teinte, recherche. Testé à part. */
 object VueReconnues {
     private val FR = Locale.FRENCH
-    private val ARTICLES = setOf("le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "the", "et", "and")
+    private val ARTICLES = setOf("le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "au", "aux", "the", "et", "and")
 
     fun jours(l: List<Reconnue>, maintenant: Long, zone: ZoneId): List<JourReconnues> {
         val auj = Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate()

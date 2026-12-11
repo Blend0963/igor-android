@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.combine
 import work.igor.telephone.cards.CardEnv
 import work.igor.telephone.position.GpsRelay
 import work.igor.telephone.position.PositionLink
+import work.igor.telephone.musique.HoteReconnues
 import work.igor.telephone.position.PositionSender
 import work.igor.telephone.position.PositionSettings
 import work.igor.telephone.position.RelaySettings
@@ -85,7 +86,7 @@ import work.igor.telephone.coeur.ReveilPage
 import work.igor.telephone.coeur.rememberExtrasConversation
 import androidx.compose.foundation.layout.fillMaxWidth
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre, Meteo }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre, Meteo, Reconnues }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -565,6 +566,8 @@ class MainActivity : FragmentActivity() {
             onLink = { if (!tablet && it.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
             // La carte météo du tableau ouvre l'écran Météo (la maison) : le téléphone seulement.
             onMeteo = if (wall) null else ({ meteoLieu = null; screen = Screen.Meteo }),
+            // Les musiques reconnues sous le lecteur (croquis 101, A) : le téléphone seulement.
+            sousLecteur = if (wall) null else ({ p -> work.igor.telephone.musique.CarteReconnues(p, onToutVoir = { screen = Screen.Reconnues }) }),
         )
 
         // La sortie de la tablette, sans rien de dessiné : un doigt tenu 5 s dans le coin en haut à droite, puis le verrou.
@@ -663,6 +666,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
+                screen == Screen.Reconnues -> work.igor.telephone.musique.ReconnuesPage(onRetour = { screen = Screen.Board })
                 screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
                 else -> key(here?.board) { BoardView(
                     shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
@@ -714,6 +718,8 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+            // La fiche d'une musique reconnue et son bandeau (« Annuler ») : par-dessus le tableau et la page.
+            if (!wall && autoradio == null) HoteReconnues()
             // Le retour à la maison sur le mur (M2) : le tracé seul, plein écran, 5 min ; touché, fermé. La tablette seulement.
             val retour by RetourMurTablette.trace.collectAsState()
             retour?.takeIf { kiosk }?.let { RetourMurVue(it) { RetourMurTablette.ferme() } }
