@@ -60,14 +60,16 @@ import java.util.Locale
  * Le widget de l'agenda pour l'écran d'accueil (chantier « agenda et notes », § 3), étirable autant qu'on veut : le
  * contenu suit la taille (WidgetAgendaChoix, pur). Lu par le client signé du site (aucune clé dans le widget), au plus
  * toutes les 30 min, à l'ouverture de l'application et quand l'agenda change dans l'application ; la dernière lecture
- * est gardée pour les fois où le site ne répond pas. Pas d'écran verrouillé (`widgetCategory="home_screen"`).
+ * est gardée (ce qu'il affiche seulement) pour les fois où le site ne répond pas. Pas d'écran verrouillé
+ * (`widgetCategory="home_screen"`). Réservé au téléphone ; avec le verrou d'Igor, les heures sans les titres.
  */
 
 /** Ce que le widget sait montrer. */
 sealed interface EtatWidgetAgenda {
-    /** Pas appairé, ou sans droit à l'agenda : « Ouvrez Igor ». */
+    /** Pas appairé, pas un téléphone, ou sans droit à l'agenda : « Ouvrez Igor ». */
     data object OuvrezIgor : EtatWidgetAgenda
-    data class Pret(val agenda: Agenda, val occurrences: List<OccurrenceAgenda>, val masques: Set<String> = emptySet()) : EtatWidgetAgenda {
+    /** [masque] : le verrou d'Igor est choisi ; [occurrences] ne portent alors que leurs heures (WidgetAgendaChoix.masque). */
+    data class Pret(val agenda: Agenda, val occurrences: List<OccurrenceAgenda>, val masques: Set<String> = emptySet(), val masque: Boolean = false) : EtatWidgetAgenda {
         fun zone(): ZoneId = agenda.fuseau?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
         fun visibles() = occurrences.filter { it.calendrier !in masques }
         fun couleur(o: OccurrenceAgenda): Long = agenda.calendriers.firstOrNull { it.id == o.calendrier }?.couleur ?: ClientAgenda.SOURD
@@ -75,14 +77,16 @@ sealed interface EtatWidgetAgenda {
 }
 
 internal object DonneesAgendaWidget {
-    private const val PREFS = "igor-widget-agenda"
+    const val PREFS = "igor-widget-agenda"
     /** Une lecture de moins de 5 min suffit (choisir un jour dans la grille ne relit pas le site). */
     private const val FRAIS_MS = 5 * 60_000L
 
     suspend fun charge(ctx: Context, force: Boolean = false): EtatWidgetAgenda {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val masques = ChoixAgenda.masques(ctx.getSharedPreferences("igor-agenda", Context.MODE_PRIVATE).getString("masques", null))
-        if (Store(ctx).saved == null) { p.edit().clear().apply(); return EtatWidgetAgenda.OuvrezIgor }
+        val store = Store(ctx)
+        val acces = WidgetAgendaChoix.acces(store.role, AppLock.mode(ctx))
+        if (store.saved == null || acces == AccesWidgetAgenda.RIEN) { p.edit().clear().apply(); return EtatWidgetAgenda.OuvrezIgor }
         val lu = p.getLong("lu", 0)
         val frais = !force && System.currentTimeMillis() - lu in 0..FRAIS_MS
         if (!frais) {
@@ -104,11 +108,17 @@ internal object DonneesAgendaWidget {
                 } catch (_: Exception) { null }
             }
             if (r?.first == "refus") return EtatWidgetAgenda.OuvrezIgor
-            if (r != null) p.edit().putString("cal", r.first).putString("ev", r.second).putLong("lu", System.currentTimeMillis()).apply()
+            // Gardé : seulement ce que le widget affiche (ni lieu, ni notes, ni l'état de Nextcloud).
+            if (r != null) p.edit().putString("cal", WidgetAgendaChoix.cacheCalendriers(r.first)).putString("ev", WidgetAgendaChoix.cacheOccurrences(r.second))
+                .putLong("lu", System.currentTimeMillis()).apply()
         }
         val cal = p.getString("cal", null) ?: return EtatWidgetAgenda.OuvrezIgor
         val ev = p.getString("ev", null) ?: return EtatWidgetAgenda.OuvrezIgor
-        return runCatching { EtatWidgetAgenda.Pret(ClientAgenda.lisAgenda(cal), ClientAgenda.lisOccurrences(ev), masques) }.getOrElse { EtatWidgetAgenda.OuvrezIgor }
+        val masque = acces == AccesWidgetAgenda.MASQUE
+        return runCatching {
+            val l = ClientAgenda.lisOccurrences(ev)
+            EtatWidgetAgenda.Pret(ClientAgenda.lisAgenda(cal), if (masque) WidgetAgendaChoix.masque(l) else l, masques, masque)
+        }.getOrElse { EtatWidgetAgenda.OuvrezIgor }
     }
 }
 
@@ -256,7 +266,11 @@ private fun Petit(d: EtatWidgetAgenda.Pret, l: List<OccurrenceAgenda>, maintenan
         val jour = WidgetAgendaChoix.jour(o.debut, zone)
         Text((if (jour != aujourdhui && !o.journee) jourCourt(jour, aujourdhui).lowercase(FR) + " " else "") + if (o.journee) "Journée" else heure(o.debut, zone),
             style = A.t(22, weight = FontWeight.Medium), maxLines = 1)
-        Text(o.titre, style = A.t(13), maxLines = 2)
+        // Verrou d'Igor choisi : le nombre de rendez-vous du jour, pas le titre.
+        if (d.masque) {
+            val n = WidgetAgendaChoix.duJour(l, aujourdhui, zone).count { it.fin > maintenant }
+            Text(if (n > 0) "$n rendez-vous aujourd'hui" else "Verrouillé", style = A.t(13, A.pale), maxLines = 2)
+        } else Text(o.titre, style = A.t(13), maxLines = 2)
     }
 }
 

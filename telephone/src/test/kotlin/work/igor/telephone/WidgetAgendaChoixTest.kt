@@ -4,7 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.commun.LockMode
+import work.igor.commun.coeur.ClientAgenda
 import work.igor.commun.coeur.OccurrenceAgenda
+import org.junit.Assert.assertFalse
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -67,5 +70,46 @@ class WidgetAgendaChoixTest {
         assertEquals("agenda/$u", WidgetAgendaChoix.ouvre(o(u, "X", 1, 2)))
         assertEquals("agenda/${u}_1765000000000", WidgetAgendaChoix.ouvre(o("${u}_1765000000000", "X", 1, 2)))
         assertNull(WidgetAgendaChoix.ouvre(o("e-1", "X", 1, 2)))
+    }
+
+    @Test fun `the agenda shows only on the phone, hidden when Igor's lock is on`() {
+        // Même règle que les pages du tableau : l'agenda est réservé au téléphone.
+        assertEquals(AccesWidgetAgenda.COMPLET, WidgetAgendaChoix.acces("telephone", LockMode.None))
+        assertEquals(AccesWidgetAgenda.RIEN, WidgetAgendaChoix.acces("tablette", LockMode.None))
+        assertEquals(AccesWidgetAgenda.RIEN, WidgetAgendaChoix.acces("autoradio", LockMode.Code))
+        assertEquals(AccesWidgetAgenda.RIEN, WidgetAgendaChoix.acces(null, LockMode.None))
+        assertEquals(AccesWidgetAgenda.MASQUE, WidgetAgendaChoix.acces("telephone", LockMode.Code))
+        assertEquals(AccesWidgetAgenda.MASQUE, WidgetAgendaChoix.acces("telephone", LockMode.Biometric))
+    }
+
+    @Test fun `hidden, an appointment keeps its hours, never its title, place or notes`() {
+        val u = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+        val vrai = OccurrenceAgenda(u, u, "c", "Cardiologue Dr Martin", a(10, 9), a(10, 10), false, lieu = "12 rue des Lilas", notes = "résultats")
+        val m = WidgetAgendaChoix.masque(listOf(vrai)).single()
+        assertEquals(vrai.debut to vrai.fin, m.debut to m.fin)
+        assertEquals(vrai.calendrier, m.calendrier)
+        assertEquals("Rendez-vous", m.titre)
+        assertNull(m.lieu); assertNull(m.notes)
+        assertFalse(m.toString().contains("Martin") || m.toString().contains("Lilas"))
+    }
+
+    @Test fun `the widget's cache keeps only what it shows`() {
+        val cal = """{"fuseau":"Europe/Paris","synchro":{"etat":"erreur","erreur":"identifiants refusés par https://nuage.exemple"},
+            "calendriers":[{"id":"perso","nom":"Perso","couleur":"#C0392B","sorte":"nextcloud","ecriture":true,"montre":true,"defaut":true,"url":"https://nuage.exemple/x"}]}"""
+        val ev = """{"occurrences":[{"id":"o-1","evenement":"e-1","calendrier":"perso","titre":"Dentiste","debut":1,"fin":2,"journee":false,
+            "lieu":"12 rue des Lilas","notes":"code 4521","alerteMin":30,"recurrent":true}]}"""
+        val c = WidgetAgendaChoix.cacheCalendriers(cal)
+        val e = WidgetAgendaChoix.cacheOccurrences(ev)
+        listOf("nuage", "identifiants", "url", "synchro", "Lilas", "4521", "lieu", "notes", "alerte").forEach {
+            assertFalse(it, c.contains(it) || e.contains(it))
+        }
+        // Relu comme avant, ce qui est affiché est intact.
+        val ag = ClientAgenda.lisAgenda(c)
+        assertEquals("Europe/Paris", ag.fuseau)
+        assertEquals(listOf("perso"), ag.calendriers.map { it.id })
+        assertEquals(0xFFC0392BL, ag.calendriers.single().couleur)
+        assertEquals(listOf(OccurrenceAgenda("o-1", "o-1", "perso", "Dentiste", 1, 2, false)), ClientAgenda.lisOccurrences(e))
+        // Une réponse illisible ne laisse rien.
+        assertEquals("""{"occurrences":[]}""", WidgetAgendaChoix.cacheOccurrences("pas du json"))
     }
 }

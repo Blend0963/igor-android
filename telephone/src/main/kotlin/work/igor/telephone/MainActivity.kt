@@ -49,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import androidx.glance.appwidget.updateAll
 import work.igor.commun.BoardRef
 import work.igor.commun.ButtonAction
 import work.igor.commun.Go
@@ -312,6 +313,9 @@ class MainActivity : FragmentActivity() {
                         Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
                         House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
+                        // Le widget de l'agenda : sa dernière lecture s'efface, il dit « Ouvrez Igor ».
+                        getSharedPreferences(DonneesAgendaWidget.PREFS, MODE_PRIVATE).edit().clear().apply()
+                        redessineAgendaWidget()
                         screen = Screen.Board; appairer = false; paired = false
                     }
                     forget = oublie
@@ -320,6 +324,9 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+
+    /** Le widget de l'agenda suit le verrou d'Igor (titres masqués) et l'oubli de l'appairage : il se redessine. */
+    private fun redessineAgendaWidget() { lifecycleScope.launch { runCatching { AgendaWidget().updateAll(applicationContext) } } }
 
     /** L'autoradio sans appairage : la voiture se lit et s'affiche quand même ; une bande, en haut, mène à l'appairage. */
     @Composable
@@ -573,9 +580,9 @@ class MainActivity : FragmentActivity() {
                     SettingsView(info, SettingsActions(
                         onLock = { m ->
                             when (m) {
-                                LockMode.None -> if (kiosk && st.homeWanted) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++ }
+                                LockMode.None -> if (kiosk && st.homeWanted) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++; redessineAgendaWidget() }
                                 LockMode.Code -> screen = Screen.NewCode
-                                LockMode.Biometric -> AppLock.askBiometric(ctx, { AppLock.setBiometric(ctx); screen = Screen.Settings; settingsTick++ }) { say(it) }
+                                LockMode.Biometric -> AppLock.askBiometric(ctx, { AppLock.setBiometric(ctx); screen = Screen.Settings; settingsTick++; redessineAgendaWidget() }) { say(it) }
                             }
                         },
                         onConnection = { on ->
@@ -704,7 +711,7 @@ class MainActivity : FragmentActivity() {
                     !work.igor.commun.LockRules.validCode(typed) -> message = "4 à 8 chiffres."
                     first == null -> { first = typed; typed = ""; message = null }
                     first != typed -> { first = null; typed = ""; message = "Les deux codes diffèrent : recommencez." }
-                    else -> { val code = typed; lifecycleScope.launch { withContext(Dispatchers.Default) { AppLock.setCode(this@MainActivity, code) }; onDone() } }
+                    else -> { val code = typed; lifecycleScope.launch { withContext(Dispatchers.Default) { AppLock.setCode(this@MainActivity, code) }; redessineAgendaWidget(); onDone() } }
                 }
             },
         )

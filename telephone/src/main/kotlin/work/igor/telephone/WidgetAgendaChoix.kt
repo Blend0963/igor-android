@@ -1,5 +1,11 @@
 package work.igor.telephone
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import work.igor.commun.DeviceRules
+import work.igor.commun.LockMode
 import work.igor.commun.Ouvre
 import work.igor.commun.coeur.OccurrenceAgenda
 import work.igor.telephone.coeur.GrilleAgenda
@@ -14,6 +20,9 @@ import java.time.ZoneId
  *   très grand : la grille du mois et la liste du jour choisi.
  */
 enum class FormeWidget { PETIT, MOYEN, GRAND, TRES_GRAND }
+
+/** Ce que le widget a le droit de montrer : rien (« Ouvrez Igor »), les heures seules, ou tout. */
+enum class AccesWidgetAgenda { RIEN, MASQUE, COMPLET }
 
 object WidgetAgendaChoix {
     /** La hauteur d'une ligne d'événement (dp), titre de jour compris. */
@@ -69,4 +78,37 @@ object WidgetAgendaChoix {
     fun ouvre(o: OccurrenceAgenda): String? = Ouvre.lis("agenda/${o.id}")?.texte
 
     fun jour(t: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
+
+    /**
+     * Le droit de montrer : l'agenda est réservé au téléphone (même règle que PagesTableau) ; quand le verrou d'Igor
+     * est choisi, le widget, visible sans le lever, ne montre que les heures et le nombre de rendez-vous.
+     */
+    fun acces(role: String?, verrou: LockMode): AccesWidgetAgenda = when {
+        !DeviceRules.healthTab(role, false) -> AccesWidgetAgenda.RIEN
+        verrou != LockMode.None -> AccesWidgetAgenda.MASQUE
+        else -> AccesWidgetAgenda.COMPLET
+    }
+
+    /** Les rendez-vous sans rien de ce qu'ils disent : leurs heures et leur calendrier seulement. */
+    fun masque(l: List<OccurrenceAgenda>): List<OccurrenceAgenda> =
+        l.map { OccurrenceAgenda(it.id, it.evenement, it.calendrier, MASQUE, it.debut, it.fin, it.journee) }
+
+    const val MASQUE = "Rendez-vous"
+
+    /** Ce que le widget garde de `/agenda/calendriers` : le fuseau, et l'id, le nom et la couleur de chaque calendrier. */
+    fun cacheCalendriers(corps: String): String {
+        val o = objet(corps)
+        val l = (o?.get("calendriers") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.garde("id", "nom", "couleur") }
+        return JsonObject(listOfNotNull(o?.get("fuseau")?.let { "fuseau" to it }, "calendriers" to JsonArray(l)).toMap()).toString()
+    }
+
+    /** Ce que le widget garde de `/agenda/evenements` : ce qu'il affiche ; ni lieu, ni notes, ni alerte. */
+    fun cacheOccurrences(corps: String): String {
+        val l = (objet(corps)?.get("occurrences") as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonObject)?.garde("id", "calendrier", "titre", "debut", "fin", "journee") }
+        return JsonObject(mapOf("occurrences" to JsonArray(l))).toString()
+    }
+
+    private fun objet(corps: String): JsonObject? = runCatching { Json.parseToJsonElement(corps) as? JsonObject }.getOrNull()
+    private fun JsonObject.garde(vararg cles: String): JsonObject = JsonObject(cles.mapNotNull { k -> get(k)?.let { k to it } }.toMap<String, JsonElement>())
 }
