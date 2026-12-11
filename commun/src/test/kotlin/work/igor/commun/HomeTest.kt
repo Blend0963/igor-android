@@ -67,6 +67,11 @@ class HomeTest {
         assertEquals("Volet", capitalized("volet"))
     }
 
+    @Test fun `une orpheline de Home Assistant (restored) n'est pas dite injoignable`() {
+        val orph = house + ("media_player.player_1" to s("media_player.player_1", "unavailable", """{"restored":true}"""))
+        assertEquals("Enceinte · —", welcomeOf(board.home()!!, orph, emptySet(), evening).chips.last().let { "${it.label} · ${it.value}" })
+    }
+
     @Test fun `the rows become chips, each with its own command`() {
         val chips = welcomeOf(board.home()!!, house, emptySet(), evening).chips
         assertEquals(listOf("Lumières allumées · 4", "Volet · fermé", "Mode cinéma · non", "Ventilateur · arrêté", "Aspirateur · à la base", "Enceinte · injoignable"),

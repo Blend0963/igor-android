@@ -1,6 +1,7 @@
 package work.igor.commun
 
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /** Dangers of the house only: a generic « problem » (a train line, a machine's health) is not one. */
 private val PROBLEMS = setOf("safety", "smoke", "gas", "carbon_monoxide", "moisture", "heat", "cold", "tamper")
@@ -34,10 +35,21 @@ fun Board.controlled(): Set<String> =
     }.toSet()
 
 /**
+ * Une entité orpheline de Home Assistant : son intégration ne la fournit plus, Home Assistant la garde « restaurée »
+ * (attribut `restored` vrai, un vrai booléen) et indisponible. Elle ne « ne répond plus » pas : elle n'existe plus.
+ */
+val EntityState.orpheline: Boolean get() = (attributes["restored"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+
+/** Les lecteurs et les consoles en veille sont indisponibles normalement : jamais « ne répond plus ». */
+private val VEILLE_NORMALE = setOf("media_player")
+
+/**
  * « Ce qui ne va pas », in a few lines: a danger sensor on, a battery low, a
  * thing the board shows that no longer answers. The worst first, six at most.
  */
-fun alertsOf(states: Map<String, EntityState>, watched: Set<String>): List<String> {
+fun alertsOf(all: Map<String, EntityState>, watched: Set<String>): List<String> {
+    // Les orphelines de Home Assistant ne disent rien, ni alerte, ni pile, ni « ne répond plus ».
+    val states = all.filterValues { !it.orpheline }
     val danger = states.values.filter { it.domain == "binary_sensor" && it.state == "on" && it.attr("device_class") in PROBLEMS }
         .map { "Alerte · ${it.name}" }
     val battery = states.values.filter { it.domain == "sensor" && it.attr("device_class") == "battery" }
@@ -46,6 +58,7 @@ fun alertsOf(states: Map<String, EntityState>, watched: Set<String>): List<Strin
         val s = states[id]
         when {
             s == null -> null
+            s.domain in VEILLE_NORMALE -> null
             s.state == "unavailable" -> "${s.name} ne répond plus"
             else -> null
         }
