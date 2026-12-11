@@ -91,5 +91,10 @@ class IgorApp : Application() {
             Site.client(ctx)?.states()?.firstOrNull { it.entityId == "sensor.igor_prochain_depart" }
                 ?.let { LectureGuidage.prochainDepart(it.state, it.attributes) }
         }
+        // L'estime dans un tunnel : la vitesse lue sur la prise OBD (km/h), si la mesure a moins de 3 s.
+        SourceGuidage.vitesseReelle = {
+            work.igor.voiture.android.Voiture.etat.value.mesures[0x0D]
+                ?.takeIf { System.currentTimeMillis() - it.a in 0..3_000 }?.let { it.valeur / 3.6 }
+        }
     }
 }

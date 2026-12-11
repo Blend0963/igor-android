@@ -233,4 +233,97 @@ class EtatGuidageTest {
         assertNotNull(e.vue(Ambiance(t0 + 1000)).trame)
         assertNull(e.vue(Ambiance(t0 + 21_000)).trame)
     }
+
+    // --- Le tunnel : plus de réseau, la trame du téléphone avance à la vitesse OBD (conception « GPS fluide »). ---
+
+    /** Une trame guidée reçue à t0, puis une vue par seconde à [kmh] (OBD), lien [lien], jusqu'à t0 + [s] secondes. */
+    private fun roule(e: EtatGuidage, s: Int, kmh: Double?, lien: Lien = Lien.HorsLigne): VueGuidage {
+        var v = e.vue(Ambiance(t0, gpsMuet = true, vitesseObdKmh = kmh))
+        for (i in 1..s) {
+            val a = Ambiance(t0 + i * 1000L, lien = lien, gpsMuet = true, vitesseObdKmh = kmh)
+            v = e.vue(a); v = e.vue(a)  // appelée deux fois par seconde par le pilote : une seule fois comptée
+        }
+        return v
+    }
+
+    @Test fun `tunnel - offline, the turn and the remaining distance keep going down at the OBD speed`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1, m = 1000, resteM = 10_000), t0)
+        val v = roule(e, 25, 72.0)  // 20 m/s pendant 25 s : 500 m
+        assertEquals(EtatColonne.Degrade, v.etat)
+        assertEquals("position estimée", v.degrade!!.etiquette)
+        assertEquals("vitesse OBD", v.degrade!!.source)
+        assertEquals(500, v.virage!!.metres)
+        assertTrue(v.virage!!.approx)
+        assertEquals(9_500, v.trame!!.reste!!.m)
+        assertEquals(t0 + 25_000, v.trameRecueA)
+        assertTrue(v.estimee)
+        assertTrue(v.frise)
+    }
+
+    @Test fun `tunnel - the phone silent while online, also estimated`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1, m = 1000), t0)
+        val v = roule(e, 25, 36.0, Lien.EnLigne)  // 10 m/s : 250 m
+        assertEquals(EtatColonne.Degrade, v.etat)
+        assertEquals(750, v.virage!!.metres)
+        // Le mode dégradé de l'autoradio est toujours demandé : s'il guide, il passe devant l'estime.
+        assertEquals("Maison", v.relaisVoulu!!.nom)
+    }
+
+    @Test fun `tunnel - without the OBD speed, offline is still vehicle only`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1, m = 1000), t0)
+        assertEquals(EtatColonne.VehiculeSeul, roule(e, 5, null).etat)
+    }
+
+    @Test fun `tunnel - a fresh frame from the phone takes over again`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1, m = 1000), t0)
+        roule(e, 25, 72.0)
+        e.recoit(Trames.guidee(2, m = 420), t0 + 26_000)
+        val v = e.vue(Ambiance(t0 + 26_000, gpsMuet = true, vitesseObdKmh = 72.0))
+        assertEquals(EtatColonne.Guide, v.etat)
+        assertEquals(420, v.virage!!.metres)
+        assertFalse(v.estimee)
+    }
+
+    @Test fun `tunnel - not past 15 minutes, nor when the phone left the car`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1, m = 100_000, resteM = 200_000), t0)
+        roule(e, 10, 50.0)
+        val tard = e.vue(Ambiance(t0 + 16 * 60_000L, lien = Lien.HorsLigne, gpsMuet = true, vitesseObdKmh = 50.0))
+        assertEquals(EtatColonne.VehiculeSeul, tard.etat)
+        val f = etat()
+        f.recoit(Trames.guidee(1, m = 1000), t0)
+        f.vue(Ambiance(t0, gpsMuet = true, vitesseObdKmh = 50.0))
+        assertFalse(f.vue(Ambiance(t0 + 5_000, lien = Lien.HorsLigne, telephonePresent = false, gpsMuet = true, vitesseObdKmh = 50.0)).estimee)
+    }
+
+    @Test fun `tunnel - the autoradio GPS still working means no tunnel, no estimate`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1, m = 1000), t0)
+        var v = e.vue(Ambiance(t0, vitesseObdKmh = 72.0))
+        for (i in 1..25) v = e.vue(Ambiance(t0 + i * 1000L, lien = Lien.HorsLigne, gpsMuet = false, vitesseObdKmh = 72.0))
+        assertEquals(EtatColonne.VehiculeSeul, v.etat)
+    }
+
+    @Test fun `tunnel - once past the last known turn, the estimate stops (nothing guessed)`() {
+        val e = etat()
+        // 300 m puis « puis … 150 m » sans flèche : rien de connu au-delà de 300 m.
+        e.recoit(Trames.guidee(1, m = 300), t0)
+        assertEquals(EtatColonne.Degrade, roule(e, 15, 72.0).etat)  // 300 m : au virage
+        val f = etat()
+        f.recoit(Trames.guidee(1, m = 300), t0)
+        assertEquals(EtatColonne.VehiculeSeul, roule(f, 25, 72.0).etat)  // 500 m : 200 m au-delà de ce qu'on sait
+    }
+
+    @Test fun `tunnel - online, the estimate starts when the strip stops extrapolating (12 s), not at 20 s`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1, m = 1000), t0)
+        assertEquals(EtatColonne.Guide, roule(e, 11, 72.0, Lien.EnLigne).etat)
+        val v = e.vue(Ambiance(t0 + 13_000, gpsMuet = true, vitesseObdKmh = 72.0))
+        assertTrue(v.estimee)
+        assertEquals(740, v.virage!!.metres)
+    }
 }

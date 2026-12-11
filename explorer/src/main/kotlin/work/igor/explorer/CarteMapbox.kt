@@ -683,7 +683,8 @@ class CarteMapbox(
 
     fun allumePosition() {
         val f = fournisseur ?: FournisseurPosition(vue.context) { p ->
-            if (p.instant - dernierePosition >= 1000) {
+            // 800 ms : un relevé arrivé à 995 ms n'est pas jeté (le repère attendrait 2 s sa cible suivante).
+            if (p.instant - dernierePosition >= 800) {
                 dernierePosition = p.instant
                 ecouteur?.position(p)
             }

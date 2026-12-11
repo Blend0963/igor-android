@@ -6,6 +6,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
+import android.view.Choreographer
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.LineString
 import com.mapbox.geojson.MultiLineString
@@ -21,6 +22,9 @@ import kotlinx.coroutines.withContext
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.CalageRoute
+import work.igor.commun.explorer.guidage.Cible
+import work.igor.commun.explorer.guidage.Glisse
+import work.igor.commun.explorer.guidage.Glisseur
 import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.explorer.guidage.RouteProche
 import work.igor.explorer.ecrans.carte.PositionCarte
@@ -90,8 +94,12 @@ internal object RoutesMapbox {
 
 /**
  * Le fournisseur de position du repère : il lit lui-même le GPS du téléphone (et le réseau, faute de GPS récent),
- * donne chaque position brute à [surBrut] (les écrans, qui calent), et montre au repère la position calée
- * ([cale]) tant qu'elle est fraîche, sinon la brute.
+ * donne chaque position brute à [surBrut] (les écrans, qui calent), et vise la position calée ([cale]) tant qu'elle
+ * est fraîche, sinon la brute.
+ *
+ * Le repère n'est plus posé une fois par seconde (il avançait par à-coups et coupait les ronds-points : défaut du
+ * 11 décembre 2026) : le [Glisseur] le recalcule à chaque image (une sur deux, environ 30 par seconde), le long de la
+ * route calée, et il est donné au composant de Mapbox sans animation propre.
  */
 internal class FournisseurPosition(context: Context, private val surBrut: (PositionCarte) -> Unit) : LocationProvider {
     private val gestionnaire = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
@@ -103,18 +111,48 @@ internal class FournisseurPosition(context: Context, private val surBrut: (Posit
     /** La carte veut la position ([allume]) ; le GPS ne tourne que si le repère a un consommateur (carte visible). */
     private var voulu = false
     private val ecoute = LocationListener { l -> recois(l) }
+    private val glisseur = Glisseur()
+    private val principal = android.os.Handler(Looper.getMainLooper())
+    private var images = false
+    private var impaire = false
+    private var dernierMontre: Glisse? = null
+    private val image = object : Choreographer.FrameCallback {
+        override fun doFrame(nanos: Long) {
+            if (!images) return
+            impaire = !impaire
+            if (impaire) glisseur.position(System.currentTimeMillis())?.let { g ->
+                // Immobile (voiture garée) : rien n'est renvoyé, la carte n'est pas redessinée pour rien.
+                val m = dernierMontre
+                if (m == null || Geodesie.distance(m.point, g.point) > 0.03 || kotlin.math.abs((g.cap ?: 0.0) - (m.cap ?: 0.0)) > 0.1 || (g.cap == null) != (m.cap == null)) {
+                    dernierMontre = g
+                    consommateurs.forEach { montre(g.point.lon, g.point.lat, g.cap, it) }
+                }
+            }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
 
     override fun registerLocationConsumer(locationConsumer: LocationConsumer) {
         consommateurs += locationConsumer
         if (voulu) demarre()
-        (calee?.takeIf(::fraiche) ?: derniere)?.let { montre(it, locationConsumer) }
+        glisseur.position(System.currentTimeMillis())?.let { dernierMontre = it; montre(it.point.lon, it.point.lat, it.cap, locationConsumer) }
+        images()
     }
 
     override fun unRegisterLocationConsumer(locationConsumer: LocationConsumer) {
         consommateurs -= locationConsumer
         // Le moteur retire son consommateur quand la carte s'arrête (application en arrière-plan) : comme le
         // fournisseur de Mapbox, on coupe alors le GPS.
-        if (consommateurs.isEmpty()) arrete()
+        if (consommateurs.isEmpty()) { arrete(); images = false; Choreographer.getInstance().removeFrameCallback(image) }
+    }
+
+    /** Les images tournent tant que le repère a un consommateur (la carte est visible). Fil principal. */
+    private fun images() {
+        if (images || consommateurs.isEmpty()) return
+        images = true
+        // Jamais deux boucles : un rappel encore en attente (désinscription puis réinscription rapides) est retiré.
+        Choreographer.getInstance().removeFrameCallback(image)
+        Choreographer.getInstance().postFrameCallback(image)
     }
 
     /** Le GPS et le réseau, une fois par seconde, sur le fil principal. Sans permission : rien (la carte la demande). */
@@ -148,8 +186,10 @@ internal class FournisseurPosition(context: Context, private val surBrut: (Posit
 
     /** La position calée par les écrans (null : la brute reprend la main). */
     fun cale(p: PositionCarte?) {
+        // Le glisseur et les images vivent sur le fil principal.
+        if (Looper.myLooper() != Looper.getMainLooper()) { principal.post { cale(p) }; return }
         calee = p
-        (p ?: derniere)?.let { q -> consommateurs.forEach { montre(q, it) } }
+        (p ?: derniere)?.let(::vise)
     }
 
     private fun recois(l: Location) {
@@ -166,14 +206,21 @@ internal class FournisseurPosition(context: Context, private val surBrut: (Posit
         derniere = p
         surBrut(p)
         // Calée et fraîche : le repère attend la position calée de ce relevé (elle suit aussitôt).
-        if (calee?.let(::fraiche) != true) consommateurs.forEach { montre(p, it) }
+        if (calee?.let(::fraiche) != true) vise(p)
     }
 
     private fun fraiche(p: PositionCarte) = System.currentTimeMillis() - p.instant < CALEE_FRAICHE_MS
 
-    private fun montre(p: PositionCarte, c: LocationConsumer) {
-        c.onLocationUpdated(Point.fromLngLat(p.point.lon, p.point.lat))
-        p.cap?.let { c.onBearingUpdated(it) }
+    /** La position que le repère doit rejoindre ; il y va image par image. */
+    private fun vise(p: PositionCarte) {
+        glisseur.recoit(Cible(p.point, p.cap, p.vitesse ?: 0.0, p.instant, p.ligne))
+        images()
+    }
+
+    /** Posé tel quel : le glisseur a déjà fait le mouvement, l'animation de Mapbox n'ajouterait que du retard. */
+    private fun montre(lon: Double, lat: Double, cap: Double?, c: LocationConsumer) {
+        c.onLocationUpdated(Point.fromLngLat(lon, lat)) { duration = 0L }
+        cap?.let { c.onBearingUpdated(it) { duration = 0L } }
     }
 
     companion object {

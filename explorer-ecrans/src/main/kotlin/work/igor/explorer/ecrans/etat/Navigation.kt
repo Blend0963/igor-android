@@ -31,6 +31,7 @@ import work.igor.commun.explorer.guidage.Carburant
 import work.igor.commun.explorer.guidage.Choix
 import work.igor.commun.explorer.guidage.DegradeTrafic
 import work.igor.commun.explorer.guidage.DestinationTexte
+import work.igor.commun.explorer.guidage.EstimeTunnel
 import work.igor.commun.explorer.guidage.Evenement
 import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.explorer.guidage.Guide
@@ -111,6 +112,8 @@ class Navigation(
     private val prochainDepart: (suspend () -> ProchainDepart?)? = SourceGuidage.prochainDepart,
     /** Le guidage publié à l'autoradio (PublicationGuidage.kt) : il ne fait rien tant que le téléphone n'est pas dans la voiture. */
     private val publication: PublicationGuidage = PublicationGuidage(etat, horloge = horloge),
+    /** La vitesse réelle (m/s) lue sur la prise OBD, pour l'estime dans un tunnel ; null si inconnue. */
+    private val vitesseReelle: () -> Double? = { SourceGuidage.vitesseReelle?.invoke() },
 ) {
     private val it_ = etat.itineraires
     /** Le calage sur la route (CalageRoute), qui nourrit le repère et dit au guidage sur quelle route l'on roule. */
@@ -140,6 +143,9 @@ class Navigation(
     private var limiteEnCours = false
     private var prixLocal: Double? = null
     private var dernier: PositionCarte? = null
+    /** Le GPS se tait (un tunnel) : la position estimée le long de l'itinéraire (conception « GPS fluide »). */
+    private val estime = EstimeTunnel()
+    private var estimeeMontree = false
     private var vitesse = 0.0
     private var bandeauGardeJusqua = 0L
     private var messageJusqua = 0L
@@ -232,6 +238,7 @@ class Navigation(
             }
         }
         launch { while (true) { chaqueSeconde(); delay(1000) } }
+        launch { while (true) { delay(1000); estimeSansGps(this) } }
         launch { while (true) { if (!gu.actif.value) regardeLeDepart(); delay(30_000) } }
         launch { while (true) { regardeLaVoiture(); delay(60_000) } }
     }
@@ -430,6 +437,7 @@ class Navigation(
         limiteur.nouveauTrajet()
         val voiture = o.route.mode == "car"
         guide = Guide(Parcours(o.route), d, debutTrajet, voiture, dits)
+        estime.oublie()
         long = longsChoix[indice]
         meteo = null
         relecture.nouveauParcours()
@@ -457,6 +465,7 @@ class Navigation(
         gu.confirmeArret.value = false
         if (guide == null && !gu.actif.value) { videChoix(); return }
         guide = null; option = null; options = emptyList()
+        estime.oublie()
         gu.actif.value = false
         jonctions.oublie(); gu.jonction.value = null; etat.carte.poseZoomJonction(null)
         gu.bandeau.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList()
@@ -479,7 +488,9 @@ class Navigation(
     }
 
     // --- le guidage, à chaque position (navTick) ---
-    private fun recoit(p: PositionCarte, portee: CoroutineScope) {
+    private fun recoit(p: PositionCarte, portee: CoroutineScope, estimee: Boolean = false) {
+        // Dans le tunnel, une position grossière (le réseau) ne ramène pas la flèche en arrière : seul le GPS met fin à l'estime.
+        if (!estimee && (p.precision ?: 0.0) > PRECISION_TUNNEL_M && estime.actif(horloge())) return
         val avant = dernier
         dernier = p
         vitesse = p.vitesse ?: avant?.let { a ->
@@ -488,10 +499,12 @@ class Navigation(
         } ?: if (avant != null && p.instant - avant.instant > 10_000) 0.0 else vitesse
         // En voiture (guidage, ou trajet en voiture suivi) : la position calée sur la route (conception GPS, § 3).
         val enVoiture = (guide != null && option?.route?.mode == "car") || (guide == null && etat.mode.value == ModeExplorer.TRAJET)
-        val cale = caleur.cale(p, vitesse, guide?.parcours?.trace, Geodesie.confiance(p.precision, 25.0, 120.0, 45.0), enVoiture, portee)
+        val cale = if (estimee) null else caleur.cale(p, vitesse, guide?.parcours?.trace, Geodesie.confiance(p.precision, 25.0, 120.0, 45.0), enVoiture, portee)
+        if (cale != null && estimeeMontree) { if (!cale.cale) carte.positionCalee(null); estimeeMontree = false }
         val g = guide ?: return
         val maintenant = horloge()
-        val tour = g.avance(Releve(p.point, p.cap, vitesse, p.precision, maintenant), routeCalee = cale.route)
+        val tour = g.avance(Releve(p.point, p.cap, vitesse, p.precision, maintenant), routeCalee = cale?.route)
+        if (!estimee) estime.gps(tour.place?.a?.takeIf { tour.surLaRoute && option?.route?.mode == "car" }, vitesse, p.instant)
         val a = tour.place?.a ?: 0.0
         gu.vitesseKmh.value = Math.round(vitesse * 3.6).toInt()
         if (tour.bandeau != null && (maintenant >= bandeauGardeJusqua || Evenement.RECALCUL in tour.evenements)) gu.bandeau.value = tour.bandeau
@@ -503,7 +516,8 @@ class Navigation(
         etat.carte.poseZoomJonction(j.zoom)
         // « Se garer près de l'arrivée » se replie pendant le zoom (EcranGuidage) : il revient ensuite, 30 s au moins.
         if (j.zoom != null && gu.parkings.value.isNotEmpty()) parkingsJusqua = max(parkingsJusqua, maintenant + PARKINGS_APRES_JONCTION_MS)
-        tour.annonces.forEach(::dis)
+        // Sans vitesse réelle, l'estime peut être en avance : ses annonces se taisent (le vrai virage les dira).
+        if (!estimee || vitesseReelle() != null) tour.annonces.forEach(::dis)
         tour.messages.lastOrNull()?.let { montre(it, 6000) }
         // La limitation : celle de la route, sinon celle de TomTom (car_limit), bornée.
         val voiture = option?.route?.mode == "car"
@@ -538,7 +552,8 @@ class Navigation(
         if (maintenant - dessineA > 1000 && kotlin.math.abs(a - dessineDe) > 15) dessineGuidage(a)
         if (maintenant - reperesA > 5000) { reperesA = maintenant; gu.reperes.value = g.reperes(a, long?.radars.orEmpty() + radarsOfficiels, long?.stations.orEmpty()) }
         if (maintenant - trajetA > 2000) { trajetA = maintenant; gu.vignettes.trajet.value = publication.source()?.let { VignettesTrajet.Trajet(ConversionGuidage.trameTrajet(it), maintenant) } }
-        for (e in tour.evenements) when (e) {
+        // Une position estimée ne décide rien : ni recalcul, ni étape, ni arrivée (seul le vrai GPS les dit).
+        for (e in tour.evenements) if (!estimee || e == Evenement.PAUSE || e == Evenement.PARKINGS) when (e) {
             Evenement.RECALCUL -> { bandeauGardeJusqua = maintenant + 10_000; recalcule(portee, p.point, quiet = false) }
             Evenement.RAFRAICHIR -> recalcule(portee, p.point, quiet = true)
             Evenement.ETAPE_ATTEINTE -> {
@@ -553,6 +568,23 @@ class Navigation(
                 dis(Annonce("Vous roulez depuis près de deux heures. Pensez à faire une pause.", SorteAnnonce.ALERTE))
             }
         }
+    }
+
+    /**
+     * Le GPS se tait depuis 3 s alors que la voiture était sur l'itinéraire (un tunnel) : chaque seconde, la flèche avance
+     * sur l'itinéraire à la vitesse réelle (OBD) ou, faute de mieux, à la dernière vitesse du GPS, et le guidage suit.
+     */
+    private fun estimeSansGps(portee: CoroutineScope) {
+        val g = guide ?: return
+        if (option?.route?.mode != "car") return
+        val maintenant = horloge()
+        val reelle = vitesseReelle()
+        val a = estime.pas(maintenant, reelle, g.parcours.total) ?: return
+        val e = EstimeTunnel.sur(g.parcours, a)
+        val p = PositionCarte(e.point, e.cap, reelle ?: vitesse, PRECISION_ESTIMEE_M, maintenant, e.ligne)
+        carte.positionCalee(p)
+        estimeeMontree = true
+        recoit(p, portee, estimee = true)
     }
 
     /** Un nouvel itinéraire d'ici, avec ce que le trajet évitait (routeTo) ; [quiet] : sans changer le bandeau. */
@@ -570,6 +602,7 @@ class Navigation(
                 val ancien = guide ?: return@launch
                 option = o.copy(route = route)
                 if (nouvelle != null) aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))
+                estime.oublie()
                 guide = Guide(Parcours(route), d, debutTrajet, route.mode == "car", dits).also {
                     it.calculeA = horloge(); it.pauseDite = ancien.pauseDite; it.parkingsDemandes = ancien.parkingsDemandes
                 }
@@ -786,6 +819,9 @@ class Navigation(
 
     private companion object {
         const val VOIX = "voix"
+        /** Pendant l'estime, une position moins précise que cela (le réseau) est ignorée. */
+        const val PRECISION_TUNNEL_M = 60.0
+        const val PRECISION_ESTIMEE_M = 10.0
         /** En guidage, la carte revient d'elle-même derrière la voiture ce temps après le dernier geste du doigt. */
         const val REPRISE_MS = 8_000L
         /** « Se garer près de l'arrivée », replié pendant un zoom de jonction, reste encore ce temps après. */

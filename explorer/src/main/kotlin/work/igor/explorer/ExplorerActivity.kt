@@ -137,11 +137,14 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
 
     @Composable
     private fun Ecran() {
-        // Sur le socle (un trajet s'enregistre) : l'écran reste allumé, en plein de jour, baissé la nuit ; revu chaque minute.
+        // Sur le socle (un trajet s'enregistre) ou pendant un guidage : l'écran ne se met jamais en veille, et sa luminosité
+        // ne baisse pas d'elle-même (pleine de jour, réglée la nuit) ; revue chaque minute.
         val socle by explorer.trajetEnCours.debut.collectAsState()
-        LaunchedEffect(socle != null) {
+        val guidage by explorer.guidage.actif.collectAsState()
+        val allume = socle != null || guidage
+        LaunchedEffect(allume) {
             val w = window
-            if (socle == null) {
+            if (!allume) {
                 w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
                 return@LaunchedEffect

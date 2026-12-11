@@ -192,7 +192,7 @@ class PiloteRoute(
         // Coupé mais encore « en direct » : le délai de grâce du lien (`GraceLien`) court.
         val coupe = coupeDepuis ?: e.horsLigneDepuis
         val lienCoupe = e.lien == EtatLien.EnDirect && coupe != null
-        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, milieu.jonction, relais, e.relaisPermis, lienCoupe)
+        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, milieu.jonction, relais, e.relaisPermis, lienCoupe, vitesseObdKmh = vitesse, gpsMuet = e.releve == null)
 
         // Le mode dégradé suit ce que la colonne voudrait relayer.
         val voulu = guidage.vue(ambiance()).relaisVoulu
@@ -207,7 +207,7 @@ class PiloteRoute(
         val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, vitesse, fuseau, estDegrade) }
         frise = f
         val vignette = vignettes.vue(f, g.trame, vitesse, a, fuseau)
-        val guide = g.etat == EtatColonne.Guide || estDegrade
+        val guide = g.etat == EtatColonne.Guide || estDegrade || g.estimee
         val boutons = Boutons.vue(EntreeBoutons(g.etat, e.telephonePresent, guide, guidage.destination(), e.voix, e.maison, e.travail, e.wazeInstalle, e.largeurPx))
 
         val conso = consommation.instant(v.trajet, vitesse)

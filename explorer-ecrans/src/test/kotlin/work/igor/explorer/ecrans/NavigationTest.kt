@@ -109,7 +109,7 @@ class NavigationTest {
         val etat: ExplorerEtat, val geo: GeoFacticeGuidage, val carte: CarteFactice, val dit: MutableList<String>, val memoire: MemoireFactice,
     )
 
-    private fun TestScope.banc(memoire: MemoireFactice = MemoireFactice(), depart: ProchainDepart? = null, garee: String? = null, parleur: Parleur? = null): Banc {
+    private fun TestScope.banc(memoire: MemoireFactice = MemoireFactice(), depart: ProchainDepart? = null, garee: String? = null, parleur: Parleur? = null, obd: () -> Double? = { null }): Banc {
         val etat = ExplorerEtat()
         val geo = GeoFacticeGuidage().also { g -> garee?.let { g.garee = it } }
         val carte = CarteFactice()
@@ -117,7 +117,7 @@ class NavigationTest {
         backgroundScope.launch { LiaisonCarte(etat, carte).suis() }
         backgroundScope.launch {
             Navigation(etat, geo, carte, parleur ?: Parleur { dit += it }, memoire, horloge = { testScheduler.currentTime + T0 }, heure = { "12:00" },
-                prochainDepart = depart?.let { d -> { d } }).suis()
+                prochainDepart = depart?.let { d -> { d } }, vitesseReelle = obd).suis()
         }
         runCurrent()
         return Banc(etat, geo, carte, dit, memoire)
@@ -727,6 +727,61 @@ class NavigationTest {
         c.zoomCarrefour(false)
         assertFalse(c.reglages.value.zoomCarrefour)
         assertTrue(c.reglages.value.enTexte().contains("carrefour=non"))
+    }
+
+    /** En route vers Pontoise, le GPS donne la 3e centaine de mètres à 50 km/h, puis se tait (un tunnel) [silence] ms. */
+    private fun TestScope.dansLeTunnel(obd: () -> Double?, silence: Long): Banc {
+        val b = banc(obd = obd)
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(1_000); va(b, 2.0)
+        advanceTimeBy(1_000); va(b, 3.0)
+        advanceTimeBy(silence); runCurrent()
+        return b
+    }
+
+    @Test fun `tunnel - without GPS the arrow keeps going along the route at the OBD speed`() = runTest {
+        val b = dansLeTunnel({ 20.0 }, 6_000)
+        val p = assertNotNull(b.carte.positionCalee).let { b.carte.positionCalee!! }
+        // 300 m, puis 6 s à 20 m/s : vers 420 m, sur la trace (même longitude).
+        assertEquals(4.2, (p.point.lat - GeoFacticeGuidage.LAT0) / GeoFacticeGuidage.PAS, 0.25)
+        assertEquals(GeoFacticeGuidage.LON, p.point.lon, 1e-6)
+        assertEquals(0.0, p.cap!!, 2.0)
+        assertNotNull("le repère glisse sur la route", p.ligne)
+        assertTrue(b.etat.guidage.actif.value)
+    }
+
+    @Test fun `tunnel - without OBD the last GPS speed is kept`() = runTest {
+        val b = dansLeTunnel({ null }, 6_000)
+        val p = b.carte.positionCalee!!
+        // 50 km/h (13,9 m/s) pendant 6 s : vers 383 m.
+        assertEquals(3.83, (p.point.lat - GeoFacticeGuidage.LAT0) / GeoFacticeGuidage.PAS, 0.25)
+    }
+
+    @Test fun `tunnel - a coarse network position does not pull the arrow back, a GPS fix ends the estimate`() = runTest {
+        val b = dansLeTunnel({ 20.0 }, 6_000)
+        // Une position réseau à 500 m de précision, en arrière : ignorée.
+        b.carte.recoit(PositionCarte(PointGeo(GeoFacticeGuidage.LAT0 + 1 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), null, null, 500.0, T0 + testScheduler.currentTime))
+        runCurrent()
+        advanceTimeBy(1_000); runCurrent()
+        assertTrue((b.carte.positionCalee!!.point.lat - GeoFacticeGuidage.LAT0) / GeoFacticeGuidage.PAS > 4.0)
+        // La sortie du tunnel : le GPS reprend.
+        va(b, 6.0)
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(6.0, (b.carte.positionCalee!!.point.lat - GeoFacticeGuidage.LAT0) / GeoFacticeGuidage.PAS, 0.3)
+    }
+
+    @Test fun `tunnel - the estimate reaching the end does not end the guidance nor ask a new route`() = runTest {
+        val b = banc(obd = { 20.0 })
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(1_000); va(b, 27.0)
+        advanceTimeBy(1_000); va(b, 28.0)
+        val routes = b.geo.nombre("route")
+        // 20 s de tunnel à 20 m/s : l'estime atteint la fin (3 km) ; seule une vraie position dit l'arrivée.
+        advanceTimeBy(20_000); runCurrent()
+        assertTrue(b.etat.guidage.actif.value)
+        assertEquals(routes, b.geo.nombre("route"))
     }
 
     private companion object {
