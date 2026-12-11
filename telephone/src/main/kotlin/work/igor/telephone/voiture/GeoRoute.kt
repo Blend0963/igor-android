@@ -13,7 +13,7 @@ import work.igor.voiture.ecrans.route.LieuTrouve
 import work.igor.voiture.ecrans.route.PrixStations
 import work.igor.voiture.ecrans.route.ReponseGeo
 import work.igor.voiture.ecrans.route.StationTrouvee
-import work.igor.voiture.guidage.StationPrix
+import work.igor.commun.guidage.frise.StationPrix
 import work.igor.voiture.igor.StationRoute
 import kotlin.math.roundToInt
 

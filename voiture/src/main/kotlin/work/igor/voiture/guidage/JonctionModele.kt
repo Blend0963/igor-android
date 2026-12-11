@@ -1,5 +1,7 @@
 package work.igor.voiture.guidage
 
+import work.igor.commun.guidage.frise.*
+
 import work.igor.commun.guidage.CodeVoies
 import work.igor.commun.guidage.JonctionTrame
 import work.igor.commun.guidage.VirageTrame

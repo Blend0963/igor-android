@@ -2,7 +2,7 @@ package work.igor.voiture.ecrans.degrade
 
 import work.igor.commun.guidage.RadarTrame
 import work.igor.voiture.ecrans.Textes
-import work.igor.voiture.guidage.Mots
+import work.igor.commun.guidage.frise.Mots
 import work.igor.voiture.trajet.QuestionReprise
 import kotlin.math.ceil
 

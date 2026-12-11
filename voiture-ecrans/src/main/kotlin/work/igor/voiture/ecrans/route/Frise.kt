@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.frise.*
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,15 +55,18 @@ import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
-import work.igor.voiture.guidage.EtiquetteFrise
-import work.igor.voiture.guidage.Frise
-import work.igor.voiture.guidage.GroupeFrise
-import work.igor.voiture.guidage.IconeFrise
-import work.igor.voiture.guidage.SorteEtiquette
-import work.igor.voiture.guidage.SorteFrise
-import work.igor.voiture.guidage.TeinteFrise
-import work.igor.voiture.guidage.VueFrise
-import work.igor.voiture.ecrans.route.IconesFrise.pastille
+import work.igor.commun.guidage.frise.EtiquetteFrise
+import work.igor.commun.guidage.frise.Frise
+import work.igor.commun.guidage.frise.GroupeFrise
+import work.igor.commun.guidage.frise.IconeFrise
+import work.igor.commun.guidage.frise.SorteEtiquette
+import work.igor.commun.guidage.frise.SorteFrise
+import work.igor.commun.guidage.frise.TeinteFrise
+import work.igor.commun.guidage.frise.VueFrise
+import work.igor.frise.IconesFrise.pastille
+import work.igor.frise.PastilleFrise
+import work.igor.frise.badge
+import work.igor.frise.teinteIgor
 
 /*
  * La frise « devant vous » (croquis 68, écran 2 ; croquis 79, variante A), sous le milieu ET la colonne de droite :
@@ -151,7 +156,7 @@ private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, mod
                 val s = g.second ?: continue
                 val c = Offset(px(g.x) + Frise.SECOND_DX_DP.dp.toPx(), y + Frise.SECOND_DY_DP.dp.toPx())
                 pastille(s, c, Frise.RAYON_SECOND_DP.dp.toPx(), 2.5.dp.toPx(), if (g.passe) 0.4f else 1f)
-                if (g.compteSecond > 1) badge(mesure, g.compteSecond, c + Offset(7.dp.toPx(), 6.dp.toPx()), 6.5.dp.toPx(), 9.5f)
+                if (g.compteSecond > 1) badge(mesure, g.compteSecond, c + Offset(7.dp.toPx(), 6.dp.toPx()), 6.5.dp.toPx(), 9.5f, Barlow)
             }
             for (g in vue.groupes.asReversed()) {
                 val c = Offset(px(g.x), y)
@@ -159,7 +164,7 @@ private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, mod
                 if (g.id == choisi) drawCircle(Couleurs.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
                 // Proche (un radar à moins de 1,5 km…) : le contour s'épaissit, sans halo.
                 pastille(g.principal, c, r, if (g.bat) 4.5.dp.toPx() else contour, a)
-                if (g.compte > 1) badge(mesure, g.compte, c + Offset(r * 0.78f, -r * 0.78f), 8.5.dp.toPx(), 12f)
+                if (g.compte > 1) badge(mesure, g.compte, c + Offset(r * 0.78f, -r * 0.78f), 8.5.dp.toPx(), 12f, Barlow)
             }
         }
         // Les étiquettes d'abord (les groupes, posés ensuite, gardent le dessus là où les cibles se croisent).
@@ -169,14 +174,6 @@ private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, mod
             Box(Modifier.offset(x = x - CIBLE / 2, y = AXE - CIBLE / 2).size(CIBLE).cible(FriseCouleurs.nom(g)) { onPoint(g.id) })
         }
     }
-}
-
-/** Le nombre d'un groupe : un petit rond clair cerclé de sombre. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.badge(mesure: androidx.compose.ui.text.TextMeasurer, n: Int, c: Offset, r: Float, taille: Float) {
-    drawCircle(Couleurs.fond, r + 1.25.dp.toPx(), c)
-    drawCircle(Couleurs.texte, r - 1.dp.toPx(), c)
-    val t = mesure.measure(if (n > 9) "9+" else "$n", TextStyle(color = Couleurs.fond, fontSize = taille.sp, fontFamily = Barlow, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center))
-    drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f))
 }
 
 /** Une étiquette de la rangée du dessous : la météo (pastille carrée, nom et longueur), ou un prix. */

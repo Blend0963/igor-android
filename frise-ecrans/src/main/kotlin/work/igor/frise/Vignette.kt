@@ -1,6 +1,5 @@
-package work.igor.voiture.ecrans.route
+package work.igor.frise
 
-import work.igor.voiture.ecrans.BarreFluide
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,16 +28,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import work.igor.voiture.ecrans.Barlow
-import work.igor.voiture.ecrans.CIBLE
-import work.igor.voiture.ecrans.Couleurs
-import work.igor.voiture.ecrans.Texte
-import work.igor.voiture.ecrans.cible
-import work.igor.voiture.guidage.LigneVignette
-import work.igor.voiture.guidage.MembreGroupe
-import work.igor.voiture.guidage.SorteFrise
-import work.igor.voiture.guidage.Ton
-import work.igor.voiture.guidage.VueVignette
+import work.igor.commun.guidage.frise.LigneVignette
+import work.igor.commun.guidage.frise.MembreGroupe
+import work.igor.commun.guidage.frise.SorteFrise
+import work.igor.commun.guidage.frise.Ton
+import work.igor.commun.guidage.frise.VueVignette
 
 /*
  * La vignette d'un point de la frise (croquis 68, écran 2 ; igor-drive-card openPop de l'original) : radar (limite,
@@ -52,7 +46,7 @@ import work.igor.voiture.guidage.VueVignette
  * pointe dans la largeur, quand la vignette est poussée contre un bord), par-dessus le milieu et la colonne de droite.
  */
 
-/** La largeur d'une vignette sur la planche. */
+/** La largeur d'une vignette sur la planche de l'autoradio (et sur le téléphone ; 280 dp sur un écran large). */
 val LARGEUR_VIGNETTE: Dp = 262.dp
 
 /**
@@ -61,52 +55,52 @@ val LARGEUR_VIGNETTE: Dp = 262.dp
  */
 @Composable
 fun Vignette(
-    vue: VueVignette, modifier: Modifier = Modifier, flecheX: Float = 0.5f, onToucher: () -> Unit, onAjouterEtape: (() -> Unit)? = null,
-    onLigne: (String) -> Unit = {},
+    vue: VueVignette, h: HabillageFrise, modifier: Modifier = Modifier, flecheX: Float = 0.5f, largeur: Dp = LARGEUR_VIGNETTE,
+    onToucher: () -> Unit, onAjouterEtape: (() -> Unit)? = null, onLigne: (String) -> Unit = {},
 ) {
     val k = teinteIgor(vue.teinte)
     val forme = RoundedCornerShape(14.dp)
-    Column(modifier.width(LARGEUR_VIGNETTE)) {
+    Column(modifier.width(largeur)) {
         Column(
-            Modifier.fillMaxWidth().clip(forme).background(Couleurs.carte2).border(1.dp, k.copy(alpha = 0.53f), forme)
-                .cible("Garder la vignette", onClick = onToucher).padding(start = 13.dp, end = 13.dp, top = 10.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().clip(forme).background(CouleursFrise.carte2).border(1.dp, k.copy(alpha = 0.53f), forme)
+                .cibleFrise(h, "Garder la vignette", onClick = onToucher).padding(start = 13.dp, end = 13.dp, top = 10.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             // Un nom long (une station) passe sur deux lignes plutôt que d'être coupé.
             Row(verticalAlignment = Alignment.Top) {
                 IconeDessinee(vue.icone, k, 26.dp)
-                Texte(vue.titre, 19, poids = FontWeight.Medium, lignes = 2, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                TexteFrise(vue.titre, 19, CouleursFrise.texte, poids = FontWeight.Medium, lignes = 2, modifier = Modifier.weight(1f).padding(start = 8.dp), police = h.police)
                 // Un groupe dit ses distances dessous (« entre 2,6 et 3,3 km ») : le titre garde la place.
-                if (vue.membres.isEmpty()) Texte(if (vue.distance == "ici") "ici" else "dans ${vue.distance}", 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+                if (vue.membres.isEmpty()) TexteFrise(if (vue.distance == "ici") "ici" else "dans ${vue.distance}", 14, CouleursFrise.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp, top = 4.dp), police = h.police)
             }
             when {
-                vue.membres.isNotEmpty() -> Groupe(vue, onLigne)
-                vue.sorte == SorteFrise.Meteo -> Meteo(vue, k)
+                vue.membres.isNotEmpty() -> Groupe(vue, h, onLigne)
+                vue.sorte == SorteFrise.Meteo -> Meteo(vue, k, h)
                 else -> {
-                    if (vue.sousTitre.isNotEmpty()) Texte(vue.sousTitre, 14, Couleurs.pale, lignes = 2)
-                    if (vue.quand.isNotEmpty()) Texte(vue.quand, 14, Couleurs.pale, lignes = 1)
-                    vue.attente?.let { Texte(it, 14, Couleurs.sourd, lignes = 1) }
-                    for (l in vue.lignes) Ligne(l)
+                    if (vue.sousTitre.isNotEmpty()) TexteFrise(vue.sousTitre, 14, CouleursFrise.pale, lignes = 2, police = h.police)
+                    if (vue.quand.isNotEmpty()) TexteFrise(vue.quand, 14, CouleursFrise.pale, lignes = 1, police = h.police)
+                    vue.attente?.let { TexteFrise(it, 14, CouleursFrise.sourd, lignes = 1, police = h.police) }
+                    for (l in vue.lignes) Ligne(l, h)
                 }
             }
             if (onAjouterEtape != null) {
                 val f = RoundedCornerShape(12.dp)
                 Row(
-                    Modifier.padding(top = 6.dp).fillMaxWidth().clip(f).background(Couleurs.teinte(Couleurs.violet, 0.2f))
-                        .border(1.dp, Couleurs.violet.copy(alpha = 0.55f), f).cible("Ajouter en étape", onClick = onAjouterEtape),
+                    Modifier.padding(top = 6.dp).fillMaxWidth().clip(f).background(CouleursFrise.teinte(CouleursFrise.violet, 0.2f))
+                        .border(1.dp, CouleursFrise.violet.copy(alpha = 0.55f), f).cibleFrise(h, "Ajouter en étape", onClick = onAjouterEtape),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PictoRoute("map-marker-plus", Couleurs.violet, 22.dp)
-                    Texte("Ajouter en étape", 16, Couleurs.violet, FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 8.dp))
+                    PictoRoute("map-marker-plus", CouleursFrise.violet, 22.dp)
+                    TexteFrise("Ajouter en étape", 16, CouleursFrise.violet, poids = FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 8.dp), police = h.police)
                 }
             }
-            BarreFluide(vue.barre.toFloat(), k, Modifier.padding(top = 8.dp).fillMaxWidth().height(3.dp), rayonPart = 2.dp)
+            h.barre(vue.barre.toFloat(), k, Modifier.padding(top = 8.dp).fillMaxWidth().height(3.dp))
         }
         // La pointe, vers le point de la frise.
         Canvas(Modifier.fillMaxWidth().height(8.dp)) {
             val x = size.width * flecheX.coerceIn(0.1f, 0.9f)
             val p = Path().apply { moveTo(x - 8.dp.toPx(), 0f); lineTo(x + 8.dp.toPx(), 0f); lineTo(x, size.height); close() }
-            drawPath(p, Couleurs.carte2)
+            drawPath(p, CouleursFrise.carte2)
             drawLine(k.copy(alpha = 0.53f), Offset(x - 8.dp.toPx(), 0f), Offset(x, size.height), 1.dp.toPx())
             drawLine(k.copy(alpha = 0.53f), Offset(x + 8.dp.toPx(), 0f), Offset(x, size.height), 1.dp.toPx())
         }
@@ -115,40 +109,40 @@ fun Vignette(
 
 /** La météo : « pendant 12 km · vers 18:05 », « à l'heure où vous y passerez », le conseil dans sa teinte. */
 @Composable
-private fun Meteo(vue: VueVignette, k: Color) {
+private fun Meteo(vue: VueVignette, k: Color, h: HabillageFrise) {
     val sur = vue.lignes.firstOrNull { it.nom == "Sur" }?.valeur
     val conseil = vue.lignes.firstOrNull { it.nom == "Conseil" }?.valeur
     if (sur != null || vue.quand.isNotEmpty()) {
         Text(
             buildAnnotatedString {
-                if (sur != null) { append("pendant "); withStyle(SpanStyle(color = Couleurs.texte)) { append(sur) } }
+                if (sur != null) { append("pendant "); withStyle(SpanStyle(color = CouleursFrise.texte)) { append(sur) } }
                 if (sur != null && vue.quand.isNotEmpty()) append(" · ")
-                if (vue.quand.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.texte)) { append(vue.quand) }
+                if (vue.quand.isNotEmpty()) withStyle(SpanStyle(color = CouleursFrise.texte)) { append(vue.quand) }
             },
-            maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 16.sp, fontFamily = Barlow),
+            maxLines = 1, softWrap = false, style = TextStyle(color = CouleursFrise.pale, fontSize = 16.sp, fontFamily = h.police),
         )
     }
-    if (vue.sousTitre.isNotEmpty()) Texte(vue.sousTitre, 14, Couleurs.pale, lignes = 1)
-    if (!conseil.isNullOrEmpty()) Texte(conseil, 14, k, lignes = 2, modifier = Modifier.padding(top = 2.dp))
+    if (vue.sousTitre.isNotEmpty()) TexteFrise(vue.sousTitre, 14, CouleursFrise.pale, lignes = 1, police = h.police)
+    if (!conseil.isNullOrEmpty()) TexteFrise(conseil, 14, k, lignes = 2, modifier = Modifier.padding(top = 2.dp), police = h.police)
 }
 
 /** Une ligne : pictogramme, nom, valeur dans la couleur de son ton. */
 @Composable
-private fun Ligne(l: LigneVignette) {
+private fun Ligne(l: LigneVignette, h: HabillageFrise) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        PictoRoute(l.picto, Couleurs.sourd, 16.dp)
-        Texte(l.nom, 14, Couleurs.pale, lignes = 1, modifier = Modifier.weight(1f).padding(start = 6.dp))
-        Texte(l.valeur, 15, couleurTon(l.ton), lignes = 1, modifier = Modifier.padding(start = 6.dp))
+        PictoRoute(l.picto, CouleursFrise.sourd, 16.dp)
+        TexteFrise(l.nom, 14, CouleursFrise.pale, lignes = 1, modifier = Modifier.weight(1f).padding(start = 6.dp), police = h.police)
+        TexteFrise(l.valeur, 15, couleurTon(l.ton), lignes = 1, modifier = Modifier.padding(start = 6.dp), police = h.police)
     }
 }
 
 /** La couleur d'un ton de ligne. */
 fun couleurTon(t: Ton): Color = when (t) {
-    Ton.Normal -> Couleurs.texte
-    Ton.Bon -> Couleurs.vert
-    Ton.Alerte -> Couleurs.ambre
-    Ton.Mauvais -> Couleurs.rouge
-    Ton.Discret -> Couleurs.sourd
+    Ton.Normal -> CouleursFrise.texte
+    Ton.Bon -> CouleursFrise.vert
+    Ton.Alerte -> CouleursFrise.ambre
+    Ton.Mauvais -> CouleursFrise.rouge
+    Ton.Discret -> CouleursFrise.sourd
 }
 
 /** Les lignes d'un groupe montrées (60 de haut chacune : une cible) ; au-delà, « et 3 autres ». */
@@ -156,22 +150,22 @@ private const val LIGNES_GROUPE = 4
 
 /** Un groupe : « entre 2,6 et 3,3 km · vers 17:03 », puis ses points, chacun touchable (sa vignette). */
 @Composable
-private fun Groupe(vue: VueVignette, onLigne: (String) -> Unit) {
-    Texte(listOf(vue.sousTitre, vue.quand).filter { it.isNotEmpty() }.joinToString(" · "), 14, Couleurs.pale, lignes = 1)
-    for (m in vue.membres.take(LIGNES_GROUPE)) LigneGroupe(m, onLigne)
+private fun Groupe(vue: VueVignette, h: HabillageFrise, onLigne: (String) -> Unit) {
+    TexteFrise(listOf(vue.sousTitre, vue.quand).filter { it.isNotEmpty() }.joinToString(" · "), 14, CouleursFrise.pale, lignes = 1, police = h.police)
+    for (m in vue.membres.take(LIGNES_GROUPE)) LigneGroupe(m, h, onLigne)
     val reste = vue.membres.size - LIGNES_GROUPE
-    if (reste > 0) Texte("et $reste autre" + (if (reste > 1) "s" else "") + " plus loin", 13, Couleurs.sourd, lignes = 1)
-    Texte("touchez une ligne : sa vignette", 13, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(top = 2.dp))
+    if (reste > 0) TexteFrise("et $reste autre" + (if (reste > 1) "s" else "") + " plus loin", 13, CouleursFrise.sourd, lignes = 1, police = h.police)
+    TexteFrise("touchez une ligne : sa vignette", 13, CouleursFrise.sourd, lignes = 1, modifier = Modifier.padding(top = 2.dp), police = h.police)
 }
 
 @Composable
-private fun LigneGroupe(m: MembreGroupe, onLigne: (String) -> Unit) {
+private fun LigneGroupe(m: MembreGroupe, h: HabillageFrise, onLigne: (String) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(CIBLE).cible(m.nom) { onLigne(m.id) },
+        Modifier.fillMaxWidth().height(h.cible).cibleFrise(h, m.nom) { onLigne(m.id) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconeDessinee(m.icone, teinteIgor(m.icone.teinte), 20.dp)
-        Texte(m.nom, 15, Couleurs.texte, lignes = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
-        Texte(m.distance, 15, Couleurs.texte, lignes = 1, modifier = Modifier.padding(start = 6.dp))
+        TexteFrise(m.nom, 15, CouleursFrise.texte, lignes = 1, modifier = Modifier.weight(1f).padding(start = 8.dp), police = h.police)
+        TexteFrise(m.distance, 15, CouleursFrise.texte, lignes = 1, modifier = Modifier.padding(start = 6.dp), police = h.police)
     }
 }

@@ -11,9 +11,9 @@ import work.igor.voiture.guidage.LieuChoisi
 import work.igor.voiture.guidage.Milieu
 import work.igor.voiture.guidage.VueBoutons
 import work.igor.voiture.guidage.VueDuMilieu
-import work.igor.voiture.guidage.VueFrise
+import work.igor.commun.guidage.frise.VueFrise
 import work.igor.voiture.guidage.VueGuidage
-import work.igor.voiture.guidage.VueVignette
+import work.igor.commun.guidage.frise.VueVignette
 import work.igor.voiture.igor.SortieIgor
 import work.igor.voiture.trajet.QuestionReprise
 

@@ -1,6 +1,7 @@
 package work.igor.voiture.ecrans.degrade
 
-import work.igor.voiture.ecrans.route.PictosRoute
+import work.igor.frise.*
+
 
 /**
  * Les tracés propres aux écrans du mode dégradé (24 × 24, Material Design Icons, licence Apache 2.0). La flèche du
