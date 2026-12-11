@@ -41,6 +41,7 @@ object PoignetMontre {
         MusiqueMontre.branche(c, portee)
         GuidageMontre.branche(portee)
         MaisonMontre.branche(c, portee)
+        FinMontreApp.branche(c, portee)
     }
 
     /** Un appui de la montre (M2). Rien ne lève : une erreur ne fait rien. */
@@ -49,6 +50,8 @@ object PoignetMontre {
             SorteDemande.TrouverTelephone, SorteDemande.TrouverTelephoneFin -> TrouverMontre.demande(ctx, d.sorte)
             SorteDemande.Musique -> MusiqueMontre.commande(ctx, d.action)
             SorteDemande.Meteo -> MeteoMontre.demande(ctx)
+            SorteDemande.Agenda -> FinMontreApp.demandeAgenda(ctx)
+            SorteDemande.Position -> FinMontreApp.demandePosition(ctx)
             else -> {}
         }
     }
@@ -105,7 +108,7 @@ object MeteoMontre {
     }
 
     /** La dernière position connue d'Android, si Igor a le droit de la lire et qu'elle est récente ; sinon null. */
-    private fun position(ctx: Context): Location? {
+    internal fun position(ctx: Context): Location? {
         val fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val grossiere = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fine && !grossiere) return null
