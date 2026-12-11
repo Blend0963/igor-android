@@ -3,6 +3,7 @@ package work.igor.telephone.musique
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -131,6 +132,8 @@ fun ReconnuesPage(onRetour: () -> Unit) {
         }
     }
 
+    // Le retour ferme d'abord la confirmation, puis la recherche ; ensuite la page (MainActivity).
+    BackHandler(enabled = confirme || recherche != null) { if (confirme) confirme = false else recherche = null }
     val vues = liste?.let { e.visibles(it) }
     Box(Modifier.fillMaxSize().background(work.igor.telephone.IgorColors.fond).statusBarsPadding().navigationBarsPadding()) {
         PageReconnuesVue(
@@ -178,6 +181,7 @@ fun BoxScope.HoteReconnues() {
     val t = maintenant()
     var montree by remember { mutableStateOf<Reconnue?>(null) }
     LaunchedEffect(fiche) { if (fiche != null) montree = fiche }
+    BackHandler(enabled = fiche != null) { ReconnuesTel.ferme() }
     Volet(fiche != null, ReconnuesTel::ferme) {
         val r = montree ?: return@Volet
         val enceinte = ReconnuesTel.lecteur?.let { House.store.states.value[it]?.name ?: "l'Enceinte du salon" }
