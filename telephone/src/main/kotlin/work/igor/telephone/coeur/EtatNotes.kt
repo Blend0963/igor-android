@@ -32,8 +32,10 @@ data class NotesEtat(
     val file: FileNotes = FileNotes(emptyList()),
     val recherche: String = "",
     val ouverte: String? = null,
-    /** Le texte en cours d'écriture de la note ouverte (null : lecture). */
+    /** Le texte en cours d'écriture de la note ouverte, sans son titre (null : lecture). */
     val edition: String? = null,
+    /** Le champ « Titre » de l'écriture : vide, le titre est automatique. */
+    val titreEdition: String = "",
     val saisie: String = "",
     val feuille: FeuilleNote? = null,
     val dit: String? = null,
@@ -60,6 +62,9 @@ data class NotesEtat(
         if (t.isEmpty() || ouverte != id) return copy(dictee = false)
         return copy(saisie = (saisie.trimEnd() + " " + t).trim().take(SAISIE_MAX), dictee = false)
     }
+
+    /** « Modifier » : le titre choisi va dans son champ, le reste dans l'éditeur. */
+    fun modifie(n: Note): NotesEtat = TitreNote.separe(n.corps).let { (titre, texte) -> copy(edition = texte, titreEdition = titre, feuille = null) }
 
     /** Remplace (ou ajoute) une note de la copie. */
     fun avec(n: Note): NotesEtat = copy(notes = (notes ?: emptyList()).filter { it.id != n.id } + n)
@@ -125,4 +130,46 @@ object SaisieListe {
     fun elements(saisie: String): List<String> =
         saisie.split(Regex("\r?\n")).flatMap { ligne -> ligne.replace(MARQUE, "").split(Regex(",|;|\\s+et\\s+")) }
             .map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+/**
+ * Le titre choisi d'une note (conception du 11 décembre 2026, § 1) : la première ligne non vide du texte, quand c'est un
+ * titre Markdown de niveau 1 (`# …`). Sans lui, le titre est automatique : celui d'Igor si la note lui est ouverte,
+ * sinon sa première ligne (c'est le cœur qui le choisit et le renvoie).
+ */
+object TitreNote {
+    private val TETE = Regex("""^#[ \t]+(.*\S)\s*$""")
+    private val MARQUES = Regex("""^(#{1,6}[ \t]+|[-*+] \[[ xX]] |[-*+] |> |\d+\. )""")
+
+    /** Le titre choisi (vide s'il n'y en a pas) et le texte sans lui ni les lignes vides qui le suivent. */
+    fun separe(corps: String): Pair<String, String> {
+        val lignes = corps.split("\n")
+        val i = lignes.indexOfFirst { it.isNotBlank() }
+        val m = if (i >= 0) TETE.matchEntire(lignes[i].trim()) else null
+        if (m == null) return "" to corps
+        return m.groupValues[1].trim() to lignes.drop(i + 1).dropWhile { it.isBlank() }.joinToString("\n")
+    }
+
+    /** Le texte avec son titre en tête ; un titre vide n'ajoute rien. */
+    fun assemble(titre: String, texte: String): String {
+        val t = propre(titre)
+        if (t.isEmpty()) return texte
+        return if (texte.isBlank()) "# $t\n" else "# $t\n\n" + texte.trimStart('\n', '\r')
+    }
+
+    /** Ce qu'« Enregistrer » envoie : le texte d'origine tel quel si ni le titre ni le texte n'ont changé. */
+    fun enregistre(origine: String, titre: String, texte: String): String =
+        if (separe(origine) == (propre(titre) to texte)) origine else assemble(titre, texte)
+
+    /** Le texte d'une nouvelle note : vide sans titre (plus de « # Nouvelle note »). */
+    fun creation(titre: String): String = assemble(titre, "")
+
+    /** Le titre montré en attendant le cœur : le titre choisi, sinon la première ligne sans ses marques. */
+    fun provisoire(corps: String): String? {
+        separe(corps).first.takeIf { it.isNotEmpty() }?.let { return it.take(80) }
+        val l = corps.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
+        return l.replace(MARQUES, "").trim().take(80).ifEmpty { null }
+    }
+
+    private fun propre(titre: String) = titre.replace(Regex("""\s+"""), " ").trim()
 }

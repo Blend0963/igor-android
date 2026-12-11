@@ -52,5 +52,5 @@ class NotesShots {
 
     @Test fun nouvelleListe() = paparazzi.snapshot { NotesVue(NotesEtat(notes = notes, feuille = FeuilleNote.Nouvelle(SorteNote.LISTE, "Courses", commune = true)), NotesActions(), maintenant, zone, onglets = onglets) }
 
-    @Test fun edition() = paparazzi.snapshot { NotesVue(NotesEtat(notes = notes, ouverte = idees.id, edition = idees.corps), NotesActions(), maintenant, zone) }
+    @Test fun edition() = paparazzi.snapshot { NotesVue(NotesEtat(notes = notes, ouverte = idees.id).modifie(idees), NotesActions(), maintenant, zone) }
 }

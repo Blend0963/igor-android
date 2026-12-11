@@ -201,11 +201,13 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
         onFeuille = { e = e.copy(feuille = it) },
         onCreer = {
             val f = e.feuille as? FeuilleNote.Nouvelle ?: return@NotesActions
-            val titre = f.titre.trim().ifEmpty { if (f.sorte == SorteNote.LISTE) "Courses" else "Nouvelle note" }
-            val n = NouvelleNote(ClientNotes.nouvelId(), "# $titre\n", f.sorte, commune = f.sorte == SorteNote.LISTE && f.commune)
+            // Sans titre, le texte reste vide : le cœur choisira le titre (Igor si la note lui est ouverte, sinon sa
+            // première ligne). « Nouvelle note » ou « Courses » ne s'affiche qu'en attendant sa réponse.
+            val n = NouvelleNote(ClientNotes.nouvelId(), TitreNote.creation(f.titre), f.sorte, commune = f.sorte == SorteNote.LISTE && f.commune)
+            val titre = TitreNote.provisoire(n.corps) ?: if (f.sorte == SorteNote.LISTE) "Courses" else "Nouvelle note"
             val maintenant = System.currentTimeMillis()
             val locale = Note(n.id, "", n.commune, n.sorte, titre, n.corps, emptyList(), false, n.igor, n.local, 1, maintenant, maintenant, "telephone", false)
-            geste(Attente.Cree(n)) { it.avec(locale).copy(feuille = null, ouverte = n.id, edition = if (n.sorte == SorteNote.NOTE) n.corps else null) }
+            geste(Attente.Cree(n)) { s -> s.avec(locale).copy(feuille = null, ouverte = n.id).let { if (n.sorte == SorteNote.NOTE) it.modifie(locale) else it.copy(edition = null) } }
         },
         onCase = { ligne ->
             val n = e.courante ?: return@NotesActions
@@ -231,7 +233,7 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
         onAnnulerDictee = dictee::annule,
         onViderPanier = { e.courante?.let { ops(it.id, OpListe.VidePanier) } },
         onEcouter = { e.courante?.let { n -> LectureVoix.bascule(ctx, ResumeNote.parole(n)) { why -> e = e.copy(dit = why) } } },
-        onModifier = { e.courante?.let { n -> e = e.copy(edition = n.corps, feuille = null) } },
+        onModifier = { e.courante?.let { n -> e = e.modifie(n) } },
         onCopier = { id ->
             e.note(id)?.let { n ->
                 runCatching {
@@ -242,11 +244,14 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
             e = e.copy(feuille = null, dit = "Texte copié.")
         },
         onEdition = { e = e.copy(edition = it.take(ClientNotes.CORPS_MAX)) },
+        onTitreEdition = { e = e.copy(titreEdition = it.take(80)) },
         onEnregistrer = {
             val n = e.courante ?: return@NotesActions
-            val corps = e.edition ?: return@NotesActions
+            val texte = e.edition ?: return@NotesActions
+            // Titre rempli : la ligne « # titre » est remise en tête ; vide : rien, le titre redevient automatique.
+            val corps = TitreNote.enregistre(n.corps, e.titreEdition, texte).take(ClientNotes.CORPS_MAX)
             if (corps == n.corps) { e = e.copy(edition = null); return@NotesActions }
-            val titre = corps.lineSequence().map { it.trim().trimStart('#', ' ') }.firstOrNull { it.isNotEmpty() }?.take(80) ?: n.titre
+            val titre = TitreNote.provisoire(corps) ?: n.titre
             geste(Attente.Envoie(n.id, corps, n.version)) { it.avec(n.copy(corps = corps, titre = titre)).copy(edition = null) }
         },
         onAnnulerEdition = { e = e.copy(edition = null) },
