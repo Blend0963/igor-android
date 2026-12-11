@@ -35,7 +35,8 @@ fun CoeurPage(depart: OngletCoeur, admin: Boolean, onRetour: () -> Unit, ouvrirF
             o.ouverture.agenda && OngletCoeur.AGENDA in visibles -> actif = OngletCoeur.AGENDA
         }
     }
-    val onglets: @Composable () -> Unit = { Onglets(actif, visibles) { actif = it } }
+    // Un onglet choisi à la main : la demande est servie, elle ne se rejoue pas au retour sur Agenda ou Notes.
+    val onglets: @Composable () -> Unit = { Onglets(actif, visibles) { actif = it; demande = null } }
     when (actif) {
         OngletCoeur.FILS -> FilsPage(onRetour, admin, onglets, ouvrirFil)
         OngletCoeur.MEMOIRE -> MemoirePage(onRetour, onExporter = { ctx.exporte(it) }, onglets = onglets)
