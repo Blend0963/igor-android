@@ -34,6 +34,12 @@ import work.igor.commun.coeur.Repete
 import work.igor.commun.coeur.Reveil
 import work.igor.commun.coeur.TypeReglage
 import kotlinx.serialization.json.JsonObject
+import work.igor.commun.coeur.Agenda
+import work.igor.commun.coeur.CalendrierAgenda
+import work.igor.commun.coeur.OccurrenceAgenda
+import work.igor.commun.coeur.SorteCalendrier
+import work.igor.commun.coeur.Synchro
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -162,4 +168,38 @@ class CoeurShots {
             extras = work.igor.telephone.ExtrasConversation(listOf(ImageJointe("image/jpeg", ByteArray(300_000))), {}, {}, {}, {}, null),
         )
     }
+
+    // ── Agenda (croquis 91) ──────────────────────────────────────────────
+    private fun le(j: Int, h: Int, m: Int = 0) = ZonedDateTime.of(2026, 12, j, h, m, 0, 0, zone).toInstant().toEpochMilli()
+    private val agenda = Agenda("Europe/Paris", listOf(
+        CalendrierAgenda("c-p", "Personnel", 0xFF4FC3D9, SorteCalendrier.NEXTCLOUD, true, true, true),
+        CalendrierAgenda("c-t", "Travail", 0xFFE2A94A, SorteCalendrier.NEXTCLOUD, true, true, false),
+        CalendrierAgenda("c-m", "Maison", 0xFFB48CE0, SorteCalendrier.LOCAL, true, true, false),
+        CalendrierAgenda("c-a", "Anniversaires", 0xFF7FB58F, SorteCalendrier.NEXTCLOUD, false, true, false),
+    ), Synchro("ok", maintenant, null))
+    private val evenements = listOf(
+        OccurrenceAgenda("a1", "a1", "c-a", "Anniversaire de Léa", le(5, 0), le(6, 0), true, lectureSeule = true),
+        OccurrenceAgenda("a2", "a2", "c-t", "Réunion d'équipe", le(5, 9, 30), le(5, 11), false, lieu = "Bureau", recurrent = true),
+        OccurrenceAgenda("a3", "a3", "c-p", "Dentiste", le(5, 15), le(5, 16), false, lieu = "Cabinet du centre", alerteMin = 30),
+        OccurrenceAgenda("a4", "a4", "c-m", "Courses pour dimanche", le(5, 18), le(5, 18, 45), false, enAttente = true),
+        OccurrenceAgenda("a5", "a5", "c-p", "Piscine", le(7, 18), le(7, 19), false, recurrent = true),
+        OccurrenceAgenda("a6", "a6", "c-t", "Garage : vidange", le(9, 8), le(9, 8, 45), false),
+    )
+    private val samedi = LocalDate.of(2026, 12, 5)
+    private val ongletsAgenda = @androidx.compose.runtime.Composable { Onglets(OngletCoeur.AGENDA, OngletCoeur.entries) {} }
+
+    @Test fun agendaJour() = paparazzi.snapshot { AgendaVue(AgendaEtat(agenda, evenements, jour = samedi), AgendaActions(), samedi, ongletsAgenda) }
+
+    @Test fun agendaListe() = paparazzi.snapshot { AgendaVue(AgendaEtat(agenda, evenements, vue = VueAgenda.LISTE, jour = samedi), AgendaActions(), samedi, ongletsAgenda) }
+
+    @Test fun agendaVide() = paparazzi.snapshot { AgendaVue(AgendaEtat(agenda.copy(synchro = Synchro("erreur", maintenant, "identifiants refusés")), emptyList(), jour = samedi), AgendaActions(), samedi, ongletsAgenda) }
+
+    @Test fun agendaNouveau() = paparazzi.snapshot {
+        AgendaVue(AgendaEtat(agenda, evenements, jour = samedi, feuille = FeuilleAgenda.Edition.nouveau(samedi, "c-p").copy(titre = "Contrôle technique", debut = "14:00", fin = "15:00", alerteMin = 60)),
+            AgendaActions(), samedi)
+    }
+
+    @Test fun agendaOuvert() = paparazzi.snapshot { AgendaVue(AgendaEtat(agenda, evenements, jour = samedi, feuille = FeuilleAgenda.Ouvert("a3")), AgendaActions(), samedi) }
+
+    @Test fun agendaSupprimerSerie() = paparazzi.snapshot { AgendaVue(AgendaEtat(agenda, evenements, jour = samedi, feuille = FeuilleAgenda.Supprimer("a2")), AgendaActions(), samedi) }
 }

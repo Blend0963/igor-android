@@ -10,8 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * Les pages du cœur, en onglets : Fils, Mémoire, Rappels, Coûts. Un appareil qui n'est pas administrateur ne voit que
- * les fils (la mémoire, les rappels de toute la maison et les coûts sont au propriétaire, contrats K4 à K6).
+ * Les pages du cœur, en onglets : Fils, Mémoire, Rappels, Agenda, Coûts. Un appareil qui n'est pas administrateur ne
+ * voit que les fils (la mémoire, les rappels, l'agenda et les coûts sont au propriétaire de l'appareil, contrats K4 à K6).
  * [ouvrirFil] : un fil à ouvrir tout de suite (une notification, le bouton « Discussions »).
  */
 @Composable
@@ -24,6 +24,7 @@ fun CoeurPage(depart: OngletCoeur, admin: Boolean, onRetour: () -> Unit, ouvrirF
         OngletCoeur.FILS -> FilsPage(onRetour, admin, onglets, ouvrirFil)
         OngletCoeur.MEMOIRE -> MemoirePage(onRetour, onExporter = { ctx.exporte(it) }, onglets = onglets)
         OngletCoeur.RAPPELS -> RappelsPage(onRetour, admin, onglets)
+        OngletCoeur.AGENDA -> AgendaPage(onRetour, onglets)
         OngletCoeur.COUTS -> CoutsPage(onRetour, onglets)
     }
 }
