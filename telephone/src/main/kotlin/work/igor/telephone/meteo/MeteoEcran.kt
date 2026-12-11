@@ -85,7 +85,7 @@ sealed interface PageMeteo {
     /** Ici, la première fois : la position ne part qu'après l'accord de la personne. */
     data object Accord : PageMeteo
     /** [titre] : « Maison », « Ici · Levallois-Perret », « Vous êtes à la maison »… ; [lu] : quand le téléphone l'a lue. */
-    data class Prete(val m: MeteoComplete, val titre: String, val lu: Long) : PageMeteo
+    data class Prete(val m: MeteoComplete, val titre: String, val lu: Long, val horsLigne: Boolean = false) : PageMeteo
 }
 
 sealed interface FeuilleMeteo {
@@ -203,6 +203,9 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId) {
     val jour = m.jours.firstOrNull { it.date == auj }
     // En tête.
     Text(p.titre, style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 6.dp))
+    // Sans le site : la dernière lecture gardée, dite d'une ligne discrète (le bandeau de l'application dit pourquoi).
+    if (p.horsLigne) Text("Hors ligne · dernière lecture " + work.igor.telephone.coeur.Heures.court(p.lu, maintenant, zone).let { if (it.contains(":")) "à $it" else it },
+        style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(deg(m.maintenant.temp), style = txt.copy(fontSize = 72.sp, fontWeight = FontWeight.Light, lineHeight = 72.sp))

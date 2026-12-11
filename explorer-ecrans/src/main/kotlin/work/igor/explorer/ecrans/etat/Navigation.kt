@@ -598,7 +598,9 @@ class Navigation(
         portee.launch {
             try {
                 val r = demande(g, d, de, ModeTrajet.entries.firstOrNull { it.cle == o.route.mode } ?: ModeTrajet.VOITURE, o.evite, o.plusCourt, 0)
-                val route = r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull() ?: return@launch
+                // Sans le site (ou sans réponse) : le guidage continue sur l'ancien tracé ; une ligne courte le dit.
+                val route = r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull()
+                    ?: return@launch run { if (!quiet) montre("Itinéraire non recalculé : pas de réponse", 4000) }
                 val ancien = guide ?: return@launch
                 option = o.copy(route = route)
                 if (nouvelle != null) aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))

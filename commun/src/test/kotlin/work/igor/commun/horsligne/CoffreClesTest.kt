@@ -132,6 +132,13 @@ class JetonCarteGardeTest {
         assertNull(g.lis())
     }
 
+    @Test fun `un rejeu refuse (401 replayed) n'efface pas la copie`() = runTest {
+        val g = JetonCarteGarde(CoffreCles(FauxChiffreur(), SupportMemoire()))
+        g.obtiens { carte }
+        assertEquals(carte, g.obtiens { throw SiteException(401, "x", "replayed") })
+        assertEquals(carte, g.lis())
+    }
+
     @Test fun `un jeton garde qui n'est plus public n'est pas rendu`() = runTest {
         val c = CoffreCles(FauxChiffreur(), SupportMemoire())
         c.enregistre(JetonCarteGarde.NOM, """{"token":"sk.secret","style":null}""")

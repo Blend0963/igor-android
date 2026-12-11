@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import work.igor.commun.SiteException
 import work.igor.commun.coeur.Attente
@@ -102,7 +103,8 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
     AnnuleDicteeAuStop(dictee)
     val permissionMicro = rememberPermissionMicro(onAccorde = ::dicte, onRefuse = { e = e.copy(dit = "Le micro n'est pas autorisé pour Igor.") })
 
-    fun sauve() { val n = e.notes; val f = e.file; scope.launch(Dispatchers.IO) { CopieNotes.ecris(ctx.applicationContext, n, f) } }
+    // Sous le verrou du rejeu sans la page (RejeuNotes) : jamais deux écritures de la file en même temps.
+    fun sauve() { val n = e.notes; val f = e.file; scope.launch(Dispatchers.IO) { RejeuNotes.verrou.withLock { CopieNotes.ecris(ctx.applicationContext, n, f) } } }
 
     fun relis() {
         scope.launch {
@@ -175,10 +177,17 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
         }
     }
 
+    // La page ouverte rejoue elle-même sa file : le rejeu sans la page attend (RejeuNotes).
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        RejeuNotes.pagesOuvertes.incrementAndGet()
+        onDispose { RejeuNotes.pagesOuvertes.decrementAndGet() }
+    }
     LaunchedEffect(Unit) {
-        val (copie, file) = withContext(Dispatchers.IO) { CopieNotes.lis(ctx.applicationContext) }
+        val (copie, file) = withContext(Dispatchers.IO) { RejeuNotes.verrou.withLock { CopieNotes.lis(ctx.applicationContext) } }
         e = e.copy(notes = copie ?: e.notes, file = file)
         vide()
+        // La maison revenue (application sans la maison) : la file part, la liste est relue.
+        work.igor.telephone.House.retours.collect { vide() }
     }
     LaunchedEffect(ouvrir) {
         val id = (ouvrir?.ouverture?.ouvre as? work.igor.commun.Ouvre.Note)?.id ?: return@LaunchedEffect

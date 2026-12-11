@@ -35,7 +35,8 @@ class JetonCarteGarde(private val coffre: CoffreCles) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: SiteException) {
-            if (e.status == 401 || e.status == 403) { efface(); throw e }
+            // Les refus qui arrêtent aussi le suivi de la maison ; un rejeu ou une horloge (401) n'effacent rien.
+            if (e.status == 403 || (e.status == 401 && e.error != "replayed" && e.error != "clock")) { efface(); throw e }
             return garde ?: throw e
         } catch (e: Exception) {
             return garde ?: throw e

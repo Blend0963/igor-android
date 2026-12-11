@@ -6,11 +6,25 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import work.igor.commun.LinkStatus
+import work.igor.commun.RawBoard
+import work.igor.commun.horsligne.CopieMaison
+import work.igor.commun.horsligne.EtatMaison
+import work.igor.commun.horsligne.ReculMaison
+import work.igor.commun.horsligne.SuiviMaison
+import java.io.File
 import work.igor.commun.Board
 import work.igor.commun.BoardRef
 import work.igor.commun.Freshness
@@ -30,6 +44,11 @@ import java.io.IOException
  * The house as this application knows it, one for the whole process: the
  * screen, the panel and the widgets read the same states and send through the
  * same way. It follows the site only while a screen of Igor is shown.
+ *
+ * Sans la maison (11 décembre 2026) : une copie sur disque (`maison/copie.json`, dossier privé) ouvre l'application
+ * sur le dernier relevé ; un seul état maison ([etat], [bandeau]) ; de nouveaux essais avec recul tant qu'un écran est
+ * montré, et tout de suite quand le réseau revient ou que le lien permanent repasse « connecté » ; au retour, le
+ * tableau est relu, les widgets, la file des notes et les pages qui écoutent [retours] suivent.
  */
 object House {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -53,6 +72,28 @@ object House {
     private var context: Context? = null
     private var following: Job? = null
     private var shown = 0
+
+    /** L'état unique de la maison ; au retour (dégradé → direct), [auRetour]. */
+    private val suivi = SuiviMaison(auRetour = { scope.launch { auRetour() } })
+    val etat: StateFlow<EtatMaison> get() = suivi.etat
+    /** Le bandeau fin (« Le site d'Igor ne répond pas · dernier relevé à … ») est à montrer. */
+    val bandeau: StateFlow<Boolean> get() = suivi.bandeau
+    fun masqueBandeau() = suivi.masque()
+    /** L'heure du dernier relevé des états montrés (la copie, puis chaque lecture). */
+    private val _releve = MutableStateFlow<Long?>(null)
+    val releve: StateFlow<Long?> = _releve.asStateFlow()
+    private val _retours = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** La maison est revenue : l'agenda, la météo, les notes se relisent. */
+    val retours: SharedFlow<Unit> = _retours.asSharedFlow()
+    /** Le tableau a été lu sur le site depuis le démarrage (pas seulement la copie). */
+    @Volatile private var chargeOk = false
+    private var relance: Job? = null
+    private val recul = ReculMaison()
+    private var copieLue = false
+    private var branche = false
+    private var brut: RawBoard? = null
+    private val ecriture = Mutex()
+    private var copieEcriteA = 0L
 
     /** The talk with Igor, kept while the process lives (the conversation screen and the panel share it). */
     val talk: Talk by lazy {
@@ -80,7 +121,93 @@ object House {
     /** A screen of Igor is shown: follow the house (counted, the panel and the main screen may overlap). */
     fun shown(ctx: Context) {
         shown++
+        branche(ctx.applicationContext)
+        lisCopie(ctx.applicationContext)
         ensure(ctx)
+    }
+
+    /** Une fois par processus : le réseau revenu et le lien permanent repassé « connecté » font essayer tout de suite. */
+    private fun branche(ctx: Context) {
+        if (branche) return
+        branche = true
+        scope.launch { Connection.status.collect { if (it == LinkStatus.Connected) essaieMaintenant(ctx) } }
+        runCatching {
+            ctx.getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) { scope.launch { essaieMaintenant(ctx) } }
+            })
+        }
+    }
+
+    /** La maison n'est pas en direct (ou le tableau pas encore lu) : un essai tout de suite, au plus toutes les 5 s. */
+    private fun essaieMaintenant(ctx: Context) {
+        if (shown == 0 || (suivi.etat.value == EtatMaison.DIRECT && chargeOk)) return
+        if (!recul.essaiImmediat(System.currentTimeMillis())) return
+        // Le suivi des états repart d'une lecture (il attendait son prochain tour, 30 s).
+        following?.cancel(); following = null
+        relance?.cancel(); relance = null
+        // Le suivi relancé relit d'abord le tableau s'il n'a pas encore été lu sur le site.
+        ensure(ctx)
+    }
+
+    /** Au démarrage : la copie gardée, si le site n'a pas encore répondu. */
+    private fun lisCopie(ctx: Context) {
+        if (copieLue) return
+        copieLue = true
+        scope.launch {
+            val copie = withContext(Dispatchers.IO) { runCatching { fichierCopie(ctx).takeIf { it.exists() }?.readText() }.getOrNull()?.let(CopieMaison::lis) }
+                ?: return@launch
+            if (chargeOk || _me.value != null || Store(ctx).saved == null) return@launch
+            _me.value = copie.me
+            val landing = Landing.of(copie.me)
+            _landing.value = landing
+            if (landing != null && copie.tableau != null) runCatching { Board.of(copie.tableau!!) }.getOrNull()?.let { _board.value = it; brut = copie.tableau }
+            if (store.states.value.isEmpty()) { store.replaceAll(copie.etats); _releve.value = copie.lu }
+        }
+    }
+
+    private fun fichierCopie(ctx: Context) = File(File(ctx.filesDir, "maison"), "copie.json")
+
+    /** La copie gardée suit le site : après chaque tableau lu, et au plus toutes les 2 min pendant le suivi. */
+    private fun ecritCopie(force: Boolean = false) {
+        val ctx = context ?: return
+        val me = _me.value ?: return
+        val maintenant = System.currentTimeMillis()
+        if (!force && maintenant - copieEcriteA < 120_000) return
+        copieEcriteA = maintenant
+        val etats = store.states.value.values.toList()
+        val copie = CopieMaison(me, brut, etats, _releve.value ?: maintenant)
+        scope.launch(Dispatchers.IO) {
+            ecriture.withLock {
+                // Gardée seulement si l'appareil est toujours appairé (l'oubli a pu passer entre-temps).
+                if (Store(ctx).saved == null) return@withLock
+                runCatching {
+                    val f = fichierCopie(ctx)
+                    f.parentFile?.mkdirs()
+                    val t = File(f.parentFile, f.name + ".tmp")
+                    t.writeText(copie.texte())
+                    if (!t.renameTo(f)) { f.delete(); t.renameTo(f) }
+                }
+            }
+        }
+    }
+
+    /** La maison est revenue : le tableau relu (s'il venait de la copie), les widgets, la file des notes, les pages. */
+    private suspend fun auRetour() {
+        val ctx = context ?: return
+        if (!chargeOk) client(ctx)?.let { load(it) }
+        _retours.tryEmit(Unit)
+        runCatching { WidgetData.refreshAll(ctx) }
+        runCatching { work.igor.telephone.coeur.RejeuNotes.rejoue(ctx) }
+    }
+
+    /** Le tableau n'a pas pu être lu : un nouvel essai après un délai qui s'allonge, tant qu'un écran est montré. */
+    private fun relanceApres(c: SiteClient) {
+        if (shown == 0 || relance?.isActive == true) return
+        relance = scope.launch {
+            delay(recul.prochain())
+            relance = null
+            if (shown > 0 && !chargeOk) load(c)
+        }
     }
 
     /** Follows the house if a screen is shown and the phone is paired (called again just after pairing). */
@@ -89,9 +216,11 @@ object House {
         val c = client(ctx) ?: return
         if (following?.isActive == true) return
         following = scope.launch {
-            if (_board.value == null) load(c)
+            if (!chargeOk) load(c)
             // Le flux partagé avec la connexion permanente : un seul par appareil (Live).
-            follow(object : HouseSource by c { override fun events() = Live.events(ctx) }, store)
+            follow(object : HouseSource by c { override fun events() = Live.events(ctx) }, store,
+                onLu = { suivi.reussi(); _releve.value = System.currentTimeMillis(); ecritCopie() },
+                onErreur = { suivi.echec(it) })
             Site.keep(ctx.applicationContext, c)
         }
     }
@@ -99,7 +228,11 @@ object House {
     /** That screen is gone: the stream is let go once no screen of Igor is shown. */
     fun hidden() {
         shown = (shown - 1).coerceAtLeast(0)
-        if (shown == 0) { following?.cancel(); following = null }
+        if (shown == 0) {
+            following?.cancel(); following = null
+            relance?.cancel(); relance = null
+            if (chargeOk) ecritCopie(force = true)
+        }
     }
 
     /** Reads who this device is and its board again (after pairing, or « réessayer »). */
@@ -109,22 +242,35 @@ object House {
     }
 
     private suspend fun load(c: SiteClient) {
+        var refus = false
         _problem.value = try {
-            val me = c.me() ?: return run { _problem.value = "En attente de la confirmation du propriétaire." }
+            val me = c.me() ?: return run { _problem.value = "En attente de la confirmation du propriétaire."; relanceApres(c) }
             _me.value = me
-            val landing = Landing.of(me) ?: return run { _problem.value = "Aucun tableau n'est ouvert à cet appareil." }
+            val landing = Landing.of(me) ?: return run { _problem.value = "Aucun tableau n'est ouvert à cet appareil."; relanceApres(c) }
             _landing.value = landing
-            _board.value = Board.of(c.tableau(landing.board))
+            val raw = c.tableau(landing.board)
+            _board.value = Board.of(raw)
+            brut = raw
+            chargeOk = true
+            recul.remet()
+            suivi.reussi()
+            ecritCopie(force = true)
             null
         } catch (e: CancellationException) {
             throw e
         } catch (e: SiteException) {
+            suivi.echec(e)
+            // Les mêmes refus que ceux qui arrêtent le suivi (HouseStore) : un rejeu ou une horloge (401) se réessaient.
+            refus = e.status == 403 || (e.status == 401 && e.error != "replayed" && e.error != "clock")
             e.message
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            suivi.echec(e)
             "Le site ne répond pas."
         } catch (_: Exception) {
             "Réponse du site illisible."
         }
+        // Appareil oublié ou rôle retiré : rien à réessayer tout seul.
+        if (_problem.value != null && !refus) relanceApres(c)
     }
 
     /**
@@ -174,7 +320,8 @@ object House {
         return store.command(call.entityId, { call.aim?.applyTo(it) ?: it }) {
             try {
                 c.service(call.service, listOf(call.entityId), call.data)
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                suivi.echec(e)
                 Outcome.Failed("Le site ne répond pas.")
             }
         }
@@ -207,9 +354,13 @@ object House {
 
     val freshness: StateFlow<Freshness> get() = store.freshness
 
-    /** Forgotten (unpaired): nothing of this device is kept in memory. */
-    fun forget() {
+    /** Forgotten (unpaired): nothing of this device is kept in memory, nor its copy on disk. */
+    fun forget(ctx: Context) {
         following?.cancel(); following = null
+        relance?.cancel(); relance = null
+        chargeOk = false; brut = null; _releve.value = null; recul.remet()
+        val app = ctx.applicationContext
+        scope.launch(Dispatchers.IO) { ecriture.withLock { runCatching { File(app.filesDir, "maison").deleteRecursively() } } }
         Live.forget()
         client = null
         _me.value = null; _board.value = null; _others.value = emptyMap(); _landing.value = null; _problem.value = null

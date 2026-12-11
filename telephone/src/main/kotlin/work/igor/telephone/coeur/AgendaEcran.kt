@@ -106,6 +106,11 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
             Segments(VueAgenda.entries.map { it.titre }, e.vue.ordinal) { a.onVue(VueAgenda.entries[it]) }
             if (e.vue == VueAgenda.JOUR) BandeauSemaine(e, aujourdhui, zone, a) else NavigationPeriode(e, aujourdhui, a)
             Dit(e.dit)
+            // Sans le site : la dernière lecture, dite d'une ligne discrète (le bandeau de l'application dit pourquoi).
+            e.horsLigne?.let { lu ->
+                Text("Hors ligne · dernière lecture : " + Heures.court(lu, System.currentTimeMillis(), zone),
+                    style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     e.occurrences == null && e.probleme != null -> Column(Modifier.padding(16.dp)) {
@@ -320,13 +325,17 @@ fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visib
         val etat = e
         lecture?.cancel()
         lecture = scope.launch {
+            val (de, a) = etat.periode()
             appelCoeur(ctx) { s ->
                 val c = ClientAgenda(s.porte())
-                val ag = c.calendriers()
-                val (de, a) = etat.periode()
-                ag to c.evenements(de, a)
+                val cal = c.calendriersBruts()
+                val ev = c.evenementsBruts(de, a)
+                val lu = ClientAgenda.lisAgenda(cal) to ClientAgenda.lisOccurrences(ev)
+                // Gardée pour l'agenda sans le site (application sans la maison).
+                CopieAgendaTelephone.garde(ctx, de, a, cal, ev)
+                lu
             }.fold({ (ag, l) ->
-                e = e.copy(agenda = ag, occurrences = l, probleme = null)
+                e = e.copy(agenda = ag, occurrences = l, probleme = null, horsLigne = null)
                 if (nouveauDemande) { nouveauDemande = false; ouvreNouveau() }
                 val c = cherche ?: return@fold
                 val o = CibleAgenda.cherche(l, c)
@@ -344,7 +353,14 @@ fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visib
                     }
                     else -> { cherche = null; e = e.copy(dit = INTROUVABLE) }
                 }
-            }, { e = e.copy(probleme = it.enMots()) })
+            }, { x ->
+                // Sans le site : la dernière lecture de cette période, si le téléphone l'a ; sinon, le problème.
+                val garde = if (x.passagere()) CopieAgendaTelephone.lecture(ctx, de, a)?.let { g ->
+                    runCatching { Triple(ClientAgenda.lisAgenda(g.calendriers), ClientAgenda.lisOccurrences(g.evenements), g.lu) }.getOrNull()
+                } else null
+                e = if (garde != null) e.copy(agenda = garde.first, occurrences = garde.second, probleme = null, horsLigne = garde.third)
+                    else e.copy(probleme = x.enMots(), horsLigne = null)
+            })
         }
     }
     fun geste(fait: String, bloc: suspend (ClientAgenda) -> Unit) {
@@ -377,6 +393,8 @@ fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visib
         }
     }
     BackHandler(enabled = visible && e.feuille != null) { e = e.copy(feuille = null) }
+    // La maison revenue (application sans la maison) : l'agenda se relit.
+    LaunchedEffect(Unit) { work.igor.telephone.House.retours.collect { relis() } }
 
     AgendaVue(e, AgendaActions(
         onRetour = onRetour,

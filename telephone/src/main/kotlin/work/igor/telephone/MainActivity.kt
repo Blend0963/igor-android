@@ -84,6 +84,10 @@ import work.igor.telephone.coeur.ReglagesCoeurPage
 import work.igor.telephone.coeur.ReveilPage
 import work.igor.telephone.coeur.rememberExtrasConversation
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
+import work.igor.commun.horsligne.SuiviMaison
 
 private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre, Meteo }
 
@@ -331,12 +335,15 @@ class MainActivity : FragmentActivity() {
                 else -> {
                     val oublie = {
                         Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
-                        House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
+                        House.forget(this); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
                         // Le widget de l'agenda : sa dernière lecture s'efface, il dit « Ouvrez Igor ».
                         getSharedPreferences(DonneesAgendaWidget.PREFS, MODE_PRIVATE).edit().clear().apply()
                         // Les autres widgets (vivant, météo, maison) et la position gardée pour la météo aussi.
                         WidgetData.oublie(applicationContext)
+                        // Sans la maison : le coffre des clés (le jeton de la carte) et la copie de l'agenda.
+                        work.igor.telephone.horsligne.CoffreAppareil.oublie(applicationContext)
+                        work.igor.telephone.coeur.CopieAgendaTelephone.oublie(applicationContext)
                         redessineAgendaWidget()
                         screen = Screen.Board; appairer = false; paired = false
                     }
@@ -571,18 +578,58 @@ class MainActivity : FragmentActivity() {
         // Posée sur le fond (vue d'en haut, rien n'est pris) : la tuile de ce coin répond toujours.
         val corner = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
         val exitCorner = if ((tablet || kiosk) && fullScreen && board != null) Modifier.cornerHold(5_000, corner, exit) else Modifier
-        Box(Modifier.fillMaxSize().background(IgorColors.fond).then(exitCorner)) {
+        // La barre du bas du tableau : aussi sous la page d'attente de la maison (Explorer et les réglages y restent).
+        val barreDuBas: @Composable () -> Unit = {
+            Box {
+                AskBar(onAsk = { screen = Screen.Talk })
+                // Explorer (la carte), s'il est dans l'application : son icône, à gauche des « ⋯ » (croquis 63, B1).
+                val carte = remember { Explorer.icone(this@MainActivity) }
+                if (!kiosk && carte != null) androidx.compose.foundation.Image(carte, "Ouvrir Explorer, la carte",
+                    Modifier.align(Alignment.CenterEnd).padding(end = 76.dp).size(36.dp).clip(RoundedCornerShape(11.dp))
+                        .clickable { Explorer.ouvre(this@MainActivity) })
+                // L'autoradio : son écran « Téléphone » (piloter le téléphone du propriétaire), à gauche du reste.
+                if (DeviceRules.phoneRemote(me?.role ?: Store(applicationContext).role)) Text("Téléphone",
+                    style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp),
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = if (carte != null) 124.dp else 76.dp).clip(RoundedCornerShape(20.dp))
+                        .background(IgorColors.carte2).clickable { work.igor.telephone.actions.CarPhoneActivity.open(this@MainActivity) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp))
+                // The tablet's settings are behind the eye and the lock, not here.
+                if (!kiosk) Text("⋯", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 22.sp),
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).clip(RoundedCornerShape(20.dp))
+                        .clickable { screen = Screen.Settings }.padding(horizontal = 12.dp, vertical = 8.dp))
+            }
+        }
+        // Les pages de l'application parmi les onglets du tableau d'accueil (Santé, Sport, Agenda, Notes).
+        val pagesAppli = PagesTableau.chemins(me?.role ?: Store(applicationContext).role, me?.admin == true, wall)
+            .let { c -> (ongletsMontre + ongletsCoeur).filter { it.path in c } }
+        // Sans la maison : un seul bandeau fin, en haut, une fois (ni la tablette, qui a son point, ni l'autoradio).
+        val etatMaison by House.etat.collectAsState()
+        val bandeauVoulu by House.bandeau.collectAsState()
+        val releve by House.releve.collectAsState()
+        val texteBandeau = if (bandeauVoulu && !wall && autoradio == null) SuiviMaison.texte(etatMaison, releve, java.time.ZoneId.systemDefault()) else null
+        // Tant que le tableau n'est pas lu : sa page attend, les autres s'ouvrent.
+        var pageAttente by remember { mutableStateOf(ONGLET_MAISON) }
+        Column(Modifier.fillMaxSize().background(IgorColors.fond).then(exitCorner)) {
+        if (texteBandeau != null) work.igor.telephone.horsligne.BandeauMaison(texteBandeau) { House.masqueBandeau() }
+        Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
             val b = board
             when {
                 // Avant le tableau : les écrans de la voiture lisent la mémoire de l'application, ils marchent sans le site.
                 autoradio != null && screen == Screen.Board -> work.igor.telephone.voiture.DemarrageAutoradioEcran(autoradio)
-                b == null -> Waiting(problem) { House.reload(this@MainActivity) }
-                tablet && screen == Screen.Board -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true)
+                // La tablette et le mur : l'attente d'avant (rien d'autre à y montrer).
+                b == null && screen == Screen.Board && wall -> Waiting(problem) { House.reload(this@MainActivity) }
+                b == null && screen == Screen.Board -> BoardView(
+                    // Aucun état montré ici : rien à dire de leur fraîcheur (la page Maison dit ce qui se passe).
+                    SANS_TABLEAU, pageAttente, { pageAttente = it }, env, work.igor.commun.Freshness.Live, notice,
+                    bottomBar = barreDuBas, fill = fills,
+                    extraPages = listOf(ExtraPage(ONGLET_MAISON, "Maison") { Waiting(problem) { House.reload(this@MainActivity) } }) + pagesAppli,
+                )
+                tablet && screen == Screen.Board && b != null -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true)
                 screen == Screen.Talk -> ConversationView(
                     lines, busy, recording, typed, { typed = it },
                     onSend = { val q = typed; typed = ""; scope.launch { House.talk.say(q, PiecesConversation.prends()) } },
                     onEye = { if (recording) stopRecording(scope) else askMicrophone() },
-                    onBack = { LectureVoix.arrete(); screen = Screen.Board }, env = env, icons = b.icons,
+                    onBack = { LectureVoix.arrete(); screen = Screen.Board }, env = env, icons = b?.icons ?: emptyMap(),
                     extras = rememberExtrasConversation(::dire),
                 )
                 screen == Screen.Settings -> {
@@ -664,37 +711,17 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
-                else -> key(here?.board) { BoardView(
-                    shownBoard ?: b, here?.view ?: (shownBoard ?: b).tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
+                else -> (shownBoard ?: b)?.let { vu -> key(here?.board) { BoardView(
+                    vu, here?.view ?: vu.tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,
                     fill = fills,
                     quiet = wall,
                     // Les onglets Santé et Sport (la montre), après le premier onglet du tableau d'accueil : le téléphone
                     // seulement, jamais la tablette, le mur ni l'autoradio.
                     // Agenda et Notes ensuite, avec les droits des onglets du cœur (PagesTableau).
-                    extraPages = if (here == null || here.board == landing?.board) PagesTableau.chemins(me?.role ?: Store(applicationContext).role, me?.admin == true, wall)
-                        .let { c -> (ongletsMontre + ongletsCoeur).filter { it.path in c } } else emptyList(),
-                    bottomBar = {
-                        Box {
-                            AskBar(onAsk = { screen = Screen.Talk })
-                            // Explorer (la carte), s'il est dans l'application : son icône, à gauche des « ⋯ » (croquis 63, B1).
-                            val carte = remember { Explorer.icone(this@MainActivity) }
-                            if (!kiosk && carte != null) androidx.compose.foundation.Image(carte, "Ouvrir Explorer, la carte",
-                                Modifier.align(Alignment.CenterEnd).padding(end = 76.dp).size(36.dp).clip(RoundedCornerShape(11.dp))
-                                    .clickable { Explorer.ouvre(this@MainActivity) })
-                            // L'autoradio : son écran « Téléphone » (piloter le téléphone du propriétaire), à gauche du reste.
-                            if (DeviceRules.phoneRemote(me?.role ?: Store(applicationContext).role)) Text("Téléphone",
-                                style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp),
-                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = if (carte != null) 124.dp else 76.dp).clip(RoundedCornerShape(20.dp))
-                                    .background(IgorColors.carte2).clickable { work.igor.telephone.actions.CarPhoneActivity.open(this@MainActivity) }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp))
-                            // The tablet's settings are behind the eye and the lock, not here.
-                            if (!kiosk) Text("⋯", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 22.sp),
-                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).clip(RoundedCornerShape(20.dp))
-                                    .clickable { screen = Screen.Settings }.padding(horizontal = 12.dp, vertical = 8.dp))
-                        }
-                    },
-                ) }
+                    extraPages = if (here == null || here.board == landing?.board) pagesAppli else emptyList(),
+                    bottomBar = barreDuBas,
+                ) } }
             }
             // L'ouverture de l'application (croquis 74, 3.4) : l'œil cligne, descend dans la barre « Demander à Igor », puis
             // une onde éveille l'accueil. Le téléphone seulement (ni tablette ni autoradio), une seule fois par lancement.
@@ -704,10 +731,10 @@ class MainActivity : FragmentActivity() {
             // The long press: the options, over the board.
             val spec = sheet
             val st = spec?.entity?.let(states::get)
-            AnimatedVisibility(st != null, enter = fadeIn(), exit = fadeOut()) {
+            androidx.compose.animation.AnimatedVisibility(st != null, enter = fadeIn(), exit = fadeOut()) {
                 Box(Modifier.fillMaxSize().background(Color(0x990C0B0A)).clickable(interactionSource = null, indication = null) { sheet = null })
             }
-            AnimatedVisibility(st != null, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            androidx.compose.animation.AnimatedVisibility(st != null, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                 if (st != null) Box(Modifier.clickable(interactionSource = null, indication = null) {}) {
                     OptionsPanel(spec, st, onSources = { visibles -> House.sourcesAffichees(this@MainActivity, st.entityId, visibles) }, others = states::get) { call ->
                         scope.launch { House.run(this@MainActivity, call) }
@@ -717,6 +744,7 @@ class MainActivity : FragmentActivity() {
             // Le retour à la maison sur le mur (M2) : le tracé seul, plein écran, 5 min ; touché, fermé. La tablette seulement.
             val retour by RetourMurTablette.trace.collectAsState()
             retour?.takeIf { kiosk }?.let { RetourMurVue(it) { RetourMurTablette.ferme() } }
+        }
         }
     }
 
@@ -793,8 +821,12 @@ class MainActivity : FragmentActivity() {
     companion object { const val EXTRA_TALK = "igor.parler" }
 }
 
+/** La page d'attente du tableau, parmi les pages de l'application : un tableau sans vue, son nom suffit. */
+internal const val ONGLET_MAISON = "igor:maison"
+internal val SANS_TABLEAU = work.igor.commun.Board("Igor", emptyList(), emptyMap())
+
 @Composable
-private fun Waiting(problem: String?, onRetry: () -> Unit) {
+internal fun Waiting(problem: String?, onRetry: () -> Unit) {
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(28.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
         Eye(56.dp)
         Text(problem ?: "Lecture du tableau…", style = TextStyle(fontFamily = Barlow, color = if (problem != null) IgorColors.ambre else IgorColors.pale, fontSize = 17.sp), modifier = Modifier.padding(top = 18.dp))
