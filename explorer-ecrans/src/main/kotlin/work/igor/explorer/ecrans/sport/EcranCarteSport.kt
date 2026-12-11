@@ -472,7 +472,7 @@ fun FondUniSport(etat: EtatCarteSport, modifier: Modifier) {
         }
         drawCircle(Couleurs.vert, 6.dp.toPx(), xy(pts.first().lat, pts.first().lon))
         etat.pointRepere?.let { drawCircle(Couleurs.texte, 7.dp.toPx(), xy(it.lat, it.lon)); drawCircle(Couleurs.rouge, 5.dp.toPx(), xy(it.lat, it.lon)) }
-        etat.passages?.cases?.forEach { c ->
+        etat.casesVisibles.forEach { c ->
             val a = xy(c.nord, c.ouest); val b = xy(c.sud, c.est)
             drawRect(argb(c.couleur).copy(alpha = (0.25 + 0.6 * c.intensite).toFloat()), a, Size(b.x - a.x, b.y - a.y))
         }

@@ -54,6 +54,15 @@ class Profil private constructor(val points: List<PointProfil>) {
         return meilleur
     }
 
+    /**
+     * Le doigt posé en (lat, lon) touche-t-il le tracé ? Le point du tracé s'il est à moins de [seuilM] mètres, sinon
+     * null (la carte calcule le seuil d'après le zoom : [Geo.metresParPixel]).
+     */
+    fun touche(lat: Double, lon: Double, seuilM: Double): PointProfil? {
+        val q = plusProche(lat, lon)
+        return q.takeIf { Geodesie.distance(PointGeo(lat, lon), PointGeo(it.lat, it.lon)) <= seuilM }
+    }
+
     /** Les positions du tracé entre [de] et [a] mètres, bouts compris (une portion à dessiner ou à cadrer). */
     fun entre(de: Double, a: Double): List<PointGeo> {
         val p = aDistance(de); val q = aDistance(a)
@@ -107,6 +116,9 @@ class Profil private constructor(val points: List<PointProfil>) {
 /** Les angles de la caméra et du tracé. */
 object Geo {
     fun cap(a: PointGeo, b: PointGeo): Double = Geodesie.cap(a, b)
+
+    /** Les mètres que couvre un pixel de la carte (Web Mercator, tuiles de 512) à cette latitude et ce zoom. */
+    fun metresParPixel(lat: Double, zoom: Double): Double = 78_271.517 * cos(Math.toRadians(lat)) / Math.pow(2.0, zoom)
 
     /** L'écart entre deux caps (0 à 180°). */
     fun ecartCap(a: Double, b: Double): Double = Geodesie.ecart(a, b)

@@ -201,6 +201,19 @@ class EtatCarteSport(val sortie: SortieSport, optionsGardees: OptionsCarteSport,
 
     fun fermePassages() { passages = null }
 
+    /** « Mes autres passages » (option) : la chaleur des sorties du même sport sur 12 mois, sous le tracé, discrète. */
+    var autresPassages by mutableStateOf<List<CaseChaleur>>(emptyList())
+        private set
+
+    /** Lit les autres passages une fois, quand l'option est allumée. */
+    suspend fun chargeAutres(lire: suspend (String, Int) -> List<List<PointGeo>>) {
+        if (!options.passages || autresPassages.isNotEmpty()) return
+        autresPassages = runCatching { GrilleChaleur.de(lire(activite, PeriodePassages.DouzeMois.jours)) }.getOrDefault(emptyList())
+    }
+
+    /** Les cases de chaleur à dessiner : « Tous mes passages » ouvert, sinon les autres passages si l'option est allumée. */
+    val casesVisibles: List<CaseChaleur> get() = passages?.cases ?: if (options.passages) autresPassages else emptyList()
+
     /** « Retour » : ferme d'abord ce qui est ouvert ; faux s'il n'y avait rien (la carte se ferme alors). */
     fun retour(): Boolean = when {
         photoOuverte != null -> { photoOuverte = null; true }

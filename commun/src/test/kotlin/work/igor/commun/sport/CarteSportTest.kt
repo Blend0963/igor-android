@@ -101,6 +101,14 @@ class ProfilTest {
         proche(p.total, p.aDistance(1e9).d, 1e-6)
     }
 
+    @Test fun `un doigt sur le trace le touche, un doigt a cote non`() {
+        val lat = Fabrique.LAT0 + 300 / Fabrique.M_PAR_DEGRE
+        proche(300.0, p.touche(lat, Fabrique.LON0 + 0.0002, 30.0)!!.d, 2.0) // 16 m à l'est
+        assertNull(p.touche(lat, Fabrique.LON0 + 0.002, 30.0)) // 160 m
+        // Au zoom 15 à 45° : un peu plus de 1,6 m par pixel.
+        proche(1.69, Geo.metresParPixel(45.0, 15.0), 0.02)
+    }
+
     @Test fun `sans position il n'y a pas de profil`() {
         assertNull(Profil.de(Fabrique.flux(100, positions = false)))
     }
