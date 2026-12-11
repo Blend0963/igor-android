@@ -130,6 +130,83 @@ object FabriqueFit {
         return FitFile(r).outgoingMessage
     }
 
+    // ---------- Une séance d'un autre profil (tactique, jeux, aperçu santé…) : une session, quelques points ----------
+
+    val DEBUT_PROFIL: Instant = Instant.parse("2026-05-14T09:00:00Z")
+
+    fun profil(sport: Int, sousSport: Int, nom: String?, duree: Int = 600, positions: Boolean = true): ByteArray {
+        val debut = DEBUT_PROFIL.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.ACTIVITY, debut)
+        for (i in 0 until duree step 10) {
+            val b = FitRecord.Builder().setTimestamp(debut + i).setHeartRate(90 + i % 20)
+            if (positions) b.setPositionLat(lat(i)).setPositionLong(lon(i))
+            r += b.build(1)
+        }
+        val session = FitSession.Builder()
+            .setTimestamp(debut + duree)
+            .setStartTime(debut)
+            .setSport(sport)
+            .setSubSport(sousSport)
+            .setTotalElapsedTime(duree.toDouble())
+        if (nom != null) session.setSportProfileName(nom)
+        r += session.build(2)
+        return FitFile(r).outgoingMessage
+    }
+
+    // ---------- « Naviguer » quelques secondes, puis une course : deux sessions dans un fichier ----------
+
+    val DEBUT_DEUX: Instant = Instant.parse("2026-05-16T06:00:00Z")
+    const val NAVIGUER_S = 20
+    const val COURSE_DEUX_S = 1_500
+
+    fun deuxSessions(): ByteArray {
+        val debut = DEBUT_DEUX.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.ACTIVITY, debut)
+        for (i in 0 until NAVIGUER_S + COURSE_DEUX_S step 5) {
+            r += FitRecord.Builder().setTimestamp(debut + i).setPositionLat(lat(i)).setPositionLong(lon(i)).setHeartRate(140).build(1)
+        }
+        r += FitSession.Builder()
+            .setTimestamp(debut + NAVIGUER_S).setStartTime(debut).setSport(0).setSubSport(50).setSportProfileName("Naviguer")
+            .setTotalElapsedTime(NAVIGUER_S.toDouble()).setTotalDistance(30.0).setAvgHeartRate(100).setMaxHeartRate(110).setTotalCalories(2)
+            .build(2)
+        r += FitSession.Builder()
+            .setTimestamp(debut + NAVIGUER_S + COURSE_DEUX_S).setStartTime(debut + NAVIGUER_S).setSport(1).setSubSport(0)
+            .setSportProfileName("Course à pied").setTotalElapsedTime(COURSE_DEUX_S.toDouble()).setTotalDistance(4_500.0)
+            .setTotalAscent(12).setAvgHeartRate(150).setMaxHeartRate(171).setTotalCalories(350)
+            .build(2)
+        return FitFile(r).outgoingMessage
+    }
+
+    // ---------- Un suivi avec des activités détectées seules (Move IQ) ----------
+
+    /** 2026-05-20 10:00 à Paris (UTC+2). */
+    val DEBUT_DETECTE: Instant = Instant.parse("2026-05-20T08:00:00Z")
+
+    /**
+     * Une marche de 23 min (deux fois, comme dans deux fichiers qui se chevauchent), une course de 41 min le soir, une
+     * marche de 4 min (trop courte), un moment « sédentaire » (type 8) et un générique (0), jamais montrés.
+     */
+    fun suiviDetections(): ByteArray {
+        val debut = DEBUT_DETECTE.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.MONITOR, debut)
+        r += AbstractFitMonitoring.Builder().setTimestamp(debut).setActivityType(6).setCycles(100.0).setHeartRate(80).build(1)
+        // L'Instinct 2 écrit la durée dans le champ court (data16) ; d'autres montres dans « data ».
+        fun detection(t: Long, type: Int, minutes: Long, court: Boolean = true) = FitEvent.Builder().setTimestamp(t + 900 + minutes * 60)
+            .setEvent(Event.AUTO_ACTIVITY_DETECT).setEventType(EventType.MARKER).setActivityType(type).setStartTimestamp(t)
+            .let { if (court) it.setData16(minutes.toInt()) else it.setData(minutes) }
+            .build(2)
+        r += detection(debut + 600, 6, 23)
+        r += detection(debut + 600, 6, 23)
+        r += detection(debut + 9 * 3_600, 1, 41, court = false)
+        r += detection(debut + 3 * 3_600, 6, 4)
+        r += detection(debut + 4 * 3_600, 8, 120)
+        r += detection(debut + 5 * 3_600, 0, 30)
+        return FitFile(r).outgoingMessage
+    }
+
     // ---------- Un jour de suivi : de 20 h à 2 h (heure de Paris), donc deux jours locaux, enregistrements mélangés ----------
 
     /** 2026-05-10 20:00 à Paris (UTC+2). */

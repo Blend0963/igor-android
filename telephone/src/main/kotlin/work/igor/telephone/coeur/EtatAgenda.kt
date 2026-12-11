@@ -9,7 +9,6 @@ import work.igor.commun.coeur.NouvelEvenement
 import work.igor.commun.coeur.OccurrenceAgenda
 import work.igor.commun.coeur.Portee
 import work.igor.commun.coeur.Reveils
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -20,7 +19,7 @@ import java.util.Locale
 
 /* L'agenda dans l'application (croquis 91, planches 1 et 2) : l'état pur. Les heures sont celles de la maison. */
 
-enum class VueAgenda(val titre: String) { JOUR("Jour"), LISTE("Liste") }
+enum class VueAgenda(val titre: String) { JOUR("Jour"), SEMAINE("Semaine"), MOIS("Mois"), LISTE("Liste") }
 
 sealed interface FeuilleAgenda {
     /**
@@ -75,6 +74,8 @@ sealed interface FeuilleAgenda {
 
     data class Ouvert(val id: String) : FeuilleAgenda
     data class Supprimer(val id: String, val portee: Portee = Portee.CELLE_CI) : FeuilleAgenda
+    /** Les calendriers à montrer ou masquer (cases à cocher). */
+    data object Filtre : FeuilleAgenda
 }
 
 data class AgendaEtat(
@@ -86,20 +87,25 @@ data class AgendaEtat(
     val feuille: FeuilleAgenda? = null,
     val dit: String? = null,
     val occupe: Boolean = false,
+    /** Les calendriers masqués par la personne (retenus dans les préférences du téléphone). */
+    val masques: Set<String> = emptySet(),
 ) {
     /** Le fuseau de la maison (rendu par le site), sinon celui du téléphone. */
     fun zone(): ZoneId = agenda?.fuseau?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
 
-    fun semaine(): List<LocalDate> {
-        val lundi = jour.with(DayOfWeek.MONDAY)
-        return (0L..6L).map { lundi.plusDays(it) }
-    }
+    fun semaine(): List<LocalDate> = GrilleAgenda.semaine(jour)
 
-    /** Ce qui est demandé au site : la semaine du jour choisi, ou quatre semaines de liste. */
-    fun periode(): Pair<LocalDate, LocalDate> = when (vue) {
-        VueAgenda.JOUR -> semaine().first() to semaine().last()
-        VueAgenda.LISTE -> jour to jour.plusDays(27)
-    }
+    /** Ce qui est demandé au site pour la vue choisie ([GrilleAgenda.periode]). */
+    fun periode(): Pair<LocalDate, LocalDate> = GrilleAgenda.periode(vue, jour)
+
+    /** Le calendrier [id] est-il montré ? */
+    fun montre(id: String) = id !in masques
+
+    /** Masque un calendrier montré, ou montre un calendrier masqué. */
+    fun bascule(id: String) = copy(masques = if (id in masques) masques - id else masques + id)
+
+    /** Les occurrences des calendriers montrés. */
+    fun visibles(): List<OccurrenceAgenda> = (occurrences ?: emptyList()).filter { montre(it.calendrier) }
 
     fun occurrence(id: String) = occurrences?.firstOrNull { it.id == id }
     fun calendrier(id: String) = agenda?.calendriers?.firstOrNull { it.id == id }
@@ -110,14 +116,14 @@ data class AgendaEtat(
     fun duJour(d: LocalDate, zone: ZoneId): List<OccurrenceAgenda> {
         val de = d.atStartOfDay(zone).toInstant().toEpochMilli()
         val a = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        return (occurrences ?: emptyList()).filter { it.debut < a && it.fin > de }
+        return visibles().filter { it.debut < a && it.fin > de }
             .sortedWith(compareBy<OccurrenceAgenda>({ if (it.journee) 0 else if (it.debut < de) 1 else 2 }, { it.debut }, { it.titre }))
     }
 
     /** La liste : par jour de début (ce qui a commencé avant est rangé sous le premier jour montré). */
     fun parJour(zone: ZoneId): List<Pair<LocalDate, List<OccurrenceAgenda>>> {
         val premier = periode().first
-        return (occurrences ?: emptyList()).groupBy { maxOf(Instant.ofEpochMilli(it.debut).atZone(zone).toLocalDate(), premier) }
+        return visibles().groupBy { maxOf(Instant.ofEpochMilli(it.debut).atZone(zone).toLocalDate(), premier) }
             .toSortedMap().map { (d, _) -> d to duJour(d, zone).filter { o -> maxOf(Instant.ofEpochMilli(o.debut).atZone(zone).toLocalDate(), premier) == d } }
     }
 }

@@ -55,6 +55,8 @@ class RappelsActions(
     val onSuspendre: (String, Boolean) -> Unit = { _, _ -> },
     val onSupprimer: () -> Unit = {},
     val onActualiser: () -> Unit = {},
+    /** La note attachée à un rappel : l'ouvrir. */
+    val onNote: (String) -> Unit = {},
 )
 
 private val JOURS_COURTS = listOf("L", "M", "M", "J", "V", "S", "D")
@@ -84,7 +86,7 @@ fun RappelsVue(e: RappelsEtat, a: RappelsActions, maintenant: Long, zone: ZoneId
                     else -> LazyColumn(Modifier.fillMaxSize()) {
                         groupes.forEach { (t, l) ->
                             if (t.isNotEmpty()) item(key = "t-$t") { Section(t) }
-                            items(l, key = { it.id }) { r -> LigneRappel(r, maintenant, zone) { a.onFeuille(FeuilleRappel.Menu(r.id)) } }
+                            items(l, key = { it.id }) { r -> LigneRappel(r, e.noteDe(r), maintenant, zone) { a.onFeuille(FeuilleRappel.Menu(r.id)) } }
                         }
                     }
                 }
@@ -96,7 +98,7 @@ fun RappelsVue(e: RappelsEtat, a: RappelsActions, maintenant: Long, zone: ZoneId
 }
 
 @Composable
-private fun LigneRappel(r: Rappel, maintenant: Long, zone: ZoneId, onMenu: () -> Unit) {
+private fun LigneRappel(r: Rappel, note: String?, maintenant: Long, zone: ZoneId, onMenu: () -> Unit) {
     val suspendu = r.etat == EtatRappel.SUSPENDU
     Carte(onMenu, bord = if (suspendu) IgorColors.ambre.copy(alpha = 0.4f) else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,6 +110,8 @@ private fun LigneRappel(r: Rappel, maintenant: Long, zone: ZoneId, onMenu: () ->
                     if (r.commun) add("commun")
                 }
                 Text(sous.joinToString(" · "), style = txt.copy(fontSize = 11.sp, color = if (suspendu) IgorColors.ambre else IgorColors.sourd))
+                // La note attachée (« Me le rappeler ») : son titre, d'après la copie des notes du téléphone.
+                note?.let { Text("Note : $it", style = txt.copy(fontSize = 12.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             Text(r.ou.joinToString(" ") { it.nom.take(3).lowercase() }, style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd))
             Text("  ⋯", style = txt.copy(fontSize = 16.sp, color = IgorColors.sourd), modifier = Modifier.semantics { contentDescription = "Menu du rappel" })
@@ -161,6 +165,7 @@ private fun FeuilleDesRappels(f: FeuilleRappel, e: RappelsEtat, a: RappelsAction
                 val r = e.rappel(f.id)
                 TitreFeuille(r?.texte ?: "Ce rappel", r?.let { Quand.texte(it, maintenant, zone) + " · " + it.ou.joinToString(", ") { o -> o.nom } })
                 Spacer(Modifier.height(6.dp))
+                r?.note?.let { id -> LigneMenu("Ouvrir la note", sous = e.noteDe(r)) { a.onFeuille(null); a.onNote(id) } }
                 if (r?.etat != EtatRappel.PASSE) LigneMenu("Modifier") { a.onModifier(f.id) }
                 LigneMenu("Faire sonner maintenant", sous = "essai") { a.onEssai(f.id) }
                 if (r?.etat == EtatRappel.ACTIF) LigneMenu("Suspendre") { a.onSuspendre(f.id, true) }
@@ -178,11 +183,16 @@ private fun FeuilleDesRappels(f: FeuilleRappel, e: RappelsEtat, a: RappelsAction
 
 /** Les rappels, écran vivant. */
 @Composable
-fun RappelsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable () -> Unit = {}) {
+fun RappelsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable () -> Unit = {}, onNote: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var e by remember { mutableStateOf(RappelsEtat()) }
     val zone = remember { ZoneId.systemDefault() }
+    // Les titres des notes, lus dans la copie du téléphone (rien de plus n'est demandé au site).
+    LaunchedEffect(Unit) {
+        val t = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CopieNotes.lis(ctx.applicationContext).first }
+        e = e.copy(notes = t?.filter { it.supprimee == null }?.associate { it.id to it.titre } ?: emptyMap())
+    }
 
     fun relis() {
         scope.launch { appelCoeur(ctx) { ClientRappels(it.porte()).liste() }.fold({ e = e.copy(rappels = it, probleme = null) }, { e = e.copy(probleme = it.enMots()) }) }
@@ -203,6 +213,7 @@ fun RappelsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composabl
         onNouveau = { e = e.copy(feuille = FeuilleRappel.Edition.nouveau(), dit = null) },
         onModifier = { id -> e.rappel(id)?.let { e = e.copy(feuille = FeuilleRappel.Edition.de(it, System.currentTimeMillis(), zone)) } },
         onActualiser = { relis() },
+        onNote = onNote,
         onEnregistrer = {
             val f = e.feuille as? FeuilleRappel.Edition ?: return@RappelsActions
             val n = f.nouveau(System.currentTimeMillis(), zone) ?: run { e = e.copy(dit = "L'heure s'écrit 10:00."); return@RappelsActions }

@@ -70,9 +70,22 @@ enum class OngletCoeur(val titre: String) {
     FILS("Fils"), MEMOIRE("Mémoire"), RAPPELS("Rappels"), AGENDA("Agenda"), NOTES("Notes"), COUTS("Coûts")
 }
 
-/** « ← Igor », l'œil et le titre ; à droite, ce que la page ajoute. */
+/**
+ * La page est une page du tableau (Agenda, Notes : chantier « agenda et notes » § 1) : la rangée d'onglets du tableau
+ * est au-dessus, la barre « Demander à Igor » dessous et les marges d'Android déjà prises ; ni « ← Igor », ni marges.
+ */
+internal val LocalPageTableau = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** « ← Igor », l'œil et le titre ; à droite, ce que la page ajoute. Dans le tableau : le titre et la droite seuls. */
 @Composable
 internal fun EnteteCoeur(titre: String, onRetour: () -> Unit, droite: @Composable RowScope.() -> Unit = {}) {
+    if (LocalPageTableau.current) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(titre, style = txt.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
+            droite()
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("←  Igor", style = txt.copy(color = IgorColors.pale, fontSize = 14.sp),
@@ -279,6 +292,7 @@ internal fun Vide(titre: String, texte: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun PageCoeur(contenu: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(IgorColors.fond), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = READING).fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(), content = contenu)
+        val marges = if (LocalPageTableau.current) Modifier else Modifier.statusBarsPadding().navigationBarsPadding().imePadding()
+        Column(Modifier.widthIn(max = READING).fillMaxSize().then(marges), content = contenu)
     }
 }

@@ -100,8 +100,19 @@ object Notices {
 
     fun updateConnection(ctx: Context, status: LinkStatus) = post(ctx, CONNECTION_ID, connection(ctx, status))
 
+    /**
+     * Ce qu'ouvre le toucher d'un message : l'application, et la note ou l'événement de [DeviceMessage.ouvre] s'il y en a
+     * un (relu par MainActivity). Un numéro de demande par message : sinon le dernier remplacerait la destination des autres.
+     */
+    private fun ouvre(ctx: Context, m: DeviceMessage, numero: Int): PendingIntent {
+        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        m.ouvre?.let { i.putExtra(Ouverture.EXTRA_OUVRE, it.texte) }
+        return PendingIntent.getActivity(ctx, numero, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
     /** Un message d'Igor : titre et texte en texte brut (jamais lus comme du HTML). */
     fun message(ctx: Context, m: DeviceMessage) {
+        val numero = DeviceRules.notificationId(m.id)
         val n = NotificationCompat.Builder(ctx, CH_IGOR)
             .setSmallIcon(R.drawable.ic_igor)
             .setContentTitle(m.title)
@@ -109,10 +120,10 @@ object Notices {
             .setStyle(NotificationCompat.BigTextStyle().bigText(m.text))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(openApp(ctx))
+            .setContentIntent(if (m.ouvre != null) ouvre(ctx, m, numero) else openApp(ctx))
             .apply { if (m.at > 0) setWhen(m.at) }
             .build()
-        post(ctx, DeviceRules.notificationId(m.id), n)
+        post(ctx, numero, n)
     }
 
     /**

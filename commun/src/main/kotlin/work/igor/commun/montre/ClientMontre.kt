@@ -21,7 +21,7 @@ import java.time.LocalDate
  *
  * Écritures (par la file, [FileMontre]) : `POST jour`, `POST nuit`, `POST seance` (flux réduit à 5 000 points),
  * `PUT fit/<id>` (octets bruts) → `{"ok":true}` ou `{"ok":true,"deja":true}`.
- * Lectures : `GET meteo?lat&lon` (M2, [MeteoSite]), `GET resume?de&a`, `GET seances?avant&n`, `GET seance/<id>`, `GET`/`POST reglages`, lues dans
+ * Lectures : `GET meteo?lat&lon` (M2, [MeteoSite]), `GET resume?de&a`, `GET detections?de&a`, `GET seances?avant&n`, `GET seance/<id>`, `GET`/`POST reglages`, lues dans
  * [LecturesSite]. Renommer : `POST seance/<id>/nom` ([renomme]). Effacer : `DELETE seance/<id>`, `POST effacer-tout` avec exactement `{"confirmer":true}`.
  * Quotas du site : 120 écritures et 240 lectures par minute (429 : la file s'arrête et reprend plus tard).
  */
@@ -31,6 +31,14 @@ class ClientMontre(private val porte: Porte) {
 
     suspend fun resume(de: LocalDate, a: LocalDate): ResumeMontre =
         lis("$BASE/resume?de=$de&a=$a", LecturesSite::resume)
+
+    /** Les activités détectées seules par la montre et les aperçus santé ; un site d'avant (404) : rien. */
+    suspend fun detections(de: LocalDate, a: LocalDate): Detections {
+        val r = porte.appel("GET", "$BASE/detections?de=$de&a=$a", null)
+        if (r.status == 404) return Detections()
+        if (r.status != 200) throw refus(r)
+        return LecturesSite.detections(r.body) ?: throw SiteException(200, "La réponse du site est illisible.")
+    }
 
     suspend fun seances(avant: Long?, n: Int = 20): ListeSeances =
         lis("$BASE/seances?" + (avant?.let { "avant=$it&" } ?: "") + "n=${n.coerceIn(1, 50)}", LecturesSite::seances)

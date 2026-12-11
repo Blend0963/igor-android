@@ -19,6 +19,8 @@ import work.igor.commun.coeur.Attente
 import work.igor.commun.coeur.SuiteVersions
 import work.igor.commun.coeur.ClientFils
 import work.igor.commun.coeur.ClientNotes
+import work.igor.commun.coeur.ClientRappels
+import work.igor.commun.coeur.NouveauRappel
 import work.igor.commun.coeur.FileNotes
 import work.igor.commun.coeur.Fusion
 import work.igor.commun.coeur.LignesNote
@@ -36,7 +38,7 @@ import java.time.ZoneId
  * « Réessayer », le geste suivant).
  */
 
-private object CopieNotes {
+internal object CopieNotes {
     private fun dossier(ctx: Context) = File(ctx.filesDir, "notes").apply { mkdirs() }
 
     fun lis(ctx: Context): Pair<List<Note>?, FileNotes> {
@@ -63,8 +65,12 @@ private object CopieNotes {
 
 // Une panne qui laisse le geste en attente (réseau, site pas prêt) : Throwable.passagere(), dans DicteeMicro.kt.
 
+/**
+ * [visible] : la page est celle qu'on regarde (page du tableau : le retour n'agit qu'alors). [ouvrir] : une note à
+ * ouvrir (une notification, la note d'un rappel).
+ */
 @Composable
-fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
+fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visible: Boolean = true, ouvrir: work.igor.telephone.OuvertureDemandee? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var e by remember { mutableStateOf(NotesEtat()) }
@@ -174,7 +180,11 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
         e = e.copy(notes = copie ?: e.notes, file = file)
         vide()
     }
-    BackHandler(enabled = e.feuille != null || e.ouverte != null) {
+    LaunchedEffect(ouvrir) {
+        val id = (ouvrir?.ouverture?.ouvre as? work.igor.commun.Ouvre.Note)?.id ?: return@LaunchedEffect
+        e = e.copy(ouverte = id, edition = null, feuille = null, saisie = "", dit = null)
+    }
+    BackHandler(enabled = visible && (e.feuille != null || e.ouverte != null)) {
         e = when {
             e.feuille != null -> e.copy(feuille = null)
             e.edition != null -> e.copy(edition = null)
@@ -182,7 +192,7 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
         }
     }
     // Pendant la dictée, le retour l'annule d'abord (le micro se ferme) ; la note reste ouverte. Posé après : il passe devant.
-    BackHandler(enabled = e.dictee) { dictee.annule() }
+    BackHandler(enabled = visible && e.dictee) { dictee.annule() }
 
     NotesVue(e, NotesActions(
         onRetour = { LectureVoix.arrete(); onRetour() },
@@ -245,5 +255,18 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
             }
         },
         onActualiser = { vide() },
+        onRappeler = {
+            val f = e.feuille as? FeuilleNote.Rappel ?: return@NotesActions
+            val n = e.note(f.id) ?: return@NotesActions
+            RappelDeNote.empechement(n, e.file)?.let { e = e.copy(feuille = null, dit = it); return@NotesActions }
+            val quand = RappelDeNote.quand(f.quand, System.currentTimeMillis(), zone, f.jour, f.heure) ?: return@NotesActions
+            e = e.copy(occupe = true)
+            scope.launch {
+                appelCoeur(ctx) { ClientRappels(it.porte()).cree(NouveauRappel(RappelDeNote.texte(n), quand, note = n.id)) }.fold(
+                    { e = e.copy(occupe = false, feuille = null, dit = "Rappel prévu : " + Quand.texte(work.igor.commun.coeur.Rappel("", "", quand, null, emptyList(), work.igor.commun.coeur.EtatRappel.ACTIF, null, false), System.currentTimeMillis(), zone) + ".") },
+                    { x -> e = e.copy(occupe = false, feuille = null, dit = if (x.passagere()) "Hors ligne : le rappel demande le réseau." else x.enMots()) },
+                )
+            }
+        },
     ), System.currentTimeMillis(), zone, lecture != null, onglets, vueDictee)
 }

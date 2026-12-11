@@ -5,6 +5,7 @@
     <string name="widget_lampes">Trois lampes à basculer</string>
     <string name="widget_grand">Le résumé, les lampes et la barre pour demander</string>
     <string name="widget_page">Une page entière pour Igor</string>
+    <string name="widget_agenda">L\'agenda : le prochain rendez-vous, la journée, les jours à venir ou le mois</string>
     <string name="raccourci_parler">Parler à Igor</string>
     <!-- La même que dans Igor Liaison (permission work.igor.permission.LIAISON, déclarée par les deux applications). -->
     <!-- La même que dans Igor Connect (permission work.igor.permission.CONNECT, déclarée par les deux applications). -->

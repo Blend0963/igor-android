@@ -155,7 +155,8 @@ class ClientNotes(private val porte: Porte) {
         private const val PARTIE = "Cette note n'existe plus."
 
         /** Un identifiant choisi par le téléphone (la création hors ligne rejouée ne fait jamais deux notes). */
-        fun nouvelId(): String = "tel-" + java.util.UUID.randomUUID().toString()
+        /** Un uuid nu, comme ceux du site : la note peut alors s'ouvrir d'une notification (`note/<uuid>`). */
+        fun nouvelId(): String = java.util.UUID.randomUUID().toString()
 
         fun note(o: JsonObject): Note? {
             val id = o.texte("id")?.takeIf { ID_NOTE.matches(it) } ?: return null

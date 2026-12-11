@@ -67,6 +67,8 @@ class NotesActions(
     /** La dictée (demande 13) : « Fini » et « Annuler ». */
     val onFiniDictee: () -> Unit = {},
     val onAnnulerDictee: () -> Unit = {},
+    /** « Me le rappeler » : le rappel part (feuille [FeuilleNote.Rappel]). */
+    val onRappeler: () -> Unit = {},
 )
 
 @Composable
@@ -74,7 +76,7 @@ fun NotesVue(e: NotesEtat, a: NotesActions, maintenant: Long, zone: ZoneId, lect
     Box(Modifier.fillMaxSize()) {
         val n = e.courante
         if (n == null) ListeDesNotes(e, a, maintenant, zone, onglets) else UneNote(n, e, a, lecture, dictee)
-        e.feuille?.let { FeuilleDesNotes(it, e, a) }
+        e.feuille?.let { FeuilleDesNotes(it, e, a, maintenant, zone) }
     }
 }
 
@@ -232,7 +234,7 @@ private fun LigneDuTexte(l: LigneNote, liste: Boolean, onCase: (Int) -> Unit) {
 }
 
 @Composable
-private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions) {
+private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions, maintenant: Long, zone: ZoneId) {
     val ferme = { a.onFeuille(null) }
     Feuille(ferme) {
         when (f) {
@@ -262,10 +264,12 @@ private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions) {
                 TitreFeuille(n?.titre ?: "Cette note", n?.let { ResumeNote.igor(it) })
                 Spacer(Modifier.height(6.dp))
                 LigneMenu(if (n?.epinglee == true) "Désépingler" else "Épingler") { a.onEpingler(f.id) }
+                LigneMenu("Me le rappeler…") { a.onFeuille(FeuilleNote.Rappel(f.id, jour = java.time.Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate().plusDays(1))) }
                 LigneMenu("Igor et cette note…") { a.onFeuille(FeuilleNote.Igor(f.id)) }
                 LigneMenu("Modifier le texte") { a.onModifier() }
                 LigneMenu("Supprimer…", danger = true) { a.onFeuille(FeuilleNote.Supprimer(f.id)) }
             }
+            is FeuilleNote.Rappel -> FeuilleRappelNote(f, e, a, ferme, maintenant, zone)
             is FeuilleNote.Supprimer -> {
                 val n = e.note(f.id)
                 TitreFeuille("Supprimer cette note ?", "« ${n?.titre ?: ""} » reste 30 jours dans la corbeille d'Igor.")
@@ -273,6 +277,32 @@ private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions) {
             }
         }
     }
+}
+
+/** « Me le rappeler » : dans 1 h, ce soir, demain matin, ou une date ; le rappel part par la page Rappels du site. */
+@Composable
+private fun FeuilleRappelNote(f: FeuilleNote.Rappel, e: NotesEtat, a: NotesActions, ferme: () -> Unit, maintenant: Long, zone: ZoneId) {
+    val n = e.note(f.id)
+    TitreFeuille("Me le rappeler", n?.let { "« ${RappelDeNote.texte(it)} » sonnera sur vos téléphones ; le rappel ouvre la note." })
+    val choix = RappelDeNote.choix(maintenant, zone)
+    Pastilles(choix.map { it.titre to (it == f.quand) }) { a.onFeuille(f.copy(quand = choix[it])) }
+    if (f.quand == QuandNote.DATE) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", style = txt.copy(fontSize = 22.sp), modifier = Modifier.semantics { contentDescription = "Jour d'avant" }
+                .clickable(role = Role.Button) { a.onFeuille(f.copy(jour = f.jour.minusDays(1))) }.padding(horizontal = 10.dp))
+            Text(f.jour.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.FRENCH)), style = txt.copy(fontSize = 15.sp),
+                modifier = Modifier.width(120.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("›", style = txt.copy(fontSize = 22.sp), modifier = Modifier.semantics { contentDescription = "Jour d'après" }
+                .clickable(role = Role.Button) { a.onFeuille(f.copy(jour = f.jour.plusDays(1))) }.padding(horizontal = 10.dp))
+            Spacer(Modifier.width(8.dp))
+            Champ(f.heure, { a.onFeuille(f.copy(heure = it.take(5))) }, "09:00", Modifier.width(90.dp), clavier = androidx.compose.ui.text.input.KeyboardType.Number,
+                erreur = RappelDeNote.quand(f.quand, maintenant, zone, f.jour, f.heure) == null)
+        }
+    }
+    val quand = RappelDeNote.quand(f.quand, maintenant, zone, f.jour, f.heure)
+    Text(quand?.let { "Le " + java.time.Instant.ofEpochMilli(it).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH:mm", java.util.Locale.FRENCH)) + "." }
+        ?: "Choisissez un moment à venir.", style = txt.copy(fontSize = 13.sp, color = if (quand == null) IgorColors.ambre else IgorColors.pale), modifier = Modifier.padding(top = 8.dp))
+    DeuxBoutons("Annuler", ferme, "Me le rappeler", a.onRappeler, droiteActif = quand != null && !e.occupe)
 }
 
 private val NIVEAUX = listOf(

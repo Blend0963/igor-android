@@ -49,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import androidx.glance.appwidget.updateAll
 import work.igor.commun.BoardRef
 import work.igor.commun.ButtonAction
 import work.igor.commun.Go
@@ -122,6 +123,8 @@ class MainActivity : FragmentActivity() {
         override fun notifications() = askNotifications()
         override fun oublie() { forget?.invoke() }
     }
+    /** Une note ou un événement à ouvrir (une notification d'Igor, le widget de l'agenda), dans les pages du cœur. */
+    private var ouverture by mutableStateOf<OuvertureDemandee?>(null)
     /** An order of Igor « accueil »: back to the landing board. */
     private var homeTick by mutableStateOf(0)
     /** An order of Igor « ouvrir tableau/… », opened once the board is read. */
@@ -189,6 +192,20 @@ class MainActivity : FragmentActivity() {
         if (intent.getBooleanExtra(EXTRA_TALK, false)) screen = Screen.Talk
         recoitImages(intent)
         handleOrder(intent)
+        recoitOuverture(intent)
+    }
+
+    /**
+     * Une notification d'Igor ou le widget de l'agenda demandent une note ou un événement : relu ici (une intention peut
+     * venir d'ailleurs), ouvert dans les pages du cœur. Ni la tablette ni l'autoradio.
+     */
+    private fun recoitOuverture(i: Intent?) {
+        if (i == null) return
+        val o = Ouverture.de(i.getStringExtra(Ouverture.EXTRA_OUVRE), i.getBooleanExtra(Ouverture.EXTRA_AGENDA, false), i.getBooleanExtra(Ouverture.EXTRA_NOUVEAU, false))
+        i.removeExtra(Ouverture.EXTRA_OUVRE); i.removeExtra(Ouverture.EXTRA_AGENDA); i.removeExtra(Ouverture.EXTRA_NOUVEAU)
+        if (o == null || DeviceRules.kiosk(Store(applicationContext).role) || !DeviceRules.healthTab(Store(applicationContext).role, false)) return
+        ouverture = OuvertureDemandee(o)
+        screen = Screen.Coeur
     }
 
     /** Les images partagées vers Igor (« Partager vers Igor ») attendent la prochaine question de la conversation. */
@@ -252,6 +269,7 @@ class MainActivity : FragmentActivity() {
         if (intent?.getBooleanExtra(EXTRA_TALK, false) == true) screen = Screen.Talk
         recoitImages(intent)
         handleOrder(intent)
+        recoitOuverture(intent)
         Orders.load(this)
         // Igor's brightness, on this window only, when followed.
         lifecycleScope.launch {
@@ -295,6 +313,9 @@ class MainActivity : FragmentActivity() {
                         Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
                         House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
+                        // Le widget de l'agenda : sa dernière lecture s'efface, il dit « Ouvrez Igor ».
+                        getSharedPreferences(DonneesAgendaWidget.PREFS, MODE_PRIVATE).edit().clear().apply()
+                        redessineAgendaWidget()
                         screen = Screen.Board; appairer = false; paired = false
                     }
                     forget = oublie
@@ -303,6 +324,9 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+
+    /** Le widget de l'agenda suit le verrou d'Igor (titres masqués) et l'oubli de l'appairage : il se redessine. */
+    private fun redessineAgendaWidget() { lifecycleScope.launch { runCatching { AgendaWidget().updateAll(applicationContext) } } }
 
     /** L'autoradio sans appairage : la voiture se lit et s'affiche quand même ; une bande, en haut, mène à l'appairage. */
     @Composable
@@ -401,6 +425,13 @@ class MainActivity : FragmentActivity() {
             listOf(
                 ExtraPage(ONGLET_SANTE, "Santé") { visible -> work.igor.telephone.montre.SanteOnglet(carnet, visible) },
                 ExtraPage(ONGLET_SPORT, "Sport") { visible -> work.igor.telephone.montre.SportOnglet(carnet, visible) },
+            )
+        }
+        // Agenda et Notes, juste après Sport (chantier « agenda et notes », PagesTableau.kt).
+        val ongletsCoeur = remember {
+            listOf(
+                ExtraPage(ONGLET_AGENDA, "Agenda") { visible -> work.igor.telephone.coeur.AgendaOnglet(visible) },
+                ExtraPage(ONGLET_NOTES, "Notes") { visible -> work.igor.telephone.coeur.NotesOnglet(visible) },
             )
         }
         val lines by House.talk.lines.collectAsState()
@@ -549,9 +580,9 @@ class MainActivity : FragmentActivity() {
                     SettingsView(info, SettingsActions(
                         onLock = { m ->
                             when (m) {
-                                LockMode.None -> if (kiosk && st.homeWanted) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++ }
+                                LockMode.None -> if (kiosk && st.homeWanted) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++; redessineAgendaWidget() }
                                 LockMode.Code -> screen = Screen.NewCode
-                                LockMode.Biometric -> AppLock.askBiometric(ctx, { AppLock.setBiometric(ctx); screen = Screen.Settings; settingsTick++ }) { say(it) }
+                                LockMode.Biometric -> AppLock.askBiometric(ctx, { AppLock.setBiometric(ctx); screen = Screen.Settings; settingsTick++; redessineAgendaWidget() }) { say(it) }
                             }
                         },
                         onConnection = { on ->
@@ -604,7 +635,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Reglages -> ReglagesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Maj -> MajPage(this@MainActivity, onBack = { screen = majDepuis }, onChooseLock = { screen = Screen.Settings })
-                screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board })
+                screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board }, ouverture = ouverture)
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
@@ -615,7 +646,9 @@ class MainActivity : FragmentActivity() {
                     quiet = wall,
                     // Les onglets Santé et Sport (la montre), après le premier onglet du tableau d'accueil : le téléphone
                     // seulement, jamais la tablette, le mur ni l'autoradio.
-                    extraPages = if (DeviceRules.healthTab(me?.role ?: Store(applicationContext).role, wall) && (here == null || here.board == landing?.board)) ongletsMontre else emptyList(),
+                    // Agenda et Notes ensuite, avec les droits des onglets du cœur (PagesTableau).
+                    extraPages = if (here == null || here.board == landing?.board) PagesTableau.chemins(me?.role ?: Store(applicationContext).role, me?.admin == true, wall)
+                        .let { c -> (ongletsMontre + ongletsCoeur).filter { it.path in c } } else emptyList(),
                     bottomBar = {
                         Box {
                             AskBar(onAsk = { screen = Screen.Talk })
@@ -678,7 +711,7 @@ class MainActivity : FragmentActivity() {
                     !work.igor.commun.LockRules.validCode(typed) -> message = "4 à 8 chiffres."
                     first == null -> { first = typed; typed = ""; message = null }
                     first != typed -> { first = null; typed = ""; message = "Les deux codes diffèrent : recommencez." }
-                    else -> { val code = typed; lifecycleScope.launch { withContext(Dispatchers.Default) { AppLock.setCode(this@MainActivity, code) }; onDone() } }
+                    else -> { val code = typed; lifecycleScope.launch { withContext(Dispatchers.Default) { AppLock.setCode(this@MainActivity, code) }; redessineAgendaWidget(); onDone() } }
                 }
             },
         )

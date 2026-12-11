@@ -58,8 +58,13 @@ data class RappelsEtat(
     val feuille: FeuilleRappel? = null,
     val dit: String? = null,
     val occupe: Boolean = false,
+    /** Les titres des notes de la copie du téléphone, pour nommer la note d'un rappel. */
+    val notes: Map<String, String> = emptyMap(),
 ) {
     fun rappel(id: String) = rappels?.firstOrNull { it.id == id }
+
+    /** La note attachée au rappel, en mots : son titre, ou « une note » si le téléphone ne la connaît pas ; null : aucune. */
+    fun noteDe(r: Rappel): String? = r.note?.let { notes[it] ?: "une note" }
 
     fun groupes(maintenant: Long, zone: ZoneId): List<Pair<String, List<Rappel>>> {
         val l = rappels ?: emptyList()

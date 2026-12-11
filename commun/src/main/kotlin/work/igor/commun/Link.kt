@@ -23,8 +23,12 @@ import kotlin.math.abs
 /**
  * A notification from Igor: plain text, never HTML, bounded (80 and 1000 characters). [trace] : le message `retour`
  * du mur (M2), le tracé seul d'une séance qui finit à la maison, pour les tablettes ([RetourMur]) ; null sinon.
+ * [ouvre] : la note ou l'événement que son toucher ouvre ([Ouvre], forme fermée) ; null : l'application seulement.
  */
-data class DeviceMessage(val id: String, val title: String, val text: String, val at: Long, val trace: List<work.igor.commun.explorer.PointGeo>? = null)
+data class DeviceMessage(
+    val id: String, val title: String, val text: String, val at: Long,
+    val trace: List<work.igor.commun.explorer.PointGeo>? = null, val ouvre: Ouvre? = null,
+)
 
 /** Where « ouvrir » leads: the conversation, or a board (and one of its views). */
 sealed interface OpenTarget {
@@ -116,7 +120,7 @@ internal object Inbox {
         val title = plain(o.str("title") ?: "", 80)
         val text = plain(o.str("text") ?: "", 1000)
         if (title.isEmpty() && text.isEmpty()) return Event.Ignored(id)
-        return Event.Message(DeviceMessage(id, title.ifEmpty { "Igor" }, text, o.long("at") ?: 0))
+        return Event.Message(DeviceMessage(id, title.ifEmpty { "Igor" }, text, o.long("at") ?: 0, ouvre = Ouvre.lis(o.str("ouvre"))))
     }
 
     fun order(o: JsonObject): Event? {

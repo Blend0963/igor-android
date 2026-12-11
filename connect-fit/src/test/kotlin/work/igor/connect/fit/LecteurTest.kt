@@ -14,6 +14,7 @@ import work.igor.connect.contrat.Wire
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class LecteurTest {
     private val paris = ZoneId.of("Europe/Paris")
@@ -142,6 +143,61 @@ class LecteurTest {
         assertEquals("salle", Lecteur.sport(4, 15))
         assertEquals("autre", Lecteur.sport(25, 0))
         assertEquals("autre", Lecteur.sport(null, null))
+    }
+
+    @Test
+    fun `chaque profil de la montre garde son type, son sport et son nom bruts`() {
+        val cas = listOf(
+            Triple(45, 0, "Tactique") to "tactique",
+            Triple(63, 77, "Jeux") to "jeux",
+            Triple(60, 0, "Aperçu santé") to "apercu_sante",
+            Triple(0, 64, "Calcul de zone") to "calcul_zone",
+            Triple(23, 0, "Bateau") to "bateau",
+            Triple(8, 22, "Squash match - Player 1") to "squash",
+            Triple(17, 0, "Randonnée") to "randonnee",
+            Triple(250, 9, null) to "autre",
+        )
+        for ((p, attendu) in cas) {
+            val s = seance(FabriqueFit.profil(p.first, p.second, p.third))
+            assertEquals(p.toString(), attendu, s.activite)
+            assertEquals(p.first, s.sportFit)
+            assertEquals(p.second, s.sousSportFit)
+            assertEquals(p.third, s.nomProfil)
+            assertEquals(work.igor.connect.contrat.Activites.sportDe(attendu), s.sport)
+            // Et le contrat les transporte.
+            assertEquals(s, Wire.decodeSeance(Wire.encode(s)))
+        }
+        assertEquals("randonnee", seance(FabriqueFit.profil(17, 0, "Randonnée")).sport)
+    }
+
+    @Test
+    fun `une course lancee apres Naviguer reste une course entiere`() {
+        val s = seance(FabriqueFit.deuxSessions())
+        assertEquals("course", s.activite)
+        assertEquals("course", s.sport)
+        assertEquals(1, s.sportFit)
+        assertEquals(FabriqueFit.DEBUT_DEUX.epochSecond * 1000, s.debut)
+        assertEquals(FabriqueFit.NAVIGUER_S + FabriqueFit.COURSE_DEUX_S, s.dureeS)
+        assertEquals(4_530.0, s.distanceM!!, 0.01)
+        assertEquals(352, s.calories)
+        assertEquals(171, s.poulsMax)
+        // Le pouls moyen de toute la sortie, chaque session selon sa durée.
+        assertEquals(((100 * 20 + 150 * 1500) / 1520.0).roundToInt(), s.poulsMoy)
+    }
+
+    @Test
+    fun `les activites detectees seules vont dans le jour, a part`() {
+        val jours = (lire(FabriqueFit.suiviDetections()) as Lu.UnJour).jours
+        val d = jours.single { it.date == "2026-05-20" }.detections
+        val t0 = FabriqueFit.DEBUT_DETECTE.epochSecond
+        assertEquals(
+            listOf(
+                work.igor.connect.contrat.Detection((t0 + 600) * 1000, 23 * 60, "marche"),
+                work.igor.connect.contrat.Detection((t0 + 9 * 3_600) * 1000, 41 * 60, "course"),
+            ),
+            d,
+        )
+        assertEquals(jours.single { it.date == "2026-05-20" }, Wire.decodeJour(Wire.encode(jours.single { it.date == "2026-05-20" })))
     }
 
     // ---------- Un jour de suivi ----------
