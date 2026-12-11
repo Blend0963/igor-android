@@ -45,9 +45,9 @@ data class ManoeuvreVue(
 
 /** La sorte de fenêtre : elle dit quand elle s'ouvre et se ferme, et comment chaque écran la rend. */
 enum class SorteJonction {
-    /** Sortie, fourche, échangeur : 12 s avant le nez ; perspective sur l'autoradio, zoom 16 à 17,5 sur le téléphone. */
+    /** Sortie, fourche, échangeur : 12 s avant le nez ; perspective sur l'autoradio, zoom cadré (14,5 à 17,5) sur le téléphone. */
     AUTOROUTE,
-    /** Plan de dessus sur l'autoradio, zoom 16 à 18,5 sur le téléphone. */
+    /** Plan de dessus sur l'autoradio, zoom cadré (15 à 17,5) sur le téléphone. */
     ROND_POINT,
     /** 5 branches ou plus, deux branches à moins de 35°, deux manœuvres à moins de 80 m : comme le rond-point. */
     CARREFOUR_COMPLIQUE,

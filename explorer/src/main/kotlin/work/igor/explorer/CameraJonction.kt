@@ -6,6 +6,7 @@ import com.mapbox.android.gestures.StandardScaleGestureDetector
 import com.mapbox.bindgen.Value
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
+import com.mapbox.maps.EdgeInsets
 import com.mapbox.maps.MapView
 import com.mapbox.maps.Style
 import com.mapbox.maps.plugin.animation.MapAnimationOptions.Companion.mapAnimationOptions
@@ -39,9 +40,9 @@ internal class CameraJonction(private val vue: MapView, private val horloge: () 
     val actif: Boolean get() = zoom != null
 
     /**
-     * Pose la caméra sur [zoom] : 1,2 s à la bascule, le cadre qui glisse vers la jonction suivante, le zoom qui se
-     * resserre ; sans animation pour une carte recréée (pli du Fold) quand la bascule est déjà faite. [force] : la
-     * carte revient au zoom après un geste (« Recentrer »).
+     * Pose la caméra sur [zoom] : 1,2 s à la bascule, le cadre qui glisse vers la jonction suivante, le cadre qui suit
+     * la voiture (un relevé par seconde, 0,9 s d'animation) ; sans animation pour une carte recréée (pli du Fold) quand
+     * la bascule est déjà faite. [force] : la carte revient au zoom après un geste (« Recentrer »).
      */
     fun applique(force: Boolean) {
         val z = zoom ?: return
@@ -55,8 +56,11 @@ internal class CameraJonction(private val vue: MapView, private val horloge: () 
         }
         pose = z
         vue.viewport.idle()
+        // Le centre est celui de toute la carte (CadrageJonction a tenu compte des panneaux) : sans marge intérieure,
+        // sinon celle du suivi (la voiture aux trois quarts de la hauteur) décalait tout vers le bas (capture du 10 décembre).
         val camera = CameraOptions.Builder()
             .center(Point.fromLngLat(z.centre.lon, z.centre.lat))
+            .padding(EdgeInsets(0.0, 0.0, 0.0, 0.0))
             .zoom(z.zoom).bearing(z.cap).pitch(0.0)
             .build()
         if (duree == 0L) vue.mapboxMap.setCamera(camera) else vue.mapboxMap.easeTo(camera, mapAnimationOptions { duration(duree) })

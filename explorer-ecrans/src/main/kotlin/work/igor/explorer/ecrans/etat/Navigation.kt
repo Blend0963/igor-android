@@ -156,7 +156,7 @@ class Navigation(
     private var stationsTrajet: List<StationTrajet> = emptyList()
     private var stationsVues: List<PointCarte>? = null
     /** Les jonctions du guidage : la fenêtre (trame et caméra) et le zoom de la carte (ZoomCarrefour.kt). */
-    private val jonctions = JonctionsDuGuidage()
+    private val jonctions = JonctionsDuGuidage { etat.carte.obstacles.zone() }
 
     suspend fun suis() = coroutineScope {
         reprendsLesReglages()
@@ -487,6 +487,8 @@ class Navigation(
             g.parcours.voies(a, vitesse)?.let(ConversionGuidage::codeVoies), p.point, etat.carte.reglages.value.zoomCarrefour, etat.carte.jonctionRefusee, maintenant)
         gu.jonction.value = j.jonction
         etat.carte.poseZoomJonction(j.zoom)
+        // « Se garer près de l'arrivée » se replie pendant le zoom (EcranGuidage) : il revient ensuite, 30 s au moins.
+        if (j.zoom != null && gu.parkings.value.isNotEmpty()) parkingsJusqua = max(parkingsJusqua, maintenant + PARKINGS_APRES_JONCTION_MS)
         tour.annonces.forEach(::dis)
         tour.messages.lastOrNull()?.let { montre(it, 6000) }
         // La limitation : celle de la route, sinon celle de TomTom (car_limit), bornée.
@@ -771,6 +773,8 @@ class Navigation(
         const val VOIX = "voix"
         /** En guidage, la carte revient d'elle-même derrière la voiture ce temps après le dernier geste du doigt. */
         const val REPRISE_MS = 8_000L
+        /** « Se garer près de l'arrivée », replié pendant un zoom de jonction, reste encore ce temps après. */
+        const val PARKINGS_APRES_JONCTION_MS = 30_000L
         /** Une station du trajet est « dessus » à moins de 1 km de la trace ; passée de plus de 50 m, elle s'efface. */
         const val STATION_PRES_M = 1000.0
         const val STATION_PASSEE_M = 50.0

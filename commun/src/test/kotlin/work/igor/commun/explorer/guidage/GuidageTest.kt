@@ -82,6 +82,22 @@ class GuidageTest {
         assertEquals("Continuez", Manoeuvres.deTomTom(e("WHATEVER")).texte)
     }
 
+    @Test fun `roundabout exits agree with « la sortie » (capture of 10 December)`() {
+        fun e(t: String) = Etape(0.0, null, "ROUNDABOUT_RIGHT", t, "", emptyList(), "1", "")
+        assertEquals("Au rond-point, prenez la première sortie sur Rue des Rattraits",
+            Manoeuvres.deTomTom(e("Au rond-point, prenez la premier sortie sur Rue des Rattraits")).texte)
+        assertEquals("Au rond-point, prenez la 1re sortie", Manoeuvres.deTomTom(e("Au rond-point, prenez la 1er sortie")).texte)
+        assertEquals("Prenez la dernière sortie", Manoeuvres.deTomTom(e("Prenez la dernier sortie")).texte)
+        assertEquals("Prenez la seconde sortie", Manoeuvres.deTomTom(e("Prenez la second sortie")).texte)
+        // Ce qui est juste ne bouge pas : « deuxième », « 3e », « le premier carrefour », « la première ».
+        for (t in listOf("Au rond-point, prenez la deuxième sortie", "Au rond-point, prenez la 3e sortie", "Au premier carrefour, tournez à droite",
+            "Au rond-point, prenez la première sortie", "Prenez la sortie 1 vers le premier échangeur"))
+            assertEquals(t, Manoeuvres.deTomTom(e(t)).texte)
+        // Les phrases d'Igor : 1re, 2e… ; et la phrase courte de même.
+        assertEquals("Au rond-point, prenez la 1re sortie", Manoeuvres.deTomTom(e("x")).court)
+        assertEquals("la première sortie", Manoeuvres.accorde("la premier sortie"))
+    }
+
     @Test fun `OSRM steps in French`() {
         assertEquals("Au rond-point, prenez la 1re sortie sur D 14", Manoeuvres.dOsrm("roundabout", "right", "D 14", 1).texte)
         assertEquals("Tournez à droite", Manoeuvres.dOsrm("turn", "right", "Rue de Paris").court)
