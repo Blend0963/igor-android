@@ -126,7 +126,13 @@ object Montre {
 
     /** Branche la montre (une fois par processus) ; sans Connect, seulement la file et le cache (lisibles sans montre). */
     @Synchronized fun branche(ctx: Context) {
-        if (appli != null) { if (lien?.lie?.value != true) lien?.ouvre(); return }
+        if (appli != null) {
+            // Connect installée depuis, ou liaison qui avait échoué : on relit et on retente (l'état suit déjà le lien).
+            val inst = installee(ctx)
+            if (inst != _etat.value.installee) _etat.value = _etat.value.copy(installee = inst)
+            if (inst && lien?.lie?.value != true) lien?.ouvre()
+            return
+        }
         val c = ctx.applicationContext
         appli = c
         val dossier = File(c.filesDir, "montre")
@@ -146,10 +152,11 @@ object Montre {
         portee.launch { veille.tourne { envoieEtat() } }
         // M2 : météo, musique, flèches du guidage, la maison au poignet (chacun suit l'état et les réglages).
         PoignetMontre.branche(c, portee)
-        if (_etat.value.installee && l.ouvre()) {
-            l.envoie(Reglages(reglages(c).synchroMin))
-            portee.launch { l.lie.collect { lie -> _etat.value = _etat.value.copy(liee = lie) } }
-        }
+        // L'état suit le lien dès maintenant, même si la première liaison échoue (elle sera retentée au prochain
+        // branchement) : sans cela, une liaison réussie plus tard ne se voyait jamais (« Igor Connect ne répond pas »).
+        portee.launch { l.lie.collect { lie -> _etat.value = _etat.value.copy(liee = lie) } }
+        l.envoie(Reglages(reglages(c).synchroMin))
+        if (_etat.value.installee) l.ouvre()
         envoie()
     }
 

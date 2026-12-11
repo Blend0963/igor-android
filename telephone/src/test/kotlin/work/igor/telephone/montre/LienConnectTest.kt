@@ -22,10 +22,11 @@ import work.igor.connect.contrat.Wire
 /** Un faux service de Connect, côté JVM : il note ce qu'Igor lui envoie et parle quand l'essai le dit. */
 private class FauxCanal(var present: Boolean = true) : CanalConnect {
     var recepteur: RecepteurConnect? = null
+    var liaisons = 0
     val recus = mutableListOf<String>()
     val fichiersEnvoyes = mutableListOf<Pair<String, ByteArray>>()
     var delie = false
-    override fun lie(recepteur: RecepteurConnect): Boolean { if (!present) return false; this.recepteur = recepteur; return true }
+    override fun lie(recepteur: RecepteurConnect): Boolean { if (!present) return false; liaisons++; this.recepteur = recepteur; return true }
     override fun envoie(json: String): Boolean { recus += json; return true }
     override fun envoieFichier(entete: String, octets: ByteArray): Boolean { fichiersEnvoyes += entete to octets; return true }
     override fun delie() { delie = true; recepteur = null }
@@ -73,6 +74,30 @@ class LienConnectTest {
         val avant = canal.recus.size
         canal.recepteur!!.connecte()
         assertEquals(avant + 1, canal.recus.size)
+    }
+
+    @Test fun `une liaison morte (Connect mis a jour) est refaite tout de suite, et les ordres attendent`() {
+        assertTrue(lien.ouvre()); canal.recepteur!!.connecte()
+        canal.recepteur!!.perdue()
+        assertFalse(lien.lie.value)
+        assertTrue(canal.delie)
+        assertEquals(2, canal.liaisons)
+        lien.envoie(Synchroniser)
+        val avant = canal.recus.size
+        canal.recepteur!!.connecte()
+        assertTrue(lien.lie.value)
+        assertEquals(avant + 1, canal.recus.size)
+    }
+
+    @Test fun `une liaison qui avait echoue est retentee a la prochaine ouverture`() {
+        val c = FauxCanal(present = false)
+        val l = LienConnect(c, {}, { _, _ -> })
+        assertFalse(l.ouvre())
+        c.present = true
+        assertTrue(l.ouvre())
+        assertEquals(1, c.liaisons)
+        assertTrue(l.ouvre())
+        assertEquals(1, c.liaisons) // déjà ouverte : pas de seconde liaison
     }
 
     @Test fun `la file d'attente est bornee, les plus anciens tombent`() {

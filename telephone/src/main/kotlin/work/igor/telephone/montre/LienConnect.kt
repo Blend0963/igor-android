@@ -42,6 +42,11 @@ interface CanalConnect {
 interface RecepteurConnect {
     fun connecte()
     fun deconnecte()
+    /**
+     * La liaison est morte et ne reviendra pas seule (`onBindingDied` : Connect mis à jour ou arrêté de force pendant
+     * qu'Igor tournait) : il faut délier puis relier.
+     */
+    fun perdue()
     fun json(s: String)
     fun fichier(entete: String, octets: ByteArray?)
 }
@@ -137,6 +142,15 @@ class LienConnect(
 
     override fun deconnecte() { _lie.value = false }
 
+    /** La liaison est morte : on délie et on relie tout de suite (sinon Igor resterait sans Connect jusqu'à son arrêt). */
+    override fun perdue() {
+        synchronized(this) {
+            _lie.value = false
+            if (ouvert) canal.delie()
+            ouvert = canal.lie(this)
+        }
+    }
+
     override fun json(s: String) { Wire.decodeDeConnect(s)?.let(ecoute) }
 
     override fun fichier(entete: String, octets: ByteArray?) { Wire.decodeFichier(entete)?.let { fichier(it, octets) } }
@@ -187,7 +201,7 @@ class CanalAndroid(context: Context) : CanalConnect {
         val c = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) { service = Messenger(binder); recepteur.connecte() }
             override fun onServiceDisconnected(name: ComponentName) { service = null; recepteur.deconnecte() }
-            override fun onBindingDied(name: ComponentName) { service = null; recepteur.deconnecte() }
+            override fun onBindingDied(name: ComponentName) { service = null; recepteur.perdue() }
         }
         val ok = runCatching { ctx.bindService(intent, c, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
         if (ok) liaison = c else runCatching { ctx.unbindService(c) }
