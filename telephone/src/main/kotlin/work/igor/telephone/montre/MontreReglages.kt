@@ -101,7 +101,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                     val f = e.file
                     if (f.enAttente > 0) Sous("${f.enAttente} envoi${if (f.enAttente > 1) "s" else ""} en attente vers le site" + (f.arret?.let { " : ${it.phrase}" } ?: ""), IgorColors.ambre)
                     if (f.misDeCote > 0) Sous("${f.misDeCote} refusé${if (f.misDeCote > 1) "s" else ""} par le site (gardé${if (f.misDeCote > 1) "s" else ""} sur le téléphone)", IgorColors.sourd)
-                    if (!e.liee) Sous("Igor Connect ne répond pas : rouvrez-la une fois.", IgorColors.ambre)
+                    if (!e.liee) Sous("Igor Connect ne répond pas" + (Montre.causeLien()?.let { " ($it)" } ?: "") + " : rouvrez-la une fois.", IgorColors.ambre)
                     Bouton("Synchroniser maintenant", a.onSynchroniser, Modifier.padding(top = 10.dp).fillMaxWidth())
                 }
             }

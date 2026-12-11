@@ -31,6 +31,8 @@ import java.io.FileInputStream
 interface CanalConnect {
     /** Lie le service ; faux s'il est absent, d'une autre signature, ou mal protégé. */
     fun lie(recepteur: RecepteurConnect): Boolean
+    /** Pourquoi la dernière liaison a été refusée (en français, sans donnée), ou null. */
+    val cause: String? get() = null
     /** Un message du contrat (JSON) ; faux s'il n'a pas pu partir. */
     fun envoie(json: String): Boolean
     /** Un en-tête (JSON) et ses octets, par un tube ([Canal.QUOI_FICHIER]) ; faux s'il n'a pas pu partir. */
@@ -67,6 +69,14 @@ object LienRegles {
     /** `checkSignatures(Igor, Connect)` dit que Connect est signée de la même clé qu'Igor. */
     fun memeCle(signatures: Int): Boolean = signatures == SIGNATURE_PAREILLE
 
+    /** Pourquoi Igor refuse de lier le service trouvé (ou introuvable), en mots ; null s'il est acceptable. */
+    fun refus(resolu: Boolean, signatures: Int, paquet: String?, permission: String?): String? = when {
+        !resolu -> "le service d'Igor Connect est introuvable : mettez-la à jour"
+        !memeCle(signatures) -> "Igor Connect n'est pas signée de la même clé qu'Igor : installez les deux de la même version"
+        !serviceAcceptable(signatures, paquet, permission) -> "le service d'Igor Connect n'est pas protégé comme prévu"
+        else -> null
+    }
+
     /**
      * Un message n'est lu que s'il vient de Connect : son uid connu (le service lié), et l'uid de l'expéditeur que le
      * Messenger d'Android a noté identique. Avant la liaison, ou sans expéditeur connu, rien n'est lu.
@@ -93,6 +103,14 @@ class LienConnect(
     /** Lie le service (une fois) ; faux si Connect n'est pas là ou n'est pas digne de confiance. */
     @Synchronized fun ouvre(): Boolean {
         if (ouvert) return true
+        ouvert = canal.lie(this)
+        return ouvert
+    }
+
+    /** Une liaison qui ne répond pas : délier, puis relier. */
+    @Synchronized fun relie(): Boolean {
+        if (_lie.value) return true
+        if (ouvert) canal.delie()
         ouvert = canal.lie(this)
         return ouvert
     }
@@ -142,6 +160,13 @@ class LienConnect(
 
     override fun deconnecte() { _lie.value = false }
 
+    /** Pourquoi Igor n'est pas lié à Connect (pour l'écran), ou null s'il l'est. */
+    @Synchronized fun cause(): String? = when {
+        _lie.value -> null
+        ouvert -> SANS_REPONSE
+        else -> canal.cause ?: "liaison pas encore demandée"
+    }
+
     /** La liaison est morte : on délie et on relie tout de suite (sinon Igor resterait sans Connect jusqu'à son arrêt). */
     override fun perdue() {
         synchronized(this) {
@@ -155,7 +180,10 @@ class LienConnect(
 
     override fun fichier(entete: String, octets: ByteArray?) { Wire.decodeFichier(entete)?.let { fichier(it, octets) } }
 
-    companion object { const val ATTENTE_MAX = 50 }
+    companion object {
+        const val ATTENTE_MAX = 50
+        const val SANS_REPONSE = "liaison demandée, Igor Connect n'a pas encore répondu"
+    }
 }
 
 /** L'état de l'envoi de parcours en cours : seuls les [ParcoursEtat] de son id comptent. */
@@ -186,6 +214,8 @@ class CanalAndroid(context: Context) : CanalConnect {
     private var recepteur: RecepteurConnect? = null
     private var liaison: ServiceConnection? = null
     private var uidConnect = -1
+    @Volatile override var cause: String? = null
+        private set
 
     private val moi = Messenger(Handler(fil.looper) { m -> recoit(m); true })
 
@@ -193,9 +223,10 @@ class CanalAndroid(context: Context) : CanalConnect {
     override fun lie(recepteur: RecepteurConnect): Boolean {
         val pm = ctx.packageManager
         val intent = Intent(Canal.ACTION).setComponent(ComponentName(Canal.PAQUET_CONNECT, Canal.SERVICE))
-        val info = runCatching { pm.resolveService(intent, 0)?.serviceInfo }.getOrNull() ?: return false
+        val info = runCatching { pm.resolveService(intent, 0)?.serviceInfo }.getOrNull()
         val signatures = runCatching { pm.checkSignatures(ctx.packageName, Canal.PAQUET_CONNECT) }.getOrDefault(PackageManager.SIGNATURE_NO_MATCH)
-        if (!LienRegles.serviceAcceptable(signatures, info.packageName, info.permission)) return false
+        cause = LienRegles.refus(info != null, signatures, info?.packageName, info?.permission)
+        if (info == null || cause != null) return false
         uidConnect = info.applicationInfo?.uid ?: -1
         this.recepteur = recepteur
         val c = object : ServiceConnection {
@@ -203,7 +234,9 @@ class CanalAndroid(context: Context) : CanalConnect {
             override fun onServiceDisconnected(name: ComponentName) { service = null; recepteur.deconnecte() }
             override fun onBindingDied(name: ComponentName) { service = null; recepteur.perdue() }
         }
-        val ok = runCatching { ctx.bindService(intent, c, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
+        val essai = runCatching { ctx.bindService(intent, c, Context.BIND_AUTO_CREATE) }
+        val ok = essai.getOrDefault(false)
+        cause = if (ok) null else "Android a refusé la liaison" + (essai.exceptionOrNull()?.let { " (${it.javaClass.simpleName})" } ?: "")
         if (ok) liaison = c else runCatching { ctx.unbindService(c) }
         return ok
     }

@@ -26,7 +26,11 @@ private class FauxCanal(var present: Boolean = true) : CanalConnect {
     val recus = mutableListOf<String>()
     val fichiersEnvoyes = mutableListOf<Pair<String, ByteArray>>()
     var delie = false
-    override fun lie(recepteur: RecepteurConnect): Boolean { if (!present) return false; liaisons++; this.recepteur = recepteur; return true }
+    override var cause: String? = null
+    override fun lie(recepteur: RecepteurConnect): Boolean {
+        if (!present) { cause = "le service d'Igor Connect est introuvable"; return false }
+        cause = null; liaisons++; this.recepteur = recepteur; return true
+    }
     override fun envoie(json: String): Boolean { recus += json; return true }
     override fun envoieFichier(entete: String, octets: ByteArray): Boolean { fichiersEnvoyes += entete to octets; return true }
     override fun delie() { delie = true; recepteur = null }
@@ -174,5 +178,32 @@ class LienConnectTest {
         canal.recepteur!!.connecte()
         assertTrue(lien.envoieImport(m, byteArrayOf(1, 2, 3)))
         assertEquals(m, Wire.decodeVersConnect(canal.fichiersEnvoyes.single().first))
+    }
+
+    @Test fun `la raison d'un refus de liaison est dite`() {
+        val ok = LienRegles.SIGNATURE_PAREILLE
+        assertEquals(null, LienRegles.refus(true, ok, Canal.PAQUET_CONNECT, Canal.PERMISSION))
+        assertEquals("le service d'Igor Connect est introuvable : mettez-la à jour", LienRegles.refus(false, ok, null, null))
+        assertEquals("Igor Connect n'est pas signée de la même clé qu'Igor : installez les deux de la même version", LienRegles.refus(true, -3, Canal.PAQUET_CONNECT, Canal.PERMISSION))
+        assertEquals("le service d'Igor Connect n'est pas protégé comme prévu", LienRegles.refus(true, ok, Canal.PAQUET_CONNECT, null))
+        assertEquals("le service d'Igor Connect n'est pas protégé comme prévu", LienRegles.refus(true, ok, "com.imposteur", Canal.PERMISSION))
+    }
+
+    @Test fun `le lien garde la raison du dernier echec, et l'oublie une fois lie`() {
+        val absent = FauxCanal(present = false)
+        val l = LienConnect(absent, {}, { _, _ -> })
+        assertFalse(l.ouvre())
+        assertEquals("le service d'Igor Connect est introuvable", l.cause())
+        absent.present = true
+        assertTrue(l.ouvre())
+        // Liaison demandée, mais Connect n'a pas encore répondu : le lien le dit.
+        assertEquals(LienConnect.SANS_REPONSE, l.cause())
+        absent.recepteur!!.connecte()
+        assertEquals(null, l.cause())
+    }
+
+    @Test fun `le message de l'import dit la raison quand elle est connue`() {
+        assertEquals("Igor Connect ne répond pas : ouvrez-le une fois, puis reprenez l'import.", ImportMontre.pasLie(null))
+        assertEquals("Igor Connect ne répond pas (Android a refusé la liaison) : ouvrez-le une fois, puis reprenez l'import.", ImportMontre.pasLie("Android a refusé la liaison"))
     }
 }
