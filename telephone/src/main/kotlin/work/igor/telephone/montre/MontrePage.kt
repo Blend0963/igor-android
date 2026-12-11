@@ -321,6 +321,7 @@ fun MontrePage(onRetour: () -> Unit) {
                     }
                 },
                 onImporter = { runCatching { ctx.startActivity(android.content.Intent(ctx, ImportGadgetbridgeActivity::class.java)) } },
+                onAgps = { runCatching { ctx.startActivity(android.content.Intent(ctx, AgpsActivity::class.java)) } },
             ), onRetour, tuilesMaison)
         }
     }

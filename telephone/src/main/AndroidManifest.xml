@@ -225,6 +225,9 @@
         <!-- « Importer l'historique de Gadgetbridge » : le zip choisi est lu en flux, ses FIT passent par Igor Connect. -->
         <activity android:name=".montre.ImportGadgetbridgeActivity" android:exported="false" android:label="Historique de Gadgetbridge"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
+        <!-- « Données satellites (AGPS) » : un fichier choisi par l'utilisateur, servi à la montre par Igor Connect. -->
+        <activity android:name=".montre.AgpsActivity" android:exported="false" android:label="Données satellites"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
         <!-- « Envoyer à la montre » : un GPX partagé ou ouvert devient un parcours de la montre (par Igor Connect). -->
         <activity android:name=".montre.EnvoiParcoursActivity" android:exported="true" android:label="Envoyer à la montre"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density"
