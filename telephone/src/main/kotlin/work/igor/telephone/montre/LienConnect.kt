@@ -71,9 +71,9 @@ object LienRegles {
 
     /** Pourquoi Igor refuse de lier le service trouvé (ou introuvable), en mots ; null s'il est acceptable. */
     fun refus(resolu: Boolean, signatures: Int, paquet: String?, permission: String?): String? = when {
-        !resolu -> "le service d'Igor Connect est introuvable : mettez-la à jour"
-        !memeCle(signatures) -> "Igor Connect n'est pas signée de la même clé qu'Igor : installez les deux de la même version"
-        !serviceAcceptable(signatures, paquet, permission) -> "le service d'Igor Connect n'est pas protégé comme prévu"
+        !resolu -> "service introuvable, mettez à jour Igor Connect"
+        !memeCle(signatures) -> "autre clé de signature, installez Igor et Igor Connect de la même version"
+        !serviceAcceptable(signatures, paquet, permission) -> "service mal protégé, réinstallez Igor Connect"
         else -> null
     }
 
@@ -103,14 +103,6 @@ class LienConnect(
     /** Lie le service (une fois) ; faux si Connect n'est pas là ou n'est pas digne de confiance. */
     @Synchronized fun ouvre(): Boolean {
         if (ouvert) return true
-        ouvert = canal.lie(this)
-        return ouvert
-    }
-
-    /** Une liaison qui ne répond pas : délier, puis relier. */
-    @Synchronized fun relie(): Boolean {
-        if (_lie.value) return true
-        if (ouvert) canal.delie()
         ouvert = canal.lie(this)
         return ouvert
     }
@@ -164,7 +156,7 @@ class LienConnect(
     @Synchronized fun cause(): String? = when {
         _lie.value -> null
         ouvert -> SANS_REPONSE
-        else -> canal.cause ?: "liaison pas encore demandée"
+        else -> canal.cause ?: "liaison pas encore demandée, ouvrez Igor Connect une fois"
     }
 
     /** La liaison est morte : on délie et on relie tout de suite (sinon Igor resterait sans Connect jusqu'à son arrêt). */
@@ -182,7 +174,7 @@ class LienConnect(
 
     companion object {
         const val ATTENTE_MAX = 50
-        const val SANS_REPONSE = "liaison demandée, Igor Connect n'a pas encore répondu"
+        const val SANS_REPONSE = "pas de réponse à la liaison, ouvrez Igor Connect une fois"
     }
 }
 
@@ -236,7 +228,7 @@ class CanalAndroid(context: Context) : CanalConnect {
         }
         val essai = runCatching { ctx.bindService(intent, c, Context.BIND_AUTO_CREATE) }
         val ok = essai.getOrDefault(false)
-        cause = if (ok) null else "Android a refusé la liaison" + (essai.exceptionOrNull()?.let { " (${it.javaClass.simpleName})" } ?: "")
+        cause = if (ok) null else "liaison refusée par Android" + (essai.exceptionOrNull()?.let { " (${it.javaClass.simpleName})" } ?: "") + ", ouvrez Igor Connect une fois"
         if (ok) liaison = c else runCatching { ctx.unbindService(c) }
         return ok
     }

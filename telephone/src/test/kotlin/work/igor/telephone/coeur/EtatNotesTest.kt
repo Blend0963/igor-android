@@ -119,4 +119,10 @@ class EtatNotesTest {
         assertEquals("Idées", e.titreEdition)
         assertEquals("Une expo", e.edition)
     }
+
+    @Test fun `un titre aux espaces doubles, inchange, ne fait pas de nouvelle version`() {
+        val origine = "# A  B\n\ntexte"
+        val (t, x) = TitreNote.separe(origine)
+        assertEquals(origine, TitreNote.enregistre(origine, t, x))
+    }
 }

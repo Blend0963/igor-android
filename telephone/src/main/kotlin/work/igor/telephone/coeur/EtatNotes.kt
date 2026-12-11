@@ -159,7 +159,7 @@ object TitreNote {
 
     /** Ce qu'« Enregistrer » envoie : le texte d'origine tel quel si ni le titre ni le texte n'ont changé. */
     fun enregistre(origine: String, titre: String, texte: String): String =
-        if (separe(origine) == (propre(titre) to texte)) origine else assemble(titre, texte)
+        separe(origine).let { (t, x) -> if (propre(t) == propre(titre) && x == texte) origine else assemble(titre, texte) }
 
     /** Le texte d'une nouvelle note : vide sans titre (plus de « # Nouvelle note »). */
     fun creation(titre: String): String = assemble(titre, "")

@@ -183,10 +183,10 @@ class LienConnectTest {
     @Test fun `la raison d'un refus de liaison est dite`() {
         val ok = LienRegles.SIGNATURE_PAREILLE
         assertEquals(null, LienRegles.refus(true, ok, Canal.PAQUET_CONNECT, Canal.PERMISSION))
-        assertEquals("le service d'Igor Connect est introuvable : mettez-la à jour", LienRegles.refus(false, ok, null, null))
-        assertEquals("Igor Connect n'est pas signée de la même clé qu'Igor : installez les deux de la même version", LienRegles.refus(true, -3, Canal.PAQUET_CONNECT, Canal.PERMISSION))
-        assertEquals("le service d'Igor Connect n'est pas protégé comme prévu", LienRegles.refus(true, ok, Canal.PAQUET_CONNECT, null))
-        assertEquals("le service d'Igor Connect n'est pas protégé comme prévu", LienRegles.refus(true, ok, "com.imposteur", Canal.PERMISSION))
+        assertEquals("service introuvable, mettez à jour Igor Connect", LienRegles.refus(false, ok, null, null))
+        assertEquals("autre clé de signature, installez Igor et Igor Connect de la même version", LienRegles.refus(true, -3, Canal.PAQUET_CONNECT, Canal.PERMISSION))
+        assertEquals("service mal protégé, réinstallez Igor Connect", LienRegles.refus(true, ok, Canal.PAQUET_CONNECT, null))
+        assertEquals("service mal protégé, réinstallez Igor Connect", LienRegles.refus(true, ok, "com.imposteur", Canal.PERMISSION))
     }
 
     @Test fun `le lien garde la raison du dernier echec, et l'oublie une fois lie`() {
@@ -204,6 +204,6 @@ class LienConnectTest {
 
     @Test fun `le message de l'import dit la raison quand elle est connue`() {
         assertEquals("Igor Connect ne répond pas : ouvrez-le une fois, puis reprenez l'import.", ImportMontre.pasLie(null))
-        assertEquals("Igor Connect ne répond pas (Android a refusé la liaison) : ouvrez-le une fois, puis reprenez l'import.", ImportMontre.pasLie("Android a refusé la liaison"))
+        assertEquals("Igor Connect ne répond pas : service introuvable, mettez à jour Igor Connect, puis reprenez l'import.", ImportMontre.pasLie("service introuvable, mettez à jour Igor Connect"))
     }
 }

@@ -182,9 +182,6 @@ object Montre {
     /** Pourquoi Igor n'est pas lié à Connect (pour l'écran), ou null. */
     fun causeLien(): String? = lien?.cause()
 
-    /** Retente la liaison tout de suite (délie d'abord une liaison restée sans réponse). */
-    fun relie() { lien?.relie() }
-
     fun synchroniser() = ordre(Synchroniser)
 
     /** Un parcours vers la montre, par Connect ; faux si Connect n'est pas lié (rien ne part). */
