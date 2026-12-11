@@ -34,13 +34,13 @@ import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import androidx.lifecycle.lifecycleScope
 import com.mapbox.common.MapboxOptions
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.igor.commun.SourceCarte
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.montre.ClientMontre
 import work.igor.commun.sport.CalendrierVideo
 import work.igor.commun.sport.CarteSportNoms
+import work.igor.commun.sport.EffacementVideo
 import work.igor.commun.sport.OptionsCarteSport
 import work.igor.commun.sport.SortieOuverte
 import work.igor.commun.sport.SortieSport
@@ -75,11 +75,14 @@ class SportCarteActivity : ComponentActivity() {
     private val reglages by lazy { getSharedPreferences(REGLAGES, MODE_PRIVATE) }
     private var partagee: File? = null
 
-    /** Le menu de partage refermé : la vidéo est effacée un peu après (le temps que l'autre application la lise). */
+    /**
+     * Le menu de partage refermé : la vidéo est effacée un peu après (le temps que l'autre application la lise), dans
+     * une portée du processus : l'activité détruite entre-temps ne l'annule pas.
+     */
     private val partage = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val f = partagee ?: return@registerForActivityResult
         partagee = null
-        lifecycleScope.launch { delay(EFFACER_APRES_MS); f.delete() }
+        EffacementVideo.plusTard(f, EFFACER_APRES_MS)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
