@@ -19,6 +19,16 @@ abstract class CapturesParlerDeezer(config: DeviceConfig) {
         EcranParler(EtatParler.Repond("C'est Le Phare, de Lune Rousse.", deezer = "3135556"), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
+    /** Croquis 101 : le morceau rangé dans les musiques reconnues, la puce « Enregistrée dans Reconnues » sous la réponse. */
+    @Test fun reponseEnregistree() = paparazzi.snapshot {
+        EcranParler(EtatParler.Repond("C'est « Les Néons de minuit », de Clara Vesper.", deezer = "3135556", enregistree = true), "18:38", onArreter = {}, mouvementsReduits = true)
+    }
+
+    /** Un long titre : la réponse et la puce tiennent au-dessus des boutons. */
+    @Test fun reponseEnregistreeLongue() = paparazzi.snapshot {
+        EcranParler(EtatParler.Repond("C'est « La très longue chanson du dimanche soir quand il pleut sur la ville », de l'Orchestre des Satellites Doux.", enregistree = true), "18:38", onArreter = {}, mouvementsReduits = true)
+    }
+
     /** Croquis 83, 1 : Igor écoute le morceau (le disque, l'arc des 10 s, l'égaliseur rouge). */
     @Test fun ecouteMorceau() = paparazzi.snapshot {
         EcranParler(EtatParler.Musique(niveau = 0.7f, tick = 5), "17:54", onArreter = {}, mouvementsReduits = true)
