@@ -1,40 +1,21 @@
 package work.igor.telephone.widgets
 
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import work.igor.commun.EntityState
 import work.igor.commun.meteo.ActionMoment
 import work.igor.commun.meteo.Moment
 import work.igor.commun.meteo.MomentListe
 import work.igor.commun.meteo.NiveauMoment
 import work.igor.commun.meteo.OuvreMoment
 import work.igor.telephone.meteo.PositionGardee
-import java.time.LocalDateTime
 
-/** Les widgets de la conception météo et widgets (§ 5) : formes, widget vivant, maison, position gardée. Purs. */
+/** Les widgets de la conception météo et widgets (§ 5) : widget vivant, position gardée, jeton. Purs. */
 class WidgetsMeteoTest {
     private fun moment(id: String, niveau: NiveauMoment, sujet: String, phrase: String = "Phrase $id.") =
         Moment(id, niveau, sujet, phrase, null, "Source", 1, listOf(ActionMoment("La météo", OuvreMoment.Meteo)))
-
-    @Test fun `la meteo grandit sans changer de nature`() {
-        assertEquals(FormeMeteo.BANDE, FormesWidgets.meteo(180f, 90f))
-        assertEquals(FormeMeteo.CARRE, FormesWidgets.meteo(180f, 180f))
-        assertEquals(FormeMeteo.LARGE, FormesWidgets.meteo(340f, 180f))
-        assertEquals(FormeMeteo.GRAND, FormesWidgets.meteo(340f, 260f))
-        assertEquals(FormeMeteo.CARRE, FormesWidgets.meteo(200f, 400f))
-    }
-
-    @Test fun `le vivant et la maison ont deux formes`() {
-        assertFalse(FormesWidgets.vivantComplet(340f, 180f))
-        assertTrue(FormesWidgets.vivantComplet(340f, 260f))
-        assertEquals(1, FormesWidgets.rangeesMaison(180f))
-        assertEquals(2, FormesWidgets.rangeesMaison(260f))
-    }
 
     @Test fun `l oeil prend la couleur du niveau, vert la nuit quand rien ne se passe`() {
         assertEquals(TonOeil.ORANGE, TonVivant.oeil(NiveauMoment.SECURITE, 14))
@@ -57,47 +38,19 @@ class WidgetsMeteoTest {
     ))
 
     @Test fun `le vivant montre le premier, puis deux autres au plus`() {
-        val v = VivantAffiche.de(liste, loisirs = false, verrou = false)
+        val v = VivantAffiche.de(liste, verrou = false)
         assertEquals("porte", v.tete!!.id)
         assertEquals(listOf("rdv", "ps5"), v.aussi.map { it.id })
-    }
-
-    @Test fun `le vivant loisirs ne garde que loisirs et homelab, vide il le dit`() {
-        val v = VivantAffiche.de(liste, loisirs = true, verrou = false)
-        assertEquals("ps5", v.tete!!.id)
-        assertEquals(listOf("srv"), v.aussi.map { it.id })
-        val vide = VivantAffiche.de(MomentListe(1, listOf(liste.liste[0])), loisirs = true, verrou = false)
-        assertNull(vide.tete)
-        assertEquals("Rien en cours", vide.vide)
-        assertNull(VivantAffiche.de(null, loisirs = false, verrou = false).tete)
+        assertNull(VivantAffiche.de(null, verrou = false).tete)
     }
 
     @Test fun `avec le verrou d Igor, l agenda et la journee ne disent plus de titre`() {
-        val v = VivantAffiche.de(MomentListe(1, liste.liste.drop(1)), loisirs = false, verrou = true)
+        val v = VivantAffiche.de(MomentListe(1, liste.liste.drop(1)), verrou = true)
         assertEquals("Un rendez-vous dans les prochaines heures.", v.tete!!.phrase)
         assertNull(v.tete!!.mot)
-        val j = VivantAffiche.de(MomentListe(1, listOf(liste.liste.last())), loisirs = false, verrou = true)
+        val j = VivantAffiche.de(MomentListe(1, listOf(liste.liste.last())), verrou = true)
         assertFalse(j.tete!!.phrase.contains("Sam"))
-        assertEquals("Phrase porte.", VivantAffiche.de(liste, loisirs = false, verrou = true).tete!!.phrase)
-    }
-
-    private fun e(id: String, state: String, vararg a: Pair<String, String>) =
-        EntityState(id, state, JsonObject(a.associate { it.first to JsonPrimitive(it.second) }))
-
-    @Test fun `la maison - quatre tuiles, portail serrure et alarme ouvrent l application`() {
-        val states = listOf(
-            e("light.salon", "off", "friendly_name" to "Salon"), e("cover.volets", "open", "friendly_name" to "Volets"),
-            e("cover.portail", "closed", "friendly_name" to "Portail", "device_class" to "gate"), e("fan.chambre", "off", "friendly_name" to "Ventilateur"),
-            e("light.entree", "on", "friendly_name" to "Entrée"), e("sensor.salon_temp", "22.1", "device_class" to "temperature"),
-        )
-        val m = EtatMaisonWidget.de(states, LocalDateTime.of(2026, 12, 11, 16, 25))
-        assertEquals(4, m.tuiles.size)
-        assertEquals("22,1°", m.dashboard.inside)
-        assertTrue(m.tuiles.single { it.tile.entityId == "cover.portail" }.ouvreAppli)
-        assertFalse(m.tuiles.single { it.tile.entityId == "light.salon" }.ouvreAppli)
-        assertTrue(EtatMaisonWidget.ouvreAppli(e("lock.porte", "locked")))
-        assertTrue(EtatMaisonWidget.ouvreAppli(e("alarm_control_panel.maison", "disarmed")))
-        assertTrue(EtatMaisonWidget.ouvreAppli(e("cover.garage", "closed", "device_class" to "garage")))
+        assertEquals("Phrase porte.", VivantAffiche.de(liste, verrou = true).tete!!.phrase)
     }
 
     @Test fun `la position gardee est arrondie au centieme et vaut 6 h`() {
@@ -111,23 +64,6 @@ class WidgetsMeteoTest {
         assertNull(PositionGardee.de(Double.NaN, 2.0, 1L))
         assertEquals(p, PositionGardee.relis(p.ecris()))
         assertNull(PositionGardee.relis("n'importe quoi"))
-    }
-
-    @Test fun `un portail, un portillon ou une barriere ouvrent l application, meme sans classe`() {
-        for (id in listOf("cover.portail_entree", "cover.gate", "cover.portillon", "cover.barriere", "cover.garage")) assertTrue(id, EtatMaisonWidget.ouvreAppli(e(id, "closed")))
-        assertFalse(EtatMaisonWidget.ouvreAppli(e("cover.volets", "open")))
-    }
-
-    @Test fun `un geste du widget n est permis que s il correspond au domaine de l entite`() {
-        assertTrue(EtatMaisonWidget.gestePermis(e("light.salon", "off"), "light.toggle"))
-        assertTrue(EtatMaisonWidget.gestePermis(e("fan.chambre", "off"), "fan.toggle"))
-        assertTrue(EtatMaisonWidget.gestePermis(e("cover.volets", "open"), "cover.close_cover"))
-        assertFalse(EtatMaisonWidget.gestePermis(e("light.salon", "off"), "lock.unlock"))
-        assertFalse(EtatMaisonWidget.gestePermis(e("light.salon", "off"), "fan.toggle"))
-        assertFalse(EtatMaisonWidget.gestePermis(e("cover.volets", "open"), "cover.toggle"))
-        assertFalse(EtatMaisonWidget.gestePermis(e("cover.portail", "closed"), "cover.open_cover"))
-        assertFalse(EtatMaisonWidget.gestePermis(e("lock.porte", "locked"), "lock.toggle"))
-        assertFalse(EtatMaisonWidget.gestePermis(null, "light.toggle"))
     }
 
     @Test fun `l instant d une liste recue est borne a maintenant plus 5 min`() {

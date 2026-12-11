@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Igor, le widget vivant (croquis 98) : 4 × 3 conseillé, étirable ; l'écran d'accueil seulement. Rafraîchi par le flux,
-     sinon toutes les 30 min. -->
+<!-- Igor, le widget vivant (disposition B du croquis 99) : 4 × 4 par défaut, redimensionnable ; l'écran d'accueil
+     seulement. Rafraîchi par le flux, sinon toutes les 30 min. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="250dp" android:minHeight="110dp"
-    android:minResizeWidth="180dp" android:minResizeHeight="110dp"
-    android:targetCellWidth="4" android:targetCellHeight="3"
+    android:minWidth="250dp" android:minHeight="250dp"
+    android:minResizeWidth="250dp" android:minResizeHeight="110dp"
+    android:targetCellWidth="4" android:targetCellHeight="4"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="1800000"

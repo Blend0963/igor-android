@@ -17,7 +17,6 @@ import work.igor.commun.meteo.MeteoComplete
 import work.igor.telephone.coeur.appelCoeur
 import work.igor.telephone.coeur.enMots
 import work.igor.telephone.coeur.passagere
-import work.igor.telephone.widgets.DonneesMeteoWidget
 import java.time.ZoneId
 
 /**
@@ -38,7 +37,15 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
     val onglets = OngletsMeteo.de(lieux, proche)
     val actuel = OngletsMeteo.choisi(choisi, onglets)
 
-    fun titre(id: String, m: MeteoComplete) = DonneesMeteoWidget.nom(id, m)
+    fun titre(id: String, m: MeteoComplete) = when (id) {
+        LieuMeteo.MAISON -> "Maison"
+        LieuMeteo.ICI -> when {
+            m.procheMaison -> "Ici · à la maison"
+            m.lieu.nom != "Ici" -> "Ici · ${m.lieu.nom}"
+            else -> "Ici"
+        }
+        else -> m.lieu.nom
+    }
 
     suspend fun charge(id: String, force: Boolean = false) {
         if (!force && pages[id] is PageMeteo.Prete) return
@@ -134,11 +141,11 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
 }
 
 /**
- * La dernière lecture de la météo d'un lieu, gardée là où le widget Météo garde la sienne (mêmes préférences privées,
- * effacées à l'oubli de l'appairage par WidgetData.oublie) : l'écran Météo la montre sans le site.
+ * La dernière lecture de la météo d'un lieu, gardée avec la position de la météo (préférences privées « igor-meteo »,
+ * effacées à l'oubli de l'appairage par DernierePosition.oublie) : l'écran Météo la montre sans le site.
  */
 internal object GardeMeteo {
-    private fun p(ctx: android.content.Context) = ctx.applicationContext.getSharedPreferences(DonneesMeteoWidget.PREFS, android.content.Context.MODE_PRIVATE)
+    private fun p(ctx: android.content.Context) = ctx.applicationContext.getSharedPreferences("igor-meteo", android.content.Context.MODE_PRIVATE)
 
     fun garde(ctx: android.content.Context, lieu: String, corps: String) {
         if (work.igor.telephone.Store(ctx).saved == null) return

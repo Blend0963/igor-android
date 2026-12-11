@@ -124,6 +124,16 @@ interface Carte {
      * compte pas comme un déplacement au doigt ; [suivi] (« Recentrer ») y ramène s'il dure encore.
      */
     fun zoomJonction(zoom: ZoomJonction?) {}
+
+    /**
+     * Le guidage (défaut du 11 décembre 2026, le bleu qui restait derrière la flèche) : la ligne de [couche], dessinée
+     * entière, ne se dessine plus de son début jusqu'à [metres] le long d'elle (la flèche) ; ce qui est dessous (le
+     * tracé pâle) apparaît. Le moteur le fait par « line-trim-offset » à la fraction « line-progress »
+     * (work.igor.commun.explorer.guidage.RognageTrace), puis suit sa flèche à chaque image, sans redessiner la ligne.
+     * null : la ligne entière. Seules les couches [Couche.degradee] le font ; chaque appel à [lignes] pour la couche
+     * l'annule (un nouveau tracé repart entier).
+     */
+    fun avance(couche: Couche, metres: Double?) {}
 }
 
 enum class Orientation { NORD, ROUTE }

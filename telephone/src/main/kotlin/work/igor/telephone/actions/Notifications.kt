@@ -48,12 +48,16 @@ class IgorNotificationListener : NotificationListenerService() {
         runCatching { work.igor.telephone.montre.MusiqueMontre.reessaie() }
         // Celles déjà là (le processus a pu renaître, l'application être mise à jour) : relues, pas seulement les suivantes.
         relit()
+        // Le résumé des messages du widget vivant (facultatif, éteint au départ) : application, prénom, nombre.
+        runCatching { work.igor.telephone.resume.ResumeNotifs.relit(this, activeNotifications) }
     }
     override fun onListenerDisconnected() { instance = null }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         // La montre (Igor Connect) : ses propres réglages et filtres décident (NotifsMontre).
         runCatching { work.igor.telephone.montre.NotifsMontre.postee(this, sbn) }
+        // Le résumé des messages du widget vivant : ses propres règles (ResumePrefs), jamais le texte.
+        runCatching { work.igor.telephone.resume.ResumeNotifs.postee(this, sbn) }
         if (!retient()) { forgetAll(); return }
         // Un résumé de groupe n'est gardé que seul de son groupe : il faut voir les autres, tout est relu.
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) { relit(); return }
@@ -63,6 +67,7 @@ class IgorNotificationListener : NotificationListenerService() {
     /** Retirée d'Android (lue ou effacée sur le téléphone) : l'autoradio ne la compte plus parmi les non lus. */
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         runCatching { work.igor.telephone.montre.NotifsMontre.retiree(this, sbn) }
+        work.igor.telephone.resume.ResumeNotifs.retiree(sbn.key)
         MessagesVoiture.table.retire(sbn.key, System.currentTimeMillis())
         MessagesVoiture.change()
     }
