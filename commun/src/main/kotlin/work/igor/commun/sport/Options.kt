@@ -10,11 +10,13 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-/** Les fonds de la carte Sport : Mapbox seul (réponse du 11 décembre 2026). */
+/**
+ * Les fonds de la carte Sport : Mapbox seul (réponse du 11 décembre 2026), et seulement le fond Mapbox (Standard) et
+ * le satellite (retour du 11 décembre au soir : Outdoors retiré ; un Outdoors gardé redevient Standard).
+ */
 enum class FondSport(val titre: String, val style: String) {
-    Outdoors("Outdoors", "mapbox://styles/mapbox/outdoors-v12"),
+    Standard("Mapbox", "mapbox://styles/mapbox/standard"),
     Satellite("Satellite", "mapbox://styles/mapbox/satellite-streets-v12"),
-    Standard("Standard", "mapbox://styles/mapbox/standard"),
 }
 
 /**
@@ -23,7 +25,7 @@ enum class FondSport(val titre: String, val style: String) {
  * autres passages, et la couleur choisie à la main, retenue par sport.
  */
 data class OptionsCarteSport(
-    val fond: FondSport = FondSport.Outdoors,
+    val fond: FondSport = FondSport.Standard,
     val relief3d: Boolean = true,
     val exageration: Double = EXAGERATION_DEFAUT,
     val bornesKm: Int = 2,

@@ -101,7 +101,9 @@ fun EcranCarteSport(etat: EtatCarteSport, actions: ActionsCarteSport, carte: @Co
     }
     Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
         carte(Modifier.fillMaxSize())
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        // Le haut évite la barre d'état ; le bas, lui, est le panneau, dont le fond va jusqu'au bord de l'écran (sous la
+        // barre de gestes d'Android) et dont le contenu reste au-dessus d'elle ([Panneau]).
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             BarreDuHaut(etat, actions)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (etat.passages == null) BoutonsCarte(etat, actions, Modifier.align(Alignment.TopEnd).padding(12.dp))
@@ -205,7 +207,8 @@ private fun PanneauSortie(etat: EtatCarteSport, actions: ActionsCarteSport) {
 @Composable
 private fun Panneau(contenu: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Couleurs.carte)
-        .border(1.dp, Couleurs.trait, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        .border(1.dp, Couleurs.trait, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).navigationBarsPadding()
+        .padding(horizontal = 16.dp, vertical = 10.dp)) {
         Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait))
         Spacer(Modifier.height(8.dp))
         contenu()
@@ -377,7 +380,7 @@ internal fun FeuilleOptions(etat: EtatCarteSport, actions: ActionsCarteSport) {
     fun change(n: OptionsCarteSport) { etat.changeOptions(n); actions.onOptions(n) }
     val o = etat.options
     Feuille({ etat.feuille = FeuilleSport.Aucune }, 560.dp) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Oeil(18.dp); Spacer(Modifier.width(8.dp)); Texte("Options de la carte", taille = 20.sp, poids = FontWeight.Medium)
             }
@@ -430,7 +433,7 @@ private fun Lien(t: String, onClick: () -> Unit) =
 @Composable
 internal fun FeuillePortions(etat: EtatCarteSport) {
     Feuille({ etat.feuille = FeuilleSport.Aucune }, 520.dp) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Texte("Portions de cette sortie", taille = 20.sp, poids = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
             etat.portions.forEach { q -> LignePortion(q, q == etat.portionChoisie) { etat.choisisPortion(q) } }
