@@ -229,6 +229,7 @@ object Montre {
      */
     @Synchronized fun oublieAppareil(ctx: Context) {
         ImportMontre.annule() // avant d'effacer : la mémoire de l'import part avec le dossier
+        PhotosMontre.oublie(ctx) // la file des photos de la sortie (dans le même dossier) ne part pas chez un autre
         OubliMontre.appareil(File(ctx.applicationContext.filesDir, "montre"), file, cache, recolte)
         oublieDiagnostic()
         _pouls.value = emptyList()

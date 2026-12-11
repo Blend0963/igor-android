@@ -111,6 +111,7 @@ class CarnetMontre internal constructor(private val ctx: Context) {
             sport = sport.copy(detections = det); sante = sante.copy(detections = det)
         } catch (_: Exception) { }
         Montre.envoie()
+        PhotosMontre.envoie(ctx)
     }
 
     /** Les séances plus anciennes que la liste (la suite donnée par le site), ajoutées au bout ; rien sans réseau. */
@@ -262,12 +263,14 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
         else -> SeanceVue(d, mode, { mode = it }, c.site?.zonesMax, maintenant, zone, { seanceOuverte = null }, { courbes = true }, carte,
             onRenommer = { renommerProbleme = null; renommer = true },
             onExplorer = if (avecExplorer) ({ versExplorer(d.seance.id) }) else null,
+            photos = { TuilePhotosSeance(d.seance.id, d.seance.debut, d.seance.dureeS) },
             onEffacer = {
                 val id = d.seance.id
                 scope.launch {
                     val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.efface(id) != null }.getOrDefault(false)
                     if (fait) {
                         c.cache.efface("seance-$id")
+                        PhotosMontre.oublieSeance(ctx, id)
                         c.sport = c.sport.copy(liste = c.sport.liste?.let { l -> l.copy(seances = l.seances.filter { it.id != id }) })
                         seanceOuverte = null
                     } else detailProbleme = "L'effacement n'a pas pu se faire : le site ne répond pas."
@@ -326,7 +329,7 @@ fun MontrePage(onRetour: () -> Unit) {
                     scope.launch {
                         ImportMontre.annuleEtAttends() // avant d'effacer : un import en cours renverrait l'historique
                         val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.effaceTout() != null }.getOrDefault(false)
-                        if (fait) { withContext(Dispatchers.IO) { c.cache.vide(); ImportMontre.oublie(ctx) }; c.sante = DonneesSante(); c.sport = DonneesSport() }
+                        if (fait) { withContext(Dispatchers.IO) { c.cache.vide(); ImportMontre.oublie(ctx); PhotosMontre.oublie(ctx) }; c.sante = DonneesSante(); c.sport = DonneesSport() }
                     }
                 },
                 onImporter = { runCatching { ctx.startActivity(android.content.Intent(ctx, ImportGadgetbridgeActivity::class.java)) } },

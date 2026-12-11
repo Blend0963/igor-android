@@ -222,7 +222,7 @@ val carteDessinee: CarteSeance = { m, s, a -> TraceDessinee(trace(s.flux), a, m.
 @Composable
 fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit, zonesMax: Int?, maintenant: Long, zone: ZoneId,
               onRetour: () -> Unit, onCourbes: () -> Unit, carte: CarteSeance = carteDessinee, onEffacer: (() -> Unit)? = null,
-              onRenommer: (() -> Unit)? = null, onExplorer: (() -> Unit)? = null) {
+              onRenommer: (() -> Unit)? = null, onExplorer: (() -> Unit)? = null, photos: (@Composable () -> Unit)? = null) {
     val s = d.seance
     val zones = Zones.de(d.resume.zonesMax ?: zonesMax, s.poulsMax)
     val arrets = remember(s, mode, zones) { couleurs(s.flux, mode, zones) }
@@ -279,6 +279,7 @@ fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit,
             }
         }
         TuileTousLesChiffres(tousLesChiffres(s, d.resume, zone))
+        photos?.invoke()
         if (avecGps && onExplorer != null) work.igor.telephone.coeur.Bouton("Voir dans Explorer", onExplorer, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), work.igor.telephone.coeur.SorteBouton.PRINCIPAL)
         if (s.flux.t.size >= 2) work.igor.telephone.coeur.Bouton("Courbes et rejouer", onCourbes, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth())
         if (onEffacer != null) BoutonConfirme("Effacer cette séance", "Effacer pour de bon ?", onEffacer)
