@@ -37,8 +37,8 @@ interface VoieDirecte {
 sealed interface EtatDictee {
     /** On parle : [texte] tout ce qui est entendu (provisoire), [sur] la partie confirmée ; [direct] faux : l'onde seule. */
     data class Ecoute(val texte: String = "", val sur: String = "", val direct: Boolean = true) : EtatDictee
-    /** La parole est finie : le texte final arrive. */
-    data object Transcrit : EtatDictee
+    /** La parole est finie : le texte final arrive ; [texte] : ce qui était compris jusque-là. */
+    data class Transcrit(val texte: String = "") : EtatDictee
     data class Pret(val texte: String) : EtatDictee
     data object Annulee : EtatDictee
 }
@@ -119,7 +119,7 @@ class DicteeDirecte(
         val fin = synchronized(this) { finie = true; reste.also { reste = ByteArray(0) } }
         if (!repli && fin.isNotEmpty()) morceaux.trySend(fin)
         morceaux.close()
-        if (_etat.value is EtatDictee.Ecoute) _etat.value = EtatDictee.Transcrit
+        (_etat.value as? EtatDictee.Ecoute)?.let { _etat.value = EtatDictee.Transcrit(it.texte) }
         envoi?.join()
         val i = id
         val v = voie

@@ -66,10 +66,12 @@ class AskActivity : ComponentActivity() {
     private val detection by lazy { runCatching { Store(applicationContext).detectionMusique }.getOrDefault(DetectionMusique.DEPART) }
     /**
      * Sur l'autoradio, le micro suit son réglage ([EnregistreurAutoradio], dont `media` écoute les morceaux). Sur le
-     * téléphone, il ne sert que si « Musique entendue » analyse : `AudioRecord` d'abord (l'oreille l'entend), sinon
-     * `MediaRecorder` comme avant ; éteinte, le téléphone garde son micro d'avant ([Recorder]).
+     * téléphone aussi depuis la demande 13 : `AudioRecord` d'abord (le texte en direct et l'oreille de la musique
+     * l'entendent), `MediaRecorder` en secours s'il ne s'ouvre pas.
      */
-    private val autoradioMicro by lazy { if (autoradio || detection.analyse) EnregistreurAutoradio(applicationContext) else null }
+    private val autoradioMicro: EnregistreurAutoradio? by lazy { EnregistreurAutoradio(applicationContext) }
+    /** Le micro en direct de l'écoute en cours (demande 13) : le texte qui s'écrit ; null : l'enregistrement entier. */
+    private var direct: DirectMicro? = null
     /** `MediaRecorder` : la voix du téléphone, et l'écoute d'un morceau partout. */
     private val recorder: Recorder by lazy { autoradioMicro?.media ?: Recorder(applicationContext) }
     /** La voix : celle de l'autoradio, ou [recorder] sur le téléphone. */
@@ -145,6 +147,7 @@ class AskActivity : ComponentActivity() {
         if (parole.fermeture()) voix.coupe()
         listening?.cancel()
         micro.stopQuietly()
+        annuleDirect()
         fin = true
     }
 
@@ -204,6 +207,9 @@ class AskActivity : ComponentActivity() {
             state = Micro.repli(autoradio, "Le micro ne répond pas.")
             return
         }
+        // Le texte en direct (demande 13), si le micro passe par AudioRecord ; sinon l'onde seule, le texte à la fin.
+        annuleDirect()
+        direct = if (a?.direct == true) DirectMicro.ouvre(applicationContext).also { it.branche(a) } else null
         state = AskState.Listening("")
         listening = lifecycleScope.launch {
             // Seulement la sienne : une écoute relancée par-dessus a déjà posé la nouvelle oreille.
@@ -224,10 +230,14 @@ class AskActivity : ComponentActivity() {
                 if (bascule && detection.bascule && a?.analysable == true) {
                     // Rien de ce qui a été entendu ne part : seul l'extrait du morceau, comme « C'est quoi cette chanson ? ».
                     micro.stopQuietly()
+                    annuleDirect()
                     parole.envoiParLaVoix()
                     musique("")
                     return
                 }
+                // Ce qui est compris jusqu'ici s'écrit sous l'œil.
+                val compris = (direct?.etat?.value as? work.igor.commun.EtatDictee.Ecoute)?.texte ?: ""
+                (state as? AskState.Listening)?.let { if (it.partial != compris) state = it.copy(partial = compris) }
                 if (detection == DetectionMusique.Essai) detecteur.dernierSon?.let { son ->
                     val e = DetecteurMusique.essai(son)
                     (state as? AskState.Listening)?.let { if (it.essai != e) state = it.copy(essai = e) }
@@ -235,10 +245,16 @@ class AskActivity : ComponentActivity() {
                 when (silence.feed(micro.amplitude(), SystemClock.elapsedRealtime() - t0)) {
                     Silence.Verdict.Go -> {}
                     Silence.Verdict.Done -> { send(); return }
-                    Silence.Verdict.Nothing -> { micro.stopQuietly(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return }
+                    Silence.Verdict.Nothing -> { micro.stopQuietly(); annuleDirect(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return }
                 }
             }
         }
+    }
+
+    /** Le direct de l'écoute en cours n'envoie plus rien (rien ne part, la session du site est fermée). */
+    private fun annuleDirect() {
+        direct?.annule()
+        direct = null
     }
 
     /** Le bouton clavier : l'écoute s'arrête (rien d'enregistré n'est envoyé), le champ s'ouvre avec le clavier. */
@@ -248,21 +264,27 @@ class AskActivity : ComponentActivity() {
         if (parole.clavier()) voix.coupe()
         listening?.cancel()
         micro.stopQuietly()
+        annuleDirect()
         state = AskState.Typing("")
     }
 
     /** The sentence is over: to the site, transcribed, then asked. */
     private fun send() {
         listening?.cancel()
-        val audio = micro.stop() ?: run { state = Micro.repli(autoradio, "C'était trop court."); return }
+        // Le micro s'arrête d'abord : son fil de lecture a alors tout donné au direct.
+        val d = direct
+        direct = null
+        val audio = micro.stop() ?: run { d?.annule(); state = Micro.repli(autoradio, "C'était trop court."); return }
         // Dite au micro : la réponse sera dite à voix haute.
         parole.envoiParLaVoix()
-        state = AskState.Thinking("…")
+        state = AskState.Thinking((state as? AskState.Listening)?.partial?.ifBlank { null } ?: "…")
         lifecycleScope.launch {
             // « C'est quoi cette chanson ? » : le téléphone répond lui-même (MusiqueAsk) ; rien ne part à Igor.
             var entendue = ""
             val avant = House.talk.lines.value.size
-            val musique = House.talk.spoken(audio, micro.mime) { t -> DemandeMusique.est(t).also { if (it) entendue = t } }
+            val prend = { t: String -> DemandeMusique.est(t).also { if (it) entendue = t } }
+            // Le texte du direct ; sans lui (MediaRecorder), l'enregistrement entier transcrit comme avant.
+            val musique = if (d != null) House.talk.entendu(prend) { d.termine() } else House.talk.spoken(audio, micro.mime, prend)
             if (musique) musique(entendue) else show(avant, dite = true)
         }
     }

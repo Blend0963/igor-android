@@ -38,6 +38,7 @@ import work.igor.commun.coeur.NiveauIgor
 import work.igor.commun.coeur.Note
 import work.igor.commun.coeur.SorteNote
 import work.igor.telephone.IgorColors
+import work.igor.voiture.ecrans.parler.BandeauDictee
 import java.time.ZoneId
 
 /* Les notes, version téléphone (croquis 92 : la liste et une note, la liste de courses, « Igor et cette note »). */
@@ -63,13 +64,16 @@ class NotesActions(
     val onEpingler: (String) -> Unit = {},
     val onSupprimer: () -> Unit = {},
     val onActualiser: () -> Unit = {},
+    /** La dictée (demande 13) : « Fini » et « Annuler ». */
+    val onFiniDictee: () -> Unit = {},
+    val onAnnulerDictee: () -> Unit = {},
 )
 
 @Composable
-fun NotesVue(e: NotesEtat, a: NotesActions, maintenant: Long, zone: ZoneId, lecture: Boolean = false, onglets: @Composable () -> Unit = {}) {
+fun NotesVue(e: NotesEtat, a: NotesActions, maintenant: Long, zone: ZoneId, lecture: Boolean = false, onglets: @Composable () -> Unit = {}, dictee: VueDictee? = null) {
     Box(Modifier.fillMaxSize()) {
         val n = e.courante
-        if (n == null) ListeDesNotes(e, a, maintenant, zone, onglets) else UneNote(n, e, a, lecture)
+        if (n == null) ListeDesNotes(e, a, maintenant, zone, onglets) else UneNote(n, e, a, lecture, dictee)
         e.feuille?.let { FeuilleDesNotes(it, e, a) }
     }
 }
@@ -151,7 +155,7 @@ private fun OeilNote(n: Note, taille: Int = 22) {
 }
 
 @Composable
-private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean) {
+private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, dictee: VueDictee?) {
     PageCoeur {
         BarreRetour(n.titre, { a.onOuvrir(null) }, sous = {
             Text(ResumeNote.igor(n) + if (n.commune) " · commune" else "", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
@@ -181,7 +185,14 @@ private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean) {
             itemsIndexed(lignes) { _, l -> LigneDuTexte(l, n.sorte == SorteNote.LISTE, a.onCase) }
             if (n.sorte == SorteNote.LISTE && LignesNote.compte(n.corps).second == 0) item { Vide("Liste vide", "Écrivez ou dictez ce qu'il faut : « deux litres de lait et du pain ».") }
         }
-        if (n.sorte == SorteNote.LISTE) {
+        if (n.sorte == SorteNote.LISTE && dictee != null) {
+            // La dictée (demande 13) : le bandeau prend la place de la saisie ; le texte s'y ajoutera, sans rien ajouter seul.
+            BandeauDictee(
+                niveau = dictee.niveau, texte = dictee.texte, sur = dictee.sur, transcrit = dictee.transcrit,
+                onFini = a.onFiniDictee, onAnnuler = a.onAnnulerDictee, reduit = dictee.reduit,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        } else if (n.sorte == SorteNote.LISTE) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Champ(e.saisie, a.onSaisie, if (e.dictee) "J'écoute…" else "Ajouter : lait, pain…") }
                 Spacer(Modifier.width(8.dp))

@@ -114,6 +114,21 @@ class EtatsCoeurTest {
         assertTrue(e1.dicteeEnCours)
     }
 
+    @Test fun `le texte dicte s'ajoute a la saisie et n'est jamais envoye tout seul`() {
+        val e1 = ouvert.copy(dicteeEnCours = true).tape("Rappelle-moi").dicte("  d'appeler le garage ")
+        assertEquals("Rappelle-moi d'appeler le garage", e1.saisie)
+        assertTrue(e1.voix)
+        assertFalse(e1.dicteeEnCours)
+        // Rien n'est parti : aucun message de plus, Igor ne travaille pas, la file est vide.
+        assertEquals(ouvert.fil!!.messages, e1.fil!!.messages)
+        assertFalse(e1.enCours)
+        assertTrue(e1.file.isEmpty())
+        // Une saisie vide prend le texte tel quel ; rien entendu ne change pas la saisie.
+        assertEquals("Bonjour", ouvert.dicte("Bonjour").saisie)
+        assertEquals("Rappelle-moi", ouvert.tape("Rappelle-moi").dicte("  ").saisie)
+        assertFalse(ouvert.tape("Rappelle-moi").dicte("  ").voix)
+    }
+
     @Test fun `answering a poll sends the answer as a normal message, the draft and images stay`() {
         val brouillon = ouvert.tape("un brouillon").ajoute(ImageJointe("image/jpeg", ByteArray(10)))
         val (suite, quoi) = brouillon.repond("Le chauffage ? : Éco", 5)

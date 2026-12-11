@@ -2,9 +2,7 @@ package work.igor.telephone.coeur
 
 import android.content.ContentValues
 import android.content.Context
-import android.media.MediaRecorder
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.foundation.background
@@ -28,39 +26,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.telephone.IgorColors
-import java.io.File
 
 /*
- * Dictée vocale, visionneuse plein écran et téléchargement : natifs dans l'application.
+ * Visionneuse plein écran et téléchargement : natifs dans l'application. La dictée vocale est dans DicteeMicro.kt
+ * (le micro en direct, demande 13).
  */
-
-/** Un enregistrement audio prêt : type MIME et octets. */
-class AudioJoint(val mime: String, val octets: ByteArray)
-
-/** Enregistre la voix (MediaRecorder) et rend l'audio, ou null sans micro. */
-object EnregistrementAudio {
-    suspend fun dicte(ctx: Context): AudioJoint? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        runCatching {
-            val f = File.createTempFile("dictee", ".m4a", ctx.cacheDir)
-            val rec = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else @Suppress("DEPRECATION") MediaRecorder()
-            try {
-                rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-                rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                rec.setOutputFile(f.absolutePath)
-                rec.prepare()
-                rec.start()
-                kotlinx.coroutines.delay(1_500) // une dictée courte au minimum
-                rec.stop()
-            } finally {
-                runCatching { rec.release() }
-            }
-            val octets = f.readBytes()
-            f.delete()
-            if (octets.isEmpty()) null else AudioJoint("audio/mp4", octets)
-        }.getOrNull()
-    }
-}
 
 /** Visionneuse plein écran d'un média d'Igor (`api/media/…`), avec « Télécharger ». */
 @Composable

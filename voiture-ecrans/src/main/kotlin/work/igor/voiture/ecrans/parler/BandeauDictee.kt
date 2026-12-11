@@ -116,7 +116,7 @@ private fun BoutonDictee(nom: String, principal: Boolean, actif: Boolean, onClic
 }
 
 /** Ce qu'on garde d'une longue dictée à l'écran. */
-const val DICTEE_MONTREE = 220
+const val DICTEE_MONTREE = 150
 
 /**
  * Le texte montré : la fin seulement s'il est long (on lit toujours ce qui vient d'être dit) ; rend (coupé au début,

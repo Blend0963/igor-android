@@ -34,3 +34,8 @@ interface EnregistreurVoix {
     /** Le petit diagnostic sous la jauge : « AR · VC · 16 kHz · crête 812 · max 3020 ». */
     fun diagnostic(gain: Double?): String = EssaiMicro.diagnostic(source, derniere, plusForte, gain, refusees, lecteur, frequence)
 }
+
+/** Un micro qui sait donner ses tampons PCM 16 kHz au fil de l'eau (le micro en direct, demande 13). */
+interface RobinetPcm {
+    var robinet: ((ShortArray, Int) -> Unit)?
+}

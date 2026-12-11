@@ -109,12 +109,33 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
         onRefus = { e = e.copy(dit = it) },
     )
     var mediaOuvert by remember { mutableStateOf<String?>(null) }
+    // La dictée (demande 13) : le micro reste ouvert tant qu'on parle ; le texte va dans la saisie.
+    val dictee = remember { DicteeMicro(ctx.applicationContext) }
+    val vueDictee = rememberVueDictee(dictee)
     var enregistrement by remember { mutableStateOf<Job?>(null) }
+    fun dicte() {
+        if (enregistrement != null) return
+        e = e.copy(dicteeEnCours = true, dit = null)
+        enregistrement = scope.launch {
+            try {
+                when (val r = dictee.dicte()) {
+                    is IssueDictee.Texte -> e = e.dicte(r.texte)
+                    IssueDictee.Rien -> e = e.dicte("").copy(dit = "Je n'ai rien entendu.")
+                    is IssueDictee.Erreur -> e = e.dicte("").copy(dit = r.message)
+                    IssueDictee.Annulee -> e = e.dicte("")
+                }
+            } finally {
+                enregistrement = null
+                if (e.dicteeEnCours) e = e.copy(dicteeEnCours = false)
+            }
+        }
+    }
+    val permissionMicro = rememberPermissionMicro(onAccorde = ::dicte, onRefuse = { e = e.copy(dit = "Le micro n'est pas autorisé pour Igor.") })
 
     LaunchedEffect(id) {
         appelCoeur(ctx) { ClientFilsDe(it).lit(id) }.fold({ e = e.copy(fil = it, probleme = null) }, { e = e.copy(probleme = it.enMots()) })
     }
-    BackHandler { if (menu || supprimer) { menu = false; supprimer = false } else { LectureVoix.arrete(); onRetour() } }
+    BackHandler { if (menu || supprimer) { menu = false; supprimer = false } else if (enregistrement != null) dictee.annule() else { LectureVoix.arrete(); onRetour() } }
 
     fun envoie(envoi0: Pair<FilEtat, EnvoiFil?> = e.envoi(System.currentTimeMillis())) {
         val (suite, quoi) = envoi0
@@ -154,21 +175,9 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
         },
         onPhoto = photo,
         onFichier = choisirFichier,
-        onDicter = {
-            if (enregistrement != null) return@FilActions
-            enregistrement = scope.launch {
-                val audio = EnregistrementAudio.dicte(ctx)
-                enregistrement = null
-                if (audio == null) { e = e.copy(dit = "Aucun micro disponible."); return@launch }
-                e = e.copy(dicteeEnCours = true)
-                val texte = appelCoeur(ctx) { c -> ClientFilsDe(c).stt(audio.octets, audio.mime) }
-                e = e.copy(dicteeEnCours = false, voix = true)
-                texte.fold(
-                    { e = e.copy(saisie = if (e.saisie.isBlank()) it else e.saisie + " " + it, voix = true) },
-                    { e = e.copy(dit = it.enMots(), voix = false) },
-                )
-            }
-        },
+        onDicter = { permissionMicro() },
+        onFiniDictee = dictee::fini,
+        onAnnulerDictee = dictee::annule,
         onOuvreMedia = { mediaOuvert = it },
         onRetireImage = { e = e.retire(it) },
         onRetireFichier = { e = e.retireFichier(it) },
@@ -177,7 +186,7 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
         onLire = { t -> LectureVoix.bascule(ctx, t) { why -> e = e.copy(dit = why) } },
         onReprendre = { e = e.tape("Continuez, s'il vous plaît.") },
         onMenu = { menu = true },
-    ), System.currentTimeMillis(), zone, lecture)
+    ), System.currentTimeMillis(), zone, lecture, vueDictee)
     mediaOuvert?.let { mid -> VisionneuseMedia(mid, onFerme = { mediaOuvert = null }, onTelecharge = { m ->
         scope.launch {
             appelCoeur(ctx) { c -> ClientFilsDe(c).media(id, m) }.fold(
