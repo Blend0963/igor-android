@@ -124,8 +124,12 @@ fun ReconnuesPage(onRetour: () -> Unit) {
         val avant = suite ?: return
         if (enSuite) return
         enSuite = true
+        val demande = q to filtre
+        val deja = liste.orEmpty()
         scope.launch {
-            appelCoeur(ctx) { ClientReconnues(it.porte()).liste(avant = avant, q = q, appareil = filtre) }.fold(
+            val res = appelCoeur(ctx) { ClientReconnues(it.porte()).suivante(deja, avant = avant, q = demande.first, appareil = demande.second) }
+            // La recherche ou le filtre a changé pendant la demande : cette page n'est plus la bonne.
+            if (demande == (recherche.orEmpty() to filtre)) res.fold(
                 { p -> liste = VueReconnues.ajoute(liste.orEmpty(), p.reconnues); suite = p.suite },
                 { x -> probleme = x.enMots(); suite = null },
             )

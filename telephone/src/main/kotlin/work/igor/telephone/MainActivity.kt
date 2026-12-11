@@ -334,6 +334,8 @@ class MainActivity : FragmentActivity() {
                         Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
                         House.forget(); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
+                        // Les musiques reconnues : la copie hors ligne et tout ce que l'écran en gardait.
+                        work.igor.telephone.musique.ReconnuesTel.oublie(this)
                         // Le widget de l'agenda : sa dernière lecture s'efface, il dit « Ouvrez Igor ».
                         getSharedPreferences(DonneesAgendaWidget.PREFS, MODE_PRIVATE).edit().clear().apply()
                         // Les autres widgets (vivant, météo, maison) et la position gardée pour la météo aussi.

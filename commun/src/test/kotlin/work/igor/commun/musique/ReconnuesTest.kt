@@ -373,4 +373,66 @@ class ReconnuesTest {
         assertEquals(listOf("media_player.cuisine"), VueReconnues.lecteurs(setOf("media_player.cuisine"), "media_player.salon") { null }.map { it.id })
         assertTrue(VueReconnues.lecteurs(setOf("light.salon"), null) { null }.isEmpty())
     }
+
+    // ----- Relecture de sécurité : artiste vide, bornes en points de code, pagination -----
+
+    @Test fun `un artiste vide est accepte, comme le site, et ne laisse pas de trace dans les textes`() {
+        val vide = ligne().replace("\"artiste\":\"Clara Vesper\"", "\"artiste\":\"\"")
+        val r = LectureReconnues.reconnue(Json.parseToJsonElement(vide).jsonObject)!!
+        assertEquals("", r.artiste)
+        assertEquals("", LectureReconnues.reconnue(Json.parseToJsonElement(ligne().replace("\"artiste\":\"Clara Vesper\"", "\"artiste\":\"   \"")).jsonObject)!!.artiste)
+        // Le champ reste obligatoire.
+        assertNull(LectureReconnues.reconnue(Json.parseToJsonElement(ligne().replace("\"artiste\":\"Clara Vesper\",", "")).jsonObject))
+        assertEquals("NM", VueReconnues.initiales(r))
+        assertEquals("Artiste inconnu", VueReconnues.artiste(r))
+        assertEquals("Clara Vesper", VueReconnues.artiste(r.copy(artiste = "Clara Vesper")))
+        assertEquals("Les Néons de minuit", MusiquesAEcouter.element(r))
+        assertEquals("https://www.deezer.com/search/Les%20N%C3%A9ons%20de%20minuit", VueReconnues.rechercheDeezer(r))
+        assertEquals(1, VueReconnues.filtre(listOf(r), "néons", null).size)
+        // La copie relit la même ligne.
+        assertEquals(listOf(r), LectureReconnues.depuisCopie(LectureReconnues.versCopie(listOf(r))))
+    }
+
+    @Test fun `les bornes se comptent en points de code, comme le site`() {
+        val emoji = "\uD83C\uDFB5" // une note de musique : 1 point de code, 2 caractères
+        val juste = emoji.repeat(LectureReconnues.TITRE_MAX)
+        val r = LectureReconnues.reconnue(Json.parseToJsonElement(ligne().replace("Les Néons de minuit", juste)).jsonObject)
+        assertEquals(juste, r?.titre)
+        assertNull(LectureReconnues.reconnue(Json.parseToJsonElement(ligne().replace("Les Néons de minuit", juste + emoji)).jsonObject))
+        val artiste = emoji.repeat(LectureReconnues.ARTISTE_MAX)
+        assertEquals(artiste, LectureReconnues.reconnue(Json.parseToJsonElement(ligne().replace("Clara Vesper", artiste)).jsonObject)?.artiste)
+    }
+
+    @Test fun `une suite qui ne recule pas est rejetee`() = runTest {
+        val p = FaussePorte(
+            200 to """{"reconnues":[${ligne()}],"suite":1765400000000}""",
+            200 to """{"reconnues":[${ligne()}],"suite":1765500000001}""",
+            200 to """{"reconnues":[${ligne()}],"suite":1765399999999}""",
+        )
+        val c = ClientReconnues(p)
+        assertNull(c.liste(avant = 1_765_400_000_000).suite)
+        assertNull(c.liste(avant = 1_765_400_000_000).suite)
+        assertEquals(1_765_399_999_999, c.liste(avant = 1_765_400_000_000).suite)
+    }
+
+    @Test fun `une page sans rien de nouveau fait demander la suivante, en nombre borne`() = runTest {
+        val deja = listOf(r(id1, 10))
+        val p = FaussePorte(
+            200 to """{"reconnues":[${ligne(id1)}],"suite":900}""",
+            200 to """{"reconnues":[${ligne(id1)},${ligne(id2)}],"suite":800}""",
+        )
+        val page = ClientReconnues(p).suivante(deja, avant = 1000)
+        assertEquals(listOf(id2), page.reconnues.map { it.id })
+        assertEquals(800L, page.suite)
+        assertEquals(listOf("/site/app/musique/reconnues?avant=1000&n=50", "/site/app/musique/reconnues?avant=900&n=50"), p.appels.map { it.second })
+        // Rien de neuf, page après page : on s'arrête au bout de SUITES_MAX demandes, la suite rendue.
+        val q = FaussePorte(*Array(10) { i -> 200 to """{"reconnues":[${ligne(id1)}],"suite":${900 - i}}""" })
+        val vide = ClientReconnues(q).suivante(deja, avant = 1000)
+        assertTrue(vide.reconnues.isEmpty())
+        assertEquals(ClientReconnues.SUITES_MAX, q.appels.size)
+        // La fin de la liste : on s'arrête aussi.
+        val fin = FaussePorte(200 to """{"reconnues":[${ligne(id1)}],"suite":null}""")
+        assertNull(ClientReconnues(fin).suivante(deja, avant = 1000).suite)
+        assertEquals(1, fin.appels.size)
+    }
 }

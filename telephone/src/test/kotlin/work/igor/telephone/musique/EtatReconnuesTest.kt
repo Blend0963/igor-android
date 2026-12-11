@@ -52,4 +52,37 @@ class EtatReconnuesTest {
             assertEquals(attendu, mot)
         }
     }
+
+    // ----- Générations : une lecture partie avant une suppression ne ressuscite rien -----
+
+    @Test fun `supprimer ou tout effacer change de generation`() {
+        val e = avant.retire("a")
+        assertEquals(avant.generation + 1, e.generation)
+        assertEquals(listOf("b"), e.liste!!.map { it.id }); assertEquals(setOf("a"), e.retirees)
+        val v = e.vide()
+        assertEquals(e.generation + 1, v.generation)
+        assertEquals(emptyList<Reconnue>(), v.liste); assertEquals(setOf("a", "b"), v.retirees)
+    }
+
+    @Test fun `une lecture d'une generation anterieure est ignoree`() {
+        val partie = avant.generation
+        val apres = avant.retire("a")
+        assertEquals(null, apres.apresLecture(partie, listOf(r("a"), r("b"))))
+        val fraiche = apres.apresLecture(apres.generation, listOf(r("b"), r("c")))!!
+        assertEquals(listOf("b", "c"), fraiche.liste!!.map { it.id })
+        assertEquals(false, fraiche.horsLigne)
+    }
+
+    @Test fun `musique inconnue apres jouer change aussi de generation`() {
+        val (e, _) = avant.apresJouer("a", "Enceinte", SiteException(404, ClientReconnues.DEJA_PARTIE, "musique inconnue"))
+        assertEquals(avant.generation + 1, e.generation)
+    }
+
+    @Test fun `un role sans droit (403) efface la liste montree`() {
+        val e = avant.copy(masques = setOf("a")).refusee()
+        assertEquals(null, e.liste)
+        assertEquals(true, e.indisponible)
+        assertEquals(emptySet<String>(), e.masques)
+        assertEquals(avant.generation + 1, e.generation)
+    }
 }

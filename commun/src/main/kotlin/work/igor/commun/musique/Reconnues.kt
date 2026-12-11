@@ -52,7 +52,26 @@ class ClientReconnues(private val porte: Porte) {
             q?.trim()?.take(Q_MAX)?.takeIf { it.isNotEmpty() }?.let { add("q=${CoeurWire.q(it)}") }
             appareil?.let { add("appareil=${it.cle}") }
         }
-        return LectureReconnues.page(demande("GET", "$BASE?${p.joinToString("&")}"))
+        val page = LectureReconnues.page(demande("GET", "$BASE?${p.joinToString("&")}"))
+        // Une suite qui ne recule pas ferait tourner la pagination en rond : la liste s'arrête là.
+        return if (avant != null && page.suite != null && page.suite >= avant) page.copy(suite = null) else page
+    }
+
+    /**
+     * La page suivante, sans ce que [deja] contient : si une page n'apporte rien de nouveau (des lignes qui ont glissé),
+     * la suivante est demandée, [SUITES_MAX] demandes au plus.
+     */
+    suspend fun suivante(deja: List<Reconnue>, avant: Long, q: String? = null, appareil: AppareilReconnu? = null): PageReconnues {
+        val vus = deja.map { it.id }.toHashSet()
+        var a = avant
+        var tours = 0
+        while (true) {
+            val p = liste(avant = a, q = q, appareil = appareil)
+            val neuves = p.reconnues.filter { vus.add(it.id) }
+            tours++
+            if (neuves.isNotEmpty() || p.suite == null || tours >= SUITES_MAX) return PageReconnues(neuves, p.suite)
+            a = p.suite
+        }
     }
 
     suspend fun supprime(id: String) { demande("DELETE", "$BASE/${idSur(id)}", introuvable = DEJA_PARTIE) }
@@ -101,6 +120,7 @@ class ClientReconnues(private val porte: Porte) {
         const val BASE = "/site/app/musique/reconnues"
         const val N_DEFAUT = 50
         const val N_MAX = 100
+        const val SUITES_MAX = 3
         const val Q_MAX = 60
         const val PAS_ENCORE = "Le site n'a pas encore les musiques reconnues : mettez Igor à jour."
         const val REFUSE = "Cet appareil ne peut pas lire les musiques reconnues."
@@ -145,7 +165,8 @@ object LectureReconnues {
         val id = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { ID.matches(it) } ?: return null
         val a = entier(o["a"])?.takeIf { it >= 0 } ?: return null
         val titre = texte(o["titre"], TITRE_MAX) ?: return null
-        val artiste = texte(o["artiste"], ARTISTE_MAX) ?: return null
+        // Un artiste vide est permis (le site le range ainsi quand la reconnaissance n'en donne pas).
+        val artiste = texte(o["artiste"], ARTISTE_MAX, vide = true) ?: return null
         val album = facultatif(o["album"]) { texte(it, ALBUM_MAX) } ?: return null
         val duree = facultatif(o["dureeS"]) { e -> entier(e)?.takeIf { it in 0..DUREE_MAX.toLong() }?.toInt() } ?: return null
         val deezer = facultatif(o["deezer"]) { e -> (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { DEEZER.matches(it) } } ?: return null
@@ -176,11 +197,14 @@ object LectureReconnues {
         return p.content.toLongOrNull()
     }
 
-    /** Un texte non vide, nettoyé (caractères cachés retirés, lignes aplaties), dans sa borne ; sinon null. */
-    private fun texte(e: JsonElement?, max: Int): String? {
+    /**
+     * Un texte nettoyé (caractères cachés retirés, lignes aplaties), dans sa borne comptée en points de code comme le
+     * site ; vide seulement si [vide] le permet ; sinon null.
+     */
+    private fun texte(e: JsonElement?, max: Int, vide: Boolean = false): String? {
         val brut = (e as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
-        if (brut.length > max) return null
-        return CoeurWire.propre(brut, max).replace(Regex("\\s+"), " ").trim().takeIf { it.isNotEmpty() }
+        if (brut.codePointCount(0, brut.length) > max) return null
+        return CoeurWire.propre(brut, brut.length).replace(Regex("\\s+"), " ").trim().takeIf { vide || it.isNotEmpty() }
     }
 
     /** Un champ qui peut manquer ou valoir null ; présent mais mal formé : null (la ligne est oubliée). */
@@ -253,6 +277,9 @@ object VueReconnues {
     }
 
     /** Les initiales de la pochette : celles de l'artiste (sans les articles), sinon du titre ; « ? » à défaut. */
+    /** L'artiste montré : « Artiste inconnu » quand le site n'en a pas. */
+    fun artiste(r: Reconnue): String = r.artiste.ifBlank { "Artiste inconnu" }
+
     fun initiales(r: Reconnue): String = initialesDe(r.artiste) ?: initialesDe(r.titre) ?: "?"
 
     private fun initialesDe(s: String): String? {
@@ -286,7 +313,7 @@ object VueReconnues {
     }
 
     /** Deezer sans numéro : une recherche « titre artiste » (l'application Deezer l'intercepte si elle est là). */
-    fun rechercheDeezer(r: Reconnue): String = "https://www.deezer.com/search/" + CoeurWire.q("${r.titre} ${r.artiste}")
+    fun rechercheDeezer(r: Reconnue): String = "https://www.deezer.com/search/" + CoeurWire.q(listOf(r.titre, r.artiste).filter { it.isNotBlank() }.joinToString(" "))
 
     /** L'adresse à ouvrir : le morceau par son numéro, sinon la recherche. */
     fun lienDeezer(r: Reconnue): String = MusiqueParIgor.lienDeezer(r.deezer) ?: rechercheDeezer(r)
@@ -311,7 +338,7 @@ enum class AjoutNote { Ajoutee, DejaLa, Refusee }
 object MusiquesAEcouter {
     const val TITRE = "Musiques à écouter"
 
-    fun element(r: Reconnue): String = "${r.titre} — ${r.artiste}"
+    fun element(r: Reconnue): String = if (r.artiste.isBlank()) r.titre else "${r.titre} — ${r.artiste}"
 
     fun trouve(notes: List<Note>): Note? =
         notes.firstOrNull { it.sorte == SorteNote.LISTE && it.supprimee == null && LignesNote.plier(it.titre) == LignesNote.plier(TITRE) }

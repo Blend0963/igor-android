@@ -34,6 +34,7 @@ import java.io.File
  * [liste] : la dernière liste lue (null tant que rien n'est connu) ; [horsLigne] : le site ne répond pas, la copie est
  * montrée ; [indisponible] : le site n'a pas la route, ou l'appareil n'y a pas droit : la carte ne s'affiche pas.
  * [masques] : les lignes balayées, en attente de l'« Annuler » ; [retirees] : celles que le site a supprimées.
+ * [generation] : monte à chaque suppression ou effacement ; une lecture partie avant est ignorée (rien ne ressuscite).
  */
 data class EtatReconnues(
     val liste: List<Reconnue>? = null,
@@ -42,6 +43,7 @@ data class EtatReconnues(
     val probleme: String? = null,
     val masques: Set<String> = emptySet(),
     val retirees: Set<String> = emptySet(),
+    val generation: Int = 0,
 ) {
     /** Ce qui se montre : sans les lignes balayées ni supprimées. */
     fun visibles(l: List<Reconnue>? = liste): List<Reconnue> = l.orEmpty().filter { it.id !in masques && it.id !in retirees }
@@ -53,8 +55,51 @@ data class EtatReconnues(
  */
 fun EtatReconnues.apresJouer(id: String, nom: String, x: Throwable?): Pair<EtatReconnues, String> = when {
     x == null -> this to "Lecture lancée sur $nom"
-    ClientReconnues.musiqueInconnue(x) -> copy(liste = liste?.filter { it.id != id }, masques = masques - id, retirees = retirees + id) to x.enMots()
+    ClientReconnues.musiqueInconnue(x) -> retire(id) to x.enMots()
     else -> this to x.enMots()
+}
+
+/** La ligne [id] supprimée au site : retirée, et une génération de plus. */
+fun EtatReconnues.retire(id: String): EtatReconnues =
+    copy(liste = liste?.filter { it.id != id }, masques = masques - id, retirees = retirees + id, generation = generation + 1)
+
+/** Tout le carnet effacé : la liste vide, et une génération de plus. */
+fun EtatReconnues.vide(): EtatReconnues =
+    copy(liste = emptyList(), masques = emptySet(), retirees = retirees + liste.orEmpty().map { it.id }, generation = generation + 1)
+
+/** Une première page lue, partie à la génération [gen] ; null : une suppression est passée entre-temps, à ignorer. */
+fun EtatReconnues.apresLecture(gen: Int, l: List<Reconnue>): EtatReconnues? =
+    if (gen != generation) null else copy(liste = l, horsLigne = false, indisponible = false, probleme = null, retirees = emptySet())
+
+/** 403 : le rôle n'a pas (ou plus) droit aux reconnues ; rien n'en reste montré. */
+fun EtatReconnues.refusee(): EtatReconnues =
+    copy(liste = null, indisponible = true, horsLigne = false, masques = emptySet(), generation = generation + 1)
+
+/**
+ * La copie hors ligne (`<dossier>/musique/reconnues.json`, écrite par un fichier temporaire puis renommée). Un seul
+ * verrou pour le processus : lectures, écritures et effacement ne se croisent pas.
+ */
+internal class CopieReconnues(dossier: File) {
+    val fichier = File(dossier, "musique/reconnues.json")
+    val tmp = File(fichier.parentFile, fichier.name + ".tmp")
+
+    fun lis(): List<Reconnue>? = synchronized(VERROU) {
+        runCatching { fichier.takeIf { it.exists() }?.readText()?.let(LectureReconnues::depuisCopie) }.getOrNull()
+    }
+
+    /** Écrit [l] si [encore] le permet toujours (vérifié sous le verrou) ; rend vrai si c'est écrit. */
+    fun sauve(l: List<Reconnue>, encore: () -> Boolean = { true }): Boolean = synchronized(VERROU) {
+        if (!encore()) return false
+        runCatching {
+            fichier.parentFile?.mkdirs()
+            tmp.writeText(LectureReconnues.versCopie(l))
+            if (!tmp.renameTo(fichier)) { fichier.delete(); tmp.renameTo(fichier) }
+        }.isSuccess
+    }
+
+    fun efface() = synchronized(VERROU) { tmp.delete(); fichier.delete(); Unit }
+
+    private companion object { val VERROU = Any() }
 }
 
 /** Le bandeau en bas : un mot (fait, refusé) ; [annuler] : la suppression peut encore être reprise. */
@@ -89,40 +134,67 @@ object ReconnuesTel {
     /** Le lecteur de la carte musique (l'Enceinte du salon), proposé en premier pour « Jouer sur … » ; null : pas de carte musique. */
     @Volatile var lecteur: String? = null
 
-    private var copieLue = false
-    private var suppression: Pair<Reconnue, Job>? = null
+    internal var copieLue = false
+    internal var suppression: Pair<Reconnue, Job>? = null
 
-    private fun fichier(ctx: Context) = File(ctx.applicationContext.filesDir, "musique/reconnues.json")
+    private fun dossier(ctx: Context) = ctx.applicationContext.filesDir
+
+    /** Pour les essais : pose un état. */
+    internal fun pose(e: EtatReconnues) { _etat.value = e }
 
     /** La copie, une fois par processus, avant le premier appel au site. */
     suspend fun charge(ctx: Context) {
         if (copieLue) return
         copieLue = true
-        val l = withContext(Dispatchers.IO) { runCatching { fichier(ctx).takeIf { it.exists() }?.readText()?.let(LectureReconnues::depuisCopie) }.getOrNull() }
-        if (l != null && _etat.value.liste == null) _etat.value = _etat.value.copy(liste = l)
+        val gen = _etat.value.generation
+        val l = withContext(Dispatchers.IO) { CopieReconnues(dossier(ctx)).lis() }
+        if (l != null && _etat.value.liste == null && _etat.value.generation == gen) _etat.value = _etat.value.copy(liste = l)
     }
 
-    private suspend fun sauve(ctx: Context, l: List<Reconnue>) = withContext(Dispatchers.IO) {
-        runCatching {
-            val f = fichier(ctx).apply { parentFile?.mkdirs() }
-            val t = File(f.parentFile, f.name + ".tmp")
-            t.writeText(LectureReconnues.versCopie(l))
-            if (!t.renameTo(f)) { f.delete(); t.renameTo(f) }
-        }
+    /** Écrit la copie, seulement si aucune suppression ni aucun oubli n'est passé depuis la génération [gen]. */
+    internal fun sauveSi(dossier: File, gen: Int, l: List<Reconnue>): Boolean =
+        CopieReconnues(dossier).sauve(l) { _etat.value.generation == gen }
+
+    private suspend fun sauve(ctx: Context, gen: Int, l: List<Reconnue>) {
+        val d = dossier(ctx)
+        withContext(Dispatchers.IO) { sauveSi(d, gen, l) }
+    }
+
+    /** Le désappairage : rien des reconnues ne reste, ni à l'écran, ni en mémoire, ni sur le disque. */
+    fun oublie(ctx: Context) = oublie(dossier(ctx))
+
+    internal fun oublie(dossier: File) {
+        suppression?.second?.cancel(); suppression = null
+        _etat.value = EtatReconnues(generation = _etat.value.generation + 1)
+        copieLue = false
+        _nouvelle.value = null; _fiche.value = null; _bandeau.value = null
+        lecteur = null
+        CopieReconnues(dossier).efface()
     }
 
     /** Relit la première page (la carte, la copie). */
     suspend fun rafraichis(ctx: Context) {
         charge(ctx)
+        val gen = _etat.value.generation
         appelCoeur(ctx) { ClientReconnues(it.porte()).liste(n = N_CARTE) }.fold(
             { p ->
-                _etat.value = _etat.value.copy(liste = p.reconnues, horsLigne = false, indisponible = false, probleme = null, retirees = emptySet())
-                sauve(ctx, p.reconnues)
+                // Une suppression (ou un oubli) est passée pendant la lecture : la réponse est périmée.
+                val e = _etat.value.apresLecture(gen, p.reconnues) ?: return
+                _etat.value = e
+                sauve(ctx, gen, p.reconnues)
             },
             { x ->
+                if (_etat.value.generation != gen) return
                 val s = (x as? SiteException)?.status
+                if (s == 403) {
+                    // Le rôle n'a pas (ou plus) droit : la liste et la copie s'effacent.
+                    _etat.value = _etat.value.refusee()
+                    val d = dossier(ctx)
+                    withContext(Dispatchers.IO) { CopieReconnues(d).efface() }
+                    return
+                }
                 _etat.value = when {
-                    s == 404 || s == 403 -> _etat.value.copy(indisponible = true)
+                    s == 404 -> _etat.value.copy(indisponible = true)
                     x.passagere() -> _etat.value.copy(horsLigne = true)
                     else -> _etat.value.copy(probleme = x.enMots())
                 }
@@ -150,7 +222,8 @@ object ReconnuesTel {
 
     /** Balayée (ou « Supprimer » de la fiche) : cachée tout de suite, supprimée au site après 5 s sans « Annuler ». */
     fun supprime(ctx: Context, r: Reconnue) {
-        suppression?.let { (avant, job) -> if (avant.id != r.id) { job.cancel(); envoieSuppression(ctx.applicationContext, avant) } }
+        // La suppression précédente part tout de suite (une autre ligne), ou est remplacée (la même) : son attente s'arrête.
+        suppression?.let { (avant, job) -> job.cancel(); if (avant.id != r.id) envoieSuppression(ctx.applicationContext, avant) }
         _fiche.value = null
         _etat.value = _etat.value.copy(masques = _etat.value.masques + r.id)
         val b = Bandeau("Morceau supprimé", annuler = true)
@@ -187,10 +260,9 @@ object ReconnuesTel {
     }
 
     private suspend fun retiree(ctx: Context, id: String) {
-        val e = _etat.value
-        val l = e.liste?.filter { it.id != id }
-        _etat.value = e.copy(liste = l, masques = e.masques - id, retirees = e.retirees + id)
-        if (l != null) sauve(ctx, l)
+        val e = _etat.value.retire(id)
+        _etat.value = e
+        e.liste?.let { sauve(ctx, e.generation, it) }
     }
 
     /** « Tout effacer » confirmé : la liste du site entière ; rend vrai si c'est fait. */
@@ -198,9 +270,9 @@ object ReconnuesTel {
         suppression?.second?.cancel(); suppression = null
         return appelCoeur(ctx) { ClientReconnues(it.porte()).effaceTout() }.fold(
             { n ->
-                val e = _etat.value
-                _etat.value = e.copy(liste = emptyList(), masques = emptySet(), retirees = e.retirees + e.liste.orEmpty().map { it.id })
-                sauve(ctx, emptyList())
+                val e = _etat.value.vide()
+                _etat.value = e
+                sauve(ctx, e.generation, emptyList())
                 dit(if (n <= 1) "Liste effacée." else "$n morceaux effacés.")
                 true
             },
@@ -231,7 +303,7 @@ object ReconnuesTel {
         scope.launch {
             val x = appelCoeur(app) { ClientReconnues(it.porte()).joue(r.id, l.id) }.exceptionOrNull()
             val (e, mot) = _etat.value.apresJouer(r.id, l.nom, x)
-            if (e != _etat.value) { _etat.value = e; e.liste?.let { sauve(app, it) } }
+            if (e != _etat.value) { _etat.value = e; e.liste?.let { sauve(app, e.generation, it) } }
             dit(mot)
         }
     }

@@ -201,7 +201,7 @@ private fun LigneCarte(r: Reconnue, meta: String, nouvelle: Boolean, onClick: ()
         PochetteReconnue(r, 48.dp)
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
             Text(r.titre, style = st.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(r.artiste, style = st.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(VueReconnues.artiste(r), style = st.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Picto(Pictos.de(r.appareil), IgorColors.sourd, 12.dp)
                 Text(meta, style = st.copy(fontSize = 12.sp, color = IgorColors.sourd), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 5.dp).weight(1f, fill = false))
@@ -352,7 +352,7 @@ private fun LignePage(r: Reconnue, zone: ZoneId, onClick: () -> Unit, onSupprime
                 PochetteReconnue(r, 48.dp)
                 Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                     Text(r.titre, style = st.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(r.artiste, style = st.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(VueReconnues.artiste(r), style = st.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Picto(Pictos.de(r.appareil), IgorColors.sourd, 12.dp)
                         Text(VueReconnues.metaPage(r), style = st.copy(fontSize = 12.sp, color = IgorColors.sourd), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 5.dp))
@@ -385,7 +385,7 @@ fun FicheReconnueVue(
             PochetteReconnue(r, 88.dp)
             Column(Modifier.padding(start = 16.dp).weight(1f)) {
                 Text(r.titre, style = st.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(r.artiste, style = st.copy(fontSize = 15.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Text(VueReconnues.artiste(r), style = st.copy(fontSize = 15.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 val d = VueReconnues.details(r)
                 if (d.isNotEmpty()) Text(d, style = st.copy(fontSize = 13.sp, color = IgorColors.sourd), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
