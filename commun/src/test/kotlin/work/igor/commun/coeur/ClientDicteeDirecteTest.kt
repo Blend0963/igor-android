@@ -109,4 +109,11 @@ class ClientDicteeDirecteTest {
     @Test fun `annuler une session deja fermee ne dit rien`() = runTest {
         ClientDicteeDirecte(Porte2(404 to """{"error":"introuvable"}""")).annule("ab")
     }
+
+    @Test fun `trop long (413) se distingue - le mot trop est garde`() = runTest {
+        try { ClientDicteeDirecte(Porte2(413 to """{"error":"trop"}""")).morceau("ab", 9, ByteArray(4)); fail() } catch (e: SiteException) {
+            assertEquals(413, e.status)
+            assertEquals("trop", e.error)
+        }
+    }
 }

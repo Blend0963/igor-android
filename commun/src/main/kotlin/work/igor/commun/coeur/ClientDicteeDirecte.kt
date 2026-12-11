@@ -11,8 +11,10 @@ import work.igor.commun.VoieDirecte
  * - `POST /site/app/igor/stt/direct` `{"v":1,"format":"pcm_s16le","hz":16000}` → `{"id"}` ; tout refus (503
  *   `non_reglee`, 429, 502, 403…) rend null : l'appareil passe au secours sans rien dire ;
  * - `POST …/direct/<id>/<n>`, corps brut `application/octet-stream` (PCM, longueur paire, 1 à 65 536 octets) →
- *   `{"texte","sur"}` ;
- * - `POST …/direct/<id>/fin` `{}` → `{"texte"}` ;
+ *   `{"texte","sur"}` ; un refus lève une [SiteException] qui garde le statut et le mot (413 `trop` : plus rien ne part,
+ *   la fin rend le texte entendu ; 502 `indisponible` : la session est fermée, le secours suit) ; un morceau rejoué
+ *   (même numéro, même taille) est accepté sans être transcrit deux fois ;
+ * - `POST …/direct/<id>/fin` `{}` → `{"texte"}` (deux appels rendent la même réponse : relance sûre) ;
  * - `DELETE …/direct/<id>` pour annuler.
  * Un identifiant n'entre dans une adresse que s'il a la forme permise ([CoeurWire.ID]).
  */

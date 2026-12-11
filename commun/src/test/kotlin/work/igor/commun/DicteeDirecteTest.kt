@@ -165,4 +165,84 @@ class DicteeDirecteTest {
         // La fréquence, en petit-boutiste à l'octet 24.
         assertEquals(16_000, (w[24].toInt() and 0xFF) or ((w[25].toInt() and 0xFF) shl 8) or ((w[26].toInt() and 0xFF) shl 16))
     }
+
+    // Précisions du contrat (relecture du site, 11 décembre) : rejouer un morceau perdu, 413, relancer la fin.
+
+    /** Une voie scriptée : chaque appel de morceau prend la réponse suivante (un texte, ou une erreur à lever). */
+    private class VoieScriptee(private val morceauxRendus: List<Any>, private val fins: List<Any> = listOf("Final.")) : VoieDirecte {
+        val morceaux = mutableListOf<Pair<Int, Int>>()
+        var nFins = 0
+        private var k = 0
+        override suspend fun ouvre() = "s1"
+        override suspend fun morceau(id: String, n: Int, pcm: ByteArray): TexteDirect {
+            morceaux += n to pcm.size
+            val r = morceauxRendus.getOrElse(k++) { TexteDirect("", "") }
+            if (r is Exception) throw r
+            return r as TexteDirect
+        }
+        override suspend fun fin(id: String): String {
+            val r = fins.getOrElse(nFins++) { fins.last() }
+            if (r is Exception) throw r
+            return r as String
+        }
+        override suspend fun annule(id: String) {}
+    }
+
+    @Test fun `un morceau perdu en route (reseau) est rejoue une fois, meme numero, meme taille`() = runTest {
+        val v = VoieScriptee(listOf(TexteDirect("un", ""), java.io.IOException("coupé"), TexteDirect("un deux", "un"), TexteDirect("un deux trois", "un deux")))
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f, morceauOctets = 10)
+        d.demarre(this)
+        repeat(3) { d.nourrit(voix(5)) }
+        assertEquals("Final.", d.termine())
+        assertEquals(listOf(0 to 10, 1 to 10, 1 to 10, 2 to 10), v.morceaux)
+        assertTrue(s.appels.isEmpty())
+    }
+
+    @Test fun `deux pertes de suite sur le meme morceau, le repli`() = runTest {
+        val v = VoieScriptee(listOf(java.io.IOException("a"), java.io.IOException("b")))
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f, morceauOctets = 10)
+        d.demarre(this)
+        repeat(2) { d.nourrit(voix(5)) }
+        assertEquals("texte du secours", d.termine())
+        assertEquals(listOf(0 to 10, 0 to 10), v.morceaux)
+        assertEquals(1, s.appels.size)
+        assertEquals(0, v.nFins)
+    }
+
+    @Test fun `un refus du site (502) n'est pas rejoue, le repli`() = runTest {
+        val v = VoieScriptee(listOf(SiteException(502, "indisponible", "indisponible")))
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f, morceauOctets = 10)
+        d.demarre(this)
+        repeat(2) { d.nourrit(voix(5)) }
+        assertEquals("texte du secours", d.termine())
+        assertEquals(listOf(0 to 10), v.morceaux)
+    }
+
+    @Test fun `trop long (413) - plus rien ne part, la fin rend le texte deja entendu, sans secours`() = runTest {
+        val v = VoieScriptee(listOf(TexteDirect("un", ""), SiteException(413, "trop", "trop")), fins = listOf("un deux"))
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f, morceauOctets = 10)
+        d.demarre(this)
+        repeat(4) { d.nourrit(voix(5)); advanceUntilIdle() }
+        assertEquals(listOf(0 to 10, 1 to 10), v.morceaux)
+        // Le texte déjà entendu reste montré, comme en direct.
+        assertEquals(true, (d.etat.value as EtatDictee.Ecoute).direct)
+        assertEquals("un deux", d.termine())
+        assertEquals(1, v.nFins)
+        assertTrue(s.appels.isEmpty())
+    }
+
+    @Test fun `la fin perdue en route (reseau) est relancee une fois`() = runTest {
+        val v = VoieScriptee(listOf(TexteDirect("un", "")), fins = listOf(java.io.IOException("coupé"), "Un."))
+        val s = Secours()
+        val d = DicteeDirecte(v, s.f, morceauOctets = 10)
+        d.demarre(this)
+        d.nourrit(voix(5))
+        assertEquals("Un.", d.termine())
+        assertEquals(2, v.nFins)
+        assertTrue(s.appels.isEmpty())
+    }
 }

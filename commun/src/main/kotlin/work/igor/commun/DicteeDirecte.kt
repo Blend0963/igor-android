@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -62,6 +63,8 @@ class DicteeDirecte(
     private var reste = ByteArray(0)
     private val morceaux = Channel<ByteArray>(Channel.UNLIMITED)
     @Volatile private var repli = voie == null
+    /** Le site a dit « trop » (413) : plus rien ne part, mais la fin du direct sert encore. */
+    @Volatile private var plein = false
     @Volatile private var finie = false
     @Volatile private var id: String? = null
     private var envoi: Job? = null
@@ -78,12 +81,19 @@ class DicteeDirecte(
             id = i
             var n = 0
             for (m in morceaux) {
-                if (repli) continue
+                if (repli || plein) continue
                 try {
-                    montre(v.morceau(i, n, m))
+                    // Une réponse perdue en route (réseau) : le même morceau est rejoué une fois ; le site le reconnaît
+                    // (même numéro, même taille) et ne le transcrit pas deux fois.
+                    val t = try { v.morceau(i, n, m) } catch (_: IOException) { v.morceau(i, n, m) }
+                    montre(t)
                     n++
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: SiteException) {
+                    // Trop long (413, au-delà de 3 min) : la session reste ouverte, plus rien n'y part, la fin rend le
+                    // texte déjà entendu. Tout autre refus (502, 400, 404…) : le secours, avec tout l'audio.
+                    if (e.status == 413) plein = true else bascule()
                 } catch (_: Exception) {
                     bascule()
                 }
@@ -101,7 +111,7 @@ class DicteeDirecte(
         synchronized(this) {
             if (finie) return
             tout.write(octets)
-            if (repli) return
+            if (repli || plein) return
             var r = reste + octets
             while (r.size >= morceauOctets) {
                 morceaux.trySend(r.copyOfRange(0, morceauOctets))
@@ -117,14 +127,17 @@ class DicteeDirecte(
      */
     suspend fun termine(): String {
         val fin = synchronized(this) { finie = true; reste.also { reste = ByteArray(0) } }
-        if (!repli && fin.isNotEmpty()) morceaux.trySend(fin)
+        if (!repli && !plein && fin.isNotEmpty()) morceaux.trySend(fin)
         morceaux.close()
         (_etat.value as? EtatDictee.Ecoute)?.let { _etat.value = EtatDictee.Transcrit(it.texte) }
         envoi?.join()
         val i = id
         val v = voie
         val direct = if (!repli && i != null && v != null) {
-            try { v.fin(i).ifBlank { dernier } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            // La fin perdue en route (réseau) est relancée une fois : le site rend la même réponse.
+            try {
+                (try { v.fin(i) } catch (_: IOException) { v.fin(i) }).ifBlank { dernier }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         } else null
         val texte = direct ?: run {
             val audio = synchronized(this) { tout.toByteArray() }
