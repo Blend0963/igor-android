@@ -470,7 +470,7 @@ class TalkDegradeTest {
 }
 
 class ReglesDegradeTest {
-    @Test fun `le telephone et l'autoradio, jamais la tablette ; la saisie au telephone administrateur seulement`() {
+    @Test fun `le telephone et l'autoradio, jamais la tablette, la saisie au telephone administrateur seulement`() {
         assertTrue(work.igor.commun.DeviceRules.modeDegrade("telephone"))
         assertTrue(work.igor.commun.DeviceRules.modeDegrade("autoradio"))
         assertFalse(work.igor.commun.DeviceRules.modeDegrade("tablette"))
