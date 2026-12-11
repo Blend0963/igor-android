@@ -266,6 +266,27 @@ class PiloteMontreCompleteTest {
     }
 
     @Test
+    fun `les messages FIT inconnus du Lecteur entrent au diagnostic, cumules`() = runTest {
+        var n = 0
+        val b = banc { o, serie, zone ->
+            when (n++) {
+                0 -> Lu.Autre(70, setOf(500, 233))
+                1 -> Lu.UnJour(listOf(Jour("2026-12-01", emptyList())), setOf(233, 1_024))
+                else -> work.igor.connect.fit.Lecteur.lire(o, serie, zone)
+            }
+        }
+        val montre = FausseMontre()
+        montre.etat.ajouter(1, sousType = 70, taille = 50)
+        montre.etat.ajouter(2, sousType = 44, taille = 60)
+        b.pilote.demarrer()
+        b.liaison.brancher(montre)
+        attendre { b.diagnostics().isNotEmpty() && b.depot.entrants().isEmpty() && b.diagnostics().last().inconnus.size == 3 }
+        assertEquals(listOf(233, 500, 1_024), b.diagnostics().last().inconnus)
+        assertEquals(setOf(70, 44), b.bruts().map { it.typeFit }.toSet()) // et le 44 donne aussi son jour
+        assertTrue(b.client.disponibles().any { it.sorte == Sorte.Jour })
+    }
+
+    @Test
     fun `le diagnostic repart a chaque connexion`() = runTest {
         val b = banc()
         val memoire = EtatMontre()

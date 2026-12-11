@@ -112,6 +112,8 @@ class Pilote(
     private val enAttente = FileNotifications(horloge)
     /** Le dernier diagnostic de la montre (mémoire seulement), redonné à un nouveau client. */
     @Volatile private var diagnostic: Diagnostic? = null
+    /** Les numéros des messages FIT non reconnus par le Lecteur, cumulés sur les fichiers lus (pour le diagnostic). */
+    private val inconnus = sortedSetOf<Int>()
     @Volatile private var derniereDemandeMeteo: Long? = null
     @Volatile private var dernierJournalMeteo: Long? = null
     private var boucle: Job? = null
@@ -315,6 +317,7 @@ class Pilote(
         musique = null
         enAttente.vider()
         diagnostic = null
+        synchronized(inconnus) { inconnus.clear() }
         derniereDemandeMeteo = null
         runCatching { liaison.oublier() }
         depot.toutEffacer()
@@ -514,7 +517,9 @@ class Pilote(
                     annoncer(depot.ecrire(idBrut(e.cle), Sorte.Brut, octets, e.type))
                     journal.note(Evenement.FichierBrut)
                 }
-                when (val lu = lecteur(octets, depot.numeroSerie, zone)) {
+                val lu = lecteur(octets, depot.numeroSerie, zone)
+                if (noterInconnus(lu.inconnus)) diagnostic?.let { envoyerDiagnostic(it.copy(inconnus = inconnusVus())) }
+                when (lu) {
                     is Lu.UneSeance -> {
                         val s = lu.seance
                         // Le FIT brut d'abord : la séance annoncée peut toujours y renvoyer.
@@ -558,15 +563,27 @@ class Pilote(
     /**
      * Ce que la montre annonce d'elle-même : protocole, capacités, répertoire (type, sous-type, taille, archivé) et
      * chemins demandés et refusés (AGPS). Rien de personnel : ni nom de fichier, ni date, ni position.
-     * `inconnus` reste vide : les numéros de messages FIT non reconnus viendront du Lecteur (lot L).
+     * `inconnus` : les numéros de messages FIT que le Lecteur n'a pas reconnus, cumulés sur les fichiers lus ; un
+     * nouveau numéro fait repartir le diagnostic.
      * `agps` : branchement provisoire sur les ressources refusées ; l'AGPS (lot A) le remplacera.
      */
     private fun diagnosticDe(s: Session, o: Ouverture.Ok) = Diagnostic(
         protocole = o.protocole,
         capacites = o.capacites.sorted().take(Diagnostic.MAX),
         fichiers = s.repertoire.value.take(Diagnostic.MAX),
+        inconnus = inconnusVus(),
         agps = s.agps.value.take(Diagnostic.MAX),
     )
+
+    /** Vrai si un numéro nouveau est apparu. */
+    private fun noterInconnus(n: Set<Int>): Boolean = synchronized(inconnus) {
+        if (n.isEmpty()) return false
+        val avant = inconnus.size
+        n.forEach { if (inconnus.size < Diagnostic.MAX) inconnus += it }
+        inconnus.size != avant
+    }
+
+    private fun inconnusVus(): List<Int> = synchronized(inconnus) { inconnus.toList() }
 
     private fun envoyerDiagnostic(d: Diagnostic) {
         diagnostic = d
