@@ -107,6 +107,8 @@ class PositionSender(
     private fun take(l: Location) {
         // Une position donnée par une application de position (le relais GPS lui-même) n'est pas la nôtre.
         if (l.mock()) return
+        // La météo d'« ici » (widgets, écran Météo) : arrondie au centième, gardée 6 h.
+        work.igor.telephone.meteo.DernierePosition.garde(app, l)
         val fix = l.toFix(Store(app).clockOffset)
         if (PositionPolicy.better(best, fix)) best = fix
         best?.let(::offer)

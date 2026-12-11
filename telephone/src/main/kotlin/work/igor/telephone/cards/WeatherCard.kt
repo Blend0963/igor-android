@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
@@ -23,7 +24,9 @@ fun WeatherCard(card: Card.Weather, env: CardEnv) {
     val hum = (s?.attributes?.get("humidity") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
     val wind = (s?.attributes?.get("wind_speed") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
     // The integration's own name (« Météo-France forecast for city… ») says nothing: « météo ».
-    Frame("météo") {
+    // Touchée : l'écran Météo (prévisions, pluie, vigilance, air, pollens), sur le téléphone.
+    val ouvre = env.onMeteo
+    Frame("météo", if (ouvre != null) androidx.compose.ui.Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = ouvre) else androidx.compose.ui.Modifier) {
         Text(t?.let { "${it.roundToInt()}°" } ?: "—", style = text.copy(fontSize = 40.sp, fontWeight = FontWeight.Light))
         Text(
             listOfNotNull(s?.state?.let { SKY[it] ?: it }, hum?.let { "humidité ${it.roundToInt()} %" }, wind?.let { "vent ${it.roundToInt()} km/h" }).joinToString(" · "),

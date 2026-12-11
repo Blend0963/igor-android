@@ -28,6 +28,9 @@ class WidgetAgendaChoixTest {
         assertEquals(FormeWidget.GRAND, WidgetAgendaChoix.forme(200f, 600f))
         assertEquals(FormeWidget.TRES_GRAND, WidgetAgendaChoix.forme(300f, 420f))
         assertEquals(FormeWidget.TRES_GRAND, WidgetAgendaChoix.forme(400f, 800f))
+        // Deux cellules de haut et toute la largeur : la semaine en cours, avec des points (croquis 98).
+        assertEquals(FormeWidget.SEMAINE, WidgetAgendaChoix.forme(320f, 180f))
+        assertEquals(FormeWidget.SEMAINE, WidgetAgendaChoix.forme(280f, 120f))
         // Plus on l'étire, plus il montre de lignes ; jamais moins d'une.
         assertEquals(1, WidgetAgendaChoix.lignes(40f))
         assertTrue(WidgetAgendaChoix.lignes(600f) > WidgetAgendaChoix.lignes(300f))
@@ -122,5 +125,13 @@ class WidgetAgendaChoixTest {
         assertEquals(listOf(OccurrenceAgenda("o-1", "o-1", "perso", "Dentiste", 1, 2, false)), ClientAgenda.lisOccurrences(e))
         // Une réponse illisible ne laisse rien.
         assertEquals("""{"occurrences":[]}""", WidgetAgendaChoix.cacheOccurrences("pas du json"))
+    }
+
+    @Test fun `the week starts on monday and marks the busy days`() {
+        val l = listOf(o("a", "Dentiste", a(10, 17), a(10, 18)), o("b", "Dîner", a(13, 20), a(13, 22)))
+        val s = WidgetAgendaChoix.semaine(l, jeudi, zone)
+        assertEquals(LocalDate.of(2026, 12, 7), s.first().first)
+        assertEquals(7, s.size)
+        assertEquals(listOf(false, false, false, true, false, false, true), s.map { it.second })
     }
 }

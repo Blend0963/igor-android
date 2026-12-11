@@ -209,6 +209,11 @@ fun ContenuAgendaWidget(d: EtatWidgetAgenda, taille: DpSize, maintenant: Long, c
                     if (jour.size > n) elements += { Text("et ${jour.size - n} autre" + if (jour.size - n > 1) "s" else "", style = A.t(11, A.sourd)) }
                     Pile(elements)
                 }
+                FormeWidget.SEMAINE -> Column(GlanceModifier.fillMaxWidth()) {
+                    Semaine(l, aujourdhui, zone)
+                    val o = WidgetAgendaChoix.prochain(l, maintenant, zone)
+                    if (taille.height.value >= 160f && o != null) { Spacer(GlanceModifier.height(4.dp)); Ligne(d, o, zone) }
+                }
                 FormeWidget.GRAND -> {
                     val jours = WidgetAgendaChoix.aVenir(l, aujourdhui, zone, WidgetAgendaChoix.lignes(taille.height.value), maintenant = maintenant)
                     val elements = mutableListOf<@Composable () -> Unit>()
@@ -312,6 +317,22 @@ private fun Mois(d: EtatWidgetAgenda.Pret, l: List<OccurrenceAgenda>, aujourdhui
                     Text("${j.dayOfMonth}", style = A.t(12, couleur))
                     if (occupe) Box(GlanceModifier.size(4.dp).background(if (j == choisi) A.fond else A.pale).cornerRadius(2.dp)) {}
                 }
+            }
+        }
+    }
+}
+
+/** La semaine en cours (croquis 98) : les lettres, les numéros, aujourd'hui en rouge, un point sous les jours occupés. */
+@Composable
+private fun Semaine(l: List<OccurrenceAgenda>, aujourdhui: LocalDate, zone: ZoneId) {
+    Row(GlanceModifier.fillMaxWidth().clickable(ouvreAgenda())) {
+        WidgetAgendaChoix.semaine(l, aujourdhui, zone).forEachIndexed { i, (j, occupe) ->
+            val auj = j == aujourdhui
+            Column(GlanceModifier.defaultWeight().height(52.dp).background(if (auj) A.carte2 else A.fond).cornerRadius(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                Text(LETTRES[i], style = A.t(10, A.sourd))
+                Text("${j.dayOfMonth}", style = A.t(14, if (auj) A.rouge else A.texte, if (auj) FontWeight.Medium else FontWeight.Normal))
+                Box(GlanceModifier.size(4.dp).background(if (occupe) A.pale else A.fond).cornerRadius(2.dp)) {}
             }
         }
     }

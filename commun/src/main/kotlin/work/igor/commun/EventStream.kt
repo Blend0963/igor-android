@@ -52,13 +52,15 @@ sealed interface Event {
      * `event: autoradio`. Un site ancien ne l'envoie pas : seul `voiture` compte alors.
      */
     data class Autoradio(val enLigne: Boolean, val a: Long) : Event
+    /** Les « moments » du widget vivant (`event: moment`, conception météo et widgets § 4.3), lus strictement. */
+    data class Moment(val liste: work.igor.commun.meteo.MomentListe) : Event
 }
 
 /**
  * Server-sent events, line by line (/site/app/evenements): `event: etat` with
  * the state as JSON, `event: relire`, comments (`: …`) to keep the line open;
  * for the permanent connection, `event: message`, `event: ordre`, `event: position`,
- * `event: action`, `event: telephone`, `event: guidage`, `event: voiture`, `event: autoradio` and `event: igor`.
+ * `event: action`, `event: telephone`, `event: guidage`, `event: voiture`, `event: autoradio`, `event: igor` and `event: moment`.
  * Anything malformed is skipped.
  */
 class SseParser {
@@ -99,6 +101,7 @@ class SseParser {
             "voiture" -> obj(d)?.let(::voiture)
             "autoradio" -> obj(d)?.let(::autoradio)
             "igor" -> obj(d)?.let(Event::Igor)
+            "moment" -> obj(d)?.let(work.igor.commun.meteo.Moments::lis)?.let(Event::Moment)
             else -> null
         }
     }

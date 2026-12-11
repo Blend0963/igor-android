@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,7 +67,8 @@ fun HomeHead(w: Welcome, env: CardEnv) {
                 val s = env.states[id]
                 val t = (s?.attributes?.get("temperature") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
                 val wind = (s?.attributes?.get("wind_speed") as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
-                Frame("dehors", Modifier.weight(1f)) {
+                val ouvre = env.onMeteo
+                Frame("dehors", Modifier.weight(1f).let { m -> if (ouvre != null) m.clickable(role = Role.Button, onClick = ouvre) else m }) {
                     Text(t?.let { "${it.roundToInt()}°" } ?: "—", style = text.copy(fontSize = 30.sp, fontWeight = FontWeight.Light))
                     Text(listOfNotNull(s?.state?.let { SKY[it] ?: it }, wind?.let { "vent ${it.roundToInt()} km/h" }).joinToString(" · "),
                         style = text.copy(color = IgorColors.pale, fontSize = 12.sp), maxLines = 2)

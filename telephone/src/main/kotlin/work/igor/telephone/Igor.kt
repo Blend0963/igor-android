@@ -25,6 +25,10 @@ object IgorColors {
     val ambre = Color(0xFFE2A94A)
     /** Les essais (le mode essai de « Musique entendue »), comme sur l'autoradio. */
     val cyan = Color(0xFF59D0E0)
+    /** Les alertes du widget vivant et la vigilance orange (croquis 97, 98). */
+    val orange = Color(0xFFE8833A)
+    /** La nuit calme du widget vivant (croquis 98). */
+    val vert = Color(0xFF5CC28F)
 }
 
 val Barlow = FontFamily(

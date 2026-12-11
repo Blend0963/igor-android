@@ -157,26 +157,29 @@
         </activity>
         <!-- « Plus tard », touché sur la notification « Android a retiré Igor comme assistant » (AssistantRappel.kt). -->
         <receiver android:name=".AssistantRappelReceiver" android:exported="false" />
-        <receiver android:name=".ParlerReceiver" android:exported="false" android:label="@string/widget_parler">
+        <!-- Les widgets d'Igor (conception « météo et widgets », croquis 97 et 98) : Igor (le widget vivant), Igor · loisirs
+             et homelab, Météo (lieu choisi à la pose), Maison, Agenda. Parler, État, Lampes, Grand et Page sont retirés. -->
+        <receiver android:name=".widgets.VivantReceiver" android:exported="false" android:label="@string/widget_vivant">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_parler" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_vivant" />
         </receiver>
-        <receiver android:name=".EtatReceiver" android:exported="false" android:label="@string/widget_etat">
+        <receiver android:name=".widgets.VivantLoisirsReceiver" android:exported="false" android:label="@string/widget_vivant_loisirs">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_etat" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_vivant_loisirs" />
         </receiver>
-        <receiver android:name=".LampesReceiver" android:exported="false" android:label="@string/widget_lampes">
+        <receiver android:name=".widgets.MeteoReceiver" android:exported="false" android:label="@string/widget_meteo">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_lampes" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_meteo" />
         </receiver>
-        <receiver android:name=".GrandReceiver" android:exported="false" android:label="@string/widget_grand">
+        <receiver android:name=".widgets.MaisonReceiver" android:exported="false" android:label="@string/widget_maison">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_grand" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_maison" />
         </receiver>
-        <receiver android:name=".PageReceiver" android:exported="false" android:label="@string/widget_page">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_page" />
-        </receiver>
+        <!-- Le choix du lieu d'un widget Météo : le lanceur l'ouvre à la pose (il doit pouvoir la lancer). -->
+        <activity android:name=".widgets.MeteoWidgetConfig" android:exported="true" android:excludeFromRecents="true"
+            android:label="@string/widget_meteo" android:taskAffinity="">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
         <receiver android:name=".AgendaReceiver" android:exported="false" android:label="@string/widget_agenda">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_agenda" />
