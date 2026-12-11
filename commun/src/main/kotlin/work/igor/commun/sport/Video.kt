@@ -44,3 +44,17 @@ data class CalendrierVideo(val cote: Int, val imagesParSeconde: Int, val images:
         fun aEffacer(modifie: Long, maintenant: Long): Boolean = modifie > maintenant || maintenant - modifie > VIE_MAX_MS
     }
 }
+
+/**
+ * Le passage d'un pixel ARGB au YUV de l'encodeur H.264 (BT.601, plage limitée : Y de 16 à 235, U et V de 16 à 240),
+ * comme l'attendent les encodeurs d'Android en YUV 4:2:0.
+ */
+object Yuv {
+    private fun r(c: Int) = (c shr 16) and 0xFF
+    private fun g(c: Int) = (c shr 8) and 0xFF
+    private fun b(c: Int) = c and 0xFF
+
+    fun y(c: Int): Int = ((66 * r(c) + 129 * g(c) + 25 * b(c) + 128) shr 8) + 16
+    fun u(c: Int): Int = ((-38 * r(c) - 74 * g(c) + 112 * b(c) + 128) shr 8) + 128
+    fun v(c: Int): Int = ((112 * r(c) - 94 * g(c) - 18 * b(c) + 128) shr 8) + 128
+}

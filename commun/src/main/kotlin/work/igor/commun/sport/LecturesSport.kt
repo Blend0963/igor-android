@@ -6,33 +6,15 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.longOrNull
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.montre.positionValide
 
-/** Les réponses du site pour la carte Sport (conception du 11 décembre 2026, § 3), lues prudemment. */
+/** Les réponses du site pour la carte Sport (« Tous mes passages ») (conception du 11 décembre 2026, § 3), lues prudemment. */
 object LecturesSport {
     /** Au-delà, une réponse n'est pas lue. */
     const val MAX_OCTETS = 8 * 1024 * 1024
-    const val PHOTOS_MAX = 50
     const val TRACES_MAX = 200
     const val POINTS_MAX = 300
-
-    /** `{photos: [{id, t | null, lat | null, lon | null, octets}]}` ; null si illisible. */
-    fun photos(corps: String): List<PhotoSeance>? {
-        val o = objet(corps) ?: return null
-        val l = o["photos"] as? JsonArray ?: return null
-        return l.mapNotNull { e ->
-            val p = e as? JsonObject ?: return@mapNotNull null
-            val id = (p["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@mapNotNull null
-            if (!PhotosSeance.ID.matches(id)) return@mapNotNull null
-            val lat = nombre(p["lat"]); val lon = nombre(p["lon"])
-            val ok = positionValide(lat, lon)
-            PhotoSeance(id, (p["t"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.longOrNull?.takeIf { it > 0 },
-                if (ok) lat else null, if (ok) lon else null, (p["octets"] as? JsonPrimitive)?.intOrNull)
-        }.take(PHOTOS_MAX)
-    }
 
     /** `{traces: [[[lat, lon], …], …]}` : 200 traces au plus, 300 points au plus, positions utilisables seules. */
     fun passages(corps: String): List<List<PointGeo>>? {

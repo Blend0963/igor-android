@@ -220,48 +220,22 @@ class PhotosTest {
     private val debut = 1_765_000_000_000L
 
     @Test fun `une photo se place a sa position, sinon a son heure sur le trace`() {
-        val parPosition = Placement.photo(PhotoSeance("a", null, 45.001, 5.0, 10), p, debut)!!
+        val parPosition = Placement.photo(PhotoSeance("a", null, 45.001, 5.0), p, debut)!!
         assertTrue(parPosition.parPosition)
         assertEquals(45.001, parPosition.lat, 0.0)
-        val parHeure = Placement.photo(PhotoSeance("b", debut + 100_000, null, null, 10), p, debut)!!
+        val parHeure = Placement.photo(PhotoSeance("b", debut + 100_000, null, null), p, debut)!!
         assertFalse(parHeure.parPosition)
         proche(300.0, parHeure.d!!, 1.0)
         proche(Fabrique.LAT0 + 300 / Fabrique.M_PAR_DEGRE, parHeure.lat, 1e-5)
     }
 
     @Test fun `une position inutilisable passe par l'heure, et sans rien la photo n'est pas placee`() {
-        assertFalse(Placement.photo(PhotoSeance("c", debut + 1000, 0.0, 0.0, 10), p, debut)!!.parPosition)
-        assertNull(Placement.photo(PhotoSeance("d", null, null, null, 10), p, debut))
+        assertFalse(Placement.photo(PhotoSeance("c", debut + 1000, 0.0, 0.0), p, debut)!!.parPosition)
+        assertNull(Placement.photo(PhotoSeance("d", null, null, null), p, debut))
         // Prise une heure après la fin : pas sur le tracé.
-        assertNull(Placement.photo(PhotoSeance("e", debut + 4_000_000, null, null, 10), p, debut))
+        assertNull(Placement.photo(PhotoSeance("e", debut + 4_000_000, null, null), p, debut))
     }
 
-    @Test fun `la liste des photos du site est lue avec ses trous`() {
-        val l = LecturesSport.photos("""{"photos":[{"id":"p1","t":1765000100000,"lat":45.1,"lon":5.2,"octets":1200},
-            {"id":"p2","t":null,"lat":null,"lon":null,"octets":800},{"id":"MAUVAIS ID","t":1},{"t":2}]}""")!!
-        assertEquals(listOf("p1", "p2"), l.map { it.id })
-        assertEquals(1_765_000_100_000L, l[0].t)
-        assertNull(l[1].t); assertNull(l[1].lat)
-        assertNull(LecturesSport.photos("pas du json"))
-    }
-
-    @Test fun `le client lit la liste et refuse un identifiant douteux`() = runTest {
-        val porte = FaussePorte(Answer(200, """{"photos":[{"id":"p1","t":null,"lat":null,"lon":null,"octets":5}]}"""))
-        val c = ClientMontre(porte)
-        assertEquals("p1", c.photos("s-1").single().id)
-        assertEquals("GET" to "/site/app/montre/seance/s-1/photos", porte.appels.single().let { it.first to it.second })
-        assertTrue(runCatching { c.photos("../x") }.exceptionOrNull() is SiteException)
-    }
-
-    @Test fun `les photos du site passent par l'interface`() = runTest {
-        val porte = FaussePorte(Answer(200, """{"photos":[{"id":"p1","t":null,"lat":null,"lon":null,"octets":5}]}"""))
-        val demandes = mutableListOf<Pair<String, String>>()
-        val photos: PhotosSeance = PhotosSite(ClientMontre(porte)) { s, id -> demandes += s to id; byteArrayOf(1, 2) }
-        assertEquals(1, photos.liste("s-1").size)
-        assertEquals(2, photos.octets("s-1", "p1")!!.size)
-        assertNull(photos.octets("s-1", "../p"))
-        assertEquals(listOf("s-1" to "p1"), demandes)
-    }
 }
 
 class PassagesTest {
@@ -367,5 +341,15 @@ class SortieOuverteTest {
         assertNotNull(s)
         assertEquals(180, s!!.zonesMax)
         assertNull(SortieOuverte.prends("s-1-1000"))
+    }
+}
+
+class YuvTest {
+    @Test fun `le noir, le blanc et le rouge de l'oeil passent en YUV limite`() {
+        assertEquals(16, Yuv.y(0xFF000000.toInt())); assertEquals(128, Yuv.u(0xFF000000.toInt())); assertEquals(128, Yuv.v(0xFF000000.toInt()))
+        assertEquals(235, Yuv.y(0xFFFFFFFF.toInt())); assertEquals(128, Yuv.u(0xFFFFFFFF.toInt())); assertEquals(128, Yuv.v(0xFFFFFFFF.toInt()))
+        val rouge = 0xFFE0372F.toInt()
+        assertTrue(Yuv.v(rouge) > 200)
+        assertTrue(Yuv.u(rouge) < 128)
     }
 }

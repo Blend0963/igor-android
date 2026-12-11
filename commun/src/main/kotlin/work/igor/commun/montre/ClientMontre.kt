@@ -97,15 +97,6 @@ class ClientMontre(private val porte: Porte) {
     }
 
     /**
-     * Les photos d'une séance (carte Sport, conception du 11 décembre 2026, § 3) : `GET seance/<id>/photos`. Leurs
-     * octets passent par la porte binaire du client du site (`SiteClient.photoSeance`), une réponse JPEG n'étant pas du texte.
-     */
-    suspend fun photos(id: String): List<work.igor.commun.sport.PhotoSeance> {
-        if (!ID.matches(id)) throw SiteException(400, "Identifiant de séance illisible.")
-        return lis("$BASE/seance/$id/photos", work.igor.commun.sport.LecturesSport::photos)
-    }
-
-    /**
      * « Tous mes passages » : les tracés des séances du même [sport] (clé d'activité) des [jours] derniers jours
      * (1 à 3 650), `GET passages?sport=&jours=` ; 200 tracés au plus, 300 points au plus chacun.
      */
