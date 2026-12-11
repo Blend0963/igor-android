@@ -80,6 +80,23 @@ object MesuresSport {
         }
     }
 
+    /** La couleur de ce qui reste à parcourir pendant le survol : un gris pâle de la palette d'Igor. */
+    const val RESTE = 0xFF6B665E
+
+    /**
+     * Les arrêts du survol (croquis 95, planche 1, écran 3) : la partie parcourue garde ses couleurs, celle qui reste
+     * jusqu'à l'arrivée est pâle ([RESTE]). Les fractions restent strictement croissantes.
+     */
+    fun parcourus(arrets: List<Arret>, f: Double): List<Arret> {
+        if (arrets.isEmpty()) return listOf(Arret(0.0, RESTE), Arret(1.0, RESTE))
+        val x = f.coerceIn(0.0, 1.0)
+        val avant = arrets.filter { it.fraction < x }
+        val ici = work.igor.commun.montre.Coloration.a(arrets, x)
+        val coupe = if (x <= 0.0) listOf(Arret(0.0, RESTE)) else avant + Arret(x, ici)
+        val apres = (x + 1e-6).takeIf { it < 1.0 }?.let { listOf(Arret(it, RESTE), Arret(1.0, RESTE)) } ?: emptyList()
+        return coupe + apres.filter { it.fraction > coupe.last().fraction }
+    }
+
     /** L'allure d'une vitesse (m/s) à la façon des montres de sport : « 5'04" » ; null à l'arrêt. */
     fun allure(vitesse: Double?): String? {
         if (vitesse == null || vitesse < 0.3) return null

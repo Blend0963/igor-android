@@ -64,6 +64,17 @@ class MesuresTest {
         assertEquals(Mesure.Altitude, MesuresSport.retenue(sansPouls, Mesure.Altitude))
     }
 
+    @Test fun `pendant le survol, ce qui reste a parcourir est pale`() {
+        val a = MesuresSport.arrets(Fabrique.flux(300, alt = { 800.0 + it }), Mesure.Altitude, Zones(190))
+        val s = MesuresSport.parcourus(a, 0.5)
+        assertTrue(s.zipWithNext().all { (x, y) -> y.fraction > x.fraction })
+        assertEquals(1.0, s.last().fraction, 0.0)
+        assertEquals(MesuresSport.RESTE, s.last().couleur)
+        assertEquals(a.first().couleur, s.first().couleur)
+        assertEquals(MesuresSport.RESTE, MesuresSport.parcourus(a, 0.0).first().couleur)
+        assertEquals(a.last().couleur, MesuresSport.parcourus(a, 1.0).last().couleur)
+    }
+
     @Test fun `la legende donne les deux bouts lisibles`() {
         val f = Fabrique.flux(300, alt = { 800.0 + it })
         assertEquals("800 m" to "1 099 m", MesuresSport.legende(f, Mesure.Altitude, Zones(190)))
