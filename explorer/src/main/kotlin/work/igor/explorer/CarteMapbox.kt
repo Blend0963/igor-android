@@ -288,7 +288,7 @@ class CarteMapbox(
             images.clear()
             if (!secours) recolore(s)
             calquesDuMoteur(s)
-            CoucheRandonnee.applique(s, randonnee, !secours)
+            CoucheRandonnee.applique(s, randonnee, !secours, varianteClaire())
             fond(s)
             couches(s)
             Couche.entries.forEach { remets(s, it) }
@@ -417,9 +417,13 @@ class CarteMapbox(
 
     // --- la randonnée : sentiers de Waymarked Trails, courbes de niveau (CoucheRandonnee.kt) ---
     private var randonnee = work.igor.commun.explorer.VueRandonnee(sentiers = false, courbes = false)
+    /** La variante du thème montré : celle du thème d'Igor choisi (« jour » ou « nuit »), sinon l'éclairage. */
+    private fun varianteClaire(): Boolean =
+        (perso as? ThemeApplique.StyleSite)?.parametres?.get("variante")?.let { it == "jour" } ?: eclairage.clair
+
     override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {
         randonnee = vue
-        style?.let { CoucheRandonnee.applique(it, vue, !secours) }
+        style?.let { CoucheRandonnee.applique(it, vue, !secours, varianteClaire()) }
     }
 
     // --- les calques que le moteur dessine (trafic et relief : Mapbox seulement) ---
