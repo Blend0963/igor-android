@@ -90,6 +90,7 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
      */
     fun retour(): Boolean {
         if (guidage.confirmeArret.value) { guidage.continueLeGuidage(); return true }
+        if (guidage.vignettes.ouverte() != null) { guidage.vignettes.ferme(); return true }
         val p = panneaux.ouvert.value
         if (p == Panneau.ITINERAIRES && !guidage.actif.value) { itineraires.annuler(); panneaux.retour(); return true }
         if (p != null) return panneaux.retour()

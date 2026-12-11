@@ -36,6 +36,8 @@ import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.explorer.guidage.Guide
 import work.igor.commun.explorer.guidage.LeLong
 import work.igor.commun.explorer.guidage.LectureGuidage
+import work.igor.commun.guidage.frise.DemandePrix
+import work.igor.commun.guidage.frise.StationPrix
 import work.igor.commun.explorer.guidage.Limiteur
 import work.igor.commun.explorer.guidage.MeteoDuTrajet
 import work.igor.commun.explorer.guidage.MeteoTrajet
@@ -145,6 +147,7 @@ class Navigation(
     private var dessineA = Long.MIN_VALUE / 2
     private var dessineDe = -1e9
     private var reperesA = Long.MIN_VALUE / 2
+    private var trajetA = Long.MIN_VALUE / 2
     private var doigtA: Long? = null
     private var zoom: Double? = null
     private var etage = 0
@@ -169,6 +172,10 @@ class Navigation(
                 gu.jonction.value)
         }
         publication.auTelephone = ::disIci
+        // La barre du trajet et ses vignettes (croquis 93) : même horloge que le moteur, les prix par car_fuel (1 km).
+        gu.vignettes.horloge = horloge
+        gu.vignettes.prix = geo?.let { g -> { d -> prixStations(g, d) } }
+        launch { etat.touches.collect { if (it is Touche.Carte) gu.vignettes.ferme() } }
         publication.pret = { geo != null }
         launch { publication.suis() }
         launch { etat.voix.mode.drop(1).collect { memoire.ecris(VOIX, it.cle) } }
@@ -347,6 +354,12 @@ class Navigation(
         return MeteoDuTrajet.zones(p, depuis, ds, r)
     }
 
+    /** Les prix de la station d'une vignette (croquis 93), comme l'autoradio : car_fuel autour d'elle ; null si refusé. */
+    private suspend fun prixStations(g: Geo, d: DemandePrix): List<StationPrix>? {
+        val r = runCatching { g.appel("car_fuel", buildJsonObject { put("latitude", d.lat); put("longitude", d.lon); put("radius_km", d.rayonKm) }) }.getOrNull() ?: return null
+        return LectureGuidage.stationsPrix(r)?.map { StationPrix(it.position.lat, it.position.lon, it.adresse, it.ville, it.prix, it.ruptures.keys) }
+    }
+
     private suspend fun prixAutour(g: Geo, p: PointGeo): Double? {
         val r = runCatching { g.appel("car_fuel", buildJsonObject { put("latitude", p.lat); put("longitude", p.lon); put("radius_km", 10) }) }.getOrNull() ?: return null
         val prix = Choix.prixMoyen(LectureGuidage.stationsPrix(r).orEmpty().mapNotNull { it.prix["gazole"] })
@@ -447,6 +460,7 @@ class Navigation(
         gu.actif.value = false
         jonctions.oublie(); gu.jonction.value = null; etat.carte.poseZoomJonction(null)
         gu.bandeau.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList()
+        gu.vignettes.trajet.value = null; gu.vignettes.ferme(); trajetA = Long.MIN_VALUE / 2
         gu.limitation.value = null; gu.vitesseKmh.value = null; gu.parkings.value = emptyList(); gu.pause.value = null
         if (!silencieux) it_.destination.value = null
         videChoix()
@@ -521,6 +535,7 @@ class Navigation(
         zoomPourVitesse(tour.bandeau?.distance?.let { g.parcours.prochain(a)?.a?.minus(a) })
         if (maintenant - dessineA > 1000 && kotlin.math.abs(a - dessineDe) > 15) dessineGuidage(a)
         if (maintenant - reperesA > 5000) { reperesA = maintenant; gu.reperes.value = g.reperes(a, long?.radars.orEmpty() + radarsOfficiels, long?.stations.orEmpty()) }
+        if (maintenant - trajetA > 2000) { trajetA = maintenant; gu.vignettes.trajet.value = publication.source()?.let { VignettesTrajet.Trajet(ConversionGuidage.trameTrajet(it), maintenant) } }
         for (e in tour.evenements) when (e) {
             Evenement.RECALCUL -> { bandeauGardeJusqua = maintenant + 10_000; recalcule(portee, p.point, quiet = false) }
             Evenement.RAFRAICHIR -> recalcule(portee, p.point, quiet = true)
