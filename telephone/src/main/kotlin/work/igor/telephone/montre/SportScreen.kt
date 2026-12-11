@@ -205,7 +205,7 @@ fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit,
             PucesModes(mode, onMode)
             if (arrets.isEmpty()) Sous("    Pas de ${mode.titre.lowercase()} mesuré dans cette séance.", IgorColors.sourd)
             else Legende(Coloration.legende(mode), Modifier.padding(horizontal = 16.dp))
-        } else Text("Sans GPS : pas de carte, les courbes restent.", style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+        } else Text("Pas de tracé pour cette séance (sans GPS) : les courbes restent.", style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
         val chiffres = buildList {
             s.distanceM?.takeIf { it >= 100 }?.let { add(Triple("distance", Formats.km(it), "km")) }
             add(Triple("temps", Formats.duree(s.dureeS), null))

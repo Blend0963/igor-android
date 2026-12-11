@@ -86,7 +86,9 @@ object Coloration {
  */
 fun trace(flux: Flux): List<PointTrace> {
     if (flux.lat.size != flux.t.size || flux.lon.size != flux.t.size) return emptyList()
-    val idx = flux.t.indices.filter { flux.lat[it] != null && flux.lon[it] != null }
+    // Les positions inutilisables (0, 0 d'une montre sans position, NaN, hors du globe) sont écartées : elles étireraient
+    // le cadrage et la ligne jusqu'au golfe de Guinée.
+    val idx = flux.t.indices.filter { i -> positionValide(flux.lat[i], flux.lon[i]) }
     if (idx.size < 2) return emptyList()
     val cumul = DoubleArray(idx.size)
     for (k in 1 until idx.size) {
@@ -99,6 +101,27 @@ fun trace(flux: Flux): List<PointTrace> {
     if (total <= 0.0) return emptyList()
     return idx.mapIndexed { k, i -> PointTrace(i, flux.lat[i]!!, flux.lon[i]!!, if (k == idx.size - 1) 1.0 else cumul[k] / total) }
 }
+
+/** Une position du flux utilisable sur la carte ([work.igor.commun.explorer.Cadrage.valide]). */
+internal fun positionValide(lat: Double?, lon: Double?): Boolean =
+    lat != null && lon != null && work.igor.commun.explorer.Cadrage.valide(PointGeo(lat, lon))
+
+/**
+ * Les points d'une ligne GeoJSON : une Feature (ce que [ligneGeoJson] écrit et que le téléphone donne à la carte de
+ * l'aperçu) ou une LineString seule. Vide pour tout le reste ; les positions inutilisables sont écartées.
+ */
+fun pointsDeLigne(geojson: String): List<PointGeo> = runCatching {
+    val o = kotlinx.serialization.json.Json.parseToJsonElement(geojson) as? kotlinx.serialization.json.JsonObject ?: return emptyList()
+    val g = if ((o["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "Feature") o["geometry"] as? kotlinx.serialization.json.JsonObject else o
+    if ((g?.get("type") as? kotlinx.serialization.json.JsonPrimitive)?.content != "LineString") return emptyList()
+    val c = g["coordinates"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+    c.mapNotNull { p ->
+        val a = p as? kotlinx.serialization.json.JsonArray ?: return@mapNotNull null
+        val lon = (a.getOrNull(0) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        val lat = (a.getOrNull(1) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        if (positionValide(lat, lon)) PointGeo(lat!!, lon!!) else null
+    }
+}.getOrDefault(emptyList())
 
 /**
  * Le tracé en GeoJSON (une Feature LineString, coordonnées [lon, lat] à six décimales) pour la source de Mapbox
@@ -118,6 +141,7 @@ fun distances(flux: Flux): List<Double?> {
     for (i in flux.t.indices) {
         val la = flux.lat[i] ?: continue
         val lo = flux.lon[i] ?: continue
+        if (!positionValide(la, lo)) continue
         val p = PointGeo(la, lo)
         prec?.let { d += Geodesie.distance(it, p) }
         prec = p
