@@ -16,6 +16,8 @@ sealed interface FeuilleNote {
     data class Igor(val id: String) : FeuilleNote
     data class Menu(val id: String) : FeuilleNote
     data class Supprimer(val id: String) : FeuilleNote
+    /** « Me le rappeler » : quand ([QuandNote]) ; [jour] et [heure] pour « une date ». */
+    data class Rappel(val id: String, val quand: QuandNote = QuandNote.DANS_1H, val jour: java.time.LocalDate, val heure: String = "09:00") : FeuilleNote
 }
 
 /** La saisie d'une liste : 500 caractères au plus. */

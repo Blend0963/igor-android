@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import work.igor.commun.Ouvre
 import work.igor.commun.coeur.ClientAgenda
 import work.igor.commun.coeur.FrequenceAgenda
 import work.igor.commun.coeur.OccurrenceAgenda
@@ -51,7 +53,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/* L'agenda, version téléphone (croquis 91, planches 1 et 2) : la semaine en bandeau et le jour choisi, ou la liste. */
+/*
+ * L'agenda, version téléphone (croquis 91, planches 1 et 2 ; chantier « agenda et notes » § 2) : quatre vues, Jour (la
+ * semaine en bandeau et le jour choisi), Semaine, Mois et Liste ; la dernière vue et les calendriers masqués sont retenus.
+ */
 
 class AgendaActions(
     val onRetour: () -> Unit = {},
@@ -63,6 +68,13 @@ class AgendaActions(
     val onSupprimer: () -> Unit = {},
     val onSynchroniser: () -> Unit = {},
     val onActualiser: () -> Unit = {},
+    /** « ‹ » (-1) et « › » (1) : la période d'avant ou d'après. */
+    val onAvance: (Int) -> Unit = {},
+    val onAujourdhui: () -> Unit = {},
+    /** Un jour touché dans la semaine ou le mois : la vue Jour sur lui. */
+    val onJourOuvert: (LocalDate) -> Unit = {},
+    /** Montrer ou masquer un calendrier. */
+    val onCalendrier: (String) -> Unit = {},
 )
 
 private val FR = Locale.FRENCH
@@ -78,6 +90,11 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
     Box(Modifier.fillMaxSize()) {
         PageCoeur {
             EnteteCoeur("Agenda", a.onRetour) {
+                if ((e.agenda?.calendriers?.size ?: 0) > 1) {
+                    val n = e.agenda?.calendriers?.count { !e.montre(it.id) } ?: 0
+                    Pastille(if (n == 0) "Calendriers" else "Calendriers · $n masqué" + if (n > 1) "s" else "", n > 0, IgorColors.texte) { a.onFeuille(FeuilleAgenda.Filtre) }
+                    Spacer(Modifier.width(4.dp))
+                }
                 e.agenda?.synchro?.let { s ->
                     Text(if (s.etat == "erreur") "Nextcloud : ${s.erreur ?: "erreur"}" else "Nextcloud ↻",
                         style = txt.copy(fontSize = 12.sp, color = if (s.etat == "erreur") IgorColors.ambre else IgorColors.sourd), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -87,7 +104,7 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
             onglets()
             Spacer(Modifier.height(8.dp))
             Segments(VueAgenda.entries.map { it.titre }, e.vue.ordinal) { a.onVue(VueAgenda.entries[it]) }
-            if (e.vue == VueAgenda.JOUR) BandeauSemaine(e, aujourdhui, zone, a)
+            if (e.vue == VueAgenda.JOUR) BandeauSemaine(e, aujourdhui, zone, a) else NavigationPeriode(e, aujourdhui, a)
             Dit(e.dit)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
@@ -104,6 +121,8 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                             items(l, key = { it.id }) { o -> LigneAgenda(o, e, zone) { a.onFeuille(FeuilleAgenda.Ouvert(o.id)) } }
                         }
                     }
+                    e.vue == VueAgenda.SEMAINE -> VueSemaine(e, aujourdhui, zone, a)
+                    e.vue == VueAgenda.MOIS -> VueMois(e, aujourdhui, zone, a)
                     else -> {
                         val g = e.parJour(zone)
                         if (g.isEmpty()) Vide("Rien de prévu", "Les quatre semaines à venir sont libres.")
@@ -203,6 +222,7 @@ private fun FeuilleDeLAgenda(f: FeuilleAgenda, e: AgendaEtat, a: AgendaActions, 
                 DeuxBoutons("Garder", ferme, "Supprimer", a.onSupprimer, SorteBouton.DANGER, !e.occupe)
             }
             is FeuilleAgenda.Edition -> Edition(f, e, a, ferme)
+            FeuilleAgenda.Filtre -> FiltreCalendriers(e, a)
         }
     }
 }
@@ -266,12 +286,33 @@ private fun LigneDate(d: LocalDate, onJour: (LocalDate) -> Unit, heure: String?,
     }
 }
 
-/** L'agenda, écran vivant. */
+/** Ce que l'agenda retient sur le téléphone : la dernière vue choisie, les calendriers masqués. */
+private object PrefsAgenda {
+    private fun p(ctx: Context) = ctx.getSharedPreferences("igor-agenda", Context.MODE_PRIVATE)
+    fun vue(ctx: Context) = ChoixAgenda.vue(p(ctx).getString("vue", null))
+    fun masques(ctx: Context) = ChoixAgenda.masques(p(ctx).getString("masques", null))
+    fun garde(ctx: Context, vue: VueAgenda, masques: Set<String>) {
+        p(ctx).edit().putString("vue", vue.name).putString("masques", ChoixAgenda.masquesTexte(masques)).apply()
+    }
+}
+
+/**
+ * L'agenda, écran vivant. [visible] : la page est celle qu'on regarde (page du tableau : le retour ne ferme sa feuille
+ * qu'alors). [cible] : un événement à ouvrir, ou la création (une notification, le widget).
+ */
 @Composable
-fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
+fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visible: Boolean = true, cible: work.igor.telephone.OuvertureDemandee? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var e by remember { mutableStateOf(AgendaEtat()) }
+    var e by remember { mutableStateOf(AgendaEtat(vue = PrefsAgenda.vue(ctx), masques = PrefsAgenda.masques(ctx))) }
+    // L'événement cherché (une notification, le widget) ; [elargi] : déjà cherché sur trois mois.
+    var cherche by remember { mutableStateOf<Ouvre.Agenda?>(null) }
+    var elargi by remember { mutableStateOf(false) }
+    var nouveauDemande by remember { mutableStateOf(false) }
+
+    fun ouvreNouveau() {
+        e = e.copy(feuille = FeuilleAgenda.Edition.nouveau(e.jour, e.modifiables().firstOrNull { it.defaut }?.id ?: e.modifiables().firstOrNull()?.id), dit = null)
+    }
 
     // Une seule lecture à la fois : une réponse plus ancienne n'écrase jamais la période affichée.
     var lecture by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -284,28 +325,72 @@ fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
                 val ag = c.calendriers()
                 val (de, a) = etat.periode()
                 ag to c.evenements(de, a)
-            }.fold({ (ag, l) -> e = e.copy(agenda = ag, occurrences = l, probleme = null) }, { e = e.copy(probleme = it.enMots()) })
+            }.fold({ (ag, l) ->
+                e = e.copy(agenda = ag, occurrences = l, probleme = null)
+                if (nouveauDemande) { nouveauDemande = false; ouvreNouveau() }
+                val c = cherche ?: return@fold
+                val o = CibleAgenda.cherche(l, c)
+                when {
+                    o != null -> { cherche = null; e = e.copy(feuille = FeuilleAgenda.Ouvert(o.id)) }
+                    c.debut == null && !elargi -> {
+                        // Sans date : cherché sur trois mois autour d'aujourd'hui, puis montré à son jour.
+                        elargi = true
+                        val aujourdhui = LocalDate.now(e.zone())
+                        appelCoeur(ctx) { s -> ClientAgenda(s.porte()).evenements(aujourdhui.minusDays(7), aujourdhui.plusDays(92)) }.onSuccess { large ->
+                            val t = CibleAgenda.cherche(large, c)
+                            if (t == null) { cherche = null; e = e.copy(dit = INTROUVABLE) }
+                            else { e = e.copy(jour = java.time.Instant.ofEpochMilli(t.debut).atZone(e.zone()).toLocalDate(), vue = VueAgenda.JOUR); relis() }
+                        }
+                    }
+                    else -> { cherche = null; e = e.copy(dit = INTROUVABLE) }
+                }
+            }, { e = e.copy(probleme = it.enMots()) })
         }
     }
     fun geste(fait: String, bloc: suspend (ClientAgenda) -> Unit) {
         e = e.copy(occupe = true)
         scope.launch {
-            appelCoeur(ctx) { bloc(ClientAgenda(it.porte())) }.fold({ e = e.copy(occupe = false, feuille = null, dit = fait); relis() }, { e = e.copy(occupe = false, dit = it.enMots()) })
+            appelCoeur(ctx) { bloc(ClientAgenda(it.porte())) }.fold({
+                e = e.copy(occupe = false, feuille = null, dit = fait); relis()
+                // Le widget de l'agenda suit ce qui vient de changer.
+                work.igor.telephone.AgendaWidget.rafraichit(ctx.applicationContext)
+            }, { e = e.copy(occupe = false, dit = it.enMots()) })
         }
     }
-    LaunchedEffect(Unit) { relis() }
-    BackHandler(enabled = e.feuille != null) { e = e.copy(feuille = null) }
+    /** Va au jour [d] dans la vue [v] ; relit si la période change. */
+    fun va(d: LocalDate, v: VueAgenda = e.vue) {
+        val avant = e.periode()
+        e = e.copy(jour = d, vue = v)
+        if (e.periode() != avant || e.occurrences == null) relis()
+    }
+    LaunchedEffect(cible) {
+        val c = cible?.ouverture
+        when {
+            c == null -> relis()
+            c.ouvre is Ouvre.Agenda -> {
+                cherche = c.ouvre; elargi = false
+                e = e.copy(feuille = null, vue = VueAgenda.JOUR, jour = CibleAgenda.jour(c.ouvre, e.zone()) ?: LocalDate.now(e.zone()))
+                relis()
+            }
+            c.nouveau -> { nouveauDemande = e.agenda == null; if (e.agenda != null) ouvreNouveau(); relis() }
+            else -> relis()
+        }
+    }
+    BackHandler(enabled = visible && e.feuille != null) { e = e.copy(feuille = null) }
 
     AgendaVue(e, AgendaActions(
         onRetour = onRetour,
-        onVue = { v -> e = e.copy(vue = v, jour = if (v == VueAgenda.LISTE) LocalDate.now(e.zone()) else e.jour); relis() },
-        onJour = { d ->
-            val autreSemaine = d !in e.semaine()
-            e = e.copy(jour = d)
-            if (autreSemaine) relis()
+        onVue = { v ->
+            PrefsAgenda.garde(ctx, v, e.masques)
+            va(if (v == VueAgenda.LISTE) LocalDate.now(e.zone()) else e.jour, v)
         },
+        onJour = { d -> va(d) },
+        onAvance = { sens -> va(GrilleAgenda.avance(e.vue, e.jour, sens)) },
+        onAujourdhui = { va(LocalDate.now(e.zone())) },
+        onJourOuvert = { d -> va(d, VueAgenda.JOUR) },
+        onCalendrier = { id -> e = e.bascule(id); PrefsAgenda.garde(ctx, e.vue, e.masques) },
         onFeuille = { e = e.copy(feuille = it) },
-        onNouveau = { e = e.copy(feuille = FeuilleAgenda.Edition.nouveau(e.jour, e.modifiables().firstOrNull { it.defaut }?.id ?: e.modifiables().firstOrNull()?.id), dit = null) },
+        onNouveau = { ouvreNouveau() },
         onActualiser = { relis() },
         onSynchroniser = { geste("Synchronisé.") { c -> c.synchronise()?.takeIf { it.etat == "erreur" }?.let { throw work.igor.commun.SiteException(0, "Nextcloud : ${it.erreur ?: "erreur"}") } } },
         onEnregistrer = {
@@ -326,3 +411,5 @@ fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
         },
     ), LocalDate.now(e.zone()), onglets)
 }
+
+private const val INTROUVABLE = "Cet événement n'est plus dans l'agenda."

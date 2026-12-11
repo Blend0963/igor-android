@@ -85,6 +85,7 @@ internal object WidgetData {
         LampesWidget().updateAll(context)
         GrandWidget().updateAll(context)
         PageWidget().updateAll(context)
+        AgendaWidget().updateAll(context)
     }
 }
 
