@@ -13,3 +13,11 @@ package work.igor.commun
 fun interface Porte {
     suspend fun appel(method: String, path: String, body: ByteArray?): Answer
 }
+
+/**
+ * Une porte qui lit aussi une réponse en octets (une photo de séance) : `GET` signé comme les autres, la réponse
+ * rendue telle quelle (4 Mo au plus, lus par le transport). [SiteClient.porte] la donne.
+ */
+interface PorteOctets {
+    suspend fun octets(path: String): BinaryAnswer
+}
