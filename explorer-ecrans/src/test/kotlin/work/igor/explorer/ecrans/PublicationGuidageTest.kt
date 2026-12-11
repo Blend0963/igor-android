@@ -247,6 +247,29 @@ class ConversionGuidageTest {
         assertEquals(24, ConversionGuidage.devant(vu(r, 1500.0, destination = dest, radars = beaucoup)).size)
     }
 
+    @Test fun `the whole trip for the Explorer bar - every camera to the arrival, no thirty kilometre cut`() {
+        val r = itineraire(points = 401, etapes = droite, duree = 2400)
+        val radars = listOf(Radar("a", pt(23.0), "Radar fixe", false), Radar("b", pt(300.0), "Radar tronçon", false))
+        val stations = listOf(StationTrajet(pt(51.0), "Relais", 1.689, null), StationTrajet(pt(390.0), "Loin", 1.599, null))
+        val g = vu(r, 1500.0, destination = DEST.copy(position = pt(400.0)), radars = radars, stations = stations,
+            restant = Restant(38_500.0, 2300.0, 9_000_000L, 0, null))
+        // L'autoradio : rien au-delà de 15 km pour les radars et les stations, 30 km en tout.
+        assertEquals(listOf("Radar fixe"), ConversionGuidage.devant(g).filter { it.t == SortePoint.Radar }.map { it.nom })
+        // La barre d'Explorer : tout le trajet restant, le radar à 28,5 km et la station à 37,5 km compris.
+        val tout = ConversionGuidage.devant(g, entier = true)
+        // (à quelques mètres près : la projection sur la trace)
+        val rad = tout.filter { it.t == SortePoint.Radar }.map { it.m }
+        assertEquals(2, rad.size); assertEquals(800.0, rad[0].toDouble(), 3.0); assertEquals(28_500.0, rad[1].toDouble(), 3.0)
+        val sta = tout.filter { it.t == SortePoint.Station }.map { it.m }
+        assertEquals(2, sta.size); assertEquals(3_600.0, sta[0].toDouble(), 3.0); assertEquals(37_500.0, sta[1].toDouble(), 3.0)
+        // Plus de 24 points sur un long trajet.
+        val beaucoup = (1..60).map { Radar("r$it", pt(16.0 + it * 6), "Radar", false) }
+        assertTrue(ConversionGuidage.devant(vu(r, 1500.0, destination = DEST.copy(position = pt(400.0)), radars = beaucoup), entier = true).size > 24)
+        // La trame du trajet : guidée, avec le reste et ces points ; elle ne part pas à l'autoradio.
+        val t = ConversionGuidage.trameTrajet(g)
+        assertTrue(t.guide); assertEquals(38_500, t.reste!!.m); assertEquals(tout, t.devant)
+    }
+
     @Test fun `the weather on arrival and the routes offered`() {
         val arrivee = MeteoPoint(pt(30.0), null, 6.6, "Pluie", null, "", "", null, null, null)
         ConversionGuidage.meteoArrivee(MeteoTrajet(emptyList(), arrivee))!!.let { assertEquals(7, it.temp); assertEquals("pluie", it.texte); assertNull(it.condition) }

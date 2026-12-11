@@ -32,12 +32,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,14 +79,25 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
     val radar by g.radar.collectAsState()
     val parkings by g.parkings.collectAsState()
     val pause by g.pause.collectAsState()
+    // Le zoom de jonction : la carte cadre dans ce que l'interface laisse voir (ZoneCarte.kt) ; les parkings se replient.
+    val zoomJonction by etat.carte.zoomJonction.collectAsState()
+    val o = etat.carte.obstacles
+    // La barre du trajet en voiture et ses vignettes (croquis 93, BarreVignettes.kt) ; à pied et à vélo, l'ancienne barre.
+    val trajet by g.vignettes.trajet.collectAsState()
+    val reperes by g.reperes.collectAsState()
+    val barreNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
+        // Où est la barre (les marges et les boutons ci-dessous) : la frise et la vignette s'y règlent dès la première image.
+        val geo = if (large) GeometrieBarre(54.dp, maxWidth - 172.dp, 28.dp) else GeometrieBarre(18.dp, maxWidth - 36.dp, barreNav + 12.dp + 24.dp)
+        val frise = rememberFriseTrajet(etat, geo)
+        val onPoint = touchePoint(etat, frise)
         Column(haut.widthIn(max = if (large) 330.dp else 520.dp)) {
-            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"))
+            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.masqueLaCarte(o, "bandeau"))
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Top) {
-                VitesseEtLimite(etat)
+                Box(Modifier.masqueLaCarte(o, "vitesse")) { VitesseEtLimite(etat) }
                 Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f).masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Croquis 86 : la carte posée à plat sur la jonction ; la toucher rend la 3D.
                     PuceCarrefour(etat, Modifier.align(Alignment.End))
                     radar?.let { r ->
@@ -106,7 +119,8 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
                             Picto("coffee", Couleurs.ambre, 20.dp); Spacer(Modifier.width(8.dp)); Texte(p, Couleurs.texte, 14.sp, Modifier.weight(1f))
                         }
                     }
-                    if (parkings.isNotEmpty()) Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Couleurs.carteVoile).padding(10.dp)) {
+                    // Montrés d'eux-mêmes près de l'arrivée : repliés pendant le zoom de jonction (ils masquaient le carrefour).
+                    if (parkings.isNotEmpty() && zoomJonction == null) Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Couleurs.carteVoile).padding(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Texte("Se garer près de l'arrivée", Couleurs.pale, 13.sp, Modifier.weight(1f))
                             Box(Modifier.size(28.dp).clickable(role = Role.Button, onClick = g::fermeParkings).semantics { contentDescription = "Fermer" }, contentAlignment = Alignment.Center) {
@@ -129,32 +143,38 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
             }
         }
         if (large) {
-            Column(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(end = 12.dp, top = 8.dp).width(250.dp), horizontalAlignment = Alignment.End) {
+            Column(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(end = 12.dp, top = 8.dp).width(250.dp).masqueLaCarte(o, "arrivee"), horizontalAlignment = Alignment.End) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Couleurs.carteVoile).clickable(role = Role.Button) { etat.panneaux.ouvre(Panneau.GUIDAGE) }.padding(14.dp)) {
                     Arrivee(restant)
                 }
                 boutons(Modifier.padding(top = 14.dp))
             }
-            Row(bas.fillMaxWidth().height(56.dp).background(Couleurs.carte).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(bas.fillMaxWidth().height(56.dp).masqueLaCarte(o, "bas").background(Couleurs.carte).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Oeil(26.dp)
                 Spacer(Modifier.width(14.dp))
-                BarreDuTrajet(etat.guidage.reperes.collectAsState().value, Modifier.weight(1f))
+                if (trajet != null) BarreTrajetVoiture(frise, reperes, onPoint, Modifier.width(geo.largeur)) else BarreDuTrajet(reperes, Modifier.weight(1f))
                 Spacer(Modifier.width(14.dp))
                 BoutonsDuGuidage(etat, 40.dp)
             }
         } else {
-            boutons(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp))
-            Column(bas.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Couleurs.carte)
+            boutons(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).masqueLaCarte(o, "boutons"))
+            Column(bas.fillMaxWidth().masqueLaCarte(o, "bas").clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Couleurs.carte)
                 .clickable(role = Role.Button) { etat.panneaux.ouvre(Panneau.GUIDAGE) }
                 .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Arrivee(restant) }
                     BoutonsDuGuidage(etat, 48.dp)
                 }
-                Spacer(Modifier.height(12.dp))
-                BarreDuTrajet(etat.guidage.reperes.collectAsState().value, Modifier.fillMaxWidth())
+                if (trajet != null) {
+                    Spacer(Modifier.height(3.dp))
+                    BarreTrajetVoiture(frise, reperes, onPoint, Modifier.fillMaxWidth())
+                } else {
+                    Spacer(Modifier.height(12.dp))
+                    BarreDuTrajet(reperes, Modifier.fillMaxWidth())
+                }
             }
         }
+        frise?.let { VignetteDuTrajet(etat, it, geo, large, onPoint) }
     }
 }
 
@@ -298,12 +318,12 @@ fun BarreDuTrajet(reperes: List<Repere>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Marque(picto: String, c: Color, modifier: Modifier) =
+internal fun Marque(picto: String, c: Color, modifier: Modifier) =
     Box(modifier.size(30.dp).clip(CircleShape).background(Couleurs.carte2).border(1.5.dp, c.copy(alpha = .8f), CircleShape), contentAlignment = Alignment.Center) {
         Picto(picto, c, 17.dp)
     }
 
-private fun pictoRepere(sorte: String): Pair<String, Color> = when (sorte) {
+internal fun pictoRepere(sorte: String): Pair<String, Color> = when (sorte) {
     "radar" -> "speedometer" to Couleurs.ambre
     "bouchon" -> "car-brake-alert" to Couleurs.rouge
     "carburant" -> "gas-station" to Couleurs.vert

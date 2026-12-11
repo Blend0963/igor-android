@@ -320,9 +320,21 @@ private fun carteExplorer(): CarteSeance? {
     val vue = runCatching { c.getMethod("vue", Context::class.java, String::class.java, String::class.java) }.getOrNull() ?: return null
     val colore = runCatching { c.getMethod("colore", View::class.java, String::class.java) }.getOrNull() ?: return null
     val pret = runCatching { c.getMethod("pret") }.getOrNull() ?: return null
+    val prepare = runCatching { c.getMethod("prepare", String::class.java) }.getOrNull()
+    fun estPret() = runCatching { pret.invoke(null) as Boolean }.getOrDefault(false)
     return carte@{ m, s, arrets ->
-        // Sans jeton Mapbox en mémoire (Explorer pas encore ouvert) : le tracé dessiné par le téléphone.
-        if (runCatching { pret.invoke(null) as Boolean }.getOrDefault(false) != true) { carteDessinee(m, s, arrets); return@carte }
+        // Sans jeton Mapbox en mémoire (Explorer pas encore ouvert dans ce processus) : le jeton public est demandé au
+        // site, comme Explorer le fait (gardé en mémoire seulement) ; en attendant, ou sans réponse, le tracé dessiné.
+        var prete by remember { mutableStateOf(estPret()) }
+        if (!prete) {
+            LaunchedEffect(Unit) {
+                val jeton = runCatching { work.igor.commun.SourceCarte.demande?.invoke()?.jeton }.getOrNull()
+                if (jeton != null && prepare != null) runCatching { prepare.invoke(null, jeton) }
+                prete = estPret()
+            }
+            carteDessinee(m, s, arrets)
+            return@carte
+        }
         val expression = if (arrets.isEmpty()) "" else Coloration.expression(arrets)
         AndroidView(
             factory = { ctx -> runCatching { vue.invoke(null, ctx, ligneGeoJson(trace(s.flux)), expression) as View }.getOrElse { View(ctx) } },

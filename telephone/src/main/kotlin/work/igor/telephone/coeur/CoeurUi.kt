@@ -65,8 +65,10 @@ import work.igor.telephone.READING
 internal val vert = Color(0xFF7FB58F)
 internal val txt = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 15.sp)
 
-/** Les quatre pages, en onglets ; seul le propriétaire (appareil administrateur) voit les trois dernières. */
-enum class OngletCoeur(val titre: String) { FILS("Fils"), MEMOIRE("Mémoire"), RAPPELS("Rappels"), COUTS("Coûts") }
+/** Les pages, en onglets ; un appareil qui n'est pas administrateur ne voit que les fils et les notes. */
+enum class OngletCoeur(val titre: String) {
+    FILS("Fils"), MEMOIRE("Mémoire"), RAPPELS("Rappels"), AGENDA("Agenda"), NOTES("Notes"), COUTS("Coûts")
+}
 
 /** « ← Igor », l'œil et le titre ; à droite, ce que la page ajoute. */
 @Composable

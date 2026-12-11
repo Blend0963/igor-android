@@ -58,6 +58,26 @@ class SeanceEtatTest {
         assertEquals(setOf(Calque.TRAFIC), c.calques)
     }
 
+    @Test fun `la seance est cadree sous les panneaux, en 3D, et la carte ne repart pas suivre la position`() = runTest {
+        // Défaut du 11 décembre 2026 : la séance posée avant que la carte ne soit liée (l'ordre des LaunchedEffect) ;
+        // la carte reprenait ensuite le suivi de la position, loin du tracé.
+        val e = ExplorerEtat()
+        val c = CarteFactice()
+        e.seance.montre(TRACE)
+        backgroundScope.launch { LiaisonSeance(e, c).suis() }
+        runCurrent()
+        backgroundScope.launch { LiaisonCarte(e, c, { 0L }, { 12 }).suis() }
+        runCurrent()
+        assertEquals(TRACE.points, c.cadre)
+        assertEquals(LiaisonSeance.MARGES, c.margesCadre)
+        assertEquals(true, c.cadreEn3d)
+        assertFalse(e.carte.suivi.value)
+        assertFalse(c.suivi)
+        assertFalse(c.journal.contains("suivi true ROUTE"))
+        // Le bandeau de la séance est en bas : plus de place réservée en bas qu'en haut.
+        assertTrue(LiaisonSeance.MARGES.bas > LiaisonSeance.MARGES.haut)
+    }
+
     @Test fun `Retour ferme d'abord un panneau, puis la seance`() {
         val e = ExplorerEtat()
         e.seance.montre(TRACE)

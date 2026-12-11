@@ -55,12 +55,12 @@ import work.igor.voiture.ecrans.Titre
 import work.igor.voiture.ecrans.Tuile
 import work.igor.voiture.guidage.BarreMoteur
 import work.igor.voiture.guidage.ChronoMoteur
-import work.igor.voiture.guidage.Frise
+import work.igor.commun.guidage.frise.Frise
 import work.igor.voiture.guidage.Milieu
 import work.igor.voiture.guidage.NiveauRadar
 import work.igor.voiture.guidage.PanneauRadar
 import work.igor.voiture.guidage.VueDuMilieu
-import work.igor.voiture.guidage.VueFrise
+import work.igor.commun.guidage.frise.VueFrise
 import work.igor.voiture.guidage.VueMoteur
 import work.igor.voiture.guidage.VueRadar
 import work.igor.voiture.guidage.ZoneRegime
@@ -145,7 +145,7 @@ abstract class CapturesConduite(config: DeviceConfig) {
                                     Autre("messages et musique", Modifier.fillMaxWidth().weight(1f))
                                 }
                             }
-                            if (friseVue != null) FriseRoute(friseVue, Modifier.fillMaxWidth().height(HAUTEUR_FRISE), choisi = friseVue.points.firstOrNull { it.sorte == work.igor.voiture.guidage.SorteFrise.Meteo }?.id)
+                            if (friseVue != null) FriseRoute(friseVue, Modifier.fillMaxWidth().height(HAUTEUR_FRISE), choisi = friseVue.points.firstOrNull { it.sorte == work.igor.commun.guidage.frise.SorteFrise.Meteo }?.id)
                         }
                     }
                     Row(Modifier.fillMaxWidth().height(80.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

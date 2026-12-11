@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans
 
+import work.igor.frise.*
+
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -49,10 +51,9 @@ import work.igor.voiture.ecrans.route.ChoixItineraires
 import work.igor.voiture.ecrans.route.ColonneGuidage
 import work.igor.voiture.ecrans.route.FriseRoute
 import work.igor.voiture.ecrans.route.HAUTEUR_FRISE
-import work.igor.voiture.ecrans.route.LARGEUR_VIGNETTE
+import work.igor.voiture.ecrans.route.HABILLAGE_AUTORADIO
 import work.igor.voiture.ecrans.route.PictoTrace
 import work.igor.voiture.ecrans.route.TracesRoute
-import work.igor.voiture.ecrans.route.Vignette
 import work.igor.voiture.ecrans.route.VueMilieuRoute
 import work.igor.voiture.guidage.ActionBouton
 import work.igor.voiture.guidage.Bouton
@@ -61,7 +62,7 @@ import work.igor.voiture.guidage.EtatColonne
 import work.igor.voiture.guidage.LieuxRecents
 import work.igor.voiture.guidage.Milieu
 import work.igor.voiture.guidage.SorteRecherche
-import work.igor.voiture.guidage.Vignettes
+import work.igor.commun.guidage.frise.Vignettes
 
 /**
  * L'écran Route (croquis 68, montage de l'assemblage du bloc p8) : trois colonnes.
@@ -102,7 +103,7 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
                     PoseVignette(place.toFloat()) { flecheX ->
                         val etape = Vignettes.etape(r.frise, vignette.id)
                         Vignette(
-                            vignette, flecheX = flecheX, onToucher = { v.geste(GesteAutoradio.ToucheVignette) },
+                            vignette, HABILLAGE_AUTORADIO, flecheX = flecheX, onToucher = { v.geste(GesteAutoradio.ToucheVignette) },
                             onAjouterEtape = etape?.let { g -> { v.geste(GesteAutoradio.Trajet(g)) } },
                             onLigne = { v.geste(GesteAutoradio.PointFrise(it)) },
                         )

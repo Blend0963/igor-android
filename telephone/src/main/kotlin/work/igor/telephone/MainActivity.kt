@@ -244,6 +244,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // L'écran de démarrage d'Android s'efface en fondu au lieu de disparaître d'un coup (FonduDemarrage.kt).
+        installeFonduDemarrage(this)
         val store = Store(applicationContext)
         // Another application could lay a window over Igor (the pairing print, the code): hidden while Igor is shown.
         if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)

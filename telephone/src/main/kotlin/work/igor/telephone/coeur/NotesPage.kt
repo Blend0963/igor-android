@@ -1,0 +1,238 @@
+package work.igor.telephone.coeur
+
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import work.igor.commun.SiteException
+import work.igor.commun.coeur.Attente
+import work.igor.commun.coeur.SuiteVersions
+import work.igor.commun.coeur.ClientFils
+import work.igor.commun.coeur.ClientNotes
+import work.igor.commun.coeur.FileNotes
+import work.igor.commun.coeur.Fusion
+import work.igor.commun.coeur.LignesNote
+import work.igor.commun.coeur.Note
+import work.igor.commun.coeur.NouvelleNote
+import work.igor.commun.coeur.OpListe
+import work.igor.commun.coeur.SorteNote
+import java.io.File
+import java.time.ZoneId
+
+/*
+ * Les notes, écran vivant. Le téléphone garde une copie (lue hors ligne) et la file des changements faits sans réseau,
+ * dans son dossier privé (`notes/`). Chaque geste s'applique tout de suite à la copie, entre dans la file, et la file
+ * est rejouée aussitôt : dans l'ordre, une panne garde le reste pour la fois suivante (l'ouverture de la page,
+ * « Réessayer », le geste suivant).
+ */
+
+private object CopieNotes {
+    private fun dossier(ctx: Context) = File(ctx.filesDir, "notes").apply { mkdirs() }
+
+    fun lis(ctx: Context): Pair<List<Note>?, FileNotes> {
+        val d = dossier(ctx)
+        val copie = File(d, "copie.json").takeIf { it.exists() }?.let { runCatching { ClientNotes.depuisCopie(it.readText()) }.getOrNull() }
+        val file = File(d, "file.json").takeIf { it.exists() }?.let { runCatching { FileNotes.lis(it.readText()) }.getOrNull() } ?: FileNotes(emptyList())
+        return copie to file
+    }
+
+    fun ecris(ctx: Context, notes: List<Note>?, file: FileNotes) {
+        val d = dossier(ctx)
+        runCatching {
+            if (notes != null) remplace(File(d, "copie.json"), ClientNotes.versCopie(notes))
+            remplace(File(d, "file.json"), file.texte())
+        }
+    }
+
+    private fun remplace(f: File, texte: String) {
+        val t = File(f.parentFile, f.name + ".tmp")
+        t.writeText(texte)
+        if (!t.renameTo(f)) { f.delete(); t.renameTo(f) }
+    }
+}
+
+/** Une panne qui laisse le geste en attente (réseau, site pas prêt), et non un refus durable. */
+private fun Throwable.passagere() = this is SiteException && (status == 0 || status == 429 || status >= 500)
+
+@Composable
+fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var e by remember { mutableStateOf(NotesEtat()) }
+    var rejeuEnCours by remember { mutableStateOf(false) }
+    val suite = remember { SuiteVersions() }
+    val zone = remember { ZoneId.systemDefault() }
+    val lecture by LectureVoix.texte.collectAsState()
+
+    fun sauve() { val n = e.notes; val f = e.file; scope.launch(Dispatchers.IO) { CopieNotes.ecris(ctx.applicationContext, n, f) } }
+
+    fun relis() {
+        scope.launch {
+            appelCoeur(ctx) { ClientNotes(it.porte()).liste() }.fold(
+                { l -> if (e.file.attente.isEmpty()) { e = e.copy(notes = l.notes, probleme = null, horsLigne = false); sauve() } },
+                { x -> e = e.copy(probleme = if (e.notes == null) x.enMots() else null, horsLigne = x.passagere() || e.horsLigne) },
+            )
+        }
+    }
+
+    /** Rejoue la file ; ce que le cœur rend remplace la copie ; une fois vide, relit tout. */
+    fun vide() {
+        if (rejeuEnCours) return
+        if (e.file.attente.isEmpty()) { relis(); return }
+        rejeuEnCours = true
+        val lot = e.file.attente
+        scope.launch {
+            var dit: String? = null
+            val r = appelCoeur(ctx) { c ->
+                val cl = ClientNotes(c.porte())
+                FileNotes(lot).rejoue { a ->
+                    when (a) {
+                        is Attente.Cree -> e = e.avec(cl.cree(a.note).first)
+                        is Attente.Envoie -> {
+                            val base = suite.base(a.id, a.base)
+                            val env = cl.envoie(a.id, a.corps, base)
+                            suite.recu(a.id, base, env.note.version)
+                            e = e.avec(env.note)
+                            env.copie?.let { e = e.avec(it) }
+                            if (env.fusion == Fusion.COPIE) dit = "La note avait changé ailleurs : votre version est gardée à part, en copie."
+                        }
+                        is Attente.Ops -> {
+                            val n = cl.ops(a.id, a.ops).note
+                            suite.recu(a.id, null, n.version)
+                            e = e.avec(n)
+                        }
+                    }
+                }
+            }
+            rejeuEnCours = false
+            r.fold({ rejeu ->
+                // Ce qui a été ajouté à la file pendant le rejeu reste derrière ce qui n'est pas passé.
+                val nouveaux = e.file.attente.drop(lot.size)
+                e = e.copy(file = FileNotes(rejeu.reste.attente + nouveaux), horsLigne = rejeu.reste.attente.isNotEmpty(),
+                    dit = rejeu.refus.firstOrNull()?.let { "Un changement n'a pas été accepté : $it" } ?: dit ?: e.dit)
+                sauve()
+                if (e.file.attente.isEmpty()) relis()
+            }, { x -> e = e.copy(horsLigne = true, dit = x.enMots()) })
+        }
+    }
+
+    /** Un geste : appliqué à la copie tout de suite, puis mis dans la file et envoyé. */
+    fun geste(a: Attente, local: (NotesEtat) -> NotesEtat) {
+        e = local(e).copy(file = e.file.ajoute(a), dit = null)
+        sauve()
+        vide()
+    }
+
+    fun ops(id: String, vararg o: OpListe) {
+        geste(Attente.Ops(id, o.toList())) { s -> s.note(id)?.let { n -> s.avec(n.copy(corps = o.fold(n.corps) { c, op -> LignesNote.applique(c, op) })) } ?: s }
+    }
+
+    fun reglage(bloc: suspend (ClientNotes) -> Note) {
+        e = e.copy(occupe = true)
+        scope.launch {
+            appelCoeur(ctx) { bloc(ClientNotes(it.porte())) }.fold(
+                { n -> e = e.avec(n).copy(occupe = false); sauve() },
+                { x -> e = e.copy(occupe = false, dit = if (x.passagere()) "Hors ligne : ce réglage se fera au retour du réseau." else x.enMots()) },
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val (copie, file) = withContext(Dispatchers.IO) { CopieNotes.lis(ctx.applicationContext) }
+        e = e.copy(notes = copie ?: e.notes, file = file)
+        vide()
+    }
+    BackHandler(enabled = e.feuille != null || e.ouverte != null) {
+        e = when {
+            e.feuille != null -> e.copy(feuille = null)
+            e.edition != null -> e.copy(edition = null)
+            else -> e.copy(ouverte = null, saisie = "")
+        }
+    }
+
+    NotesVue(e, NotesActions(
+        onRetour = { LectureVoix.arrete(); onRetour() },
+        onRecherche = { e = e.copy(recherche = it.take(100)) },
+        onOuvrir = { e = e.copy(ouverte = it, edition = null, saisie = "", dit = null); if (it == null) LectureVoix.arrete() },
+        onFeuille = { e = e.copy(feuille = it) },
+        onCreer = {
+            val f = e.feuille as? FeuilleNote.Nouvelle ?: return@NotesActions
+            val titre = f.titre.trim().ifEmpty { if (f.sorte == SorteNote.LISTE) "Courses" else "Nouvelle note" }
+            val n = NouvelleNote(ClientNotes.nouvelId(), "# $titre\n", f.sorte, commune = f.sorte == SorteNote.LISTE && f.commune)
+            val maintenant = System.currentTimeMillis()
+            val locale = Note(n.id, "", n.commune, n.sorte, titre, n.corps, emptyList(), false, n.igor, n.local, 1, maintenant, maintenant, "telephone", false)
+            geste(Attente.Cree(n)) { it.avec(locale).copy(feuille = null, ouverte = n.id, edition = if (n.sorte == SorteNote.NOTE) n.corps else null) }
+        },
+        onCase = { ligne ->
+            val n = e.courante ?: return@NotesActions
+            if (n.sorte == SorteNote.LISTE) {
+                val c = LignesNote.decoupe(n.corps).getOrNull(ligne) as? work.igor.commun.coeur.LigneNote.Case ?: return@NotesActions
+                ops(n.id, if (c.cochee) OpListe.Decoche(c.texte) else OpListe.Coche(c.texte))
+            } else {
+                val corps = LignesNote.bascule(n.corps, ligne)
+                geste(Attente.Envoie(n.id, corps, n.version)) { it.avec(n.copy(corps = corps)) }
+            }
+        },
+        onSaisie = { e = e.copy(saisie = it.take(500)) },
+        onAjouter = {
+            val n = e.courante ?: return@NotesActions
+            val phrase = e.saisie.trim().takeIf { it.isNotEmpty() } ?: return@NotesActions
+            e = e.copy(saisie = "")
+            // Coupée ici comme le cœur la couperait (« lait, pain et œufs ») : la file garde des éléments.
+            val elements = phrase.split(Regex(",|;|\\s+et\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+            ops(n.id, *elements.map { OpListe.Ajoute(it) }.toTypedArray())
+        },
+        onDicter = {
+            val n = e.courante ?: return@NotesActions
+            if (e.dictee) return@NotesActions
+            e = e.copy(dictee = true, dit = null)
+            scope.launch {
+                // La dictée du fil, telle quelle (l'enregistrement court : voir la demande 13).
+                val audio = EnregistrementAudio.dicte(ctx)
+                if (audio == null) { e = e.copy(dictee = false, dit = "Aucun micro disponible."); return@launch }
+                val texte = appelCoeur(ctx) { c -> ClientFils(c.porte(), c.porteFlux()).stt(audio.octets, audio.mime) }
+                e = e.copy(dictee = false)
+                texte.fold({ t ->
+                    if (t.isBlank()) e = e.copy(dit = "Je n'ai rien entendu.")
+                    else if (e.ouverte == n.id) e = e.copy(saisie = (e.saisie + " " + t).trim().take(500))
+                }, { x -> e = e.copy(dit = if (x.passagere()) "La dictée a besoin du réseau : écrivez plutôt." else x.enMots()) })
+            }
+        },
+        onViderPanier = { e.courante?.let { ops(it.id, OpListe.VidePanier) } },
+        onEcouter = { e.courante?.let { n -> LectureVoix.bascule(ctx, ResumeNote.parole(n)) { why -> e = e.copy(dit = why) } } },
+        onModifier = { e.courante?.let { n -> e = e.copy(edition = n.corps, feuille = null) } },
+        onEdition = { e = e.copy(edition = it.take(ClientNotes.CORPS_MAX)) },
+        onEnregistrer = {
+            val n = e.courante ?: return@NotesActions
+            val corps = e.edition ?: return@NotesActions
+            if (corps == n.corps) { e = e.copy(edition = null); return@NotesActions }
+            val titre = corps.lineSequence().map { it.trim().trimStart('#', ' ') }.firstOrNull { it.isNotEmpty() }?.take(80) ?: n.titre
+            geste(Attente.Envoie(n.id, corps, n.version)) { it.avec(n.copy(corps = corps, titre = titre)).copy(edition = null) }
+        },
+        onAnnulerEdition = { e = e.copy(edition = null) },
+        onIgor = { niveau -> (e.feuille as? FeuilleNote.Igor)?.id?.let { id -> reglage { it.regle(id, igor = niveau, local = false) } } },
+        onLocal = { oui -> (e.feuille as? FeuilleNote.Igor)?.id?.let { id -> reglage { it.regle(id, local = oui) } } },
+        onEpingler = { id -> val ep = e.note(id)?.epinglee ?: false; e = e.copy(feuille = null); reglage { it.regle(id, epinglee = !ep) } },
+        onSupprimer = {
+            val id = (e.feuille as? FeuilleNote.Supprimer)?.id ?: return@NotesActions
+            e = e.copy(occupe = true)
+            scope.launch {
+                appelCoeur(ctx) { ClientNotes(it.porte()).supprime(id) }.fold(
+                    { e = e.sans(id).copy(occupe = false, feuille = null, dit = "Note mise à la corbeille (30 jours)."); sauve() },
+                    { x -> e = e.copy(occupe = false, dit = if (x.passagere()) "Hors ligne : la suppression demande le réseau." else x.enMots()) },
+                )
+            }
+        },
+        onActualiser = { vide() },
+    ), System.currentTimeMillis(), zone, lecture != null, onglets)
+}

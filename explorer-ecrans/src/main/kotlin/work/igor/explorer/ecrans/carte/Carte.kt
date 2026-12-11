@@ -60,6 +60,16 @@ interface Carte {
     /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi, et le dit à l'écouteur. */
     fun cadre(points: List<PointGeo>, margeDp: Int = 64)
 
+    /**
+     * Montre tout un tracé (une séance de la montre) dans la place que l'interface laisse libre ([marges], en dp), nord
+     * en haut, penché si [en3d] : le zoom tient compte de l'inclinaison (Cadrage). Fait quand la carte a sa taille.
+     * Coupe le suivi, et le dit à l'écouteur. Par défaut : [cadre] avec la plus grande marge, puis la 3D.
+     */
+    fun cadreTrace(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, en3d: Boolean) {
+        cadre(points, maxOf(marges.haut, marges.droite, marges.bas, marges.gauche))
+        if (en3d) vue3d(true)
+    }
+
     /** La place prise par l'interface en haut et en bas (dp) : la carte centre ce qu'elle montre dans le reste. */
     fun marges(hautDp: Int, basDp: Int)
 

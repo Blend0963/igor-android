@@ -28,8 +28,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -391,10 +389,8 @@ private fun PlusMenu(a: FilActions) {
             .clickable(role = Role.Button) { ouvert = true }, contentAlignment = Alignment.Center) {
             Icon(painterResource(work.igor.telephone.R.drawable.ic_plus), contentDescription = null, tint = IgorColors.texte, modifier = Modifier.size(20.dp))
         }
-        DropdownMenu(expanded = ouvert, onDismissRequest = { ouvert = false }) {
-            DropdownMenuItem(text = { Text("Prendre une photo", style = txt.copy(fontSize = 15.sp)) }, enabled = a.onPhoto != null, onClick = { ouvert = false; a.onPhoto?.invoke() })
-            DropdownMenuItem(text = { Text("Joindre un fichier", style = txt.copy(fontSize = 15.sp)) }, enabled = a.onFichier != null, onClick = { ouvert = false; a.onFichier?.invoke() })
-        }
+        // Dans la palette d'Igor (MenuIgor.kt) : sans elle, le menu de Material était blanc sous un texte crème.
+        MenuDeroulantIgor(ouvert, { ouvert = false }) { EntreesPieces(a.onPhoto, a.onFichier) { ouvert = false } }
     }
 }
 

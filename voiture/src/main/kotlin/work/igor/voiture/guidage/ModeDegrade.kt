@@ -1,5 +1,7 @@
 package work.igor.voiture.guidage
 
+import work.igor.commun.guidage.frise.*
+
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Itineraire
 import work.igor.commun.explorer.PointGeo

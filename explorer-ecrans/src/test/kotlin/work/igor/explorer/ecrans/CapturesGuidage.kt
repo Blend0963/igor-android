@@ -89,6 +89,22 @@ private fun enGuidage() = ExplorerEtat().also { e ->
     e.voix.choisis(ModeVoix.TOUT)
 }
 
+/** À 60 m d'un rond-point, la carte posée à plat (capture du 10 décembre 2026), les parkings proposés d'eux-mêmes. */
+private fun auCarrefour() = enGuidage().also { e ->
+    e.guidage.radar.value = null
+    e.guidage.bandeau.value = Bandeau("rond-point", "60 m", "Au rond-point, prenez la première sortie sur Rue des Rattraits", "puis tournez à gauche · 150 m", rang = 1, angle = 90)
+    e.guidage.parkings.value = listOf(work.igor.commun.explorer.guidage.Parking("Parking de la Gare", PointGeo(49.05, 2.1)) to 150.0)
+    e.carte.poseZoomJonction(work.igor.explorer.ecrans.carte.ZoomJonction(1000.0, PointGeo(49.05, 2.1), PointGeo(49.05, 2.1), 0.0, 17.0, false, MAINTENANT))
+}
+
+/** La mise en page a dit à la carte ce qui la masque, et la zone libre qui reste convient. */
+private fun zoneMesuree(vue: work.igor.explorer.ecrans.carte.ZoneVisible?, bonne: (work.igor.explorer.ecrans.carte.RectDp, Double) -> Boolean) {
+    val z = vue!!
+    org.junit.Assert.assertTrue("${z.obstacles}", z.obstacles.size >= 3)
+    val l = z.libre()
+    org.junit.Assert.assertTrue("$l dans ${z.largeurDp} × ${z.hauteurDp}", bonne(l, z.hauteurDp))
+}
+
 private fun aChoisir() = ExplorerEtat().also { e ->
     val i = e.itineraires
     i.destination.value = PONTOISE
@@ -138,6 +154,19 @@ class GuidageShots {
             e.guidage.parkings.value = listOf(work.igor.commun.explorer.guidage.Parking("Parking du Grand Martroy", PointGeo(49.05, 2.1)) to 180.0,
                 work.igor.commun.explorer.guidage.Parking("Parking de la gare", PointGeo(49.05, 2.1)) to 640.0)
         })
+    }
+
+    /**
+     * Le zoom de jonction (capture du 10 décembre 2026) : « 2D carrefour », et les parkings, montrés d'eux-mêmes,
+     * repliés pour laisser voir le carrefour. La mise en page dit à la carte ce qui la masque.
+     */
+    @Test fun guidageZoomCarrefour() {
+        val e = auCarrefour()
+        var vue: work.igor.explorer.ecrans.carte.ZoneVisible? = null
+        e.carte.obstacles.aChaqueMesure = { e.carte.obstacles.zone()?.let { vue = it } }
+        paparazzi.snapshot { EcranG(e) }
+        // Le Pixel 5 (393 × 851 dp) : la zone libre est sous le bandeau et au-dessus du panneau du bas.
+        zoneMesuree(vue) { l, h -> l.haut > 100 && l.bas < h - 100 && l.hauteur > 250 && l.largeur > 250 }
     }
 
     /** Croquis 59, image 6 : les itinéraires à choisir. */
@@ -196,6 +225,15 @@ class GuidageAutoradioShots {
     @Test fun itineraires() = paparazzi.snapshot { EcranG(aChoisir()) }
     @Test fun itinerairesCompteARebours() = paparazzi.snapshot { EcranG(aChoisir().also { it.itineraires.departDans.value = 8 }) }
     @Test fun arreterLeGuidage() = paparazzi.snapshot { EcranG(enGuidage().also { it.guidage.confirmeArret.value = true }) }
+
+    /** Le zoom de jonction sur l'autoradio : la zone libre est sous le virage, à côté de la vitesse, avant l'arrivée et les boutons (à droite). */
+    @Test fun guidageZoomCarrefour() {
+        val e = auCarrefour()
+        var vue: work.igor.explorer.ecrans.carte.ZoneVisible? = null
+        e.carte.obstacles.aChaqueMesure = { e.carte.obstacles.zone()?.let { vue = it } }
+        paparazzi.snapshot { EcranG(e) }
+        zoneMesuree(vue) { l, h -> l.largeur > 500 && l.droite <= 1024 - 250 && l.bas <= h - 56 && l.hauteur > 300 }
+    }
 }
 
 /** L'autoradio, 1280 × 720 à 240 dpi (853 × 480 dp, le plus serré). */

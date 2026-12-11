@@ -17,8 +17,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -94,10 +92,12 @@ fun MarkdownView(card: MarkdownCard, env: CardEnv) {
 /** A choice among the options a select offers. */
 @Composable
 private fun OptionsMenu(s: EntityState, open: Boolean, onClose: () -> Unit, env: CardEnv) {
-    DropdownMenu(open, onClose) {
+    // Dans la palette d'Igor (coeur/MenuIgor.kt) : sans elle, le menu de Material était blanc sous un texte crème.
+    work.igor.telephone.coeur.MenuDeroulantIgor(open, onClose) {
         selectOptions(s).forEach { o ->
-            DropdownMenuItem(text = { Text(o, style = text.copy(fontSize = 14.sp, color = if (o == s.state) CardColors.acc else IgorColors.texte)) },
-                onClick = { onClose(); selectCall(s, o)?.let(env.onCall) })
+            work.igor.telephone.coeur.EntreeMenuIgor(o, null, couleurTexte = if (o == s.state) CardColors.acc else IgorColors.texte) {
+                onClose(); selectCall(s, o)?.let(env.onCall)
+            }
         }
     }
 }

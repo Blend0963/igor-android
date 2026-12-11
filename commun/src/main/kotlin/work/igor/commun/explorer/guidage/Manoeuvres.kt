@@ -55,7 +55,7 @@ object Manoeuvres {
         }
         val rangSortie = e.sortie.toIntOrNull()?.takeIf { it in 1..12 }
         val angle = if (rondPoint) (e.angle?.takeIf { it.isFinite() }?.let { Math.round(it).toInt().coerceIn(-360, 360) } ?: CAP_ROND_POINT[m]) else null
-        val donne = e.texte.trim()
+        val donne = accorde(e.texte.trim())
         val texte = donne.ifEmpty { if (m.startsWith("ARRIVE")) "Arrivée à destination" else "Continuez" }
         val cote = if ("LEFT" in m) "à gauche" else if ("RIGHT" in m) "à droite" else ""
         val n = e.sortie.toIntOrNull() ?: 0
@@ -127,6 +127,20 @@ object Manoeuvres {
     }
 
     private fun rang(n: Int) = if (n == 1) "1re" else "${n}e"
+
+    /** Les ordinaux d'une sortie, d'une bretelle ou d'une voie, au féminin. */
+    private val ORDINAUX_FEMININS = mapOf("premier" to "première", "dernier" to "dernière", "second" to "seconde", "1er" to "1re", "1ère" to "1re")
+    private val ORDINAL_MASCULIN = Regex("""\b(la|une) (premier|dernier|second|1er|1ère) (sortie|bretelle|voie)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Le texte d'un fournisseur d'itinéraire, accordé : « la premier sortie » (capture du 10 décembre 2026) devient
+     * « la première sortie », « la 1er sortie » « la 1re sortie ». Le reste ne bouge pas (« le premier carrefour »).
+     */
+    fun accorde(texte: String): String = ORDINAL_MASCULIN.replace(texte) { m ->
+        val (art, ord, nom) = m.destructured
+        val f = ORDINAUX_FEMININS.getValue(ord.lowercase())
+        "$art ${if (ord[0].isUpperCase()) f.replaceFirstChar { it.uppercase() } else f} $nom"
+    }
 
     /** Une distance de guidage (gpsMetres) : « 10 m » au moins, par 10 puis par 50 m, « 1,2 km », « 14 km ». */
     fun metres(m: Double): String {

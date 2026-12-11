@@ -23,16 +23,26 @@ class EtatSeance {
 }
 
 /**
- * La séance sur la carte : la ligne en dégradé (couche SEANCE, line-gradient comme l'itinéraire), cadrée, la carte
- * penchée en 3D pour voir le relief. [suis] tourne tant que l'écran est là.
+ * La séance sur la carte : la ligne en dégradé (couche SEANCE, line-gradient comme l'itinéraire), cadrée sur tout le
+ * tracé sous les panneaux ([MARGES]), la carte penchée en 3D pour voir le relief. [suis] tourne tant que l'écran est là.
  */
 class LiaisonSeance(private val etat: ExplorerEtat, private val carte: Carte) {
     suspend fun suis() {
         etat.seance.vue.collect { t ->
             if (t == null || t.points.size < 2) { carte.lignes(Couche.SEANCE, emptyList()); return@collect }
             carte.lignes(Couche.SEANCE, listOf(LigneCarte("seance-${t.id}", t.points, PaletteExplorer.TRACE, largeurDp = 6f, halo = true, degrade = t.degrade)))
-            carte.cadre(t.points, 72)
-            carte.vue3d(true)
+            // Le suivi de la position est arrêté dans l'état d'abord : la carte peut ne pas être encore liée (ordre des
+            // LaunchedEffect), et LiaisonCarte la renverrait sinon suivre la position, loin du tracé (défaut du 11 décembre).
+            etat.carte.arreteSuivi()
+            carte.cadreTrace(t.points, MARGES, en3d = true)
         }
+    }
+
+    companion object {
+        /**
+         * La place que l'interface prend sur la carte pendant une séance (dp) : en haut la barre de recherche (et la
+         * barre d'état), à droite les boutons ronds, en bas le bandeau de la séance et la barre du bas.
+         */
+        val MARGES = work.igor.commun.explorer.MargesCadre(haut = 120, droite = 72, bas = 230, gauche = 24)
     }
 }

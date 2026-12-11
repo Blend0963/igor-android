@@ -288,7 +288,7 @@ class CarteMapbox(
             images.clear()
             if (!secours) recolore(s)
             calquesDuMoteur(s)
-            CoucheRandonnee.applique(s, randonnee, !secours)
+            CoucheRandonnee.applique(s, randonnee, !secours, varianteClaire())
             fond(s)
             couches(s)
             Couche.entries.forEach { remets(s, it) }
@@ -417,9 +417,13 @@ class CarteMapbox(
 
     // --- la randonnée : sentiers de Waymarked Trails, courbes de niveau (CoucheRandonnee.kt) ---
     private var randonnee = work.igor.commun.explorer.VueRandonnee(sentiers = false, courbes = false)
+    /** La variante du thème montré : celle du thème d'Igor choisi (« jour » ou « nuit »), sinon l'éclairage. */
+    private fun varianteClaire(): Boolean =
+        (perso as? ThemeApplique.StyleSite)?.parametres?.get("variante")?.let { it == "jour" } ?: eclairage.clair
+
     override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {
         randonnee = vue
-        style?.let { CoucheRandonnee.applique(it, vue, !secours) }
+        style?.let { CoucheRandonnee.applique(it, vue, !secours, varianteClaire()) }
     }
 
     // --- les calques que le moteur dessine (trafic et relief : Mapbox seulement) ---
@@ -570,6 +574,39 @@ class CarteMapbox(
         @Suppress("DEPRECATION")
         val c = carte.cameraForCoordinates(points.map { Point.fromLngLat(it.lon, it.lat) }, CameraOptions.Builder().build(), EdgeInsets(m, m, m, m), null, null)
         carte.easeTo(c, mapAnimationOptions { duration(700L) })
+    }
+
+    /**
+     * Un tracé entier (une séance de la montre), sous les panneaux, nord en haut, penché si [en3d] : la caméra vient de
+     * Cadrage (commun, essayé), calculée quand la carte a sa taille, avec l'inclinaison qu'elle aura.
+     */
+    /** Le numéro du dernier cadrage demandé : un cadrage qui attend la mesure de la vue ne part que s'il l'est encore. */
+    private var demandeCadre = 0
+
+    override fun cadreTrace(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, en3d: Boolean) {
+        val valides = points.filter(work.igor.commun.explorer.Cadrage::valide)
+        if (valides.isEmpty()) return
+        val demande = ++demandeCadre
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        vue.quandMesuree {
+            // La séance a été quittée, ou un autre cadrage demandé, ou le suivi repris, pendant l'attente : rien.
+            if (demande != demandeCadre || suivi) return@quandMesuree
+            val l = vue.width / densite.toDouble(); val h = vue.height / densite.toDouble()
+            var penche = if (en3d) inclinaison.base else carte.cameraState.pitch
+            var c = work.igor.commun.explorer.Cadrage.camera(valides, l, h, marges, penche) ?: return@quandMesuree
+            if (en3d) {
+                // Le bouton 3D (Inclinaison) décide de l'inclinaison à ce zoom ; si elle diffère, le cadre est refait avec elle.
+                val v = inclinaison.bouton(true, c.zoom)
+                if (Math.abs(v - penche) > 1.0) { penche = v; c = work.igor.commun.explorer.Cadrage.camera(valides, l, h, marges, penche) ?: c }
+            }
+            val cam = CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(0.0).pitch(penche)
+                .padding(EdgeInsets(0.0, 0.0, 0.0, 0.0)).build() // le centre de Cadrage est celui de toute la vue
+            // Posée d'un coup, sans animation : la loi de l'inclinaison (suisLeZoom) n'interrompt rien en route.
+            enReglage = true
+            try { carte.setCamera(cam) } finally { enReglage = false }
+        }
     }
 
     override fun marges(hautDp: Int, basDp: Int) =

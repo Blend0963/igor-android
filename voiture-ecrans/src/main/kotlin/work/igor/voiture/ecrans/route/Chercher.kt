@@ -38,7 +38,7 @@ import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
 import work.igor.voiture.guidage.Boutons
-import work.igor.voiture.guidage.Mots
+import work.igor.commun.guidage.frise.Mots
 import work.igor.voiture.guidage.SorteRecherche
 
 /*

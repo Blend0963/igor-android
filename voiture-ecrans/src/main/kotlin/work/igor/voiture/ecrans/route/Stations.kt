@@ -34,7 +34,7 @@ import work.igor.voiture.ecrans.Grand
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
-import work.igor.voiture.guidage.Mots
+import work.igor.commun.guidage.frise.Mots
 
 /*
  * Croquis 68, écran 6b : les Stations (inventaire n° 29 et 30). La liste d'Igor (`car_nearby`, détour en minutes le

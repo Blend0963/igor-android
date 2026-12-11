@@ -27,6 +27,15 @@ object SpecOuverture {
     const val DUREE = 1500L
     const val REDUIT_DUREE = 220L
 
+    /*
+     * Le fondu de sortie (défaut 16) : l'écran de démarrage d'Android (le fond et l'icône) et la fin de l'habillage
+     * s'effacent en 300 ms au lieu de disparaître d'un coup. 300 ms : sous ~150 ms l'œil lit une coupure, au-delà de
+     * ~400 ms le fondu se fait attendre ; 300 ms est la durée « moyenne » usuelle des transitions d'Android. Il ne
+     * retarde rien : l'accueil est déjà dessiné dessous quand le fondu commence. Aucun fondu si l'utilisateur a
+     * supprimé les animations d'Android.
+     */
+    const val FONDU_DUREE = 300L
+
     private fun clamp(x: Float, a: Float = 0f, b: Float = 1f) = x.coerceIn(a, b)
     private fun smooth(k: Float): Float { val c = clamp(k); return c * c * (3 - 2 * c) }
     private fun easeOut(k: Float): Float = 1 - (1 - clamp(k)).pow(3)
@@ -57,6 +66,15 @@ object SpecOuverture {
 
     /** L'animation est-elle finie d'elle-même ? */
     fun finie(ms: Long): Boolean = ms >= DUREE
+
+    /** La durée du fondu de sortie ; zéro (disparition nette) si les animations d'Android sont supprimées. */
+    fun dureeFondu(reduit: Boolean): Long = if (reduit) 0L else FONDU_DUREE
+
+    /**
+     * L'opacité de l'habillage à sa fin : 1, puis un fondu doux vers 0 sur les [FONDU_DUREE] dernières ms de [DUREE]
+     * (l'onde a déjà dévoilé l'accueil : seul l'œil posé dans la barre s'efface). La durée totale ne change pas.
+     */
+    fun opaciteSortie(ms: Long): Float = 1f - smooth((ms - (DUREE - FONDU_DUREE)).toFloat() / FONDU_DUREE)
 
     /** « Mouvements réduits » : la part de l'accueil déjà posée (un simple fondu). */
     fun partReduite(ms: Long): Float = smooth(ms.toFloat() / REDUIT_DUREE)

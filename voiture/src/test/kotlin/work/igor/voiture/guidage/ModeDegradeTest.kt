@@ -1,5 +1,7 @@
 package work.igor.voiture.guidage
 
+import work.igor.commun.guidage.frise.*
+
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

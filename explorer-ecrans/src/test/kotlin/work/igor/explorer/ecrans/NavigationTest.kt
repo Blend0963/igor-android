@@ -325,10 +325,17 @@ class NavigationTest {
         assertNotNull(b.etat.guidage.radar.value)
         assertTrue(b.etat.guidage.limitation.value!!.depassee)
         assertTrue(b.etat.guidage.reperes.value.toString(), b.etat.guidage.reperes.value.any { r -> r.sorte == "radar" })
+        // La barre du trajet (croquis 93) : le trajet entier, avec ses radars ; les prix d'une station demandés à car_fuel (1 km).
+        val vt = b.etat.guidage.vignettes
+        assertTrue(vt.trajet.value.toString(), vt.trajet.value!!.trame.devant.any { p -> p.t == work.igor.commun.guidage.SortePoint.Radar })
+        val prix = vt.prix!!.invoke(work.igor.commun.guidage.frise.DemandePrix("f|Relais", 48.802, 2.30))!!
+        assertEquals(1.719, prix.first().prix["gazole"]!!, 1e-9)
+        assertEquals(1, b.geo.appels.last { a -> a.first == "car_fuel" }.second["radius_km"]!!.jsonPrimitive.content.toInt())
 
         b.etat.itineraires.arreter(); runCurrent()
         advanceTimeBy(1_500); runCurrent()
         assertFalse(b.etat.guidage.actif.value)
+        assertNull("plus de guidage : ni pastille ni vignette", b.etat.guidage.vignettes.trajet.value)
         assertFalse(b.carte.fleche)
         assertTrue(b.carte.lignes[Couche.ITINERAIRE]!!.isEmpty())
         assertEquals("", b.geo.appels.last { a -> a.first == "car_set" }.second["value"]!!.jsonPrimitive.content)
@@ -674,7 +681,7 @@ class NavigationTest {
         va(b, 8.3)
         val z = c.zoomJonction.value!!
         assertEquals(1000.0, z.cle, 15.0)
-        assertTrue(z.zoom in 16.0..18.5); assertFalse(z.autoroute)
+        assertTrue(z.zoom in 15.0..17.5); assertFalse(z.autoroute)
         // La même fenêtre part dans la trame (PublicationGuidage la lit), et la carte l'a reçue sans quitter le suivi.
         assertEquals(z.cle, b.etat.guidage.jonction.value!!.manoeuvre.a, 0.01)
         assertEquals(z, b.carte.zoomJonction)
@@ -685,7 +692,7 @@ class NavigationTest {
         advanceTimeBy(1_000); runCurrent()
         va(b, 8.8)
         val z2 = c.zoomJonction.value!!
-        assertEquals(z.depuis, z2.depuis); assertEquals(z.centre, z2.centre); assertTrue(z2.zoom >= z.zoom)
+        assertEquals(z.depuis, z2.depuis); assertEquals(z.jonction, z2.jonction); assertTrue(z2.zoom >= z.zoom)
         // Le doigt déplace la carte : « Recentrer » ; le toucher ramène au zoom, qui dure encore.
         b.carte.glisse(); runCurrent()
         assertFalse(c.suivi.value)

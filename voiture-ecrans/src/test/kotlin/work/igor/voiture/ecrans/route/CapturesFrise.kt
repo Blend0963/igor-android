@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.frise.*
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,8 +29,8 @@ import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Jeu
 import work.igor.voiture.ecrans.Planche
 import work.igor.voiture.ecrans.Texte
-import work.igor.voiture.guidage.Frise
-import work.igor.voiture.guidage.Vignettes
+import work.igor.commun.guidage.frise.Frise
+import work.igor.commun.guidage.frise.Vignettes
 import java.time.ZoneOffset
 
 /**
@@ -97,7 +99,7 @@ abstract class CapturesFrise(config: DeviceConfig) {
         }
     }
 
-    private fun ecran(ouvre: (work.igor.voiture.guidage.VueFrise, TrameGuidage) -> Pair<String, work.igor.voiture.guidage.VueVignette>) = paparazzi.snapshot {
+    private fun ecran(ouvre: (work.igor.commun.guidage.frise.VueFrise, TrameGuidage) -> Pair<String, work.igor.commun.guidage.frise.VueVignette>) = paparazzi.snapshot {
         val t = cas[4].second
         val v = vue(t)
         val (id, vv) = ouvre(v, t)
@@ -111,7 +113,7 @@ abstract class CapturesFrise(config: DeviceConfig) {
                 }
                 Column(Modifier.fillMaxSize().padding(start = (274 + 15 + 706 * x - 131).dp.coerceAtLeast(274.dp), bottom = (82 + 14 + HAUTEUR_FRISE.value - 46).dp)) {
                     Spacer(Modifier.weight(1f))
-                    Vignette(vv, flecheX = 0.5f, onToucher = {})
+                    Vignette(vv, HABILLAGE_AUTORADIO, flecheX = 0.5f, onToucher = {})
                 }
             }
         }
