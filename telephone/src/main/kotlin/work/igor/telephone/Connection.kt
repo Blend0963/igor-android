@@ -242,6 +242,8 @@ class ConnectionService : Service() {
                 is Event.Moment -> scope.launch {
                     try { work.igor.telephone.widgets.DonneesMoments.recu(this@ConnectionService, e.liste) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) {}
                 }
+                // Un morceau entré dans les musiques reconnues (conception du 11 décembre 2026) : la carte se relit.
+                is Event.Reconnues -> work.igor.telephone.musique.ReconnuesTel.signal()
                 // La batterie et l'écran : DeviceStateReporter (PositionLink), à chaque changement notable.
                 else -> {}
             }

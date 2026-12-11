@@ -59,13 +59,18 @@ sealed interface Event {
     data class CleDegradee(val version: String?) : Event
     /** Les « moments » du widget vivant (`event: moment`, conception météo et widgets § 4.3), lus strictement. */
     data class Moment(val liste: work.igor.commun.meteo.MomentListe) : Event
+    /**
+     * Un morceau vient d'entrer dans les musiques reconnues de la personne (`event: reconnues`, `{a}` et rien d'autre,
+     * conception du 11 décembre 2026) : le téléphone relit sa carte « Reconnues ». Ni titre ni artiste dans le flux.
+     */
+    data class Reconnues(val a: Long) : Event
 }
 
 /**
  * Server-sent events, line by line (/site/app/evenements): `event: etat` with
  * the state as JSON, `event: relire`, comments (`: …`) to keep the line open;
  * for the permanent connection, `event: message`, `event: ordre`, `event: position`,
- * `event: action`, `event: telephone`, `event: guidage`, `event: voiture`, `event: autoradio`, `event: igor` and `event: moment`.
+ * `event: action`, `event: telephone`, `event: guidage`, `event: voiture`, `event: autoradio`, `event: igor`, `event: moment` and `event: reconnues`.
  * Anything malformed is skipped.
  */
 class SseParser {
@@ -107,6 +112,7 @@ class SseParser {
             "autoradio" -> obj(d)?.let(::autoradio)
             "igor" -> obj(d)?.let(Event::Igor)
             "moment" -> obj(d)?.let(work.igor.commun.meteo.Moments::lis)?.let(Event::Moment)
+            "reconnues" -> obj(d)?.let(::reconnues)
             "cle_degradee" -> obj(d)?.let(::cleDegradee)
             else -> null
         }
@@ -129,6 +135,14 @@ class SseParser {
 
     /** `{"enLigne": true|false, "a": <ms>}`, aussi strictement. */
     private fun autoradio(o: JsonObject): Event.Autoradio? = drapeau(o, "enLigne")?.let { (v, a) -> Event.Autoradio(v, a) }
+
+    /** `{"a": <ms>}`, strictement : un instant entier positif, aucune autre clé. */
+    private fun reconnues(o: JsonObject): Event.Reconnues? {
+        if (o.keys != setOf("a")) return null
+        val a = o["a"] as? JsonPrimitive ?: return null
+        if (a.isString) return null
+        return a.content.toLongOrNull()?.takeIf { it >= 0 }?.let(Event::Reconnues)
+    }
 
     private fun drapeau(o: JsonObject, cle: String): Pair<Boolean, Long>? {
         if (o.keys != setOf(cle, "a")) return null

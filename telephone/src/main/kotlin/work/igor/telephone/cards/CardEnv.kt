@@ -54,6 +54,11 @@ data class CardEnv(
     val onLink: (String) -> Unit = {},
     /** Ouvre l'écran Météo (la carte météo, « dehors » de l'accueil) ; null : rien (la tablette, le mur). */
     val onMeteo: (() -> Unit)? = null,
+    /**
+     * Sous le lecteur de la carte musique : la carte « Reconnues » (croquis 101, A), avec le lecteur choisi ; null : rien
+     * (la tablette, le mur, les captures du tableau).
+     */
+    val sousLecteur: (@Composable (lecteur: String) -> Unit)? = null,
 )
 
 val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
@@ -83,7 +88,10 @@ fun AnyCard(card: Card, env: CardEnv, width: androidx.compose.ui.unit.Dp) {
         is Card.Unknown -> UnknownCard(card, env)
         is EnergyCard -> EnergyView(card, env)
         is BankCard -> BankView(card, env)
-        is MusicCard -> MusicView(card, env)
+        is MusicCard -> {
+            MusicView(card, env)
+            card.players.firstOrNull()?.let { p -> env.sousLecteur?.invoke(p) }
+        }
         is SecurityCard -> SecurityView(card, env)
         is HistoryCard -> HistoryView(card, env)
         is SoundCard -> SoundView(card, env)

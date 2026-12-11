@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.combine
 import work.igor.telephone.cards.CardEnv
 import work.igor.telephone.position.GpsRelay
 import work.igor.telephone.position.PositionLink
+import work.igor.telephone.musique.HoteReconnues
 import work.igor.telephone.position.PositionSender
 import work.igor.telephone.position.PositionSettings
 import work.igor.telephone.position.RelaySettings
@@ -89,7 +90,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
 import work.igor.commun.horsligne.SuiviMaison
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre, Meteo }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre, Meteo, Reconnues }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -337,6 +338,8 @@ class MainActivity : FragmentActivity() {
                         Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
                         House.forget(this); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
+                        // Les musiques reconnues : la copie hors ligne et tout ce que l'écran en gardait.
+                        work.igor.telephone.musique.ReconnuesTel.oublie(this)
                         // Le widget de l'agenda : sa dernière lecture s'efface, il dit « Ouvrez Igor ».
                         getSharedPreferences(DonneesAgendaWidget.PREFS, MODE_PRIVATE).edit().clear().apply()
                         // Les autres widgets (vivant, météo, maison) et la position gardée pour la météo aussi.
@@ -574,6 +577,8 @@ class MainActivity : FragmentActivity() {
             onLink = { if (!tablet && it.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
             // La carte météo du tableau ouvre l'écran Météo (la maison) : le téléphone seulement.
             onMeteo = if (wall) null else ({ meteoLieu = null; screen = Screen.Meteo }),
+            // Les musiques reconnues sous le lecteur (croquis 101, A) : le téléphone seulement.
+            sousLecteur = if (wall) null else ({ p -> work.igor.telephone.musique.CarteReconnues(p, onToutVoir = { screen = Screen.Reconnues }) }),
         )
 
         // La sortie de la tablette, sans rien de dessiné : un doigt tenu 5 s dans le coin en haut à droite, puis le verrou.
@@ -722,6 +727,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
+                screen == Screen.Reconnues -> work.igor.telephone.musique.ReconnuesPage(onRetour = { screen = Screen.Board })
                 screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
                 else -> (shownBoard ?: b)?.let { vu -> key(here?.board) { BoardView(
                     vu, here?.view ?: vu.tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
@@ -753,6 +759,8 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+            // La fiche d'une musique reconnue et son bandeau (« Annuler ») : par-dessus le tableau et la page.
+            if (!wall && autoradio == null) HoteReconnues()
             // Le retour à la maison sur le mur (M2) : le tracé seul, plein écran, 5 min ; touché, fermé. La tablette seulement.
             val retour by RetourMurTablette.trace.collectAsState()
             retour?.takeIf { kiosk }?.let { RetourMurVue(it) { RetourMurTablette.ferme() } }

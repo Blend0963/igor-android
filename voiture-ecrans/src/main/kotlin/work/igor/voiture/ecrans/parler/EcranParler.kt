@@ -69,10 +69,12 @@ sealed interface EtatParler {
     data class Reflechit(val texte: String = "") : EtatParler
     /**
      * [ouiNon] : Igor attend « oui » ou « non » (l'hôte réécoute aussitôt). [deezer] : le numéro du morceau reconnu chez
-     * Deezer (déjà revalidé) : le bouton « Ouvrir dans Deezer » s'affiche, rien ne s'ouvre sans un appui.
+     * Deezer (déjà revalidé) : le bouton « Ouvrir dans Deezer » s'affiche, rien ne s'ouvre sans un appui. [enregistree] :
+     * le site a rangé le morceau dans les musiques reconnues (croquis 101) : la puce « Enregistrée dans Reconnues » sous
+     * la réponse, qui part avec elle ; rien à toucher.
      */
     /** [degrade] : répondu en mode dégradé (Mistral depuis l'autoradio, le site injoignable) : la ligne du dessous le dit. */
-    data class Repond(val texte: String, val ouiNon: Boolean = false, val deezer: String? = null, val degrade: Boolean = false) : EtatParler
+    data class Repond(val texte: String, val ouiNon: Boolean = false, val deezer: String? = null, val enregistree: Boolean = false, val degrade: Boolean = false) : EtatParler
     /** Rien entendu, site injoignable… : dit sans bloquer. */
     data class Echec(val texte: String) : EtatParler
 }
@@ -80,6 +82,8 @@ sealed interface EtatParler {
 /** Le bouton après une reconnaissance réussie (le texte seul : ni le logo ni les couleurs de Deezer). */
 const val OUVRIR_DEEZER = "Ouvrir dans Deezer"
 
+/** La puce sous la réponse, quand le morceau est rangé dans les musiques reconnues (croquis 101). */
+const val ENREGISTREE = "Enregistrée dans Reconnues"
 /** Sous une réponse du mode dégradé (le site injoignable, Mistral depuis l'autoradio). */
 const val MODE_DEGRADE_VOITURE = "mode dégradé · sans la maison ni la mémoire"
 
@@ -129,7 +133,7 @@ fun EcranParler(
                 etat.ouiNon -> "dites « oui » ou « non »"
                 etat.degrade -> MODE_DEGRADE_VOITURE
                 else -> ""
-            }, Couleurs.texte, disque = etat.deezer != null)
+            }, Couleurs.texte, disque = etat.deezer != null || etat.enregistree, enregistree = etat.enregistree)
             is EtatParler.Echec -> Reponse(etat.texte, "touchez « Parler à Igor » pour recommencer", Couleurs.ambre)
         }
         Row(Modifier.fillMaxSize().padding(22.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.End) {
@@ -265,13 +269,29 @@ private fun Reflechit(e: EtatParler.Reflechit, reduits: Boolean) {
 }
 
 @Composable
-private fun Reponse(texte: String, sous: String, k: Color, disque: Boolean = false) {
+private fun Reponse(texte: String, sous: String, k: Color, disque: Boolean = false, enregistree: Boolean = false) {
     Row(Modifier.fillMaxSize().padding(top = 80.dp, bottom = 110.dp, start = 40.dp, end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         // Un morceau reconnu : le disque, arrêté (croquis 83).
         if (disque) DisqueMusique(110.dp, tourne = false) else Oeil(110.dp)
         Column(Modifier.padding(start = 34.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-            Texte(texte, 34, k, FontWeight.Light, lignes = 5)
+            // Avec la puce, une ligne de moins : la phrase et la puce tiennent au-dessus des boutons, même à 1024 × 600.
+            Texte(texte, 34, k, FontWeight.Light, lignes = if (enregistree) 4 else 5)
             if (sous.isNotEmpty()) Texte(sous, 17, Couleurs.pale, modifier = Modifier.padding(top = 18.dp), lignes = 1)
+            if (enregistree) PuceEnregistree(Modifier.padding(top = 18.dp))
         }
+    }
+}
+
+/** « ✓ Enregistrée dans Reconnues » : le violet de la musique, sans rien à toucher (croquis 101, autoradio). */
+@Composable
+private fun PuceEnregistree(modifier: Modifier = Modifier) {
+    val forme = RoundedCornerShape(22.dp)
+    Row(
+        modifier.height(44.dp).clip(forme).background(Couleurs.teinte(Couleurs.violet, 0.28f)).border(1.dp, Couleurs.violet.copy(alpha = 0.55f), forme)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Picto(Icone.Coche, Couleurs.texte, 20.dp, Modifier.padding(end = 10.dp))
+        Texte(ENREGISTREE, 18, Couleurs.texte, lignes = 1)
     }
 }

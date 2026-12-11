@@ -37,7 +37,8 @@ interface PiecesMusique {
 class MusiqueAutoradio(private val p: PiecesMusique) {
     suspend fun deroule(avant: MusiqueVue?): String? {
         val r = avant?.let { PhraseMusique.deCeQuiJoue(it.source, it.titre, it.artiste, it.joue) }?.let { ReponseMusique(true, it) } ?: ecoute()
-        p.montre(EtatParler.Repond(r.phrase, deezer = r.deezer))
+        // Rangé dans les musiques reconnues par le site (conception du 11 décembre 2026) : la puce, rien à toucher.
+        p.montre(EtatParler.Repond(r.phrase, deezer = r.deezer, enregistree = r.reconnue != null))
         p.dit(r.phrase)
         p.rend()
         p.relance()

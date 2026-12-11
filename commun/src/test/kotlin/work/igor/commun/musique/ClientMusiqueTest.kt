@@ -119,4 +119,16 @@ class ClientMusiqueTest {
         val e = runCatching { ClientMusique(p).identifie(audio, "m4a") }.exceptionOrNull()
         assertTrue(e is kotlinx.coroutines.CancellationException)
     }
+
+    @Test fun `le morceau range dans Reconnues est lu, strictement, et seulement s'il est trouve`() = runTest {
+        val id = "0b6a3c1e-1f2d-4c3b-9a8e-7d6c5b4a3f21"
+        val ok = ClientMusique(FaussePorte(200 to """{"ok":true,"phrase":"C'est X, de Y.","deezer":"1","reconnue":{"id":"$id","autre":1}}""")).identifie(audio, "m4a")
+        assertEquals(ReponseMusique(true, "C'est X, de Y.", "1", reconnue = id), ok)
+        for (mauvais in listOf("\"$id\"", "{\"id\":\"../x\"}", "{\"id\":12}", "{}", "null", "[]")) {
+            val r = ClientMusique(FaussePorte(200 to """{"ok":true,"phrase":"C'est X, de Y.","reconnue":$mauvais}""")).identifie(audio, "m4a")
+            assertEquals(mauvais, null, r.reconnue)
+        }
+        val inconnue = ClientMusique(FaussePorte(200 to """{"ok":false,"phrase":"Je ne reconnais pas.","reconnue":{"id":"$id"}}""")).identifie(audio, "m4a")
+        assertEquals(null, inconnue.reconnue)
+    }
 }

@@ -61,6 +61,16 @@ class MusiqueAutoradioTest {
         assertEquals(MusiqueAutoradio.FIN_MS, MusiqueAutoradio.attenteFin(null))
     }
 
+    @Test fun `rangee dans Reconnues - la puce Enregistree, rien a toucher, sinon pas de puce`() = runTest {
+        val p = Pieces(reponse = { ReponseMusique(true, "C'est Le Phare, de Lune Rousse.", reconnue = "0b6a3c1e-1f2d-4c3b-9a8e-7d6c5b4a3f21") })
+        MusiqueAutoradio(p).deroule(null)
+        assertEquals(EtatParler.Repond("C'est Le Phare, de Lune Rousse.", enregistree = true), p.etats.last())
+        // Ce que l'autoradio savait déjà (sur place) n'est pas rangé par le site : pas de puce.
+        val surPlace = Pieces()
+        MusiqueAutoradio(surPlace).deroule(MusiqueVue("Deezer", "Le Phare", "Lune Rousse", joue = true))
+        assertEquals(false, (surPlace.etats.last() as EtatParler.Repond).enregistree)
+    }
+
     @Test fun `pas de musique entendue - rien ne part`() = runTest {
         val p = Pieces(extrait = Extrait(ByteArray(20_000), EcouteMusique.SEUIL_AUTORADIO - 1))
         MusiqueAutoradio(p).deroule(null)

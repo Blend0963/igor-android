@@ -11,15 +11,18 @@ import java.util.Base64
 
 /**
  * Ce que le site a répondu : [ok] : un morceau reconnu ; [phrase] : à dire, toujours (succès ou non) ; [deezer] : le
- * numéro du morceau chez Deezer, pour « Ouvrir dans Deezer » (seulement reconnu, revalidé : [MusiqueParIgor.numeroDeezer]).
+ * numéro du morceau chez Deezer, pour « Ouvrir dans Deezer » (seulement reconnu, revalidé : [MusiqueParIgor.numeroDeezer]) ;
+ * [reconnue] : l'identifiant de la ligne rangée dans « Reconnues » (`reconnue: {id}`, conception du 11 décembre 2026),
+ * seulement reconnu et bien formé : l'autoradio montre alors « Enregistrée dans Reconnues », le téléphone met la ligne en avant.
  */
-data class ReponseMusique(val ok: Boolean, val phrase: String, val deezer: String? = null)
+data class ReponseMusique(val ok: Boolean, val phrase: String, val deezer: String? = null, val reconnue: String? = null)
 
 /**
  * La reconnaissance musicale par le site (`POST /site/app/igor/musique`, conception du 6 décembre 2026, § 2) : l'extrait
  * part en base64 dans `{v:1, format, audio}`, par la porte signée ; seul le cœur tient les clés d'ACRCloud et l'appelle.
  * Toutes les issues rendent une phrase à dire : celle du site s'il en donne une, sinon celle de l'application d'après le
- * statut (200, 400, 403, 413, 429, 502, 503, et les erreurs réseau). Rien n'est gardé : ni l'extrait, ni le titre.
+ * statut (200, 400, 403, 413, 429, 502, 503, et les erreurs réseau). L'extrait n'est jamais gardé ; le site range le morceau trouvé
+ * dans « Reconnues » (conception du 11 décembre 2026), l'application n'en garde que la dernière liste lue.
  */
 class ClientMusique(private val porte: Porte) {
     suspend fun identifie(audio: ByteArray, format: String): ReponseMusique {
@@ -45,7 +48,9 @@ class ClientMusique(private val porte: Porte) {
             if (phrase == null) return ReponseMusique(false, CoeurWire.ILLISIBLE)
             val ok = (o["ok"] as? JsonPrimitive)?.booleanOrNull == true
             val deezer = if (ok) (o["deezer"] as? JsonPrimitive)?.takeIf { it.isString }?.content.let(MusiqueParIgor::numeroDeezer) else null
-            return ReponseMusique(ok, phrase, deezer)
+            val reconnue = if (ok) ((o["reconnue"] as? JsonObject)?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?.takeIf { LectureReconnues.ID.matches(it) } else null
+            return ReponseMusique(ok, phrase, deezer, reconnue)
         }
         // Un refus n'est jamais un succès, quoi que dise le corps.
         return ReponseMusique(false, phrase ?: refus(a.status))
