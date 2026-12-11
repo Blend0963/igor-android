@@ -111,31 +111,55 @@ internal fun OuvrezIgorWidget(titre: String, detail: String = "Ouvrez Igor") {
     }
 }
 
+/**
+ * Le jeton des widgets (relecture de sécurité) : MainActivity est exportée, donc n'importe quelle application pourrait
+ * lui demander l'écran Météo ou un tableau. Les intentions des widgets portent ce jeton aléatoire, créé une fois et
+ * gardé dans les préférences de l'application ; sans lui, `igor.meteo` et `igor.tableau` sont ignorés.
+ */
+object JetonWidget {
+    const val EXTRA = "igor.jeton"
+    private const val PREFS = "igor-widgets-jeton"
+
+    fun nouveau(): String = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    @Synchronized
+    fun de(ctx: android.content.Context): String {
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        p.getString("jeton", null)?.takeIf { it.length == 64 }?.let { return it }
+        return nouveau().also { p.edit().putString("jeton", it).commit() }
+    }
+
+    /** Comparaison en temps constant ; un jeton vide ou absent ne vaut jamais. */
+    fun egal(recu: String?, attendu: String): Boolean =
+        !recu.isNullOrEmpty() && attendu.isNotEmpty() && java.security.MessageDigest.isEqual(recu.toByteArray(), attendu.toByteArray())
+}
+
 /** Ce qu'ouvre un toucher : seulement des pages de l'application, jamais un geste sur la maison. */
 internal object OuvreWidget {
     const val EXTRA_METEO = "igor.meteo"
     const val EXTRA_TABLEAU = "igor.tableau"
     private val METEO = ActionParameters.Key<String>(EXTRA_METEO)
     private val TABLEAU = ActionParameters.Key<String>(EXTRA_TABLEAU)
+    private val JETON = ActionParameters.Key<String>(JetonWidget.EXTRA)
     private val PARLER = ActionParameters.Key<Boolean>(MainActivity.EXTRA_TALK)
     private val AGENDA = ActionParameters.Key<Boolean>(Ouverture.EXTRA_AGENDA)
     private val PARTAGE = ActionParameters.Key<String>(AskActivity.EXTRA_SHARED)
 
     fun application(): Action = actionStartActivity<MainActivity>()
-    fun meteo(lieu: String): Action = actionStartActivity<MainActivity>(actionParametersOf(METEO to lieu))
+    fun meteo(lieu: String, jeton: String): Action = actionStartActivity<MainActivity>(actionParametersOf(METEO to lieu, JETON to jeton))
     fun conversation(): Action = actionStartActivity<MainActivity>(actionParametersOf(PARLER to true))
     fun agenda(): Action = actionStartActivity<MainActivity>(actionParametersOf(AGENDA to true))
-    fun tableau(nom: String): Action = actionStartActivity<MainActivity>(actionParametersOf(TABLEAU to nom))
+    fun tableau(nom: String, jeton: String): Action = actionStartActivity<MainActivity>(actionParametersOf(TABLEAU to nom, JETON to jeton))
 
     /** « Demander à Igor » : le volet, la phrase déjà écrite en contexte (on la complète ou on l'envoie). */
     fun demander(phrase: String?): Action =
         if (phrase == null) actionStartActivity<AskActivity>() else actionStartActivity<AskActivity>(actionParametersOf(PARTAGE to "À propos de « $phrase » : "))
 
-    fun de(o: OuvreMoment, phrase: String): Action = when (o) {
-        OuvreMoment.Meteo -> meteo(work.igor.commun.meteo.LieuMeteo.MAISON)
+    fun de(o: OuvreMoment, phrase: String, jeton: String): Action = when (o) {
+        OuvreMoment.Meteo -> meteo(work.igor.commun.meteo.LieuMeteo.MAISON, jeton)
         OuvreMoment.Agenda -> agenda()
         OuvreMoment.Conversation -> conversation()
         OuvreMoment.Demander -> demander(phrase)
-        is OuvreMoment.Tableau -> tableau(o.nom)
+        is OuvreMoment.Tableau -> tableau(o.nom, jeton)
     }
 }

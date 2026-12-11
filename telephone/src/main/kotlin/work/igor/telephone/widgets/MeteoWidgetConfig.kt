@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.meteo.ClientMeteo
 import work.igor.commun.meteo.LieuMeteo
+import work.igor.telephone.AppLock
 import work.igor.telephone.Eye
 import work.igor.telephone.IgorColors
 import work.igor.telephone.Site
@@ -45,7 +46,7 @@ import work.igor.telephone.cards.text
 
 /**
  * Le choix du lieu d'un widget Météo, à la pose (et plus tard, Android 12 et plus : « reconfigurable ») : Ici (le
- * téléphone, par défaut), Maison, ou un lieu enregistré sur le site. Rien d'autre n'est réglé ici. Lancée par le
+ * téléphone : ce choix vaut accord pour sa position arrondie), Maison (par défaut, sans choix), ou un lieu enregistré sur le site. Rien d'autre n'est réglé ici. Lancée par le
  * lanceur avec l'identifiant du widget ; un identifiant qui n'est pas celui d'un widget Météo d'Igor ne change rien.
  */
 class MeteoWidgetConfig : ComponentActivity() {
@@ -54,9 +55,15 @@ class MeteoWidgetConfig : ComponentActivity() {
         val id = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
+        // Exportée (le lanceur l'ouvre) : seulement pour un widget Météo d'Igor, jamais pour un autre identifiant.
+        val fournisseur = runCatching { AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider }.getOrNull()
+        if (fournisseur != android.content.ComponentName(this, MeteoReceiver::class.java)) { finish(); return }
+        // Le verrou d'Igor choisi : les lieux enregistrés (leurs noms) ne se lisent pas sans le lever ; Ici et Maison restent.
+        val verrou = AppLock.mustAsk(this)
         setContent {
             var lieux by remember { mutableStateOf<List<LieuMeteo>>(emptyList()) }
             LaunchedEffect(Unit) {
+                if (verrou) return@LaunchedEffect
                 lieux = withTimeoutOrNull(8_000) {
                     runCatching { Site.client(this@MeteoWidgetConfig)?.let { c -> try { ClientMeteo(c.porte()).lieux() } finally { Site.keep(this@MeteoWidgetConfig, c) } } }.getOrNull()
                 } ?: emptyList()
@@ -66,6 +73,8 @@ class MeteoWidgetConfig : ComponentActivity() {
     }
 
     private fun choisis(id: Int, lieu: String) {
+        // Choisir Ici, avec la mention de la position arrondie, vaut accord : il est gardé.
+        if (lieu == LieuMeteo.ICI) work.igor.telephone.meteo.ConsentementIci.accepter(this)
         lifecycleScope.launch {
             val ok = runCatching {
                 val gid = GlanceAppWidgetManager(this@MeteoWidgetConfig).getGlanceIdBy(id)
@@ -85,8 +94,8 @@ private fun ChoixLieuWidget(lieux: List<LieuMeteo>, onChoix: (String) -> Unit) {
         Spacer(Modifier.height(10.dp))
         Text("Quel lieu pour ce widget ?", style = text.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium))
         Text("Toucher le widget ouvrira la météo de ce lieu.", style = text.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-        Option("Ici", "Là où est le téléphone (position arrondie à 1 km)") { onChoix(LieuMeteo.ICI) }
         Option("Maison", "La maison d'Igor") { onChoix(LieuMeteo.MAISON) }
+        Option("Ici", "Là où est le téléphone : sa position, arrondie à 1 km, part au site d'Igor pour la météo") { onChoix(LieuMeteo.ICI) }
         lieux.forEach { l -> Option(l.nom, "Lieu enregistré") { onChoix(l.id) } }
     }
 }

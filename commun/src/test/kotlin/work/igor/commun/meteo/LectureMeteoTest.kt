@@ -122,4 +122,12 @@ class LectureMeteoTest {
         assertEquals(listOf(LieuTrouve("Lyon", "Auvergne-Rhône-Alpes, France", 45.76, 4.83)), r)
         assertNull(LectureMeteo.lieux("""{"autre":[]}"""))
     }
+
+    @Test fun `les caracteres invisibles, bidi et C1 sont retires des textes`() {
+        assertEquals("Maison", LectureMeteo.propre("Mai\u200Bson\u202E", 60))
+        assertEquals("a b", LectureMeteo.propre("a\u0085b\u2066", 60))
+        val m = Moments.lis("""{"v":1,"a":1,"liste":[{"id":"x","niveau":"savoir","sujet":"maison","phrase":"Porte\u202e ouverte\u200d.","mot":null,"source":"S\u0091","depuis":1,"actions":[]}]}""")!!.liste.single()
+        assertEquals("Porte ouverte.", m.phrase)
+        assertEquals("S", m.source)
+    }
 }

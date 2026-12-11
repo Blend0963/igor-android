@@ -26,4 +26,10 @@ class OngletsMeteoTest {
         assertEquals("maison", OngletsMeteo.choisi("0b6b5a4e-12f3-4c7d-9a1e-3f2b8c9d0e99", o))
         assertEquals("ici", OngletsMeteo.choisi("maison", OngletsMeteo.de(emptyList(), procheMaison = true)))
     }
+
+    @Test fun `ici ne part jamais sans choix explicite`() {
+        assertEquals(false, ConsentementIci.davance(positionDuTelephone = false, accepte = false))
+        assertEquals(true, ConsentementIci.davance(positionDuTelephone = true, accepte = false))
+        assertEquals(true, ConsentementIci.davance(positionDuTelephone = false, accepte = true))
+    }
 }

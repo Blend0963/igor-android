@@ -213,13 +213,17 @@ class MainActivity : FragmentActivity() {
 
     /**
      * Les widgets d'Igor demandent l'écran Météo (`igor.meteo` : un lieu) ou un tableau (`igor.tableau` : son nom),
-     * relus ici. Ni la tablette ni l'autoradio.
+     * relus ici, seulement avec le jeton des widgets (JetonWidget). Ni la tablette ni l'autoradio.
      */
     private fun recoitWidget(i: Intent) {
         val lieu = i.getStringExtra(work.igor.telephone.widgets.OuvreWidget.EXTRA_METEO)
         val tableau = i.getStringExtra(work.igor.telephone.widgets.OuvreWidget.EXTRA_TABLEAU)
         i.removeExtra(work.igor.telephone.widgets.OuvreWidget.EXTRA_METEO); i.removeExtra(work.igor.telephone.widgets.OuvreWidget.EXTRA_TABLEAU)
-        if (DeviceRules.kiosk(Store(applicationContext).role)) return
+        // Exportée : sans le jeton des widgets, une autre application ne choisit pas l'écran. Ni la tablette, ni l'autoradio.
+        if (!work.igor.telephone.widgets.JetonWidget.egal(i.getStringExtra(work.igor.telephone.widgets.JetonWidget.EXTRA), work.igor.telephone.widgets.JetonWidget.de(this))) return
+        i.removeExtra(work.igor.telephone.widgets.JetonWidget.EXTRA)
+        val role = Store(applicationContext).role
+        if (DeviceRules.kiosk(role) || DeviceRules.car(role)) return
         if (lieu != null && work.igor.commun.meteo.LieuMeteo.idValide(lieu)) { meteoLieu = lieu; screen = Screen.Meteo }
         if (tableau != null && Regex("^[a-z0-9-]{1,60}$").matches(tableau)) { screen = Screen.Board; pendingGo = Go.Board(tableau, null) }
     }

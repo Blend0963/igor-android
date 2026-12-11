@@ -29,9 +29,14 @@ internal object WidgetData {
         val fresh = withTimeoutOrNull(12_000) {
             try { Site.client(context)?.let { c -> c.states().also { Site.keep(context, c) } } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         }
-        if (fresh != null) prefs.edit().putString("states", encode(fresh)).apply()
-        return fresh ?: prefs.getString("states", null)?.let(::decode)
+        // Gardé seulement si le téléphone est toujours appairé (l'oubli a pu passer pendant la lecture).
+        if (fresh != null && Store(context).saved != null) prefs.edit().putString("states", encode(fresh)).apply()
+        return fresh ?: gardes(context)
     }
+
+    /** La dernière lecture gardée, sans le site. */
+    fun gardes(context: Context): List<EntityState>? =
+        context.getSharedPreferences("igor-widgets", Context.MODE_PRIVATE).getString("states", null)?.let(::decode)
 
     private fun encode(states: List<EntityState>) = JsonArray(states.map {
         JsonObject(mapOf("entity_id" to JsonPrimitive(it.entityId), "state" to JsonPrimitive(it.state), "attributes" to it.attributes))

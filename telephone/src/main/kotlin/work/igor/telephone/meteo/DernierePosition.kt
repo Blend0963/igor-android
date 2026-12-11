@@ -52,3 +52,21 @@ object DernierePosition {
 
     fun oublie(ctx: Context) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
 }
+
+/**
+ * Le choix explicite d'« ici » (relecture de sécurité) : la position, arrondie à 1 km, ne part au site pour la météo
+ * qu'après que la personne a choisi Ici (widget Météo, ou l'onglet Ici et son bouton), ou si elle envoie déjà la
+ * position du téléphone (réglage « Position du téléphone »). Gardé avec la position : l'oubli de l'appairage l'efface.
+ */
+object ConsentementIci {
+    private const val PREFS = "igor-meteo"
+    private const val CLE = "ici-accepte"
+    const val PHRASE = "Votre position, arrondie à 1 km, part au site d'Igor pour la météo."
+
+    /** Ici peut-il être lu d'avance (sans que la personne touche l'onglet) ? */
+    fun davance(positionDuTelephone: Boolean, accepte: Boolean) = positionDuTelephone || accepte
+
+    fun accepte(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(CLE, false)
+    fun accepter(ctx: Context) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(CLE, true).apply() }
+    fun permis(ctx: Context) = davance(work.igor.telephone.position.PositionPrefs(ctx).phonePosition, accepte(ctx))
+}

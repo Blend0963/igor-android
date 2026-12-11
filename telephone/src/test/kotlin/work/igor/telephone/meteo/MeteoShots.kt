@@ -98,4 +98,8 @@ class MeteoFeuillesShots {
         MeteoVue(EtatMeteoEcran(Donnees.onglets, "ici", mapOf("ici" to PageMeteo.Erreur("La position du téléphone est inconnue : autorisez la position pour Igor, ou choisissez un autre lieu."))),
             ActionsMeteo(), maintenant, Donnees.zone)
     }
+
+    @Test fun accordIci() = paparazzi.snapshot {
+        MeteoVue(EtatMeteoEcran(Donnees.onglets, "ici", mapOf("ici" to PageMeteo.Accord)), ActionsMeteo(), maintenant, Donnees.zone)
+    }
 }

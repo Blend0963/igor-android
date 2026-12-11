@@ -82,6 +82,8 @@ object OngletsMeteo {
 sealed interface PageMeteo {
     data object Chargement : PageMeteo
     data class Erreur(val raison: String) : PageMeteo
+    /** Ici, la première fois : la position ne part qu'après l'accord de la personne. */
+    data object Accord : PageMeteo
     /** [titre] : « Maison », « Ici · Levallois-Perret », « Vous êtes à la maison »… ; [lu] : quand le téléphone l'a lue. */
     data class Prete(val m: MeteoComplete, val titre: String, val lu: Long) : PageMeteo
 }
@@ -110,6 +112,7 @@ class ActionsMeteo(
     val onConfirmeRetrait: (String) -> Unit = {},
     val onFerme: () -> Unit = {},
     val onRelire: () -> Unit = {},
+    val onAccepter: () -> Unit = {},
 )
 
 private val FR = Locale.FRENCH
@@ -123,6 +126,11 @@ fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId)
             OngletsLieux(e, a)
             when (val p = e.pages[e.choisi] ?: PageMeteo.Chargement) {
                 PageMeteo.Chargement -> Text("Lecture de la météo…", style = txt.copy(color = IgorColors.pale), modifier = Modifier.padding(18.dp))
+                PageMeteo.Accord -> Column(Modifier.padding(18.dp)) {
+                    Text(ConsentementIci.PHRASE, style = txt.copy(fontSize = 16.sp))
+                    Text("Le site ne l'écrit jamais dans son journal. Vous pouvez toujours choisir Maison ou un lieu enregistré.", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 6.dp))
+                    Bouton("Accepter", a.onAccepter, Modifier.padding(top = 14.dp), SorteBouton.PRINCIPAL)
+                }
                 is PageMeteo.Erreur -> Column(Modifier.padding(18.dp)) {
                     Text(p.raison, style = txt.copy(color = IgorColors.pale))
                     Bouton("Réessayer", a.onRelire, Modifier.padding(top = 12.dp))

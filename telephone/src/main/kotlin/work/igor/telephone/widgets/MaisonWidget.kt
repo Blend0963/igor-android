@@ -58,8 +58,14 @@ class ToggleAction : ActionCallback {
         }
         val entity = parameters[ENTITY] ?: return
         val service = parameters[SERVICE] ?: return
-        // Jamais une serrure, une alarme ou un portail depuis l'écran d'accueil, même si un widget ancien le demandait.
-        if (entity.substringBefore('.') !in setOf("light", "cover", "fan") || "portail" in entity || "garage" in entity) return
+        // L'état gardé fait foi, pas les paramètres : jamais une serrure, une alarme ou un portail depuis l'écran
+        // d'accueil (ils ouvrent l'application), et seulement le service du domaine de l'entité.
+        val etat = WidgetData.gardes(context)?.firstOrNull { it.entityId == entity }
+        if (etat != null && EtatMaisonWidget.ouvreAppli(etat)) {
+            context.startActivity(android.content.Intent(context, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        if (!EtatMaisonWidget.gestePermis(etat, service)) return
         Site.client(context)?.let { c -> runCatching { c.service(service, listOf(entity)) }; Site.keep(context, c) }
         WidgetData.refreshAll(context)
     }

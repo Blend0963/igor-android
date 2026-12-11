@@ -6,7 +6,6 @@ import work.igor.commun.Porte
 import work.igor.commun.SiteException
 import work.igor.commun.montre.ClientMontre
 import work.igor.commun.montre.MeteoSite
-import java.net.URLEncoder
 
 /**
  * La météo d'Igor et les moments du widget vivant, par la porte signée du site (conception « météo et widgets »,
@@ -51,7 +50,7 @@ class ClientMeteo(private val porte: Porte) {
     suspend fun cherche(q: String): List<LieuTrouve> {
         val propre = LectureMeteo.propre(q, 200)
         if (propre.length !in 2..80) throw SiteException(400, "Tapez de 2 à 80 caractères.")
-        return lis("$BASE/chercher?q=${URLEncoder.encode(propre, "UTF-8")}", LectureMeteo::trouves)
+        return lis("$BASE/chercher?q=${encode(propre)}", LectureMeteo::trouves)
     }
 
     suspend fun moment(): MomentListe = lis("/site/app/moment", Moments::lis)
@@ -64,6 +63,20 @@ class ClientMeteo(private val porte: Porte) {
 
     companion object {
         const val BASE = "/site/app/meteo"
+
+        /**
+         * Encode tout sauf les caractères non réservés (RFC 3986 : lettres ASCII, chiffres, `-._~`), en UTF-8, `%XX`
+         * majuscules : aucune couche (transport, mandataire, site) n'a plus rien à réécrire, et le chemin signé reste
+         * exactement celui reçu (l'apostrophe en `%27`, l'espace en `%20`, jamais `+`).
+         */
+        fun encode(s: String): String = buildString {
+            for (b in s.toByteArray(Charsets.UTF_8)) {
+                val c = (b.toInt() and 0xff)
+                val ch = c.toChar()
+                if (c < 0x80 && (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch in "-._~")) append(ch)
+                else append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
+            }
+        }
 
         fun plausible(lat: Double?, lon: Double?) =
             lat != null && lon != null && lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0

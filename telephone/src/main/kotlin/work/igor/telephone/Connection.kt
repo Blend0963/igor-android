@@ -233,7 +233,9 @@ class ConnectionService : Service() {
                 is Event.Voiture -> work.igor.telephone.socle.MonteeLink.voitureEnMarche(e.marche)
                 is Event.Autoradio -> work.igor.telephone.socle.MonteeLink.autoradioEnLigne(e.enLigne)
                 // Le widget vivant (conception météo et widgets § 4.3) : gardé, puis les deux widgets se redessinent.
-                is Event.Moment -> scope.launch { runCatching { work.igor.telephone.widgets.DonneesMoments.recu(this@ConnectionService, e.liste) } }
+                is Event.Moment -> scope.launch {
+                    try { work.igor.telephone.widgets.DonneesMoments.recu(this@ConnectionService, e.liste) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) {}
+                }
                 // La batterie et l'écran : DeviceStateReporter (PositionLink), à chaque changement notable.
                 else -> {}
             }

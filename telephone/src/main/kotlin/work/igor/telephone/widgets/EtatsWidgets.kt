@@ -86,10 +86,24 @@ data class EtatMaisonWidget(val dashboard: Dashboard, val tuiles: List<TuileWidg
             return EtatMaisonWidget(d, d.tiles.take(4).map { t -> TuileWidget(t, parId[t.entityId]?.let(::ouvreAppli) ?: true) })
         }
 
+        /** Ce que dit l'identifiant d'un volet qui est en fait un portail (sans classe d'appareil). */
+        private val NOMS_PORTES = listOf("portail", "portillon", "barriere", "gate", "garage")
+
+        /** Les seuls gestes d'un widget, par domaine. */
+        private val GESTES = mapOf(
+            "light" to setOf("light.toggle"),
+            "fan" to setOf("fan.toggle"),
+            "cover" to setOf("cover.open_cover", "cover.close_cover"),
+        )
+
         fun ouvreAppli(s: EntityState): Boolean = when (s.domain) {
             "lock", "alarm_control_panel" -> true
-            "cover" -> (s.attributes["device_class"] as? JsonPrimitive)?.content in PORTES || "portail" in s.entityId || "garage" in s.entityId
-            else -> false
+            "cover" -> (s.attributes["device_class"] as? JsonPrimitive)?.content in PORTES || NOMS_PORTES.any { it in s.entityId }
+            else -> s.domain !in GESTES
         }
+
+        /** Un geste permis depuis l'écran d'accueil : l'entité connue, pas un portail ni une serrure, le service de son domaine. */
+        fun gestePermis(s: EntityState?, service: String): Boolean =
+            s != null && !ouvreAppli(s) && service in GESTES[s.domain].orEmpty()
     }
 }

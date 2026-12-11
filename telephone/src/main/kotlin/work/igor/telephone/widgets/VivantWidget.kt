@@ -77,14 +77,20 @@ object DonneesMoments {
         return EtatVivantWidget.Pret(p.getString("liste", null)?.let(Moments::lis))
     }
 
+    /** L'instant d'une liste, ramené à maintenant s'il est à plus de 5 min devant (une horloge du site en avance ne bloque rien). */
+    fun borne(a: Long, maintenant: Long): Long = if (a > maintenant + 5 * 60_000L) maintenant else a
+
+    /** Gardé seulement si le téléphone est toujours appairé (l'oubli a pu passer pendant la lecture). */
     private fun garde(ctx: Context, l: MomentListe) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("liste", Moments.ecris(l)).putLong("lu", System.currentTimeMillis()).apply()
+        if (Store(ctx).saved == null) return
+        val maintenant = System.currentTimeMillis()
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("liste", Moments.ecris(l.copy(a = borne(l.a, maintenant)))).putLong("lu", maintenant).apply()
     }
 
     /** Un moment poussé par le flux : gardé (jamais plus vieux que le précédent), puis les deux widgets se redessinent. */
     suspend fun recu(ctx: Context, l: MomentListe) {
         val avant = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("liste", null)?.let(Moments::lis)
-        if (avant != null && avant.a > l.a) return
+        if (avant != null && avant.a > borne(l.a, System.currentTimeMillis())) return
         garde(ctx, l)
         runCatching { VivantWidget().updateAll(ctx) }
         runCatching { VivantLoisirsWidget().updateAll(ctx) }
@@ -103,7 +109,8 @@ open class VivantWidget internal constructor(
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = donnees ?: DonneesMoments.charge(context)
         val v = verrou ?: (AppLock.mode(context) != LockMode.None)
-        provideContent { ContenuVivantWidget(d, loisirs, v, LocalSize.current, heure ?: LocalTime.now().hour) }
+        val jeton = JetonWidget.de(context)
+        provideContent { ContenuVivantWidget(d, loisirs, v, LocalSize.current, heure ?: LocalTime.now().hour, jeton) }
     }
 }
 
@@ -116,7 +123,7 @@ class VivantReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget:
 class VivantLoisirsReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = VivantLoisirsWidget() }
 
 @Composable
-fun ContenuVivantWidget(d: EtatVivantWidget, loisirs: Boolean, verrou: Boolean, taille: DpSize, heure: Int) {
+fun ContenuVivantWidget(d: EtatVivantWidget, loisirs: Boolean, verrou: Boolean, taille: DpSize, heure: Int, jeton: String) {
     val titre = if (loisirs) "Igor · loisirs et homelab" else "Igor"
     if (d !is EtatVivantWidget.Pret) { CarteWidget(GlanceModifier.fillMaxSize()) { OuvrezIgorWidget(titre) }; return }
     val a = VivantAffiche.de(d.liste, loisirs, verrou)
@@ -142,7 +149,7 @@ fun ContenuVivantWidget(d: EtatVivantWidget, loisirs: Boolean, verrou: Boolean, 
                 m.actions.forEachIndexed { i, act ->
                     if (i > 0) Spacer(GlanceModifier.width(6.dp))
                     Box(GlanceModifier.background(if (i == 0) S.fondClair else S.carte2).cornerRadius(15.dp).padding(horizontal = 12.dp, vertical = 6.dp)
-                        .clickable(OuvreWidget.de(act.ouvre, m.phrase))) {
+                        .clickable(OuvreWidget.de(act.ouvre, m.phrase, jeton))) {
                         Text(act.label, style = S.t(12, if (i == 0) S.texteSombre else S.texte, FontWeight.Medium), maxLines = 1)
                     }
                 }

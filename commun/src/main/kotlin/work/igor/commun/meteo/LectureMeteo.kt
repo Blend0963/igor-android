@@ -180,9 +180,16 @@ object LectureMeteo {
         return try { Json.parseToJsonElement(s) as? JsonObject } catch (_: Exception) { null }
     }
 
-    /** Un texte d'une ligne : caractères de contrôle remplacés, espaces resserrés, coupé à [max]. */
+    private val CONTROLE = Regex("\\p{Cc}")
+    private val FORMAT = Regex("\\p{Cf}")
+    private val ESPACES = Regex("\\s+")
+
+    /**
+     * Un texte d'une ligne : les caractères de contrôle (C0 et C1) deviennent des espaces, les caractères de format
+     * (bidi, sans-largeur) sont retirés, les espaces resserrés, coupé à [max].
+     */
     fun propre(s: String, max: Int): String =
-        s.replace(Regex("\\p{Cntrl}"), " ").replace(Regex("\\s+"), " ").trim().take(max).trim()
+        s.replace(CONTROLE, " ").replace(FORMAT, "").replace(ESPACES, " ").trim().take(max).trim()
 
     private fun JsonObject.prim(k: String): JsonPrimitive? = (get(k) as? JsonPrimitive)
     private fun JsonObject.num(k: String): Double? = prim(k)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it.isFinite() }

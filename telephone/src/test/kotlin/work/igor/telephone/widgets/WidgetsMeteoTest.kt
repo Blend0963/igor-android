@@ -112,4 +112,35 @@ class WidgetsMeteoTest {
         assertEquals(p, PositionGardee.relis(p.ecris()))
         assertNull(PositionGardee.relis("n'importe quoi"))
     }
+
+    @Test fun `un portail, un portillon ou une barriere ouvrent l application, meme sans classe`() {
+        for (id in listOf("cover.portail_entree", "cover.gate", "cover.portillon", "cover.barriere", "cover.garage")) assertTrue(id, EtatMaisonWidget.ouvreAppli(e(id, "closed")))
+        assertFalse(EtatMaisonWidget.ouvreAppli(e("cover.volets", "open")))
+    }
+
+    @Test fun `un geste du widget n est permis que s il correspond au domaine de l entite`() {
+        assertTrue(EtatMaisonWidget.gestePermis(e("light.salon", "off"), "light.toggle"))
+        assertTrue(EtatMaisonWidget.gestePermis(e("fan.chambre", "off"), "fan.toggle"))
+        assertTrue(EtatMaisonWidget.gestePermis(e("cover.volets", "open"), "cover.close_cover"))
+        assertFalse(EtatMaisonWidget.gestePermis(e("light.salon", "off"), "lock.unlock"))
+        assertFalse(EtatMaisonWidget.gestePermis(e("light.salon", "off"), "fan.toggle"))
+        assertFalse(EtatMaisonWidget.gestePermis(e("cover.volets", "open"), "cover.toggle"))
+        assertFalse(EtatMaisonWidget.gestePermis(e("cover.portail", "closed"), "cover.open_cover"))
+        assertFalse(EtatMaisonWidget.gestePermis(e("lock.porte", "locked"), "lock.toggle"))
+        assertFalse(EtatMaisonWidget.gestePermis(null, "light.toggle"))
+    }
+
+    @Test fun `l instant d une liste recue est borne a maintenant plus 5 min`() {
+        assertEquals(1_000L, DonneesMoments.borne(1_000L, 2_000L))
+        assertEquals(2_000L + 299_000L, DonneesMoments.borne(2_000L + 299_000L, 2_000L))
+        assertEquals(2_000L, DonneesMoments.borne(2_000L + 3_600_000L, 2_000L))
+    }
+
+    @Test fun `le jeton des widgets se compare entier`() {
+        assertTrue(JetonWidget.egal("a".repeat(32), "a".repeat(32)))
+        assertFalse(JetonWidget.egal("a".repeat(32), "a".repeat(31) + "b"))
+        assertFalse(JetonWidget.egal(null, "a".repeat(32)))
+        assertFalse(JetonWidget.egal("", ""))
+        assertTrue(JetonWidget.nouveau().matches(Regex("^[0-9a-f]{64}$")))
+    }
 }

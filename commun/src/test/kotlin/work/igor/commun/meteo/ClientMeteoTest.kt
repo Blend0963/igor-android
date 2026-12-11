@@ -83,7 +83,7 @@ class ClientMeteoTest {
         val p = PorteScript(200 to """{"ok":true,"lieux":[{"nom":"Saint-Étienne","detail":"France","lat":45.43,"lon":4.39}]}""")
         val r = ClientMeteo(p).cherche(" Saint-Étienne & co ")
         assertEquals("Saint-Étienne", r.single().nom)
-        assertEquals("/site/app/meteo/chercher?q=Saint-%C3%89tienne+%26+co", p.appels.single().second)
+        assertEquals("/site/app/meteo/chercher?q=Saint-%C3%89tienne%20%26%20co", p.appels.single().second)
         try { ClientMeteo(p).cherche("a"); fail() } catch (e: SiteException) { assertEquals(400, e.status) }
     }
 
@@ -91,5 +91,36 @@ class ClientMeteoTest {
         val p = PorteScript(200 to """{"v":1,"a":5,"liste":[]}""")
         assertEquals(MomentListe(5, emptyList()), ClientMeteo(p).moment())
         assertEquals("/site/app/moment", p.appels.single().second)
+    }
+
+    @Test fun `la recherche n encode rien que le transport ou le site re-encoderaient, et le chemin signe est celui envoye`() = runTest {
+        val keys = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(java.security.spec.ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        val envois = mutableListOf<Pair<String, Map<String, String>>>()
+        val t = object : work.igor.commun.Transport {
+            override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): Answer {
+                envois += url to headers
+                return Answer(200, """{"ok":true,"lieux":[]}""")
+            }
+        }
+        val site = work.igor.commun.SiteAddress("igor.example", "https://igor.example")
+        val c = work.igor.commun.SiteClient(site, work.igor.commun.JcaSigner(keys.private, keys.public), t, "0123456789abcdef01234567", clock = { 1_000_000L })
+        for ((q, attendu) in listOf(
+            "L'Isle-sur-la-Sorgue" to "/site/app/meteo/chercher?q=L%27Isle-sur-la-Sorgue",
+            "Villeneuve d'Ascq" to "/site/app/meteo/chercher?q=Villeneuve%20d%27Ascq",
+        )) {
+            envois.clear()
+            ClientMeteo(c.porte()).cherche(q)
+            val (url, h) = envois.single()
+            assertEquals("https://igor.example$attendu", url)
+            // Rien que des caractères qu'aucune couche ne réécrit : la requête part telle quelle.
+            val uri = java.net.URI(url)
+            assertEquals(attendu, uri.rawPath + "?" + uri.rawQuery)
+            assertTrue(attendu.substringAfter("?q=").all { it.isLetterOrDigit() || it in "-._~%" })
+            val texte = work.igor.commun.Protocol.signingString("0123456789abcdef01234567", "GET", "igor.example", attendu, h["X-Igor-Time"]!!.toLong(), h["X-Igor-Nonce"]!!, work.igor.commun.Protocol.bodyHash(ByteArray(0)))
+            val ok = java.security.Signature.getInstance("SHA256withECDSA").apply { initVerify(keys.public); update(texte.toByteArray()) }
+                .verify(java.util.Base64.getDecoder().decode(h["X-Igor-Signature"]))
+            assertTrue(q, ok)
+        }
+        assertEquals("a%2Bb%2Fc%3Fd%23e%C3%A9~", ClientMeteo.encode("a+b/c?d#eé~"))
     }
 }

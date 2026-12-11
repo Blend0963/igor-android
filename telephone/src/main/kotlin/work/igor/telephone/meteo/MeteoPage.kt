@@ -41,6 +41,8 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
 
     suspend fun charge(id: String, force: Boolean = false) {
         if (!force && pages[id] is PageMeteo.Prete) return
+        // Ici ne part jamais sans choix explicite : la première fois, la page demande l'accord.
+        if (id == LieuMeteo.ICI && !ConsentementIci.permis(ctx)) { pages = pages + (id to PageMeteo.Accord); return }
         if (pages[id] !is PageMeteo.Prete) pages = pages + (id to PageMeteo.Chargement)
         val pos = if (id == LieuMeteo.ICI) DernierePosition.lis(ctx) else null
         if (id == LieuMeteo.ICI && pos == null) {
@@ -66,7 +68,8 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
     LaunchedEffect(Unit) {
         relisLieux()
         // Ici d'abord en arrière-plan : il dit si le téléphone est à la maison (une seule page alors).
-        if (actuel != LieuMeteo.ICI) launch { charge(LieuMeteo.ICI) }
+        // Seulement avec l'accord déjà donné (ou la position du téléphone envoyée) : sinon Ici attend qu'on le touche.
+        if (actuel != LieuMeteo.ICI && ConsentementIci.permis(ctx)) launch { charge(LieuMeteo.ICI) }
     }
     LaunchedEffect(actuel) { charge(actuel) }
     BackHandler { if (feuille != null) feuille = null else onRetour() }
@@ -112,6 +115,7 @@ fun MeteoPage(depart: String?, onRetour: () -> Unit) {
             },
             onFerme = { feuille = null },
             onRelire = { scope.launch { charge(actuel, force = true) } },
+            onAccepter = { ConsentementIci.accepter(ctx); scope.launch { charge(LieuMeteo.ICI, force = true) } },
         ),
         System.currentTimeMillis(), ZoneId.systemDefault(),
     )

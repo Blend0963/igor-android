@@ -51,13 +51,13 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /*
- * Le widget Météo (croquis 97 ; conception « météo et widgets », § 5) : le lieu choisi à la pose (Ici par défaut,
- * Maison, ou un lieu enregistré : MeteoWidgetConfig), qui grandit en ajoutant des lignes (2×1, 2×2, 4×2, 4×3). Lu par
+ * Le widget Météo (croquis 97 ; conception « météo et widgets », § 5) : le lieu choisi à la pose (Maison par défaut,
+ * Ici — ce choix vaut accord pour la position arrondie —, ou un lieu enregistré : MeteoWidgetConfig), qui grandit en ajoutant des lignes (2×1, 2×2, 4×2, 4×3). Lu par
  * la porte signée du site, gardé 10 min par lieu (le corps du site, qui n'a jamais de coordonnées). Toucher : l'écran
  * Météo sur ce lieu.
  */
 
-/** Le lieu choisi pour ce widget (son état Glance) ; absent : Ici. */
+/** Le lieu choisi pour ce widget (son état Glance) ; absent : Maison (Ici ne part jamais sans choix explicite). */
 internal val LIEU_WIDGET = stringPreferencesKey("lieu")
 
 sealed interface EtatMeteoWidget {
@@ -86,13 +86,16 @@ object DonneesMeteoWidget {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val garde = p.getString("m:$lieu", null)?.let(LectureMeteo::lis)
         if (garde != null && System.currentTimeMillis() - p.getLong("lu:$lieu", 0) in 0..FRAIS_MS) return EtatMeteoWidget.Pret(garde)
+        // Ici sans accord (oublié avec l'appairage) : rien ne part, le widget demande de rechoisir son lieu.
+        if (lieu == LieuMeteo.ICI && !work.igor.telephone.meteo.ConsentementIci.accepte(ctx)) return EtatMeteoWidget.Indisponible("Touchez longuement le widget pour rechoisir son lieu.")
         val pos = if (lieu == LieuMeteo.ICI) DernierePosition.lis(ctx) ?: return garde?.let { EtatMeteoWidget.Pret(it) } ?: EtatMeteoWidget.SansPosition else null
         val r = withTimeoutOrNull(12_000) {
             try {
                 val c = Site.client(ctx) ?: return@withTimeoutOrNull EtatMeteoWidget.OuvrezIgor
                 try {
                     val (m, corps) = ClientMeteo(c.porte()).meteoEtCorps(lieu, pos?.lat, pos?.lon)
-                    p.edit().putString("m:$lieu", corps).putLong("lu:$lieu", System.currentTimeMillis()).apply()
+                    // Gardé seulement si le téléphone est toujours appairé (l'oubli a pu passer pendant la lecture).
+                    if (Store(ctx).saved != null) p.edit().putString("m:$lieu", corps).putLong("lu:$lieu", System.currentTimeMillis()).apply()
                     EtatMeteoWidget.Pret(m)
                 } finally { Site.keep(ctx, c) }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: SiteException) {
@@ -123,11 +126,12 @@ class MeteoWidget(private val donnees: EtatMeteoWidget? = null, private val lieu
     override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val lieu = lieuEssai ?: getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[LIEU_WIDGET]?.takeIf { LieuMeteo.idValide(it) } ?: LieuMeteo.ICI
+        val lieu = lieuEssai ?: getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[LIEU_WIDGET]?.takeIf { LieuMeteo.idValide(it) } ?: LieuMeteo.MAISON
         val d = donnees ?: DonneesMeteoWidget.charge(context, lieu)
+        val jeton = JetonWidget.de(context)
         provideContent {
             val choisi = lieuEssai ?: currentState<Preferences>()[LIEU_WIDGET]?.takeIf { LieuMeteo.idValide(it) } ?: lieu
-            ContenuMeteoWidget(d, choisi, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault())
+            ContenuMeteoWidget(d, choisi, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton)
         }
     }
 }
@@ -137,9 +141,9 @@ class MeteoReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: 
 private fun deg(v: Double?) = v?.let { "${it.roundToInt()}°" } ?: "—"
 
 @Composable
-fun ContenuMeteoWidget(d: EtatMeteoWidget, lieu: String, taille: DpSize, maintenant: Long, zone: ZoneId) {
+fun ContenuMeteoWidget(d: EtatMeteoWidget, lieu: String, taille: DpSize, maintenant: Long, zone: ZoneId, jeton: String) {
     val forme = FormesWidgets.meteo(taille.width.value, taille.height.value)
-    CarteWidget(GlanceModifier.fillMaxSize().clickable(OuvreWidget.meteo(lieu))) {
+    CarteWidget(GlanceModifier.fillMaxSize().clickable(OuvreWidget.meteo(lieu, jeton))) {
         when (d) {
             EtatMeteoWidget.OuvrezIgor -> OuvrezIgorWidget("Météo")
             EtatMeteoWidget.SansPosition -> OuvrezIgorWidget("Météo · Ici", "Position inconnue : ouvrez Igor.")
