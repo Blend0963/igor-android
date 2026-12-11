@@ -322,6 +322,34 @@ class LecteurMontreTest {
         assertEquals(68, (lu as Lu.Autre).type)
     }
 
+    // ---------- METRICS et HRV : un fichier ne donne pas des milliers de jours ----------
+
+    @Test
+    fun `METRICS etale sur des milliers de dates ne donne que 31 jours autour de sa creation`() {
+        val jours = jours(FabriqueFit.metriquesEtalees(5_000))
+        assertTrue("${jours.size} jours", jours.size <= 31)
+        assertTrue(jours.isNotEmpty())
+        val cree = FabriqueFit.QUAND_METRIQUES.atZone(paris).toLocalDate()
+        jours.forEach { assertTrue(it.date, kotlin.math.abs(java.time.LocalDate.parse(it.date).toEpochDay() - cree.toEpochDay()) <= 31) }
+        // Le jour de la création, lui, est toujours gardé.
+        assertTrue(jours.any { it.date == cree.toString() })
+    }
+
+    @Test
+    fun `HRV etale sur des milliers de dates ne donne que 31 jours autour de sa creation`() {
+        val jours = jours(FabriqueFit.vfcEtalee(5_000))
+        assertTrue("${jours.size} jours", jours.size <= 31)
+        val cree = FabriqueFit.QUAND_VFC.atZone(paris).toLocalDate()
+        jours.forEach { assertTrue(it.date, kotlin.math.abs(java.time.LocalDate.parse(it.date).toEpochDay() - cree.toEpochDay()) <= 31) }
+        assertTrue(jours.any { it.date == cree.toString() })
+    }
+
+    @Test
+    fun `METRICS de quelques jours autour de sa creation les garde tous`() {
+        assertEquals(5, jours(FabriqueFit.metriquesEtalees(5)).size)
+        assertEquals(5, jours(FabriqueFit.vfcEtalee(5)).size)
+    }
+
     // ---------- Les messages inconnus ----------
 
     @Test

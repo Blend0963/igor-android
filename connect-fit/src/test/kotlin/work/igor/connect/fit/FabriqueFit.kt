@@ -523,6 +523,31 @@ object FabriqueFit {
         return FitFile(r).outgoingMessage
     }
 
+    /**
+     * Un METRICS fabriqué qui couvre [jours] dates, une charge par jour, centrées sur sa création (QUAND_METRIQUES) :
+     * de quoi vérifier que le Lecteur ne tire pas des milliers de jours d'un seul fichier.
+     */
+    fun metriquesEtalees(jours: Int): ByteArray {
+        val t = QUAND_METRIQUES.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.METRICS, t)
+        for (k in 0 until jours) {
+            r += FitTrainingLoad.Builder().setTimestamp(t + (k - jours / 2) * 86_400L).setTrainingLoadAcute(100 + k % 50).build(2)
+        }
+        return FitFile(r).outgoingMessage
+    }
+
+    /** Un HRV fabriqué qui couvre [jours] dates, un résumé par jour, centrées sur sa création (QUAND_VFC). */
+    fun vfcEtalee(jours: Int): ByteArray {
+        val t = QUAND_VFC.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.HRV_STATUS, t)
+        for (k in 0 until jours) {
+            r += FitHrvStatusSummary.Builder().setTimestamp(t + (k - jours / 2) * 86_400L).setLastNightAverage(40f + k % 20).build(2)
+        }
+        return FitFile(r).outgoingMessage
+    }
+
     /** 2026-06-12 06:30 à Paris. */
     val QUAND_VFC: Instant = Instant.parse("2026-06-12T04:30:00Z")
 

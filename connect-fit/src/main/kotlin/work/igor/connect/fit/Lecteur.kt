@@ -60,6 +60,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -111,6 +112,8 @@ object Lecteur {
     private const val PUISSANCE_MAX = 4_000
     private val TEMPERATURE = -40.0..85.0
     private val VFC_MS = 1..500
+    /** Un fichier METRICS ou HRV : ses dates à ±31 jours de sa création, 31 au plus. */
+    private const val JOURS_AUTOUR = 31
     private const val CHARGE_MAX = 100_000
     private val AGE_FORME = 5..120
 
@@ -560,7 +563,8 @@ object Lecteur {
                 else -> Unit
             }
         }
-        return parJour.filterValues { it != Forme() }.map { (d, f) -> Jour(date = d.toString(), points = emptyList(), forme = f) }
+        return autourDe(parJour.filterValues { it != Forme() }, cree, zone)
+            .map { (d, f) -> Jour(date = d.toString(), points = emptyList(), forme = f) }
             .takeIf { it.isNotEmpty() }
     }
 
@@ -587,7 +591,25 @@ object Lecteur {
             )
             if (v != Vfc()) parJour[date(t, zone)] = v
         }
-        return parJour.map { (d, v) -> Jour(date = d.toString(), points = emptyList(), vfc = v) }.takeIf { it.isNotEmpty() }
+        return autourDe(parJour, id.timeCreated, zone)
+            .map { (d, v) -> Jour(date = d.toString(), points = emptyList(), vfc = v) }.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Un fichier METRICS ou HRV ne donne que les dates à ±[JOURS_AUTOUR] jours de sa création ([creeS], en secondes),
+     * et [JOURS_AUTOUR] au plus : les plus proches de la création. Sans date de création, les [JOURS_AUTOUR] plus
+     * récentes. Un fichier abîmé ou forgé ne fait donc pas annoncer des milliers de jours.
+     */
+    private fun <T> autourDe(parJour: Map<LocalDate, T>, creeS: Long?, zone: ZoneId): List<Pair<LocalDate, T>> {
+        val gardees = if (creeS == null) {
+            parJour.keys.sorted().takeLast(JOURS_AUTOUR)
+        } else {
+            val cree = date(creeS, zone).toEpochDay()
+            parJour.keys.filter { abs(it.toEpochDay() - cree) <= JOURS_AUTOUR }
+                .sortedWith(compareBy({ abs(it.toEpochDay() - cree) }, { it }))
+                .take(JOURS_AUTOUR)
+        }
+        return gardees.sorted().map { it to parJour.getValue(it) }
     }
 
     // ---------- Les nuits ----------
