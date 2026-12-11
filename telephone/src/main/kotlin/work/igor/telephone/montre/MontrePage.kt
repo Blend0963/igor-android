@@ -294,9 +294,18 @@ fun MontrePage(onRetour: () -> Unit) {
         if (c.reglages.maisonPoignet && tuilesMaison.isEmpty())
             tuilesMaison = withContext(Dispatchers.IO) { MaisonMontre.choisissables(ctx) }.map { TuileChoix(it.entity!!, it.name ?: House.store.states.value[it.entity]?.name ?: it.entity!!) }
     }
-    BackHandler { onRetour() }
+    var diagnosticOuvert by remember { mutableStateOf(false) }
+    val diagnostic by Montre.diagnostic.collectAsState()
+    BackHandler { if (diagnosticOuvert) diagnosticOuvert = false else onRetour() }
     PageCoeur {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (diagnosticOuvert) Box(Modifier.weight(1f).fillMaxWidth()) {
+            DiagnosticMontreVue(diagnostic, etat, { texte ->
+                val presse = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                val copie = runCatching { presse?.setPrimaryClip(android.content.ClipData.newPlainText("Diagnostic de la montre", texte)) }.isSuccess
+                // Android 13 et plus montre lui-même que c'est copié.
+                if (copie && android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(ctx, "Diagnostic copié", android.widget.Toast.LENGTH_SHORT).show()
+            }) { diagnosticOuvert = false }
+        } else Box(Modifier.weight(1f).fillMaxWidth()) {
             MontreReglagesVue(etat, c.reglages, c.site, System.currentTimeMillis(), zone, ActionsMontre(
                 onReglages = { r -> c.reglages = r; Montre.reglages(ctx, r) },
                 onSite = { s ->
@@ -321,6 +330,7 @@ fun MontrePage(onRetour: () -> Unit) {
                     }
                 },
                 onImporter = { runCatching { ctx.startActivity(android.content.Intent(ctx, ImportGadgetbridgeActivity::class.java)) } },
+                onDiagnostic = { diagnosticOuvert = true },
             ), onRetour, tuilesMaison)
         }
     }

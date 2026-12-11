@@ -46,6 +46,8 @@ class ActionsMontre(
     val onEffacerTout: (() -> Unit)? = null,
     /** Ouvre « Importer l'historique de Gadgetbridge » ; null : pas de bouton. */
     val onImporter: (() -> Unit)? = null,
+    /** Ouvre « Diagnostic de la montre » ; null : pas de bouton. */
+    val onDiagnostic: (() -> Unit)? = null,
 )
 
 private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02d".format(m % 60)}"
@@ -79,11 +81,13 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                     ).forEachIndexed { i, t -> Text("${i + 1}. $t", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 6.dp)) }
                     Bouton("Appairer", a.onAppairer, Modifier.padding(top = 12.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
                 }
-                else -> Tuile(e.nom, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), droite = e.batterie?.let { "batterie $it %" }) {
+                else -> Tuile(e.nom, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(),
+                    droite = e.batterie?.let { "batterie $it %" + if (e.enCharge == true) " · en charge" else "" } ?: "en charge".takeIf { e.enCharge == true }) {
                     Sous(listOfNotNull(
                         if (e.connectee) "connectée" else "hors de portée",
                         e.derniereSynchro?.let { "synchronisée ${quand(it, maintenant, zone)}" },
                     ).joinToString(" · "))
+                    e.micrologiciel?.let { Sous("micrologiciel $it", IgorColors.sourd, 1) }
                     val f = e.file
                     if (f.enAttente > 0) Sous("${f.enAttente} envoi${if (f.enAttente > 1) "s" else ""} en attente vers le site" + (f.arret?.let { " : ${it.phrase}" } ?: ""), IgorColors.ambre)
                     if (f.misDeCote > 0) Sous("${f.misDeCote} refusé${if (f.misDeCote > 1) "s" else ""} par le site (gardé${if (f.misDeCote > 1) "s" else ""} sur le téléphone)", IgorColors.sourd)
@@ -146,6 +150,13 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                 Text("Vos séances, nuits et jours gardés par Gadgetbridge : exportez-les (Gadgetbridge › Réglages › Gestion des données › Exporter), puis choisissez le zip.",
                     style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
                 Bouton("Importer l'historique de Gadgetbridge", importer, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth())
+            }
+
+            a.onDiagnostic?.let { diagnostic ->
+                Section("Premier essai")
+                Text("Ce que la montre annonce d'elle-même (protocole, capacités, fichiers), à copier après votre premier essai. Rien de personnel.",
+                    style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+                Bouton("Diagnostic de la montre", diagnostic, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth())
             }
 
             Section("Confidentialité")

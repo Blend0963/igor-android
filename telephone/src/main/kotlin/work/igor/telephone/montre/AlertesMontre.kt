@@ -17,9 +17,8 @@ import work.igor.commun.montre.RecuMontre
 import work.igor.commun.montre.Seuils
 import work.igor.commun.montre.SorteAlerte
 import work.igor.commun.montre.alertes
-import work.igor.commun.montre.injoignable
+import work.igor.commun.montre.VeilleInjoignable
 import work.igor.commun.montre.nuitCourte
-import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Notifier
 import work.igor.telephone.MainActivity
 import work.igor.telephone.Notices
@@ -48,15 +47,14 @@ object PhrasesAlertes {
         "Durée ${Formats.duree(dureeS)}. Touchez pour l'ouvrir.",
     )
 
-    fun montre(depuisMs: Long): TexteAlerte = TexteAlerte(
-        SorteAlerteMontre.Montre, "Montre injoignable depuis ${Formats.heures((depuisMs / 1000).toInt())}", "Bluetooth coupé, ou la montre est loin.",
-    )
+    /** Aucune détection du mode furtif (la montre ne le dit pas) : seulement qu'elle ne répond plus. */
+    fun montre(): TexteAlerte = TexteAlerte(SorteAlerteMontre.Montre, VeilleInjoignable.TITRE, VeilleInjoignable.TEXTE)
 }
 
 /**
  * Les alertes de la santé, sur le téléphone seulement (et, si vous le voulez, une vibration de la montre) : pouls au
  * repos hors de vos seuils, nuit courte, séance enregistrée, montre injoignable. Elles arrivent à la synchronisation
- * (jusqu'à 15 min de retard). Chaque sorte se coupe dans les réglages de la montre. Sur l'écran verrouillé, seulement
+ * (jusqu'à 15 min de retard) ; « montre injoignable » est évaluée par une minuterie ([veille]). Chaque sorte se coupe dans les réglages de la montre. Sur l'écran verrouillé, seulement
  * « Igor · Santé ».
  */
 object AlertesMontre {
@@ -83,22 +81,26 @@ object AlertesMontre {
             // Seulement ce qui vient de finir : l'historique importé de Gadgetbridge ne sonne pas une fois par nuit.
             is RecuMontre.UneNuit -> if (reg.alerteNuit && recent(r.nuit.fin) && nuitCourte(r.nuit.debut, r.nuit.fin)) montre(ctx, PhrasesAlertes.nuit(r.nuit.debut, r.nuit.fin))
             is RecuMontre.UneSeance -> if (reg.alerteSeance && recent(r.seance.debut + r.seance.dureeS * 1000L)) montre(ctx, PhrasesAlertes.seance(r.seance.sport, r.seance.distanceM, r.seance.dureeS))
-            is RecuMontre.UnFit -> {}
+            is RecuMontre.UnFit, is RecuMontre.UnBrut -> {}
         }
     }
 
     private fun recent(fin: Long) = System.currentTimeMillis() - fin < 24 * 3_600_000L
 
-    /** La montre ne répond plus depuis plus de 2 h : une fois par absence. */
-    fun etat(ctx: Context, e: Etat) {
-        if (e.connectee || !Montre.reglages(ctx).alerteMontre) return
-        val d = e.derniereSynchro ?: return
-        val maintenant = System.currentTimeMillis()
-        if (!injoignable(d, maintenant)) return
+    /**
+     * La montre ne répond plus depuis plus de 2 h : une fois par absence, évaluée par la minuterie de la montre (et à
+     * chaque état reçu de Connect), sur ce que l'application sait d'elle ([Montre.etat]).
+     */
+    fun veille(ctx: Context): VeilleInjoignable {
         val vues = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (vues.getLong("injoignable", 0) == d) return
-        vues.edit().putLong("injoignable", d).apply()
-        montre(ctx, PhrasesAlertes.montre(maintenant - d))
+        return VeilleInjoignable(
+            horloge = System::currentTimeMillis,
+            etat = { Montre.etat.value.let { it.connectee to it.derniereSynchro } },
+            actif = { Montre.reglages(ctx).alerteMontre },
+            vue = { vues.getLong("injoignable", 0).takeIf { it != 0L } },
+            noter = { vues.edit().putLong("injoignable", it).apply() },
+            alerter = { montre(ctx, PhrasesAlertes.montre()) },
+        )
     }
 
     private fun montre(ctx: Context, t: TexteAlerte) {
