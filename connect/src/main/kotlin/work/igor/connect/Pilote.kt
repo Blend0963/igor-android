@@ -52,6 +52,7 @@ import work.igor.connect.contrat.Retirer
 import work.igor.connect.contrat.Sorte
 import work.igor.connect.contrat.SorteDemande
 import work.igor.connect.contrat.Synchroniser
+import work.igor.connect.contrat.Annoncer
 import work.igor.connect.contrat.VersConnect
 import work.igor.connect.contrat.Wire
 import work.igor.connect.fit.Lecteur
@@ -331,6 +332,7 @@ class Pilote(
                 journal.note(Evenement.DonneeLue)
             }
             is Accuser -> if (depot.accuser(o.id)) journal.note(Evenement.DonneeAccusee)
+            Annoncer -> runCatching { depot.disponibles().forEach { annoncer(it) } }
             is Reglages -> if (o.synchroMin in SYNCHROS) depot.synchroMin = o.synchroMin
             Appairer -> {
                 journal.note(Evenement.Appairage)

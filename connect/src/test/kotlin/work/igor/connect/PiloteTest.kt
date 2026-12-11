@@ -17,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import work.igor.connect.contrat.Accuser
+import work.igor.connect.contrat.Annoncer
 import work.igor.connect.contrat.Appairer
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.Demande
@@ -270,6 +271,19 @@ class PiloteTest {
         runCurrent()
         assertTrue(b.client.disponibles().isEmpty())
         attendre { b.client.disponibles().size == 2 }
+    }
+
+    @Test
+    fun `Annoncer redit tout ce qui attend son accuse, rien de plus`() = runTest {
+        val b = banc()
+        b.pilote.demarrer()
+        b.depot.ecrire("j-2026-12-01-a", Sorte.Jour, "{}".toByteArray())
+        b.depot.ecrire("j-2026-12-02-a", Sorte.Jour, "{}".toByteArray())
+        b.depot.accuser("j-2026-12-02-a")
+        b.client.messages.clear()
+        b.pilote.recevoir(Annoncer)
+        attendre { b.client.disponibles().isNotEmpty() }
+        assertEquals(listOf("j-2026-12-01-a"), b.client.disponibles().map { it.id })
     }
 
     @Test
