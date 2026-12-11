@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import work.igor.commun.EtatDictee
+import work.igor.telephone.DirectMicro
 import work.igor.telephone.EnregistreurAutoradio
 import work.igor.telephone.OreilleMusique
 import work.igor.commun.musique.DetecteurMusique
@@ -80,6 +82,9 @@ internal object ParlerAutoradio {
         // Faux dès que l'écran est caché ou fermé : le micro ne s'ouvre plus et rien n'est envoyé, même si l'effet en
         // cours n'est pas encore annulé (Compose suspend son horloge à ON_STOP, pas les délais).
         val actif = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
+        // Le micro en direct de l'écoute en cours (demande 13) : la phrase s'écrit sous l'œil ; null : l'envoi entier.
+        val direct = remember { java.util.concurrent.atomic.AtomicReference<DirectMicro?>(null) }
+        val annuleDirect = remember { { direct.getAndSet(null)?.annule(); Unit } }
         var etat by remember { mutableStateOf<EtatParler>(EtatParler.Ecoute(LectureMicro.REPOS)) }
         var heure by remember { mutableStateOf(LocalTime.now().format(HEURE)) }
         // La fin (croquis 74, 2.1) : l'œil file en haut à gauche et cligne une fois, puis l'écran se retire.
@@ -92,12 +97,12 @@ internal object ParlerAutoradio {
             RouteAutoradio.tais()
             // Une relance en attente (un « Parler » d'avant) ne doit pas remettre la musique pendant cette écoute.
             Autoradio.reprise.annule()
-            onDispose { actif.set(false); enregistreur.stopQuietly(); rends() }
+            onDispose { actif.set(false); enregistreur.stopQuietly(); annuleDirect(); rends() }
         }
         // L'écran caché (autre application, veille) : le micro s'arrête et rien n'est envoyé.
         val cycle = LocalLifecycleOwner.current.lifecycle
         DisposableEffect(cycle) {
-            val o = LifecycleEventObserver { _, ev -> if (ev == Lifecycle.Event.ON_STOP) { actif.set(false); enregistreur.stopQuietly(); rends(); onFerme() } }
+            val o = LifecycleEventObserver { _, ev -> if (ev == Lifecycle.Event.ON_STOP) { actif.set(false); enregistreur.stopQuietly(); annuleDirect(); rends(); onFerme() } }
             cycle.addObserver(o)
             onDispose { cycle.removeObserver(o) }
         }
@@ -113,22 +118,29 @@ internal object ParlerAutoradio {
             if (!actif.get()) return@LaunchedEffect
             Autoradio.reprise.annule()
             musique.ecoute()
-            val fini = ecoute(ctx, enregistreur, sensibilite, actif) { etat = it } ?: run { delay(4_000); onFerme(); return@LaunchedEffect }
+            val fini = ecoute(ctx, enregistreur, sensibilite, actif, direct) { etat = it } ?: run { annuleDirect(); delay(4_000); onFerme(); return@LaunchedEffect }
             // Croquis 83 : 2 s de musique sans voix, Igor cherche le morceau tout seul (rien de la phrase ne part).
             if (fini is EtatParler.Musique) {
                 withContext(Dispatchers.IO) { enregistreur.stopQuietly() }
+                annuleDirect()
                 val deezer = MusiqueAutoradio(pieces(ctx, enregistreur.media, musique, releve, actif) { etat = it }).deroule(releve.vue)
                 delay(MusiqueAutoradio.attenteFin(deezer)); fin = true; return@LaunchedEffect
             }
             etat = fini
             val avant = House.talk.lines.value.size
+            // Le micro s'arrête d'abord : son fil de lecture a alors tout donné au direct.
             val audio = withContext(Dispatchers.IO) { enregistreur.stop() }
-            if (audio == null) { etat = EtatParler.Echec("C'était trop court."); delay(4_000); onFerme(); return@LaunchedEffect }
+            val d = direct.getAndSet(null)
+            if (audio == null) { d?.annule(); etat = EtatParler.Echec("C'était trop court."); delay(4_000); onFerme(); return@LaunchedEffect }
             etat = EtatParler.Reflechit()
             // L'autoradio fait lui-même « lis mes messages » et « c'est quoi cette chanson ? » : rien ne part à Igor.
             var chanson = false
             val prend = { t: String -> OrdreMessages.demande(t) || DemandeMusique.est(t).also { chanson = it } }
-            val pris = try { House.talk.spoken(audio, enregistreur.mime, prend) } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+            // Le texte du direct ; sans lui (MediaRecorder), l'enregistrement entier transcrit comme avant.
+            val pris = try {
+                // La fin de phrase de l'autoradio ne vient qu'après une voix : un direct muet passe au secours.
+                if (d != null) House.talk.entendu(prend) { d.termine(voixEntendue = true) } else House.talk.spoken(audio, enregistreur.mime, prend)
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
             if (pris && chanson) {
                 val deezer = MusiqueAutoradio(pieces(ctx, enregistreur.media, musique, releve, actif) { etat = it }).deroule(releve.vue)
                 delay(MusiqueAutoradio.attenteFin(deezer)); fin = true; return@LaunchedEffect
@@ -165,7 +177,7 @@ internal object ParlerAutoradio {
             fin = true
         }
         EcranParler(
-            etat, heure, onArreter = { actif.set(false); enregistreur.stopQuietly(); RouteAutoradio.tais(); rends(); onFerme() },
+            etat, heure, onArreter = { actif.set(false); enregistreur.stopQuietly(); annuleDirect(); RouteAutoradio.tais(); rends(); onFerme() },
             mouvementsReduits = reduits, fermeture = fin, onFermeture = onFerme,
             // Un appui seulement : le morceau s'ouvre dans Deezer (l'écran se retire en passant derrière).
             onDeezer = { n -> OuvrirDeezer.ouvre(ctx, n) },
@@ -176,14 +188,17 @@ internal object ParlerAutoradio {
      * L'écoute, jusqu'à la fin de la phrase ; null : rien entendu ou micro muet (l'état d'échec est déjà posé) ;
      * [EtatParler.Musique] : la musique entendue seule ([DetecteurMusique], réglage « Musique entendue » allumé).
      */
-    private suspend fun ecoute(ctx: Context, r: EnregistreurAutoradio, s: Sensibilite, actif: java.util.concurrent.atomic.AtomicBoolean, montre: (EtatParler) -> Unit): EtatParler? {
+    private suspend fun ecoute(
+        ctx: Context, r: EnregistreurAutoradio, s: Sensibilite, actif: java.util.concurrent.atomic.AtomicBoolean,
+        direct: java.util.concurrent.atomic.AtomicReference<DirectMicro?>, montre: (EtatParler) -> Unit,
+    ): EtatParler? {
         if (!actif.get()) return null
         val detection = runCatching { work.igor.telephone.Store(ctx).detectionMusique }.getOrDefault(DetectionMusique.DEPART)
         val sons = java.util.concurrent.ConcurrentLinkedQueue<SonClasse>()
         val oreille = if (detection.analyse) OreilleMusique(ctx) { sons.add(it) } else null
         r.oreille = oreille
         try {
-            return ecouteAvecOreille(ctx, r, s, actif, montre, detection, sons)
+            return ecouteAvecOreille(ctx, r, s, actif, direct, montre, detection, sons)
         } finally {
             // Seulement la sienne : une réécoute a pu poser la suivante.
             if (r.oreille === oreille) r.oreille = null
@@ -192,9 +207,15 @@ internal object ParlerAutoradio {
     }
 
     private suspend fun ecouteAvecOreille(
-        ctx: Context, r: EnregistreurAutoradio, s: Sensibilite, actif: java.util.concurrent.atomic.AtomicBoolean, montre: (EtatParler) -> Unit,
+        ctx: Context, r: EnregistreurAutoradio, s: Sensibilite, actif: java.util.concurrent.atomic.AtomicBoolean,
+        direct: java.util.concurrent.atomic.AtomicReference<DirectMicro?>, montre: (EtatParler) -> Unit,
         detection: DetectionMusique, sons: java.util.Queue<SonClasse>,
     ): EtatParler? {
+        // Le texte en direct (demande 13) : le robinet avant le micro, pour ne pas perdre le début de la parole ; pas de
+        // direct si le site a dit il y a peu qu'il n'en a pas. Rien n'est lu du KeyStore ici (DirectMicro le fait à part).
+        val d = if (DirectMicro.nonRegle()) null else runCatching { DirectMicro.ouvre(ctx) }.getOrNull()
+        d?.branche(r)
+        direct.getAndSet(d)?.annule()
         try {
             // Hors du fil de l'écran : ouvrir le micro peut prendre plusieurs centaines de millisecondes sur l'autoradio,
             // pendant que l'œil s'ouvre (c'était la saccade de l'ouverture).
@@ -205,10 +226,13 @@ internal object ParlerAutoradio {
             // Annulé pendant l'ouverture (Arrêter, écran caché) : le micro a pu s'ouvrir après l'arrêt demandé ; il est
             // refermé ici, sans quoi il resterait pris.
             withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { r.stopQuietly() }
+            if (d != null && direct.compareAndSet(d, null)) d.annule()
             throw e
         } catch (_: Exception) {
             montre(EtatParler.Echec("Le micro ne répond pas.")); return null
         }
+        // MediaRecorder a pris la main : pas de direct, l'œil seul, le texte à la fin.
+        if (d != null && !r.direct && direct.compareAndSet(d, null)) d.annule()
         val ecoute = EcouteMicro(s)
         val t0 = SystemClock.elapsedRealtime()
         // Le gain de la voix faible (retour d'essai du 6 décembre) : pour la jauge et la fin de phrase seulement, le
@@ -229,7 +253,10 @@ internal object ParlerAutoradio {
             if (bascule && detection.bascule && r.analysable) return EtatParler.Musique()
             val essai = if (detection == DetectionMusique.Essai) detecteur.dernierSon?.let { DetecteurMusique.essai(it) } else null
             when (l.verdict) {
-                Verdict.Continue -> montre(EtatParler.Ecoute(l, diagnostic = diagnostic, essai = essai))
+                Verdict.Continue -> {
+                    val phrase = (direct.get()?.etat?.value as? EtatDictee.Ecoute)?.texte?.ifBlank { null }
+                    montre(EtatParler.Ecoute(l, phrase = phrase, diagnostic = diagnostic, essai = essai))
+                }
                 Verdict.Fini -> return EtatParler.Reflechit()
                 Verdict.Rien -> { r.stopQuietly(); montre(EtatParler.Echec("Je n'ai rien entendu.")); return null }
             }

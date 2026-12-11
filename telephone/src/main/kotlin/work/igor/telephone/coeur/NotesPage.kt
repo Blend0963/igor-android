@@ -61,8 +61,7 @@ private object CopieNotes {
     }
 }
 
-/** Une panne qui laisse le geste en attente (réseau, site pas prêt), et non un refus durable. */
-private fun Throwable.passagere() = this is SiteException && (status == 0 || status == 429 || status >= 500)
+// Une panne qui laisse le geste en attente (réseau, site pas prêt) : Throwable.passagere(), dans DicteeMicro.kt.
 
 @Composable
 fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
@@ -73,6 +72,29 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
     val suite = remember { SuiteVersions() }
     val zone = remember { ZoneId.systemDefault() }
     val lecture by LectureVoix.texte.collectAsState()
+
+    // La dictée (demande 13), la même que celle du fil : le texte va dans la saisie de la liste ouverte.
+    val dictee = remember { DicteeMicro(ctx.applicationContext) }
+    val vueDictee = rememberVueDictee(dictee)
+    fun dicte() {
+        val n = e.courante ?: return
+        if (e.dictee) return
+        e = e.copy(dictee = true, dit = null)
+        scope.launch {
+            try {
+                when (val r = dictee.dicte()) {
+                    is IssueDictee.Texte -> e = e.dicte(r.texte, n.id)
+                    IssueDictee.Rien -> e = e.copy(dictee = false, dit = "Je n'ai rien entendu.")
+                    is IssueDictee.Erreur -> e = e.copy(dictee = false, dit = if (r.passagere) "La dictée a besoin du réseau : écrivez plutôt." else r.message)
+                    IssueDictee.Annulee -> e = e.copy(dictee = false)
+                }
+            } finally {
+                if (e.dictee) e = e.copy(dictee = false)
+            }
+        }
+    }
+    AnnuleDicteeAuStop(dictee)
+    val permissionMicro = rememberPermissionMicro(onAccorde = ::dicte, onRefuse = { e = e.copy(dit = "Le micro n'est pas autorisé pour Igor.") })
 
     fun sauve() { val n = e.notes; val f = e.file; scope.launch(Dispatchers.IO) { CopieNotes.ecris(ctx.applicationContext, n, f) } }
 
@@ -159,6 +181,8 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
             else -> e.copy(ouverte = null, saisie = "")
         }
     }
+    // Pendant la dictée, le retour l'annule d'abord (le micro se ferme) ; la note reste ouverte. Posé après : il passe devant.
+    BackHandler(enabled = e.dictee) { dictee.annule() }
 
     NotesVue(e, NotesActions(
         onRetour = { LectureVoix.arrete(); onRetour() },
@@ -192,22 +216,9 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
             val elements = phrase.split(Regex(",|;|\\s+et\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
             ops(n.id, *elements.map { OpListe.Ajoute(it) }.toTypedArray())
         },
-        onDicter = {
-            val n = e.courante ?: return@NotesActions
-            if (e.dictee) return@NotesActions
-            e = e.copy(dictee = true, dit = null)
-            scope.launch {
-                // La dictée du fil, telle quelle (l'enregistrement court : voir la demande 13).
-                val audio = EnregistrementAudio.dicte(ctx)
-                if (audio == null) { e = e.copy(dictee = false, dit = "Aucun micro disponible."); return@launch }
-                val texte = appelCoeur(ctx) { c -> ClientFils(c.porte(), c.porteFlux()).stt(audio.octets, audio.mime) }
-                e = e.copy(dictee = false)
-                texte.fold({ t ->
-                    if (t.isBlank()) e = e.copy(dit = "Je n'ai rien entendu.")
-                    else if (e.ouverte == n.id) e = e.copy(saisie = (e.saisie + " " + t).trim().take(500))
-                }, { x -> e = e.copy(dit = if (x.passagere()) "La dictée a besoin du réseau : écrivez plutôt." else x.enMots()) })
-            }
-        },
+        onDicter = { permissionMicro() },
+        onFiniDictee = dictee::fini,
+        onAnnulerDictee = dictee::annule,
         onViderPanier = { e.courante?.let { ops(it.id, OpListe.VidePanier) } },
         onEcouter = { e.courante?.let { n -> LectureVoix.bascule(ctx, ResumeNote.parole(n)) { why -> e = e.copy(dit = why) } } },
         onModifier = { e.courante?.let { n -> e = e.copy(edition = n.corps, feuille = null) } },
@@ -234,5 +245,5 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
             }
         },
         onActualiser = { vide() },
-    ), System.currentTimeMillis(), zone, lecture != null, onglets)
+    ), System.currentTimeMillis(), zone, lecture != null, onglets, vueDictee)
 }

@@ -18,6 +18,9 @@ sealed interface FeuilleNote {
     data class Supprimer(val id: String) : FeuilleNote
 }
 
+/** La saisie d'une liste : 500 caractères au plus. */
+const val SAISIE_MAX = 500
+
 data class NotesEtat(
     /** La copie du téléphone (null : pas encore lue). */
     val notes: List<Note>? = null,
@@ -44,6 +47,16 @@ data class NotesEtat(
         return (notes ?: emptyList()).filter { it.supprimee == null }
             .filter { q.isEmpty() || LignesNote.plier(it.corps).contains(q) || it.etiquettes.any { e -> LignesNote.plier(e).contains(q) } }
             .sortedWith(compareByDescending<Note> { it.epinglee }.thenByDescending { it.modifiee })
+    }
+
+    /**
+     * La dictée est finie (demande 13) : le texte s'ajoute à la saisie si la note [id] est toujours ouverte ; rien
+     * n'est ajouté à la liste sans le bouton « Ajouter ».
+     */
+    fun dicte(texte: String, id: String): NotesEtat {
+        val t = texte.trim()
+        if (t.isEmpty() || ouverte != id) return copy(dictee = false)
+        return copy(saisie = (saisie.trimEnd() + " " + t).trim().take(SAISIE_MAX), dictee = false)
     }
 
     /** Remplace (ou ajoute) une note de la copie. */

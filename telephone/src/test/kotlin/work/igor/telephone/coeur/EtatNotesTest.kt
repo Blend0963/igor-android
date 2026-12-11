@@ -1,6 +1,8 @@
 package work.igor.telephone.coeur
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.coeur.NiveauIgor
 import work.igor.commun.coeur.Note
@@ -32,5 +34,16 @@ class EtatNotesTest {
         assertEquals("Igor : local", ResumeNote.igor(b.copy(igor = NiveauIgor.LECTURE, local = true)))
         assertEquals("Courses. Reste à prendre : lait.", ResumeNote.parole(a))
         assertEquals("Idées.\nUne expo", ResumeNote.parole(b))
+    }
+
+    @Test fun `le texte dicte s'ajoute a la saisie de la liste ouverte, rien n'est ajoute tout seul`() {
+        val e = NotesEtat(notes = listOf(a, b), ouverte = a.id, saisie = "lait", dictee = true)
+        val e1 = e.dicte("du pain et des œufs", a.id)
+        assertEquals("lait du pain et des œufs", e1.saisie)
+        assertFalse(e1.dictee)
+        assertEquals(e.notes, e1.notes)
+        assertTrue(e1.file.attente.isEmpty())
+        // La note a changé entre-temps : le texte ne va pas dans une autre.
+        assertEquals("", e.copy(ouverte = b.id, saisie = "").dicte("pain", a.id).saisie)
     }
 }

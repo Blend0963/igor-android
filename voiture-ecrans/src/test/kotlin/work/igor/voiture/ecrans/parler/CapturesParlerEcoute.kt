@@ -23,6 +23,14 @@ abstract class CapturesParlerEcoute(config: DeviceConfig) {
         EcranParler(EtatParler.Ecoute(micro(0.72f, 0.4f), "quel temps fera-t-il demain"), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
+    /** Demande 13 : une longue phrase qui s'écrit en direct ; deux lignes au plus, la fin lisible. */
+    @Test fun ecoutePhraseLongue() = paparazzi.snapshot {
+        EcranParler(
+            EtatParler.Ecoute(micro(0.6f, 0.4f), "rappelle-moi demain matin d'appeler le garage pour la révision de la voiture et de passer prendre le pain en rentrant du travail"),
+            "17:54", onArreter = {}, mouvementsReduits = true,
+        )
+    }
+
     @Test fun ecouteDiagnostic() = paparazzi.snapshot {
         EcranParler(
             EtatParler.Ecoute(micro(0.3f, 0.24f), diagnostic = EssaiMicro.diagnostic(EssaiMicro.MIC, 87, 240, 6.0, listOf(EssaiMicro.VOICE_COMMUNICATION to "muet"))),

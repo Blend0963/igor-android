@@ -74,7 +74,7 @@ data class FilEtat(
     /** Le dernier envoi était une dictée vocale (transcription). */
     val voix: Boolean = false,
     val enCours: Boolean = false,
-    /** Une dictée est enregistrée ou transcrite ; Igor, lui, ne travaille pas. */
+    /** Une dictée est écoutée ou transcrite (le bandeau de la dictée) ; Igor, lui, ne travaille pas. */
     val dicteeEnCours: Boolean = false,
     /** Les messages posés pendant qu'Igor répond ; envoyés l'un après l'autre, dès qu'il a fini. */
     val file: List<EnvoiFil> = emptyList(),
@@ -151,6 +151,17 @@ data class FilEtat(
         val (suite, quoi) = copy(saisie = texte, images = emptyList(), fichiers = emptyList()).envoi(maintenant)
         quoi ?: return this to null
         return suite.copy(saisie = saisie, images = images) to quoi
+    }
+
+    /**
+     * La dictée est finie (demande 13) : le texte s'ajoute à ce qui est déjà écrit, après une espace ; il n'est jamais
+     * envoyé tout seul. Rien entendu : la saisie ne change pas.
+     */
+    fun dicte(texte: String): FilEtat {
+        val t = texte.trim()
+        if (t.isEmpty()) return copy(dicteeEnCours = false)
+        val tout = if (saisie.isBlank()) t else saisie.trimEnd() + " " + t
+        return copy(saisie = tout.take(Images.TEXTE_MAX), voix = true, dicteeEnCours = false)
     }
 
     /** « Autre… » d'un sondage : « question : » dans la saisie, rien ne part. */

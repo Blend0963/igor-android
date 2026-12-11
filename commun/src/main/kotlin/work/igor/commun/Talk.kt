@@ -73,10 +73,17 @@ class Talk(
      * [prend] : une phrase que l'appareil fait lui-même (« lis mes messages » sur l'autoradio) ; elle ne part pas à Igor
      * et n'entre pas dans le fil. Vrai si elle a été prise.
      */
-    suspend fun spoken(audio: ByteArray, mime: String, prend: (String) -> Boolean = { false }): Boolean {
+    suspend fun spoken(audio: ByteArray, mime: String, prend: (String) -> Boolean = { false }): Boolean =
+        entendu(prend) { transcribe(audio, mime) }
+
+    /**
+     * Comme [spoken], le texte venant de [ecoute] : le micro en direct (demande 13) rend le texte final lui-même, ou
+     * passe au secours (la transcription de l'enregistrement entier) ; une erreur est dite dans la conversation.
+     */
+    suspend fun entendu(prend: (String) -> Boolean = { false }, ecoute: suspend () -> String): Boolean {
         _busy.value = Busy.Transcribing
         val heard = try {
-            transcribe(audio, mime)
+            ecoute()
         } catch (e: CancellationException) {
             _busy.value = null
             throw e

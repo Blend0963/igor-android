@@ -12,7 +12,7 @@ import work.igor.voiture.ecrans.parler.ReglageMicro
  * sources du réglage ([ChoixMicro.sources]), avec le remplacement d'une source muette. [media] sert aussi à l'écoute d'un
  * morceau (AAC), et s'arrête avec le reste.
  */
-class EnregistreurAutoradio(context: Context) : EnregistreurVoix {
+class EnregistreurAutoradio(context: Context) : EnregistreurVoix, RobinetPcm {
     private val pcm = EnregistreurPcm(context)
     val media = Recorder(context)
     @Volatile private var actif: EnregistreurVoix = pcm
@@ -24,6 +24,14 @@ class EnregistreurAutoradio(context: Context) : EnregistreurVoix {
     var oreille: OreilleMusique?
         get() = pcm.oreille
         set(v) { pcm.oreille = v }
+
+    /** Le micro en direct (demande 13), posé avant ou après [start] : seul `AudioRecord` le nourrit. */
+    override var robinet: ((ShortArray, Int) -> Unit)?
+        get() = pcm.robinet
+        set(v) { pcm.robinet = v }
+
+    /** L'écoute passe par `AudioRecord` : le micro en direct peut suivre (sinon, l'enregistrement entier à la fin). */
+    val direct: Boolean get() = actif === pcm && pcm.recording
 
     /** L'écoute passe par `AudioRecord` : l'oreille entend (sinon, `MediaRecorder` a pris la main : rien à analyser). */
     val analysable: Boolean get() = actif === pcm && pcm.recording

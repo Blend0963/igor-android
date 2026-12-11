@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Non essayé sur le vrai autoradio : écrit d'après la documentation d'Android, les calculs seuls sont essayés (ChoixMicroTest).
  */
-class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
+class EnregistreurPcm(private val context: Context) : EnregistreurVoix, RobinetPcm {
     @Volatile private var lecture: AudioRecord? = null
     private var fil: Thread? = null
     @Volatile private var enCours = false
@@ -49,6 +49,9 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
 
     /** L'oreille de la musique ([OreilleMusique]) : nourrie par le fil de lecture, du son à 16 kHz ; null : aucune. */
     @Volatile var oreille: OreilleMusique? = null
+
+    /** Le micro en direct (demande 13) : chaque tampon écrit, à 16 kHz, lui est aussi donné ; null : aucun. */
+    @Volatile override var robinet: ((ShortArray, Int) -> Unit)? = null
 
     override val recording: Boolean get() = lecture != null && enCours
     /** Change à chaque ouverture : un `onLimit` posté pour un enregistrement fini ne touche pas le suivant. */
@@ -172,6 +175,7 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
                 for (j in 0 until k) octetsTampon.putShort(s[j])
                 raf.write(octetsTampon.array(), 0, k * 2)
                 octets += k * 2
+                robinet?.invoke(s, k)
                 if (octets >= max) { enCours = false; onLimit(); break }
             }
         } catch (_: Exception) {
@@ -191,7 +195,7 @@ class EnregistreurPcm(private val context: Context) : EnregistreurVoix {
         // Le fil encore vivant après 1 s : le fichier pourrait encore bouger sous l'en-tête, il n'est pas envoyé ; et il
         // ne nourrit plus l'oreille (un nouveau fil, après un changement de source, la nourrirait en même temps).
         val vivant = f0?.isAlive == true
-        if (vivant) oreille = null
+        if (vivant) { oreille = null; robinet = null }
         session++
         ar.release()
         Recorder._level.value = VoiceLevel.Quiet

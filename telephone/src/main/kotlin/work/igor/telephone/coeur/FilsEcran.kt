@@ -59,6 +59,7 @@ import work.igor.commun.coeur.MessageFil
 import work.igor.commun.coeur.ModeFil
 import work.igor.commun.coeur.RenduFil
 import work.igor.telephone.Eye
+import work.igor.voiture.ecrans.parler.BandeauDictee
 import work.igor.telephone.IgorColors
 import java.time.ZoneId
 
@@ -219,10 +220,13 @@ class FilActions(
     val onRepondreSondage: (String) -> Unit = {},
     /** « Autre… » d'un sondage : « question : » dans la saisie, sans envoyer. */
     val onPreRemplir: (String) -> Unit = {},
+    /** La dictée (demande 13) : « Fini » (le texte final arrive) et « Annuler » (rien n'est gardé). */
+    val onFiniDictee: () -> Unit = {},
+    val onAnnulerDictee: () -> Unit = {},
 )
 
 @Composable
-fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: String? = null) {
+fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: String? = null, dictee: VueDictee? = null) {
     PageCoeur {
         val f = e.fil
         BarreRetour(f?.titre ?: "Fil", a.onRetour, sous = f?.let { {
@@ -263,7 +267,7 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
             }
         }
         e.dit?.let { Dit(it) }
-        Saisie(e, a)
+        Saisie(e, a, dictee)
     }
 }
 
@@ -322,7 +326,16 @@ private fun EnTravail(e: FilEtat, a: FilActions) {
 }
 
 @Composable
-private fun Saisie(e: FilEtat, a: FilActions) {
+private fun Saisie(e: FilEtat, a: FilActions, dictee: VueDictee?) {
+    // La dictée (demande 13) : le bandeau prend la place de la saisie ; le texte dicté s'y ajoutera, sans partir seul.
+    if (dictee != null) {
+        BandeauDictee(
+            niveau = dictee.niveau, texte = dictee.texte, sur = dictee.sur, transcrit = dictee.transcrit,
+            onFini = a.onFiniDictee, onAnnuler = a.onAnnulerDictee, reduit = dictee.reduit,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        return
+    }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(10.dp)) {
         if (e.fichiers.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             e.fichiers.forEachIndexed { i, f ->

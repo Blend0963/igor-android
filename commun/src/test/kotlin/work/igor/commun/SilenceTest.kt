@@ -53,4 +53,32 @@ class SilenceTest {
         assertEquals(Silence.Verdict.Nothing, run(Silence.voiture(), 3000 to 600L, 4800 to 1500L, 3000 to 6000L).first)
         assertEquals(Silence.Verdict.Done, run(Silence.voiture(), 3000 to 600L, 6000 to 1500L, 3000 to 3000L).first)
     }
+
+    // La dictée du fil et des notes (demande 13) : on réfléchit en parlant ; 3 s de calme, 2 min au plus, rien en 8 s.
+
+    @Test fun `la dictee ne finit ni sur une pause de 1,5 s ni sur une de 2,5 s`() {
+        assertEquals(Silence.Verdict.Go, run(Silence.dictee(), 300 to 600L, 4000 to 1500L, 300 to 1500L, 4000 to 1000L).first)
+        assertEquals(Silence.Verdict.Go, run(Silence.dictee(), 300 to 600L, 4000 to 1500L, 300 to 2500L, 4000 to 1000L).first)
+    }
+
+    @Test fun `la dictee finit apres 3 s de calme`() {
+        assertEquals(Silence.Verdict.Done to 600L + 1500 + 100 + 3000, run(Silence.dictee(), 300 to 600L, 4000 to 1500L, 300 to 6000L))
+    }
+
+    @Test fun `la dictee dure 2 min au plus`() {
+        assertEquals(Silence.Verdict.Done to 120_100L, run(Silence.dictee(), 300 to 600L, 5000 to 200_000L))
+    }
+
+    @Test fun `la dictee attend 8 s avant de dire qu'elle n'a rien entendu`() {
+        assertEquals(Silence.Verdict.Go, run(Silence.dictee(), 800 to 7_000L).first)
+        assertEquals(Silence.Verdict.Nothing to 8_100L, run(Silence.dictee(), 800 to 10_000L))
+    }
+
+    @Test fun `on sait si une voix a ete entendue`() {
+        val s = Silence.dictee()
+        run(s, 300 to 600L)
+        assertEquals(false, s.entendu)
+        run(s, 4000 to 1000L)
+        assertEquals(true, s.entendu)
+    }
 }

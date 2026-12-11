@@ -48,6 +48,18 @@ class TalkTest {
         assertEquals(listOf("bonsoir", "Bonsoir."), u.lines.value.map { it.text })
     }
 
+    @Test fun `le texte du micro en direct part comme une question dite, sans retranscrire`() = runTest {
+        var transcrit = false
+        val t = Talk(ask = { Reply("Bonsoir.", emptyList()) }, transcribe = { _, _ -> transcrit = true; "" })
+        assertTrue(!t.entendu { "bonsoir" })
+        assertTrue(!transcrit)
+        assertEquals(listOf("bonsoir", "Bonsoir."), t.lines.value.map { it.text })
+        // Le secours en panne : dit dans la conversation, rien ne part.
+        val u = Talk(ask = { Reply("", emptyList()) }, transcribe = { _, _ -> "" })
+        u.entendu { throw SiteException(502, "Transcription indisponible.") }
+        assertEquals(listOf(Said(false, "Transcription indisponible.", failed = true)), u.lines.value)
+    }
+
     @Test fun `nothing heard is said, nothing asked`() = runTest {
         var asked = false
         val t = Talk(ask = { asked = true; Reply("", emptyList()) }, transcribe = { _, _ -> "  " })
