@@ -61,8 +61,7 @@ private object CopieNotes {
     }
 }
 
-/** Une panne qui laisse le geste en attente (réseau, site pas prêt), et non un refus durable. */
-private fun Throwable.passagere() = this is SiteException && (status == 0 || status == 429 || status >= 500)
+// Une panne qui laisse le geste en attente (réseau, site pas prêt) : Throwable.passagere(), dans DicteeMicro.kt.
 
 @Composable
 fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
@@ -86,7 +85,7 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
                 when (val r = dictee.dicte()) {
                     is IssueDictee.Texte -> e = e.dicte(r.texte, n.id)
                     IssueDictee.Rien -> e = e.copy(dictee = false, dit = "Je n'ai rien entendu.")
-                    is IssueDictee.Erreur -> e = e.copy(dictee = false, dit = if (r.message == "Le site ne répond pas.") "La dictée a besoin du réseau : écrivez plutôt." else r.message)
+                    is IssueDictee.Erreur -> e = e.copy(dictee = false, dit = if (r.passagere) "La dictée a besoin du réseau : écrivez plutôt." else r.message)
                     IssueDictee.Annulee -> e = e.copy(dictee = false)
                 }
             } finally {
@@ -94,6 +93,7 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
             }
         }
     }
+    AnnuleDicteeAuStop(dictee)
     val permissionMicro = rememberPermissionMicro(onAccorde = ::dicte, onRefuse = { e = e.copy(dit = "Le micro n'est pas autorisé pour Igor.") })
 
     fun sauve() { val n = e.notes; val f = e.file; scope.launch(Dispatchers.IO) { CopieNotes.ecris(ctx.applicationContext, n, f) } }
@@ -181,6 +181,8 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}) {
             else -> e.copy(ouverte = null, saisie = "")
         }
     }
+    // Pendant la dictée, le retour l'annule d'abord (le micro se ferme) ; la note reste ouverte. Posé après : il passe devant.
+    BackHandler(enabled = e.dictee) { dictee.annule() }
 
     NotesVue(e, NotesActions(
         onRetour = { LectureVoix.arrete(); onRetour() },

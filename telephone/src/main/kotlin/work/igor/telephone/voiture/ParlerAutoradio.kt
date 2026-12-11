@@ -138,7 +138,8 @@ internal object ParlerAutoradio {
             val prend = { t: String -> OrdreMessages.demande(t) || DemandeMusique.est(t).also { chanson = it } }
             // Le texte du direct ; sans lui (MediaRecorder), l'enregistrement entier transcrit comme avant.
             val pris = try {
-                if (d != null) House.talk.entendu(prend) { d.termine() } else House.talk.spoken(audio, enregistreur.mime, prend)
+                // La fin de phrase de l'autoradio ne vient qu'après une voix : un direct muet passe au secours.
+                if (d != null) House.talk.entendu(prend) { d.termine(voixEntendue = true) } else House.talk.spoken(audio, enregistreur.mime, prend)
             } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
             if (pris && chanson) {
                 val deezer = MusiqueAutoradio(pieces(ctx, enregistreur.media, musique, releve, actif) { etat = it }).deroule(releve.vue)
@@ -210,6 +211,11 @@ internal object ParlerAutoradio {
         direct: java.util.concurrent.atomic.AtomicReference<DirectMicro?>, montre: (EtatParler) -> Unit,
         detection: DetectionMusique, sons: java.util.Queue<SonClasse>,
     ): EtatParler? {
+        // Le texte en direct (demande 13) : le robinet avant le micro, pour ne pas perdre le début de la parole ; pas de
+        // direct si le site a dit il y a peu qu'il n'en a pas. Rien n'est lu du KeyStore ici (DirectMicro le fait à part).
+        val d = if (DirectMicro.nonRegle()) null else runCatching { DirectMicro.ouvre(ctx) }.getOrNull()
+        d?.branche(r)
+        direct.getAndSet(d)?.annule()
         try {
             // Hors du fil de l'écran : ouvrir le micro peut prendre plusieurs centaines de millisecondes sur l'autoradio,
             // pendant que l'œil s'ouvre (c'était la saccade de l'ouverture).
@@ -220,12 +226,13 @@ internal object ParlerAutoradio {
             // Annulé pendant l'ouverture (Arrêter, écran caché) : le micro a pu s'ouvrir après l'arrêt demandé ; il est
             // refermé ici, sans quoi il resterait pris.
             withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { r.stopQuietly() }
+            if (d != null && direct.compareAndSet(d, null)) d.annule()
             throw e
         } catch (_: Exception) {
             montre(EtatParler.Echec("Le micro ne répond pas.")); return null
         }
-        // Le texte en direct (demande 13), si le micro passe par AudioRecord ; sinon l'œil seul, le texte à la fin.
-        direct.getAndSet(if (r.direct) DirectMicro.ouvre(ctx).also { it.branche(r) } else null)?.annule()
+        // MediaRecorder a pris la main : pas de direct, l'œil seul, le texte à la fin.
+        if (d != null && !r.direct && direct.compareAndSet(d, null)) d.annule()
         val ecoute = EcouteMicro(s)
         val t0 = SystemClock.elapsedRealtime()
         // Le gain de la voix faible (retour d'essai du 6 décembre) : pour la jauge et la fin de phrase seulement, le

@@ -4,6 +4,7 @@ import android.Manifest
 import work.igor.commun.musique.DetecteurMusique
 import work.igor.commun.musique.SonClasse
 import work.igor.voiture.ecrans.parler.DetectionMusique
+import work.igor.voiture.ecrans.parler.MethodeMicro
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -72,6 +73,8 @@ class AskActivity : ComponentActivity() {
     private val autoradioMicro: EnregistreurAutoradio? by lazy { EnregistreurAutoradio(applicationContext) }
     /** Le micro en direct de l'écoute en cours (demande 13) : le texte qui s'écrit ; null : l'enregistrement entier. */
     private var direct: DirectMicro? = null
+    /** Une voix a été entendue pendant l'écoute en cours : un direct muet passe alors au secours. */
+    private var voixEntendue = false
     /** `MediaRecorder` : la voix du téléphone, et l'écoute d'un morceau partout. */
     private val recorder: Recorder by lazy { autoradioMicro?.media ?: Recorder(applicationContext) }
     /** La voix : celle de l'autoradio, ou [recorder] sur le téléphone. */
@@ -195,6 +198,15 @@ class AskActivity : ComponentActivity() {
         val sons = java.util.concurrent.ConcurrentLinkedQueue<SonClasse>()
         val oreille = if (a != null && detection.analyse) OreilleMusique(applicationContext) { sons.add(it) } else null
         a?.oreille = oreille
+        // Le texte en direct (demande 13). Le site a dit il y a peu qu'il n'a pas de temps réel : sur le téléphone,
+        // l'enregistrement d'avant (AAC, huit fois plus léger que le WAV), sauf si l'oreille de la musique en a besoin.
+        annuleDirect()
+        val nonRegle = DirectMicro.nonRegle()
+        if (a != null && !autoradio) a.methode = if (nonRegle && !detection.analyse) MethodeMicro.MediaRecorder else MethodeMicro.Automatique
+        val d = if (a != null && !nonRegle) runCatching { DirectMicro.ouvre(applicationContext) }.getOrNull() else null
+        // Le robinet avant le micro : le début de la parole n'est pas perdu.
+        if (a != null) d?.branche(a)
+        voixEntendue = false
         try {
             when {
                 a != null && autoradio -> a.start(Autoradio.reglageMicro(applicationContext)) { send() }
@@ -202,14 +214,14 @@ class AskActivity : ComponentActivity() {
                 else -> recorder.start(Micro.sources(autoradio = false)) { send() }
             }
         } catch (_: Exception) {
+            d?.annule()
             a?.oreille = null
             oreille?.ferme()
             state = Micro.repli(autoradio, "Le micro ne répond pas.")
             return
         }
-        // Le texte en direct (demande 13), si le micro passe par AudioRecord ; sinon l'onde seule, le texte à la fin.
-        annuleDirect()
-        direct = if (a?.direct == true) DirectMicro.ouvre(applicationContext).also { it.branche(a) } else null
+        // MediaRecorder a pris la main : pas de direct, l'onde seule, le texte à la fin.
+        direct = if (d != null && a?.direct == true) d else { d?.annule(); null }
         state = AskState.Listening("")
         listening = lifecycleScope.launch {
             // Seulement la sienne : une écoute relancée par-dessus a déjà posé la nouvelle oreille.
@@ -242,7 +254,9 @@ class AskActivity : ComponentActivity() {
                     val e = DetecteurMusique.essai(son)
                     (state as? AskState.Listening)?.let { if (it.essai != e) state = it.copy(essai = e) }
                 }
-                when (silence.feed(micro.amplitude(), SystemClock.elapsedRealtime() - t0)) {
+                val verdict = silence.feed(micro.amplitude(), SystemClock.elapsedRealtime() - t0)
+                voixEntendue = silence.entendu
+                when (verdict) {
                     Silence.Verdict.Go -> {}
                     Silence.Verdict.Done -> { send(); return }
                     Silence.Verdict.Nothing -> { micro.stopQuietly(); annuleDirect(); state = Micro.repli(autoradio, "Je n'ai rien entendu."); return }
@@ -284,7 +298,7 @@ class AskActivity : ComponentActivity() {
             val avant = House.talk.lines.value.size
             val prend = { t: String -> DemandeMusique.est(t).also { if (it) entendue = t } }
             // Le texte du direct ; sans lui (MediaRecorder), l'enregistrement entier transcrit comme avant.
-            val musique = if (d != null) House.talk.entendu(prend) { d.termine() } else House.talk.spoken(audio, micro.mime, prend)
+            val musique = if (d != null) House.talk.entendu(prend) { d.termine(voixEntendue) } else House.talk.spoken(audio, micro.mime, prend)
             if (musique) musique(entendue) else show(avant, dite = true)
         }
     }
@@ -372,6 +386,7 @@ class AskActivity : ComponentActivity() {
         // coming back (the phone unlocked hours later) never finds it open past Igor's lock.
         listening?.cancel()
         micro.stopQuietly()
+        annuleDirect()
         // Out of sight (the screen off, another application): Igor's voice stops too.
         parole.fermeture()
         voix.ferme()

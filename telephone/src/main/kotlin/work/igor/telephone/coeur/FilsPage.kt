@@ -130,6 +130,7 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
             }
         }
     }
+    AnnuleDicteeAuStop(dictee)
     val permissionMicro = rememberPermissionMicro(onAccorde = ::dicte, onRefuse = { e = e.copy(dit = "Le micro n'est pas autorisé pour Igor.") })
 
     LaunchedEffect(id) {
