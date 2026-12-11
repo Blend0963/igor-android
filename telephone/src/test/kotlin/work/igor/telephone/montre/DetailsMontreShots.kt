@@ -33,7 +33,7 @@ class DetailsMontreShots {
         Cadre { RenommerVue(m.detail.resume, { _, _ -> }, {}, probleme = "Le nom n'a pas pu être gardé : le site ne répond pas.") }
     }
     @Test fun seanceRenommee() = paparazzi.snapshot {
-        Cadre { SeanceVue(renommee, ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}, onRenommer = {}, onExplorer = {}) }
+        Cadre { SeanceVue(renommee, ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}, onRenommer = {}, onCarte = {}) }
     }
 }
 
@@ -46,6 +46,6 @@ class DetailsMontreLonguesShots {
         Cadre { NuitVue(m.resume.nuits.last(), m.resume.jours.flatMap { it.points }, m.zone, {}, curseurDepart = 0.42f) }
     }
     @Test fun seanceRenommeeEntiere() = paparazzi.snapshot {
-        Cadre { SeanceVue(m.detail.copy(resume = m.detail.resume.copy(nom = "Tour du lac")), ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}, onRenommer = {}, onExplorer = {}) }
+        Cadre { SeanceVue(m.detail.copy(resume = m.detail.resume.copy(nom = "Tour du lac")), ModeCouleur.Effort, {}, 188, m.h, m.zone, {}, {}, onRenommer = {}, onCarte = {}) }
     }
 }

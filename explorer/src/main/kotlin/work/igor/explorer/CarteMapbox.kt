@@ -577,7 +577,7 @@ class CarteMapbox(
     }
 
     /**
-     * Un tracé entier (une séance de la montre), sous les panneaux, nord en haut, penché si [en3d] : la caméra vient de
+     * Un tracé entier, sous les panneaux, nord en haut, penché si [en3d] : la caméra vient de
      * Cadrage (commun, essayé), calculée quand la carte a sa taille, avec l'inclinaison qu'elle aura.
      */
     /** Le numéro du dernier cadrage demandé : un cadrage qui attend la mesure de la vue ne part que s'il l'est encore. */
@@ -724,7 +724,7 @@ class CarteMapbox(
             runCatching {
                 s.addSource(geoJsonSource(z) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
                 s.addLayer(fillLayer(z, z) { fillColor(Expression.get("couleur")); fillOpacity(Expression.get("opacite")); fillEmissiveStrength(1.0) })
-                // L'itinéraire et la séance de la montre : lineMetrics, pour les colorer selon le trafic en dégradé (line-gradient, DegradeTrafic).
+                // L'itinéraire : lineMetrics, pour les colorer selon le trafic en dégradé (line-gradient, DegradeTrafic).
                 s.addSource(geoJsonSource(l) { featureCollection(FeatureCollection.fromFeatures(emptyList())); if (c.degradee) lineMetrics(true) })
                 // Le liseré d'un sentier ou d'une ligne de transport, sous la ligne.
                 pose(s, CalquesPoints.liseres("$l-lisere", l))

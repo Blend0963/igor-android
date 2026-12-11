@@ -33,23 +33,35 @@ object Explorer {
     fun ouvre(ctx: Context) {
         runCatching { ctx.startActivity(Intent().setComponent(composant(ctx)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
+}
 
-    /**
-     * Ouvre Explorer sur une séance de la montre (demande 10) : le tracé est déjà posé dans
-     * [work.igor.commun.montre.SeanceExplorer] (même processus) ; l'Intent ne porte qu'un drapeau, aucune donnée.
-     * Faux si Explorer n'est pas dans l'application.
-     */
-    fun ouvreSeance(ctx: Context): Boolean {
-        if (!present(ctx)) return false
+/**
+ * La carte Sport (croquis 95), dans le module `explorer` (Mapbox) : on l'ouvre par le nom de son activité, comme
+ * Explorer ; sans le module, [presente] est faux et la page Sport garde sa petite carte. La séance est posée dans
+ * [work.igor.commun.sport.SortieOuverte] (même processus) ; l'Intent ne porte que son identifiant.
+ */
+object CarteSport {
+    private fun composant(ctx: Context) = ComponentName(ctx.packageName, work.igor.commun.sport.CarteSportNoms.ACTIVITE)
+
+    fun presente(ctx: Context): Boolean = runCatching { ctx.packageManager.getActivityInfo(composant(ctx), 0); true }.getOrDefault(false)
+
+    /** Ouvre la séance sur la carte Sport ; faux si la carte n'est pas dans l'application. */
+    fun ouvre(ctx: Context, d: work.igor.commun.montre.SeanceDetail, zonesMax: Int?): Boolean {
+        if (!presente(ctx)) return false
+        work.igor.commun.sport.SortieOuverte.pose(d, zonesMax)
         return runCatching {
-            ctx.startActivity(Intent().setComponent(composant(ctx)).putExtra(EXTRA_SEANCE, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            ctx.startActivity(Intent().setComponent(composant(ctx)).putExtra(work.igor.commun.sport.CarteSportNoms.EXTRA_SEANCE, d.seance.id))
             true
         }.getOrDefault(false)
     }
 
-    /** Le même nom que `ExplorerActivity.EXTRA_SEANCE` (le module `explorer` n'est pas toujours là). */
-    const val EXTRA_SEANCE = "igor.seance"
+    /** Les vidéos du survol laissées dans le cache (partage interrompu, processus tué) : effacées après 24 h au plus tard. */
+    fun nettoie(ctx: Context) {
+        val maintenant = System.currentTimeMillis()
+        java.io.File(ctx.cacheDir, work.igor.commun.sport.CalendrierVideo.DOSSIER).listFiles()?.forEach { f ->
+            if (work.igor.commun.sport.CalendrierVideo.aEffacer(f.lastModified(), maintenant)) f.delete()
+        }
+    }
 }
 
 /** L'application : branche le client du site pour Explorer, ouvert aussi par sa propre icône. */
@@ -74,6 +86,10 @@ class IgorApp : Application() {
         // igor-geo pour Explorer (lieux, itinéraires, transports…, et les tuiles du fond d'Igor, signées).
         // Le client est relu à chaque ouverture : un appairage refait est pris tel quel.
         SourceGeo.ouvre = { Site.client(ctx)?.geo() }
+        // La carte Sport : la porte signée du site (la séance, « Tous mes passages »). Ses photos (SourceSport.photos)
+        // sont branchées par le lot des photos de la sortie, sur son client (PhotosSeanceSite).
+        work.igor.commun.sport.SourceSport.porte = { Site.client(ctx)?.porte() }
+        runCatching { CarteSport.nettoie(ctx) }
         // Le guidage vers l'autoradio : la trame part signée au site, quand le téléphone est dans la voiture (et que la
         // télécommande est permise) ; les gestes `trajet_*` de l'autoradio arrivent au moteur d'Explorer par le même pont.
         work.igor.telephone.actions.TrajetDistant.branche(ctx)

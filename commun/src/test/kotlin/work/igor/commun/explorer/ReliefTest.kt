@@ -12,11 +12,10 @@ class ReliefTest {
 
     @Test fun `toujours et jamais ont le dernier mot`() {
         assertTrue(Relief.allume(ModeRelief.TOUJOURS, UsageCarte(trajet = ModeTrajet.VOITURE)))
-        assertFalse(Relief.allume(ModeRelief.JAMAIS, UsageCarte(seance = true, themeRandonnee = true)))
+        assertFalse(Relief.allume(ModeRelief.JAMAIS, UsageCarte(traceAffiche = true, themeRandonnee = true)))
     }
 
-    @Test fun `auto allume pour la montre, un trace GPX, la marche, le velo et le theme Randonnee`() {
-        assertTrue(auto(UsageCarte(seance = true)))
+    @Test fun `auto allume pour un trace GPX, la marche, le velo et le theme Randonnee`() {
         assertTrue(auto(UsageCarte(traceAffiche = true)))
         assertTrue(auto(UsageCarte(trajet = ModeTrajet.A_PIED)))
         assertTrue(auto(UsageCarte(trajet = ModeTrajet.VELO)))
@@ -27,8 +26,6 @@ class ReliefTest {
         assertFalse(auto(UsageCarte(trajet = ModeTrajet.VOITURE, traceAffiche = true, themeRandonnee = true)))
         assertFalse(auto(UsageCarte(trajet = ModeTrajet.TRANSPORTS)))
         assertFalse(auto(UsageCarte(trajetVoiture = true, themeRandonnee = true)))
-        // La séance de la montre ouverte l'emporte (on la regarde, on ne conduit pas).
-        assertTrue(auto(UsageCarte(seance = true, trajetVoiture = true)))
     }
 
     @Test fun `ailleurs, auto suit le theme`() {

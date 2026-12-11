@@ -102,8 +102,8 @@ internal fun quand(t: Long, maintenant: Long, zone: ZoneId, avecHeure: Boolean =
 private val PAS_DE_DISTANCE = setOf("salle", "natation")
 
 /**
- * Sport, les séances (croquis 84, écran 5) : la dernière sortie en grand (demande 10 : [onApercu] l'ouvre dans
- * Explorer, null sans Explorer : elle s'ouvre alors comme une séance), puis la semaine et la liste, que [filtre] limite à
+ * Sport, les séances (croquis 84, écran 5) : la dernière sortie en grand ([onApercu] l'ouvre sur la carte Sport,
+ * croquis 95 ; null sans la carte : elle s'ouvre alors comme une séance), puis la semaine et la liste, que [filtre] limite à
  * une catégorie (demande 9).
  */
 @Composable
@@ -213,7 +213,7 @@ internal fun lignesRecords(r: List<Record>): List<String> = r.mapNotNull { x ->
 /** Le titre d'une séance : son nom, sinon son sport, et quand (« Course · hier 18:12 », « Tour du lac · hier 18:12 »). */
 internal fun titreSeance(d: SeanceDetail, maintenant: Long, zone: ZoneId) = "${d.resume.titre()} · ${quand(d.seance.debut, maintenant, zone)}"
 
-/** Une carte de séance : Explorer (Mapbox) s'il est dans l'application, sinon le tracé dessiné ([TraceDessinee]). */
+/** La petite carte d'une séance : Mapbox (module explorer) s'il est dans l'application, sinon le tracé dessiné ([TraceDessinee]). */
 typealias CarteSeance = @Composable (Modifier, Seance, List<Arret>) -> Unit
 
 val carteDessinee: CarteSeance = { m, s, a -> TraceDessinee(trace(s.flux), a, m.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)) }
@@ -222,7 +222,7 @@ val carteDessinee: CarteSeance = { m, s, a -> TraceDessinee(trace(s.flux), a, m.
 @Composable
 fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit, zonesMax: Int?, maintenant: Long, zone: ZoneId,
               onRetour: () -> Unit, onCourbes: () -> Unit, carte: CarteSeance = carteDessinee, onEffacer: (() -> Unit)? = null,
-              onRenommer: (() -> Unit)? = null, onExplorer: (() -> Unit)? = null) {
+              onRenommer: (() -> Unit)? = null, onCarte: (() -> Unit)? = null) {
     val s = d.seance
     val zones = Zones.de(d.resume.zonesMax ?: zonesMax, s.poulsMax)
     val arrets = remember(s, mode, zones) { couleurs(s.flux, mode, zones) }
@@ -279,7 +279,7 @@ fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit,
             }
         }
         TuileTousLesChiffres(tousLesChiffres(s, d.resume, zone))
-        if (avecGps && onExplorer != null) work.igor.telephone.coeur.Bouton("Voir dans Explorer", onExplorer, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), work.igor.telephone.coeur.SorteBouton.PRINCIPAL)
+        if (avecGps && onCarte != null) work.igor.telephone.coeur.Bouton("Voir sur la carte ›", onCarte, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), work.igor.telephone.coeur.SorteBouton.PRINCIPAL)
         if (s.flux.t.size >= 2) work.igor.telephone.coeur.Bouton("Courbes et rejouer", onCourbes, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth())
         if (onEffacer != null) BoutonConfirme("Effacer cette séance", "Effacer pour de bon ?", onEffacer)
     }
