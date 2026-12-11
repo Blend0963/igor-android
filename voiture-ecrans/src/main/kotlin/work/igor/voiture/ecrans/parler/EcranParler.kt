@@ -166,7 +166,8 @@ private fun Ecoute(e: EtatParler.Ecoute, reduits: Boolean) {
                 Texte(PARLEZ_PLUS_FORT, 26, Couleurs.ambre, lignes = 1, centre = true)
                 Texte("ou approchez-vous du micro de l'autoradio", 15, Couleurs.pale, lignes = 1, centre = true)
             }
-            !e.phrase.isNullOrBlank() -> Texte("« ${e.phrase} »", 24, lignes = 2, centre = true)
+            // La phrase qui s'écrit pendant qu'on parle (demande 13) : deux lignes au plus, la fin toujours lisible.
+            !e.phrase.isNullOrBlank() -> Texte("« ${phraseEcoute(e.phrase)} »", 24, lignes = 2, centre = true)
             else -> Texte("Je vous écoute…", 24, Couleurs.pale, lignes = 1, centre = true)
         }
         BarreMicro(m, Modifier.padding(top = 14.dp))
@@ -174,6 +175,17 @@ private fun Ecoute(e: EtatParler.Ecoute, reduits: Boolean) {
         if (!e.diagnostic.isNullOrBlank()) Texte(e.diagnostic, 12, Couleurs.sourd, lignes = 1, centre = true, modifier = Modifier.padding(top = 4.dp))
     }
 }
+
+/** Ce que l'écoute garde d'une longue phrase : sa fin (environ deux lignes), au début d'un mot, après « … ». */
+fun phraseEcoute(p: String, max: Int = PHRASE_ECOUTE_MAX): String {
+    val t = p.trim()
+    if (t.length <= max) return t
+    val depart = t.length - max
+    val mot = t.indexOf(' ', depart).takeIf { it in depart until depart + 20 }?.plus(1) ?: depart
+    return "… " + t.substring(mot)
+}
+
+const val PHRASE_ECOUTE_MAX = 90
 
 /** Les phrases de l'écoute d'un morceau (croquis 83). */
 const val ECOUTE_MORCEAU = "J'écoute la musique…"

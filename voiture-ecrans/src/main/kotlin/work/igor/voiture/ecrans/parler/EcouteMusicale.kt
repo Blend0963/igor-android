@@ -84,11 +84,14 @@ fun Egaliseur(niveau: Float, tick: Int, largeur: Dp, hauteur: Dp, barres: Int = 
     }
 }
 
-/** La courbe de la voix : une onde lisse dont l'amplitude suit [niveau] (0 à 1), lissée. */
+/**
+ * La courbe de la voix : une onde lisse dont l'amplitude suit [niveau] (0 à 1), lissée. [figee] : les mouvements
+ * réduits d'Android, la courbe reste posée à mi-hauteur, sans bouger.
+ */
 @Composable
-fun CourbeVoix(niveau: Float, largeur: Dp, hauteur: Dp, couleur: Color = CLAIR, modifier: Modifier = Modifier) {
-    val fixe = LocalInspectionMode.current
-    val n = animateFloatAsState(maxOf(0.06f, niveau.coerceIn(0f, 1f)), tween(120), label = "voix")
+fun CourbeVoix(niveau: Float, largeur: Dp, hauteur: Dp, couleur: Color = CLAIR, modifier: Modifier = Modifier, figee: Boolean = false) {
+    val fixe = LocalInspectionMode.current || figee
+    val n = animateFloatAsState(if (figee) 0.5f else maxOf(0.06f, niveau.coerceIn(0f, 1f)), tween(120), label = "voix")
     val t = rememberInfiniteTransition(label = "courbe")
     val phase = t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1_400, easing = LinearEasing), RepeatMode.Restart), label = "phase")
     Canvas(modifier.size(largeur, hauteur)) {
