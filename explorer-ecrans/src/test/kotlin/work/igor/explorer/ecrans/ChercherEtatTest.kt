@@ -358,7 +358,7 @@ class ChercherEtatTest {
         b.e.ouvreFiche(Lieu("n42", PointGeo(48.8566, 2.357), "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
         assertEquals(PhraseIgor.Dite("Une phrase d'Igor."), b.e.lieu.phrase.value)
         assertEquals(1, b.igor.faits.size)
-        assertTrue(b.igor.questions.single().startsWith("Je regarde sur la carte « Le Petit Zinc » (Restaurant, rue Voltaire), à 350 m de moi. Il est 20:00, horaires : Mo-Su 12:00-23:00, note Foursquare 8.8/10"))
+        assertTrue(b.igor.questions.single().startsWith(DemandePhrase.VOUVOIEMENT + "Je regarde sur la carte « Le Petit Zinc » (Restaurant, rue Voltaire), à 350 m de moi. Il est 20:00, horaires : Mo-Su 12:00-23:00, note Foursquare 8.8/10"))
         // Sans question de l'utilisateur : tout ce qui vient de la fiche est dans le contexte.
         assertNull(b.igor.demandes.single().question)
         assertEquals(FormatPhrase.TEXTE, b.igor.demandes.single().format)
