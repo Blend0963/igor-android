@@ -11,6 +11,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import work.igor.commun.explorer.PointGeo
+import work.igor.connect.contrat.Activites
+import work.igor.connect.contrat.Detection
 import work.igor.connect.contrat.Nuit
 import work.igor.connect.contrat.Phase
 import work.igor.connect.contrat.PointJour
@@ -37,8 +39,12 @@ import java.time.LocalDate
  *     objectifs: { pas: { objectif, fait, date } | null, kmSemaine: { objectif, fait, debut } | null },
  *     semaine: [{ date, pas, repos, sommeilMin }] }        (7 entrées finissant à a)
  *
- * GET montre/seances?avant=<ms>&n=<1..50>  →  { seances: [Resume], suite: <ms> | null, records: [Record] }
- *   Resume = { id, sport, nom, categorie, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy, fitId, gps,
+ * GET montre/detections?de=AAAA-MM-JJ&a=AAAA-MM-JJ  →  { de, a, detections: [{ debut, dureeS, type }], apercus: [{ id, debut, dureeS, poulsMoy }] }
+ *   les activités détectées SEULES par la montre (Move IQ), sans celles qui recouvrent une séance, et les aperçus santé ;
+ *   un site d'avant répond 404 : rien de détecté.
+ *
+ * GET montre/seances?avant=<ms>&n=<1..50>  →  { seances: [Resume], suite: <ms> | null, records: [Record] }   (sans les aperçus santé)
+ *   Resume = { id, sport, activite, nomProfil, nom, categorie, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy, fitId, gps,
  *              allureMoyS, apercu: [[lat,lon]] (≤ 64), meilleurs: { "1000", "5000", "10000" } (secondes ou null),
  *              zonesS: [5 nombres], zonesMax, meteo: { temp, condition, vent, pluie, source } | null }
  *   Record = { sport, distanceM: { valeur, seance } | null, dureeS: (idem), dPlus: (idem), temps: { "1000": (idem), "5000", "10000" } }
@@ -98,7 +104,20 @@ data class SeanceResume(
     val nom: String? = null,
     /** La catégorie choisie, sinon celle du sport de la montre. */
     val categorie: Categorie = Categorie.deSport(sport),
-)
+    /** Le type d'activité (clé du catalogue [Activites]) ; null d'un site d'avant : celui du sport. */
+    val activite: String? = null,
+    /** Le nom du profil de la montre (« Squash », un profil personnalisé), s'il est connu. */
+    val nomProfil: String? = null,
+) {
+    /** Le type à montrer : celui de la séance, sinon celui de son sport (une séance d'un site d'avant). */
+    val type: Activites.Type get() = Activites.type(activite ?: Activites.duSport(sport))
+}
+
+/** Une activité que la montre a détectée seule (rien n'a été lancé) : à part des séances. */
+data class DetectionSite(val debut: Long, val dureeS: Int, val type: String)
+/** Un aperçu santé lancé sur la montre : ni une séance de sport, ni une détection. */
+data class ApercuSante(val id: String, val debut: Long, val dureeS: Int, val poulsMoy: Int? = null)
+data class Detections(val detections: List<DetectionSite> = emptyList(), val apercus: List<ApercuSante> = emptyList())
 
 /** Une valeur de record et la séance qui la porte. */
 data class ValeurRecord(val valeur: Double, val seance: String?)
@@ -197,6 +216,26 @@ object LecturesSite {
         return SeanceDetail(seance, resume, liste(o["portions"]).take(50).mapNotNull { portion(it as? JsonObject) })
     }
 
+    /** La réponse de `GET montre/detections` : 200 détections et 50 aperçus au plus, les mal formés oubliés. */
+    fun detections(s: String): Detections? {
+        val o = objet(s) ?: return null
+        return Detections(
+            detections = liste(o["detections"]).take(200).mapNotNull { e ->
+                val x = e as? JsonObject ?: return@mapNotNull null
+                val d = x.long("debut")?.takeIf { it >= 0 } ?: return@mapNotNull null
+                val du = x.entier("dureeS")?.takeIf { it in 1..Detection.DUREE_MAX_S } ?: return@mapNotNull null
+                val t = x.texte("type")?.takeIf { Activites.CLE.matches(it) } ?: return@mapNotNull null
+                DetectionSite(d, du, t)
+            },
+            apercus = liste(o["apercus"]).take(50).mapNotNull { e ->
+                val x = e as? JsonObject ?: return@mapNotNull null
+                val id = x.texte("id")?.takeIf { ClientMontre.ID.matches(it) } ?: return@mapNotNull null
+                val d = x.long("debut") ?: return@mapNotNull null
+                ApercuSante(id, d, x.entier("dureeS")?.takeIf { it >= 0 } ?: 0, x.entier("poulsMoy")?.takeIf { it in 25..240 })
+            },
+        )
+    }
+
     fun reglages(s: String): ReglagesSite? {
         val brut = objet(s) ?: return null
         val o = brut["reglages"] as? JsonObject ?: brut
@@ -269,6 +308,8 @@ object LecturesSite {
             meteo = (o["meteo"] as? JsonObject)?.let { Meteo(it.reel("temp"), it.texte("condition")?.take(60), it.reel("vent"), it.reel("pluie")) },
             nom = Categorie.nettoyerNom(o.texte("nom")?.take(400)),
             categorie = Categorie.de(o.texte("categorie")) ?: Categorie.deSport(sport),
+            activite = o.texte("activite")?.takeIf { Activites.CLE.matches(it) },
+            nomProfil = Wire.nomProfil(o.texte("nomProfil")?.take(400)),
         )
     }
 

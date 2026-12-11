@@ -49,6 +49,8 @@ data class DonneesSante(
     val direct: List<Pouls> = emptyList(),
     /** Une phrase quand le site ne répond pas (on montre le cache). */
     val probleme: String? = null,
+    /** Les activités détectées seules par la montre et les aperçus santé : en bas du jour, discrets. */
+    val detections: work.igor.commun.montre.Detections = work.igor.commun.montre.Detections(),
 ) {
     val aujourdhui: JourResume? get() = resume?.jours?.maxByOrNull { it.date }
     val nuit: NuitResume? get() = resume?.nuits?.maxByOrNull { it.nuit.fin }
@@ -164,6 +166,29 @@ private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, onSommeil: () -> Un
             j?.spo2Min?.let { Sous("min $it %") }
         }
     }
+    DetecteDuJour(d, maintenant, zone)
+}
+
+/** Ce jour-là, en bas et discret : ce que la montre a remarqué seule, et les aperçus santé lancés sur la montre. */
+@Composable
+private fun DetecteDuJour(d: DonneesSante, maintenant: Long, zone: ZoneId) {
+    val jour = Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate()
+    val ceJour = { t: Long -> Instant.ofEpochMilli(t).atZone(zone).toLocalDate() == jour }
+    val aps = d.detections.apercus.filter { ceJour(it.debut) }
+    val dets = d.detections.detections.filter { ceJour(it.debut) }
+    if (aps.isEmpty() && dets.isEmpty()) return
+    Text("Détecté par la montre", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd, fontWeight = FontWeight.Medium),
+        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 2.dp))
+    val ligne = @Composable { type: String, texte: String, t: Long ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Picto(work.igor.connect.contrat.Activites.type(type), taille = 18.dp, couleur = IgorColors.sourd)
+            Spacer(Modifier.width(10.dp))
+            Text(texte, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.weight(1f))
+            Text(heure(t, zone), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
+        }
+    }
+    aps.forEach { ligne("apercu_sante", work.igor.connect.contrat.Activites.type("apercu_sante").nom + (it.poulsMoy?.let { p -> " · pouls $p bpm" } ?: ""), it.debut) }
+    dets.forEach { ligne(it.type, "${work.igor.connect.contrat.Activites.type(it.type).nom} · ${it.dureeS / 60} min", it.debut) }
 }
 
 internal fun motScore(s: Int): String = when { s >= 80 -> "bon"; s >= 60 -> "correct"; else -> "court" }

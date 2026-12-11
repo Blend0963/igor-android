@@ -98,14 +98,33 @@ class CarnetMontre internal constructor(private val ctx: Context) {
             sante = sante.copy(probleme = probleme(e, sante.resume != null))
         }
         try {
-            val brut = Site.client(ctx)?.porte()?.appel("GET", "${ClientMontre.BASE}/seances?n=30", null)
+            val brut = Site.client(ctx)?.porte()?.appel("GET", "${ClientMontre.BASE}/seances?n=50", null)
             val l = brut?.takeIf { it.status == 200 }?.body?.let { b -> LecturesSite.seances(b)?.also { cache.garde("seances", b, maintenant) } }
             if (brut != null && brut.status != 200) throw ClientMontre.refus(brut)
             sport = sport.copy(liste = l ?: sport.liste, probleme = null)
         } catch (e: Exception) {
             sport = sport.copy(probleme = probleme(e, sport.liste != null))
         }
+        // Les activités détectées seules par la montre (14 jours) : à part des séances ; un site d'avant n'en a pas.
+        try {
+            val det = client.detections(auj.minusDays(13), auj)
+            sport = sport.copy(detections = det); sante = sante.copy(detections = det)
+        } catch (_: Exception) { }
         Montre.envoie()
+    }
+
+    /** Les séances plus anciennes que la liste (la suite donnée par le site), ajoutées au bout ; rien sans réseau. */
+    suspend fun plus() {
+        val l = sport.liste ?: return
+        val suite = l.suite ?: return
+        val client = Site.client(ctx)?.porte()?.let(::ClientMontre) ?: return
+        try {
+            val r = client.seances(suite, 50)
+            val deja = l.seances.map { it.id }.toSet()
+            sport = sport.copy(liste = l.copy(seances = l.seances + r.seances.filter { it.id !in deja }, suite = r.suite), probleme = null)
+        } catch (e: Exception) {
+            sport = sport.copy(probleme = probleme(e, true))
+        }
     }
 }
 
@@ -215,7 +234,8 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     } else null
     if (seanceOuverte == null) return Column {
         listeProbleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
-        SportVue(c.sport.copy(montre = etat), maintenant, zone, filtre, { filtre = it }, if (avecExplorer) ::versExplorer else null, envoyerGpx) { seanceOuverte = it }
+        SportVue(c.sport.copy(montre = etat), maintenant, zone, filtre, { filtre = it }, if (avecExplorer) ::versExplorer else null, envoyerGpx,
+            onPlus = { scope.launch { c.plus() } }) { seanceOuverte = it }
     }
     val d = detail
     when {

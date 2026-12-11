@@ -79,6 +79,13 @@ object Activites {
     /** Le type d'une activité détectée par la montre (`activity_type` FIT), ou null si on ne la montre pas. */
     fun deDetection(activityType: Int?): String? = activityType?.let { catalogue.detections[it.toString()] }?.takeIf { it in parCle }
 
+    /** Le type d'une séance d'avant le catalogue, d'après son mot du contrat ([SPORTS]) ; le même tableau que le site. */
+    fun duSport(sport: String): String = when (sport) {
+        "course", "trail", "marche", "randonnee", "velo", "vtt", "natation" -> sport
+        "salle" -> "musculation"
+        else -> repli.cle
+    }
+
     /** Le sport du contrat ([SPORTS]) d'un type. */
     fun sportDe(cle: String?): String = type(cle).sport.takeIf { it in SPORTS } ?: "autre"
 }

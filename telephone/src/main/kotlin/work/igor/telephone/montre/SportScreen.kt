@@ -42,6 +42,9 @@ import work.igor.commun.montre.Categorie
 import work.igor.commun.montre.de
 import work.igor.commun.montre.titre
 import work.igor.commun.montre.Coloration
+import work.igor.commun.montre.DetectionSite
+import work.igor.commun.montre.Detections
+import work.igor.connect.contrat.Activites
 import work.igor.commun.montre.Formats
 import work.igor.commun.montre.ListeSeances
 import work.igor.commun.montre.ModeCouleur
@@ -68,7 +71,9 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** La liste des séances et ce qu'en montre la page Sport. */
-data class DonneesSport(val montre: EtatMontre = EtatMontre(), val liste: ListeSeances? = null, val probleme: String? = null)
+data class DonneesSport(val montre: EtatMontre = EtatMontre(), val liste: ListeSeances? = null, val probleme: String? = null,
+                        /** Les activités détectées seules par la montre (rien n'a été lancé) : à part, plus discrètes. */
+                        val detections: Detections = Detections())
 
 /** Les chiffres de la semaine en cours (lundi à dimanche). */
 data class SemaineSport(val km: Double, val dureeS: Int, val dPlus: Double, val kmParJour: List<Double>)
@@ -103,15 +108,17 @@ private val PAS_DE_DISTANCE = setOf("salle", "natation")
  */
 @Composable
 fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie? = null, onFiltre: (Categorie?) -> Unit = {},
-             onApercu: ((String) -> Unit)? = null, onEnvoyerGpx: (() -> Unit)? = null, onSeance: (String) -> Unit) {
+             onApercu: ((String) -> Unit)? = null, onEnvoyerGpx: (() -> Unit)? = null, onPlus: (() -> Unit)? = null, onSeance: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Sport", null, etatCourt(d.montre, zone, batterie = false))
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
             onEnvoyerGpx?.let { work.igor.telephone.coeur.Bouton("Envoyer un GPX à la montre", it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) }
-            val seances = d.liste?.seances.orEmpty()
+            // L'aperçu santé n'est pas une séance de sport (le site ne le met plus dans la liste ; un cache d'avant, si).
+            val seances = d.liste?.seances.orEmpty().filter { it.type.groupe != "sante" }
             if (seances.isEmpty()) {
                 work.igor.telephone.coeur.Vide("Pas encore de séance", "Une séance enregistrée par la montre arrive ici à la synchronisation suivante.")
+                DetecteesMontre(d.detections.detections, maintenant, zone)
                 return@Column
             }
             derniereSortie(seances)?.let { a -> ApercuSortie(a, maintenant, zone, onApercu != null) { (onApercu ?: onSeance)(a.id) } }
@@ -129,6 +136,9 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie?
             val visibles = seances.de(filtre)
             if (visibles.isEmpty()) Sous("    Aucune séance dans cette catégorie.", IgorColors.sourd)
             visibles.forEach { LigneSeance(it, maintenant, zone) { onSeance(it.id) } }
+            if (d.liste?.suite != null && onPlus != null) Text("Séances plus anciennes ›", style = txt.copy(fontSize = 15.sp, color = IgorColors.cyan),
+                modifier = Modifier.clickable(role = Role.Button, onClick = onPlus).padding(horizontal = 18.dp, vertical = 10.dp))
+            if (filtre == null) DetecteesMontre(d.detections.detections, maintenant, zone)
             d.liste?.records?.takeIf { it.isNotEmpty() }?.let { r ->
                 Tuile("Records", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
                     lignesRecords(r).forEach { Text(it, style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 4.dp)) }
@@ -143,7 +153,7 @@ private fun LigneSeance(s: SeanceResume, maintenant: Long, zone: ZoneId, onClick
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2), contentAlignment = Alignment.Center) {
             if (s.apercu.size >= 2) TraceDessinee(apercu(s.apercu), emptyList(), Modifier.fillMaxSize().padding(4.dp), epaisseur = 2.5.dp, quadrillage = false, unie = couleurCategorie(s.categorie))
-            else Text("⏱", style = txt.copy(fontSize = 22.sp, color = IgorColors.pale))
+            else Picto(s.type, taille = 32.dp)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -162,6 +172,30 @@ private fun LigneSeance(s: SeanceResume, maintenant: Long, zone: ZoneId, onClick
     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(IgorColors.trait))
 }
 
+/**
+ * « Détecté par la montre » : les activités que la montre a remarquées seule (Move IQ), sans séance lancée. À part des
+ * séances et plus discrètes : petites lignes grises, qu'on ne peut pas ouvrir (il n'y a ni tracé ni fichier).
+ */
+@Composable
+internal fun DetecteesMontre(l: List<DetectionSite>, maintenant: Long, zone: ZoneId, max: Int = 12) {
+    if (l.isEmpty()) return
+    val recentes = l.sortedByDescending { it.debut }
+    Text("Détecté par la montre", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd, fontWeight = FontWeight.Medium),
+        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 2.dp))
+    Text("Remarqué par la montre seule, sans séance lancée.", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd),
+        modifier = Modifier.padding(horizontal = 18.dp))
+    recentes.take(max).forEach { x ->
+        val t = Activites.type(x.type)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Picto(t, taille = 18.dp, couleur = IgorColors.sourd)
+            Spacer(Modifier.width(10.dp))
+            Text("${t.nom} · ${x.dureeS / 60} min", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.weight(1f))
+            Text(quand(x.debut, maintenant, zone), style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
+        }
+    }
+    if (recentes.size > max) Text("et ${recentes.size - max} de plus", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 46.dp, vertical = 2.dp))
+}
+
 private fun apercu(p: List<PointGeo>): List<PointTrace> = p.mapIndexed { i, g -> PointTrace(i, g.lat, g.lon, i.toDouble() / (p.size - 1)) }
 
 /** Les records rendus par le site, une ligne par sport : « Course · 10 km 56:12 · plus longue 21,1 km ». */
@@ -173,7 +207,7 @@ internal fun lignesRecords(r: List<Record>): List<String> = r.mapNotNull { x ->
         x.dPlus?.takeIf { it.valeur > 0 }?.let { add("+" + Formats.entier(it.valeur.toInt()) + " m") }
     }
     // Chaque morceau reste sur une ligne (espaces insécables) : un retour ne coupe jamais « 21,1 | km ».
-    if (morceaux.isEmpty()) null else (listOf(Formats.sport(x.sport)) + morceaux.map { it.replace(' ', '\u00A0') }).joinToString(" · ")
+    if (morceaux.isEmpty() || x.sport == "autre") null else (listOf(Formats.sport(x.sport)) + morceaux.map { it.replace(' ', '\u00A0') }).joinToString(" · ")
 }
 
 /** Le titre d'une séance : son nom, sinon son sport, et quand (« Course · hier 18:12 », « Tour du lac · hier 18:12 »). */
