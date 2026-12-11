@@ -211,6 +211,16 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
         porte.demande("PATCH", "$BASE/${CoeurWire.id(id)}", corps, PARTI)
     }
 
+    /**
+     * Rend le nom du fil à Igor (`titre: null`) : il le choisit tout de suite sur ce qui a été dit, sinon au premier
+     * message ; rend ce nom, ou null s'il n'en a pas encore.
+     */
+    suspend fun rendNom(id: String): String? {
+        val corps = CoeurWire.corps("titre" to JsonNull)
+        val r = porte.demande("PATCH", "$BASE/${CoeurWire.id(id)}", corps, PARTI)
+        return runCatching { CoeurWire.objet(r).texte("titre", TITRE_MAX) }.getOrNull()?.trim()?.ifEmpty { null }
+    }
+
     suspend fun supprime(id: String) { porte.demande("DELETE", "$BASE/${CoeurWire.id(id)}", introuvable = PARTI) }
 
     /** `POST /fils/:id/arreter` : Igor s'arrête ; ce qu'il a écrit reste. */

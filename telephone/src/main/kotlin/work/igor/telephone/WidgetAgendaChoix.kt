@@ -35,6 +35,16 @@ object WidgetAgendaChoix {
         else -> FormeWidget.GRAND
     }
 
+    /**
+     * Glance ne garde que [ENFANTS_MAX] enfants par colonne (ou ligne, ou boîte) et jette les suivants sans rien dire :
+     * c'est ce qui faisait disparaître la liste du jour sous la grille du mois. Une liste se range donc en paquets de
+     * 10 au plus, 10 paquets au plus (100 éléments, bien plus que ce que l'écran montre).
+     */
+    const val ENFANTS_MAX = 10
+
+    fun paquets(n: Int): List<IntRange> =
+        (0 until n.coerceIn(0, ENFANTS_MAX * ENFANTS_MAX)).chunked(ENFANTS_MAX).map { it.first()..it.last() }
+
     /** Combien de lignes tiennent dans [hauteur] dp (l'en-tête du widget retiré) ; au moins une. */
     fun lignes(hauteur: Float): Int = ((hauteur - 56f) / LIGNE).toInt().coerceAtLeast(1)
 

@@ -291,22 +291,27 @@ class OptionsTest {
         assertEquals(Mesure.Allure, o.mesurePour("course"))
     }
 
+    @Test fun `un fond Outdoors garde d'avant redevient le fond Mapbox`() {
+        assertEquals(FondSport.Standard, OptionsCarteSport.lis("""{"fond":"Outdoors","relief3d":false}""").fond)
+        assertEquals(false, OptionsCarteSport.lis("""{"fond":"Outdoors","relief3d":false}""").relief3d)
+    }
+
     @Test fun `des options illisibles donnent les defauts, bornes comprises`() {
         assertEquals(OptionsCarteSport(), OptionsCarteSport.lis("n'importe quoi"))
         assertEquals(OptionsCarteSport(), OptionsCarteSport.lis(null))
         val o = OptionsCarteSport.lis("""{"fond":"inconnu","exageration":9,"bornesKm":7,"couleurs":{"velo":"Rien","course":"Pente"}}""")
-        assertEquals(FondSport.Outdoors, o.fond)
+        assertEquals(FondSport.Standard, o.fond)
         assertEquals(3.0, o.exageration, 0.0)
         assertEquals(2, o.bornesKm)
         assertEquals(mapOf("course" to Mesure.Pente), o.couleurs)
     }
 
-    @Test fun `par defaut le relief est allume a 1,5 et le fond est Outdoors`() {
+    @Test fun `par defaut le relief est allume a 1,5 et le fond est Mapbox, seulement Mapbox et Satellite`() {
         val o = OptionsCarteSport()
         assertTrue(o.relief3d)
         assertEquals(1.5, o.exageration, 0.0)
-        assertEquals(FondSport.Outdoors, o.fond)
-        assertEquals(listOf("Outdoors", "Satellite", "Standard"), FondSport.entries.map { it.titre })
+        assertEquals(FondSport.Standard, o.fond)
+        assertEquals(listOf("Mapbox", "Satellite"), FondSport.entries.map { it.titre })
         assertTrue(FondSport.entries.all { it.style.startsWith("mapbox://styles/mapbox/") })
     }
 

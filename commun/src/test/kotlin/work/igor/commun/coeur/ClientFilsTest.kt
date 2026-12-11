@@ -117,6 +117,17 @@ class ClientFilsTest {
         assertEquals("/site/app/fils/f-1/arreter", p.appels[3].second)
     }
 
+    @Test fun `giving the name back to Igor sends null and reads his title`() = runTest {
+        val p = FaussePorte(200 to """{"ok":true,"titre":"Panne du portail"}""", 200 to """{"ok":true}""")
+        val c = ClientFils(p)
+        assertEquals("Panne du portail", c.rendNom("f-1"))
+        assertEquals("PATCH", p.appels[0].first)
+        assertEquals("/site/app/fils/f-1", p.appels[0].second)
+        assertEquals("""{"titre":null}""", p.appels[0].third)
+        // Un fil encore vide : pas de nom tout de suite, Igor le choisira au premier message.
+        assertEquals(null, c.rendNom("f-1"))
+    }
+
     @Test fun `a title is cut at 120 characters, never empty`() = runTest {
         val p = FaussePorte(200 to "{}")
         ClientFils(p).modifie("f-1", titre = "x".repeat(300))

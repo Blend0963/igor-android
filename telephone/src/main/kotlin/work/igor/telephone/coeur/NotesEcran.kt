@@ -56,7 +56,11 @@ class NotesActions(
     val onViderPanier: () -> Unit = {},
     val onEcouter: () -> Unit = {},
     val onModifier: () -> Unit = {},
+    /** « Copier le texte » : le Markdown de la note dans le presse-papiers. */
+    val onCopier: (String) -> Unit = {},
     val onEdition: (String) -> Unit = {},
+    /** Le champ « Titre » de l'écriture. */
+    val onTitreEdition: (String) -> Unit = {},
     val onEnregistrer: () -> Unit = {},
     val onAnnulerEdition: () -> Unit = {},
     val onIgor: (NiveauIgor) -> Unit = {},
@@ -172,8 +176,10 @@ private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, di
         Dit(e.dit)
         if (e.edition != null) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
-                Champ(e.edition, a.onEdition, "# Titre\n\nVotre texte, des cases - [ ] à cocher…", lignes = 12)
-                Text("Markdown : # titre, - puce, - [ ] case à cocher.", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 6.dp))
+                Champ(e.titreEdition, a.onTitreEdition, "Titre (facultatif)")
+                Text(INDICATION_TITRE, style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                Champ(e.edition, a.onEdition, "Votre texte, des cases - [ ] à cocher…", lignes = 10)
+                Text("Markdown : ## sous-titre, - puce, - [ ] case à cocher.", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 6.dp))
                 DeuxBoutons("Annuler", a.onAnnulerEdition, "Enregistrer", a.onEnregistrer, droiteActif = !e.occupe)
             }
             return@PageCoeur
@@ -183,9 +189,12 @@ private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, di
             val i = l.indexOfFirst { it != LigneNote.Vide }
             if (i >= 0 && (l[i] as? LigneNote.Titre)?.texte == n.titre) l.filterIndexed { j, _ -> j != i } else l
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
-            itemsIndexed(lignes) { _, l -> LigneDuTexte(l, n.sorte == SorteNote.LISTE, a.onCase) }
-            if (n.sorte == SorteNote.LISTE && LignesNote.compte(n.corps).second == 0) item { Vide("Liste vide", "Écrivez ou dictez ce qu'il faut : « deux litres de lait et du pain ».") }
+        // Le texte se sélectionne (appui long) pour être copié ; les cases restent à toucher.
+        androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                itemsIndexed(lignes) { _, l -> LigneDuTexte(l, n.sorte == SorteNote.LISTE, a.onCase) }
+                if (n.sorte == SorteNote.LISTE && LignesNote.compte(n.corps).second == 0) item { Vide("Liste vide", "Écrivez ou dictez ce qu'il faut : « deux litres de lait et du pain ».") }
+            }
         }
         if (n.sorte == SorteNote.LISTE && dictee != null) {
             // La dictée (demande 13) : le bandeau prend la place de la saisie ; le texte s'y ajoutera, sans rien ajouter seul.
@@ -240,8 +249,9 @@ private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions, maint
         when (f) {
             is FeuilleNote.Nouvelle -> {
                 TitreFeuille(if (f.sorte == SorteNote.LISTE) "Nouvelle liste" else "Nouvelle note")
-                Etiquette("Le titre")
+                Etiquette("Le titre (facultatif)")
                 Champ(f.titre, { a.onFeuille(f.copy(titre = it.take(80))) }, if (f.sorte == SorteNote.LISTE) "Courses" else "Idées pour le week-end")
+                Text(INDICATION_TITRE, style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 4.dp))
                 if (f.sorte == SorteNote.LISTE) {
                     Spacer(Modifier.height(8.dp))
                     Case("Liste de la maison", f.commune, "chacun la voit, la coche et la complète") { a.onFeuille(f.copy(commune = !f.commune)) }
@@ -266,6 +276,7 @@ private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions, maint
                 LigneMenu(if (n?.epinglee == true) "Désépingler" else "Épingler") { a.onEpingler(f.id) }
                 LigneMenu("Me le rappeler…") { a.onFeuille(FeuilleNote.Rappel(f.id, jour = java.time.Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate().plusDays(1))) }
                 LigneMenu("Igor et cette note…") { a.onFeuille(FeuilleNote.Igor(f.id)) }
+                LigneMenu("Copier le texte") { a.onCopier(f.id) }
                 LigneMenu("Modifier le texte") { a.onModifier() }
                 LigneMenu("Supprimer…", danger = true) { a.onFeuille(FeuilleNote.Supprimer(f.id)) }
             }
@@ -304,6 +315,9 @@ private fun FeuilleRappelNote(f: FeuilleNote.Rappel, e: NotesEtat, a: NotesActio
         ?: "Choisissez un moment à venir.", style = txt.copy(fontSize = 13.sp, color = if (quand == null) IgorColors.ambre else IgorColors.pale), modifier = Modifier.padding(top = 8.dp))
     DeuxBoutons("Annuler", ferme, "Me le rappeler", a.onRappeler, droiteActif = quand != null && !e.occupe)
 }
+
+/** Le titre vide (conception du 11 décembre 2026) : le cœur le choisit. */
+private const val INDICATION_TITRE = "Laissez vide : Igor le choisira si la note lui est ouverte, sinon sa première ligne."
 
 private val NIVEAUX = listOf(
     NiveauIgor.FERMEE to "Igor ne la voit pas, pas même son titre.",

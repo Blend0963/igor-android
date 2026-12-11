@@ -67,7 +67,7 @@ import work.igor.explorer.ecrans.sport.EtatCarteSport
 import kotlin.coroutines.resume
 
 /**
- * La carte Sport (croquis 95) sur le vrai moteur de Mapbox : le fond choisi (Outdoors, Satellite, Standard), le relief
+ * La carte Sport (croquis 95) sur le vrai moteur de Mapbox : le fond choisi (Mapbox Standard ou Satellite), le relief
  * 3D et son exagération, le tracé en dégradé (« line-gradient », comme SeanceCarte), les bornes, les portions, les
  * photos, le repère relié au profil, la chaleur de « Tous mes passages », et la caméra du survol. Tout ce qui se
  * calcule vient de commun (work.igor.commun.sport) par l'état (EtatCarteSport) ; ici, seulement le moteur.

@@ -22,10 +22,15 @@ import work.igor.connect.contrat.Wire
 /** Un faux service de Connect, côté JVM : il note ce qu'Igor lui envoie et parle quand l'essai le dit. */
 private class FauxCanal(var present: Boolean = true) : CanalConnect {
     var recepteur: RecepteurConnect? = null
+    var liaisons = 0
     val recus = mutableListOf<String>()
     val fichiersEnvoyes = mutableListOf<Pair<String, ByteArray>>()
     var delie = false
-    override fun lie(recepteur: RecepteurConnect): Boolean { if (!present) return false; this.recepteur = recepteur; return true }
+    override var cause: String? = null
+    override fun lie(recepteur: RecepteurConnect): Boolean {
+        if (!present) { cause = "le service d'Igor Connect est introuvable"; return false }
+        cause = null; liaisons++; this.recepteur = recepteur; return true
+    }
     override fun envoie(json: String): Boolean { recus += json; return true }
     override fun envoieFichier(entete: String, octets: ByteArray): Boolean { fichiersEnvoyes += entete to octets; return true }
     override fun delie() { delie = true; recepteur = null }
@@ -73,6 +78,30 @@ class LienConnectTest {
         val avant = canal.recus.size
         canal.recepteur!!.connecte()
         assertEquals(avant + 1, canal.recus.size)
+    }
+
+    @Test fun `une liaison morte (Connect mis a jour) est refaite tout de suite, et les ordres attendent`() {
+        assertTrue(lien.ouvre()); canal.recepteur!!.connecte()
+        canal.recepteur!!.perdue()
+        assertFalse(lien.lie.value)
+        assertTrue(canal.delie)
+        assertEquals(2, canal.liaisons)
+        lien.envoie(Synchroniser)
+        val avant = canal.recus.size
+        canal.recepteur!!.connecte()
+        assertTrue(lien.lie.value)
+        assertEquals(avant + 1, canal.recus.size)
+    }
+
+    @Test fun `une liaison qui avait echoue est retentee a la prochaine ouverture`() {
+        val c = FauxCanal(present = false)
+        val l = LienConnect(c, {}, { _, _ -> })
+        assertFalse(l.ouvre())
+        c.present = true
+        assertTrue(l.ouvre())
+        assertEquals(1, c.liaisons)
+        assertTrue(l.ouvre())
+        assertEquals(1, c.liaisons) // déjà ouverte : pas de seconde liaison
     }
 
     @Test fun `la file d'attente est bornee, les plus anciens tombent`() {
@@ -149,5 +178,32 @@ class LienConnectTest {
         canal.recepteur!!.connecte()
         assertTrue(lien.envoieImport(m, byteArrayOf(1, 2, 3)))
         assertEquals(m, Wire.decodeVersConnect(canal.fichiersEnvoyes.single().first))
+    }
+
+    @Test fun `la raison d'un refus de liaison est dite`() {
+        val ok = LienRegles.SIGNATURE_PAREILLE
+        assertEquals(null, LienRegles.refus(true, ok, Canal.PAQUET_CONNECT, Canal.PERMISSION))
+        assertEquals("service introuvable, mettez à jour Igor Connect", LienRegles.refus(false, ok, null, null))
+        assertEquals("autre clé de signature, installez Igor et Igor Connect de la même version", LienRegles.refus(true, -3, Canal.PAQUET_CONNECT, Canal.PERMISSION))
+        assertEquals("service mal protégé, réinstallez Igor Connect", LienRegles.refus(true, ok, Canal.PAQUET_CONNECT, null))
+        assertEquals("service mal protégé, réinstallez Igor Connect", LienRegles.refus(true, ok, "com.imposteur", Canal.PERMISSION))
+    }
+
+    @Test fun `le lien garde la raison du dernier echec, et l'oublie une fois lie`() {
+        val absent = FauxCanal(present = false)
+        val l = LienConnect(absent, {}, { _, _ -> })
+        assertFalse(l.ouvre())
+        assertEquals("le service d'Igor Connect est introuvable", l.cause())
+        absent.present = true
+        assertTrue(l.ouvre())
+        // Liaison demandée, mais Connect n'a pas encore répondu : le lien le dit.
+        assertEquals(LienConnect.SANS_REPONSE, l.cause())
+        absent.recepteur!!.connecte()
+        assertEquals(null, l.cause())
+    }
+
+    @Test fun `le message de l'import dit la raison quand elle est connue`() {
+        assertEquals("Igor Connect ne répond pas : ouvrez-le une fois, puis reprenez l'import.", ImportMontre.pasLie(null))
+        assertEquals("Igor Connect ne répond pas : service introuvable, mettez à jour Igor Connect, puis reprenez l'import.", ImportMontre.pasLie("service introuvable, mettez à jour Igor Connect"))
     }
 }

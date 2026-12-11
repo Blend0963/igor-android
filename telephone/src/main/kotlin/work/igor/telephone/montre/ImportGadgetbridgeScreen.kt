@@ -63,6 +63,10 @@ object ImportMontre {
 
     const val PAS_INSTALLE = "Igor Connect n'est pas installé : installez-le depuis la page Montre, puis revenez."
     const val PAS_LIE = "Igor Connect ne répond pas : ouvrez-le une fois, puis reprenez l'import."
+
+    /** Le message quand Connect ne répond pas, avec sa raison quand on la connaît. */
+    fun pasLie(cause: String?): String =
+        if (cause == null) PAS_LIE else "Igor Connect ne répond pas : $cause, puis reprenez l'import."
     private const val MEMOIRE = "montre/import-gadgetbridge.txt"
 
     fun recu(e: ImportEtat) { import?.recu(e) }
@@ -85,11 +89,16 @@ object ImportMontre {
         relais?.cancel()
         relais = portee.launch { i.etat.collect { _etat.value = it } }
         travail = portee.launch {
-            // La liaison avec Connect se fait juste après le branchement : quelques secondes au plus.
-            if (withTimeoutOrNull(5_000) { Montre.etat.first { it.liee } } == null) {
-                relais?.cancel()
-                _etat.value = EtatImport(PhaseImport.Erreur, message = PAS_LIE)
-                return@launch
+            // La liaison avec Connect se fait juste après le branchement ; Connect peut mettre du temps à démarrer à froid.
+            // Sans réponse, un second essai (une liaison qui avait échoué est redemandée ; une liaison en cours n'est pas
+            // coupée), puis le message dit pourquoi.
+            if (withTimeoutOrNull(10_000) { Montre.etat.first { it.liee } } == null) {
+                Montre.branche(c)
+                if (withTimeoutOrNull(10_000) { Montre.etat.first { it.liee } } == null) {
+                    relais?.cancel()
+                    _etat.value = EtatImport(PhaseImport.Erreur, message = pasLie(Montre.causeLien()))
+                    return@launch
+                }
             }
             i.importe { c.contentResolver.openInputStream(uri) ?: throw IOException("export introuvable") }
         }

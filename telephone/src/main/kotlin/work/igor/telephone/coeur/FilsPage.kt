@@ -75,8 +75,10 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
             val f = e.feuille as? FeuilleFils.Renommer ?: return@FilsActions
             e = e.copy(occupe = true)
             scope.launch {
-                appelCoeur(ctx) { ClientFilsDe(it).modifie(f.id, titre = f.texte) }
-                    .fold({ e = e.copy(occupe = false, feuille = null, fils = e.fils?.map { x -> if (x.id == f.id) x.copy(titre = f.texte.trim()) else x }) },
+                // Un nom vide le rend à Igor : il le choisit tout de suite, ou au premier message d'un fil encore vide.
+                val donne = f.texte.trim()
+                appelCoeur(ctx) { c -> if (donne.isEmpty()) ClientFilsDe(c).rendNom(f.id) ?: "Nouveau fil" else { ClientFilsDe(c).modifie(f.id, titre = donne); donne } }
+                    .fold({ nom -> e = e.copy(occupe = false, feuille = null, fils = e.fils?.map { x -> if (x.id == f.id) x.copy(titre = nom) else x }) },
                         { e = e.copy(occupe = false, dit = it.enMots()) })
             }
         },
