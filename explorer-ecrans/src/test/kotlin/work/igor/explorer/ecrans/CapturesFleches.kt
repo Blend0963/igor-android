@@ -103,6 +103,24 @@ class FlechesTelephoneShots {
         verifie()
     }
 
+    /**
+     * Toutes les formes de voie, seules et ensemble, dans des cases de 40, 30 et 20 dp (retour du 11 décembre 2026) :
+     * chaque flèche centrée tête comprise, jamais au bord, à la même hauteur et au même trait.
+     */
+    @Test fun voiesToutesFormes() {
+        val codes = listOf("l*l,s,s", "s*s,a,l,c,u", "b,r*r,d,s", "sl*l,sr*s,lsr*r,ul*u", "as*a,sb,cl*c,sd*d,usr")
+        paparazzi.snapshot {
+            Planche {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (largeur in listOf(place, 150f, 100f)) for (c in codes) Mesure("$c dans $largeur", largeur) {
+                        BarreDeVoies(CodeVoies.lire(c), largeur.dp, Couleurs.cyan)
+                    }
+                }
+            }
+        }
+        verifie()
+    }
+
     @Test fun bandeaux() = paparazzi.snapshot {
         Planche {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

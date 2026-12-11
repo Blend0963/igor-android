@@ -101,7 +101,12 @@ internal object RoutesMapbox {
  * 11 décembre 2026) : le [Glisseur] le recalcule à chaque image (une sur deux, environ 30 par seconde), le long de la
  * route calée, et il est donné au composant de Mapbox sans animation propre.
  */
-internal class FournisseurPosition(context: Context, private val surBrut: (PositionCarte) -> Unit) : LocationProvider {
+internal class FournisseurPosition(
+    context: Context,
+    /** Chaque image où la flèche bouge : son point (le tracé du guidage pâli sous elle, CarteMapbox.avance). */
+    private val surImage: (PointGeo) -> Unit = {},
+    private val surBrut: (PositionCarte) -> Unit,
+) : LocationProvider {
     private val gestionnaire = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
     private val consommateurs = CopyOnWriteArraySet<LocationConsumer>()
     private var derniere: PositionCarte? = null
@@ -126,6 +131,7 @@ internal class FournisseurPosition(context: Context, private val surBrut: (Posit
                 if (m == null || Geodesie.distance(m.point, g.point) > 0.03 || kotlin.math.abs((g.cap ?: 0.0) - (m.cap ?: 0.0)) > 0.1 || (g.cap == null) != (m.cap == null)) {
                     dernierMontre = g
                     consommateurs.forEach { montre(g.point.lon, g.point.lat, g.cap, it) }
+                    surImage(g.point)
                 }
             }
             Choreographer.getInstance().postFrameCallback(this)

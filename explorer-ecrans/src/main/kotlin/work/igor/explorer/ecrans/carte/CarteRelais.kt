@@ -32,6 +32,7 @@ class CarteRelais : Carte {
         vers = c
         points.forEach { (k, v) -> if (v.isNotEmpty()) c.points(k, v) }
         lignes.forEach { (k, v) -> if (v.isNotEmpty()) c.lignes(k, v) }
+        avancees.forEach { (k, m) -> c.avance(k, m) }
         zones.forEach { (k, v) -> if (v != null) c.zone(k, v) }
         fleche?.let { c.repere(it) }
         if (zoomDonne) c.zoomSuivi(zoom)
@@ -42,7 +43,12 @@ class CarteRelais : Carte {
     fun detache(c: Carte) { if (vers === c) vers = null }
 
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; vers?.points(couche, points) }
-    override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; vers?.lignes(couche, lignes) }
+    override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; avancees.remove(couche); vers?.lignes(couche, lignes) }
+    private val avancees = mutableMapOf<Couche, Double>()
+    override fun avance(couche: Couche, metres: Double?) {
+        if (metres == null) avancees.remove(couche) else avancees[couche] = metres
+        vers?.avance(couche, metres)
+    }
     override fun zone(couche: Couche, zone: ZoneCarte?) { zones[couche] = zone; vers?.zone(couche, zone) }
     override fun repere(voiture: Boolean) { fleche = voiture; vers?.repere(voiture) }
     override fun zoomSuivi(zoom: Double?) { this.zoom = zoom; zoomDonne = true; vers?.zoomSuivi(zoom) }
