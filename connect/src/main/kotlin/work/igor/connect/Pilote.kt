@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,6 +32,7 @@ import work.igor.connect.contrat.PointsFichier
 import work.igor.connect.contrat.RaisonParcours
 import work.igor.connect.contrat.DeConnect
 import work.igor.connect.contrat.Demande
+import work.igor.connect.contrat.Diagnostic
 import work.igor.connect.contrat.Direct
 import work.igor.connect.contrat.Etat
 import work.igor.connect.contrat.Fichier
@@ -106,6 +108,10 @@ class Pilote(
     @Volatile private var session: Session? = null
     /** Ce qui joue sur le téléphone : donné à la montre à chaque connexion. Jamais écrit sur le disque. */
     @Volatile private var musique: Musique? = null
+    /** Les notifications reçues pendant l'absence de la montre (mémoire seulement), données à son retour. */
+    private val enAttente = FileNotifications(horloge)
+    /** Le dernier diagnostic de la montre (mémoire seulement), redonné à un nouveau client. */
+    @Volatile private var diagnostic: Diagnostic? = null
     @Volatile private var derniereDemandeMeteo: Long? = null
     @Volatile private var dernierJournalMeteo: Long? = null
     private var boucle: Job? = null
@@ -242,6 +248,7 @@ class Pilote(
         val c = client ?: return
         runCatching {
             c.message(_etat.value)
+            diagnostic?.let { c.message(it) }
             depot.disponibles().forEach { c.message(it) }
         }
     }
@@ -261,16 +268,24 @@ class Pilote(
 
     private suspend fun traiter(o: VersConnect) {
         when (o) {
-            is Notifier, is Retirer, is Appel ->
-                if (session != null) versMontre.trySend(o) else if (o is Notifier) journal.note(Evenement.NotificationNonTransmise)
+            // Montre absente (hors de portée, Bluetooth coupé, mode furtif) : les notifications attendent son retour.
+            is Notifier -> if (session != null) versMontre.trySend(o) else {
+                enAttente.garder(o)
+                journal.note(Evenement.NotificationEnFile)
+            }
+            is Retirer -> {
+                enAttente.retirer(o.id)
+                if (session != null) versMontre.trySend(o)
+            }
+            is Appel -> if (session != null) versMontre.trySend(o)
             is Direct -> directVoulu.value = o.actif
             Synchroniser -> {
                 demandeSynchro.trySend(Unit)
                 if (session == null) reveil.trySend(Unit)
             }
             is Lire -> {
-                val (sorte, fichier) = depot.fichier(o.id) ?: return
-                client?.fichier(Fichier(o.id, sorte), fichier)
+                val d = depot.stockee(o.id) ?: return
+                client?.fichier(Fichier(o.id, d.sorte, d.typeFit), d.fichier)
                 journal.note(Evenement.DonneeLue)
             }
             is Accuser -> if (depot.accuser(o.id)) journal.note(Evenement.DonneeAccusee)
@@ -298,6 +313,8 @@ class Pilote(
         session = null
         directVoulu.value = false
         musique = null
+        enAttente.vider()
+        diagnostic = null
         derniereDemandeMeteo = null
         runCatching { liaison.oublier() }
         depot.toutEffacer()
@@ -336,7 +353,7 @@ class Pilote(
             } finally {
                 session = null
                 runCatching { connexion.fermer() }
-                publier(_etat.value.copy(connectee = false, batterie = null, direct = false))
+                publier(_etat.value.copy(connectee = false, batterie = null, direct = false, enCharge = null))
             }
             patienter(PAUSE_APRES_COUPURE)
         }
@@ -351,7 +368,8 @@ class Pilote(
         val portee = CoroutineScope(coroutineContext + io + travail)
         try {
             val s = Session(c.gatt, horloge, rangement, portee)
-            if (s.ouvrir(c.premiere) is Ouverture.Echec) {
+            val ouverture = s.ouvrir(c.premiere)
+            if (ouverture !is Ouverture.Ok) {
                 journal.note(Evenement.OuvertureEchouee)
                 return@coroutineScope
             }
@@ -359,6 +377,8 @@ class Pilote(
             while (versMontre.tryReceive().isSuccess) Unit // les ordres d'avant la connexion sont périmés
             s.donnerMeteo(runCatching { depot.meteo() }.getOrNull())
             session = s
+            // Ce qui a été envoyé pendant l'absence de la montre (20 au plus, de moins de 2 h, sans les retirées).
+            enAttente.vider().forEach { versMontre.trySend(it) }
             journal.note(Evenement.MontreConnectee)
             val notifs = Notifications(s)
             portee.launch { s.etat.collect { publier(it) } }
@@ -408,7 +428,16 @@ class Pilote(
                     avant = voulu && fait
                 }
             }
-            portee.launch { synchroniserSouvent(s) }
+            // Le diagnostic, à chaque connexion : après la première synchronisation (le répertoire est lu), puis à
+            // chaque nouvelle demande refusée de la montre (AGPS…).
+            val diagnosticPret = AtomicBoolean(false)
+            portee.launch {
+                synchroniserSouvent(s) {
+                    diagnosticPret.set(true)
+                    envoyerDiagnostic(diagnosticDe(s, ouverture))
+                }
+            }
+            portee.launch { s.agps.drop(1).collect { if (diagnosticPret.get()) envoyerDiagnostic(diagnosticDe(s, ouverture)) } }
             s.etat.first { !it.connectee }
             journal.note(Evenement.MontrePerdue)
             s.fermer()
@@ -417,9 +446,13 @@ class Pilote(
         }
     }
 
-    /** À chaque connexion (la montre revient), puis toutes les synchroMin minutes ou sur demande. */
-    private suspend fun synchroniserSouvent(s: Session) {
+    /**
+     * À chaque connexion (la montre revient), puis toutes les synchroMin minutes ou sur demande. [apresPremiere] : après
+     * la première synchronisation de la connexion (le répertoire de la montre est alors lu), le diagnostic.
+     */
+    private suspend fun synchroniserSouvent(s: Session, apresPremiere: () -> Unit = {}) {
         while (demandeSynchro.tryReceive().isSuccess) Unit
+        var premiere = true
         while (true) {
             journal.note(Evenement.SynchroDebut)
             s.synchroniser()
@@ -427,6 +460,10 @@ class Pilote(
                 depot.derniereSynchro = horloge()
                 publier(s.etat.value)
                 journal.note(Evenement.SynchroFinie)
+                if (premiere) {
+                    premiere = false
+                    apresPremiere()
+                }
             }
             aLire.trySend(Unit)
             withTimeoutOrNull(depot.synchroMin * 60_000L) { demandeSynchro.receive() }
@@ -454,15 +491,29 @@ class Pilote(
 
     // ---------- Les fichiers reçus ----------
 
-    /** Lit chaque fichier reçu : la donnée va au Dépôt et est annoncée ; un fichier abîmé va de côté. */
+    /**
+     * Lit chaque fichier reçu : la donnée va au Dépôt et est annoncée ; un fichier abîmé va de côté. Un fichier qui n'est
+     * ni une activité, ni un suivi, ni un sommeil ([TYPES_LUS]) est d'abord gardé tel quel (Sorte.Brut, avec son type) :
+     * rien n'est jeté, même quand le Lecteur en tire aussi un jour. Plus gros que [BRUT_MAX], il va de côté.
+     */
     private suspend fun lireLesEntrants() = withContext(io) {
         for (e in depot.entrants()) {
+            val brut = e.type !in TYPES_LUS
+            if (brut && e.fichier.length() > BRUT_MAX) {
+                runCatching { depot.mettreDeCote(e) }
+                journal.note(Evenement.FichierTropGros)
+                continue
+            }
             val octets = try {
                 depot.lireEntrant(e)
             } catch (_: IOException) {
                 continue
             }
             try {
+                if (brut) {
+                    annoncer(depot.ecrire(idBrut(e.cle), Sorte.Brut, octets, e.type))
+                    journal.note(Evenement.FichierBrut)
+                }
                 when (val lu = lecteur(octets, depot.numeroSerie, zone)) {
                     is Lu.UneSeance -> {
                         val s = lu.seance
@@ -480,12 +531,13 @@ class Pilote(
                         annoncer(depot.ecrire(lu.nuit.id, Sorte.Nuit, Wire.encode(lu.nuit).toByteArray()))
                         journal.note(Evenement.NuitRecue)
                     }
-                    is Lu.Autre -> journal.note(Evenement.FichierIgnore)
-                    is Lu.Abime -> {
+                    // Un type lu par Igor, sans donnée dedans (un suivi vide…) : rien à garder.
+                    is Lu.Autre -> if (!brut) journal.note(Evenement.FichierIgnore)
+                    is Lu.Abime -> if (!brut) {
                         depot.mettreDeCote(e)
                         journal.note(Evenement.FichierAbime)
                         continue
-                    }
+                    } // un brut illisible pour le Lecteur est déjà gardé tel quel : rien de plus à faire
                 }
                 depot.oublierEntrant(e)
             } catch (c: CancellationException) {
@@ -499,6 +551,27 @@ class Pilote(
                 journal.note(Evenement.FichierAbime)
             }
         }
+    }
+
+    // ---------- Le diagnostic ----------
+
+    /**
+     * Ce que la montre annonce d'elle-même : protocole, capacités, répertoire (type, sous-type, taille, archivé) et
+     * chemins demandés et refusés (AGPS). Rien de personnel : ni nom de fichier, ni date, ni position.
+     * `inconnus` reste vide : les numéros de messages FIT non reconnus viendront du Lecteur (lot L).
+     * `agps` : branchement provisoire sur les ressources refusées ; l'AGPS (lot A) le remplacera.
+     */
+    private fun diagnosticDe(s: Session, o: Ouverture.Ok) = Diagnostic(
+        protocole = o.protocole,
+        capacites = o.capacites.sorted().take(Diagnostic.MAX),
+        fichiers = s.repertoire.value.take(Diagnostic.MAX),
+        agps = s.agps.value.take(Diagnostic.MAX),
+    )
+
+    private fun envoyerDiagnostic(d: Diagnostic) {
+        diagnostic = d
+        envoyer(d)
+        journal.note(Evenement.DiagnosticEnvoye)
     }
 
     // ---------- Vers Igor ----------
@@ -516,6 +589,8 @@ class Pilote(
             derniereSynchro = depot.derniereSynchro,
             nom = e.nom,
             direct = e.direct,
+            enCharge = e.enCharge,
+            micrologiciel = e.micrologiciel,
         ),
     )
 
@@ -527,6 +602,12 @@ class Pilote(
     }
 
     private companion object {
+        /** Les types FIT que le Lecteur range en données du contrat : activité (4), suivi (32), sommeil (49). */
+        val TYPES_LUS = setOf(4, 32, 49)
+        /** Un fichier gardé tel quel plus gros que cela va de côté (le site en refuse au-delà). */
+        const val BRUT_MAX = 4L * 1024 * 1024
+        /** L'identifiant d'un fichier gardé tel quel : la clé du fichier de la montre (type, index, date). */
+        fun idBrut(cle: String) = "b-$cle"
         val SYNCHROS = setOf(5, 15, 30, 60)
         /** Les pauses après une connexion échouée : 10 s, 30 s, 1 min, 2 min, puis 5 min. */
         val PAUSES = longArrayOf(10_000L, 30_000L, 60_000L, 120_000L, 300_000L)

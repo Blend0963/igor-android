@@ -19,6 +19,7 @@
 //   d'attente ni notification Android ; tout autre type est refusé par initiateUpload (liste blanche) ;
 // - le fichier reçu est remis à GarminSupport.onFileDownloaded (au lieu d'être écrit sur le stockage) ;
 // - pas de synchronisation « V2 » (protobuf) ni de repli RFCOMM ; onDirectoryParsed signale la fin du répertoire ;
+// - chaque entrée du répertoire est signalée à onDirectoryEntry (diagnostic : type, sous-type, taille, drapeaux) ;
 // - pas de réglage « fichiers inconnus » (éteint par défaut dans Gadgetbridge) ;
 // - les erreurs d'un morceau (décalage, CRC) font échouer ce fichier au lieu de lever une exception.
 package nodomain.freeyourgadget.gadgetbridge.service.devices.garmin;
@@ -353,6 +354,8 @@ public class FileTransferHandler implements MessageHandler {
                 final Date fileDate = wireTimestamp == 0 ? null
                         : new Date(GarminTimeUtils.garminTimestampToJavaMillis(wireTimestamp));
                 final DirectoryEntry directoryEntry = new DirectoryEntry(fileIndex, filetype, fileNumber, specificFlags, fileFlags, fileSize, fileDate);
+                // Igor Connect : chaque entrée est signalée pour le diagnostic, même celles qui ne seront pas téléchargées.
+                deviceSupport.onDirectoryEntry(fileDataType, fileSubType, fileSize, fileFlags);
                 final FileType.FILETYPE fileType = directoryEntry.getFiletype();
                 if (filetype == null) {
                     // discard unsupported files

@@ -26,6 +26,7 @@ import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCallContro
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventFindPhone
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventMusicControl
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventNotificationControl
+import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventVersionInfo
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCapability
 import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiDeviceStatus
@@ -59,6 +60,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.stat
 import org.slf4j.LoggerFactory
 import work.igor.connect.contrat.CommandeMusique
 import work.igor.connect.contrat.Demande
+import work.igor.connect.contrat.FichierMontre
 import work.igor.connect.contrat.Meteo
 import work.igor.connect.contrat.Musique
 import work.igor.connect.contrat.RaisonParcours
@@ -110,6 +112,10 @@ data class EtatSession(
     val direct: Boolean = false,
     /** Le numéro de série de la montre (pour le Lecteur FIT et l'identifiant des séances). */
     val numeroSerie: Long? = null,
+    /** Sur son chargeur (état de la batterie du protocole : CHARGING ou FULLY_CHARGED) ; null : inconnu. */
+    val enCharge: Boolean? = null,
+    /** La version du micrologiciel annoncée à la connexion (DeviceInformation, « 15.20 ») ; null : inconnue. */
+    val micrologiciel: String? = null,
 )
 
 /**
@@ -144,6 +150,18 @@ class Session(
     /** La montre a demandé la météo (HTTP ou FIT 5014) : true si elle a été servie, false si rien n'était gardé. */
     val meteoDemandee: Flow<Boolean> = _meteoDemandee.asSharedFlow()
 
+    private val _repertoire = MutableStateFlow<List<FichierMontre>>(emptyList())
+    /** Le dernier répertoire lu de la montre (diagnostic : type, sous-type, taille, archivé ; aucun nom ni date). */
+    val repertoire: StateFlow<List<FichierMontre>> = _repertoire.asStateFlow()
+    private val repertoireEnCours = ArrayList<FichierMontre>()
+
+    private val _agps = MutableStateFlow<List<String>>(emptyList())
+    /**
+     * Les chemins (sans hôte ni requête) des ressources que la montre a demandées et qui lui ont été refusées : les
+     * données satellites (AGPS), entre autres. Pour le diagnostic ; [AGPS_MAX] au plus, sans doublon.
+     */
+    val agps: StateFlow<List<String>> = _agps.asStateFlow()
+
     /** La météo servie à la montre (celle d'Igor, traduite) ; null : les demandes sont refusées. */
     @Volatile private var meteo: WeatherSpec? = null
     private var capacites: Set<GarminCapability> = emptySet()
@@ -165,6 +183,7 @@ class Session(
     private var premiereConnexion = false
     private var protocole = 0
     private var nom: String? = null
+    private var micrologiciel: String? = null
     private var numeroSerie: Long? = null
     private val ouverture = CompletableDeferred<Ouverture>()
 
@@ -625,7 +644,7 @@ class Session(
                 terminerInitialisation()
                 val capacites = evenement.capabilities.map { it.name }.toSet()
                 _etat.update {
-                    it.copy(connectee = true, nom = nom, protocole = protocole, numeroSerie = numeroSerie)
+                    it.copy(connectee = true, nom = nom, protocole = protocole, numeroSerie = numeroSerie, micrologiciel = micrologiciel)
                 }
                 ouverture.complete(Ouverture.Ok(nom ?: "Garmin", protocole, capacites))
             }
@@ -655,8 +674,15 @@ class Session(
                     courant = null
                 }
             }
-            is GBDeviceEventBatteryInfo -> if (evenement.level >= 0) {
-                _etat.update { it.copy(batterie = evenement.level.toInt()) }
+            is GBDeviceEventBatteryInfo -> _etat.update {
+                it.copy(
+                    batterie = if (evenement.level >= 0) evenement.level.toInt() else it.batterie,
+                    enCharge = evenement.charging ?: it.enCharge,
+                )
+            }
+            is GBDeviceEventVersionInfo -> {
+                micrologiciel = evenement.fwVersion?.takeIf { it.isNotBlank() && it != "N/A" }?.take(MICROLOGICIEL_MAX)
+                if (ouverte) _etat.update { it.copy(micrologiciel = micrologiciel) }
             }
             is GBDeviceEventNotificationControl, is GBDeviceEventCallControl -> controles.tryEmit(evenement)
             is WeatherRequestDeviceEvent -> _meteoDemandee.tryEmit(envoyerMeteoFit())
@@ -745,6 +771,18 @@ class Session(
 
         override fun onDirectoryParsed() {
             repertoireLu = true
+            _repertoire.value = repertoireEnCours.toList()
+            repertoireEnCours.clear()
+        }
+
+        override fun onDirectoryEntry(dataType: Int, subType: Int, size: Int, flags: Int) {
+            if (repertoireEnCours.size >= REPERTOIRE_MAX) return
+            repertoireEnCours += FichierMontre(dataType, subType, size.toLong() and 0xFFFFFFFFL, archive = flags and DRAPEAU_ARCHIVE != 0)
+        }
+
+        override fun onRawRequestRefused(path: String?) {
+            val chemin = path?.take(CHEMIN_MAX)?.takeIf { it.isNotEmpty() } ?: return
+            _agps.update { l -> if (chemin in l || l.size >= AGPS_MAX) l else l + chemin }
         }
 
         override fun onRealtimeHeartRate(type: Int, heartRate: Int, resting: Int) {
@@ -777,5 +815,11 @@ class Session(
         /** Comme Gadgetbridge avant que la montre donne la sienne (DeviceInformation). */
         const val TAILLE_PAQUET_PAR_DEFAUT = 375
         const val TEXTE_MUSIQUE_MAX = 90
+        const val MICROLOGICIEL_MAX = 40
+        /** Le drapeau « archivé » d'une entrée du répertoire (SetFileFlagsMessage.FileFlags.ARCHIVE). */
+        const val DRAPEAU_ARCHIVE = 0x10
+        const val REPERTOIRE_MAX = 500
+        const val AGPS_MAX = 20
+        const val CHEMIN_MAX = 200
     }
 }

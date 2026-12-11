@@ -16,7 +16,7 @@ import java.util.Properties
  * - `entrants/<clé>.<type>.fit` : les fichiers FIT tels que la montre les a remis, pas encore lus (ils survivent à un
  *   arrêt de l'application : rien n'est perdu entre la remise et la lecture) ;
  * - `donnees/<id>.<sorte>` : les données du contrat (JSON) et le FIT brut des séances, annoncés à Igor, effacés à
- *   l'accusé ;
+ *   l'accusé ; un fichier gardé tel quel (Sorte.Brut) porte aussi son type FIT : `donnees/<id>.<type>.brut` ;
  * - `misdecote/<heure>-<clé>.fit` : les fichiers illisibles, gardés 7 jours pour comprendre, jamais envoyés ;
  * - `cles.txt` : les clés des fichiers reçus (90 jours), pour ne pas redemander un fichier à la montre ;
  * - `reglages.properties` : la fréquence de synchronisation, le numéro de série, la dernière synchronisation ;
@@ -27,7 +27,11 @@ import java.util.Properties
  * (lettres minuscules, chiffres et tirets seulement), pour ne jamais sortir du dossier.
  */
 class Depot(private val racine: File, private val horloge: () -> Long) : Rangement {
+    /** Un fichier reçu, pas encore lu : sa clé, son type FIT (celui du répertoire de la montre : 4, 32, 44…). */
     data class Entrant(val cle: String, val type: Int, val fichier: File)
+
+    /** Une donnée annoncée : sa sorte, son fichier, et le type FIT d'un fichier gardé tel quel (Sorte.Brut). */
+    data class Stockee(val sorte: Sorte, val fichier: File, val typeFit: Int? = null)
 
     private val entrants = File(racine, "entrants")
     private val donnees = File(racine, "donnees")
@@ -109,30 +113,45 @@ class Depot(private val racine: File, private val horloge: () -> Long) : Rangeme
 
     // ---------- Les données annoncées à Igor ----------
 
+    /** Écrit une donnée et rend son annonce ; [typeFit] est exigé pour Sorte.Brut (et seulement pour elle). */
     @Synchronized
-    fun ecrire(id: String, sorte: Sorte, octets: ByteArray): Disponible {
+    fun ecrire(id: String, sorte: Sorte, octets: ByteArray, typeFit: Int? = null): Disponible {
         require(valide(id)) { "identifiant refusé" }
-        ecrireSur(File(donnees, "$id.${sorte.name.lowercase()}"), octets)
-        return Disponible(id, sorte, octets.size.toLong())
+        require((sorte == Sorte.Brut) == (typeFit != null) && (typeFit == null || typeFit in TYPES_FIT)) { "type FIT refusé" }
+        // Une même donnée n'a qu'un fichier : un brut réécrit avec un autre type remplace l'ancien.
+        if (sorte == Sorte.Brut) bruts(id).forEach { it.delete() }
+        ecrireSur(File(donnees, nomDonnee(id, sorte, typeFit)), octets)
+        return Disponible(id, sorte, octets.size.toLong(), typeFit)
     }
 
     @Synchronized
     fun disponibles(): List<Disponible> = (donnees.listFiles() ?: emptyArray())
-        .mapNotNull { f -> donnee(f)?.let { (id, sorte) -> Disponible(id, sorte, f.length()) } }
+        .mapNotNull { f -> donnee(f)?.let { (id, s) -> Disponible(id, s.sorte, f.length(), s.typeFit) } }
         .sortedBy { it.id }
 
     /** Le fichier d'une donnée annoncée, ou null (inconnue, déjà accusée, identifiant douteux). */
     @Synchronized
-    fun fichier(id: String): Pair<Sorte, File>? {
+    fun fichier(id: String): Pair<Sorte, File>? = stockee(id)?.let { it.sorte to it.fichier }
+
+    /** Une donnée annoncée (avec le type FIT d'un brut), ou null (inconnue, déjà accusée, identifiant douteux). */
+    @Synchronized
+    fun stockee(id: String): Stockee? {
         if (!valide(id)) return null
-        return Sorte.entries.firstNotNullOfOrNull { s ->
-            File(donnees, "$id.${s.name.lowercase()}").takeIf { it.isFile }?.let { s to it }
+        Sorte.entries.filter { it != Sorte.Brut }.forEach { s ->
+            File(donnees, "$id.${s.name.lowercase()}").takeIf { it.isFile }?.let { return Stockee(s, it) }
         }
+        return bruts(id).firstNotNullOfOrNull { f -> donnee(f)?.second }
     }
 
     /** Igor a bien reçu la donnée : elle est effacée. */
     @Synchronized
-    fun accuser(id: String): Boolean = fichier(id)?.second?.delete() ?: false
+    fun accuser(id: String): Boolean = stockee(id)?.fichier?.delete() ?: false
+
+    private fun bruts(id: String): List<File> = (donnees.listFiles() ?: emptyArray())
+        .filter { f -> BRUT.matchEntire(f.name)?.groupValues?.get(1) == id }
+
+    private fun nomDonnee(id: String, sorte: Sorte, typeFit: Int?): String =
+        if (sorte == Sorte.Brut) "$id.$typeFit.brut" else "$id.${sorte.name.lowercase()}"
 
     // ---------- Réglages ----------
 
@@ -218,12 +237,16 @@ class Depot(private val racine: File, private val horloge: () -> Long) : Rangeme
         if (!tmp.renameTo(cible)) throw IOException("écriture impossible")
     }
 
-    private fun donnee(f: File): Pair<String, Sorte>? {
+    private fun donnee(f: File): Pair<String, Stockee>? {
+        BRUT.matchEntire(f.name)?.let { m ->
+            val type = m.groupValues[2].toIntOrNull()?.takeIf { it in TYPES_FIT } ?: return null
+            return m.groupValues[1] to Stockee(Sorte.Brut, f, type)
+        }
         val point = f.name.lastIndexOf('.')
         if (point <= 0) return null
         val id = f.name.substring(0, point)
-        val sorte = Sorte.entries.firstOrNull { it.name.lowercase() == f.name.substring(point + 1) } ?: return null
-        return if (valide(id)) id to sorte else null
+        val sorte = Sorte.entries.firstOrNull { it != Sorte.Brut && it.name.lowercase() == f.name.substring(point + 1) } ?: return null
+        return if (valide(id)) id to Stockee(sorte, f) else null
     }
 
     companion object {
@@ -231,6 +254,9 @@ class Depot(private val racine: File, private val horloge: () -> Long) : Rangeme
         private val NOM = Regex("[a-z0-9][a-z0-9-]{0,127}")
         private val ENTRANT = Regex("([a-z0-9][a-z0-9-]{0,127})\\.(\\d{1,5})\\.fit")
         private val DE_COTE = Regex("(\\d+)-([a-z0-9][a-z0-9-]{0,127})\\.fit")
+        private val BRUT = Regex("([a-z0-9][a-z0-9-]{0,127})\\.(\\d{1,3})\\.brut")
+        /** Un type de fichier FIT tient dans un octet (sous-type du répertoire de la montre). */
+        val TYPES_FIT = 0..255
         private const val DE_COTE_MS = 7 * 24 * 3600 * 1000L
         private const val CLES_MS = 90 * 24 * 3600 * 1000L
 

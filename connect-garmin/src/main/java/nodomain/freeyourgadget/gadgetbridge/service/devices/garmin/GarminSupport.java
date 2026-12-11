@@ -47,4 +47,18 @@ public interface GarminSupport {
 
     /** La montre a demandé la météo (HTTP) ; [served] : une réponse lui a été donnée. */
     void onWeatherRequested(boolean served);
+
+    /**
+     * Igor Connect, pour le diagnostic : chaque entrée du répertoire de la montre, telle qu'elle est lue (même celles
+     * qui ne sont pas téléchargées). [flags] : les drapeaux du fichier (0x10 : archivé).
+     */
+    default void onDirectoryEntry(int dataType, int subType, int size, int flags) {
+    }
+
+    /**
+     * Igor Connect, pour le diagnostic : une ressource demandée par la montre et refusée (aucune réponse), réduite à
+     * son chemin, sans l'hôte ni la requête.
+     */
+    default void onRawRequestRefused(String path) {
+    }
 }

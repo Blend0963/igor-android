@@ -46,6 +46,8 @@ class FausseMontre(
     override val mtu: Int = 247,
     /** Des capacités en plus de celles de base (WEATHER_CONDITIONS pour la météo en FIT, par exemple). */
     val capacitesEnPlus: Set<GarminCapability> = emptySet(),
+    /** L'état de la batterie donné avec son niveau (CHARGING sur le chargeur, par exemple) ; null : la montre ne le dit pas. */
+    val etatBatterie: GdiDeviceStatus.RemoteDeviceBatteryStatusBatteryStatus? = null,
 ) : Gatt {
     /** Une trame GFDI reçue de l'application : son type et sa charge (sans taille ni CRC). */
     class Trame(val type: Int, val charge: ByteArray) {
@@ -358,6 +360,7 @@ class FausseMontre(
                     GdiDeviceStatus.RemoteDeviceBatteryStatusResponse.newBuilder()
                         .setStatus(GdiDeviceStatus.RemoteDeviceBatteryStatusResponse.ResponseStatus.OK)
                         .setCurrentBatteryLevel(BATTERIE)
+                        .also { r -> etatBatterie?.let { r.setBatteryStatus(it) } }
                 )
             ).build().toByteArray()
             envoyerProtobuf(5044, demande.toInt(), reponse)
@@ -470,6 +473,16 @@ class FausseMontre(
         if (gzip) requete.addHeaders(GdiHttp.RawResourceRequest.HTTPHeader.newBuilder().setKey("Accept-Encoding").setValue("gzip"))
         val smart = Smart.newBuilder().setConnectIqHttpService(
             GdiHttp.ConnectIQHTTPService.newBuilder().setRawResourceRequest(requete)
+        ).build()
+        envoyerProtobuf(5043, demande, smart.toByteArray())
+    }
+
+    /** La montre annonce d'elle-même un changement de batterie (posée sur le chargeur, retirée), sans niveau. */
+    fun changerBatterie(etat: GdiDeviceStatus.RemoteDeviceBatteryStatusBatteryStatus, demande: Int = 47) {
+        val smart = Smart.newBuilder().setDeviceStatusService(
+            GdiDeviceStatus.DeviceStatusService.newBuilder().setRemoteDeviceBatteryStatusChangedNotification(
+                GdiDeviceStatus.RemoteDeviceBatteryStatusChangedNotification.newBuilder().setStatus(etat)
+            )
         ).build()
         envoyerProtobuf(5043, demande, smart.toByteArray())
     }

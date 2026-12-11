@@ -81,6 +81,7 @@ public class ProtocolBufferHandler implements MessageHandler {
             }
             if (smart.hasConnectIqHttpService()) {
                 final GdiHttp.ConnectIQHTTPService response = httpHandler.handle(smart.getConnectIqHttpService(), message.getRequestId());
+                signalerRefus(smart.getConnectIqHttpService(), response);
                 if (response != null) {
                     return prepareProtobufResponse(Smart.newBuilder().setConnectIqHttpService(response).build(), message.getRequestId());
                 }
@@ -148,6 +149,39 @@ public class ProtocolBufferHandler implements MessageHandler {
         return chunkedFragmentsMap.get(message.getRequestId());
     }
 
+    /** Igor Connect : sur le chargeur (CHARGING, FULLY_CHARGED), non (NORMAL, LOW, CRITICAL), ou inconnu (null). */
+    static Boolean enCharge(final GdiDeviceStatus.RemoteDeviceBatteryStatusBatteryStatus status) {
+        switch (status) {
+            case CHARGING:
+            case FULLY_CHARGED:
+                return Boolean.TRUE;
+            case NORMAL:
+            case LOW:
+            case CRITICAL:
+                return Boolean.FALSE;
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * Igor Connect, pour le diagnostic : une ressource brute demandée par la montre et refusée est signalée par son
+     * chemin seul (sans l'hôte ni la requête). Rien n'est écrit au journal.
+     */
+    private void signalerRefus(final GdiHttp.ConnectIQHTTPService demande, final GdiHttp.ConnectIQHTTPService response) {
+        if (!demande.hasRawResourceRequest()) return;
+        final boolean servie = response != null && response.hasRawResourceResponse()
+                && response.getRawResourceResponse().getStatus() == GdiHttp.RawResourceResponse.ResponseStatus.OK;
+        if (servie) return;
+        String chemin = null;
+        try {
+            chemin = new java.net.URI(demande.getRawResourceRequest().getUrl()).getPath();
+        } catch (final Exception e) {
+            // une adresse illisible n'a pas de chemin
+        }
+        deviceSupport.onRawRequestRefused(chemin == null ? "" : chemin);
+    }
+
     private void processProtobufDeviceStatusResponse(GdiDeviceStatus.DeviceStatusService deviceStatusService) {
         if (deviceStatusService.hasRemoteDeviceBatteryStatusResponse()) {
             final GdiDeviceStatus.RemoteDeviceBatteryStatusResponse batteryStatusResponse = deviceStatusService.getRemoteDeviceBatteryStatusResponse();
@@ -155,7 +189,20 @@ public class ProtocolBufferHandler implements MessageHandler {
             LOG.info("Received remote battery status {}: level={}", batteryStatusResponse.getStatus(), batteryLevel);
             final GBDeviceEventBatteryInfo batteryEvent = new GBDeviceEventBatteryInfo();
             batteryEvent.level = (short) batteryLevel;
+            if (batteryStatusResponse.hasBatteryStatus()) {
+                batteryEvent.charging = enCharge(batteryStatusResponse.getBatteryStatus());
+            }
             deviceSupport.evaluateGBDeviceEvent(batteryEvent);
+            return;
+        }
+        // Igor Connect : la montre annonce d'elle-même un changement (posée sur le chargeur, retirée) : seulement l'état.
+        if (deviceStatusService.hasRemoteDeviceBatteryStatusChangedNotification()) {
+            final GdiDeviceStatus.RemoteDeviceBatteryStatusChangedNotification n = deviceStatusService.getRemoteDeviceBatteryStatusChangedNotification();
+            if (n.hasStatus()) {
+                final GBDeviceEventBatteryInfo batteryEvent = new GBDeviceEventBatteryInfo();
+                batteryEvent.charging = enCharge(n.getStatus());
+                deviceSupport.evaluateGBDeviceEvent(batteryEvent);
+            }
             return;
         }
         if (deviceStatusService.hasActivityStatusResponse()) {
