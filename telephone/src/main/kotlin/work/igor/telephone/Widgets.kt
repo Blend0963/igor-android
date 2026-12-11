@@ -10,10 +10,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import work.igor.commun.EntityState
-import work.igor.telephone.widgets.MaisonWidget
-import work.igor.telephone.widgets.MeteoWidget
-import work.igor.telephone.widgets.VivantLoisirsWidget
 import work.igor.telephone.widgets.VivantWidget
+import work.igor.telephone.widgets.WidgetRetire
 
 /**
  * Les données des widgets de la maison et leur rafraîchissement (conception « météo et widgets », § 5). Les états sont
@@ -52,15 +50,18 @@ internal object WidgetData {
     /** Chaque widget d'Igor se redessine (et relit ce qu'il montre, s'il n'est plus frais). */
     suspend fun refreshAll(context: Context) {
         runCatching { VivantWidget().updateAll(context) }
-        runCatching { VivantLoisirsWidget().updateAll(context) }
-        runCatching { MeteoWidget().updateAll(context) }
-        runCatching { MaisonWidget().updateAll(context) }
         runCatching { AgendaWidget().updateAll(context) }
+        // Les widgets retirés déjà posés : « posez le widget Igor » ; le cache de l'ancien widget Météo s'efface.
+        runCatching { WidgetRetire().updateAll(context) }
+        context.getSharedPreferences(ANCIENNE_METEO, Context.MODE_PRIVATE).edit().clear().apply()
     }
+
+    /** Le cache de l'ancien widget Météo (retiré par le widget vivant v2). */
+    private const val ANCIENNE_METEO = "igor-widget-meteo"
 
     /** L'oubli de l'appairage : ce que les widgets gardaient s'efface. */
     fun oublie(context: Context) {
-        for (p in listOf("igor-widgets", work.igor.telephone.widgets.DonneesMoments.PREFS, work.igor.telephone.widgets.DonneesMeteoWidget.PREFS))
+        for (p in listOf("igor-widgets", work.igor.telephone.widgets.DonneesMoments.PREFS, ANCIENNE_METEO, DonneesAgendaWidget.PREFS))
             context.getSharedPreferences(p, Context.MODE_PRIVATE).edit().clear().apply()
         work.igor.telephone.meteo.DernierePosition.oublie(context)
     }

@@ -18,7 +18,7 @@ import work.igor.commun.meteo.LectureMeteo.texte
  * contrat ; une action dont `ouvre` n'est pas permis est écartée. Pur.
  *
  * Version 2 (conception « widget vivant v2 », contrat figé) : `meteo` (la météo du téléphone, calculée par le site) et
- * `cases` (4 au plus, une seule large) s'ajoutent. Une valeur hors bornes devient nulle, une case illisible est écartée ;
+ * `cases` (4 places au plus, une case large en prend deux) s'ajoutent. Une valeur hors bornes devient nulle, une case illisible est écartée ;
  * un paquet v1 reste lu, sans météo ni cases (même si elles y sont).
  */
 
@@ -142,14 +142,21 @@ object Moments {
             o.nombre("vent", 0.0, 500.0), vigilance)
     }
 
+    /** Quatre places au plus : une case large en prend deux (une seule large ; une seconde redevient petite). */
     private fun cases(a: JsonArray?): List<CaseMoment> {
         val vus = HashSet<String>()
         var large = false
-        return a.orEmpty().asSequence().mapNotNull { (it as? JsonObject)?.let(::case) }
-            .filter { vus.add(it.id) }
-            .take(CASES_MAX)
-            .map { c -> if (c.large && large) c.copy(large = false) else c.also { if (it.large) large = true } }
-            .toList()
+        var places = 0
+        val sortie = mutableListOf<CaseMoment>()
+        for (c0 in a.orEmpty().asSequence().mapNotNull { (it as? JsonObject)?.let(::case) }.filter { vus.add(it.id) }.take(16)) {
+            val c = if (c0.large && large) c0.copy(large = false) else c0
+            val p = if (c.large) 2 else 1
+            if (places + p > CASES_MAX) continue
+            if (c.large) large = true
+            places += p
+            sortie += c
+        }
+        return sortie
     }
 
     private fun case(o: JsonObject): CaseMoment? {

@@ -86,8 +86,19 @@ class MomentsV2Test {
         val typeInconnu = rdv.replace("\"type\":\"rdv\"", "\"type\":\"porte\"").replace("\"id\":\"rdv\"", "\"id\":\"x1\"")
         val tonInconnu = rdv.replace("\"ton\":\"calme\"", "\"ton\":\"panique\"").replace("\"id\":\"rdv\"", "\"id\":\"x2\"")
         val l = Moments.lis(paquet(meteo, sansId, typeInconnu, tonInconnu, jauge, media, piles, rdv, rdv.replace("\"id\":\"rdv\"", "\"id\":\"x3\"")))!!
-        assertEquals(listOf("homelab", "tv", "piles", "rdv"), l.cases.map { it.id })
-        assertEquals(listOf(true, false, false, false), l.cases.map { it.large })
+        // La seconde large perd sa largeur ; la large compte deux places : trois cases au plus avec elle.
+        assertEquals(listOf("homelab", "tv", "piles"), l.cases.map { it.id })
+        assertEquals(listOf(true, false, false), l.cases.map { it.large })
+    }
+
+    @Test fun `une case large compte deux places, quatre places au plus`() {
+        val p1 = piles.replace("\"id\":\"piles\"", "\"id\":\"p1\"")
+        val p2 = piles.replace("\"id\":\"piles\"", "\"id\":\"p2\"")
+        val p3 = piles.replace("\"id\":\"piles\"", "\"id\":\"p3\"")
+        assertEquals(listOf("homelab", "p1", "p2"), Moments.lis(paquet(meteo, jauge, p1, p2, p3))!!.cases.map { it.id })
+        assertEquals(listOf("p1", "p2", "homelab"), Moments.lis(paquet(meteo, p1, p2, jauge, p3))!!.cases.map { it.id })
+        // Trois petites puis une large : la large ne tient plus, la quatrième petite non plus n'existe pas.
+        assertEquals(listOf("p1", "p2", "p3"), Moments.lis(paquet(meteo, p1, p2, p3, jauge))!!.cases.map { it.id })
     }
 
     @Test fun `deux cases au meme identifiant, la premiere seulement`() {

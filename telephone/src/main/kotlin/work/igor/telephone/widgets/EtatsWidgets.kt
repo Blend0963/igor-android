@@ -1,39 +1,24 @@
 package work.igor.telephone.widgets
 
-import kotlinx.serialization.json.JsonPrimitive
-import work.igor.commun.Dashboard
-import work.igor.commun.EntityState
-import work.igor.commun.Tile
+import work.igor.commun.meteo.CaseMoment
+import work.igor.commun.meteo.LieuMeteoMoment
+import work.igor.commun.meteo.MeteoMoment
 import work.igor.commun.meteo.Moment
 import work.igor.commun.meteo.MomentListe
-import work.igor.commun.meteo.Moments
 import work.igor.commun.meteo.NiveauMoment
-import java.time.LocalDateTime
+import work.igor.commun.meteo.TonCase
+import work.igor.commun.meteo.TypeCase
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.roundToInt
 
 /*
- * Ce que montrent les widgets d'Igor (conception « météo et widgets », § 5 ; croquis 97 et 98), selon leur taille et
- * leurs données. Pur (essayé dans WidgetsMeteoTest) ; le dessin est dans les fichiers des widgets.
+ * Ce que montre le widget vivant d'Igor, disposition B (croquis 99 B ; conception « widget vivant v2 »), selon sa taille
+ * et ses données. Pur (essayé dans WidgetVivantBTest et WidgetsMeteoTest) ; le dessin est dans VivantWidget et
+ * DessinsWidget.
  */
 
-/** La météo grandit sans changer de nature : 2×1, 2×2, 4×2, 4×3. */
-enum class FormeMeteo { BANDE, CARRE, LARGE, GRAND }
-
-object FormesWidgets {
-    fun meteo(largeur: Float, hauteur: Float): FormeMeteo = when {
-        hauteur < 120f -> FormeMeteo.BANDE
-        largeur < 250f -> FormeMeteo.CARRE
-        hauteur < 220f -> FormeMeteo.LARGE
-        else -> FormeMeteo.GRAND
-    }
-
-    /** Le widget vivant de 3 cellules de haut et plus montre aussi « Aussi : » ; plus bas, la phrase et ses boutons. */
-    fun vivantComplet(largeur: Float, hauteur: Float) = hauteur >= 220f
-
-    /** La maison : une rangée de quatre tuiles en 4×2, deux rangées de deux en 4×3. */
-    fun rangeesMaison(hauteur: Float) = if (hauteur >= 220f) 2 else 1
-}
-
-/** La couleur de l'œil du widget vivant (croquis 98). */
+/** La couleur de l'œil du widget vivant (croquis 98 et 99). */
 enum class TonOeil { ROUGE, AMBRE, ORANGE, VERT, CYAN }
 
 object TonVivant {
@@ -50,19 +35,19 @@ object TonVivant {
     fun alerte(niveau: NiveauMoment?) = niveau == NiveauMoment.SECURITE || niveau == NiveauMoment.ALERTE
 }
 
-/** Ce que le widget vivant affiche : le moment en tête, deux autres au plus, ou la phrase du vide. */
+/** Ce que le widget vivant affiche : le moment en tête (sa phrase), deux autres au plus, ou la phrase du vide. */
 data class VivantAffiche(val tete: Moment?, val aussi: List<Moment>, val vide: String) {
     companion object {
         const val AGENDA_MASQUE = "Un rendez-vous dans les prochaines heures."
         const val JOURNEE_MASQUEE = "Rien de spécial pour l'instant."
 
         /**
-         * [loisirs] : le widget « loisirs et homelab ». [verrou] : le verrou d'Igor est choisi ; le widget se lit sans le
-         * lever, donc l'agenda et la journée (qui citent un rendez-vous) n'y disent plus de titre, comme le widget agenda.
+         * [verrou] : le verrou d'Igor est choisi ; le widget se lit sans le lever, donc l'agenda et la journée (qui
+         * citent un rendez-vous) n'y disent plus de titre, comme le widget agenda.
          */
-        fun de(l: MomentListe?, loisirs: Boolean, verrou: Boolean): VivantAffiche {
-            val liste = (l?.let { if (loisirs) Moments.loisirsEtHomelab(it) else it }?.liste ?: emptyList()).map { if (verrou) masque(it) else it }
-            return VivantAffiche(liste.firstOrNull(), liste.drop(1).take(2), if (loisirs) "Rien en cours" else JOURNEE_MASQUEE)
+        fun de(l: MomentListe?, verrou: Boolean): VivantAffiche {
+            val liste = (l?.liste ?: emptyList()).map { if (verrou) masque(it) else it }
+            return VivantAffiche(liste.firstOrNull(), liste.drop(1).take(2), JOURNEE_MASQUEE)
         }
 
         private fun masque(m: Moment): Moment = when {
@@ -73,37 +58,105 @@ data class VivantAffiche(val tete: Moment?, val aussi: List<Moment>, val vide: S
     }
 }
 
-/** Une tuile du widget Maison : [ouvreAppli] pour le portail, la serrure et l'alarme (jamais un geste depuis l'écran d'accueil). */
-data class TuileWidget(val tile: Tile, val ouvreAppli: Boolean)
+/** La grille des cases : une case large prend une rangée, deux petites par rangée, deux rangées au plus. */
+object GrilleCases {
+    fun rangees(cases: List<CaseMoment>, max: Int = 2): List<List<CaseMoment>> {
+        if (max <= 0 || cases.isEmpty()) return emptyList()
+        val large = cases.firstOrNull { it.large }
+        val petites = cases.filter { it !== large }.chunked(2)
+        val rangees = when {
+            large == null -> petites
+            // La large en tête si le site la met parmi les deux premières, sinon après la première paire.
+            cases.indexOf(large) <= 1 -> listOf(listOf(large)) + petites
+            else -> petites.take(1) + listOf(listOf(large)) + petites.drop(1)
+        }
+        return rangees.take(max)
+    }
+}
 
-data class EtatMaisonWidget(val dashboard: Dashboard, val tuiles: List<TuileWidget>) {
+object CasesVivant {
+    const val NOUVELLE_MS = 10 * 60_000L
+
+    /** La case « prochain rendez-vous » laisse sa place quand un widget Agenda est posé (pas de doublon). */
+    fun visibles(cases: List<CaseMoment>, agendaPose: Boolean) = cases.filter { !(agendaPose && it.type == TypeCase.RDV) }
+
+    /** Ce qui vient d'apparaître garde un bord dessiné pendant 10 minutes. */
+    fun nouvelle(c: CaseMoment, maintenant: Long) = c.apparu > 0 && maintenant - c.apparu in 0 until NOUVELLE_MS
+}
+
+/** La couleur du titre d'une case. */
+enum class TonCouleur {
+    TEXTE, VERT, VIOLET, CYAN, AMBRE, ORANGE;
+
     companion object {
-        private val PORTES = setOf("gate", "garage", "door")
-
-        fun de(states: List<EntityState>, maintenant: LocalDateTime): EtatMaisonWidget {
-            val d = Dashboard.of(states, maintenant)
-            val parId = states.associateBy { it.entityId }
-            return EtatMaisonWidget(d, d.tiles.take(4).map { t -> TuileWidget(t, parId[t.entityId]?.let(::ouvreAppli) ?: true) })
+        fun de(c: CaseMoment): TonCouleur = when (c.ton) {
+            TonCase.ALERTE -> ORANGE
+            TonCase.SAVOIR -> AMBRE
+            TonCase.LOISIRS -> CYAN
+            TonCase.CALME -> when (c.type) {
+                TypeCase.MESSAGES -> VIOLET
+                TypeCase.MAISON -> VERT
+                else -> TEXTE
+            }
         }
+    }
+}
 
-        /** Ce que dit l'identifiant d'un volet qui est en fait un portail (sans classe d'appareil). */
-        private val NOMS_PORTES = listOf("portail", "portillon", "barriere", "gate", "garage")
+/** Les mots de la bande météo (le dessin est dans DessinsWidget). */
+object BandeMeteo {
+    const val PLUIE_MM = 0.1
 
-        /** Les seuls gestes d'un widget, par domaine. */
-        private val GESTES = mapOf(
-            "light" to setOf("light.toggle"),
-            "fan" to setOf("fan.toggle"),
-            "cover" to setOf("cover.open_cover", "cover.close_cover"),
-        )
+    fun temperature(m: MeteoMoment): String? = m.t?.let { "${it.roundToInt()}°" }
 
-        fun ouvreAppli(s: EntityState): Boolean = when (s.domain) {
-            "lock", "alarm_control_panel" -> true
-            "cover" -> (s.attributes["device_class"] as? JsonPrimitive)?.content in PORTES || NOMS_PORTES.any { it in s.entityId }
-            else -> s.domain !in GESTES
+    fun alerte(m: MeteoMoment) = m.vigilance != null
+
+    fun lieu(m: MeteoMoment) = if (m.lieu == LieuMeteoMoment.ICI) "Ici" else "Maison"
+
+    /** « Ici · pluie 13 h – 15 h », « Maison · Couvert », « Ici · sec » ; en vigilance, le vent (s'il est connu). */
+    fun titre(m: MeteoMoment): String {
+        val lieu = lieu(m)
+        val pluie = m.heures.filter { it.pluie >= PLUIE_MM }
+        val detail = when {
+            alerte(m) && m.vent != null -> "vent ${m.vent!!.roundToInt()} km/h"
+            pluie.isNotEmpty() -> if (pluie.size == 1) "pluie vers ${pluie[0].h} h" else "pluie ${pluie.first().h} h – ${pluie.last().h} h"
+            m.condition != null -> m.condition!!
+            else -> "sec"
         }
+        return "$lieu · $detail"
+    }
+}
 
-        /** Un geste permis depuis l'écran d'accueil : l'entité connue, pas un portail ni une serrure, le service de son domaine. */
-        fun gestePermis(s: EntityState?, service: String): Boolean =
-            s != null && !ouvreAppli(s) && service in GESTES[s.domain].orEmpty()
+object EnTeteVivant {
+    fun heure(t: Long, zone: ZoneId) = Instant.ofEpochMilli(t).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) }
+
+    /** « Igor · 07:42 », ou hors ligne « Igor · dernier relevé 07:12 ». */
+    fun texte(maintenant: Long, horsLigne: Boolean, releve: Long?, zone: ZoneId): String =
+        if (horsLigne && releve != null && releve > 0) "Igor · dernier relevé ${heure(releve, zone)}" else "Igor · ${heure(maintenant, zone)}"
+
+    /** La couleur de la batterie : verte en charge, ambre à 25 % et moins, sinon discrète (null). */
+    fun batterie(niveau: Int, enCharge: Boolean): TonOeil? = when {
+        enCharge -> TonOeil.VERT
+        niveau <= 25 -> TonOeil.AMBRE
+        else -> null
+    }
+}
+
+/** Ce qui tient dans la hauteur du widget : les lignes de la phrase, la bande météo, les rangées de cases. */
+data class DispositionVivant(val lignesPhrase: Int, val bande: Boolean, val rangees: Int) {
+    companion object {
+        const val CADRE = 24f
+        const val ENTETE = 28f
+        const val LIGNE = 21f
+        const val BANDE = 84f
+        const val RANGEE = 72f
+
+        fun de(hauteur: Float, avecBande: Boolean): DispositionVivant {
+            fun place(lignes: Int, bande: Boolean, rangees: Int) =
+                CADRE + ENTETE + lignes * LIGNE + 6f + (if (bande) BANDE else 0f) + rangees * RANGEE <= hauteur
+            // La météo d'ici est toujours là tant qu'elle tient (croquis 99 B) ; sinon la phrase et les cases.
+            val essais = if (avecBande) listOf(DispositionVivant(3, true, 2), DispositionVivant(2, true, 2), DispositionVivant(2, true, 1), DispositionVivant(2, false, 1))
+            else listOf(DispositionVivant(3, false, 2), DispositionVivant(2, false, 2), DispositionVivant(2, false, 1))
+            return essais.firstOrNull { place(it.lignesPhrase, it.bande, it.rangees) } ?: DispositionVivant(2, false, 0)
+        }
     }
 }

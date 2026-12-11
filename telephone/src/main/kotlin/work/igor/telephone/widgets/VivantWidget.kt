@@ -2,10 +2,14 @@ package work.igor.telephone.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -18,6 +22,7 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -28,28 +33,35 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.LockMode
 import work.igor.commun.SiteException
+import work.igor.commun.meteo.CaseMoment
 import work.igor.commun.meteo.ClientMeteo
 import work.igor.commun.meteo.MomentListe
 import work.igor.commun.meteo.Moments
+import work.igor.commun.meteo.TypeCase
 import work.igor.telephone.AppLock
+import work.igor.telephone.R
 import work.igor.telephone.Site
 import work.igor.telephone.Store
-import java.time.LocalTime
+import java.time.Instant
+import java.time.ZoneId
 
 /*
- * Le widget vivant d'Igor (croquis 98 ; conception « météo et widgets », § 4.3 et 5) : Igor dit en une phrase ce qui
- * se passe. Les moments arrivent par la connexion permanente (`event: moment` → [DonneesMoments.recu]) ; sans elle, le
- * widget lit `GET /site/app/moment` quand Android le redessine (30 min). Rien n'agit sur la maison depuis ici : les
- * boutons ouvrent seulement des pages.
+ * Le widget vivant d'Igor, disposition B (croquis 99 B ; conception « widget vivant v2 ») : en tête l'œil (couleur du
+ * ton), « Igor · heure » et la batterie ; la phrase d'Igor ; la bande météo du téléphone ; quatre cases au plus, qui
+ * apparaissent et disparaissent (ce qui compte prend deux colonnes). Les moments arrivent par la connexion permanente
+ * (`event: moment` → [DonneesMoments.recu]) ; sans elle, le widget lit `GET /site/app/moment` quand Android le redessine
+ * (30 min). Hors ligne : la dernière lecture, et « dernier relevé ». Rien n'agit sur la maison depuis ici : toucher
+ * ouvre seulement des pages de l'application.
  */
 
-/** Ce que les widgets vivants savent : rien (« Ouvrez Igor ») ou la liste des moments. */
+/** Ce que le widget vivant sait : rien (« Ouvrez Igor ») ou la liste des moments, son relevé, et s'il est hors ligne. */
 sealed interface EtatVivantWidget {
     data object OuvrezIgor : EtatVivantWidget
-    data class Pret(val liste: MomentListe?) : EtatVivantWidget
+    data class Pret(val liste: MomentListe?, val releve: Long? = null, val horsLigne: Boolean = false) : EtatVivantWidget
 }
 
 object DonneesMoments {
@@ -60,6 +72,7 @@ object DonneesMoments {
     suspend fun charge(ctx: Context): EtatVivantWidget {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (Store(ctx).saved == null) { p.edit().clear().apply(); return EtatVivantWidget.OuvrezIgor }
+        var horsLigne = false
         if (System.currentTimeMillis() - p.getLong("lu", 0) !in 0..FRAIS_MS) {
             val r = withTimeoutOrNull(12_000) {
                 try {
@@ -72,9 +85,10 @@ object DonneesMoments {
                 } catch (_: Exception) { null }
             }
             if (r?.a == -1L) return EtatVivantWidget.OuvrezIgor
-            if (r != null) garde(ctx, r)
+            if (r != null) garde(ctx, r) else horsLigne = true
         }
-        return EtatVivantWidget.Pret(p.getString("liste", null)?.let(Moments::lis))
+        val lu = p.getLong("lu", 0).takeIf { it > 0 }
+        return EtatVivantWidget.Pret(p.getString("liste", null)?.let(Moments::lis), lu, horsLigne && lu != null)
     }
 
     /** L'instant d'une liste, ramené à maintenant s'il est à plus de 5 min devant (une horloge du site en avance ne bloque rien). */
@@ -87,84 +101,196 @@ object DonneesMoments {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("liste", Moments.ecris(l.copy(a = borne(l.a, maintenant)))).putLong("lu", maintenant).apply()
     }
 
-    /** Un moment poussé par le flux : gardé (jamais plus vieux que le précédent), puis les deux widgets se redessinent. */
+    /** Un moment poussé par le flux : gardé (jamais plus vieux que le précédent), puis le widget se redessine. */
     suspend fun recu(ctx: Context, l: MomentListe) {
         val avant = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("liste", null)?.let(Moments::lis)
         if (avant != null && avant.a > borne(l.a, System.currentTimeMillis())) return
         garde(ctx, l)
         runCatching { VivantWidget().updateAll(ctx) }
-        runCatching { VivantLoisirsWidget().updateAll(ctx) }
     }
 }
 
-open class VivantWidget internal constructor(
-    private val loisirs: Boolean,
+class VivantWidget internal constructor(
     private val donnees: EtatVivantWidget? = null,
-    private val heure: Int? = null,
+    private val maintenant: Long? = null,
     private val verrou: Boolean? = null,
+    private val telephone: TelephoneLocal? = null,
+    private val agendaPose: Boolean? = null,
 ) : GlanceAppWidget() {
-    constructor() : this(false)
+    constructor() : this(null)
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = donnees ?: DonneesMoments.charge(context)
         val v = verrou ?: (AppLock.mode(context) != LockMode.None)
         val jeton = JetonWidget.de(context)
-        provideContent { ContenuVivantWidget(d, loisirs, v, LocalSize.current, heure ?: LocalTime.now().hour, jeton) }
+        val tel = telephone ?: EtatTelephone.lis(context)
+        val agenda = agendaPose ?: EtatTelephone.agendaPose(context)
+        val dessin = Dessin(context)
+        provideContent {
+            ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, dessin)
+        }
     }
 }
 
-class VivantLoisirsWidget internal constructor(donnees: EtatVivantWidget? = null, heure: Int? = null, verrou: Boolean? = null) :
-    VivantWidget(true, donnees, heure, verrou) {
-    constructor() : this(null)
+class VivantReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = VivantWidget() }
+
+private fun couleur(t: TonOeil): Int = when (t) {
+    TonOeil.ROUGE -> 0xFFE0372F.toInt(); TonOeil.AMBRE -> 0xFFE2A94A.toInt(); TonOeil.ORANGE -> 0xFFE8833A.toInt()
+    TonOeil.VERT -> 0xFF5CC28F.toInt(); TonOeil.CYAN -> 0xFF59D0E0.toInt()
 }
 
-class VivantReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = VivantWidget() }
-class VivantLoisirsReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = VivantLoisirsWidget() }
+private val VIOLET = Color(0xFFA98BF0)
 
+internal fun couleurCase(t: TonCouleur): ColorProvider = when (t) {
+    TonCouleur.TEXTE -> S.texte; TonCouleur.VERT -> S.vert; TonCouleur.VIOLET -> ColorProvider(VIOLET)
+    TonCouleur.CYAN -> S.cyan; TonCouleur.AMBRE -> S.ambre; TonCouleur.ORANGE -> S.orange
+}
+
+private fun argb(t: TonCouleur): Int = when (t) {
+    TonCouleur.TEXTE -> Dessin.PALE; TonCouleur.VERT -> 0xFF5CC28F.toInt(); TonCouleur.VIOLET -> 0xFFA98BF0.toInt()
+    TonCouleur.CYAN -> 0xFF59D0E0.toInt(); TonCouleur.AMBRE -> 0xFFE2A94A.toInt(); TonCouleur.ORANGE -> 0xFFE8833A.toInt()
+}
+
+private fun icone(t: TypeCase): Int = when (t) {
+    TypeCase.RDV -> R.drawable.ic_case_rdv; TypeCase.MEDIA -> R.drawable.ic_case_media; TypeCase.JAUGE -> R.drawable.ic_case_jauge
+    TypeCase.MAISON -> R.drawable.ic_case_maison; TypeCase.APPAREIL -> R.drawable.ic_case_appareil; TypeCase.PILES -> R.drawable.ic_case_piles
+    TypeCase.MESSAGES -> R.drawable.ic_case_messages; TypeCase.BATTERIE -> R.drawable.ic_case_batterie; TypeCase.VIGILANCE -> R.drawable.ic_case_vigilance
+}
+
+/** L'en-tête commun au vivant et à l'agenda : l'œil, le texte, et à droite ce qu'on y met. */
 @Composable
-fun ContenuVivantWidget(d: EtatVivantWidget, loisirs: Boolean, verrou: Boolean, taille: DpSize, heure: Int, jeton: String) {
-    val titre = if (loisirs) "Igor · loisirs et homelab" else "Igor"
-    if (d !is EtatVivantWidget.Pret) { CarteWidget(GlanceModifier.fillMaxSize()) { OuvrezIgorWidget(titre) }; return }
-    val a = VivantAffiche.de(d.liste, loisirs, verrou)
+internal fun EnTeteB(oeil: ColorProvider, texte: String, ouvreOeil: androidx.glance.action.Action, droite: @Composable () -> Unit) {
+    Row(GlanceModifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(ImageProvider(R.drawable.oeil), "Igor", GlanceModifier.size(16.dp).clickable(ouvreOeil), colorFilter = ColorFilter.tint(oeil))
+        Spacer(GlanceModifier.width(7.dp))
+        Text(texte, style = S.t(12, S.pale), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+        droite()
+    }
+}
+
+/** Le contenu du widget pour une taille : une fonction de ses données seules (les captures la dessinent telle quelle). */
+@Composable
+fun ContenuVivantWidget(
+    d: EtatVivantWidget, verrou: Boolean, taille: DpSize, maintenant: Long, zone: ZoneId, jeton: String,
+    tel: TelephoneLocal, agendaPose: Boolean, dessin: Dessin,
+) {
+    if (d !is EtatVivantWidget.Pret) { CarteWidget(GlanceModifier.fillMaxSize()) { OuvrezIgorWidget("Igor") }; return }
+    val a = VivantAffiche.de(d.liste, verrou)
     val m = a.tete
+    val heure = Instant.ofEpochMilli(maintenant).atZone(zone).hour
     val ton = TonVivant.oeil(m?.niveau, heure)
-    CarteWidget(GlanceModifier.fillMaxSize(), bord = if (TonVivant.alerte(m?.niveau)) S.bord(ton) else null) {
+    val alerte = TonVivant.alerte(m?.niveau)
+    val meteo = d.liste?.meteo
+    val cases = CasesVivant.visibles(d.liste?.cases.orEmpty(), agendaPose)
+    val disp = DispositionVivant.de(taille.height.value, meteo != null)
+    val rangees = GrilleCases.rangees(cases, disp.rangees)
+    // La largeur utile : le widget moins le cadre (12 dp de chaque côté, 2 de plus avec le liseré d'alerte).
+    val largeur = taille.width.value - 24f - if (alerte) 4f else 0f
+    CarteWidget(GlanceModifier.fillMaxSize(), bord = if (alerte) S.bord(ton) else null) {
         Column(GlanceModifier.fillMaxSize()) {
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                OeilWidget(ton, 24, GlanceModifier.clickable(OuvreWidget.demander(null)))
-                Spacer(GlanceModifier.width(8.dp))
-                Text(titre, style = S.t(12, S.pale), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-            }
-            Spacer(GlanceModifier.height(8.dp))
-            if (m == null) {
-                Text(a.vide, style = S.t(17), maxLines = 2, modifier = GlanceModifier.clickable(OuvreWidget.conversation()))
-                return@Column
-            }
-            // La phrase : toucher ouvre la conversation (Glance ne colore pas un mot dans un texte : le mot n'est pas coloré).
-            Text(m.phrase, style = S.t(17), maxLines = 3, modifier = GlanceModifier.fillMaxWidth().clickable(OuvreWidget.conversation()))
-            if (m.source.isNotEmpty()) Text(m.source, style = S.t(11, S.sourd), maxLines = 1, modifier = GlanceModifier.padding(top = 3.dp))
-            Spacer(GlanceModifier.defaultWeight())
-            if (m.actions.isNotEmpty()) Row(GlanceModifier.fillMaxWidth()) {
-                m.actions.forEachIndexed { i, act ->
-                    if (i > 0) Spacer(GlanceModifier.width(6.dp))
-                    Box(GlanceModifier.background(if (i == 0) S.fondClair else S.carte2).cornerRadius(15.dp).padding(horizontal = 12.dp, vertical = 6.dp)
-                        .clickable(OuvreWidget.de(act.ouvre, m.phrase, jeton))) {
-                        Text(act.label, style = S.t(12, if (i == 0) S.texteSombre else S.texte, FontWeight.Medium), maxLines = 1)
-                    }
+            EnTeteB(S.ton(ton), EnTeteVivant.texte(maintenant, d.horsLigne, d.releve, zone), OuvreWidget.demander(null)) {
+                if (tel.casque) {
+                    Image(ImageProvider(R.drawable.ic_casque), "Casque branché", GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(S.pale))
+                    Spacer(GlanceModifier.width(7.dp))
                 }
+                val cb = EnTeteVivant.batterie(tel.batterie, tel.enCharge)?.let { S.ton(it) } ?: S.pale
+                Image(ImageProvider(R.drawable.ic_batterie), "Batterie", GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(cb))
+                Text(" ${tel.batterie} %", style = S.t(12, cb), maxLines = 1)
             }
-            if (FormesWidgets.vivantComplet(taille.width.value, taille.height.value) && a.aussi.isNotEmpty()) {
+            // La phrase, dessinée en Barlow avec son mot coloré ; toucher ouvre la conversation.
+            val phrase = m?.phrase ?: a.vide
+            val img = dessin.phrase(phrase, m?.mot, couleur(ton), largeur, disp.lignesPhrase)
+            // Les marges sont des espaces à part : en Glance, une marge intérieure serre l'image (déformée par FillBounds).
+            Spacer(GlanceModifier.height(4.dp))
+            Image(ImageProvider(img), phrase, GlanceModifier.width(largeur.dp).height((img.height / dessin.echelle).dp)
+                .clickable(OuvreWidget.conversation()), contentScale = ContentScale.FillBounds)
+            if (meteo != null && disp.bande) {
+                // La bande prend la place qui reste (jusqu'à 30 dp de plus) : les cases suivent juste dessous, comme au croquis.
+                val utilise = 24f + 24f + 4f + img.height / dessin.echelle + 8f + BANDE_DP + rangees.size * (CASE_DP + 8f) + (if (alerte) 4f else 0f)
+                val hb = BANDE_DP + (taille.height.value - utilise).coerceIn(0f, 30f)
+                val b = dessin.bande(meteo, largeur, hb, couleur(ton))
                 Spacer(GlanceModifier.height(8.dp))
-                Text("Aussi :", style = S.t(11, S.sourd))
-                a.aussi.forEach { o ->
-                    Row(GlanceModifier.fillMaxWidth().padding(top = 3.dp).clickable(OuvreWidget.conversation()), verticalAlignment = Alignment.CenterVertically) {
-                        Box(GlanceModifier.size(7.dp).background(S.point(o.niveau)).cornerRadius(4.dp)) {}
-                        Spacer(GlanceModifier.width(7.dp))
-                        Text(o.phrase, style = S.t(12, S.pale), maxLines = 1)
+                Image(ImageProvider(b), "Météo : ${BandeMeteo.temperature(meteo) ?: ""} ${BandeMeteo.titre(meteo)}",
+                    GlanceModifier.width(largeur.dp).height(hb.dp).clickable(OuvreWidget.meteo(meteo.lieu.cle, jeton)),
+                    contentScale = ContentScale.FillBounds)
+            }
+            rangees.forEach { r ->
+                Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
+                    if (r.size == 1 && r[0].large) Case(r[0], largeur, maintenant, jeton, dessin)
+                    else {
+                        val w = (largeur - 8f) / 2
+                        r.forEachIndexed { i, c ->
+                            if (i > 0) Spacer(GlanceModifier.width(8.dp))
+                            Case(c, w, maintenant, jeton, dessin)
+                        }
                     }
                 }
             }
+            // Un site plus ancien (paquet v1, sans cases) : les autres moments en une ligne chacun, comme avant.
+            if (rangees.isEmpty() && a.aussi.isNotEmpty() && disp.rangees > 0) Column(GlanceModifier.fillMaxWidth().padding(top = 10.dp)) {
+                a.aussi.forEach { o ->
+                    Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp).clickable(OuvreWidget.conversation()), verticalAlignment = Alignment.CenterVertically) {
+                        Box(GlanceModifier.size(7.dp).background(S.point(o.niveau)).cornerRadius(4.dp)) {}
+                        Spacer(GlanceModifier.width(8.dp))
+                        Text(o.phrase, style = S.t(13, S.pale), maxLines = 1)
+                    }
+                }
+            }
+            Spacer(GlanceModifier.defaultWeight())
+        }
+    }
+}
+
+private const val BANDE_DP = 76f
+private const val CASE_DP = 64f
+
+/** Une case : son icône (ou l'arc de sa jauge), son titre à la couleur du ton, son texte, sa barre ou sa courbe. */
+@Composable
+private fun Case(c: CaseMoment, largeur: Float, maintenant: Long, jeton: String, dessin: Dessin) {
+    val ton = TonCouleur.de(c)
+    val couleurTitre = couleurCase(ton)
+    val ouvre = c.ouvre?.let { OuvreWidget.de(it, "", jeton) } ?: OuvreWidget.application()
+    val nouvelle = CasesVivant.nouvelle(c, maintenant)
+    val fond = if (nouvelle) GlanceModifier else GlanceModifier.background(S.carte2).cornerRadius(14.dp)
+    Box(fond.width(largeur.dp).height(CASE_DP.dp).clickable(ouvre)) {
+        if (nouvelle) Image(ImageProvider(dessin.fondPointille(largeur, CASE_DP, argb(ton))), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        Row(GlanceModifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val j = c.jauge
+            val gauche = if (j != null && c.large) 46f else 22f
+            if (j != null) Image(ImageProvider(dessin.jauge(j, argb(ton), gauche)), null, GlanceModifier.size(gauche.dp))
+            else Image(ImageProvider(icone(c.type)), null, GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(if (ton == TonCouleur.TEXTE) S.pale else couleurTitre))
+            Spacer(GlanceModifier.width(10.dp))
+            val courbe = c.large && j != null && j.courbe.size >= 2
+            val texteW = largeur - 20f - gauche - 10f - if (courbe) COURBE_DP + 8f else 0f
+            Column(GlanceModifier.defaultWeight()) {
+                Text(c.titre, style = S.t(16, couleurTitre, FontWeight.Medium), maxLines = 1)
+                if (c.texte.isNotEmpty()) Text(c.texte, style = S.t(12, S.pale), maxLines = if (c.avancement != null) 1 else 2)
+                c.avancement?.let { f -> BarreAvancement(texteW, f.toFloat(), couleurTitre) }
+            }
+            // La petite courbe de la jauge, à droite (12 points au plus).
+            if (courbe) {
+                Spacer(GlanceModifier.width(8.dp))
+                Image(ImageProvider(dessin.courbe(j!!.courbe, argb(ton), COURBE_DP, 26f)), null, GlanceModifier.width(COURBE_DP.dp).height(26.dp))
+            }
+        }
+    }
+}
+
+private const val COURBE_DP = 58f
+
+/**
+ * Une barre d'avancement : Glance n'a pas de largeur relative, ni de boîte posée sur une autre qui garde sa largeur ;
+ * deux boîtes côte à côte aux largeurs calculées (la part faite, puis le reste).
+ */
+@Composable
+internal fun BarreAvancement(largeur: Float, f: Float, couleur: ColorProvider) {
+    val fait = (largeur * f.coerceIn(0f, 1f)).coerceAtLeast(2f)
+    // La marge au-dessus est à part : en Glance, la marge intérieure compte dans la hauteur (3 dp ne laisseraient rien).
+    Box(GlanceModifier.padding(top = 5.dp)) {
+        Row(GlanceModifier.width(largeur.dp).height(3.dp)) {
+            Box(GlanceModifier.width(fait.dp).height(3.dp).background(couleur).cornerRadius(2.dp)) {}
+            if (largeur - fait > 1f) Box(GlanceModifier.width((largeur - fait).dp).height(3.dp).background(S.trait).cornerRadius(2.dp)) {}
         }
     }
 }
