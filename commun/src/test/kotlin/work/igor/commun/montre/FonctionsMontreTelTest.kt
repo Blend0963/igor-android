@@ -59,6 +59,17 @@ class FonctionsMontreTelTest {
         assertEquals(Annonce.OUI, FonctionsTelephone.annonce(listOf("CALENDAR"), FonctionsMontre::agenda))
     }
 
+    @Test fun agendaLuAuSiteSeulementSiLaMontreLAnnonce() {
+        // Relecture périodique : seulement réglage allumé et CALENDAR annoncé par le dernier diagnostic.
+        assertTrue(FonctionsTelephone.lireAgenda(true, listOf("CALENDAR"), demandee = false))
+        assertFalse(FonctionsTelephone.lireAgenda(true, listOf("SYNC"), demandee = false))
+        assertFalse(FonctionsTelephone.lireAgenda(true, null, demandee = false))
+        assertFalse(FonctionsTelephone.lireAgenda(false, listOf("CALENDAR"), demandee = false))
+        // La montre l'a demandé (Demande Agenda) : lu, sauf réglage éteint.
+        assertTrue(FonctionsTelephone.lireAgenda(true, null, demandee = true))
+        assertFalse(FonctionsTelephone.lireAgenda(false, null, demandee = true))
+    }
+
     @Test fun agendaSeptJoursTrieSansNotes() {
         val l = listOf(
             occ("Plus tard", maintenant + 8 * 24 * heure),

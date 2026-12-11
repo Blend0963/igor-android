@@ -20,6 +20,7 @@ import work.igor.commun.explorer.LieuxGardesLocaux
 import work.igor.commun.explorer.MagasinEnMemoire
 import work.igor.commun.explorer.MesLieux
 import work.igor.commun.montre.FonctionsTelephone
+import work.igor.commun.montre.OubliMontre
 import work.igor.commun.montre.ReglagesFonctions
 import work.igor.connect.contrat.ChercherMontre
 import work.igor.connect.contrat.EnvoiMontreEtat
@@ -40,7 +41,10 @@ import java.util.UUID
 object FinMontreApp {
     private const val PREFS = "montre"
     private const val CLE = "fonctions"
-    /** L'agenda est relu au site toutes les 30 min tant que la montre est connectée (et à sa demande). */
+    /**
+     * L'agenda est relu au site toutes les 30 min tant que la montre est connectée et que son dernier diagnostic annonce
+     * `CALENDAR` (et à sa demande).
+     */
     const val PERIODE_AGENDA_MS = 30 * 60_000L
     private const val DEMANDE_MIN_MS = 60_000L
 
@@ -65,7 +69,7 @@ object FinMontreApp {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(CLE, FonctionsTelephone.json(b)).apply()
         _reglages.value = b
         if (avant.position != b.position) donnePosition(ctx)
-        if (avant.agenda != b.agenda) portee?.launch { donneAgenda(ctx) }
+        if (avant.agenda != b.agenda) portee?.launch { donneAgenda(ctx, demandee = false) }
     }
 
     /** Branché une fois par processus, avec la montre ([PoignetMontre.branche]). */
@@ -75,14 +79,16 @@ object FinMontreApp {
         portee = p
         _reglages.value = lis(ctx)
         p.launch {
-            // À chaque connexion : la position (ou son oubli), puis l'agenda toutes les 30 min tant qu'elle est là.
-            combine(Montre.etat.map { it.connectee }, _reglages.map { it.agenda }) { connectee, agenda -> connectee to agenda }
+            // À chaque connexion : la position (ou son oubli), puis l'agenda toutes les 30 min tant qu'elle est là, seulement
+            // si la montre annonce CALENDAR (sinon, l'agenda n'est lu au site que sur sa demande).
+            val calendrier = Montre.diagnostic.map { d -> FonctionsTelephone.lireAgenda(true, d?.capacites, demandee = false) }
+            combine(Montre.etat.map { it.connectee }, _reglages.map { it.agenda }, calendrier) { connectee, agenda, cal -> Triple(connectee, agenda, cal) }
                 .distinctUntilChanged()
-                .collectLatest { (connectee, agenda) ->
+                .collectLatest { (connectee, agenda, cal) ->
                     if (!connectee) return@collectLatest
                     donnePosition(ctx)
-                    if (!agenda) return@collectLatest
-                    while (true) { donneAgenda(ctx); delay(PERIODE_AGENDA_MS) }
+                    if (!agenda || !cal) return@collectLatest
+                    while (true) { donneAgenda(ctx, demandee = false); delay(PERIODE_AGENDA_MS) }
                 }
         }
     }
@@ -90,19 +96,23 @@ object FinMontreApp {
     /** La montre a demandé l'agenda et Connect n'en a pas de récent (Demande Agenda). */
     fun demandeAgenda(ctx: Context) {
         if (System.currentTimeMillis() - derniereDemandeAgenda < DEMANDE_MIN_MS) return
-        portee?.launch { donneAgenda(ctx.applicationContext) }
+        portee?.launch { donneAgenda(ctx.applicationContext, demandee = true) }
     }
 
     /** La montre a demandé la position et Connect n'en a pas de fraîche (Demande Position). */
     fun demandePosition(ctx: Context) = donnePosition(ctx.applicationContext)
 
-    /** L'agenda des 7 prochains jours, lu au site d'Igor, donné à Connect. Agenda éteint : une liste vide. */
-    private suspend fun donneAgenda(ctx: Context) {
+    /**
+     * L'agenda des 7 prochains jours, lu au site d'Igor, donné à Connect. Agenda éteint : une liste vide. Lu seulement
+     * à la demande de la montre ([demandee]) ou si elle annonce `CALENDAR` ([FonctionsTelephone.lireAgenda]).
+     */
+    private suspend fun donneAgenda(ctx: Context, demandee: Boolean) {
         if (!verrouAgenda.tryLock()) return
         try {
             derniereDemandeAgenda = System.currentTimeMillis()
             val maintenant = System.currentTimeMillis()
             if (!_reglages.value.agenda) { Montre.ordre(FonctionsTelephone.agenda(emptyList(), maintenant)); return }
+            if (!FonctionsTelephone.lireAgenda(true, Montre.diagnostic.value?.capacites, demandee)) return
             val c = Site.client(ctx) ?: return
             try {
                 val auj = LocalDate.now()
@@ -158,4 +168,15 @@ object FinMontreApp {
     }
 
     fun recu(m: EnvoiMontreEtat) { _envoi.value = m }
+
+    /**
+     * « Oublier cet appareil » : Connect oublie l'agenda et la position donnés par le téléphone, et les réglages des
+     * fonctions (lieux, alarmes, profil) s'en vont des préférences. Ils reviennent aux réglages par défaut.
+     */
+    fun oublieAppareil(ctx: Context) {
+        OubliMontre.versConnect(System.currentTimeMillis()).forEach(Montre::ordre)
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(CLE).apply()
+        _reglages.value = ReglagesFonctions()
+        _envoi.value = null
+    }
 }

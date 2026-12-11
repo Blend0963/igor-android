@@ -110,6 +110,13 @@ object FonctionsTelephone {
     }
 
     /**
+     * Faut-il lire l'agenda au site d'Igor pour la montre ? Jamais réglage éteint. Sinon, sur une demande de la montre
+     * ([demandee]), ou si son dernier diagnostic annonce `CALENDAR` ; sans diagnostic, non (rien n'est lu pour rien).
+     */
+    fun lireAgenda(reglage: Boolean, capacites: List<String>?, demandee: Boolean): Boolean =
+        reglage && (demandee || annonce(capacites, FonctionsMontre::agenda) == Annonce.OUI)
+
+    /**
      * L'agenda pour la montre : les occurrences qui ne sont pas finies à [maintenant] et commencent dans les
      * [FonctionsMontre.AGENDA_JOURS] jours, dans l'ordre, [FonctionsMontre.AGENDA_MAX] au plus. Ni notes ni calendrier.
      */

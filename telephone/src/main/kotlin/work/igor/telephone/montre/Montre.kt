@@ -226,13 +226,19 @@ object Montre {
 
     /**
      * « Oublier cet appareil » (le téléphone quitte la maison) : la file d'envoi, le cache et la récolte s'en vont, pour
-     * que rien ne parte au carnet d'un prochain propriétaire. La montre reste appairée à Connect : rien ne lui est dit.
+     * que rien ne parte au carnet d'un prochain propriétaire ; les réglages des fonctions (lieux, alarmes, profil) et le
+     * diagnostic aussi. La montre reste appairée à Connect, qui oublie seulement l'agenda et la position du téléphone.
      */
     @Synchronized fun oublieAppareil(ctx: Context) {
         ImportMontre.annule() // avant d'effacer : la mémoire de l'import part avec le dossier
+        // Le lien avec Connect, s'il n'est pas encore ouvert dans ce processus : les deux oublis l'attendent (file du lien).
+        if (lien == null && installee(ctx)) runCatching { branche(ctx) }
+        FinMontreApp.oublieAppareil(ctx) // agenda vide et oubli de la position chez Connect, réglages des fonctions effacés
         PhotosMontre.oublie(ctx) // la file des photos de la sortie (dans le même dossier) ne part pas chez un autre
         OubliMontre.appareil(File(ctx.applicationContext.filesDir, "montre"), file, cache, recolte)
         oublieDiagnostic()
+        // Même sans montre branchée dans ce processus (appli nulle) : les clés gardées s'en vont.
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { OubliMontre.CLES_PREFERENCES.forEach(::remove) }.apply()
         _pouls.value = emptyList()
         _etat.value = _etat.value.copy(derniereSynchro = null, file = file?.etat() ?: EtatFileMontre(0, 0, null, null))
     }

@@ -6,7 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import work.igor.connect.contrat.AgendaMontre
 import work.igor.connect.contrat.Jour
+import work.igor.connect.contrat.OublierPosition
 import work.igor.connect.contrat.PointJour
 
 /** « Oublier cet appareil » : ce que la montre a laissé sur le téléphone s'en va (la montre reste appairée à Connect). */
@@ -42,5 +44,14 @@ class OubliMontreTest {
         f.ajoute(e, c)
         OubliMontre.appareil(montre, null, null, null)
         assertEquals(emptyList<java.io.File>(), fichiers())
+    }
+
+    @Test fun `oublier l'appareil dit a Connect d'oublier l'agenda et la position`() {
+        assertEquals(listOf(AgendaMontre(heure, emptyList()), OublierPosition), OubliMontre.versConnect(heure))
+    }
+
+    @Test fun `oublier l'appareil efface les reglages des fonctions (lieux, alarmes, profil)`() {
+        assertTrue("fonctions" in OubliMontre.CLES_PREFERENCES)
+        assertTrue("diagnostic" in OubliMontre.CLES_PREFERENCES)
     }
 }
