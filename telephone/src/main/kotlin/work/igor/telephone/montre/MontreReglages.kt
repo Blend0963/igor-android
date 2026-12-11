@@ -12,6 +12,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,10 +25,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import work.igor.commun.montre.Formats
 import work.igor.commun.montre.MaisonPoignet
+import work.igor.commun.montre.QuestionsPoignet
 import work.igor.commun.montre.ReglagesMontre
 import work.igor.commun.montre.ReglagesSite
 import work.igor.telephone.IgorColors
 import work.igor.telephone.coeur.Bouton
+import work.igor.telephone.coeur.Champ
 import work.igor.telephone.coeur.Pastille
 import work.igor.telephone.coeur.Section
 import work.igor.telephone.coeur.SorteBouton
@@ -46,6 +52,12 @@ class ActionsMontre(
     val onEffacerTout: (() -> Unit)? = null,
     /** Ouvre « Importer l'historique de Gadgetbridge » ; null : pas de bouton. */
     val onImporter: (() -> Unit)? = null,
+    /** Ouvre « Diagnostic de la montre » ; null : pas de bouton. */
+    val onDiagnostic: (() -> Unit)? = null,
+    /** Ouvre « Données satellites (AGPS) » ; null : pas de bouton. */
+    val onAgps: (() -> Unit)? = null,
+    /** Ouvre « Sur la montre » (points, alarmes, trouver la montre, agenda, position, profil) ; null : pas de bouton. */
+    val onFonctions: (() -> Unit)? = null,
 )
 
 private fun hm(m: Int) = if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02d".format(m % 60)}"
@@ -79,11 +91,13 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                     ).forEachIndexed { i, t -> Text("${i + 1}. $t", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 6.dp)) }
                     Bouton("Appairer", a.onAppairer, Modifier.padding(top = 12.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
                 }
-                else -> Tuile(e.nom, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), droite = e.batterie?.let { "batterie $it %" }) {
+                else -> Tuile(e.nom, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(),
+                    droite = e.batterie?.let { "batterie $it %" + if (e.enCharge == true) " · en charge" else "" } ?: "en charge".takeIf { e.enCharge == true }) {
                     Sous(listOfNotNull(
                         if (e.connectee) "connectée" else "hors de portée",
                         e.derniereSynchro?.let { "synchronisée ${quand(it, maintenant, zone)}" },
                     ).joinToString(" · "))
+                    e.micrologiciel?.let { Sous("micrologiciel $it", IgorColors.sourd, 1) }
                     val f = e.file
                     if (f.enAttente > 0) Sous("${f.enAttente} envoi${if (f.enAttente > 1) "s" else ""} en attente vers le site" + (f.arret?.let { " : ${it.phrase}" } ?: ""), IgorColors.ambre)
                     if (f.misDeCote > 0) Sous("${f.misDeCote} refusé${if (f.misDeCote > 1) "s" else ""} par le site (gardé${if (f.misDeCote > 1) "s" else ""} sur le téléphone)", IgorColors.sourd)
@@ -111,6 +125,8 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
             Interrupteur("Flèches du guidage", r.flechesGuidage, "Le prochain virage d'Explorer, une notification par manœuvre.") { a.onReglages(r.copy(flechesGuidage = it)) }
             Interrupteur("La maison au poignet", r.maisonPoignet, "Une notification « La maison » avec les actions des tuiles choisies.") { a.onReglages(r.copy(maisonPoignet = it)) }
             if (r.maisonPoignet) ChoixTuiles(r, tuilesMaison, a)
+            QuestionsAIgor(r, a)
+            a.onFonctions?.let { Bouton("Points, alarmes, trouver la montre, agenda, profil", it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) }
             Interrupteur("Retour à la maison sur le mur", site?.murRetour == true, "Le tracé seul d'une sortie qui finit à la maison, 5 minutes sur la tablette. Aucun chiffre.") {
                 a.onSite((site ?: ReglagesSite()).copy(murRetour = it))
             }
@@ -141,11 +157,25 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
             Pas("pas par jour", s.objectifPas?.let(Formats::entier) ?: "aucun", { a.onSite(s.copy(objectifPas = (s.objectifPas ?: 10_000).minus(1_000).takeIf { it >= 1_000 })) }, { a.onSite(s.copy(objectifPas = (s.objectifPas ?: 9_000) + 1_000)) })
             Pas("km par semaine", s.objectifKmSemaine?.let { "${it.toInt()}" } ?: "aucun", { a.onSite(s.copy(objectifKmSemaine = (s.objectifKmSemaine ?: 10.0).minus(5).takeIf { it >= 5 })) }, { a.onSite(s.copy(objectifKmSemaine = (s.objectifKmSemaine ?: 0.0) + 5)) })
 
+            a.onAgps?.let { agps ->
+                Section("Données satellites (AGPS)")
+                Text("La montre trouve sa position en quelques secondes au lieu de quelques minutes, avec un fichier que vous choisissez.",
+                    style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+                Bouton("Données satellites (AGPS)", agps, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth())
+            }
+
             a.onImporter?.let { importer ->
                 Section("Historique")
                 Text("Vos séances, nuits et jours gardés par Gadgetbridge : exportez-les (Gadgetbridge › Réglages › Gestion des données › Exporter), puis choisissez le zip.",
                     style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
                 Bouton("Importer l'historique de Gadgetbridge", importer, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth())
+            }
+
+            a.onDiagnostic?.let { diagnostic ->
+                Section("Premier essai")
+                Text("Ce que la montre annonce d'elle-même (protocole, capacités, fichiers), à copier après votre premier essai. Rien de personnel.",
+                    style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+                Bouton("Diagnostic de la montre", diagnostic, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth())
             }
 
             Section("Confidentialité")
@@ -159,6 +189,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                     true to "Pas de compte Garmin, pas de Garmin Connect",
                     true to "Heure, notifications et météo : fournies par Igor",
                     false to "Demandes web de la montre : refusées",
+                    true to "Données satellites : seulement le fichier que vous choisissez",
                     false to "Envoi des activités chez Garmin : jamais",
                     false to "Mises à jour de la montre : aucune automatiquement",
                     false to "Assistance et détection d'incident : ne marchent pas sans Garmin Connect",
@@ -190,6 +221,36 @@ private fun ChoixTuiles(r: ReglagesMontre, tuiles: List<TuileChoix>, a: ActionsM
                 }
             }
         }
+    }
+}
+
+/**
+ * Les questions toutes faites de la notification « Igor » ([QuestionsPoignet.MAX] au plus, [QuestionsPoignet.LONGUEUR_MAX]
+ * caractères au plus) : modifiées ici, elles ne partent à la montre qu'à « Enregistrer » (pas à chaque lettre).
+ */
+@Composable
+private fun QuestionsAIgor(r: ReglagesMontre, a: ActionsMontre) {
+    var brouillon by remember(r.questions) { mutableStateOf(r.questions) }
+    val problemes = brouillon.map(QuestionsPoignet::probleme)
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+        Text("Questions à Igor", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 8.dp))
+        Text("Une notification « Igor » sur la montre : ces questions en réponses rapides (${QuestionsPoignet.MAX} au plus, ${QuestionsPoignet.LONGUEUR_MAX} caractères au plus). « Rentrer » envoie l'itinéraire de la maison ; « Rentrer à vélo » aussi. Aucune question : pas de notification.",
+            style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd))
+        brouillon.forEachIndexed { i, q ->
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Champ(q, { v -> brouillon = brouillon.toMutableList().also { it[i] = v.take(QuestionsPoignet.LONGUEUR_MAX + 20) } }, "Une question",
+                    Modifier.weight(1f), erreur = problemes[i] != null)
+                Spacer(Modifier.width(6.dp))
+                Pastille("✕", false) { brouillon = brouillon.filterIndexed { k, _ -> k != i } }
+            }
+            problemes[i]?.let { Text(it, style = txt.copy(fontSize = 12.sp, color = IgorColors.ambre)) }
+        }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (brouillon.size < QuestionsPoignet.MAX) Pastille("+ Ajouter", false) { brouillon = brouillon + "" }
+            if (brouillon != QuestionsPoignet.DEFAUTS) Pastille("Par défaut", false) { brouillon = QuestionsPoignet.DEFAUTS }
+        }
+        if (brouillon != r.questions) Bouton("Enregistrer les questions", { a.onReglages(r.copy(questions = QuestionsPoignet.garde(brouillon))) },
+            Modifier.padding(top = 10.dp).fillMaxWidth(), SorteBouton.PRINCIPAL, actif = problemes.none { it != null })
     }
 }
 

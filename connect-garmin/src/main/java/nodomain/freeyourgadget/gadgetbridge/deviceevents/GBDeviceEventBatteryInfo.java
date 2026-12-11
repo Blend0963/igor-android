@@ -4,4 +4,6 @@ package nodomain.freeyourgadget.gadgetbridge.deviceevents;
 
 public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
     public short level = -1;
+    /** Igor Connect : la montre est sur son chargeur (CHARGING ou FULLY_CHARGED) ; null : elle ne le dit pas. */
+    public Boolean charging = null;
 }

@@ -27,6 +27,19 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitSleepLevel
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitSpo2Data
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.AbstractFitStressLevel
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.NativeFITMessage
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.FitRecordDataBuilder
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.enums.HrvStatus
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.enums.Sport
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitBattery
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitHrvStatusSummary
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitHrvValue
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitLength
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitMaxMetData
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitMetricRecovery
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitPhysiologicalMetrics
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitSolarCharge
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitTrainingLoad
 import nodomain.freeyourgadget.gadgetbridge.util.sleep.SleepMinute
 import nodomain.freeyourgadget.gadgetbridge.util.sleep.SleepMinuteKind
 import java.time.Instant
@@ -333,6 +346,247 @@ object FabriqueFit {
             r += AbstractFitSleepDataRaw.Builder().setFieldByNumber(0, *rawRow(movement, heartRate)).build(2)
         }
         return FitFile(r).outgoingMessage
+    }
+
+    // ---------- La montre complète : une séance avec ses mesures (Training Effect, puissance, solaire…) ----------
+
+    val DEBUT_MESURES: Instant = Instant.parse("2026-06-02T06:30:00Z")
+    const val DUREE_MESURES = 1_200
+
+    fun puissance(i: Int): Int = 180 + i % 60
+
+    /**
+     * Une séance de 20 min : pouls et puissance chaque seconde ; la session porte (si donnés) le Training Effect, la
+     * puissance, les longueurs et le solaire ; [physio] ajoute PHYSIOLOGICAL_METRICS (VO2max, récupération en minutes) ;
+     * [longueursActives] / [longueursRepos] : des messages LENGTH. Les valeurs aberrantes passent telles quelles.
+     */
+    fun seanceMesures(
+        sport: Int = 1,
+        sousSport: Int = 0,
+        te: Float? = 3.4f,
+        teAnaerobie: Float? = 1.2f,
+        puissanceSession: Boolean = true,
+        puissanceFlux: Boolean = true,
+        longueursSession: Int? = null,
+        longueursActives: Int = 0,
+        longueursRepos: Int = 0,
+        solaire: Float? = 42.5f,
+        gainS: Long? = 300,
+        physio: Boolean = true,
+        teAerobiePhysio: Float? = null,
+        vo2max: Double? = 48.0,
+        recuperationMin: Int? = 1_500,
+    ): ByteArray {
+        val debut = DEBUT_MESURES.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.ACTIVITY, debut)
+        for (i in 0 until DUREE_MESURES) {
+            val b = FitRecord.Builder().setTimestamp(debut + i).setHeartRate(130 + i % 10)
+            if (puissanceFlux) b.setPower(puissance(i))
+            r += b.build(1)
+        }
+        for (k in 0 until longueursActives + longueursRepos) {
+            r += FitLength.Builder().setTimestamp(debut + k * 40L + 40).setStartTime(debut + k * 40L).setTotalElapsedTime(40.0)
+                .setLengthType(if (k < longueursActives) 1 else 0).build(2)
+        }
+        if (physio) {
+            val p = FitPhysiologicalMetrics.Builder().setTimestamp(debut + DUREE_MESURES)
+            vo2max?.let { p.setMetMax(it) }
+            recuperationMin?.let { p.setRecoveryTime(it) }
+            teAerobiePhysio?.let { p.setAerobicEffect(it) }
+            r += p.build(3)
+        }
+        val s = FitSession.Builder()
+            .setTimestamp(debut + DUREE_MESURES)
+            .setStartTime(debut)
+            .setSport(sport)
+            .setSubSport(sousSport)
+            .setTotalElapsedTime(DUREE_MESURES.toDouble())
+            .setTotalTimerTime(DUREE_MESURES.toDouble())
+        te?.let { s.setTotalTrainingEffect(it) }
+        teAnaerobie?.let { s.setTotalAnaerobicTrainingEffect(it) }
+        if (puissanceSession) s.setAvgPower(205).setMaxPower(410)
+        longueursSession?.let { s.setNumActiveLengths(it) }
+        solaire?.let { s.setSolarIntensity(it) }
+        gainS?.let { s.setBatteryGain(it) }
+        r += s.build(4)
+        return FitFile(r).outgoingMessage
+    }
+
+    // ---------- Un multisport : 2 ou 3 sessions à la suite ----------
+
+    val DEBUT_MULTI: Instant = Instant.parse("2026-06-07T07:00:00Z")
+
+    /** Les étapes : sport, sous-sport, durée (s), distance (m), pouls moyen. La deuxième est la plus longue. */
+    val ETAPES_MULTI: List<List<Number>> = listOf(
+        listOf(5, 17, 900, 1_500.0, 128),
+        listOf(2, 0, 2_400, 40_000.0, 141),
+        listOf(1, 0, 1_500, 10_000.0, 156),
+    )
+
+    fun multisport(n: Int): ByteArray {
+        val debut = DEBUT_MULTI.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.ACTIVITY, debut)
+        val etapes = ETAPES_MULTI.take(n)
+        val total = etapes.sumOf { it[2].toInt() }
+        for (i in 0 until total step 30) r += FitRecord.Builder().setTimestamp(debut + i).setHeartRate(140).build(1)
+        var t = debut
+        // Les sessions sont écrites dans le désordre (la dernière d'abord) : le Lecteur les remet dans l'ordre.
+        val sessions = etapes.map { e ->
+            val duree = e[2].toInt()
+            val s = FitSession.Builder().setTimestamp(t + duree).setStartTime(t).setSport(e[0].toInt()).setSubSport(e[1].toInt())
+                .setTotalElapsedTime(duree.toDouble()).setTotalDistance(e[3].toDouble()).setAvgHeartRate(e[4].toInt())
+                .setMaxHeartRate(e[4].toInt() + 20).build(2)
+            t += duree
+            s
+        }
+        r += sessions.reversed()
+        return FitFile(r).outgoingMessage
+    }
+
+    // ---------- Un suivi complet : cumuls, température, solaire, batterie ----------
+
+    /** 2026-06-10 08:00 à Paris (UTC+2) : tout le fichier tient dans la journée. */
+    val DEBUT_SUIVI_COMPLET: Instant = Instant.parse("2026-06-10T06:00:00Z")
+
+    /**
+     * Huit heures de suivi, un relevé tous les quarts d'heure : distance cumulée par type d'activité (marche, puis
+     * course), montée et descente cumulées du jour, minutes d'intensité de chaque relevé (1 modérée, et 2 soutenues
+     * pendant la course), températures de 18 à 31 °C ; [solaires] relevés solaires (intensité [intensite], gain de
+     * 60 000 ms) et [batteries] relevés de batterie (de 90 % en descendant, ou [pourcentBatterie]).
+     */
+    fun suiviComplet(
+        solaires: Int = 32,
+        intensite: (Int) -> Float = { 10f + it % 50 },
+        batteries: Int = 8,
+        pourcentBatterie: ((Int) -> Int)? = null,
+        inconnu: Boolean = false,
+    ): ByteArray {
+        val debut = DEBUT_SUIVI_COMPLET.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.MONITOR, debut)
+        for (q in 0 until 32) {
+            val t = debut + q * 900L
+            val course = q >= 24
+            val b = AbstractFitMonitoring.Builder().setTimestamp(t)
+                .setActivityType(if (course) 1 else 6)
+                .setDistance(if (course) (q - 23) * 500.0 else (q + 1) * 100.0)
+                .setTotalAscent(q * 5.0)
+                .setTotalDescent(q * 3.0)
+                .setModerateActivityMinutes(1)
+                .setTemperatureMin(18f + q % 5)
+                .setTemperatureMax(25f + q % 7)
+            if (course) b.setVigorousActivityMinutes(2)
+            r += b.build(1)
+        }
+        for (k in 0 until solaires) {
+            r += FitSolarCharge.Builder().setTimestamp(debut + k * 20L).setPercent(intensite(k)).setGain(60_000).build(2)
+        }
+        for (k in 0 until batteries) {
+            r += FitBattery.Builder().setTimestamp(debut + k * 60L).setCapacity(pourcentBatterie?.invoke(k) ?: (90 - k)).build(3)
+        }
+        if (inconnu) r += messageInconnu(NUMERO_INCONNU, debut + 60)
+        return FitFile(r).outgoingMessage
+    }
+
+    // ---------- Les fichiers METRICS (44) et HRV (68) ----------
+
+    /** 2026-06-11 07:00 à Paris. */
+    val QUAND_METRIQUES: Instant = Instant.parse("2026-06-11T05:00:00Z")
+
+    fun metriques(
+        vo2: Float? = 52.3f,
+        vo2Velo: Float? = 55.1f,
+        ageForme: Int? = 34,
+        aigue: Int? = 420,
+        chronique: Int? = 380,
+        recuperationMin: Int? = 1_500,
+    ): ByteArray {
+        val t = QUAND_METRIQUES.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.METRICS, t)
+        if (vo2 != null || ageForme != null) {
+            val m = FitMaxMetData.Builder().setUpdateTime(t).setSport(Sport.RUNNING)
+            vo2?.let { m.setVo2Max(it) }
+            ageForme?.let { m.setFitnessAge(it) }
+            r += m.build(1)
+        }
+        vo2Velo?.let { r += FitMaxMetData.Builder().setUpdateTime(t).setSport(Sport.CYCLING).setVo2Max(it).build(1) }
+        if (aigue != null || chronique != null) {
+            val c = FitTrainingLoad.Builder().setTimestamp(t)
+            aigue?.let { c.setTrainingLoadAcute(it) }
+            chronique?.let { c.setTrainingLoadChronic(it) }
+            r += c.build(2)
+        }
+        recuperationMin?.let { r += FitMetricRecovery.Builder().setRecoveryMinutes(it).setRecoveryStart(t - 3_600).build(3) }
+        return FitFile(r).outgoingMessage
+    }
+
+    /**
+     * Un METRICS fabriqué qui couvre [jours] dates, une charge par jour, centrées sur sa création (QUAND_METRIQUES) :
+     * de quoi vérifier que le Lecteur ne tire pas des milliers de jours d'un seul fichier.
+     */
+    fun metriquesEtalees(jours: Int): ByteArray {
+        val t = QUAND_METRIQUES.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.METRICS, t)
+        for (k in 0 until jours) {
+            r += FitTrainingLoad.Builder().setTimestamp(t + (k - jours / 2) * 86_400L).setTrainingLoadAcute(100 + k % 50).build(2)
+        }
+        return FitFile(r).outgoingMessage
+    }
+
+    /** Un HRV fabriqué qui couvre [jours] dates, un résumé par jour, centrées sur sa création (QUAND_VFC). */
+    fun vfcEtalee(jours: Int): ByteArray {
+        val t = QUAND_VFC.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.HRV_STATUS, t)
+        for (k in 0 until jours) {
+            r += FitHrvStatusSummary.Builder().setTimestamp(t + (k - jours / 2) * 86_400L).setLastNightAverage(40f + k % 20).build(2)
+        }
+        return FitFile(r).outgoingMessage
+    }
+
+    /** 2026-06-12 06:30 à Paris. */
+    val QUAND_VFC: Instant = Instant.parse("2026-06-12T04:30:00Z")
+
+    fun vfc(
+        statut: HrvStatus? = HrvStatus.BALANCED,
+        moyenne: Float? = 48f,
+        max5: Float? = 71f,
+        basse: Float? = 42f,
+        haute: Float? = 55f,
+    ): ByteArray {
+        val t = QUAND_VFC.epochSecond
+        val r = mutableListOf<RecordData>()
+        r += fileId(FileType.FILETYPE.HRV_STATUS, t)
+        for (k in 0 until 10) r += FitHrvValue.Builder().setTimestamp(t - 8 * 3_600 + k * 300L).setValue(40f + k).build(1)
+        val s = FitHrvStatusSummary.Builder().setTimestamp(t).setWeeklyAverage(47f).setBaselineLowUpper(38f)
+        statut?.let { s.setStatus(it) }
+        moyenne?.let { s.setLastNightAverage(it) }
+        max5?.let { s.setLastNight5MinHigh(it) }
+        basse?.let { s.setBaselineBalancedLower(it) }
+        haute?.let { s.setBaselineBalancedUpper(it) }
+        r += s.build(2)
+        return FitFile(r).outgoingMessage
+    }
+
+    // ---------- Un message inconnu du profil FIT ----------
+
+    /** Un numéro de message propre au fabricant, absent du profil. */
+    const val NUMERO_INCONNU = 65_281
+
+    /**
+     * Un message que le profil ne connaît pas, avec les champs de HRV_VALUE. Le constructeur de NativeFITMessage n'est
+     * pas public : on y passe par la réflexion, dans les essais seulement.
+     */
+    fun messageInconnu(numero: Int, t: Long): RecordData {
+        val modele = NativeFITMessage.KNOWN_MESSAGES.getValue(371)
+        val c = NativeFITMessage::class.java.getDeclaredConstructor(Int::class.javaPrimitiveType, String::class.java, List::class.java)
+        c.isAccessible = true
+        val message = c.newInstance(numero, "INCONNU", modele.fieldDefinitionPrimitives)
+        return FitRecordDataBuilder(message).setFieldByNumber(0, 50f).setFieldByNumber(253, t).build(9)
     }
 
     // ---------- Commun ----------

@@ -38,7 +38,6 @@ import kotlinx.coroutines.withContext
 import work.igor.commun.SiteException
 import work.igor.commun.montre.Categorie
 import work.igor.commun.montre.ClientMontre
-import work.igor.commun.montre.SeanceExplorer
 import work.igor.commun.montre.Sommeil
 import work.igor.commun.montre.titre
 import work.igor.telephone.Explorer
@@ -111,6 +110,7 @@ class CarnetMontre internal constructor(private val ctx: Context) {
             sport = sport.copy(detections = det); sante = sante.copy(detections = det)
         } catch (_: Exception) { }
         Montre.envoie()
+        PhotosMontre.envoie(ctx)
     }
 
     /** Les séances plus anciennes que la liste (la suite donnée par le site), ajoutées au bout ; rien sans réseau. */
@@ -179,13 +179,13 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     var mode by rememberSaveable { mutableStateOf(ModeCouleur.Effort) }
     var detail by remember { mutableStateOf<SeanceDetail?>(null) }
     var detailProbleme by remember { mutableStateOf<String?>(null) }
-    // Les demandes 9 et 10 : le filtre par catégorie, la page « Renommer », l'ouverture dans Explorer.
+    // Les demandes 9 et 10 : le filtre par catégorie, la page « Renommer » ; « voir sur la carte » (carte Sport, croquis 95).
     var filtre by rememberSaveable { mutableStateOf<Categorie?>(null) }
     var renommer by rememberSaveable { mutableStateOf(false) }
     var renommerProbleme by remember { mutableStateOf<String?>(null) }
     var envoi by remember { mutableStateOf(false) }
     var listeProbleme by remember { mutableStateOf<String?>(null) }
-    val avecExplorer = remember { Explorer.present(ctx) }
+    val avecCarte = remember { work.igor.telephone.CarteSport.presente(ctx) }
     val carte = remember { carteExplorer() ?: carteDessinee }
     LaunchedEffect(Unit) { c.chargeUneFois() }
     LaunchedEffect(seanceOuverte) {
@@ -214,16 +214,16 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
         if (brut.status != 200) return null
         return LecturesSite.seance(brut.body)?.also { c.cache.garde("seance-$id", brut.body, it.seance.debut) }
     }
-    /** Explorer sur la séance (demande 10) : le tracé coloré selon l'effort (sinon l'allure), le relief allumé. */
-    fun versExplorer(id: String) {
+    /** La séance sur la carte Sport (croquis 95) : Explorer ne reçoit plus de tracé de séance. */
+    fun versCarte(id: String) {
         scope.launch {
             listeProbleme = null
             val d = ClientMontre.ID.matches(id).let { if (it) detailDe(id) else null }
-            val t = d?.let { SeanceExplorer.de(it, it.resume.titre(), c.site?.zonesMax) }
             listeProbleme = when {
                 d == null -> "La séance n'a pas pu être lue : le site ne répond pas."
-                t == null -> "Cette séance n'a pas de tracé GPS."
-                else -> { SeanceExplorer.pose(t); if (Explorer.ouvreSeance(ctx)) null else "Explorer n'est pas dans cette application." }
+                trace(d.seance.flux).size < 2 -> "Cette séance n'a pas de tracé GPS."
+                work.igor.telephone.CarteSport.ouvre(ctx, d, c.site?.zonesMax) -> null
+                else -> "La carte Sport n'est pas dans cette application."
             }
         }
     }
@@ -234,7 +234,7 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     } else null
     if (seanceOuverte == null) return Column {
         listeProbleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
-        SportVue(c.sport.copy(montre = etat), maintenant, zone, filtre, { filtre = it }, if (avecExplorer) ::versExplorer else null, envoyerGpx,
+        SportVue(c.sport.copy(montre = etat), maintenant, zone, filtre, { filtre = it }, if (avecCarte) ::versCarte else null, envoyerGpx,
             onPlus = { scope.launch { c.plus() } }) { seanceOuverte = it }
     }
     val d = detail
@@ -261,13 +261,15 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
         }, { renommer = false }, renommerProbleme, envoi)
         else -> SeanceVue(d, mode, { mode = it }, c.site?.zonesMax, maintenant, zone, { seanceOuverte = null }, { courbes = true }, carte,
             onRenommer = { renommerProbleme = null; renommer = true },
-            onExplorer = if (avecExplorer) ({ versExplorer(d.seance.id) }) else null,
+            onCarte = if (avecCarte) ({ versCarte(d.seance.id) }) else null,
+            photos = { TuilePhotosSeance(d.seance.id, d.seance.debut, d.seance.dureeS) },
             onEffacer = {
                 val id = d.seance.id
                 scope.launch {
                     val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.efface(id) != null }.getOrDefault(false)
                     if (fait) {
                         c.cache.efface("seance-$id")
+                        PhotosMontre.oublieSeance(ctx, id)
                         c.sport = c.sport.copy(liste = c.sport.liste?.let { l -> l.copy(seances = l.seances.filter { it.id != id }) })
                         seanceOuverte = null
                     } else detailProbleme = "L'effacement n'a pas pu se faire : le site ne répond pas."
@@ -294,9 +296,21 @@ fun MontrePage(onRetour: () -> Unit) {
         if (c.reglages.maisonPoignet && tuilesMaison.isEmpty())
             tuilesMaison = withContext(Dispatchers.IO) { MaisonMontre.choisissables(ctx) }.map { TuileChoix(it.entity!!, it.name ?: House.store.states.value[it.entity]?.name ?: it.entity!!) }
     }
-    BackHandler { onRetour() }
+    var diagnosticOuvert by remember { mutableStateOf(false) }
+    val diagnostic by Montre.diagnostic.collectAsState()
+    var fonctionsOuvert by remember { mutableStateOf(false) }
+    BackHandler { if (fonctionsOuvert) fonctionsOuvert = false else if (diagnosticOuvert) diagnosticOuvert = false else onRetour() }
     PageCoeur {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (fonctionsOuvert) Box(Modifier.weight(1f).fillMaxWidth()) {
+            FonctionsMontrePage(etat, diagnostic?.capacites) { fonctionsOuvert = false }
+        } else if (diagnosticOuvert) Box(Modifier.weight(1f).fillMaxWidth()) {
+            DiagnosticMontreVue(diagnostic, etat, { texte ->
+                val presse = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                val copie = runCatching { presse?.setPrimaryClip(android.content.ClipData.newPlainText("Diagnostic de la montre", texte)) }.isSuccess
+                // Android 13 et plus montre lui-même que c'est copié.
+                if (copie && android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(ctx, "Diagnostic copié", android.widget.Toast.LENGTH_SHORT).show()
+            }) { diagnosticOuvert = false }
+        } else Box(Modifier.weight(1f).fillMaxWidth()) {
             MontreReglagesVue(etat, c.reglages, c.site, System.currentTimeMillis(), zone, ActionsMontre(
                 onReglages = { r -> c.reglages = r; Montre.reglages(ctx, r) },
                 onSite = { s ->
@@ -317,10 +331,13 @@ fun MontrePage(onRetour: () -> Unit) {
                     scope.launch {
                         ImportMontre.annuleEtAttends() // avant d'effacer : un import en cours renverrait l'historique
                         val fait = runCatching { Site.client(ctx)?.porte()?.let(::ClientMontre)?.effaceTout() != null }.getOrDefault(false)
-                        if (fait) { withContext(Dispatchers.IO) { c.cache.vide(); ImportMontre.oublie(ctx) }; c.sante = DonneesSante(); c.sport = DonneesSport() }
+                        if (fait) { withContext(Dispatchers.IO) { c.cache.vide(); ImportMontre.oublie(ctx); PhotosMontre.oublie(ctx) }; c.sante = DonneesSante(); c.sport = DonneesSport() }
                     }
                 },
                 onImporter = { runCatching { ctx.startActivity(android.content.Intent(ctx, ImportGadgetbridgeActivity::class.java)) } },
+                onDiagnostic = { diagnosticOuvert = true },
+                onFonctions = { fonctionsOuvert = true },
+                onAgps = { runCatching { ctx.startActivity(android.content.Intent(ctx, AgpsActivity::class.java)) } },
             ), onRetour, tuilesMaison)
         }
     }

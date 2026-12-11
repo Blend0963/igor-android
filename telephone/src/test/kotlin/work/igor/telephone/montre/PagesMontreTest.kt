@@ -45,7 +45,10 @@ class PagesMontreTest {
         val s = PhrasesAlertes.seance("course", 10_412.0, 3_420)
         assertEquals(SorteAlerteMontre.Seance, s.sorte)
         assertTrue(s.titre, s.titre.contains("10,4 km"))
-        assertEquals(SorteAlerteMontre.Montre, PhrasesAlertes.montre(3 * heure).sorte)
+        val m = PhrasesAlertes.montre()
+        assertEquals(SorteAlerteMontre.Montre, m.sorte)
+        assertEquals("Montre injoignable", m.titre)
+        assertEquals("La montre ne répond plus depuis 2 h (Bluetooth coupé, mode furtif ou trop loin).", m.texte)
     }
 
     @Test fun `les identifiants de notification pour la montre sont stables et opaques`() {

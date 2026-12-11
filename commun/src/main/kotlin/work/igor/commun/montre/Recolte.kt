@@ -18,6 +18,8 @@ sealed interface RecuMontre {
     data class UneNuit(val nuit: Nuit) : RecuMontre
     data class UneSeance(val seance: Seance) : RecuMontre
     data class UnFit(val id: String) : RecuMontre
+    /** Un fichier de la montre gardé tel quel (METRICS, HRV…), avec son type FIT. */
+    data class UnBrut(val id: String, val typeFit: Int) : RecuMontre
 }
 
 /**
@@ -59,6 +61,8 @@ class Recolte(
                 Sorte.Nuit -> Wire.decodeNuit(String(it))?.let { n -> ElementsMontre.nuit(f.id, n)?.to(RecuMontre.UneNuit(n)) }
                 Sorte.Seance -> Wire.decodeSeance(String(it))?.let { s -> ElementsMontre.seance(f.id, s)?.to(RecuMontre.UneSeance(s)) }
                 Sorte.Fit -> ElementsMontre.fit(f.id, it)?.to(RecuMontre.UnFit(f.id))
+                // Un fichier gardé tel quel (METRICS, HRV…) : il part au site avec son type, sans être lu ici.
+                Sorte.Brut -> ElementsMontre.brut(f.id, f.typeFit, it)?.to(RecuMontre.UnBrut(f.id, f.typeFit!!))
             }
         }
         synchronized(this) {

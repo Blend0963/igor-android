@@ -24,11 +24,15 @@ enum class Evenement(val texte: String) {
     NuitRecue("nuit reçue"),
     FichierIgnore("fichier sans usage pour Igor, laissé de côté"),
     FichierAbime("fichier abîmé, mis de côté"),
+    FichierBrut("fichier gardé tel quel pour Igor"),
+    FichierTropGros("fichier trop gros pour Igor, mis de côté"),
     RangementImpossible("fichier reçu mais pas rangé (stockage)"),
     DirectOuvert("pouls en direct ouvert"),
     DirectFerme("pouls en direct fermé"),
     DirectRefuse("pouls en direct refusé par la montre"),
     NotificationNonTransmise("notification non transmise (montre absente)"),
+    NotificationEnFile("notification gardée jusqu'au retour de la montre"),
+    DiagnosticEnvoye("diagnostic de la montre remis à Igor"),
     DonneeLue("donnée remise à Igor"),
     DonneeAccusee("donnée reçue par Igor, effacée"),
     IgorLie("Igor s'est lié"),
@@ -45,6 +49,12 @@ enum class Evenement(val texte: String) {
     ParcoursEnvoye("parcours envoyé à la montre"),
     ParcoursRefuse("parcours refusé (voir l'application)"),
     ImportRefuse("fichier de l'historique importé refusé"),
+    AgpsServi("données satellites servies à la montre"),
+    AgpsRefuse("données satellites refusées (voir l'application)"),
+    PointsEnvoyes("points envoyés à la montre"),
+    AlarmesEnvoyees("alarmes envoyées à la montre"),
+    EnvoiMontreRefuse("envoi à la montre refusé (voir l'application)"),
+    MontreCherchee("trouver la montre"),
 }
 
 class Journal(private val fichier: File, private val horloge: () -> Long, private val max: Int = 200) {

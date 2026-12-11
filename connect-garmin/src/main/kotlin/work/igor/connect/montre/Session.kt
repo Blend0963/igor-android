@@ -26,6 +26,7 @@ import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCallContro
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventFindPhone
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventMusicControl
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventNotificationControl
+import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventVersionInfo
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCapability
 import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiDeviceStatus
@@ -37,6 +38,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.GarminSupport
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.MessageHandler
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.NotificationsHandler
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.ProtocolBufferHandler
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.agps.AgpsSource
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.ICommunicator
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.v1.CommunicatorV1
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.v2.CommunicatorV2
@@ -57,8 +59,14 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.Syst
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.status.FilterStatusMessage
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.messages.status.NotificationSubscriptionStatusMessage
 import org.slf4j.LoggerFactory
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCalendar
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCore
+import work.igor.connect.contrat.AgendaMontre
 import work.igor.connect.contrat.CommandeMusique
+import work.igor.connect.contrat.FonctionsMontre
+import work.igor.connect.contrat.PositionTelephone
 import work.igor.connect.contrat.Demande
+import work.igor.connect.contrat.FichierMontre
 import work.igor.connect.contrat.Meteo
 import work.igor.connect.contrat.Musique
 import work.igor.connect.contrat.RaisonParcours
@@ -110,6 +118,10 @@ data class EtatSession(
     val direct: Boolean = false,
     /** Le numéro de série de la montre (pour le Lecteur FIT et l'identifiant des séances). */
     val numeroSerie: Long? = null,
+    /** Sur son chargeur (état de la batterie du protocole : CHARGING ou FULLY_CHARGED) ; null : inconnu. */
+    val enCharge: Boolean? = null,
+    /** La version du micrologiciel annoncée à la connexion (DeviceInformation, « 15.20 ») ; null : inconnue. */
+    val micrologiciel: String? = null,
 )
 
 /**
@@ -121,6 +133,8 @@ class Session(
     private val horloge: () -> Long,
     private val rangement: Rangement,
     internal val scope: CoroutineScope,
+    /** Les données satellites (AGPS) gardées par Connect, servies aux demandes de la montre ; par défaut, aucune. */
+    private val agps: AgpsSource = AgpsSource.NONE,
 ) {
     private val verrou = Mutex()
     private val sortie = Channel<Any>(Channel.UNLIMITED) // Pair<UUID, ByteArray> ou un repère de vidange
@@ -137,16 +151,35 @@ class Session(
     val pouls: Flow<PoulsBrut> = _pouls.asSharedFlow()
 
     private val _demandes = MutableSharedFlow<Demande>(extraBufferCapacity = 64)
-    /** Les appuis sur la montre qui vont à Igor tels quels : trouver le téléphone (5039, 5040), musique (5041). */
+    /**
+     * Les appuis sur la montre qui vont à Igor tels quels : trouver le téléphone (5039, 5040), musique (5041) ; et
+     * (montre-fin) les demandes d'agenda ou de position que Connect ne peut pas servir seul.
+     */
     val demandes: Flow<Demande> = _demandes.asSharedFlow()
 
     private val _meteoDemandee = MutableSharedFlow<Boolean>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** La montre a demandé la météo (HTTP ou FIT 5014) : true si elle a été servie, false si rien n'était gardé. */
     val meteoDemandee: Flow<Boolean> = _meteoDemandee.asSharedFlow()
 
+    private val _repertoire = MutableStateFlow<List<FichierMontre>>(emptyList())
+    /** Le dernier répertoire lu de la montre (diagnostic : type, sous-type, taille, archivé ; aucun nom ni date). */
+    val repertoire: StateFlow<List<FichierMontre>> = _repertoire.asStateFlow()
+    private val repertoireEnCours = ArrayList<FichierMontre>()
+
     /** La météo servie à la montre (celle d'Igor, traduite) ; null : les demandes sont refusées. */
     @Volatile private var meteo: WeatherSpec? = null
     private var capacites: Set<GarminCapability> = emptySet()
+    /** Les noms des capacités annoncées (ceux de Diagnostic.capacites), pour FonctionsMontre. */
+    @Volatile private var nomsCapacites: Set<String> = emptySet()
+
+    // montre-fin, § 4 : l'agenda et la position donnés par Igor, en mémoire seulement.
+    @Volatile private var agenda: AgendaMontre? = null
+    @Volatile private var agendaRecu: Long? = null
+    @Volatile private var position: PositionTelephone? = null
+    @Volatile private var positionPermise = true
+    @Volatile private var derniereDemandeAgenda: Long? = null
+    @Volatile private var derniereDemandePosition: Long? = null
+    private var attenteChercher: CompletableDeferred<Boolean>? = null
     private var taillePaquet = TAILLE_PAQUET_PAR_DEFAUT
     private var envoiMeteo: FitLocalMessageHandler? = null
     private var debutEnvoiMeteo = 0L
@@ -165,6 +198,7 @@ class Session(
     private var premiereConnexion = false
     private var protocole = 0
     private var nom: String? = null
+    private var micrologiciel: String? = null
     private var numeroSerie: Long? = null
     private val ouverture = CompletableDeferred<Ouverture>()
 
@@ -329,7 +363,70 @@ class Session(
      * synchronisation en cours est attendue tant qu'elle avance (2 min de silence au plus). 30 s sans nouvelle de la montre : coupure, et l'envoi
      * suivant repart du début. Le type de fichier est fixé ici (parcours) et vérifié encore par FileTransferHandler.
      */
-    suspend fun envoyerParcours(fit: ByteArray, progres: (Int) -> Unit): String? {
+    suspend fun envoyerParcours(fit: ByteArray, progres: (Int) -> Unit): String? =
+        envoyerFichier(fit, FileType.FILETYPE.COURSES, { GarminCapability.COURSE_DOWNLOAD in capacites }, progres)
+
+    /**
+     * montre-fin, § 4 : des points (un FIT Locations déjà relu), comme un parcours ; seulement si la montre annonce
+     * WAYPOINT_TRANSFER ou EXPLORE_SYNC (FonctionsMontre.points). Rend null s'ils sont arrivés, sinon une RaisonParcours.
+     */
+    suspend fun envoyerPoints(fit: ByteArray): String? =
+        envoyerFichier(fit, FileType.FILETYPE.LOCATION, { FonctionsMontre.points(nomsCapacites) }) {}
+
+    /**
+     * montre-fin, § 4 : des réglages (un FIT Settings déjà relu : les alarmes), comme un parcours ; seulement si la
+     * montre a annoncé ses capacités sans REALTIME_SETTINGS (FonctionsMontre.alarmes, la règle de Gadgetbridge).
+     */
+    suspend fun envoyerReglages(fit: ByteArray): String? =
+        envoyerFichier(fit, FileType.FILETYPE.SETTINGS, { FonctionsMontre.alarmes(nomsCapacites) }) {}
+
+    /**
+     * montre-fin, § 4 : faire sonner la montre ([actif]) ou l'arrêter, comme onFindDevice de Gadgetbridge (protobuf
+     * FindMyWatchService, 60 s). Seulement si elle annonce FIND_MY_WATCH. Rend null si la montre l'a pris (ou n'a pas
+     * répondu en [DELAI_CHERCHER] : rien ne dit qu'elle répond toujours), sinon une RaisonParcours.
+     */
+    suspend fun chercher(actif: Boolean): String? {
+        val attente = verrou.withLock {
+            when {
+                coupee || !ouverte -> return RaisonParcours.MONTRE_ABSENTE
+                !FonctionsMontre.trouver(nomsCapacites) -> return RaisonParcours.NON_PRIS
+            }
+            attenteChercher?.complete(true)
+            CompletableDeferred<Boolean>().also {
+                attenteChercher = it
+                support.envoyer(protobufs.prepareFindMyWatch(actif))
+            }
+        }
+        vider()
+        val ok = withTimeoutOrNull(DELAI_CHERCHER) { attente.await() } ?: true
+        verrou.withLock { if (attenteChercher === attente) attenteChercher = null }
+        return when {
+            coupee -> RaisonParcours.COUPURE
+            ok -> null
+            else -> RaisonParcours.MONTRE_REFUSE
+        }
+    }
+
+    /** montre-fin, § 4 : l'agenda d'Igor à donner aux demandes de la montre (null : aucun). Mémoire seulement. */
+    fun donnerAgenda(a: AgendaMontre?) {
+        agenda = a
+        agendaRecu = a?.let { horloge() }
+    }
+
+    /**
+     * montre-fin, § 4 : la position du téléphone à donner quand la montre la demande ; [permise] faux (réglage
+     * éteint) : la montre n'en reçoit aucune et Igor n'est plus sollicité. Mémoire seulement, jamais au journal.
+     */
+    fun donnerPosition(p: PositionTelephone?, permise: Boolean) {
+        position = if (permise) p else null
+        positionPermise = permise
+    }
+
+    /**
+     * Le cœur commun des envois de fichiers à la montre (parcours, points, réglages) : [accepte] dit si la montre
+     * annonce la capacité voulue (lu sous le verrou).
+     */
+    private suspend fun envoyerFichier(fit: ByteArray, type: FileType.FILETYPE, accepte: () -> Boolean, progres: (Int) -> Unit): String? {
         var silence = 0L
         var vuSynchro = activite
         var fin: CompletableDeferred<String?>? = null
@@ -337,13 +434,13 @@ class Session(
             val refus: String? = verrou.withLock {
                 when {
                     coupee || !ouverte -> RaisonParcours.MONTRE_ABSENTE
-                    GarminCapability.COURSE_DOWNLOAD !in capacites -> RaisonParcours.NON_PRIS
+                    !accepte() -> RaisonParcours.NON_PRIS
                     envoiParcours != null -> RaisonParcours.OCCUPE
                     enSynchro || fichiers.isDownloading -> null
                     else -> {
                         val d = CompletableDeferred<String?>()
                         envoiParcours = d
-                        support.envoyer(fichiers.initiateUpload(fit, FileType.FILETYPE.COURSES, object : FileTransferHandler.UploadListener {
+                        support.envoyer(fichiers.initiateUpload(fit, type, object : FileTransferHandler.UploadListener {
                             override fun onProgress(percentage: Int) {
                                 activite++
                                 activiteEnvoi++
@@ -389,7 +486,7 @@ class Session(
             envoiParcours = null
         }
         vider()
-        LOG.info(if (r == null) "Parcours envoyé" else "Parcours refusé : {}", r)
+        LOG.info(if (r == null) "Fichier envoyé à la montre ({})" else "Fichier refusé ({}) : {}", type, r)
         return r
     }
 
@@ -498,6 +595,7 @@ class Session(
         attenteDirect?.complete(false)
         attenteHeure?.complete(Unit)
         envoiParcours?.complete(RaisonParcours.COUPURE)
+        attenteChercher?.complete(false)
         sortie.close()
     }
 
@@ -622,10 +720,11 @@ class Session(
                 if (ouverte) return
                 ouverte = true
                 capacites = evenement.capabilities.toSet()
+                nomsCapacites = capacites.map { it.name }.toSet()
                 terminerInitialisation()
                 val capacites = evenement.capabilities.map { it.name }.toSet()
                 _etat.update {
-                    it.copy(connectee = true, nom = nom, protocole = protocole, numeroSerie = numeroSerie)
+                    it.copy(connectee = true, nom = nom, protocole = protocole, numeroSerie = numeroSerie, micrologiciel = micrologiciel)
                 }
                 ouverture.complete(Ouverture.Ok(nom ?: "Garmin", protocole, capacites))
             }
@@ -655,8 +754,15 @@ class Session(
                     courant = null
                 }
             }
-            is GBDeviceEventBatteryInfo -> if (evenement.level >= 0) {
-                _etat.update { it.copy(batterie = evenement.level.toInt()) }
+            is GBDeviceEventBatteryInfo -> _etat.update {
+                it.copy(
+                    batterie = if (evenement.level >= 0) evenement.level.toInt() else it.batterie,
+                    enCharge = evenement.charging ?: it.enCharge,
+                )
+            }
+            is GBDeviceEventVersionInfo -> {
+                micrologiciel = evenement.fwVersion?.takeIf { it.isNotBlank() && it != "N/A" }?.take(MICROLOGICIEL_MAX)
+                if (ouverte) _etat.update { it.copy(micrologiciel = micrologiciel) }
             }
             is GBDeviceEventNotificationControl, is GBDeviceEventCallControl -> controles.tryEmit(evenement)
             is WeatherRequestDeviceEvent -> _meteoDemandee.tryEmit(envoyerMeteoFit())
@@ -745,7 +851,15 @@ class Session(
 
         override fun onDirectoryParsed() {
             repertoireLu = true
+            _repertoire.value = repertoireEnCours.toList()
+            repertoireEnCours.clear()
         }
+
+        override fun onDirectoryEntry(dataType: Int, subType: Int, size: Int, flags: Int) {
+            if (repertoireEnCours.size >= REPERTOIRE_MAX) return
+            repertoireEnCours += FichierMontre(dataType, subType, size.toLong() and 0xFFFFFFFFL, archive = flags and DRAPEAU_ARCHIVE != 0)
+        }
+
 
         override fun onRealtimeHeartRate(type: Int, heartRate: Int, resting: Int) {
             _pouls.tryEmit(PoulsBrut(horloge(), heartRate, resting.takeIf { it in 1..254 }))
@@ -758,8 +872,42 @@ class Session(
 
         override fun getWeatherSpec(): WeatherSpec? = meteo
 
+        override fun getAgpsSource(): AgpsSource = agps
+
         override fun onWeatherRequested(served: Boolean) {
             _meteoDemandee.tryEmit(served)
+        }
+
+        override fun onCalendarEventsRequest(request: GdiCalendar.CalendarEventsRequest): GdiCalendar.CalendarEventsResponse {
+            val t = horloge()
+            if (FonctionsMontre.agenda(nomsCapacites)) {
+                // Pas d'agenda, ou un vieux : Igor est prévenu (au plus une fois par 10 min) ; la réponse part tout de suite.
+                val recu = agendaRecu
+                val vieux = recu == null || t - recu > MontreFinGarmin.AGENDA_VIEUX_MS
+                if (vieux && derniereDemandeAgenda.let { it == null || t - it >= DEMANDE_AGENDA_MS }) {
+                    derniereDemandeAgenda = t
+                    _demandes.tryEmit(Demande(SorteDemande.Agenda))
+                }
+            }
+            LOG.info("La montre demande l'agenda")
+            return MontreFinGarmin.reponseAgenda(request, agenda, nomsCapacites, t)
+        }
+
+        override fun onLocationRequest(): GdiCore.GetLocationResponse {
+            val t = horloge()
+            val r = MontreFinGarmin.reponsePosition(position, positionPermise, nomsCapacites, t)
+            if (r.status == GdiCore.GetLocationResponse.Status.TRY_AGAIN_LATER &&
+                derniereDemandePosition.let { it == null || t - it >= DEMANDE_POSITION_MS }) {
+                derniereDemandePosition = t
+                _demandes.tryEmit(Demande(SorteDemande.Position))
+            }
+            LOG.info("La montre demande la position : {}", r.status)
+            return r
+        }
+
+        override fun onFindMyWatchResponse(ok: Boolean) {
+            attenteChercher?.complete(ok)
+            attenteChercher = null
         }
     }
 
@@ -777,5 +925,12 @@ class Session(
         /** Comme Gadgetbridge avant que la montre donne la sienne (DeviceInformation). */
         const val TAILLE_PAQUET_PAR_DEFAUT = 375
         const val TEXTE_MUSIQUE_MAX = 90
+        const val MICROLOGICIEL_MAX = 40
+        /** Le drapeau « archivé » d'une entrée du répertoire (SetFileFlagsMessage.FileFlags.ARCHIVE). */
+        const val DRAPEAU_ARCHIVE = 0x10
+        const val REPERTOIRE_MAX = 500
+        const val DELAI_CHERCHER = 10_000L
+        const val DEMANDE_AGENDA_MS = 10 * 60_000L
+        const val DEMANDE_POSITION_MS = 60_000L
     }
 }

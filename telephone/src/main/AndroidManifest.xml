@@ -64,6 +64,10 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="work.igor.permission.CONNECT" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- « Ajouter les photos de la sortie » : lire les photos (demandé au premier usage seulement) et leur position. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Un téléphone sans fonction téléphone (tablette, autoradio) installe quand même l'application. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
@@ -224,6 +228,12 @@
         <receiver android:name=".montre.ArretTrouver" android:exported="false" />
         <!-- « Importer l'historique de Gadgetbridge » : le zip choisi est lu en flux, ses FIT passent par Igor Connect. -->
         <activity android:name=".montre.ImportGadgetbridgeActivity" android:exported="false" android:label="Historique de Gadgetbridge"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
+        <!-- « Données satellites (AGPS) » : un fichier choisi par l'utilisateur, servi à la montre par Igor Connect. -->
+        <activity android:name=".montre.AgpsActivity" android:exported="false" android:label="Données satellites"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
+        <!-- « Ajouter les photos de la sortie » : le choix des photos prises pendant une séance (rien ne part sans être coché). -->
+        <activity android:name=".montre.PhotosSortieActivity" android:exported="false" android:label="Photos de la sortie"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
         <!-- « Envoyer à la montre » : un GPX partagé ou ouvert devient un parcours de la montre (par Igor Connect). -->
         <activity android:name=".montre.EnvoiParcoursActivity" android:exported="true" android:label="Envoyer à la montre"

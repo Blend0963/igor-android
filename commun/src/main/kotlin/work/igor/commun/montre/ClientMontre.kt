@@ -20,7 +20,8 @@ import java.time.LocalDate
  * rôle `phone: "tout"`). L'application ne parle jamais à Home Assistant, et rien de la santé n'y va.
  *
  * Écritures (par la file, [FileMontre]) : `POST jour`, `POST nuit`, `POST seance` (flux réduit à 5 000 points),
- * `PUT fit/<id>` (octets bruts) → `{"ok":true}` ou `{"ok":true,"deja":true}`.
+ * `PUT fit/<id>` (octets bruts), `PUT brut/<id>?type=<type FIT>` (un fichier de la montre gardé tel quel, 4 Mo au plus)
+ * → `{"ok":true}` ou `{"ok":true,"deja":true}`. Hors de la file : `POST etat` (l'état de la montre, [etat]).
  * Lectures : `GET meteo?lat&lon` (M2, [MeteoSite]), `GET resume?de&a`, `GET detections?de&a`, `GET seances?avant&n`, `GET seance/<id>`, `GET`/`POST reglages`, lues dans
  * [LecturesSite]. Renommer : `POST seance/<id>/nom` ([renomme]). Effacer : `DELETE seance/<id>`, `POST effacer-tout` avec exactement `{"confirmer":true}`.
  * Quotas du site : 120 écritures et 240 lectures par minute (429 : la file s'arrête et reprend plus tard).
@@ -73,6 +74,15 @@ class ClientMontre(private val porte: Porte) {
         return LecturesSite.etiquette(a.body) ?: (propre to categorie)
     }
 
+    /**
+     * L'état de la montre (batterie, en charge, dernière synchronisation, micrologiciel, nom) : le site garde le
+     * dernier. Lève hors ligne ou si le site refuse ([EnvoiEtatMontre] réessaie plus tard).
+     */
+    suspend fun etat(e: EtatSiteMontre) {
+        val a = porte.appel("POST", "$BASE/etat", e.json().toByteArray())
+        if (a.status != 200) throw refus(a)
+    }
+
     /** Efface une séance du site (son FIT compris, côté site). */
     suspend fun efface(id: String) {
         if (!ID.matches(id)) throw SiteException(400, "Identifiant de séance illisible.")
@@ -84,6 +94,15 @@ class ClientMontre(private val porte: Porte) {
     suspend fun effaceTout() {
         val a = porte.appel("POST", "$BASE/effacer-tout", """{"confirmer":true}""".toByteArray())
         if (a.status != 200) throw refus(a)
+    }
+
+    /**
+     * « Tous mes passages » : les tracés des séances du même [sport] (clé d'activité) des [jours] derniers jours
+     * (1 à 3 650), `GET passages?sport=&jours=` ; 200 tracés au plus, 300 points au plus chacun.
+     */
+    suspend fun passages(sport: String, jours: Int): List<List<work.igor.commun.explorer.PointGeo>> {
+        if (!work.igor.commun.sport.OptionsCarteSport.SPORT.matches(sport)) throw SiteException(400, "Sport illisible.")
+        return lis("$BASE/passages?sport=$sport&jours=${jours.coerceIn(1, 3650)}", work.igor.commun.sport.LecturesSport::passages)
     }
 
     private suspend fun <T> lis(chemin: String, lecteur: (String) -> T?): T {
@@ -132,4 +151,18 @@ object ElementsMontre {
     /** Le FIT brut, pour l'export ; son identifiant (celui de Connect, `fitId`) entre dans l'adresse : il est vérifié. */
     fun fit(id: String, octets: ByteArray): Pair<ElementMontre, ByteArray>? =
         if (!ClientMontre.ID.matches(id)) null else ElementMontre(id, Sorte.Fit, "PUT", "${ClientMontre.BASE}/fit/$id") to octets
+
+    /**
+     * Un fichier de la montre gardé tel quel (Sorte.Brut), avec son type FIT (0 à 255) : mêmes règles que [fit]. Sans
+     * type, plus gros que [BRUT_MAX] ou sans en-tête FIT ([enteteFit]) — le site le refuserait —, il ne part pas.
+     */
+    fun brut(id: String, typeFit: Int?, octets: ByteArray): Pair<ElementMontre, ByteArray>? = when {
+        !ClientMontre.ID.matches(id) || typeFit == null || typeFit !in 0..255 || octets.size > BRUT_MAX || !enteteFit(octets) -> null
+        else -> ElementMontre(id, Sorte.Brut, "PUT", "${ClientMontre.BASE}/brut/$id?type=$typeFit") to octets
+    }
+
+    const val BRUT_MAX = 4 * 1024 * 1024
+
+    /** L'en-tête d'un fichier FIT : 14 octets au moins, « .FIT » aux octets 8 à 11. */
+    fun enteteFit(o: ByteArray): Boolean = o.size >= 14 && String(o, 8, 4, Charsets.US_ASCII) == ".FIT"
 }

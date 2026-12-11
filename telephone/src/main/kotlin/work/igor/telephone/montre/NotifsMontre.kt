@@ -94,9 +94,10 @@ object NotifsMontre {
 
     /** Un appui sur la montre. Les appels passent par la capacité « appels » d'Igor, si elle est allumée. */
     fun demande(ctx: Context, d: Demande) {
-        // M2 : les notifications d'Igor lui-même d'abord (elles n'ont pas de clé d'Android) : la maison, le guidage.
+        // M2 : les notifications d'Igor lui-même d'abord (elles n'ont pas de clé d'Android) : la maison, les questions, le guidage.
         when (d.notification) {
             work.igor.commun.montre.MaisonPoignet.ID -> { MaisonMontre.reponse(ctx, d); return }
+            work.igor.commun.montre.QuestionsPoignet.ID -> { QuestionsMontre.reponse(ctx, d); return }
             work.igor.commun.montre.FlechesMontre.ID -> return
         }
         val cle = d.notification?.let { synchronized(cles) { cles[it] } }
@@ -110,7 +111,8 @@ object NotifsMontre {
             SorteDemande.AppelAccepte -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.Pickup)
             SorteDemande.AppelRejete -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.HangUp)
             // M2 : trouver le téléphone, la musique et la météo ont leurs propres modules (PoignetMontre).
-            SorteDemande.TrouverTelephone, SorteDemande.TrouverTelephoneFin, SorteDemande.Musique, SorteDemande.Meteo -> PoignetMontre.demande(ctx, d)
+            SorteDemande.TrouverTelephone, SorteDemande.TrouverTelephoneFin, SorteDemande.Musique, SorteDemande.Meteo,
+            SorteDemande.Agenda, SorteDemande.Position -> PoignetMontre.demande(ctx, d)
         }
     }
 

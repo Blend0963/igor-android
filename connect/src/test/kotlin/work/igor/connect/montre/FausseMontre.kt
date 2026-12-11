@@ -9,7 +9,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCapability
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCalendar
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCore
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiDeviceStatus
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiFindMyWatch
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiHttp
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiSmartProto.Smart
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.ChecksumCalculator
@@ -34,8 +37,13 @@ class EtatMontre {
     /** Les index demandés (DownloadRequest, 0 = le répertoire), toutes connexions confondues. */
     val demandes = mutableListOf<Int>()
 
-    fun ajouter(index: Int, sousType: Int = 4, taille: Int = 350, dateUnix: Long = 1_796_000_000L + index * 3600L): Fichier {
+    /** [fit] : les octets commencent par un en-tête FIT (14 octets, « .FIT » aux octets 8 à 11), le reste est inventé. */
+    fun ajouter(index: Int, sousType: Int = 4, taille: Int = 350, dateUnix: Long = 1_796_000_000L + index * 3600L, fit: Boolean = false): Fichier {
         val octets = ByteArray(taille) { ((it * 7 + index * 13) and 0xff).toByte() }
+        if (fit) {
+            octets[0] = 14
+            ".FIT".toByteArray(Charsets.US_ASCII).copyInto(octets, 8)
+        }
         return Fichier(index, 128, sousType, dateUnix, octets).also { fichiers += it }
     }
 }
@@ -46,6 +54,8 @@ class FausseMontre(
     override val mtu: Int = 247,
     /** Des capacités en plus de celles de base (WEATHER_CONDITIONS pour la météo en FIT, par exemple). */
     val capacitesEnPlus: Set<GarminCapability> = emptySet(),
+    /** L'état de la batterie donné avec son niveau (CHARGING sur le chargeur, par exemple) ; null : la montre ne le dit pas. */
+    val etatBatterie: GdiDeviceStatus.RemoteDeviceBatteryStatusBatteryStatus? = null,
 ) : Gatt {
     /** Une trame GFDI reçue de l'application : son type et sa charge (sans taille ni CRC). */
     class Trame(val type: Int, val charge: ByteArray) {
@@ -101,6 +111,12 @@ class FausseMontre(
     /** La taille maximale annoncée en réponse à la demande d'envoi (null : la taille demandée). */
     var tailleMaxAnnoncee: Int? = null
     private var envoi: Envoi? = null
+
+    // ---------- montre-fin ----------
+    /** « Trouver la montre » reçus : la durée demandée (s), ou -1 pour un arrêt. */
+    val chercheRecus = mutableListOf<Int>()
+    /** Le statut rendu à « trouver la montre » (100 OK, 200 ERROR) ; null : la montre ne répond pas. */
+    var reponseChercher: Int? = 100
 
     private class Envoi(val taille: Int) {
         val octets = ByteArrayOutputStream()
@@ -352,12 +368,24 @@ class FausseMontre(
         val smart = Smart.parseFrom(enCours.toByteArray())
         if (type == 5044) {
             reponsesProtobuf += smart
+        } else if (smart.hasFindMyWatchService()) {
+            // montre-fin : « trouver la montre » (ou son arrêt) ; la réponse dit OK (100), ERROR (200) ou rien.
+            val f = smart.findMyWatchService
+            chercheRecus += if (f.hasFindRequest()) f.findRequest.timeout else -1
+            reponseChercher?.let { statut ->
+                val st = GdiFindMyWatch.ResponseStatus.forNumber(statut)
+                val r = GdiFindMyWatch.FindMyWatchResponse.newBuilder().setStatus(st)
+                val svc = GdiFindMyWatch.FindMyWatchService.newBuilder()
+                if (f.hasFindRequest()) svc.setFindResponse(r) else svc.setCancelResponse(r)
+                envoyerProtobuf(5044, demande.toInt(), Smart.newBuilder().setFindMyWatchService(svc).build().toByteArray())
+            }
         } else if (smart.hasDeviceStatusService() && smart.deviceStatusService.hasRemoteDeviceBatteryStatusRequest()) {
             val reponse = Smart.newBuilder().setDeviceStatusService(
                 GdiDeviceStatus.DeviceStatusService.newBuilder().setRemoteDeviceBatteryStatusResponse(
                     GdiDeviceStatus.RemoteDeviceBatteryStatusResponse.newBuilder()
                         .setStatus(GdiDeviceStatus.RemoteDeviceBatteryStatusResponse.ResponseStatus.OK)
                         .setCurrentBatteryLevel(BATTERIE)
+                        .also { r -> etatBatterie?.let { r.setBatteryStatus(it) } }
                 )
             ).build().toByteArray()
             envoyerProtobuf(5044, demande.toInt(), reponse)
@@ -470,6 +498,38 @@ class FausseMontre(
         if (gzip) requete.addHeaders(GdiHttp.RawResourceRequest.HTTPHeader.newBuilder().setKey("Accept-Encoding").setValue("gzip"))
         val smart = Smart.newBuilder().setConnectIqHttpService(
             GdiHttp.ConnectIQHTTPService.newBuilder().setRawResourceRequest(requete)
+        ).build()
+        envoyerProtobuf(5043, demande, smart.toByteArray())
+    }
+
+    /** montre-fin : la montre demande les événements de l'agenda (5043, CalendarService). */
+    fun demanderAgenda(debutS: Long, finS: Long, journees: Boolean = true, max: Int = 0, titreMax: Int = 0, lieu: Boolean = true, demande: Int = 60) {
+        val q = GdiCalendar.CalendarEventsRequest.newBuilder().setStartDate(debutS).setEndDate(finS)
+            .setIncludeAllDay(journees).setMaxEvents(max).setMaxTitleLength(titreMax).setIncludeLocation(lieu)
+        val smart = Smart.newBuilder().setCalendarEventsService(GdiCalendar.CalendarService.newBuilder().setCalendarEventsRequest(q)).build()
+        envoyerProtobuf(5043, demande, smart.toByteArray())
+    }
+
+    /** montre-fin : la montre demande la position du téléphone (5043, core GetLocationRequest). */
+    fun demanderPosition(demande: Int = 61) {
+        val smart = Smart.newBuilder().setCoreService(GdiCore.CoreService.newBuilder().setGetLocationRequest(GdiCore.GetLocationRequest.newBuilder())).build()
+        envoyerProtobuf(5043, demande, smart.toByteArray())
+    }
+
+    /** montre-fin : la montre demande le suivi de position en direct (5043, core LocationUpdatedSetEnabledRequest). */
+    fun demanderSuiviPosition(demande: Int = 62) {
+        val q = GdiCore.LocationUpdatedSetEnabledRequest.newBuilder().setEnabled(true).addRequests(
+            GdiCore.LocationUpdatedSetEnabledRequest.Request.newBuilder().setRequested(GdiCore.LocationData.DataType.REALTIME_TRACKING))
+        val smart = Smart.newBuilder().setCoreService(GdiCore.CoreService.newBuilder().setLocationUpdatedSetEnabledRequest(q)).build()
+        envoyerProtobuf(5043, demande, smart.toByteArray())
+    }
+
+    /** La montre annonce d'elle-même un changement de batterie (posée sur le chargeur, retirée), sans niveau. */
+    fun changerBatterie(etat: GdiDeviceStatus.RemoteDeviceBatteryStatusBatteryStatus, demande: Int = 47) {
+        val smart = Smart.newBuilder().setDeviceStatusService(
+            GdiDeviceStatus.DeviceStatusService.newBuilder().setRemoteDeviceBatteryStatusChangedNotification(
+                GdiDeviceStatus.RemoteDeviceBatteryStatusChangedNotification.newBuilder().setStatus(etat)
+            )
         ).build()
         envoyerProtobuf(5043, demande, smart.toByteArray())
     }

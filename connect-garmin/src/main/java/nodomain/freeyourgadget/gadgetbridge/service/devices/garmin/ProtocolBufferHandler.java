@@ -2,6 +2,8 @@
     Le fichier d'origine n'a pas d'en-tête ; Gadgetbridge est sous licence GNU AGPL-3.0 (voir LICENSE). */
 package nodomain.freeyourgadget.gadgetbridge.service.devices.garmin;
 
+import androidx.annotation.Nullable;
+
 import com.google.protobuf.InvalidProtocolBufferException;
 
 import org.apache.commons.lang3.ArrayUtils;
@@ -15,7 +17,10 @@ import java.util.Map;
 import java.util.Objects;
 
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventBatteryInfo;
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCalendar;
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiCore;
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiDeviceStatus;
+import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiFindMyWatch;
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiHttp;
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiSmartProto.Smart;
 import nodomain.freeyourgadget.gadgetbridge.proto.garmin.GdiSmsNotification;
@@ -72,9 +77,29 @@ public class ProtocolBufferHandler implements MessageHandler {
             }
             boolean processed = false;
             if (smart.hasCoreService()) {
-                // Gadgetbridge : SyncResponse et ConnectionReadyNotification ne reçoivent pas de réponse ;
-                // GetLocationRequest n'est pas repris (Igor Connect ne donne pas la position).
-                return null;
+                // Gadgetbridge : SyncResponse et ConnectionReadyNotification ne reçoivent pas de réponse.
+                // Igor Connect (montre-fin, § 4) : la position demandée par la montre vient de la Session (celle que
+                // l'application Igor a donnée, si le réglage le permet) ; le suivi en direct est refusé (NOT_AVAILABLE),
+                // comme Gadgetbridge quand « envoyer le GPS à la montre » est éteint.
+                final Smart reponse = processProtobufCoreRequest(smart.getCoreService());
+                return reponse == null ? null : prepareProtobufResponse(reponse, message.getRequestId());
+            }
+            if (smart.hasCalendarEventsService()) {
+                final GdiCalendar.CalendarService cal = smart.getCalendarEventsService();
+                if (cal.hasCalendarEventsRequest()) {
+                    final GdiCalendar.CalendarEventsResponse r = deviceSupport.onCalendarEventsRequest(cal.getCalendarEventsRequest());
+                    return prepareProtobufResponse(Smart.newBuilder().setCalendarEventsService(
+                            GdiCalendar.CalendarService.newBuilder().setCalendarEventsResponse(r)).build(), message.getRequestId());
+                }
+                return prepareProtobufResponse(Smart.newBuilder().setCalendarEventsService(
+                        GdiCalendar.CalendarService.newBuilder().setCalendarEventsResponse(GdiCalendar.CalendarEventsResponse.newBuilder()
+                                .setStatus(GdiCalendar.CalendarEventsResponse.ResponseStatus.UNKNOWN_RESPONSE_STATUS))).build(), message.getRequestId());
+            }
+            if (smart.hasFindMyWatchService()) {
+                final GdiFindMyWatch.FindMyWatchService f = smart.getFindMyWatchService();
+                if (f.hasFindResponse()) deviceSupport.onFindMyWatchResponse(f.getFindResponse().getStatus() == GdiFindMyWatch.ResponseStatus.OK);
+                if (f.hasCancelResponse()) deviceSupport.onFindMyWatchResponse(f.getCancelResponse().getStatus() == GdiFindMyWatch.ResponseStatus.OK);
+                processed = true;
             }
             if (smart.hasSmsNotificationService()) {
                 return prepareProtobufResponse(processProtobufSmsNotificationMessage(smart.getSmsNotificationService()), message.getRequestId());
@@ -148,6 +173,56 @@ public class ProtocolBufferHandler implements MessageHandler {
         return chunkedFragmentsMap.get(message.getRequestId());
     }
 
+    /**
+     * Igor Connect (montre-fin, § 4), d'après les faits de Gadgetbridge (processProtobufCoreRequest) : GetLocationRequest
+     * reçoit la position que la Session donne ; LocationUpdatedSetEnabledRequest reçoit OK avec chaque demande
+     * NOT_AVAILABLE (pas de suivi en direct) ; le reste ne reçoit rien.
+     */
+    @Nullable
+    private Smart processProtobufCoreRequest(final GdiCore.CoreService core) {
+        if (core.hasGetLocationRequest()) {
+            return Smart.newBuilder().setCoreService(GdiCore.CoreService.newBuilder()
+                    .setGetLocationResponse(deviceSupport.onLocationRequest())).build();
+        }
+        if (core.hasLocationUpdatedSetEnabledRequest()) {
+            final GdiCore.LocationUpdatedSetEnabledRequest demande = core.getLocationUpdatedSetEnabledRequest();
+            final GdiCore.LocationUpdatedSetEnabledResponse.Builder r = GdiCore.LocationUpdatedSetEnabledResponse.newBuilder()
+                    .setStatus(GdiCore.LocationUpdatedSetEnabledResponse.Status.OK);
+            if (demande.getEnabled()) {
+                for (final GdiCore.LocationUpdatedSetEnabledRequest.Request q : demande.getRequestsList()) {
+                    r.addRequests(GdiCore.LocationUpdatedSetEnabledResponse.RequestStatus.newBuilder()
+                            .setRequested(q.getRequested())
+                            .setStatus(GdiCore.LocationUpdatedSetEnabledResponse.RequestStatus.Status.NOT_AVAILABLE));
+                }
+            }
+            return Smart.newBuilder().setCoreService(GdiCore.CoreService.newBuilder().setLocationUpdatedSetEnabledResponse(r)).build();
+        }
+        return null;
+    }
+
+    /** Igor Connect (montre-fin, § 4) : « trouver la montre » (start) ou son arrêt, comme onFindDevice de Gadgetbridge (60 s). */
+    public ProtobufMessage prepareFindMyWatch(final boolean start) {
+        final GdiFindMyWatch.FindMyWatchService.Builder f = GdiFindMyWatch.FindMyWatchService.newBuilder();
+        if (start) f.setFindRequest(GdiFindMyWatch.FindMyWatchRequest.newBuilder().setTimeout(60));
+        else f.setCancelRequest(GdiFindMyWatch.FindMyWatchCancelRequest.newBuilder());
+        return prepareProtobufRequest(Smart.newBuilder().setFindMyWatchService(f).build());
+    }
+
+    /** Igor Connect : sur le chargeur (CHARGING, FULLY_CHARGED), non (NORMAL, LOW, CRITICAL), ou inconnu (null). */
+    static Boolean enCharge(final GdiDeviceStatus.RemoteDeviceBatteryStatusBatteryStatus status) {
+        switch (status) {
+            case CHARGING:
+            case FULLY_CHARGED:
+                return Boolean.TRUE;
+            case NORMAL:
+            case LOW:
+            case CRITICAL:
+                return Boolean.FALSE;
+            default:
+                return null;
+        }
+    }
+
     private void processProtobufDeviceStatusResponse(GdiDeviceStatus.DeviceStatusService deviceStatusService) {
         if (deviceStatusService.hasRemoteDeviceBatteryStatusResponse()) {
             final GdiDeviceStatus.RemoteDeviceBatteryStatusResponse batteryStatusResponse = deviceStatusService.getRemoteDeviceBatteryStatusResponse();
@@ -155,7 +230,20 @@ public class ProtocolBufferHandler implements MessageHandler {
             LOG.info("Received remote battery status {}: level={}", batteryStatusResponse.getStatus(), batteryLevel);
             final GBDeviceEventBatteryInfo batteryEvent = new GBDeviceEventBatteryInfo();
             batteryEvent.level = (short) batteryLevel;
+            if (batteryStatusResponse.hasBatteryStatus()) {
+                batteryEvent.charging = enCharge(batteryStatusResponse.getBatteryStatus());
+            }
             deviceSupport.evaluateGBDeviceEvent(batteryEvent);
+            return;
+        }
+        // Igor Connect : la montre annonce d'elle-même un changement (posée sur le chargeur, retirée) : seulement l'état.
+        if (deviceStatusService.hasRemoteDeviceBatteryStatusChangedNotification()) {
+            final GdiDeviceStatus.RemoteDeviceBatteryStatusChangedNotification n = deviceStatusService.getRemoteDeviceBatteryStatusChangedNotification();
+            if (n.hasStatus()) {
+                final GBDeviceEventBatteryInfo batteryEvent = new GBDeviceEventBatteryInfo();
+                batteryEvent.charging = enCharge(n.getStatus());
+                deviceSupport.evaluateGBDeviceEvent(batteryEvent);
+            }
             return;
         }
         if (deviceStatusService.hasActivityStatusResponse()) {

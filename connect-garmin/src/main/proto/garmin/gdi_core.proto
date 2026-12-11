@@ -1,0 +1,93 @@
+// Igor Connect (AGPL-3.0, voir LICENSE) : le service « core » du protocole Garmin, réduit à ce qu'Igor Connect lit et
+// répond. Écrit pour Igor : les numéros de champs et les valeurs sont ceux que Gadgetbridge a relevés (commit 00d8747,
+// GBProtobufGenerator/src/main/proto/garmin/gdi_core.proto) ; les messages non employés ne sont pas déclarés (un
+// champ inconnu est gardé de côté par protobuf, sans erreur).
+syntax = "proto2";
+
+package GDI.Proto.Core;
+option java_package = "nodomain.freeyourgadget.gadgetbridge.proto.garmin";
+option java_outer_classname = "GdiCore";
+
+import "garmin/gdi_data_types.proto";
+
+message CoreService {
+    optional bytes sync_request = 1;
+    optional bytes sync_response = 2;
+    optional GetLocationRequest get_location_request = 3;
+    optional GetLocationResponse get_location_response = 4;
+    optional LocationUpdatedSetEnabledRequest location_updated_set_enabled_request = 5;
+    optional LocationUpdatedSetEnabledResponse location_updated_set_enabled_response = 6;
+    optional LocationUpdatedNotification location_updated_notification = 7;
+    optional bytes connection_ready_notification = 14;
+}
+
+message GetLocationRequest {
+    enum RequestType {
+        STANDARD = 0;
+        EMERGENCY = 1;
+    }
+    optional RequestType request_type = 1;
+}
+
+message GetLocationResponse {
+    enum Status {
+        OK = 1;
+        NO_VALID_LOCATION = 2;
+        LOCATION_SERVICES_UNAVAILABLE = 3;
+        LOCATION_SERVICES_DISABLED = 4;
+        TRY_AGAIN_LATER = 5;
+    }
+    required Status status = 1;
+    optional LocationData location_data = 2;
+}
+
+message LocationData {
+    enum DataType {
+        SIGNIFICANT_LOCATION = 0;
+        GENERAL_LOCATION = 1;
+        REALTIME_TRACKING = 2;
+        INREACH_TRACKING = 3;
+        TRACKING_EVENT = 4;
+    }
+    optional GDI.Proto.DataTypes.ScPoint position = 1;
+    optional float altitude = 2;
+    optional uint32 timestamp = 3;
+    optional float horizontal_accuracy = 4;
+    optional float vertical_accuracy = 5;
+    optional DataType datatype = 6;
+    optional float course = 9;
+    optional float speed = 10;
+}
+
+message LocationUpdatedNotification {
+    repeated LocationData location_data = 1;
+}
+
+message LocationUpdatedSetEnabledRequest {
+    message Request {
+        optional LocationData.DataType requested = 1;
+        optional uint32 min_update_threshold = 2;
+        optional float distance_threshold = 3;
+    }
+    required bool enabled = 1;
+    repeated Request requests = 2;
+}
+
+message LocationUpdatedSetEnabledResponse {
+    enum Status {
+        OK = 1;
+        NOT_AVAILABLE = 2;
+    }
+    message RequestStatus {
+        enum Status {
+            OK = 1;
+            NOT_AVAILABLE = 2;
+            UNSUPPORTED_CRITERIA = 3;
+            GENERIC_ERROR = 4;
+        }
+        optional LocationData.DataType requested = 1;
+        optional Status status = 2;
+    }
+    required Status status = 1;
+    repeated RequestStatus requests = 2;
+}
