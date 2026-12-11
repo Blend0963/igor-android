@@ -152,6 +152,9 @@ class Navigation(
     private var parkingsJusqua = 0L
     private var dessineA = Long.MIN_VALUE / 2
     private var dessineDe = -1e9
+    /** Le parcours dont la route est dessinée entière, et l'abscisse (m) où son bleu est rogné ; null : à redessiner. */
+    private var routeDessinee: Parcours? = null
+    private var avancee: Double? = null
     private var reperesA = Long.MIN_VALUE / 2
     private var trajetA = Long.MIN_VALUE / 2
     private var doigtA: Long? = null
@@ -481,6 +484,7 @@ class Navigation(
     private fun videChoix() {
         it_.choix.value = emptyList(); options = emptyList()
         carte.lignes(Couche.ITINERAIRE, emptyList()); carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
+        routeDessinee = null; avancee = null
         // Les radars seulement : la couche des incidents est à MoteurChercher.
         carte.points(Couche.RADARS, emptyList()); carte.points(Couche.STATIONS, emptyList())
         stationsTrajet = emptyList(); stationsVues = null; radarsVus = null; radarsPlaces = null
@@ -547,8 +551,11 @@ class Navigation(
                 }
             }
         }
-        // Zoom selon la vitesse (par paliers, plus près avant un virage) et le trajet pâli derrière la voiture.
+        // Zoom selon la vitesse (par paliers, plus près avant un virage) et le trajet pâli derrière la voiture : à chaque
+        // position, la carte rogne le bleu jusqu'à la flèche (Carte.avance), puis le suit image par image ; hors de
+        // l'itinéraire, il reste où il était. Les radars et les stations, eux, au plus chaque seconde et tous les 15 m.
         zoomPourVitesse(tour.bandeau?.distance?.let { g.parcours.prochain(a)?.a?.minus(a) })
+        if (tour.surLaRoute) tour.place?.a?.let(::avance)
         if (maintenant - dessineA > 1000 && kotlin.math.abs(a - dessineDe) > 15) dessineGuidage(a)
         if (maintenant - reperesA > 5000) { reperesA = maintenant; gu.reperes.value = g.reperes(a, long?.radars.orEmpty() + radarsOfficiels, long?.stations.orEmpty()) }
         if (maintenant - trajetA > 2000) { trajetA = maintenant; gu.vignettes.trajet.value = publication.source()?.let { VignettesTrajet.Trajet(ConversionGuidage.trameTrajet(it), maintenant) } }
@@ -620,14 +627,34 @@ class Navigation(
         val g = guide ?: return
         dessineA = horloge(); dessineDe = a
         val p = g.parcours
-        // Bleu fluide, ambre ralenti, rouge en bouchon, en dégradé (DegradeTrafic) : sur ce qui reste à faire.
-        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("route", if (a > 0) p.aVenir(a) else p.trace, PaletteExplorer.BLEU, 7f, halo = true,
-            degrade = DegradeTrafic.de(p.itineraire, if (a > 0) a else 0.0))))
-        // Le trajet parcouru, pâli (liveCut « pâle ») : la couleur de la route, éteinte.
-        carte.lignes(Couche.ITINERAIRES_AUTRES, if (a > 20) listOf(LigneCarte("parcouru", p.parcouru(a), BLEU_PALI, 6f)) else emptyList())
+        if (force || routeDessinee !== p) {
+            // Le même parcours redessiné (ce qui le longe est arrivé) : rogné où il l'était ; un nouveau : depuis [a].
+            val garde = avancee.takeIf { routeDessinee === p }
+            dessineRoute(p)
+            avance(garde ?: a)
+        }
         if (force) dessineDestination()
         dessineRadars(p, a)
         dessineStations(p, a)
+    }
+
+    /**
+     * La route entière, une fois par itinéraire (défaut du 11 décembre 2026 : redécoupée chaque seconde et tous les
+     * 15 m, le bleu restait derrière la flèche et s'effaçait par blocs). Dessous, le tracé pâli (liveCut « pâle » : la
+     * couleur de la route, éteinte) ; dessus, le bleu fluide, ambre ralenti, rouge en bouchon, en dégradé (DegradeTrafic)
+     * sur la ligne entière. Le bleu est ensuite rogné jusqu'à la flèche ([avance]) : le pâle apparaît derrière elle.
+     */
+    private fun dessineRoute(p: Parcours) {
+        routeDessinee = p; avancee = null
+        carte.lignes(Couche.ITINERAIRES_AUTRES, listOf(LigneCarte("parcouru", p.trace, BLEU_PALI, 6f)))
+        carte.lignes(Couche.ITINERAIRE, listOf(LigneCarte("route", p.trace, PaletteExplorer.BLEU, 7f, halo = true, degrade = DegradeTrafic.de(p.itineraire))))
+    }
+
+    /** Le bleu rogné jusqu'à [a] mètres le long du parcours (la flèche) : une seule propriété de la carte, rien n'est redessiné. */
+    private fun avance(a: Double) {
+        if (routeDessinee == null || avancee == a) return
+        avancee = a
+        carte.avance(Couche.ITINERAIRE, a)
     }
 
     /**

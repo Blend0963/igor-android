@@ -120,7 +120,7 @@ object DegradeTrafic {
         }
 
     /** Les longueurs cumulées dans la projection de Mercator (un mètre vaut 1 / cos(latitude)), comme line-progress. */
-    private fun mercator(trace: List<PointGeo>): DoubleArray {
+    internal fun mercator(trace: List<PointGeo>): DoubleArray {
         val c = DoubleArray(trace.size)
         for (i in 1 until trace.size) {
             val a = trace[i - 1]; val b = trace[i]

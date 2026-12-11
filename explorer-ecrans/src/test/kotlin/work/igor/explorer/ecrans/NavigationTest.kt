@@ -151,7 +151,7 @@ class NavigationTest {
         assertEquals("car", corps["mode"]!!.jsonPrimitive.content)
     }
 
-    @Test fun `the chosen route is coloured by the traffic, in a gradient, then only what is left to drive`() = runTest {
+    @Test fun `the chosen route is coloured by the traffic, in a gradient, then the part driven trimmed away`() = runTest {
         val b = banc()
         // Le même trajet tout droit, un bouchon (rouge) de 1,5 à 2 km et un ralentissement (ambre) de 2,5 à 2,8 km.
         val pts = (0..30).joinToString(",") { "[${GeoFacticeGuidage.LON},${GeoFacticeGuidage.LAT0 + it * GeoFacticeGuidage.PAS}]" }
@@ -169,10 +169,75 @@ class NavigationTest {
         b.etat.itineraires.partir(); runCurrent()
         advanceTimeBy(1_500); runCurrent()
         va(b, 22.0)
-        // Le bouchon est passé : il ne reste que le ralentissement, sur ce qui reste à faire.
+        // Le bouchon est passé : la route reste entière (son dégradé aussi, calculé sur toute la ligne), le bleu rogné
+        // jusqu'à la flèche cache le bouchon ; dessous, le tracé pâli, sans dégradé.
         val route = b.carte.lignes[Couche.ITINERAIRE]!!.single()
-        assertEquals(setOf("#6CC4F5", "#E2A94A"), route.degrade.map { it.second }.toSet())
+        assertEquals(31, route.points.size)
+        assertEquals(setOf("#6CC4F5", "#E2A94A", "#E0372F"), route.degrade.map { it.second }.toSet())
+        val finBouchon = route.degrade.last { it.second == "#E0372F" }.first
+        assertTrue("le bouchon (fin à $finBouchon) est derrière la flèche (${b.carte.fraction(Couche.ITINERAIRE)})", b.carte.fraction(Couche.ITINERAIRE) > finBouchon)
         assertTrue(b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.all { it.degrade.isEmpty() })
+    }
+
+    /** L'abscisse (m) d'une position du trajet factice tout droit vers le nord, depuis son début. */
+    private fun abscisse(i: Double) = work.igor.commun.explorer.guidage.Geodesie.distance(ici, PointGeo(GeoFacticeGuidage.LAT0 + i * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON))
+
+    @Test fun `guidance - the whole route drawn once, pale under blue, the blue trimmed exactly under the arrow at each position`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(1_500); runCurrent()
+        val route = b.carte.lignes[Couche.ITINERAIRE]!!.single()
+        val pale = b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.single()
+        // La route entière en bleu, et dessous la même, entière, pâlie.
+        assertEquals(31, route.points.size)
+        assertEquals(route.points, pale.points)
+        assertEquals("#6CC4F5", route.couleur)
+        assertEquals("#3A5A6E", pale.couleur)
+        val dessins = b.carte.journal.count { it.startsWith("lignes ITINERAIRE ") || it.startsWith("lignes ITINERAIRES_AUTRES ") }
+        val r = work.igor.commun.explorer.guidage.RognageTrace(route.points)
+        // Des pas de 15 m, chaque seconde (54 km/h) : l'ancien seuil de 15 m n'aurait rien redécoupé.
+        var i = 3.0
+        repeat(12) {
+            advanceTimeBy(1_000); va(b, i, kmh = 54.0)
+            // Aucun bleu derrière la flèche : rognée exactement à son abscisse, en fraction de Mercator.
+            assertEquals("à ${"%.2f".format(i)} pas", abscisse(i), b.carte.avancees[Couche.ITINERAIRE]!!, 0.5)
+            assertEquals(r.fraction(abscisse(i)), b.carte.fraction(Couche.ITINERAIRE), 1e-6)
+            i += 15.0 / (GeoFacticeGuidage.PAS * 111_195.0)
+        }
+        // Et rien n'a été redessiné : une seule propriété a changé à chaque position.
+        assertEquals(dessins, b.carte.journal.count { it.startsWith("lignes ITINERAIRE ") || it.startsWith("lignes ITINERAIRES_AUTRES ") })
+        assertEquals(12, b.carte.journalAvance.count { it.second != null && it.second!! > 200 })
+        // L'arrêt efface tout : la route et son rognage.
+        b.etat.itineraires.arreter(); runCurrent()
+        assertTrue(b.carte.lignes[Couche.ITINERAIRE]!!.isEmpty())
+        assertTrue(b.carte.avancees.isEmpty())
+    }
+
+    @Test fun `guidance - a new route draws everything again, entire, the trim back to its start`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(9_000); va(b, 4.0); runCurrent()
+        assertEquals(abscisse(4.0), b.carte.avancees[Couche.ITINERAIRE]!!, 0.5)
+        val avant = b.geo.nombre("route")
+        repeat(6) { k ->
+            b.carte.recoit(PositionCarte(PointGeo(GeoFacticeGuidage.LAT0 + 0.001 * k, GeoFacticeGuidage.LON + 0.004), 90.0, 14.0, 5.0, T0 + testScheduler.currentTime))
+            advanceTimeBy(1_000); runCurrent()
+        }
+        assertEquals(avant + 1, b.geo.nombre("route"))
+        // Hors de l'itinéraire, le rognage n'a pas bougé (pas de bleu revenu jusqu'au début) ; le nouvel itinéraire
+        // part de la voiture : redessiné entier, rogné à son début.
+        assertEquals(0.0, b.carte.journalAvance.last().second!!, 1e-9)
+        assertEquals(abscisse(4.0), b.carte.journalAvance.mapNotNull { it.second }.last { it > 0 }, 0.5)
+    }
+
+    @Test fun `choosing a route - nothing trimmed, the preview unchanged`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        assertTrue(b.carte.journalAvance.isEmpty())
+        assertEquals(0.0, b.carte.fraction(Couche.ITINERAIRE), 0.0)
+        assertEquals(31, b.carte.lignes[Couche.ITINERAIRE]!!.single().points.size)
     }
 
     @Test fun `no route - the real reason is shown (no key in igor-geo, TomTom's word, the site's refusal)`() = runTest {

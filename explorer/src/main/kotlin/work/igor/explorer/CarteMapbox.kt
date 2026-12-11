@@ -78,6 +78,7 @@ import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.Inclinaison
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PaletteExplorer
+import work.igor.commun.explorer.guidage.RognageTrace
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.PoisMapbox
 import work.igor.commun.explorer.StylesCarte
@@ -159,6 +160,13 @@ class CarteMapbox(
     private var orientation = Orientation.ROUTE
     private val points = mutableMapOf<Couche, List<PointCarte>>()
     private val lignes = mutableMapOf<Couche, List<LigneCarte>>()
+    /** Le guidage pâli sous la flèche (Carte.avance) : où le guidage dit la flèche (m), où elle est montrée à cette image (m), et le tracé mesuré (RognageTrace), par couche. */
+    private val avancees = mutableMapOf<Couche, Double>()
+    private val vus = mutableMapOf<Couche, Double>()
+    private val rognages = mutableMapOf<Couche, RognageTrace>()
+    private val fractionsPosees = mutableMapOf<Couche, Double>()
+    /** La dernière image où la flèche montrée a été portée sur le tracé. */
+    private var imageVue = 0L
     private val zones = mutableMapOf<Couche, ZoneCarte?>()
     private val images = mutableSetOf<String>()
     private var dernierePosition = 0L
@@ -682,7 +690,7 @@ class CarteMapbox(
     private var fournisseur: FournisseurPosition? = null
 
     fun allumePosition() {
-        val f = fournisseur ?: FournisseurPosition(vue.context) { p ->
+        val f = fournisseur ?: FournisseurPosition(vue.context, surImage = ::repereMontre) { p ->
             // 800 ms : un relevé arrivé à 995 ms n'est pas jeté (le repère attendrait 2 s sa cible suivante).
             if (p.instant - dernierePosition >= 800) {
                 dernierePosition = p.instant
@@ -711,7 +719,65 @@ class CarteMapbox(
 
     // --- points, lignes, zones ---
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; style?.let { remets(it, couche) } }
-    override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; style?.let { remets(it, couche) } }
+    override fun lignes(couche: Couche, lignes: List<LigneCarte>) {
+        this.lignes[couche] = lignes
+        // Un nouveau tracé repart entier (Carte.avance).
+        avancees.remove(couche); vus.remove(couche); rognages.remove(couche)
+        style?.let { remets(it, couche) }
+    }
+
+    // --- le tracé du guidage pâli exactement sous la flèche (Carte.avance ; défaut du 11 décembre 2026) ---
+    override fun avance(couche: Couche, metres: Double?) {
+        if (!couche.degradee) return
+        val avant = avancees[couche]
+        if (metres == null) { avancees.remove(couche); vus.remove(couche) } else {
+            avancees[couche] = metres
+            rognages.getOrPut(couche) { RognageTrace(lignes[couche]?.firstOrNull()?.points.orEmpty()) }
+            // Les images de la flèche ont le dernier mot : le guidage (une position par seconde) n'en est que le repère,
+            // sauf sans image depuis 0,5 s (carte cachée, flèche immobile) ou après un saut (recalcul, retour sur la route).
+            val vu = vus[couche]
+            if (vu == null || System.currentTimeMillis() - imageVue > IMAGE_RECENTE_MS || kotlin.math.abs(metres - vu) > SAUT_AVANCE_M) vus[couche] = metres
+        }
+        style?.let { s ->
+            // Le premier rognage d'un tracé : son dégradé posé (uni s'il n'y a pas de trafic), le rognage en dépend.
+            if ((avant == null) != (metres == null)) degrade(s, src(couche, "lignes"), degradeDe(couche))
+            rogne(s, couche)
+        }
+    }
+
+    /** À chaque image où la flèche bouge (FournisseurPosition) : portée sur le tracé, le bleu rogné jusqu'à elle. */
+    private fun repereMontre(point: PointGeo) {
+        if (avancees.isEmpty()) return
+        val s = style ?: return
+        for ((c, m) in avancees) {
+            val r = rognages[c] ?: continue
+            val a = r.abscisse(point, vus[c] ?: m) ?: continue  // hors de l'itinéraire : le tracé ne bouge pas
+            vus[c] = a
+            imageVue = System.currentTimeMillis()
+            rogne(s, c)
+        }
+    }
+
+    /**
+     * line-trim-offset [0, f] sur la ligne et son halo : de 0 à la flèche, le bleu n'est plus dessiné (le tracé pâle
+     * dessous apparaît). Une seule propriété par calque, rien n'est redessiné. Refusé par le moteur : sans effet, le
+     * tracé reste entier (il ne se redécoupe plus) ; à vérifier sur l'appareil.
+     */
+    private fun rogne(s: Style, c: Couche, force: Boolean = false) {
+        val f = avancees[c]?.let { m -> rognages[c]?.fraction(vus[c] ?: m) } ?: 0.0
+        if (!force && fractionsPosees[c] == f) return
+        fractionsPosees[c] = f
+        val v = valeur("[0.0,$f]") ?: return
+        val l = src(c, "lignes")
+        for (id in listOf(l, "$l-halo")) if (s.styleLayerExists(id)) runCatching { s.setStyleLayerProperty(id, "line-trim-offset", v) }
+    }
+
+    /** Le dégradé de la couche : celui du trafic, sinon, rognée, la couleur de la ligne en dégradé uni (line-trim-offset en a besoin). */
+    private fun degradeDe(c: Couche): List<Pair<Double, String>>? {
+        val l = lignes[c].orEmpty()
+        return l.firstOrNull { it.degrade.size >= 2 }?.degrade
+            ?: if (c in avancees) l.firstOrNull()?.let { listOf(0.0 to it.couleur, 1.0 to it.couleur) } else null
+    }
     override fun zone(couche: Couche, zone: ZoneCarte?) { zones[couche] = zone; style?.let { remets(it, couche) } }
     override fun ecouteur(e: EcouteurCarte?) { ecouteur = e }
 
@@ -787,7 +853,7 @@ class CarteMapbox(
         runCatching {
             s.getSourceAs<GeoJsonSource>(src(c, "zone"))?.featureCollection(FeatureCollection.fromFeatures(listOfNotNull(zones[c]?.let(::zoneEnFeature))))
             s.getSourceAs<GeoJsonSource>(src(c, "lignes"))?.featureCollection(FeatureCollection.fromFeatures(lignes[c].orEmpty().map(::ligneEnFeature)))
-            if (c.degradee) degrade(s, src(c, "lignes"), lignes[c].orEmpty().firstOrNull { it.degrade.size >= 2 }?.degrade)
+            if (c.degradee) { degrade(s, src(c, "lignes"), degradeDe(c)); rogne(s, c, force = true) }
             s.getSourceAs<GeoJsonSource>(src(c, "points"))?.featureCollection(FeatureCollection.fromFeatures(points[c].orEmpty().map { pointEnFeature(s, it) }))
         }
     }
@@ -948,6 +1014,10 @@ class CarteMapbox(
         const val OMBRAGE = "igor-ombrage"
         /** Le zoom du suivi quand le guidage n'en donne pas. */
         const val ZOOM_SUIVI = 16.0
+        /** Sans image de la flèche depuis 0,5 s, la position du guidage fait le rognage (Carte.avance). */
+        const val IMAGE_RECENTE_MS = 500L
+        /** Un écart plus grand entre le guidage et la flèche montrée : un saut, le guidage a raison. */
+        const val SAUT_AVANCE_M = 100.0
         /** Le calque qui garde chargées les tuiles des lieux de Mapbox (il ne dessine rien), dès le zoom 14. */
         val VEILLE_JSON = """{"id":"igor-mbx-veille","type":"circle","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"poi_label","minzoom":14,"paint":{"circle-radius":1,"circle-opacity":0}}"""
     }
