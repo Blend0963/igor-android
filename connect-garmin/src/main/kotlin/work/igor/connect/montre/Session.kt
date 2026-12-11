@@ -37,6 +37,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.GarminSupport
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.MessageHandler
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.NotificationsHandler
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.ProtocolBufferHandler
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.agps.AgpsSource
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.ICommunicator
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.v1.CommunicatorV1
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.communicator.v2.CommunicatorV2
@@ -121,6 +122,8 @@ class Session(
     private val horloge: () -> Long,
     private val rangement: Rangement,
     internal val scope: CoroutineScope,
+    /** Les données satellites (AGPS) gardées par Connect, servies aux demandes de la montre ; par défaut, aucune. */
+    private val agps: AgpsSource = AgpsSource.NONE,
 ) {
     private val verrou = Mutex()
     private val sortie = Channel<Any>(Channel.UNLIMITED) // Pair<UUID, ByteArray> ou un repère de vidange
@@ -757,6 +760,8 @@ class Session(
         }
 
         override fun getWeatherSpec(): WeatherSpec? = meteo
+
+        override fun getAgpsSource(): AgpsSource = agps
 
         override fun onWeatherRequested(served: Boolean) {
             _meteoDemandee.tryEmit(served)

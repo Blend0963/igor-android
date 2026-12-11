@@ -24,7 +24,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.connect.contrat.Accuser
 import work.igor.connect.contrat.Appairer
 import work.igor.connect.contrat.Appel
+import work.igor.connect.contrat.DonneesAgps
+import work.igor.connect.contrat.EffacerAgps
 import work.igor.connect.contrat.EnvoyerParcours
+import work.igor.connect.contrat.ResultatAgps
 import work.igor.connect.contrat.EtapeParcours
 import work.igor.connect.contrat.ParcoursEtat
 import work.igor.connect.contrat.PointsFichier
@@ -119,6 +122,14 @@ class Pilote(
         override fun dejaRecu(cle: String): Boolean = depot.dejaRecu(cle)
     }
 
+    init {
+        // Les données satellites : chaque demande de la montre est dite à Igor (l'écran « Données satellites »).
+        depot.agps.quandDemande = { r ->
+            if (r == ResultatAgps.SERVI) journal.note(Evenement.AgpsServi)
+            envoyer(depot.agps.etat())
+        }
+    }
+
     @Synchronized
     fun demarrer() {
         if (demarre) return
@@ -198,6 +209,28 @@ class Pilote(
         }
     }
 
+    // ---------- Les données satellites (AGPS) ----------
+
+    /**
+     * Le fichier de données satellites choisi dans Igor pour un chemin demandé par la montre ([DonneesAgps] et ses
+     * octets, ou null s'ils n'ont pas pu être lus) : vérifié et gardé par [DepotAgps], servi à la prochaine demande.
+     * Igor reçoit un [work.igor.connect.contrat.AgpsEtat] (avec la raison d'un refus). Les chemins demandés, pour
+     * `Diagnostic.agps` : `depot.agps.chemins()`.
+     */
+    fun agps(m: DonneesAgps, octets: ByteArray?) {
+        scope.launch(io) {
+            val refus = try {
+                depot.agps.garder(m, octets)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ResultatAgps.FORMAT
+            }
+            if (refus != null) journal.note(Evenement.AgpsRefuse)
+            envoyer(depot.agps.etat())
+        }
+    }
+
     // ---------- Importer l'historique de Gadgetbridge ----------
 
     /**
@@ -242,6 +275,7 @@ class Pilote(
         val c = client ?: return
         runCatching {
             c.message(_etat.value)
+            c.message(depot.agps.etat())
             depot.disponibles().forEach { c.message(it) }
         }
     }
@@ -289,7 +323,11 @@ class Pilote(
                 if (session != null) versMontre.trySend(o)
             }
             // Un parcours (ou un fichier importé) arrive avec ses octets, par un fichier : voir parcours() et importer().
-            is EnvoyerParcours, is ImporterFit -> Unit
+            is EnvoyerParcours, is ImporterFit, is DonneesAgps -> Unit
+            is EffacerAgps -> {
+                depot.agps.effacer(o.chemin)
+                envoyer(depot.agps.etat())
+            }
         }
     }
 
@@ -350,7 +388,7 @@ class Pilote(
         val travail = SupervisorJob(coroutineContext[Job])
         val portee = CoroutineScope(coroutineContext + io + travail)
         try {
-            val s = Session(c.gatt, horloge, rangement, portee)
+            val s = Session(c.gatt, horloge, rangement, portee, depot.agps)
             if (s.ouvrir(c.premiere) is Ouverture.Echec) {
                 journal.note(Evenement.OuvertureEchouee)
                 return@coroutineScope
