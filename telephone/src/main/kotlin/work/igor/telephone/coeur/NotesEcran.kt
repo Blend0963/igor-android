@@ -56,6 +56,8 @@ class NotesActions(
     val onViderPanier: () -> Unit = {},
     val onEcouter: () -> Unit = {},
     val onModifier: () -> Unit = {},
+    /** « Copier le texte » : le Markdown de la note dans le presse-papiers. */
+    val onCopier: (String) -> Unit = {},
     val onEdition: (String) -> Unit = {},
     val onEnregistrer: () -> Unit = {},
     val onAnnulerEdition: () -> Unit = {},
@@ -183,9 +185,12 @@ private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, di
             val i = l.indexOfFirst { it != LigneNote.Vide }
             if (i >= 0 && (l[i] as? LigneNote.Titre)?.texte == n.titre) l.filterIndexed { j, _ -> j != i } else l
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
-            itemsIndexed(lignes) { _, l -> LigneDuTexte(l, n.sorte == SorteNote.LISTE, a.onCase) }
-            if (n.sorte == SorteNote.LISTE && LignesNote.compte(n.corps).second == 0) item { Vide("Liste vide", "Écrivez ou dictez ce qu'il faut : « deux litres de lait et du pain ».") }
+        // Le texte se sélectionne (appui long) pour être copié ; les cases restent à toucher.
+        androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                itemsIndexed(lignes) { _, l -> LigneDuTexte(l, n.sorte == SorteNote.LISTE, a.onCase) }
+                if (n.sorte == SorteNote.LISTE && LignesNote.compte(n.corps).second == 0) item { Vide("Liste vide", "Écrivez ou dictez ce qu'il faut : « deux litres de lait et du pain ».") }
+            }
         }
         if (n.sorte == SorteNote.LISTE && dictee != null) {
             // La dictée (demande 13) : le bandeau prend la place de la saisie ; le texte s'y ajoutera, sans rien ajouter seul.
@@ -266,6 +271,7 @@ private fun FeuilleDesNotes(f: FeuilleNote, e: NotesEtat, a: NotesActions, maint
                 LigneMenu(if (n?.epinglee == true) "Désépingler" else "Épingler") { a.onEpingler(f.id) }
                 LigneMenu("Me le rappeler…") { a.onFeuille(FeuilleNote.Rappel(f.id, jour = java.time.Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate().plusDays(1))) }
                 LigneMenu("Igor et cette note…") { a.onFeuille(FeuilleNote.Igor(f.id)) }
+                LigneMenu("Copier le texte") { a.onCopier(f.id) }
                 LigneMenu("Modifier le texte") { a.onModifier() }
                 LigneMenu("Supprimer…", danger = true) { a.onFeuille(FeuilleNote.Supprimer(f.id)) }
             }

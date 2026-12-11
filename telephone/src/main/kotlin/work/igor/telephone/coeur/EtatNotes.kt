@@ -114,3 +114,15 @@ object ResumeNote {
         }.joinToString("\n").replace(Regex("[*_`~]+"), "")
     }
 }
+
+/**
+ * Ce que « Ajouter » d'une liste fait d'une saisie : une phrase (« lait, pain et œufs ») comme le cœur la couperait,
+ * ou une liste collée, une ligne par article, sans ses marques (« - [ ] », « - », « • », « * », « 1. »).
+ */
+object SaisieListe {
+    private val MARQUE = Regex("""^\s*(?:[-*•]\s*)?(?:\[[ xX]?]\s*)?(?:\d+[.)]\s+)?""")
+
+    fun elements(saisie: String): List<String> =
+        saisie.split(Regex("\r?\n")).flatMap { ligne -> ligne.replace(MARQUE, "").split(Regex(",|;|\\s+et\\s+")) }
+            .map { it.trim() }.filter { it.isNotEmpty() }
+}

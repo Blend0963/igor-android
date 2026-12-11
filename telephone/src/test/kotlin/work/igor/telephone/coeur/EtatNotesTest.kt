@@ -9,6 +9,14 @@ import work.igor.commun.coeur.Note
 import work.igor.commun.coeur.SorteNote
 
 class EtatNotesTest {
+    @Test fun `ajouter coupe une phrase dite comme une liste collee, une ligne par article`() {
+        assertEquals(listOf("lait", "pain", "œufs"), SaisieListe.elements("lait, pain et œufs"))
+        assertEquals(listOf("lait", "pain", "2 kg de pommes", "beurre"),
+            SaisieListe.elements("- [ ] lait\n- [x] pain\r\n• 2 kg de pommes\n\n* beurre\n"))
+        assertEquals(listOf("café"), SaisieListe.elements("  1. café  "))
+        assertEquals(emptyList<String>(), SaisieListe.elements(" \n - \n"))
+    }
+
     private fun note(id: String, corps: String, modifiee: Long, sorte: SorteNote = SorteNote.NOTE, epinglee: Boolean = false, supprimee: Long? = null, igor: NiveauIgor = NiveauIgor.FERMEE, local: Boolean = false) =
         Note(id, "anna", false, sorte, corps.lineSequence().first().removePrefix("# "), corps, listOf("maison"), epinglee, igor, local, 1, 0, modifiee, "site", false, supprimee)
 

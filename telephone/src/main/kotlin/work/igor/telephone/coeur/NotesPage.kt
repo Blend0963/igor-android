@@ -217,13 +217,13 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
                 geste(Attente.Envoie(n.id, corps, n.version)) { it.avec(n.copy(corps = corps)) }
             }
         },
-        onSaisie = { e = e.copy(saisie = it.take(500)) },
+        onSaisie = { e = e.copy(saisie = it.take(2000)) },
         onAjouter = {
             val n = e.courante ?: return@NotesActions
             val phrase = e.saisie.trim().takeIf { it.isNotEmpty() } ?: return@NotesActions
             e = e.copy(saisie = "")
-            // Coupée ici comme le cœur la couperait (« lait, pain et œufs ») : la file garde des éléments.
-            val elements = phrase.split(Regex(",|;|\\s+et\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+            // Coupée ici comme le cœur la couperait (« lait, pain et œufs »), ou une liste collée, une ligne par article.
+            val elements = SaisieListe.elements(phrase)
             ops(n.id, *elements.map { OpListe.Ajoute(it) }.toTypedArray())
         },
         onDicter = { permissionMicro() },
@@ -232,6 +232,15 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
         onViderPanier = { e.courante?.let { ops(it.id, OpListe.VidePanier) } },
         onEcouter = { e.courante?.let { n -> LectureVoix.bascule(ctx, ResumeNote.parole(n)) { why -> e = e.copy(dit = why) } } },
         onModifier = { e.courante?.let { n -> e = e.copy(edition = n.corps, feuille = null) } },
+        onCopier = { id ->
+            e.note(id)?.let { n ->
+                runCatching {
+                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText(n.titre.take(40), n.corps))
+                }
+            }
+            e = e.copy(feuille = null, dit = "Texte copié.")
+        },
         onEdition = { e = e.copy(edition = it.take(ClientNotes.CORPS_MAX)) },
         onEnregistrer = {
             val n = e.courante ?: return@NotesActions
