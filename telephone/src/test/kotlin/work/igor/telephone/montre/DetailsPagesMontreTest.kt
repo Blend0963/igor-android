@@ -51,6 +51,10 @@ class DetailsPagesMontreTest {
         assertNull(categorieEnPlus(SeanceResume("a", "course", 1, 60)))
         assertEquals("Course", categorieEnPlus(SeanceResume("a", "course", 1, 60, nom = "Tour du lac")))
         assertEquals("Randonnée", categorieEnPlus(SeanceResume("a", "marche", 1, 60, categorie = Categorie.Randonnee)))
+        // Le titre dit déjà le type : ni « Course » sous « Course à pied », ni « Autre » sous « Squash ».
+        assertNull(categorieEnPlus(SeanceResume("a", "natation", 1, 60, activite = "piscine")))
+        assertNull(categorieEnPlus(SeanceResume("a", "autre", 1, 60, activite = "squash")))
+        assertEquals("Autre", categorieEnPlus(SeanceResume("a", "autre", 1, 60, activite = "squash", nom = "Match du jeudi")))
     }
 
     @Test fun `tous les chiffres d'une seance, sans valeur inventee`() {

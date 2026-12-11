@@ -48,8 +48,8 @@ enum class Categorie(val cle: String, val nom: String) {
     }
 }
 
-/** Le titre d'une séance : le nom choisi, sinon le sport de la montre (« Course »). */
-fun SeanceResume.titre(): String = nom ?: Formats.sport(sport)
+/** Le titre d'une séance : le nom choisi, sinon le nom de son type (« Course à pied », « Squash », « Tactique »). */
+fun SeanceResume.titre(): String = nom ?: type.nom
 
 /** Les séances d'une catégorie ; null : toutes. */
 fun List<SeanceResume>.de(categorie: Categorie?): List<SeanceResume> = if (categorie == null) this else filter { it.categorie == categorie }

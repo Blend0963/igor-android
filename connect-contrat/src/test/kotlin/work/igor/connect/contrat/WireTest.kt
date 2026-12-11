@@ -151,3 +151,39 @@ class WireTest {
         assertFalse(Pouls.valide(null))
     }
 }
+
+class WireActivitesTest {
+    private val flux = Flux(t = listOf(0, 1))
+    private val seance = Seance(id = "s-1-2", sport = "autre", debut = 1_000L, dureeS = 1, flux = flux)
+
+    @Test fun `une seance d avant, sans type, se lit encore`() {
+        val vieux = """{"v":1,"type":"seance","id":"s-1-2","sport":"course","debut":1000,"dureeS":1,"flux":{"t":[0,1]}}"""
+        val s = Wire.decodeSeance(vieux)!!
+        assertNull(s.activite); assertNull(s.sportFit); assertNull(s.sousSportFit); assertNull(s.nomProfil)
+    }
+
+    @Test fun `le type et le profil brut font l aller et retour`() {
+        val s = seance.copy(activite = "tactique", sportFit = 45, sousSportFit = 0, nomProfil = "Tactique")
+        assertEquals(s, Wire.decodeSeance(Wire.encode(s)))
+    }
+
+    @Test fun `les champs facultatifs sont bornes`() {
+        val s = Wire.decodeSeance(Wire.encode(seance.copy(activite = "Pas une clé!", sportFit = 900, sousSportFit = -1,
+            nomProfil = "  Un​ nom\n" + "x".repeat(100))))!!
+        assertNull(s.activite); assertNull(s.sportFit); assertNull(s.sousSportFit)
+        assertEquals(Seance.NOM_PROFIL_MAX, s.nomProfil!!.length)
+        assertTrue(s.nomProfil!!.startsWith("Un nom x"))
+        assertNull(Wire.decodeSeance(Wire.encode(seance.copy(nomProfil = " ​ ")))!!.nomProfil)
+    }
+
+    @Test fun `un jour d avant n a pas de detection, un jour recent les garde bornees`() {
+        val vieux = """{"v":1,"type":"jour","date":"2026-12-07","points":[]}"""
+        assertEquals(emptyList<Detection>(), Wire.decodeJour(vieux)!!.detections)
+        val j = Jour("2026-12-07", emptyList(), detections = listOf(
+            Detection(1_000L, 1_200, "marche"), Detection(-1L, 600, "marche"), Detection(1L, 0, "marche"), Detection(1L, 600, "Mauvais"),
+        ))
+        assertEquals(listOf(Detection(1_000L, 1_200, "marche")), Wire.decodeJour(Wire.encode(j))!!.detections)
+        val trop = Jour("2026-12-07", emptyList(), detections = List(150) { Detection(it * 1_000L, 900, "marche") })
+        assertEquals(Jour.MAX_DETECTIONS, Wire.decodeJour(Wire.encode(trop))!!.detections.size)
+    }
+}

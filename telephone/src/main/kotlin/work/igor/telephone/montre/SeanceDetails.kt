@@ -57,8 +57,13 @@ internal fun categoriesPresentes(l: List<SeanceResume>): List<Categorie> = l.map
 /** La sortie la plus récente qui a un tracé (l'aperçu du site) ; null sans aucune. */
 internal fun derniereSortie(l: List<SeanceResume>): SeanceResume? = l.filter { it.apercu.size >= 2 }.maxByOrNull { it.debut }
 
-/** Le nom de la catégorie quand il ajoute quelque chose au titre (« Tour du lac » · Course) ; null s'il le répète. */
-internal fun categorieEnPlus(s: SeanceResume): String? = s.categorie.nom.takeIf { !it.equals(s.titre(), ignoreCase = true) }
+/**
+ * Le nom de la catégorie quand il ajoute quelque chose au titre (« Tour du lac » · Course) ; null s'il le répète
+ * (« Course à pied », « Natation en piscine ») ou si c'est « Autre » sans nom choisi (le titre dit déjà le type).
+ */
+internal fun categorieEnPlus(s: SeanceResume): String? = s.categorie.nom.takeIf {
+    !s.titre().startsWith(it, ignoreCase = true) && !(s.categorie == Categorie.Autre && s.nom == null)
+}
 
 /** La couleur d'une catégorie (miniatures, puces) : la palette d'Igor. */
 internal fun couleurCategorie(c: Categorie): Color = when (c) {
