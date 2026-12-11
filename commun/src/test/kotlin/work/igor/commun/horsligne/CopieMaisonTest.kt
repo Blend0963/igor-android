@@ -62,3 +62,19 @@ class CopieMaisonTest {
         assertEquals(CopieMaison.MAX_ENTITES, CopieMaison.lis(t)!!.etats.size)
     }
 }
+
+class CopieMaisonJetonsTest {
+    @Test fun `ni access_token ni image a jeton dans la copie ecrite`() {
+        val me = Me("abc", "T", "telephone", disarm = false, talk = true, locked = false)
+        val attrs = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"friendly_name":"Salon","access_token":"jeton-invente","entity_picture":"/api/camera_proxy/camera.x?token=jeton-invente"}""",
+        ) as JsonObject
+        val propre = JsonObject(mapOf("friendly_name" to JsonPrimitive("Salon"), "entity_picture" to JsonPrimitive("/local/salon.png")))
+        val t = CopieMaison(me, null, listOf(EntityState("camera.salon", "idle", attrs), EntityState("light.salon", "on", propre)), 1).texte()
+        org.junit.Assert.assertFalse(t.contains("jeton-invente"))
+        org.junit.Assert.assertFalse(t.contains("access_token"))
+        val lu = CopieMaison.lis(t)!!
+        assertEquals(JsonObject(mapOf("friendly_name" to JsonPrimitive("Salon"))), lu.etats[0].attributes)
+        assertEquals(propre, lu.etats[1].attributes)
+    }
+}

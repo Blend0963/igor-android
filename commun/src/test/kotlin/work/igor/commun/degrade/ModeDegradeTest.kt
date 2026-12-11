@@ -281,9 +281,9 @@ class PlafondEtFileTest {
         repeat(205) { f = f.ajoute(EchangeDegrade("q$it", "r$it", it.toLong())) }
         assertEquals(200, f.echanges.size)
         assertEquals("q5", f.echanges.first().question)
-        assertEquals(f, FileDegradee.lis(f.texte()))
+        assertEquals(f, FileDegradee.lis(f.texte(), maintenant = 205))
         assertEquals(FileDegradee.vide(), FileDegradee.lis("{"))
-        assertEquals(1, FileDegradee.lis("""[{"q":"a","r":"b","a":1},{"q":2}]""").echanges.size)
+        assertEquals(1, FileDegradee.lis("""[{"q":"a","r":"b","a":1},{"q":2}]""", maintenant = 2).echanges.size)
     }
 }
 
@@ -396,7 +396,7 @@ class ConversationDegradeeTest {
 
     @Test fun `les echanges precedents du mode degrade servent de contexte`() = runTest {
         val t = FauxTransport(texte("Oui."))
-        conversation(t).demande("Et demain ?", false, listOf(EchangeDegrade("Il pleut ?", "Pas aujourd'hui.", 1)))
+        conversation(t).demande("Et demain ?", false, listOf(EchangeDegrade("Il pleut ?", "Pas aujourd'hui.", quand.toInstant().toEpochMilli() - 60_000)))
         val msgs = Json.parseToJsonElement(t.demandes.single().third).jsonObject["messages"]!!.jsonArray
         assertEquals(listOf("system", "user", "assistant", "user"), msgs.map { it.jsonObject["role"]!!.jsonPrimitive.content })
     }

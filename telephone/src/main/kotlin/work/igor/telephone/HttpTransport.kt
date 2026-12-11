@@ -42,21 +42,25 @@ private fun java.io.Reader.boundedLine(max: Int): String? {
 
 /** HTTPS only, nothing followed elsewhere, bounded times and sizes. */
 class HttpTransport(private val readTimeoutMs: Int = 30_000) : Transport {
-    override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): Answer = withContext(Dispatchers.IO) {
+    /**
+     * Annulable pour de bon : à l'échéance d'un `withTimeout` (Mistral, 20 s au plus), la connexion est fermée depuis
+     * un autre fil, ce qui libère une lecture bloquée ([work.igor.commun.Annulable]).
+     */
+    override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): Answer {
         val c = URL(url).openConnection()
         require(c is HttpsURLConnection) { "https seulement" }
-        c.instanceFollowRedirects = false
-        c.connectTimeout = 10_000
-        c.readTimeout = readTimeoutMs
-        // HttpURLConnection ne sait pas envoyer PATCH (les fils, la mémoire, les rappels) : un POST qui le dit dans
-        // X-HTTP-Method-Override. La signature porte « PATCH » : le site remet la méthode avant de la vérifier.
-        // Un DELETE avec un corps (la clé du mode dégradé, `si_version`) part de même : toutes les versions d'Android
-        // n'envoient pas le corps d'un DELETE. Le site accepte POST → PATCH ou DELETE, jamais l'inverse.
-        val remplace = method == "PATCH" || (method == "DELETE" && body != null)
-        c.requestMethod = if (remplace) "POST" else method
-        headers.forEach(c::setRequestProperty)
-        if (remplace) c.setRequestProperty("X-HTTP-Method-Override", method)
-        try {
+        return work.igor.commun.Annulable.bloquant(Dispatchers.IO, ferme = { c.disconnect() }) {
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 10_000
+            c.readTimeout = readTimeoutMs
+            // HttpURLConnection ne sait pas envoyer PATCH (les fils, la mémoire, les rappels) : un POST qui le dit dans
+            // X-HTTP-Method-Override. La signature porte « PATCH » : le site remet la méthode avant de la vérifier.
+            // Un DELETE avec un corps (la clé du mode dégradé, `si_version`) part de même : toutes les versions d'Android
+            // n'envoient pas le corps d'un DELETE. Le site accepte POST → PATCH ou DELETE, jamais l'inverse.
+            val remplace = method == "PATCH" || (method == "DELETE" && body != null)
+            c.requestMethod = if (remplace) "POST" else method
+            headers.forEach(c::setRequestProperty)
+            if (remplace) c.setRequestProperty("X-HTTP-Method-Override", method)
             if (body != null) {
                 c.doOutput = true
                 c.setFixedLengthStreamingMode(body.size)
@@ -65,8 +69,6 @@ class HttpTransport(private val readTimeoutMs: Int = 30_000) : Transport {
             val status = c.responseCode
             val stream = if (status < HttpURLConnection.HTTP_BAD_REQUEST) c.inputStream else c.errorStream
             Answer(status, stream?.use { readBounded(it) } ?: "")
-        } finally {
-            c.disconnect()
         }
     }
 

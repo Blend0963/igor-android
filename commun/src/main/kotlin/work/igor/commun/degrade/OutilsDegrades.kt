@@ -82,7 +82,7 @@ class OutilsDegrades(
                     ajoute(t, liste.valeur)
                 }
                 LIRE_AGENDA -> seul(args, "jours") {
-                    val j = if (args["jours"] == null) 3 else entier(args, "jours", 1..14) ?: return@seul invalide()
+                    val j = if (absent(args, "jours")) 3 else entier(args, "jours", 1..14) ?: return@seul invalide()
                     agenda(j)
                 }
                 MINUTEUR -> seul(args, "secondes", "nom") {
@@ -128,7 +128,9 @@ class OutilsDegrades(
         if (liste == null) return fait(local.creeNote(texte), "Note", "Note créée ; elle partira au site à son retour.")
         val cle = LignesNote.plier(liste).trim()
         val listes = lisibles().filter { it.sorte == SorteNote.LISTE && it.igor == NiveauIgor.AJOUT }
-        val l = listes.firstOrNull { LignesNote.plier(it.titre).trim() == cle } ?: listes.firstOrNull { LignesNote.plier(it.titre).contains(cle) }
+        // Par morceau seulement avec 3 caractères au moins (« co » ne doit pas tomber sur n'importe quelle liste).
+        val l = listes.firstOrNull { LignesNote.plier(it.titre).trim() == cle }
+            ?: listes.takeIf { cle.length >= 3 }?.firstOrNull { LignesNote.plier(it.titre).contains(cle) }
             ?: return ResultatOutil("Aucune liste « $liste » ouverte à l'ajout pour Igor.", null)
         return fait(local.ajouteALaListe(l.id, texte), "Liste", "Ajouté à « ${l.titre} » ; la liste partira au site à son retour.")
     }
@@ -193,7 +195,10 @@ class OutilsDegrades(
 
     /** Absent : une valeur nulle ; présent, il doit être lisible (sinon null : arguments refusés). */
     private fun facultatif(o: JsonObject, k: String, max: Int): Facultatif? =
-        if (o[k] == null) Facultatif(null) else texte(o, k, max)?.let(::Facultatif)
+        if (absent(o, k)) Facultatif(null) else texte(o, k, max)?.let(::Facultatif)
+
+    /** Absent ou `null` (Mistral écrit parfois `"nom": null`). */
+    private fun absent(o: JsonObject, k: String) = o[k] == null || o[k] is kotlinx.serialization.json.JsonNull
 
     private fun texte(o: JsonObject, k: String, max: Int): String? {
         val p = o[k] as? JsonPrimitive ?: return null

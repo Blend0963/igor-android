@@ -3,6 +3,7 @@ package work.igor.telephone.horsligne
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import work.igor.commun.horsligne.ChiffreIrrecuperable
 import work.igor.commun.horsligne.Chiffreur
 import work.igor.commun.horsligne.CoffreCles
 import work.igor.commun.horsligne.JetonCarteGarde
@@ -67,11 +68,19 @@ private class ChiffreurKeystore(private val alias: String) : Chiffreur {
         return byteArrayOf(VERSION) + iv + c.doFinal(clair)
     }
 
+    /**
+     * Irrécupérable ([ChiffreIrrecuperable], le coffre efface) : forme fausse, clé du Keystore absente ou invalidée ;
+     * une étiquette GCM fausse sort en `AEADBadTagException` (effacée aussi). Toute autre erreur est passagère.
+     */
     override fun dechiffre(chiffre: ByteArray): ByteArray {
-        require(chiffre.size > 1 + IV && chiffre[0] == VERSION) { "Texte chiffré illisible." }
-        val cle = magasin().getKey(alias, null) as? SecretKey ?: throw IllegalStateException("Clé du coffre absente.")
+        if (chiffre.size <= 1 + IV || chiffre[0] != VERSION) throw ChiffreIrrecuperable()
+        val cle = magasin().getKey(alias, null) as? SecretKey ?: throw ChiffreIrrecuperable()
         val c = Cipher.getInstance(TRANSFORMATION)
-        c.init(Cipher.DECRYPT_MODE, cle, GCMParameterSpec(128, chiffre, 1, IV))
+        try {
+            c.init(Cipher.DECRYPT_MODE, cle, GCMParameterSpec(128, chiffre, 1, IV))
+        } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
+            throw ChiffreIrrecuperable()
+        }
         return c.doFinal(chiffre, 1 + IV, chiffre.size - 1 - IV)
     }
 

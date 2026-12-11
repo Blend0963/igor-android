@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -30,8 +31,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import work.igor.commun.DeviceRules
+import work.igor.commun.Garde
+import work.igor.commun.LockRules
+import work.igor.telephone.AppLock
+import work.igor.telephone.ConfirmeGeste
+import work.igor.telephone.LockAgain
+import work.igor.telephone.coeur.GardeRegle
+import work.igor.telephone.coeur.activiteFragment
 import work.igor.commun.degrade.ApercuDegrade
 import work.igor.telephone.Barlow
 import work.igor.telephone.IgorColors
@@ -47,7 +57,11 @@ data class CleDegradeeUi(
     val confirmeEffacer: Boolean = false,
     val occupe: Boolean = false,
     val dit: String? = null,
-)
+) {
+    /** Jamais la clé tapée dans une description (journal, rapport de plantage). */
+    override fun toString() =
+        "CleDegradeeUi(apercu=$apercu, saisie=$saisie, edition=$edition, tape=${if (tape.isEmpty()) "vide" else "•••"}, confirmeEffacer=$confirmeEffacer, occupe=$occupe, dit=$dit)"
+}
 
 class CleDegradeeActions(
     val onRemplacer: () -> Unit = {},
@@ -112,18 +126,39 @@ private fun Pastille(label: String, enabled: Boolean, onClick: () -> Unit, warn:
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp))
 }
 
+/** Un geste qui attend le verrou de l'application : le code, ou la confirmation à l'écran (sans verrou). */
+private class GesteEnAttente(val question: String, val code: Boolean, val action: () -> Unit)
+
 /**
  * La section vivante : téléphone et autoradio ([DeviceRules.modeDegrade]) ; la saisie au téléphone administrateur
  * seulement. La clé tapée quitte l'état dès « Envoyer » ; l'état n'est pas sauvegardé (remember, pas rememberSaveable).
+ * Remplacer et effacer redemandent le verrou de l'application ([LockRules.garde], comme les réglages d'Igor) ; l'état
+ * de la clé est lu (déchiffré) hors du fil principal.
  */
 @Composable
 fun CleDegradeeSection(role: String?, admin: Boolean) {
     if (!DeviceRules.modeDegrade(role)) return
-    val ctx = LocalContext.current.applicationContext
+    val contexte = LocalContext.current
+    val ctx = contexte.applicationContext
+    val activity = contexte.activiteFragment()
     val scope = rememberCoroutineScope()
     var tic by remember { mutableIntStateOf(0) }
-    val apercu = remember(tic) { ModeDegrade.apercu(ctx) }
+    val apercu by produceState(ApercuDegrade(ApercuDegrade.Sorte.AUCUNE, null, false), tic) { value = ModeDegrade.apercu(ctx) }
     var ui by remember { mutableStateOf(CleDegradeeUi(apercu, DeviceRules.cleDegradeeSaisie(role, admin))) }
+    var attente by remember { mutableStateOf<GesteEnAttente?>(null) }
+    val refus = { ui = ui.copy(edition = false, occupe = false, dit = "Rien n'a été fait.") }
+
+    /** Le geste passe après le verrou (le code, l'empreinte) ou, sans verrou, une confirmation (aucune si déjà faite). */
+    fun protege(question: String, dejaConfirme: Boolean, action: () -> Unit) {
+        val a = activity ?: run { ui = ui.copy(edition = false, occupe = false, dit = GardeRegle.SANS_ECRAN); return }
+        when (LockRules.garde(AppLock.mode(a), dejaConfirme)) {
+            Garde.Passe -> action()
+            Garde.Confirmation -> attente = GesteEnAttente(question, false, action)
+            Garde.Code -> attente = GesteEnAttente(question, true, action)
+            Garde.Empreinte -> AppLock.askBiometric(a, action) { refus() }
+        }
+    }
+
     val vue = ui.copy(apercu = apercu)
     CleDegradeeVue(vue, CleDegradeeActions(
         onRemplacer = { ui = ui.copy(edition = true, tape = "", confirmeEffacer = false, dit = null) },
@@ -132,18 +167,29 @@ fun CleDegradeeSection(role: String?, admin: Boolean) {
         onEnvoyer = {
             val cle = ui.tape.trim()
             ui = ui.copy(tape = "", occupe = true, dit = null)
-            scope.launch {
-                val dit = ModeDegrade.remplace(ctx, cle)
-                ui = ui.copy(edition = false, occupe = false, dit = dit); tic++
+            protege("Enregistrer la nouvelle clé Mistral du mode dégradé ?", dejaConfirme = false) {
+                scope.launch {
+                    val dit = ModeDegrade.remplace(ctx, cle)
+                    ui = ui.copy(edition = false, occupe = false, dit = dit); tic++
+                }
             }
         },
         onEffacer = {
             if (!ui.confirmeEffacer) { ui = ui.copy(confirmeEffacer = true, dit = null); return@CleDegradeeActions }
             ui = ui.copy(confirmeEffacer = false, occupe = true)
-            scope.launch {
-                val dit = ModeDegrade.efface(ctx)
-                ui = ui.copy(occupe = false, dit = dit); tic++
+            protege("Effacer la clé Mistral du mode dégradé ?", dejaConfirme = true) {
+                scope.launch {
+                    val dit = ModeDegrade.efface(ctx)
+                    ui = ui.copy(occupe = false, dit = dit); tic++
+                }
             }
         },
     ))
+    attente?.let { g ->
+        // Plein écran, au-dessus des réglages : le code (LockAgain) ou la confirmation (ConfirmeGeste).
+        Dialog(onDismissRequest = { attente = null; refus() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            if (g.code && activity != null) LockAgain(activity, onOpen = { attente = null; g.action() }, onCancel = { attente = null; refus() })
+            else ConfirmeGeste(g.question, onOui = { attente = null; g.action() }, onNon = { attente = null; refus() })
+        }
+    }
 }

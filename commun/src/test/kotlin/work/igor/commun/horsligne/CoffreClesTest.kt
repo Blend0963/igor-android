@@ -17,7 +17,7 @@ private class FauxChiffreur : Chiffreur {
     var casse = false
     override fun chiffre(clair: ByteArray) = byteArrayOf(42) + clair.map { (it.toInt() xor 0x5A).toByte() }
     override fun dechiffre(chiffre: ByteArray): ByteArray {
-        if (casse || chiffre.firstOrNull() != 42.toByte()) throw IllegalStateException("indéchiffrable")
+        if (casse || chiffre.firstOrNull() != 42.toByte()) throw ChiffreIrrecuperable()
         return chiffre.drop(1).map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
     }
     override fun detruit() { detruit = true }
@@ -143,5 +143,40 @@ class JetonCarteGardeTest {
         val c = CoffreCles(FauxChiffreur(), SupportMemoire())
         c.enregistre(JetonCarteGarde.NOM, """{"token":"sk.secret","style":null}""")
         assertNull(JetonCarteGarde(c).lis())
+    }
+}
+
+/** Une erreur passagère du Keystore n'efface pas la clé ; une étiquette GCM fausse ou une clé perdue, si. */
+class CoffreClesErreursTest {
+    private class Support : SupportCles {
+        val m = mutableMapOf<String, String>()
+        override fun lis(nom: String) = m[nom]
+        override fun ecris(nom: String, valeur: String?) { if (valeur == null) m.remove(nom) else m[nom] = valeur }
+        override fun videTout() = m.clear()
+    }
+    private class Chiffreur1(var panne: Exception? = null) : Chiffreur {
+        override fun chiffre(clair: ByteArray) = clair.reversedArray()
+        override fun dechiffre(chiffre: ByteArray): ByteArray { panne?.let { throw it }; return chiffre.reversedArray() }
+        override fun detruit() {}
+    }
+
+    @Test fun `erreur passagere - rien n'est efface`() {
+        val s = Support(); val c = Chiffreur1(); val coffre = CoffreCles(c, s)
+        coffre.enregistre("mistral", "valeur-inventee")
+        c.panne = java.security.ProviderException("Keystore occupé")
+        org.junit.Assert.assertNull(coffre.lis("mistral"))
+        org.junit.Assert.assertTrue(s.m.containsKey("mistral"))
+        c.panne = null
+        org.junit.Assert.assertEquals("valeur-inventee", coffre.lis("mistral"))
+    }
+
+    @Test fun `etiquette GCM fausse ou cle du coffre perdue - efface`() {
+        for (e in listOf(javax.crypto.AEADBadTagException("x"), ChiffreIrrecuperable())) {
+            val s = Support(); val c = Chiffreur1(); val coffre = CoffreCles(c, s)
+            coffre.enregistre("mistral", "valeur-inventee")
+            c.panne = e
+            org.junit.Assert.assertNull(coffre.lis("mistral"))
+            org.junit.Assert.assertFalse(s.m.containsKey("mistral"))
+        }
     }
 }

@@ -26,7 +26,8 @@ data class ApercuCle(val presente: Boolean, val fin: String?)
 /**
  * Le coffre des clés gardées sur l'appareil (le jeton de la carte de Mapbox ; la clé de Mistral du mode dégradé
  * ensuite). Seul le texte chiffré touche le disque ; aucune valeur n'apparaît dans une exception ni un journal.
- * Un texte indéchiffrable (clé du Keystore perdue, appareil restauré) est effacé : la clé est à redonner.
+ * Un texte indéchiffrable pour de bon (étiquette GCM fausse, clé du Keystore perdue ou invalidée, appareil restauré)
+ * est effacé : la clé est à redonner. Une erreur passagère du Keystore n'efface rien (la lecture rend null).
  */
 class CoffreCles(private val chiffreur: Chiffreur, private val support: SupportCles) {
     private val verrou = Any()
@@ -49,8 +50,8 @@ class CoffreCles(private val chiffreur: Chiffreur, private val support: SupportC
             val t = support.lis(nom) ?: return null
             return try {
                 String(chiffreur.dechiffre(Base64.getDecoder().decode(t)), Charsets.UTF_8)
-            } catch (_: Exception) {
-                support.ecris(nom, null)
+            } catch (e: Exception) {
+                if (e is ChiffreIrrecuperable || e is javax.crypto.AEADBadTagException || e is IllegalArgumentException) support.ecris(nom, null)
                 null
             }
         }
@@ -75,3 +76,9 @@ class CoffreCles(private val chiffreur: Chiffreur, private val support: SupportC
         val NOM = Regex("^[a-z0-9][a-z0-9_-]{0,39}$")
     }
 }
+
+/**
+ * Le texte chiffré ne pourra jamais être relu (clé du Keystore absente ou invalidée, forme fausse) : le coffre l'efface.
+ * Toute autre erreur du chiffreur est tenue pour passagère (Keystore occupé) : rien n'est effacé.
+ */
+class ChiffreIrrecuperable : Exception("Texte chiffré irrécupérable.")

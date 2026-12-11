@@ -39,7 +39,7 @@ data class CopieMaison(val me: Me, val tableau: RawBoard?, val etats: List<Entit
             )))
         }
         put("etats", JsonArray(etats.map {
-            JsonObject(mapOf("entity_id" to JsonPrimitive(it.entityId), "state" to JsonPrimitive(it.state), "attributes" to it.attributes))
+            JsonObject(mapOf("entity_id" to JsonPrimitive(it.entityId), "state" to JsonPrimitive(it.state), "attributes" to sansJeton(it.attributes)))
         }))
     }).toString()
 
@@ -64,6 +64,13 @@ data class CopieMaison(val me: Me, val tableau: RawBoard?, val etats: List<Entit
             return c
         }
         private val json = Json { ignoreUnknownKeys = true }
+
+        /** Jamais de jeton sur le disque : `access_token` (caméras), une image dont l'adresse porte `token=`. */
+        private fun sansJeton(a: JsonObject): JsonObject {
+            fun jeton(k: String, v: kotlinx.serialization.json.JsonElement) = k == "access_token" ||
+                (k == "entity_picture" && (v as? JsonPrimitive)?.contentOrNull?.contains("token=") == true)
+            return if (a.none { (k, v) -> jeton(k, v) }) a else JsonObject(a.filterNot { (k, v) -> jeton(k, v) })
+        }
         private val ENTITE = Regex("^[a-z_]+\\.[a-z0-9_]+$")
 
         fun lis(texte: String): CopieMaison? = runCatching {

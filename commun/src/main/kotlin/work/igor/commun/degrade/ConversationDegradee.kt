@@ -41,7 +41,9 @@ class ConversationDegradee(
     suspend fun demande(question: String, voix: Boolean, avant: List<EchangeDegrade> = emptyList()): Reply {
         val quand = maintenant()
         val messages = mutableListOf(message("system", ConsigneDegradee.systeme(quand, voix)))
-        avant.takeLast(HISTOIRE).forEach {
+        // Seulement les échanges de la dernière heure : une conversation d'hier ne repart pas chez Mistral.
+        val t = quand.toInstant().toEpochMilli()
+        avant.filter { t - it.a in 0..HISTOIRE_MS }.takeLast(HISTOIRE).forEach {
             messages += message("user", it.question.take(1_000))
             messages += message("assistant", it.reponse.take(1_500))
         }
@@ -74,6 +76,7 @@ class ConversationDegradee(
     companion object {
         const val TOURS = 4
         const val HISTOIRE = 6
+        const val HISTOIRE_MS = 3_600_000L
         private const val OUTIL_MAX = 6_500
     }
 }

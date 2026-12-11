@@ -24,17 +24,18 @@ class PlafondDegrade(private val support: SupportPlafond, val max: Int = MAX) {
         return if (j == jour.toString()) n.toIntOrNull()?.coerceAtLeast(0) ?: max else 0
     }
 
-    /** Un appel de plus aujourd'hui ; faux : le plafond est atteint, rien ne doit partir. */
-    @Synchronized fun prends(jour: LocalDate): Boolean {
+    /** Un appel de plus aujourd'hui ; faux : le plafond est atteint. Un verrou commun : chaque appel crée son plafond. */
+    fun prends(jour: LocalDate): Boolean = synchronized(VERROU) {
         val n = lu(jour)
         if (n >= max) return false
         support.ecris("$jour ${n + 1}")
-        return true
+        true
     }
 
-    @Synchronized fun restants(jour: LocalDate): Int = (max - lu(jour)).coerceAtLeast(0)
+    fun restants(jour: LocalDate): Int = synchronized(VERROU) { (max - lu(jour)).coerceAtLeast(0) }
 
     companion object {
+        private val VERROU = Any()
         const val MAX = 60
         const val MESSAGE = "Le mode dégradé a atteint sa limite du jour (60 appels à Mistral). Il reprendra demain, ou dès que le site d'Igor répondra."
     }
@@ -48,8 +49,9 @@ data class EchangeDegrade(val question: String, val reponse: String, val a: Long
  * anciens partent. Relue avec méfiance : un échange mal formé est laissé de côté.
  */
 data class FileDegradee(val echanges: List<EchangeDegrade>) {
+    /** Ajoute [e] ; les échanges de plus de 7 jours (avant [e]) s'en vont. */
     fun ajoute(e: EchangeDegrade): FileDegradee =
-        FileDegradee((echanges + e.copy(question = e.question.take(QUESTION_MAX), reponse = e.reponse.take(REPONSE_MAX))).takeLast(MAX))
+        FileDegradee((echanges.filter { e.a - it.a <= AGE_MAX_MS } + e.copy(question = e.question.take(QUESTION_MAX), reponse = e.reponse.take(REPONSE_MAX))).takeLast(MAX))
 
     fun texte(): String = JsonArray(echanges.map {
         JsonObject(mapOf("q" to JsonPrimitive(it.question), "r" to JsonPrimitive(it.reponse), "a" to JsonPrimitive(it.a)))
@@ -59,11 +61,14 @@ data class FileDegradee(val echanges: List<EchangeDegrade>) {
         const val MAX = 200
         const val QUESTION_MAX = 2_000
         const val REPONSE_MAX = 4_000
+        /** Un échange plus vieux que 7 jours est oublié. */
+        const val AGE_MAX_MS = 7 * 86_400_000L
         private val json = Json { ignoreUnknownKeys = true }
 
         fun vide() = FileDegradee(emptyList())
 
-        fun lis(texte: String?): FileDegradee {
+        /** La file relue ; les échanges de plus de 7 jours avant [maintenant] sont oubliés. */
+        fun lis(texte: String?, maintenant: Long = System.currentTimeMillis()): FileDegradee {
             if (texte == null) return vide()
             val l = runCatching { json.parseToJsonElement(texte) as? JsonArray }.getOrNull() ?: return vide()
             return FileDegradee(l.mapNotNull { e ->
@@ -73,7 +78,7 @@ data class FileDegradee(val echanges: List<EchangeDegrade>) {
                     s("q")?.take(QUESTION_MAX) ?: return@mapNotNull null, s("r")?.take(REPONSE_MAX) ?: return@mapNotNull null,
                     (o["a"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: return@mapNotNull null,
                 )
-            }.takeLast(MAX))
+            }.filter { maintenant - it.a <= AGE_MAX_MS }.takeLast(MAX))
         }
     }
 }

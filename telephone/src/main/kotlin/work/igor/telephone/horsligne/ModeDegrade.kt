@@ -66,7 +66,10 @@ object ModeDegrade {
         return GardeCleDegradee(CoffreAppareil.de(app), estAppaire = { Store(app).saved != null })
     }
 
-    fun apercu(ctx: Context): ApercuDegrade = runCatching { garde(ctx).apercu() }.getOrDefault(ApercuDegrade(ApercuDegrade.Sorte.AUCUNE, null, false))
+    /** L'état de la clé pour l'écran (déchiffrée hors du fil principal). */
+    suspend fun apercu(ctx: Context): ApercuDegrade = withContext(Dispatchers.IO) {
+        runCatching { garde(ctx).apercu() }.getOrDefault(ApercuDegrade(ApercuDegrade.Sorte.AUCUNE, null, false))
+    }
 
     /** Le rôle de cet appareil y a droit (le dernier connu, sinon celui de la copie). */
     private fun roleOk(): Boolean = DeviceRules.modeDegrade(House.me.value?.role)
