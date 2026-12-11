@@ -42,6 +42,13 @@ class CarteFactice : Carte {
     override fun nord() { journal += "nord" }
     override fun recentre(point: PointGeo, zoom: Double?) { centre = point; suivi = false; journal += "recentre"; ecouteur?.suiviCoupe() }
     override fun cadre(points: List<PointGeo>, margeDp: Int) { cadre = points; suivi = false; journal += "cadre ${points.size}"; ecouteur?.suiviCoupe() }
+    var margesCadre: work.igor.commun.explorer.MargesCadre? = null; private set
+    var cadreEn3d: Boolean? = null; private set
+    override fun cadreTrace(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, en3d: Boolean) {
+        cadre = points; margesCadre = marges; cadreEn3d = en3d; suivi = false
+        if (en3d) vue3d = true
+        journal += "cadreTrace ${points.size}"; ecouteur?.suiviCoupe()
+    }
     override fun marges(hautDp: Int, basDp: Int) { marges = hautDp to basDp }
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; journal += "points $couche ${points.size}" }
     override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; journal += "lignes $couche ${lignes.size}" }

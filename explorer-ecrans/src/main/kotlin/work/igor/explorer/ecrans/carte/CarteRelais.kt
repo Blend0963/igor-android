@@ -56,6 +56,7 @@ class CarteRelais : Carte {
     override fun nord() { vers?.nord() }
     override fun recentre(point: PointGeo, zoom: Double?) { vers?.recentre(point, zoom) }
     override fun cadre(points: List<PointGeo>, margeDp: Int) { vers?.cadre(points, margeDp) }
+    override fun cadreTrace(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, en3d: Boolean) { vers?.cadreTrace(points, marges, en3d) }
     override fun marges(hautDp: Int, basDp: Int) { vers?.marges(hautDp, basDp) }
     override fun ecouteur(e: EcouteurCarte?) { vers?.ecouteur(e) }
     override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, insignes, enRoute) }

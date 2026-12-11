@@ -572,6 +572,33 @@ class CarteMapbox(
         carte.easeTo(c, mapAnimationOptions { duration(700L) })
     }
 
+    /**
+     * Un tracé entier (une séance de la montre), sous les panneaux, nord en haut, penché si [en3d] : la caméra vient de
+     * Cadrage (commun, essayé), calculée quand la carte a sa taille, avec l'inclinaison qu'elle aura.
+     */
+    override fun cadreTrace(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, en3d: Boolean) {
+        val valides = points.filter(work.igor.commun.explorer.Cadrage::valide)
+        if (valides.isEmpty()) return
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        vue.quandMesuree {
+            val l = vue.width / densite.toDouble(); val h = vue.height / densite.toDouble()
+            var penche = if (en3d) inclinaison.base else carte.cameraState.pitch
+            var c = work.igor.commun.explorer.Cadrage.camera(valides, l, h, marges, penche) ?: return@quandMesuree
+            if (en3d) {
+                // Le bouton 3D (Inclinaison) décide de l'inclinaison à ce zoom ; si elle diffère, le cadre est refait avec elle.
+                val v = inclinaison.bouton(true, c.zoom)
+                if (Math.abs(v - penche) > 1.0) { penche = v; c = work.igor.commun.explorer.Cadrage.camera(valides, l, h, marges, penche) ?: c }
+            }
+            val cam = CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(0.0).pitch(penche)
+                .padding(EdgeInsets(0.0, 0.0, 0.0, 0.0)).build() // le centre de Cadrage est celui de toute la vue
+            // Posée d'un coup, sans animation : la loi de l'inclinaison (suisLeZoom) n'interrompt rien en route.
+            enReglage = true
+            try { carte.setCamera(cam) } finally { enReglage = false }
+        }
+    }
+
     override fun marges(hautDp: Int, basDp: Int) =
         carte.setCamera(CameraOptions.Builder().padding(EdgeInsets((hautDp * densite).toDouble(), 0.0, (basDp * densite).toDouble(), 0.0)).build())
 

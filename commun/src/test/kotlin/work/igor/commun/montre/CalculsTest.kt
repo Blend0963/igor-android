@@ -166,3 +166,27 @@ class AlertesTest {
         assertTrue(!injoignable(null, t0))
     }
 }
+
+/** Défaut du 11 décembre 2026 : le tracé d'une séance, du flux à la carte de l'aperçu. Lieu inventé. */
+class TraceCarteTest {
+    @Test fun `les positions invalides du flux sont ecartees du trace`() {
+        val f = Fabrique.flux(6)
+        val lat = f.lat.toMutableList(); val lon = f.lon.toMutableList()
+        lat[1] = 0.0; lon[1] = 0.0          // (0, 0) : une montre sans position
+        lat[2] = Double.NaN                 // illisible
+        lat[3] = 95.0                       // hors du globe
+        val t = trace(f.copy(lat = lat, lon = lon))
+        assertEquals(listOf(0, 4, 5), t.map { it.index })
+    }
+
+    @Test fun `la carte de l'apercu relit exactement la ligne que le telephone lui donne`() {
+        val tr = trace(Fabrique.flux(30))
+        val lus = pointsDeLigne(ligneGeoJson(tr))
+        assertEquals(tr.size, lus.size)
+        tr.zip(lus).forEach { (a, b) -> assertEquals(a.lat, b.lat, 1e-6); assertEquals(a.lon, b.lon, 1e-6) }
+        // Une géométrie seule aussi ; ce qui n'est pas une ligne ne donne rien.
+        assertEquals(2, pointsDeLigne("""{"type":"LineString","coordinates":[[5.0,45.0],[5.001,45.001]]}""").size)
+        assertEquals(emptyList<Any>(), pointsDeLigne("pas du json"))
+        assertEquals(emptyList<Any>(), pointsDeLigne(ligneGeoJson(emptyList())))
+    }
+}
