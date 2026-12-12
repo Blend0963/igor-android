@@ -54,6 +54,7 @@ class CarteRelais : Carte {
     override fun zoomSuivi(zoom: Double?) { this.zoom = zoom; zoomDonne = true; vers?.zoomSuivi(zoom) }
 
     override fun theme(theme: ThemeCarte, eclairage: Eclairage) { vers?.theme(theme, eclairage) }
+    override fun police(p: work.igor.commun.explorer.PoliceCarte) { vers?.police(p) }
     override fun calques(actifs: Set<Calque>) { vers?.calques(actifs) }
     override fun vue3d(oui: Boolean) { vers?.vue3d(oui) }
     override fun suivi(actif: Boolean, orientation: Orientation) { vers?.suivi(actif, orientation) }

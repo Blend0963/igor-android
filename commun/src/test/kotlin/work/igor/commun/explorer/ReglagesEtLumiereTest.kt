@@ -66,7 +66,7 @@ class ReglagesEtLumiereTest {
     }
 
     @Test fun `every choice has a French name`() {
-        assertEquals(listOf("Igor", "Mapbox"), ThemeCarte.entries.map { it.nom })
+        assertEquals(listOf("Igor", "Mapbox", "Lagune", "Ardoise"), ThemeCarte.entries.map { it.nom })
         assertEquals(listOf("Auto", "Aube", "Jour", "Crépuscule", "Nuit"), Eclairage.entries.map { it.nom })
         assertEquals("Sentiers de randonnée", Calque.SENTIERS.nom)
     }

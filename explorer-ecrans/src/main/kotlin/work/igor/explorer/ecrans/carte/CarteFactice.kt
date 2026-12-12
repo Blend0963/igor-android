@@ -32,6 +32,7 @@ class CarteFactice : Carte {
         require(eclairage != Eclairage.AUTO) { "un éclairage résolu, jamais AUTO" }
         this.theme = theme; this.eclairage = eclairage; journal += "theme $theme $eclairage"
     }
+    override fun police(p: work.igor.commun.explorer.PoliceCarte) { journal += "police $p" }
     var themePerso: work.igor.commun.explorer.ThemeApplique? = null; private set
     override fun themePerso(applique: work.igor.commun.explorer.ThemeApplique?) { themePerso = applique; journal += "themePerso ${applique?.cle}" }
     var randonnee: work.igor.commun.explorer.VueRandonnee? = null; private set

@@ -29,6 +29,9 @@ interface Carte {
      */
     fun themePerso(applique: work.igor.commun.explorer.ThemeApplique?) {}
 
+    /** La police des étiquettes des thèmes d'igor-geo (Lagune, Ardoise) ; sans effet sur les autres thèmes. */
+    fun police(p: work.igor.commun.explorer.PoliceCarte) {}
+
     /** Les calques que le moteur dessine lui-même (trafic, relief…) ; les autres arrivent par [points] et [lignes]. */
     fun calques(actifs: Set<Calque>)
 
