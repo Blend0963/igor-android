@@ -123,6 +123,21 @@ class WidgetsShots {
         vivant(t, MomentListe(t, l.liste + autres), TelephoneLocal(81, false, false), h = 250f)
     }
 
+    /** 12 décembre (capture de l'utilisateur) : grand widget, aucune case, phrase longue : plus de « … », la bande remplit. */
+    @Test fun vivantSansCases() {
+        val (t, l) = matin()
+        vivant(t, l.copy(liste = listOf(moment(NiveauMoment.JOURNEE, "Il fait 3 °C et le ciel est couvert ; aucune pluie n'est prévue dans les 12 prochaines heures, " +
+            "mais une averse est possible vers 20 h. Couvrez-vous si vous sortez ce soir.", "aucune pluie")), cases = emptyList()), TelephoneLocal(92, false, false), h = 480f)
+    }
+
+    /** Une phrase trop longue pour la place : elle défile au doigt (les premières lignes se voient). */
+    @Test fun vivantPhraseQuiDefile() {
+        val (t, l) = matin()
+        vivant(t, l.copy(liste = listOf(moment(NiveauMoment.JOURNEE, "Bonjour. 4° et pluie vers 13 h : prenez le parapluie. Premier rendez-vous à 10:30 au cabinet, " +
+            "comptez vingt minutes de trajet avec la pluie. Le lave-vaisselle a fini, la pile du capteur de la cave est à 15 %, et la maison est toute fermée.", "pluie vers 13 h"))),
+            TelephoneLocal(92, false, false), h = 330f)
+    }
+
     @Test fun vivantBas() { val (t, l) = matin(); vivant(t, l, TelephoneLocal(92, false, false), h = 270f) }
 
     @Test fun widgetRetire() = dessine(250f, 110f) { CarteWidget(androidx.glance.GlanceModifier.fillMaxSize()) { OuvrezIgorWidget("Igor", WidgetRetire.MESSAGE) } }

@@ -174,10 +174,10 @@ enum class Couche {
 
     /**
      * Le zoom sous lequel le moteur ne dessine rien de cette couche, tout de suite et sans attendre les écrans
-     * (« minzoom » posé sur chacun de ses calques) : les stations (12,5), les incidents (10). null : à tout zoom.
+     * (« minzoom » posé sur chacun de ses calques) : les stations (11, les gares), les incidents (10). null : à tout zoom.
      */
     val zoomMin: Double?
-        get() = when (this) { TRANSPORTS_ARRETS -> Gares.ZOOM_STATIONS; ALERTES -> Alertes.ZOOM_INCIDENTS; else -> null }
+        get() = when (this) { TRANSPORTS_ARRETS -> Gares.ZOOM_GARES; ALERTES -> Alertes.ZOOM_INCIDENTS; else -> null }
 
     /** Une couche dont la ligne peut être en dégradé (line-gradient, une seule ligne par couche). */
     val degradee: Boolean get() = this == ITINERAIRE
@@ -235,6 +235,8 @@ data class LigneCarte(
      * Seules les couches [Couche.degradee] le dessinent (ITINERAIRE, SEANCE ; une ligne à la fois).
      */
     val degrade: List<Pair<Double, String>> = emptyList(),
+    /** La largeur suit celle de la route selon le zoom (l'itinéraire : work.igor.commun.explorer.guidage.LargeurTrace). */
+    val echelle: Boolean = false,
 )
 
 data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f)

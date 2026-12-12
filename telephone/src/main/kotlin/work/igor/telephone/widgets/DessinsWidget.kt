@@ -45,6 +45,13 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
     /** La hauteur (dp) d'une phrase de [lignes] lignes à [taille] sp. */
     fun hauteurPhrase(lignes: Int, taille: Float = TAILLE_PHRASE) = lignes * taille * 1.3f + 2f
 
+    /** Combien de lignes la phrase entière prend à cette largeur (sans coupure). */
+    fun lignesDe(texte: String, largeur: Float, taille: Float = TAILLE_PHRASE): Int {
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = px(taille); typeface = barlow }
+        return StaticLayout.Builder.obtain(texte, 0, texte.length, p, px(largeur).toInt().coerceAtLeast(1))
+            .setLineSpacing(0f, 1.08f).setIncludePad(false).build().lineCount
+    }
+
     /** La phrase d'Igor : Barlow, [mot] coloré, coupée à [lignes] lignes. */
     fun phrase(texte: String, mot: String?, couleur: Int, largeur: Float, lignes: Int, taille: Float = TAILLE_PHRASE): Bitmap {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = px(taille); typeface = barlow }

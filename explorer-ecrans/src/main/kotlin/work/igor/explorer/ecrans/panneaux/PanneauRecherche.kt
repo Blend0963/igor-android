@@ -88,7 +88,7 @@ fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: Loca
     ChampRecherche(texte, onTexte = etat::ecrit, onChercher = etat::chercheMaintenant, onIgor = { etat.demandeAIgor(texte) })
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (m in ModeDeplacement.entries) PuceChercher(m.nom, if (m == mode) Couleurs.bleu else null, m.picto, onClick = { etat.choisisMode(m) })
+        for (m in ModeDeplacement.entries) PuceChercher(m.nom, if (m == mode) Couleurs.accent else null, m.picto, onClick = { etat.choisisMode(m) })
     }
     SectionMesLieux(etat, ici, mode)
     Section("Autour de vous", Modifier.padding(top = 4.dp))
@@ -141,7 +141,7 @@ fun ChampRecherche(texte: String, onTexte: (String) -> Unit, onChercher: () -> U
             if (texte.isEmpty()) Texte("Adresse, ville, lieu… ou une question", Couleurs.sourd, 16.sp, lignes = 1)
             BasicTextField(
                 texte, onTexte, Modifier.fillMaxWidth().semantics { contentDescription = "Où allez-vous ?" }, singleLine = true,
-                textStyle = TextStyle(fontFamily = Barlow, color = Couleurs.texte, fontSize = 16.sp), cursorBrush = SolidColor(Couleurs.rouge),
+                textStyle = TextStyle(fontFamily = Barlow, color = Couleurs.texte, fontSize = 16.sp), cursorBrush = SolidColor(Couleurs.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onChercher() }),
             )
         }

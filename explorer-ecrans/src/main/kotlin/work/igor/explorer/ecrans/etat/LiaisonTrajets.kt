@@ -120,7 +120,7 @@ class LiaisonTrajets(
                     val t = Lecture.lignesTransport(g.get("transit/lines", mapOf("t" to k)))
                     t.enAttente to t
                 }
-                dessineTransports(Gares.dessin(cles.mapNotNull { tuilesTransport[it]?.donnees }, cam.zoom), cam, on, st)
+                dessineTransports(Gares.dessin(cles.mapNotNull { tuilesTransport[it]?.donnees }), cam, on, st)
                 if (!attend) break
                 delay(Gares.REESSAI_MS)
             }
@@ -128,9 +128,10 @@ class LiaisonTrajets(
     }
 
     /**
-     * Les lignes dans leur couleur, leur numéro le long (calque allumé) ; chaque station une épingle d'Igor de la
-     * famille des transports (le panneau), le pictogramme de son mode, à la taille des autres épingles ; ses lignes
-     * dessous de près seulement, trois au plus (famille « Transports » allumée). Gares et métro dès 12,5, bus dès 15 :
+     * Les lignes dans leur couleur, leur numéro le long (calque allumé) ; chaque station une épingle de son mode
+     * (croquis 108 : sa forme et sa teinte, [Epingles.contourArret], [Gares.couleurEpingle]), le pictogramme du mode ; ses
+     * lignes dessous de près seulement, trois au plus (famille « Transports » allumée). Gares dès 11, métro dès 12,5,
+     * tram dès 13,5, bus dès 15 :
      * la liste est refaite pour le zoom du moment (jamais celle d'un zoom plus proche), dans la vue seulement.
      */
     private fun dessineTransports(d: DessinTransports, cam: CameraCarte?, lignes: Boolean, stations: Boolean) {
@@ -141,7 +142,7 @@ class LiaisonTrajets(
         })
         val vues = if (!stations || cam == null) emptyList() else Gares.aMontrer(d.stations, z, vue(cam))
         carte.points(Couche.TRANSPORTS_ARRETS, vues.map { s ->
-            PointCarte(Gares.id(s), s.position, Epingles.couleur(Famille.TRANSPORT), Gares.picto(s.mode), Gares.lignesDessous(s, z),
+            PointCarte(Gares.id(s), s.position, Gares.couleurEpingle(s.mode), Gares.picto(s.mode), Gares.lignesDessous(s, z),
                 forme = Famille.TRANSPORT, zoomMin = Gares.zoomMin(s.mode))
         })
         etat.transports.insignes.value = vues.isNotEmpty()

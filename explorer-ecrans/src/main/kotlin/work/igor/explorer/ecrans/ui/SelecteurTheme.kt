@@ -90,7 +90,7 @@ private fun Tuile(v: SelecteurThemePerso.Vignette, choisi: Boolean, surChoix: (S
     val forme = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth().clip(forme).background(Couleurs.carte2)
-            .border(if (choisi) 2.dp else 1.dp, if (choisi) Couleurs.rouge else Couleurs.trait, forme)
+            .border(if (choisi) 2.dp else 1.dp, if (choisi) Couleurs.accent else Couleurs.trait, forme)
             .clickable(role = Role.RadioButton) { surChoix(v.id) }
             .semantics { contentDescription = "Thème ${v.nom}, ${v.mot}" }
             .padding(2.dp),

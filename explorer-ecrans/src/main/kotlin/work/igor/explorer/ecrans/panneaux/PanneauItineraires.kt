@@ -35,6 +35,7 @@ import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.guidage.Choix
 import work.igor.commun.explorer.guidage.Evitement
 import work.igor.commun.explorer.guidage.ModeTrajet
+import work.igor.explorer.ecrans.etat.chercherEtape
 import work.igor.explorer.ecrans.etat.ChoixVu
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.ui.ContexteExplorer
@@ -61,7 +62,7 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val destination by it.destination.collectAsState()
 
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ModeTrajet.entries.forEach { m -> Puce(m.nom, m.picto, m == mode, Couleurs.bleu) { it.changeMode(m) } }
+        ModeTrajet.entries.forEach { m -> Puce(m.nom, m.picto, m == mode, Couleurs.accent) { it.changeMode(m) } }
     }
     Spacer(Modifier.height(12.dp))
     when {
@@ -81,18 +82,29 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
         Section("Étapes")
         etapes.forEachIndexed { i, e ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Picto("flag-variant", Couleurs.ambre, 20.dp)
+                Picto("flag-variant", Couleurs.trajetEtape, 20.dp)
                 Spacer(Modifier.width(10.dp))
                 Texte(e.nom, Couleurs.texte, 15.sp, Modifier.weight(1f), lignes = 1)
                 Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { it.retireEtape(i) }.semantics { contentDescription = "Retirer l'étape" },
                     contentAlignment = Alignment.Center) { Picto("delete-outline", Couleurs.pale, 20.dp) }
             }
         }
-        if (etapes.size < 3) Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picto("map-marker-plus", Couleurs.bleu, 20.dp)
-            Spacer(Modifier.width(10.dp))
-            Texte("Ajouter une étape : un appui long sur la carte", Couleurs.pale, 14.sp)
+        if (etapes.size < 3) LigneChercherEtape { etat.chercherEtape() }
+    }
+}
+
+/** « Chercher une étape » (12 décembre) : la recherche s'ouvre par-dessus ; l'appui long sur la carte marche toujours. */
+@Composable
+internal fun LigneChercherEtape(onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick)
+        .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Picto("map-marker-plus", Couleurs.accent, 20.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Texte("Chercher une étape", Couleurs.accent, 15.sp, poids = FontWeight.Medium)
+            Texte("ou un appui long sur la carte", Couleurs.pale, 13.sp)
         }
+        Picto("magnify", Couleurs.accent, 20.dp)
     }
 }
 
@@ -117,17 +129,17 @@ fun PiedPanneauItineraires(etat: ExplorerEtat) {
 @Composable
 internal fun CompteARebours(secondes: Int, libelle: String?, onAttendre: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
-    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(forme).background(Couleurs.teinte(Couleurs.bleu, 0.14f))
-        .border(1.dp, Couleurs.bleu.copy(alpha = .45f), forme).clickable(role = Role.Button, onClick = onAttendre)
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(forme).background(Couleurs.teinte(Couleurs.accent, 0.14f))
+        .border(1.dp, Couleurs.accent.copy(alpha = .45f), forme).clickable(role = Role.Button, onClick = onAttendre)
         .semantics { contentDescription = "Départ dans $secondes secondes. Toucher pour attendre." }
         .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Picto("timer-sand", Couleurs.bleu, 20.dp)
+        Picto("timer-sand", Couleurs.accent, 20.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Texte("Départ dans $secondes s", Couleurs.texte, 16.sp, poids = FontWeight.Medium, lignes = 1)
             libelle?.let { l -> Texte(l, Couleurs.pale, 13.sp, lignes = 1) }
         }
-        Texte("Attendre", Couleurs.bleu, 14.sp, poids = FontWeight.Medium)
+        Texte("Attendre", Couleurs.accent, 14.sp, poids = FontWeight.Medium)
     }
 }
 
@@ -140,10 +152,10 @@ internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnule
             .clickable(role = Role.Button, onClick = onAnnuler), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Texte("Annuler", Couleurs.texte, 17.sp, poids = FontWeight.Medium)
         }
-        Row(Modifier.weight(1f).height(54.dp).clip(forme).background(if (partirPossible) Couleurs.bleu else Couleurs.carte2)
+        Row(Modifier.weight(1f).height(54.dp).clip(forme).background(if (partirPossible) Couleurs.accent else Couleurs.carte2)
             .clickable(enabled = partirPossible, role = Role.Button, onClick = onPartir),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            val c = if (partirPossible) Couleurs.fond else Couleurs.sourd
+            val c = if (partirPossible) Couleurs.accentEncre else Couleurs.sourd
             Picto("navigation-variant", c, 22.dp)
             Spacer(Modifier.width(8.dp))
             Texte(if (departDans != null) "Partir · $departDans s" else "Partir", c, 17.sp, poids = FontWeight.Medium)
@@ -157,12 +169,12 @@ internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnule
 private fun CarteChoix(c: ChoixVu, choisi: Boolean, mode: ModeTrajet, onClick: () -> Unit) {
     val forme = RoundedCornerShape(16.dp)
     val r = c.option.route
-    Column(Modifier.fillMaxWidth().clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.bleu, 0.14f) else Couleurs.carte2)
-        .border(1.dp, if (choisi) Couleurs.bleu.copy(alpha = 0x99 / 255f) else Couleurs.trait, forme)
+    Column(Modifier.fillMaxWidth().clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.accent, 0.14f) else Couleurs.carte2)
+        .border(1.dp, if (choisi) Couleurs.accent.copy(alpha = 0x99 / 255f) else Couleurs.trait, forme)
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Texte(c.option.libelle, Couleurs.texte, 17.sp, Modifier.weight(1f), lignes = 1)
-            Texte(Formats.duree(r.dureeS), if (choisi) Couleurs.bleu else Couleurs.texte, 24.sp, poids = FontWeight.Light)
+            Texte(Formats.duree(r.dureeS), if (choisi) Couleurs.accent else Couleurs.texte, 24.sp, poids = FontWeight.Light)
         }
         val routes = r.etapes.flatMap { e -> e.numeros }.distinct().take(3).joinToString(", ")
         Texte(listOf(Formats.distance(r.distanceM), routes).filter { s -> s.isNotEmpty() }.joinToString(" · "), Couleurs.pale, 13.sp, lignes = 1)

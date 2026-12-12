@@ -119,6 +119,25 @@ object Epingles {
         )
     }
 
+    /**
+     * Croquis 108 : l'épingle d'un arrêt dit son mode par sa forme, même sans couleur : carré net pour le train et le
+     * RER, rond pour le métro, carré aux coins ronds pour le tram, goutte plus petite pour le bus et le bateau. null :
+     * un autre pictogramme (le panneau des transports).
+     */
+    fun contourArret(picto: String?): List<Trait>? = when (picto) {
+        "train" -> carre(3.0)
+        "subway-variant" -> listOf(Trait.Arc(24.0, 24.0, 18.0, 90 + Math.toDegrees(0.28), 360 - 2 * Math.toDegrees(0.28)), Trait.Ligne(24.0, 55.0), Trait.Ferme)
+        "tram" -> carre(12.0)
+        "bus", "ferry" -> listOf(
+            Trait.Va(24.0, 55.0), Trait.Courbe3(21.0, 48.0, 9.0, 42.0, 9.0, 28.0), Trait.Arc(24.0, 28.0, 15.0, 180.0, 180.0),
+            Trait.Courbe3(39.0, 42.0, 27.0, 48.0, 24.0, 55.0), Trait.Ferme,
+        )
+        else -> null
+    }
+
+    /** La hauteur du centre du pictogramme d'une épingle d'arrêt (la goutte du bus le porte plus bas). */
+    fun centreArret(picto: String?): Double = if (picto == "bus" || picto == "ferry") 28.0 else 24.0
+
     /** Le nom d'une image d'épingle (le site : « igl|famille|pictogramme »). */
     fun image(f: Famille, picto: String): String = "igl|${f.cle}|$picto"
 
@@ -254,10 +273,10 @@ object Epingles {
     }
 
     /**
-     * Les arrêts et les gares de Mapbox (« transit_stop_label ») en épingles des transports, leur nom dessous
+     * Les arrêts et les gares de Mapbox (« transit_stop_label ») en épingles des transports
      * (igor-transit-stops du site) : dès le zoom 13, les bus dès 15, pas les entrées. [insignes] : les stations
      * d'igor-geo sont dessinées (leurs épingles, leurs lignes dessous) ; les épingles de Mapbox leur laissent la
-     * place, les noms restent, de près seulement (15,2) (le bac garde la sienne).
+     * place (le bac garde la sienne). Leur nom n'est jamais écrit (choix de l'utilisateur, 12 décembre).
      */
     fun calqueArrets(eteintes: Set<Famille>, insignes: Boolean): String = buildJsonObject {
         put("id", CALQUE_ARRETS); put("type", "symbol"); put("source", SOURCE_MAPBOX); put("source-layer", "transit_stop_label")
@@ -266,20 +285,14 @@ object Epingles {
         put("layout", buildJsonObject {
             put("icon-image", imageArrets(insignes)); put("icon-size", tailleFixe(13.0, 0.8, 16.0, 1.1, 18.0, 1.35))
             put("icon-anchor", "bottom"); put("icon-allow-overlap", false)
-            // Le nom : de près seulement (15,2), sous les lignes qu'écrit l'épingle d'Igor quand elle est là.
-            put("text-field", a("step", a("zoom"), "", Gares.ZOOM_REFS, get("name"))); put("text-size", 11.5); put("text-anchor", "top")
-            put("text-offset", decalageNomArret(insignes)); put("text-optional", true)
+            // Pas de nom (12 décembre) : la carte n'écrit que les lignes, sous l'épingle d'Igor.
             put("symbol-sort-key", a("match", get("mode"), "bus", 2, 1))
             put("visibility", visible(arretsVisibles(eteintes)))
         })
         put("paint", buildJsonObject {
-            put("text-color", "#e3eaff"); put("text-halo-color", "#111a2e"); put("text-halo-width", 1.4)
-            put("icon-emissive-strength", 1); put("text-emissive-strength", 1)
+            put("icon-emissive-strength", 1)
         })
     }.toString()
-
-    /** Le nom d'un arrêt : sous la pointe ; une ligne plus bas quand l'épingle d'Igor écrit ses lignes dessous. */
-    fun decalageNomArret(insignes: Boolean): JsonArray = if (insignes) a(0, 1.3) else a(0, 0.2)
 
     fun imageArrets(insignes: Boolean): JsonArray {
         fun t(p: String) = image(Famille.TRANSPORT, p)

@@ -32,8 +32,8 @@ object Gares {
     /** Les couleurs claires du site, sur lesquelles l'insigne s'écrit en sombre. */
     private val CLAIRES = setOf("#FFCE00", "#D5C900", "#F3A4BA", "#98D4E2", "#CEADD2", "#E3B32A", "#83C491")
 
-    /** Faut-il demander les carreaux ? Le calque des lignes (dès 9,5), ou les stations avec les lieux (dès 12,5). */
-    fun voulu(calque: Boolean, stations: Boolean, zoom: Double): Boolean = (calque && zoom >= ZOOM_LIGNES) || (stations && zoom >= ZOOM_STATIONS)
+    /** Faut-il demander les carreaux ? Le calque des lignes (dès 9,5), ou les stations avec les lieux (dès 11, les gares). */
+    fun voulu(calque: Boolean, stations: Boolean, zoom: Double): Boolean = (calque && zoom >= ZOOM_LIGNES) || (stations && zoom >= ZOOM_GARES)
 
     /** Jamais plus de stations dessinées à la fois (les plus proches du centre de la vue). */
     const val MAX_STATIONS = 300
@@ -46,8 +46,29 @@ object Gares {
      */
     fun picto(mode: String): String = when (mode) { "subway" -> "subway-variant"; "tram" -> "tram"; "bus" -> "bus"; else -> "train" }
 
-    /** Le zoom à partir duquel une station se montre : 12,5 pour les gares, le métro, le RER, le tram ; 15 pour les bus. */
-    fun zoomMin(mode: String): Double = if (mode == "bus") ZOOM_BUS else ZOOM_STATIONS
+    /** Train, RER et Transilien se montrent dès ce zoom (croquis 108). */
+    const val ZOOM_GARES = 11.0
+    /** Le tram dès ce zoom (croquis 108). */
+    const val ZOOM_TRAM = 13.5
+
+    /** Le zoom à partir duquel une station se montre (croquis 108) : 11 les gares, 12,5 le métro, 13,5 le tram, 15 le bus. */
+    fun zoomMin(mode: String): Double = when (mode) {
+        "bus" -> ZOOM_BUS
+        "tram" -> ZOOM_TRAM
+        "subway" -> ZOOM_STATIONS
+        else -> ZOOM_GARES
+    }
+
+    /**
+     * La couleur de l'épingle d'un mode (croquis 108) : une teinte discrète par mode, lisible de jour comme de nuit sous
+     * son bord blanc ; les couleurs officielles des lignes restent dans les pastilles dessous.
+     */
+    fun couleurEpingle(mode: String): String = when (mode) {
+        "subway" -> "#3B7FCC"
+        "tram" -> "#1C9A88"
+        "bus" -> "#727986"
+        else -> "#4A586E"
+    }
 
     /**
      * Les stations à dessiner maintenant : celles que ce zoom montre ([zoomMin]), dans la vue élargie d'une fois sa
@@ -151,6 +172,59 @@ object Gares {
         return if (parMode.isBlank()) sorte else "$sorte · $parMode"
     }
 
+    /** La famille d'un mode de station (calque des lignes) ou de passage (igor-geo, en français) ; null si inconnu. */
+    private fun famille(mode: String): String? = when (java.text.Normalizer.normalize(mode.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")) {
+        "subway", "metro" -> "metro"
+        "bus", "noctilien", "navette" -> "bus"
+        "tram", "tramway", "light_rail" -> "tram"
+        "ferry", "bateau", "navibus" -> "bateau"
+        "rer" -> "rer"
+        "transilien" -> "transilien"
+        "train", "rail", "ter", "grandes lignes" -> "train"
+        else -> null
+    }
+
+    private fun numero(ref: String): String = ref.uppercase().filter(Char::isLetterOrDigit).let { r ->
+        if (r.length > 1 && (r[0] == 'M' || r[0] == 'T') && r[1].isDigit()) r.drop(1) else r
+    }
+
+    /**
+     * Les passages de la station touchée seulement (12 décembre) : igor-geo lit toute la zone d'arrêt Navitia, où le
+     * métro, les bus voisins et le RER portent le même nom. On garde les modes de la station, puis, si l'un des passages
+     * porte un de ses numéros de ligne, ceux-là seulement. Sans station connue, ou sans aucun mode reconnu, rien ne part.
+     */
+    fun pourStation(departs: List<Depart>, s: Station?): List<Depart> {
+        if (s == null || departs.none { famille(it.mode) != null }) return departs
+        val lignes = s.lignes.ifEmpty { listOf(LigneDeStation(s.mode, s.badge, s.couleur)) }
+        val familles = lignes.mapNotNull { famille(it.mode) }.toSet().ifEmpty { setOfNotNull(famille(s.mode)) }
+        if (familles.isEmpty()) return departs
+        val memeMode = departs.filter { famille(it.mode) in familles }
+        return familles.flatMap { f ->
+            // Les numéros du même mode seulement : le bus « 4 » voisin n'est pas le métro 4 de la station.
+            val numeros = lignes.filter { famille(it.mode) == f }.map { numero(it.ref) }.filter(String::isNotEmpty).toSet()
+            val ceux = memeMode.filter { famille(it.mode) == f }
+            val siens = ceux.filter { numero(it.ligne) in numeros }
+            if (siens.isEmpty() || numeros.isEmpty()) ceux else siens
+        }.let { garde -> memeMode.filter { it in garde } }
+    }
+
+    /** Les correspondances proposées sous une fiche : 300 m au plus, quatre au plus. */
+    const val RAYON_CORRESPONDANCES_M = 300.0
+    const val MAX_CORRESPONDANCES = 4
+
+    /**
+     * Les correspondances d'une station (croquis 108) : les autres arrêts chargés autour, à [rayon] mètres au plus, les
+     * plus proches d'abord, chacun avec sa distance. Un même arrêt (même mode, mêmes lignes) n'est proposé qu'une fois.
+     */
+    fun correspondances(s: Station, autour: List<Station>, rayon: Double = RAYON_CORRESPONDANCES_M, max: Int = MAX_CORRESPONDANCES): List<Pair<Station, Double>> {
+        val vus = HashSet<String>()
+        return autour.asSequence().filter { id(it) != id(s) }
+            .map { it to Distance.metres(s.position, it.position) }.filter { it.second <= rayon }
+            .sortedBy { it.second }
+            .filter { (o, _) -> o.refs.isBlank() || (!(o.mode == s.mode && o.refs == s.refs) && vus.add(o.mode + "|" + o.refs)) }
+            .take(max).toList()
+    }
+
     fun billet(s: Station): Boolean = s.mode in FERRE || s.lignes.any { it.mode in FERRE }
 
     private fun nomLigne(d: Depart): String {
@@ -182,11 +256,14 @@ object Gares {
         }
     }
 
-    /** Lignes et stations de plusieurs carreaux : chaque station une fois, les bus seulement de près. */
-    fun dessin(tuiles: List<LignesTransport>, zoom: Double): DessinTransports {
+    /**
+     * Lignes et stations de plusieurs carreaux : chaque station une fois, tous les modes. Le zoom ne trie qu'à
+     * l'affichage ([aMontrer]) : les correspondances d'une fiche voient les bus et les trams même de loin.
+     */
+    fun dessin(tuiles: List<LignesTransport>): DessinTransports {
         val vues = HashSet<String>()
         val stations = tuiles.flatMap { it.stations }.filter { s ->
-            (s.mode != "bus" || zoom >= ZOOM_BUS) && vues.add("%.4f,%.4f,%s".format(java.util.Locale.ROOT, s.position.lon, s.position.lat, s.badge))
+            vues.add("%.4f,%.4f,%s".format(java.util.Locale.ROOT, s.position.lon, s.position.lat, s.badge))
         }
         return DessinTransports(tuiles.flatMap { it.lignes }, stations)
     }
@@ -195,7 +272,7 @@ object Gares {
      * Les paliers de zoom où la carte change ce qu'elle dessine (lignes, stations, numéros, bus, noms ; incidents) :
      * le moteur prévient les écrans dès qu'un palier est franchi, sans attendre la fin du geste.
      */
-    val PALIERS = listOf(ZOOM_LIGNES, Alertes.ZOOM_INCIDENTS, ZOOM_STATIONS, ZOOM_NUMEROS, Alertes.ZOOM_TOUS_INCIDENTS, ZOOM_BUS, ZOOM_REFS).sorted()
+    val PALIERS = listOf(ZOOM_LIGNES, Alertes.ZOOM_INCIDENTS, ZOOM_GARES, ZOOM_STATIONS, ZOOM_TRAM, ZOOM_NUMEROS, Alertes.ZOOM_TOUS_INCIDENTS, ZOOM_BUS, ZOOM_REFS).sorted()
 
     /** Le palier d'un zoom : combien de seuils il a passés (0 : sous tous). */
     fun palier(zoom: Double): Int = PALIERS.count { zoom >= it }

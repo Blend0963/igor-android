@@ -44,10 +44,12 @@ data class Teinte(
     companion object {
         val SOMBRE = Teinte(hex(PaletteExplorer.FOND), hex(PaletteExplorer.CARTE), hex(PaletteExplorer.CARTE2),
             hex(PaletteExplorer.TRAIT), hex(PaletteExplorer.TEXTE), hex(PaletteExplorer.PALE), hex(PaletteExplorer.SOURD), false)
-        val AUBE = Teinte(hex("#FFF0E8"), hex("#FFF3EC"), hex("#FBE3D8"), hex("#EFCFC2"), hex("#3A2A28"), hex("#6E5650"), hex("#9C7E76"), true)
-        val JOUR = Teinte(hex("#F8F6F2"), hex("#FBFAF7"), hex("#EFECE6"), hex("#E2DED6"), hex("#1E1D1B"), hex("#5E5A53"), hex("#8A857D"), true)
-        val CREPUSCULE = Teinte(hex("#30272E"), hex("#3A2F37"), hex("#4A3C45"), hex("#56454F"), hex("#F3E6DF"), hex("#B8A2A5"), hex("#8A767A"), false)
-        val NUIT = Teinte(hex("#121927"), hex("#182030"), hex("#222C3F"), hex("#2A3549"), hex("#E6EAF2"), hex("#A0AABE"), hex("#6E7890"), false)
+        // Croquis 107 : la feuille un cran plus claire que le sol Mapbox le jour, un cran plus sombre la nuit ; les tuiles
+        // un cran entre les deux, un filet fin ; l'encre brun-noir le jour, blanc bleuté la nuit.
+        val AUBE = Teinte(hex("#FFF6EF"), hex("#FFF6EF"), hex("#F8E9DF"), hex("#EBD6CA"), hex("#3A2A28"), hex("#6E5650"), hex("#9C7E76"), true)
+        val JOUR = Teinte(hex("#FAF8F5"), hex("#FAF8F5"), hex("#F1EEE9"), hex("#E4DFD8"), hex("#1F1D1A"), hex("#6A655E"), hex("#9A948C"), true)
+        val CREPUSCULE = Teinte(hex("#2B2430"), hex("#2B2430"), hex("#362D3B"), hex("#43384A"), hex("#F3E6DF"), hex("#B8A2A5"), hex("#8A767A"), false)
+        val NUIT = Teinte(hex("#1B1F2D"), hex("#1B1F2D"), hex("#242939"), hex("#2F3547"), hex("#E8EAF1"), hex("#A2A8BA"), hex("#6F768A"), false)
 
         /** La teinte d'une lumière de la carte ; null (thème Igor, un de mes thèmes) : la palette d'Igor. */
         fun de(lumiere: Eclairage?): Teinte = when (lumiere) {
@@ -94,6 +96,19 @@ object Couleurs {
         get() = if (LocalTeinte.current.claire) CouleursTrajet.Teintes.CLAIRES else CouleursTrajet.Teintes.SOMBRES
     val trajetEtape: Color @Composable @ReadOnlyComposable get() = hex(teintesTrajet.etape)
     val trajetArrivee: Color @Composable @ReadOnlyComposable get() = hex(teintesTrajet.arrivee)
+    /** La couleur des actions (boutons, choix, puces choisies) : le violet du trajet (12 décembre). */
+    val accent: Color @Composable @ReadOnlyComposable get() = trajetArrivee
+    /** L'encre posée sur une action pleine (croquis 107) : blanche sur le violet du jour, sombre sur celui de la nuit. */
+    val accentEncre: Color @Composable @ReadOnlyComposable get() = encreSur(accent)
+
+    /** La couleur d'une famille sur un pictogramme (croquis 107) : assombrie sur une teinte claire, pour se lire sur le papier. */
+    val lisible: (Color) -> Color @Composable @ReadOnlyComposable get() {
+        val claire = LocalTeinte.current.claire
+        return { k -> if (claire) Color(k.red * 0.8f, k.green * 0.8f, k.blue * 0.8f, k.alpha) else k }
+    }
+
+    /** L'encre lisible sur une couleur pleine : sombre sur une couleur claire (le violet de nuit, l'ambre), blanche sinon. */
+    fun encreSur(k: Color): Color = if (0.2126f * k.red * k.red + 0.7152f * k.green * k.green + 0.0722f * k.blue * k.blue > 0.3f) hex("#1A1426") else Color.White
 
     /** « color-mix(k p %, carte2) » du croquis : une tuile teintée. */
     @Composable @ReadOnlyComposable

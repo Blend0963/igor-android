@@ -105,13 +105,13 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
 
     /** La feuille fermée (glissée, croix) : pendant le choix, le choix est abandonné avec elle. */
     fun fermePanneaux() {
-        if (panneaux.ouvert.value == Panneau.ITINERAIRES && !guidage.actif.value) itineraires.annuler()
+        if (panneaux.contient(Panneau.ITINERAIRES) && !guidage.actif.value) itineraires.annuler()
         panneaux.fermeTout()
     }
 
     /** Un onglet de la barre du bas : pendant le choix, le choix est abandonné (on ne pourrait plus y revenir). */
     fun onglet(p: Panneau) {
-        if (panneaux.ouvert.value == Panneau.ITINERAIRES && !guidage.actif.value) itineraires.annuler()
+        if (panneaux.contient(Panneau.ITINERAIRES) && !guidage.actif.value) itineraires.annuler()
         panneaux.bascule(p)
     }
 

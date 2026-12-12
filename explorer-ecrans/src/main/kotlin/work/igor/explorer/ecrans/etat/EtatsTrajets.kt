@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Carnet
 import work.igor.commun.explorer.Departs
 import work.igor.commun.explorer.DessinTransports
@@ -55,12 +56,12 @@ class EtatTransports {
 
     fun oublie() { position.value = null; station.value = null; departs.value = null; nom.value = "" }
 
-    /** transit?lat&lon&name ; une panne devient un « indisponible », jamais une erreur. */
+    /** transit?lat&lon&name, gardé aux passages de la station touchée ([Gares.pourStation]) ; une panne devient un « indisponible », jamais une erreur. */
     suspend fun lisPassages(geo: Geo?) {
         val p = position.value ?: return
         if (geo == null) return
         val q = mapOf("lat" to "%.6f".format(java.util.Locale.ROOT, p.lat), "lon" to "%.6f".format(java.util.Locale.ROOT, p.lon), "name" to nom.value.take(80))
-        departs.value = essaie { Lecture.departs(geo.get("transit", q)) }.getOrElse { Departs(true, false, mot(it), null, emptyList(), emptyList(), null) }
+        departs.value = essaie { Lecture.departs(geo.get("transit", q)).let { d -> d.copy(departs = Gares.pourStation(d.departs, station.value)) } }.getOrElse { Departs(true, false, mot(it), null, emptyList(), emptyList(), null) }
         departs.value?.arret?.nom?.takeIf { it.isNotBlank() && nom.value.isBlank() }?.let { nom.value = it }
     }
 

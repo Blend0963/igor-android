@@ -82,17 +82,18 @@ internal fun PhraseIgor(t: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Un bouton de panneau (.btn, 62 dp ; .btn.main : teinté bleu). */
+/** Un bouton de panneau (.btn, 62 dp ; .btn.main : teinté violet). */
 @Composable
-internal fun BoutonPanneau(nom: String, picto: String, modifier: Modifier = Modifier, principal: Boolean = false, k: Color = Couleurs.bleu, onClick: () -> Unit) {
+internal fun BoutonPanneau(nom: String, picto: String, modifier: Modifier = Modifier, principal: Boolean = false, k: Color = Couleurs.accent, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
-    val c = if (principal) k else Couleurs.texte
+    // Croquis 107 : l'action principale est pleine, son encre lisible dessus.
+    val c = if (principal) Couleurs.encreSur(k) else Couleurs.texte
     Column(
-        modifier.height(62.dp).clip(forme).background(if (principal) Couleurs.teinte(k, 0.22f) else Couleurs.carte2)
-            .border(1.dp, if (principal) k.copy(alpha = .65f) else Couleurs.trait, forme).clickable(role = Role.Button, onClick = onClick),
+        modifier.height(62.dp).clip(forme).background(if (principal) k else Couleurs.carte2)
+            .border(1.dp, if (principal) k else Couleurs.trait, forme).clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Picto(picto, if (principal) k else Couleurs.pale, 20.dp)
+        Picto(picto, if (principal) c else Couleurs.pale, 20.dp)
         Spacer(Modifier.height(5.dp))
         Texte(nom, c, 13.sp, lignes = 1)
     }

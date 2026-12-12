@@ -174,5 +174,34 @@ data class DispositionVivant(val lignesPhrase: Int, val bande: Boolean, val rang
             else listOf(DispositionVivant(3, false, 2), DispositionVivant(2, false, 2), DispositionVivant(2, false, 1))
             return essais.firstOrNull { place(it.lignesPhrase, it.bande, it.rangees) } ?: DispositionVivant(2, false, 0)
         }
+
+        /**
+         * Les lignes que la phrase peut prendre (12 décembre : plus de « … » quand la place est là) : la hauteur moins le
+         * cadre, l'en-tête, la bande et les rangées vraiment montrées ; deux au moins, huit au plus.
+         */
+        fun lignesPossibles(hauteur: Float, bande: Boolean, rangees: Int, alerte: Boolean = false, ligne: Float = LIGNE): Int {
+            val reste = hauteur - CADRE - ENTETE - 6f - (if (bande) BANDE else 0f) - rangees * RANGEE - (if (alerte) 4f else 0f)
+            return (reste / ligne).toInt().coerceIn(2, 8)
+        }
+
+        /** Les tailles essayées pour que la phrase tienne entière : 17, puis 15, puis 13,5. */
+        val TAILLES = listOf(17f, 15f, 13.5f)
+
+        /**
+         * Comment la phrase tient entière (12 décembre : plus de « … ») : la plus grande taille où elle tient avec la
+         * bande, sinon sans la bande ; [lignesA] dit combien de lignes elle prend à une taille. Rien ne tient : la plus
+         * petite taille, sans la bande, coupée aux lignes possibles.
+         */
+        fun placePhrase(hauteur: Float, bande: Boolean, rangees: Int, alerte: Boolean, lignesA: (Float) -> Int): PlacePhrase {
+            for (avec in if (bande) listOf(true, false) else listOf(false)) for (t in TAILLES) {
+                val n = lignesA(t)
+                if (n <= lignesPossibles(hauteur, avec, rangees, alerte, t * 1.3f)) return PlacePhrase(t, n, avec)
+            }
+            val t = TAILLES.last()
+            return PlacePhrase(t, lignesPossibles(hauteur, false, rangees, alerte, t * 1.3f), false)
+        }
     }
 }
+
+/** La taille de la phrase, ses lignes, et si la bande météo reste. */
+data class PlacePhrase(val taille: Float, val lignes: Int, val bande: Boolean)

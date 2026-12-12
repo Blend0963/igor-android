@@ -54,5 +54,14 @@ class EtatPanneaux {
         return true
     }
 
+    /** [p] est ouvert, ou sous ce qui est ouvert (le choix de l'itinéraire sous la recherche d'une étape). */
+    fun contient(p: Panneau): Boolean = p in pile
+
+    /** Revient à [p] s'il est dans la pile (ce qui était ouvert par-dessus s'en va), sinon l'ouvre. */
+    fun revientA(p: Panneau) {
+        if (p in pile) while (pile.last() != p) pile.removeLast() else pile.addLast(p)
+        _ouvert.value = p
+    }
+
     fun fermeTout() { pile.clear(); _ouvert.value = null }
 }

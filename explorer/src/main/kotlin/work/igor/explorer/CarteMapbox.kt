@@ -86,6 +86,7 @@ import work.igor.commun.explorer.StylesCarte
 import work.igor.commun.explorer.ThemeApplique
 import work.igor.commun.explorer.ThemeCarte
 import work.igor.commun.explorer.guidage.DegradeTrafic
+import work.igor.commun.explorer.guidage.LargeurTrace
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
@@ -396,7 +397,6 @@ class CarteMapbox(
         regle(s, Epingles.CALQUE_LIEUX, "icon-size", valeur(Epingles.tailleMapbox(enVoiture).toString()))
         regle(s, Epingles.CALQUE_ARRETS, "visibility", visible(Epingles.arretsVisibles(eteintes)))
         regle(s, Epingles.CALQUE_ARRETS, "icon-image", valeur(Epingles.imageArrets(insignes).toString()))
-        regle(s, Epingles.CALQUE_ARRETS, "text-offset", valeur(Epingles.decalageNomArret(insignes).toString()))
         regle(s, Epingles.CALQUE_VUES, "visibility", visible(Epingles.vuesVisibles(eteintes)))
         regle(s, Epingles.CALQUE_SOMMETS, "visibility", visible(Epingles.sommetsVisibles(eteintes)))
         regle(s, Epingles.CALQUE_SOMMETS, "text-color", Value.valueOf(if (clair) "#28323d" else "#e9e4da"))
@@ -820,6 +820,9 @@ class CarteMapbox(
                     lineColor(Expression.get("couleur")); lineWidth(Expression.get("largeur")); lineDasharray(listOf(1.5, 1.5))
                     lineEmissiveStrength(1.0)
                 })
+                // L'itinéraire épouse la route : sa largeur et celle de son halo suivent le zoom (LargeurTrace).
+                valeur(LargeurTrace.expression())?.let { s.setStyleLayerProperty(l, "line-width", it) }
+                valeur(LargeurTrace.expression(2.2))?.let { s.setStyleLayerProperty("$l-halo", "line-width", it) }
                 // Le numéro d'une ligne, le nom d'un sentier, écrits le long.
                 pose(s, CalquesPoints.textes("$l-texte", l))
                 s.addSource(geoJsonSource(p) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
@@ -901,7 +904,7 @@ class CarteMapbox(
     private fun ligneEnFeature(l: LigneCarte): Feature =
         Feature.fromGeometry(LineString.fromLngLats(l.points.map { Point.fromLngLat(it.lon, it.lat) })).apply {
             addStringProperty("id", l.id); addStringProperty("couleur", l.couleur); addNumberProperty("largeur", l.largeurDp)
-            addBooleanProperty("pointillee", l.pointillee); addBooleanProperty("halo", l.halo)
+            addBooleanProperty("pointillee", l.pointillee); addBooleanProperty("halo", l.halo); addBooleanProperty("echelle", l.echelle)
             addStringProperty("lisere", l.lisere.orEmpty()); addStringProperty("texte", l.texte.orEmpty())
         }
 

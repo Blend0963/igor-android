@@ -53,7 +53,7 @@ fun BarreDuBas(ouvert: Panneau?, onOnglet: (Panneau) -> Unit, modifier: Modifier
                     Picto(p.picto, c, 22.dp)
                     Texte(p.nom, c, 12.5.sp, lignes = 1)
                     Spacer(Modifier.weight(1f))
-                    Box(Modifier.padding(bottom = 10.dp).size(22.dp, 2.dp).clip(RoundedCornerShape(2.dp)).background(if (on) Couleurs.rouge else Couleurs.carte))
+                    Box(Modifier.padding(bottom = 10.dp).size(22.dp, 2.dp).clip(RoundedCornerShape(2.dp)).background(if (on) Couleurs.accent else Couleurs.carte))
                 }
             }
         }

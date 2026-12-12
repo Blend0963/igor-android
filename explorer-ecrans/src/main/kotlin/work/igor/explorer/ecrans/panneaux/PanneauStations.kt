@@ -53,7 +53,7 @@ fun PanneauStations(etat: ExplorerEtat, ctx: ContexteExplorer) {
         Puce(carburant.nom, "fuel", true, Couleurs.vert, st::carburantSuivant)
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TriStations.entries.filter { it != TriStations.TRAJET || guidage }.forEach { t -> Puce(t.nom, null, t == tri, Couleurs.bleu) { st.trie(t) } }
+        TriStations.entries.filter { it != TriStations.TRAJET || guidage }.forEach { t -> Puce(t.nom, null, t == tri, Couleurs.accent) { st.trie(t) } }
     }
     Spacer(Modifier.height(10.dp))
     if (lignes.isEmpty()) Texte(if (enCours) "Recherche des stations…" else note ?: "", Couleurs.pale, 15.sp, Modifier.padding(vertical = 14.dp))

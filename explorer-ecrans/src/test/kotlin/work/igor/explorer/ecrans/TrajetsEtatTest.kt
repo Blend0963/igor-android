@@ -17,7 +17,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.DemandePhrase
-import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Geo
@@ -92,11 +91,11 @@ class TrajetsEtatTest {
         c.lignes[Couche.TRANSPORTS_LIGNES]!!.single().let {
             assertEquals("#E2231A", it.couleur); assertEquals(Gares.LISERE, it.lisere); assertEquals("A", it.texte)
         }
-        // La station : une épingle des transports (le panneau, sa couleur de famille), le pictogramme de son mode, pas
+        // La station : une épingle des transports (croquis 108 : la forme et la couleur de son mode), le pictogramme de son mode, pas
         // de bulle ni d'insigne ; ses lignes dessous de près seulement.
         c.points[Couche.TRANSPORTS_ARRETS]!!.single().let {
-            assertEquals(Famille.TRANSPORT, it.forme); assertEquals("train", it.picto); assertEquals(Epingles.couleur(Famille.TRANSPORT), it.couleur)
-            assertNull(it.insigne); assertNull(it.rayonDp); assertNull(it.titre); assertEquals(12.5, it.zoomMin!!, 0.0)
+            assertEquals(Famille.TRANSPORT, it.forme); assertEquals("train", it.picto); assertEquals("#4A586E", it.couleur)
+            assertNull(it.insigne); assertNull(it.rayonDp); assertNull(it.titre); assertEquals(Gares.ZOOM_GARES, it.zoomMin!!, 0.0)
         }
         assertTrue(e.transports.insignes.value)
         assertTrue(c.lieuxDuFond!!.third)
@@ -119,8 +118,8 @@ class TrajetsEtatTest {
         c.glisse(cam.copy(zoom = 15.5)); advanceTimeBy(400); runCurrent()
         assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
         assertEquals("A · 1", c.points[Couche.TRANSPORTS_ARRETS]!!.single().titre)
-        // Plus haut que 12,5 : plus de stations.
-        c.glisse(cam.copy(zoom = 12.0)); advanceTimeBy(400); runCurrent()
+        // Plus haut que 11 (croquis 108 : les gares dès 11) : plus de stations.
+        c.glisse(cam.copy(zoom = 10.5)); advanceTimeBy(400); runCurrent()
         assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
         assertFalse(e.transports.insignes.value)
         // La famille éteinte, le calque allumé : les lignes seules.

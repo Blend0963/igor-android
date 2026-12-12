@@ -51,7 +51,7 @@ fun BoutonCarte(nom: String, actif: Boolean = false, modifier: Modifier = Modifi
     val forme = RoundedCornerShape(14.dp)
     Box(
         modifier.size(taille).clip(forme).background(Couleurs.carteVoile)
-            .border(1.dp, if (actif) Couleurs.rouge.copy(alpha = 0x88 / 255f) else Couleurs.trait, forme)
+            .border(1.dp, if (actif) Couleurs.accent.copy(alpha = 0x88 / 255f) else Couleurs.trait, forme)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom },
         contentAlignment = Alignment.Center,
     ) { Column(horizontalAlignment = Alignment.CenterHorizontally) { contenu() } }
@@ -61,12 +61,12 @@ fun BoutonCarte(nom: String, actif: Boolean = false, modifier: Modifier = Modifi
 @Composable
 fun Interrupteur(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(42.dp, 24.dp).clip(RoundedCornerShape(12.dp)).background(if (allume) Couleurs.vert else Couleurs.trait)
+        modifier.size(42.dp, 24.dp).clip(RoundedCornerShape(12.dp)).background(if (allume) Couleurs.accent else Couleurs.trait)
             .clickable(role = Role.Switch) { onChange(!allume) }
             .semantics { contentDescription = nom; stateDescription = if (allume) "allumé" else "éteint" },
     ) {
         Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).offset(x = if (allume) (-3).dp else 3.dp)
-            .size(18.dp).clip(CircleShape).background(if (allume) Couleurs.fond else Couleurs.pale))
+            .size(18.dp).clip(CircleShape).background(if (allume) Couleurs.accentEncre else Couleurs.pale))
     }
 }
 

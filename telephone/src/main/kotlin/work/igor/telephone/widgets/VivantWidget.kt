@@ -209,15 +209,18 @@ fun ContenuVivantWidget(
             }
             // La phrase, dessinée en Barlow avec son mot coloré ; toucher ouvre la conversation.
             val phrase = m?.phrase ?: a.vide
-            val img = dessin.phrase(phrase, m?.mot, couleur(ton), largeur, disp.lignesPhrase)
+            // Entière (12 décembre) : la plus grande taille qui tient, la bande s'efface s'il le faut ; « … » en dernier recours.
+            val place = DispositionVivant.placePhrase(taille.height.value, meteo != null && disp.bande, rangees.size, alerte) { t -> dessin.lignesDe(phrase, largeur, t) }
+            val img = dessin.phrase(phrase, m?.mot, couleur(ton), largeur, place.lignes, place.taille)
+            val hPhrase = img.height / dessin.echelle
             // Les marges sont des espaces à part : en Glance, une marge intérieure serre l'image (déformée par FillBounds).
             Spacer(GlanceModifier.height(4.dp))
-            Image(ImageProvider(img), phrase, GlanceModifier.width(largeur.dp).height((img.height / dessin.echelle).dp)
+            Image(ImageProvider(img), phrase, GlanceModifier.width(largeur.dp).height(hPhrase.dp)
                 .clickable(OuvreWidget.conversation()), contentScale = ContentScale.FillBounds)
-            if (meteo != null && disp.bande) {
-                // La bande prend la place qui reste (jusqu'à 30 dp de plus) : les cases suivent juste dessous, comme au croquis.
-                val utilise = 24f + 24f + 4f + img.height / dessin.echelle + 8f + BANDE_DP + rangees.size * (CASE_DP + 8f) + (if (alerte) 4f else 0f)
-                val hb = BANDE_DP + (taille.height.value - utilise).coerceIn(0f, 30f)
+            if (meteo != null && place.bande) {
+                // La bande remplit toute la place qui reste (12 décembre : pas de trou sous elle).
+                val utilise = 24f + 24f + 4f + hPhrase + 8f + BANDE_DP + rangees.size * (CASE_DP + 8f) + (if (alerte) 4f else 0f)
+                val hb = BANDE_DP + (taille.height.value - utilise - 2f).coerceAtLeast(0f)
                 val b = dessin.bande(meteo, largeur, hb, couleur(ton))
                 Spacer(GlanceModifier.height(8.dp))
                 Image(ImageProvider(b), "Météo : ${BandeMeteo.temperature(meteo) ?: ""} ${BandeMeteo.titre(meteo)}",
