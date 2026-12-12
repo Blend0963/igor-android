@@ -107,7 +107,9 @@ fun DrawScope.peinsDessin(
             scale(if (d.miroir) -1f else 1f, 1f, pivot = Offset((d.largeur / 2).toFloat(), 0f)) {
                 if (halo > 0f) for (f in d.formes) {
                     val axe = when { f is Forme.Fleche && f.encre == Encre.Chemin -> f.axe; f is Forme.Trait && f.chemin && f.encre == Encre.Chemin -> f.d; else -> null } ?: continue
-                    drawPath(trace(axe), chemin.copy(alpha = 0.22f * halo * alpha), style = Stroke(16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    // Sur une case pleine, l'encre est sombre : la lueur y est blanche et discrète, jamais une ombre.
+                    val lueur = if (plein) Color.White.copy(alpha = 0.3f * halo * alpha) else chemin.copy(alpha = 0.22f * halo * alpha)
+                    drawPath(trace(axe), lueur, style = Stroke(16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 for (f in d.formes) {
                     when (f) {
@@ -175,7 +177,7 @@ fun DrawScope.peinsManoeuvre(
     trace: Float = 1f, halo: Float = 0f, mesure: TextMeasurer? = null, police: FontFamily? = null, plein: Boolean = false,
 ) = peinsDessin(d, x, y, cote / 48f, chemin, fond, trace, halo, 1f, mesure, police, plein)
 
-/** Les couleurs neutres de la barre des voies : sombres par défaut ; Explorer passe celles de sa teinte (croquis 104). */
+/** Les couleurs neutres de la barre des voies : sombres par défaut ; Explorer prend aussi les sombres (croquis 119). */
 data class TeintesVoies(val fond: Color, val gris: Color, val trait: Color, val pale: Color) {
     companion object {
         val SOMBRE = TeintesVoies(CouleursFleches.fondVoies, CouleursFleches.grisVoie, CouleursFleches.trait, CouleursFleches.pale)

@@ -98,6 +98,9 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     // Rouverte par la notification « Trajet en cours » (singleTask) : revenir au mode trajet.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Une nouvelle ouverture (icône, widget, trajet) sur l'activité encore vivante : le relief repart coupé aussi.
+        // Un retour par le multitâche ou une rotation ne passent pas par ici.
+        explorer.carte.ouverture()
         hote.intent(intent)
     }
 

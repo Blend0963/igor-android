@@ -127,11 +127,19 @@ class EtatTest {
         assertEquals(setOf(work.igor.commun.explorer.Famille.MANGER), c.lieuxDuFond!!.first)
         e.carte.bascule(Calque.TRANSPORTS, true); runCurrent()
         assertTrue(Calque.TRANSPORTS in c.calques)
-        // Le relief va au moteur comme un calque, sans condition d'usage.
+        // Le relief coupé : pas de courbes de niveau.
+        assertEquals(work.igor.commun.explorer.VueRandonnee(sentiers = false, courbes = false), c.randonnee)
+        // Le relief va au moteur comme un calque, sans condition d'usage, et allume les courbes de niveau.
         e.carte.bascule(Calque.RELIEF, true); runCurrent()
+        assertEquals(true, c.randonnee?.courbes)
         assertTrue(Calque.RELIEF in c.calques)
         e.guidage.actif.value = true; runCurrent()
         assertTrue(Calque.RELIEF in c.calques)
+        // Coupé de nouveau : les courbes s'en vont ; les sentiers suivent leur seul calque.
+        e.carte.bascule(Calque.RELIEF, false); runCurrent()
+        assertEquals(false, c.randonnee?.courbes)
+        e.carte.bascule(Calque.SENTIERS, true); runCurrent()
+        assertEquals(work.igor.commun.explorer.VueRandonnee(sentiers = true, courbes = false), c.randonnee)
     }
 
     @Test fun `the fade takes the light the map shows, never AUTO`() = runTest {

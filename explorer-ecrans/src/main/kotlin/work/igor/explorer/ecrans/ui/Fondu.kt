@@ -28,13 +28,15 @@ object Fondu {
     }
 
     /**
-     * Les arrêts (fraction de la hauteur, opacité) du haut vers le bas. Téléphone : bord = k, 13 % = 0,55 k, 30 % = 0,
-     * puis 62 % = 0, 84 % = 0,55 k, 100 % = k. Écran large (autoradio) : le haut à 0,7 k, le bas à k.
+     * Les arrêts (fraction de la hauteur, opacité) du haut vers le bas.
+     * - Téléphone : en haut, bord = k, 13 % = 0,55 k, 30 % = 0 ; en bas, 0 jusqu'à 70 %, 88 % = 0,55 k, 100 % = k. Le bas
+     *   commence plus loin que le croquis (relecture du 12 décembre) : la flèche du guidage, aux trois quarts de la
+     *   hauteur, reste en pleine lumière.
+     * - Écran large (autoradio, comme le croquis) : en haut, 0,7 k jusqu'à 0 à 22 % ; en bas, 0 jusqu'à 78 %, puis k.
      */
-    fun vertical(k: Float, large: Boolean): List<Pair<Float, Float>> {
-        val h = if (large) 0.7f * k else k
-        return listOf(0f to h, 0.13f to 0.55f * h, 0.30f to 0f, 0.62f to 0f, 0.84f to 0.55f * k, 1f to k)
-    }
+    fun vertical(k: Float, large: Boolean): List<Pair<Float, Float>> =
+        if (large) listOf(0f to 0.7f * k, 0.22f to 0f, 0.78f to 0f, 1f to k)
+        else listOf(0f to k, 0.13f to 0.55f * k, 0.30f to 0f, 0.70f to 0f, 0.88f to 0.55f * k, 1f to k)
 
     /** Les arrêts (fraction de la largeur, opacité) depuis la gauche, sous la colonne de l'autoradio : 0 = k, 22 % = 0,6 k, 46 % = 0. */
     fun gauche(k: Float): List<Pair<Float, Float>> = listOf(0f to k, 0.22f to 0.6f * k, 0.46f to 0f)

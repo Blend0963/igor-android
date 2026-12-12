@@ -74,7 +74,7 @@ object Couleurs {
     /** L'encre posée sur une action pleine : sombre sur le turquoise. */
     val accentEncre = encreSur(accent)
 
-    /** L'encre lisible sur une couleur pleine : sombre sur une couleur claire (le violet de nuit, l'ambre), blanche sinon. */
+    /** L'encre lisible sur une couleur pleine : sombre sur une couleur claire (le turquoise, le violet, l'ambre), blanche sinon. */
     fun encreSur(k: Color): Color = if (0.2126f * k.red * k.red + 0.7152f * k.green * k.green + 0.0722f * k.blue * k.blue > 0.3f) hex("#1A1426") else Color.White
 
     /** « color-mix(k p %, carte2) » du croquis : une tuile teintée. */

@@ -47,11 +47,10 @@ class LiaisonCarte(
         }
         // Les calques, le relief compris (un interrupteur, coupé à chaque ouverture).
         launch { ec.reglages.map { it.calques }.distinctUntilChanged().collect { carte.calques(it) } }
-        // Les sentiers de Waymarked Trails (calque Sentiers).
+        // Les sentiers de Waymarked Trails (calque Sentiers) ; les courbes de niveau avec le relief (« relief 3D, ombrage, courbes »).
         launch {
-            ec.reglages.map { Calque.SENTIERS in it.calques }.distinctUntilChanged().collect { s ->
-                carte.randonnee(VueRandonnee(SentiersWaymarked.visible(s, false), SentiersWaymarked.courbes(false)))
-            }
+            ec.reglages.map { VueRandonnee(SentiersWaymarked.visible(Calque.SENTIERS in it.calques, false), Calque.RELIEF in it.calques) }
+                .distinctUntilChanged().collect { carte.randonnee(it) }
         }
         // Le bouton 3D / 2D : chaque appui va à la carte (sans appui, elle se penche seule selon le zoom).
         launch { ec.demande3d.collect { (rang, oui) -> if (rang > 0) carte.vue3d(oui) } }

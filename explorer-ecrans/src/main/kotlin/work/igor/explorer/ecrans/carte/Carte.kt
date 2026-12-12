@@ -26,8 +26,8 @@ interface Carte {
     fun calques(actifs: Set<Calque>)
 
     /**
-     * La randonnée (conception GPS, § 6) : la couche raster des sentiers de Waymarked Trails (calque Sentiers allumé) ;
-     * les courbes de niveau ne sont plus demandées (elles suivaient le thème Randonnée, retiré) ; work.igor.commun.explorer.SentiersWaymarked.
+     * La randonnée (conception GPS, § 6) : la couche raster des sentiers de Waymarked Trails (calque Sentiers allumé) et
+     * les courbes de niveau de Mapbox dès le zoom 12 (calque Relief allumé) ; work.igor.commun.explorer.SentiersWaymarked.
      */
     fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {}
 

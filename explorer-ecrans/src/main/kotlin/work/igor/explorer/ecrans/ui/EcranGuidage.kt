@@ -281,9 +281,8 @@ private fun Ecusson(n: String) {
 private fun Voies(v: VoiesTroncon, k: Color) {
     val voies = CodeVoies.lire(ConversionGuidage.codeVoies(v))
     if (voies.isEmpty()) return
-    val t = LocalTeinte.current
-    val teintes = if (t == Teinte.SOMBRE) work.igor.fleches.TeintesVoies.SOMBRE else work.igor.fleches.TeintesVoies(t.carte2, t.sourd, t.trait, t.pale)
-    BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) { BarreDeVoies(voies, maxWidth, k, police = Barlow, teintes = teintes) }
+    // L'interface est toujours sombre (croquis 119) : les voies en teintes sombres.
+    BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) { BarreDeVoies(voies, maxWidth, k, police = Barlow, teintes = work.igor.fleches.TeintesVoies.SOMBRE) }
 }
 
 /** La limitation (panneau rond, liseré rouge) et la vitesse ; la vitesse clignote en rouge au-delà. */
