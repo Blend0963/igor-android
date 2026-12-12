@@ -206,7 +206,8 @@ fun VueLieu(
             BoutonTuile(nom, picto, Modifier.weight(if (principal) 1.3f else 1f), principal = principal, actif = nom == "Gardé", onClick = f)
         }
     }
-    if (garde != null) {
+    // Garder comme Maison ou Travail, même un lieu pas encore gardé (12 décembre).
+    if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) {
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Texte("Garder comme", Couleurs.sourd, 13.sp)
             LienTexte("Maison") { onPlace(PlaceNommee.MAISON) }

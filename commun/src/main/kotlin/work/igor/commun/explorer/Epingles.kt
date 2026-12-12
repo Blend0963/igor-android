@@ -71,11 +71,15 @@ object Epingles {
     /** Ce que le site ne redessine pas : les arrêts de bus et de tram (dessinés à part), les entrées. */
     val MAKI_EXCLUS = listOf("bus", "rail-light", "entrance")
 
-    /** Les couleurs du site (GPS_PLACE_FAM). */
+    /**
+     * Les couleurs du site (GPS_PLACE_FAM), ajustées au tracé turquoise profond (croquis 121, palette A, choisie le
+     * 12 décembre 2026) : les commerces en moutarde (ils se confondaient avec le tracé), la voiture d'un bleu plus
+     * sombre, les services en brun (ils se confondaient avec l'hébergement). Les autres familles ne changent pas.
+     */
     private val COULEURS = mapOf(
-        Famille.MANGER to "#E0784A", Famille.COURSES to "#1FA5B8", Famille.SANTE to "#25A866", Famille.VOITURE to "#2F6FD6",
+        Famille.MANGER to "#E0784A", Famille.COURSES to "#D19A1C", Famille.SANTE to "#25A866", Famille.VOITURE to "#3D5AB8",
         Famille.TRANSPORT to "#6E8494", Famille.TOURISME to "#D63A7A", Famille.NATURE to "#4F9A3A", Famille.HEBERGEMENT to "#7E57C2",
-        Famille.SERVICES to "#5C6BC0",
+        Famille.SERVICES to "#8A6E5A",
     )
 
     fun couleur(f: Famille?): String = COULEURS[f] ?: COULEUR_INCONNUE

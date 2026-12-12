@@ -61,16 +61,15 @@ object CouleursFleches {
     }
 
     /**
-     * Sur une case pleine (croquis 116 : la case de la couleur du trajet, le dessin sombre dessus) : le chemin, les
-     * drapeaux et la barrière dans l'encre sombre [encre] ; le liseré et le creux des drapeaux dans la couleur de la
-     * case [tuile] ; la route quittée, l'eau et la cabine du péage entre les deux ; le rouge du péage tel quel.
+     * Sur une case pleine (croquis 116 : la case de la couleur du trajet, le dessin sombre dessus) : le chemin et les
+     * drapeaux dans l'encre sombre [encre] ; le liseré et le creux des drapeaux dans la couleur de la case [tuile] ; la
+     * route quittée et l'eau entre les deux. Aucune autre couleur (croquis 125 : plus de rouge au péage).
      */
     fun surPlein(e: Encre, encre: Color, tuile: Color): Color = when (e) {
-        Encre.Chemin, Encre.Arrivee, Encre.Etape, Encre.Texte -> encre
+        Encre.Chemin, Encre.Arrivee, Encre.Etape -> encre
         Encre.Fond, Encre.Nuit -> tuile
-        Encre.Contexte, Encre.Pale, Encre.Eau -> lerp(tuile, encre, 0.5f)
+        Encre.Contexte, Encre.Eau -> lerp(tuile, encre, 0.5f)
         Encre.ContexteClair -> lerp(tuile, encre, 0.4f)
-        Encre.Rouge -> Color(e.argb!!)
     }
 }
 

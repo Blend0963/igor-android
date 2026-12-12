@@ -32,18 +32,23 @@ object CalquesPoints {
     /**
      * Les épingles d'une couche (les points qui ont une `forme`) : la pointe sur le lieu, le nom dessous.
      * [zoomMin] : sous ce zoom le moteur ne dessine rien de la couche, tout de suite (les stations : 12,5) ; chaque
-     * point peut demander plus (`zmin` : les bus, 15). [zoomTitres] : le texte dessous seulement à partir de ce zoom
-     * (les lignes d'une station : 15,2). Le texte ne recouvre jamais un autre texte (pas de « allow-overlap »).
+     * point peut demander plus (`zmin` : les bus, 15). Le texte ne recouvre jamais un autre texte (pas de « allow-overlap »).
+     * [sansTexte] : rien d'écrit sous les épingles (les arrêts, 13 décembre : l'épingle du mode seule).
+     * [trie] : l'ordre de dessin suit la `priorite` de chaque point (« symbol-sort-key ») ; les épingles se chevauchant
+     * toujours (« icon-allow-overlap »), la plus haute est dessinée par-dessus : le métro devant le bus.
      */
-    fun epingles(id: String, source: String, enVoiture: Boolean, zoomMin: Double? = null, zoomTitres: Double? = null): String = buildJsonObject {
+    fun epingles(id: String, source: String, enVoiture: Boolean, zoomMin: Double? = null, sansTexte: Boolean = false, trie: Boolean = false): String = buildJsonObject {
         put("id", id); put("type", "symbol"); put("source", source)
         if (zoomMin != null) put("minzoom", zoomMin)
         put("filter", if (zoomMin != null) a("all", aUn("forme"), zoomDuPoint()) else aUn("forme"))
         put("layout", buildJsonObject {
             put("icon-image", get("image")); put("icon-size", Epingles.taille(a("==", get("forme"), Famille.VOITURE.cle), enVoiture))
             put("icon-anchor", "bottom"); put("icon-allow-overlap", true)
-            put("text-field", if (zoomTitres != null) a("step", a("zoom"), "", zoomTitres, get("titre")) else get("titre"))
-            put("text-size", 11.5); put("text-anchor", "top"); put("text-offset", a(0, 0.2)); put("text-optional", true)
+            if (sansTexte) put("text-field", "") else {
+                put("text-field", get("titre"))
+                put("text-size", 11.5); put("text-anchor", "top"); put("text-offset", a(0, 0.2)); put("text-optional", true)
+            }
+            if (trie) put("symbol-sort-key", a("coalesce", get("priorite"), 0))
         })
         put("paint", buildJsonObject {
             put("text-color", PaletteExplorer.TEXTE); put("text-halo-color", PaletteExplorer.FOND); put("text-halo-width", 1.2)

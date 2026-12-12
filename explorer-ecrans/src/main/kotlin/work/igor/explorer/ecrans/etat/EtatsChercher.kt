@@ -13,6 +13,7 @@ import work.igor.commun.explorer.EtatMaison
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.FicheLieu
 import work.igor.commun.explorer.FiltreAutour
+import work.igor.commun.explorer.GenreCherche
 import work.igor.commun.explorer.Incident
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.LieuVu
@@ -33,11 +34,21 @@ class EtatRecherche {
     val historique = MutableStateFlow<List<ResultatRecherche>>(emptyList())
     /** Voiture, Transports, À pied, Vélo : gardé, et lu par les itinéraires. */
     val mode = MutableStateFlow(ModeDeplacement.VOITURE)
-    /** La tuile « Autour de vous » touchée, et ses lieux (les plus proches d'abord). */
+    /** La tuile « Autour de vous » touchée (elle s'allume). */
     val categorie = MutableStateFlow<Categorie?>(null)
+    /**
+     * Le genre de lieu cherché dans la zone regardée (12 décembre) : une tuile, ou un mot tapé (« pharmacie ») ; ses lieux
+     * dans [lieuxCategorie], les plus proches de [origine] d'abord (le centre de l'écran, ou l'utilisateur s'il y est).
+     */
+    val genre = MutableStateFlow<GenreCherche?>(null)
     val lieuxCategorie = MutableStateFlow<List<Lieu>>(emptyList())
+    val origine = MutableStateFlow<PointGeo?>(null)
     /** « Favoris » touché : la liste des lieux gardés à la place des résultats. */
     val favorisOuverts = MutableStateFlow(false)
+    /** Maison ou Travail à définir (12 décembre) : le premier lieu choisi (un résultat, la carte touchée) le devient. */
+    val aDefinir = MutableStateFlow<PlaceNommee?>(null)
+    /** La case Maison ou Travail appuyée longtemps : « Changer » ou « Retirer ». */
+    val menuMonLieu = MutableStateFlow<PlaceNommee?>(null)
 }
 
 /** Ce qu'est la fiche ouverte : un lieu, « Ce point » (la carte touchée ailleurs), la maison, un incident. */
@@ -135,6 +146,8 @@ class EtatChercher {
 fun ExplorerEtat.ecrit(texte: String) {
     recherche.texte.value = texte.take(200)
     recherche.categorie.value = null
+    recherche.genre.value = null
+    recherche.lieuxCategorie.value = emptyList()
     recherche.favorisOuverts.value = false
     if (texte.isBlank()) { recherche.resultats.value = emptyList(); recherche.message.value = null }
 }
@@ -146,19 +159,93 @@ fun ExplorerEtat.chercheMaintenant() {
 
 fun ExplorerEtat.choisisMode(m: ModeDeplacement) { recherche.mode.value = m; chercher.demande(DemandeChercher.Mode) }
 
+/** Une tuile « Autour de vous » : ses lieux dans la zone regardée (ZoneRecherche). */
 fun ExplorerEtat.ouvreCategorie(c: Categorie) {
     recherche.categorie.value = c
+    recherche.genre.value = work.igor.commun.explorer.ZoneRecherche.deCategorie(c)
     recherche.favorisOuverts.value = false
     recherche.lieuxCategorie.value = emptyList()
     chercher.demande(DemandeChercher.Categorie(c))
 }
 
-fun ExplorerEtat.basculeFavoris() { recherche.favorisOuverts.value = !recherche.favorisOuverts.value; recherche.categorie.value = null }
+fun ExplorerEtat.basculeFavoris() {
+    recherche.favorisOuverts.value = !recherche.favorisOuverts.value
+    recherche.categorie.value = null; recherche.genre.value = null
+}
 
 /** Un résultat de la recherche touché : sa fiche (et il entre dans l'historique). */
 fun ExplorerEtat.choisisResultat(r: ResultatRecherche) {
     chercher.demande(DemandeChercher.Retiens(r))
-    ouvreFiche(MoteurChercher.lieuDe(r))
+    choisisLieu(MoteurChercher.lieuDe(r))
+}
+
+/**
+ * Un lieu choisi dans la recherche ou sur la carte : sa fiche ; et si Maison ou Travail attend d'être défini, il le
+ * devient (la fiche dit « Gardé comme Travail »). Un point sans nom (« Ce point ») est gardé sous le nom de la place.
+ */
+fun ExplorerEtat.choisisLieu(l: Lieu, sorte: SorteFiche = SorteFiche.LIEU) {
+    val p = recherche.aDefinir.value.takeIf { attendMonLieu() }
+    annuleMonLieu()
+    ouvreFiche(l, sorte)
+    if (p != null) {
+        chercher.demande(DemandeChercher.Garde(if (sorte == SorteFiche.CE_POINT || l.nom.isBlank()) l.copy(nom = nomMonLieu(p)) else l, p))
+    }
+}
+
+// --- Maison et Travail (12 décembre : « il connaît ma maison, mais pas mon travail ») ---
+
+fun nomMonLieu(p: PlaceNommee): String = when (p) { PlaceNommee.MAISON -> "Maison"; PlaceNommee.TRAVAIL -> "Travail" }
+
+/** L'invite de la recherche pendant que l'on définit Maison ou Travail. */
+fun inviteMonLieu(p: PlaceNommee): String = when (p) {
+    PlaceNommee.MAISON -> "Votre maison : cherchez une adresse ou touchez la carte"
+    PlaceNommee.TRAVAIL -> "Votre travail : cherchez une adresse ou touchez la carte"
+}
+
+/** Maison ou Travail, s'il est défini : gardé (igor-geo ou l'appareil), et pour la maison, celle de Home Assistant. */
+fun ExplorerEtat.monLieu(p: PlaceNommee): Lieu? = when (p) {
+    PlaceNommee.MAISON -> chercher.mesLieux.value.maison?.let(MoteurChercher::lieuDe)
+        ?: chercher.maison.value?.maison?.let { Lieu("maison", it.centre, "", "house", it.nom, 1) }
+    PlaceNommee.TRAVAIL -> chercher.mesLieux.value.travail?.let(MoteurChercher::lieuDe)
+}
+
+/** La case Maison ou Travail touchée : sa fiche ; pas encore définie, la recherche l'attend. */
+fun ExplorerEtat.toucheMonLieu(p: PlaceNommee) {
+    recherche.menuMonLieu.value = null
+    val l = monLieu(p)
+    if (l != null) ouvreFiche(l) else definisMonLieu(p)
+}
+
+/** Appuyée longtemps : « Changer » ou « Retirer » si elle est définie ; sinon, la définir. */
+fun ExplorerEtat.appuiLongMonLieu(p: PlaceNommee) {
+    if (monLieu(p) != null) recherche.menuMonLieu.value = p else definisMonLieu(p)
+}
+
+fun ExplorerEtat.changeMonLieu(p: PlaceNommee) = definisMonLieu(p)
+
+/** « Retirer » : la place gardée s'en va (la maison de Home Assistant, elle, reste : elle n'est pas gardée ici). */
+fun ExplorerEtat.retireMonLieu(p: PlaceNommee) {
+    recherche.menuMonLieu.value = null
+    if (peutRetirerMonLieu(p)) chercher.demande(DemandeChercher.Retire(p.cle))
+}
+
+/** La recherche s'ouvre et attend le lieu : un résultat choisi, ou la carte touchée (appui court ou long). */
+fun ExplorerEtat.definisMonLieu(p: PlaceNommee) {
+    recherche.menuMonLieu.value = null
+    recherche.favorisOuverts.value = false
+    ecrit("")
+    recherche.aDefinir.value = p
+    if (panneaux.ouvert.value != Panneau.RECHERCHE) panneaux.ouvre(Panneau.RECHERCHE)
+}
+
+fun ExplorerEtat.annuleMonLieu() { recherche.aDefinir.value = null; recherche.menuMonLieu.value = null }
+
+/** Maison ou Travail attend d'être défini, et la recherche qui l'attend est ouverte (sinon l'attente ne vaut plus). */
+fun ExplorerEtat.attendMonLieu(): Boolean = recherche.aDefinir.value != null && panneaux.ouvert.value == Panneau.RECHERCHE
+
+/** « Retirer » n'a de sens que pour une place gardée (la maison de Home Assistant, elle, ne se retire pas d'ici). */
+fun ExplorerEtat.peutRetirerMonLieu(p: PlaceNommee): Boolean = chercher.mesLieux.value.let {
+    when (p) { PlaceNommee.MAISON -> it.maison != null; PlaceNommee.TRAVAIL -> it.travail != null }
 }
 
 /** La fiche d'un lieu. */
@@ -203,12 +290,14 @@ fun ExplorerEtat.ajouteEnEtape(l: Lieu) {
 }
 
 /** « Chercher une étape » : la recherche par-dessus le choix de l'itinéraire, qui reste en attente. */
-fun ExplorerEtat.chercherEtape() = panneaux.ouvre(Panneau.RECHERCHE)
+fun ExplorerEtat.chercherEtape() { annuleMonLieu(); panneaux.ouvre(Panneau.RECHERCHE) }
 
 /** « Garder » : gardé s'il ne l'était pas, retiré sinon ; [place] : Maison ou Travail. */
 fun ExplorerEtat.basculeGarde(l: Lieu, place: PlaceNommee? = null) {
     val deja = chercher.mesLieux.value.garde(l.nom, l.position)
-    chercher.demande(if (deja != null && place == null) DemandeChercher.Retire(deja.id) else DemandeChercher.Garde(l, place))
+    // « Ce point » gardé comme Maison ou Travail prend le nom de la place.
+    val nomme = if (place != null && (lieu.sorte.value == SorteFiche.CE_POINT && lieu.lieu.value?.id == l.id || l.nom.isBlank())) l.copy(nom = nomMonLieu(place)) else l
+    chercher.demande(if (deja != null && place == null) DemandeChercher.Retire(deja.id) else DemandeChercher.Garde(nomme, place))
 }
 
 fun ExplorerEtat.retireGarde(id: String) = chercher.demande(DemandeChercher.Retire(id))

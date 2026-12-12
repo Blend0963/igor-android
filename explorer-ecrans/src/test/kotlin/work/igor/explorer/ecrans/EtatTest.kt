@@ -142,7 +142,7 @@ class EtatTest {
         assertEquals(work.igor.commun.explorer.VueRandonnee(sentiers = true, courbes = false), c.randonnee)
     }
 
-    @Test fun `the fade takes the light the map shows, never AUTO`() = runTest {
+    @Test fun `the route colours take the light the map shows, never AUTO`() = runTest {
         val e = ExplorerEtat()
         assertNull(e.carte.lumiere.value)
         val c = CarteFactice()
@@ -153,6 +153,22 @@ class EtatTest {
         // Midi à Paris, la position connue : le jour.
         c.recoit(PositionCarte(paris, 90.0, 10.0, 5.0, ms(12, 0))); runCurrent()
         assertEquals(Eclairage.JOUR, e.carte.lumiere.value)
+    }
+
+    @Test fun `the satellite view goes to the map at once, each change is kept`() = runTest {
+        val gardes = mutableListOf<ReglagesCarte>()
+        val e = ExplorerEtat(ReglagesCarte(satellite = true), garde = { gardes += it })
+        val c = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 }).suis() }
+        runCurrent()
+        assertTrue(c.satellite)
+        e.carte.satellite(false); runCurrent()
+        assertFalse(c.satellite)
+        assertEquals(false, gardes.last().satellite)
+        assertEquals(listOf("satellite true", "satellite false"), c.journal.filter { it.startsWith("satellite") })
+        // Le relief coupé à l'ouverture ne touche pas la vue satellite.
+        e.carte.satellite(true); e.carte.ouverture(); runCurrent()
+        assertTrue(e.carte.reglages.value.satellite)
     }
 
     @Test fun `the background places go into road mode during a car trip followed by the camera, not after a finger move`() = runTest {

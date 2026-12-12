@@ -64,21 +64,59 @@ class StationsCarteTest {
         assertEquals(7, Gares.aMontrer(lues, 16.0, null, max = 7).size)
     }
 
-    @Test fun `under the pin - three lines at most then +N, only from zoom 15,2`() {
-        val s = station("subway", "1", "4", "7", "11", "14")
-        assertNull(Gares.lignesDessous(s, 15.19))
-        assertEquals("1 · 4 · 7 +2", Gares.lignesDessous(s, 15.2))
-        assertEquals("1 · 4 · 7", Gares.lignesDessous(station("subway", "1", "4", "7"), 16.0))
-        assertEquals("141", Gares.lignesDessous(station("bus", "141"), 16.0))
-        // Une ligne citée deux fois ne compte qu'une fois.
-        assertEquals("43 · 93", Gares.lignesDessous(station("bus", "43", "93", "43"), 16.0))
-        // Sans le détail des lignes : le texte du serveur (« a · b · c »), ou l'ancien (séparé par des espaces).
-        val sans = Station(ici, "bus", "#7D8796", "43", "43 · 73 · 93 · N11", emptyList())
-        assertEquals("43 · 73 · 93 +1", Gares.lignesDessous(sans, 16.0))
-        assertEquals("1 · 4 · 7 +2", Gares.lignesDessous(sans.copy(refs = "1 4 7 11 14"), 16.0))
-        assertNull(Gares.lignesDessous(sans.copy(refs = ""), 18.0))
-        assertEquals("43 · 73 +2", Gares.lignesDessous(sans, 16.0, max = 2))
+    @Test fun `nothing written under a stop pin, whatever the zoom (13 December) - the mode's pin alone`() {
+        // Le texte sous l'épingle venait du « titre » des points de la couche des arrêts : le calque n'en écrit plus.
+        val e = calque(CalquesPoints.epingles("x-epingle", "x", false, zoomMin = Gares.ZOOM_STATIONS, sansTexte = true))
+        assertEquals("\"\"", e["layout"]!!.jsonObject["text-field"].toString())
     }
+
+    /**
+     * Une station de métro de petite couronne (13 décembre) : la ligne 4 à Bagneux, à 1,2 km du centre de la vue, au
+     * milieu de 900 arrêts de bus (deux poteaux par arrêt, comme OpenStreetMap). Au zoom 15, la vue élargie en contient
+     * plus que le plafond : triées par distance seule, les 300 places allaient toutes aux bus, et le métro sortait.
+     */
+    @Test fun `the cap never drops a metro, a tram or a station for buses - dense inner suburbs`() {
+        val centre = PointGeo(48.8000, 2.3100)
+        val rnd = java.util.Random(4)
+        val bus = (0 until 900).map { i ->
+            Station(PointGeo(centre.lat - 0.02 + rnd.nextDouble() * 0.04, centre.lon - 0.012 + rnd.nextDouble() * 0.024), "bus", "#7D8796", "${100 + i % 120}", "${100 + i % 120}", emptyList())
+        }
+        val metro = Station(PointGeo(centre.lat + 0.0105, centre.lon), "subway", "#C04191", "M", "4", listOf(LigneDeStation("subway", "4", "#C04191")))
+        val tram = Station(PointGeo(centre.lat - 0.0070, centre.lon + 0.004), "tram", "#9b59b6", "T6", "T6", listOf(LigneDeStation("tram", "T6", "#9b59b6")))
+        val rer = Station(PointGeo(centre.lat - 0.0090, centre.lon - 0.006), "rer", "#5291CE", "B", "B", listOf(LigneDeStation("rer", "B", "#5291CE")))
+        // L'ordre d'igor-geo : le ferré d'abord, puis les bus ; ici mélangés, comme deux carreaux mis bout à bout.
+        val toutes = bus.take(450) + metro + bus.drop(450) + tram + rer
+        val vue = Carreaux.vue(centre, 15.0, 400, 800)
+        for (z in listOf(15.0, 15.5, 16.0)) {
+            val v = Carreaux.vue(centre, z, 400, 800)
+            val vues = Gares.aMontrer(toutes, z, v)
+            assertTrue("zoom $z : jamais plus que le plafond", vues.size <= Gares.MAX_STATIONS)
+            for (s in listOf(metro, tram, rer)) assertTrue("zoom $z : ${s.mode} gardé", s in vues || !elargie(v).contient(s.position))
+        }
+        val vues = Gares.aMontrer(toutes, 15.0, vue)
+        assertEquals(Gares.MAX_STATIONS, vues.size)
+        assertTrue(metro in vues); assertTrue(tram in vues); assertTrue(rer in vues)
+        // Les bus gardés sont toujours les plus proches du centre.
+        val plusLoinGarde = vues.filter { it.mode == "bus" }.maxOf { d2(it.position, centre) }
+        val plusPresLaisse = toutes.filter { it.mode == "bus" && it !in vues && elargie(vue).contient(it.position) }.minOf { d2(it.position, centre) }
+        assertTrue(plusLoinGarde <= plusPresLaisse)
+        // Même avec plus de gares et de métros que le plafond : eux d'abord, les plus proches, aucun bus.
+        val ferres = (0 until 400).map { metro.copy(position = PointGeo(centre.lat + it * 0.00002, centre.lon), badge = "M$it") }
+        assertTrue(Gares.aMontrer(ferres + bus, 15.0, vue).none { it.mode == "bus" })
+    }
+
+    @Test fun `drawing order - stations, then metro, then tram, then buses (the highest drawn on top)`() {
+        val rangs = listOf("rer", "train", "transilien", "subway", "tram", "bus").map(Gares::priorite)
+        assertTrue(rangs[0] == rangs[1] && rangs[1] == rangs[2])
+        assertTrue(rangs[2] > rangs[3] && rangs[3] > rangs[4] && rangs[4] > rangs[5])
+        // Le calque des arrêts trie ses épingles par cette clé (allow-overlap : la plus haute est dessinée par-dessus).
+        val e = calque(CalquesPoints.epingles("x-epingle", "x", false, zoomMin = Gares.ZOOM_STATIONS, sansTexte = true, trie = true))
+        assertEquals("""["coalesce",["get","priorite"],0]""", e["layout"]!!.jsonObject["symbol-sort-key"].toString())
+        assertNull(calque(CalquesPoints.epingles("y", "y", false))["layout"]!!.jsonObject["symbol-sort-key"])
+    }
+
+    private fun elargie(v: Vue): Vue { val dx = v.est - v.ouest; val dy = v.nord - v.sud; return Vue(v.ouest - dx, v.sud - dy, v.est + dx, v.nord + dy) }
+    private fun d2(a: PointGeo, b: PointGeo) = (a.lon - b.lon) * (a.lon - b.lon) + (a.lat - b.lat) * (a.lat - b.lat)
 
     @Test fun `the zoom steps - one more each time a threshold is passed`() {
         // Croquis 108 : les gares (11) et le tram (13,5) ajoutent leurs paliers.
@@ -89,14 +127,12 @@ class StationsCarteTest {
         assertTrue(Gares.palier(15.5) != Gares.palier(11.0))
     }
 
-    @Test fun `the pin layer of the stations - minzoom on the layer, each point's own zoom, lines under from 15,2, no overlapping text`() {
-        val e = calque(CalquesPoints.epingles("x-epingle", "x", false, zoomMin = Gares.ZOOM_STATIONS, zoomTitres = Gares.ZOOM_REFS))
+    @Test fun `the pin layer of the stations - minzoom on the layer, each point's own zoom, no text`() {
+        val e = calque(CalquesPoints.epingles("x-epingle", "x", false, zoomMin = Gares.ZOOM_STATIONS, sansTexte = true))
         assertEquals(12.5, e["minzoom"]!!.jsonPrimitive.content.toDouble(), 0.0)
         assertEquals("""["all",["!=",["get","forme"],""],[">=",["zoom"],["coalesce",["get","zmin"],0]]]""", e["filter"].toString())
         val l = e["layout"]!!.jsonObject
-        assertEquals("""["step",["zoom"],"",15.2,["get","titre"]]""", l["text-field"].toString())
-        assertNull(l["text-allow-overlap"]); assertNull(l["text-ignore-placement"])
-        assertEquals("true", l["text-optional"].toString())
+        assertEquals("\"\"", l["text-field"].toString())
         // La taille : celle des autres épingles, en pixels, bornée (36 × 45 dp × 0,7 au plus hors voiture : 25 × 32).
         assertEquals(calque(CalquesPoints.epingles("y", "y", false))["layout"]!!.jsonObject["icon-size"], l["icon-size"])
         assertTrue(l["icon-size"].toString().endsWith(""",18,["case",["==",["get","forme"],"voiture"],1.133,0.7]]"""))
@@ -111,7 +147,7 @@ class StationsCarteTest {
         assertEquals("""["all",["==",["get","image"],""],[">=",["zoom"],["coalesce",["get","zmin"],0]]]""", CalquesPoints.filtreAvecZoom("image", ""))
     }
 
-    @Test fun `Mapbox's stop names are never written on the map (12 December), only Igor's lines under its pins`() {
+    @Test fun `Mapbox's stop names are never written on the map (12 December), nor anything under Igor's pins`() {
         for (insignes in listOf(false, true)) {
             val l = calque(Epingles.calqueArrets(emptySet(), insignes))["layout"]!!.jsonObject
             assertNull(l["text-field"]); assertNull(l["text-offset"])

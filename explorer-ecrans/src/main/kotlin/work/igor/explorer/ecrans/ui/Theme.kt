@@ -28,7 +28,7 @@ fun hex(c: String, alpha: Float = 1f): Color {
 /**
  * Les couleurs neutres de l'interface d'Explorer (fonds, traits, textes) : la palette d'Igor (croquis 59), [SOMBRE].
  * L'interface garde ce noir à toute heure (croquis 119 : l'accord aux lumières de Mapbox, croquis 104 et 107, est
- * retiré ; c'est la carte qui se fond dessous, FonduCarte).
+ * retiré) ; la carte reste nette jusqu'aux bords (croquis 120 : le fondu sous les cases est retiré).
  */
 data class Teinte(
     val fond: Color,

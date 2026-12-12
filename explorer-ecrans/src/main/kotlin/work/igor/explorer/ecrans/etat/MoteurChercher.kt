@@ -1,6 +1,8 @@
 package work.igor.explorer.ecrans.etat
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -21,6 +23,7 @@ import work.igor.commun.explorer.CoucheLieux
 import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Gares
+import work.igor.commun.explorer.GenreCherche
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.FicheLieu
 import work.igor.commun.explorer.Fiches
@@ -49,6 +52,8 @@ import work.igor.commun.explorer.PointInteret
 import work.igor.commun.explorer.RegleRecherche
 import work.igor.commun.explorer.ResultatRecherche
 import work.igor.commun.explorer.Tuile
+import work.igor.commun.explorer.ZoneRecherche
+import work.igor.commun.explorer.ZoneVisible
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.LigneCarte
@@ -76,6 +81,8 @@ class MoteurChercher(
     private val horloge: () -> Long = System::currentTimeMillis,
     private val maintenant: () -> LocalDateTime = LocalDateTime::now,
     private val gardes: LieuxGardes = LieuxGardesGeo(geo, LieuxGardesLocaux(memoire.magasin(MemoireChercher.GARDES))),
+    /** La taille de l'écran en dp : la zone regardée (ZoneVisible) pour la recherche par genre. */
+    private val taille: () -> Pair<Int, Int> = { 400 to 800 },
 ) {
     private var historique = Historique()
     private val tuiles = LinkedHashMap<Tuile, Pair<Long, LieuxTuile>>()
@@ -102,6 +109,9 @@ class MoteurChercher(
                 cherche(t)
             }
         }
+        // Maison ou Travail attendu : la recherche fermée (Retour, croix, un onglet, une fiche ouverte ailleurs), l'attente
+        // s'en va ; le prochain lieu touché n'en deviendra pas un, des minutes plus tard (relecture du 13 décembre).
+        launch { etat.panneaux.ouvert.collect { if (it != Panneau.RECHERCHE) etat.annuleMonLieu() } }
         launch {
             var fiche: Job? = null
             var cat: Job? = null
@@ -110,7 +120,7 @@ class MoteurChercher(
             etat.chercher.demandes.collect { d ->
                 when (d) {
                     is DemandeChercher.Cherche -> launch { cherche(d.texte) }
-                    is DemandeChercher.Categorie -> { cat?.cancel(); cat = launch { categorie(d.c) } }
+                    is DemandeChercher.Categorie -> { cat?.cancel(); cat = launch { dansLaZone(ZoneRecherche.deCategorie(d.c)) } }
                     is DemandeChercher.Fiche -> { fiche?.cancel(); fiche = launch { fiche(d.lieu) } }
                     is DemandeChercher.CePoint -> { fiche?.cancel(); fiche = launch { cePoint(d.point) } }
                     is DemandeChercher.Garde -> launch { garde(d.lieu, d.place) }
@@ -148,8 +158,8 @@ class MoteurChercher(
             }
         }
         launch {
-            combine(etat.recherche.categorie, etat.recherche.lieuxCategorie, etat.chercher.autour.actif, etat.chercher.autour.lieux) { c, lc, a, la ->
-                if (a) la else if (c != null) lc else emptyList()
+            combine(etat.recherche.genre, etat.recherche.lieuxCategorie, etat.chercher.autour.actif, etat.chercher.autour.lieux) { g, lc, a, la ->
+                if (a) la else if (g != null) lc else emptyList()
             }.distinctUntilChanged().collect { ls -> ls.forEach { lieuxTouchables[it.id] = it }; carte.points(Couche.CATEGORIES, ls.map { point(it) }) }
         }
         launch {
@@ -191,13 +201,27 @@ class MoteurChercher(
 
     private fun ici(): PointGeo? = etat.carte.position.value?.point ?: etat.carte.camera.value?.centre
 
+    /** La préférence de proximité d'une recherche par nom : là où l'on regarde (12 décembre), sinon la position. */
+    private fun regarde(): PointGeo? = etat.carte.camera.value?.centre ?: etat.carte.position.value?.point
+
     // --- la recherche ---
     internal suspend fun cherche(texte: String) {
         val r = etat.recherche
+        // Un genre de lieu tapé (« pharmacie ») : dans la zone regardée, comme une tuile ; un nom précis : par nom.
+        ZoneRecherche.genreDuMot(texte)?.let { g ->
+            if (texte != r.texte.value && r.texte.value.isNotBlank()) return
+            // Le même genre déjà cherché (la frappe, puis la validation) : une seule recherche.
+            if (r.genre.value == g && r.enCours.value) return
+            r.resultats.value = emptyList()
+            r.genre.value = g
+            r.lieuxCategorie.value = emptyList()
+            dansLaZone(g)
+            return
+        }
         r.enCours.value = true
         r.message.value = RegleRecherche.EN_COURS
         try {
-            val trouves = RegleRecherche.resultats(geo.appel("car_search", RegleRecherche.demande(texte, ici())))
+            val trouves = RegleRecherche.resultats(geo.appel("car_search", RegleRecherche.demande(texte, regarde())))
             if (texte != r.texte.value && r.texte.value.isNotBlank()) return
             r.resultats.value = trouves.orEmpty()
             r.message.value = when { trouves == null -> RegleRecherche.IMPOSSIBLE; trouves.isEmpty() -> RegleRecherche.RIEN; else -> null }
@@ -216,21 +240,93 @@ class MoteurChercher(
         return Lecture.lieuxProches(geo.get("places/near", p))
     }
 
-    private suspend fun categorie(c: Categorie) {
+    /** igor-geo n'a pas (encore) la route des lieux par boîte (404) : plus demandée jusqu'au prochain lancement. */
+    private var sansBoite = false
+    /** places/near a dit « library: empty » : sa liste vide ne veut rien dire, la recherche par zone ne la demande plus. */
+    private var sansBibliotheque = false
+
+    /**
+     * Un genre de lieu (une tuile, un mot tapé) dans la zone que l'on regarde (12 décembre, ZoneRecherche) : autour du
+     * centre de l'écran, dans un rayon qui couvre l'écran, élargi par paliers tant qu'il y a moins de cinq lieux. Les
+     * sources, à chaque palier : la route des lieux par boîte d'igor-geo (places/box, la boîte du palier ; absente, on
+     * s'en passe), les lieux de Mapbox des tuiles chargées (filtrés par genre avant d'être comptés), la bibliothèque
+     * d'igor-geo (places/near, souvent vide), TomTom (car_pois, avec sa clé). Jamais car_nearby (relecture du
+     * 13 décembre) : il cherche le long de l'itinéraire de la voiture et remplace le choix vocal de la voiture. Puis la
+     * carte se cadre, si la zone vraiment vue ne montre pas déjà tout.
+     */
+    private suspend fun dansLaZone(g: GenreCherche) {
         val r = etat.recherche
-        val ici = ici() ?: run { r.message.value = "Position inconnue : touchez le bouton de position."; return }
-        c.calque?.let { etat.carte.bascule(it, true) }
+        val cam = etat.carte.camera.value
+        val position = etat.carte.position.value?.point
+        val centre = cam?.centre ?: position ?: run { r.message.value = "Position inconnue : touchez le bouton de position."; return }
+        g.categorie?.calque?.let { etat.carte.bascule(it, true) }
+        val (w, h) = taille()
+        val vue = cam?.let { ZoneVisible.vue(it.centre, it.zoom, it.cap, it.inclinaison, w, h) }
+        val zone = cam?.let { ZoneVisible.coins(it.centre, it.zoom, it.cap, it.inclinaison, w, h) }
+        val rayonVue = cam?.let { ZoneVisible.rayonM(it.centre, it.zoom, it.cap, it.inclinaison, w, h) } ?: Categorie.RAYON_M.toDouble()
+        val origine = if (position != null && (zone == null || ZoneVisible.contient(zone, position))) position else centre
+        r.origine.value = origine
         r.enCours.value = true
         r.message.value = RegleRecherche.EN_COURS
         try {
-            val ls = proches(listOf(ici), Categorie.RAYON_M, Categorie.NOMBRE, c.sousClasses).sortedBy { Distance.metres(ici, it.position) }
-            if (r.categorie.value != c) return
+            var trouves = emptyList<Lieu>()
+            var tomtom = g.sortes.isNotEmpty()
+            val sortesBoite = ZoneRecherche.sortesBoite(g)
+            var boite = !sansBoite && sortesBoite.isNotEmpty()
+            for (rayon in ZoneRecherche.paliers(rayonVue)) {
+                val sources = coroutineScope {
+                    // La boîte d'igor-geo (jusqu'à 18 s côté serveur) part la première, sans retenir les autres sources.
+                    val deBoite: kotlinx.coroutines.Deferred<List<Lieu>>? = if (!boite) null else async(start = CoroutineStart.UNDISPATCHED) {
+                        try { withTimeoutOrNull(BOITE_MS) { parBoite(centre, rayon, sortesBoite) } ?: run { boite = false; emptyList<Lieu>() } }
+                        catch (x: CancellationException) { throw x }
+                        catch (x: GeoException) { if (x.status == 404) sansBoite = true; boite = false; emptyList() }
+                        catch (_: Exception) { boite = false; emptyList() }
+                    }
+                    val duFond = carte.lieuxAutour(centre, rayon, g::contient)
+                    val deGeo = if (sansBibliotheque) emptyList() else try { prochesZone(centre, rayon, g) }
+                        catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
+                    val deTomTom = if (!tomtom) emptyList() else try {
+                        ZoneRecherche.lieuxDePois(geo.appel("car_pois", ZoneRecherche.demandePois(centre, rayon, g.sortes))) ?: run { tomtom = false; emptyList() }
+                    } catch (x: CancellationException) { throw x } catch (_: Exception) { tomtom = false; emptyList() }
+                    // Ce qui est déjà là (et ce que les paliers d'avant ont trouvé) s'affiche sans attendre la boîte.
+                    val vite = ZoneRecherche.reunis(listOf(trouves, deGeo, duFond, deTomTom), g)
+                    if (deBoite != null && deBoite.isActive && vite.isNotEmpty() && r.genre.value == g)
+                        r.lieuxCategorie.value = ZoneRecherche.trie(vite, origine).take(ZoneRecherche.NOMBRE)
+                    listOf(deBoite?.await().orEmpty(), trouves, deGeo, duFond, deTomTom)
+                }
+                trouves = ZoneRecherche.reunis(sources, g)
+                if (r.genre.value != g) return
+                if (trouves.isNotEmpty()) r.lieuxCategorie.value = ZoneRecherche.trie(trouves, origine).take(ZoneRecherche.NOMBRE)
+                if (trouves.size >= ZoneRecherche.ASSEZ) break
+            }
+            if (r.genre.value != g) return
+            val ls = ZoneRecherche.trie(trouves, origine).take(ZoneRecherche.NOMBRE)
             r.lieuxCategorie.value = ls
-            r.message.value = if (ls.isEmpty()) "Rien autour de vous." else null
-            if (ls.isNotEmpty()) carte.cadre(ls.take(12).map { it.position } + ici)
+            r.message.value = if (ls.isEmpty()) ZoneRecherche.RIEN else null
+            (if (zone != null) ZoneRecherche.aCadrer(ls, centre, zone) else ZoneRecherche.aCadrer(ls, centre, vue))?.let { carte.cadre(it) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             r.message.value = e.message ?: RegleRecherche.IMPOSSIBLE
         } finally { r.enCours.value = false }
+    }
+
+    /**
+     * La route des lieux par boîte d'igor-geo, 0.84.0 (GET places/box?bbox=sud,ouest,nord,est&s=<sortes>&n=60) : la même
+     * forme de lieu que places/near, nom complet, horaires. Seules les sortes qu'elle connaît sont envoyées
+     * (ZoneRecherche.sortesBoite). Une erreur (400, 429, 502, 503, ok faux, délai) remonte : l'appelant s'en passe pour
+     * la suite de la recherche, et pour toujours si la route n'existe pas (404, igor-geo plus ancien).
+     */
+    private suspend fun parBoite(centre: PointGeo, rayon: Int, sortes: List<String>): List<Lieu> {
+        val p = mapOf("bbox" to ZoneRecherche.boite(centre, rayon), "s" to sortes.joinToString(","), "n" to Categorie.NOMBRE.toString())
+        return ZoneRecherche.lieuxDeBoite(geo.get("places/box", p)) ?: throw GeoException(0, "places/box refuse")
+    }
+
+    /** places/near pour la recherche par zone ; s'il dit sa bibliothèque vide, il n'est plus demandé ([sansBibliotheque]). */
+    private suspend fun prochesZone(centre: PointGeo, rayon: Int, g: GenreCherche): List<Lieu> {
+        val p = mutableMapOf("p" to "%.5f,%.5f".format(java.util.Locale.ROOT, centre.lat, centre.lon), "r" to rayon.toString(), "n" to Categorie.NOMBRE.toString())
+        if (g.sousClasses.isNotEmpty()) p["s"] = g.sousClasses.take(150).joinToString(",")
+        val e = geo.get("places/near", p)
+        if (ZoneRecherche.bibliothequeVide(e)) sansBibliotheque = true
+        return Lecture.lieuxProches(e)
     }
 
     // --- la fiche ---
@@ -351,7 +447,7 @@ class MoteurChercher(
     private suspend fun touche(t: Touche) {
         when (t) {
             is Touche.Point -> when (t.couche) {
-                Couche.LIEUX, Couche.CATEGORIES, Couche.LIEUX_IGOR -> lieuxTouchables[t.id]?.let { etat.ouvreFiche(it) }
+                Couche.LIEUX, Couche.CATEGORIES, Couche.LIEUX_IGOR -> lieuxTouchables[t.id]?.let { etat.choisisLieu(it) }
                 Couche.ALERTES -> incidents[t.id.substringBefore('#')]?.let { i ->
                     etat.ouvreFiche(Lieu("incident:${i.id}", i.trace.first(), "", "", i.libelle.ifBlank { "Incident" }, 1), SorteFiche.INCIDENT)
                     etat.lieu.incident.value = i
@@ -361,32 +457,37 @@ class MoteurChercher(
                 }
                 else -> {}
             }
-            is Touche.Carte -> {
-                val ouvert = etat.panneaux.ouvert.value
-                if (ouvert != null && ouvert !in MES_PANNEAUX) return
-                val ici = t.point
-                // Un sentier (ou un tracé gardé) sous le doigt : sa fiche s'ouvre (LiaisonTrajets), pas celle d'un lieu.
-                if (etat.sentierSous(ici) != null) return
-                val proche = try {
-                    proches(listOf(ici), 60, 10, null).filter { it.nom.isNotBlank() }.minByOrNull { Distance.metres(ici, it.position) }
-                } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
-                // Pendant la lecture, une autre fiche a pu s'ouvrir (une gare, un sentier, l'itinéraire) : elle reste.
-                if (etat.panneaux.ouvert.value != ouvert) return
-                if (proche != null) etat.ouvreFiche(proche) else ouvreCePoint(ici)
-            }
+            is Touche.Carte -> carteTouchee(t.point)
             is Touche.Poi -> {
                 // Un lieu de Mapbox (son nom, son genre) : sa fiche, complétée par igor-geo (place/more) et Igor.
                 val ouvert = etat.panneaux.ouvert.value
                 if (ouvert != null && ouvert !in MES_PANNEAUX) return
                 lieuxTouchables[t.lieu.id] = t.lieu
-                etat.ouvreFiche(t.lieu)
+                etat.choisisLieu(t.lieu)
             }
-            is Touche.Long -> {}
+            // Un appui long ne sert ici qu'à définir Maison ou Travail (la recherche l'attend).
+            is Touche.Long -> if (etat.attendMonLieu()) carteTouchee(t.point)
         }
     }
 
+    /** La carte touchée ailleurs : le lieu nommé sous le doigt (à 60 m), sinon « Ce point ». */
+    private suspend fun carteTouchee(ici: PointGeo) {
+        val ouvert = etat.panneaux.ouvert.value
+        if (ouvert != null && ouvert !in MES_PANNEAUX) return
+        // Un sentier (ou un tracé gardé) sous le doigt : sa fiche s'ouvre (LiaisonTrajets), pas celle d'un lieu.
+        if (etat.recherche.aDefinir.value == null && etat.sentierSous(ici) != null) return
+        // Maison ou Travail attendu : le point touché lui-même, pas le lieu nommé d'à côté (relecture du 13 décembre).
+        if (etat.attendMonLieu()) { ouvreCePoint(ici); return }
+        val proche = try {
+            proches(listOf(ici), 60, 10, null).filter { it.nom.isNotBlank() }.minByOrNull { Distance.metres(ici, it.position) }
+        } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
+        // Pendant la lecture, une autre fiche a pu s'ouvrir (une gare, un sentier, l'itinéraire) : elle reste.
+        if (etat.panneaux.ouvert.value != ouvert) return
+        if (proche != null) etat.choisisLieu(proche) else ouvreCePoint(ici)
+    }
+
     private fun ouvreCePoint(p: PointGeo) {
-        etat.ouvreFiche(Lieu("point:%.5f,%.5f".format(java.util.Locale.ROOT, p.lat, p.lon), p, "", "", "Ce point", 5), SorteFiche.CE_POINT)
+        etat.choisisLieu(Lieu("point:%.5f,%.5f".format(java.util.Locale.ROOT, p.lat, p.lon), p, "", "", "Ce point", 5), SorteFiche.CE_POINT)
         etat.chercher.demande(DemandeChercher.CePoint(p))
     }
 
@@ -587,6 +688,8 @@ class MoteurChercher(
     }
 
     companion object {
+        /** Le délai donné à places/box (igor-geo répond en 18 s au pire, le site coupe à 20 s). */
+        const val BOITE_MS = 20_000L
         /** Pas plus d'une phrase automatique d'Igor toutes les 3 s. */
         const val ECART_PHRASES_MS = 3_000L
         /** « Autour de moi » : sous ce zoom, les tuiles chargées ne portent pas assez de lieux ; la carte revient de près. */

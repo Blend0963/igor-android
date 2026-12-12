@@ -54,6 +54,7 @@ class CarteRelais : Carte {
 
     override fun lumiere(eclairage: Eclairage) { vers?.lumiere(eclairage) }
     override fun calques(actifs: Set<Calque>) { vers?.calques(actifs) }
+    override fun vueSatellite(oui: Boolean) { vers?.vueSatellite(oui) }
     override fun vue3d(oui: Boolean) { vers?.vue3d(oui) }
     override fun suivi(actif: Boolean, orientation: Orientation) { vers?.suivi(actif, orientation) }
     private var pointBas = false
@@ -65,7 +66,7 @@ class CarteRelais : Carte {
     override fun marges(hautDp: Int, basDp: Int) { vers?.marges(hautDp, basDp) }
     override fun ecouteur(e: EcouteurCarte?) { vers?.ecouteur(e) }
     override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, insignes, enRoute) }
-    override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = vers?.lieuxAutour(centre, rayonM).orEmpty()
+    override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int, filtre: (Lieu) -> Boolean): List<Lieu> = vers?.lieuxAutour(centre, rayonM, filtre).orEmpty()
     override suspend fun routesAutour(centre: PointGeo, rayonM: Int) = vers?.routesAutour(centre, rayonM).orEmpty()
     override fun positionCalee(p: PositionCarte?) { vers?.positionCalee(p) }
 }

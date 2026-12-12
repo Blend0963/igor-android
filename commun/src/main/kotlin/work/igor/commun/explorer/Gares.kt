@@ -23,7 +23,7 @@ object Gares {
     const val ZOOM_LIGNES = 9.5
     /** Les pastilles des stations, avec les lieux (famille « Transports »), à partir de ce zoom (le site : 12,5). */
     const val ZOOM_STATIONS = 12.5
-    /** Toutes les lignes d'une station écrites dessous : de près seulement (le site : 15,2). */
+    /** Toutes les lignes d'une station (la pastille du site [refs]) : de près seulement (le site : 15,2). */
     const val ZOOM_REFS = 15.2
     /** Le numéro d'une ligne écrit le long d'elle : à partir de ce zoom (le site : 13). */
     const val ZOOM_NUMEROS = 13.0
@@ -37,8 +37,6 @@ object Gares {
 
     /** Jamais plus de stations dessinées à la fois (les plus proches du centre de la vue). */
     const val MAX_STATIONS = 300
-    /** Sous une station, de près : trois lignes au plus, puis « +N ». */
-    const val MAX_LIGNES_DESSOUS = 3
 
     /**
      * Le pictogramme de l'épingle d'une station selon son mode : métro, tram, bus ; le train pour le RER, le
@@ -72,37 +70,50 @@ object Gares {
 
     /**
      * Les stations à dessiner maintenant : celles que ce zoom montre ([zoomMin]), dans la vue élargie d'une fois sa
-     * taille de chaque côté (la carte penchée voit plus loin), les [max] plus proches de son centre. Refait à chaque
-     * changement de zoom : une liste lue de près ne reste pas dessinée quand on s'éloigne.
+     * taille de chaque côté (la carte penchée voit plus loin), [max] au plus. Refait à chaque changement de zoom : une
+     * liste lue de près ne reste pas dessinée quand on s'éloigne.
+     *
+     * Au-delà du plafond (13 décembre) : les gares, le RER, le métro et le tram d'abord, quel que soit le nombre de bus
+     * (en petite couronne, des centaines d'arrêts de bus remplissaient le plafond et le métro sortait), puis les bus ;
+     * dans chaque groupe, les plus proches du centre de la vue.
      */
     fun aMontrer(stations: List<Station>, zoom: Double, vue: Vue?, max: Int = MAX_STATIONS): List<Station> {
         val vues = stations.filter { zoom >= zoomMin(it.mode) }
-        if (vue == null) return vues.take(max)
+        if (vue == null) return if (vues.size <= max) vues else vues.sortedBy { it.mode == "bus" }.take(max)
         val dx = vue.est - vue.ouest; val dy = vue.nord - vue.sud
         val large = Vue(vue.ouest - dx, vue.sud - dy, vue.est + dx, vue.nord + dy)
         val cx = (vue.ouest + vue.est) / 2; val cy = (vue.sud + vue.nord) / 2
         val dedans = vues.filter { large.contient(it.position) }
         if (dedans.size <= max) return dedans
-        return dedans.sortedBy { (it.position.lon - cx) * (it.position.lon - cx) + (it.position.lat - cy) * (it.position.lat - cy) }.take(max)
+        return dedans.sortedWith(compareBy<Station> { it.mode == "bus" }
+            .thenBy { (it.position.lon - cx) * (it.position.lon - cx) + (it.position.lat - cy) * (it.position.lat - cy) }).take(max)
+    }
+
+    /** La marge autour de la zone vue (15 %) : une épingle au bord de l'écran reste, et la liste ne bat pas en glissant. */
+    const val MARGE_ZONE = 0.15
+
+    /**
+     * Les stations à dessiner sur une carte penchée ou tournée (13 décembre, relecture) : celles que ce zoom montre,
+     * dans le trapèze que l'écran voit vraiment ([zone], ZoneVisible.coins, un peu agrandi : [MARGE_ZONE]), [max] au
+     * plus ; au-delà, les gares, le RER, le métro et le tram d'abord, puis les bus, les plus proches de [reference] (le
+     * centre de la caméra, ou l'utilisateur s'il est dans la zone) : le premier plan, pas l'horizon.
+     */
+    fun aMontrer(stations: List<Station>, zoom: Double, zone: List<PointGeo>, reference: PointGeo, max: Int = MAX_STATIONS): List<Station> {
+        val dedans = stations.filter { zoom >= zoomMin(it.mode) && ZoneVisible.contient(zone, it.position, MARGE_ZONE) }
+        if (dedans.size <= max) return dedans
+        return dedans.sortedWith(compareBy<Station> { it.mode == "bus" }.thenBy { Distance.metres(reference, it.position) }).take(max)
     }
 
     /**
-     * Ce qui s'écrit sous l'épingle d'une station, de près seulement (zoom 15,2) : ses lignes, trois au plus, puis
-     * « +N » (« 1 · 4 · 7 +2 »). Rien de plus loin, rien si la station n'a pas de ligne connue.
+     * L'ordre de dessin d'une station quand les épingles se chevauchent (la plus haute par-dessus) : les gares (train,
+     * RER, Transilien), puis le métro, le tram, et les bus dessous.
      */
-    fun lignesDessous(s: Station, zoom: Double, max: Int = MAX_LIGNES_DESSOUS): String? {
-        if (zoom < ZOOM_REFS) return null
-        val refs = s.lignes.map { it.ref.trim() }.filter { it.isNotEmpty() }.distinct()
-            .ifEmpty { (if ('·' in s.refs) s.refs.split('·') else s.refs.split(' ')).map { it.trim() }.filter { it.isNotEmpty() }.distinct() }
-        if (refs.isEmpty()) return null
-        val vus = refs.take(max.coerceAtLeast(1)).joinToString(" · ")
-        return if (refs.size > max) "$vus +${refs.size - max}" else vus
-    }
+    fun priorite(mode: String): Double = when (mode) { "bus" -> 0.0; "tram" -> 1.0; "subway" -> 2.0; else -> 3.0 }
 
     /** L'encre de l'insigne : sombre sur les couleurs claires du site (le jaune du métro 1…), blanche sinon. */
     fun encre(couleur: String): String = if (couleur.uppercase() in CLAIRES) "#1B1F29" else "#FFFFFF"
 
-    /** Toutes les lignes de la station, de près seulement (la pastille du site ; la carte écrit [lignesDessous]). */
+    /** Toutes les lignes de la station, de près seulement (la pastille du site ; la carte n'écrit rien sous l'épingle). */
     fun refs(s: Station, zoom: Double): String? = s.refs.takeIf { it.isNotBlank() && zoom >= ZOOM_REFS }
 
     /** Le numéro d'une ligne écrit le long d'elle, à partir du zoom 13. */

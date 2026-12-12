@@ -47,6 +47,14 @@ class PaletteFormatsStylesTest {
     }
 
     // --- les formats ---
+    @Test fun `the Mapbox styles - Standard, or Standard Satellite when the satellite view is on, the same Standard as the Sport map`() {
+        assertEquals("mapbox://styles/mapbox/standard", StylesCarte.MAPBOX_STANDARD)
+        assertEquals("mapbox://styles/mapbox/standard-satellite", StylesCarte.MAPBOX_SATELLITE)
+        assertEquals(StylesCarte.MAPBOX_STANDARD, StylesCarte.mapbox(satellite = false))
+        assertEquals(StylesCarte.MAPBOX_SATELLITE, StylesCarte.mapbox(satellite = true))
+        assertEquals(StylesCarte.MAPBOX_STANDARD, work.igor.commun.sport.FondSport.Standard.style)
+    }
+
     @Test fun `distances in French`() {
         assertEquals("0 m", Formats.distance(0.0)); assertEquals("350 m", Formats.distance(348.0)); assertEquals("950 m", Formats.distance(951.0))
         assertEquals("1,2 km", Formats.distance(1180.0)); assertEquals("21,7 km", Formats.distance(21_700.0)); assertEquals("214 km", Formats.distance(214_300.0))

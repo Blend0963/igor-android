@@ -8,9 +8,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -204,6 +206,7 @@ class Navigation(
         launch { combine(st.tri, st.carburant) { _, _ -> }.collect { relignes() } }
         launch { it_.choisi.collect { if (!gu.actif.value) dessineChoix() } }
         launch { etat.carte.lumiere.drop(1).collect { reteinte() } }
+        launch { etat.carte.reglages.map { it.satellite }.distinctUntilChanged().drop(1).collect { reteinte() } }
         launch {
             it_.ordres.collect { o ->
                 arreteDepart()
@@ -401,7 +404,7 @@ class Navigation(
     private fun dessineDestination() {
         val d = it_.destination.value
         carte.points(Couche.DESTINATION, if (d == null) emptyList() else
-            CouleursTrajet.Teintes.de(etat.carte.lumiere.value).let { t ->
+            teintes().let { t ->
                 // Les drapeaux dans les couleurs du trajet (croquis 116) : l'arrivée en turquoise, les étapes en violet.
                 listOf(PointCarte("destination", d.position, t.arrivee, "flag-checkered", d.nom, grand = true)) +
                     d.etapes.mapIndexed { k, e -> PointCarte("etape$k", e.position, t.etape, "flag-variant", e.nom) }
@@ -671,11 +674,15 @@ class Navigation(
      * le zoom (12 décembre).
      */
     private fun ligneTrajet(id: String, r: Itineraire, etapeM: Double?): LigneCarte {
-        val t = CouleursTrajet.Teintes.de(etat.carte.lumiere.value)
-        return LigneCarte(id, r.trace, if (etapeM != null) t.etape else t.arrivee, 7f, halo = true, degrade = CouleursTrajet.ligne(r, etapeM, t), echelle = true)
+        val t = teintes()
+        return LigneCarte(id, r.trace, if (etapeM != null) t.etape else t.arrivee, 7f, halo = true, degrade = CouleursTrajet.ligne(r, etapeM, t), echelle = true,
+            couleurHalo = if (etapeM != null) t.etape else t.lueur, degradeHalo = CouleursTrajet.ligne(r, etapeM, t, halo = true))
     }
 
-    /** La lumière de la carte a changé : le tracé et les drapeaux reprennent leurs teintes. */
+    /** Les teintes du tracé et des drapeaux : selon la lumière de la carte (croquis 120), pâles sur les photos satellite. */
+    private fun teintes(): CouleursTrajet.Teintes = CouleursTrajet.Teintes.de(etat.carte.lumiere.value, etat.carte.reglages.value.satellite)
+
+    /** La lumière de la carte (ou la vue satellite) a changé : le tracé et les drapeaux reprennent leurs teintes. */
     private fun reteinte() {
         if (gu.actif.value) dessineGuidage(dessineDe, force = true) else if (options.isNotEmpty()) dessineChoix() else dessineDestination()
     }
