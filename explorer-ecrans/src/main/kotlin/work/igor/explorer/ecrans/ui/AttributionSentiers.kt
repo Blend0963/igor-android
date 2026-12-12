@@ -15,14 +15,12 @@ import work.igor.commun.explorer.SentiersWaymarked
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 
 /**
- * L'attribution des sentiers de Waymarked Trails, affichée tant que leur couche est sur la carte (calque Sentiers ou
- * thème Randonnée) : la carte ne montre pas les attributions de Mapbox (choix de l'utilisateur), celle-ci est due.
+ * L'attribution des sentiers de Waymarked Trails, affichée tant que leur couche est sur la carte (calque Sentiers) : la carte ne montre pas les attributions de Mapbox (choix de l'utilisateur), celle-ci est due.
  */
 @Composable
 fun AttributionSentiers(etat: ExplorerEtat, modifier: Modifier = Modifier) {
     val r by etat.carte.reglages.collectAsState()
-    val rando by etat.themeRandonnee.collectAsState(initial = etat.themeRandonneeActif())
-    if (!SentiersWaymarked.visible(Calque.SENTIERS in r.calques, rando)) return
+    if (!SentiersWaymarked.visible(Calque.SENTIERS in r.calques, false)) return
     Texte(
         SentiersWaymarked.ATTRIBUTION, Couleurs.pale, 10.sp,
         modifier.clip(RoundedCornerShape(6.dp)).background(Couleurs.fond.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp),

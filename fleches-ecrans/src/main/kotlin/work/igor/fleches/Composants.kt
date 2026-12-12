@@ -40,18 +40,19 @@ fun couleurDe(picto: String, chemin: Color, etape: Color = CouleursFleches.viole
  * Une manœuvre de la famille d'Igor, dans un carré de [taille] : le dessin complet à 28 dp et plus, le chemin seul en
  * dessous. [fond] : la couleur de la tuile (le liseré du chemin). [rang] / [angle] : le rond-point, l'étape. Le numéro
  * d'un rond-point est dans une pastille qui déborde du carré vers le coin haut-droit de la tuile : la tuile ne doit
- * pas couper ce qu'elle contient (son fond par `background(couleur, forme)`, sans `clip`).
+ * pas couper ce qu'elle contient (son fond par `background(couleur, forme)`, sans `clip`). [plein] (croquis 116) : la
+ * tuile est pleine, de la couleur [fond] ; [couleur] est l'encre sombre de tout le dessin (drapeaux compris).
  */
 @Composable
 fun Manoeuvre(
     picto: String, couleur: Color, taille: Dp, modifier: Modifier = Modifier, fond: Color = Color.Transparent,
     rang: Int? = null, angle: Int? = null, police: FontFamily? = null,
-    etape: Color = CouleursFleches.violet, arrivee: Color = CouleursFleches.vert,
+    etape: Color = CouleursFleches.violet, arrivee: Color = CouleursFleches.vert, plein: Boolean = false,
 ) {
     val dessin = remember(picto, taille, rang, angle) { Fleches.dessin(picto, taille.value < Fleches.SEUIL_SIMPLE, rang, angle) }
     val mesure = rememberTextMeasurer()
-    val c = couleurDe(picto, couleur, etape, arrivee)
-    Canvas(modifier.size(taille)) { peinsManoeuvre(dessin, 0f, 0f, size.minDimension, c, fond, mesure = mesure, police = police) }
+    val c = if (plein) couleur else couleurDe(picto, couleur, etape, arrivee)
+    Canvas(modifier.size(taille)) { peinsManoeuvre(dessin, 0f, 0f, size.minDimension, c, fond, mesure = mesure, police = police, plein = plein) }
 }
 
 /** Le dessin tourne-t-il dans layoutlib (aperçu, capture Paparazzi) plutôt que sur un vrai Android ? Lu une fois. */
@@ -76,12 +77,12 @@ fun animationsPermises(): Boolean {
 fun ManoeuvreAnimee(
     picto: String, couleur: Color, taille: Dp, cle: Any, proche: Boolean, modifier: Modifier = Modifier, fond: Color = Color.Transparent,
     rang: Int? = null, angle: Int? = null, police: FontFamily? = null,
-    etape: Color = CouleursFleches.violet, arrivee: Color = CouleursFleches.vert,
+    etape: Color = CouleursFleches.violet, arrivee: Color = CouleursFleches.vert, plein: Boolean = false,
 ) {
     val anime = animationsPermises()
     val dessin = remember(picto, taille, rang, angle) { Fleches.dessin(picto, taille.value < Fleches.SEUIL_SIMPLE, rang, angle) }
     val mesure = rememberTextMeasurer()
-    val c = couleurDe(picto, couleur, etape, arrivee)
+    val c = if (plein) couleur else couleurDe(picto, couleur, etape, arrivee)
     val trait = remember(cle) { Animatable(if (anime) 0f else 1f) }
     val halo = remember(cle) { Animatable(0f) }
     LaunchedEffect(cle, anime) { if (anime) trait.animateTo(1f, tween(DUREE_TRAIT_MS, easing = LinearEasing)) else trait.snapTo(1f) }
@@ -89,7 +90,7 @@ fun ManoeuvreAnimee(
         if (anime && proche) { halo.snapTo(1f); halo.animateTo(0f, tween(DUREE_HALO_MS)) }
     }
     Canvas(modifier.size(taille)) {
-        peinsManoeuvre(dessin, 0f, 0f, size.minDimension, c, fond, trace = trait.value, halo = halo.value, mesure = mesure, police = police)
+        peinsManoeuvre(dessin, 0f, 0f, size.minDimension, c, fond, trace = trait.value, halo = halo.value, mesure = mesure, police = police, plein = plein)
     }
 }
 

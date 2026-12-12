@@ -9,8 +9,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Les couleurs du trajet (croquis 106) : turquoise vers la prochaine étape, violet vers l'arrivée (ou le seul trajet),
- * d'une couleur à l'autre en fondu juste après l'étape, jamais d'un coup. La même règle sert au tracé de la carte, à
+ * Les couleurs du trajet (croquis 116, qui inverse le 106) : le violet d'Igor vers la prochaine étape, turquoise vers
+ * l'arrivée (ou le seul trajet), d'une couleur à l'autre en fondu juste après l'étape, jamais d'un coup. La même règle sert au tracé de la carte, à
  * la flèche de manœuvre, à la voie conseillée, à la barre de progression et à la frise de l'autoradio. Les ralentis
  * (ambre) et les bouchons (rouge) se posent par-dessus, sur leur longueur, avec une rampe douce (comme [DegradeTrafic]).
  *
@@ -18,15 +18,23 @@ import kotlin.math.min
  * Mapbox pour la carte, un Brush horizontal pour les barres. Tout est pur (aucun Android) : essayé dans CouleursTrajetTest.
  */
 object CouleursTrajet {
-    /** Les deux couleurs et le liseré du tracé, pour une lumière. */
+    /** Vers une étape : le violet d'Igor. */
+    const val ETAPE = PaletteExplorer.VIOLET
+    /** Vers l'arrivée (ou le seul trajet) : turquoise. */
+    const val ARRIVEE = "#8BEBFA"
+
+    /**
+     * Les deux couleurs et le liseré du tracé, pour une lumière. Une seule paire de couleurs (l'interface d'Explorer est
+     * toujours sombre, croquis 116 et 119) ; seul le liseré du tracé sur la carte suit le sol.
+     */
     data class Teintes(val etape: String, val arrivee: String, val lisere: String) {
         companion object {
-            /** Jour et aube : le sol est clair. */
-            val CLAIRES = Teintes("#0E9F90", "#7A45D6", "#FFFFFF")
-            /** Nuit, crépuscule, et le thème d'Igor (toujours de nuit) : les teintes plus claires, un liseré bleu nuit. */
-            val SOMBRES = Teintes("#36D9C4", "#B48CE0", "#0B1220")
+            /** Jour et aube : le sol est clair, un liseré blanc. */
+            val CLAIRES = Teintes(ETAPE, ARRIVEE, "#FFFFFF")
+            /** Nuit et crépuscule : un liseré bleu nuit. */
+            val SOMBRES = Teintes(ETAPE, ARRIVEE, "#0B1220")
 
-            /** La lumière montrée par la carte ; nulle (thème d'Igor, thème perso) : les teintes sombres. */
+            /** La lumière montrée par la carte ; nulle (pas encore résolue) : les teintes sombres. */
             fun de(e: Eclairage?): Teintes = if (e?.clair == true) CLAIRES else SOMBRES
         }
     }
@@ -85,7 +93,7 @@ object CouleursTrajet {
         return bornes.map { Niveau(it, n(it)) }
     }
 
-    /** Le tracé de la carte : [etapeM] le long de [itineraire] (la prochaine étape ; null : aucune). Vide : violet uni. */
+    /** Le tracé de la carte : [etapeM] le long de [itineraire] (la prochaine étape ; null : aucune). Vide : turquoise uni. */
     fun ligne(itineraire: Itineraire, etapeM: Double?, t: Teintes): List<Pair<Double, String>> {
         val trafic = DegradeTrafic.arrets(itineraire.trace, itineraire.bouchons).map { Niveau(it.fraction, it.niveau.toDouble()) }
         val trace = itineraire.trace
@@ -106,8 +114,8 @@ object CouleursTrajet {
     }
 
     /**
-     * La route d'une frise (l'autoradio, la barre d'Explorer en voiture), de [Frise.ICI] à [Frise.BOUT] : turquoise
-     * jusqu'à l'étape si elle est dans la frise (au-delà : turquoise partout), sinon violet. [debut] : la couleur du
+     * La route d'une frise (l'autoradio, la barre d'Explorer en voiture), de [Frise.ICI] à [Frise.BOUT] : violet
+     * jusqu'à l'étape si elle est dans la frise (au-delà : violet partout), sinon turquoise. [debut] : la couleur du
      * tronçon en cours (animée au passage). [avecTrafic] : les tronçons de la frise par-dessus (l'autoradio les peint à part).
      */
     fun frise(v: VueFrise, debut: String, arrivee: String, avecTrafic: Boolean): List<Pair<Double, String>> {
@@ -139,7 +147,7 @@ object CouleursTrajet {
         return a.n + (b.n - a.n) * (f - a.f) / max(1e-12, b.f - a.f)
     }
 
-    /** [a] vers [b] (« #rrggbb ») à [k], en ligne droite : du turquoise au violet par le bleu, sans gris. */
+    /** [a] vers [b] (« #rrggbb ») à [k], en ligne droite : du violet au turquoise par le bleu, sans gris. */
     fun melange(a: String, b: String, k: Double): String {
         fun p(h: String) = listOf(1, 3, 5).map { h.substring(it, it + 2).toInt(16) }
         val x = p(a); val y = p(b); val q = k.coerceIn(0.0, 1.0)

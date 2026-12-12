@@ -10,15 +10,34 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import work.igor.commun.explorer.Eclairage
-import work.igor.commun.explorer.PaletteExplorer
+import work.igor.explorer.ecrans.carte.PointPosition
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 
 /**
- * Une carte dessinée (captures, et en attendant le moteur) : îlots, rues, eau, parc, un grand axe, une autoroute,
- * aux couleurs de la palette ; le point rouge de la position. Rien de Mapbox.
+ * Les couleurs du sol de la carte factice, imitant Mapbox Standard à chaque lumière (croquis 119) : le jour et l'aube
+ * dans son thème « faded » (gris clairs, peu saturés), le crépuscule mauve, la nuit bleu nuit. Des approximations à
+ * l'œil, pas les vraies couleurs de Mapbox.
+ */
+private class SolFactice(
+    val sol: String, val ilot: String, val rue: String, val grandAxe: String, val autoroute: String,
+    val eau: String, val vegetation: String, val batimentHaut: String,
+)
+
+private fun solFactice(e: Eclairage): SolFactice = when (e) {
+    Eclairage.JOUR -> SolFactice("#E9E8E5", "#F2F1EE", "#FFFFFF", "#F5EEDC", "#EFDDB0", "#B7D0E2", "#D3E2CC", "#DDDAD4")
+    Eclairage.AUBE -> SolFactice("#E5DEDE", "#EDE7E6", "#FBF7F5", "#F0E1D5", "#EACDB2", "#B2C4D8", "#CDD7C5", "#D9D0CF")
+    Eclairage.CREPUSCULE -> SolFactice("#463A54", "#51435D", "#6C5C77", "#8A6D79", "#A57C6B", "#2D3350", "#3D4848", "#5C4D66")
+    Eclairage.NUIT, Eclairage.AUTO -> SolFactice("#1D2640", "#232D4A", "#34406A", "#46507A", "#5C6189", "#111930", "#1B2B38", "#2B3556")
+}
+
+/**
+ * Une carte dessinée (captures, et en attendant le moteur) : îlots, rues, eau, parc, un grand axe, une autoroute, aux
+ * couleurs d'un sol Mapbox selon la lumière ; le point bleu de la position (PointPosition). Rien de Mapbox.
  */
 @Composable
 fun FondFactice(eclairage: Eclairage = Eclairage.NUIT, modifier: Modifier = Modifier, position: Boolean = true) {
-    val p = PaletteExplorer.sol(eclairage)
+    val p = solFactice(eclairage)
     Canvas(modifier.fillMaxSize()) {
         val w = size.width; val h = size.height
         drawRect(hex(p.sol))
@@ -49,10 +68,7 @@ fun FondFactice(eclairage: Eclairage = Eclairage.NUIT, modifier: Modifier = Modi
             hex(p.grandAxe), style = Stroke(16.dp.toPx()))
         drawLine(hex(p.autoroute), Offset(-10f, h * .15f), Offset(w + 10f, h * .08f), 16.dp.toPx())
         if (position) {
-            val c = Offset(w * .5f, h * .62f)
-            drawCircle(hex(PaletteExplorer.ROUGE, 0x30 / 255f), 21.dp.toPx(), c)
-            drawCircle(hex(PaletteExplorer.TEXTE), 12.dp.toPx(), c)
-            drawCircle(hex(PaletteExplorer.ROUGE), 9.dp.toPx(), c)
+            drawIntoCanvas { PointPosition.dessine(it.nativeCanvas, w * .5f, h * .62f, density) }
         }
     }
 }

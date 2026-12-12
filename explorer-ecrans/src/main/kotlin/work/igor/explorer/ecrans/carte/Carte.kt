@@ -7,7 +7,6 @@ import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
-import work.igor.commun.explorer.ThemeCarte
 
 /**
  * Ce que les écrans d'Explorer demandent à la carte, sans rien savoir de son moteur. Le module `explorer` le met en
@@ -18,23 +17,17 @@ import work.igor.commun.explorer.ThemeCarte
  */
 interface Carte {
     /**
-     * Le thème et son éclairage ([eclairage] déjà résolu : jamais AUTO ; toujours NUIT pour le thème Igor). Le moteur
-     * prend seul la carte de secours d'Igor s'il ne peut pas montrer Mapbox.
+     * La lumière de Mapbox Standard ([eclairage] déjà résolu selon le soleil : jamais AUTO ; croquis 119, sans choix de
+     * thème). Le moteur prend seul la carte de secours d'Igor s'il ne peut pas montrer Mapbox.
      */
-    fun theme(theme: ThemeCarte, eclairage: Eclairage)
-
-    /**
-     * Un de mes thèmes (croquis 75), par-dessus [theme] : un style d'Igor rendu par le site, ou Mapbox Standard réglé
-     * par ses propriétés (work.igor.commun.explorer.ThemeApplique) ; null : le thème Igor ou Mapbox de [theme].
-     */
-    fun themePerso(applique: work.igor.commun.explorer.ThemeApplique?) {}
+    fun lumiere(eclairage: Eclairage)
 
     /** Les calques que le moteur dessine lui-même (trafic, relief…) ; les autres arrivent par [points] et [lignes]. */
     fun calques(actifs: Set<Calque>)
 
     /**
-     * La randonnée (conception GPS, § 6) : la couche raster des sentiers de Waymarked Trails (calque Sentiers allumé ou
-     * thème Randonnée) et les courbes de niveau de Mapbox dès le zoom 12 (thème Randonnée) ; work.igor.commun.explorer.SentiersWaymarked.
+     * La randonnée (conception GPS, § 6) : la couche raster des sentiers de Waymarked Trails (calque Sentiers allumé) et
+     * les courbes de niveau de Mapbox dès le zoom 12 (calque Relief allumé) ; work.igor.commun.explorer.SentiersWaymarked.
      */
     fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {}
 
@@ -82,7 +75,7 @@ interface Carte {
 
     // Ajouts de l'équipe « itinéraires, guidage » (corps vides par défaut : un moteur peut les ignorer).
 
-    /** Le repère de position : la flèche rouge en voiture (croquis 60), le point rouge à pied. */
+    /** Le repère de position : la flèche bleue en voiture (croquis 110 et 116), le point bleu sinon (FlechePosition.kt). */
     fun repere(voiture: Boolean) {}
 
     /** Le zoom du suivi (selon la vitesse, plus près avant un virage) ; null : celui du moteur. */

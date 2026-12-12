@@ -49,17 +49,6 @@ object PaletteExplorer {
     fun sol(e: Eclairage): Sol = if (e.clair) JOUR else NUIT
 
     /**
-     * La configuration du style Standard de Mapbox (import « basemap ») pour un thème et un éclairage résolu : le moteur
-     * les pose une à une (setStyleImportConfigProperty) ; une propriété que le style ne connaît pas est refusée sans
-     * dommage. Valeurs : String ou Boolean. Les étiquettes de lieux de Mapbox (showPointOfInterestLabels) ne sont
-     * montrées dans aucun thème : les lieux sont les épingles d'Igor, les mêmes dans les deux (décision du 4 décembre).
-     *
-     * - IGOR : la nuit, le thème monochrome, les couleurs de la colonne « nuit » (quel que soit l'éclairage demandé).
-     *   La palette « Atelier » (croquis 65) a été essayée le 4 décembre puis retirée : ratée sur le vrai Mapbox.
-     * - MAPBOX : rien de recoloré, le thème par défaut, l'éclairage demandé (le moteur recharge le style en changeant
-     *   de thème, pour qu'aucune couleur d'Igor ne reste).
-     */
-    /**
      * En route (guidage en voiture, carte suivie) : la 3D allégée pour que la flèche reste fluide. Les bâtiments
      * restent en 3D ; les arbres et les façades détaillées s'en vont (beaucoup de modèles à charger devant soi).
      * Hors route, les arbres reviennent ; les façades ne sont pas rallumées (laissées à ce que le style décide au
@@ -68,28 +57,21 @@ object PaletteExplorer {
     fun config3d(enRoute: Boolean): List<Pair<String, Any>> =
         if (enRoute) listOf("show3dTrees" to false, "show3dFacades" to false) else listOf("show3dTrees" to true)
 
-    fun configStandard(theme: ThemeCarte, e: Eclairage): List<Pair<String, Any>> {
-        if (theme == ThemeCarte.MAPBOX) return listOf(
-            "lightPreset" to (e.preset ?: "night"),
-            "theme" to "default",
-            "showPointOfInterestLabels" to false,
-            "showTransitLabels" to false,
-        )
-        val p = NUIT
-        return listOf(
-            "lightPreset" to "night",
-            "theme" to "monochrome",
-            "showPointOfInterestLabels" to false,
-            "showTransitLabels" to false,
-            "colorLand" to p.sol,
-            "colorWater" to p.eau,
-            "colorGreenspace" to p.vegetation,
-            "colorRoads" to p.rue,
-            "colorTrunks" to p.grandAxe,
-            "colorMotorways" to p.autoroute,
-            "colorBuildings" to p.batimentHaut,
-            "colorPlaceLabels" to p.nom,
-            "colorRoadLabels" to p.nom,
-        )
-    }
+    /**
+     * La configuration du style Standard de Mapbox (import « basemap ») pour la lumière montrée (croquis 119) : le
+     * moteur les pose une à une (setStyleImportConfigProperty) ; une propriété que le style ne connaît pas est refusée
+     * sans dommage. Valeurs : String ou Boolean.
+     *
+     * - Le jour et l'aube : le thème « faded » de Mapbox (les mêmes fonds, moins saturés) ; le crépuscule et la nuit :
+     *   le thème par défaut. [e] est déjà résolu (Eclairage.resolu) ; AUTO, par prudence, donne la nuit.
+     * - Aucune couleur d'Igor posée sur la carte : l'interface garde son noir, la carte s'assombrit dessous (le fondu).
+     * - Les étiquettes de lieux et de transports de Mapbox ne sont jamais montrées : les lieux sont les épingles d'Igor
+     *   (décision du 4 décembre).
+     */
+    fun configStandard(e: Eclairage): List<Pair<String, Any>> = listOf(
+        "lightPreset" to (e.preset ?: "night"),
+        "theme" to if (e.clair) "faded" else "default",
+        "showPointOfInterestLabels" to false,
+        "showTransitLabels" to false,
+    )
 }

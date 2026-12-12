@@ -214,28 +214,24 @@ object Epingles {
 
     private fun visible(oui: Boolean) = if (oui) "visible" else "none"
 
-    /**
-     * Ce que le fond montre de ses lieux, selon les familles éteintes : les mêmes épingles, aux mêmes zooms, dans les
-     * deux thèmes ([theme] ne change plus rien ; il reste donné pour le jour où un thème voudrait autre chose).
-     */
-    @Suppress("UNUSED_PARAMETER")
-    fun mode(theme: ThemeCarte, eteintes: Set<Famille>): LieuxDuFond =
+    /** Ce que le fond montre de ses lieux, selon les familles éteintes : les épingles, ou rien si toutes sont éteintes. */
+    fun mode(eteintes: Set<Famille>): LieuxDuFond =
         if (eteintes.containsAll(Famille.entries)) LieuxDuFond.RIEN else LieuxDuFond.EPINGLES
 
-    fun lieuxVisibles(theme: ThemeCarte, eteintes: Set<Famille>) = mode(theme, eteintes) == LieuxDuFond.EPINGLES
+    fun lieuxVisibles(eteintes: Set<Famille>) = mode(eteintes) == LieuxDuFond.EPINGLES
     fun vuesVisibles(eteintes: Set<Famille>) = Famille.TOURISME !in eteintes
     fun sommetsVisibles(eteintes: Set<Famille>) = Famille.NATURE !in eteintes
     fun arretsVisibles(eteintes: Set<Famille>) = Famille.TRANSPORT !in eteintes
 
     /** Le calque des lieux de Mapbox (« poi_label » de mapbox-streets-v8) en épingles : igor-mbx-poi du site. */
-    fun calqueLieux(theme: ThemeCarte, eteintes: Set<Famille>, enVoiture: Boolean): String = buildJsonObject {
+    fun calqueLieux(eteintes: Set<Famille>, enVoiture: Boolean): String = buildJsonObject {
         put("id", CALQUE_LIEUX); put("type", "symbol"); put("source", SOURCE_MAPBOX); put("source-layer", "poi_label")
         put("minzoom", ZOOM_LIEUX)
         put("filter", filtreMapbox(eteintes))
         put("layout", buildJsonObject {
             put("icon-image", imageMapbox()); put("icon-size", tailleMapbox(enVoiture)); put("icon-anchor", "bottom"); put("icon-padding", 2)
             put("symbol-sort-key", a("coalesce", get("filterrank"), 5))
-            put("visibility", visible(lieuxVisibles(theme, eteintes)))
+            put("visibility", visible(lieuxVisibles(eteintes)))
         })
         put("paint", buildJsonObject { put("icon-emissive-strength", 1) })
     }.toString()

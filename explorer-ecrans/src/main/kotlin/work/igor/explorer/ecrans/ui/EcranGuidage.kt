@@ -87,7 +87,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
     // La barre du trajet en voiture et ses vignettes (croquis 93, BarreVignettes.kt) ; à pied et à vélo, l'ancienne barre.
     val trajet by g.vignettes.trajet.collectAsState()
     val reperes by g.reperes.collectAsState()
-    // La couleur du tronçon (croquis 106) : turquoise tant qu'une étape reste, violet ensuite, en fondu au passage.
+    // La couleur du tronçon (croquis 116) : violet tant qu'une étape reste, turquoise ensuite, en fondu au passage.
     val destination by etat.itineraires.destination.collectAsState()
     val chemin = couleurTroncon(destination?.etapes.orEmpty().isNotEmpty())
     val barreNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -232,7 +232,8 @@ private fun Tuile(picto: String, c: Color, taille: Dp) =
 /**
  * Le virage en grand (croquis 59, image 2) : la tuile, la distance, la rue, les panneaux, « puis … », les voies. La
  * manœuvre et les voies sont celles de la famille d'Igor (croquis 78), dans la couleur du tronçon [chemin] (croquis
- * 106 : turquoise vers l'étape, violet vers l'arrivée), comme sur l'autoradio ; l'ambre reste au calcul et à la route déviée.
+ * 116 : violet vers l'étape, turquoise vers l'arrivée), comme sur l'autoradio ; l'ambre reste au calcul et à la route
+ * déviée. La case de la manœuvre est pleine, de cette couleur, le dessin sombre dessus (croquis 116).
  */
 @Composable
 fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, chemin: Color = Couleurs.trajetArrivee) {
@@ -242,10 +243,11 @@ fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, chemin: Color = Cou
     val c = when { attente -> Couleurs.ambre; b.sorte == "arrive" -> arrivee; else -> couleurDe(b.picto, chemin, etape, arrivee) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Couleurs.carte.copy(alpha = 0xF5 / 255f)).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val tuile = Couleurs.teinte(c, 0.22f)
+            // Le calcul : la case teintée, le sablier ambre ; une manœuvre : la case pleine, le dessin dans le noir d'Igor.
+            val tuile = if (attente) Couleurs.teinte(c, 0.22f) else c
             Box(Modifier.size(62.dp).background(tuile, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                 if (attente) Picto(b.picto, c, 40.dp)
-                else Manoeuvre(b.picto, c, 44.dp, fond = tuile, rang = b.rang, angle = b.angle, police = Barlow, etape = etape, arrivee = arrivee)
+                else Manoeuvre(b.picto, Couleurs.fond, 44.dp, fond = tuile, rang = b.rang, angle = b.angle, police = Barlow, plein = true)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -279,9 +281,8 @@ private fun Ecusson(n: String) {
 private fun Voies(v: VoiesTroncon, k: Color) {
     val voies = CodeVoies.lire(ConversionGuidage.codeVoies(v))
     if (voies.isEmpty()) return
-    val t = LocalTeinte.current
-    val teintes = if (t == Teinte.SOMBRE) work.igor.fleches.TeintesVoies.SOMBRE else work.igor.fleches.TeintesVoies(t.carte2, t.sourd, t.trait, t.pale)
-    BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) { BarreDeVoies(voies, maxWidth, k, police = Barlow, teintes = teintes) }
+    // L'interface est toujours sombre (croquis 119) : les voies en teintes sombres.
+    BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) { BarreDeVoies(voies, maxWidth, k, police = Barlow, teintes = work.igor.fleches.TeintesVoies.SOMBRE) }
 }
 
 /** La limitation (panneau rond, liseré rouge) et la vitesse ; la vitesse clignote en rouge au-delà. */
@@ -306,8 +307,8 @@ private fun VitesseEtLimite(etat: ExplorerEtat) {
 
 /**
  * La barre du trajet : ici à gauche, l'arrivée à droite, les repères entre (radars, péages, carburant, pluie…). Sa
- * couleur est un échantillon du tracé (croquis 106) : [debut] (la couleur du tronçon) jusqu'à l'étape, puis violet,
- * les ralentis et les bouchons sur leur longueur ; l'étape cerclée de turquoise, l'arrivée de violet.
+ * couleur est un échantillon du tracé (croquis 116) : [debut] (la couleur du tronçon) jusqu'à l'étape, puis turquoise,
+ * les ralentis et les bouchons sur leur longueur ; l'étape cerclée de violet, l'arrivée de turquoise.
  */
 @Composable
 fun BarreDuTrajet(reperes: List<Repere>, modifier: Modifier = Modifier, debut: Color = Couleurs.trajetArrivee) {

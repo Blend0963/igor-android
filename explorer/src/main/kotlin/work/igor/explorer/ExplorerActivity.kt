@@ -84,6 +84,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         val gardes = ReglagesGardes(this)
         // Un guidage qui a continué sans l'écran (MoteurDeFond) : l'écran rouvert retrouve son état, rien ne recommence.
         explorer = MoteurDeFond.etat { ExplorerEtat(gardes.lis(), gardes::garde) }
+        // Une vraie ouverture (pas une rotation ni un pli) : le relief repart coupé (croquis 119), même si l'état a survécu.
+        if (savedInstanceState == null) explorer.carte.ouverture()
         geo = SourceGeo.geo
         hote = HoteTrajets(this, explorer)
         hote.intent(intent)
@@ -96,6 +98,9 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     // Rouverte par la notification « Trajet en cours » (singleTask) : revenir au mode trajet.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Une nouvelle ouverture (icône, widget, trajet) sur l'activité encore vivante : le relief repart coupé aussi.
+        // Un retour par le multitâche ou une rotation ne passent pas par ici.
+        explorer.carte.ouverture()
         hote.intent(intent)
     }
 
@@ -168,7 +173,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     @Composable
     private fun Carte(jeton: JetonCarte) {
         val scope = rememberCoroutineScope()
-        val carte = remember { CarteMapbox(this, geo, jeton.style, scope) }
+        val carte = remember { CarteMapbox(this, geo, scope) }
         // La carte quitte l'écran : sa signature (si elle l'a posée) est retirée, pas celle d'une autre.
         DisposableEffect(carte) { onDispose { carte.ferme() } }
         var permise by remember { mutableStateOf(positionPermise()) }

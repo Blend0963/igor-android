@@ -1,88 +1,54 @@
 package work.igor.commun.explorer
 
-/**
- * Le thème de la carte (choix de l'utilisateur, 3 décembre 2026) : deux seulement, tous deux sur Mapbox Standard.
- * La carte de secours d'Igor (spare d'igor-geo) n'est pas un thème : la carte la prend seule si Mapbox ne charge pas.
- */
-enum class ThemeCarte(val cle: String, val nom: String, val detail: String) {
-    /** Mapbox Standard recoloré aux couleurs d'Igor, en noir seulement (pas d'éclairage au choix). */
-    IGOR("igor", "Igor", "noir, aux couleurs d'Igor"),
-    /** Mapbox Standard tel quel (ses couleurs, son thème par défaut), éclairé au choix. */
-    MAPBOX("mapbox", "Mapbox", "ses couleurs, éclairage au choix"),
-    ;
-
-    /** Ce thème a-t-il les cinq éclairages (Auto, Aube, Jour, Crépuscule, Nuit) ? */
-    val eclairages: Boolean get() = this == MAPBOX
-}
-
 /** Les calques qui s'allument d'un interrupteur (croquis 59, panneau 7 ; inventaire § 24). */
 enum class Calque(val cle: String, val nom: String, val detail: String) {
     TRAFIC("trafic", "Trafic", "bouchons en direct"),
     SENTIERS("sentiers", "Sentiers de randonnée", "GR, GRP, PR"),
-    RELIEF("relief", "Relief et altitudes", "relief 3D, ombrage, courbes"),
+    RELIEF("relief", "Relief et altitudes", "relief 3D, ombrage, courbes ; coupé à chaque ouverture"),
     TRANSPORTS("transports", "Transports en commun", "lignes, arrêts, gares"),
     SOUVENIRS("souvenirs", "Souvenirs", "vos photos, là où elles ont été prises"),
     TRAJETS("trajets", "Mes trajets", "téléphone et autoradio"),
 }
 
 /**
- * Les réglages de la carte que l'on garde (préférences de l'appareil) : thème, éclairage (thème Mapbox), calques,
- * vue 2D ou 3D. En texte : « v=2;theme=igor;eclairage=auto;calques=trafic,relief,trajets;vue=3d ». Une partie
- * illisible reprend sa valeur par défaut, sans perdre les autres.
+ * Les réglages de la carte que l'on garde (préférences de l'appareil) : calques, vue 2D ou 3D, zoom aux carrefours.
+ * En texte : « v=3;calques=trafic,trajets;vue=3d ». Une partie illisible reprend sa valeur par défaut, sans perdre les
+ * autres.
  *
- * Les réglages d'avant (v=1, cinq fonds) sont relus : un éclairage clair choisi (aube, jour, crépuscule) donne le
- * thème Mapbox, seul à les avoir ; tout le reste (Mapbox recoloré, carte d'Igor, TomTom, IGN, hors ligne) le thème Igor.
+ * Plus de thème ni d'éclairage (croquis 119, 12 décembre 2026) : la carte est toujours Mapbox Standard, éclairée selon le
+ * soleil (Eclairage.AUTO). Le relief est un calque comme les autres, mais jamais gardé : coupé à chaque ouverture
+ * d'Explorer. Les réglages d'avant (v=1, v=2 : « theme=… », « eclairage=… », « perso=… », « relief=… ») se relisent
+ * sans erreur : ces parties sont oubliées, le reste gardé.
  */
 data class ReglagesCarte(
-    val theme: ThemeCarte = ThemeCarte.IGOR,
-    /** L'éclairage choisi pour le thème Mapbox (gardé même quand le thème Igor est choisi). */
-    val eclairage: Eclairage = Eclairage.AUTO,
+    /** Les calques allumés ; [Calque.RELIEF] peut y être pendant une ouverture, jamais dans le texte gardé. */
     val calques: Set<Calque> = PAR_DEFAUT,
     val vue3d: Boolean = true,
-    /**
-     * Le thème à soi choisi (croquis 75) : l'identifiant d'igor-geo (12 chiffres hexadécimaux), ou null pour
-     * [theme] (Igor ou Mapbox). Le même thème partout : il vient du site ; seul son choix est gardé ici.
-     */
-    val perso: String? = null,
-    /** Le relief : Auto (selon l'usage, Relief.allume), Toujours, Jamais. Plus un calque à interrupteur. */
-    val relief: ModeRelief = ModeRelief.AUTO,
     /** Aux ronds-points et sorties, la carte se pose à plat sur l'intersection (croquis 86) ; « carrefour=non » le coupe. */
     val zoomCarrefour: Boolean = true,
 ) {
-    /** L'éclairage que la carte doit suivre : la nuit pour le thème Igor, le choix (peut-être AUTO) pour Mapbox. */
-    val eclairageVoulu: Eclairage get() = if (theme.eclairages) eclairage else Eclairage.NUIT
-
     fun enTexte(): String = listOf(
-        "v=2", "theme=${theme.cle}", "eclairage=${eclairage.cle}",
-        // Le relief s'écrit comme avant (le calque « relief » tant qu'il n'est pas « Jamais ») : un texte déjà gardé ne change pas.
-        "calques=" + Calque.entries.filter { it in calques - Calque.RELIEF || (it == Calque.RELIEF && relief != ModeRelief.JAMAIS) }.joinToString(",") { it.cle },
+        "v=3",
+        "calques=" + Calque.entries.filter { it in calques && it != Calque.RELIEF }.joinToString(",") { it.cle },
         "vue=" + if (vue3d) "3d" else "2d",
-    ).plus(listOfNotNull(if (relief == ModeRelief.TOUJOURS) "relief=toujours" else null, perso?.let { "perso=$it" }, "carrefour=non".takeIf { !zoomCarrefour })).joinToString(";")
+    ).plus(listOfNotNull("carrefour=non".takeIf { !zoomCarrefour })).joinToString(";")
 
     fun avec(calque: Calque, allume: Boolean): ReglagesCarte = copy(calques = if (allume) calques + calque else calques - calque)
 
+    /** À l'ouverture d'Explorer : le relief coupé, le reste tel quel. */
+    fun aLOuverture(): ReglagesCarte = avec(Calque.RELIEF, false)
+
     companion object {
-        /** Le relief n'en est plus (ModeRelief) : [Calque.RELIEF] ne sert plus qu'à le dire au moteur. */
         val PAR_DEFAUT = setOf(Calque.TRAFIC, Calque.TRAJETS)
-        private val CLAIRS = setOf(Eclairage.AUBE, Eclairage.JOUR, Eclairage.CREPUSCULE)
 
         fun lis(texte: String?): ReglagesCarte {
             val d = ReglagesCarte()
             if (texte.isNullOrBlank() || texte.length > 2000) return d
             val parts = texte.split(';').mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { p.substring(0, it).trim() to p.substring(it + 1).trim() } }.toMap()
-            val eclairage = Eclairage.entries.firstOrNull { it.cle == parts["eclairage"] } ?: d.eclairage
-            val theme = if (parts["v"] == "2" || "theme" in parts) {
-                ThemeCarte.entries.firstOrNull { it.cle == parts["theme"] } ?: d.theme
-            } else if (parts["fond"] == "mapbox" && eclairage in CLAIRS) ThemeCarte.MAPBOX else ThemeCarte.IGOR
             val calques = parts["calques"]?.let { c -> c.split(',').mapNotNull { k -> Calque.entries.firstOrNull { it.cle == k.trim() } }.toSet() }
             return ReglagesCarte(
-                theme = theme,
-                eclairage = eclairage,
                 calques = (calques ?: d.calques) - Calque.RELIEF,
                 vue3d = when (parts["vue"]) { "2d" -> false; "3d" -> true; else -> d.vue3d },
-                perso = parts["perso"]?.takeIf { ThemesSite.idValide(it) },
-                // Avant le 10 décembre 2026, le relief était un calque : allumé (ou jamais écrit) donne Auto, éteint Jamais.
-                relief = ModeRelief.entries.firstOrNull { it.cle == parts["relief"] } ?: Relief.depuisCalques(calques),
                 zoomCarrefour = parts["carrefour"] != "non",
             )
         }

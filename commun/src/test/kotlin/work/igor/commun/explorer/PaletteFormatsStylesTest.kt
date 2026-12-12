@@ -29,25 +29,19 @@ class PaletteFormatsStylesTest {
         for (c in PaletteExplorer.application()) assertTrue(c, hex.matches(c))
     }
 
-    @Test fun `Igor's theme - Mapbox Standard in Igor's black, night only, no Mapbox place labels`() {
-        for (e in Eclairage.entries) {
-            val c = PaletteExplorer.configStandard(ThemeCarte.IGOR, e).toMap()
-            assertEquals("night", c["lightPreset"]); assertEquals("monochrome", c["theme"])
-            assertEquals("#181715", c["colorLand"]); assertEquals("#17242B", c["colorWater"]); assertEquals("#302D29", c["colorBuildings"])
-            assertEquals("#2B2925", c["colorRoads"]); assertEquals("#3E3831", c["colorTrunks"]); assertEquals("#6B5530", c["colorMotorways"])
-            assertEquals(false, c["showPointOfInterestLabels"]); assertEquals(false, c["showTransitLabels"])
-            assertEquals(13, c.size)
-        }
-    }
-
-    @Test fun `Mapbox's theme - its own colours, the chosen light, Igor's pins instead of its place labels`() {
-        val jour = PaletteExplorer.configStandard(ThemeCarte.MAPBOX, Eclairage.JOUR).toMap()
-        assertEquals(mapOf("lightPreset" to "day", "theme" to "default", "showPointOfInterestLabels" to false, "showTransitLabels" to false), jour)
-        assertEquals("dawn", PaletteExplorer.configStandard(ThemeCarte.MAPBOX, Eclairage.AUBE).toMap()["lightPreset"])
-        assertEquals("dusk", PaletteExplorer.configStandard(ThemeCarte.MAPBOX, Eclairage.CREPUSCULE).toMap()["lightPreset"])
-        assertEquals("night", PaletteExplorer.configStandard(ThemeCarte.MAPBOX, Eclairage.NUIT).toMap()["lightPreset"])
-        // Aucune couleur d'Igor dans le thème Mapbox.
-        for (e in Eclairage.entries) assertTrue(PaletteExplorer.configStandard(ThemeCarte.MAPBOX, e).none { it.first.startsWith("color") })
+    @Test fun `Mapbox Standard by the light - faded by day and dawn, default at dusk and night, never Mapbox's place labels`() {
+        assertEquals(mapOf("lightPreset" to "day", "theme" to "faded", "showPointOfInterestLabels" to false, "showTransitLabels" to false),
+            PaletteExplorer.configStandard(Eclairage.JOUR).toMap())
+        assertEquals(mapOf("lightPreset" to "dawn", "theme" to "faded", "showPointOfInterestLabels" to false, "showTransitLabels" to false),
+            PaletteExplorer.configStandard(Eclairage.AUBE).toMap())
+        assertEquals(mapOf("lightPreset" to "dusk", "theme" to "default", "showPointOfInterestLabels" to false, "showTransitLabels" to false),
+            PaletteExplorer.configStandard(Eclairage.CREPUSCULE).toMap())
+        assertEquals(mapOf("lightPreset" to "night", "theme" to "default", "showPointOfInterestLabels" to false, "showTransitLabels" to false),
+            PaletteExplorer.configStandard(Eclairage.NUIT).toMap())
+        // Pas encore résolu : la nuit, par prudence (le moteur ne reçoit jamais AUTO).
+        assertEquals("night", PaletteExplorer.configStandard(Eclairage.AUTO).toMap()["lightPreset"])
+        // Aucune couleur d'Igor posée sur Mapbox.
+        for (e in Eclairage.entries) assertTrue(PaletteExplorer.configStandard(e).none { it.first.startsWith("color") })
         assertEquals(PaletteExplorer.NUIT, PaletteExplorer.sol(Eclairage.CREPUSCULE))
         assertEquals(PaletteExplorer.JOUR, PaletteExplorer.sol(Eclairage.AUBE))
     }

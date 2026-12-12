@@ -108,13 +108,4 @@ class ThemesSiteTest {
         assertNull(ThemeApplique.de("0123456789ab", null, clair = false))
         assertNull(ThemeApplique.de("depart:igor", igor, clair = false))
     }
-
-    @Test fun `le theme choisi est garde dans les reglages, et un mauvais identifiant est oublie`() {
-        val r = ReglagesCarte(perso = "0123456789ab")
-        assertEquals(r, ReglagesCarte.lis(r.enTexte()))
-        assertTrue(r.enTexte().endsWith(";perso=0123456789ab"))
-        assertNull(ReglagesCarte.lis("v=2;theme=igor;perso=../x").perso)
-        // Sans thème à soi, le texte ne change pas (les réglages déjà gardés restent les mêmes).
-        assertEquals("v=2;theme=igor;eclairage=auto;calques=trafic,relief,trajets;vue=3d", ReglagesCarte().enTexte())
-    }
 }

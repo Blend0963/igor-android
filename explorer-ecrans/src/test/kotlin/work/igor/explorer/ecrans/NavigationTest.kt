@@ -134,7 +134,7 @@ class NavigationTest {
         runCurrent()
     }
 
-    @Test fun `going somewhere asks the routes, shows the choices, the chosen in violet`() = runTest {
+    @Test fun `going somewhere asks the routes, shows the choices, the chosen in turquoise`() = runTest {
         val b = banc()
         versPontoise(b)
         val it = b.etat.itineraires
@@ -143,12 +143,24 @@ class NavigationTest {
         assertEquals(listOf("Le plus rapide", "Le plus court"), it.choix.value.map { c -> c.option.libelle })
         assertEquals(1, it.choix.value[0].radars)
         assertEquals(1.789, it.choix.value[0].gazoleMin!!, 1e-9)
-        assertEquals("#B48CE0", b.carte.lignes[Couche.ITINERAIRE]!!.single().couleur)
+        assertEquals("#8BEBFA", b.carte.lignes[Couche.ITINERAIRE]!!.single().couleur)
         assertEquals("#6B665E", b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.single().couleur)
         assertTrue(b.carte.cadre.isNotEmpty())
         // Le corps de la demande : de, vers, en voiture.
         val corps = b.geo.appels.first { a -> a.first == "route" }.second
         assertEquals("car", corps["mode"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `with a waypoint the chosen route is violet up to it then turquoise, and the flags take the same colours`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.itineraires.ajouteEtape(PointGeo(GeoFacticeGuidage.LAT0 + 15 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Boulangerie")
+        runCurrent()
+        val choisi = b.carte.lignes[Couche.ITINERAIRE]!!.single()
+        assertEquals("#B48CE0", choisi.couleur)
+        assertEquals("#B48CE0", choisi.degrade.first().second); assertEquals("#8BEBFA", choisi.degrade.last().second)
+        val drapeaux = b.carte.points[Couche.DESTINATION]!!.associate { it.id to it.couleur }
+        assertEquals("#8BEBFA", drapeaux["destination"]); assertEquals("#B48CE0", drapeaux["etape0"])
     }
 
     @Test fun `the chosen route is coloured by the traffic, in a gradient, then the part driven trimmed away`() = runTest {
@@ -160,8 +172,8 @@ class NavigationTest {
             "jams":[{"start":15,"end":20,"level":2,"delay":120,"kind":"jam"},{"start":25,"end":28,"level":1,"delay":0,"kind":"slow"}]}]}"""
         versPontoise(b)
         val choisi = b.carte.lignes[Couche.ITINERAIRE]!!.single()
-        assertEquals("#B48CE0", choisi.couleur); assertTrue(choisi.halo && choisi.echelle); assertNull(choisi.lisere)
-        assertEquals(setOf("#B48CE0", "#E2A94A", "#E0372F"), choisi.degrade.map { it.second }.toSet())
+        assertEquals("#8BEBFA", choisi.couleur); assertTrue(choisi.halo && choisi.echelle); assertNull(choisi.lisere)
+        assertEquals(setOf("#8BEBFA", "#E2A94A", "#E0372F"), choisi.degrade.map { it.second }.toSet())
         assertEquals(0.0, choisi.degrade.first().first, 1e-9); assertEquals(1.0, choisi.degrade.last().first, 1e-9)
         // Les autres itinéraires restent gris, sans dégradé.
         assertTrue(b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.all { it.degrade.isEmpty() })
@@ -173,7 +185,7 @@ class NavigationTest {
         // jusqu'à la flèche cache le bouchon ; dessous, le tracé pâli, sans dégradé.
         val route = b.carte.lignes[Couche.ITINERAIRE]!!.single()
         assertEquals(31, route.points.size)
-        assertEquals(setOf("#B48CE0", "#E2A94A", "#E0372F"), route.degrade.map { it.second }.toSet())
+        assertEquals(setOf("#8BEBFA", "#E2A94A", "#E0372F"), route.degrade.map { it.second }.toSet())
         val finBouchon = route.degrade.last { it.second == "#E0372F" }.first
         assertTrue("le bouchon (fin à $finBouchon) est derrière la flèche (${b.carte.fraction(Couche.ITINERAIRE)})", b.carte.fraction(Couche.ITINERAIRE) > finBouchon)
         assertTrue(b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.all { it.degrade.isEmpty() })
@@ -182,7 +194,7 @@ class NavigationTest {
     /** L'abscisse (m) d'une position du trajet factice tout droit vers le nord, depuis son début. */
     private fun abscisse(i: Double) = work.igor.commun.explorer.guidage.Geodesie.distance(ici, PointGeo(GeoFacticeGuidage.LAT0 + i * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON))
 
-    @Test fun `guidance - the whole route drawn once, pale under violet, the violet trimmed exactly under the arrow at each position`() = runTest {
+    @Test fun `guidance - the whole route drawn once, pale under turquoise, the turquoise trimmed exactly under the arrow at each position`() = runTest {
         val b = banc()
         versPontoise(b)
         b.etat.itineraires.partir(); runCurrent()
@@ -192,8 +204,8 @@ class NavigationTest {
         // La route entière en bleu, et dessous la même, entière, pâlie.
         assertEquals(31, route.points.size)
         assertEquals(route.points, pale.points)
-        assertEquals("#B48CE0", route.couleur)
-        assertEquals("#3A5A6E", pale.couleur)
+        assertEquals("#8BEBFA", route.couleur)
+        assertEquals("#3A7298", pale.couleur)
         val dessins = b.carte.journal.count { it.startsWith("lignes ITINERAIRE ") || it.startsWith("lignes ITINERAIRES_AUTRES ") }
         val r = work.igor.commun.explorer.guidage.RognageTrace(route.points)
         // Des pas de 15 m, chaque seconde (54 km/h) : l'ancien seuil de 15 m n'aurait rien redécoupé.

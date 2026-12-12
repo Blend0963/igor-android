@@ -5,7 +5,6 @@ import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
-import work.igor.commun.explorer.ThemeCarte
 
 /**
  * La carte du moteur du guidage, qui vit plus longtemps que l'écran (SessionGuidage) : elle transmet tout à la carte
@@ -53,7 +52,7 @@ class CarteRelais : Carte {
     override fun repere(voiture: Boolean) { fleche = voiture; vers?.repere(voiture) }
     override fun zoomSuivi(zoom: Double?) { this.zoom = zoom; zoomDonne = true; vers?.zoomSuivi(zoom) }
 
-    override fun theme(theme: ThemeCarte, eclairage: Eclairage) { vers?.theme(theme, eclairage) }
+    override fun lumiere(eclairage: Eclairage) { vers?.lumiere(eclairage) }
     override fun calques(actifs: Set<Calque>) { vers?.calques(actifs) }
     override fun vue3d(oui: Boolean) { vers?.vue3d(oui) }
     override fun suivi(actif: Boolean, orientation: Orientation) { vers?.suivi(actif, orientation) }

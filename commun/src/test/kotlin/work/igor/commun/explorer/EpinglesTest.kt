@@ -61,7 +61,7 @@ class EpinglesTest {
     }
 
     @Test fun `the places of Mapbox - from zoom 15, never the stops nor the entrances, only the families on`() {
-        val c = calque(Epingles.calqueLieux(ThemeCarte.IGOR, emptySet(), false))
+        val c = calque(Epingles.calqueLieux(emptySet(), false))
         assertEquals("symbol", c["type"]!!.jsonPrimitive.content)
         assertEquals("igor-mbx", c["source"]!!.jsonPrimitive.content); assertEquals("poi_label", c["source-layer"]!!.jsonPrimitive.content)
         assertEquals(15.0, c["minzoom"]!!.jsonPrimitive.content.toDouble(), 0.0)
@@ -72,7 +72,7 @@ class EpinglesTest {
         assertEquals("""["!",["in",["get","maki"],["literal",["bus","rail-light","entrance"]]]]""", filtre[1].toString())
         assertEquals(1 + 9, filtre[2].jsonArray.size)                       // « any » et les neuf familles
         // Deux familles éteintes : sept restent, sans elles.
-        val f2 = calque(Epingles.calqueLieux(ThemeCarte.IGOR, setOf(Famille.MANGER, Famille.SERVICES), false))["filter"]!!.jsonArray[2].jsonArray
+        val f2 = calque(Epingles.calqueLieux(setOf(Famille.MANGER, Famille.SERVICES), false))["filter"]!!.jsonArray[2].jsonArray
         assertEquals(1 + 7, f2.size)
         assertFalse(f2.toString().contains("\"igl|manger|\"")); assertTrue(f2.toString().contains("\"igl|voiture|\""))
     }
@@ -110,17 +110,13 @@ class EpinglesTest {
         assertTrue(t[4].jsonArray[1].toString().startsWith("""["in","igl|voiture|","""))
     }
 
-    @Test fun `the same pins in both themes, same zoom, same families`() {
-        for (t in ThemeCarte.entries) {
-            assertEquals(LieuxDuFond.EPINGLES, Epingles.mode(t, emptySet()))
-            assertEquals(LieuxDuFond.EPINGLES, Epingles.mode(t, setOf(Famille.MANGER)))
-            assertEquals(LieuxDuFond.RIEN, Epingles.mode(t, Famille.entries.toSet()))
-            assertTrue(Epingles.lieuxVisibles(t, emptySet()))
-            assertEquals("visible", calque(Epingles.calqueLieux(t, emptySet(), false)).layout("visibility")!!.jsonPrimitive.content)
-            assertEquals("none", calque(Epingles.calqueLieux(t, Famille.entries.toSet(), false)).layout("visibility")!!.jsonPrimitive.content)
-        }
-        // Le même calque, mot pour mot, dans les deux thèmes.
-        assertEquals(Epingles.calqueLieux(ThemeCarte.IGOR, setOf(Famille.NATURE), true), Epingles.calqueLieux(ThemeCarte.MAPBOX, setOf(Famille.NATURE), true))
+    @Test fun `the pins - shown while a family is on, hidden when all are off`() {
+        assertEquals(LieuxDuFond.EPINGLES, Epingles.mode(emptySet()))
+        assertEquals(LieuxDuFond.EPINGLES, Epingles.mode(setOf(Famille.MANGER)))
+        assertEquals(LieuxDuFond.RIEN, Epingles.mode(Famille.entries.toSet()))
+        assertTrue(Epingles.lieuxVisibles(emptySet()))
+        assertEquals("visible", calque(Epingles.calqueLieux(emptySet(), false)).layout("visibility")!!.jsonPrimitive.content)
+        assertEquals("none", calque(Epingles.calqueLieux(Famille.entries.toSet(), false)).layout("visibility")!!.jsonPrimitive.content)
         assertEquals(listOf(LieuxDuFond.EPINGLES, LieuxDuFond.RIEN), LieuxDuFond.entries)
     }
 

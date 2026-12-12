@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -82,6 +83,27 @@ class FlechesTelephoneShots {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (p in Pictos.NOUVEAUX.take(8)) Manoeuvre(p, Couleurs.cyan, 22.dp)
+                }
+            }
+        }
+    }
+
+    /** Croquis 116 : la case pleine de la couleur du trajet (turquoise, violet vers une étape), chaque dessin sombre dessus. */
+    @Test fun manoeuvresPleines() = paparazzi.snapshot {
+        Planche {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((i, rang) in Pictos.NOUVEAUX.chunked(6).withIndex()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (p in rang) {
+                        val k = work.igor.fleches.couleurDe(p, if (i % 2 == 0) Couleurs.trajetArrivee else Couleurs.trajetEtape, Couleurs.trajetEtape, Couleurs.trajetArrivee)
+                        Box(Modifier.size(52.dp).background(k, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                            Manoeuvre(p, Couleurs.fond, 38.dp, fond = k, rang = 3, angle = 60, plein = true)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (r in 1..6) Box(Modifier.size(52.dp).background(Couleurs.trajetArrivee, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                        Manoeuvre(Pictos.ROND_POINT, Couleurs.fond, 38.dp, fond = Couleurs.trajetArrivee, rang = r, angle = -90 + 50 * r, plein = true)
+                    }
                 }
             }
         }

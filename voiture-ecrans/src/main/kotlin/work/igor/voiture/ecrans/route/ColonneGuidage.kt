@@ -64,15 +64,15 @@ import work.igor.voiture.guidage.VueVirage
  * interrompu ») ont leurs propres blocs.
  */
 
-/** Les couleurs du trajet sur l'autoradio (croquis 106, teintes de nuit : l'écran est sombre). */
+/** Les couleurs du trajet sur l'autoradio (croquis 116, les mêmes qu'Explorer : CouleursTrajet). */
 object CouleursRoute {
-    /** Vers la prochaine étape. */
-    val etape = Color(0xFF36D9C4)
-    /** Vers l'arrivée (ou le seul trajet). */
-    val arrivee = Color(0xFFB48CE0)
+    /** Vers la prochaine étape : le violet d'Igor. */
+    val etape = Color(0xFFB48CE0)
+    /** Vers l'arrivée (ou le seul trajet) : turquoise. */
+    val arrivee = Color(0xFF8BEBFA)
 }
 
-/** La couleur du tronçon en cours : turquoise tant qu'une étape reste, violet ensuite, en fondu de 2 s au passage. */
+/** La couleur du tronçon en cours : violet tant qu'une étape reste, turquoise ensuite, en fondu de 2 s au passage. */
 @Composable
 fun couleurTronconRoute(versEtape: Boolean): Color =
     animateColorAsState(if (versEtape) CouleursRoute.etape else CouleursRoute.arrivee, tween(2000), label = "troncon").value
@@ -118,12 +118,13 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
 fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // La tuile : la manœuvre de la famille d'Igor (croquis 78), qui se trace à chaque nouvelle manœuvre et luit une fois à 50 m.
-            val tuile = Couleurs.teinte(couleurDe(v.picto, k, CouleursRoute.etape, CouleursRoute.arrivee), 0.22f)
+            // La tuile : la manœuvre de la famille d'Igor (croquis 78), qui se trace à chaque nouvelle manœuvre et luit une fois à 50 m ;
+            // la case pleine de la couleur du trajet, le dessin dans le noir d'Igor (croquis 116).
+            val tuile = couleurDe(v.picto, k, CouleursRoute.etape, CouleursRoute.arrivee)
             Box(Modifier.size(56.dp).background(tuile, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                 ManoeuvreAnimee(
-                    v.picto, k, 44.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
-                    fond = tuile, rang = v.rang, angle = v.angle, police = Barlow, etape = CouleursRoute.etape, arrivee = CouleursRoute.arrivee,
+                    v.picto, Couleurs.fond, 44.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
+                    fond = tuile, rang = v.rang, angle = v.angle, police = Barlow, plein = true,
                 )
             }
             if (v.distance.isNotEmpty()) Distance(v.distance, v.approx, Modifier.padding(start = 10.dp))
@@ -304,8 +305,8 @@ fun Plaques(p: VuePlaque) {
 @Composable
 private fun BlocArrive(texte: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(CouleursRoute.arrivee, 0.22f)), contentAlignment = Alignment.Center) {
-            Manoeuvre(work.igor.commun.guidage.Pictos.ARRIVEE, CouleursRoute.arrivee, 44.dp, fond = Couleurs.teinte(CouleursRoute.arrivee, 0.22f), arrivee = CouleursRoute.arrivee)
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(CouleursRoute.arrivee), contentAlignment = Alignment.Center) {
+            Manoeuvre(work.igor.commun.guidage.Pictos.ARRIVEE, Couleurs.fond, 44.dp, fond = CouleursRoute.arrivee, plein = true)
         }
         Column(Modifier.padding(start = 10.dp)) {
             Texte("Vous êtes arrivé", 21, lignes = 1)
