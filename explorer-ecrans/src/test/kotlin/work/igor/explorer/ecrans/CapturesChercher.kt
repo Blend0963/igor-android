@@ -107,6 +107,20 @@ private fun etatCategorie() = avecPosition().also { e ->
     e.panneaux.ouvre(Panneau.RECHERCHE)
 }
 
+/** Travail pas encore défini, sa case touchée : la recherche l'attend (12 décembre). */
+private fun etatTravailADefinir() = avecPosition().also { e ->
+    e.chercher.mesLieux.value = GARDES.copy(travail = null)
+    e.recherche.aDefinir.value = work.igor.commun.explorer.PlaceNommee.TRAVAIL
+    e.panneaux.ouvre(Panneau.RECHERCHE)
+}
+
+/** Travail défini, sa case appuyée longtemps : « Changer » ou « Retirer ». */
+private fun etatMenuTravail() = avecPosition().also { e ->
+    e.chercher.mesLieux.value = GARDES
+    e.recherche.menuMonLieu.value = work.igor.commun.explorer.PlaceNommee.TRAVAIL
+    e.panneaux.ouvre(Panneau.RECHERCHE)
+}
+
 private val ZINC = lieu("n42", "Le Petit Zinc", "restaurant", 0.0, 0.0048, "Mo-Su 12:00-23:00",
     "addr:housenumber" to "12", "addr:street" to "rue Voltaire", "cuisine" to "burger", "phone" to "+33 1 23 45 67 89", "website" to "https://example.org")
 
@@ -174,7 +188,10 @@ class ChercherShots {
     @Test fun recherche() = paparazzi.snapshot { EcranC(etatRecherche()) }
     /** Image 4 : une tuile touchée (Pharmacies), ouvert / fermé et la distance. */
     @Test fun rechercheCategorie() = paparazzi.snapshot { EcranC(etatCategorie()) }
-    /** Croquis 59, image 3 : la fiche d'un lieu et la phrase d'Igor. */
+    /** Travail à définir : l'invite sous Mes lieux ; Travail défini, appuyé longtemps : Changer, Retirer. */
+    @Test fun rechercheTravailADefinir() = paparazzi.snapshot { EcranC(etatTravailADefinir()) }
+    @Test fun rechercheMenuTravail() = paparazzi.snapshot { EcranC(etatMenuTravail()) }
+    /** Croquis 59, image 3 : la fiche d'un lieu et la phrase d'Igor (« Garder comme Maison · Travail », même pas gardé). */
     @Test fun ficheLieu() = paparazzi.snapshot { EcranC(etatFiche()) }
     /** Wikipédia quand l'article n'existe pas en français : le bouton dit sa langue ; Igor n'a rien à dire : pas de bulle. */
     @Test fun ficheLieuWikiPasEnFrancais() = paparazzi.snapshot { FicheWiki() }

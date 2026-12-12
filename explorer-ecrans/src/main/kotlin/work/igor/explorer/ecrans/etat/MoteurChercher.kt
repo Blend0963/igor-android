@@ -401,7 +401,7 @@ class MoteurChercher(
     private suspend fun touche(t: Touche) {
         when (t) {
             is Touche.Point -> when (t.couche) {
-                Couche.LIEUX, Couche.CATEGORIES, Couche.LIEUX_IGOR -> lieuxTouchables[t.id]?.let { etat.ouvreFiche(it) }
+                Couche.LIEUX, Couche.CATEGORIES, Couche.LIEUX_IGOR -> lieuxTouchables[t.id]?.let { etat.choisisLieu(it) }
                 Couche.ALERTES -> incidents[t.id.substringBefore('#')]?.let { i ->
                     etat.ouvreFiche(Lieu("incident:${i.id}", i.trace.first(), "", "", i.libelle.ifBlank { "Incident" }, 1), SorteFiche.INCIDENT)
                     etat.lieu.incident.value = i
@@ -411,32 +411,35 @@ class MoteurChercher(
                 }
                 else -> {}
             }
-            is Touche.Carte -> {
-                val ouvert = etat.panneaux.ouvert.value
-                if (ouvert != null && ouvert !in MES_PANNEAUX) return
-                val ici = t.point
-                // Un sentier (ou un tracé gardé) sous le doigt : sa fiche s'ouvre (LiaisonTrajets), pas celle d'un lieu.
-                if (etat.sentierSous(ici) != null) return
-                val proche = try {
-                    proches(listOf(ici), 60, 10, null).filter { it.nom.isNotBlank() }.minByOrNull { Distance.metres(ici, it.position) }
-                } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
-                // Pendant la lecture, une autre fiche a pu s'ouvrir (une gare, un sentier, l'itinéraire) : elle reste.
-                if (etat.panneaux.ouvert.value != ouvert) return
-                if (proche != null) etat.ouvreFiche(proche) else ouvreCePoint(ici)
-            }
+            is Touche.Carte -> carteTouchee(t.point)
             is Touche.Poi -> {
                 // Un lieu de Mapbox (son nom, son genre) : sa fiche, complétée par igor-geo (place/more) et Igor.
                 val ouvert = etat.panneaux.ouvert.value
                 if (ouvert != null && ouvert !in MES_PANNEAUX) return
                 lieuxTouchables[t.lieu.id] = t.lieu
-                etat.ouvreFiche(t.lieu)
+                etat.choisisLieu(t.lieu)
             }
-            is Touche.Long -> {}
+            // Un appui long ne sert ici qu'à définir Maison ou Travail (la recherche l'attend).
+            is Touche.Long -> if (etat.recherche.aDefinir.value != null) carteTouchee(t.point)
         }
     }
 
+    /** La carte touchée ailleurs : le lieu nommé sous le doigt (à 60 m), sinon « Ce point ». */
+    private suspend fun carteTouchee(ici: PointGeo) {
+        val ouvert = etat.panneaux.ouvert.value
+        if (ouvert != null && ouvert !in MES_PANNEAUX) return
+        // Un sentier (ou un tracé gardé) sous le doigt : sa fiche s'ouvre (LiaisonTrajets), pas celle d'un lieu.
+        if (etat.recherche.aDefinir.value == null && etat.sentierSous(ici) != null) return
+        val proche = try {
+            proches(listOf(ici), 60, 10, null).filter { it.nom.isNotBlank() }.minByOrNull { Distance.metres(ici, it.position) }
+        } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
+        // Pendant la lecture, une autre fiche a pu s'ouvrir (une gare, un sentier, l'itinéraire) : elle reste.
+        if (etat.panneaux.ouvert.value != ouvert) return
+        if (proche != null) etat.choisisLieu(proche) else ouvreCePoint(ici)
+    }
+
     private fun ouvreCePoint(p: PointGeo) {
-        etat.ouvreFiche(Lieu("point:%.5f,%.5f".format(java.util.Locale.ROOT, p.lat, p.lon), p, "", "", "Ce point", 5), SorteFiche.CE_POINT)
+        etat.choisisLieu(Lieu("point:%.5f,%.5f".format(java.util.Locale.ROOT, p.lat, p.lon), p, "", "", "Ce point", 5), SorteFiche.CE_POINT)
         etat.chercher.demande(DemandeChercher.CePoint(p))
     }
 
