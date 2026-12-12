@@ -329,7 +329,7 @@ class MoteurChercher(
     /**
      * Le repli court (décision de l'utilisateur) : `/igor/lieu` n'a rien de notable, une phrase courte est demandée par la
      * route des phrases, avec seulement le nom, la catégorie, la distance arrondie et la fiche publique
-     * ([InviteIgor.repliCourt]) ; « RIEN » : pas de bulle. Il attend son tour comme l'appel du lieu.
+     * ([InviteIgor.repliCourt]) ; Igor y donne toujours son avis (12 décembre) ; une réponse vide ou « RIEN », devenue rare, ne fait pas de bulle. Il attend son tour comme l'appel du lieu.
      */
     private suspend fun repliCourt(i: IgorPourExplorer, l: Lieu, f: FicheLieu?, ici: PointGeo?): PhraseIgor {
         dernierePhrase?.let { d -> val reste = d + ECART_PHRASES_MS - horloge(); if (reste > 0) delay(reste) }

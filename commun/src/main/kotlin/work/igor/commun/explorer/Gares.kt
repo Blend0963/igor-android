@@ -175,8 +175,9 @@ object Gares {
     /** La famille d'un mode de station (calque des lignes) ou de passage (igor-geo, en français) ; null si inconnu. */
     private fun famille(mode: String): String? = when (java.text.Normalizer.normalize(mode.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")) {
         "subway", "metro" -> "metro"
-        "bus" -> "bus"
-        "tram" -> "tram"
+        "bus", "noctilien", "navette" -> "bus"
+        "tram", "tramway", "light_rail" -> "tram"
+        "ferry", "bateau", "navibus" -> "bateau"
         "rer" -> "rer"
         "transilien" -> "transilien"
         "train", "rail", "ter", "grandes lignes" -> "train"
@@ -198,11 +199,12 @@ object Gares {
         val familles = lignes.mapNotNull { famille(it.mode) }.toSet().ifEmpty { setOfNotNull(famille(s.mode)) }
         if (familles.isEmpty()) return departs
         val memeMode = departs.filter { famille(it.mode) in familles }
-        val numeros = lignes.map { numero(it.ref) }.filter(String::isNotEmpty).toSet()
         return familles.flatMap { f ->
+            // Les numéros du même mode seulement : le bus « 4 » voisin n'est pas le métro 4 de la station.
+            val numeros = lignes.filter { famille(it.mode) == f }.map { numero(it.ref) }.filter(String::isNotEmpty).toSet()
             val ceux = memeMode.filter { famille(it.mode) == f }
             val siens = ceux.filter { numero(it.ligne) in numeros }
-            if (siens.isEmpty() || lignes.none { famille(it.mode) == f && numero(it.ref).isNotEmpty() }) ceux else siens
+            if (siens.isEmpty() || numeros.isEmpty()) ceux else siens
         }.let { garde -> memeMode.filter { it in garde } }
     }
 
@@ -219,7 +221,7 @@ object Gares {
         return autour.asSequence().filter { id(it) != id(s) }
             .map { it to Distance.metres(s.position, it.position) }.filter { it.second <= rayon }
             .sortedBy { it.second }
-            .filter { (o, _) -> !(o.mode == s.mode && o.refs == s.refs) && vus.add(o.mode + "|" + o.refs) }
+            .filter { (o, _) -> o.refs.isBlank() || (!(o.mode == s.mode && o.refs == s.refs) && vus.add(o.mode + "|" + o.refs)) }
             .take(max).toList()
     }
 

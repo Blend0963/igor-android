@@ -35,9 +35,21 @@ class PassagesDeStationTest {
         assertEquals(listOf("A", "L", "", ""), Gares.pourStation(d, s).map { it.ligne })
     }
 
+    @Test fun `relecture - un tram ecrit Tramway reste sur sa station`() {
+        val d = listOf(dep("Tramway", "T2"), dep("Métro", "1"), dep("Bus", "4"))
+        assertEquals(listOf("T2"), Gares.pourStation(d, station("tram", "tram" to "T2")).map { it.ligne })
+    }
+
+    @Test fun `relecture - les numeros se comparent par mode`() {
+        // Métro 4 et bus 38 : le bus « 4 » voisin n'est pas celui de la station.
+        val d = listOf(dep("Métro", "4"), dep("Bus", "4"), dep("Bus", "38"))
+        assertEquals(listOf("4", "38"), Gares.pourStation(d, station("subway", "subway" to "4", "bus" to "38")).map { it.mode + it.ligne }.map { it.filter(Char::isDigit) })
+        assertEquals(listOf("Métro", "Bus"), Gares.pourStation(d, station("subway", "subway" to "4", "bus" to "38")).map { it.mode })
+    }
+
     @Test fun `sans station connue, ou sans aucun mode reconnu, rien n'est retire`() {
         assertEquals(zone, Gares.pourStation(zone, null))
-        val inconnus = listOf(dep("Transport", "X"), dep("Navette", "Y"))
+        val inconnus = listOf(dep("Transport", "X"), dep("Câble", "Y"))
         assertEquals(inconnus, Gares.pourStation(inconnus, station("subway", "subway" to "3")))
     }
 }
@@ -55,6 +67,12 @@ class CorrespondancesTest {
         val r = Gares.correspondances(metro, listOf(loin, busFace, metro, jumeau, bus))
         assertEquals(listOf("94 167", "275"), r.map { it.first.refs })
         assertEquals(40.0, r[0].second, 2.0)
+    }
+
+    @Test fun `relecture - two stops without line numbers are both offered`() {
+        val s = st("subway", "1", 0.0)
+        val r = Gares.correspondances(s, listOf(st("bus", "", 0.001), st("bus", "", 0.002)))
+        assertEquals(2, r.size)
     }
 
     @Test fun `four at most`() {
