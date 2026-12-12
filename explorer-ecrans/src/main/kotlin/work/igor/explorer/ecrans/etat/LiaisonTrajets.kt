@@ -129,10 +129,10 @@ class LiaisonTrajets(
 
     /**
      * Les lignes dans leur couleur, leur numéro le long (calque allumé) ; chaque station une épingle de son mode
-     * (croquis 108 : sa forme et sa teinte, [Epingles.contourArret], [Gares.couleurEpingle]), le pictogramme du mode ; ses
-     * lignes dessous de près seulement, trois au plus (famille « Transports » allumée). Gares dès 11, métro dès 12,5,
-     * tram dès 13,5, bus dès 15 :
-     * la liste est refaite pour le zoom du moment (jamais celle d'un zoom plus proche), dans la vue seulement.
+     * (croquis 108 : sa forme et sa teinte, [Epingles.contourArret], [Gares.couleurEpingle]), le pictogramme du mode, rien
+     * d'écrit dessous (13 décembre ; famille « Transports » allumée). Gares dès 11, métro dès 12,5, tram dès 13,5, bus
+     * dès 15 : la liste est refaite pour le zoom du moment (jamais celle d'un zoom plus proche), dans la vue seulement ;
+     * quand deux épingles se chevauchent, la gare, puis le métro, puis le tram passent devant le bus ([Gares.priorite]).
      */
     private fun dessineTransports(d: DessinTransports, cam: CameraCarte?, lignes: Boolean, stations: Boolean) {
         val z = cam?.zoom ?: 0.0
@@ -142,8 +142,8 @@ class LiaisonTrajets(
         })
         val vues = if (!stations || cam == null) emptyList() else Gares.aMontrer(d.stations, z, vue(cam))
         carte.points(Couche.TRANSPORTS_ARRETS, vues.map { s ->
-            PointCarte(Gares.id(s), s.position, Gares.couleurEpingle(s.mode), Gares.picto(s.mode), Gares.lignesDessous(s, z),
-                forme = Famille.TRANSPORT, zoomMin = Gares.zoomMin(s.mode))
+            PointCarte(Gares.id(s), s.position, Gares.couleurEpingle(s.mode), Gares.picto(s.mode),
+                forme = Famille.TRANSPORT, zoomMin = Gares.zoomMin(s.mode), priorite = Gares.priorite(s.mode))
         })
         etat.transports.insignes.value = vues.isNotEmpty()
     }

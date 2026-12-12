@@ -781,12 +781,13 @@ class CarteMapbox(
                     iconEmissiveStrength(1.0); textEmissiveStrength(1.0)
                 })
                 // Les épingles d'Igor (les stations de transport en sont : pas de bulle), l'insigne d'une pastille, le prix au-dessus.
-                pose(s, CalquesPoints.epingles("$p-epingle", p, enVoiture, zmin, c.zoomTitres))
+                pose(s, CalquesPoints.epingles("$p-epingle", p, enVoiture, zmin, sansTexte = c.sansTitres, trie = c.triee))
                 pose(s, CalquesPoints.insignes("$p-insigne", p, gras = !secours, zoomMin = zmin))
                 pose(s, CalquesPoints.etiquettes("$p-etiquette", p, zmin))
-                // Les radars (déjà « allow-overlap » : jamais cachés par une collision) : quand ils se touchent, le plus
-                // proche devant par-dessus (la clé la plus haute est dessinée au-dessus, symbol-z-order « auto »).
-                if (c == Couche.RADARS) regle(s, p, "symbol-sort-key", valeur("""["coalesce",["get","priorite"],0]"""))
+                // Les radars, les arrêts (déjà « allow-overlap » : jamais cachés par une collision) : quand ils se touchent,
+                // le plus proche, la gare ou le métro devant par-dessus (la clé la plus haute est dessinée au-dessus,
+                // symbol-z-order « auto ») ; le calque des épingles porte déjà sa clé ([CalquesPoints.epingles]).
+                if (c.triee) regle(s, p, "symbol-sort-key", valeur("""["coalesce",["get","priorite"],0]"""))
                 if (zmin != null) {
                     // Sous ce zoom, le moteur ne dessine plus rien de la couche, tout de suite (points, lignes, textes).
                     val borne = Value.valueOf(zmin)
