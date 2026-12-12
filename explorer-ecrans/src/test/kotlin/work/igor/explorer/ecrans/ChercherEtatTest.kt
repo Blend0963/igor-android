@@ -438,6 +438,18 @@ class ChercherEtatTest {
         assertNull(b.e.panneaux.ouvert.value)
     }
 
+    @Test fun `closing the sheet or a tab while searching a stop cancels the route choice, nothing stays behind`() = runTest {
+        val b = banc()
+        b.e.allerVers(Lieu("n1", PointGeo(49.05, 2.1), "", "", "Pontoise", 3)); runCurrent()
+        b.e.chercherEtape(); runCurrent()
+        b.e.fermePanneaux(); runCurrent()
+        assertNull(b.e.itineraires.destination.value)
+        b.e.allerVers(Lieu("n1", PointGeo(49.05, 2.1), "", "", "Pontoise", 3)); runCurrent()
+        b.e.chercherEtape(); runCurrent()
+        b.e.onglet(Panneau.CALQUES); runCurrent()
+        assertNull(b.e.itineraires.destination.value)
+    }
+
     @Test fun `without a trip, a place has no stop button`() = runTest {
         val b = banc()
         assertFalse(b.e.peutAjouterEtape(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)))

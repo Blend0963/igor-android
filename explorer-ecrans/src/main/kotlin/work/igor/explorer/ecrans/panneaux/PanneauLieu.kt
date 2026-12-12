@@ -99,7 +99,7 @@ fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDate
         v, sorte, phrase, chargement,
         pres ?: if (sorte == SorteFiche.CE_POINT) "%.5f, %.5f".format(java.util.Locale.ROOT, l.position.lat, l.position.lon) else null, incident, garde, note, maison, aLaMaison,
         onAller = { etat.allerVers(l) },
-        onEtape = if (etape) ({ etat.ajouteEnEtape(l) }) else null,
+        onEtape = if (etape && sorte != SorteFiche.INCIDENT) ({ etat.ajouteEnEtape(l) }) else null,
         onAppeler = { v.telephone?.let { Sorties.appelle(c, ctx.actions, Fiches.numero(it)) } },
         onSite = { v.site?.let { Sorties.ouvre(c, ctx.actions, it) } },
         onGarder = { etat.basculeGarde(l) },
