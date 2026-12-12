@@ -42,29 +42,33 @@ object Genres {
 }
 
 /**
- * Les douze tuiles « Autour de vous » (croquis 59, image 4) : un toucher montre les lieux de ces sous-classes autour
- * de vous (places/near). [calque] : la tuile allume aussi un calque (Randos : les sentiers).
+ * Les douze tuiles « Autour de vous » (croquis 59, image 4) : un toucher montre les lieux de ces sous-classes dans la zone
+ * regardée (ZoneRecherche, depuis le 12 décembre). [calque] : la tuile allume aussi un calque (Randos : les sentiers).
  */
-enum class Categorie(val nom: String, val picto: String, val couleur: String, val sousClasses: List<String>, val calque: Calque? = null) {
-    RESTAURANTS("Restaurants", "silverware-fork-knife", PaletteExplorer.AMBRE, listOf("restaurant", "fast_food", "food_court")),
-    CAFES("Cafés", "coffee", PaletteExplorer.AMBRE, listOf("cafe", "bar", "pub", "biergarten")),
-    CARBURANT("Carburant", "gas-station", PaletteExplorer.BLEU, listOf("fuel")),
-    RECHARGE("Recharge", "ev-station", PaletteExplorer.BLEU, listOf("charging_station")),
-    PARKINGS("Parkings", "parking", PaletteExplorer.BLEU, listOf("parking")),
-    PHARMACIES("Pharmacies", "pill", PaletteExplorer.VERT, listOf("pharmacy", "chemist")),
-    COURSES("Courses", "cart", PaletteExplorer.CYAN, listOf("supermarket", "convenience", "grocery", "greengrocer", "bakery")),
-    TOILETTES("Toilettes", "human-male-female", PaletteExplorer.CYAN, listOf("toilets")),
-    HOTELS("Hôtels", "bed", PaletteExplorer.VIOLET, listOf("hotel", "hostel", "guest_house", "motel", "lodging", "apartment", "chalet")),
+enum class Categorie(
+    val nom: String, val picto: String, val couleur: String, val sousClasses: List<String>, val calque: Calque? = null,
+    /** Les genres des services d'igor-geo (car_pois chez TomTom, car_nearby chez OpenStreetMap) ; vide : ces services ne savent pas. */
+    val sortes: List<String> = emptyList(),
+) {
+    RESTAURANTS("Restaurants", "silverware-fork-knife", PaletteExplorer.AMBRE, listOf("restaurant", "fast_food", "food_court"), sortes = listOf("restaurant")),
+    CAFES("Cafés", "coffee", PaletteExplorer.AMBRE, listOf("cafe", "bar", "pub", "biergarten"), sortes = listOf("cafe")),
+    CARBURANT("Carburant", "gas-station", PaletteExplorer.BLEU, listOf("fuel"), sortes = listOf("fuel")),
+    RECHARGE("Recharge", "ev-station", PaletteExplorer.BLEU, listOf("charging_station"), sortes = listOf("charging")),
+    PARKINGS("Parkings", "parking", PaletteExplorer.BLEU, listOf("parking"), sortes = listOf("parking")),
+    PHARMACIES("Pharmacies", "pill", PaletteExplorer.VERT, listOf("pharmacy", "chemist"), sortes = listOf("pharmacy")),
+    COURSES("Courses", "cart", PaletteExplorer.CYAN, listOf("supermarket", "convenience", "grocery", "greengrocer", "bakery"), sortes = listOf("supermarket", "bakery")),
+    TOILETTES("Toilettes", "human-male-female", PaletteExplorer.CYAN, listOf("toilets"), sortes = listOf("toilets")),
+    HOTELS("Hôtels", "bed", PaletteExplorer.VIOLET, listOf("hotel", "hostel", "guest_house", "motel", "lodging", "apartment", "chalet"), sortes = listOf("hotel")),
     POINTS_DE_VUE("Points de vue", "binoculars", PaletteExplorer.VIOLET, listOf("viewpoint")),
-    TRANSPORTS("Transports", "subway-variant", PaletteExplorer.CYAN, listOf("station", "halt", "subway", "tram_stop", "bus_station", "railway", "ferry_terminal")),
+    TRANSPORTS("Transports", "subway-variant", PaletteExplorer.CYAN, listOf("station", "halt", "subway", "tram_stop", "bus_station", "railway", "ferry_terminal"), sortes = listOf("station")),
     RANDOS("Randos", "hiking", PaletteExplorer.VERT,
-        listOf("viewpoint", "drinking_water", "water_point", "spring", "shelter", "alpine_hut", "wilderness_hut", "camp_site", "picnic_site", "information"),
+        listOf("viewpoint", "drinking_water", "water_point", "spring", "shelter", "alpine_hut", "wilderness_hut", "camp_site", "campsite", "picnic_site", "information"),
         calque = Calque.SENTIERS);
 
     companion object {
-        /** Jusqu'où, et combien (places/near) : 2 km, 30 lieux. */
+        /** Sans caméra connue, le premier rayon (m) ; combien de lieux demander à places/near. */
         const val RAYON_M = 2000
-        const val NOMBRE = 30
+        const val NOMBRE = 60
     }
 }
 

@@ -157,8 +157,8 @@ class ChercherEtatTest {
     @Test fun `a tile around you shows its places, on the map too`() = runTest {
         val b = banc()
         b.e.ouvreCategorie(Categorie.RESTAURANTS); runCurrent()
-        val d = b.geo.demandes.last { it.startsWith("GET places/near") }
-        assertTrue(d, d.contains("r=2000") && d.contains("n=30") && d.contains("s=restaurant,fast_food,food_court"))
+        val d = b.geo.demandes.first { it.startsWith("GET places/near") }
+        assertTrue(d, d.contains("r=2000") && d.contains("n=60") && d.contains("s=restaurant,fast_food,food_court"))
         assertEquals(listOf("Le Petit Zinc"), b.e.recherche.lieuxCategorie.value.map { it.nom })
         // Comme sur le site : une épingle, la forme et la couleur de sa famille.
         b.carte.points[Couche.CATEGORIES]!!.single().let {
@@ -169,6 +169,99 @@ class ChercherEtatTest {
         // Randos allume aussi les sentiers.
         b.e.ouvreCategorie(Categorie.RANDOS); runCurrent()
         assertTrue(work.igor.commun.explorer.Calque.SENTIERS in b.e.carte.reglages.value.calques)
+    }
+
+    // --- la recherche dans la zone regardée (12 décembre) ---
+    private val lyon = PointGeo(45.7640, 4.8357)
+    private fun pharmacie(id: String, nordM: Double, nom: String = "Pharmacie $id") =
+        Lieu("mbx:$id", PointGeo(lyon.lat + nordM / 111_320.0, lyon.lon), "pharmacy", "pharmacy", nom, 3)
+    /** igor-geo tel qu'il est : la bibliothèque de places/near n'est plus fabriquée (option places_build), pas de clé TomTom. */
+    private fun Banc.igorGeoReel() {
+        geo.reponses["places/near"] = { """{"ok":true,"places":[]}""" }
+        geo.reponses["call/car_pois"] = { """{"ok":false,"error":"pas de clé TomTom"}""" }
+        geo.reponses["call/car_nearby"] = { """{"ok":false,"error":"recherche impossible pour l'instant (service OpenStreetMap occupé ou pas d'internet)"}""" }
+    }
+
+    @Test fun `a tile looks where the map looks - the zone's pharmacies, even with igor-geo's library empty`() = runTest {
+        val b = banc() // l'utilisateur est à Paris ; il regarde Lyon
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = (1..6).map { pharmacie("$it", it * 140.0) } + Lieu("mbx:c", lyon, "cafe", "cafe", "Le Comptoir", 3)
+        b.e.carte.cameraBougee(CameraCarte(lyon, 15.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals((1..6).map { "Pharmacie $it" }, b.e.recherche.lieuxCategorie.value.map { it.nom })
+        assertNull(b.e.recherche.message.value)
+        // Autour du centre de l'écran, pas de l'utilisateur ; la liste mesure depuis là.
+        assertEquals(lyon, b.carte.demandesAutour.last().first)
+        assertTrue(b.geo.demandes.last { it.startsWith("GET places/near") }.contains("p=45.76400,4.83570"))
+        assertEquals(lyon, b.e.recherche.origine.value)
+        assertEquals(6, b.carte.points[Couche.CATEGORIES]!!.size)
+    }
+
+    @Test fun `zoomed in tight, the search widens by steps around the centre, then the map zooms out on the results`() = runTest {
+        val b = banc(position = null)
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = listOf(pharmacie("1", 60.0), pharmacie("2", -400.0)) + (3..6).map { pharmacie("$it", 2_000.0 + it * 50) }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 19.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals(listOf(1_000, 3_000), b.carte.demandesAutour.map { it.second })
+        assertEquals(6, b.e.recherche.lieuxCategorie.value.size)
+        assertEquals("Pharmacie 1", b.e.recherche.lieuxCategorie.value.first().nom)
+        // Les résultats ne tiennent pas dans l'écran (zoom 19) : la carte se cadre sur eux et sur le centre regardé.
+        assertEquals(7, b.carte.cadre.size)
+        assertTrue(lyon in b.carte.cadre)
+    }
+
+    @Test fun `results already on screen do not move the map, and the user in the zone is the reference`() = runTest {
+        val ici = PointGeo(lyon.lat - 300 / 111_320.0, lyon.lon)
+        val b = banc(position = ici)
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = (1..5).map { pharmacie("$it", it * 100.0 - 300.0) }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 14.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals(ici, b.e.recherche.origine.value)
+        assertEquals("Pharmacie 1", b.e.recherche.lieuxCategorie.value.first().nom)
+        assertTrue(b.carte.cadre.isEmpty())
+    }
+
+    @Test fun `TomTom (car_pois) and OpenStreetMap (car_nearby) fill in what the map tiles do not know`() = runTest {
+        val b = banc()
+        b.igorGeoReel()
+        b.geo.reponses["call/car_pois"] = { p -> """{"ok":true,"source":"tomtom","pois":[{"id":"tt1","kind":"pharmacy","lat":${p["latitude"]},"lon":${p["longitude"]},"label":"Pharmacie TomTom","brand":""}]}""" }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 11.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        val d = b.geo.demandes.first { it.startsWith("CALL car_pois") }
+        assertTrue(d, d.contains("\"latitude\":45.764") && d.contains("\"kinds\":\"pharmacy\""))
+        assertEquals(listOf("Pharmacie TomTom"), b.e.recherche.lieuxCategorie.value.map { it.nom })
+        // Moins de cinq jusqu'à 20 km : OpenStreetMap (car_nearby) est demandé une fois, autour du centre regardé.
+        b.geo.reponses["call/car_pois"] = { """{"ok":false,"error":"pas de clé TomTom"}""" }
+        b.geo.reponses["call/car_nearby"] = { """{"ok":true,"kind":"pharmacie","guided":false,"places":[{"name":"Pharmacie OSM","brand":"","lat":45.77,"lon":4.84,"distance_km":0.7,"minutes":3,"opening_hours":null,"city":"Lyon","choice":1}],"note":""}""" }
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertTrue(b.geo.demandes.last { it.startsWith("CALL car_nearby") }.contains("\"kind\":\"pharmacy\""))
+        assertEquals(listOf("Pharmacie OSM"), b.e.recherche.lieuxCategorie.value.map { it.nom })
+        // Rien nulle part : dit, sans « autour de vous ».
+        b.igorGeoReel()
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertTrue(b.e.recherche.lieuxCategorie.value.isEmpty())
+        assertEquals(work.igor.commun.explorer.ZoneRecherche.RIEN, b.e.recherche.message.value)
+    }
+
+    @Test fun `typing a kind word searches the zone looked at, typing a name keeps the name search near the view`() = runTest {
+        val b = banc()
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = (1..5).map { pharmacie("$it", it * 100.0) }
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[{"lat":45.76,"lon":4.83,"name":"Pharmacie du Centre","address":"Lyon"}]}""" }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 15.0, 0.0, 0.0), true)
+        b.e.ecrit("pharmacies"); advanceTimeBy(700); runCurrent()
+        assertEquals(0, b.geo.nombre("CALL car_search"))
+        assertEquals("Pharmacies", b.e.recherche.genre.value?.nom)
+        assertEquals(5, b.e.recherche.lieuxCategorie.value.size)
+        assertEquals(5, b.carte.points[Couche.CATEGORIES]!!.size)
+        // Un nom précis : la recherche par nom, la zone regardée en préférence de proximité (pas la position, à Paris).
+        b.e.ecrit("pharmacie du Centre"); advanceTimeBy(700); runCurrent()
+        assertNull(b.e.recherche.genre.value)
+        assertTrue(b.carte.points[Couche.CATEGORIES]!!.isEmpty())
+        assertTrue(b.geo.demandes.last().contains("\"latitude\":45.764"))
+        assertEquals(listOf("Pharmacie du Centre"), b.e.recherche.resultats.value.map { it.nom })
     }
 
     @Test fun `a place's sheet reads igor-geo, then Igor says his word once, from facts`() = runTest {

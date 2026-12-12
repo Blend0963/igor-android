@@ -78,7 +78,9 @@ fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: Loca
     val resultats by r.resultats.collectAsState()
     val message by r.message.collectAsState()
     val categorie by r.categorie.collectAsState()
+    val genre by r.genre.collectAsState()
     val lieuxCat by r.lieuxCategorie.collectAsState()
+    val origine by r.origine.collectAsState()
     val historique by r.historique.collectAsState()
     val favoris by r.favorisOuverts.collectAsState()
     val mes by etat.chercher.mesLieux.collectAsState()
@@ -94,7 +96,7 @@ fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: Loca
     Section("Autour de vous", Modifier.padding(top = 4.dp))
     GrilleCategories(categorie) { etat.ouvreCategorie(it) }
 
-    val c = categorie
+    val g = genre
     when {
         favoris -> {
             Section("Favoris", Modifier.padding(top = 4.dp))
@@ -104,10 +106,11 @@ fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: Loca
                     derniere = i == mes.lieux.lastIndex) { etat.ouvreFiche(MoteurChercher.lieuDe(g)) }
             } }
         }
-        c != null -> {
-            Section("Résultats · ${c.nom}", Modifier.padding(top = 4.dp))
+        g != null -> {
+            // Les lieux de la zone regardée : les distances depuis le centre de l'écran, ou depuis vous si vous y êtes.
+            Section("Résultats · ${g.nom}", Modifier.padding(top = 4.dp))
             message?.let { Mot(it) }
-            if (lieuxCat.isNotEmpty()) ListeLieux(lieuxCat, ici, maintenant) { etat.ouvreFiche(it) }
+            if (lieuxCat.isNotEmpty()) ListeLieux(lieuxCat, origine ?: ici, maintenant) { etat.ouvreFiche(it) }
         }
         texte.isNotBlank() -> {
             Section("Résultats", Modifier.padding(top = 4.dp))

@@ -98,6 +98,7 @@ private fun etatRecherche() = avecPosition().also { e ->
 private fun etatCategorie() = avecPosition().also { e ->
     e.chercher.mesLieux.value = GARDES
     e.recherche.categorie.value = Categorie.PHARMACIES
+    e.recherche.genre.value = work.igor.commun.explorer.ZoneRecherche.deCategorie(Categorie.PHARMACIES)
     e.recherche.lieuxCategorie.value = listOf(
         lieu("n1", "Pharmacie du Centre", "pharmacy", 0.004, 0.0, "Mo-Su 08:00-21:00"),
         lieu("n2", "Pharmacie Voltaire", "pharmacy", 0.006, 0.007, "Mo-Sa 09:00-20:00"),
