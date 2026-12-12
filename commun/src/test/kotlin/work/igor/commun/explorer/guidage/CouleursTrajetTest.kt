@@ -31,20 +31,55 @@ class CouleursTrajetTest {
     /** La couleur lue à [f] : celle de l'arrêt exact, sinon le plus proche à gauche (les tests visent les arrêts). */
     private fun a(l: List<Pair<Double, String>>, f: Double) = l.last { it.first <= f + 1e-9 }.second
 
-    @Test fun `one pair for every light - Igor's violet towards a waypoint, turquoise towards the arrival`() {
+    @Test fun `the pale pair is the one of the interface - Igor's violet towards a waypoint, pale turquoise towards the arrival`() {
         assertEquals("#B48CE0", CouleursTrajet.ETAPE); assertEquals(PaletteExplorer.VIOLET, CouleursTrajet.ETAPE)
         assertEquals("#8BEBFA", CouleursTrajet.ARRIVEE)
-        for (e in Eclairage.entries + listOf(null)) {
-            assertEquals(CouleursTrajet.ETAPE, Teintes.de(e).etape); assertEquals(CouleursTrajet.ARRIVEE, Teintes.de(e).arrivee)
+        // La frise, la case de manœuvre, la voie conseillée et l'autoradio (sur fond noir) gardent ces deux-là.
+        assertEquals(Teintes(CouleursTrajet.ETAPE, CouleursTrajet.ARRIVEE, "#0B1220", CouleursTrajet.ARRIVEE), Teintes.SOMBRES)
+    }
+
+    @Test fun `on a light map (day, dawn) the line is deep turquoise with its glow, the violet deeper too (croquis 120, A)`() {
+        assertEquals(Teintes("#8A5BD6", "#16A6CF", "#FFFFFF", "#1593C2"), Teintes.CLAIRES)
+        assertEquals(Teintes.CLAIRES, Teintes.de(Eclairage.JOUR))
+        assertEquals(Teintes.CLAIRES, Teintes.de(Eclairage.AUBE))
+        assertTrue(Teintes.CLAIRES.arrivee != Teintes.SOMBRES.arrivee)
+    }
+
+    @Test fun `at dusk and at night, before the light is known and on the satellite photos, the pale pair`() {
+        assertEquals(Teintes.SOMBRES, Teintes.de(Eclairage.NUIT))
+        assertEquals(Teintes.SOMBRES, Teintes.de(Eclairage.CREPUSCULE))
+        assertEquals(Teintes.SOMBRES, Teintes.de(null))
+        for (e in Eclairage.entries + listOf(null)) assertEquals("$e", Teintes.SOMBRES, Teintes.de(e, satellite = true))
+    }
+
+    /** Le contraste (WCAG) de deux couleurs « #rrggbb ». */
+    private fun contraste(a: String, b: String): Double {
+        fun l(h: String) = listOf(1, 3, 5).map { h.substring(it, it + 2).toInt(16) / 255.0 }
+            .map { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+            .let { (r, g, bl) -> 0.2126 * r + 0.7152 * g + 0.0722 * bl }
+        val x = l(a); val y = l(b)
+        return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
+    }
+
+    @Test fun `by day the line stands out from the white and light grey of Mapbox faded, twice as well as the pale one`() {
+        for (sol in listOf("#FFFFFF", "#E9E8E5")) {
+            val profond = contraste(Teintes.CLAIRES.arrivee, sol)
+            assertTrue("$sol : $profond", profond >= 2.2)
+            assertTrue("$sol : $profond", profond >= 2 * contraste(Teintes.SOMBRES.arrivee, sol))
+            // Le violet du jour, plus soutenu : au moins aussi lisible que le turquoise, bien plus que le violet pâle.
+            assertTrue(contraste(Teintes.CLAIRES.etape, sol) >= profond)
+            assertTrue(contraste(Teintes.CLAIRES.etape, sol) > contraste(Teintes.SOMBRES.etape, sol) * 1.5)
         }
     }
 
-    @Test fun `only the edge of the map line follows the ground - white on a light one, night blue on a dark one`() {
-        assertEquals(Teintes("#B48CE0", "#8BEBFA", "#FFFFFF"), Teintes.de(Eclairage.JOUR))
-        assertEquals(Teintes.CLAIRES, Teintes.de(Eclairage.AUBE))
-        assertEquals(Teintes("#B48CE0", "#8BEBFA", "#0B1220"), Teintes.de(Eclairage.NUIT))
-        assertEquals(Teintes.SOMBRES, Teintes.de(Eclairage.CREPUSCULE))
-        assertEquals(Teintes.SOMBRES, Teintes.de(null))
+    @Test fun `the glow of the map line takes the glow colour towards the arrival, the core colour towards a waypoint`() {
+        val c = Teintes.CLAIRES
+        val coeur = CouleursTrajet.ligne(Itin(route, emptyList()), etapeM = 4000.0, t = c)
+        val lueur = CouleursTrajet.ligne(Itin(route, emptyList()), etapeM = 4000.0, t = c, halo = true)
+        assertEquals(c.etape, a(coeur, 0.1)); assertEquals(c.etape, a(lueur, 0.1))
+        assertEquals(c.arrivee, a(coeur, 0.9)); assertEquals(c.lueur, a(lueur, 0.9))
+        assertEquals(coeur.map { it.first }, lueur.map { it.first })
+        assertTrue(CouleursTrajet.ligne(Itin(route, emptyList()), null, c, halo = true).isEmpty())
     }
 
     @Test fun `with a waypoint, violet up to it, a fade just after, then turquoise`() {

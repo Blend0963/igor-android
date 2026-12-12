@@ -19,14 +19,14 @@ class EpinglesTest {
     private fun calque(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
     private fun JsonObject.layout(k: String) = this["layout"]!!.jsonObject[k]
 
-    @Test fun `nine families, each its own colour of the site`() {
+    @Test fun `nine families, each its own colour (croquis 121, palette A adjusted - shops, car and services changed)`() {
         assertEquals(9, Famille.entries.size)
         assertEquals(9, Famille.entries.map(Epingles::couleur).toSet().size)
-        assertEquals("#E0784A", Epingles.couleur(Famille.MANGER)); assertEquals("#1FA5B8", Epingles.couleur(Famille.COURSES))
-        assertEquals("#25A866", Epingles.couleur(Famille.SANTE)); assertEquals("#2F6FD6", Epingles.couleur(Famille.VOITURE))
+        assertEquals("#E0784A", Epingles.couleur(Famille.MANGER)); assertEquals("#D19A1C", Epingles.couleur(Famille.COURSES))
+        assertEquals("#25A866", Epingles.couleur(Famille.SANTE)); assertEquals("#3D5AB8", Epingles.couleur(Famille.VOITURE))
         assertEquals("#6E8494", Epingles.couleur(Famille.TRANSPORT)); assertEquals("#D63A7A", Epingles.couleur(Famille.TOURISME))
         assertEquals("#4F9A3A", Epingles.couleur(Famille.NATURE)); assertEquals("#7E57C2", Epingles.couleur(Famille.HEBERGEMENT))
-        assertEquals("#5C6BC0", Epingles.couleur(Famille.SERVICES)); assertEquals("#8A9099", Epingles.couleur(null))
+        assertEquals("#8A6E5A", Epingles.couleur(Famille.SERVICES)); assertEquals("#8A9099", Epingles.couleur(null))
     }
 
     @Test fun `each family its own shape, closed, its point on the place`() {

@@ -18,24 +18,33 @@ import kotlin.math.min
  * Mapbox pour la carte, un Brush horizontal pour les barres. Tout est pur (aucun Android) : essayé dans CouleursTrajetTest.
  */
 object CouleursTrajet {
-    /** Vers une étape : le violet d'Igor. */
+    /** Vers une étape : le violet d'Igor (l'interface, la frise, la carte sombre). */
     const val ETAPE = PaletteExplorer.VIOLET
-    /** Vers l'arrivée (ou le seul trajet) : turquoise. */
+    /** Vers l'arrivée (ou le seul trajet) : le turquoise pâle (l'interface, la frise, la carte sombre). */
     const val ARRIVEE = "#8BEBFA"
 
     /**
-     * Les deux couleurs et le liseré du tracé, pour une lumière. Une seule paire de couleurs (l'interface d'Explorer est
-     * toujours sombre, croquis 116 et 119) ; seul le liseré du tracé sur la carte suit le sol.
+     * Les couleurs du tracé sur la carte, pour une lumière : [etape] (vers une étape), [arrivee] (le cœur du tracé vers
+     * l'arrivée), [lisere] (le liseré, qui suit le sol) et [lueur] (le halo du tracé vers l'arrivée).
+     *
+     * Deux paires (croquis 120, variante A, choisie le 12 décembre 2026) : sur la carte claire (jour, aube), le turquoise
+     * pâle se perdait dans le blanc et le gris de Mapbox « faded » : le tracé prend le turquoise profond, sa lueur un
+     * peu plus sombre, et le violet un ton plus soutenu. Sur la carte sombre (crépuscule, nuit) et sur les photos
+     * satellite : la paire pâle. Seule la carte en dépend : la frise, la case de manœuvre, la voie conseillée et
+     * l'autoradio, sur fond noir, gardent [ETAPE] et [ARRIVEE].
      */
-    data class Teintes(val etape: String, val arrivee: String, val lisere: String) {
+    data class Teintes(val etape: String, val arrivee: String, val lisere: String, val lueur: String) {
         companion object {
-            /** Jour et aube : le sol est clair, un liseré blanc. */
-            val CLAIRES = Teintes(ETAPE, ARRIVEE, "#FFFFFF")
-            /** Nuit et crépuscule : un liseré bleu nuit. */
-            val SOMBRES = Teintes(ETAPE, ARRIVEE, "#0B1220")
+            /** Jour et aube : le turquoise profond et sa lueur, le violet soutenu, un liseré blanc. */
+            val CLAIRES = Teintes("#8A5BD6", "#16A6CF", "#FFFFFF", "#1593C2")
+            /** Crépuscule, nuit, satellite : la paire pâle de l'interface, un liseré bleu nuit. */
+            val SOMBRES = Teintes(ETAPE, ARRIVEE, "#0B1220", ARRIVEE)
 
-            /** La lumière montrée par la carte ; nulle (pas encore résolue) : les teintes sombres. */
-            fun de(e: Eclairage?): Teintes = if (e?.clair == true) CLAIRES else SOMBRES
+            /**
+             * La lumière montrée par la carte ; nulle (pas encore résolue) : les teintes sombres. [satellite] : les
+             * photos aériennes sont sombres, les teintes sombres à toute heure.
+             */
+            fun de(e: Eclairage?, satellite: Boolean = false): Teintes = if (e?.clair == true && !satellite) CLAIRES else SOMBRES
         }
     }
 
@@ -93,14 +102,18 @@ object CouleursTrajet {
         return bornes.map { Niveau(it, n(it)) }
     }
 
-    /** Le tracé de la carte : [etapeM] le long de [itineraire] (la prochaine étape ; null : aucune). Vide : turquoise uni. */
-    fun ligne(itineraire: Itineraire, etapeM: Double?, t: Teintes): List<Pair<Double, String>> {
+    /**
+     * Le tracé de la carte : [etapeM] le long de [itineraire] (la prochaine étape ; null : aucune). Vide : uni.
+     * [halo] : le dégradé de sa lueur (la même chose, [Teintes.lueur] à la place de [Teintes.arrivee]).
+     */
+    fun ligne(itineraire: Itineraire, etapeM: Double?, t: Teintes, halo: Boolean = false): List<Pair<Double, String>> {
+        val arrivee = if (halo) t.lueur else t.arrivee
         val trafic = DegradeTrafic.arrets(itineraire.trace, itineraire.bouchons).map { Niveau(it.fraction, it.niveau.toDouble()) }
         val trace = itineraire.trace
         val e = etapeM?.takeIf { trace.size >= 2 }?.let { DegradeTrafic.fraction(trace, it) }
         if (e == null && trafic.isEmpty()) return emptyList()
         val fondu = if (e != null && etapeM != null) DegradeTrafic.fraction(trace, etapeM + FONDU_M) - e else 0.0
-        return degrade(e, if (e != null) t.etape else t.arrivee, t.arrivee, trafic, fondu)
+        return degrade(e, if (e != null) t.etape else arrivee, arrivee, trafic, fondu)
     }
 
     /** La barre de progression : la prochaine étape et les ralentis / bouchons des repères (ceux qui ont une fin). */

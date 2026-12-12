@@ -64,7 +64,7 @@ object PaletteExplorer {
      *
      * - Le jour et l'aube : le thème « faded » de Mapbox (les mêmes fonds, moins saturés) ; le crépuscule et la nuit :
      *   le thème par défaut. [e] est déjà résolu (Eclairage.resolu) ; AUTO, par prudence, donne la nuit.
-     * - Aucune couleur d'Igor posée sur la carte : l'interface garde son noir, la carte s'assombrit dessous (le fondu).
+     * - Aucune couleur d'Igor posée sur la carte : l'interface garde son noir, la carte reste nette jusqu'aux bords.
      * - Les étiquettes de lieux et de transports de Mapbox ne sont jamais montrées : les lieux sont les épingles d'Igor
      *   (décision du 4 décembre).
      */

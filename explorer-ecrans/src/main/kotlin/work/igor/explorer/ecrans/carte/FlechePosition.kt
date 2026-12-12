@@ -9,24 +9,23 @@ import android.graphics.Path
 import android.graphics.Shader
 
 /**
- * La flèche de la position en voiture (croquis 110, en bleu : croquis 116), pointe vers le haut (le moteur la tourne
- * selon le cap). Dessinée dans la grille du croquis (viewBox -40 -40 80 80) posée sur un carré de [COTE_DP] dp :
- * - un halo blanc flou (trait de 7, écart 1,6, opacité 0,9) autour du corps ;
- * - le corps, en dégradé vertical bleu clair → bleu, liseré presque blanc (3,2) ;
- * - le creux, plus sombre, sous la base échancrée.
- * Rien de Mapbox : la carte en fait l'image de son repère (CarteMapbox), les captures la montrent.
+ * La flèche de la position en voiture (croquis 120, choisie le 12 décembre 2026), pointe vers le haut (la carte la
+ * tourne selon le cap). Dessinée dans la grille du croquis (viewBox -40 -40 80 80, planche.py) posée sur un carré de
+ * [COTE_DP] dp, environ 1,4 fois l'ancienne :
+ * - le corps : `M0,-24 L28,20 Q0,8 -28,20 Z`, une base peu creusée, sans encoche ;
+ * - son ombre portée, `rgba(6,24,44,.45)`, décalée de 3 vers le bas, floue d'environ 2,2 ;
+ * - le corps en dégradé vertical `#58D0F6` → `#1584D6`, cerné de blanc (4,5, jointures rondes).
+ * Debout face à l'écran sur la carte de Mapbox (CarteMapbox : une vue posée sur la carte, au point de la position),
+ * plus couchée sur la route, où la perspective l'écrasait. Rien de Mapbox ici : les captures la montrent aussi.
  */
 object FlechePosition {
-    /** Le côté de l'image, en dp (celui de l'ancienne flèche). */
-    const val COTE_DP = 52
+    /** Le côté de l'image, en dp (52 dp avant le croquis 120 : environ 1,4 fois). */
+    const val COTE_DP = 72
 
     private const val GRILLE = 80f
 
-    /** Le corps : la pointe en haut, la base creusée en arc. */
-    private fun corps() = Path().apply { moveTo(0f, -20f); lineTo(30f, 17f); quadTo(0f, 1f, -30f, 17f); close() }
-
-    /** Le creux sous la base. */
-    private fun creux() = Path().apply { moveTo(-27f, 15.2f); quadTo(0f, 0f, 27f, 15.2f); lineTo(19f, 8f); quadTo(0f, -5f, -19f, 8f); close() }
+    /** Le corps : la pointe en haut, la base à peine creusée (croquis 120). */
+    fun corps() = Path().apply { moveTo(0f, -24f); lineTo(28f, 20f); quadTo(0f, 8f, -28f, 20f); close() }
 
     /** Un rayon de flou d'Android pour un écart (sigma) donné : Android prend sigma = 0,57735 × rayon + 0,5. */
     private fun rayon(sigma: Float) = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
@@ -45,42 +44,55 @@ object FlechePosition {
         c.translate(cote / 2, cote / 2)
         c.scale(cote / GRILLE, cote / GRILLE)
         val corps = corps()
-        // Le halo : sans remplissage, trait blanc de 7, jointures rondes, flou d'écart 1,6, opacité 0,9.
+        // L'ombre portée : 3 plus bas, floue (écart 2,2).
+        c.save()
+        c.translate(0f, OMBRE_DY)
         c.drawPath(corps, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 7f; strokeJoin = Paint.Join.ROUND
-            color = android.graphics.Color.WHITE; alpha = (0.9f * 255).toInt()
-            maskFilter = BlurMaskFilter(rayon(1.6f), BlurMaskFilter.Blur.NORMAL)
+            style = Paint.Style.FILL; color = OMBRE
+            maskFilter = BlurMaskFilter(rayon(OMBRE_FLOU), BlurMaskFilter.Blur.NORMAL)
         })
-        // Le corps : le dégradé vertical sur sa hauteur (de -20 à 17), puis son liseré.
+        c.restore()
+        // Le corps : le dégradé vertical sur sa hauteur (de -24 à 20), puis son contour blanc.
         c.drawPath(corps, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            shader = LinearGradient(0f, -20f, 0f, 17f, DEGRADE, ARRETS, Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, -24f, 0f, 20f, HAUT, BAS, Shader.TileMode.CLAMP)
         })
         c.drawPath(corps, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 3.2f; strokeJoin = Paint.Join.ROUND; color = LISERE
-        })
-        // Le creux.
-        c.drawPath(creux(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL; color = CREUX; alpha = (0.75f * 255).toInt()
+            style = Paint.Style.STROKE; strokeWidth = CONTOUR; strokeJoin = Paint.Join.ROUND; color = android.graphics.Color.WHITE
         })
         c.restore()
     }
 
-    private val DEGRADE = intArrayOf(0xFFB4F7FD.toInt(), 0xFF8ADDF6.toInt(), 0xFF6FC2EC.toInt())
-    private val ARRETS = floatArrayOf(0f, 0.55f, 1f)
-    private const val LISERE = 0xFFF4FEFF.toInt()
-    private const val CREUX = 0xFF4A8FC6.toInt()
+    /** Le haut et le bas du dégradé du corps. */
+    const val HAUT = 0xFF58D0F6.toInt()
+    const val BAS = 0xFF1584D6.toInt()
+    /** Le contour blanc (unités de la grille). */
+    const val CONTOUR = 4.5f
+    /** L'ombre portée : rgba(6,24,44,.45), 3 plus bas, écart 2,2. */
+    const val OMBRE = 0x7306182C
+    const val OMBRE_DY = 3f
+    const val OMBRE_FLOU = 2.2f
 }
 
 /**
- * Le point de la position hors guidage (12 décembre 2026) : un point simple, du bleu de [FlechePosition] (à la place
- * du point rouge du croquis 59) : un halo bleu doux autour, un liseré presque blanc, le cœur en dégradé bleu clair →
- * bleu. Le rouge d'Igor reste à l'œil et au reste. Sans flou (un dégradé radial fait le halo) : la même image sur
- * l'appareil (CarteMapbox) et dans les captures (FondFactice).
+ * Le point de la position hors guidage (croquis 121, proposition 2, choisie le 12 décembre 2026) : un point simple, du
+ * turquoise profond du tracé de jour, uni, sans cône : un halo turquoise doux, une petite ombre, un anneau blanc, le
+ * cœur. Les proportions du croquis (cœur 13, anneau 18, halo 44, ombre 19 décalée de 2) à [DP_PAR_UNITE] dp l'unité :
+ * le cœur garde la taille de l'ancien (8,5 dp). Sans flou : la même image sur l'appareil (CarteMapbox) et dans les
+ * captures (FondFactice).
  */
 object PointPosition {
-    /** Le côté de l'image, en dp (celui de l'ancien point). */
-    const val COTE_DP = 42
+    /** Une unité du croquis, en dp. */
+    const val DP_PAR_UNITE = 0.65f
+    /** Les rayons du croquis (unités). */
+    const val COEUR = 13f
+    const val ANNEAU = 18f
+    const val HALO = 44f
+    const val OMBRE_R = 19f
+    const val OMBRE_DY = 2f
+
+    /** Le côté de l'image, en dp : le halo entier. */
+    val COTE_DP: Int get() = Math.ceil((2 * HALO * DP_PAR_UNITE).toDouble()).toInt()
 
     /** L'image du point, à la densité [densite] de l'écran. */
     fun image(densite: Float): Bitmap {
@@ -92,21 +104,18 @@ object PointPosition {
 
     /** Dessine le point centré en ([x], [y]) de [c], à [densite] pixels par dp. */
     fun dessine(c: Canvas, x: Float, y: Float, densite: Float) {
-        val d = densite
-        // Le halo : du bleu de la flèche, doux, qui s'efface vers le bord (21 dp).
-        c.drawCircle(x, y, 21f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.RadialGradient(x, y, 21f * d, intArrayOf(HALO_CENTRE, HALO_CENTRE, HALO_BORD), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-        })
-        // Le liseré, puis le cœur en dégradé vertical.
-        c.drawCircle(x, y, 11.5f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = LISERE })
-        c.drawCircle(x, y, 8.5f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(x, y - 8.5f * d, x, y + 8.5f * d, DEGRADE, ARRETS, Shader.TileMode.CLAMP)
-        })
+        val u = DP_PAR_UNITE * densite
+        fun rond(dy: Float, r: Float, couleur: Int) = c.drawCircle(x, y + dy * u, r * u, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = couleur })
+        rond(0f, HALO, HALO_COULEUR)
+        rond(OMBRE_DY, OMBRE_R, OMBRE)
+        rond(0f, ANNEAU, android.graphics.Color.WHITE)
+        rond(0f, COEUR, COEUR_COULEUR)
     }
 
-    private val DEGRADE = intArrayOf(0xFFB4F7FD.toInt(), 0xFF8ADDF6.toInt(), 0xFF6FC2EC.toInt())
-    private val ARRETS = floatArrayOf(0f, 0.55f, 1f)
-    private const val LISERE = 0xFFF4FEFF.toInt()
-    private const val HALO_CENTRE = 0x598ADDF6
-    private const val HALO_BORD = 0x008ADDF6
+    /** Le cœur : le turquoise profond du tracé de jour (CouleursTrajet.Teintes.CLAIRES). */
+    const val COEUR_COULEUR = 0xFF16A6CF.toInt()
+    /** Le halo : rgba(22,166,207,.24). */
+    const val HALO_COULEUR = 0x3D16A6CF
+    /** L'ombre : rgba(0,0,0,.18). */
+    const val OMBRE = 0x2E000000
 }

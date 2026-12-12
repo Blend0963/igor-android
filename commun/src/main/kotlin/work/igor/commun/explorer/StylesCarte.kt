@@ -12,6 +12,19 @@ import kotlinx.serialization.json.put
 
 /** Les styles des fonds autres que Mapbox, écrits ou corrigés ici (le moteur de carte les reçoit en texte). */
 object StylesCarte {
+    /** Mapbox Standard : le fond d'Explorer et le fond « Mapbox » de la carte Sport. */
+    const val MAPBOX_STANDARD = "mapbox://styles/mapbox/standard"
+
+    /**
+     * Mapbox Standard Satellite : la vue satellite d'Explorer (Calques, 12 décembre 2026). La famille Standard (pas le
+     * « satellite-streets » de la carte Sport) : le même import « basemap », donc la même lumière selon l'heure
+     * (lightPreset), les étiquettes de lieux de Mapbox coupées et ses lieux touchables, comme le fond habituel.
+     */
+    const val MAPBOX_SATELLITE = "mapbox://styles/mapbox/standard-satellite"
+
+    /** Le style de Mapbox d'Explorer, selon la vue satellite. */
+    fun mapbox(satellite: Boolean): String = if (satellite) MAPBOX_SATELLITE else MAPBOX_STANDARD
+
     /** Un fond de tuiles images (TomTom, IGN, hors ligne) : un seul calque, sur un fond de la couleur du sol. */
     fun raster(tuiles: String, taille: Int = 256, zoomMax: Int = 19, sol: String = PaletteExplorer.NUIT.sol, attribution: String = ""): String = buildJsonObject {
         put("version", 8)

@@ -114,8 +114,11 @@ internal object RoutesMapbox {
  */
 internal class FournisseurPosition(
     context: Context,
-    /** Chaque image où la flèche bouge : son point (le tracé du guidage pâli sous elle, CarteMapbox.avance). */
-    private val surImage: (PointGeo) -> Unit = {},
+    /**
+     * Chaque image où la flèche bouge : son point et son cap (null : inconnu) ; la flèche debout y est posée et le tracé
+     * du guidage pâli sous elle (CarteMapbox.avance).
+     */
+    private val surImage: (PointGeo, Double?) -> Unit = { _, _ -> },
     private val surBrut: (PositionCarte) -> Unit,
 ) : LocationProvider {
     private val gestionnaire = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
@@ -142,7 +145,7 @@ internal class FournisseurPosition(
                 if (m == null || Geodesie.distance(m.point, g.point) > 0.03 || kotlin.math.abs((g.cap ?: 0.0) - (m.cap ?: 0.0)) > 0.1 || (g.cap == null) != (m.cap == null)) {
                     dernierMontre = g
                     consommateurs.forEach { montre(g.point.lon, g.point.lat, g.cap, it) }
-                    surImage(g.point)
+                    surImage(g.point, g.cap)
                 }
             }
             Choreographer.getInstance().postFrameCallback(this)
