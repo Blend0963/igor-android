@@ -9,30 +9,10 @@ enum class ThemeCarte(val cle: String, val nom: String, val detail: String) {
     IGOR("igor", "Igor", "noir, aux couleurs d'Igor"),
     /** Mapbox Standard tel quel (ses couleurs, son thème par défaut), éclairé au choix. */
     MAPBOX("mapbox", "Mapbox", "ses couleurs, éclairage au choix"),
-    /** Le thème lagon d'igor-geo (style servi par le site), jour et nuit. */
-    LAGUNE("lagune", "Lagune", "lagon, jour et nuit"),
-    /** Le thème ardoise d'igor-geo (style servi par le site), aux couleurs d'Igor, jour et nuit. */
-    ARDOISE("ardoise", "Ardoise", "aux couleurs d'Igor"),
     ;
 
-    /** Les éclairages que l'on peut choisir : tous pour Mapbox, Auto, Jour et Nuit pour Lagune et Ardoise, aucun pour Igor. */
-    val eclairagesProposes: List<Eclairage> get() = when (this) {
-        MAPBOX -> Eclairage.entries
-        LAGUNE, ARDOISE -> listOf(Eclairage.AUTO, Eclairage.JOUR, Eclairage.NUIT)
-        IGOR -> emptyList()
-    }
-
-    /** Ce thème laisse-t-il choisir l'éclairage ? */
-    val eclairages: Boolean get() = eclairagesProposes.isNotEmpty()
-
-    /** Le style vient-il d'igor-geo (le site), et non de Mapbox ? */
-    val styleIgorGeo: Boolean get() = this == LAGUNE || this == ARDOISE
-}
-
-/** La police des étiquettes des thèmes d'igor-geo (Lagune, Ardoise). */
-enum class PoliceCarte(val cle: String, val nom: String) {
-    OSWALD("oswald", "Oswald"),
-    BARLOW("barlow", "Barlow Condensed"),
+    /** Ce thème a-t-il les cinq éclairages (Auto, Aube, Jour, Crépuscule, Nuit) ? */
+    val eclairages: Boolean get() = this == MAPBOX
 }
 
 /** Les calques qui s'allument d'un interrupteur (croquis 59, panneau 7 ; inventaire § 24). */
@@ -68,8 +48,6 @@ data class ReglagesCarte(
     val relief: ModeRelief = ModeRelief.AUTO,
     /** Aux ronds-points et sorties, la carte se pose à plat sur l'intersection (croquis 86) ; « carrefour=non » le coupe. */
     val zoomCarrefour: Boolean = true,
-    /** La police des étiquettes pour Lagune et Ardoise ; « police=barlow » n'est écrit que si ce n'est pas Oswald. */
-    val police: PoliceCarte = PoliceCarte.OSWALD,
 ) {
     /** L'éclairage que la carte doit suivre : la nuit pour le thème Igor, le choix (peut-être AUTO) pour Mapbox. */
     val eclairageVoulu: Eclairage get() = if (theme.eclairages) eclairage else Eclairage.NUIT
@@ -79,7 +57,7 @@ data class ReglagesCarte(
         // Le relief s'écrit comme avant (le calque « relief » tant qu'il n'est pas « Jamais ») : un texte déjà gardé ne change pas.
         "calques=" + Calque.entries.filter { it in calques - Calque.RELIEF || (it == Calque.RELIEF && relief != ModeRelief.JAMAIS) }.joinToString(",") { it.cle },
         "vue=" + if (vue3d) "3d" else "2d",
-    ).plus(listOfNotNull(if (relief == ModeRelief.TOUJOURS) "relief=toujours" else null, perso?.let { "perso=$it" }, "carrefour=non".takeIf { !zoomCarrefour }, "police=${police.cle}".takeIf { police != PoliceCarte.OSWALD })).joinToString(";")
+    ).plus(listOfNotNull(if (relief == ModeRelief.TOUJOURS) "relief=toujours" else null, perso?.let { "perso=$it" }, "carrefour=non".takeIf { !zoomCarrefour })).joinToString(";")
 
     fun avec(calque: Calque, allume: Boolean): ReglagesCarte = copy(calques = if (allume) calques + calque else calques - calque)
 
@@ -106,7 +84,6 @@ data class ReglagesCarte(
                 // Avant le 10 décembre 2026, le relief était un calque : allumé (ou jamais écrit) donne Auto, éteint Jamais.
                 relief = ModeRelief.entries.firstOrNull { it.cle == parts["relief"] } ?: Relief.depuisCalques(calques),
                 zoomCarrefour = parts["carrefour"] != "non",
-                police = PoliceCarte.entries.firstOrNull { it.cle == parts["police"] } ?: PoliceCarte.OSWALD,
             )
         }
     }

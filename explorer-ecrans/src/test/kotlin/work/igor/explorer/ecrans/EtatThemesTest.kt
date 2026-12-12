@@ -214,17 +214,4 @@ class EtatThemesTest {
         e.carte.choisisThemePerso(ID_A)
         assertEquals(ID_A, e.carte.reglages.value.perso)
     }
-
-    @Test fun `un changement d'eclairage de Lagune Nuit a Jour retransmet le theme une fois`() = runTest {
-        // Le style d'igor-geo (Lagune) se recharge à chaque changement de variante : la carte doit le recevoir une fois, pas plus.
-        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.LAGUNE, eclairage = Eclairage.NUIT))
-        val carte = CarteFactice()
-        backgroundScope.launch { LiaisonCarte(e, carte, horloge = { 0L }, heureLocale = { 12 }).suis() }
-        runCurrent()
-        assertEquals(listOf("theme LAGUNE NUIT"), carte.journal.filter { it.startsWith("theme ") })
-        carte.journal.clear()
-        e.carte.choisisEclairage(Eclairage.JOUR); runCurrent()
-        assertEquals(listOf("theme LAGUNE JOUR"), carte.journal.filter { it.startsWith("theme ") })
-        assertEquals(ThemeCarte.LAGUNE, e.carte.reglages.value.theme)
-    }
 }

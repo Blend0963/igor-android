@@ -37,7 +37,8 @@ data class Restant(val metres: Double, val secondes: Double, val arriveeMs: Long
 enum class Evenement { RECALCUL, ETAPE_ATTEINTE, ARRIVEE, PARKINGS, RAFRAICHIR, PAUSE }
 
 /** Un repère de la barre du trajet (0 : ici, 1 : l'arrivée). */
-data class Repere(val part: Double, val sorte: String, val nom: String)
+/** Un repère de la barre du trajet, à [part] de ce qui reste ; [fin] : où finit un ralenti ou un bouchon (sa longueur). */
+data class Repere(val part: Double, val sorte: String, val nom: String, val fin: Double? = null)
 
 /** Un pas du guidage. */
 data class Tour(
@@ -193,7 +194,14 @@ class Guide(
         stations.sortedBy { it.gazole }.take(2).forEach { s -> (s.aLongM ?: p.aLongDe(s.position, 400.0))?.let(::part)?.let { out += Repere(it, "carburant", s.marque) } }
         meteo?.zones?.forEach { z -> part(max(a, z.a))?.let { out += Repere(it, "meteo", z.nom) } }
         etapesA.forEachIndexed { i, ea -> ea?.let(::part)?.let { out += Repere(it, "etape", destination.etapes[i].nom) } }
-        p.itineraire.bouchons.filter { it.niveau >= 2 }.forEach { j -> part(p.aIndice(j.debut))?.let { out += Repere(it, "bouchon", "Bouchon") } }
+        // Les ralentis et les bouchons devant, sur leur longueur (la barre les colore, croquis 106) ; celui où l'on est part d'ici.
+        p.itineraire.bouchons.forEach { j ->
+            val fin = p.aIndice(j.fin)
+            if (fin <= a) return@forEach
+            val de = part(max(a, p.aIndice(j.debut))) ?: return@forEach
+            val bouchon = j.niveau >= 2
+            out += Repere(de, if (bouchon) "bouchon" else "ralenti", if (bouchon) "Bouchon" else "Ralenti", fin = ((fin - a) / reste).coerceAtMost(1.0))
+        }
         return out.sortedBy { it.part }
     }
 }

@@ -63,6 +63,7 @@ import work.igor.commun.guidage.frise.SorteEtiquette
 import work.igor.commun.guidage.frise.SorteFrise
 import work.igor.commun.guidage.frise.TeinteFrise
 import work.igor.commun.guidage.frise.VueFrise
+import work.igor.commun.explorer.guidage.CouleursTrajet
 import work.igor.frise.IconesFrise.pastille
 import work.igor.frise.PastilleFrise
 import work.igor.frise.badge
@@ -70,7 +71,7 @@ import work.igor.frise.teinteIgor
 
 /*
  * La frise « devant vous » (croquis 68, écran 2 ; croquis 79, variante A), sous le milieu ET la colonne de droite :
- * les 30 prochains km, « vous » (un rond blanc cerclé) à gauche, la route cyan, les ralentis et les bouchons sur leur
+ * les 30 prochains km, « vous » (un rond blanc cerclé) à gauche, la route dans les couleurs du trajet (croquis 106), les ralentis et les bouchons sur leur
  * longueur, la météo en voile doux autour de la route (fondu aux deux bouts : sa limite est une estimation), et les
  * groupes de points : pastilles pleines cerclées de sombre (3 dp), une icône dessinée par sorte, le nombre de la sorte
  * la plus importante et une petite pastille pour la deuxième. Dessous, la rangée de la météo (sa pastille carrée, son
@@ -78,6 +79,9 @@ import work.igor.frise.teinteIgor
  * Chaque groupe et chaque étiquette se touchent (60 sur la planche, 48 dp au moins à l'écran), le plus proche
  * au-dessus : `onPoint` reçoit l'id (vignette du point, ou liste du groupe). « ? » dans l'en-tête : la légende.
  */
+
+private fun enHex(c: Color) = "#%02x%02x%02x".format((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
+private fun couleur(h: String) = Color(0xFF000000 or h.removePrefix("#").toLong(16))
 
 /** La hauteur de la frise sur la planche (en-tête et piste). */
 val HAUTEUR_FRISE = 118.dp
@@ -120,6 +124,10 @@ private val RANGEE = 58.dp
 @Composable
 private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, modifier: Modifier) {
     val mesure = rememberTextMeasurer()
+    val troncon = couleurTronconRoute(vue.versEtape)
+    val arrets = remember(vue, troncon) {
+        CouleursTrajet.frise(vue, enHex(troncon), enHex(CouleursRoute.arrivee), avecTrafic = false).map { (f, c) -> f.toFloat() to couleur(c) }.toTypedArray()
+    }
     BoxWithConstraints(modifier) {
         val largeur = maxWidth
         Canvas(Modifier.fillMaxSize()) {
@@ -140,7 +148,8 @@ private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, mod
             }
             val debut = px(Frise.ICI)
             val bout = px(Frise.BOUT)
-            drawRoundRect(Couleurs.cyan, Offset(debut, y - e / 2), Size(bout - debut, e), CornerRadius(e / 2))
+            // La route dans les couleurs du trajet (croquis 106) ; les ralentis et bouchons se peignent par-dessus.
+            drawRoundRect(Brush.horizontalGradient(*arrets, startX = debut, endX = bout), Offset(debut, y - e / 2), Size(bout - debut, e), CornerRadius(e / 2))
             for (t in vue.troncons) {
                 val x0 = px(t.de); val x1 = px(t.a)
                 drawRect(teinteIgor(t.teinte), Offset(x0, y - e / 2), Size((x1 - x0).coerceAtLeast(2f), e))

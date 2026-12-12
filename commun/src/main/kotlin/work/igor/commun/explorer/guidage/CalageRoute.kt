@@ -49,6 +49,13 @@ object CalageRoute {
 
     fun pourLaVoiture(classe: String?): Boolean = classe != null && classe in CLASSES_VOITURE
 
+    /**
+     * Le filtre de la lecture des routes dans la carte : seulement les classes de la voiture, triées par le moteur
+     * avant de passer à l'application (les chemins, trottoirs et pistes d'une ville en 3D ne sont plus convertis).
+     */
+    val FILTRE_VOITURE_JSON: String =
+        """["match",["get","class"],[${CLASSES_VOITURE.sorted().joinToString(",") { "\"$it\"" }}],true,false]"""
+
     private class Candidat(val id: String, val sur: SurLigne, val sens: Boolean, val ligne: List<PointGeo>) {
         val d get() = sur.distance
     }

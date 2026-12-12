@@ -44,4 +44,14 @@ class FrisePorteeTest {
         assertEquals(DemandePrix(station.id, 48.8, 2.3), demande)
         assertEquals("80 km", v.vue(f, trame, 0.0, t0, utc)!!.distance)
     }
+
+    @Test fun `the frieze knows the next waypoint (croquis 106) - inside it, beyond it, or none`() {
+        val sans = Frise.vue(trame, t0, t0, 0.0, utc)!!
+        assertEquals(false, sans.versEtape); assertEquals(null, sans.etapeX)
+        val dedans = Frise.vue(trame.copy(devant = devant + PointDevant(SortePoint.Etape, 15_000, "Boulangerie")), t0, t0, 0.0, utc)!!
+        assertEquals(true, dedans.versEtape)
+        assertEquals(Frise.ICI + 0.5 * (Frise.BOUT - Frise.ICI), dedans.etapeX!!, 1e-9)
+        val loin = Frise.vue(trame.copy(reste = trame.reste!!.copy(etape = work.igor.commun.guidage.EtapeReste("Boulangerie", t0 + 3_600_000))), t0, t0, 0.0, utc)!!
+        assertEquals(true, loin.versEtape); assertEquals(null, loin.etapeX)
+    }
 }

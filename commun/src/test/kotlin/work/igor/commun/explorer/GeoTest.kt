@@ -147,7 +147,7 @@ class GeoTest {
             "car/status", "places/info?id=n1", "place/more", "trails?t=1", "elevation", "tomtom/maps/orbis/t/1/0/0.pbf",
             "basemap", "spare", "offline", "Basemap/1/2/3.png", "basemaps/1/2/3.png", "spare%2Fx",
         )) assertNull(c, g.entetes("GET", porte + c))
-        assertEquals(setOf("basemap", "spare", "offline", "styles"), GeoChemin.FONDS_DU_MOTEUR)
+        assertEquals(setOf("basemap", "spare", "offline"), GeoChemin.FONDS_DU_MOTEUR)
         assertTrue(GeoChemin.duMoteur("spare/1/2/3.mvt"))
         assertFalse(GeoChemin.duMoteur("saved/1"))
     }

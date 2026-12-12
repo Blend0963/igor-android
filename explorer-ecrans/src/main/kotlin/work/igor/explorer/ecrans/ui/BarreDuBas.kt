@@ -35,9 +35,10 @@ import work.igor.explorer.ecrans.etat.Panneau
  */
 @Composable
 fun BarreDuBas(ouvert: Panneau?, onOnglet: (Panneau) -> Unit, modifier: Modifier = Modifier) {
+    val t = LocalTeinte.current
     Box(
         modifier.fillMaxWidth().background(Couleurs.carte)
-            .drawBehind { drawLine(Couleurs.trait, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+            .drawBehind { drawLine(t.trait, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
         Row(Modifier.fillMaxWidth().height(76.dp).padding(start = 6.dp, end = 6.dp, top = 8.dp)) {

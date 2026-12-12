@@ -44,6 +44,29 @@ import work.igor.explorer.ecrans.panneaux.EnTeteTrajet
  */
 @Composable
 fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12.dp, positionPermise: Boolean = true, vueCarte: @Composable () -> Unit) {
+    // L'interface prend la teinte de la lumière de la carte (croquis 104), en fondu ; la barre d'état suit.
+    val lumiere by etat.carte.lumiere.collectAsState()
+    val teinte = teinteAnimee(Teinte.de(lumiere))
+    BarreEtatSelonTeinte(teinte.claire)
+    androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides teinte) {
+        CorpsExplorer(etat, ctx, margeCoins, positionPermise, vueCarte)
+    }
+}
+
+/** Icônes sombres dans la barre d'état sur un sol clair (aube, jour) ; claires sinon, et en quittant Explorer. */
+@Composable
+private fun BarreEtatSelonTeinte(claire: Boolean) {
+    val vue = androidx.compose.ui.platform.LocalView.current
+    val fenetre = (vue.context as? android.app.Activity)?.window ?: return
+    androidx.compose.runtime.DisposableEffect(claire) {
+        val c = androidx.core.view.WindowCompat.getInsetsController(fenetre, vue)
+        c.isAppearanceLightStatusBars = claire
+        onDispose { c.isAppearanceLightStatusBars = false }
+    }
+}
+
+@Composable
+private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp, positionPermise: Boolean, vueCarte: @Composable () -> Unit) {
     val mode by etat.mode.collectAsState()
     val ouvert by etat.panneaux.ouvert.collectAsState()
     val guidage by etat.guidage.actif.collectAsState()

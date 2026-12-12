@@ -149,11 +149,17 @@ fun teinteIgor(t: TeinteFrise): Color = when (t) {
     TeinteFrise.Bouchon -> CouleursFrise.rouge
     TeinteFrise.Peage, TeinteFrise.Orage -> CouleursFrise.violet
     TeinteFrise.Pluie -> CouleursFrise.bleu
-    TeinteFrise.Neige, TeinteFrise.Etape, TeinteFrise.Arrivee -> CouleursFrise.texte
+    TeinteFrise.Neige -> CouleursFrise.texte
+    // Les couleurs du trajet (croquis 106) : l'étape en turquoise, l'arrivée en violet, comme la route qui y mène.
+    TeinteFrise.Etape -> TURQUOISE
+    TeinteFrise.Arrivee -> CouleursFrise.violet
     TeinteFrise.Verglas -> CouleursFrise.cyan
     TeinteFrise.Brouillard -> CouleursFrise.pale
     TeinteFrise.Suite -> CouleursFrise.sourd
 }
+
+/** Le turquoise du trajet vers l'étape (croquis 106, teinte de nuit : les écrans de la voiture sont sombres). */
+val TURQUOISE = Color(0xFF36D9C4)
 
 /** L'orange du ralenti (croquis 68). */
 val ORANGE = Color(0xFFF08C1A)

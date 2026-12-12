@@ -47,8 +47,14 @@ class LiaisonCarte(
                 .distinctUntilChanged()
                 .collect { (th, e) -> carte.theme(th, e) }
         }
-        // La police des étiquettes (Lagune, Ardoise) : à chaque changement, et une fois au départ.
-        launch { ec.reglages.map { it.police }.distinctUntilChanged().collect { carte.police(it) } }
+        // La teinte de l'interface (croquis 104) : la lumière résolue du thème Mapbox, rien sur le thème Igor ni un de mes thèmes.
+        launch {
+            val minute = kotlinx.coroutines.flow.flow { while (true) { emit(horloge()); delay(60_000) } }
+            val ici = ec.position.map { it?.point?.arrondi() }.distinctUntilChanged()
+            combine(ec.reglages, ici, minute) { r, p, t -> r to r.eclairageVoulu.resolu(t, p, heureLocale()) }
+                .distinctUntilChanged()
+                .collect { (r, e) -> ec.lumiereMontree(r, e) }
+        }
         // Le relief selon l'usage (Relief.allume) : tracé GPX affiché, trajet à pied ou à vélo,
         // guidage voiture… sans toucher aux réglages gardés.
         launch {

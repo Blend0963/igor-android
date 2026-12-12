@@ -174,6 +174,10 @@ data class VueFrise(
     val groupes: List<GroupeFrise> = emptyList(),
     /** La rangée du dessous : la météo, puis les prix, posés sans se gêner. */
     val etiquettes: List<EtiquetteFrise> = emptyList(),
+    /** Une étape reste avant l'arrivée : la route est turquoise jusqu'à elle (croquis 106), violette après. */
+    val versEtape: Boolean = false,
+    /** La place (de ICI à BOUT) de la prochaine étape quand elle est dans la frise ; null : au-delà, ou aucune. */
+    val etapeX: Double? = null,
 ) {
     /** La place (de 0 à 1) d'un point ou d'un groupe : sa vignette se pose au-dessus. */
     fun place(id: String): Double? = points.firstOrNull { it.id == id }?.x ?: groupes.firstOrNull { it.id == id }?.x
@@ -306,7 +310,9 @@ object Frise {
 
         val groupes = groupes(points.filter { it.sorte != SorteFrise.Meteo }, GROUPE_DP / pisteDp)
         val etiquettes = etiquettes(bandes, groupes, pisteDp)
-        return VueFrise(enTete, reste, portee, dansLaFrise, tirets, troncons, bandes, points, groupes, etiquettes)
+        val etapeX = points.firstOrNull { it.sorte == SorteFrise.Etape && it.m >= 0 }?.x
+        val versEtape = etapeX != null || r?.etape != null || trame.destination?.etapes.orEmpty().isNotEmpty()
+        return VueFrise(enTete, reste, portee, dansLaFrise, tirets, troncons, bandes, points, groupes, etiquettes, versEtape, etapeX)
     }
 
     /**

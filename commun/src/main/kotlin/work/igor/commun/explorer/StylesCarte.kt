@@ -35,17 +35,12 @@ object StylesCarte {
      * Un style servi par igor-geo (carte de secours, hors ligne) : ses adresses relatives (« /site/app/geo/… » ou
      * « spare/… ») deviennent entières sous [base] (« https://<site>/site/app/geo/ »), pour que le moteur les demande au
      * site (où elles sont signées). Une source qui pointe ailleurs est retirée. Illisible : « {} ».
-     *
-     * [mapbox] (seulement pour les styles Lagune et Ardoise d'igor-geo, sur Mapbox Streets) : les adresses « mapbox://… »
-     * sont aussi gardées telles quelles ; le moteur les résout lui-même chez Mapbox, sans signature du site (ce n'est pas
-     * son hôte). Toute autre adresse d'ailleurs (« https://… ») reste retirée.
      */
-    fun absolu(style: String, base: String, mapbox: Boolean = false): String {
+    fun absolu(style: String, base: String): String {
         val o = runCatching { Json.parseToJsonElement(style) as? JsonObject }.getOrNull() ?: return "{}"
         val racine = base.substringBefore("/site/app/geo/") // « https://<site> »
         fun entiere(u: String): String? = when {
             u.startsWith(base) -> u
-            mapbox && u.startsWith("mapbox://") -> u
             u.startsWith("/site/app/geo/") -> racine + u
             u.startsWith("/") || u.contains("://") -> null
             else -> base + u

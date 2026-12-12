@@ -50,7 +50,7 @@ import kotlin.math.min
  * La vue de jonction (croquis 68, écrans 4a et 4b ; junction-view.js de l'original, thème « nuit ») : la route vue
  * depuis la voiture, en perspective, dessinée depuis la géométrie de `JonctionModele` (mêmes modèles, même caméra,
  * mêmes panneaux), repeinte aux couleurs d'Igor (sol charbon, route cyan). Par-dessus : les panneaux de l'autoroute
- * (numéro de sortie, écussons, lieux, flèche ; celui à prendre liseré de cyan) et la barre du bas (voies, distance,
+ * (numéro de sortie, écussons, lieux, flèche ; celui à prendre liseré de la couleur du tronçon, croquis 106) et la barre du bas (voies, distance,
  * « SORTIE 17 · ÉVREUX »). Aucun geste.
  *
  * Montage (assembleur) : tout le milieu, sans titre ni frise, quand `VueMilieu.vue(…).milieu` est `Milieu.Jonction`
@@ -64,7 +64,6 @@ private object Nuit {
     val bord = Color(0xFF3E3831)
     val tiret = Color(0xFF6B665E)
     val ilot = Color(0xFF1B1A18)
-    val route = Couleurs.cyan
     val texte = Color(0xFFECE7DE)
     val sourd = Color(0xFF9A948A)
     val barre = Color(0xF01B1A18)
@@ -80,7 +79,7 @@ private object Nuit {
  * où la voiture est posée sur le tracé par la distance de la trame et les sorties du rond-point sont numérotées.
  */
 @Composable
-fun CadreJonction(vue: VueJonction, modifier: Modifier = Modifier) {
+fun CadreJonction(vue: VueJonction, modifier: Modifier = Modifier, route: Color = CouleursRoute.arrivee) {
     val mesure = rememberTextMeasurer()
     val dit = listOf(vue.distance, vue.mot).filter { it.isNotEmpty() }.joinToString(" · ")
     // Le dessin ne change qu'avec le modèle et le rapport de l'écran : calculé une fois (la caméra se cherche par pas).
@@ -96,16 +95,16 @@ fun CadreJonction(vue: VueJonction, modifier: Modifier = Modifier) {
             val aspect = (w / h).toDouble()
             val d = memo[0]?.takeIf { it.first == aspect }?.second
                 ?: (if (dessus) JonctionModele.dessinDessus(m, aspect) else JonctionModele.dessin(m, aspect)).also { memo[0] = aspect to it }
-            dessine(d)
+            dessine(d, route)
             if (dessus) {
-                sorties(d, mesure)
+                sorties(d, mesure, route)
                 voiture(JonctionModele.voitureDessus(m, aspect, vue.metres))
             }
         }
         // Au loin, la route se fond dans le sol (pas d'horizon) ; vu de dessus, il n'y a pas de loin.
         if (!dessus) drawRect(Brush.verticalGradient(0f to Nuit.sol, 0.22f to Nuit.sol.copy(alpha = 0f)))
-        panneaux(vue.panneaux, mesure)
-        barre(vue, mesure)
+        panneaux(vue.panneaux, mesure, route)
+        barre(vue, mesure, route)
     }
 }
 
@@ -114,24 +113,24 @@ fun CadreJonction(vue: VueJonction, modifier: Modifier = Modifier) {
  * 200 ms (croquis 88) ; la distance qui change ne fait pas de fondu.
  */
 @Composable
-fun CadreJonctionEnchaine(vue: VueJonction, modifier: Modifier = Modifier) {
+fun CadreJonctionEnchaine(vue: VueJonction, modifier: Modifier = Modifier, route: Color = CouleursRoute.arrivee) {
     val derniers = remember { mutableMapOf<Any?, VueJonction>() }
     val cle: Any? = vue.nom to vue.modele
     // La vue qui s'en va (pour le fondu) et celle qui vient : rien de plus n'est gardé.
     if (cle !in derniers && derniers.isNotEmpty()) { val avant = derniers.keys.last(); derniers.keys.retainAll { it == avant } }
     derniers[cle] = vue
-    Crossfade(cle, modifier, animationSpec = tween(200), label = "jonction") { k -> CadreJonction(derniers[k] ?: vue, Modifier.fillMaxSize()) }
+    Crossfade(cle, modifier, animationSpec = tween(200), label = "jonction") { k -> CadreJonction(derniers[k] ?: vue, Modifier.fillMaxSize(), route) }
 }
 
-/** Plan de dessus d'un rond-point : le numéro de chaque sortie, en gris ; celle à prendre dans une pastille cyan. */
-private fun DrawScope.sorties(d: DessinJonction, mesure: TextMeasurer) {
+/** Plan de dessus d'un rond-point : le numéro de chaque sortie, en gris ; celle à prendre dans une pastille de la couleur du tronçon. */
+private fun DrawScope.sorties(d: DessinJonction, mesure: TextMeasurer, route: Color) {
     val k = density
     val r = 11f * k
     d.sorties.forEach { (p, n) ->
         val c = Offset(p.x.toFloat() * size.width, p.y.toFloat() * size.height)
         if (c.x < r || c.y < r || c.x > size.width - r || c.y > size.height - r) return@forEach
         val prise = n == d.rang
-        drawCircle(if (prise) Nuit.route else Nuit.chaussee, if (prise) r * 1.25f else r, c)
+        drawCircle(if (prise) route else Nuit.chaussee, if (prise) r * 1.25f else r, c)
         if (!prise) drawCircle(Nuit.bord, r, c, style = Stroke(1.2f * k))
         texteCentre(mesure, "$n", c.x, c.y + (if (prise) 5.5f else 4.5f) * k, if (prise) 15f else 12f, if (prise) Nuit.sol else Nuit.sourd, FontWeight.Bold)
     }
@@ -159,7 +158,7 @@ private fun DrawScope.chemin(p: Polygone, ferme: Boolean = true): Path = Path().
 private fun DrawScope.ligne(pts: List<Pt2>): Path = chemin(Polygone(pts), ferme = false)
 
 /** Le dessin de la route : bords, chaussées, îlot, tirets, cabines, portique, halo, tracé (l'ordre de l'original). */
-private fun DrawScope.dessine(d: DessinJonction) {
+private fun DrawScope.dessine(d: DessinJonction, route: Color) {
     val w = size.width
     d.bords.forEach { drawPath(chemin(it), Nuit.bord) }
     d.chaussees.forEach { drawPath(chemin(it), Nuit.chaussee) }
@@ -171,17 +170,17 @@ private fun DrawScope.dessine(d: DessinJonction) {
     // Le halo (flou dans l'original) : un liseré large et transparent, puis le ruban plus clair.
     if (d.halo.points.size >= 3) {
         val halo = chemin(d.halo)
-        drawPath(halo, Nuit.route.copy(alpha = 0.12f), style = Stroke(w / 55f, join = StrokeJoin.Round))
-        drawPath(halo, Nuit.route.copy(alpha = 0.22f))
+        drawPath(halo, route.copy(alpha = 0.12f), style = Stroke(w / 55f, join = StrokeJoin.Round))
+        drawPath(halo, route.copy(alpha = 0.22f))
     }
-    if (d.trace.points.size >= 3) drawPath(chemin(d.trace), Nuit.route.copy(alpha = 0.92f))
+    if (d.trace.points.size >= 3) drawPath(chemin(d.trace), route.copy(alpha = 0.92f))
 }
 
 /** Le fond et l'encre d'un écusson : vert (E), jaune (D), rouge (A, N…). */
 private fun ecusson(n: String): Pair<Color, Color> = couleursEcusson(n)
 
 /** Les panneaux de l'autoroute, centrés en haut (mesures de l'original, en dp). */
-private fun DrawScope.panneaux(liste: List<PanneauJonction>, mesure: TextMeasurer) {
+private fun DrawScope.panneaux(liste: List<PanneauJonction>, mesure: TextMeasurer, route: Color) {
     if (liste.isEmpty()) return
     val k = density
     val wd = size.width / k
@@ -198,7 +197,7 @@ private fun DrawScope.panneaux(liste: List<PanneauJonction>, mesure: TextMeasure
         val opacite = if (g.actif) 1f else 0.55f
         drawRoundRect(Nuit.panneau.copy(alpha = opacite), Offset(x * k, y0 * k), Size(sw * k, hh * k), CornerRadius(5 * k))
         drawRoundRect(
-            if (g.actif) Nuit.route else Color.White.copy(alpha = 0.85f * opacite), Offset(x * k, y0 * k), Size(sw * k, hh * k), CornerRadius(5 * k),
+            if (g.actif) route else Color.White.copy(alpha = 0.85f * opacite), Offset(x * k, y0 * k), Size(sw * k, hh * k), CornerRadius(5 * k),
             style = Stroke((if (g.actif) 3f else 1.5f) * k),
         )
         var rx = x + 10f
@@ -243,7 +242,7 @@ private fun DrawScope.panneaux(liste: List<PanneauJonction>, mesure: TextMeasure
 }
 
 /** La barre du bas : les voies (quand on les connaît), la distance, une ligne de mots. */
-private fun DrawScope.barre(vue: VueJonction, mesure: TextMeasurer) {
+private fun DrawScope.barre(vue: VueJonction, mesure: TextMeasurer, route: Color) {
     val k = density
     val wd = size.width / k
     val hd = size.height / k
@@ -260,7 +259,7 @@ private fun DrawScope.barre(vue: VueJonction, mesure: TextMeasurer) {
     if (vue.voies.isNotEmpty()) {
         val echelle = min(1f, (bh - 6f) / bv.hauteur.toFloat())
         val hv = bv.hauteur.toFloat() * echelle
-        scale(echelle, echelle, pivot = Offset(lx * k, (by + (bh - hv) / 2) * k)) { peinsVoies(bv, lx * k, (by + (bh - hv) / 2) * k, Nuit.route, mesure, Barlow) }
+        scale(echelle, echelle, pivot = Offset(lx * k, (by + (bh - hv) / 2) * k)) { peinsVoies(bv, lx * k, (by + (bh - hv) / 2) * k, route, mesure, Barlow) }
     }
     val tx = if (vue.voies.isNotEmpty()) lx + bv.largeur.toFloat() * min(1f, (bh - 6f) / bv.hauteur.toFloat()) + 18f else bx0 + 16f
     val (chiffre, unite) = coupeDistance(vue.distance)

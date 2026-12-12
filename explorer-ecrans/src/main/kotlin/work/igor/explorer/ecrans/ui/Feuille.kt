@@ -62,6 +62,7 @@ import kotlin.math.roundToInt
 fun Feuille(
     onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, pied: (@Composable () -> Unit)? = null, contenu: @Composable () -> Unit,
 ) {
+    val t = LocalTeinte.current
     val forme = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     val ferme by rememberUpdatedState(onFerme)
     val densite = LocalDensity.current.density
@@ -123,7 +124,7 @@ fun Feuille(
         modifier.offset { IntOffset(0, decalage.floatValue.roundToInt()) }
             .fillMaxWidth().heightIn(max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
             .clip(forme).background(Couleurs.carte)
-            .drawBehind { drawLine(Couleurs.trait, Offset(size.width * 0.06f, 0f), Offset(size.width * 0.94f, 0f), 1.dp.toPx()) }
+            .drawBehind { drawLine(t.trait, Offset(size.width * 0.06f, 0f), Offset(size.width * 0.94f, 0f), 1.dp.toPx()) }
             .nestedScroll(liaison),
     ) {
         Box(
