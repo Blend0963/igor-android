@@ -39,8 +39,8 @@ fun couleurDe(picto: String, chemin: Color, etape: Color = CouleursFleches.viole
 /**
  * Une manœuvre de la famille d'Igor, dans un carré de [taille] : le dessin complet à 28 dp et plus, le chemin seul en
  * dessous. [fond] : la couleur de la tuile (le liseré du chemin). [rang] / [angle] : le rond-point, l'étape. Le numéro
- * d'un rond-point est dans une pastille qui déborde du carré vers le coin haut-droit de la tuile : la tuile ne doit
- * pas couper ce qu'elle contient (son fond par `background(couleur, forme)`, sans `clip`). [plein] (croquis 116) : la
+ * d'un rond-point (et le « € » du péage) est dans une pastille qui déborde du carré vers un coin haut de la tuile
+ * (le gauche quand la sortie va à droite, croquis 125) : la tuile ne doit pas couper ce qu'elle contient (son fond par `background(couleur, forme)`, sans `clip`). [plein] (croquis 116) : la
  * tuile est pleine, de la couleur [fond] ; [couleur] est l'encre sombre de tout le dessin (drapeaux compris).
  */
 @Composable
