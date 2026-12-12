@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.SelecteurThemePerso
 
 /** Une couleur « #rgb » / « #rrggbb » (ou défaut) pour l'aperçu d'un thème. */
-internal fun coul(s: String?, defaut: Color = Couleurs.sourd): Color {
+internal fun coul(s: String?, defaut: Color = Teinte.SOMBRE.sourd): Color {
     val h = (s ?: return defaut).removePrefix("#")
     return try {
         when (h.length) {

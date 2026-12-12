@@ -272,7 +272,9 @@ private fun Ecusson(n: String) {
 private fun Voies(v: VoiesTroncon) {
     val voies = CodeVoies.lire(ConversionGuidage.codeVoies(v))
     if (voies.isEmpty()) return
-    BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) { BarreDeVoies(voies, maxWidth, Couleurs.cyan, police = Barlow) }
+    val t = LocalTeinte.current
+    val teintes = if (t == Teinte.SOMBRE) work.igor.fleches.TeintesVoies.SOMBRE else work.igor.fleches.TeintesVoies(t.carte2, t.sourd, t.trait, t.pale)
+    BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) { BarreDeVoies(voies, maxWidth, Couleurs.cyan, police = Barlow, teintes = teintes) }
 }
 
 /** La limitation (panneau rond, liseré rouge) et la vitesse ; la vitesse clignote en rouge au-delà. */
@@ -332,7 +334,7 @@ internal fun pictoRepere(sorte: String): Pair<String, Color> = when (sorte) {
     "ferry" -> "ferry" to Couleurs.bleu
     "zfe" -> "alert" to Couleurs.ambre
     "etape" -> "flag-variant" to Couleurs.ambre
-    else -> "map-marker" to Couleurs.pale
+    else -> "map-marker" to Teinte.SOMBRE.pale
 }
 
 /** L'en-tête des itinéraires (croquis 59, image 6) : « De votre position → Pontoise, place du Grand Martroy ». */

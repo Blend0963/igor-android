@@ -104,6 +104,7 @@ fun touchePoint(etat: ExplorerEtat, f: FriseTrajet?): (String) -> Unit {
 /** La barre : « vous » à gauche, la route bleue, les pastilles (groupes, météo) jusqu'à l'arrivée ; chacune se touche. */
 @Composable
 fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String) -> Unit, modifier: Modifier = Modifier) {
+    val t = LocalTeinte.current
     val mesure = rememberTextMeasurer()
     BoxWithConstraints(modifier.height(HAUT)) {
         val l = maxWidth
@@ -127,7 +128,7 @@ fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String)
             // La météo (carrés arrondis) derrière, puis les petites pastilles de la deuxième sorte, puis les groupes du plus loin au plus proche.
             for (p in meteos.asReversed()) {
                 val c = Offset(px(p.x).toPx(), y)
-                if (p.id == choisi) drawCircle(Couleurs.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+                if (p.id == choisi) drawCircle(t.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
                 pastille(p.icone, c, r, contour)
             }
             for (g in v.groupes.asReversed()) {
@@ -137,7 +138,7 @@ fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String)
             }
             for (g in v.groupes.asReversed()) {
                 val c = Offset(px(g.x).toPx(), y)
-                if (g.id == choisi) drawCircle(Couleurs.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+                if (g.id == choisi) drawCircle(t.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
                 pastille(g.principal, c, r, if (g.bat) 4.5.dp.toPx() else contour, if (g.passe) 0.4f else 1f)
                 if (g.compte > 1) badge(mesure, g.compte, c + Offset(r * 0.78f, -r * 0.78f), 8.dp.toPx(), 11.5f, Barlow)
             }

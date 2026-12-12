@@ -133,6 +133,36 @@ class EtatTest {
         assertTrue(Calque.TRANSPORTS in c.calques)
     }
 
+    @Test fun `the interface takes the light of the Mapbox map, not of the Igor theme nor of my themes`() = runTest {
+        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.MAPBOX, eclairage = Eclairage.CREPUSCULE))
+        val c = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 }).suis() }
+        runCurrent()
+        assertEquals(Eclairage.CREPUSCULE, e.carte.lumiere.value)
+        e.carte.choisisEclairage(Eclairage.JOUR); runCurrent()
+        assertEquals(Eclairage.JOUR, e.carte.lumiere.value)
+        // Auto : la lumière résolue (midi à Paris, sans position : le jour), jamais AUTO.
+        e.carte.choisisEclairage(Eclairage.AUTO); runCurrent()
+        assertEquals(Eclairage.JOUR, e.carte.lumiere.value)
+        // Le thème Igor reste noir : pas de teinte.
+        e.carte.choisisTheme(ThemeCarte.IGOR); runCurrent()
+        assertNull(e.carte.lumiere.value)
+        e.carte.choisisTheme(ThemeCarte.MAPBOX); runCurrent()
+        assertEquals(Eclairage.JOUR, e.carte.lumiere.value)
+        // Un de mes thèmes par-dessus : pas de teinte non plus.
+        e.carte.choisisThemePerso("0123456789ab"); runCurrent()
+        assertNull(e.carte.lumiere.value)
+    }
+
+    @Test fun `each light has its tint, with dark status bar icons on light grounds`() {
+        assertEquals(work.igor.explorer.ecrans.ui.Teinte.SOMBRE, work.igor.explorer.ecrans.ui.Teinte.de(null))
+        assertTrue(work.igor.explorer.ecrans.ui.Teinte.de(Eclairage.AUBE).claire)
+        assertTrue(work.igor.explorer.ecrans.ui.Teinte.de(Eclairage.JOUR).claire)
+        assertFalse(work.igor.explorer.ecrans.ui.Teinte.de(Eclairage.CREPUSCULE).claire)
+        assertFalse(work.igor.explorer.ecrans.ui.Teinte.de(Eclairage.NUIT).claire)
+        assertFalse(work.igor.explorer.ecrans.ui.Teinte.SOMBRE.claire)
+    }
+
     @Test fun `the background places go into road mode during a car trip followed by the camera, not after a finger move`() = runTest {
         val e = ExplorerEtat(ReglagesCarte(ThemeCarte.MAPBOX))
         val c = CarteFactice()

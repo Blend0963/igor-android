@@ -158,30 +158,39 @@ fun DrawScope.peinsManoeuvre(
     trace: Float = 1f, halo: Float = 0f, mesure: TextMeasurer? = null, police: FontFamily? = null,
 ) = peinsDessin(d, x, y, cote / 48f, chemin, fond, trace, halo, 1f, mesure, police)
 
+/** Les couleurs neutres de la barre des voies : sombres par défaut ; Explorer passe celles de sa teinte (croquis 104). */
+data class TeintesVoies(val fond: Color, val gris: Color, val trait: Color, val pale: Color) {
+    companion object {
+        val SOMBRE = TeintesVoies(CouleursFleches.fondVoies, CouleursFleches.grisVoie, CouleursFleches.trait, CouleursFleches.pale)
+    }
+}
+
 /**
  * Peint la barre des voies [b] (mesures en dp) depuis ([x], [y]) : fond, compteurs « ‹ n » / « n › », une case par
  * voie (tireté entre les voies, trait plein aux bords), toutes les flèches d'une voie depuis le même pied, la
  * direction à suivre en [couleur] par-dessus (croquis 85) : chaque flèche est une forme pleine et opaque ; voie
  * conseillée : fond opaque (#2B3C3D pour le cyan) et filet de 3 dp en bas ; les autres flèches en gris opaque #77716A.
  */
-fun DrawScope.peinsVoies(b: BarreVoies, x: Float, y: Float, couleur: Color, mesure: TextMeasurer?, police: FontFamily? = null) {
+fun DrawScope.peinsVoies(
+    b: BarreVoies, x: Float, y: Float, couleur: Color, mesure: TextMeasurer?, police: FontFamily? = null, teintes: TeintesVoies = TeintesVoies.SOMBRE,
+) {
     if (b.voies.isEmpty()) return
     val k = density
     val w = b.case.toFloat() * k
     val h = b.hauteur.toFloat() * k
     val cpt = CodeVoies.COMPTEUR.toFloat() * k
-    drawRoundRect(CouleursFleches.fondVoies, Offset(x, y), Size(b.largeur.toFloat() * k, h), CornerRadius(8 * k))
+    drawRoundRect(teintes.fond, Offset(x, y), Size(b.largeur.toFloat() * k, h), CornerRadius(8 * k))
     var cx = x
     fun compteur(t: String) {
         if (mesure != null) {
-            val m = mesure.measure(t, TextStyle(color = CouleursFleches.pale, fontSize = (12 * k).toSp(), fontFamily = police), softWrap = false, maxLines = 1)
+            val m = mesure.measure(t, TextStyle(color = teintes.pale, fontSize = (12 * k).toSp(), fontFamily = police), softWrap = false, maxLines = 1)
             drawText(m, topLeft = Offset(cx + (cpt - m.size.width) / 2f, y + (h - m.size.height) / 2f))
         }
         cx += cpt
     }
     if (b.avant > 0) compteur("‹ ${b.avant}")
     val x0 = cx
-    val conseille = CouleursFleches.fondConseille(couleur)
+    val conseille = lerp(teintes.fond, couleur.copy(alpha = 1f), 0.16f)
     b.voies.forEachIndexed { i, l ->
         if (l.conseillee) {
             drawRect(conseille, Offset(cx, y), Size(w, h))
@@ -191,15 +200,15 @@ fun DrawScope.peinsVoies(b: BarreVoies, x: Float, y: Float, couleur: Color, mesu
         // marge constante, centrées tête comprise.
         for ((s, d) in CaseVoie.fleches(l.dessus, b.case, b.hauteur)) {
             val suivie = l.conseillee && s == l.suivre
-            peinsDessin(d, cx, y, k, if (suivie) couleur else CouleursFleches.grisVoie, Color.Transparent)
+            peinsDessin(d, cx, y, k, if (suivie) couleur else teintes.gris, Color.Transparent)
         }
         if (i > 0) drawLine(
-            CouleursFleches.trait, Offset(cx, y + 4 * k), Offset(cx, y + h - 4 * k), 1.5f * k,
+            teintes.trait, Offset(cx, y + 4 * k), Offset(cx, y + h - 4 * k), 1.5f * k,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * k, 4 * k)),
         )
         cx += w
     }
-    drawLine(CouleursFleches.trait, Offset(x0 + k, y), Offset(x0 + k, y + h), 2 * k)
-    drawLine(CouleursFleches.trait, Offset(cx - k, y), Offset(cx - k, y + h), 2 * k)
+    drawLine(teintes.trait, Offset(x0 + k, y), Offset(x0 + k, y + h), 2 * k)
+    drawLine(teintes.trait, Offset(cx - k, y), Offset(cx - k, y + h), 2 * k)
     if (b.apres > 0) compteur("${b.apres} ›")
 }

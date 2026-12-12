@@ -72,7 +72,7 @@ private fun route(km: Double, min: Double, retardMin: Double, refs: List<String>
 )
 
 /** Le guidage du croquis 59, image 2. */
-private fun enGuidage() = ExplorerEtat().also { e ->
+internal fun enGuidage() = ExplorerEtat().also { e ->
     val g = e.guidage
     g.actif.value = true
     g.nomDestination.value = PONTOISE.nom
@@ -105,7 +105,7 @@ private fun zoneMesuree(vue: work.igor.explorer.ecrans.carte.ZoneVisible?, bonne
     org.junit.Assert.assertTrue("$l dans ${z.largeurDp} × ${z.hauteurDp}", bonne(l, z.hauteurDp))
 }
 
-private fun aChoisir() = ExplorerEtat().also { e ->
+internal fun aChoisir() = ExplorerEtat().also { e ->
     val i = e.itineraires
     i.destination.value = PONTOISE
     val a = route(21.7, 34.0, 6.0, listOf("A 15"))

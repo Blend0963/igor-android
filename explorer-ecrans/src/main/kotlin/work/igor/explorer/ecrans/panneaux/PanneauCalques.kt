@@ -247,9 +247,10 @@ private fun pictoDe(c: Calque) = when (c) {
 /** Le relief, à trois positions (Auto, Toujours, Jamais) au lieu d'un interrupteur. */
 @Composable
 private fun LigneRelief(mode: work.igor.commun.explorer.ModeRelief, derniere: Boolean, onRelief: (work.igor.commun.explorer.ModeRelief) -> Unit) {
+    val trait = Couleurs.trait
     Column(
         Modifier.fillMaxWidth()
-            .drawBehind { if (!derniere) drawLine(Couleurs.trait, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+            .drawBehind { if (!derniere) drawLine(trait, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
             .padding(vertical = 11.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -272,9 +273,10 @@ private fun LigneRelief(mode: work.igor.commun.explorer.ModeRelief, derniere: Bo
 
 @Composable
 private fun Ligne(c: Calque, allume: Boolean, derniere: Boolean, onChange: (Boolean) -> Unit) {
+    val trait = Couleurs.trait
     Row(
         Modifier.fillMaxWidth()
-            .drawBehind { if (!derniere) drawLine(Couleurs.trait, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+            .drawBehind { if (!derniere) drawLine(trait, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
             .clickable(role = Role.Switch) { onChange(!allume) }
             .padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

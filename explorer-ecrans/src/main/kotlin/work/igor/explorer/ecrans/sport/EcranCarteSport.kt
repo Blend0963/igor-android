@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.sport
 
+import work.igor.explorer.ecrans.ui.LocalTeinte
+import work.igor.explorer.ecrans.ui.Teinte
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -151,6 +153,7 @@ private fun BarreDuHaut(etat: EtatCarteSport, actions: ActionsCarteSport) {
 
 @Composable
 private fun BoutonsCarte(etat: EtatCarteSport, actions: ActionsCarteSport, modifier: Modifier) {
+    val t = LocalTeinte.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val o = etat.options
         BoutonCarte(if (o.relief3d) "Passer en 2D" else "Passer en 3D", o.relief3d, onClick = {
@@ -158,8 +161,8 @@ private fun BoutonsCarte(etat: EtatCarteSport, actions: ActionsCarteSport, modif
         }) { Texte(if (o.relief3d) "3D" else "2D", taille = 14.sp, poids = FontWeight.Medium) }
         BoutonCarte("Recentrer sur la sortie", onClick = actions.onRecentrer) {
             Canvas(Modifier.size(18.dp)) {
-                drawCircle(Couleurs.texte, radius = size.minDimension / 2.4f, style = Stroke(1.6.dp.toPx()))
-                drawCircle(Couleurs.texte, radius = size.minDimension / 9f)
+                drawCircle(t.texte, radius = size.minDimension / 2.4f, style = Stroke(1.6.dp.toPx()))
+                drawCircle(t.texte, radius = size.minDimension / 9f)
             }
         }
         if (etat.survol != null) BoutonCarte(if (etat.survolActif) "Arrêter le survol" else "Revoir la sortie", etat.survolActif, onClick = {
@@ -168,11 +171,11 @@ private fun BoutonsCarte(etat: EtatCarteSport, actions: ActionsCarteSport, modif
     }
 }
 
-@Composable private fun Triangle() = Canvas(Modifier.size(16.dp)) {
-    drawPath(Path().apply { moveTo(size.width * 0.2f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.2f, size.height); close() }, Couleurs.texte)
-}
+@Composable private fun Triangle() { val t = LocalTeinte.current; Canvas(Modifier.size(16.dp)) {
+    drawPath(Path().apply { moveTo(size.width * 0.2f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.2f, size.height); close() }, t.texte)
+} }
 
-@Composable private fun Carre() = Canvas(Modifier.size(14.dp)) { drawRect(Couleurs.texte) }
+@Composable private fun Carre() { val t = LocalTeinte.current; Canvas(Modifier.size(14.dp)) { drawRect(t.texte) } }
 
 @Composable
 private fun Bulle(texte: String, modifier: Modifier) {
@@ -246,6 +249,7 @@ private fun Legende(bouts: Pair<String, String>, couleurs: List<Color>) {
  */
 @Composable
 internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier) {
+    val t = LocalTeinte.current
     val p = etat.profil ?: return
     val arrets = etat.arrets
     val colonnes = remember(p, arrets) {
@@ -270,19 +274,19 @@ internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier) {
             drawRect(c.copy(alpha = 0.55f), Offset(i * l, y), Size(l + 0.5f, hTot - y))
             if (i == 0) ligne.moveTo(0f, y) else ligne.lineTo(i * l + l / 2, y)
         }
-        drawPath(ligne, Couleurs.texte, style = Stroke(1.5.dp.toPx()))
+        drawPath(ligne, t.texte, style = Stroke(1.5.dp.toPx()))
         var km = pas
         while (km < p.total) {
             val x = (km / p.total * w).toFloat()
-            drawLine(Couleurs.sourd, Offset(x, hTot), Offset(x, hTot + 4.dp.toPx()), 1f)
+            drawLine(t.sourd, Offset(x, hTot), Offset(x, hTot + 4.dp.toPx()), 1f)
             km += pas
         }
         repere?.let { f ->
             val x = (f * w).toFloat()
-            drawLine(Couleurs.texte, Offset(x, 0f), Offset(x, hTot), 1.dp.toPx())
+            drawLine(t.texte, Offset(x, 0f), Offset(x, hTot), 1.dp.toPx())
             val i = (f * (colonnes.size - 1)).toInt().coerceIn(0, colonnes.size - 1)
             val y = hTot * (1 - (0.12f + 0.76f * colonnes[i].first))
-            drawCircle(Couleurs.texte, 6.dp.toPx(), Offset(x, y))
+            drawCircle(t.texte, 6.dp.toPx(), Offset(x, y))
             drawCircle(Couleurs.rouge, 4.dp.toPx(), Offset(x, y))
         }
     }
@@ -317,6 +321,7 @@ private fun PhotoOuverte(etat: EtatCarteSport, id: String) {
 /** Le survol (planche 1, écran 3) : pause, l'avancée, les vitesses, le profil qui suit. */
 @Composable
 private fun PanneauSurvol(etat: EtatCarteSport) {
+    val t = LocalTeinte.current
     val p = etat.profil ?: return
     Panneau {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -326,10 +331,10 @@ private fun PanneauSurvol(etat: EtatCarteSport) {
                 }
                 .semantics { contentDescription = if (etat.survolPause) "Reprendre" else "Pause" }, contentAlignment = Alignment.Center) {
                 if (etat.survolPause) Canvas(Modifier.size(18.dp)) {
-                    drawPath(Path().apply { moveTo(size.width * 0.2f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.2f, size.height); close() }, Couleurs.fond)
+                    drawPath(Path().apply { moveTo(size.width * 0.2f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.2f, size.height); close() }, t.fond)
                 } else Canvas(Modifier.size(18.dp)) {
-                    drawRect(Couleurs.fond, Offset(size.width * 0.15f, 0f), Size(size.width * 0.25f, size.height))
-                    drawRect(Couleurs.fond, Offset(size.width * 0.6f, 0f), Size(size.width * 0.25f, size.height))
+                    drawRect(t.fond, Offset(size.width * 0.15f, 0f), Size(size.width * 0.25f, size.height))
+                    drawRect(t.fond, Offset(size.width * 0.6f, 0f), Size(size.width * 0.25f, size.height))
                 }
             }
             Spacer(Modifier.width(14.dp))
@@ -458,6 +463,7 @@ private fun LignePortion(q: PortionSport, choisie: Boolean, onClick: () -> Unit)
 /** Le fond des captures et de la carte sans Mapbox : un fond uni, quelques lignes de relief, le tracé dessiné. */
 @Composable
 fun FondUniSport(etat: EtatCarteSport, modifier: Modifier) {
+    val t = LocalTeinte.current
     val p = etat.profil
     val arrets = etat.arrets
     Canvas(modifier.background(Couleurs.fond)) {
@@ -474,7 +480,7 @@ fun FondUniSport(etat: EtatCarteSport, modifier: Modifier) {
             drawLine(c, xy(pts[k - 1].lat, pts[k - 1].lon), xy(pts[k].lat, pts[k].lon), 4.dp.toPx())
         }
         drawCircle(Couleurs.vert, 6.dp.toPx(), xy(pts.first().lat, pts.first().lon))
-        etat.pointRepere?.let { drawCircle(Couleurs.texte, 7.dp.toPx(), xy(it.lat, it.lon)); drawCircle(Couleurs.rouge, 5.dp.toPx(), xy(it.lat, it.lon)) }
+        etat.pointRepere?.let { drawCircle(t.texte, 7.dp.toPx(), xy(it.lat, it.lon)); drawCircle(Couleurs.rouge, 5.dp.toPx(), xy(it.lat, it.lon)) }
         etat.casesVisibles.forEach { c ->
             val a = xy(c.nord, c.ouest); val b = xy(c.sud, c.est)
             drawRect(argb(c.couleur).copy(alpha = (0.25 + 0.6 * c.intensite).toFloat()), a, Size(b.x - a.x, b.y - a.y))

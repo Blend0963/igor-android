@@ -99,12 +99,13 @@ const val DUREE_HALO_MS = 400
 @Composable
 fun BarreDeVoies(
     voies: List<VoieLue>, place: Dp, couleur: Color, modifier: Modifier = Modifier, police: FontFamily? = null, caseMax: Dp = CodeVoies.MAX.dp,
+    teintes: TeintesVoies = TeintesVoies.SOMBRE,
 ) {
     if (voies.isEmpty()) return
     val b = remember(voies, place, caseMax) { CodeVoies.barre(voies, place.value.toDouble(), caseMax.value.toDouble()) }
     val mesure = rememberTextMeasurer()
     val dit = "${voies.size} voies" + voies.mapIndexedNotNull { i, v -> if (v.conseillee) i + 1 else null }.takeIf { it.isNotEmpty() }?.let { " · voies conseillées ${it.joinToString(", ")}" }.orEmpty()
     Canvas(modifier.size(b.largeur.toFloat().dp, b.hauteur.toFloat().dp).semantics { contentDescription = dit }) {
-        peinsVoies(b, 0f, 0f, couleur, mesure, police)
+        peinsVoies(b, 0f, 0f, couleur, mesure, police, teintes)
     }
 }

@@ -29,6 +29,16 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     private val _camera = MutableStateFlow<CameraCarte?>(null)
     val camera: StateFlow<CameraCarte?> = _camera.asStateFlow()
 
+    /**
+     * La lumière que la carte montre sur le thème Mapbox (aube, jour, crépuscule, nuit ; AUTO déjà résolu) : l'interface
+     * d'Explorer en prend la teinte (croquis 104). null sur le thème Igor ou un de mes thèmes : la palette d'Igor.
+     */
+    private val _lumiere = MutableStateFlow<Eclairage?>(null)
+    val lumiere: StateFlow<Eclairage?> = _lumiere.asStateFlow()
+    internal fun lumiereMontree(r: ReglagesCarte, resolue: Eclairage) {
+        _lumiere.value = resolue.takeIf { r.theme == ThemeCarte.MAPBOX && r.perso == null && it != Eclairage.AUTO }
+    }
+
     fun choisisTheme(t: ThemeCarte) = change { it.copy(theme = t, perso = null) }
     /** L'éclairage du thème Mapbox (le thème Igor reste noir : choisir un éclairage passe au thème Mapbox). */
     fun choisisEclairage(e: Eclairage) = change { it.copy(theme = ThemeCarte.MAPBOX, eclairage = e, perso = null) }
