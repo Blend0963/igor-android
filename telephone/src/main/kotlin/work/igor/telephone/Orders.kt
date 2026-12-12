@@ -232,7 +232,7 @@ object Kiosk {
     /** Met l'alias d'accord avec le rôle et le souhait (un rôle changé l'éteint). */
     fun apply(ctx: Context) {
         val s = Store(ctx.applicationContext)
-        val want = DeviceRules.homeScreen(s.role, s.homeWanted)
+        val want = DeviceRules.homeScreen(s.role, s.homeWanted, s.vues)
         if (want != homeEnabled(ctx)) setHome(ctx, want)
     }
 

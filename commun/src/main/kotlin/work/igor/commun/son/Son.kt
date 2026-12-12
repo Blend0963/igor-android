@@ -94,11 +94,17 @@ object LectureSon {
     private fun booleen(e: Any?): Boolean = (e as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: illisible()
 }
 
-/** Le client de la porte du son : chaque réponse relue strictement, chaque refus dit en mots. */
-class ClientSon(private val porte: Porte) {
-    suspend fun lis(): LectureSonSite = demande("GET", BASE, null, lecture = true)
+/** Où la carte son lit et agit (le site dans l'application ; un script dans les captures). */
+interface SourceSon {
+    suspend fun lis(): LectureSonSite
+    suspend fun agis(g: GesteSon): LectureSonSite
+}
 
-    suspend fun agis(g: GesteSon): LectureSonSite = when (g) {
+/** Le client de la porte du son : chaque réponse relue strictement, chaque refus dit en mots. */
+class ClientSon(private val porte: Porte) : SourceSon {
+    override suspend fun lis(): LectureSonSite = demande("GET", BASE, null, lecture = true)
+
+    override suspend fun agis(g: GesteSon): LectureSonSite = when (g) {
         is GesteSon.Volume -> demande("POST", "$BASE/volume", corps("cible" to JsonPrimitive(g.cible.mot), "volume" to JsonPrimitive(g.volume.coerceIn(0, 100))))
         is GesteSon.Muet -> demande("POST", "$BASE/muet", corps("muet" to JsonPrimitive(g.muet)))
         is GesteSon.Bluetooth -> demande("POST", "$BASE/bluetooth", corps("action" to JsonPrimitive(g.action.mot)))

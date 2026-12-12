@@ -120,6 +120,21 @@ class BoardShots {
             work.igor.telephone.cards.SoundView(Sound.card, CardEnv(some))
         }
     }
+    /** Le son par le site (contrat « son et tablette ») : volume général, télé, Bluetooth et l'appareil connecté. */
+    @Test fun sonParLeSite() = paparazzi.snapshot {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(IgorColors.fond).padding(16.dp)) {
+            work.igor.telephone.cards.SonSiteVue("Son du salon", work.igor.commun.son.EtatSon(35, false, work.igor.commun.son.SortieSon.Enceintes, 24, true, "Casque du salon"), null) {}
+        }
+    }
+    /** Muet, au casque, sans boucle télé, aucun appareil, et le son qui ne répond pas. */
+    @Test fun sonParLeSiteMuet() = paparazzi.snapshot {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(IgorColors.fond).padding(16.dp)) {
+            work.igor.telephone.cards.SonSiteVue("Son du salon", work.igor.commun.son.EtatSon(20, true, work.igor.commun.son.SortieSon.Casque, null, false, null),
+                "Le son de la maison ne répond pas.") {}
+        }
+    }
+    /** La clé de la maison retirée : l'œil seul, plein écran. */
+    @Test fun maisonVerrouillee() = paparazzi.snapshot { MaisonVerrouillee() }
     @Test fun tableauBanque() = paparazzi.snapshot { BoardView(Maquette.bank, "banque", {}, Maquette.bankEnv, Freshness.Live, bottomBar = { AskBar({}) }, onBack = {}) }
     @Test fun tableaux() = paparazzi.snapshot {
         BoardsView(listOf(work.igor.commun.BoardRef("igor-admin", "Téléphone"), work.igor.commun.BoardRef("igor-pc", "Ordinateur"), work.igor.commun.BoardRef("igor-banque", "Ma banque")), null, "igor-admin", {}, {})

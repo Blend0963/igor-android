@@ -2,6 +2,8 @@ package work.igor.telephone
 
 import android.content.Context
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.onEach
+import work.igor.commun.Event
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -239,7 +241,13 @@ object House {
         following = scope.launch {
             if (!chargeOk) load(c)
             // Le flux partagé avec la connexion permanente : un seul par appareil (Live).
-            follow(object : HouseSource by c { override fun events() = Live.events(ctx) }, store,
+            // Chaque réouverture du flux (après la première) relit /me : la clé retirée ou remise s'y voit.
+            var ouvertures = 0
+            follow(object : HouseSource by c {
+                override fun events() = Live.events(ctx).onEach { e ->
+                    if (e == Event.Opened && (++ouvertures > 1 || _me.value?.verrouillee == true)) scope.launch { relisMe(ctx) }
+                }
+            }, store,
                 onLu = { suivi.reussi(); _releve.value = System.currentTimeMillis(); ecritCopie() },
                 onErreur = { suivi.echec(it) })
             Site.keep(ctx.applicationContext, c)
@@ -253,6 +261,24 @@ object House {
             following?.cancel(); following = null
             relance?.cancel(); relance = null
             if (chargeOk) ecritCopie(force = true)
+        }
+    }
+
+    /**
+     * Relit seulement qui est cet appareil (/me) : pendant le verrou de la clé (toutes les 10 s) et à chaque reconnexion
+     * du flux. Le verrou posé ou levé change le rôle : le tableau et le suivi sont alors tout relus.
+     */
+    suspend fun relisMe(ctx: Context) {
+        val c = client(ctx) ?: return
+        val avant = _me.value
+        val me = try { c.me() } catch (e: CancellationException) { throw e } catch (_: Exception) { return } ?: return
+        if (Store(ctx).saved == null) return
+        _me.value = me
+        if (avant != null && avant.verrouillee != me.verrouillee) {
+            chargeOk = false
+            following?.cancel(); following = null
+            relance?.cancel(); relance = null
+            ensure(ctx)
         }
     }
 
