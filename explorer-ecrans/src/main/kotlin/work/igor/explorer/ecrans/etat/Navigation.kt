@@ -38,6 +38,7 @@ import work.igor.commun.explorer.guidage.EstimeTunnel
 import work.igor.commun.explorer.guidage.Evenement
 import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.explorer.guidage.Guide
+import work.igor.commun.explorer.guidage.ItineraireTransports
 import work.igor.commun.explorer.guidage.LeLong
 import work.igor.commun.explorer.guidage.LectureGuidage
 import work.igor.commun.guidage.frise.DemandePrix
@@ -173,6 +174,11 @@ class Navigation(
     private var stationsVues: List<PointCarte>? = null
     /** Les jonctions du guidage : la fenêtre (trame et caméra) et le zoom de la carte (ZoomCarrefour.kt). */
     private val jonctions = JonctionsDuGuidage { etat.carte.obstacles.zone() }
+    /** Un trajet en transports (croquis 122) : dessiné aux couleurs de ses lignes, suivi arrêt par arrêt, sans bandeau. */
+    private val transports = TransportsDuGuidage(carte) {
+        val l = etat.carte.lumiere.value
+        etat.carte.reglages.value.satellite || l == work.igor.commun.explorer.Eclairage.NUIT || l == work.igor.commun.explorer.Eclairage.CREPUSCULE
+    }
 
     suspend fun suis() = coroutineScope {
         reprendsLesReglages()
@@ -194,7 +200,8 @@ class Navigation(
         launch { etat.voix.mode.drop(1).collect { memoire.ecris(VOIX, it.cle) } }
         launch { etat.voix.choix.drop(1).collect { memoire.ecris(QUI_PARLE, it.cle) } }
         launch { st.carburant.drop(1).collect { memoire.ecris(CARBURANT, it.cle) } }
-        launch { it_.mode.drop(1).collect { memoire.ecris(MODE, it.cle) } }
+        // Seul le mode choisi est gardé (croquis 122), pas celui qu'impose un trajet (à pied vers la voiture garée).
+        launch { it_.prefere.drop(1).collect { memoire.ecris(MODE, it.cle) } }
         launch { it_.evites.drop(1).collect { memoire.ecris(EVITES, it.joinToString(",")) } }
         launch {
             etat.voix.essais.collect {
@@ -205,6 +212,8 @@ class Navigation(
         launch { st.demandes.collect { launch { chercheStations() } } }
         launch { combine(st.tri, st.carburant) { _, _ -> }.collect { relignes() } }
         launch { it_.choisi.collect { if (!gu.actif.value) dessineChoix() } }
+        // Le détail d'une option en transports ouvert : la caméra cadre ce trajet ; refermé, toutes les options.
+        launch { it_.detail.drop(1).collect { if (!gu.actif.value && options.isNotEmpty()) dessineChoix(cadre = true) } }
         launch { etat.carte.lumiere.drop(1).collect { reteinte() } }
         launch { etat.carte.reglages.map { it.satellite }.distinctUntilChanged().drop(1).collect { reteinte() } }
         launch {
@@ -218,7 +227,7 @@ class Navigation(
                         if (g != null && d != null && Geodesie.distance(d.position, g.destination.position) < 1) {
                             etat.carte.position.value?.let { p -> recalcule(this, p.point, quiet = false, nouvelle = d) }
                         } else {
-                            if (g != null) arrete(silencieux = true)
+                            if (g != null || transports.actif) arrete(silencieux = true)
                             calcul?.cancel(); calcul = launch { calcule() }
                         }
                     }
@@ -227,7 +236,7 @@ class Navigation(
                     is OrdreGuidage.VersParking -> versLeParking(o.indice)
                     OrdreGuidage.YAller -> yAller()
                     is OrdreGuidage.VersStation -> versLaStation(o.ligne)
-                    OrdreGuidage.Choisi -> if (options.isNotEmpty() && !gu.actif.value) lanceDepart(this)
+                    OrdreGuidage.Choisi -> if (options.isNotEmpty() && !gu.actif.value && it_.mode.value != ModeTrajet.TRANSPORTS) lanceDepart(this)
                     OrdreGuidage.Attendre -> {}
                     OrdreGuidage.Annuler -> if (!gu.actif.value) { calcul?.cancel(); options = emptyList(); videChoix() }
                 }
@@ -256,7 +265,9 @@ class Navigation(
         etat.voix.choisis(ModeVoix.lis(memoire.lis(VOIX)))
         etat.voix.choix.value = work.igor.commun.explorer.guidage.ChoixVoix.lis(memoire.lis(QUI_PARLE))
         st.carburant.value = Carburant.lis(memoire.lis(CARBURANT))
-        it_.mode.value = ModeTrajet.entries.firstOrNull { it.cle == memoire.lis(MODE) } ?: ModeTrajet.VOITURE
+        val mode = ModeTrajet.entries.firstOrNull { it.cle == memoire.lis(MODE) } ?: ModeTrajet.VOITURE
+        it_.prefere.value = mode
+        it_.mode.value = mode
         it_.evites.value = memoire.lis(EVITES)?.split(',')?.filter { c -> c.isNotBlank() && work.igor.commun.explorer.guidage.Evitement.entries.any { it.cle == c } }.orEmpty()
     }
 
@@ -297,7 +308,8 @@ class Navigation(
         montreChoix()
         dessineChoix(cadre = true)
         // Sans geste, le premier part au bout de 10 s, compté à l'écran ; un choix touché relance le compte pour lui.
-        lanceDepart(this@coroutineScope)
+        // En transports, rien ne part seul (croquis 122) : on regarde les options, on ouvre la sienne, on démarre.
+        if (mode != ModeTrajet.TRANSPORTS) lanceDepart(this@coroutineScope)
         // Les radars et le gazole sur chaque chemin, la météo de chacun : quand ils arrivent.
         opts.forEachIndexed { i, o ->
             launch {
@@ -389,6 +401,19 @@ class Navigation(
         if (opts.isEmpty()) return
         val i = it_.choisi.value.coerceIn(opts.indices)
         carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f, echelle = true) })
+        // En transports (igor-geo 0.85) : le choisi aux couleurs de ses lignes, ses stations en épingles (croquis 122).
+        val tr = opts[i].route.transports
+        if (tr != null) {
+            carte.lignes(Couche.ITINERAIRE, emptyList())
+            transports.dessine(tr)
+            dessineDestination()
+            radarsVus = null
+            carte.points(Couche.RADARS, emptyList()); carte.points(Couche.STATIONS, emptyList())
+            if (cadre) carte.cadre(if (it_.detail.value != null) ItineraireTransports.cadre(tr)
+                else opts.flatMap { o -> o.route.transports?.let(ItineraireTransports::cadre) ?: o.route.trace }, 64)
+            return
+        }
+        transports.efface()
         carte.lignes(Couche.ITINERAIRE, listOf(ligneTrajet("choisi", opts[i].route, it_.destination.value?.etapes?.firstOrNull()?.let { e -> Parcours(opts[i].route).aLongDe(e.position) })))
         dessineDestination()
         val l = longsChoix[i]
@@ -442,6 +467,7 @@ class Navigation(
     private fun pars(indice: Int) {
         val o = options.getOrNull(indice) ?: return
         val d = it_.destination.value ?: return
+        o.route.transports?.let { tr -> parsEnTransports(o, d, tr); return }
         arreteDepart()
         option = o
         debutTrajet = horloge()
@@ -469,6 +495,41 @@ class Navigation(
         dessineGuidage(0.0, force = true)
     }
 
+    /**
+     * Partir en transports (croquis 122, écran 5) : ni bandeau ni Guide (ni recalcul : sous terre, le GPS se trompe
+     * trop) ; le trajet reste dessiné en couleurs, le point bleu suivi à plat, et chaque position dit où l'on en est.
+     */
+    private fun parsEnTransports(o: Option, d: Destination, tr: work.igor.commun.explorer.DetailTransports) {
+        arreteDepart()
+        option = o
+        guide = null
+        debutTrajet = horloge()
+        dits.clear()
+        gu.actif.value = true
+        gu.nomDestination.value = d.nom
+        gu.depart.value = null
+        gu.bandeau.value = null
+        etat.panneaux.fermeTout()
+        carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList()); carte.lignes(Couche.ITINERAIRE, emptyList())
+        carte.points(Couche.RADARS, emptyList()); carte.points(Couche.STATIONS, emptyList())
+        carte.repere(false)
+        transports.demarre(tr, d.nom)
+        gu.transports.value = dernier?.let { p -> transports.recoit(p.point, horloge())?.also { (_, a) -> a.forEach(::dis) }?.first }
+        etat.carte.suivre()
+    }
+
+    /** Une position pendant un trajet en transports : la consigne, les phrases, et la fin 4 s après l'arrivée. */
+    private fun enTransports(p: PositionCarte, portee: CoroutineScope) {
+        val (vu, annonces) = transports.recoit(p.point, horloge()) ?: return
+        val avant = gu.transports.value
+        gu.transports.value = vu
+        annonces.forEach(::dis)
+        if (vu.arrive && avant?.arrive != true) {
+            val s = transports.suivi
+            portee.launch { delay(4000); if (transports.suivi === s) arrete() }
+        }
+    }
+
     /** Écrits par la boucle (qui a une portée de coroutines), pas depuis pars(). */
     private var aEcrire: String? = null
     private var aChercher = false
@@ -477,6 +538,7 @@ class Navigation(
         gu.confirmeArret.value = false
         if (guide == null && !gu.actif.value) { videChoix(); return }
         guide = null; option = null; options = emptyList()
+        transports.arrete(); gu.transports.value = null
         estime.oublie()
         gu.actif.value = false
         jonctions.oublie(); gu.jonction.value = null; etat.carte.poseZoomJonction(null)
@@ -492,6 +554,7 @@ class Navigation(
 
     private fun videChoix() {
         it_.choix.value = emptyList(); options = emptyList()
+        if (!transports.actif) transports.efface()
         carte.lignes(Couche.ITINERAIRE, emptyList()); carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
         routeDessinee = null; avancee = null
         // Les radars seulement : la couche des incidents est à MoteurChercher.
@@ -517,6 +580,7 @@ class Navigation(
         if (cale != null && estimeeMontree) { if (!cale.cale && !enVoiture) carte.positionCalee(null); estimeeMontree = false }
         // Un relevé impossible pour une voiture (GardeVoiture) : la flèche ne le suit pas (Caleur), le tracé pâli non plus.
         val jete = cale?.sorte == SorteGarde.JETEE
+        if (transports.actif) { if (!estimee) enTransports(p, portee); return }
         val g = guide ?: return
         val maintenant = horloge()
         // Arrêtée, le guidage (et le tracé pâli sous la flèche) part de la position tenue, pas du bruit du GPS.
@@ -684,7 +748,8 @@ class Navigation(
 
     /** La lumière de la carte (ou la vue satellite) a changé : le tracé et les drapeaux reprennent leurs teintes. */
     private fun reteinte() {
-        if (gu.actif.value) dessineGuidage(dessineDe, force = true) else if (options.isNotEmpty()) dessineChoix() else dessineDestination()
+        if (transports.actif) transports.redessine()
+        else if (gu.actif.value) dessineGuidage(dessineDe, force = true) else if (options.isNotEmpty()) dessineChoix() else dessineDestination()
     }
 
     /** Le bleu rogné jusqu'à [a] mètres le long du parcours (la flèche) : une seule propriété de la carte, rien n'est redessiné. */
@@ -756,7 +821,7 @@ class Navigation(
     private suspend fun chaqueSeconde() = coroutineScope {
         val t = horloge()
         // En guidage, la carte revient derrière la voiture 8 s après le dernier geste ; hors guidage, jamais (bouton de position).
-        if (gu.actif.value && !etat.carte.suivi.value && (doigtA ?: t) + REPRISE_MS <= t) etat.carte.vueGuidage()
+        if (gu.actif.value && !etat.carte.suivi.value && (doigtA ?: t) + REPRISE_MS <= t) { if (transports.actif) etat.carte.suivre() else etat.carte.vueGuidage() }
         if (gu.message.value != null && t >= messageJusqua) gu.message.value = null
         if (gu.parkings.value.isNotEmpty() && t >= parkingsJusqua) gu.parkings.value = emptyList()
         val g = geo

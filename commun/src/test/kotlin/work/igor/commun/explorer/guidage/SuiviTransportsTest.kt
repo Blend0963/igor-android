@@ -81,6 +81,14 @@ class SuiviTransportsTest {
         assertEquals(2, s.avance(p(TrajetExemple.STALINGRAD), a("14:18")).first.etape)
     }
 
+    @Test fun `without GPS in the metro - coming out much further, the right leg is found`() {
+        val s = suivi()
+        s.avance(p(TrajetExemple.VILLETTE), a("14:06"))
+        val vu = s.avance(entre(TrajetExemple.CHATELET, TrajetExemple.GARE_LYON, 0.5), a("14:36")).first
+        assertEquals(5, vu.etape)
+        assertEquals(1, vu.arretsRestants)
+    }
+
     @Test fun `on the RER A - the transfers left go down, the arrival comes`() {
         val s = suivi()
         s.avance(p(TrajetExemple.MAGENTA), a("14:20"))

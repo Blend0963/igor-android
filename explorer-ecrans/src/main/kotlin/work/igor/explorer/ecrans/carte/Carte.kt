@@ -151,12 +151,19 @@ enum class Couche {
     TRAJETS,
     ITINERAIRES_AUTRES,
     ITINERAIRE,
+    /**
+     * Un trajet en transports (croquis 122) : chaque étape dans la couleur de sa ligne, sur un liseré, la marche en
+     * pointillé (Navigation, TransportsDuGuidage) ; plusieurs lignes, jamais en dégradé.
+     */
+    ITINERAIRE_TRANSPORTS,
     TRACE,
     SOUVENIRS,
     LIEUX,
     CATEGORIES,
     STATIONS,
     TRANSPORTS_ARRETS,
+    /** Les stations d'un trajet en transports : épingles du mode, nommées où l'on monte, descend ou change (croquis 122). */
+    ARRETS_TRAJET,
     LIEUX_IGOR,
     /** La maison (repère « Maison », « Vous êtes à la maison »). */
     MAISON,

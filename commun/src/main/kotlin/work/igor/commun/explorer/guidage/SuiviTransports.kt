@@ -32,7 +32,7 @@ data class EnRouteTransports(
 
 /**
  * Le suivi d'un trajet en transports, au plus simple : à chaque position, l'étape en cours est celle dont le tracé
- * passe le plus près (jamais en arrière, au plus trois étapes en avant ; à égalité près d'une station, la suivante),
+ * passe le plus près (jamais en arrière, aussi loin qu'il le faut ; à égalité près d'une station, la suivante),
  * et, dans une ligne, les arrêts qui restent sont ceux qui sont encore devant le long de son tracé (un arrêt sans
  * position est placé entre ses voisins). Pas de recalcul : sous terre, le GPS se trompe trop pour en décider.
  * Chaque phrase n'est dite qu'une fois.
@@ -135,14 +135,16 @@ class SuiviTransports(val detail: DetailTransports, private val destination: Str
         return vu to dit
     }
 
-    /** L'étape dont le tracé passe le plus près, de l'étape en cours à trois plus loin ; à 20 m près, la plus avancée. */
+    /**
+     * L'étape dont le tracé passe le plus près, de l'étape en cours jusqu'au bout (sans GPS dans le métro, on peut
+     * ressortir bien plus loin) ; à 20 m près, la suivante (au bout de l'une, au début de l'autre : la station).
+     */
     private fun choisisEtape(p: PointGeo) {
-        val fin = min(etapes.lastIndex, etape + 3)
-        val ecarts = (etape..fin).map { i -> i to (troncons[i].trace.takeIf { it.size >= 2 }?.let { Geodesie.surLigne(p, it)?.distance }
-            ?: troncons[i].trace.firstOrNull()?.let { Geodesie.distance(p, it) } ?: Double.MAX_VALUE) }
-        val meilleur = ecarts.minOf { it.second }
-        if (meilleur > TROP_LOIN_M) return
-        etape = ecarts.last { it.second <= meilleur + EGALITE_M }.first
+        val ecarts = (etape..etapes.lastIndex).map { i -> troncons[i].trace.takeIf { it.size >= 2 }?.let { Geodesie.surLigne(p, it)?.distance }
+            ?: troncons[i].trace.firstOrNull()?.let { Geodesie.distance(p, it) } ?: Double.MAX_VALUE }
+        val k = ecarts.indices.minByOrNull { ecarts[it] } ?: return
+        if (ecarts[k] > TROP_LOIN_M) return
+        etape += if (k + 1 < ecarts.size && ecarts[k + 1] <= ecarts[k] + EGALITE_M) k + 1 else k
     }
 
     private fun aLong(t: Troncon, p: PointGeo): Double {
