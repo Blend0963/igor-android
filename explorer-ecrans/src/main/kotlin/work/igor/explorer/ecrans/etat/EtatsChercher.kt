@@ -13,6 +13,7 @@ import work.igor.commun.explorer.EtatMaison
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.FicheLieu
 import work.igor.commun.explorer.FiltreAutour
+import work.igor.commun.explorer.GenreCherche
 import work.igor.commun.explorer.Incident
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.LieuVu
@@ -33,9 +34,15 @@ class EtatRecherche {
     val historique = MutableStateFlow<List<ResultatRecherche>>(emptyList())
     /** Voiture, Transports, À pied, Vélo : gardé, et lu par les itinéraires. */
     val mode = MutableStateFlow(ModeDeplacement.VOITURE)
-    /** La tuile « Autour de vous » touchée, et ses lieux (les plus proches d'abord). */
+    /** La tuile « Autour de vous » touchée (elle s'allume). */
     val categorie = MutableStateFlow<Categorie?>(null)
+    /**
+     * Le genre de lieu cherché dans la zone regardée (12 décembre) : une tuile, ou un mot tapé (« pharmacie ») ; ses lieux
+     * dans [lieuxCategorie], les plus proches de [origine] d'abord (le centre de l'écran, ou l'utilisateur s'il y est).
+     */
+    val genre = MutableStateFlow<GenreCherche?>(null)
     val lieuxCategorie = MutableStateFlow<List<Lieu>>(emptyList())
+    val origine = MutableStateFlow<PointGeo?>(null)
     /** « Favoris » touché : la liste des lieux gardés à la place des résultats. */
     val favorisOuverts = MutableStateFlow(false)
 }
@@ -135,6 +142,8 @@ class EtatChercher {
 fun ExplorerEtat.ecrit(texte: String) {
     recherche.texte.value = texte.take(200)
     recherche.categorie.value = null
+    recherche.genre.value = null
+    recherche.lieuxCategorie.value = emptyList()
     recherche.favorisOuverts.value = false
     if (texte.isBlank()) { recherche.resultats.value = emptyList(); recherche.message.value = null }
 }
@@ -146,14 +155,19 @@ fun ExplorerEtat.chercheMaintenant() {
 
 fun ExplorerEtat.choisisMode(m: ModeDeplacement) { recherche.mode.value = m; chercher.demande(DemandeChercher.Mode) }
 
+/** Une tuile « Autour de vous » : ses lieux dans la zone regardée (ZoneRecherche). */
 fun ExplorerEtat.ouvreCategorie(c: Categorie) {
     recherche.categorie.value = c
+    recherche.genre.value = work.igor.commun.explorer.ZoneRecherche.deCategorie(c)
     recherche.favorisOuverts.value = false
     recherche.lieuxCategorie.value = emptyList()
     chercher.demande(DemandeChercher.Categorie(c))
 }
 
-fun ExplorerEtat.basculeFavoris() { recherche.favorisOuverts.value = !recherche.favorisOuverts.value; recherche.categorie.value = null }
+fun ExplorerEtat.basculeFavoris() {
+    recherche.favorisOuverts.value = !recherche.favorisOuverts.value
+    recherche.categorie.value = null; recherche.genre.value = null
+}
 
 /** Un résultat de la recherche touché : sa fiche (et il entre dans l'historique). */
 fun ExplorerEtat.choisisResultat(r: ResultatRecherche) {

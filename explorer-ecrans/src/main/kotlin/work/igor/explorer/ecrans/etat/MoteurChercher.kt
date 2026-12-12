@@ -21,6 +21,7 @@ import work.igor.commun.explorer.CoucheLieux
 import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Gares
+import work.igor.commun.explorer.GenreCherche
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.FicheLieu
 import work.igor.commun.explorer.Fiches
@@ -49,6 +50,8 @@ import work.igor.commun.explorer.PointInteret
 import work.igor.commun.explorer.RegleRecherche
 import work.igor.commun.explorer.ResultatRecherche
 import work.igor.commun.explorer.Tuile
+import work.igor.commun.explorer.ZoneRecherche
+import work.igor.commun.explorer.ZoneVisible
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.LigneCarte
@@ -76,6 +79,8 @@ class MoteurChercher(
     private val horloge: () -> Long = System::currentTimeMillis,
     private val maintenant: () -> LocalDateTime = LocalDateTime::now,
     private val gardes: LieuxGardes = LieuxGardesGeo(geo, LieuxGardesLocaux(memoire.magasin(MemoireChercher.GARDES))),
+    /** La taille de l'écran en dp : la zone regardée (ZoneVisible) pour la recherche par genre. */
+    private val taille: () -> Pair<Int, Int> = { 400 to 800 },
 ) {
     private var historique = Historique()
     private val tuiles = LinkedHashMap<Tuile, Pair<Long, LieuxTuile>>()
@@ -110,7 +115,7 @@ class MoteurChercher(
             etat.chercher.demandes.collect { d ->
                 when (d) {
                     is DemandeChercher.Cherche -> launch { cherche(d.texte) }
-                    is DemandeChercher.Categorie -> { cat?.cancel(); cat = launch { categorie(d.c) } }
+                    is DemandeChercher.Categorie -> { cat?.cancel(); cat = launch { dansLaZone(ZoneRecherche.deCategorie(d.c)) } }
                     is DemandeChercher.Fiche -> { fiche?.cancel(); fiche = launch { fiche(d.lieu) } }
                     is DemandeChercher.CePoint -> { fiche?.cancel(); fiche = launch { cePoint(d.point) } }
                     is DemandeChercher.Garde -> launch { garde(d.lieu, d.place) }
@@ -148,8 +153,8 @@ class MoteurChercher(
             }
         }
         launch {
-            combine(etat.recherche.categorie, etat.recherche.lieuxCategorie, etat.chercher.autour.actif, etat.chercher.autour.lieux) { c, lc, a, la ->
-                if (a) la else if (c != null) lc else emptyList()
+            combine(etat.recherche.genre, etat.recherche.lieuxCategorie, etat.chercher.autour.actif, etat.chercher.autour.lieux) { g, lc, a, la ->
+                if (a) la else if (g != null) lc else emptyList()
             }.distinctUntilChanged().collect { ls -> ls.forEach { lieuxTouchables[it.id] = it }; carte.points(Couche.CATEGORIES, ls.map { point(it) }) }
         }
         launch {
@@ -191,13 +196,25 @@ class MoteurChercher(
 
     private fun ici(): PointGeo? = etat.carte.position.value?.point ?: etat.carte.camera.value?.centre
 
+    /** La préférence de proximité d'une recherche par nom : là où l'on regarde (12 décembre), sinon la position. */
+    private fun regarde(): PointGeo? = etat.carte.camera.value?.centre ?: etat.carte.position.value?.point
+
     // --- la recherche ---
     internal suspend fun cherche(texte: String) {
         val r = etat.recherche
+        // Un genre de lieu tapé (« pharmacie ») : dans la zone regardée, comme une tuile ; un nom précis : par nom.
+        ZoneRecherche.genreDuMot(texte)?.let { g ->
+            if (texte != r.texte.value && r.texte.value.isNotBlank()) return
+            r.resultats.value = emptyList()
+            r.genre.value = g
+            r.lieuxCategorie.value = emptyList()
+            dansLaZone(g)
+            return
+        }
         r.enCours.value = true
         r.message.value = RegleRecherche.EN_COURS
         try {
-            val trouves = RegleRecherche.resultats(geo.appel("car_search", RegleRecherche.demande(texte, ici())))
+            val trouves = RegleRecherche.resultats(geo.appel("car_search", RegleRecherche.demande(texte, regarde())))
             if (texte != r.texte.value && r.texte.value.isNotBlank()) return
             r.resultats.value = trouves.orEmpty()
             r.message.value = when { trouves == null -> RegleRecherche.IMPOSSIBLE; trouves.isEmpty() -> RegleRecherche.RIEN; else -> null }
@@ -216,18 +233,51 @@ class MoteurChercher(
         return Lecture.lieuxProches(geo.get("places/near", p))
     }
 
-    private suspend fun categorie(c: Categorie) {
+    /**
+     * Un genre de lieu (une tuile, un mot tapé) dans la zone que l'on regarde (12 décembre, ZoneRecherche) : autour du
+     * centre de l'écran, dans un rayon qui couvre l'écran, élargi par paliers tant qu'il y a moins de cinq lieux. Les
+     * sources, ensemble à chaque palier : les lieux de Mapbox des tuiles chargées (la zone affichée : ce que l'écran
+     * montre), la bibliothèque d'igor-geo (places/near, souvent vide : elle n'est plus fabriquée), TomTom (car_pois,
+     * avec sa clé). Toujours trop peu jusqu'à 20 km : OpenStreetMap (car_nearby), une fois. Puis la carte se cadre.
+     */
+    private suspend fun dansLaZone(g: GenreCherche) {
         val r = etat.recherche
-        val ici = ici() ?: run { r.message.value = "Position inconnue : touchez le bouton de position."; return }
-        c.calque?.let { etat.carte.bascule(it, true) }
+        val cam = etat.carte.camera.value
+        val position = etat.carte.position.value?.point
+        val centre = cam?.centre ?: position ?: run { r.message.value = "Position inconnue : touchez le bouton de position."; return }
+        g.categorie?.calque?.let { etat.carte.bascule(it, true) }
+        val (w, h) = taille()
+        val vue = cam?.let { ZoneVisible.vue(it.centre, it.zoom, it.cap, it.inclinaison, w, h) }
+        val rayonVue = cam?.let { ZoneVisible.rayonM(it.centre, it.zoom, it.cap, it.inclinaison, w, h) } ?: Categorie.RAYON_M.toDouble()
+        val origine = ZoneRecherche.reference(centre, position, vue)
+        r.origine.value = origine
         r.enCours.value = true
         r.message.value = RegleRecherche.EN_COURS
         try {
-            val ls = proches(listOf(ici), Categorie.RAYON_M, Categorie.NOMBRE, c.sousClasses).sortedBy { Distance.metres(ici, it.position) }
-            if (r.categorie.value != c) return
+            var trouves = emptyList<Lieu>()
+            var tomtom = g.sortes.isNotEmpty()
+            for (rayon in ZoneRecherche.paliers(rayonVue)) {
+                val duFond = carte.lieuxAutour(centre, rayon)
+                val deGeo = try { proches(listOf(centre), rayon, Categorie.NOMBRE, g.sousClasses) }
+                    catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
+                val deTomTom = if (!tomtom) emptyList() else try {
+                    ZoneRecherche.lieuxDePois(geo.appel("car_pois", ZoneRecherche.demandePois(centre, rayon, g.sortes))) ?: run { tomtom = false; emptyList() }
+                } catch (x: CancellationException) { throw x } catch (_: Exception) { tomtom = false; emptyList() }
+                trouves = ZoneRecherche.reunis(listOf(deGeo, duFond, deTomTom), g)
+                if (r.genre.value != g) return
+                if (trouves.isNotEmpty()) r.lieuxCategorie.value = ZoneRecherche.trie(trouves, origine).take(ZoneRecherche.NOMBRE)
+                if (trouves.size >= ZoneRecherche.ASSEZ) break
+            }
+            if (trouves.size < ZoneRecherche.ASSEZ) g.sortes.firstOrNull()?.let { sorte ->
+                val osm = try { ZoneRecherche.lieuxDeProches(geo.appel("car_nearby", ZoneRecherche.demandeProches(centre, sorte)), sorte).orEmpty() }
+                    catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
+                trouves = ZoneRecherche.reunis(listOf(trouves, osm), g)
+            }
+            if (r.genre.value != g) return
+            val ls = ZoneRecherche.trie(trouves, origine).take(ZoneRecherche.NOMBRE)
             r.lieuxCategorie.value = ls
-            r.message.value = if (ls.isEmpty()) "Rien autour de vous." else null
-            if (ls.isNotEmpty()) carte.cadre(ls.take(12).map { it.position } + ici)
+            r.message.value = if (ls.isEmpty()) ZoneRecherche.RIEN else null
+            ZoneRecherche.aCadrer(ls, centre, vue)?.let { carte.cadre(it) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             r.message.value = e.message ?: RegleRecherche.IMPOSSIBLE
         } finally { r.enCours.value = false }
