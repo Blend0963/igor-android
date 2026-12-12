@@ -26,6 +26,7 @@ import work.igor.commun.explorer.SocleTrajets
 import work.igor.commun.explorer.TrajetEnCoursInfo
 import work.igor.commun.explorer.TrajetLocal
 import work.igor.commun.explorer.Vue
+import work.igor.commun.explorer.ZoneVisible
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
@@ -56,6 +57,8 @@ class LiaisonTrajets(
     private val reglages get() = etat.carte.reglages
     private fun allume(c: Calque) = reglages.map { c in it.calques }.distinctUntilChanged()
     private fun vue(c: CameraCarte): Vue = taille().let { (w, h) -> Carreaux.vue(c.centre, c.zoom, w, h) }
+    /** La zone que l'écran montre vraiment, la carte penchée et tournée comprises (ZoneVisible) : pour les stations. */
+    private fun zoneVue(c: CameraCarte): Vue = taille().let { (w, h) -> ZoneVisible.vue(c.centre, c.zoom, c.cap, c.inclinaison, w, h) }
 
     suspend fun suis() = coroutineScope {
         launch { transports() }
@@ -115,7 +118,8 @@ class LiaisonTrajets(
             dessineTransports(etat.transports.dessin.value, cam, on, st)
             delay(DELAI_MS)
             while (true) {
-                val cles = Carreaux.cles(vue(cam), 11, 12)
+                // Les carreaux de ce que l'écran montre, penché compris ; trop nombreux (de haut et très penché) : ceux de la vue à plat.
+                val cles = Carreaux.cles(zoneVue(cam), 11, 12).ifEmpty { Carreaux.cles(vue(cam), 11, 12) }
                 val attend = carreaux(tuilesTransport, cles, Gares.REESSAI_MS) { k ->
                     val t = Lecture.lignesTransport(g.get("transit/lines", mapOf("t" to k)))
                     t.enAttente to t
@@ -140,7 +144,7 @@ class LiaisonTrajets(
         carte.lignes(Couche.TRANSPORTS_LIGNES, if (!lignes) emptyList() else d.lignes.flatMapIndexed { i, l ->
             l.traces.mapIndexed { j, tr -> LigneCarte("tl-$i-$j-${l.id}", tr, l.couleur, Gares.largeur(l.mode, z), lisere = Gares.LISERE, texte = Gares.numero(l, z)) }
         })
-        val vues = if (!stations || cam == null) emptyList() else Gares.aMontrer(d.stations, z, vue(cam))
+        val vues = if (!stations || cam == null) emptyList() else Gares.aMontrer(d.stations, z, zoneVue(cam))
         carte.points(Couche.TRANSPORTS_ARRETS, vues.map { s ->
             PointCarte(Gares.id(s), s.position, Gares.couleurEpingle(s.mode), Gares.picto(s.mode),
                 forme = Famille.TRANSPORT, zoomMin = Gares.zoomMin(s.mode), priorite = Gares.priorite(s.mode))
