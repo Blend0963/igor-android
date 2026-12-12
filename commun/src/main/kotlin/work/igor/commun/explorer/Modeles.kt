@@ -79,6 +79,8 @@ data class Itineraire(
     val zfe: List<Portion> = emptyList(),
     /** Les morceaux d'un trajet en transports (HERE) : à pied, bus 73, RER A… */
     val correspondances: List<Correspondance> = emptyList(),
+    /** Le détail étape par étape d'un trajet en transports (igor-geo 0.85, croquis 122) ; null avant, ou hors transports. */
+    val transports: DetailTransports? = null,
 )
 
 /** Un morceau de l'itinéraire (péage, ferry, ZFE, tunnel), de l'indice [debut] à [fin] de la trace. */

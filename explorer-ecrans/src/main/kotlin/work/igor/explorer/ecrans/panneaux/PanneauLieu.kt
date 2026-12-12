@@ -1,6 +1,7 @@
 package work.igor.explorer.ecrans.panneaux
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +24,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.Alertes
 import work.igor.commun.explorer.DemandeWiki
+import work.igor.commun.explorer.Distance
+import work.igor.commun.explorer.ModeDeplacement
+import work.igor.commun.explorer.guidage.ModeTrajet
 import work.igor.commun.explorer.EtatMaison
 import work.igor.commun.explorer.Fiches
 import work.igor.commun.explorer.Formats
@@ -45,6 +53,7 @@ import work.igor.explorer.ecrans.etat.peutAjouterEtape
 import work.igor.explorer.ecrans.etat.ajouteEnEtape
 import work.igor.explorer.ecrans.etat.allerVers
 import work.igor.explorer.ecrans.etat.basculeGarde
+import work.igor.explorer.ecrans.etat.choisisModeTrajet
 import work.igor.explorer.ecrans.ui.BoutonTuile
 import work.igor.explorer.ecrans.ui.BulleIgor
 import work.igor.explorer.ecrans.ui.ContexteExplorer
@@ -54,6 +63,7 @@ import work.igor.explorer.ecrans.ui.LienTexte
 import work.igor.explorer.ecrans.ui.Mot
 import work.igor.explorer.ecrans.ui.Picto
 import work.igor.explorer.ecrans.ui.PuceChercher
+import work.igor.explorer.ecrans.ui.Section
 import work.igor.explorer.ecrans.ui.Sorties
 import work.igor.explorer.ecrans.ui.Texte
 import work.igor.explorer.ecrans.ui.hex
@@ -83,6 +93,7 @@ fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDate
     val aLaMaison by etat.chercher.aLaMaison.collectAsState()
     val position by etat.carte.position.collectAsState()
     val destination by etat.itineraires.destination.collectAsState()
+    val mode by etat.itineraires.prefere.collectAsState()
     val l = lieu ?: run { Mot("Aucun lieu choisi."); return }
     // Un trajet en cours (choix ou guidage) : ce lieu peut devenir une étape.
     val etape = remember(destination, l) { etat.peutAjouterEtape(l) }
@@ -98,6 +109,9 @@ fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDate
     VueLieu(
         v, sorte, phrase, chargement,
         pres ?: if (sorte == SorteFiche.CE_POINT) "%.5f, %.5f".format(java.util.Locale.ROOT, l.position.lat, l.position.lon) else null, incident, garde, note, maison, aLaMaison,
+        mode = mode,
+        estimation = position?.point?.let { p -> estimation(Distance.metres(p, l.position), mode) },
+        onMode = { etat.choisisModeTrajet(it) },
         onAller = { etat.allerVers(l) },
         onEtape = if (etape && sorte != SorteFiche.INCIDENT) ({ etat.ajouteEnEtape(l) }) else null,
         onAppeler = { v.telephone?.let { Sorties.appelle(c, ctx.actions, Fiches.numero(it)) } },
@@ -115,6 +129,8 @@ fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDate
 fun VueLieu(
     v: VueFiche, sorte: SorteFiche, phrase: PhraseIgor, chargement: Boolean, pres: String?, incident: Incident?, garde: LieuGarde?,
     note: String?, maison: EtatMaison?, aLaMaison: Boolean,
+    /** Le mode retenu (croquis 122) : « Comment y allez-vous ? » et « Y aller en … » ; null : la tuile « Y aller » d'avant. */
+    mode: ModeTrajet? = null, estimation: String? = null, onMode: (ModeTrajet) -> Unit = {},
     onAller: () -> Unit = {}, onEtape: (() -> Unit)? = null, onAppeler: () -> Unit = {}, onSite: () -> Unit = {}, onGarder: () -> Unit = {},
     onPlace: (PlaceNommee) -> Unit = {}, onPartager: () -> Unit = {}, onLien: (String) -> Unit = {},
 ) {
@@ -190,11 +206,20 @@ fun VueLieu(
             if (phrase != PhraseIgor.Aucune) Spacer(Modifier.height(12.dp))
         }
     }
+    // « Comment y allez-vous ? » (croquis 122, écran 1) : le mode retenu, et « Y aller » dans ce mode.
+    val peutAller = sorte != SorteFiche.INCIDENT && !(sorte == SorteFiche.MAISON && aLaMaison)
+    if (peutAller && mode != null) {
+        Section("Comment y allez-vous ?", Modifier.padding(top = 0.dp))
+        ModesDeTrajet(mode, onMode)
+        Spacer(Modifier.height(10.dp))
+        BoutonYAller(yAller(mode), estimation, onAller)
+        Spacer(Modifier.height(10.dp))
+    }
     // Les actions en tuiles ; la principale prend la couleur.
     val actions = buildList<Triple<String, String, () -> Unit>> {
         // Pendant un trajet, l'ajouter en étape vient d'abord (« Y aller » remplacerait la destination).
         onEtape?.let { add(Triple("Étape", "map-marker-plus", it)) }
-        if (sorte != SorteFiche.INCIDENT && !(sorte == SorteFiche.MAISON && aLaMaison)) add(Triple("Y aller", "directions", onAller))
+        if (peutAller && mode == null) add(Triple("Y aller", "directions", onAller))
         if (v.telephone != null && sorte == SorteFiche.LIEU) add(Triple("Appeler", "phone", onAppeler))
         if (v.site != null && sorte == SorteFiche.LIEU) add(Triple("Site", "web", onSite))
         if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) add(Triple(if (garde != null) "Gardé" else "Garder", if (garde != null) "bookmark" else "bookmark-outline", onGarder))
@@ -230,6 +255,25 @@ fun VueLieu(
             Texte("Sur le web", Couleurs.sourd, 12.sp)
             v.resumeWeb?.let { Texte(it, Couleurs.texte, 14.sp, Modifier.padding(top = 4.dp)) }
             v.sources.forEach { s -> LienTexte(s.titre.ifBlank { s.url.removePrefix("https://").substringBefore('/') }) { onLien(s.url) } }
+        }
+    }
+}
+
+/** « 1,8 km · environ 9 min » : une estimation à vol d'oiseau (la vraie durée vient du calcul de l'itinéraire). */
+internal fun estimation(metres: Double, mode: ModeTrajet): String =
+    "${Formats.distance(metres)} · environ ${Distance.minutes(metres, ModeDeplacement.de(mode.cle))} min"
+
+/** « Y aller en transports » (croquis 122, écran 1) : plein, turquoise, l'estimation dessous. */
+@Composable
+internal fun BoutonYAller(texte: String, sousTitre: String?, onClick: () -> Unit) {
+    val forme = RoundedCornerShape(16.dp)
+    Row(Modifier.fillMaxWidth().height(60.dp).clip(forme).background(Couleurs.accent).clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = texte }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Picto("directions", Couleurs.accentEncre, 24.dp)
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Texte(texte, Couleurs.accentEncre, 18.sp, poids = FontWeight.Medium, lignes = 1)
+            if (!sousTitre.isNullOrBlank()) Texte(sousTitre, Couleurs.accentEncre.copy(alpha = 0.8f), 13.sp, lignes = 1)
         }
     }
 }

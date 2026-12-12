@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.glance.appwidget.updateAll
@@ -471,23 +473,29 @@ class MainActivity : FragmentActivity() {
         val lines by House.talk.lines.collectAsState()
         val busy by House.talk.busy.collectAsState()
         val tablet = me?.views != null
+        // Le rôle qui décide du mode : celui de l'appairage quand le site le donne (la clé retirée change le rôle, pas le
+        // mode de la tablette) ; sans réponse du site, le dernier gardé.
+        val roleMode = me?.roleDuMode ?: Store(applicationContext).role
         // The tablet's role (plan 5): full screen, always on, its way out behind the eye.
-        val kiosk = DeviceRules.kiosk(me?.role ?: Store(applicationContext).role)
+        val kiosk = DeviceRules.kiosk(roleMode)
         // La tablette et l'autoradio : les tuiles prennent tout l'écran, sans barres d'Android.
-        val fills = tablet || DeviceRules.fillsScreen(me?.role ?: Store(applicationContext).role)
+        val fills = tablet || DeviceRules.fillsScreen(roleMode)
+        // « Maison verrouillée · remettez la clé » : la clé de la maison est retirée (le site le dit dans /me).
+        val verrouillee = DeviceRules.maisonVerrouillee(me)
         // La tablette (avec ou sans vues) : ni lien vers le site, ni texte d'erreur ; un point quand la maison n'est pas en direct.
         val wall = tablet || kiosk
         // L'autoradio (plan 7) : ses propres écrans à la place du tableau, dès que l'application sait les servir
         // (Autoradio.portes).
-        val autoradio = if (DeviceRules.car(me?.role ?: Store(applicationContext).role)) remember { Autoradio.portes(applicationContext) } else null
+        val autoradio = if (DeviceRules.car(roleMode)) remember { Autoradio.portes(applicationContext) } else null
         // « Garder l'écran allumé » se règle dans les écrans de l'autoradio.
         val ecranAllume = autoradio?.reglages?.etat?.collectAsState()?.value?.allumes?.contains(work.igor.voiture.ecrans.Interrupteur.EcranAllume)
         val linkStatus by Connection.status.collectAsState()
         val brightness by Orders.brightness.collectAsState()
         val followBrightness by Orders.followBrightness.collectAsState()
-        LaunchedEffect(me?.role) {
-            val role = me?.role ?: return@LaunchedEffect
+        LaunchedEffect(me?.roleDuMode, tablet) {
+            val role = me?.roleDuMode ?: return@LaunchedEffect
             Store(applicationContext).role = role
+            Store(applicationContext).vues = tablet
             Kiosk.apply(this@MainActivity)
             // L'autoradio : son service et ses démarrages suivent le rôle que le site donne.
             Autoradio.role(this@MainActivity, role)
@@ -498,7 +506,21 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(Unit) {
             House.store.notices.collect { n -> Haptics.refused(view); notice = n; delay(3_500); if (notice == n) notice = null }
         }
-        val fullScreen = (tablet || kiosk || fills) && screen == Screen.Board
+        val fullScreen = ((tablet || kiosk || fills) && screen == Screen.Board) || verrouillee
+        // Pendant le verrou : /me relu toutes les 10 s tant que l'écran est devant (et à chaque reconnexion du flux, House).
+        LaunchedEffect(verrouillee) {
+            if (!verrouillee) return@LaunchedEffect
+            // Rien ne reste ouvert sous le verrou (une fiche, les réglages) : il ne laisse que l'œil.
+            sheet = null; screen = Screen.Board
+            lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(DeviceRules.RELIRE_VERROU_MS)
+                    House.relisMe(this@MainActivity)
+                }
+            }
+        }
+        // L'écran d'accueil allumé sans verrou : le code d'abord, puis il s'allume.
+        var accueilApresCode by remember { mutableStateOf(false) }
         LaunchedEffect(fullScreen, ecranAllume) {
             // The tablet: its screen stays on, nothing around it (the compat controller keeps to each Android's way).
             val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -548,6 +570,7 @@ class MainActivity : FragmentActivity() {
             pending = pending,
             watched = shownBoard?.controlled() ?: emptySet(),
             tablet = wall,
+            son = if (Store(applicationContext).saved != null) remember { work.igor.telephone.son.SonDuSite(applicationContext) } else null,
             onTap = { t ->
                 // La tuile du réveil : l'écran natif (heure, jours, actif) sur le téléphone ; la tablette le laisse au téléphone.
                 if (t.alarm && !wall) screen = Screen.Reveil
@@ -650,7 +673,8 @@ class MainActivity : FragmentActivity() {
                         connection = st.connection, connectionStatus = linkStatus.text,
                         notifications = Notices.allowed(ctx), fullScreen = Notices.fullScreenAllowed(ctx),
                         admin = IgorAdmin.active(ctx),
-                        tablet = kiosk, home = st.homeWanted && Kiosk.homeEnabled(ctx),
+                        // La section « Tablette » (l'écran d'accueil) : dès le mode tablette (rôle, rôle de l'appairage ou vues).
+                        tablet = DeviceRules.modeTablette(roleMode, tablet), home = st.homeWanted && Kiosk.homeEnabled(ctx),
                         followBrightness = followBrightness, brightness = brightness,
                         assistantReminder = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.previent(ctx) else null,
                         musique = if (kiosk) null else st.detectionMusique,
@@ -660,7 +684,7 @@ class MainActivity : FragmentActivity() {
                     SettingsView(info, SettingsActions(
                         onLock = { m ->
                             when (m) {
-                                LockMode.None -> if (kiosk && st.homeWanted) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++; redessineAgendaWidget() }
+                                LockMode.None -> if (!work.igor.commun.EcranAccueil.verrouRetirable(DeviceRules.modeTablette(roleMode, tablet), st.homeWanted)) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++; redessineAgendaWidget() }
                                 LockMode.Code -> screen = Screen.NewCode
                                 LockMode.Biometric -> AppLock.askBiometric(ctx, { AppLock.setBiometric(ctx); screen = Screen.Settings; settingsTick++; redessineAgendaWidget() }) { say(it) }
                             }
@@ -676,9 +700,13 @@ class MainActivity : FragmentActivity() {
                         },
                         onAdmin = { if (IgorAdmin.active(ctx)) { IgorAdmin.remove(ctx); settingsTick++ } else open(IgorAdmin.ask(ctx)) },
                         onHome = { on ->
-                            // Sans verrou, n'importe quel passant sortirait de la tablette : l'écran d'accueil demande d'abord un code.
-                            if (on && AppLock.mode(ctx) == LockMode.None) say("Choisissez d'abord un verrou (un code) : c'est lui qui garde la sortie de la tablette.")
-                            else { Kiosk.setWanted(ctx, on); settingsTick++ }
+                            // Sans verrou, n'importe quel passant sortirait de la tablette : le choix du code s'ouvre d'abord,
+                            // puis l'écran d'accueil s'allume (NewCode).
+                            when (work.igor.commun.EcranAccueil.geste(on, verrou = AppLock.mode(ctx) != LockMode.None)) {
+                                work.igor.commun.GesteAccueil.ChoisirCode -> { accueilApresCode = true; screen = Screen.NewCode }
+                                work.igor.commun.GesteAccueil.Allumer -> { Kiosk.setWanted(ctx, true); settingsTick++ }
+                                work.igor.commun.GesteAccueil.Eteindre -> { Kiosk.setWanted(ctx, false); settingsTick++ }
+                            }
                         },
                         onHomeChoice = { open(Intent(Settings.ACTION_HOME_SETTINGS)) },
                         onAndroid = { open(Intent(Settings.ACTION_SETTINGS)) },
@@ -719,7 +747,12 @@ class MainActivity : FragmentActivity() {
                     }, modeDegrade = { work.igor.telephone.horsligne.CleDegradeeSection(me?.role, me?.admin == true && !wall) })
                 }
                 screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
-                screen == Screen.NewCode -> NewCode(onDone = { screen = Screen.Settings })
+                screen == Screen.NewCode -> NewCode(onDone = { choisi ->
+                    if (work.igor.commun.EcranAccueil.allumerApresCode(accueilApresCode, choisi)) Kiosk.setWanted(this@MainActivity, true)
+                    accueilApresCode = false
+                    settingsTick++
+                    screen = Screen.Settings
+                })
                 screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Reglages -> ReglagesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Maj -> MajPage(this@MainActivity, onBack = { screen = majDepuis }, onChooseLock = { screen = Screen.Settings })
@@ -766,14 +799,16 @@ class MainActivity : FragmentActivity() {
             retour?.takeIf { kiosk }?.let { RetourMurVue(it) { RetourMurTablette.ferme() } }
         }
         }
+        // La clé retirée : par-dessus tout, plein écran, l'œil seul ; aucune tuile, aucune action (tout toucher est pris).
+        if (verrouillee) MaisonVerrouillee()
     }
 
     @Composable
-    private fun NewCode(onDone: () -> Unit) {
+    private fun NewCode(onDone: (choisi: Boolean) -> Unit) {
         var first by remember { mutableStateOf<String?>(null) }
         var typed by remember { mutableStateOf("") }
         var message by remember { mutableStateOf<String?>(null) }
-        BackHandler { onDone() }
+        BackHandler { onDone(false) }
         CodePad(
             title = if (first == null) "Choisissez un code" else "Le même, encore une fois",
             typed = typed, length = null, message = message ?: "4 à 8 chiffres, puis « valider ».",
@@ -784,7 +819,7 @@ class MainActivity : FragmentActivity() {
                     !work.igor.commun.LockRules.validCode(typed) -> message = "4 à 8 chiffres."
                     first == null -> { first = typed; typed = ""; message = null }
                     first != typed -> { first = null; typed = ""; message = "Les deux codes diffèrent : recommencez." }
-                    else -> { val code = typed; lifecycleScope.launch { withContext(Dispatchers.Default) { AppLock.setCode(this@MainActivity, code) }; redessineAgendaWidget(); onDone() } }
+                    else -> { val code = typed; lifecycleScope.launch { withContext(Dispatchers.Default) { AppLock.setCode(this@MainActivity, code) }; redessineAgendaWidget(); onDone(true) } }
                 }
             },
         )
@@ -844,6 +879,22 @@ class MainActivity : FragmentActivity() {
 /** La page d'attente du tableau, parmi les pages de l'application : un tableau sans vue, son nom suffit. */
 internal const val ONGLET_MAISON = "igor:maison"
 internal val SANS_TABLEAU = work.igor.commun.Board("Igor", emptyList(), emptyMap())
+
+/** « Maison verrouillée · remettez la clé » : l'œil d'Igor, plein écran, rien d'autre ; disparaît dès que /me ne le dit plus. */
+@Composable
+internal fun MaisonVerrouillee() {
+    Column(
+        Modifier.fillMaxSize().background(IgorColors.fond).clickable(interactionSource = null, indication = null) {}
+            .semantics(mergeDescendants = true) {}.padding(28.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Eye(96.dp)
+        Text("Maison verrouillée", style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+            modifier = Modifier.padding(top = 28.dp))
+        Text("Remettez la clé", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 18.sp), modifier = Modifier.padding(top = 8.dp))
+    }
+}
 
 @Composable
 internal fun Waiting(problem: String?, onRetry: () -> Unit) {

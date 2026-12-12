@@ -54,7 +54,17 @@ data class Me(
     val vehicle: Boolean = false,
     /** Les mises à jour : appareil administrateur confirmé, et le site les a branchées. Faux sur un site ancien. */
     val updates: Boolean = false,
-)
+    /**
+     * La clé de la maison est retirée : le rôle actuel ([role]) est celui de la clé retirée (contrat « son et
+     * tablette », § 2). Faux sur un site plus ancien.
+     */
+    val verrouillee: Boolean = false,
+    /** Le rôle donné à l'appairage ; null sur un site plus ancien (ou illisible). */
+    val roleAppaire: String? = null,
+) {
+    /** Le rôle qui décide du mode de l'appareil (tablette, autoradio…) : celui de l'appairage quand le site le donne. */
+    val roleDuMode: String? get() = DeviceRules.roleDuMode(role, roleAppaire)
+}
 
 /** A dashboard the device may open. */
 data class BoardRef(val urlPath: String, val title: String)
@@ -153,6 +163,8 @@ class SiteClient(
             // Only an administrator edits, whatever the answer says.
             edit = if (admin) (o["edit"] as? JsonArray)?.let { names(it, BOARD) } ?: emptyList() else emptyList(),
             vehicle = o.flag("vehicle"), updates = o.flag("updates"),
+            verrouillee = o.flag("verrouillee"),
+            roleAppaire = (o["roleAppaire"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(AppareilsWire.ROLE::matches),
         )
     }
 

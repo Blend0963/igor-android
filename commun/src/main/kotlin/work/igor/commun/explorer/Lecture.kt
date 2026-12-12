@@ -94,8 +94,49 @@ object Lecture {
             correspondances = o.arr("legs").mapNotNull { l ->
                 (l as? JsonObject)?.let { Correspondance(it.s("mode").orEmpty(), it.s("dep").orEmpty(), it.s("kind").orEmpty(), it.s("name").orEmpty()) }
             },
+            transports = detailTransports(o),
         )
     }
+
+    /**
+     * Le détail d'un trajet en transports (igor-geo 0.85) : seulement si ses étapes portent leurs arrêts ou leur tracé
+     * (un igor-geo plus ancien ne les donne pas : null, l'affichage d'avant). Un résumé absent est refait des étapes.
+     */
+    private fun detailTransports(o: JsonObject): DetailTransports? {
+        val legs = o.arr("legs").mapNotNull { it as? JsonObject }
+        if (legs.isEmpty() || legs.none { it["departure"] is JsonObject || it["coords"] is JsonArray }) return null
+        val etapes = legs.map(::etapeTransport)
+        val aPied = etapes.filter { it.aPied }
+        val lignes = o.arr("lines").mapNotNull { l ->
+            val x = l as? JsonObject ?: return@mapNotNull null
+            LigneDuTrajet(x.s("mode").orEmpty(), x.s("kind").orEmpty(), x.s("line").orEmpty(), couleur(x.s("color"), ""), couleur(x.s("text_color"), ""))
+        }.ifEmpty { etapes.filter { !it.aPied }.map { LigneDuTrajet(it.mode, it.sorte, it.ligne, it.couleur, it.couleurTexte) } }
+        val marcheS = o.n("walk_s") ?: aPied.sumOf { it.dureeS }
+        return DetailTransports(
+            dep = o.s("dep")?.ifBlank { null } ?: etapes.first().depart.heure, arr = o.s("arr")?.ifBlank { null } ?: etapes.last().arrivee.heure,
+            depInstant = o.s("dep_time").orEmpty(), arrInstant = o.s("arr_time").orEmpty(), trajetS = o.n("trip_s"),
+            correspondances = o.n("transfers")?.toInt() ?: (etapes.count { !it.aPied } - 1).coerceAtLeast(0),
+            marcheS = marcheS, marcheM = o.n("walk_m") ?: aPied.sumOf { it.distanceM },
+            marcheMin = o.n("walk_min")?.toInt() ?: Math.round(marcheS / 60).toInt(),
+            lignes = lignes, etapes = etapes,
+        )
+    }
+
+    private fun etapeTransport(x: JsonObject): EtapeTransport {
+        val inter = x.arr("intermediate").mapNotNull { (it as? JsonObject)?.let(::arretTrajet) }
+        return EtapeTransport(
+            mode = x.s("mode").orEmpty(), sorte = x.s("kind").orEmpty(), ligne = x.s("line").orEmpty(), nom = x.s("name").orEmpty(),
+            direction = x.s("headsign").orEmpty(), couleur = couleur(x.s("color"), ""), couleurTexte = couleur(x.s("text_color"), ""),
+            depart = (x["departure"] as? JsonObject)?.let(::arretTrajet) ?: ArretTrajet(x.s("from").orEmpty(), null, x.s("dep").orEmpty()),
+            arrivee = (x["arrival"] as? JsonObject)?.let(::arretTrajet) ?: ArretTrajet(x.s("to").orEmpty(), null, x.s("arr").orEmpty()),
+            intermediaires = inter, arretsTraverses = maxOf(x.n("stops")?.toInt() ?: 0, inter.size),
+            dureeS = x.n("duration") ?: 0.0, distanceM = x.n("distance") ?: 0.0, trace = ligne(x["coords"]), traceApprochee = x.bool("coords_approx"),
+        )
+    }
+
+    private fun arretTrajet(a: JsonObject) = ArretTrajet(
+        a.s("name").orEmpty(), point(a.n("lat"), a.n("lon")), a.s("hhmm").orEmpty(), a.s("time").orEmpty(), a.s("platform").orEmpty(), a.n("delay")?.toInt() ?: 0,
+    )
 
     /** [[début, fin], …] → portions (indices de la trace). */
     private fun portions(e: JsonElement?): List<Portion> = (e as? JsonArray).orEmpty().mapNotNull { p ->
