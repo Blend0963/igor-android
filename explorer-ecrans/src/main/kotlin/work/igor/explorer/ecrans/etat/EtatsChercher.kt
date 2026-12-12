@@ -184,10 +184,10 @@ fun ExplorerEtat.choisisResultat(r: ResultatRecherche) {
  * devient (la fiche dit « Gardé comme Travail »). Un point sans nom (« Ce point ») est gardé sous le nom de la place.
  */
 fun ExplorerEtat.choisisLieu(l: Lieu, sorte: SorteFiche = SorteFiche.LIEU) {
-    val p = recherche.aDefinir.value
+    val p = recherche.aDefinir.value.takeIf { attendMonLieu() }
+    annuleMonLieu()
     ouvreFiche(l, sorte)
     if (p != null) {
-        recherche.aDefinir.value = null
         chercher.demande(DemandeChercher.Garde(if (sorte == SorteFiche.CE_POINT || l.nom.isBlank()) l.copy(nom = nomMonLieu(p)) else l, p))
     }
 }
@@ -226,8 +226,7 @@ fun ExplorerEtat.changeMonLieu(p: PlaceNommee) = definisMonLieu(p)
 /** « Retirer » : la place gardée s'en va (la maison de Home Assistant, elle, reste : elle n'est pas gardée ici). */
 fun ExplorerEtat.retireMonLieu(p: PlaceNommee) {
     recherche.menuMonLieu.value = null
-    val m = chercher.mesLieux.value
-    if ((p == PlaceNommee.MAISON && m.maison != null) || (p == PlaceNommee.TRAVAIL && m.travail != null)) chercher.demande(DemandeChercher.Retire(p.cle))
+    if (peutRetirerMonLieu(p)) chercher.demande(DemandeChercher.Retire(p.cle))
 }
 
 /** La recherche s'ouvre et attend le lieu : un résultat choisi, ou la carte touchée (appui court ou long). */
@@ -240,6 +239,14 @@ fun ExplorerEtat.definisMonLieu(p: PlaceNommee) {
 }
 
 fun ExplorerEtat.annuleMonLieu() { recherche.aDefinir.value = null; recherche.menuMonLieu.value = null }
+
+/** Maison ou Travail attend d'être défini, et la recherche qui l'attend est ouverte (sinon l'attente ne vaut plus). */
+fun ExplorerEtat.attendMonLieu(): Boolean = recherche.aDefinir.value != null && panneaux.ouvert.value == Panneau.RECHERCHE
+
+/** « Retirer » n'a de sens que pour une place gardée (la maison de Home Assistant, elle, ne se retire pas d'ici). */
+fun ExplorerEtat.peutRetirerMonLieu(p: PlaceNommee): Boolean = chercher.mesLieux.value.let {
+    when (p) { PlaceNommee.MAISON -> it.maison != null; PlaceNommee.TRAVAIL -> it.travail != null }
+}
 
 /** La fiche d'un lieu. */
 fun ExplorerEtat.ouvreFiche(l: Lieu, sorte: SorteFiche = SorteFiche.LIEU) {
@@ -283,7 +290,7 @@ fun ExplorerEtat.ajouteEnEtape(l: Lieu) {
 }
 
 /** « Chercher une étape » : la recherche par-dessus le choix de l'itinéraire, qui reste en attente. */
-fun ExplorerEtat.chercherEtape() = panneaux.ouvre(Panneau.RECHERCHE)
+fun ExplorerEtat.chercherEtape() { annuleMonLieu(); panneaux.ouvre(Panneau.RECHERCHE) }
 
 /** « Garder » : gardé s'il ne l'était pas, retiré sinon ; [place] : Maison ou Travail. */
 fun ExplorerEtat.basculeGarde(l: Lieu, place: PlaceNommee? = null) {

@@ -62,6 +62,30 @@ object ZoneVisible {
         return Vue(k.minOf { it.lon }, k.minOf { it.lat }, k.maxOf { it.lon }, k.maxOf { it.lat })
     }
 
+    /**
+     * [p] est-il dans la zone vue ([coins], un quadrilatère convexe), agrandie de [marge] (0,15 : 15 %) autour de son
+     * milieu ? Plus juste que la boîte : penchée, la boîte couvre aussi, de part et d'autre du bas étroit, des coins
+     * que l'écran ne montre pas.
+     */
+    fun contient(coins: List<PointGeo>, p: PointGeo, marge: Double = 0.0): Boolean {
+        if (coins.size < 3) return false
+        val cLat = coins.sumOf { it.lat } / coins.size
+        val cLon = coins.sumOf { it.lon } / coins.size
+        val k = cos(cLat * PI / 180).coerceAtLeast(0.05)
+        val f = 1 + marge
+        val q = coins.map { ((it.lon - cLon) * k * f) to ((it.lat - cLat) * f) }
+        val x = (p.lon - cLon) * k; val y = p.lat - cLat
+        var signe = 0
+        for (i in q.indices) {
+            val (x1, y1) = q[i]; val (x2, y2) = q[(i + 1) % q.size]
+            val v = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1)
+            val s = if (v > 0) 1 else if (v < 0) -1 else 0
+            if (s == 0) continue
+            if (signe == 0) signe = s else if (s != signe) return false
+        }
+        return true
+    }
+
     /** Du centre de la caméra au coin le plus loin de la zone vue, en mètres : le rayon qui couvre tout l'écran. */
     fun rayonM(centre: PointGeo, zoom: Double, cap: Double, inclinaison: Double, largeurDp: Int, hauteurDp: Int): Double {
         val m = Carreaux.metresParDp(zoom, centre.lat)

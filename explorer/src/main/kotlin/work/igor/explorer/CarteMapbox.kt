@@ -414,9 +414,10 @@ class CarteMapbox(
 
     /**
      * Les lieux de Mapbox des tuiles déjà chargées autour (« poi_label »), comme le site (aroundMbxPlaces) : nommés,
-     * d'un genre connu, à [rayonM] mètres au plus. Rien sur la carte de secours, ni avant le style.
+     * d'un genre connu, à [rayonM] mètres au plus, qui passent [filtre] (avant la coupe à 150). Rien sur la carte de
+     * secours, ni avant le style.
      */
-    override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> {
+    override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int, filtre: (Lieu) -> Boolean): List<Lieu> {
         if (secours || style == null) return emptyList()
         return suspendCancellableCoroutine { suite ->
             fun rends(l: List<Lieu>) { if (suite.isActive) suite.resume(l) }
@@ -429,7 +430,8 @@ class CarteMapbox(
                             val p = f.geometry() as? Point ?: return@mapNotNull null
                             val ou = PointGeo(p.latitude(), p.longitude())
                             if (Distance.metres(centre, ou) > rayonM) return@mapNotNull null
-                            PoisMapbox.deSource(texte(f, "name_fr"), texte(f, "name"), texte(f, "maki"), texte(f, "class"), ou)?.takeIf { vus.add(it.id) }
+                            PoisMapbox.deSource(texte(f, "name_fr"), texte(f, "name"), texte(f, "maki"), texte(f, "class"), ou)
+                                ?.takeIf { filtre(it) && vus.add(it.id) }
                         }.take(150)
                     }.getOrDefault(emptyList()))
                 }
