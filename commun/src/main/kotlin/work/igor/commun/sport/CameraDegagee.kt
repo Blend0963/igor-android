@@ -33,26 +33,36 @@ class CameraDegagee(private val hauteurDp: Double, initial: Degagement = Degagem
     /** Le côté du dernier écart (+1 ou −1) : à égalité, on tourne du même côté que la fois d'avant. */
     private var cote = if (initial.ecartCap < 0) -1 else 1
 
-    /** Le dégagement voulu pour la caméra [cam] du survol (son cap et son inclinaison, sans écart). */
+    /**
+     * Le dégagement voulu pour la caméra [cam] du survol (son cap et son inclinaison, sans écart).
+     *
+     * Le relief inconnu (relecture du 13 décembre) : Mapbox ne rend l'altitude que là où il a ses tuiles, souvent pas
+     * derrière la caméra ni sur un cap tourné. La règle retenue, prudente : une ligne de vue est « cachée » dès qu'un
+     * échantillon connu la coupe ; elle n'est « dégagée » que si le point et au moins 60 % de ses échantillons sont
+     * connus ([PART_INCONNUE_MAX]) et qu'aucun ne la coupe. Sinon elle est « inconnue » : on ne quitte jamais le cap en
+     * cours sur une lecture inconnue, on n'y revient pas non plus, et un candidat inconnu n'est jamais choisi (une
+     * inclinaison plus faible vérifiée passe devant). Rien de vérifié : on garde ce qu'on a.
+     */
     fun verifie(altitude: (PointGeo) -> Double?, cam: CameraSurvol): Degagement {
         val point = PointGeo(cam.lat, cam.lon)
-        fun marge(d: Degagement) = marge(altitude, point, cam.zoom, cam.cap + d.ecartCap, d.inclinaison ?: cam.inclinaison, hauteurDp)
-        // Le cap du survol, franchement dégagé : on y revient (ou on y reste).
-        val surVol = marge(Degagement.AUCUN)
-        if (actuel == Degagement.AUCUN && surVol >= 0) return actuel
-        if (surVol >= MARGE_RETOUR) return garde(Degagement.AUCUN)
-        // L'écart en cours voit encore : on le garde (pas de va-et-vient).
-        if (actuel != Degagement.AUCUN && marge(actuel) >= 0) return actuel
-        // Caché : les autres caps, à l'inclinaison du survol puis de plus en plus d'en haut.
+        fun lis(d: Degagement) = lecture(altitude, point, cam.zoom, cam.cap + d.ecartCap, d.inclinaison ?: cam.inclinaison, hauteurDp)
+        val surVol = lis(Degagement.AUCUN)
+        // Sur le cap du survol : on y reste tant que rien ne prouve qu'il est caché.
+        if (actuel == Degagement.AUCUN && !surVol.cache) return actuel
+        // Le cap du survol, franchement dégagé (et vérifié) : on y revient.
+        if (surVol.degage(MARGE_RETOUR)) return garde(Degagement.AUCUN)
+        // L'écart en cours n'est pas prouvé caché : on le garde (pas de va-et-vient).
+        if (actuel != Degagement.AUCUN && !lis(actuel).cache) return actuel
+        // Caché : les autres caps, à l'inclinaison du survol puis de plus en plus d'en haut ; seulement des vérifiés.
         val inclinaisons = listOf<Double?>(null) + PENTES.filter { it < cam.inclinaison }
         for (inc in inclinaisons) {
             for (e in candidats(actuel.ecartCap)) {
                 val d = Degagement(e, inc)
                 if (d == actuel) continue
-                if (marge(d) >= MARGE_CHOIX) return garde(d)
+                if (lis(d).degage(MARGE_CHOIX)) return garde(d)
             }
         }
-        return garde(Degagement(0.0, 0.0))
+        return actuel
     }
 
     private fun garde(d: Degagement): Degagement {
@@ -81,7 +91,9 @@ class CameraDegagee(private val hauteurDp: Double, initial: Degagement = Degagem
         /** Le temps de lissage des transitions (ms). */
         const val TAU_MS = 1_200.0
         /** Les échantillons de la ligne de vue. */
-        private const val PAS = 60
+        private const val PAS = 40
+        /** Au-delà de cette part d'échantillons sans altitude, une ligne de vue n'est pas vérifiée. */
+        const val PART_INCONNUE_MAX = 0.4
 
         /** Le point est-il vu par la caméra (centrée sur lui, de ce cap, cette inclinaison et ce zoom) ? */
         fun voit(altitude: (PointGeo) -> Double?, point: PointGeo, zoom: Double, cap: Double, inclinaison: Double, hauteurDp: Double): Boolean =
@@ -93,28 +105,39 @@ class CameraDegagee(private val hauteurDp: Double, initial: Degagement = Degagem
          * sous la ligne. Une part plutôt que des mètres : près du point, la ligne est basse, et des mètres y seraient
          * toujours trop justes.
          */
-        fun marge(altitude: (PointGeo) -> Double?, point: PointGeo, zoom: Double, cap: Double, inclinaison: Double, hauteurDp: Double): Double {
-            val base = altitude(point) ?: return Double.POSITIVE_INFINITY
+        fun marge(altitude: (PointGeo) -> Double?, point: PointGeo, zoom: Double, cap: Double, inclinaison: Double, hauteurDp: Double): Double =
+            lecture(altitude, point, zoom, cap, inclinaison, hauteurDp).marge
+
+        /**
+         * La ligne de vue lue : sa [LigneDeVue.marge] sur les échantillons connus et la part d'inconnus. On s'arrête au
+         * premier échantillon qui la coupe (prouvée cachée : la suite ne changerait rien ; moins d'appels à Mapbox).
+         */
+        fun lecture(altitude: (PointGeo) -> Double?, point: PointGeo, zoom: Double, cap: Double, inclinaison: Double, hauteurDp: Double): LigneDeVue {
+            val base = altitude(point) ?: return LigneDeVue(Double.POSITIVE_INFINITY, 1.0)
             val i = Math.toRadians(inclinaison.coerceIn(0.0, 85.0))
             val d = 1.5 * hauteurDp * Geo.metresParPixel(point.lat, zoom)
             val recul = d * sin(i)
             val haut = d * cos(i)
-            if (recul < 1.0) return Double.POSITIVE_INFINITY
+            if (recul < 1.0) return LigneDeVue(Double.POSITIVE_INFINITY, 0.0) // vue d'en haut : rien entre elle et le point
             val dir = Math.toRadians(cap + 180.0)
             val mLat = 111_320.0
             val mLon = 111_320.0 * cos(Math.toRadians(point.lat))
             var pire = Double.POSITIVE_INFINITY
+            var lus = 0; var inconnus = 0
             // On laisse les tout premiers mètres autour du point : sa propre pente ne le cache pas.
             for (k in 1 until PAS) {
                 val t = k.toDouble() / PAS
                 if (t < 0.02) continue
                 val s = recul * t
                 val p = PointGeo(point.lat + s * cos(dir) / mLat, point.lon + s * sin(dir) / mLon)
-                val sol = altitude(p) ?: continue
+                lus++
+                val sol = altitude(p)
+                if (sol == null) { inconnus++; continue }
                 val dessus = haut * t
                 pire = minOf(pire, (base + dessus - sol) / dessus)
+                if (pire < 0) break
             }
-            return pire
+            return LigneDeVue(pire, if (lus == 0) 0.0 else inconnus.toDouble() / lus)
         }
 
         /** Rapproche [actuel] de [voulu] en [dtMs] (lissage exponentiel, sans à-coup). */
@@ -130,6 +153,14 @@ class CameraDegagee(private val hauteurDp: Double, initial: Degagement = Degagem
             return actuel + diff * (1 - exp(-dtMs / TAU_MS))
         }
     }
+}
+
+/** Une ligne de vue lue : sa marge (part libre, négative si coupée) sur ce qui est connu, et la part d'inconnu. */
+data class LigneDeVue(val marge: Double, val partInconnue: Double) {
+    /** Un échantillon connu la coupe : cachée, quoi que soit le reste. */
+    val cache: Boolean get() = marge < 0
+    /** Assez connue ([CameraDegagee.PART_INCONNUE_MAX]) et libre d'au moins [seuil]. */
+    fun degage(seuil: Double): Boolean = partInconnue <= CameraDegagee.PART_INCONNUE_MAX && marge >= seuil
 }
 
 /**
@@ -151,7 +182,8 @@ class DoigtSurvol {
         dCap += ((cap - c) % 360 + 540) % 360 - 180
         dInc += inclinaison - i
         dZoom += zoom - z
-        pose = null
+        // La référence devient ce qui est lu : un second geste dans la même pause (aucune image posée) se mesure d'ici.
+        pose = Triple(cap, inclinaison, zoom)
     }
 
     fun applique(cap: Double, inclinaison: Double, zoom: Double): Triple<Double, Double, Double> =
