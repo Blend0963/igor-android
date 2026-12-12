@@ -175,9 +175,14 @@ enum class Couche {
     /** Une couche dont la ligne peut être en dégradé (line-gradient, une seule ligne par couche). */
     val degradee: Boolean get() = this == ITINERAIRE
 
-    /** Le zoom à partir duquel le texte sous les épingles de cette couche s'écrit (les lignes d'une station : 15,2). */
-    val zoomTitres: Double?
-        get() = if (this == TRANSPORTS_ARRETS) Gares.ZOOM_REFS else null
+    /** Une couche dont rien ne s'écrit sous les épingles (les arrêts, 13 décembre : l'épingle du mode seule). */
+    val sansTitres: Boolean get() = this == TRANSPORTS_ARRETS
+
+    /**
+     * Une couche dont les épingles se dessinent dans l'ordre de leur [PointCarte.priorite] (« symbol-sort-key ») : les
+     * radars (le plus proche devant), les arrêts (la gare et le métro devant le bus).
+     */
+    val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS
 }
 
 /**
@@ -205,7 +210,8 @@ data class PointCarte(
     val zoomMin: Double? = null,
     /**
      * L'ordre de dessin dans sa couche (« symbol-sort-key ») : le plus grand est dessiné par-dessus les autres quand
-     * ils se touchent (le radar le plus proche devant). null : 0. Seule la couche RADARS le lit.
+     * ils se touchent (le radar le plus proche devant, la gare et le métro devant le bus). null : 0. Seules les couches
+     * [Couche.triee] le lisent.
      */
     val priorite: Double? = null,
 )
