@@ -101,4 +101,12 @@ class PaletteUsagesTest {
             assertTrue("$v $k", k >= 1.4 && k < cr(c("randonnee", v).getValue("path"), sol))
         }
     }
+
+    @Test fun `on the road the 3D buildings stay, the trees and detailed facades go`() {
+        val enRoute = PaletteExplorer.config3d(true).toMap()
+        org.junit.Assert.assertEquals(false, enRoute["show3dTrees"])
+        org.junit.Assert.assertEquals(false, enRoute["show3dFacades"])
+        org.junit.Assert.assertFalse("show3dBuildings" in enRoute || "show3dObjects" in enRoute)
+        org.junit.Assert.assertEquals(mapOf("show3dTrees" to true), PaletteExplorer.config3d(false).toMap())
+    }
 }

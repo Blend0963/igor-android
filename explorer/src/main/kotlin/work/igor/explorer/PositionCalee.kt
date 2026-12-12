@@ -49,16 +49,25 @@ internal object RoutesMapbox {
      */
     val VEILLE_JSON = """{"id":"igor-mbx-veille-routes","type":"line","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"road","minzoom":11,"paint":{"line-opacity":0,"line-width":1}}"""
 
+    /** Le filtre des classes de la voiture (CalageRoute) ; illisible par le moteur : toutes les routes, comme avant. */
+    private val filtreVoiture: com.mapbox.bindgen.Value by lazy {
+        com.mapbox.bindgen.Value.fromJson(CalageRoute.FILTRE_VOITURE_JSON).value ?: Expression.literal(true)
+    }
+
     suspend fun autour(carte: MapboxMap, centre: PointGeo, rayonM: Int): List<RouteProche> {
         // Le moteur rend les éléments sur le fil principal : on les prend tels quels, le tri se fait à côté.
+        // Seulement les classes de la voiture, triées par le moteur : la conversion se fait sur le fil principal, celui
+        // qui anime aussi la flèche ; en ville et en 3D, les chemins et trottoirs de toutes les tuiles la figeaient.
+        val debut = android.os.SystemClock.elapsedRealtime()
         val brutes = suspendCancellableCoroutine<List<Feature>> { suite ->
             fun rends(l: List<Feature>) { if (suite.isActive) suite.resume(l) }
             runCatching {
-                carte.querySourceFeatures(Epingles.SOURCE_MAPBOX, SourceQueryOptions(listOf("road"), Expression.literal(true))) { r ->
+                carte.querySourceFeatures(Epingles.SOURCE_MAPBOX, SourceQueryOptions(listOf("road"), filtreVoiture)) { r ->
                     rends(runCatching { r.value.orEmpty().map { it.queriedFeature.feature } }.getOrDefault(emptyList()))
                 }
             }.onFailure { rends(emptyList()) }
         }
+        android.util.Log.d("IgorCalage", "routes lues : ${brutes.size} en ${android.os.SystemClock.elapsedRealtime() - debut} ms")
         return withContext(Dispatchers.Default) {
             runCatching { brutes.asSequence().flatMap { lis(it, centre, rayonM).asSequence() }.take(400).toList() }.getOrDefault(emptyList())
         }

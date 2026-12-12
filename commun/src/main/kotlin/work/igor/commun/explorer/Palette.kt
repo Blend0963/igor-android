@@ -59,6 +59,15 @@ object PaletteExplorer {
      * - MAPBOX : rien de recoloré, le thème par défaut, l'éclairage demandé (le moteur recharge le style en changeant
      *   de thème, pour qu'aucune couleur d'Igor ne reste).
      */
+    /**
+     * En route (guidage en voiture, carte suivie) : la 3D allégée pour que la flèche reste fluide. Les bâtiments
+     * restent en 3D ; les arbres et les façades détaillées s'en vont (beaucoup de modèles à charger devant soi).
+     * Hors route, les arbres reviennent ; les façades ne sont pas rallumées (laissées à ce que le style décide au
+     * prochain chargement).
+     */
+    fun config3d(enRoute: Boolean): List<Pair<String, Any>> =
+        if (enRoute) listOf("show3dTrees" to false, "show3dFacades" to false) else listOf("show3dTrees" to true)
+
     fun configStandard(theme: ThemeCarte, e: Eclairage): List<Pair<String, Any>> {
         if (theme == ThemeCarte.MAPBOX) return listOf(
             "lightPreset" to (e.preset ?: "night"),

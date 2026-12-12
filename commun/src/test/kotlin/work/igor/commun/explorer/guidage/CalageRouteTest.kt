@@ -174,4 +174,13 @@ class CalageRouteTest {
         assertTrue("morceau de $long m", long in 200.0..600.0)
         assertTrue(Geodesie.surLigne(c.point, l)!!.distance < 0.5)
     }
+
+    @Test fun `the road query filter keeps exactly the car classes`() {
+        val f = CalageRoute.FILTRE_VOITURE_JSON
+        assertTrue(f.startsWith("""["match",["get","class"],["""))
+        assertTrue(f.endsWith("""],true,false]"""))
+        for (c in CalageRoute.CLASSES_VOITURE) assertTrue(c, "\"$c\"" in f)
+        assertFalse("\"path\"" in f); assertFalse("\"pedestrian\"" in f)
+        assertEquals(CalageRoute.CLASSES_VOITURE.size, Regex("\"[a-z_]+\"").findAll(f.substringAfter("],[")).count())
+    }
 }

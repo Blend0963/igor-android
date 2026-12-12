@@ -374,6 +374,8 @@ class CarteMapbox(
         if (!secours) {
             runCatching { s.setStyleImportConfigProperty("basemap", "showPointOfInterestLabels", Value.valueOf(false)) }
             runCatching { s.setStyleImportConfigProperty("basemap", "showTransitLabels", Value.valueOf(false)) }
+            // En route, la 3D allégée (arbres, façades), les bâtiments gardés : la flèche ne doit pas attendre la carte.
+            for ((nom, oui) in PaletteExplorer.config3d(enRoute)) runCatching { s.setStyleImportConfigProperty("basemap", nom, Value.valueOf(oui as Boolean)) }
         }
         regle(s, Epingles.CALQUE_LIEUX, "visibility", visible(Epingles.lieuxVisibles(theme, eteintes)))
         // En route : les seuls lieux de la voiture (stations, bornes, parkings), dès le zoom 0, jamais cachés par une
