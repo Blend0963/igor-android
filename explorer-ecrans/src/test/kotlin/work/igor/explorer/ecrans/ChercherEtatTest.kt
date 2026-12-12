@@ -220,9 +220,9 @@ class ChercherEtatTest {
         val zinc = Lieu("n42", PointGeo(48.8566, 2.357), "food", "restaurant", "Le Petit Zinc", 3)
         b.e.ouvreFiche(zinc); runCurrent()
         assertEquals(1, b.igor.faits.size)
-        // Même cadence que l'appel du lieu : une demande toutes les 3 s au plus, rien montré en attendant.
+        // Même cadence que l'appel du lieu : une demande toutes les 3 s au plus ; « Igor regarde… » en attendant.
         assertTrue(b.igor.demandes.isEmpty())
-        assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
+        assertEquals(PhraseIgor.Attente, b.e.lieu.phrase.value)
         advanceTimeBy(3_001); runCurrent()
         val d = b.igor.demandes.single()
         assertEquals(work.igor.commun.explorer.InviteIgor.CONSIGNE_REPLI, d.question)
@@ -337,14 +337,14 @@ class ChercherEtatTest {
         session.termine()
     }
 
-    @Test fun `places opened one after the other - one word every 3 s at most, and nothing shown while waiting`() = runTest {
+    @Test fun `places opened one after the other - one word every 3 s at most, Igor regarde shown while waiting`() = runTest {
         val b = banc()
         b.e.ouvreFiche(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)); runCurrent()
         assertEquals(1, b.igor.faits.size)
         b.e.ouvreFiche(Lieu("n43", paris, "food", "restaurant", "Le Grand Zinc", 3)); runCurrent()
         assertEquals(1, b.igor.faits.size)
-        // De lui-même, Igor ne montre rien tant qu'il n'a rien à dire (comme la carte du site).
-        assertEquals(PhraseIgor.Aucune, b.e.lieu.phrase.value)
+        // L'interaction se voit pendant l'attente (12 décembre) : « Igor regarde… ».
+        assertEquals(PhraseIgor.Attente, b.e.lieu.phrase.value)
         // Une troisième fiche avant la fin de l'attente : la deuxième n'est jamais demandée.
         advanceTimeBy(1_000)
         b.e.ouvreFiche(Lieu("n44", paris, "food", "restaurant", "Le Zinc du coin", 3)); runCurrent()

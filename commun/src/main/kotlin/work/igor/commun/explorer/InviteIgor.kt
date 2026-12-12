@@ -90,10 +90,12 @@ object InviteIgor {
     }
 
     /**
-     * La consigne du repli court (fixe, écrite ici, jamais tirée du web) : une phrase utile, sans invention, ou RIEN.
+     * La consigne du repli court (fixe, écrite ici, jamais tirée du web) : l'avis d'Igor, toujours (12 décembre, demande
+     * de l'utilisateur : « à chaque lieu, une interaction avec Igor automatiquement, comme avant »), sans invention.
      */
-    const val CONSIGNE_REPLI = "En une phrase courte et utile, dis ce qui vaut la peine d'être su sur ce lieu, d'après le contexte " +
-        "seulement : n'invente rien. Si tu ne sais rien d'utile, réponds RIEN."
+    const val CONSIGNE_REPLI = "Donne ton avis sur ce lieu en une ou deux phrases courtes, d'après le contexte seulement : n'invente " +
+        "rien (ni note, ni horaire, ni plat qui n'y sont pas). Si le contexte est maigre, dis simplement ce que le genre du lieu et " +
+        "la distance suggèrent."
 
     /**
      * Le repli court, quand le site n'a aucun fait notable sur le lieu touché (`/igor/lieu` répond un texte vide) : par

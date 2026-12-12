@@ -281,8 +281,8 @@ class MoteurChercher(
      * La phrase d'Igor sur la fiche ouverte : automatique, une fois par lieu (dite ou « rien à dire » ; un échec
      * passager est redemandé à la prochaine ouverture), et une toutes les
      * 3 s au plus (l'attente est annulée si une autre fiche s'ouvre entre-temps). La carte envoie des faits
-     * (`/igor/lieu`), pas une consigne ; Igor ne répond que s'il a quelque chose à dire. De lui-même, il ne montre rien
-     * tant qu'il n'a rien à dire : ni attente, ni « rien à dire », ni refus (comme la carte du site). Un site qui n'a
+     * (`/igor/lieu`), pas une consigne. Depuis le 12 décembre (demande de l'utilisateur), Igor donne toujours son avis :
+     * « Igor regarde… » pendant la demande, puis sa phrase ; un refus ou un échec n'affiche rien. Un site qui n'a
      * pas encore cette route (404) : l'ancien chemin des phrases, pour ce lieu et les suivants. Rien de notable (texte
      * vide) : le repli court ([repliCourt]).
      */
@@ -293,6 +293,8 @@ class MoteurChercher(
         if (siteAncien) { e.phrase.value = PhraseIgor.Echec(DemandePhrase.SITE_ANCIEN); return }
         val cle = l.id + "|" + l.nom
         phrases[cle]?.let { e.phrase.value = it; return }
+        // L'interaction se voit dès l'ouverture (12 décembre) : « Igor regarde… » jusqu'à son avis.
+        e.phrase.value = PhraseIgor.Attente
         dernierePhrase?.let { d -> val reste = d + ECART_PHRASES_MS - horloge(); if (reste > 0) delay(reste) }
         dernierePhrase = horloge()
         val ici = etat.carte.position.value?.point

@@ -151,6 +151,40 @@ object Gares {
         return if (parMode.isBlank()) sorte else "$sorte · $parMode"
     }
 
+    /** La famille d'un mode de station (calque des lignes) ou de passage (igor-geo, en français) ; null si inconnu. */
+    private fun famille(mode: String): String? = when (java.text.Normalizer.normalize(mode.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")) {
+        "subway", "metro" -> "metro"
+        "bus" -> "bus"
+        "tram" -> "tram"
+        "rer" -> "rer"
+        "transilien" -> "transilien"
+        "train", "rail", "ter", "grandes lignes" -> "train"
+        else -> null
+    }
+
+    private fun numero(ref: String): String = ref.uppercase().filter(Char::isLetterOrDigit).let { r ->
+        if (r.length > 1 && (r[0] == 'M' || r[0] == 'T') && r[1].isDigit()) r.drop(1) else r
+    }
+
+    /**
+     * Les passages de la station touchée seulement (12 décembre) : igor-geo lit toute la zone d'arrêt Navitia, où le
+     * métro, les bus voisins et le RER portent le même nom. On garde les modes de la station, puis, si l'un des passages
+     * porte un de ses numéros de ligne, ceux-là seulement. Sans station connue, ou sans aucun mode reconnu, rien ne part.
+     */
+    fun pourStation(departs: List<Depart>, s: Station?): List<Depart> {
+        if (s == null || departs.none { famille(it.mode) != null }) return departs
+        val lignes = s.lignes.ifEmpty { listOf(LigneDeStation(s.mode, s.badge, s.couleur)) }
+        val familles = lignes.mapNotNull { famille(it.mode) }.toSet().ifEmpty { setOfNotNull(famille(s.mode)) }
+        if (familles.isEmpty()) return departs
+        val memeMode = departs.filter { famille(it.mode) in familles }
+        val numeros = lignes.map { numero(it.ref) }.filter(String::isNotEmpty).toSet()
+        return familles.flatMap { f ->
+            val ceux = memeMode.filter { famille(it.mode) == f }
+            val siens = ceux.filter { numero(it.ligne) in numeros }
+            if (siens.isEmpty() || lignes.none { famille(it.mode) == f && numero(it.ref).isNotEmpty() }) ceux else siens
+        }.let { garde -> memeMode.filter { it in garde } }
+    }
+
     fun billet(s: Station): Boolean = s.mode in FERRE || s.lignes.any { it.mode in FERRE }
 
     private fun nomLigne(d: Depart): String {
