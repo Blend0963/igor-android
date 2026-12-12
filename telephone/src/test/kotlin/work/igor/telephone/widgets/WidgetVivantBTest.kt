@@ -88,6 +88,26 @@ class WidgetVivantBTest {
         assertEquals("Igor · 07:42", EnTeteVivant.texte(maintenant, horsLigne = true, releve = null, zone = zone))
     }
 
+    @Test fun `la phrase prend la place laissee libre (12 decembre)`() {
+        // Le widget de la capture : grand, la bande, aucune case : la phrase a toute la place (huit lignes au plus).
+        assertEquals(8, DispositionVivant.lignesPossibles(480f, bande = true, rangees = 0))
+        // Deux rangées de cases : il reste 380 - 24 - 28 - 6 - 84 - 144 = 94 dp, soit quatre lignes.
+        assertEquals(4, DispositionVivant.lignesPossibles(380f, bande = true, rangees = 2))
+        // Jamais moins de deux.
+        assertEquals(2, DispositionVivant.lignesPossibles(150f, bande = true, rangees = 1))
+    }
+
+    @Test fun `la phrase tient entiere - plus petite, puis sans la bande`() {
+        // Courte : 17, la bande reste.
+        assertEquals(PlacePhrase(17f, 2, true), DispositionVivant.placePhrase(330f, true, 2, false) { 2 })
+        // Six lignes à 17, cinq à 15 : avec la bande il reste 44 dp (deux lignes) ; sans elle 128 dp, cinq lignes à 17, six à 15.
+        val p = DispositionVivant.placePhrase(330f, true, 2, false) { t -> if (t >= 17f) 6 else if (t >= 15f) 5 else 4 }
+        assertEquals(PlacePhrase(15f, 5, false), p)
+        // Rien ne tient : la plus petite taille, coupée aux lignes possibles.
+        val r = DispositionVivant.placePhrase(250f, true, 1, false) { 20 }
+        assertEquals(13.5f, r.taille); assertFalse(r.bande); assertTrue(r.lignes in 2..8)
+    }
+
     @Test fun `la disposition suit la hauteur`() {
         val grand = DispositionVivant.de(380f, avecBande = true)
         assertEquals(3, grand.lignesPhrase); assertTrue(grand.bande); assertEquals(2, grand.rangees)
