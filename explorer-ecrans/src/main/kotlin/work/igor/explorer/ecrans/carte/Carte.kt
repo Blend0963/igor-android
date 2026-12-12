@@ -102,9 +102,10 @@ interface Carte {
 
     /**
      * Les lieux que le fond connaît à [rayonM] mètres de [centre] (les tuiles de Mapbox déjà chargées autour), lus
-     * comme des lieux d'Igor ; vide si le moteur n'en sait rien. Pour « Autour de moi », comme le site.
+     * comme des lieux d'Igor ; vide si le moteur n'en sait rien. Pour « Autour de moi », comme le site. [filtre] passe
+     * avant la coupe du nombre (150) : un genre cherché parmi des centaines d'autres lieux n'est pas perdu.
      */
-    suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = emptyList()
+    suspend fun lieuxAutour(centre: PointGeo, rayonM: Int, filtre: (Lieu) -> Boolean = { true }): List<Lieu> = emptyList()
 
     // Ajouts « calage sur la route » (conception GPS du 10 décembre 2026, § 3 ; corps vides par défaut).
 

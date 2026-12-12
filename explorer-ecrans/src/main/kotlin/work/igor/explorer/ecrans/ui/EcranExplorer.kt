@@ -66,7 +66,8 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     val contexte = LocalContext.current
     // La taille de l'écran (dp) : la zone regardée, pour chercher un genre de lieu là où l'on regarde.
     val ecran = androidx.compose.ui.platform.LocalConfiguration.current
-    val taille = ecran.screenWidthDp to ecran.screenHeightDp
+    // Relue à chaque recherche (pliage, rotation sans recréer l'activité), pas figée au lancement du moteur.
+    val taille by androidx.compose.runtime.rememberUpdatedState(ecran.screenWidthDp to ecran.screenHeightDp)
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte), taille = { taille }).suis() } }
     Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize().carteIci(etat.carte.obstacles)) {

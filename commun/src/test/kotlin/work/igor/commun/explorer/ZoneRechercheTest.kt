@@ -79,7 +79,7 @@ class ZoneRechercheTest {
         assertNull(ZoneRecherche.genreDuMot(""))
     }
 
-    @Test fun `car_pois (TomTom) and car_nearby (OpenStreetMap) answers become places of the kind`() {
+    @Test fun `car_pois (TomTom) answers become places of the kind`() {
         val d = ZoneRecherche.demandePois(lyon, 3_000, listOf("pharmacy"))
         assertEquals("3.0", d["radius_km"].toString()); assertEquals("\"pharmacy\"", d["kinds"].toString())
         assertEquals("20.0", ZoneRecherche.demandePois(lyon, 90_000, listOf("pharmacy"))["radius_km"].toString())
@@ -89,11 +89,23 @@ class ZoneRechercheTest {
         val l = ZoneRecherche.lieuxDePois(pois)!!.single()
         assertEquals("tt:tt123", l.id); assertEquals("pharmacy", l.sousClasse); assertEquals("Pharmacie Bellec", l.nom)
         assertNull(ZoneRecherche.lieuxDePois(Json.parseToJsonElement("""{"ok":false,"error":"pas de clé TomTom"}""").jsonObject))
-        val proches = Json.parseToJsonElement("""{"ok":true,"kind":"pharmacie","guided":false,"places":[
-            {"name":"Pharmacie des Terreaux","brand":"","lat":45.767,"lon":4.833,"distance_km":0.4,"minutes":2,"service_area":null,"opening_hours":"Mo-Sa 09:00-19:30","city":"Lyon","choice":1}],"note":""}""").jsonObject
-        val p = ZoneRecherche.lieuxDeProches(proches, "pharmacy")!!.single()
-        assertEquals("Pharmacie des Terreaux", p.nom); assertEquals("Mo-Sa 09:00-19:30", p.infos["opening_hours"])
-        assertTrue(pharmacies.contient(p))
-        assertEquals("\"pharmacy\"", ZoneRecherche.demandeProches(lyon, "pharmacy")["kind"].toString())
+    }
+
+    @Test fun `framing - a result inside the box but outside the pitched view still moves the map`() {
+        val k = ZoneVisible.coins(lyon, 16.0, 0.0, 60.0, 400, 800)
+        val v = ZoneVisible.vue(lyon, 16.0, 0.0, 60.0, 400, 800)
+        val coin = Lieu("x", PointGeo(v.sud + 1e-6, v.ouest + 1e-6), "pharmacy", "pharmacy", "Coin", 3)
+        val devant = Lieu("y", PointGeo(lyon.lat + 100 / 111_320.0, lyon.lon), "pharmacy", "pharmacy", "Devant", 3)
+        assertNull(ZoneRecherche.aCadrer(listOf(devant), lyon, k))
+        assertNotNull(ZoneRecherche.aCadrer(listOf(devant, coin), lyon, k))
+    }
+
+    @Test fun `every typed word and every tile asks igor-geo's box route only for kinds it knows`() {
+        val manquants = (ZoneRecherche.genresTapes + Categorie.entries.map { ZoneRecherche.deCategorie(it) })
+            .filter { ZoneRecherche.sortesBoite(it).isEmpty() }.map { it.nom }
+        assertEquals(emptyList<String>(), manquants)
+        val inconnues = ZoneRecherche.genresTapes.flatMap { g -> g.sousClasses.filter { it !in ZoneRecherche.SORTES_BOITE }.map { "${g.nom}:$it" } }
+        assertEquals(emptyList<String>(), inconnues)
+        assertTrue(Categorie.entries.all { ZoneRecherche.sortesBoite(ZoneRecherche.deCategorie(it)).size <= 40 })
     }
 }

@@ -52,4 +52,35 @@ class ZoneVisibleTest {
         assertEquals(Math.hypot(200.0, 400.0) * Carreaux.metresParDp(15.0, defense.lat), plat, 1.0)
         assertTrue(ZoneVisible.rayonM(defense, 15.0, 0.0, 60.0, 400, 800) > 4 * plat)
     }
+
+    @Test fun `a point is inside the seen trapezoid, not just its box`() {
+        val k = ZoneVisible.coins(defense, 16.0, 0.0, 60.0, 400, 800)
+        val v = ZoneVisible.vue(defense, 16.0, 0.0, 60.0, 400, 800)
+        assertTrue(ZoneVisible.contient(k, defense))
+        // Le coin bas gauche de la boîte : dans la boîte, hors du trapèze (étroit en bas).
+        val coinBoite = PointGeo(v.sud + 1e-6, v.ouest + 1e-6)
+        assertTrue(v.contient(coinBoite)); assertFalse(ZoneVisible.contient(k, coinBoite))
+        // Une marge l'agrandit un peu, autour de son milieu.
+        val t = (defense.lat - k[1].lat) / (k[2].lat - k[1].lat)
+        val bord = k[1].lon + t * (k[2].lon - k[1].lon) // le bord droit, à la hauteur du centre
+        val juste = PointGeo(defense.lat, defense.lon + (bord - defense.lon) * 1.05)
+        assertFalse(ZoneVisible.contient(k, juste)); assertTrue(ZoneVisible.contient(k, juste, marge = 0.15))
+    }
+
+    @Test fun `pitched at 60, past the cap, the stops nearest the camera centre are kept, and none outside the screen`() {
+        val k = ZoneVisible.coins(defense, 16.0, 0.0, 60.0, 400, 800)
+        val v = ZoneVisible.vue(defense, 16.0, 0.0, 60.0, 400, 800)
+        val dx = v.est - v.ouest; val dy = v.nord - v.sud
+        // 2 000 arrêts de bus sur la boîte élargie d'une fois sa taille (ce que lit igor-geo autour), et un sous le centre.
+        val bus = (0 until 50).flatMap { i -> (0 until 40).map { j ->
+            Station(PointGeo(v.sud - dy + j * 3 * dy / 40, v.ouest - dx + i * 3 * dx / 50), "bus", "#727986", "", "", emptyList())
+        } }
+        val pied = Station(PointGeo(defense.lat - 20 / 111_320.0, defense.lon), "bus", "#727986", "", "", emptyList())
+        val vues = Gares.aMontrer(bus + pied, 16.0, k, defense, max = 50)
+        assertEquals(50, vues.size)
+        assertTrue(pied in vues)
+        assertTrue(vues.all { ZoneVisible.contient(k, it.position, marge = Gares.MARGE_ZONE) })
+        // L'ancienne façon (la boîte élargie, triée depuis son centre, loin devant) le perdait.
+        assertFalse(pied in Gares.aMontrer(bus + pied, 16.0, v, max = 50))
+    }
 }

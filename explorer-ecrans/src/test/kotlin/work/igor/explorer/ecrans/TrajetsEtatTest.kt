@@ -146,10 +146,11 @@ class TrajetsEtatTest {
     @Test fun `a metro among hundreds of buses stays drawn and on top`() = runTest {
         val rnd = java.util.Random(7)
         val bus = (0 until 800).joinToString(",") {
-            val lon = defense.lon - 0.012 + rnd.nextDouble() * 0.024; val lat = defense.lat - 0.02 + rnd.nextDouble() * 0.04
+            // Tous dans l'écran (zoom 15, à plat : ± 310 m sur ± 630 m) : plus que le plafond, le métro parmi eux.
+            val lon = defense.lon - 0.004 + rnd.nextDouble() * 0.008; val lat = defense.lat - 0.0055 + rnd.nextDouble() * 0.011
             """{"type":"Feature","geometry":{"type":"Point","coordinates":[$lon,$lat]},"properties":{"mode":"bus","colour":"#5a7d9a","badge":"${100 + it % 90}","refs":"${100 + it % 90} · 258","lines":"[[\"bus\",\"${100 + it % 90}\",\"#5a7d9a\"]]"}}"""
         }
-        val metro = """{"type":"Feature","geometry":{"type":"Point","coordinates":[${defense.lon},${defense.lat + 0.015}]},"properties":{"mode":"subway","colour":"#FFCE00","badge":"M","refs":"1","lines":"[[\"subway\",\"1\",\"#FFCE00\"]]"}}"""
+        val metro = """{"type":"Feature","geometry":{"type":"Point","coordinates":[${defense.lon},${defense.lat + 0.004}]},"properties":{"mode":"subway","colour":"#FFCE00","badge":"M","refs":"1","lines":"[[\"subway\",\"1\",\"#FFCE00\"]]"}}"""
         // L'ordre d'igor-geo : le ferré d'abord ; ici, le métro au milieu des bus (deux carreaux mis bout à bout).
         val tuile = """{"ok":true,"data":{"lines":[],"stations":[${bus.substringBeforeLast("},{")}},$metro,{${bus.substringAfterLast("},{")}]}}"""
         val g = GeoTrajets(mutableMapOf("transit/lines" to tuile))

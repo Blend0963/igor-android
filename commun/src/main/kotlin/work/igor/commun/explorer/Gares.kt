@@ -89,6 +89,21 @@ object Gares {
             .thenBy { (it.position.lon - cx) * (it.position.lon - cx) + (it.position.lat - cy) * (it.position.lat - cy) }).take(max)
     }
 
+    /** La marge autour de la zone vue (15 %) : une épingle au bord de l'écran reste, et la liste ne bat pas en glissant. */
+    const val MARGE_ZONE = 0.15
+
+    /**
+     * Les stations à dessiner sur une carte penchée ou tournée (13 décembre, relecture) : celles que ce zoom montre,
+     * dans le trapèze que l'écran voit vraiment ([zone], ZoneVisible.coins, un peu agrandi : [MARGE_ZONE]), [max] au
+     * plus ; au-delà, les gares, le RER, le métro et le tram d'abord, puis les bus, les plus proches de [reference] (le
+     * centre de la caméra, ou l'utilisateur s'il est dans la zone) : le premier plan, pas l'horizon.
+     */
+    fun aMontrer(stations: List<Station>, zoom: Double, zone: List<PointGeo>, reference: PointGeo, max: Int = MAX_STATIONS): List<Station> {
+        val dedans = stations.filter { zoom >= zoomMin(it.mode) && ZoneVisible.contient(zone, it.position, MARGE_ZONE) }
+        if (dedans.size <= max) return dedans
+        return dedans.sortedWith(compareBy<Station> { it.mode == "bus" }.thenBy { Distance.metres(reference, it.position) }).take(max)
+    }
+
     /**
      * L'ordre de dessin d'une station quand les épingles se chevauchent (la plus haute par-dessus) : les gares (train,
      * RER, Transilien), puis le métro, le tram, et les bus dessous.

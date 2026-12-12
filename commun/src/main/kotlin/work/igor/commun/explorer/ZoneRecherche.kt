@@ -12,7 +12,7 @@ import java.util.Locale
 /**
  * Un genre de lieu cherché (12 décembre, demande de l'utilisateur) : une tuile « Autour de vous » ou un mot tapé
  * (« pharmacie », « boulangerie »). [sousClasses] : les sous-classes d'Igor (places/near, les tuiles de Mapbox) ;
- * [sortes] : les genres que connaissent les services d'igor-geo (car_pois chez TomTom, car_nearby chez OpenStreetMap).
+ * [sortes] : les genres que connaît car_pois (TomTom) dans igor-geo.
  */
 data class GenreCherche(val nom: String, val sousClasses: List<String>, val sortes: List<String>, val categorie: Categorie? = null) {
     fun contient(l: Lieu): Boolean = l.sousClasse in sousClasses || l.classe in sousClasses
@@ -94,6 +94,62 @@ object ZoneRecherche {
         return pts + centre
     }
 
+    /** Comme ci-dessus, avec la zone vraiment vue (le trapèze d'une carte penchée, ZoneVisible.coins), pas sa boîte. */
+    fun aCadrer(lieux: List<Lieu>, centre: PointGeo, zone: List<PointGeo>?, max: Int = 20): List<PointGeo>? {
+        if (lieux.isEmpty()) return null
+        val pts = lieux.take(max).map { it.position }
+        if (zone != null && pts.all { ZoneVisible.contient(zone, it) }) return null
+        return pts + centre
+    }
+
+    /** La boîte d'un palier de [rayonM] mètres autour de [centre], pour igor-geo : « sud,ouest,nord,est ». */
+    fun boite(centre: PointGeo, rayonM: Int): String {
+        val dLat = rayonM / 111_320.0
+        val dLon = rayonM / (111_320.0 * Math.cos(Math.toRadians(centre.lat)).coerceAtLeast(0.05))
+        return "%.5f,%.5f,%.5f,%.5f".format(java.util.Locale.ROOT, centre.lat - dLat, centre.lon - dLon, centre.lat + dLat, centre.lon + dLon)
+    }
+
+    /**
+     * Les sortes que comprend places/box d'igor-geo (la liste fermée SORTES de geo/igor_geo/areas/lieux_boite.py, 0.84.0,
+     * recopiée ici) : on n'envoie qu'elles (une sorte inconnue serait ignorée, aucune connue serait refusée en 400), et
+     * 40 au plus (ce que la route garde).
+     */
+    val SORTES_BOITE: Set<String> = setOf(
+        "aerodrome", "airport", "alcohol", "alcohol_shop", "alpine_hut", "apartment", "aquarium",
+        "archaeological_site", "art_gallery", "arts_centre", "artwork", "atm", "attraction", "bakery", "bank", "bar",
+        "beach", "beauty", "beer", "bicycle", "bicycle_rental", "biergarten", "books", "bus", "bus_station",
+        "bus_stop", "butcher", "cafe", "camp_site", "campsite", "car", "car_parts", "car_rental", "car_repair",
+        "car_wash", "caravan_site", "castle", "cemetery", "chalet", "charging_station", "chemist", "cinema",
+        "clinic", "clothes", "clothing_store", "college", "confectionery", "convenience", "dentist",
+        "department_store", "doctor", "doctors", "dog_park", "drinking_water", "dry_cleaning", "fast_food",
+        "ferry_terminal", "fire_station", "florist", "food_court", "fuel", "gallery", "garden", "garden_centre",
+        "golf", "golf_course", "grave_yard", "greengrocer", "grocery", "guest_house", "hairdresser", "halt",
+        "hospital", "hostel", "hotel", "ice_cream", "information", "kindergarten", "laundry", "library", "lodging",
+        "mall", "marketplace", "memorial", "monument", "motel", "museum", "music", "nature_reserve", "park",
+        "parking", "pastry", "peak", "pharmacy", "picnic_site", "pitch", "place_of_worship", "playground", "police",
+        "post", "post_office", "pub", "railway", "recycling", "restaurant", "ruins", "school", "shelter", "shoes",
+        "sports_centre", "spring", "stadium", "station", "subway", "supermarket", "swimming", "swimming_pool",
+        "theatre", "theme_park", "toilets", "town_hall", "townhall", "tram_stop", "tyres", "university",
+        "veterinary", "viewpoint", "water_park", "water_point", "wilderness_hut", "wine", "zoo"
+    )
+    const val SORTES_BOITE_MAX = 40
+
+    /** Les sous-classes du genre que places/box comprend ; vide : la route n'est pas demandée pour ce genre. */
+    fun sortesBoite(g: GenreCherche): List<String> = g.sousClasses.filter { it in SORTES_BOITE }.distinct().take(SORTES_BOITE_MAX)
+
+    /** La réponse de places/box (même forme de lieu que places/near) ; null si elle n'est pas « ok ». */
+    fun lieuxDeBoite(e: kotlinx.serialization.json.JsonElement): List<Lieu>? {
+        val o = e as? JsonObject ?: return null
+        if (texte(o["ok"]) != "true") return null
+        return Lecture.lieuxProches(o)
+    }
+
+    /** places/near (ou places/status) dit que la bibliothèque d'igor-geo est vide : une liste vide n'y veut rien dire. */
+    fun bibliothequeVide(e: kotlinx.serialization.json.JsonElement): Boolean = texte((e as? JsonObject)?.get("library")) == "empty"
+
+    /** Les genres que l'on reconnaît à un mot tapé (pour les essais : leurs sortes sont celles d'igor-geo). */
+    internal val genresTapes: Collection<GenreCherche> get() = MOTS.values.toSet()
+
     // --- le mot tapé ---
 
     private val ARTICLES = setOf("un", "une", "des", "la", "le", "les", "l", "du", "de", "d")
@@ -149,7 +205,7 @@ object ZoneRecherche {
 
     // --- les services d'igor-geo ---
 
-    /** Le genre d'igor-geo (car_pois, car_nearby) → la sous-classe d'Igor (l'épingle, le filtre). */
+    /** Le genre d'igor-geo (car_pois) → la sous-classe d'Igor (l'épingle, le filtre). */
     val SOUS_CLASSE_DE_SORTE: Map<String, String> = mapOf(
         "fuel" to "fuel", "charging" to "charging_station", "parking" to "parking", "toilets" to "toilets", "pharmacy" to "pharmacy",
         "restaurant" to "restaurant", "cafe" to "cafe", "supermarket" to "supermarket", "bakery" to "bakery", "hotel" to "hotel",
@@ -174,25 +230,6 @@ object ZoneRecherche {
             val sous = SOUS_CLASSE_DE_SORTE[texte(x["kind"]).orEmpty()] ?: return@mapNotNull null
             val nom = texte(x["label"]).orEmpty().ifBlank { texte(x["brand"]).orEmpty() }.trim().take(80)
             Lieu("tt:" + (texte(x["id"]) ?: "%.5f,%.5f".format(Locale.ROOT, p.lat, p.lon)).take(64), p, sous, sous, nom, 3)
-        }
-    }
-
-    /** Les données de call/car_nearby (OpenStreetMap, autour d'un point) : le plus que le service rend, 15. */
-    fun demandeProches(centre: PointGeo, sorte: String): JsonObject = JsonObject(mapOf(
-        "kind" to JsonPrimitive(sorte), "count" to JsonPrimitive(15),
-        "latitude" to JsonPrimitive(centre.lat), "longitude" to JsonPrimitive(centre.lon),
-    ))
-
-    /** La réponse de car_nearby ; null si le service refuse (OpenStreetMap occupé, pas d'internet). */
-    fun lieuxDeProches(o: JsonObject, sorte: String): List<Lieu>? {
-        if (texte(o["ok"]) != "true") return null
-        val sous = SOUS_CLASSE_DE_SORTE[sorte] ?: return emptyList()
-        return (o["places"] as? JsonArray).orEmpty().mapNotNull { e ->
-            val x = e as? JsonObject ?: return@mapNotNull null
-            val p = point(x) ?: return@mapNotNull null
-            val nom = texte(x["name"]).orEmpty().ifBlank { texte(x["brand"]).orEmpty() }.trim().take(80)
-            val infos = listOfNotNull(texte(x["opening_hours"])?.let { "opening_hours" to it }).toMap()
-            Lieu("osm:%.5f,%.5f".format(Locale.ROOT, p.lat, p.lon), p, sous, sous, nom, 3, infos)
         }
     }
 

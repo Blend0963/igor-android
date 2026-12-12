@@ -59,6 +59,7 @@ import work.igor.explorer.ecrans.etat.inviteMonLieu
 import work.igor.explorer.ecrans.etat.monLieu
 import work.igor.explorer.ecrans.etat.nomMonLieu
 import work.igor.explorer.ecrans.etat.retireMonLieu
+import work.igor.explorer.ecrans.etat.peutRetirerMonLieu
 import work.igor.explorer.ecrans.etat.toucheMonLieu
 import work.igor.explorer.ecrans.ui.LienTexte
 import work.igor.explorer.ecrans.ui.Barlow
@@ -207,7 +208,8 @@ fun SectionMesLieux(etat: ExplorerEtat, ici: PointGeo?, mode: ModeDeplacement) {
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Texte(nomMonLieu(p), Couleurs.sourd, 13.sp)
             LienTexte("Changer") { etat.changeMonLieu(p) }
-            LienTexte("Retirer", Couleurs.rouge) { etat.retireMonLieu(p) }
+            // « Retirer » seulement pour une place gardée (la maison de Home Assistant ne se retire pas d'ici).
+            if (remember(mes, p) { etat.peutRetirerMonLieu(p) }) LienTexte("Retirer", Couleurs.rouge) { etat.retireMonLieu(p) }
             LienTexte("Annuler", Couleurs.pale) { etat.annuleMonLieu() }
         }
     }

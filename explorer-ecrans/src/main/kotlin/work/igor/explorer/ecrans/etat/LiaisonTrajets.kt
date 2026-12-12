@@ -57,7 +57,7 @@ class LiaisonTrajets(
     private val reglages get() = etat.carte.reglages
     private fun allume(c: Calque) = reglages.map { c in it.calques }.distinctUntilChanged()
     private fun vue(c: CameraCarte): Vue = taille().let { (w, h) -> Carreaux.vue(c.centre, c.zoom, w, h) }
-    /** La zone que l'écran montre vraiment, la carte penchée et tournée comprises (ZoneVisible) : pour les stations. */
+    /** La boîte de la zone que l'écran montre vraiment, la carte penchée et tournée comprises (ZoneVisible) : les carreaux. */
     private fun zoneVue(c: CameraCarte): Vue = taille().let { (w, h) -> ZoneVisible.vue(c.centre, c.zoom, c.cap, c.inclinaison, w, h) }
 
     suspend fun suis() = coroutineScope {
@@ -144,7 +144,13 @@ class LiaisonTrajets(
         carte.lignes(Couche.TRANSPORTS_LIGNES, if (!lignes) emptyList() else d.lignes.flatMapIndexed { i, l ->
             l.traces.mapIndexed { j, tr -> LigneCarte("tl-$i-$j-${l.id}", tr, l.couleur, Gares.largeur(l.mode, z), lisere = Gares.LISERE, texte = Gares.numero(l, z)) }
         })
-        val vues = if (!stations || cam == null) emptyList() else Gares.aMontrer(d.stations, z, zoneVue(cam))
+        val vues = if (!stations || cam == null) emptyList() else {
+            // Le trapèze vraiment vu (penchée, tournée) ; au-delà du plafond, le premier plan d'abord : les plus proches
+            // du centre de la caméra, ou de l'utilisateur s'il est dans la zone (relecture du 13 décembre).
+            val zone = taille().let { (w, h) -> ZoneVisible.coins(cam.centre, cam.zoom, cam.cap, cam.inclinaison, w, h) }
+            val ici = etat.carte.position.value?.point
+            Gares.aMontrer(d.stations, z, zone, if (ici != null && ZoneVisible.contient(zone, ici)) ici else cam.centre)
+        }
         carte.points(Couche.TRANSPORTS_ARRETS, vues.map { s ->
             PointCarte(Gares.id(s), s.position, Gares.couleurEpingle(s.mode), Gares.picto(s.mode),
                 forme = Famille.TRANSPORT, zoomMin = Gares.zoomMin(s.mode), priorite = Gares.priorite(s.mode))
