@@ -3,7 +3,6 @@ package work.igor.explorer.ecrans.panneaux
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.guidage.Choix
 import work.igor.commun.explorer.guidage.Evitement
+import work.igor.commun.explorer.guidage.ItineraireTransports
 import work.igor.commun.explorer.guidage.ModeTrajet
 import work.igor.explorer.ecrans.etat.chercherEtape
 import work.igor.explorer.ecrans.etat.ChoixVu
@@ -45,7 +47,7 @@ import work.igor.explorer.ecrans.ui.Section
 import work.igor.explorer.ecrans.ui.Texte
 
 /**
- * Le choix de l'itinéraire (croquis 59, image 6) : les modes, deux ou trois choix (le choisi en bleu) avec leurs puces
+ * Le choix de l'itinéraire (croquis 59, image 6 ; croquis 122 en transports) : les modes, deux ou trois choix (le choisi en bleu) avec leurs puces
  * (radars, bouchons, gazole, péage, ZFE, météo) et leur coût, puis les évitements et les étapes ; le départ compté, « Annuler » et « Partir » restent en bas
  * (PiedPanneauItineraires).
  */
@@ -61,15 +63,34 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val evites by it.evites.collectAsState()
     val destination by it.destination.collectAsState()
 
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ModeTrajet.entries.forEach { m -> Puce(m.nom, m.picto, m == mode, Couleurs.accent) { it.changeMode(m) } }
+    val detail by it.detail.collectAsState()
+    // Le détail d'une option en transports (croquis 122, écrans 3 et 4) : son en-tête et la frise du trajet.
+    val ouverte = detail?.let { i -> choix.getOrNull(i) }
+    val dt = ouverte?.option?.route?.transports
+    if (mode == ModeTrajet.TRANSPORTS && ouverte != null && dt != null) {
+        EnTeteDetailTransports(ouverte.option.route, dt)
+        // La frise compacte (croquis 122, écran 3) : les premiers pas, la carte reste visible ; « Tout le trajet » déplie le reste.
+        val pas = ItineraireTransports.frise(dt, destination?.nom ?: "Arrivée")
+        var tout by remember(detail) { mutableStateOf(false) }
+        FriseTransports(if (tout || pas.size <= PAS_COMPACTS + 1) pas else pas.take(PAS_COMPACTS))
+        if (!tout && pas.size > PAS_COMPACTS + 1) {
+            Row(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { tout = true }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Texte("Tout le trajet · ${pas.size - PAS_COMPACTS} étapes de plus", Couleurs.accent, 14.sp, poids = FontWeight.Medium, lignes = 1)
+                Picto("chevron-down", Couleurs.accent, 18.dp)
+            }
+        }
+        return
     }
+    ModesDeTrajet(mode) { m -> it.changeMode(m) }
     Spacer(Modifier.height(12.dp))
     when {
         enCours && choix.isEmpty() -> Texte("Calcul des itinéraires…", Couleurs.pale, 15.sp, Modifier.padding(vertical = 18.dp))
         erreur != null && choix.isEmpty() -> Texte(erreur!!, Couleurs.ambre, 15.sp, Modifier.padding(vertical = 18.dp))
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // En transports (igor-geo 0.85) : les options du croquis 122 ; un igor-geo plus ancien garde les cartes d'avant.
+    if (mode == ModeTrajet.TRANSPORTS && choix.any { c -> c.option.route.transports != null }) ListeTransports(choix, choisi, it::voirDetail)
+    else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         choix.forEachIndexed { i, c -> CarteChoix(c, i == choisi, mode) { it.choisis(i) } }
     }
     // Le départ compté, Annuler et Partir : fixés en bas de la feuille (PiedPanneauItineraires), jamais à faire défiler.
@@ -118,6 +139,14 @@ fun PiedPanneauItineraires(etat: ExplorerEtat) {
     val choix by it.choix.collectAsState()
     val choisi by it.choisi.collectAsState()
     val departDans by it.departDans.collectAsState()
+    val mode by it.mode.collectAsState()
+    val detail by it.detail.collectAsState()
+    // En transports (croquis 122) : la liste mène au détail d'une option, le détail à « Démarrer ».
+    if (mode == ModeTrajet.TRANSPORTS && choix.any { c -> c.option.route.transports != null }) {
+        if (detail != null) PiedDetailTransports(onListe = { it.detail.value = null }, onDemarrer = it::partir)
+        else PiedItineraires(partirPossible = true, departDans = null, onAnnuler = { etat.retour() }, onPartir = { it.voirDetail(choisi) }, libelle = "Voir le trajet")
+        return
+    }
     departDans?.let { n -> CompteARebours(n, choix.getOrNull(choisi)?.option?.libelle, it::attends) }
     PiedItineraires(partirPossible = choix.isNotEmpty(), departDans = departDans, onAnnuler = { etat.retour() }, onPartir = it::partir)
 }
@@ -145,7 +174,7 @@ internal fun CompteARebours(secondes: Int, libelle: String?, onAttendre: () -> U
 
 /** « Annuler » (retour à l'étape d'avant) et « Partir » ; pendant le compte, « Partir » montre les secondes. */
 @Composable
-internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnuler: () -> Unit, onPartir: () -> Unit) {
+internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnuler: () -> Unit, onPartir: () -> Unit, libelle: String = "Partir") {
     val forme = RoundedCornerShape(16.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.weight(0.42f).height(54.dp).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme)
@@ -158,7 +187,7 @@ internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnule
             val c = if (partirPossible) Couleurs.accentEncre else Couleurs.sourd
             Picto("navigation-variant", c, 22.dp)
             Spacer(Modifier.width(8.dp))
-            Texte(if (departDans != null) "Partir · $departDans s" else "Partir", c, 17.sp, poids = FontWeight.Medium)
+            Texte(if (departDans != null) "$libelle · $departDans s" else libelle, c, 17.sp, poids = FontWeight.Medium)
         }
     }
 }
@@ -210,3 +239,6 @@ internal fun Puce(nom: String, picto: String?, allume: Boolean, k: Color, onClic
         Texte(nom, if (allume) Couleurs.texte else Couleurs.pale, 14.sp, lignes = 1)
     }
 }
+
+/** Les pas de la frise montrés dans le détail avant « Tout le trajet » (croquis 122, écran 3 : jusqu'à la première correspondance). */
+private const val PAS_COMPACTS = 4

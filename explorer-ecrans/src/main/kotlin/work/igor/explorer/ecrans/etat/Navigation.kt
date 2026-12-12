@@ -514,6 +514,7 @@ class Navigation(
         carte.points(Couche.RADARS, emptyList()); carte.points(Couche.STATIONS, emptyList())
         carte.repere(false)
         transports.demarre(tr, d.nom)
+        gu.detailTransports.value = tr
         gu.transports.value = dernier?.let { p -> transports.recoit(p.point, horloge())?.also { (_, a) -> a.forEach(::dis) }?.first }
         etat.carte.suivre()
     }
@@ -538,7 +539,7 @@ class Navigation(
         gu.confirmeArret.value = false
         if (guide == null && !gu.actif.value) { videChoix(); return }
         guide = null; option = null; options = emptyList()
-        transports.arrete(); gu.transports.value = null
+        transports.arrete(); gu.transports.value = null; gu.detailTransports.value = null
         estime.oublie()
         gu.actif.value = false
         jonctions.oublie(); gu.jonction.value = null; etat.carte.poseZoomJonction(null)

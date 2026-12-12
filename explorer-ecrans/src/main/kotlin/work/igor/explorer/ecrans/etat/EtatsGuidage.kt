@@ -174,6 +174,8 @@ class EtatGuidage {
     val vitesseKmh = MutableStateFlow<Int?>(null)
     /** En route en transports (croquis 122, écran 5) : la consigne, les arrêts, l'arrivée ; null hors transports (le bandeau sert alors). */
     val transports = MutableStateFlow<work.igor.commun.explorer.guidage.EnRouteTransports?>(null)
+    /** Le trajet en transports suivi (sa frise dans la feuille du guidage) ; null hors transports. */
+    val detailTransports = MutableStateFlow<work.igor.commun.explorer.DetailTransports?>(null)
     val limitation = MutableStateFlow<Limitation?>(null)
     val radar = MutableStateFlow<AlerteRadar?>(null)
     val reperes = MutableStateFlow<List<Repere>>(emptyList())

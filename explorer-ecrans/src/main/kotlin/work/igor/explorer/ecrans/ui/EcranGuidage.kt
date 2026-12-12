@@ -74,6 +74,10 @@ import work.igor.explorer.ecrans.etat.Panneau
 /** Tout le guidage par-dessus la carte ; [large] : l'autoradio (le virage à gauche, l'arrivée à droite). */
 @Composable
 fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifier, boutons: @Composable (Modifier) -> Unit) {
+    // En transports (croquis 122, écran 5) : leur écran, sans bandeau voiture ni vitesse.
+    val enTransports by etat.guidage.transports.collectAsState()
+    val trajetTransports by etat.guidage.detailTransports.collectAsState()
+    if (trajetTransports != null || enTransports != null) { EcranTransports(etat, enTransports, large, haut, bas, boutons); return }
     val g = etat.guidage
     val bandeau by g.bandeau.collectAsState()
     val restant by g.restant.collectAsState()
@@ -200,7 +204,7 @@ private fun Arrivee(r: Restant?) {
 
 /** La voix (Tout, Alertes, Muet : un appui passe au suivant) et Arrêter. */
 @Composable
-private fun BoutonsDuGuidage(etat: ExplorerEtat, taille: Dp) {
+internal fun BoutonsDuGuidage(etat: ExplorerEtat, taille: Dp) {
     val voix by etat.voix.mode.collectAsState()
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Rond(when (voix) { ModeVoix.TOUT -> "volume-high"; ModeVoix.ALERTES -> "volume-medium"; ModeVoix.MUET -> "volume-off" },
