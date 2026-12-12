@@ -92,10 +92,11 @@ class TrajetsEtatTest {
             assertEquals("#E2231A", it.couleur); assertEquals(Gares.LISERE, it.lisere); assertEquals("A", it.texte)
         }
         // La station : une épingle des transports (croquis 108 : la forme et la couleur de son mode), le pictogramme de son mode, pas
-        // de bulle ni d'insigne ; ses lignes dessous de près seulement.
+        // de bulle ni d'insigne, rien d'écrit dessous ; la gare dessinée devant les autres.
         c.points[Couche.TRANSPORTS_ARRETS]!!.single().let {
             assertEquals(Famille.TRANSPORT, it.forme); assertEquals("train", it.picto); assertEquals("#4A586E", it.couleur)
             assertNull(it.insigne); assertNull(it.rayonDp); assertNull(it.titre); assertEquals(Gares.ZOOM_GARES, it.zoomMin!!, 0.0)
+            assertEquals(Gares.priorite("rer"), it.priorite!!, 0.0)
         }
         assertTrue(e.transports.insignes.value)
         assertTrue(c.lieuxDuFond!!.third)
@@ -109,15 +110,18 @@ class TrajetsEtatTest {
         assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
     }
 
-    @Test fun `stations go with the places (the Transports family), lines with the layer, all the lines written only close`() = runTest {
+    @Test fun `stations go with the places (the Transports family), lines with the layer, nothing written under them`() = runTest {
         val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
         val e = ExplorerEtat(ReglagesCarte(calques = emptySet()))
         val c = CarteFactice()
         lance(e, c, g)
-        // Le calque éteint : pas de lignes, mais les stations (famille « Transports » allumée), de près, leurs lignes dessous.
-        c.glisse(cam.copy(zoom = 15.5)); advanceTimeBy(400); runCurrent()
-        assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
-        assertEquals("A · 1", c.points[Couche.TRANSPORTS_ARRETS]!!.single().titre)
+        // Le calque éteint : pas de lignes, mais les stations (famille « Transports » allumée) ; rien d'écrit dessous, de près
+        // comme de loin (13 décembre : l'épingle du mode seule).
+        for (z in listOf(12.0, 15.2, 15.5, 18.0)) {
+            c.glisse(cam.copy(zoom = z)); advanceTimeBy(400); runCurrent()
+            assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
+            assertNull("zoom $z", c.points[Couche.TRANSPORTS_ARRETS]!!.single().titre)
+        }
         // Plus haut que 11 (croquis 108 : les gares dès 11) : plus de stations.
         c.glisse(cam.copy(zoom = 10.5)); advanceTimeBy(400); runCurrent()
         assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
@@ -133,6 +137,46 @@ class TrajetsEtatTest {
         val n = g.demandes.size
         c.glisse(cam.copy(zoom = 13.0)); advanceTimeBy(400); runCurrent()
         assertEquals(n, g.demandes.size)
+    }
+
+    /**
+     * Petite couronne (13 décembre) : une station de métro au milieu de 800 arrêts de bus d'un même carreau. Elle reste
+     * dessinée au zoom 15, et devant les bus ; aucun texte sous aucune épingle.
+     */
+    @Test fun `a metro among hundreds of buses stays drawn and on top`() = runTest {
+        val rnd = java.util.Random(7)
+        val bus = (0 until 800).joinToString(",") {
+            // Tous dans l'écran (zoom 15, à plat : ± 310 m sur ± 630 m) : plus que le plafond, le métro parmi eux.
+            val lon = defense.lon - 0.004 + rnd.nextDouble() * 0.008; val lat = defense.lat - 0.0055 + rnd.nextDouble() * 0.011
+            """{"type":"Feature","geometry":{"type":"Point","coordinates":[$lon,$lat]},"properties":{"mode":"bus","colour":"#5a7d9a","badge":"${100 + it % 90}","refs":"${100 + it % 90} · 258","lines":"[[\"bus\",\"${100 + it % 90}\",\"#5a7d9a\"]]"}}"""
+        }
+        val metro = """{"type":"Feature","geometry":{"type":"Point","coordinates":[${defense.lon},${defense.lat + 0.004}]},"properties":{"mode":"subway","colour":"#FFCE00","badge":"M","refs":"1","lines":"[[\"subway\",\"1\",\"#FFCE00\"]]"}}"""
+        // L'ordre d'igor-geo : le ferré d'abord ; ici, le métro au milieu des bus (deux carreaux mis bout à bout).
+        val tuile = """{"ok":true,"data":{"lines":[],"stations":[${bus.substringBeforeLast("},{")}},$metro,{${bus.substringAfterLast("},{")}]}}"""
+        val g = GeoTrajets(mutableMapOf("transit/lines" to tuile))
+        val e = ExplorerEtat(ReglagesCarte(calques = emptySet()))
+        val c = CarteFactice()
+        lance(e, c, g)
+        c.glisse(cam.copy(zoom = 15.0)); advanceTimeBy(400); runCurrent()
+        val points = c.points[Couche.TRANSPORTS_ARRETS]!!
+        assertEquals(Gares.MAX_STATIONS, points.size)
+        val m = points.single { it.picto == "subway-variant" }
+        assertTrue(points.filter { it.picto == "bus" }.all { it.priorite!! < m.priorite!! })
+        assertTrue(points.all { it.titre == null })
+    }
+
+    @Test fun `a station at the top of a map pitched at 60 degrees is drawn (the pitched view, not the flat one)`() = runTest {
+        // 650 m au nord du centre, au zoom 17 : en haut de l'écran penché à 60°, hors de la vue à plat même élargie (470 m).
+        val haut = """{"type":"Feature","geometry":{"type":"Point","coordinates":[${defense.lon},${defense.lat + 650 / 111_320.0}]},"properties":{"mode":"rer","colour":"#E2231A","badge":"A","refs":"A","lines":"[[\"rer\",\"A\",\"#E2231A\"]]"}}"""
+        val g = GeoTrajets(mutableMapOf("transit/lines" to """{"ok":true,"data":{"lines":[],"stations":[$haut]}}"""))
+        val e = ExplorerEtat(ReglagesCarte(calques = emptySet()))
+        val c = CarteFactice()
+        lance(e, c, g)
+        c.glisse(cam.copy(zoom = 17.0, inclinaison = 60.0)); advanceTimeBy(400); runCurrent()
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        // Tournée vers l'est, la station est hors de l'écran : plus dessinée.
+        c.glisse(cam.copy(zoom = 17.0, cap = 90.0, inclinaison = 60.0)); advanceTimeBy(400); runCurrent()
+        assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
     }
 
     @Test fun `a station touched opens its sheet, its departures read every 30 s while open`() = runTest {

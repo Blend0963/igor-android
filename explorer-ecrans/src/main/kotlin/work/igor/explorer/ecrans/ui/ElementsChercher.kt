@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,11 +129,15 @@ fun Mot(t: String, modifier: Modifier = Modifier) = Texte(t, Couleurs.pale, 14.s
 
 /** Une case « Mes lieux » : pictogramme, nom, détail. */
 @Composable
-fun CaseMesLieux(nom: String, detail: String, picto: String, modifier: Modifier = Modifier, actif: Boolean = false, onClick: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun CaseMesLieux(
+    nom: String, detail: String, picto: String, modifier: Modifier = Modifier, actif: Boolean = false,
+    onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
     val forme = RoundedCornerShape(14.dp)
     Column(
         modifier.clip(forme).background(Couleurs.carte2).let { if (actif) it.border(1.dp, Couleurs.accent.copy(alpha = 0.55f), forme) else it }
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)
+            .combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)
             .semantics { contentDescription = "$nom, $detail" },
     ) {
         Picto(picto, Couleurs.pale, 20.dp)

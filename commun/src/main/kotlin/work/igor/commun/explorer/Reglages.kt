@@ -11,14 +11,16 @@ enum class Calque(val cle: String, val nom: String, val detail: String) {
 }
 
 /**
- * Les réglages de la carte que l'on garde (préférences de l'appareil) : calques, vue 2D ou 3D, zoom aux carrefours.
- * En texte : « v=3;calques=trafic,trajets;vue=3d ». Une partie illisible reprend sa valeur par défaut, sans perdre les
+ * Les réglages de la carte que l'on garde (préférences de l'appareil) : calques, vue 2D ou 3D, zoom aux carrefours,
+ * vue satellite. En texte : « v=3;calques=trafic,trajets;vue=3d » (« ;carrefour=non », « ;satellite=oui » s'ils
+ * changent du défaut). Une partie illisible reprend sa valeur par défaut, sans perdre les
  * autres.
  *
  * Plus de thème ni d'éclairage (croquis 119, 12 décembre 2026) : la carte est toujours Mapbox Standard, éclairée selon le
  * soleil (Eclairage.AUTO). Le relief est un calque comme les autres, mais jamais gardé : coupé à chaque ouverture
  * d'Explorer. Les réglages d'avant (v=1, v=2 : « theme=… », « eclairage=… », « perso=… », « relief=… ») se relisent
- * sans erreur : ces parties sont oubliées, le reste gardé.
+ * sans erreur : ces parties sont oubliées, le reste gardé. Ceux d'avant la vue satellite (12 décembre) se relisent
+ * satellite coupé.
  */
 data class ReglagesCarte(
     /** Les calques allumés ; [Calque.RELIEF] peut y être pendant une ouverture, jamais dans le texte gardé. */
@@ -26,12 +28,14 @@ data class ReglagesCarte(
     val vue3d: Boolean = true,
     /** Aux ronds-points et sorties, la carte se pose à plat sur l'intersection (croquis 86) ; « carrefour=non » le coupe. */
     val zoomCarrefour: Boolean = true,
+    /** La vue satellite (Calques, 12 décembre 2026) : le style Mapbox Standard Satellite ; coupée par défaut, gardée. */
+    val satellite: Boolean = false,
 ) {
     fun enTexte(): String = listOf(
         "v=3",
         "calques=" + Calque.entries.filter { it in calques && it != Calque.RELIEF }.joinToString(",") { it.cle },
         "vue=" + if (vue3d) "3d" else "2d",
-    ).plus(listOfNotNull("carrefour=non".takeIf { !zoomCarrefour })).joinToString(";")
+    ).plus(listOfNotNull("carrefour=non".takeIf { !zoomCarrefour }, "satellite=oui".takeIf { satellite })).joinToString(";")
 
     fun avec(calque: Calque, allume: Boolean): ReglagesCarte = copy(calques = if (allume) calques + calque else calques - calque)
 
@@ -50,6 +54,7 @@ data class ReglagesCarte(
                 calques = (calques ?: d.calques) - Calque.RELIEF,
                 vue3d = when (parts["vue"]) { "2d" -> false; "3d" -> true; else -> d.vue3d },
                 zoomCarrefour = parts["carrefour"] != "non",
+                satellite = parts["satellite"] == "oui",
             )
         }
     }

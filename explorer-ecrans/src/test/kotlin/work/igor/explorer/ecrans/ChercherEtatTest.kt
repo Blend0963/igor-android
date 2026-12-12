@@ -34,6 +34,7 @@ import work.igor.commun.explorer.FiltreAutour
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.ModeDeplacement
 import work.igor.commun.explorer.PaletteExplorer
+import work.igor.commun.explorer.PlaceNommee
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ResultatRecherche
 import work.igor.explorer.ecrans.carte.CameraCarte
@@ -61,6 +62,13 @@ import work.igor.explorer.ecrans.etat.demandeAIgor
 import work.igor.explorer.ecrans.etat.ecrit
 import work.igor.explorer.ecrans.etat.ouvreCategorie
 import work.igor.explorer.ecrans.etat.ouvreFiche
+import work.igor.explorer.ecrans.etat.annuleMonLieu
+import work.igor.explorer.ecrans.etat.appuiLongMonLieu
+import work.igor.explorer.ecrans.etat.changeMonLieu
+import work.igor.explorer.ecrans.etat.inviteMonLieu
+import work.igor.explorer.ecrans.etat.retireMonLieu
+import work.igor.explorer.ecrans.etat.peutRetirerMonLieu
+import work.igor.explorer.ecrans.etat.toucheMonLieu
 import java.time.LocalDateTime
 
 /** igor-geo en mémoire : une réponse par chemin (ou service), chaque demande notée. */
@@ -91,6 +99,14 @@ class GeoFactice : Geo {
     fun nombre(prefixe: String) = demandes.count { it.startsWith(prefixe) }
 }
 
+/** Le même igor-geo, mais places/box répond après [attente] ms (Overpass lent). */
+class GeoLent(private val g: GeoFactice, var attente: Long = 3_000) : Geo by g {
+    override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement {
+        if (chemin == "places/box") kotlinx.coroutines.delay(attente)
+        return g.get(chemin, parametres)
+    }
+}
+
 /**
  * Igor en mémoire : chaque phrase demandée notée ; une réponse null, c'est un site trop ancien pour la route des phrases.
  * [lieu] : la réponse de la route du lieu touché (les faits notés dans [faits]) ; null : un site qui ne l'a pas encore.
@@ -115,13 +131,13 @@ class ChercherEtatTest {
 
     private class Banc(val e: ExplorerEtat, val geo: GeoFactice, val carte: CarteFactice, val igor: IgorFactice, val memoire: MemoireEnRam)
 
-    private fun TestScope.banc(igorOn: Boolean = true, position: PointGeo? = paris, igor: IgorFactice = IgorFactice()): Banc {
+    private fun TestScope.banc(igorOn: Boolean = true, position: PointGeo? = paris, igor: IgorFactice = IgorFactice(), relais: (GeoFactice) -> Geo = { it }): Banc {
         val b = Banc(ExplorerEtat(), GeoFactice(), CarteFactice(), igor, MemoireEnRam())
         b.geo.reponses["places/near"] = { """{"ok":true,"places":[$zinc]}""" }
         b.geo.reponses["places/info"] = { """{"ok":true,"place":$zinc}""" }
         b.geo.reponses["place/more"] = { """{"ok":true,"fsq":{"rating":8.8,"price":"€€","open_now":true},"web":null,"keys":{"foursquare":true,"tavily":false}}""" }
         b.geo.refus["saved"] = 404
-        val m = MoteurChercher(b.e, b.geo, b.carte, if (igorOn) b.igor else null, b.memoire, horloge = { currentTime + 1_000_000_000L }, maintenant = { soir })
+        val m = MoteurChercher(b.e, relais(b.geo), b.carte, if (igorOn) b.igor else null, b.memoire, horloge = { currentTime + 1_000_000_000L }, maintenant = { soir })
         if (position != null) b.e.carte.recoitPosition(PositionCarte(position, null, 0.0, 8.0, 0L))
         backgroundScope.launch { m.suis() }
         runCurrent()
@@ -157,8 +173,8 @@ class ChercherEtatTest {
     @Test fun `a tile around you shows its places, on the map too`() = runTest {
         val b = banc()
         b.e.ouvreCategorie(Categorie.RESTAURANTS); runCurrent()
-        val d = b.geo.demandes.last { it.startsWith("GET places/near") }
-        assertTrue(d, d.contains("r=2000") && d.contains("n=30") && d.contains("s=restaurant,fast_food,food_court"))
+        val d = b.geo.demandes.first { it.startsWith("GET places/near") }
+        assertTrue(d, d.contains("r=2000") && d.contains("n=60") && d.contains("s=restaurant,fast_food,food_court"))
         assertEquals(listOf("Le Petit Zinc"), b.e.recherche.lieuxCategorie.value.map { it.nom })
         // Comme sur le site : une épingle, la forme et la couleur de sa famille.
         b.carte.points[Couche.CATEGORIES]!!.single().let {
@@ -169,6 +185,171 @@ class ChercherEtatTest {
         // Randos allume aussi les sentiers.
         b.e.ouvreCategorie(Categorie.RANDOS); runCurrent()
         assertTrue(work.igor.commun.explorer.Calque.SENTIERS in b.e.carte.reglages.value.calques)
+    }
+
+    // --- la recherche dans la zone regardée (12 décembre) ---
+    private val lyon = PointGeo(45.7640, 4.8357)
+    private fun pharmacie(id: String, nordM: Double, nom: String = "Pharmacie $id") =
+        Lieu("mbx:$id", PointGeo(lyon.lat + nordM / 111_320.0, lyon.lon), "pharmacy", "pharmacy", nom, 3)
+    /** igor-geo tel qu'il est : la bibliothèque de places/near n'est plus fabriquée (option places_build), pas de clé TomTom. */
+    private fun Banc.igorGeoReel() {
+        geo.reponses["places/near"] = { """{"ok":true,"library":"empty","places":[]}""" }
+        geo.refus["places/box"] = 404 // un igor-geo plus ancien que la 0.84.0
+        geo.reponses["call/car_pois"] = { """{"ok":false,"error":"pas de clé TomTom"}""" }
+        geo.reponses["call/car_nearby"] = { """{"ok":false,"error":"recherche impossible pour l'instant (service OpenStreetMap occupé ou pas d'internet)"}""" }
+    }
+
+    @Test fun `a tile looks where the map looks - the zone's pharmacies, even with igor-geo's library empty`() = runTest {
+        val b = banc() // l'utilisateur est à Paris ; il regarde Lyon
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = (1..6).map { pharmacie("$it", it * 140.0) } + Lieu("mbx:c", lyon, "cafe", "cafe", "Le Comptoir", 3)
+        b.e.carte.cameraBougee(CameraCarte(lyon, 15.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals((1..6).map { "Pharmacie $it" }, b.e.recherche.lieuxCategorie.value.map { it.nom })
+        assertNull(b.e.recherche.message.value)
+        // Autour du centre de l'écran, pas de l'utilisateur ; la liste mesure depuis là.
+        assertEquals(lyon, b.carte.demandesAutour.last().first)
+        assertTrue(b.geo.demandes.last { it.startsWith("GET places/near") }.contains("p=45.76400,4.83570"))
+        assertEquals(lyon, b.e.recherche.origine.value)
+        assertEquals(6, b.carte.points[Couche.CATEGORIES]!!.size)
+    }
+
+    @Test fun `zoomed in tight, the search widens by steps around the centre, then the map zooms out on the results`() = runTest {
+        val b = banc(position = null)
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = listOf(pharmacie("1", 60.0), pharmacie("2", -400.0)) + (3..6).map { pharmacie("$it", 2_000.0 + it * 50) }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 19.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals(listOf(1_000, 3_000), b.carte.demandesAutour.map { it.second })
+        assertEquals(6, b.e.recherche.lieuxCategorie.value.size)
+        assertEquals("Pharmacie 1", b.e.recherche.lieuxCategorie.value.first().nom)
+        // Les résultats ne tiennent pas dans l'écran (zoom 19) : la carte se cadre sur eux et sur le centre regardé.
+        assertEquals(7, b.carte.cadre.size)
+        assertTrue(lyon in b.carte.cadre)
+    }
+
+    @Test fun `results already on screen do not move the map, and the user in the zone is the reference`() = runTest {
+        val ici = PointGeo(lyon.lat - 300 / 111_320.0, lyon.lon)
+        val b = banc(position = ici)
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = (1..5).map { pharmacie("$it", it * 100.0 - 300.0) }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 14.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals(ici, b.e.recherche.origine.value)
+        assertEquals("Pharmacie 1", b.e.recherche.lieuxCategorie.value.first().nom)
+        assertTrue(b.carte.cadre.isEmpty())
+    }
+
+    @Test fun `TomTom (car_pois) fills in what the map tiles do not know - car_nearby is never asked`() = runTest {
+        val b = banc()
+        b.igorGeoReel()
+        b.geo.reponses["call/car_pois"] = { p -> """{"ok":true,"source":"tomtom","pois":[{"id":"tt1","kind":"pharmacy","lat":${p["latitude"]},"lon":${p["longitude"]},"label":"Pharmacie TomTom","brand":""}]}""" }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 11.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        val d = b.geo.demandes.first { it.startsWith("CALL car_pois") }
+        assertTrue(d, d.contains("\"latitude\":45.764") && d.contains("\"kinds\":\"pharmacy\""))
+        assertEquals(listOf("Pharmacie TomTom"), b.e.recherche.lieuxCategorie.value.map { it.nom })
+        // car_nearby cherche le long de l'itinéraire de la voiture et écrase son choix vocal : jamais d'ici.
+        assertEquals(0, b.geo.nombre("CALL car_nearby"))
+        // Rien nulle part : dit, sans « autour de vous ».
+        b.igorGeoReel()
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertTrue(b.e.recherche.lieuxCategorie.value.isEmpty())
+        assertEquals(work.igor.commun.explorer.ZoneRecherche.RIEN, b.e.recherche.message.value)
+        assertEquals(0, b.geo.nombre("CALL car_nearby"))
+    }
+
+    @Test fun `igor-geo's box route is asked first at each step, with the step's box - and skipped once it answers 404`() = runTest {
+        val b = banc(position = null)
+        b.igorGeoReel()
+        b.geo.refus.remove("places/box")
+        val boite = """{"id":"n77","lat":45.7650,"lon":4.8360,"class":"shop","subclass":"pharmacy","name":"Grande Pharmacie de la Place des Terreaux","rank":3,"opening_hours":"Mo-Sa 09:00-19:30"}"""
+        b.geo.reponses["places/box"] = { """{"ok":true,"source":"overpass","bbox":[45.75,4.82,45.77,4.85],"reduced":false,"sortes":["pharmacy","chemist"],"ignored":[],"total":1,"truncated":false,"places":[$boite]}""" }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 19.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        val boites = b.geo.demandes.filter { it.startsWith("GET places/box ") }
+        assertEquals(4, boites.size) // un par palier (1 lieu : jamais assez)
+        val premiere = b.geo.demandes.indexOfFirst { it.startsWith("GET places/") }
+        assertTrue(b.geo.demandes[premiere].startsWith("GET places/box "))
+        assertTrue(boites[0], boites[0].contains("s=pharmacy,chemist&n=60"))
+        // La bibliothèque d'igor-geo est vide (library: empty) : places/near n'est demandé qu'une fois.
+        assertEquals(1, b.geo.nombre("GET places/near "))
+        val (sud, ouest, nord, est) = Regex("bbox=([^&]+)").find(boites[0])!!.groupValues[1].split(",").map { it.toDouble() }
+        assertEquals(2 * 1_000.0, (nord - sud) * 111_320.0, 20.0) // le palier de 1 km, autour du centre
+        assertTrue(sud < lyon.lat && lyon.lat < nord && ouest < lyon.lon && lyon.lon < est)
+        assertEquals(listOf("Grande Pharmacie de la Place des Terreaux"), b.e.recherche.lieuxCategorie.value.map { it.nom })
+        assertEquals("Mo-Sa 09:00-19:30", b.e.recherche.lieuxCategorie.value.single().infos["opening_hours"])
+        // Occupée (503) ou « ok » faux : repli sur les autres sources pour cette recherche, redemandée à la suivante.
+        b.geo.refus["places/box"] = 503
+        b.carte.lieuxDuMoteur = (1..5).map { pharmacie("$it", it * 100.0) }
+        val avant = b.geo.nombre("GET places/box ")
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals(5, b.e.recherche.lieuxCategorie.value.size)
+        assertEquals(avant + 1, b.geo.nombre("GET places/box "))
+        b.geo.refus.remove("places/box")
+        b.geo.reponses["places/box"] = { """{"ok":false,"error":"lieux indisponibles pour l'instant","places":[]}""" }
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals(5, b.e.recherche.lieuxCategorie.value.size)
+        assertEquals(avant + 2, b.geo.nombre("GET places/box "))
+        // Une route absente (igor-geo plus ancien) : repli propre, et plus demandée ensuite.
+        b.geo.refus["places/box"] = 404
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals(5, b.e.recherche.lieuxCategorie.value.size)
+        val apres = b.geo.nombre("GET places/box ")
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals(apres, b.geo.nombre("GET places/box "))
+        assertEquals(5, b.e.recherche.lieuxCategorie.value.size)
+    }
+
+    @Test fun `a slow box route does not hold back the other sources - they show first, the box joins later`() = runTest {
+        var lent: GeoLent? = null
+        val b = banc(position = null, relais = { g -> GeoLent(g).also { lent = it } })
+        b.igorGeoReel()
+        b.geo.refus.remove("places/box")
+        b.carte.lieuxDuMoteur = listOf(pharmacie("1", 100.0))
+        b.geo.reponses["places/box"] = { """{"ok":true,"places":[{"id":"n9","lat":45.7650,"lon":4.8360,"class":"pharmacy","subclass":"pharmacy","name":"Pharmacie de la Boite","rank":3}]}""" }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 15.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertTrue(b.e.recherche.lieuxCategorie.value.any { it.nom == "Pharmacie 1" })
+        assertTrue(b.e.recherche.lieuxCategorie.value.none { it.nom == "Pharmacie de la Boite" })
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(b.e.recherche.lieuxCategorie.value.any { it.nom == "Pharmacie de la Boite" })
+        // Trop lente (au-delà de 20 s) : abandonnée, la recherche finit avec le reste.
+        lent!!.attente = 60_000
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        advanceTimeBy(25_000); runCurrent()
+        assertFalse(b.e.recherche.enCours.value)
+        assertEquals(listOf("Pharmacie 1"), b.e.recherche.lieuxCategorie.value.map { it.nom })
+    }
+
+    @Test fun `the map's own places are filtered by kind before being cut - pharmacies among hundreds of cafes`() = runTest {
+        val b = banc()
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = (1..200).map { Lieu("mbx:c$it", PointGeo(lyon.lat, lyon.lon + it / 1e5), "cafe", "cafe", "Café $it", 3) } +
+            (1..6).map { pharmacie("$it", it * 100.0) }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 15.0, 0.0, 0.0), true)
+        b.e.ouvreCategorie(Categorie.PHARMACIES); runCurrent()
+        assertEquals(6, b.e.recherche.lieuxCategorie.value.size)
+        assertEquals(1, b.carte.demandesAutour.size) // trouvées au premier palier : la carte ne s'en va pas ailleurs
+    }
+
+    @Test fun `typing a kind word searches the zone looked at, typing a name keeps the name search near the view`() = runTest {
+        val b = banc()
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = (1..5).map { pharmacie("$it", it * 100.0) }
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[{"lat":45.76,"lon":4.83,"name":"Pharmacie du Centre","address":"Lyon"}]}""" }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 15.0, 0.0, 0.0), true)
+        b.e.ecrit("pharmacies"); advanceTimeBy(700); runCurrent()
+        assertEquals(0, b.geo.nombre("CALL car_search"))
+        assertEquals("Pharmacies", b.e.recherche.genre.value?.nom)
+        assertEquals(5, b.e.recherche.lieuxCategorie.value.size)
+        assertEquals(5, b.carte.points[Couche.CATEGORIES]!!.size)
+        // Un nom précis : la recherche par nom, la zone regardée en préférence de proximité (pas la position, à Paris).
+        b.e.ecrit("pharmacie du Centre"); advanceTimeBy(700); runCurrent()
+        assertNull(b.e.recherche.genre.value)
+        assertTrue(b.carte.points[Couche.CATEGORIES]!!.isEmpty())
+        assertTrue(b.geo.demandes.last().contains("\"latitude\":45.764"))
+        assertEquals(listOf("Pharmacie du Centre"), b.e.recherche.resultats.value.map { it.nom })
     }
 
     @Test fun `a place's sheet reads igor-geo, then Igor says his word once, from facts`() = runTest {
@@ -552,6 +733,110 @@ class ChercherEtatTest {
         assertEquals("Gardé", b.e.lieu.note.value)
         b.e.basculeGarde(l); runCurrent()
         assertTrue(b.e.chercher.mesLieux.value.lieux.isEmpty())
+    }
+
+    // --- Maison et Travail depuis la recherche (12 décembre) ---
+    @Test fun `an undefined Work case asks for it - the first result chosen is kept as Work`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[{"lat":48.8421,"lon":2.3219,"name":"Tour Montparnasse","address":"33 avenue du Maine, Paris"}]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.toucheMonLieu(PlaceNommee.TRAVAIL); runCurrent()
+        assertEquals(PlaceNommee.TRAVAIL, b.e.recherche.aDefinir.value)
+        assertEquals("Votre travail : cherchez une adresse ou touchez la carte", inviteMonLieu(PlaceNommee.TRAVAIL))
+        assertEquals(Panneau.RECHERCHE, b.e.panneaux.ouvert.value)
+        b.e.ecrit("tour montparnasse"); advanceTimeBy(700); runCurrent()
+        b.e.choisisResultat(b.e.recherche.resultats.value.single()); runCurrent()
+        assertEquals("Tour Montparnasse", b.e.chercher.mesLieux.value.travail?.nom)
+        assertTrue(b.e.chercher.mesLieux.value.lieux.isEmpty()) // Travail, pas un favori de plus
+        assertEquals("Gardé comme Travail", b.e.lieu.note.value)
+        assertNull(b.e.recherche.aDefinir.value)
+        assertEquals(Panneau.LIEU, b.e.panneaux.ouvert.value)
+        // Une fois défini, la case ouvre sa fiche.
+        b.e.toucheMonLieu(PlaceNommee.TRAVAIL); runCurrent()
+        assertEquals("Tour Montparnasse", b.e.lieu.lieu.value?.nom)
+        assertNull(b.e.recherche.aDefinir.value)
+    }
+
+    @Test fun `while defining Home, a long press on the map keeps that point as Home`() = runTest {
+        val b = banc()
+        b.geo.reponses["places/near"] = { """{"ok":true,"places":[]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.toucheMonLieu(PlaceNommee.MAISON); runCurrent()
+        val ici = PointGeo(48.9012, 2.2871)
+        b.e.touche(Touche.Long(ici)); runCurrent()
+        val m = b.e.chercher.mesLieux.value.maison!!
+        assertEquals("Maison", m.nom); assertEquals(ici, m.position)
+        assertEquals("Gardé comme Maison", b.e.lieu.note.value)
+        assertNull(b.e.recherche.aDefinir.value)
+        // Sans rien à définir, un appui long ne garde rien.
+        b.e.touche(Touche.Long(PointGeo(48.80, 2.30))); runCurrent()
+        assertEquals(ici, b.e.chercher.mesLieux.value.maison!!.position)
+    }
+
+    @Test fun `a long press on a defined case offers Change or Remove`() = runTest {
+        val b = banc()
+        b.e.basculeGarde(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3), PlaceNommee.TRAVAIL); runCurrent()
+        assertEquals("Le Petit Zinc", b.e.chercher.mesLieux.value.travail?.nom)
+        // Gardé comme Travail sans être gardé avant : la fiche le propose toujours.
+        assertTrue(b.e.chercher.mesLieux.value.lieux.isEmpty())
+        b.e.appuiLongMonLieu(PlaceNommee.TRAVAIL)
+        assertEquals(PlaceNommee.TRAVAIL, b.e.recherche.menuMonLieu.value)
+        b.e.changeMonLieu(PlaceNommee.TRAVAIL)
+        assertNull(b.e.recherche.menuMonLieu.value)
+        assertEquals(PlaceNommee.TRAVAIL, b.e.recherche.aDefinir.value)
+        b.e.annuleMonLieu()
+        assertNull(b.e.recherche.aDefinir.value)
+        b.e.appuiLongMonLieu(PlaceNommee.TRAVAIL)
+        b.e.retireMonLieu(PlaceNommee.TRAVAIL); runCurrent()
+        assertNull(b.e.chercher.mesLieux.value.travail)
+        assertNull(b.e.recherche.menuMonLieu.value)
+        // Une case non définie, appuyée longtemps : la définir, directement.
+        b.e.appuiLongMonLieu(PlaceNommee.TRAVAIL)
+        assertNull(b.e.recherche.menuMonLieu.value)
+        assertEquals(PlaceNommee.TRAVAIL, b.e.recherche.aDefinir.value)
+    }
+
+    @Test fun `closing the search while defining Work cancels it - a place touched later is not kept as Work`() = runTest {
+        val b = banc()
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.toucheMonLieu(PlaceNommee.TRAVAIL); runCurrent()
+        assertTrue(b.e.retour()); runCurrent() // Retour d'Android
+        assertNull(b.e.recherche.aDefinir.value)
+        b.e.touche(Touche.Poi(Lieu("mbx:cafe", paris, "cafe", "cafe", "Café de la Gare", 3))); runCurrent()
+        assertEquals("Café de la Gare", b.e.lieu.lieu.value?.nom)
+        assertNull(b.e.chercher.mesLieux.value.travail)
+        // La croix (feuille fermée) aussi ; et un appui long ensuite ne garde rien.
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.toucheMonLieu(PlaceNommee.MAISON); runCurrent()
+        b.e.fermePanneaux(); runCurrent()
+        assertNull(b.e.recherche.aDefinir.value)
+        b.e.touche(Touche.Long(PointGeo(48.80, 2.30))); runCurrent()
+        assertNull(b.e.chercher.mesLieux.value.maison)
+        // L'attente qui traîne sans que le panneau soit là (un autre chemin) n'est pas honorée non plus.
+        b.e.recherche.aDefinir.value = PlaceNommee.TRAVAIL
+        b.e.touche(Touche.Poi(Lieu("mbx:boul", paris, "bakery", "bakery", "Boulangerie", 3))); runCurrent()
+        assertNull(b.e.chercher.mesLieux.value.travail)
+        assertNull(b.e.recherche.aDefinir.value)
+    }
+
+    @Test fun `while defining Home, a tap next to a named place keeps the tapped point, not the place`() = runTest {
+        val b = banc() // places/near répond « Le Petit Zinc », à 15 m
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.toucheMonLieu(PlaceNommee.MAISON); runCurrent()
+        val ici = PointGeo(48.8566, 2.3568)
+        b.e.touche(Touche.Carte(ici)); runCurrent()
+        val m = b.e.chercher.mesLieux.value.maison!!
+        assertEquals("Maison", m.nom); assertEquals(ici, m.position)
+    }
+
+    @Test fun `Remove is offered only for a kept place - the Home Assistant home cannot be removed here`() = runTest {
+        val b = banc()
+        b.e.chercher.maison.value = work.igor.commun.explorer.EtatMaison(work.igor.commun.explorer.ZoneMaison("zone.home", "Maison", paris, 60.0), emptyList(), emptyList())
+        b.e.appuiLongMonLieu(PlaceNommee.MAISON)
+        assertEquals(PlaceNommee.MAISON, b.e.recherche.menuMonLieu.value)
+        assertFalse(b.e.peutRetirerMonLieu(PlaceNommee.MAISON))
+        b.e.basculeGarde(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3), PlaceNommee.TRAVAIL); runCurrent()
+        assertTrue(b.e.peutRetirerMonLieu(PlaceNommee.TRAVAIL))
     }
 
     @Test fun `asking Igor on the map pins his places in cyan`() = runTest {

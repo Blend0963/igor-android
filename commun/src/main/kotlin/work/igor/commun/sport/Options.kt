@@ -15,7 +15,7 @@ import kotlinx.serialization.json.putJsonObject
  * le satellite (retour du 11 décembre au soir : Outdoors retiré ; un Outdoors gardé redevient Standard).
  */
 enum class FondSport(val titre: String, val style: String) {
-    Standard("Mapbox", "mapbox://styles/mapbox/standard"),
+    Standard("Mapbox", work.igor.commun.explorer.StylesCarte.MAPBOX_STANDARD),
     Satellite("Satellite", "mapbox://styles/mapbox/satellite-streets-v12"),
 }
 

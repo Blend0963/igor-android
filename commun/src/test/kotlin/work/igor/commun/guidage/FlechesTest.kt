@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 /** Les points d'un tracé SVG (extrémités et points de contrôle), pour vérifier que rien ne sort de la grille. */
 internal fun pointsDe(d: String): List<Pair<Double, Double>> {
@@ -81,7 +82,8 @@ class FlechesTest {
     }
 
     @Test fun `la tete de manoeuvre fait 13 de long et 19 de large, le trait 6,5`() {
-        for (p in Pictos.NOUVEAUX.filter { it != Pictos.FERRY && !Pictos.estArrivee(it) && it != Pictos.ETAPE && it != Pictos.ROND_POINT }) {
+        // Le rond-point aussi (croquis 125, Ra) : la tête de sa sortie est celle des virages.
+        for (p in Pictos.NOUVEAUX.filter { it != Pictos.FERRY && !Pictos.estArrivee(it) && it != Pictos.ETAPE }) {
             val f = Fleches.dessin(p).formes.filterIsInstance<Forme.Fleche>().single()
             assertEquals(p, 6.5, f.trait, 0.0); assertEquals(13.0, f.tete, 0.0); assertEquals(19.0, f.largeurTete, 0.0)
             val (g, pointe, dr) = teteDe(f)
@@ -154,6 +156,79 @@ class FlechesTest {
                 assertTrue("$simple $rang $angle : $q", dist(q, Pair(p.cx, p.cy)) > p.r + f.lisere / 2 + 0.5)
             }
         }
+    }
+
+    @Test fun `le peage est la fleche tout droit et une pastille euro, sans rouge ni barriere (croquis 125, Pb)`() {
+        for (simple in tailles) {
+            val d = Fleches.dessin(Pictos.PEAGE, simple)
+            assertTrue("plus de rouge, de barre blanche ni de cabine", d.formes.none { it is Forme.Trait || it is Forme.Plein || it is Forme.Rond })
+            val f = d.formes.filterIsInstance<Forme.Fleche>().single()
+            assertEquals("tout droit", "M24 44V4", f.axe)
+            assertEquals(if (simple) Fleches.TRAIT_SIMPLE else Fleches.TRAIT, f.trait, 0.0)
+            assertEquals(if (simple) 0.0 else Fleches.LISERE, f.lisere, 0.0)
+            // La pastille « € » : celle du numéro du rond-point, au même coin, peinte par-dessus.
+            val p = d.formes.last() as Forme.Pastille
+            assertEquals("€", p.texte)
+            val numero = Fleches.dessin(Pictos.ROND_POINT, simple, rang = 4).formes.last() as Forme.Pastille
+            assertEquals(numero.copy(texte = "€"), p)
+            for (q in pointsDe(f.contour)) assertTrue("$simple $q", dist(q, Pair(p.cx, p.cy)) > p.r + f.lisere / 2 + 0.5)
+        }
+    }
+
+    @Test fun `rond-point Ra - la sortie entiere, de la taille des virages, dans la tuile, pour les sorties 1 a 6`() {
+        val cas = (1..6).map { it to null as Int? } + listOf(4 to 180, 2 to 60, 3 to -60, 2 to 0, 5 to -150, 2 to 150)
+        for ((rang, angle) in cas) {
+            val d = Fleches.dessin(Pictos.ROND_POINT, rang = rang, angle = angle)
+            val f = d.formes.filterIsInstance<Forme.Fleche>().single()
+            assertEquals(Fleches.TRAIT, f.trait, 0.0); assertEquals(Fleches.TETE, f.tete, 0.0); assertEquals(Fleches.TETE_LARGEUR, f.largeurTete, 0.0)
+            // La tête entière : ses trois points dans la tuile (1,5 de marge), rien de rogné.
+            val (g, pointe, dr) = teteDe(f)
+            for (q in listOf(g, pointe, dr)) assertTrue("$rang $angle : $q", q.first in 1.5..46.5 && q.second in 1.5..46.5)
+            assertEquals("$rang $angle", 19.0, dist(g, dr), 0.05)
+            // Le chiffre en pastille, au coin opposé à la sortie : jamais sous la flèche.
+            val p = d.formes.last() as Forme.Pastille
+            assertEquals(rang.toString(), p.texte)
+            assertTrue("$rang $angle : la pastille à un coin haut", p.cy < 0 && (p.cx < 0 || p.cx > 48))
+            if (abs(pointe.first - 24) > 8) assertTrue("$rang $angle : pastille du côté opposé", (p.cx - 24) * (pointe.first - 24) < 0)
+            // Le petit anneau (rayon 7,5) poussé à l'opposé de la sortie, de petites branches grises.
+            val anneau = d.formes.filterIsInstance<Forme.Rond>().single()
+            assertEquals(7.5, anneau.r, 0.0); assertEquals(Encre.Contexte, anneau.encre)
+            if (abs(pointe.first - 24) > 8) assertTrue("$rang $angle : anneau décalé", (anneau.cx - 24) * (pointe.first - 24) < 0)
+            for (b in d.formes.filterIsInstance<Forme.Trait>()) {
+                assertEquals(Encre.Contexte, b.encre)
+                val (a, z) = pointsDe(b.d).let { it.first() to it.last() }
+                assertTrue("$rang $angle : petite branche", dist(a, z) <= 5.5)
+            }
+        }
+        // Le demi-tour : l'entrée et la sortie écartées, les deux têtes ne se touchent pas (la sortie redescend à gauche).
+        val demi = teteDe(Fleches.dessin(Pictos.ROND_POINT, rang = 4, angle = 180).formes.filterIsInstance<Forme.Fleche>().single())
+        assertTrue(demi.second.first < 20 && demi.second.second > 25)
+        // Une sortie presque en face de l'entrée s'en écarte aussi : la tête ne touche jamais le pied de l'entrée.
+        for (angle in listOf(140, 150, 160, 170, 179, -179, -170, -160, -150, -140, 180)) for (simple in tailles) {
+            val f = Fleches.dessin(Pictos.ROND_POINT, simple, 3, angle).formes.filterIsInstance<Forme.Fleche>().single()
+            val (ex, ey) = pointsDe(f.axe)[1]
+            val (g, pointe, dr) = teteDe(f)
+            val tete = listOf(g, pointe, dr, Pair((g.first + dr.first) / 2, (g.second + dr.second) / 2), Pair((g.first + pointe.first) / 2, (g.second + pointe.second) / 2),
+                Pair((dr.first + pointe.first) / 2, (dr.second + pointe.second) / 2))
+            for (q in tete) assertFalse("$angle $simple : la tête $q touche l'entrée ($ex, $ey)", q.second > ey && abs(q.first - ex) < f.trait / 2 + 1.5)
+        }
+        // En petit : le chemin seul, épais, l'anneau gardé, sans branches.
+        val petit = Fleches.dessin(Pictos.ROND_POINT, simple = true, rang = 3)
+        assertTrue(petit.formes.none { it is Forme.Trait })
+        assertEquals(Fleches.TRAIT_SIMPLE, petit.formes.filterIsInstance<Forme.Fleche>().single().trait, 0.0)
+    }
+
+    @Test fun `sortie et insertion simples - deux bords gris, aucun pointille (croquis 125)`() {
+        for (p in listOf(Pictos.SORTIE_DROITE, Pictos.SORTIE_GAUCHE, Pictos.INSERTION_DROITE, Pictos.INSERTION_GAUCHE)) {
+            val d = Fleches.dessin(p)
+            assertTrue(p, d.formes.none { it is Forme.Trait && it.tirets })
+            val bords = d.formes.filterIsInstance<Forme.Trait>()
+            assertEquals(p, 1, bords.size)
+            assertEquals(p, Encre.Contexte, bords.single().encre); assertEquals(p, 3.0, bords.single().largeur, 0.0)
+            assertEquals(p, 2, bords.single().d.count { it == 'M' })
+        }
+        // La fin de voie garde son tireté (elle ne change pas).
+        assertTrue(Fleches.dessin(Pictos.FIN_DE_VOIE).formes.any { it is Forme.Trait && it.tirets })
     }
 
     @Test fun `les fleches de voie tiennent dans leur case 32 x 36, partent du meme pied`() {

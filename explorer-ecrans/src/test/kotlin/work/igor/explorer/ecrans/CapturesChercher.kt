@@ -98,11 +98,26 @@ private fun etatRecherche() = avecPosition().also { e ->
 private fun etatCategorie() = avecPosition().also { e ->
     e.chercher.mesLieux.value = GARDES
     e.recherche.categorie.value = Categorie.PHARMACIES
+    e.recherche.genre.value = work.igor.commun.explorer.ZoneRecherche.deCategorie(Categorie.PHARMACIES)
     e.recherche.lieuxCategorie.value = listOf(
         lieu("n1", "Pharmacie du Centre", "pharmacy", 0.004, 0.0, "Mo-Su 08:00-21:00"),
         lieu("n2", "Pharmacie Voltaire", "pharmacy", 0.006, 0.007, "Mo-Sa 09:00-20:00"),
         lieu("n3", "Pharmacie de la Gare", "pharmacy", -0.011, 0.002, "Mo-Fr 09:00-17:00"),
     )
+    e.panneaux.ouvre(Panneau.RECHERCHE)
+}
+
+/** Travail pas encore défini, sa case touchée : la recherche l'attend (12 décembre). */
+private fun etatTravailADefinir() = avecPosition().also { e ->
+    e.chercher.mesLieux.value = GARDES.copy(travail = null)
+    e.recherche.aDefinir.value = work.igor.commun.explorer.PlaceNommee.TRAVAIL
+    e.panneaux.ouvre(Panneau.RECHERCHE)
+}
+
+/** Travail défini, sa case appuyée longtemps : « Changer » ou « Retirer ». */
+private fun etatMenuTravail() = avecPosition().also { e ->
+    e.chercher.mesLieux.value = GARDES
+    e.recherche.menuMonLieu.value = work.igor.commun.explorer.PlaceNommee.TRAVAIL
     e.panneaux.ouvre(Panneau.RECHERCHE)
 }
 
@@ -173,7 +188,10 @@ class ChercherShots {
     @Test fun recherche() = paparazzi.snapshot { EcranC(etatRecherche()) }
     /** Image 4 : une tuile touchée (Pharmacies), ouvert / fermé et la distance. */
     @Test fun rechercheCategorie() = paparazzi.snapshot { EcranC(etatCategorie()) }
-    /** Croquis 59, image 3 : la fiche d'un lieu et la phrase d'Igor. */
+    /** Travail à définir : l'invite sous Mes lieux ; Travail défini, appuyé longtemps : Changer, Retirer. */
+    @Test fun rechercheTravailADefinir() = paparazzi.snapshot { EcranC(etatTravailADefinir()) }
+    @Test fun rechercheMenuTravail() = paparazzi.snapshot { EcranC(etatMenuTravail()) }
+    /** Croquis 59, image 3 : la fiche d'un lieu et la phrase d'Igor (« Garder comme Maison · Travail », même pas gardé). */
     @Test fun ficheLieu() = paparazzi.snapshot { EcranC(etatFiche()) }
     /** Wikipédia quand l'article n'existe pas en français : le bouton dit sa langue ; Igor n'a rien à dire : pas de bulle. */
     @Test fun ficheLieuWikiPasEnFrancais() = paparazzi.snapshot { FicheWiki() }

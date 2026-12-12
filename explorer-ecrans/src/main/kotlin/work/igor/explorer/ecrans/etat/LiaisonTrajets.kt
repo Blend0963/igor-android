@@ -26,6 +26,7 @@ import work.igor.commun.explorer.SocleTrajets
 import work.igor.commun.explorer.TrajetEnCoursInfo
 import work.igor.commun.explorer.TrajetLocal
 import work.igor.commun.explorer.Vue
+import work.igor.commun.explorer.ZoneVisible
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
@@ -56,6 +57,8 @@ class LiaisonTrajets(
     private val reglages get() = etat.carte.reglages
     private fun allume(c: Calque) = reglages.map { c in it.calques }.distinctUntilChanged()
     private fun vue(c: CameraCarte): Vue = taille().let { (w, h) -> Carreaux.vue(c.centre, c.zoom, w, h) }
+    /** La boîte de la zone que l'écran montre vraiment, la carte penchée et tournée comprises (ZoneVisible) : les carreaux. */
+    private fun zoneVue(c: CameraCarte): Vue = taille().let { (w, h) -> ZoneVisible.vue(c.centre, c.zoom, c.cap, c.inclinaison, w, h) }
 
     suspend fun suis() = coroutineScope {
         launch { transports() }
@@ -115,7 +118,8 @@ class LiaisonTrajets(
             dessineTransports(etat.transports.dessin.value, cam, on, st)
             delay(DELAI_MS)
             while (true) {
-                val cles = Carreaux.cles(vue(cam), 11, 12)
+                // Les carreaux de ce que l'écran montre, penché compris ; trop nombreux (de haut et très penché) : ceux de la vue à plat.
+                val cles = Carreaux.cles(zoneVue(cam), 11, 12).ifEmpty { Carreaux.cles(vue(cam), 11, 12) }
                 val attend = carreaux(tuilesTransport, cles, Gares.REESSAI_MS) { k ->
                     val t = Lecture.lignesTransport(g.get("transit/lines", mapOf("t" to k)))
                     t.enAttente to t
@@ -129,10 +133,10 @@ class LiaisonTrajets(
 
     /**
      * Les lignes dans leur couleur, leur numéro le long (calque allumé) ; chaque station une épingle de son mode
-     * (croquis 108 : sa forme et sa teinte, [Epingles.contourArret], [Gares.couleurEpingle]), le pictogramme du mode ; ses
-     * lignes dessous de près seulement, trois au plus (famille « Transports » allumée). Gares dès 11, métro dès 12,5,
-     * tram dès 13,5, bus dès 15 :
-     * la liste est refaite pour le zoom du moment (jamais celle d'un zoom plus proche), dans la vue seulement.
+     * (croquis 108 : sa forme et sa teinte, [Epingles.contourArret], [Gares.couleurEpingle]), le pictogramme du mode, rien
+     * d'écrit dessous (13 décembre ; famille « Transports » allumée). Gares dès 11, métro dès 12,5, tram dès 13,5, bus
+     * dès 15 : la liste est refaite pour le zoom du moment (jamais celle d'un zoom plus proche), dans la vue seulement ;
+     * quand deux épingles se chevauchent, la gare, puis le métro, puis le tram passent devant le bus ([Gares.priorite]).
      */
     private fun dessineTransports(d: DessinTransports, cam: CameraCarte?, lignes: Boolean, stations: Boolean) {
         val z = cam?.zoom ?: 0.0
@@ -140,10 +144,16 @@ class LiaisonTrajets(
         carte.lignes(Couche.TRANSPORTS_LIGNES, if (!lignes) emptyList() else d.lignes.flatMapIndexed { i, l ->
             l.traces.mapIndexed { j, tr -> LigneCarte("tl-$i-$j-${l.id}", tr, l.couleur, Gares.largeur(l.mode, z), lisere = Gares.LISERE, texte = Gares.numero(l, z)) }
         })
-        val vues = if (!stations || cam == null) emptyList() else Gares.aMontrer(d.stations, z, vue(cam))
+        val vues = if (!stations || cam == null) emptyList() else {
+            // Le trapèze vraiment vu (penchée, tournée) ; au-delà du plafond, le premier plan d'abord : les plus proches
+            // du centre de la caméra, ou de l'utilisateur s'il est dans la zone (relecture du 13 décembre).
+            val zone = taille().let { (w, h) -> ZoneVisible.coins(cam.centre, cam.zoom, cam.cap, cam.inclinaison, w, h) }
+            val ici = etat.carte.position.value?.point
+            Gares.aMontrer(d.stations, z, zone, if (ici != null && ZoneVisible.contient(zone, ici)) ici else cam.centre)
+        }
         carte.points(Couche.TRANSPORTS_ARRETS, vues.map { s ->
-            PointCarte(Gares.id(s), s.position, Gares.couleurEpingle(s.mode), Gares.picto(s.mode), Gares.lignesDessous(s, z),
-                forme = Famille.TRANSPORT, zoomMin = Gares.zoomMin(s.mode))
+            PointCarte(Gares.id(s), s.position, Gares.couleurEpingle(s.mode), Gares.picto(s.mode),
+                forme = Famille.TRANSPORT, zoomMin = Gares.zoomMin(s.mode), priorite = Gares.priorite(s.mode))
         })
         etat.transports.insignes.value = vues.isNotEmpty()
     }

@@ -35,20 +35,26 @@ import work.igor.explorer.ecrans.ui.Texte
 /**
  * Les calques de la carte (croquis 59, image 7 ; croquis 119) : chacun d'un interrupteur, gardés à chaque toucher, sauf
  * le relief, coupé à chaque ouverture d'Explorer. Plus de thème ni d'éclairage à choisir (12 décembre 2026) : la carte
- * est Mapbox, éclairée selon le soleil ; « Mes thèmes » (croquis 75) n'est plus dans Explorer.
+ * est Mapbox, éclairée selon le soleil ; « Mes thèmes » (croquis 75) n'est plus dans Explorer. Au-dessus, la vue
+ * satellite (12 décembre 2026), gardée.
  */
 @Composable
 @Suppress("UNUSED_PARAMETER")
 fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val r by etat.carte.reglages.collectAsState()
-    VueCalques(r, onCalque = etat.carte::bascule, onZoomCarrefour = etat.carte::zoomCarrefour)
+    VueCalques(r, onCalque = etat.carte::bascule, onZoomCarrefour = etat.carte::zoomCarrefour, onSatellite = etat.carte::satellite)
 }
 
 /** Le panneau seul, sans état (captures). */
 @Composable
-fun VueCalques(r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarrefour: (Boolean) -> Unit = {}) {
+fun VueCalques(r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarrefour: (Boolean) -> Unit = {}, onSatellite: (Boolean) -> Unit = {}) {
     TitrePanneau("Calques")
-    Section("Sur la carte")
+    // Le fond (12 décembre 2026) : la vue satellite, juste au-dessus des calques ; gardée d'une ouverture à l'autre.
+    Section("Le fond")
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
+        LigneReglage("earth", "Vue satellite", "photos aériennes", r.satellite, Couleurs.accent, onSatellite)
+    }
+    Section("Sur la carte", Modifier.padding(top = 6.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
         Calque.entries.forEachIndexed { i, c ->
             Ligne(c, c in r.calques, derniere = i == Calque.entries.lastIndex) { onCalque(c, it) }

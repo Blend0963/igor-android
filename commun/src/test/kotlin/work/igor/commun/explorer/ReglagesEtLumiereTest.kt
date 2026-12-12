@@ -17,6 +17,28 @@ class ReglagesEtLumiereTest {
         assertFalse(Calque.RELIEF in r.calques)
         assertTrue(r.vue3d)
         assertTrue(r.zoomCarrefour)
+        assertFalse(r.satellite)
+    }
+
+    @Test fun `the satellite view is kept from one opening to the next, written only when on`() {
+        val sat = ReglagesCarte(satellite = true)
+        assertEquals("v=3;calques=trafic,trajets;vue=3d;satellite=oui", sat.enTexte())
+        assertEquals(sat, ReglagesCarte.lis(sat.enTexte()))
+        assertTrue(sat.aLOuverture().satellite)
+        assertFalse(ReglagesCarte().enTexte().contains("satellite"))
+        assertEquals(ReglagesCarte(zoomCarrefour = false, satellite = true), ReglagesCarte.lis("v=3;calques=trafic,trajets;vue=3d;carrefour=non;satellite=oui"))
+        // Une valeur inconnue : coupé, le reste gardé.
+        assertEquals(ReglagesCarte(vue3d = false), ReglagesCarte.lis("v=3;calques=trafic,trajets;vue=2d;satellite=peut-etre"))
+    }
+
+    @Test fun `the texts kept before the satellite view are read without error, satellite off`() {
+        for (t in listOf("v=3;calques=trafic,trajets;vue=3d", "v=3;calques=sentiers,souvenirs;vue=2d;carrefour=non",
+            "v=2;theme=igor;eclairage=jour;calques=trafic;vue=2d;perso=0123456789ab", "v=1;fond=mapbox;eclairage=auto;calques=trafic;vue=2d",
+            "fond=mapbox;eclairage=aube")) {
+            assertFalse(t, ReglagesCarte.lis(t).satellite)
+        }
+        assertEquals(ReglagesCarte(setOf(Calque.SENTIERS, Calque.SOUVENIRS), vue3d = false, zoomCarrefour = false),
+            ReglagesCarte.lis("v=3;calques=sentiers,souvenirs;vue=2d;carrefour=non"))
     }
 
     @Test fun `settings go to text and back, without the relief`() {

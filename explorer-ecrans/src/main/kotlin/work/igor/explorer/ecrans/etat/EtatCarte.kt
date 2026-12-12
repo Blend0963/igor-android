@@ -29,8 +29,8 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     val camera: StateFlow<CameraCarte?> = _camera.asStateFlow()
 
     /**
-     * La lumière que la carte montre (aube, jour, crépuscule, nuit ; selon le soleil, déjà résolue) : le fondu sous les
-     * cases en prend sa force (croquis 119). null avant la première résolution.
+     * La lumière que la carte montre (aube, jour, crépuscule, nuit ; selon le soleil, déjà résolue) : les teintes du
+     * tracé en dépendent (croquis 120). null avant la première résolution.
      */
     private val _lumiere = MutableStateFlow<Eclairage?>(null)
     val lumiere: StateFlow<Eclairage?> = _lumiere.asStateFlow()
@@ -102,6 +102,9 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     internal fun poseZoomJonction(z: work.igor.explorer.ecrans.carte.ZoomJonction?) { _zoomJonction.value = z }
     /** La puce « 2D carrefour » touchée : retour à la 3D pour cette jonction. */
     fun refuseZoomJonction() { _zoomJonction.value?.let { jonctionRefusee = it.cle }; _zoomJonction.value = null }
+    /** La vue satellite (Calques) : gardée d'une ouverture à l'autre. */
+    fun satellite(oui: Boolean) = change { it.copy(satellite = oui) }
+
     /** Le réglage : la carte se pose sur les ronds-points et sorties, ou jamais. */
     fun zoomCarrefour(oui: Boolean) { change { it.copy(zoomCarrefour = oui) }; if (!oui) _zoomJonction.value = null }
 

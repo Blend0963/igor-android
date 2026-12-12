@@ -9,7 +9,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.StrokeCap
 import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.guidage.CouleursTrajet
+import work.igor.explorer.ecrans.carte.FlechePosition
 import work.igor.explorer.ecrans.carte.PointPosition
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -24,6 +27,9 @@ private class SolFactice(
     val eau: String, val vegetation: String, val batimentHaut: String,
 )
 
+/** Le satellite (12 décembre 2026) : les photos ne se voient pas ici, un sol sombre de terre et de forêt suffit. */
+private val SATELLITE = SolFactice("#2E3226", "#3A3B30", "#5A5A52", "#6E6A5E", "#7A7466", "#1E2A33", "#26361F", "#4A4A44")
+
 private fun solFactice(e: Eclairage): SolFactice = when (e) {
     Eclairage.JOUR -> SolFactice("#E9E8E5", "#F2F1EE", "#FFFFFF", "#F5EEDC", "#EFDDB0", "#B7D0E2", "#D3E2CC", "#DDDAD4")
     Eclairage.AUBE -> SolFactice("#E5DEDE", "#EDE7E6", "#FBF7F5", "#F0E1D5", "#EACDB2", "#B2C4D8", "#CDD7C5", "#D9D0CF")
@@ -33,11 +39,14 @@ private fun solFactice(e: Eclairage): SolFactice = when (e) {
 
 /**
  * Une carte dessinée (captures, et en attendant le moteur) : îlots, rues, eau, parc, un grand axe, une autoroute, aux
- * couleurs d'un sol Mapbox selon la lumière ; le point bleu de la position (PointPosition). Rien de Mapbox.
+ * couleurs d'un sol Mapbox selon la lumière (ou sombre : [satellite]) ; le point de la position (PointPosition). En
+ * [guidage] : le tracé vers l'arrivée dans les teintes de la carte (CouleursTrajet.Teintes, sa lueur dessous) et la
+ * flèche de position (FlechePosition) au lieu du point. Rien de Mapbox.
  */
 @Composable
-fun FondFactice(eclairage: Eclairage = Eclairage.NUIT, modifier: Modifier = Modifier, position: Boolean = true) {
-    val p = solFactice(eclairage)
+fun FondFactice(eclairage: Eclairage = Eclairage.NUIT, modifier: Modifier = Modifier, position: Boolean = true, guidage: Boolean = false, satellite: Boolean = false) {
+    val p = if (satellite) SATELLITE else solFactice(eclairage)
+    val teintes = CouleursTrajet.Teintes.de(eclairage, satellite)
     Canvas(modifier.fillMaxSize()) {
         val w = size.width; val h = size.height
         drawRect(hex(p.sol))
@@ -67,8 +76,18 @@ fun FondFactice(eclairage: Eclairage = Eclairage.NUIT, modifier: Modifier = Modi
         drawPath(Path().apply { moveTo(w * .1f, h); cubicTo(w * .3f, h * .7f, w * .2f, h * .45f, w * .55f, h * .2f); cubicTo(w * .8f, h * .05f, w * .9f, 0f, w, -10f) },
             hex(p.grandAxe), style = Stroke(16.dp.toPx()))
         drawLine(hex(p.autoroute), Offset(-10f, h * .15f), Offset(w + 10f, h * .08f), 16.dp.toPx())
-        if (position) {
-            drawIntoCanvas { PointPosition.dessine(it.nativeCanvas, w * .5f, h * .62f, density) }
+        val x = w * .5f; val yp = h * .62f
+        if (guidage) {
+            // Le tracé : de la flèche vers le haut, sa lueur dessous (largeur 2,2 fois, opacité 0,28, comme CarteMapbox).
+            val trace = Path().apply { moveTo(x, yp); lineTo(x, h * .45f); cubicTo(x, h * .30f, w * .72f, h * .28f, w * .74f, -10f) }
+            drawPath(trace, hex(teintes.lueur, 0.28f), style = Stroke(9.dp.toPx() * 2.2f, cap = StrokeCap.Round))
+            drawPath(trace, hex(teintes.arrivee), style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+        }
+        if (guidage && position) {
+            val cote = FlechePosition.COTE_DP.dp.toPx()
+            drawIntoCanvas { c -> c.nativeCanvas.save(); c.nativeCanvas.translate(x - cote / 2, yp - cote / 2); FlechePosition.dessine(c.nativeCanvas, cote); c.nativeCanvas.restore() }
+        } else if (position) {
+            drawIntoCanvas { PointPosition.dessine(it.nativeCanvas, x, yp, density) }
         }
     }
 }

@@ -37,7 +37,9 @@ class LiaisonCarte(
     suspend fun suis() = coroutineScope {
         carte.ecouteur(this@LiaisonCarte)
         val ec = etat.carte
-        // La lumière selon le soleil (croquis 119 : Mapbox seul, sans choix) : à la carte, et au fondu sous les cases.
+        // La vue satellite (gardée) : avant la lumière, pour que le premier style chargé soit déjà le bon.
+        launch { ec.reglages.map { it.satellite }.distinctUntilChanged().collect { carte.vueSatellite(it) } }
+        // La lumière selon le soleil (croquis 119 : Mapbox seul, sans choix) : à la carte, et aux teintes du tracé.
         launch {
             val minute = kotlinx.coroutines.flow.flow { while (true) { emit(horloge()); delay(60_000) } }
             val ici = ec.position.map { it?.point?.arrondi() }.distinctUntilChanged()

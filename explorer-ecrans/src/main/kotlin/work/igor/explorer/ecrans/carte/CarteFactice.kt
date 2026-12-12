@@ -33,6 +33,8 @@ class CarteFactice : Carte {
     var randonnee: work.igor.commun.explorer.VueRandonnee? = null; private set
     override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) { randonnee = vue; journal += "randonnee $vue" }
     override fun calques(actifs: Set<Calque>) { calques = actifs; journal += "calques ${actifs.sorted()}" }
+    var satellite: Boolean = false; private set
+    override fun vueSatellite(oui: Boolean) { satellite = oui; journal += "satellite $oui" }
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
     override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
     override fun nord() { journal += "nord" }
@@ -86,12 +88,15 @@ class CarteFactice : Carte {
         journal += "lieuxDuFond ${eteintes.map { it.cle }.sorted()} voiture=$enVoiture insignes=$insignes"
     }
 
-    /** Les lieux que le fond « connaît » (à poser dans un essai) ; [lieuxAutour] rend ceux qui sont dans le rayon. */
+    /**
+     * Les lieux que le fond « connaît » (à poser dans un essai) ; [lieuxAutour] rend ceux qui sont dans le rayon et
+     * passent le filtre, 150 au plus, comme Mapbox (CarteMapbox).
+     */
     var lieuxDuMoteur: List<Lieu> = emptyList()
     val demandesAutour = mutableListOf<Pair<PointGeo, Int>>()
-    override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> {
+    override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int, filtre: (Lieu) -> Boolean): List<Lieu> {
         demandesAutour += centre to rayonM
-        return lieuxDuMoteur.filter { work.igor.commun.explorer.Distance.metres(centre, it.position) <= rayonM }
+        return lieuxDuMoteur.filter { work.igor.commun.explorer.Distance.metres(centre, it.position) <= rayonM && filtre(it) }.take(150)
     }
 
     /** Les routes que le fond « connaît » (à poser dans un essai) ; et la dernière position calée donnée au repère. */

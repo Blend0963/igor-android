@@ -114,7 +114,8 @@ class NavigationTest {
         val geo = GeoFacticeGuidage().also { g -> garee?.let { g.garee = it } }
         val carte = CarteFactice()
         val dit = mutableListOf<String>()
-        backgroundScope.launch { LiaisonCarte(etat, carte).suis() }
+        // De nuit (2 h, sans position) : les teintes du tracé ne dépendent pas de l'heure de la machine d'essai.
+        backgroundScope.launch { LiaisonCarte(etat, carte, heureLocale = { 2 }).suis() }
         backgroundScope.launch {
             Navigation(etat, geo, carte, parleur ?: Parleur { dit += it }, memoire, horloge = { testScheduler.currentTime + T0 }, heure = { "12:00" },
                 prochainDepart = depart?.let { d -> { d } }, vitesseReelle = obd).suis()
@@ -161,6 +162,39 @@ class NavigationTest {
         assertEquals("#B48CE0", choisi.degrade.first().second); assertEquals("#8BEBFA", choisi.degrade.last().second)
         val drapeaux = b.carte.points[Couche.DESTINATION]!!.associate { it.id to it.couleur }
         assertEquals("#8BEBFA", drapeaux["destination"]); assertEquals("#B48CE0", drapeaux["etape0"])
+    }
+
+    @Test fun `by day the route is deep turquoise with its glow, the waypoint violet deeper, the flags too (croquis 120)`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.carte.lumiereMontree(work.igor.commun.explorer.Eclairage.JOUR); runCurrent()
+        val seul = b.carte.lignes[Couche.ITINERAIRE]!!.single()
+        assertEquals("#16A6CF", seul.couleur); assertEquals("#1593C2", seul.couleurHalo)
+        assertEquals("#16A6CF", b.carte.points[Couche.DESTINATION]!!.first { it.id == "destination" }.couleur)
+        b.etat.itineraires.ajouteEtape(PointGeo(GeoFacticeGuidage.LAT0 + 15 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Boulangerie")
+        runCurrent()
+        val choisi = b.carte.lignes[Couche.ITINERAIRE]!!.single()
+        assertEquals("#8A5BD6", choisi.couleur); assertEquals("#8A5BD6", choisi.couleurHalo)
+        assertEquals("#16A6CF", choisi.degrade.last().second); assertEquals("#1593C2", choisi.degradeHalo.last().second)
+        assertEquals(choisi.degrade.map { it.first }, choisi.degradeHalo.map { it.first })
+        // À la nuit tombée, le tracé reprend le turquoise pâle (sa lueur aussi).
+        b.etat.carte.lumiereMontree(work.igor.commun.explorer.Eclairage.CREPUSCULE); runCurrent()
+        val nuit = b.carte.lignes[Couche.ITINERAIRE]!!.single()
+        assertEquals("#8BEBFA", nuit.degrade.last().second); assertEquals("#8BEBFA", nuit.degradeHalo.last().second)
+    }
+
+    @Test fun `on the satellite photos the route stays pale turquoise, even by day`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.carte.lumiereMontree(work.igor.commun.explorer.Eclairage.JOUR); runCurrent()
+        assertEquals("#16A6CF", b.carte.lignes[Couche.ITINERAIRE]!!.single().couleur)
+        b.etat.carte.satellite(true); runCurrent()
+        assertTrue(b.carte.satellite)
+        val l = b.carte.lignes[Couche.ITINERAIRE]!!.single()
+        assertEquals("#8BEBFA", l.couleur); assertEquals("#8BEBFA", l.couleurHalo)
+        assertEquals("#8BEBFA", b.carte.points[Couche.DESTINATION]!!.first { it.id == "destination" }.couleur)
+        b.etat.carte.satellite(false); runCurrent()
+        assertEquals("#16A6CF", b.carte.lignes[Couche.ITINERAIRE]!!.single().couleur)
     }
 
     @Test fun `the chosen route is coloured by the traffic, in a gradient, then the part driven trimmed away`() = runTest {

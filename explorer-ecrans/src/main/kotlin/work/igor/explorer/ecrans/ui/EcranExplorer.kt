@@ -44,7 +44,7 @@ import work.igor.explorer.ecrans.panneaux.EnTeteTrajet
  */
 @Composable
 fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12.dp, positionPermise: Boolean = true, vueCarte: @Composable () -> Unit) {
-    // L'interface garde le noir d'Igor à toute heure ; la carte se fond dessous (croquis 119, FonduCarte).
+    // L'interface garde le noir d'Igor à toute heure ; la carte reste nette jusqu'aux bords (le fondu du croquis 119 est retiré, croquis 120).
     CorpsExplorer(etat, ctx, margeCoins, positionPermise, vueCarte)
 }
 
@@ -64,15 +64,16 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     }
     // Chercher, la fiche des lieux, les lieux d'Igor, la maison et les avertissements (sans igor-geo : rien).
     val contexte = LocalContext.current
-    LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte)).suis() } }
+    // La taille de l'écran (dp) : la zone regardée, pour chercher un genre de lieu là où l'on regarde.
+    val ecran = androidx.compose.ui.platform.LocalConfiguration.current
+    // Relue à chaque recherche (pliage, rotation sans recréer l'activité), pas figée au lancement du moteur.
+    val taille by androidx.compose.runtime.rememberUpdatedState(ecran.screenWidthDp to ecran.screenHeightDp)
+    LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte), taille = { taille }).suis() } }
     Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize().carteIci(etat.carte.obstacles)) {
         vueCarte()
         // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
         val large = maxWidth > 600.dp
-        // Le fondu (croquis 119) : la carte s'assombrit vers le noir d'Igor sous les cases, selon la lumière montrée.
-        val lumiere by etat.carte.lumiere.collectAsState()
-        FonduCarte(lumiere, large)
         val largeurMax = if (large) 480.dp else maxWidth
         val largeurPanneau = if (large) 560.dp else maxWidth
         val hauteurPanneau = maxHeight * 0.8f

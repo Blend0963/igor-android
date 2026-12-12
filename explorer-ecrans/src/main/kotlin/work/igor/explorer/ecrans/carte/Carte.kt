@@ -22,6 +22,12 @@ interface Carte {
      */
     fun lumiere(eclairage: Eclairage)
 
+    /**
+     * La vue satellite (Calques, 12 décembre 2026) : le style Mapbox Standard Satellite au lieu de Mapbox Standard
+     * (work.igor.commun.explorer.StylesCarte.mapbox) ; tout ce qui est posé dessus est gardé.
+     */
+    fun vueSatellite(oui: Boolean) {}
+
     /** Les calques que le moteur dessine lui-même (trafic, relief…) ; les autres arrivent par [points] et [lignes]. */
     fun calques(actifs: Set<Calque>)
 
@@ -96,9 +102,10 @@ interface Carte {
 
     /**
      * Les lieux que le fond connaît à [rayonM] mètres de [centre] (les tuiles de Mapbox déjà chargées autour), lus
-     * comme des lieux d'Igor ; vide si le moteur n'en sait rien. Pour « Autour de moi », comme le site.
+     * comme des lieux d'Igor ; vide si le moteur n'en sait rien. Pour « Autour de moi », comme le site. [filtre] passe
+     * avant la coupe du nombre (150) : un genre cherché parmi des centaines d'autres lieux n'est pas perdu.
      */
-    suspend fun lieuxAutour(centre: PointGeo, rayonM: Int): List<Lieu> = emptyList()
+    suspend fun lieuxAutour(centre: PointGeo, rayonM: Int, filtre: (Lieu) -> Boolean = { true }): List<Lieu> = emptyList()
 
     // Ajouts « calage sur la route » (conception GPS du 10 décembre 2026, § 3 ; corps vides par défaut).
 
@@ -175,9 +182,14 @@ enum class Couche {
     /** Une couche dont la ligne peut être en dégradé (line-gradient, une seule ligne par couche). */
     val degradee: Boolean get() = this == ITINERAIRE
 
-    /** Le zoom à partir duquel le texte sous les épingles de cette couche s'écrit (les lignes d'une station : 15,2). */
-    val zoomTitres: Double?
-        get() = if (this == TRANSPORTS_ARRETS) Gares.ZOOM_REFS else null
+    /** Une couche dont rien ne s'écrit sous les épingles (les arrêts, 13 décembre : l'épingle du mode seule). */
+    val sansTitres: Boolean get() = this == TRANSPORTS_ARRETS
+
+    /**
+     * Une couche dont les épingles se dessinent dans l'ordre de leur [PointCarte.priorite] (« symbol-sort-key ») : les
+     * radars (le plus proche devant), les arrêts (la gare et le métro devant le bus).
+     */
+    val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS
 }
 
 /**
@@ -205,7 +217,8 @@ data class PointCarte(
     val zoomMin: Double? = null,
     /**
      * L'ordre de dessin dans sa couche (« symbol-sort-key ») : le plus grand est dessiné par-dessus les autres quand
-     * ils se touchent (le radar le plus proche devant). null : 0. Seule la couche RADARS le lit.
+     * ils se touchent (le radar le plus proche devant, la gare et le métro devant le bus). null : 0. Seules les couches
+     * [Couche.triee] le lisent.
      */
     val priorite: Double? = null,
 )
@@ -230,6 +243,10 @@ data class LigneCarte(
     val degrade: List<Pair<Double, String>> = emptyList(),
     /** La largeur suit celle de la route selon le zoom (l'itinéraire : work.igor.commun.explorer.guidage.LargeurTrace). */
     val echelle: Boolean = false,
+    /** La couleur du halo ([halo]) ; null : [couleur]. Le tracé de jour a sa lueur (croquis 120 : CouleursTrajet.Teintes.lueur). */
+    val couleurHalo: String? = null,
+    /** Le dégradé du halo, comme [degrade] ; vide : celui de la ligne. */
+    val degradeHalo: List<Pair<Double, String>> = emptyList(),
 )
 
 data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f)

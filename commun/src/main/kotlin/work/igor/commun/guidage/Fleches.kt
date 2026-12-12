@@ -20,11 +20,15 @@ import kotlin.math.sin
  *     liseré (couleur de la tuile) est le contour de cette même forme. Rien ne se superpose, rien n'est transparent.
  *   - Manœuvre : grille 48 × 48. Chemin : trait 6,5, tête 13 de long et 19 de large, liseré de 3 (1,5 dehors). Route
  *     quittée : trait 3,5 (#57524B). « À gauche » = miroir exact de « à droite » ; demi-tour par la gauche.
- *   - Rond-point : anneau de rayon 8,5 centré en (24, 24), entrée par le bas, rotation dans le sens inverse des
- *     aiguilles d'une montre, sortie à son angle réel ; chemin en trait 5,5 et tête 10 × 16. Le numéro de la sortie
- *     dans une pastille cyan au coin haut-droit de la tuile (hors de la grille), jamais sous le trait.
+ *   - Rond-point (croquis 125, Ra) : un petit anneau de rayon 7,5 poussé à l'opposé de la sortie, de petites branches
+ *     grises, entrée par le bas, rotation dans le sens inverse des aiguilles d'une montre, sortie à son angle réel ;
+ *     le chemin a le trait et la tête des virages (6,5 ; 13 × 19), raccourci tant que la tête toucherait le bord ou
+ *     la pastille. Le numéro de la sortie dans une pastille au coin haut opposé à la sortie (hors de la grille),
+ *     jamais sous le trait. Au demi-tour, l'entrée et la sortie sont écartées.
+ *   - Péage (croquis 125, Pb) : la flèche tout droit et une pastille « € », la même que celle du rond-point.
+ *   - Sortie et insertion (croquis 125, versions simples) : deux bords gris fins, sans pointillé.
  *   - Deux niveaux : ≥ 28 dp le dessin complet ; < 28 dp le chemin seul en trait 8 (le rond-point garde son anneau
- *     et sa pastille, agrandie).
+ *     et sa pastille, agrandie ; le péage sa pastille).
  *   - Voie : grille 32 × 36, pied commun en (16, 35) (demi-tour en (21, 35)), trait 4,4, tête 8 × 14 ; les virages
  *     ont un vrai bras horizontal.
  *   - Barre des voies : case w = clamp(L / n, 20, 40), hauteur 1,2 w (40 × 48 dp) ; trop de voies : les conseillées et
@@ -106,10 +110,7 @@ enum class Encre(val argb: Long?) {
     ContexteClair(0xFF8A847A),
     Arrivee(0xFF5CC28F),
     Etape(0xFFB48CE0),
-    Texte(0xFFECE7DE),
     Nuit(0xFF131211),
-    Pale(0xFF9A948A),
-    Rouge(0xFFE0372F),
     Eau(0xFF6CC4F5),
 }
 
@@ -141,7 +142,7 @@ sealed interface Forme {
         val encre: Encre = Encre.Chemin, val lisere: Double = 0.0,
     ) : Forme
 
-    /** La pastille du numéro de rond-point : un disque de la couleur du chemin cerné de nuit, le [texte] en nuit, centré. */
+    /** La pastille du numéro de rond-point (et du « € » du péage) : un disque de la couleur du chemin cerné de nuit, le [texte] en nuit, centré. */
     data class Pastille(val cx: Double, val cy: Double, val r: Double, val texte: String, val taille: Double) : Forme
 }
 
@@ -256,10 +257,10 @@ object Fleches {
         Forme.Fleche(forme(axe, trait, tete, largeur), axe, trait, tete, largeur, encre, lisere)
 
     /**
-     * Une manœuvre « à droite » (croquis 85) : l'axe du chemin jusqu'à la pointe, la route quittée en trait fin, ses
-     * tirets, une branche (la fourche) ; [gauche] : déjà dessinée à gauche.
+     * Une manœuvre « à droite » (croquis 85) : l'axe du chemin jusqu'à la pointe, la route quittée en trait fin (de
+     * largeur [ctxL]), ses tirets, une branche (la fourche) ; [gauche] : déjà dessinée à gauche.
      */
-    private class M(val d: String, val ctx: String = "", val tir: String = "", val branche: String = "", val gauche: Boolean = false)
+    private class M(val d: String, val ctx: String = "", val tir: String = "", val branche: String = "", val gauche: Boolean = false, val ctxL: Double = 3.5)
 
     private val CATALOGUE: Map<String, M> by lazy {
         mapOf(
@@ -268,8 +269,9 @@ object Fleches {
             "tourner" to M(Tortue(17.0, 45.0).av(17.0).vire(9.0, 90.0).av(18.0).d, ctx = "M17 4V28M4 19H17"),
             "fort" to M(Tortue(15.0, 45.0).av(23.0).vire(8.0, 135.0).av(15.0).d, ctx = "M15 4V22"),
             "demitour" to M(Tortue(32.0, 45.0).av(21.0).vire(8.0, -180.0).av(18.0).d, gauche = true),
-            "sortie" to M(Tortue(22.0, 45.0).av(13.0).vire(14.0, 40.0).av(23.0).d, ctx = "M10 4V44M22 31V4", tir = "M16 4V44"),
-            "insertion" to M("M40 44C40 34 26 34 26 24V4", ctx = "M14 4V44M30 4V30", tir = "M22 4V44"),
+            // La sortie et l'insertion simples (croquis 125) : deux bords gris fins, sans pointillé.
+            "sortie" to M(Tortue(22.0, 45.0).av(13.0).vire(14.0, 40.0).av(23.0).d, ctx = "M12 4V44M24 31V4", ctxL = 3.0),
+            "insertion" to M("M40 44C40 34 26 34 26 24V4", ctx = "M16 4V44M30 4V28", ctxL = 3.0),
             "fourche" to M(Tortue(24.0, 45.0).av(13.0).vire(12.0, 40.0).av(22.0).d, branche = Tortue(24.0, 32.0).vire(12.0, -40.0).av(18.0).d),
             "finvoie" to M("M32 44V33C32 26 22 27 22 20V4", ctx = "M14 4V44M38 44V30L30 20V4", tir = "M26 44V26", gauche = true),
         )
@@ -301,7 +303,7 @@ object Fleches {
         val k = CATALOGUE.getValue(nom)
         val f = mutableListOf<Forme>()
         if (!simple) {
-            if (k.ctx.isNotEmpty()) f += Forme.Trait(k.ctx, Encre.Contexte, 3.5)
+            if (k.ctx.isNotEmpty()) f += Forme.Trait(k.ctx, Encre.Contexte, k.ctxL)
             if (k.tir.isNotEmpty()) f += Forme.Trait(k.tir, Encre.Contexte, 2.0, tirets = true, rond = false)
             if (k.branche.isNotEmpty()) f += Forme.Trait(k.branche, Encre.Contexte, TRAIT)
         }
@@ -330,31 +332,75 @@ object Fleches {
         return rond(bx, branches + 180.0, rang?.takeIf { it in 1..99 }, simple)
     }
 
-    /** Le centre du rond-point, son rayon, la distance de la pointe de sortie au centre, la longueur des branches. */
-    private const val RP_CX = 24.0
-    private const val RP_CY = 24.0
-    private const val RP_R = 8.5
-    private const val RP_POINTE = 20.5
-    private const val RP_BRANCHE = 21.0
+    /**
+     * Le rond-point Ra (croquis 125) : le petit anneau de rayon [RP_R], poussé de [RP_DECALAGE] à l'opposé de la
+     * sortie (son centre part de (24, [RP_CY])), l'entrée gardant un pied d'au moins [RP_PIED] ; la sortie la plus
+     * longue possible jusqu'à [RP_SORTIE], raccourcie de 0,5 en 0,5 tant que sa tête sortirait de la tuile (marge
+     * [RP_MARGE]) ou toucherait la pastille.
+     */
+    private const val RP_R = 7.5
+    private const val RP_DECALAGE = 6.5
+    private const val RP_CY = 26.0
+    private const val RP_PIED = 6.0
+    private const val RP_SORTIE = 30.0
+    private const val RP_MARGE = 1.5
+    /** L'écart le plus petit entre l'entrée et la sortie (degrés) : celui du demi-tour (140 et −140). */
+    private const val RP_ECART = 80.0
+
+    /** Les pastilles (numéro du rond-point, « € » du péage) : au coin haut-droit, ou haut-gauche quand la sortie va à droite. */
+    private fun pastille(gauche: Boolean, texte: String, simple: Boolean): Forme.Pastille =
+        if (simple) Forme.Pastille(if (gauche) -2.0 else 50.0, -2.0, 14.0, texte, 19.0)
+        else Forme.Pastille(if (gauche) -2.0 else 50.0, -1.0, 12.0, texte, 15.0)
+
+    /** Les sommets d'une forme pleine (« M x yL x y…Z », voir [FormePleine.fleche]). */
+    private fun pointsForme(d: String): List<Pair<Double, Double>> =
+        Regex("-?\\d*\\.?\\d+").findAll(d).map { it.value.toDouble() }.chunked(2).filter { it.size == 2 }.map { Pair(it[0], it[1]) }.toList()
 
     private fun rond(bxDonne: Double, branches: List<Double>, n: Int?, simple: Boolean): Dessin {
-        val cx = RP_CX; val cy = RP_CY; val r = RP_R
-        fun pt(b: Double, d: Double) = Pair(cx + d * sin(b * PI / 180), cy - d * cos(b * PI / 180))
+        val r = RP_R
         var be = 180.0
         var bx = bxDonne
-        if (abs(((bx % 360) + 360) % 360 - 180) < 1) { be = 162.0; bx = -162.0 }
-        val f = mutableListOf<Forme>()
-        f += Forme.Rond(cx, cy, r, if (simple) Encre.ContexteClair else Encre.Contexte, if (simple) 4.0 else 3.5)
-        if (!simple) for (b in branches) {
-            val a = pt(b, r); val z = pt(b, RP_BRANCHE)
-            f += Forme.Trait("M${r1(a.first)} ${r1(a.second)}L${r1(z.first)} ${r1(z.second)}", Encre.Contexte, 3.5)
+        // Le demi-tour : l'entrée et la sortie bien écartées, les deux têtes ne se touchent plus (croquis 125). Une
+        // sortie presque en face de l'entrée (à moins de RP_ECART) s'en écarte de même, l'entrée et la sortie chacune
+        // de la moitié de ce qui manque.
+        val ecart = 180 - abs(bx)
+        if (ecart < 1) { be = 140.0; bx = -140.0 }
+        else if (ecart < RP_ECART) {
+            val k = if (bx > 0) 1 else -1
+            val manque = (RP_ECART - ecart) / 2
+            bx -= k * manque; be += k * manque
         }
-        val e0 = pt(be, RP_BRANCHE); val e1 = pt(be, r); val x0 = pt(bx, r); val x1 = pt(bx, RP_POINTE)
-        val span = ((be - bx) % 360 + 360) % 360
-        val d = "M${r1(e0.first)} ${r1(e0.second)}L${r1(e1.first)} ${r1(e1.second)}A${r1(r)} ${r1(r)} 0 ${if (span > 180) 1 else 0} 0 ${r1(x0.first)} ${r1(x0.second)}L${r1(x1.first)} ${r1(x1.second)}"
-        f += if (simple) fleche(d, TRAIT_SIMPLE, 11.0, 18.0, 0.0) else fleche(d, 5.5, 10.0, 16.0, LISERE)
-        // Le numéro : dans une pastille au coin haut-droit de la tuile, par-dessus tout, jamais sous le trait.
-        if (n != null) f += if (simple) Forme.Pastille(50.0, -2.0, 14.0, n.toString(), 19.0) else Forme.Pastille(50.0, -1.0, 12.0, n.toString(), 15.0)
+        val sb = sin(bx * PI / 180); val cb = cos(bx * PI / 180)
+        val cx = 24 - RP_DECALAGE * sb
+        val cy = min(RP_CY + RP_DECALAGE * cb, 45 - r - RP_PIED)
+        fun pt(b: Double, d: Double) = Pair(cx + d * sin(b * PI / 180), cy - d * cos(b * PI / 180))
+        val trait = if (simple) TRAIT_SIMPLE else TRAIT
+        val pas = n?.let { pastille(bx > 20, it.toString(), simple) }
+        fun axe(l: Double): String {
+            val e1 = pt(be, r); val x0 = pt(bx, r); val x1 = pt(bx, r + l)
+            val span = ((be - bx) % 360 + 360) % 360
+            return "M${r1(e1.first)} 45L${r1(e1.first)} ${r1(e1.second)}A${r1(r)} ${r1(r)} 0 ${if (span > 180) 1 else 0} 0 " +
+                "${r1(x0.first)} ${r1(x0.second)}L${r1(x1.first)} ${r1(x1.second)}"
+        }
+        var l = RP_SORTIE
+        while (l > TETE + 3) {
+            val p = pointsForme(FormePleine.fleche(axe(l), trait, TETE, TETE_LARGEUR))
+            val dans = p.all { (x, y) -> x in RP_MARGE..48 - RP_MARGE && y in RP_MARGE..48 - RP_MARGE }
+            val loin = pas == null || p.minOf { (x, y) -> Math.hypot(x - pas.cx, y - pas.cy) } >= pas.r + 4
+            if (dans && loin) break
+            l -= 0.5
+        }
+        val f = mutableListOf<Forme>()
+        f += Forme.Rond(cx, cy, r, if (simple) Encre.ContexteClair else Encre.Contexte, if (simple) 4.0 else 3.0)
+        // Les autres branches : de petits traits gris, détachés de l'anneau.
+        if (!simple) for (b in branches) {
+            if (abs(b - bx) < 1 || abs(b - bxDonne) < 1 || abs(b - be) < 1) continue
+            val a = pt(b, r + 1.5); val z = pt(b, r + 6.5)
+            f += Forme.Trait("M${r1(a.first)} ${r1(a.second)}L${r1(z.first)} ${r1(z.second)}", Encre.Contexte, 3.0)
+        }
+        f += if (simple) fleche(axe(l), TRAIT_SIMPLE, TETE, TETE_LARGEUR, 0.0) else fleche(axe(l), TRAIT, TETE, TETE_LARGEUR, LISERE)
+        // Le numéro : dans une pastille au coin libre de la tuile, par-dessus tout, jamais sous le trait.
+        if (pas != null) f += pas
         return Dessin(f)
     }
 
@@ -383,11 +429,10 @@ object Fleches {
                 f += Forme.Rond(24.0, 34.0, 6.0, Encre.Chemin, 4.0); f += Forme.Rond(24.0, 34.0, 1.8, Encre.Chemin)
                 f += fleche("M24 26V4", s, TETE, TETE_LARGEUR, 0.0)
             }
+            // Le péage (croquis 125, Pb) : la flèche tout droit et la pastille « € », comme celle du rond-point.
             Pictos.PEAGE -> {
                 f += fleche("M24 44V4", s, TETE, TETE_LARGEUR, lis)
-                f += Forme.Trait("M7 22H12A2 2 0 0 1 14 24V32A2 2 0 0 1 12 34H7A2 2 0 0 1 5 32V24A2 2 0 0 1 7 22Z", if (simple) Encre.Chemin else Encre.Pale, 3.0)
-                f += Forme.Trait("M14 26H43", Encre.Texte, 4.0)
-                f += Forme.Trait("M22 26H27M33 26H38", Encre.Rouge, 4.0, rond = false)
+                f += pastille(false, "€", simple)
             }
             Pictos.FERRY -> {
                 f += Forme.Trait("M10 26H38L34 34H14Z", Encre.Chemin, 4.0)
