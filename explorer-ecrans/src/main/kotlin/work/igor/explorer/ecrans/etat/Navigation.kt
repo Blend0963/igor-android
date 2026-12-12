@@ -402,7 +402,7 @@ class Navigation(
         val d = it_.destination.value
         carte.points(Couche.DESTINATION, if (d == null) emptyList() else
             CouleursTrajet.Teintes.de(etat.carte.lumiere.value).let { t ->
-                // Les drapeaux dans les couleurs du trajet (croquis 106) : l'arrivée en violet, les étapes en turquoise.
+                // Les drapeaux dans les couleurs du trajet (croquis 116) : l'arrivée en turquoise, les étapes en violet.
                 listOf(PointCarte("destination", d.position, t.arrivee, "flag-checkered", d.nom, grand = true)) +
                     d.etapes.mapIndexed { k, e -> PointCarte("etape$k", e.position, t.etape, "flag-variant", e.nom) }
             })
@@ -666,8 +666,8 @@ class Navigation(
     }
 
     /**
-     * Le tracé dans les couleurs du trajet (croquis 106) : turquoise jusqu'à la prochaine étape ([etapeM] le long de
-     * l'itinéraire), violet ensuite, les ralentis et bouchons par-dessus ; en halo, et aussi large que la route selon
+     * Le tracé dans les couleurs du trajet (croquis 116) : violet jusqu'à la prochaine étape ([etapeM] le long de
+     * l'itinéraire), turquoise ensuite, les ralentis et bouchons par-dessus ; en halo, et aussi large que la route selon
      * le zoom (12 décembre).
      */
     private fun ligneTrajet(id: String, r: Itineraire, etapeM: Double?): LigneCarte {
@@ -890,7 +890,7 @@ class Navigation(
         const val CARBURANT = "carburant"
         const val MODE = "mode"
         const val EVITES = "evites"
-        /** Le bleu de la route, éteint vers le sol de nuit. */
-        const val BLEU_PALI = "#3A5A6E"
+        /** Le tracé parcouru : le turquoise de la route, éteint (croquis 116). */
+        const val BLEU_PALI = "#3A7298"
     }
 }

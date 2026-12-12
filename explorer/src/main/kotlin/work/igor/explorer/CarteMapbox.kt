@@ -83,14 +83,14 @@ import work.igor.commun.explorer.guidage.RognageTrace
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.PoisMapbox
 import work.igor.commun.explorer.StylesCarte
-import work.igor.commun.explorer.ThemeApplique
-import work.igor.commun.explorer.ThemeCarte
 import work.igor.commun.explorer.guidage.DegradeTrafic
 import work.igor.commun.explorer.guidage.LargeurTrace
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.EcouteurCarte
+import work.igor.explorer.ecrans.carte.FlechePosition
+import work.igor.explorer.ecrans.carte.PointPosition
 import work.igor.explorer.ecrans.carte.LigneCarte
 import work.igor.explorer.ecrans.carte.Orientation
 import work.igor.explorer.ecrans.carte.PointCarte
@@ -104,9 +104,8 @@ import work.igor.explorer.ecrans.ui.Pictos
  * styles des autres fonds, éclairage, réglages) sont dans `commun` et `explorer-ecrans` ; ici, seulement les appels
  * au moteur.
  *
- * - Deux thèmes, tous deux sur Mapbox Standard (PaletteExplorer.configStandard) : IGOR (le style donné par igor-geo
- *   ou Standard, recoloré en noir, thème « monochrome ») et MAPBOX (Standard tel quel, éclairé au choix).
- *   Changer de thème recharge le style (aucune couleur d'Igor ne reste) ; changer d'éclairage, non. Dans les deux, les
+ * - Mapbox Standard seul (croquis 119, PaletteExplorer.configStandard) : sa lumière selon le soleil, le thème « faded »
+ *   le jour et l'aube, le thème par défaut au crépuscule et la nuit ; changer de lumière ne recharge pas le style. Les
  *   lieux sont les épingles d'Igor ([fond]) : les étiquettes de lieux de Mapbox ne sont jamais montrées.
  * - Secours : si le style de Mapbox ne se charge pas (jeton refusé, Mapbox injoignable), la carte d'Igor servie par
  *   igor-geo (spare), par la porte signée du site (SignatureSite, posée seulement alors), jusqu'à la fermeture.
@@ -123,8 +122,6 @@ import work.igor.explorer.ecrans.ui.Pictos
 class CarteMapbox(
     context: Context,
     private val geo: Geo?,
-    /** Le style Mapbox donné par igor-geo (« mapbox://styles/… »), ou null pour Standard. */
-    private val styleMapbox: String?,
     private val scope: CoroutineScope,
 ) : Carte {
     val vue: MapView = MapView(context, MapInitOptions(context, styleUri = null))
@@ -133,12 +130,8 @@ class CarteMapbox(
 
     private var ecouteur: EcouteurCarte? = null
     private var style: Style? = null
-    /** Le thème demandé, et celui dont le style est chargé (ou en train de l'être). */
-    private var theme: ThemeCarte = ThemeCarte.IGOR
-    private var themeCharge: ThemeCarte? = null
-    /** Un de mes thèmes (croquis 75), par-dessus [theme] ; et la clé de celui qui est chargé (ou en train de l'être). */
-    private var perso: ThemeApplique? = null
-    private var persoCharge: String? = null
+    /** Mapbox Standard est-il chargé (ou en train de l'être) ? */
+    private var standardCharge = false
     /** Mapbox n'a pas chargé : la carte de secours d'Igor (spare), jusqu'à la fermeture ; et son éclairage chargé (clair ?). */
     private var secours = false
     private var secoursClair: Boolean? = null
@@ -221,53 +214,26 @@ class CarteMapbox(
         ecouteLesLieux()
     }
 
-    // --- le thème ---
-    override fun theme(theme: ThemeCarte, eclairage: Eclairage) {
-        this.theme = theme
+    // --- la lumière (Mapbox Standard seul) ---
+    override fun lumiere(eclairage: Eclairage) {
         this.eclairage = eclairage
-        val p = perso
-        // Un thème d'Igor à moi : le style complet que le site en rend (sur les tuiles de la carte d'Igor, signées).
-        if (p is ThemeApplique.StyleSite) {
-            if (persoCharge != p.cle) { persoCharge = p.cle; signe(true); styleDuSite(p.chemin, p.parametres) }
-            return
-        }
         if (secours) { secoursEclaire(); return }
-        // Un thème Standard à moi : Mapbox Standard, ses propriétés posées par [recolore].
-        if (p is ThemeApplique.Standard) {
-            if (persoCharge == p.cle) { style?.let(::recolore); return }
-            persoCharge = p.cle
-            signe(false)
-            charge(Style.STANDARD)
-            return
-        }
         signe(false)
-        val s = style
-        if (themeCharge == theme) { s?.let(::recolore); return }
-        themeCharge = theme
-        // Le thème Mapbox : Standard tel quel ; le thème Igor : le style d'igor-geo s'il en donne un, sinon Standard.
-        charge(if (theme == ThemeCarte.MAPBOX) Style.STANDARD else styleMapbox ?: Style.STANDARD)
-    }
-
-    /** Un de mes thèmes, ou null (retour au thème Igor ou Mapbox) : la carte recharge ce qu'il faut. */
-    override fun themePerso(applique: ThemeApplique?) {
-        if (applique == perso) return
-        perso = applique
-        persoCharge = null
-        themeCharge = null
-        secoursClair = null
-        theme(theme, eclairage)
+        if (standardCharge) { style?.let(::recolore); return }
+        standardCharge = true
+        charge(Style.STANDARD)
     }
 
     private fun passeAuSecours() {
         secours = true
-        themeCharge = null
+        standardCharge = false
         signe(true)
         secoursEclaire()
     }
 
-    /** La carte de secours, de jour ou de nuit (le thème Mapbox éclairé clair : de jour ; sinon de nuit). */
+    /** La carte de secours, de jour ou de nuit (selon la lumière : l'aube et le jour de jour ; sinon de nuit). */
     private fun secoursEclaire() {
-        val clair = theme == ThemeCarte.MAPBOX && eclairage.clair
+        val clair = eclairage.clair
         if (secoursClair == clair) return
         secoursClair = clair
         styleDuSite("spare/style.json", mapOf("t" to if (clair) "jour" else "nuit", "b3" to "1"))
@@ -314,12 +280,11 @@ class CarteMapbox(
     }
 
     /**
-     * Le style Standard au thème choisi. Chaque propriété est posée pour elle-même : celle que ce style ne connaît pas
+     * Le style Standard à la lumière montrée. Chaque propriété est posée pour elle-même : celle que ce style ne connaît pas
      * est refusée sans dommage (une erreur rendue, ou levée : dans les deux cas les suivantes sont posées quand même).
      */
     private fun recolore(s: Style) {
-        val config = (perso as? ThemeApplique.Standard)?.config ?: PaletteExplorer.configStandard(theme, eclairage)
-        for ((nom, v) in config) {
+        for ((nom, v) in PaletteExplorer.configStandard(eclairage)) {
             runCatching {
                 val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
                 s.setStyleImportConfigProperty("basemap", nom, valeur)
@@ -346,7 +311,7 @@ class CarteMapbox(
         if (v != null && s.styleLayerExists(calque)) runCatching { s.setStyleLayerProperty(calque, propriete, v) }
     }
 
-    private val clair get() = theme == ThemeCarte.MAPBOX && eclairage.clair
+    private val clair get() = eclairage.clair
 
     /**
      * Les sources et les calques des lieux du fond, une fois par style, sous les couches d'Igor : les lieux de Mapbox
@@ -366,7 +331,7 @@ class CarteMapbox(
             // Un calque qui ne dessine rien : il garde chargées les tuiles des lieux, que « Autour de moi » lit ([lieuxAutour]).
             pose(s, VEILLE_JSON)
             pose(s, RoutesMapbox.VEILLE_JSON)
-            pose(s, Epingles.calqueLieux(theme, eteintes, enVoiture))
+            pose(s, Epingles.calqueLieux(eteintes, enVoiture))
             pose(s, Epingles.calqueArrets(eteintes, insignes))
         }
         pose(s, Epingles.calqueVues(eteintes))
@@ -387,7 +352,7 @@ class CarteMapbox(
             // En route, la 3D allégée (arbres, façades), les bâtiments gardés : la flèche ne doit pas attendre la carte.
             for ((nom, oui) in PaletteExplorer.config3d(enRoute)) runCatching { s.setStyleImportConfigProperty("basemap", nom, Value.valueOf(oui as Boolean)) }
         }
-        regle(s, Epingles.CALQUE_LIEUX, "visibility", visible(Epingles.lieuxVisibles(theme, eteintes)))
+        regle(s, Epingles.CALQUE_LIEUX, "visibility", visible(Epingles.lieuxVisibles(eteintes)))
         // En route : les seuls lieux de la voiture (stations, bornes, parkings), dès le zoom 0, jamais cachés par une
         // collision ; sinon, les familles allumées dès le zoom 15, comme le site.
         val filtre = if (enRoute) "[\"all\",${Epingles.filtreMapbox(eteintes)},${LieuxEnRoute.filtreMapbox(eteintes)}]" else Epingles.filtreMapbox(eteintes).toString()
@@ -436,9 +401,8 @@ class CarteMapbox(
 
     // --- la randonnée : sentiers de Waymarked Trails, courbes de niveau (CoucheRandonnee.kt) ---
     private var randonnee = work.igor.commun.explorer.VueRandonnee(sentiers = false, courbes = false)
-    /** La variante du thème montré : celle du thème d'Igor choisi (« jour » ou « nuit »), sinon l'éclairage. */
-    private fun varianteClaire(): Boolean =
-        (perso as? ThemeApplique.StyleSite)?.parametres?.get("variante")?.let { it == "jour" } ?: eclairage.clair
+    /** La variante montrée : claire à l'aube et le jour. */
+    private fun varianteClaire(): Boolean = eclairage.clair
 
     override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {
         randonnee = vue
@@ -650,7 +614,7 @@ class CarteMapbox(
         return CameraCarte(PointGeo(c.center.latitude(), c.center.longitude()), c.zoom, c.bearing, c.pitch)
     }
 
-    // --- le zoom du suivi (selon la vitesse, pendant le guidage) et le repère : point rouge, flèche rouge en voiture ---
+    // --- le zoom du suivi (selon la vitesse, pendant le guidage) et le repère : point bleu, flèche bleue en voiture ---
     private var zoomSuivi: Double? = null
     private var fleche = false
 
@@ -666,36 +630,9 @@ class CarteMapbox(
         if (vue.location.enabled) vue.location.locationPuck = repere()
     }
 
-    /** Le repère du croquis 59/60 : la flèche rouge liserée (52 dp, son ombre), ou le point rouge et son halo. */
-    private fun repere(): LocationPuck2D {
-        val d = densite
-        val rouge = android.graphics.Color.parseColor(PaletteExplorer.ROUGE)
-        val clair = android.graphics.Color.parseColor(PaletteExplorer.TEXTE)
-        val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
-        val image = if (fleche) {
-            val b = Bitmap.createBitmap((52 * d).toInt(), (52 * d).toInt(), Bitmap.Config.ARGB_8888)
-            val c = Canvas(b)
-            c.scale(d, d)
-            pinceau.color = android.graphics.Color.argb(115, 0, 0, 0)
-            c.drawOval(9f, 34f, 43f, 46f, pinceau)
-            val chemin = android.graphics.Path().apply { moveTo(26f, 4f); lineTo(44f, 42f); lineTo(26f, 33f); lineTo(8f, 42f); close() }
-            pinceau.color = rouge; pinceau.style = Paint.Style.FILL
-            c.drawPath(chemin, pinceau)
-            pinceau.color = clair; pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 3f; pinceau.strokeJoin = Paint.Join.ROUND
-            c.drawPath(chemin, pinceau)
-            b
-        } else {
-            val b = Bitmap.createBitmap((42 * d).toInt(), (42 * d).toInt(), Bitmap.Config.ARGB_8888)
-            val c = Canvas(b)
-            c.scale(d, d)
-            pinceau.color = android.graphics.Color.argb(77, android.graphics.Color.red(rouge), android.graphics.Color.green(rouge), android.graphics.Color.blue(rouge))
-            c.drawCircle(21f, 21f, 21f, pinceau)
-            pinceau.color = clair; c.drawCircle(21f, 21f, 12f, pinceau)
-            pinceau.color = rouge; c.drawCircle(21f, 21f, 9f, pinceau)
-            b
-        }
-        return LocationPuck2D(topImage = ImageHolder.from(image))
-    }
+    /** Le repère : la flèche bleue (croquis 110 et 116) en voiture, 52 dp ; sinon le point bleu et son halo (12 décembre). */
+    private fun repere(): LocationPuck2D =
+        LocationPuck2D(topImage = ImageHolder.from(if (fleche) FlechePosition.image(densite) else PointPosition.image(densite)))
 
     // --- la position du téléphone : lue par notre fournisseur (PositionCalee.kt), le repère nourri par la position calée ---
     private var fournisseur: FournisseurPosition? = null

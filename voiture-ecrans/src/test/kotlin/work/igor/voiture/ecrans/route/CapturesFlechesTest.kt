@@ -90,11 +90,12 @@ abstract class CapturesFleches(config: DeviceConfig) {
     }
 
     @Composable
-    private fun Tuile(p: String, rang: Int?, angle: Int?, k: androidx.compose.ui.graphics.Color = Couleurs.cyan) {
+    private fun Tuile(p: String, rang: Int?, angle: Int?, k: androidx.compose.ui.graphics.Color = CouleursRoute.arrivee) {
         Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val fond = Couleurs.teinte(work.igor.fleches.couleurDe(p, k), 0.22f)
+            // Comme la colonne (croquis 116) : la case pleine de la couleur du trajet, le dessin dans le noir d'Igor.
+            val fond = work.igor.fleches.couleurDe(p, k, CouleursRoute.etape, CouleursRoute.arrivee)
             Box(Modifier.size(56.dp).background(fond, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                Manoeuvre(p, k, 44.dp, fond = fond, rang = rang, angle = angle, police = work.igor.voiture.ecrans.Barlow)
+                Manoeuvre(p, Couleurs.fond, 44.dp, fond = fond, rang = rang, angle = angle, police = work.igor.voiture.ecrans.Barlow, plein = true)
             }
             Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Manoeuvre(p, Couleurs.pale, 24.dp, rang = rang, angle = angle); Manoeuvre(p, Couleurs.pale, 20.dp, rang = rang, angle = angle)

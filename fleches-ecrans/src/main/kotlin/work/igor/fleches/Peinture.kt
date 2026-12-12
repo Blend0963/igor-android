@@ -59,6 +59,19 @@ object CouleursFleches {
         Encre.Fond -> fond
         else -> Color(e.argb!!)
     }
+
+    /**
+     * Sur une case pleine (croquis 116 : la case de la couleur du trajet, le dessin sombre dessus) : le chemin, les
+     * drapeaux et la barrière dans l'encre sombre [encre] ; le liseré et le creux des drapeaux dans la couleur de la
+     * case [tuile] ; la route quittée, l'eau et la cabine du péage entre les deux ; le rouge du péage tel quel.
+     */
+    fun surPlein(e: Encre, encre: Color, tuile: Color): Color = when (e) {
+        Encre.Chemin, Encre.Arrivee, Encre.Etape, Encre.Texte -> encre
+        Encre.Fond, Encre.Nuit -> tuile
+        Encre.Contexte, Encre.Pale, Encre.Eau -> lerp(tuile, encre, 0.5f)
+        Encre.ContexteClair -> lerp(tuile, encre, 0.4f)
+        Encre.Rouge -> Color(e.argb!!)
+    }
 }
 
 /** Les tracés déjà lus (une centaine de chaînes au plus en usage : le catalogue, quelques ronds-points). */
@@ -81,12 +94,14 @@ private fun debut(p: Path, part: Float): Path {
 /**
  * Peint [d] dans le carré (ou la case) qui commence en ([x], [y]) à [echelle] pixels par unité de la grille.
  * [trace] : la part du chemin déjà tracée (1 : entier) ; la pointe n'apparaît qu'au bout. [halo] : 0 à 1, le halo
- * autour du chemin. [alpha] : l'opacité de tout le dessin.
+ * autour du chemin. [alpha] : l'opacité de tout le dessin. [plein] : la case est pleine, de la couleur [fond], et
+ * [chemin] est l'encre sombre posée dessus (CouleursFleches.surPlein).
  */
 fun DrawScope.peinsDessin(
     d: Dessin, x: Float, y: Float, echelle: Float, chemin: Color, fond: Color,
-    trace: Float = 1f, halo: Float = 0f, alpha: Float = 1f, mesure: TextMeasurer? = null, police: FontFamily? = null,
+    trace: Float = 1f, halo: Float = 0f, alpha: Float = 1f, mesure: TextMeasurer? = null, police: FontFamily? = null, plein: Boolean = false,
 ) {
+    fun encre(e: Encre) = if (plein) CouleursFleches.surPlein(e, chemin, fond) else CouleursFleches.de(e, chemin, fond)
     translate(x, y) {
         scale(echelle, echelle, pivot = Offset.Zero) {
             scale(if (d.miroir) -1f else 1f, 1f, pivot = Offset((d.largeur / 2).toFloat(), 0f)) {
@@ -97,7 +112,7 @@ fun DrawScope.peinsDessin(
                 for (f in d.formes) {
                     when (f) {
                         is Forme.Trait -> {
-                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            val c = encre(f.encre)
                             val p = if (f.chemin) debut(trace(f.d), trace) else trace(f.d)
                             drawPath(
                                 p, c, alpha = alpha,
@@ -109,16 +124,16 @@ fun DrawScope.peinsDessin(
                         }
                         is Forme.Plein -> {
                             if (f.pointe && trace < 1f) continue
-                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            val c = encre(f.encre)
                             drawPath(trace(f.d), c, alpha = alpha, style = Fill)
                             if (f.contour > 0) drawPath(trace(f.d), c, alpha = alpha, style = Stroke(f.contour.toFloat(), join = StrokeJoin.Round))
                         }
                         is Forme.Rond -> {
-                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            val c = encre(f.encre)
                             drawCircle(c, f.r.toFloat(), Offset(f.cx.toFloat(), f.cy.toFloat()), alpha = alpha, style = f.largeur?.let { Stroke(it.toFloat()) } ?: Fill)
                         }
                         is Forme.Fleche -> {
-                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            val c = encre(f.encre)
                             if (trace < 1f) {
                                 // L'animation : l'axe se trace du pied vers la pointe (un seul trait), puis la forme pleine.
                                 drawPath(debut(trace(f.axe), trace), c, alpha = alpha, style = Stroke(f.trait.toFloat(), cap = StrokeCap.Butt, join = StrokeJoin.Round))
@@ -130,16 +145,18 @@ fun DrawScope.peinsDessin(
                         }
                         is Forme.Pastille -> {
                             val centre = Offset(f.cx.toFloat(), f.cy.toFloat())
-                            drawCircle(CouleursFleches.nuit, f.r.toFloat() + 2f, centre, alpha = alpha)
+                            // Sur une case pleine : la pastille sombre, cerclée et chiffrée de la couleur de la case.
+                            val bord = if (plein) fond else CouleursFleches.nuit
+                            drawCircle(bord, f.r.toFloat() + 2f, centre, alpha = alpha)
                             drawCircle(chemin, f.r.toFloat(), centre, alpha = alpha)
                             val m = mesure ?: continue
-                            val style = TextStyle(color = CouleursFleches.nuit, fontSize = f.taille.toFloat().toSp(), fontWeight = FontWeight.Medium, fontFamily = police)
+                            val style = TextStyle(color = bord, fontSize = f.taille.toFloat().toSp(), fontWeight = FontWeight.Medium, fontFamily = police)
                             val t = m.measure(f.texte, style, softWrap = false, maxLines = 1, density = this@peinsDessin)
                             drawText(t, topLeft = Offset(centre.x - t.size.width / 2f, centre.y - t.size.height / 2f), alpha = alpha)
                         }
                         is Forme.Lettre -> {
                             val m = mesure ?: continue
-                            val c = CouleursFleches.de(f.encre, chemin, fond)
+                            val c = encre(f.encre)
                             // La taille en unités de la grille : mesurée en pixels « non agrandis », puis agrandie avec le reste.
                             val style = TextStyle(color = c, fontSize = f.taille.toFloat().toSp(), fontWeight = FontWeight.Medium, fontFamily = police)
                             val t = m.measure(f.texte, style, softWrap = false, maxLines = 1, density = this@peinsDessin)
@@ -152,11 +169,11 @@ fun DrawScope.peinsDessin(
     }
 }
 
-/** Peint une manœuvre (grille 48) dans le carré de [cote] px qui commence en ([x], [y]). */
+/** Peint une manœuvre (grille 48) dans le carré de [cote] px qui commence en ([x], [y]) ; [plein] : voir [peinsDessin]. */
 fun DrawScope.peinsManoeuvre(
     d: Dessin, x: Float, y: Float, cote: Float, chemin: Color, fond: Color,
-    trace: Float = 1f, halo: Float = 0f, mesure: TextMeasurer? = null, police: FontFamily? = null,
-) = peinsDessin(d, x, y, cote / 48f, chemin, fond, trace, halo, 1f, mesure, police)
+    trace: Float = 1f, halo: Float = 0f, mesure: TextMeasurer? = null, police: FontFamily? = null, plein: Boolean = false,
+) = peinsDessin(d, x, y, cote / 48f, chemin, fond, trace, halo, 1f, mesure, police, plein)
 
 /** Les couleurs neutres de la barre des voies : sombres par défaut ; Explorer passe celles de sa teinte (croquis 104). */
 data class TeintesVoies(val fond: Color, val gris: Color, val trait: Color, val pale: Color) {

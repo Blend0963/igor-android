@@ -11,64 +11,59 @@ import java.time.ZonedDateTime
 
 class ReglagesEtLumiereTest {
     // --- les réglages, gardés en texte ---
-    @Test fun `the default settings - Igor's theme, light by the sun, the croquis' layers`() {
+    @Test fun `the default settings - the croquis' layers, relief off, 3D`() {
         val r = ReglagesCarte()
-        assertEquals(ThemeCarte.IGOR, r.theme)
-        assertEquals(Eclairage.AUTO, r.eclairage)
         assertEquals(setOf(Calque.TRAFIC, Calque.TRAJETS), r.calques)
-        assertEquals(ModeRelief.AUTO, r.relief)
+        assertFalse(Calque.RELIEF in r.calques)
         assertTrue(r.vue3d)
+        assertTrue(r.zoomCarrefour)
     }
 
-    @Test fun `settings go to text and back`() {
-        val r = ReglagesCarte(ThemeCarte.MAPBOX, Eclairage.CREPUSCULE, setOf(Calque.SENTIERS, Calque.SOUVENIRS), vue3d = false)
+    @Test fun `settings go to text and back, without the relief`() {
+        val r = ReglagesCarte(setOf(Calque.SENTIERS, Calque.SOUVENIRS), vue3d = false)
         val t = r.enTexte()
-        assertEquals("v=2;theme=mapbox;eclairage=crepuscule;calques=sentiers,relief,souvenirs;vue=2d", t)
+        assertEquals("v=3;calques=sentiers,souvenirs;vue=2d", t)
         assertEquals(r, ReglagesCarte.lis(t))
         assertEquals(ReglagesCarte(), ReglagesCarte.lis(ReglagesCarte().enTexte()))
+        assertEquals("v=3;calques=trafic,trajets;vue=3d;carrefour=non", ReglagesCarte(zoomCarrefour = false).enTexte())
+    }
+
+    @Test fun `the relief is never kept - switched on, written, read back switched off`() {
+        val allume = ReglagesCarte().avec(Calque.RELIEF, true)
+        assertTrue(Calque.RELIEF in allume.calques)
+        assertFalse(allume.enTexte().contains("relief"))
+        assertFalse(Calque.RELIEF in ReglagesCarte.lis(allume.enTexte()).calques)
     }
 
     @Test fun `unknown or broken text gives the defaults, part by part`() {
         assertEquals(ReglagesCarte(), ReglagesCarte.lis(null))
         assertEquals(ReglagesCarte(), ReglagesCarte.lis(""))
         assertEquals(ReglagesCarte(), ReglagesCarte.lis("n'importe quoi"))
-        val r = ReglagesCarte.lis("v=2;theme=martien;eclairage=nuit;calques=trafic,licornes")
-        assertEquals(ThemeCarte.IGOR, r.theme)
-        assertEquals(Eclairage.NUIT, r.eclairage)
+        assertEquals(ReglagesCarte(), ReglagesCarte.lis("x".repeat(3000)))
+        val r = ReglagesCarte.lis("v=3;calques=trafic,licornes;vue=4d")
         assertEquals(setOf(Calque.TRAFIC), r.calques)
+        assertTrue(r.vue3d)
         assertEquals(emptySet<Calque>(), ReglagesCarte.lis("calques=").calques)
     }
 
-    @Test fun `old settings (v=1, five backgrounds) become one of the two themes, the rest kept`() {
-        // Mapbox recoloré la nuit ou en auto : c'était le thème Igor.
-        // (Le calque « relief » absent : le relief à « Jamais ».)
-        assertEquals(ReglagesCarte(ThemeCarte.IGOR, Eclairage.AUTO, setOf(Calque.TRAFIC), vue3d = false, relief = ModeRelief.JAMAIS),
-            ReglagesCarte.lis("v=1;fond=mapbox;eclairage=auto;calques=trafic;vue=2d"))
-        assertEquals(ThemeCarte.IGOR, ReglagesCarte.lis("v=1;fond=mapbox;eclairage=nuit").theme)
-        // Un éclairage clair choisi (aube, jour, crépuscule) : seul le thème Mapbox les a.
-        val jour = ReglagesCarte.lis("v=1;fond=mapbox;eclairage=jour;calques=sentiers;vue=3d")
-        assertEquals(ThemeCarte.MAPBOX, jour.theme); assertEquals(Eclairage.JOUR, jour.eclairage); assertEquals(setOf(Calque.SENTIERS), jour.calques)
-        assertEquals(ThemeCarte.MAPBOX, ReglagesCarte.lis("v=1;fond=mapbox;eclairage=crepuscule").theme)
-        // La carte d'Igor, TomTom, l'IGN, hors ligne : ce ne sont plus des thèmes ; le noir d'Igor les remplace.
-        for (f in listOf("igor", "tomtom", "ign", "hors-ligne")) assertEquals(f, ThemeCarte.IGOR, ReglagesCarte.lis("v=1;fond=$f;eclairage=nuit").theme)
-        // Sans « v= » (premiers réglages) : lu comme v=1.
-        assertEquals(ThemeCarte.MAPBOX, ReglagesCarte.lis("fond=mapbox;eclairage=aube").theme)
-        // Relu puis regardé : écrit en v=2.
-        assertTrue(ReglagesCarte.lis("v=1;fond=ign;eclairage=nuit").enTexte().startsWith("v=2;theme=igor;"))
-    }
-
-    @Test fun `Igor's theme is black only, Mapbox's has the five lights`() {
-        assertEquals(Eclairage.NUIT, ReglagesCarte(ThemeCarte.IGOR, Eclairage.JOUR).eclairageVoulu)
-        assertEquals(Eclairage.NUIT, ReglagesCarte(ThemeCarte.IGOR, Eclairage.AUTO).eclairageVoulu)
-        assertEquals(Eclairage.JOUR, ReglagesCarte(ThemeCarte.MAPBOX, Eclairage.JOUR).eclairageVoulu)
-        assertEquals(Eclairage.AUTO, ReglagesCarte(ThemeCarte.MAPBOX, Eclairage.AUTO).eclairageVoulu)
-        assertFalse(ThemeCarte.IGOR.eclairages); assertTrue(ThemeCarte.MAPBOX.eclairages)
+    @Test fun `old settings are read without error - theme, light, own theme and relief forgotten, the rest kept`() {
+        // v=2 : le thème Igor ou Mapbox, l'éclairage, un thème à soi, le relief à trois positions.
+        val v2 = ReglagesCarte.lis("v=2;theme=igor;eclairage=jour;calques=trafic,relief,souvenirs;vue=2d;relief=toujours;perso=0123456789ab;carrefour=non")
+        assertEquals(ReglagesCarte(setOf(Calque.TRAFIC, Calque.SOUVENIRS), vue3d = false, zoomCarrefour = false), v2)
+        assertEquals(ReglagesCarte(), ReglagesCarte.lis("v=2;theme=mapbox;eclairage=crepuscule;calques=trafic,trajets;vue=3d"))
+        assertEquals(ReglagesCarte(), ReglagesCarte.lis("v=2;theme=igor;eclairage=auto;calques=trafic,relief,trajets;vue=3d;perso=pas-un-id"))
+        // v=1 (cinq fonds) et sans « v= » (premiers réglages).
+        assertEquals(ReglagesCarte(setOf(Calque.TRAFIC), vue3d = false), ReglagesCarte.lis("v=1;fond=mapbox;eclairage=auto;calques=trafic;vue=2d"))
+        for (f in listOf("igor", "mapbox", "tomtom", "ign", "hors-ligne")) assertEquals(f, ReglagesCarte(), ReglagesCarte.lis("v=1;fond=$f;eclairage=nuit"))
+        assertEquals(ReglagesCarte(), ReglagesCarte.lis("fond=mapbox;eclairage=aube"))
+        // Relu puis regardé : écrit en v=3, sans thème, éclairage, thème à soi ni relief.
+        assertEquals("v=3;calques=trafic,souvenirs;vue=2d;carrefour=non", v2.enTexte())
     }
 
     @Test fun `every choice has a French name`() {
-        assertEquals(listOf("Igor", "Mapbox"), ThemeCarte.entries.map { it.nom })
         assertEquals(listOf("Auto", "Aube", "Jour", "Crépuscule", "Nuit"), Eclairage.entries.map { it.nom })
         assertEquals("Sentiers de randonnée", Calque.SENTIERS.nom)
+        assertEquals("Relief et altitudes", Calque.RELIEF.nom)
     }
 
     // --- le soleil ---

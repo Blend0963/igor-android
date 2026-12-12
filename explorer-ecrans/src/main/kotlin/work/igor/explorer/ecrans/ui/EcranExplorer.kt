@@ -44,25 +44,8 @@ import work.igor.explorer.ecrans.panneaux.EnTeteTrajet
  */
 @Composable
 fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12.dp, positionPermise: Boolean = true, vueCarte: @Composable () -> Unit) {
-    // L'interface prend la teinte de la lumière de la carte (croquis 104), en fondu ; la barre d'état suit.
-    val lumiere by etat.carte.lumiere.collectAsState()
-    val teinte = teinteAnimee(Teinte.de(lumiere))
-    BarreEtatSelonTeinte(teinte.claire)
-    androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides teinte) {
-        CorpsExplorer(etat, ctx, margeCoins, positionPermise, vueCarte)
-    }
-}
-
-/** Icônes sombres dans la barre d'état sur un sol clair (aube, jour) ; claires sinon, et en quittant Explorer. */
-@Composable
-private fun BarreEtatSelonTeinte(claire: Boolean) {
-    val vue = androidx.compose.ui.platform.LocalView.current
-    val fenetre = (vue.context as? android.app.Activity)?.window ?: return
-    androidx.compose.runtime.DisposableEffect(claire) {
-        val c = androidx.core.view.WindowCompat.getInsetsController(fenetre, vue)
-        c.isAppearanceLightStatusBars = claire
-        onDispose { c.isAppearanceLightStatusBars = false }
-    }
+    // L'interface garde le noir d'Igor à toute heure ; la carte se fond dessous (croquis 119, FonduCarte).
+    CorpsExplorer(etat, ctx, margeCoins, positionPermise, vueCarte)
 }
 
 @Composable
@@ -82,13 +65,14 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     // Chercher, la fiche des lieux, les lieux d'Igor, la maison et les avertissements (sans igor-geo : rien).
     val contexte = LocalContext.current
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte)).suis() } }
-    // Mon thème de carte déjà choisi (croquis 75) : relu du site à l'ouverture, pour que la carte le montre (LiaisonCarte).
-    LaunchedEffect(ctx) { ctx.geo?.let { etat.themes.chargeLeChoisi(it, etat.carte.reglages.value.perso) } }
     Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize().carteIci(etat.carte.obstacles)) {
         vueCarte()
         // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
         val large = maxWidth > 600.dp
+        // Le fondu (croquis 119) : la carte s'assombrit vers le noir d'Igor sous les cases, selon la lumière montrée.
+        val lumiere by etat.carte.lumiere.collectAsState()
+        FonduCarte(lumiere, large)
         val largeurMax = if (large) 480.dp else maxWidth
         val largeurPanneau = if (large) 560.dp else maxWidth
         val hauteurPanneau = maxHeight * 0.8f

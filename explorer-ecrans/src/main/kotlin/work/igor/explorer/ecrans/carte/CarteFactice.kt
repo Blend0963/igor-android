@@ -5,14 +5,12 @@ import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
-import work.igor.commun.explorer.ThemeCarte
 
 /**
  * Une carte en mémoire : elle garde ce qu'on lui a demandé (pour les essais) et peut jouer l'utilisateur
  * ([touche], [glisse], [recoit]). Sert aussi de carte aux captures (FondFactice la dessine).
  */
 class CarteFactice : Carte {
-    var theme: ThemeCarte? = null; private set
     var eclairage: Eclairage? = null; private set
     var calques: Set<Calque> = emptySet(); private set
     var vue3d: Boolean? = null; private set
@@ -24,16 +22,14 @@ class CarteFactice : Carte {
     val points = mutableMapOf<Couche, List<PointCarte>>()
     val lignes = mutableMapOf<Couche, List<LigneCarte>>()
     val zones = mutableMapOf<Couche, ZoneCarte?>()
-    /** Chaque appel, dans l'ordre (« theme MAPBOX JOUR », « suivi true ROUTE »…). */
+    /** Chaque appel, dans l'ordre (« lumiere JOUR », « suivi true ROUTE »…). */
     val journal = mutableListOf<String>()
     private var ecouteur: EcouteurCarte? = null
 
-    override fun theme(theme: ThemeCarte, eclairage: Eclairage) {
+    override fun lumiere(eclairage: Eclairage) {
         require(eclairage != Eclairage.AUTO) { "un éclairage résolu, jamais AUTO" }
-        this.theme = theme; this.eclairage = eclairage; journal += "theme $theme $eclairage"
+        this.eclairage = eclairage; journal += "lumiere $eclairage"
     }
-    var themePerso: work.igor.commun.explorer.ThemeApplique? = null; private set
-    override fun themePerso(applique: work.igor.commun.explorer.ThemeApplique?) { themePerso = applique; journal += "themePerso ${applique?.cle}" }
     var randonnee: work.igor.commun.explorer.VueRandonnee? = null; private set
     override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) { randonnee = vue; journal += "randonnee $vue" }
     override fun calques(actifs: Set<Calque>) { calques = actifs; journal += "calques ${actifs.sorted()}" }

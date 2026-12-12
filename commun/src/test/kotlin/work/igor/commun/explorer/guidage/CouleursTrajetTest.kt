@@ -15,7 +15,7 @@ import work.igor.commun.guidage.frise.Tirets
 import work.igor.commun.guidage.frise.TronconFrise
 import work.igor.commun.guidage.frise.VueFrise
 
-/** Les couleurs du trajet (croquis 106) : turquoise vers la prochaine étape, violet vers l'arrivée, les bouchons par-dessus. */
+/** Les couleurs du trajet (croquis 116) : violet vers la prochaine étape, turquoise vers l'arrivée, les bouchons par-dessus. */
 class CouleursTrajetTest {
     private val t = Teintes.SOMBRES
     private val m100 = 100.0 / 111_195.08
@@ -31,15 +31,23 @@ class CouleursTrajetTest {
     /** La couleur lue à [f] : celle de l'arrêt exact, sinon le plus proche à gauche (les tests visent les arrêts). */
     private fun a(l: List<Pair<Double, String>>, f: Double) = l.last { it.first <= f + 1e-9 }.second
 
-    @Test fun `the tones follow the light of the map, the Igor theme takes the dark ones`() {
-        assertEquals(Teintes("#0E9F90", "#7A45D6", "#FFFFFF"), Teintes.de(Eclairage.JOUR))
+    @Test fun `one pair for every light - Igor's violet towards a waypoint, turquoise towards the arrival`() {
+        assertEquals("#B48CE0", CouleursTrajet.ETAPE); assertEquals(PaletteExplorer.VIOLET, CouleursTrajet.ETAPE)
+        assertEquals("#8BEBFA", CouleursTrajet.ARRIVEE)
+        for (e in Eclairage.entries + listOf(null)) {
+            assertEquals(CouleursTrajet.ETAPE, Teintes.de(e).etape); assertEquals(CouleursTrajet.ARRIVEE, Teintes.de(e).arrivee)
+        }
+    }
+
+    @Test fun `only the edge of the map line follows the ground - white on a light one, night blue on a dark one`() {
+        assertEquals(Teintes("#B48CE0", "#8BEBFA", "#FFFFFF"), Teintes.de(Eclairage.JOUR))
         assertEquals(Teintes.CLAIRES, Teintes.de(Eclairage.AUBE))
-        assertEquals(Teintes("#36D9C4", "#B48CE0", "#0B1220"), Teintes.de(Eclairage.NUIT))
+        assertEquals(Teintes("#B48CE0", "#8BEBFA", "#0B1220"), Teintes.de(Eclairage.NUIT))
         assertEquals(Teintes.SOMBRES, Teintes.de(Eclairage.CREPUSCULE))
         assertEquals(Teintes.SOMBRES, Teintes.de(null))
     }
 
-    @Test fun `with a waypoint, turquoise up to it, a fade just after, then violet`() {
+    @Test fun `with a waypoint, violet up to it, a fade just after, then turquoise`() {
         val l = CouleursTrajet.degrade(0.4, t.etape, t.arrivee, emptyList(), 0.08)
         croissants(l)
         assertEquals(t.etape, a(l, 0.0)); assertEquals(t.etape, a(l, 0.4))
@@ -47,7 +55,7 @@ class CouleursTrajetTest {
         assertEquals(listOf(0.0, 0.4, 0.48, 1.0), l.map { it.first }.map { Math.round(it * 1000) / 1000.0 })
     }
 
-    @Test fun `without a waypoint, violet everywhere, and a fade from the start colour while it changes`() {
+    @Test fun `without a waypoint, turquoise everywhere, and a fade from the start colour while it changes`() {
         assertTrue(CouleursTrajet.degrade(null, t.arrivee, t.arrivee, emptyList(), 0.08).all { it.second == t.arrivee })
         val passage = CouleursTrajet.degrade(null, "#80B0D0", t.arrivee, emptyList(), 0.08)
         assertEquals("#80B0D0", passage.first().second)
@@ -77,7 +85,7 @@ class CouleursTrajetTest {
         assertEquals(0.03, l.first { it.second == t.arrivee }.first - 0.4, 1e-6)
     }
 
-    @Test fun `the map line keeps the traffic and is plain violet when nothing changes along it`() {
+    @Test fun `the map line keeps the traffic and is plain turquoise when nothing changes along it`() {
         assertTrue(CouleursTrajet.ligne(Itin(route, emptyList()), null, t).isEmpty())
         val l = CouleursTrajet.ligne(Itin(route, listOf(Troncon(40, 60, 2, 120, "jam"))), null, t)
         assertEquals(PaletteExplorer.ROUGE, a(l, 0.5)); assertEquals(t.arrivee, a(l, 0.1)); assertEquals(t.arrivee, a(l, 0.9))
@@ -94,6 +102,7 @@ class CouleursTrajetTest {
 
     @Test fun `colours are mixed in a straight line, never through grey`() {
         assertEquals("#75b3d2", CouleursTrajet.melange("#36D9C4", "#B48CE0", 0.5))
+        assertEquals("#a0bced", CouleursTrajet.melange(CouleursTrajet.ETAPE, CouleursTrajet.ARRIVEE, 0.5))
         assertEquals("#36d9c4", CouleursTrajet.melange("#36D9C4", "#B48CE0", 0.0))
         assertEquals("#b48ce0", CouleursTrajet.melange("#36D9C4", "#B48CE0", 1.0))
     }
@@ -101,7 +110,7 @@ class CouleursTrajetTest {
     private fun vue(versEtape: Boolean, etapeX: Double?, troncons: List<TronconFrise> = emptyList()) =
         VueFrise("", 0.0, 30_000.0, false, Tirets(false, 0.0), troncons, emptyList(), emptyList(), versEtape = versEtape, etapeX = etapeX)
 
-    @Test fun `the frise is turquoise up to a waypoint inside it, all turquoise when it lies beyond, violet without`() {
+    @Test fun `the frise is violet up to a waypoint inside it, all violet when it lies beyond, turquoise without`() {
         val dedans = CouleursTrajet.frise(vue(true, Frise.ICI + 0.5 * (Frise.BOUT - Frise.ICI)), t.etape, t.arrivee, avecTrafic = false)
         assertEquals(t.etape, a(dedans, 0.5)); assertEquals(t.arrivee, a(dedans, 0.6))
         assertTrue(CouleursTrajet.frise(vue(true, null), t.etape, t.arrivee, false).all { it.second == t.etape })

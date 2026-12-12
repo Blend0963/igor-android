@@ -7,7 +7,6 @@ import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Inclinaison
 import work.igor.commun.explorer.ReglagesCarte
-import work.igor.commun.explorer.ThemeCarte
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Orientation
 import work.igor.explorer.ecrans.carte.PositionCarte
@@ -30,32 +29,21 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     val camera: StateFlow<CameraCarte?> = _camera.asStateFlow()
 
     /**
-     * La lumière que la carte montre sur le thème Mapbox (aube, jour, crépuscule, nuit ; AUTO déjà résolu) : l'interface
-     * d'Explorer en prend la teinte (croquis 104). null sur le thème Igor ou un de mes thèmes : la palette d'Igor.
+     * La lumière que la carte montre (aube, jour, crépuscule, nuit ; selon le soleil, déjà résolue) : le fondu sous les
+     * cases en prend sa force (croquis 119). null avant la première résolution.
      */
     private val _lumiere = MutableStateFlow<Eclairage?>(null)
     val lumiere: StateFlow<Eclairage?> = _lumiere.asStateFlow()
-    internal fun lumiereMontree(r: ReglagesCarte, resolue: Eclairage) {
-        _lumiere.value = resolue.takeIf { r.theme == ThemeCarte.MAPBOX && r.perso == null && it != Eclairage.AUTO }
+    internal fun lumiereMontree(resolue: Eclairage) {
+        _lumiere.value = resolue.takeIf { it != Eclairage.AUTO }
     }
 
-    fun choisisTheme(t: ThemeCarte) = change { it.copy(theme = t, perso = null) }
-    /** L'éclairage du thème Mapbox (le thème Igor reste noir : choisir un éclairage passe au thème Mapbox). */
-    fun choisisEclairage(e: Eclairage) = change { it.copy(theme = ThemeCarte.MAPBOX, eclairage = e, perso = null) }
-    /**
-     * Un de mes thèmes (croquis 75), par son identifiant d'igor-geo : le même partout. Un thème de départ n'en a pas
-     * (on l'enregistre d'abord comme une copie) : il n'est pas gardé. null : retour à [ReglagesCarte.theme].
-     */
-    fun choisisThemePerso(id: String?) {
-        if (id != null && !work.igor.commun.explorer.ThemesSite.idValide(id)) return
-        change { it.copy(perso = id) }
-    }
-    /** Le relief n'est plus un interrupteur (ModeRelief) : l'allumer donne Auto, l'éteindre Jamais. */
-    fun bascule(c: Calque, allume: Boolean) =
-        if (c == Calque.RELIEF) choisisRelief(if (allume) work.igor.commun.explorer.ModeRelief.AUTO else work.igor.commun.explorer.ModeRelief.JAMAIS)
-        else change { it.avec(c, allume) }
-    /** Le relief : Auto (selon l'usage), Toujours, Jamais. */
-    fun choisisRelief(m: work.igor.commun.explorer.ModeRelief) = change { it.copy(relief = m) }
+    /** Un calque allumé ou éteint ; le relief compris (un interrupteur, jamais gardé : ReglagesCarte). */
+    fun bascule(c: Calque, allume: Boolean) = change { it.avec(c, allume) }
+
+    /** Explorer s'ouvre (pas une rotation) : le relief repart coupé, même si l'état a survécu (MoteurDeFond). */
+    fun ouverture() = change { it.aLOuverture() }
+
     /**
      * Ce que la carte montre : penchée (3D) ou à plat. Elle se penche seule selon le zoom (Inclinaison) : c'est la
      * caméra qui le dit ; avant la première caméra, le dernier choix gardé.

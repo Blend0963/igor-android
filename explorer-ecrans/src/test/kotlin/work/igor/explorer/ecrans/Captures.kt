@@ -14,7 +14,6 @@ import org.junit.Test
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.ReglagesCarte
-import work.igor.commun.explorer.ThemeCarte
 import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.ModeExplorer
@@ -33,6 +32,7 @@ private object Rien : ActionsExplorer {
 @Composable
 private fun Ecran(etat: ExplorerEtat, eclairage: Eclairage = Eclairage.NUIT, carte: CarteFactice = CarteFactice()) =
     Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+        etat.carte.lumiereMontree(eclairage)
         EcranExplorer(etat, ContexteExplorer(null, carte, Rien)) { FondFactice(eclairage) }
     }
 
@@ -44,16 +44,16 @@ class ExplorerShots {
     @Test fun ecranPrincipal() = paparazzi.snapshot { Ecran(ExplorerEtat()) }
 
     /** Croquis 59, image 10 : de jour (le sol clair ; les panneaux restent sombres). */
-    @Test fun ecranDeJour() = paparazzi.snapshot { Ecran(ExplorerEtat(ReglagesCarte(ThemeCarte.MAPBOX, Eclairage.JOUR)), Eclairage.JOUR) }
+    @Test fun ecranDeJour() = paparazzi.snapshot { Ecran(ExplorerEtat(), Eclairage.JOUR) }
 
     /** Croquis 59, image 7 : le panneau Calques (réglages par défaut). */
     @Test fun panneauCalques() = paparazzi.snapshot {
         Ecran(ExplorerEtat().also { it.panneaux.ouvre(Panneau.CALQUES) })
     }
 
-    /** Calques : le thème Mapbox, ses cinq éclairages (crépuscule choisi), d'autres calques. */
+    /** Calques : d'autres calques allumés, le relief compris (le temps d'une ouverture). */
     @Test fun panneauCalquesChoisi() = paparazzi.snapshot {
-        val r = ReglagesCarte(ThemeCarte.MAPBOX, Eclairage.CREPUSCULE, setOf(Calque.SENTIERS, Calque.TRANSPORTS, Calque.SOUVENIRS), vue3d = false)
+        val r = ReglagesCarte(setOf(Calque.SENTIERS, Calque.RELIEF, Calque.TRANSPORTS, Calque.SOUVENIRS), vue3d = false)
         Ecran(ExplorerEtat(r).also { it.panneaux.ouvre(Panneau.CALQUES) })
     }
 
@@ -71,6 +71,8 @@ class ExplorerAutoradioShots {
     ))
 
     @Test fun ecranPrincipal() = paparazzi.snapshot { Ecran(ExplorerEtat()) }
+    /** Croquis 119 : de jour, le fondu en haut, en bas et à gauche sous la colonne. */
+    @Test fun ecranDeJour() = paparazzi.snapshot { Ecran(ExplorerEtat(), Eclairage.JOUR) }
     @Test fun panneauCalques() = paparazzi.snapshot { Ecran(ExplorerEtat().also { it.panneaux.ouvre(Panneau.CALQUES) }) }
 }
 
@@ -81,4 +83,7 @@ class ExplorerAutoradio1280Shots {
     ))
 
     @Test fun panneauCalques() = paparazzi.snapshot { Ecran(ExplorerEtat().also { it.panneaux.ouvre(Panneau.CALQUES) }) }
+    /** Croquis 119 : de jour et au crépuscule, les cases noires lisibles sur le fondu. */
+    @Test fun ecranDeJour() = paparazzi.snapshot { Ecran(ExplorerEtat(), Eclairage.JOUR) }
+    @Test fun ecranCrepuscule() = paparazzi.snapshot { Ecran(ExplorerEtat(), Eclairage.CREPUSCULE) }
 }

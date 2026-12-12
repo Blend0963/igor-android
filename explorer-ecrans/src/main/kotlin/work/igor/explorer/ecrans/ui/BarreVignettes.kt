@@ -106,7 +106,7 @@ fun touchePoint(etat: ExplorerEtat, f: FriseTrajet?): (String) -> Unit {
 
 /**
  * La barre : « vous » à gauche, la route dans les couleurs du trajet (croquis 106 : [debut], la couleur du tronçon,
- * jusqu'à l'étape, puis violet, les ralentis et les bouchons sur leur longueur), les pastilles (groupes, météo)
+ * jusqu'à l'étape, puis turquoise, les ralentis et les bouchons sur leur longueur), les pastilles (groupes, météo)
  * jusqu'à l'arrivée ; chacune se touche.
  */
 @Composable

@@ -64,7 +64,7 @@ fun TuileTeintee(nom: String, picto: String, couleur: Color, modifier: Modifier 
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom },
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Picto(picto, Couleurs.lisible(couleur), 24.dp)
+        Picto(picto, couleur, 24.dp)
         Spacer(Modifier.height(6.dp))
         Texte(nom, Couleurs.texte, 12.5.sp, lignes = 1)
     }
@@ -105,7 +105,7 @@ fun BulleIgor(texte: String, couleur: Color = Couleurs.texte, modifier: Modifier
 fun LigneLieu(nom: String, sousTitre: String?, valeur: String?, picto: String, couleur: Color, sousCouleur: Color = Couleurs.sourd, derniere: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picto(picto, Couleurs.lisible(couleur), 20.dp)
+            Picto(picto, couleur, 20.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Texte(nom, Couleurs.texte, 15.5.sp, lignes = 1)
