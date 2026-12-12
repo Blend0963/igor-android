@@ -44,7 +44,7 @@ import work.igor.explorer.ecrans.panneaux.EnTeteTrajet
  */
 @Composable
 fun EcranExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins: Dp = 12.dp, positionPermise: Boolean = true, vueCarte: @Composable () -> Unit) {
-    // L'interface garde le noir d'Igor à toute heure ; la carte se fond dessous (croquis 119, FonduCarte).
+    // L'interface garde le noir d'Igor à toute heure ; la carte reste nette jusqu'aux bords (le fondu du croquis 119 est retiré, croquis 120).
     CorpsExplorer(etat, ctx, margeCoins, positionPermise, vueCarte)
 }
 
@@ -70,9 +70,6 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         vueCarte()
         // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
         val large = maxWidth > 600.dp
-        // Le fondu (croquis 119) : la carte s'assombrit vers le noir d'Igor sous les cases, selon la lumière montrée.
-        val lumiere by etat.carte.lumiere.collectAsState()
-        FonduCarte(lumiere, large)
         val largeurMax = if (large) 480.dp else maxWidth
         val largeurPanneau = if (large) 560.dp else maxWidth
         val hauteurPanneau = maxHeight * 0.8f

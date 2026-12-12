@@ -54,6 +54,7 @@ class CarteRelais : Carte {
 
     override fun lumiere(eclairage: Eclairage) { vers?.lumiere(eclairage) }
     override fun calques(actifs: Set<Calque>) { vers?.calques(actifs) }
+    override fun vueSatellite(oui: Boolean) { vers?.vueSatellite(oui) }
     override fun vue3d(oui: Boolean) { vers?.vue3d(oui) }
     override fun suivi(actif: Boolean, orientation: Orientation) { vers?.suivi(actif, orientation) }
     private var pointBas = false

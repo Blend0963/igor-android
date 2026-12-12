@@ -22,6 +22,12 @@ interface Carte {
      */
     fun lumiere(eclairage: Eclairage)
 
+    /**
+     * La vue satellite (Calques, 12 décembre 2026) : le style Mapbox Standard Satellite au lieu de Mapbox Standard
+     * (work.igor.commun.explorer.StylesCarte.mapbox) ; tout ce qui est posé dessus est gardé.
+     */
+    fun vueSatellite(oui: Boolean) {}
+
     /** Les calques que le moteur dessine lui-même (trafic, relief…) ; les autres arrivent par [points] et [lignes]. */
     fun calques(actifs: Set<Calque>)
 
@@ -236,6 +242,10 @@ data class LigneCarte(
     val degrade: List<Pair<Double, String>> = emptyList(),
     /** La largeur suit celle de la route selon le zoom (l'itinéraire : work.igor.commun.explorer.guidage.LargeurTrace). */
     val echelle: Boolean = false,
+    /** La couleur du halo ([halo]) ; null : [couleur]. Le tracé de jour a sa lueur (croquis 120 : CouleursTrajet.Teintes.lueur). */
+    val couleurHalo: String? = null,
+    /** Le dégradé du halo, comme [degrade] ; vide : celui de la ligne. */
+    val degradeHalo: List<Pair<Double, String>> = emptyList(),
 )
 
 data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f)

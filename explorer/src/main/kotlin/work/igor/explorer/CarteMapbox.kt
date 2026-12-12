@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
 import androidx.compose.ui.graphics.asAndroidPath
 import com.mapbox.bindgen.Value
 import com.mapbox.android.gestures.AndroidGesturesManager
@@ -106,7 +109,11 @@ import work.igor.explorer.ecrans.ui.Pictos
  *
  * - Mapbox Standard seul (croquis 119, PaletteExplorer.configStandard) : sa lumière selon le soleil, le thème « faded »
  *   le jour et l'aube, le thème par défaut au crépuscule et la nuit ; changer de lumière ne recharge pas le style. Les
- *   lieux sont les épingles d'Igor ([fond]) : les étiquettes de lieux de Mapbox ne sont jamais montrées.
+ *   lieux sont les épingles d'Igor ([fond]) : les étiquettes de lieux de Mapbox ne sont jamais montrées. La vue
+ *   satellite (Calques) charge Mapbox Standard Satellite à la place (StylesCarte.mapbox), de la même famille : la même
+ *   lumière, les mêmes réglages ; tout ce qu'Igor a posé est remis, comme à chaque chargement de style.
+ * - La flèche du guidage est debout face à l'écran (croquis 120) : une image posée sur la carte au point de la position
+ *   ([flecheDebout]), et non plus l'image du repère de Mapbox, couchée sur la route.
  * - Secours : si le style de Mapbox ne se charge pas (jeton refusé, Mapbox injoignable), la carte d'Igor servie par
  *   igor-geo (spare), par la porte signée du site (SignatureSite, posée seulement alors), jusqu'à la fermeture.
  * - Comme la carte du site : les lieux de Mapbox redessinés en épingles d'Igor ([fond], les calques décrits en JSON
@@ -128,10 +135,31 @@ class CarteMapbox(
     private val carte get() = vue.mapboxMap
     private val densite = context.resources.displayMetrics.density
 
+    /**
+     * La flèche du guidage, debout face à l'écran (croquis 120) : l'image du repère de Mapbox est couchée sur la route,
+     * et la perspective de la carte penchée l'écrasait en fine virgule. Ici, une image posée sur la carte (une vue fille
+     * du MapView, qui ne prend aucun toucher), placée à chaque image au point écran de la position
+     * (pixelForCoordinate) et tournée du cap moins l'orientation de la carte (en route : droite). Le repère de Mapbox
+     * reste là, transparent, pour que la caméra le suive.
+     */
+    private val coteFleche = FlechePosition.COTE_DP * densite
+    private val flecheDebout = ImageView(context).apply {
+        setImageBitmap(FlechePosition.image(densite))
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+    }
+    /** Où la flèche est montrée (le point et le cap de la dernière image du repère). */
+    private var pointFleche: PointGeo? = null
+    private var capFleche: Double? = null
+
     private var ecouteur: EcouteurCarte? = null
     private var style: Style? = null
-    /** Mapbox Standard est-il chargé (ou en train de l'être) ? */
-    private var standardCharge = false
+    /** Le style de Mapbox chargé (ou en train de l'être) : Standard ou Standard Satellite ; null : aucun encore. */
+    private var styleMapbox: String? = null
+    /** La vue satellite (Calques). */
+    private var satellite = false
     /** Mapbox n'a pas chargé : la carte de secours d'Igor (spare), jusqu'à la fermeture ; et son éclairage chargé (clair ?). */
     private var secours = false
     private var secoursClair: Boolean? = null
@@ -169,6 +197,7 @@ class CarteMapbox(
     private var signature: SignatureSite? = null
 
     init {
+        vue.addView(flecheDebout, FrameLayout.LayoutParams(coteFleche.toInt(), coteFleche.toInt()))
         // Avant la première position : la France entière.
         carte.setCamera(CameraOptions.Builder().center(Point.fromLngLat(2.4, 46.6)).zoom(5.0).build())
         // Ni marque Mapbox, ni « i », ni échelle, ni boussole de Mapbox (choix de l'utilisateur, comme sur le site).
@@ -189,7 +218,7 @@ class CarteMapbox(
         // Pendant le zoom de jonction, le viewport est au repos : le doigt se voit par les gestes (CameraJonction).
         jonction.ecouteDoigt { if (suivi) { suivi = false; ecouteur?.cameraBougee(camera(), true) } }
         // La vue se penche seule selon le zoom, comme sur le site (pitchLaw) ; ce que l'utilisateur penche à deux doigts est tenu.
-        carte.subscribeCameraChanged { suisLeZoom(); ditLePalier() }
+        carte.subscribeCameraChanged { suisLeZoom(); ditLePalier(); placeFleche() }
         vue.gestures.addOnShoveListener(object : OnShoveListener {
             override fun onShoveBegin(detector: ShoveGestureDetector) { penchage = true }
             override fun onShove(detector: ShoveGestureDetector) {}
@@ -214,19 +243,37 @@ class CarteMapbox(
         ecouteLesLieux()
     }
 
-    // --- la lumière (Mapbox Standard seul) ---
+    // --- la lumière (Mapbox Standard, ou Standard Satellite) ---
     override fun lumiere(eclairage: Eclairage) {
         this.eclairage = eclairage
         if (secours) { secoursEclaire(); return }
         signe(false)
-        if (standardCharge) { style?.let(::recolore); return }
-        standardCharge = true
-        charge(Style.STANDARD)
+        chargeMapbox()
+    }
+
+    /**
+     * La vue satellite : Mapbox Standard Satellite à la place de Mapbox Standard, comme la carte Sport bascule de fond
+     * (un nouveau style chargé, ce qu'Igor a posé remis par [charge]). Avant la première lumière, rien : le premier
+     * chargement prendra le bon style. Sur la carte de secours : rien (elle n'a pas de photos).
+     */
+    override fun vueSatellite(oui: Boolean) {
+        if (oui == satellite) return
+        satellite = oui
+        if (secours || styleMapbox == null) return
+        chargeMapbox()
+    }
+
+    /** Le style de Mapbox voulu : déjà chargé, seulement recoloré à la lumière ; sinon chargé. */
+    private fun chargeMapbox() {
+        val voulu = StylesCarte.mapbox(satellite)
+        if (styleMapbox == voulu) { style?.let(::recolore); return }
+        styleMapbox = voulu
+        charge(voulu)
     }
 
     private fun passeAuSecours() {
         secours = true
-        standardCharge = false
+        styleMapbox = null
         signe(true)
         secoursEclaire()
     }
@@ -311,7 +358,8 @@ class CarteMapbox(
         if (v != null && s.styleLayerExists(calque)) runCatching { s.setStyleLayerProperty(calque, propriete, v) }
     }
 
-    private val clair get() = eclairage.clair
+    /** Le sol est-il clair ? Le jour et l'aube, mais jamais sur les photos satellite, sombres à toute heure. */
+    private val clair get() = eclairage.clair && !(satellite && !secours)
 
     /**
      * Les sources et les calques des lieux du fond, une fois par style, sous les couches d'Igor : les lieux de Mapbox
@@ -401,8 +449,8 @@ class CarteMapbox(
 
     // --- la randonnée : sentiers de Waymarked Trails, courbes de niveau (CoucheRandonnee.kt) ---
     private var randonnee = work.igor.commun.explorer.VueRandonnee(sentiers = false, courbes = false)
-    /** La variante montrée : claire à l'aube et le jour. */
-    private fun varianteClaire(): Boolean = eclairage.clair
+    /** La variante montrée : claire à l'aube et le jour (jamais sur les photos satellite). */
+    private fun varianteClaire(): Boolean = clair
 
     override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {
         randonnee = vue
@@ -628,11 +676,36 @@ class CarteMapbox(
         if (voiture == fleche) return
         fleche = voiture
         if (vue.location.enabled) vue.location.locationPuck = repere()
+        placeFleche()
     }
 
-    /** Le repère : la flèche bleue (croquis 110 et 116) en voiture, 52 dp ; sinon le point bleu et son halo (12 décembre). */
+    /**
+     * Le repère de Mapbox : hors guidage, le point turquoise (croquis 121) ; en voiture, transparent : la flèche debout
+     * ([flecheDebout]) est dessinée par-dessus la carte, le repère ne sert plus qu'à la caméra qui le suit.
+     */
     private fun repere(): LocationPuck2D =
-        LocationPuck2D(topImage = ImageHolder.from(if (fleche) FlechePosition.image(densite) else PointPosition.image(densite)))
+        LocationPuck2D(topImage = ImageHolder.from(if (fleche) transparent else PointPosition.image(densite)))
+
+    private val transparent: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
+
+    /**
+     * La flèche debout au point écran de la position, tournée du cap moins l'orientation de la carte. Appelé à chaque
+     * image du repère et à chaque mouvement de la caméra. Cachée hors guidage, sans position, ou loin hors de l'écran.
+     */
+    private fun placeFleche() {
+        val p = pointFleche
+        if (!fleche || p == null || !vue.location.enabled) { flecheDebout.visibility = View.GONE; return }
+        val px = runCatching { carte.pixelForCoordinate(Point.fromLngLat(p.lon, p.lat)) }.getOrNull()
+        val m = coteFleche.toDouble()
+        if (px == null || (px.x == -1.0 && px.y == -1.0) || px.x < -m || px.y < -m || px.x > vue.width + m || px.y > vue.height + m) {
+            flecheDebout.visibility = View.GONE; return
+        }
+        val cap = carte.cameraState.bearing
+        flecheDebout.translationX = (px.x - m / 2).toFloat()
+        flecheDebout.translationY = (px.y - m / 2).toFloat()
+        flecheDebout.rotation = ((capFleche ?: cap) - cap).toFloat()
+        flecheDebout.visibility = View.VISIBLE
+    }
 
     // --- la position du téléphone : lue par notre fournisseur (PositionCalee.kt), le repère nourri par la position calée ---
     private var fournisseur: FournisseurPosition? = null
@@ -688,13 +761,16 @@ class CarteMapbox(
         }
         style?.let { s ->
             // Le premier rognage d'un tracé : son dégradé posé (uni s'il n'y a pas de trafic), le rognage en dépend.
-            if ((avant == null) != (metres == null)) degrade(s, src(couche, "lignes"), degradeDe(couche), lignes[couche]?.firstOrNull()?.lisere)
+            if ((avant == null) != (metres == null)) degrade(s, src(couche, "lignes"), degradeDe(couche), degradeDe(couche, halo = true), lignes[couche]?.firstOrNull()?.lisere)
             rogne(s, couche)
         }
     }
 
-    /** À chaque image où la flèche bouge (FournisseurPosition) : portée sur le tracé, le bleu rogné jusqu'à elle. */
-    private fun repereMontre(point: PointGeo) {
+    /** À chaque image où la flèche bouge (FournisseurPosition) : la flèche debout placée ; portée sur le tracé, le bleu rogné jusqu'à elle. */
+    private fun repereMontre(point: PointGeo, cap: Double?) {
+        pointFleche = point
+        if (cap != null) capFleche = cap
+        placeFleche()
         if (avancees.isEmpty()) return
         val s = style ?: return
         for ((c, m) in avancees) {
@@ -720,11 +796,15 @@ class CarteMapbox(
         for (id in listOf(l, "$l-halo", "$l-lisere")) if (s.styleLayerExists(id)) runCatching { s.setStyleLayerProperty(id, "line-trim-offset", v) }
     }
 
-    /** Le dégradé de la couche : celui du trafic, sinon, rognée, la couleur de la ligne en dégradé uni (line-trim-offset en a besoin). */
-    private fun degradeDe(c: Couche): List<Pair<Double, String>>? {
+    /**
+     * Le dégradé de la couche : celui du trafic, sinon, rognée, la couleur de la ligne en dégradé uni (line-trim-offset
+     * en a besoin). [halo] : celui de son halo (sa lueur : LigneCarte.degradeHalo, couleurHalo), sinon celui de la ligne.
+     */
+    private fun degradeDe(c: Couche, halo: Boolean = false): List<Pair<Double, String>>? {
         val l = lignes[c].orEmpty()
-        return l.firstOrNull { it.degrade.size >= 2 }?.degrade
-            ?: if (c in avancees) l.firstOrNull()?.let { listOf(0.0 to it.couleur, 1.0 to it.couleur) } else null
+        val avec = l.firstOrNull { it.degrade.size >= 2 }
+        if (avec != null) return if (halo && avec.degradeHalo.size >= 2) avec.degradeHalo else avec.degrade
+        return if (c in avancees) l.firstOrNull()?.let { val k = if (halo) it.couleurHalo ?: it.couleur else it.couleur; listOf(0.0 to k, 1.0 to k) } else null
     }
     override fun zone(couche: Couche, zone: ZoneCarte?) { zones[couche] = zone; style?.let { remets(it, couche) } }
     override fun ecouteur(e: EcouteurCarte?) { ecouteur = e }
@@ -744,7 +824,7 @@ class CarteMapbox(
                 pose(s, CalquesPoints.liseres("$l-lisere", l))
                 s.addLayer(lineLayer("$l-halo", l) {
                     filter(Expression.eq(Expression.get("halo"), Expression.literal(true)))
-                    lineColor(Expression.get("couleur")); lineWidth(Expression.product(Expression.get("largeur"), Expression.literal(2.2)))
+                    lineColor(Expression.get("couleurHalo")); lineWidth(Expression.product(Expression.get("largeur"), Expression.literal(2.2)))
                     lineOpacity(0.28); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND); lineEmissiveStrength(1.0)
                 })
                 s.addLayer(lineLayer(l, l) {
@@ -805,7 +885,7 @@ class CarteMapbox(
         runCatching {
             s.getSourceAs<GeoJsonSource>(src(c, "zone"))?.featureCollection(FeatureCollection.fromFeatures(listOfNotNull(zones[c]?.let(::zoneEnFeature))))
             s.getSourceAs<GeoJsonSource>(src(c, "lignes"))?.featureCollection(FeatureCollection.fromFeatures(lignes[c].orEmpty().map(::ligneEnFeature)))
-            if (c.degradee) { degrade(s, src(c, "lignes"), degradeDe(c), lignes[c]?.firstOrNull()?.lisere); rogne(s, c, force = true) }
+            if (c.degradee) { degrade(s, src(c, "lignes"), degradeDe(c), degradeDe(c, halo = true), lignes[c]?.firstOrNull()?.lisere); rogne(s, c, force = true) }
             s.getSourceAs<GeoJsonSource>(src(c, "points"))?.featureCollection(FeatureCollection.fromFeatures(points[c].orEmpty().map { pointEnFeature(s, it) }))
         }
     }
@@ -815,19 +895,20 @@ class CarteMapbox(
      * sans arrêts, la propriété est retirée et la couleur unie revient. line-gradient ne se règle que par calque : la
      * couche ITINERAIRE n'a qu'une ligne. Valable aussi sur la carte de secours (le même moteur, une autre feuille de style).
      */
-    private fun degrade(s: Style, l: String, arrets: List<Pair<Double, String>>?, lisere: String? = null) {
+    private fun degrade(s: Style, l: String, arrets: List<Pair<Double, String>>?, arretsHalo: List<Pair<Double, String>>? = arrets, lisere: String? = null) {
         // Le liseré du tracé (croquis 106 : blanc de jour, bleu nuit la nuit) : un dégradé uni, pour être rogné avec lui.
         if (s.styleLayerExists("$l-lisere")) runCatching {
             val uni = lisere?.takeIf { arrets != null && it.startsWith("#") }?.let { valeur(DegradeTrafic.expression(listOf(0.0 to it, 1.0 to it), lab = false)) }
             s.setStyleLayerProperty("$l-lisere", "line-gradient", uni ?: Value.nullValue())
         }
-        for (id in listOf(l, "$l-halo")) {
+        // La ligne et son halo, chacun son dégradé (le halo du tracé de jour a sa lueur, croquis 120).
+        for ((id, a) in listOf(l to arrets, "$l-halo" to arretsHalo)) {
             if (!s.styleLayerExists(id)) continue
             runCatching {
-                if (arrets == null) { s.setStyleLayerProperty(id, "line-gradient", Value.nullValue()); return@runCatching }
+                if (a == null) { s.setStyleLayerProperty(id, "line-gradient", Value.nullValue()); return@runCatching }
                 // Fondu dans l'espace Lab comme le site ; refusé par le moteur : en RVB.
-                val lab = valeur(DegradeTrafic.expression(arrets))?.let { s.setStyleLayerProperty(id, "line-gradient", it) }
-                if (lab == null || lab.isError) valeur(DegradeTrafic.expression(arrets, lab = false))?.let { s.setStyleLayerProperty(id, "line-gradient", it) }
+                val lab = valeur(DegradeTrafic.expression(a))?.let { s.setStyleLayerProperty(id, "line-gradient", it) }
+                if (lab == null || lab.isError) valeur(DegradeTrafic.expression(a, lab = false))?.let { s.setStyleLayerProperty(id, "line-gradient", it) }
             }
         }
     }
@@ -842,6 +923,7 @@ class CarteMapbox(
     private fun ligneEnFeature(l: LigneCarte): Feature =
         Feature.fromGeometry(LineString.fromLngLats(l.points.map { Point.fromLngLat(it.lon, it.lat) })).apply {
             addStringProperty("id", l.id); addStringProperty("couleur", l.couleur); addNumberProperty("largeur", l.largeurDp)
+            addStringProperty("couleurHalo", l.couleurHalo ?: l.couleur)
             addBooleanProperty("pointillee", l.pointillee); addBooleanProperty("halo", l.halo); addBooleanProperty("echelle", l.echelle)
             addStringProperty("lisere", l.lisere.orEmpty()); addStringProperty("texte", l.texte.orEmpty())
         }
