@@ -67,7 +67,9 @@ internal object RoutesMapbox {
                 }
             }.onFailure { rends(emptyList()) }
         }
-        android.util.Log.d("IgorCalage", "routes lues : ${brutes.size} en ${android.os.SystemClock.elapsedRealtime() - debut} ms")
+        // Seules les lectures lentes sont notées : c'est ce qui ferait attendre la flèche.
+        val duree = android.os.SystemClock.elapsedRealtime() - debut
+        if (duree > 50) android.util.Log.d("IgorCalage", "routes lues : ${brutes.size} en $duree ms")
         return withContext(Dispatchers.Default) {
             runCatching { brutes.asSequence().flatMap { lis(it, centre, rayonM).asSequence() }.take(400).toList() }.getOrDefault(emptyList())
         }
