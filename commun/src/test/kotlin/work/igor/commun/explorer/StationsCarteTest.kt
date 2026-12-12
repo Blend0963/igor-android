@@ -96,12 +96,12 @@ class StationsCarteTest {
         assertEquals("""["all",["==",["get","image"],""],[">=",["zoom"],["coalesce",["get","zmin"],0]]]""", CalquesPoints.filtreAvecZoom("image", ""))
     }
 
-    @Test fun `Mapbox's stop names - only from zoom 15,2, one line lower when Igor's pin writes its lines`() {
-        val sans = calque(Epingles.calqueArrets(emptySet(), insignes = false))["layout"]!!.jsonObject
-        assertEquals("""["step",["zoom"],"",15.2,["get","name"]]""", sans["text-field"].toString())
-        assertEquals("[0,0.2]", sans["text-offset"].toString())
-        assertEquals("false", sans["icon-allow-overlap"].toString()); assertNull(sans["text-allow-overlap"])
-        assertEquals("[0,1.3]", calque(Epingles.calqueArrets(emptySet(), insignes = true))["layout"]!!.jsonObject["text-offset"].toString())
+    @Test fun `Mapbox's stop names are never written on the map (12 December), only Igor's lines under its pins`() {
+        for (insignes in listOf(false, true)) {
+            val l = calque(Epingles.calqueArrets(emptySet(), insignes))["layout"]!!.jsonObject
+            assertNull(l["text-field"]); assertNull(l["text-offset"])
+            assertEquals("false", l["icon-allow-overlap"].toString())
+        }
     }
 
     // --- les incidents ---

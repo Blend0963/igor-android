@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.Formats
+import work.igor.explorer.ecrans.etat.chercherEtape
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.Panneau
 import work.igor.explorer.ecrans.ui.ContexteExplorer
@@ -51,7 +52,7 @@ fun PanneauGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
         Section("Étapes")
         etapes.forEachIndexed { i, e ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Picto("flag-variant", Couleurs.ambre, 20.dp)
+                Picto("flag-variant", Couleurs.trajetEtape, 20.dp)
                 Spacer(Modifier.width(10.dp))
                 Texte(e.nom, Couleurs.texte, 15.sp, Modifier.weight(1f), lignes = 1)
                 Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { etat.itineraires.retireEtape(i) }
@@ -59,10 +60,11 @@ fun PanneauGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
             }
         }
     }
+    if (etapes.size < 3) LigneChercherEtape { etat.chercherEtape() }
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Ligne("gas-station", "Stations", Couleurs.vert, Modifier.weight(1f)) { etat.panneaux.ouvre(Panneau.STATIONS) }
-        Ligne("volume-high", "Voix : ${voix.nom}", Couleurs.bleu, Modifier.weight(1f)) { etat.panneaux.ouvre(Panneau.VOIX) }
+        Ligne("volume-high", "Voix : ${voix.nom}", Couleurs.accent, Modifier.weight(1f)) { etat.panneaux.ouvre(Panneau.VOIX) }
     }
     Spacer(Modifier.height(10.dp))
     Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.rouge, 0.25f))

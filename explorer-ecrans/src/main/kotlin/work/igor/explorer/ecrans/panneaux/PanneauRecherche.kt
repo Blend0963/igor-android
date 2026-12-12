@@ -88,7 +88,7 @@ fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: Loca
     ChampRecherche(texte, onTexte = etat::ecrit, onChercher = etat::chercheMaintenant, onIgor = { etat.demandeAIgor(texte) })
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (m in ModeDeplacement.entries) PuceChercher(m.nom, if (m == mode) Couleurs.bleu else null, m.picto, onClick = { etat.choisisMode(m) })
+        for (m in ModeDeplacement.entries) PuceChercher(m.nom, if (m == mode) Couleurs.accent else null, m.picto, onClick = { etat.choisisMode(m) })
     }
     SectionMesLieux(etat, ici, mode)
     Section("Autour de vous", Modifier.padding(top = 4.dp))

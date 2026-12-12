@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -229,10 +230,11 @@ private fun Choix(nom: String, choisi: Boolean, modifier: Modifier, onClick: () 
     ) { Texte(nom, if (choisi) Couleurs.texte else Couleurs.pale, 12.5.sp, lignes = 1, modifier = Modifier.padding(horizontal = 2.dp)) }
 }
 
+@Composable @ReadOnlyComposable
 private fun couleurDe(c: Calque): Color = when (c) {
     Calque.TRAFIC, Calque.TRAJETS -> Couleurs.rouge
     Calque.RELIEF -> Couleurs.vert
-    else -> Couleurs.bleu
+    else -> Couleurs.accent
 }
 
 private fun pictoDe(c: Calque) = when (c) {

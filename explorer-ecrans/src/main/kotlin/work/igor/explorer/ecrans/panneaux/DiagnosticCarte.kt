@@ -55,7 +55,7 @@ fun LigneDiagnosticCarte(etat: ExplorerEtat, ctx: ContexteExplorer, lignes: List
     resultat?.takeIf { it.isNotEmpty() }?.let { l ->
         Column(Modifier.padding(start = 4.dp, top = 2.dp)) {
             l.forEach { Texte(it.texte, if (it.ok) Couleurs.vert else Couleurs.ambre, 13.sp, Modifier.padding(vertical = 2.dp)) }
-            if (!enCours) Texte("Partager ce résultat", Couleurs.bleu, 13.sp,
+            if (!enCours) Texte("Partager ce résultat", Couleurs.accent, 13.sp,
                 Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { ctx.actions.partage("Diagnostic de la carte", DiagnosticCarte.texte(l)) }.padding(vertical = 6.dp))
         }
     }

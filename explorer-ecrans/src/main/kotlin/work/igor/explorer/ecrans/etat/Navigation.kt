@@ -385,7 +385,7 @@ class Navigation(
         val opts = options
         if (opts.isEmpty()) return
         val i = it_.choisi.value.coerceIn(opts.indices)
-        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f) })
+        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f, echelle = true) })
         carte.lignes(Couche.ITINERAIRE, listOf(ligneTrajet("choisi", opts[i].route, it_.destination.value?.etapes?.firstOrNull()?.let { e -> Parcours(opts[i].route).aLongDe(e.position) })))
         dessineDestination()
         val l = longsChoix[i]
@@ -661,17 +661,18 @@ class Navigation(
      */
     private fun dessineRoute(p: Parcours) {
         routeDessinee = p; avancee = null
-        carte.lignes(Couche.ITINERAIRES_AUTRES, listOf(LigneCarte("parcouru", p.trace, BLEU_PALI, 6f)))
+        carte.lignes(Couche.ITINERAIRES_AUTRES, listOf(LigneCarte("parcouru", p.trace, BLEU_PALI, 6f, echelle = true)))
         carte.lignes(Couche.ITINERAIRE, listOf(ligneTrajet("route", p.itineraire, guide?.destination?.etapes?.firstOrNull()?.let { p.aLongDe(it.position) })))
     }
 
     /**
      * Le tracé dans les couleurs du trajet (croquis 106) : turquoise jusqu'à la prochaine étape ([etapeM] le long de
-     * l'itinéraire), violet ensuite, les ralentis et bouchons par-dessus, liseré selon la lumière de la carte.
+     * l'itinéraire), violet ensuite, les ralentis et bouchons par-dessus ; en halo, et aussi large que la route selon
+     * le zoom (12 décembre).
      */
     private fun ligneTrajet(id: String, r: Itineraire, etapeM: Double?): LigneCarte {
         val t = CouleursTrajet.Teintes.de(etat.carte.lumiere.value)
-        return LigneCarte(id, r.trace, if (etapeM != null) t.etape else t.arrivee, 7f, lisere = t.lisere, degrade = CouleursTrajet.ligne(r, etapeM, t))
+        return LigneCarte(id, r.trace, if (etapeM != null) t.etape else t.arrivee, 7f, halo = true, degrade = CouleursTrajet.ligne(r, etapeM, t), echelle = true)
     }
 
     /** La lumière de la carte a changé : le tracé et les drapeaux reprennent leurs teintes. */

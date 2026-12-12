@@ -235,6 +235,8 @@ data class LigneCarte(
      * Seules les couches [Couche.degradee] le dessinent (ITINERAIRE, SEANCE ; une ligne à la fois).
      */
     val degrade: List<Pair<Double, String>> = emptyList(),
+    /** La largeur suit celle de la route selon le zoom (l'itinéraire : work.igor.commun.explorer.guidage.LargeurTrace). */
+    val echelle: Boolean = false,
 )
 
 data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f)

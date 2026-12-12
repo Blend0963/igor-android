@@ -51,18 +51,18 @@ fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
         ModeVoix.entries.forEach { m ->
             val choisi = m == mode
             val forme = RoundedCornerShape(16.dp)
-            Row(Modifier.fillMaxWidth().clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.bleu, 0.14f) else Couleurs.carte2)
-                .border(1.dp, if (choisi) Couleurs.bleu.copy(alpha = 0.6f) else Couleurs.trait, forme)
+            Row(Modifier.fillMaxWidth().clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.accent, 0.14f) else Couleurs.carte2)
+                .border(1.dp, if (choisi) Couleurs.accent.copy(alpha = 0.6f) else Couleurs.trait, forme)
                 .clickable(role = Role.RadioButton) { etat.voix.choisis(m) }.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Picto(when (m) { ModeVoix.TOUT -> "volume-high"; ModeVoix.ALERTES -> "volume-medium"; ModeVoix.MUET -> "volume-off" },
-                    if (choisi) Couleurs.bleu else Couleurs.pale, 24.dp)
+                    if (choisi) Couleurs.accent else Couleurs.pale, 24.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Texte(m.nom, Couleurs.texte, 17.sp)
                     Texte(m.detail, Couleurs.pale, 13.sp)
                 }
-                if (choisi) Picto("check", Couleurs.bleu, 20.dp)
+                if (choisi) Picto("check", Couleurs.accent, 20.dp)
             }
         }
     }
@@ -73,8 +73,8 @@ fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
         ChoixVoix.entries.forEach { c ->
             val choisi = c == qui
             val forme = RoundedCornerShape(12.dp)
-            Box(Modifier.weight(1f).height(40.dp).clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.bleu, 0.14f) else Couleurs.carte2)
-                .border(1.dp, if (choisi) Couleurs.bleu.copy(alpha = 0.6f) else Couleurs.trait, forme)
+            Box(Modifier.weight(1f).height(40.dp).clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.accent, 0.14f) else Couleurs.carte2)
+                .border(1.dp, if (choisi) Couleurs.accent.copy(alpha = 0.6f) else Couleurs.trait, forme)
                 .clickable(role = Role.RadioButton) { etat.voix.choisisVoix(c) }.semantics { selected = choisi },
                 contentAlignment = Alignment.Center) {
                 Texte(c.nom, if (choisi) Couleurs.texte else Couleurs.pale, 14.sp, lignes = 1)
@@ -90,9 +90,9 @@ fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
     Spacer(Modifier.height(8.dp))
     Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = etat.voix::essaie).padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Picto("volume-medium", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.bleu, 20.dp)
+        Picto("volume-medium", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.accent, 20.dp)
         Spacer(Modifier.width(8.dp))
-        Texte("Essayer la voix", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.bleu, 15.sp)
+        Texte("Essayer la voix", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.accent, 15.sp)
     }
     // Ce que l'essai a donné : surtout pourquoi la voix ne peut pas parler (au lieu de ne rien faire).
     when (val e = essai) {

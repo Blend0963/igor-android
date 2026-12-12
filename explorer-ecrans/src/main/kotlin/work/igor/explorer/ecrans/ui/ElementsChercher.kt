@@ -66,11 +66,11 @@ fun TuileTeintee(nom: String, picto: String, couleur: Color, modifier: Modifier 
     }
 }
 
-/** Un bouton d'action en tuile (croquis : « btn », 62 dp) ; [principal] prend la couleur (Y aller, en bleu). */
+/** Un bouton d'action en tuile (croquis : « btn », 62 dp) ; [principal] prend la couleur (Y aller, en violet). */
 @Composable
 fun BoutonTuile(nom: String, picto: String, modifier: Modifier = Modifier, principal: Boolean = false, actif: Boolean = false, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
-    val k = if (actif) Couleurs.ambre else Couleurs.bleu
+    val k = if (actif) Couleurs.ambre else Couleurs.accent
     val fond = if (principal || actif) Couleurs.teinte(k, 0.22f) else Couleurs.carte2
     val filet = if (principal || actif) k.copy(alpha = 0.65f) else Couleurs.trait
     val encre = if (principal || actif) k else Couleurs.texte
@@ -139,7 +139,7 @@ fun CaseMesLieux(nom: String, detail: String, picto: String, modifier: Modifier 
 
 /** Un petit lien texte (« Maison · Travail »). */
 @Composable
-fun LienTexte(t: String, couleur: Color = Couleurs.bleu, onClick: () -> Unit) =
+fun LienTexte(t: String, couleur: Color = Couleurs.accent, onClick: () -> Unit) =
     Texte(t, couleur, 13.sp, Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp))
 
 /** Partager, ouvrir un lien, appeler : par l'hôte s'il le fait, sinon par Android directement. */

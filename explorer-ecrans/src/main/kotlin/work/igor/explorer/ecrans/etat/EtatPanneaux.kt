@@ -54,5 +54,11 @@ class EtatPanneaux {
         return true
     }
 
+    /** Revient à [p] s'il est dans la pile (ce qui était ouvert par-dessus s'en va), sinon l'ouvre. */
+    fun revientA(p: Panneau) {
+        if (p in pile) while (pile.last() != p) pile.removeLast() else pile.addLast(p)
+        _ouvert.value = p
+    }
+
     fun fermeTout() { pile.clear(); _ouvert.value = null }
 }

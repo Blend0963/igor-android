@@ -183,6 +183,28 @@ fun ExplorerEtat.allerVers(l: Lieu) {
     panneaux.ouvre(Panneau.ITINERAIRES)
 }
 
+/**
+ * Un lieu peut devenir une étape (12 décembre) : un trajet est choisi ou guidé, il a moins de 3 étapes, et ce lieu
+ * n'est ni sa destination ni déjà une étape (à 30 m près).
+ */
+fun ExplorerEtat.peutAjouterEtape(l: Lieu): Boolean {
+    val d = itineraires.destination.value ?: return false
+    if (d.etapes.size >= 3) return false
+    fun proche(p: PointGeo) = kotlin.math.abs(p.lat - l.position.lat) < 0.0003 && kotlin.math.abs(p.lon - l.position.lon) < 0.0004
+    return !proche(d.position) && d.etapes.none { proche(it.position) }
+}
+
+/** « Étape » sur la fiche d'un lieu : il entre dans le trajet, et l'on revient au choix de l'itinéraire (ou au guidage). */
+fun ExplorerEtat.ajouteEnEtape(l: Lieu) {
+    if (!peutAjouterEtape(l)) return
+    val n = (itineraires.destination.value?.etapes?.size ?: 0) + 1
+    itineraires.ajouteEtape(l.position, l.nom.ifBlank { "Étape $n" })
+    if (guidage.actif.value) panneaux.fermeTout() else panneaux.revientA(Panneau.ITINERAIRES)
+}
+
+/** « Chercher une étape » : la recherche par-dessus le choix de l'itinéraire, qui reste en attente. */
+fun ExplorerEtat.chercherEtape() = panneaux.ouvre(Panneau.RECHERCHE)
+
 /** « Garder » : gardé s'il ne l'était pas, retiré sinon ; [place] : Maison ou Travail. */
 fun ExplorerEtat.basculeGarde(l: Lieu, place: PlaceNommee? = null) {
     val deja = chercher.mesLieux.value.garde(l.nom, l.position)

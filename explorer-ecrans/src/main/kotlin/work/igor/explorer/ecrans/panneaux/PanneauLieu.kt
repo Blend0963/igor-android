@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,8 @@ import work.igor.commun.explorer.pageWiki
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.PhraseIgor
 import work.igor.explorer.ecrans.etat.SorteFiche
+import work.igor.explorer.ecrans.etat.peutAjouterEtape
+import work.igor.explorer.ecrans.etat.ajouteEnEtape
 import work.igor.explorer.ecrans.etat.allerVers
 import work.igor.explorer.ecrans.etat.basculeGarde
 import work.igor.explorer.ecrans.ui.BoutonTuile
@@ -79,7 +82,10 @@ fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDate
     val maison by etat.chercher.maison.collectAsState()
     val aLaMaison by etat.chercher.aLaMaison.collectAsState()
     val position by etat.carte.position.collectAsState()
+    val destination by etat.itineraires.destination.collectAsState()
     val l = lieu ?: run { Mot("Aucun lieu choisi."); return }
+    // Un trajet en cours (choix ou guidage) : ce lieu peut devenir une étape.
+    val etape = remember(destination, l) { etat.peutAjouterEtape(l) }
     val c = LocalContext.current
     val demande = if (sorte == SorteFiche.LIEU) Fiches.demandeWiki(l) else null
     val pret = demande != null && (demande.wikipedia != null || demande.wikidata != null || !chargement)
@@ -93,6 +99,7 @@ fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDate
         v, sorte, phrase, chargement,
         pres ?: if (sorte == SorteFiche.CE_POINT) "%.5f, %.5f".format(java.util.Locale.ROOT, l.position.lat, l.position.lon) else null, incident, garde, note, maison, aLaMaison,
         onAller = { etat.allerVers(l) },
+        onEtape = if (etape) ({ etat.ajouteEnEtape(l) }) else null,
         onAppeler = { v.telephone?.let { Sorties.appelle(c, ctx.actions, Fiches.numero(it)) } },
         onSite = { v.site?.let { Sorties.ouvre(c, ctx.actions, it) } },
         onGarder = { etat.basculeGarde(l) },
@@ -108,7 +115,7 @@ fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDate
 fun VueLieu(
     v: VueFiche, sorte: SorteFiche, phrase: PhraseIgor, chargement: Boolean, pres: String?, incident: Incident?, garde: LieuGarde?,
     note: String?, maison: EtatMaison?, aLaMaison: Boolean,
-    onAller: () -> Unit = {}, onAppeler: () -> Unit = {}, onSite: () -> Unit = {}, onGarder: () -> Unit = {},
+    onAller: () -> Unit = {}, onEtape: (() -> Unit)? = null, onAppeler: () -> Unit = {}, onSite: () -> Unit = {}, onGarder: () -> Unit = {},
     onPlace: (PlaceNommee) -> Unit = {}, onPartager: () -> Unit = {}, onLien: (String) -> Unit = {},
 ) {
     val genre = when (sorte) {
@@ -185,6 +192,8 @@ fun VueLieu(
     }
     // Les actions en tuiles ; la principale prend la couleur.
     val actions = buildList<Triple<String, String, () -> Unit>> {
+        // Pendant un trajet, l'ajouter en étape vient d'abord (« Y aller » remplacerait la destination).
+        onEtape?.let { add(Triple("Étape", "map-marker-plus", it)) }
         if (sorte != SorteFiche.INCIDENT && !(sorte == SorteFiche.MAISON && aLaMaison)) add(Triple("Y aller", "directions", onAller))
         if (v.telephone != null && sorte == SorteFiche.LIEU) add(Triple("Appeler", "phone", onAppeler))
         if (v.site != null && sorte == SorteFiche.LIEU) add(Triple("Site", "web", onSite))
@@ -193,7 +202,8 @@ fun VueLieu(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.forEachIndexed { i, (nom, picto, f) ->
-            BoutonTuile(nom, picto, Modifier.weight(if (i == 0 && nom == "Y aller") 1.3f else 1f), principal = i == 0 && nom == "Y aller", actif = nom == "Gardé", onClick = f)
+            val principal = i == 0 && (nom == "Y aller" || nom == "Étape")
+            BoutonTuile(nom, picto, Modifier.weight(if (principal) 1.3f else 1f), principal = principal, actif = nom == "Gardé", onClick = f)
         }
     }
     if (garde != null) {

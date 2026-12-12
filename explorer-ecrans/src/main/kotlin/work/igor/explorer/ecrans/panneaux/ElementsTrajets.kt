@@ -82,9 +82,9 @@ internal fun PhraseIgor(t: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Un bouton de panneau (.btn, 62 dp ; .btn.main : teinté bleu). */
+/** Un bouton de panneau (.btn, 62 dp ; .btn.main : teinté violet). */
 @Composable
-internal fun BoutonPanneau(nom: String, picto: String, modifier: Modifier = Modifier, principal: Boolean = false, k: Color = Couleurs.bleu, onClick: () -> Unit) {
+internal fun BoutonPanneau(nom: String, picto: String, modifier: Modifier = Modifier, principal: Boolean = false, k: Color = Couleurs.accent, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     val c = if (principal) k else Couleurs.texte
     Column(

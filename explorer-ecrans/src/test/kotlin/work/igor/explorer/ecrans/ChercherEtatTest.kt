@@ -48,7 +48,10 @@ import work.igor.explorer.ecrans.etat.Panneau
 import work.igor.explorer.ecrans.etat.PhraseIgor
 import work.igor.explorer.ecrans.etat.SorteFiche
 import work.igor.explorer.ecrans.etat.Touche
+import work.igor.explorer.ecrans.etat.ajouteEnEtape
 import work.igor.explorer.ecrans.etat.allerVers
+import work.igor.explorer.ecrans.etat.chercherEtape
+import work.igor.explorer.ecrans.etat.peutAjouterEtape
 import work.igor.explorer.ecrans.etat.autourDeMoi
 import work.igor.explorer.ecrans.etat.basculeFamille
 import work.igor.explorer.ecrans.etat.basculeGarde
@@ -415,6 +418,29 @@ class ChercherEtatTest {
         assertEquals(Panneau.ITINERAIRES, b.e.panneaux.ouvert.value)
         b.e.choisisMode(ModeDeplacement.A_PIED); runCurrent()
         assertEquals("pedestrian", b.memoire.lis(MemoireChercher.MODE))
+    }
+
+    @Test fun `while choosing a route, a place searched again becomes a stop and the routes come back`() = runTest {
+        val b = banc()
+        b.e.allerVers(Lieu("n1", PointGeo(49.05, 2.1), "", "", "Pontoise", 3)); runCurrent()
+        assertFalse(b.e.peutAjouterEtape(Lieu("n1", PointGeo(49.05, 2.1), "", "", "Pontoise", 3)))
+        b.e.chercherEtape(); runCurrent()
+        assertEquals(Panneau.RECHERCHE, b.e.panneaux.ouvert.value)
+        assertEquals("Pontoise", b.e.itineraires.destination.value!!.nom)
+        val zinc = Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)
+        b.e.ouvreFiche(zinc); runCurrent()
+        assertTrue(b.e.peutAjouterEtape(zinc))
+        b.e.ajouteEnEtape(zinc); runCurrent()
+        assertEquals(listOf("Le Petit Zinc"), b.e.itineraires.destination.value!!.etapes.map { it.nom })
+        assertEquals(Panneau.ITINERAIRES, b.e.panneaux.ouvert.value)
+        // Le retour ne repasse pas par la recherche ni la fiche.
+        b.e.panneaux.retour()
+        assertNull(b.e.panneaux.ouvert.value)
+    }
+
+    @Test fun `without a trip, a place has no stop button`() = runTest {
+        val b = banc()
+        assertFalse(b.e.peutAjouterEtape(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3)))
     }
 
     @Test fun `the map touched gives the place there, else this point`() = runTest {

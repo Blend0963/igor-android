@@ -94,6 +94,8 @@ object Couleurs {
         get() = if (LocalTeinte.current.claire) CouleursTrajet.Teintes.CLAIRES else CouleursTrajet.Teintes.SOMBRES
     val trajetEtape: Color @Composable @ReadOnlyComposable get() = hex(teintesTrajet.etape)
     val trajetArrivee: Color @Composable @ReadOnlyComposable get() = hex(teintesTrajet.arrivee)
+    /** La couleur des actions (boutons, choix, puces choisies) : le violet du trajet (12 décembre). */
+    val accent: Color @Composable @ReadOnlyComposable get() = trajetArrivee
 
     /** « color-mix(k p %, carte2) » du croquis : une tuile teintée. */
     @Composable @ReadOnlyComposable

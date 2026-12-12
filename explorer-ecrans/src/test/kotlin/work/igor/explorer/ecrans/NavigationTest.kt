@@ -160,7 +160,7 @@ class NavigationTest {
             "jams":[{"start":15,"end":20,"level":2,"delay":120,"kind":"jam"},{"start":25,"end":28,"level":1,"delay":0,"kind":"slow"}]}]}"""
         versPontoise(b)
         val choisi = b.carte.lignes[Couche.ITINERAIRE]!!.single()
-        assertEquals("#B48CE0", choisi.couleur); assertEquals("#0B1220", choisi.lisere)
+        assertEquals("#B48CE0", choisi.couleur); assertTrue(choisi.halo && choisi.echelle); assertNull(choisi.lisere)
         assertEquals(setOf("#B48CE0", "#E2A94A", "#E0372F"), choisi.degrade.map { it.second }.toSet())
         assertEquals(0.0, choisi.degrade.first().first, 1e-9); assertEquals(1.0, choisi.degrade.last().first, 1e-9)
         // Les autres itinéraires restent gris, sans dégradé.
