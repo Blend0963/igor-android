@@ -81,14 +81,20 @@ class TransportsSentiersTest {
         assertTrue(Gares.billet(gare)); assertFalse(Gares.billet(bus))
     }
 
-    @Test fun `lines and stations of several squares, each station once, buses only up close`() {
+    @Test fun `lines and stations of several squares, each station once, buses shown only up close but always loaded`() {
         val tuile = Lecture.lignesTransport(Json.parseToJsonElement("""{"data":{"lines":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[2.2,48.89],[2.3,48.88]]},"properties":{"id":"r1","mode":"rer","ref":"A","colour":"#E2231A"}}],
             "stations":[{"type":"Feature","geometry":{"type":"Point","coordinates":[2.238,48.892]},"properties":{"mode":"rer","colour":"#E2231A","badge":"A","refs":"A 1"}},
             {"type":"Feature","geometry":{"type":"Point","coordinates":[2.25,48.89]},"properties":{"mode":"bus","colour":"#7D8796","badge":"73","refs":""}}]}}"""))
-        val loin = Gares.dessin(listOf(tuile, tuile), 13.0)
+        val loin = Gares.dessin(listOf(tuile, tuile))
         assertEquals(2, loin.lignes.size) // une par carreau (deux carreaux qui la portent)
-        assertEquals(1, loin.stations.size)
-        assertEquals(2, Gares.dessin(listOf(tuile, tuile), 15.5).stations.size)
+        assertEquals(2, loin.stations.size) // chargées toutes : les correspondances voient le bus même de loin
+        assertEquals(listOf("rer"), Gares.aMontrer(loin.stations, 13.0, null).map { it.mode })
+        assertEquals(2, Gares.aMontrer(loin.stations, 15.5, null).size)
+        // La fiche du RER touchée au zoom 13 : le bus de la tuile (à 900 m) est trop loin, un bus à 110 m est proposé,
+        // quel que soit le zoom.
+        val rer = loin.stations.first { it.mode == "rer" }
+        val busPres = rer.copy(position = PointGeo(rer.position.lat + 0.001, rer.position.lon), mode = "bus", badge = "73", refs = "73")
+        assertEquals(listOf("bus"), Gares.correspondances(rer, loin.stations + busPres).map { it.first.mode })
         assertEquals("#E2231A", loin.lignes[0].couleur)
     }
 

@@ -120,7 +120,7 @@ class LiaisonTrajets(
                     val t = Lecture.lignesTransport(g.get("transit/lines", mapOf("t" to k)))
                     t.enAttente to t
                 }
-                dessineTransports(Gares.dessin(cles.mapNotNull { tuilesTransport[it]?.donnees }, cam.zoom), cam, on, st)
+                dessineTransports(Gares.dessin(cles.mapNotNull { tuilesTransport[it]?.donnees }), cam, on, st)
                 if (!attend) break
                 delay(Gares.REESSAI_MS)
             }

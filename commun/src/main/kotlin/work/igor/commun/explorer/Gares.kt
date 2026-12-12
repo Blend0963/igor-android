@@ -256,11 +256,14 @@ object Gares {
         }
     }
 
-    /** Lignes et stations de plusieurs carreaux : chaque station une fois, les bus seulement de près. */
-    fun dessin(tuiles: List<LignesTransport>, zoom: Double): DessinTransports {
+    /**
+     * Lignes et stations de plusieurs carreaux : chaque station une fois, tous les modes. Le zoom ne trie qu'à
+     * l'affichage ([aMontrer]) : les correspondances d'une fiche voient les bus et les trams même de loin.
+     */
+    fun dessin(tuiles: List<LignesTransport>): DessinTransports {
         val vues = HashSet<String>()
         val stations = tuiles.flatMap { it.stations }.filter { s ->
-            (s.mode != "bus" || zoom >= ZOOM_BUS) && vues.add("%.4f,%.4f,%s".format(java.util.Locale.ROOT, s.position.lon, s.position.lat, s.badge))
+            vues.add("%.4f,%.4f,%s".format(java.util.Locale.ROOT, s.position.lon, s.position.lat, s.badge))
         }
         return DessinTransports(tuiles.flatMap { it.lignes }, stations)
     }
