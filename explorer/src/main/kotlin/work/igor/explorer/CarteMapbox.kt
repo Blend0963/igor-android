@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.compose.ui.graphics.asAndroidPath
 import com.mapbox.bindgen.Value
+import com.mapbox.android.gestures.AndroidGesturesManager
 import com.mapbox.android.gestures.ShoveGestureDetector
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.FeatureCollection
@@ -204,6 +205,14 @@ class CarteMapbox(
                 inclinaison.geste(c.pitch, c.zoom)
             }
         })
+        // À deux doigts : tourner et pencher ensemble. Mapbox rend par défaut « pencher » et « tourner »
+        // exclusifs (on ne pouvait faire que l'un ou l'autre) ; on garde ses autres exclusions.
+        runCatching {
+            vue.gestures.getGesturesManager().setMutuallyExclusiveGestures(
+                setOf(AndroidGesturesManager.GESTURE_TYPE_SHOVE, AndroidGesturesManager.GESTURE_TYPE_SCALE),
+                setOf(AndroidGesturesManager.GESTURE_TYPE_SCALE, AndroidGesturesManager.GESTURE_TYPE_LONG_PRESS),
+            )
+        }
         // Le style de Mapbox refusé ou injoignable : la carte de secours d'Igor, si igor-geo est là.
         carte.subscribeMapLoadingError { e ->
             if (e.type == MapLoadingErrorType.STYLE && !secours && geo != null) vue.post { passeAuSecours() }
@@ -742,7 +751,7 @@ class CarteMapbox(
         }
         style?.let { s ->
             // Le premier rognage d'un tracé : son dégradé posé (uni s'il n'y a pas de trafic), le rognage en dépend.
-            if ((avant == null) != (metres == null)) degrade(s, src(couche, "lignes"), degradeDe(couche))
+            if ((avant == null) != (metres == null)) degrade(s, src(couche, "lignes"), degradeDe(couche), lignes[couche]?.firstOrNull()?.lisere)
             rogne(s, couche)
         }
     }
@@ -771,7 +780,7 @@ class CarteMapbox(
         fractionsPosees[c] = f
         val v = valeur("[0.0,$f]") ?: return
         val l = src(c, "lignes")
-        for (id in listOf(l, "$l-halo")) if (s.styleLayerExists(id)) runCatching { s.setStyleLayerProperty(id, "line-trim-offset", v) }
+        for (id in listOf(l, "$l-halo", "$l-lisere")) if (s.styleLayerExists(id)) runCatching { s.setStyleLayerProperty(id, "line-trim-offset", v) }
     }
 
     /** Le dégradé de la couche : celui du trafic, sinon, rognée, la couleur de la ligne en dégradé uni (line-trim-offset en a besoin). */
@@ -855,7 +864,7 @@ class CarteMapbox(
         runCatching {
             s.getSourceAs<GeoJsonSource>(src(c, "zone"))?.featureCollection(FeatureCollection.fromFeatures(listOfNotNull(zones[c]?.let(::zoneEnFeature))))
             s.getSourceAs<GeoJsonSource>(src(c, "lignes"))?.featureCollection(FeatureCollection.fromFeatures(lignes[c].orEmpty().map(::ligneEnFeature)))
-            if (c.degradee) { degrade(s, src(c, "lignes"), degradeDe(c)); rogne(s, c, force = true) }
+            if (c.degradee) { degrade(s, src(c, "lignes"), degradeDe(c), lignes[c]?.firstOrNull()?.lisere); rogne(s, c, force = true) }
             s.getSourceAs<GeoJsonSource>(src(c, "points"))?.featureCollection(FeatureCollection.fromFeatures(points[c].orEmpty().map { pointEnFeature(s, it) }))
         }
     }
@@ -865,7 +874,12 @@ class CarteMapbox(
      * sans arrêts, la propriété est retirée et la couleur unie revient. line-gradient ne se règle que par calque : la
      * couche ITINERAIRE n'a qu'une ligne. Valable aussi sur la carte de secours (le même moteur, une autre feuille de style).
      */
-    private fun degrade(s: Style, l: String, arrets: List<Pair<Double, String>>?) {
+    private fun degrade(s: Style, l: String, arrets: List<Pair<Double, String>>?, lisere: String? = null) {
+        // Le liseré du tracé (croquis 106 : blanc de jour, bleu nuit la nuit) : un dégradé uni, pour être rogné avec lui.
+        if (s.styleLayerExists("$l-lisere")) runCatching {
+            val uni = lisere?.takeIf { arrets != null && it.startsWith("#") }?.let { valeur(DegradeTrafic.expression(listOf(0.0 to it, 1.0 to it), lab = false)) }
+            s.setStyleLayerProperty("$l-lisere", "line-gradient", uni ?: Value.nullValue())
+        }
         for (id in listOf(l, "$l-halo")) {
             if (!s.styleLayerExists(id)) continue
             runCatching {

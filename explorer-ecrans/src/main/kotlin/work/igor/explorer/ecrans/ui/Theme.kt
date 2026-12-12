@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.PaletteExplorer
+import work.igor.commun.explorer.guidage.CouleursTrajet
 import work.igor.explorer.ecrans.R
 
 /** Une couleur « #RRGGBB » de PaletteExplorer, pour Compose. */
@@ -88,6 +89,12 @@ object Couleurs {
     val violet = hex(PaletteExplorer.VIOLET)
     val cyan = hex(PaletteExplorer.CYAN)
 
+    /** Les couleurs du trajet (croquis 106) pour la teinte en cours : turquoise vers l'étape, violet vers l'arrivée. */
+    val teintesTrajet: CouleursTrajet.Teintes @Composable @ReadOnlyComposable
+        get() = if (LocalTeinte.current.claire) CouleursTrajet.Teintes.CLAIRES else CouleursTrajet.Teintes.SOMBRES
+    val trajetEtape: Color @Composable @ReadOnlyComposable get() = hex(teintesTrajet.etape)
+    val trajetArrivee: Color @Composable @ReadOnlyComposable get() = hex(teintesTrajet.arrivee)
+
     /** « color-mix(k p %, carte2) » du croquis : une tuile teintée. */
     @Composable @ReadOnlyComposable
     fun teinte(k: Color, part: Float = 0.17f): Color {
@@ -98,6 +105,17 @@ object Couleurs {
         )
     }
 }
+
+/**
+ * La couleur du tronçon en cours (croquis 106) : turquoise tant qu'une étape reste, violet ensuite ; au passage de
+ * l'étape, en fondu de 2 s (la flèche, la voie conseillée et le début de la barre passent ensemble).
+ */
+@Composable
+fun couleurTroncon(versEtape: Boolean): Color =
+    animateColorAsState(if (versEtape) Couleurs.trajetEtape else Couleurs.trajetArrivee, tween(2000), label = "troncon").value
+
+/** Une couleur Compose en « #rrggbb » (pour les dégradés calculés par CouleursTrajet). */
+fun Color.enHex(): String = "#%02x%02x%02x".format((red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt())
 
 /** Barlow, la police d'Igor (Rubik n'est pas dans la maquette d'Explorer). */
 val Barlow = FontFamily(

@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import work.igor.commun.explorer.guidage.CouleursTrajet
 import work.igor.commun.explorer.guidage.Repere
 import work.igor.commun.guidage.frise.Frise
 import work.igor.commun.guidage.frise.SorteFrise
@@ -101,17 +104,28 @@ fun touchePoint(etat: ExplorerEtat, f: FriseTrajet?): (String) -> Unit {
     return { id -> vt.touche(id, f?.frise)?.let { d -> scope.launch { vt.demandePrix(d) } } }
 }
 
-/** La barre : « vous » à gauche, la route bleue, les pastilles (groupes, météo) jusqu'à l'arrivée ; chacune se touche. */
+/**
+ * La barre : « vous » à gauche, la route dans les couleurs du trajet (croquis 106 : [debut], la couleur du tronçon,
+ * jusqu'à l'étape, puis violet, les ralentis et les bouchons sur leur longueur), les pastilles (groupes, météo)
+ * jusqu'à l'arrivée ; chacune se touche.
+ */
 @Composable
-fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String) -> Unit, modifier: Modifier = Modifier) {
+fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String) -> Unit, modifier: Modifier = Modifier, debut: Color = Couleurs.trajetArrivee) {
     val t = LocalTeinte.current
     val mesure = rememberTextMeasurer()
+    val arrivee = Couleurs.trajetArrivee
+    val vueFrise = f?.frise
+    val arrets = remember(vueFrise, debut, arrivee) {
+        (if (vueFrise != null) CouleursTrajet.frise(vueFrise, debut.enHex(), arrivee.enHex(), avecTrafic = true)
+        else listOf(0.0 to debut.enHex(), 1.0 to debut.enHex())).map { (x, c) -> x.toFloat() to hex(c) }
+    }
     BoxWithConstraints(modifier.height(HAUT)) {
         val l = maxWidth
         fun px(x: Double): Dp = MARGE + (l - MARGE * 2) * ((x - Frise.ICI) / (Frise.BOUT - Frise.ICI)).toFloat().coerceIn(0f, 1f)
         Canvas(Modifier.fillMaxSize()) {
             val y = size.height / 2
-            drawLine(Couleurs.bleu, Offset(MARGE.toPx(), y), Offset(size.width - MARGE.toPx(), y), 4.dp.toPx())
+            val x0 = MARGE.toPx(); val x1 = size.width - MARGE.toPx()
+            drawLine(Brush.horizontalGradient(*arrets.toTypedArray(), startX = x0, endX = x1), Offset(x0, y), Offset(x1, y), 6.dp.toPx())
         }
         // Le ferry et la ZFE : pas de point dans la frise, leur ancienne marque reste (sans vignette).
         for (r in reperes) if (r.sorte == "ferry" || r.sorte == "zfe") {

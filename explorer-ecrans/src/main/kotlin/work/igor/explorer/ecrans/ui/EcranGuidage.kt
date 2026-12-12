@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -61,6 +62,7 @@ import work.igor.commun.guidage.CodeVoies
 import work.igor.fleches.BarreDeVoies
 import work.igor.fleches.Manoeuvre
 import work.igor.fleches.couleurDe
+import work.igor.commun.explorer.guidage.CouleursTrajet
 import work.igor.explorer.ecrans.etat.Panneau
 
 /*
@@ -85,6 +87,9 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
     // La barre du trajet en voiture et ses vignettes (croquis 93, BarreVignettes.kt) ; à pied et à vélo, l'ancienne barre.
     val trajet by g.vignettes.trajet.collectAsState()
     val reperes by g.reperes.collectAsState()
+    // La couleur du tronçon (croquis 106) : turquoise tant qu'une étape reste, violet ensuite, en fondu au passage.
+    val destination by etat.itineraires.destination.collectAsState()
+    val chemin = couleurTroncon(destination?.etapes.orEmpty().isNotEmpty())
     val barreNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
         // Où est la barre (les marges et les boutons ci-dessous) : la frise et la vignette s'y règlent dès la première image.
@@ -92,7 +97,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
         val frise = rememberFriseTrajet(etat, geo)
         val onPoint = touchePoint(etat, frise)
         Column(haut.widthIn(max = if (large) 330.dp else 520.dp)) {
-            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.masqueLaCarte(o, "bandeau"))
+            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.masqueLaCarte(o, "bandeau"), chemin)
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Top) {
                 Box(Modifier.masqueLaCarte(o, "vitesse")) { VitesseEtLimite(etat) }
@@ -152,7 +157,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
             Row(bas.fillMaxWidth().height(56.dp).masqueLaCarte(o, "bas").background(Couleurs.carte).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Oeil(26.dp)
                 Spacer(Modifier.width(14.dp))
-                if (trajet != null) BarreTrajetVoiture(frise, reperes, onPoint, Modifier.width(geo.largeur)) else BarreDuTrajet(reperes, Modifier.weight(1f))
+                if (trajet != null) BarreTrajetVoiture(frise, reperes, onPoint, Modifier.width(geo.largeur), chemin) else BarreDuTrajet(reperes, Modifier.weight(1f), chemin)
                 Spacer(Modifier.width(14.dp))
                 BoutonsDuGuidage(etat, 40.dp)
             }
@@ -167,10 +172,10 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
                 }
                 if (trajet != null) {
                     Spacer(Modifier.height(3.dp))
-                    BarreTrajetVoiture(frise, reperes, onPoint, Modifier.fillMaxWidth())
+                    BarreTrajetVoiture(frise, reperes, onPoint, Modifier.fillMaxWidth(), chemin)
                 } else {
                     Spacer(Modifier.height(12.dp))
-                    BarreDuTrajet(reperes, Modifier.fillMaxWidth())
+                    BarreDuTrajet(reperes, Modifier.fillMaxWidth(), chemin)
                 }
             }
         }
@@ -226,19 +231,21 @@ private fun Tuile(picto: String, c: Color, taille: Dp) =
 
 /**
  * Le virage en grand (croquis 59, image 2) : la tuile, la distance, la rue, les panneaux, « puis … », les voies. La
- * manœuvre et les voies sont celles de la famille d'Igor (croquis 78), en cyan comme sur l'autoradio ; l'ambre reste
- * au calcul et à la route déviée.
+ * manœuvre et les voies sont celles de la famille d'Igor (croquis 78), dans la couleur du tronçon [chemin] (croquis
+ * 106 : turquoise vers l'étape, violet vers l'arrivée), comme sur l'autoradio ; l'ambre reste au calcul et à la route déviée.
  */
 @Composable
-fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier) {
+fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, chemin: Color = Couleurs.trajetArrivee) {
     val attente = b.sorte == "attente"
-    val c = when { attente -> Couleurs.ambre; b.sorte == "arrive" -> Couleurs.vert; else -> couleurDe(b.picto, Couleurs.cyan) }
+    val etape = Couleurs.trajetEtape
+    val arrivee = Couleurs.trajetArrivee
+    val c = when { attente -> Couleurs.ambre; b.sorte == "arrive" -> arrivee; else -> couleurDe(b.picto, chemin, etape, arrivee) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Couleurs.carte.copy(alpha = 0xF5 / 255f)).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val tuile = Couleurs.teinte(c, 0.22f)
             Box(Modifier.size(62.dp).background(tuile, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                 if (attente) Picto(b.picto, c, 40.dp)
-                else Manoeuvre(b.picto, c, 44.dp, fond = tuile, rang = b.rang, angle = b.angle, police = Barlow)
+                else Manoeuvre(b.picto, c, 44.dp, fond = tuile, rang = b.rang, angle = b.angle, police = Barlow, etape = etape, arrivee = arrivee)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -251,7 +258,7 @@ fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier) {
             }
         }
         if (b.puis.isNotEmpty()) Texte(b.puis, Couleurs.sourd, 13.sp, Modifier.padding(top = 8.dp), lignes = 1)
-        b.voies?.let { Voies(it) }
+        b.voies?.let { Voies(it, if (attente) Couleurs.ambre else c) }
     }
 }
 
@@ -267,14 +274,14 @@ private fun Ecusson(n: String) {
     Texte(n, texte, 12.sp, Modifier.clip(RoundedCornerShape(4.dp)).background(fond).padding(horizontal = 5.dp, vertical = 1.dp), FontWeight.Medium, lignes = 1)
 }
 
-/** Les voies : une case par voie, toutes leurs flèches, la direction à suivre en cyan ; la largeur suit la place, rien n'est coupé. */
+/** Les voies : une case par voie, toutes leurs flèches, la direction à suivre dans la couleur [k] du tronçon ; la largeur suit la place, rien n'est coupé. */
 @Composable
-private fun Voies(v: VoiesTroncon) {
+private fun Voies(v: VoiesTroncon, k: Color) {
     val voies = CodeVoies.lire(ConversionGuidage.codeVoies(v))
     if (voies.isEmpty()) return
     val t = LocalTeinte.current
     val teintes = if (t == Teinte.SOMBRE) work.igor.fleches.TeintesVoies.SOMBRE else work.igor.fleches.TeintesVoies(t.carte2, t.sourd, t.trait, t.pale)
-    BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) { BarreDeVoies(voies, maxWidth, Couleurs.cyan, police = Barlow, teintes = teintes) }
+    BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) { BarreDeVoies(voies, maxWidth, k, police = Barlow, teintes = teintes) }
 }
 
 /** La limitation (panneau rond, liseré rouge) et la vitesse ; la vitesse clignote en rouge au-delà. */
@@ -297,14 +304,22 @@ private fun VitesseEtLimite(etat: ExplorerEtat) {
     }
 }
 
-/** La barre du trajet : ici à gauche, l'arrivée à droite, les repères entre (radars, péages, carburant, pluie…). */
+/**
+ * La barre du trajet : ici à gauche, l'arrivée à droite, les repères entre (radars, péages, carburant, pluie…). Sa
+ * couleur est un échantillon du tracé (croquis 106) : [debut] (la couleur du tronçon) jusqu'à l'étape, puis violet,
+ * les ralentis et les bouchons sur leur longueur ; l'étape cerclée de turquoise, l'arrivée de violet.
+ */
 @Composable
-fun BarreDuTrajet(reperes: List<Repere>, modifier: Modifier = Modifier) {
+fun BarreDuTrajet(reperes: List<Repere>, modifier: Modifier = Modifier, debut: Color = Couleurs.trajetArrivee) {
+    val arrivee = Couleurs.trajetArrivee
+    val etape = Couleurs.trajetEtape
+    val arrets = remember(reperes, debut, arrivee) { CouleursTrajet.barre(reperes, debut.enHex(), arrivee.enHex()).map { (f, c) -> f.toFloat() to hex(c) } }
     BoxWithConstraints(modifier.height(30.dp)) {
         val l = maxWidth
         Canvas(Modifier.fillMaxWidth().height(30.dp)) {
             val y = size.height / 2
-            drawLine(Couleurs.bleu, Offset(15.dp.toPx(), y), Offset(size.width - 15.dp.toPx(), y), 4.dp.toPx())
+            val x0 = 15.dp.toPx(); val x1 = size.width - 15.dp.toPx()
+            drawLine(Brush.horizontalGradient(*arrets.toTypedArray(), startX = x0, endX = x1), Offset(x0, y), Offset(x1, y), 6.dp.toPx())
         }
         Marque("car", Couleurs.texte, Modifier.offset(x = 0.dp))
         var dernier = -1f
@@ -313,9 +328,9 @@ fun BarreDuTrajet(reperes: List<Repere>, modifier: Modifier = Modifier) {
             if (x - dernier < 26 || x > l.value - 58) return@forEach
             dernier = x
             val (p, c) = pictoRepere(r.sorte)
-            Marque(p, c, Modifier.offset(x = x.dp))
+            Marque(p, if (r.sorte == "etape") etape else c, Modifier.offset(x = x.dp))
         }
-        Marque("flag-checkered", Couleurs.texte, Modifier.offset(x = l - 30.dp))
+        Marque("flag-checkered", arrivee, Modifier.offset(x = l - 30.dp))
     }
 }
 
@@ -328,6 +343,7 @@ internal fun Marque(picto: String, c: Color, modifier: Modifier) =
 internal fun pictoRepere(sorte: String): Pair<String, Color> = when (sorte) {
     "radar" -> "speedometer" to Couleurs.ambre
     "bouchon" -> "car-brake-alert" to Couleurs.rouge
+    "ralenti" -> "car-brake-alert" to Couleurs.ambre
     "carburant" -> "gas-station" to Couleurs.vert
     "peage" -> "boom-gate" to Couleurs.violet
     "meteo" -> "weather-pouring" to Couleurs.cyan

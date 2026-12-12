@@ -119,6 +119,21 @@ object DegradeTrafic {
             "${f.coerceIn(0.0, 1.0)},\"$c\""
         }
 
+    /** La fraction de la ligne [trace] (dans la projection de la carte, comme line-progress) à [m] mètres du départ. */
+    fun fraction(trace: List<PointGeo>, m: Double): Double {
+        if (trace.size < 2) return 0.0
+        val metres = Geodesie.cumuls(trace)
+        val proj = mercator(trace)
+        val total = proj.last()
+        if (total <= 0.0) return 0.0
+        if (m <= 0.0) return 0.0
+        if (m >= metres.last()) return 1.0
+        var i = 1
+        while (i < metres.size - 1 && metres[i] < m) i++
+        val l = metres[i] - metres[i - 1]
+        return (proj[i - 1] + (if (l > 0) (m - metres[i - 1]) / l else 0.0) * (proj[i] - proj[i - 1])) / total
+    }
+
     /** Les longueurs cumulées dans la projection de Mercator (un mètre vaut 1 / cos(latitude)), comme line-progress. */
     internal fun mercator(trace: List<PointGeo>): DoubleArray {
         val c = DoubleArray(trace.size)

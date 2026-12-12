@@ -26,10 +26,13 @@ import work.igor.commun.guidage.Fleches
 import work.igor.commun.guidage.Pictos
 import work.igor.commun.guidage.VoieLue
 
-/** La couleur du chemin d'un pictogramme : vert pour l'arrivée, violet pour l'étape, sinon [chemin] (cyan, ambre). */
-fun couleurDe(picto: String, chemin: Color): Color = when (Pictos.teinte(picto)) {
-    Encre.Arrivee -> CouleursFleches.vert
-    Encre.Etape -> CouleursFleches.violet
+/**
+ * La couleur du chemin d'un pictogramme : [arrivee] pour l'arrivée, [etape] pour l'étape, sinon [chemin] (la couleur
+ * du tronçon, ou l'ambre). Le guidage passe les couleurs du trajet (croquis 106) ; par défaut, vert et violet.
+ */
+fun couleurDe(picto: String, chemin: Color, etape: Color = CouleursFleches.violet, arrivee: Color = CouleursFleches.vert): Color = when (Pictos.teinte(picto)) {
+    Encre.Arrivee -> arrivee
+    Encre.Etape -> etape
     else -> chemin
 }
 
@@ -43,10 +46,11 @@ fun couleurDe(picto: String, chemin: Color): Color = when (Pictos.teinte(picto))
 fun Manoeuvre(
     picto: String, couleur: Color, taille: Dp, modifier: Modifier = Modifier, fond: Color = Color.Transparent,
     rang: Int? = null, angle: Int? = null, police: FontFamily? = null,
+    etape: Color = CouleursFleches.violet, arrivee: Color = CouleursFleches.vert,
 ) {
     val dessin = remember(picto, taille, rang, angle) { Fleches.dessin(picto, taille.value < Fleches.SEUIL_SIMPLE, rang, angle) }
     val mesure = rememberTextMeasurer()
-    val c = couleurDe(picto, couleur)
+    val c = couleurDe(picto, couleur, etape, arrivee)
     Canvas(modifier.size(taille)) { peinsManoeuvre(dessin, 0f, 0f, size.minDimension, c, fond, mesure = mesure, police = police) }
 }
 
@@ -72,11 +76,12 @@ fun animationsPermises(): Boolean {
 fun ManoeuvreAnimee(
     picto: String, couleur: Color, taille: Dp, cle: Any, proche: Boolean, modifier: Modifier = Modifier, fond: Color = Color.Transparent,
     rang: Int? = null, angle: Int? = null, police: FontFamily? = null,
+    etape: Color = CouleursFleches.violet, arrivee: Color = CouleursFleches.vert,
 ) {
     val anime = animationsPermises()
     val dessin = remember(picto, taille, rang, angle) { Fleches.dessin(picto, taille.value < Fleches.SEUIL_SIMPLE, rang, angle) }
     val mesure = rememberTextMeasurer()
-    val c = couleurDe(picto, couleur)
+    val c = couleurDe(picto, couleur, etape, arrivee)
     val trait = remember(cle) { Animatable(if (anime) 0f else 1f) }
     val halo = remember(cle) { Animatable(0f) }
     LaunchedEffect(cle, anime) { if (anime) trait.animateTo(1f, tween(DUREE_TRAIT_MS, easing = LinearEasing)) else trait.snapTo(1f) }

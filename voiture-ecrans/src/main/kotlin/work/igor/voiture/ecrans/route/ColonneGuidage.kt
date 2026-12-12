@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -62,6 +64,19 @@ import work.igor.voiture.guidage.VueVirage
  * interrompu ») ont leurs propres blocs.
  */
 
+/** Les couleurs du trajet sur l'autoradio (croquis 106, teintes de nuit : l'écran est sombre). */
+object CouleursRoute {
+    /** Vers la prochaine étape. */
+    val etape = Color(0xFF36D9C4)
+    /** Vers l'arrivée (ou le seul trajet). */
+    val arrivee = Color(0xFFB48CE0)
+}
+
+/** La couleur du tronçon en cours : turquoise tant qu'une étape reste, violet ensuite, en fondu de 2 s au passage. */
+@Composable
+fun couleurTronconRoute(versEtape: Boolean): Color =
+    animateColorAsState(if (versEtape) CouleursRoute.etape else CouleursRoute.arrivee, tween(2000), label = "troncon").value
+
 /** La colonne entière. Rien n'est dessiné hors guidage (ni virage ni arrivée). */
 @Composable
 fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
@@ -85,7 +100,8 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
         if (vue.etat == EtatColonne.Arrivee) {
             BlocArrive(vue.arrive.orEmpty())
         } else if (virage != null) {
-            val k = if (degrade) Couleurs.ambre else Couleurs.cyan
+            val troncon = couleurTronconRoute(vue.etape != null)
+            val k = if (degrade) Couleurs.ambre else troncon
             BlocVirage(virage, k)
             if (virage.voies.isNotEmpty()) Voies(virage.voies, k)
             vue.arrivee?.let { GrilleArrivee(it) }
@@ -99,15 +115,15 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
 
 /** Le virage : pictogramme et distance en grand, consigne, sortie, écussons et direction, « puis … ». */
 @Composable
-fun BlocVirage(v: VueVirage, k: Color = Couleurs.cyan) {
+fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // La tuile : la manœuvre de la famille d'Igor (croquis 78), qui se trace à chaque nouvelle manœuvre et luit une fois à 50 m.
-            val tuile = Couleurs.teinte(couleurDe(v.picto, k), 0.22f)
+            val tuile = Couleurs.teinte(couleurDe(v.picto, k, CouleursRoute.etape, CouleursRoute.arrivee), 0.22f)
             Box(Modifier.size(56.dp).background(tuile, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                 ManoeuvreAnimee(
                     v.picto, k, 44.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
-                    fond = tuile, rang = v.rang, angle = v.angle, police = Barlow,
+                    fond = tuile, rang = v.rang, angle = v.angle, police = Barlow, etape = CouleursRoute.etape, arrivee = CouleursRoute.arrivee,
                 )
             }
             if (v.distance.isNotEmpty()) Distance(v.distance, v.approx, Modifier.padding(start = 10.dp))
@@ -198,7 +214,7 @@ internal val PLACE_VOIES = 224.dp
 
 /** Les voies : une case par voie, toutes leurs flèches, celles à prendre en [k] ; la largeur suit le nombre de voies, rien n'est coupé. */
 @Composable
-fun Voies(voies: List<VoieFleche>, k: Color = Couleurs.cyan, place: Dp = PLACE_VOIES) = BarreDeVoies(voies, place, k, police = Barlow, caseMax = CASE_COLONNE)
+fun Voies(voies: List<VoieFleche>, k: Color = CouleursRoute.arrivee, place: Dp = PLACE_VOIES) = BarreDeVoies(voies, place, k, police = Barlow, caseMax = CASE_COLONNE)
 
 /**
  * La case la plus large dans la colonne : 40 dp (48 de haut, croquis 85), comme au téléphone ; cinq voies tiennent
@@ -253,7 +269,7 @@ private fun Chiffres(valeur: String, unite: String = "", suite: Pair<String, Str
 fun LigneEtape(e: VueEtape) {
     val style = TextStyle(color = Couleurs.texte, fontSize = 14.sp, fontFamily = Barlow)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        PictoRoute("flag-variant", Couleurs.violet, 18.dp)
+        PictoRoute("flag-variant", CouleursRoute.etape, 18.dp)
         Text(
             buildAnnotatedString {
                 append("étape ")
@@ -288,8 +304,8 @@ fun Plaques(p: VuePlaque) {
 @Composable
 private fun BlocArrive(texte: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.vert, 0.22f)), contentAlignment = Alignment.Center) {
-            Manoeuvre(work.igor.commun.guidage.Pictos.ARRIVEE, Couleurs.vert, 44.dp, fond = Couleurs.teinte(Couleurs.vert, 0.22f))
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(CouleursRoute.arrivee, 0.22f)), contentAlignment = Alignment.Center) {
+            Manoeuvre(work.igor.commun.guidage.Pictos.ARRIVEE, CouleursRoute.arrivee, 44.dp, fond = Couleurs.teinte(CouleursRoute.arrivee, 0.22f), arrivee = CouleursRoute.arrivee)
         }
         Column(Modifier.padding(start = 10.dp)) {
             Texte("Vous êtes arrivé", 21, lignes = 1)
