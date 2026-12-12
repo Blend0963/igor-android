@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +39,7 @@ import work.igor.commun.explorer.Genres
 import work.igor.commun.explorer.Horaires
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.ModeDeplacement
+import work.igor.commun.explorer.PlaceNommee
 import work.igor.commun.explorer.PointGeo
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.MoteurChercher
@@ -49,6 +51,16 @@ import work.igor.explorer.ecrans.etat.demandeAIgor
 import work.igor.explorer.ecrans.etat.ecrit
 import work.igor.explorer.ecrans.etat.ouvreCategorie
 import work.igor.explorer.ecrans.etat.ouvreFiche
+import work.igor.explorer.ecrans.etat.annuleMonLieu
+import work.igor.explorer.ecrans.etat.appuiLongMonLieu
+import work.igor.explorer.ecrans.etat.changeMonLieu
+import work.igor.explorer.ecrans.etat.choisisLieu
+import work.igor.explorer.ecrans.etat.inviteMonLieu
+import work.igor.explorer.ecrans.etat.monLieu
+import work.igor.explorer.ecrans.etat.nomMonLieu
+import work.igor.explorer.ecrans.etat.retireMonLieu
+import work.igor.explorer.ecrans.etat.toucheMonLieu
+import work.igor.explorer.ecrans.ui.LienTexte
 import work.igor.explorer.ecrans.ui.Barlow
 import work.igor.explorer.ecrans.ui.Bloc
 import work.igor.explorer.ecrans.ui.CaseMesLieux
@@ -103,14 +115,14 @@ fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: Loca
             if (mes.lieux.isEmpty()) Mot("Aucun lieu gardé : ouvrez un lieu, puis « Garder ».")
             else Bloc { mes.lieux.forEachIndexed { i, g ->
                 LigneLieu(g.nom, g.adresse.ifBlank { null }, ici?.let { Formats.distance(Distance.metres(it, g.position)) }, "heart", Couleurs.rouge,
-                    derniere = i == mes.lieux.lastIndex) { etat.ouvreFiche(MoteurChercher.lieuDe(g)) }
+                    derniere = i == mes.lieux.lastIndex) { etat.choisisLieu(MoteurChercher.lieuDe(g)) }
             } }
         }
         g != null -> {
             // Les lieux de la zone regardée : les distances depuis le centre de l'écran, ou depuis vous si vous y êtes.
             Section("Résultats · ${g.nom}", Modifier.padding(top = 4.dp))
             message?.let { Mot(it) }
-            if (lieuxCat.isNotEmpty()) ListeLieux(lieuxCat, origine ?: ici, maintenant) { etat.ouvreFiche(it) }
+            if (lieuxCat.isNotEmpty()) ListeLieux(lieuxCat, origine ?: ici, maintenant) { etat.choisisLieu(it) }
         }
         texte.isNotBlank() -> {
             Section("Résultats", Modifier.padding(top = 4.dp))
@@ -155,15 +167,20 @@ fun ChampRecherche(texte: String, onTexte: (String) -> Unit, onChercher: () -> U
     }
 }
 
-/** Maison, Travail, Favoris (croquis 59, image 4). */
+/**
+ * Maison, Travail, Favoris (croquis 59, image 4). Une case Maison ou Travail non définie, touchée, met la recherche en
+ * attente de ce lieu (l'invite le dit) ; définie, elle ouvre sa fiche, et appuyée longtemps propose « Changer » ou « Retirer ».
+ */
 @Composable
 fun SectionMesLieux(etat: ExplorerEtat, ici: PointGeo?, mode: ModeDeplacement) {
     val mes by etat.chercher.mesLieux.collectAsState()
     val maisonHA by etat.chercher.maison.collectAsState()
     val favoris by etat.recherche.favorisOuverts.collectAsState()
-    val maison = mes.maison?.let(MoteurChercher::lieuDe)
-        ?: maisonHA?.maison?.let { Lieu("maison", it.centre, "", "house", it.nom, 1) }
-    val travail = mes.travail?.let(MoteurChercher::lieuDe)
+    val aDefinir by etat.recherche.aDefinir.collectAsState()
+    val menu by etat.recherche.menuMonLieu.collectAsState()
+    // Relus à chaque changement des lieux gardés et de la maison de Home Assistant.
+    val maison = remember(mes, maisonHA) { etat.monLieu(PlaceNommee.MAISON) }
+    val travail = remember(mes) { etat.monLieu(PlaceNommee.TRAVAIL) }
     fun temps(l: Lieu?) = when {
         l == null -> "à définir"
         ici == null -> "—"
@@ -172,9 +189,27 @@ fun SectionMesLieux(etat: ExplorerEtat, ici: PointGeo?, mode: ModeDeplacement) {
     }
     Section("Mes lieux", Modifier.padding(top = 6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CaseMesLieux("Maison", temps(maison), "home", Modifier.weight(1f)) { maison?.let { etat.ouvreFiche(it) } }
-        CaseMesLieux("Travail", temps(travail), "briefcase", Modifier.weight(1f)) { travail?.let { etat.ouvreFiche(it) } }
+        CaseMesLieux("Maison", temps(maison), "home", Modifier.weight(1f), actif = aDefinir == PlaceNommee.MAISON,
+            onLongClick = { etat.appuiLongMonLieu(PlaceNommee.MAISON) }) { etat.toucheMonLieu(PlaceNommee.MAISON) }
+        CaseMesLieux("Travail", temps(travail), "briefcase", Modifier.weight(1f), actif = aDefinir == PlaceNommee.TRAVAIL,
+            onLongClick = { etat.appuiLongMonLieu(PlaceNommee.TRAVAIL) }) { etat.toucheMonLieu(PlaceNommee.TRAVAIL) }
         CaseMesLieux("Favoris", mes.lieux.size.toString(), "heart-outline", Modifier.weight(1f), actif = favoris) { etat.basculeFavoris() }
+    }
+    aDefinir?.let { p ->
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Picto(if (p == PlaceNommee.MAISON) "home" else "briefcase", Couleurs.accent, 16.dp)
+            Spacer(Modifier.width(8.dp))
+            Texte(inviteMonLieu(p), Couleurs.texte, 13.5.sp, Modifier.weight(1f), lignes = 2)
+            LienTexte("Annuler", Couleurs.pale) { etat.annuleMonLieu() }
+        }
+    }
+    menu?.let { p ->
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Texte(nomMonLieu(p), Couleurs.sourd, 13.sp)
+            LienTexte("Changer") { etat.changeMonLieu(p) }
+            LienTexte("Retirer", Couleurs.rouge) { etat.retireMonLieu(p) }
+            LienTexte("Annuler", Couleurs.pale) { etat.annuleMonLieu() }
+        }
     }
 }
 

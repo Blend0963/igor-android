@@ -34,6 +34,7 @@ import work.igor.commun.explorer.FiltreAutour
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.ModeDeplacement
 import work.igor.commun.explorer.PaletteExplorer
+import work.igor.commun.explorer.PlaceNommee
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ResultatRecherche
 import work.igor.explorer.ecrans.carte.CameraCarte
@@ -61,6 +62,12 @@ import work.igor.explorer.ecrans.etat.demandeAIgor
 import work.igor.explorer.ecrans.etat.ecrit
 import work.igor.explorer.ecrans.etat.ouvreCategorie
 import work.igor.explorer.ecrans.etat.ouvreFiche
+import work.igor.explorer.ecrans.etat.annuleMonLieu
+import work.igor.explorer.ecrans.etat.appuiLongMonLieu
+import work.igor.explorer.ecrans.etat.changeMonLieu
+import work.igor.explorer.ecrans.etat.inviteMonLieu
+import work.igor.explorer.ecrans.etat.retireMonLieu
+import work.igor.explorer.ecrans.etat.toucheMonLieu
 import java.time.LocalDateTime
 
 /** igor-geo en mémoire : une réponse par chemin (ou service), chaque demande notée. */
@@ -645,6 +652,67 @@ class ChercherEtatTest {
         assertEquals("Gardé", b.e.lieu.note.value)
         b.e.basculeGarde(l); runCurrent()
         assertTrue(b.e.chercher.mesLieux.value.lieux.isEmpty())
+    }
+
+    // --- Maison et Travail depuis la recherche (12 décembre) ---
+    @Test fun `an undefined Work case asks for it - the first result chosen is kept as Work`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[{"lat":48.8421,"lon":2.3219,"name":"Tour Montparnasse","address":"33 avenue du Maine, Paris"}]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.toucheMonLieu(PlaceNommee.TRAVAIL); runCurrent()
+        assertEquals(PlaceNommee.TRAVAIL, b.e.recherche.aDefinir.value)
+        assertEquals("Votre travail : cherchez une adresse ou touchez la carte", inviteMonLieu(PlaceNommee.TRAVAIL))
+        assertEquals(Panneau.RECHERCHE, b.e.panneaux.ouvert.value)
+        b.e.ecrit("tour montparnasse"); advanceTimeBy(700); runCurrent()
+        b.e.choisisResultat(b.e.recherche.resultats.value.single()); runCurrent()
+        assertEquals("Tour Montparnasse", b.e.chercher.mesLieux.value.travail?.nom)
+        assertTrue(b.e.chercher.mesLieux.value.lieux.isEmpty()) // Travail, pas un favori de plus
+        assertEquals("Gardé comme Travail", b.e.lieu.note.value)
+        assertNull(b.e.recherche.aDefinir.value)
+        assertEquals(Panneau.LIEU, b.e.panneaux.ouvert.value)
+        // Une fois défini, la case ouvre sa fiche.
+        b.e.toucheMonLieu(PlaceNommee.TRAVAIL); runCurrent()
+        assertEquals("Tour Montparnasse", b.e.lieu.lieu.value?.nom)
+        assertNull(b.e.recherche.aDefinir.value)
+    }
+
+    @Test fun `while defining Home, a long press on the map keeps that point as Home`() = runTest {
+        val b = banc()
+        b.geo.reponses["places/near"] = { """{"ok":true,"places":[]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.toucheMonLieu(PlaceNommee.MAISON); runCurrent()
+        val ici = PointGeo(48.9012, 2.2871)
+        b.e.touche(Touche.Long(ici)); runCurrent()
+        val m = b.e.chercher.mesLieux.value.maison!!
+        assertEquals("Maison", m.nom); assertEquals(ici, m.position)
+        assertEquals("Gardé comme Maison", b.e.lieu.note.value)
+        assertNull(b.e.recherche.aDefinir.value)
+        // Sans rien à définir, un appui long ne garde rien.
+        b.e.touche(Touche.Long(PointGeo(48.80, 2.30))); runCurrent()
+        assertEquals(ici, b.e.chercher.mesLieux.value.maison!!.position)
+    }
+
+    @Test fun `a long press on a defined case offers Change or Remove`() = runTest {
+        val b = banc()
+        b.e.basculeGarde(Lieu("n42", paris, "food", "restaurant", "Le Petit Zinc", 3), PlaceNommee.TRAVAIL); runCurrent()
+        assertEquals("Le Petit Zinc", b.e.chercher.mesLieux.value.travail?.nom)
+        // Gardé comme Travail sans être gardé avant : la fiche le propose toujours.
+        assertTrue(b.e.chercher.mesLieux.value.lieux.isEmpty())
+        b.e.appuiLongMonLieu(PlaceNommee.TRAVAIL)
+        assertEquals(PlaceNommee.TRAVAIL, b.e.recherche.menuMonLieu.value)
+        b.e.changeMonLieu(PlaceNommee.TRAVAIL)
+        assertNull(b.e.recherche.menuMonLieu.value)
+        assertEquals(PlaceNommee.TRAVAIL, b.e.recherche.aDefinir.value)
+        b.e.annuleMonLieu()
+        assertNull(b.e.recherche.aDefinir.value)
+        b.e.appuiLongMonLieu(PlaceNommee.TRAVAIL)
+        b.e.retireMonLieu(PlaceNommee.TRAVAIL); runCurrent()
+        assertNull(b.e.chercher.mesLieux.value.travail)
+        assertNull(b.e.recherche.menuMonLieu.value)
+        // Une case non définie, appuyée longtemps : la définir, directement.
+        b.e.appuiLongMonLieu(PlaceNommee.TRAVAIL)
+        assertNull(b.e.recherche.menuMonLieu.value)
+        assertEquals(PlaceNommee.TRAVAIL, b.e.recherche.aDefinir.value)
     }
 
     @Test fun `asking Igor on the map pins his places in cyan`() = runTest {
