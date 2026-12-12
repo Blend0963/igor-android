@@ -177,4 +177,21 @@ class ItineraireTransportsTest {
         assertEquals("train", ItineraireTransports.modeArret("cityTrain"))
         assertEquals("train", ItineraireTransports.modeArret("regionalTrain"))
     }
+
+    // --- les petites choses (relecture, mineurs) ---
+
+    @Test fun `a platform in letters keeps its capital`() {
+        assertEquals("quai 1", ItineraireTransports.quai("1"))
+        assertEquals("quai A", ItineraireTransports.quai("A"))
+        assertEquals("quai B12", ItineraireTransports.quai("B12"))
+        assertEquals("voie 2", ItineraireTransports.quai("Voie 2"))
+        assertEquals("quai 3", ItineraireTransports.quai("Quai 3"))
+    }
+
+    @Test fun `empty times are rebuilt from the legs, and no walking says so`() {
+        val o = TrajetExemple.option().replace("\"dep\":\"14:02\",\"arr\":\"14:44\"", "\"dep\":\"\",\"arr\":\"\"").replace("\"walk_min\":17", "\"walk_min\":0")
+        val v = Lecture.itineraires(TrajetExemple.reponse(o)).routes[0].transports!!
+        assertEquals("14:02 → 14:44", ItineraireTransports.horaires(v))
+        assertTrue(ItineraireTransports.resume(v), ItineraireTransports.resume(v).startsWith("sans marche · "))
+    }
 }

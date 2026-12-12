@@ -2,8 +2,12 @@ package work.igor.commun.explorer.guidage
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.commun.explorer.ArretTrajet
+import work.igor.commun.explorer.DetailTransports
+import work.igor.commun.explorer.EtapeTransport
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.PointGeo
 import java.time.OffsetDateTime
@@ -81,10 +85,12 @@ class SuiviTransportsTest {
         assertEquals(2, s.avance(p(TrajetExemple.STALINGRAD), a("14:18")).first.etape)
     }
 
-    @Test fun `without GPS in the metro - coming out much further, the right leg is found`() {
+    @Test fun `without GPS in the metro - coming out much further, the right leg is found on two concordant fixes`() {
         val s = suivi()
         s.avance(p(TrajetExemple.VILLETTE), a("14:06"))
-        val vu = s.avance(entre(TrajetExemple.CHATELET, TrajetExemple.GARE_LYON, 0.5), a("14:36")).first
+        // Un seul relevé loin devant ne suffit pas (il peut être faux) ; le deuxième, au même endroit, le confirme.
+        assertEquals(1, s.avance(entre(TrajetExemple.CHATELET, TrajetExemple.GARE_LYON, 0.5), a("14:36")).first.etape)
+        val vu = s.avance(entre(TrajetExemple.CHATELET, TrajetExemple.GARE_LYON, 0.52), a("14:36")).first
         assertEquals(5, vu.etape)
         assertEquals(1, vu.arretsRestants)
     }
@@ -92,9 +98,11 @@ class SuiviTransportsTest {
     @Test fun `on the RER A - the transfers left go down, the arrival comes`() {
         val s = suivi()
         s.avance(p(TrajetExemple.MAGENTA), a("14:20"))
+        s.avance(p(TrajetExemple.MAGENTA), a("14:20"))
         val e = s.avance(entre(TrajetExemple.MAGENTA, TrajetExemple.HAUSSMANN, 0.5), a("14:22")).first
         assertEquals(3, e.etape)
         assertEquals(1, e.correspondancesRestantes)
+        s.avance(p(TrajetExemple.AUBER), a("14:31"))
         s.avance(p(TrajetExemple.AUBER), a("14:31"))
         val ra = s.avance(entre(TrajetExemple.AUBER, TrajetExemple.CHATELET, 0.5), a("14:33")).first
         assertEquals(5, ra.etape)
@@ -119,5 +127,138 @@ class SuiviTransportsTest {
         val vu = SuiviTransports(sansHeure, "Travail").avance(p(TrajetExemple.MAISON), a("14:02")).first
         assertEquals(d.etapes.sumOf { it.dureeS }, vu.restantS, 30.0)
         assertFalse(vu.arrive)
+    }
+
+    // --- sous terre, sans GPS : les horaires prennent le relais (relecture I1) ---
+
+    /** Une seconde après l'autre de [de] à [a] (inclus) : ce qui est montré à la fin, et tout ce qui a été dit (et quand). */
+    private fun SuiviTransports.attends(de: Long, jusqua: Long): Pair<EnRouteTransports?, List<Pair<Long, String>>> {
+        var vu: EnRouteTransports? = null
+        val dit = mutableListOf<Pair<Long, String>>()
+        var t = de
+        while (t <= jusqua) { tic(t)?.let { (v, an) -> vu = v; an.forEach { dit += t to it.texte } }; t += 1000 }
+        return vu to dit
+    }
+
+    @Test fun `underground without GPS - the stops go by on the timetable, each sentence once`() {
+        val s = suivi()
+        s.avance(p(TrajetExemple.VILLETTE), a("14:06"))
+        // Un relevé il y a peu : le GPS fait foi, la minuterie ne montre rien.
+        assertNull(s.tic(a("14:06") + 10_000))
+        val (v11, d11) = s.attends(a("14:06") + 1000, a("14:11"))
+        assertEquals(1, v11!!.etape)
+        assertEquals("Descendez à Gare de l'Est", v11.consigne)
+        assertEquals(3, v11.arretsRestants)
+        assertTrue(d11.toString(), d11.isEmpty())
+        val (v16, d16) = s.attends(a("14:11") + 1000, a("14:16") + 30_000)
+        assertEquals(1, v16!!.arretsRestants)
+        assertEquals(listOf("Descendez à Gare de l'Est dans 2 arrêts.", "Descendez au prochain arrêt : Gare de l'Est."), d16.map { it.second })
+        // « Dans 2 arrêts » juste après Stalingrad (14:12), avant Louis Blanc.
+        assertTrue(d16.toString(), d16[0].first in a("14:12")..a("14:13"))
+        // À l'heure de Gare de l'Est : la correspondance.
+        val (v18, d18) = s.attends(a("14:16") + 31_000, a("14:18"))
+        assertEquals(2, v18!!.etape)
+        assertEquals(listOf("Correspondance : marchez 3 minutes vers le RER E, à Magenta."), d18.map { it.second })
+        // Les horaires ne déclarent jamais l'arrivée.
+        val (fin, _) = s.attends(a("14:18") + 1000, a("14:50"))
+        assertFalse(fin!!.arrive)
+    }
+
+    @Test fun `underground without GPS - a good fix takes over again at once`() {
+        val s = suivi()
+        s.avance(p(TrajetExemple.VILLETTE), a("14:06"))
+        s.attends(a("14:06") + 1000, a("14:13"))
+        // De retour en surface plus tôt que l'horaire (en avance) : le GPS fait foi, tout de suite.
+        val vu = s.avance(entre(TrajetExemple.LOUIS_BLANC, TrajetExemple.GARE_EST, 0.3), a("14:13") + 1000, 8.0).first
+        assertEquals(1, vu.arretsRestants)
+        assertNull(s.tic(a("14:13") + 2000))
+    }
+
+    @Test fun `no GPS at all from the start - the timetable after a while, never before the first departure`() {
+        val s = suivi()
+        assertNull(s.tic(a("14:02")))
+        assertNull(s.tic(a("14:02") + 10_000))
+        val vu = s.attends(a("14:02") + 11_000, a("14:07")).first!!
+        assertEquals(1, vu.etape)
+        assertEquals("Descendez à Gare de l'Est", vu.consigne)
+    }
+
+    // --- des relevés imprécis ou trompeurs (relecture I2) ---
+
+    @Test fun `an imprecise fix never changes the leg`() {
+        val s = suivi()
+        s.avance(p(TrajetExemple.VILLETTE), a("14:06"))
+        // Le réseau, sous terre : à 200 m près, posé sur le RER A.
+        repeat(3) { assertEquals(1, s.avance(entre(TrajetExemple.CHATELET, TrajetExemple.GARE_LYON, 0.5), a("14:06") + 5000, 200.0).first.etape) }
+        // Ni d'arrêts : le décompte reste celui du dernier bon relevé (puis, sans bon relevé, celui des horaires).
+        assertEquals(5, s.avance(entre(TrajetExemple.STALINGRAD, TrajetExemple.GARE_EST, 0.9), a("14:06") + 6000, 200.0).first.arretsRestants)
+    }
+
+    @Test fun `a single wrong fix far ahead, then back on the line - the leg stays`() {
+        val s = suivi()
+        s.avance(p(TrajetExemple.VILLETTE), a("14:06"))
+        s.avance(entre(TrajetExemple.CHATELET, TrajetExemple.GARE_LYON, 0.5), a("14:09"), 10.0)
+        val vu = s.avance(entre(TrajetExemple.CRIMEE, TrajetExemple.RIQUET, 0.5), a("14:09"), 10.0).first
+        assertEquals(1, vu.etape)
+    }
+
+    @Test fun `walking along a street the metro runs under - still walking until the station`() {
+        // À pied vers l'est sur 600 m jusqu'à la station B, puis la ligne 1 repart vers l'ouest, sous la même rue (15 m au nord).
+        val a0 = PointGeo(48.85, 2.30)
+        val b = PointGeo(48.85, 2.30818)
+        val sous = listOf(PointGeo(48.850135, 2.30818), PointGeo(48.850135, 2.29))
+        val marche = EtapeTransport("pedestrian", "à pied", "", "", "", "", "", ArretTrajet("", a0, "14:00"), ArretTrajet("B", b, "14:08"),
+            emptyList(), 0, 480.0, 600.0, listOf(a0, b))
+        val ligne = EtapeTransport("subway", "métro", "1", "M1", "La Défense", "#FFCD00", "#000000", ArretTrajet("B", sous[0], "14:10"),
+            ArretTrajet("C", sous[1], "14:14"), emptyList(), 0, 240.0, 1400.0, sous)
+        val d = DetailTransports("14:00", "14:14", "", "", null, 0, 480.0, 600.0, 8, emptyList(), listOf(marche, ligne))
+        val s = SuiviTransports(d, "Ici")
+        val vu = s.avance(PointGeo(48.85, 2.3027), a("14:03"), 6.0).first
+        assertEquals(0, vu.etape)
+        assertEquals("Marchez jusqu'à B", vu.consigne)
+        // À la station : on monte.
+        assertEquals("Montez dans la ligne 1", s.avance(b, a("14:08"), 6.0).first.consigne)
+    }
+
+    // --- l'arrivée (relecture I3) ---
+
+    @Test fun `a parallel street at the level of the destination is not the arrival`() {
+        val s = suivi()
+        repeat(2) { s.avance(entre(TrajetExemple.AUBER, TrajetExemple.CHATELET, 0.5), a("14:33")) }
+        assertEquals(6, s.avance(p(TrajetExemple.GARE_LYON), a("14:38")).first.etape)
+        // 150 m à côté du bout du dernier tracé, perpendiculairement : au niveau de la destination, pas dessus.
+        val parallele = PointGeo(TrajetExemple.TRAVAIL.lat!! + 0.00112, TrajetExemple.TRAVAIL.lon!! + 0.00113)
+        val (vu, dit) = s.avance(parallele, a("14:43"))
+        assertFalse(vu.arrive)
+        assertTrue(dit.isEmpty())
+        assertTrue(s.avance(p(TrajetExemple.TRAVAIL), a("14:44")).first.arrive)
+    }
+
+    // --- les petites choses (relecture, mineurs) ---
+
+    @Test fun `left much later than planned - the arrival comes from what is left, not the old timetable`() {
+        val vu = suivi().avance(p(TrajetExemple.MAISON), a("15:10")).first
+        assertEquals(d.etapes.sumOf { it.dureeS }, vu.restantS, 30.0)
+        assertTrue(vu.arrivee, vu.arrivee != "14:44")
+    }
+
+    @Test fun `more stops than detailed - the count follows the trace`() {
+        val plus = Lecture.itineraires(TrajetExemple.reponse(TrajetExemple.option().replace("\"stops\":1,", "\"stops\":9,"))).routes[0].transports!!
+        assertEquals(10, plus.etapes[5].arrets)
+        val s = SuiviTransports(plus, "Travail")
+        repeat(2) { s.avance(entre(TrajetExemple.AUBER, TrajetExemple.CHATELET, 0.1), a("14:32")) }
+        assertEquals(10, s.avance(entre(TrajetExemple.AUBER, TrajetExemple.CHATELET, 0.05), a("14:32")).first.arretsRestants)
+        val vu = s.avance(entre(TrajetExemple.CHATELET, TrajetExemple.GARE_LYON, 0.95), a("14:37")).first
+        assertTrue("${vu.arretsRestants}", vu.arretsRestants!! <= 2)
+    }
+
+    @Test fun `a stop without a name - no hole in the sentences`() {
+        val sans = Lecture.itineraires(TrajetExemple.reponse(TrajetExemple.option().replace("\"name\":\"Gare de l'Est\"", "\"name\":\"\""))).routes[0].transports!!
+        val s = SuiviTransports(sans, "Travail")
+        s.avance(p(TrajetExemple.VILLETTE), a("14:06"))
+        val (vu, dit) = s.avance(entre(TrajetExemple.STALINGRAD, TrajetExemple.LOUIS_BLANC, 0.4), a("14:13"))
+        assertEquals("Descendez", vu.consigne)
+        assertEquals(listOf("Descendez dans 2 arrêts."), dit.map { it.texte })
+        assertEquals(listOf("Descendez au prochain arrêt."), s.avance(entre(TrajetExemple.LOUIS_BLANC, TrajetExemple.GARE_EST, 0.3), a("14:15")).second.map { it.texte })
     }
 }

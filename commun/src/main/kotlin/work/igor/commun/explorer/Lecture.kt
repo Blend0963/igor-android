@@ -113,7 +113,7 @@ object Lecture {
         }.ifEmpty { etapes.filter { !it.aPied }.map { LigneDuTrajet(it.mode, it.sorte, it.ligne, it.couleur, it.couleurTexte) } }
         val marcheS = o.n("walk_s") ?: aPied.sumOf { it.dureeS }
         return DetailTransports(
-            dep = o.s("dep") ?: etapes.first().depart.heure, arr = o.s("arr") ?: etapes.last().arrivee.heure,
+            dep = o.s("dep")?.ifBlank { null } ?: etapes.first().depart.heure, arr = o.s("arr")?.ifBlank { null } ?: etapes.last().arrivee.heure,
             depInstant = o.s("dep_time").orEmpty(), arrInstant = o.s("arr_time").orEmpty(), trajetS = o.n("trip_s"),
             correspondances = o.n("transfers")?.toInt() ?: (etapes.count { !it.aPied } - 1).coerceAtLeast(0),
             marcheS = marcheS, marcheM = o.n("walk_m") ?: aPied.sumOf { it.distanceM },

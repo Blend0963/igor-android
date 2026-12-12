@@ -110,17 +110,20 @@ object ItineraireTransports {
 
     /** « 17 min de marche · 2 correspondances · métro 7 à 14:06 ». */
     fun resume(d: DetailTransports): String {
-        val parts = mutableListOf("${d.marcheMin} min de marche")
+        val parts = mutableListOf(if (d.marcheMin <= 0) "sans marche" else "${d.marcheMin} min de marche")
         parts += when (d.correspondances) { 0 -> "sans correspondance"; 1 -> "une correspondance"; else -> "${d.correspondances} correspondances" }
         d.etapes.firstOrNull { !it.aPied }?.let { e -> parts += nomLigne(e) + (e.depart.heure.takeIf { it.isNotBlank() }?.let { " à $it" } ?: "") }
         return parts.joinToString(" · ")
     }
 
-    /** « quai 1 », « voie 2 » ; vide si inconnu. */
-    fun quai(q: String): String = when {
-        q.isBlank() -> ""
-        q.all { it.isDigit() } -> "quai $q"
-        else -> q.replaceFirstChar { it.lowercase() }
+    /** « quai 1 », « quai A », « voie 2 » ; vide si inconnu. Un nom déjà écrit (« Voie 2 ») garde le sien, en minuscule. */
+    fun quai(q: String): String {
+        val t = q.trim()
+        return when {
+            t.isBlank() -> ""
+            Regex("^\\p{L}{2,}\\s+\\S").containsMatchIn(t) -> t.replaceFirstChar { it.lowercase() }
+            else -> "quai $t"
+        }
     }
 
     /** « le RER E », « la ligne 7 », « le bus 26 » : ce que dit la voix. */
@@ -178,6 +181,9 @@ object ItineraireTransports {
             PasFrise(titre, heure, sortant?.takeIf { !it.aPied }?.let(::pastille), detail, couleur, troncon)
         }
     }
+
+    /** Au moins une étape a son tracé (sinon, la carte dessine le trajet de l'option, comme avant). */
+    fun dessinable(d: DetailTransports): Boolean = d.etapes.any { it.trace.size >= 2 }
 
     /** Chaque étape sur la carte : la ligne dans sa couleur sur un liseré, la marche en pointillé ; [sombre] : la carte de nuit. */
     fun traits(d: DetailTransports, sombre: Boolean): List<TraitTrajet> = d.etapes.mapIndexedNotNull { i, e ->
