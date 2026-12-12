@@ -4,12 +4,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.runtime.snapshotFlow
+import com.mapbox.android.gestures.RotateGestureDetector
+import com.mapbox.android.gestures.ShoveGestureDetector
+import com.mapbox.android.gestures.StandardScaleGestureDetector
 import com.mapbox.bindgen.Value
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.FeatureCollection
@@ -41,6 +45,9 @@ import com.mapbox.maps.plugin.animation.MapAnimationOptions.Companion.mapAnimati
 import com.mapbox.maps.plugin.animation.easeTo
 import com.mapbox.maps.plugin.attribution.attribution
 import com.mapbox.maps.plugin.compass.compass
+import com.mapbox.maps.plugin.gestures.OnRotateListener
+import com.mapbox.maps.plugin.gestures.OnScaleListener
+import com.mapbox.maps.plugin.gestures.OnShoveListener
 import com.mapbox.maps.plugin.gestures.gestures
 import com.mapbox.maps.plugin.logo.logo
 import com.mapbox.maps.plugin.scalebar.scalebar
@@ -59,6 +66,9 @@ import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.montre.Arret
 import work.igor.commun.montre.Coloration
+import work.igor.commun.sport.CameraDegagee
+import work.igor.commun.sport.Degagement
+import work.igor.commun.sport.DoigtSurvol
 import work.igor.commun.sport.FondSport
 import work.igor.commun.sport.Geo
 import work.igor.commun.sport.MesuresSport
@@ -96,6 +106,9 @@ internal class CarteSportMapbox(context: Context, private val etat: EtatCarteSpo
         // En attendant le style et la taille : déjà sur le tracé.
         etat.profil?.points?.firstOrNull()?.let { carte.setCamera(CameraOptions.Builder().center(Point.fromLngLat(it.lon, it.lat)).zoom(13.0).build()) }
         vue.gestures.addOnMapClickListener { p -> touche(p); true }
+        // À deux doigts : tourner et pencher ensemble, comme dans Explorer (GestesDeuxDoigts), y compris pendant le survol.
+        vue.gestesDeuxDoigts()
+        ecouteDoigt()
         carte.subscribeMapIdle { inactif?.complete(Unit) }
         carte.subscribeMapLoadingError { e ->
             if (e.type == MapLoadingErrorType.STYLE && !uni) vue.post { fondUni() }
@@ -286,11 +299,80 @@ internal class CarteSportMapbox(context: Context, private val etat: EtatCarteSpo
         carte.easeTo(CameraOptions.Builder().pitch(if (en3d) PENCHE else 0.0).build(), mapAnimationOptions { duration(600L) })
     }
 
-    /** La caméra du survol à la fraction [f] de la distance (images clés de commun : Survol). */
+    // Le survol qui ne reste pas derrière une montagne (CameraDegagee, commun) et le doigt qui y est tenu (DoigtSurvol).
+    private var degagee: CameraDegagee? = null
+    private val doigt = DoigtSurvol()
+    private var doigtPose = false
+    private var voulu = Degagement.AUCUN
+    private var ecartLisse = 0.0
+    private var inclinaisonLisse = 0.0
+    private var derniereImage = 0L
+    private var derniereVerif = 0L
+
+    /** L'altitude du relief affiché (exagération comprise), null si la tuile n'est pas là ou sans relief. */
+    private fun altitude(p: PointGeo): Double? = runCatching { carte.getElevation(Point.fromLngLat(p.lon, p.lat)) }.getOrNull()
+
+    /**
+     * La caméra du survol à la fraction [f] de la distance (images clés de commun : Survol). Toutes les [VERIF_MS], on
+     * regarde si le relief cache le point ; l'écart de cap ou l'inclinaison voulus sont rejoints en douceur (lissage
+     * de commun). Ce que le doigt a tourné, penché ou pincé pendant la lecture est gardé.
+     */
     private fun camera(f: Double) {
         val c = etat.survol?.camera(f) ?: return
+        val maintenant = SystemClock.uptimeMillis()
+        if (!survolVu) {
+            // Une nouvelle lecture : on repart du cap du survol, sans geste.
+            degagee = CameraDegagee(vue.height / densite.toDouble())
+            doigt.oublie()
+            voulu = Degagement.AUCUN
+            ecartLisse = 0.0
+            inclinaisonLisse = c.inclinaison
+            derniereImage = maintenant
+            derniereVerif = 0L
+        }
         survolVu = true
-        carte.setCamera(CameraOptions.Builder().center(Point.fromLngLat(c.lon, c.lat)).zoom(c.zoom).bearing(c.cap).pitch(c.inclinaison).build())
+        if (doigtPose) carte.cameraState.let { doigt.lit(it.bearing, it.pitch, it.zoom) }
+        val (cap, inc, zoom) = doigt.applique(c.cap, c.inclinaison, c.zoom)
+        val d = degagee
+        if (d != null && etat.options.relief3d && !uni && maintenant - derniereVerif >= VERIF_MS && vue.height > 0) {
+            derniereVerif = maintenant
+            voulu = d.verifie(::altitude, c.copy(cap = cap, inclinaison = inc, zoom = zoom))
+        }
+        val dt = (maintenant - derniereImage).coerceIn(0L, 500L)
+        derniereImage = maintenant
+        ecartLisse = CameraDegagee.lisseCap(ecartLisse, voulu.ecartCap, dt)
+        inclinaisonLisse = CameraDegagee.lisse(inclinaisonLisse, voulu.inclinaison ?: inc, dt)
+        val capPose = cap + ecartLisse
+        carte.setCamera(CameraOptions.Builder().center(Point.fromLngLat(c.lon, c.lat)).zoom(zoom).bearing(capPose).pitch(inclinaisonLisse).build())
+        doigt.pose(capPose, inclinaisonLisse, zoom)
+    }
+
+    /**
+     * Le doigt pendant le survol : tant qu'il tourne, penche ou pince, chaque image lit ce qu'il a changé ; à la fin du
+     * geste aussi (en pause, aucune image ne passe). Hors geste, rien n'est lu : la carte qui retouche d'elle-même la
+     * caméra (le relief) ne dérive pas.
+     */
+    private fun ecouteDoigt() {
+        fun debut() { doigtPose = true }
+        fun fin() {
+            if (survolVu) carte.cameraState.let { doigt.lit(it.bearing, it.pitch, it.zoom) }
+            doigtPose = false
+        }
+        vue.gestures.addOnRotateListener(object : OnRotateListener {
+            override fun onRotateBegin(detector: RotateGestureDetector) = debut()
+            override fun onRotate(detector: RotateGestureDetector) {}
+            override fun onRotateEnd(detector: RotateGestureDetector) = fin()
+        })
+        vue.gestures.addOnShoveListener(object : OnShoveListener {
+            override fun onShoveBegin(detector: ShoveGestureDetector) = debut()
+            override fun onShove(detector: ShoveGestureDetector) {}
+            override fun onShoveEnd(detector: ShoveGestureDetector) = fin()
+        })
+        vue.gestures.addOnScaleListener(object : OnScaleListener {
+            override fun onScaleBegin(detector: StandardScaleGestureDetector) = debut()
+            override fun onScale(detector: StandardScaleGestureDetector) {}
+            override fun onScaleEnd(detector: StandardScaleGestureDetector) = fin()
+        })
     }
 
     // --- le doigt ---
@@ -369,6 +451,8 @@ internal class CarteSportMapbox(context: Context, private val etat: EtatCarteSpo
         const val RELIEF = "igor-sport-relief"
         /** L'inclinaison en 3D (la carte s'ouvre en 3D, croquis 95). */
         const val PENCHE = 55.0
+        /** Tous les combien (ms) le survol regarde si le relief cache le point. */
+        const val VERIF_MS = 500L
         /** La place du doigt, en dp. */
         const val DOIGT_DP = 28.0
         /** La place de l'interface : le titre en haut, les boutons à droite, le panneau en bas (dp). */

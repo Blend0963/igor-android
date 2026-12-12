@@ -10,7 +10,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.compose.ui.graphics.asAndroidPath
 import com.mapbox.bindgen.Value
-import com.mapbox.android.gestures.AndroidGesturesManager
 import com.mapbox.android.gestures.ShoveGestureDetector
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.FeatureCollection
@@ -228,14 +227,8 @@ class CarteMapbox(
                 inclinaison.geste(c.pitch, c.zoom)
             }
         })
-        // À deux doigts : tourner et pencher ensemble. Mapbox rend par défaut « pencher » et « tourner »
-        // exclusifs (on ne pouvait faire que l'un ou l'autre) ; on garde ses autres exclusions.
-        runCatching {
-            vue.gestures.getGesturesManager().setMutuallyExclusiveGestures(
-                setOf(AndroidGesturesManager.GESTURE_TYPE_SHOVE, AndroidGesturesManager.GESTURE_TYPE_SCALE),
-                setOf(AndroidGesturesManager.GESTURE_TYPE_SCALE, AndroidGesturesManager.GESTURE_TYPE_LONG_PRESS),
-            )
-        }
+        // À deux doigts : tourner et pencher ensemble (GestesDeuxDoigts, partagé avec la carte Sport).
+        vue.gestesDeuxDoigts()
         // Le style de Mapbox refusé ou injoignable : la carte de secours d'Igor, si igor-geo est là.
         carte.subscribeMapLoadingError { e ->
             if (e.type == MapLoadingErrorType.STYLE && !secours && geo != null) vue.post { passeAuSecours() }
