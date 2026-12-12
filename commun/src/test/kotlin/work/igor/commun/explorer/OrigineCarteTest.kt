@@ -25,9 +25,9 @@ class OrigineCarteTest {
         assertNull(Gares.numero(l, 12.9)); assertEquals("T3a", Gares.numero(l, 13.0)); assertNull(Gares.numero(l.copy(ref = ""), 16.0))
     }
 
-    @Test fun `the squares are asked for the lines from 9,5, or for the stations with the places from 12,5`() {
+    @Test fun `the squares are asked for the lines from 9,5, or for the stations with the places from 11 (the stations of trains, croquis 108)`() {
         assertTrue(Gares.voulu(calque = true, stations = false, zoom = 9.5)); assertTrue(!Gares.voulu(true, true, 9.4))
-        assertTrue(!Gares.voulu(calque = false, stations = true, zoom = 12.4)); assertTrue(Gares.voulu(false, true, 12.5))
+        assertTrue(!Gares.voulu(calque = false, stations = true, zoom = 10.9)); assertTrue(Gares.voulu(false, true, 11.0))
         assertTrue(!Gares.voulu(false, false, 16.0))
     }
 

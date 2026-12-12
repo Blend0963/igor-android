@@ -141,7 +141,7 @@ fun ChampRecherche(texte: String, onTexte: (String) -> Unit, onChercher: () -> U
             if (texte.isEmpty()) Texte("Adresse, ville, lieu… ou une question", Couleurs.sourd, 16.sp, lignes = 1)
             BasicTextField(
                 texte, onTexte, Modifier.fillMaxWidth().semantics { contentDescription = "Où allez-vous ?" }, singleLine = true,
-                textStyle = TextStyle(fontFamily = Barlow, color = Couleurs.texte, fontSize = 16.sp), cursorBrush = SolidColor(Couleurs.rouge),
+                textStyle = TextStyle(fontFamily = Barlow, color = Couleurs.texte, fontSize = 16.sp), cursorBrush = SolidColor(Couleurs.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onChercher() }),
             )
         }

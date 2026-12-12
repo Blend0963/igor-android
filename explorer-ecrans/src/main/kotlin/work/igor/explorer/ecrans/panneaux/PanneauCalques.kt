@@ -210,7 +210,7 @@ private fun Vignette(t: ThemeCarte, choisi: Boolean, modifier: Modifier, onClick
         Box(
             Modifier.fillMaxWidth().height(64.dp).clip(forme)
                 .background(Brush.linearGradient(APERCUS.getValue(t).map(::hex)))
-                .border(2.dp, if (choisi) Couleurs.rouge else Couleurs.trait, forme),
+                .border(2.dp, if (choisi) Couleurs.accent else Couleurs.trait, forme),
             contentAlignment = Alignment.Center,
         ) { if (t == ThemeCarte.IGOR) Oeil(18.dp, Modifier.alpha(0.55f)) }
         Spacer(Modifier.height(5.dp))
@@ -223,8 +223,8 @@ private fun Vignette(t: ThemeCarte, choisi: Boolean, modifier: Modifier, onClick
 private fun Choix(nom: String, choisi: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(10.dp)
     Box(
-        modifier.height(34.dp).clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.rouge, 0.14f) else Couleurs.carte2)
-            .border(1.dp, if (choisi) Couleurs.rouge.copy(alpha = 0.6f) else Couleurs.trait, forme)
+        modifier.height(34.dp).clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.accent, 0.14f) else Couleurs.carte2)
+            .border(1.dp, if (choisi) Couleurs.accent.copy(alpha = 0.6f) else Couleurs.trait, forme)
             .clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = choisi },
         contentAlignment = Alignment.Center,
     ) { Texte(nom, if (choisi) Couleurs.texte else Couleurs.pale, 12.5.sp, lignes = 1, modifier = Modifier.padding(horizontal = 2.dp)) }

@@ -119,6 +119,25 @@ object Epingles {
         )
     }
 
+    /**
+     * Croquis 108 : l'épingle d'un arrêt dit son mode par sa forme, même sans couleur : carré net pour le train et le
+     * RER, rond pour le métro, carré aux coins ronds pour le tram, goutte plus petite pour le bus et le bateau. null :
+     * un autre pictogramme (le panneau des transports).
+     */
+    fun contourArret(picto: String?): List<Trait>? = when (picto) {
+        "train" -> carre(3.0)
+        "subway-variant" -> listOf(Trait.Arc(24.0, 24.0, 18.0, 90 + Math.toDegrees(0.28), 360 - 2 * Math.toDegrees(0.28)), Trait.Ligne(24.0, 55.0), Trait.Ferme)
+        "tram" -> carre(12.0)
+        "bus", "ferry" -> listOf(
+            Trait.Va(24.0, 55.0), Trait.Courbe3(21.0, 48.0, 9.0, 42.0, 9.0, 28.0), Trait.Arc(24.0, 28.0, 15.0, 180.0, 180.0),
+            Trait.Courbe3(39.0, 42.0, 27.0, 48.0, 24.0, 55.0), Trait.Ferme,
+        )
+        else -> null
+    }
+
+    /** La hauteur du centre du pictogramme d'une épingle d'arrêt (la goutte du bus le porte plus bas). */
+    fun centreArret(picto: String?): Double = if (picto == "bus" || picto == "ferry") 28.0 else 24.0
+
     /** Le nom d'une image d'épingle (le site : « igl|famille|pictogramme »). */
     fun image(f: Famille, picto: String): String = "igl|${f.cle}|$picto"
 

@@ -1,6 +1,14 @@
 package work.igor.explorer.ecrans.panneaux
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +26,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.guidage.ModeTrajet
 import work.igor.commun.explorer.Gares
@@ -26,6 +36,8 @@ import work.igor.explorer.ecrans.etat.Panneau
 import work.igor.explorer.ecrans.etat.basculeGarde
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
+import work.igor.explorer.ecrans.ui.Epingle
+import work.igor.explorer.ecrans.ui.hex
 import work.igor.explorer.ecrans.ui.Picto
 import work.igor.explorer.ecrans.ui.Section
 import work.igor.explorer.ecrans.ui.Sorties
@@ -36,6 +48,7 @@ import work.igor.explorer.ecrans.ui.Texte
  * prochains passages en temps réel (relus toutes les 30 s par LiaisonTrajets), les perturbations, la phrase d'Igor,
  * puis À pied · Garder · Partager · Billet (les gares de train).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val t = etat.transports
@@ -50,6 +63,9 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         station?.let { s ->
+            // L'épingle de son mode (croquis 108), puis ses lignes.
+            Epingle(Famille.TRANSPORT, Gares.picto(s.mode), 36.dp, couleur = hex(Gares.couleurEpingle(s.mode)))
+            Spacer(Modifier.width(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Gares.pastilles(s).forEach { PastilleLigne(it) } }
             Spacer(Modifier.width(8.dp))
         }
@@ -81,6 +97,25 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Picto("alert-outline", Couleurs.ambre, 18.dp)
                     Texte(p.take(240), Couleurs.ambre, 13.5.sp)
+                }
+            }
+        }
+    }
+    // Les autres arrêts à moins de 300 m (croquis 108) : leur épingle, leurs lignes, la distance ; touchés, leur fiche.
+    val dessin by t.dessin.collectAsState()
+    val correspondances = station?.let { Gares.correspondances(it, dessin.stations) }.orEmpty()
+    if (correspondances.isNotEmpty()) {
+        Section("Correspondances ici")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            correspondances.forEach { (o, m) ->
+                val forme = RoundedCornerShape(19.dp)
+                Row(Modifier.height(38.dp).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme)
+                    .clickable(role = Role.Button) { t.choisis(o.position, "", o) }.padding(start = 4.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Epingle(Famille.TRANSPORT, Gares.picto(o.mode), 28.dp, couleur = hex(Gares.couleurEpingle(o.mode)))
+                    Gares.pastilles(o).take(3).forEach { PastilleLigne(it) }
+                    Texte(Formats.distance(m), Couleurs.pale, 12.5.sp, lignes = 1)
+                    Picto("chevron-right", Couleurs.pale, 16.dp)
                 }
             }
         }

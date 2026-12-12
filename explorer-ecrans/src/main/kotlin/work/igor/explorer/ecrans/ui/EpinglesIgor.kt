@@ -49,9 +49,10 @@ import work.igor.commun.explorer.Trait
  * pictogramme en blanc dedans. Le même dessin sert à l'écran (l'onglet Lieux, les photos) et à la carte ([ImagesCarte]).
  */
 object DessinEpingle {
-    /** Le contour d'une famille, dans le cadre 48 × 60 du site. */
-    fun contour(f: Famille?): Path = Path().apply {
-        for (t in Epingles.contour(f)) when (t) {
+    /** Le contour d'une famille, dans le cadre 48 × 60 du site ; un arrêt des transports a la forme de son mode (croquis 108). */
+    fun contour(f: Famille?, picto: String? = null): Path = Path().apply {
+        val traits = (if (f == Famille.TRANSPORT) Epingles.contourArret(picto) else null) ?: Epingles.contour(f)
+        for (t in traits) when (t) {
             is Trait.Va -> moveTo(t.x.toFloat(), t.y.toFloat())
             is Trait.Ligne -> lineTo(t.x.toFloat(), t.y.toFloat())
             is Trait.Courbe2 -> quadraticBezierTo(t.cx.toFloat(), t.cy.toFloat(), t.x.toFloat(), t.y.toFloat())
@@ -65,16 +66,17 @@ object DessinEpingle {
     }
 
     /** Où poser le pictogramme (24 × 24) dans le cadre : le site, `translate(24 − 10.8, cy − 10.8) scale(0.9)`. */
-    fun origine(f: Famille?): Pair<Float, Float> {
+    fun origine(f: Famille?, picto: String? = null): Pair<Float, Float> {
         val demi = 12 * Epingles.ECHELLE_PICTO
-        return (Epingles.LARGEUR / 2 - demi).toFloat() to (Epingles.centre(f) - demi).toFloat()
+        val centre = if (f == Famille.TRANSPORT && Epingles.contourArret(picto) != null) Epingles.centreArret(picto) else Epingles.centre(f)
+        return (Epingles.LARGEUR / 2 - demi).toFloat() to (centre - demi).toFloat()
     }
 }
 
 /** Une épingle d'Igor à l'écran : [hauteur] pour 60 unités du site. [couleur] : celle de la famille, sauf mention. */
 @Composable
 fun Epingle(f: Famille?, picto: String, hauteur: Dp = 30.dp, modifier: Modifier = Modifier, couleur: Color = hex(Epingles.couleur(f))) {
-    val contour = remember(f) { DessinEpingle.contour(f) }
+    val contour = remember(f, picto) { DessinEpingle.contour(f, picto) }
     val dessin = remember(picto) { Pictos.chemin(picto) }
     Canvas(modifier.size(hauteur * (Epingles.LARGEUR / Epingles.HAUTEUR).toFloat(), hauteur)) {
         val k = size.height / Epingles.HAUTEUR.toFloat()
@@ -83,7 +85,7 @@ fun Epingle(f: Famille?, picto: String, hauteur: Dp = 30.dp, modifier: Modifier 
             drawPath(contour, couleur)
             drawPath(contour, Color.White, style = Stroke(Epingles.BORD.toFloat(), join = StrokeJoin.Round))
             if (dessin != null) {
-                val (x, y) = DessinEpingle.origine(f)
+                val (x, y) = DessinEpingle.origine(f, picto)
                 translate(x, y) { scale(Epingles.ECHELLE_PICTO.toFloat(), Epingles.ECHELLE_PICTO.toFloat(), Offset.Zero) { drawPath(dessin, Color.White) } }
             }
         }
@@ -106,7 +108,7 @@ object ImagesCarte {
         val trait = Paint(Paint.ANTI_ALIAS_FLAG)
         trait.color = 0x6107080A
         toile.drawOval(RectF(17f, 53.9f, 31f, 59.1f), trait)
-        val contour = DessinEpingle.contour(f).asAndroidPath()
+        val contour = DessinEpingle.contour(f, picto).asAndroidPath()
         trait.color = runCatching { android.graphics.Color.parseColor(couleur) }.getOrDefault(android.graphics.Color.GRAY)
         toile.drawPath(contour, trait)
         trait.color = android.graphics.Color.WHITE
@@ -115,7 +117,7 @@ object ImagesCarte {
         trait.strokeJoin = Paint.Join.ROUND
         toile.drawPath(contour, trait)
         Pictos.chemin(picto)?.let { p ->
-            val (x, y) = DessinEpingle.origine(f)
+            val (x, y) = DessinEpingle.origine(f, picto)
             trait.style = Paint.Style.FILL
             toile.translate(x, y)
             toile.scale(Epingles.ECHELLE_PICTO.toFloat(), Epingles.ECHELLE_PICTO.toFloat())

@@ -23,15 +23,29 @@ class StationsCarteTest {
         for (m in listOf("subway", "rer", "tram", "bus")) assertTrue(Epingles.image(Famille.TRANSPORT, Gares.picto(m)) in Epingles.images())
     }
 
-    @Test fun `stations from zoom 12,5, bus stops from zoom 15 only`() {
-        assertEquals(12.5, Gares.zoomMin("subway"), 0.0); assertEquals(12.5, Gares.zoomMin("rer"), 0.0); assertEquals(12.5, Gares.zoomMin("tram"), 0.0)
-        assertEquals(15.0, Gares.zoomMin("bus"), 0.0)
+    @Test fun `croquis 108 - trains from 11, metro from 12,5, tram from 13,5, bus from 15`() {
+        assertEquals(11.0, Gares.zoomMin("rer"), 0.0); assertEquals(11.0, Gares.zoomMin("train"), 0.0); assertEquals(11.0, Gares.zoomMin("transilien"), 0.0)
+        assertEquals(12.5, Gares.zoomMin("subway"), 0.0); assertEquals(13.5, Gares.zoomMin("tram"), 0.0); assertEquals(15.0, Gares.zoomMin("bus"), 0.0)
         val toutes = listOf(station("subway", "1"), station("rer", "A"), station("tram", "T2"), station("bus", "141"))
-        assertTrue(Gares.aMontrer(toutes, 11.0, null).isEmpty())
-        assertTrue(Gares.aMontrer(toutes, 12.49, null).isEmpty())
-        assertEquals(listOf("subway", "rer", "tram"), Gares.aMontrer(toutes, 12.5, null).map { it.mode })
-        assertEquals(3, Gares.aMontrer(toutes, 14.99, null).size)
+        assertTrue(Gares.aMontrer(toutes, 10.9, null).isEmpty())
+        assertEquals(listOf("rer"), Gares.aMontrer(toutes, 11.0, null).map { it.mode })
+        assertEquals(listOf("subway", "rer"), Gares.aMontrer(toutes, 12.5, null).map { it.mode })
+        assertEquals(listOf("subway", "rer", "tram"), Gares.aMontrer(toutes, 13.5, null).map { it.mode })
         assertEquals(4, Gares.aMontrer(toutes, 15.0, null).size)
+        // Les carreaux sont demandés dès 11 pour les gares.
+        assertTrue(Gares.voulu(calque = false, stations = true, zoom = 11.0)); assertFalse(Gares.voulu(calque = false, stations = true, zoom = 10.9))
+    }
+
+    @Test fun `croquis 108 - each mode its own pin shape and colour`() {
+        val formes = listOf("train", "subway-variant", "tram", "bus").map { Epingles.contourArret(it) }
+        assertTrue(formes.all { it != null }); assertEquals(4, formes.toSet().size)
+        assertNull(Epingles.contourArret("ferry-boat")); assertNull(Epingles.contourArret(null))
+        // Chacune a sa pointe sur l'arrêt (24, 55), comme les autres épingles.
+        for (f in formes) assertTrue(f!!.any { it == Trait.Ligne(24.0, 55.0) || it == Trait.Va(24.0, 55.0) || (it is Trait.Courbe3 && it.x == 24.0 && it.y == 55.0) })
+        assertEquals(28.0, Epingles.centreArret("bus"), 0.0); assertEquals(24.0, Epingles.centreArret("subway-variant"), 0.0)
+        val teintes = listOf("subway", "tram", "bus", "rer").map(Gares::couleurEpingle)
+        assertEquals(4, teintes.toSet().size)
+        assertEquals(Gares.couleurEpingle("rer"), Gares.couleurEpingle("train"))
     }
 
     @Test fun `a list read close up does not stay when zooming out - only the view, never more than the cap`() {
@@ -67,9 +81,10 @@ class StationsCarteTest {
     }
 
     @Test fun `the zoom steps - one more each time a threshold is passed`() {
-        assertEquals(listOf(9.5, 10.0, 12.5, 13.0, 13.0, 15.0, 15.2), Gares.PALIERS)
-        assertEquals(0, Gares.palier(9.0)); assertEquals(2, Gares.palier(11.0)); assertEquals(3, Gares.palier(12.5))
-        assertEquals(5, Gares.palier(14.9)); assertEquals(6, Gares.palier(15.0)); assertEquals(7, Gares.palier(15.2)); assertEquals(7, Gares.palier(20.0))
+        // Croquis 108 : les gares (11) et le tram (13,5) ajoutent leurs paliers.
+        assertEquals(listOf(9.5, 10.0, 11.0, 12.5, 13.0, 13.0, 13.5, 15.0, 15.2), Gares.PALIERS)
+        assertEquals(0, Gares.palier(9.0)); assertEquals(3, Gares.palier(11.0)); assertEquals(4, Gares.palier(12.5))
+        assertEquals(7, Gares.palier(14.9)); assertEquals(8, Gares.palier(15.0)); assertEquals(9, Gares.palier(15.2)); assertEquals(9, Gares.palier(20.0))
         // Du zoom 15,5 au zoom 11 : le palier change, les écrans sont prévenus.
         assertTrue(Gares.palier(15.5) != Gares.palier(11.0))
     }

@@ -174,10 +174,10 @@ enum class Couche {
 
     /**
      * Le zoom sous lequel le moteur ne dessine rien de cette couche, tout de suite et sans attendre les écrans
-     * (« minzoom » posé sur chacun de ses calques) : les stations (12,5), les incidents (10). null : à tout zoom.
+     * (« minzoom » posé sur chacun de ses calques) : les stations (11, les gares), les incidents (10). null : à tout zoom.
      */
     val zoomMin: Double?
-        get() = when (this) { TRANSPORTS_ARRETS -> Gares.ZOOM_STATIONS; ALERTES -> Alertes.ZOOM_INCIDENTS; else -> null }
+        get() = when (this) { TRANSPORTS_ARRETS -> Gares.ZOOM_GARES; ALERTES -> Alertes.ZOOM_INCIDENTS; else -> null }
 
     /** Une couche dont la ligne peut être en dégradé (line-gradient, une seule ligne par couche). */
     val degradee: Boolean get() = this == ITINERAIRE

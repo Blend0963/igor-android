@@ -155,7 +155,7 @@ internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnule
         Row(Modifier.weight(1f).height(54.dp).clip(forme).background(if (partirPossible) Couleurs.accent else Couleurs.carte2)
             .clickable(enabled = partirPossible, role = Role.Button, onClick = onPartir),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            val c = if (partirPossible) Couleurs.fond else Couleurs.sourd
+            val c = if (partirPossible) Couleurs.accentEncre else Couleurs.sourd
             Picto("navigation-variant", c, 22.dp)
             Spacer(Modifier.width(8.dp))
             Texte(if (departDans != null) "Partir · $departDans s" else "Partir", c, 17.sp, poids = FontWeight.Medium)

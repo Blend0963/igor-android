@@ -41,3 +41,24 @@ class PassagesDeStationTest {
         assertEquals(inconnus, Gares.pourStation(inconnus, station("subway", "subway" to "3")))
     }
 }
+
+/** Croquis 108 : sous la fiche d'un arrêt, les autres arrêts à moins de 300 m. */
+class CorrespondancesTest {
+    private fun st(mode: String, refs: String, dLat: Double) = Station(PointGeo(48.9 + dLat, 2.28), mode, "#000000", refs, refs, emptyList())
+    private val metro = st("subway", "3", 0.0)
+
+    @Test fun `the nearest first, within 300 m, never the stop itself nor a twin`() {
+        val bus = st("bus", "94 167", 0.00036)        // ~40 m
+        val busFace = st("bus", "275", 0.0011)        // ~120 m
+        val loin = st("rer", "L", 0.006)              // ~670 m
+        val jumeau = st("subway", "3", 0.0002)        // l'autre quai du même métro
+        val r = Gares.correspondances(metro, listOf(loin, busFace, metro, jumeau, bus))
+        assertEquals(listOf("94 167", "275"), r.map { it.first.refs })
+        assertEquals(40.0, r[0].second, 2.0)
+    }
+
+    @Test fun `four at most`() {
+        val autour = (1..9).map { st("bus", "$it", it * 0.0001) }
+        assertEquals(4, Gares.correspondances(metro, autour).size)
+    }
+}
