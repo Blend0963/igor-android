@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.PaletteExplorer
-import work.igor.commun.explorer.PoliceCarte
 import work.igor.commun.explorer.ReglagesCarte
 import work.igor.commun.explorer.ThemeCarte
 import work.igor.explorer.ecrans.etat.ExplorerEtat
@@ -63,8 +62,8 @@ import work.igor.explorer.ecrans.ui.hex
 
 /**
  * Calques et thème de la carte (croquis 59, image 7 ; deux thèmes depuis le 3 décembre 2026 ; « Mes thèmes » du
- * croquis 75) : le thème en vignettes (Igor, Mapbox, Lagune, Ardoise), mes thèmes gardés par le site (le même partout), l'éclairage
- * (Mapbox : les cinq ; Lagune et Ardoise : Auto, Jour, Nuit), la police de la carte (Lagune et Ardoise), les calques. Gardés à chaque toucher. Le contrôle de lisibilité avertit seulement.
+ * croquis 75) : le thème en vignettes (Igor, Mapbox), mes thèmes gardés par le site (le même partout), l'éclairage
+ * pour le thème Mapbox seulement, les calques. Gardés à chaque toucher. Le contrôle de lisibilité avertit seulement.
  */
 @Composable
 fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
@@ -76,7 +75,7 @@ fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val portee = rememberCoroutineScope()
     VueCalques(
         r, onTheme = etat.carte::choisisTheme, onEclairage = etat.carte::choisisEclairage, onCalque = etat.carte::bascule,
-        onRelief = etat.carte::choisisRelief, onPolice = etat.carte::choisisPolice,
+        onRelief = etat.carte::choisisRelief,
         themes = themes, sansSite = geo == null,
         onThemePerso = { id -> if (geo != null) portee.launch { etat.themes.choisis(geo, etat.carte, id) } },
         onSupprime = { id -> if (geo != null) portee.launch { etat.themes.supprime(geo, etat.carte, id) } },
@@ -91,7 +90,6 @@ fun VueCalques(
     onTheme: (ThemeCarte) -> Unit, onEclairage: (Eclairage) -> Unit, onCalque: (Calque, Boolean) -> Unit,
     themes: VueThemes = VueThemes(), sansSite: Boolean = false,
     onRelief: (work.igor.commun.explorer.ModeRelief) -> Unit = {},
-    onPolice: (PoliceCarte) -> Unit = {},
     onThemePerso: (String) -> Unit = {}, onSupprime: (String) -> Unit = {},
     aSupprimerAuDepart: String? = null,
     onZoomCarrefour: (Boolean) -> Unit = {},
@@ -104,16 +102,8 @@ fun VueCalques(
     MesThemes(r.perso, themes, sansSite, onThemePerso, onSupprime, aSupprimerAuDepart)
     if (r.theme.eclairages) {
         Section("Éclairage", Modifier.padding(top = 6.dp))
-        val affiche = eclairageAffiche(r.theme, r.eclairage)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (e in r.theme.eclairagesProposes) Choix(e.nom, e == affiche, Modifier.weight(1f)) { onEclairage(e) }
-        }
-    }
-    // La police des étiquettes : pour les thèmes d'igor-geo seulement (Lagune, Ardoise), pas pour un de mes thèmes.
-    if (r.theme.styleIgorGeo && r.perso == null) {
-        Section("Police de la carte", Modifier.padding(top = 6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (p in PoliceCarte.entries) Choix(p.nom, p == r.police, Modifier.weight(1f)) { onPolice(p) }
+            for (e in Eclairage.entries) Choix(e.nom, e == r.eclairage, Modifier.weight(1f)) { onEclairage(e) }
         }
     }
     Section("Sur la carte", Modifier.padding(top = 6.dp))
@@ -206,18 +196,7 @@ private val PICTOS_USAGE = mapOf("conduite" to "navigation-variant", "ville" to 
 private val APERCUS = mapOf(
     ThemeCarte.IGOR to listOf(PaletteExplorer.NUIT.batimentHaut, PaletteExplorer.NUIT.sol),
     ThemeCarte.MAPBOX to listOf("#EDEAE4", "#AFCFE6"),
-    ThemeCarte.LAGUNE to listOf("#47AAC1", "#CCCDD8"),
-    ThemeCarte.ARDOISE to listOf("#3FB3C6", "#D8D3C9"),
 )
-
-/**
- * La puce d'éclairage montrée comme choisie. Sur Lagune et Ardoise, un Aube ou un Crépuscule venu du thème Mapbox
- * (gardé tel quel dans les réglages) se lit Jour ou Nuit, comme la carte le résout ; en toucher une écrit Jour ou Nuit.
- */
-internal fun eclairageAffiche(theme: ThemeCarte, e: Eclairage): Eclairage =
-    if (e in theme.eclairagesProposes) e
-    else if (theme.styleIgorGeo) (if (e.clair) Eclairage.JOUR else Eclairage.NUIT)
-    else e
 
 @Composable
 private fun Vignette(t: ThemeCarte, choisi: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -235,7 +214,7 @@ private fun Vignette(t: ThemeCarte, choisi: Boolean, modifier: Modifier, onClick
         ) { if (t == ThemeCarte.IGOR) Oeil(18.dp, Modifier.alpha(0.55f)) }
         Spacer(Modifier.height(5.dp))
         Texte(t.nom, if (choisi) Couleurs.texte else Couleurs.pale, 13.5.sp, lignes = 1)
-        Texte(t.detail, Couleurs.sourd, 11.5.sp, lignes = 3)
+        Texte(t.detail, Couleurs.sourd, 11.5.sp, lignes = 1)
     }
 }
 

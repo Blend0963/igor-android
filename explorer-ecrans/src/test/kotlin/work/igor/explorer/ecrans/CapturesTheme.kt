@@ -2,18 +2,7 @@ package work.igor.explorer.ecrans
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.unit.dp
-import work.igor.commun.explorer.Eclairage
-import work.igor.commun.explorer.PoliceCarte
-import work.igor.commun.explorer.ReglagesCarte
-import work.igor.commun.explorer.ThemeCarte
-import work.igor.explorer.ecrans.panneaux.VueCalques
 import androidx.compose.ui.Modifier
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
@@ -95,31 +84,4 @@ class ThemeAutoradio1280Shots {
     @Test fun selecteur() = paparazzi.snapshot {
         Box(Modifier.fillMaxSize().background(Couleurs.fond)) { SelecteurTheme(vignettes(sansStandard = true), "depart:igor", Modifier.fillMaxSize()) }
     }
-}
-
-/** Le panneau Calques seul, pour les thèmes Lagune et Ardoise : [largeur] en dp (le panneau a une largeur de téléphone). */
-private fun calques(r: ReglagesCarte, largeur: Int? = null): @androidx.compose.runtime.Composable () -> Unit = {
-    Box(Modifier.fillMaxSize().background(Couleurs.fond).verticalScroll(rememberScrollState()).padding(14.dp)) {
-        Column(if (largeur != null) Modifier.width(largeur.dp) else Modifier) { VueCalques(r, {}, {}, { _, _ -> }) }
-    }
-}
-
-/** Calques sur Lagune : trois puces d'éclairage et la police de la carte ; tout le panneau sur Igor, rien de tout cela. */
-class CalquesLagunePhoneShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
-
-    @Test fun `calques lagune`() = paparazzi.snapshot { calques(ReglagesCarte(ThemeCarte.LAGUNE, eclairage = Eclairage.JOUR))() }
-    @Test fun `calques lagune aube heritee`() = paparazzi.snapshot { calques(ReglagesCarte(ThemeCarte.LAGUNE, eclairage = Eclairage.AUBE))() }
-    @Test fun `calques ardoise barlow`() = paparazzi.snapshot { calques(ReglagesCarte(ThemeCarte.ARDOISE, eclairage = Eclairage.NUIT, police = PoliceCarte.BARLOW))() }
-    @Test fun `calques igor`() = paparazzi.snapshot { calques(ReglagesCarte(ThemeCarte.IGOR))() }
-    @Test fun `calques mapbox`() = paparazzi.snapshot { calques(ReglagesCarte(ThemeCarte.MAPBOX, eclairage = Eclairage.CREPUSCULE))() }
-}
-
-/** Calques sur Lagune, autoradio 1280 × 720 (le cas le plus serré). */
-class CalquesLagune1280Shots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.NEXUS_7.copy(
-        screenWidth = 1280, screenHeight = 720, xdpi = 240, ydpi = 240, density = Density.HIGH, orientation = ScreenOrientation.LANDSCAPE,
-    ))
-
-    @Test fun `calques lagune`() = paparazzi.snapshot { calques(ReglagesCarte(ThemeCarte.LAGUNE, eclairage = Eclairage.AUTO), largeur = 400)() }
 }

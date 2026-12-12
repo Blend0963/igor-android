@@ -56,7 +56,6 @@ object PaletteExplorer {
      *
      * - IGOR : la nuit, le thème monochrome, les couleurs de la colonne « nuit » (quel que soit l'éclairage demandé).
      *   La palette « Atelier » (croquis 65) a été essayée le 4 décembre puis retirée : ratée sur le vrai Mapbox.
-     * - LAGUNE et ARDOISE : styles d'igor-geo, pas Mapbox Standard ; cette liste ne leur sert pas (le moteur ne la lit pas).
      * - MAPBOX : rien de recoloré, le thème par défaut, l'éclairage demandé (le moteur recharge le style en changeant
      *   de thème, pour qu'aucune couleur d'Igor ne reste).
      */

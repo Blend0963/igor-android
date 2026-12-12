@@ -47,8 +47,6 @@ class LiaisonCarte(
                 .distinctUntilChanged()
                 .collect { (th, e) -> carte.theme(th, e) }
         }
-        // La police des étiquettes (Lagune, Ardoise) : à chaque changement, et une fois au départ.
-        launch { ec.reglages.map { it.police }.distinctUntilChanged().collect { carte.police(it) } }
         // Le relief selon l'usage (Relief.allume) : tracé GPX affiché, trajet à pied ou à vélo,
         // guidage voiture… sans toucher aux réglages gardés.
         launch {

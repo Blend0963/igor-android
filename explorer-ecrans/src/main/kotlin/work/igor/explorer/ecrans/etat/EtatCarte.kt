@@ -30,15 +30,8 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     val camera: StateFlow<CameraCarte?> = _camera.asStateFlow()
 
     fun choisisTheme(t: ThemeCarte) = change { it.copy(theme = t, perso = null) }
-    /**
-     * L'éclairage : le thème courant le garde s'il le propose (Lagune et Ardoise : Auto, Jour, Nuit), sinon on passe au
-     * thème Mapbox (le thème Igor reste noir ; Aube et Crépuscule n'existent que chez Mapbox).
-     */
-    fun choisisEclairage(e: Eclairage) = change {
-        it.copy(theme = if (e in it.theme.eclairagesProposes) it.theme else ThemeCarte.MAPBOX, eclairage = e, perso = null)
-    }
-    /** La police des étiquettes de Lagune et d'Ardoise. */
-    fun choisisPolice(p: work.igor.commun.explorer.PoliceCarte) = change { it.copy(police = p) }
+    /** L'éclairage du thème Mapbox (le thème Igor reste noir : choisir un éclairage passe au thème Mapbox). */
+    fun choisisEclairage(e: Eclairage) = change { it.copy(theme = ThemeCarte.MAPBOX, eclairage = e, perso = null) }
     /**
      * Un de mes thèmes (croquis 75), par son identifiant d'igor-geo : le même partout. Un thème de départ n'en a pas
      * (on l'enregistre d'abord comme une copie) : il n'est pas gardé. null : retour à [ReglagesCarte.theme].

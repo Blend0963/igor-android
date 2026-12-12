@@ -12,8 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
-import work.igor.commun.explorer.PoliceCarte
-import work.igor.explorer.ecrans.panneaux.eclairageAffiche
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ReglagesCarte
 import work.igor.commun.explorer.ThemeCarte
@@ -57,35 +55,6 @@ class EtatTest {
         assertEquals(Eclairage.AUBE, e.carte.reglages.value.eclairage)
     }
 
-    @Test fun `choosing Jour on Lagune keeps Lagune`() {
-        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.LAGUNE))
-        e.carte.choisisEclairage(Eclairage.JOUR)
-        assertEquals(ThemeCarte.LAGUNE, e.carte.reglages.value.theme)
-        assertEquals(Eclairage.JOUR, e.carte.reglages.value.eclairage)
-        val a = ExplorerEtat(ReglagesCarte(ThemeCarte.ARDOISE))
-        a.carte.choisisEclairage(Eclairage.NUIT)
-        assertEquals(ThemeCarte.ARDOISE, a.carte.reglages.value.theme)
-    }
-
-    @Test fun `choosing Aube on Lagune goes to Mapbox`() {
-        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.LAGUNE))
-        e.carte.choisisEclairage(Eclairage.AUBE)
-        assertEquals(ThemeCarte.MAPBOX, e.carte.reglages.value.theme)
-        assertEquals(Eclairage.AUBE, e.carte.reglages.value.eclairage)
-    }
-
-    @Test fun `an inherited Aube or Crepuscule shows as Jour or Nuit on Lagune, and is not rewritten`() {
-        assertEquals(Eclairage.JOUR, eclairageAffiche(ThemeCarte.LAGUNE, Eclairage.AUBE))
-        assertEquals(Eclairage.NUIT, eclairageAffiche(ThemeCarte.ARDOISE, Eclairage.CREPUSCULE))
-        assertEquals(Eclairage.AUTO, eclairageAffiche(ThemeCarte.LAGUNE, Eclairage.AUTO))
-        assertEquals(Eclairage.AUBE, eclairageAffiche(ThemeCarte.MAPBOX, Eclairage.AUBE))
-        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.MAPBOX, eclairage = Eclairage.AUBE))
-        e.carte.choisisTheme(ThemeCarte.LAGUNE)
-        assertEquals(Eclairage.AUBE, e.carte.reglages.value.eclairage) // gardé tel quel
-        // Les pastilles proposées sur Lagune : Auto, Jour, Nuit.
-        assertEquals(listOf(Eclairage.AUTO, Eclairage.JOUR, Eclairage.NUIT), ThemeCarte.LAGUNE.eclairagesProposes)
-    }
-
     // --- les panneaux ---
     @Test fun `a tab of the bar opens its panel, a second touch closes it`() {
         val p = ExplorerEtat().panneaux
@@ -124,31 +93,6 @@ class EtatTest {
     // --- la liaison avec la carte ---
     private fun ms(h: Int, m: Int) = ZonedDateTime.of(2026, 12, 3, h, m, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
     private val paris = PointGeo(48.8566, 2.3522)
-
-    @Test fun `the font choice reaches the map`() = runTest {
-        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.LAGUNE))
-        val c = CarteFactice()
-        val l = LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 })
-        backgroundScope.launch { l.suis() }
-        runCurrent()
-        assertTrue("police OSWALD" in c.journal)
-        e.carte.choisisPolice(PoliceCarte.BARLOW); runCurrent()
-        assertTrue("police BARLOW" in c.journal)
-        assertEquals(PoliceCarte.BARLOW, e.carte.reglages.value.police)
-    }
-
-    @Test fun `going from Lagune to Igor sends the theme again`() = runTest {
-        val e = ExplorerEtat(ReglagesCarte(ThemeCarte.LAGUNE, eclairage = Eclairage.JOUR))
-        val c = CarteFactice()
-        val l = LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 })
-        backgroundScope.launch { l.suis() }
-        runCurrent()
-        assertEquals(ThemeCarte.LAGUNE, c.theme); assertEquals(Eclairage.JOUR, c.eclairage)
-        c.journal.clear()
-        e.carte.choisisTheme(ThemeCarte.IGOR); runCurrent()
-        assertTrue(c.journal.any { it.startsWith("theme IGOR") })
-        assertEquals(Eclairage.NUIT, c.eclairage)
-    }
 
     @Test fun `the map is given the settings at once, then each change`() = runTest {
         val e = ExplorerEtat(ReglagesCarte(ThemeCarte.MAPBOX, eclairage = Eclairage.JOUR))

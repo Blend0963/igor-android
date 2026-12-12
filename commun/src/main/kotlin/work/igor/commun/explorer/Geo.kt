@@ -83,9 +83,9 @@ object GeoChemin {
      * Les seuls coins de la porte que le moteur de carte demande lui-même, donc les seuls qu'il fait signer
      * ([Geo.entetes]) : les fonds d'igor-geo, tels que CarteMapbox et StylesCarte les produisent —
      * « basemap/{z}/{x}/{y}.png » (TomTom), « spare/… » (carte d'Igor : tuiles, polices, style),
-     * « offline/… » (hors ligne), « styles/… » (styles Lagune et Ardoise, avec leurs polices). Jamais les lieux gardés, les trajets, les services, les souvenirs, la voiture.
+     * « offline/… » (hors ligne). Jamais les lieux gardés, les trajets, les services, les souvenirs, la voiture.
      */
-    val FONDS_DU_MOTEUR = setOf("basemap", "spare", "offline", "styles")
+    val FONDS_DU_MOTEUR = setOf("basemap", "spare", "offline")
 
     /** Le chemin (déjà [valide]) est-il sous un fond du moteur ? (premier segment exact, et quelque chose dessous) */
     fun duMoteur(chemin: String): Boolean {
