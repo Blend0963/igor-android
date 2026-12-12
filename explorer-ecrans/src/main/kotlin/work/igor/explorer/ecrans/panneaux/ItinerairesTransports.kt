@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,7 +82,7 @@ internal fun ModesDeTrajet(mode: ModeTrajet, onMode: (ModeTrajet) -> Unit) {
             val encre = if (choisi) Couleurs.accentEncre else Couleurs.pale
             Column(Modifier.weight(1f).height(56.dp).clip(forme).background(if (choisi) Couleurs.accent else Couleurs.carte2)
                 .border(1.dp, if (choisi) Couleurs.accent else Couleurs.trait, forme)
-                .clickable(role = Role.Button) { onMode(m) }.semantics { contentDescription = nomMode(m) },
+                .clickable(role = Role.Button) { onMode(m) }.semantics { contentDescription = nomMode(m); selected = choisi },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Picto(pictoMode(m), encre, 19.dp)
                 Spacer(Modifier.height(3.dp))
@@ -156,7 +158,9 @@ internal fun EnTeteDetailTransports(r: Itineraire, d: DetailTransports) {
  */
 @Composable
 internal fun FriseTransports(pas: List<PasFrise>, deplies: Set<Int> = emptySet(), onDeplie: ((Int) -> Unit)? = null) {
-    var ouverts by remember(deplies) { mutableStateOf(deplies) }
+    // Ce que l'utilisateur a déplié reste déplié quand l'étape en cours change en route (elle s'y ajoute).
+    var ouverts by remember { mutableStateOf(deplies) }
+    LaunchedEffect(deplies) { ouverts = ouverts + deplies }
     val accent = Couleurs.accent
     Column {
         pas.forEachIndexed { k, p ->
@@ -180,7 +184,7 @@ internal fun FriseTransports(pas: List<PasFrise>, deplies: Set<Int> = emptySet()
                         val ouvert = k in ouverts
                         Row(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
                             .clickable(enabled = t.arrets.isNotEmpty(), role = Role.Button) { ouverts = if (ouvert) ouverts - k else ouverts + k; onDeplie?.invoke(k) }
-                            .semantics { contentDescription = if (ouvert) "Replier les arrêts" else "Déplier les arrêts" }
+                            .semantics { contentDescription = t.resume + when { t.arrets.isEmpty() -> ""; ouvert -> ", replier les arrêts"; else -> ", déplier les arrêts" } }
                             .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Texte(t.resume, Couleurs.pale, 13.sp, lignes = 1)
                             if (t.arrets.isNotEmpty()) Picto(if (ouvert) "chevron-up" else "chevron-down", Couleurs.pale, 18.dp)

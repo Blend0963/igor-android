@@ -194,9 +194,10 @@ enum class Couche {
 
     /**
      * Une couche dont les épingles se dessinent dans l'ordre de leur [PointCarte.priorite] (« symbol-sort-key ») : les
-     * radars (le plus proche devant), les arrêts (la gare et le métro devant le bus).
+     * radars (le plus proche devant), les arrêts (la gare et le métro devant le bus), ceux d'un trajet en transports
+     * (où l'on monte, descend ou change, devant les arrêts traversés).
      */
-    val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS
+    val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS || this == ARRETS_TRAJET
 }
 
 /**

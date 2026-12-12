@@ -18,6 +18,7 @@ import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.ItineraireTransports
 import work.igor.explorer.ecrans.carte.PointPosition
+import work.igor.explorer.ecrans.etat.TransportsDuGuidage
 import kotlin.math.cos
 import kotlin.math.min
 
@@ -57,7 +58,14 @@ internal fun DrawScope.dessineTransportsFactices(d: DetailTransports, sombre: Bo
     val halo = Paint(texte).apply { style = Paint.Style.STROKE; strokeWidth = 3f * density; color = android.graphics.Color.parseColor(if (sombre) "#10131C" else "#FFFFFF") }
     ItineraireTransports.arrets(d).sortedBy { it.principal }.forEach { a ->
         val c = ecran(a.position)
-        val r = (if (a.principal) 11 else 8).dp.toPx()
+        if (!a.principal) {
+            // Un arrêt traversé : la petite pastille de CarteMapbox (rayon RAYON_TRAVERSE_DP, filet clair), sans picto.
+            val rt = TransportsDuGuidage.RAYON_TRAVERSE_DP.dp.toPx()
+            drawCircle(hex(work.igor.commun.explorer.PaletteExplorer.TEXTE), rt + 1.dp.toPx(), c)
+            drawCircle(hex(Gares.couleurEpingle(a.mode)), rt, c)
+            return@forEach
+        }
+        val r = 11.dp.toPx()
         drawCircle(Color.White, r + 2.dp.toPx(), c)
         drawCircle(hex(Gares.couleurEpingle(a.mode)), r, c)
         Pictos.chemin(Gares.picto(a.mode))?.let { p ->

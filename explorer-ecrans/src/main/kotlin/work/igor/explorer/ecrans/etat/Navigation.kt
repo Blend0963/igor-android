@@ -402,7 +402,8 @@ class Navigation(
         val i = it_.choisi.value.coerceIn(opts.indices)
         carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f, echelle = true) })
         // En transports (igor-geo 0.85) : le choisi aux couleurs de ses lignes, ses stations en épingles (croquis 122).
-        val tr = opts[i].route.transports
+        // Sans aucun tracé d'étape (HERE sans polyline), le trajet de l'option, comme avant.
+        val tr = opts[i].route.transports?.takeIf(ItineraireTransports::dessinable)
         if (tr != null) {
             carte.lignes(Couche.ITINERAIRE, emptyList())
             transports.dessine(tr)
@@ -491,6 +492,7 @@ class Navigation(
         if (o.route.zfe.isNotEmpty()) montre("Zone à faibles émissions · vignette requise", 9000)
         // La destination écrite côté site (car_set, au format de gpsFormatDest) et ce qui longe le trajet : par la boucle.
         aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))
+        destinationEcrite = true
         aChercher = true
         dessineGuidage(0.0, force = true)
     }
@@ -509,19 +511,26 @@ class Navigation(
         gu.nomDestination.value = d.nom
         gu.depart.value = null
         gu.bandeau.value = null
+        it_.detail.value = null
         etat.panneaux.fermeTout()
-        carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList()); carte.lignes(Couche.ITINERAIRE, emptyList())
+        carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
+        if (ItineraireTransports.dessinable(tr)) carte.lignes(Couche.ITINERAIRE, emptyList())
         carte.points(Couche.RADARS, emptyList()); carte.points(Couche.STATIONS, emptyList())
         carte.repere(false)
         transports.demarre(tr, d.nom)
         gu.detailTransports.value = tr
-        gu.transports.value = dernier?.let { p -> transports.recoit(p.point, horloge())?.also { (_, a) -> a.forEach(::dis) }?.first }
+        gu.transports.value = dernier?.let { p -> transports.recoit(p.point, horloge(), p.precision)?.also { (_, a) -> a.forEach(::dis) }?.first }
         etat.carte.suivre()
     }
 
     /** Une position pendant un trajet en transports : la consigne, les phrases, et la fin 4 s après l'arrivée. */
     private fun enTransports(p: PositionCarte, portee: CoroutineScope) {
-        val (vu, annonces) = transports.recoit(p.point, horloge()) ?: return
+        montreTransports(transports.recoit(p.point, horloge(), p.precision) ?: return, portee)
+    }
+
+    /** Ce que le suivi en transports montre et dit (une position, ou la minuterie sous terre) ; la fin 4 s après l'arrivée. */
+    private fun montreTransports(r: Pair<work.igor.commun.explorer.guidage.EnRouteTransports, List<work.igor.commun.explorer.guidage.Annonce>>, portee: CoroutineScope) {
+        val (vu, annonces) = r
         val avant = gu.transports.value
         gu.transports.value = vu
         annonces.forEach(::dis)
@@ -533,11 +542,19 @@ class Navigation(
 
     /** Écrits par la boucle (qui a une portée de coroutines), pas depuis pars(). */
     private var aEcrire: String? = null
+    /** Une destination de guidage a été écrite côté site (car_set) : à effacer à la fin. */
+    private var destinationEcrite = false
     private var aChercher = false
 
     private fun arrete(silencieux: Boolean = false) {
         gu.confirmeArret.value = false
         if (guide == null && !gu.actif.value) { videChoix(); return }
+        // La destination de la voiture n'est effacée côté site que si un guidage l'y avait écrite.
+        val effaceDestination = !silencieux && destinationEcrite
+        if (!silencieux) {
+            // Un mode imposé (à pied vers la voiture) ne valait que pour ce trajet ; le détail d'une option se referme.
+            it_.mode.value = it_.prefere.value; it_.detail.value = null
+        }
         guide = null; option = null; options = emptyList()
         transports.arrete(); gu.transports.value = null; gu.detailTransports.value = null
         estime.oublie()
@@ -550,7 +567,7 @@ class Navigation(
         videChoix()
         carte.repere(false)
         carte.zoomSuivi(null)
-        if (!silencieux) aEcrire = ""
+        if (effaceDestination) { aEcrire = ""; destinationEcrite = false }
     }
 
     private fun videChoix() {
@@ -823,6 +840,8 @@ class Navigation(
         val t = horloge()
         // En guidage, la carte revient derrière la voiture 8 s après le dernier geste ; hors guidage, jamais (bouton de position).
         if (gu.actif.value && !etat.carte.suivi.value && (doigtA ?: t) + REPRISE_MS <= t) { if (transports.actif) etat.carte.suivre() else etat.carte.vueGuidage() }
+        // Sous terre, sans bon relevé depuis un moment : le trajet en transports avance d'après les horaires.
+        if (transports.actif) transports.tic(t)?.let { montreTransports(it, this) }
         if (gu.message.value != null && t >= messageJusqua) gu.message.value = null
         if (gu.parkings.value.isNotEmpty() && t >= parkingsJusqua) gu.parkings.value = emptyList()
         val g = geo

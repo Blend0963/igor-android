@@ -22,7 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,7 +52,7 @@ fun EcranTransports(etat: ExplorerEtat, vu: EnRouteTransports?, large: Boolean, 
         boutons(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).masqueLaCarte(o, "boutons"))
         Row(bas.widthIn(max = if (large) 560.dp else maxWidth).fillMaxWidth().masqueLaCarte(o, "bas")
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Couleurs.carte)
-            .clickable(role = Role.Button) { etat.panneaux.ouvre(Panneau.GUIDAGE) }
+            .clickable(role = Role.Button, onClickLabel = "Voir tout le trajet") { etat.panneaux.ouvre(Panneau.GUIDAGE) }
             .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -92,7 +95,8 @@ fun BandeauTransports(v: EnRouteTransports?, modifier: Modifier = Modifier) {
         }
         if (v != null && !v.arrive) {
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) {
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)
+                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(v.progression.toFloat().coerceIn(0f, 1f), 0f..1f) }) {
                 Box(Modifier.fillMaxWidth(v.progression.toFloat().coerceIn(0.02f, 1f)).height(4.dp).background(k))
             }
         }

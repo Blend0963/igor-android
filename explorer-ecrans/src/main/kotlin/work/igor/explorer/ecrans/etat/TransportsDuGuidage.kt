@@ -33,8 +33,11 @@ internal class TransportsDuGuidage(private val carte: Carte, private val sombre:
         val lignes = d?.let { ItineraireTransports.traits(it, sombre()) }.orEmpty().map { t ->
             LigneCarte(t.id, t.points, t.couleur, t.largeur, pointillee = t.pointille, lisere = t.lisere)
         }
+        // Où l'on monte, descend ou change : l'épingle du mode, nommée, devant (couche triée) ; les arrêts traversés : une
+        // petite pastille ronde de la couleur du mode, sans épingle ni nom, dessous.
         val points = d?.let { ItineraireTransports.arrets(it) }.orEmpty().map { a ->
-            PointCarte(a.id, a.position, Gares.couleurEpingle(a.mode), Gares.picto(a.mode), titre = a.titre, forme = Famille.TRANSPORT, priorite = if (a.principal) 1.0 else 0.0)
+            if (a.principal) PointCarte(a.id, a.position, Gares.couleurEpingle(a.mode), Gares.picto(a.mode), titre = a.titre, forme = Famille.TRANSPORT, priorite = 1.0)
+            else PointCarte(a.id, a.position, Gares.couleurEpingle(a.mode), rayonDp = RAYON_TRAVERSE_DP, priorite = 0.0)
         }
         if (vus == lignes to points) return
         vus = lignes to points
@@ -53,11 +56,19 @@ internal class TransportsDuGuidage(private val carte: Carte, private val sombre:
         dessine(d)
     }
 
-    /** Une position : ce que l'écran montre et ce qu'Igor dit ; null hors trajet en transports. */
-    fun recoit(p: PointGeo, maintenantMs: Long): Pair<EnRouteTransports, List<Annonce>>? = suivi?.avance(p, maintenantMs)
+    /** Une position ([precisionM] : sa précision) : ce que l'écran montre et ce qu'Igor dit ; null hors trajet en transports. */
+    fun recoit(p: PointGeo, maintenantMs: Long, precisionM: Double?): Pair<EnRouteTransports, List<Annonce>>? = suivi?.avance(p, maintenantMs, precisionM)
+
+    /** Chaque seconde : sous terre, sans bon relevé, le trajet avance d'après les horaires ; null : rien de nouveau. */
+    fun tic(maintenantMs: Long): Pair<EnRouteTransports, List<Annonce>>? = suivi?.tic(maintenantMs)
 
     fun arrete() {
         suivi = null
         efface()
+    }
+
+    companion object {
+        /** Le rayon de la pastille d'un arrêt traversé (celui d'une station de la carte : 6). */
+        const val RAYON_TRAVERSE_DP = 4f
     }
 }

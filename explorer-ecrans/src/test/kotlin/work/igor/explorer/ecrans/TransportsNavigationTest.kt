@@ -74,8 +74,8 @@ class TransportsNavigationTest {
         return Banc(etat, geo, carte, dit, memoire)
     }
 
-    private fun TestScope.ici(b: Banc, a: TrajetExemple.A) {
-        b.carte.recoit(PositionCarte(PointGeo(a.lat!!, a.lon!!), null, 1.2, 8.0, T0 + testScheduler.currentTime))
+    private fun TestScope.ici(b: Banc, a: TrajetExemple.A, precision: Double = 8.0) {
+        b.carte.recoit(PositionCarte(PointGeo(a.lat!!, a.lon!!), null, 1.2, precision, T0 + testScheduler.currentTime))
         runCurrent()
     }
 
@@ -108,8 +108,14 @@ class TransportsNavigationTest {
         assertEquals("#F3A4BA", traits[1].couleur)
         assertTrue(traits[0].pointillee)
         assertNotNull(traits[1].lisere)
-        assertEquals(11, b.carte.points[Couche.ARRETS_TRAJET]!!.size)
-        assertTrue(b.carte.points[Couche.ARRETS_TRAJET]!!.all { it.forme == work.igor.commun.explorer.Famille.TRANSPORT })
+        val arrets = b.carte.points[Couche.ARRETS_TRAJET]!!
+        assertEquals(11, arrets.size)
+        // Où l'on monte, descend ou change : l'épingle du mode, nommée, devant ; les arrêts traversés : une petite pastille.
+        val (principaux, traverses) = arrets.partition { it.titre != null }
+        assertEquals(6, principaux.size)
+        assertTrue(principaux.all { it.forme == work.igor.commun.explorer.Famille.TRANSPORT && it.priorite == 1.0 })
+        assertTrue(traverses.all { it.forme == null && it.picto == null && (it.rayonDp ?: 99f) <= 5f && (it.priorite ?: 0.0) < 1.0 })
+        assertTrue(Couche.ARRETS_TRAJET.triee)
         // Le tracé bleu de la voiture n'est pas là ; l'autre option, en gris dessous.
         assertTrue(b.carte.lignes[Couche.ITINERAIRE].orEmpty().isEmpty())
         assertEquals(1, b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.size)
@@ -207,6 +213,74 @@ class TransportsNavigationTest {
         // Et relu au prochain lancement.
         val c = banc(memoire = m)
         assertEquals(ModeTrajet.VELO, c.etat.itineraires.mode.value)
+    }
+
+    // --- le cas signalé : « Transports » choisi, puis « Y aller » partait en voiture (APK d'avant f2a823a) ---
+
+    @Test fun `Transports chosen in the search, then Go there - a transit trip, never the car`() = runTest {
+        val b = banc()
+        ici(b, TrajetExemple.MAISON)
+        // Avant f2a823a, ce choix ne changeait que la recherche : « Y aller » gardait le mode du guidage (la voiture).
+        b.etat.choisisMode(ModeDeplacement.TRANSPORTS); runCurrent()
+        val travail = Lieu("t", PointGeo(TrajetExemple.TRAVAIL.lat!!, TrajetExemple.TRAVAIL.lon!!), "office", "office", "Travail", 5)
+        b.etat.allerVers(travail); runCurrent()
+        assertEquals("transit", b.geo.appels.last { it.first == "route" }.second["mode"]!!.jsonPrimitive.content)
+        assertNull(b.etat.itineraires.departDans.value)
+        b.etat.itineraires.partir(); runCurrent()
+        ici(b, TrajetExemple.MAISON)
+        assertTrue(b.etat.guidage.actif.value)
+        assertEquals("Marchez jusqu'à Porte de la Villette", b.etat.guidage.transports.value!!.consigne)
+        assertNull(b.etat.guidage.bandeau.value)
+        assertEquals("repere point", b.carte.journal.last { it.startsWith("repere") })
+    }
+
+    // --- relecture : sous terre, les relevés imprécis, la fin d'un trajet ---
+
+    @Test fun `underground without GPS - the timetable moves the trip on, each second`() = runTest {
+        val b = banc()
+        versLeTravail(b)
+        b.etat.itineraires.partir(); runCurrent()
+        ici(b, TrajetExemple.VILLETTE)
+        assertEquals("Montez dans la ligne 7", b.etat.guidage.transports.value!!.consigne)
+        // Plus aucune position jusqu'à 14:13 : Stalingrad est passé d'après les horaires.
+        advanceTimeBy(11 * 60_000L); runCurrent()
+        assertEquals("Descendez à Gare de l'Est", b.etat.guidage.transports.value!!.consigne)
+        assertEquals(2, b.etat.guidage.transports.value!!.arretsRestants)
+        assertEquals(1, b.dit.count { it == "Descendez à Gare de l'Est dans 2 arrêts." })
+    }
+
+    @Test fun `an imprecise position does not jump ahead`() = runTest {
+        val b = banc()
+        versLeTravail(b)
+        b.etat.itineraires.partir(); runCurrent()
+        ici(b, TrajetExemple.VILLETTE)
+        // Une seconde entre chaque (deux positions identiques au même instant n'en font qu'une).
+        repeat(3) { advanceTimeBy(1_000); ici(b, TrajetExemple.CHATELET, precision = 250.0) }
+        assertEquals(1, b.etat.guidage.transports.value!!.etape)
+    }
+
+    @Test fun `the end of a transit trip - the mode chosen comes back, the detail closes, the car destination is left alone`() = runTest {
+        val b = banc()
+        ici(b, TrajetExemple.MAISON)
+        b.etat.itineraires.changeMode(ModeTrajet.TRANSPORTS)
+        // Un mode imposé pour ce trajet (le service factice rend toujours le même trajet en transports).
+        b.etat.itineraires.allerVers(PointGeo(TrajetExemple.TRAVAIL.lat!!, TrajetExemple.TRAVAIL.lon!!), "Travail", ModeTrajet.A_PIED); runCurrent()
+        b.etat.itineraires.voirDetail(0); runCurrent()
+        b.etat.itineraires.partir(); runCurrent()
+        b.etat.itineraires.arreter(); runCurrent()
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(ModeTrajet.TRANSPORTS, b.etat.itineraires.mode.value)
+        assertNull(b.etat.itineraires.detail.value)
+        assertTrue(b.geo.appels.toString(), b.geo.appels.none { it.first == "car_set" })
+    }
+
+    @Test fun `legs without a trace - the trip is still drawn`() = runTest {
+        val sansTrace = TrajetExemple.option().replace(Regex("\"coords\":\\[\\[[^\\]]*\\](,\\[[^\\]]*\\])*\\](?=,\\s*\"(line|departure)\")"), "\"coords\":[]")
+        val b = banc(route = TrajetExemple.reponse(sansTrace).toString())
+        versLeTravail(b)
+        assertNotNull(b.etat.itineraires.choix.value.single().option.route.transports)
+        assertTrue(b.carte.lignes[Couche.ITINERAIRE_TRANSPORTS].orEmpty().isEmpty())
+        assertEquals(1, b.carte.lignes[Couche.ITINERAIRE]!!.size)
     }
 
     private companion object {
