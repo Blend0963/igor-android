@@ -303,9 +303,12 @@ internal class CarteSportMapbox(context: Context, private val etat: EtatCarteSpo
     private var degagee: CameraDegagee? = null
     private val doigt = DoigtSurvol()
     private var doigtPose = false
+    /** Un geste vient de finir : l'élan de Mapbox a pu tourner la carte après le lâcher ; relu à l'image suivante. */
+    private var relire = false
     private var voulu = Degagement.AUCUN
     private var ecartLisse = 0.0
-    private var inclinaisonLisse = 0.0
+    /** L'écart d'inclinaison dû au dégagement, lissé (l'inclinaison du survol et du doigt, elle, passe telle quelle). */
+    private var ecartInclinaison = 0.0
     private var derniereImage = 0L
     private var derniereVerif = 0L
 
@@ -322,29 +325,31 @@ internal class CarteSportMapbox(context: Context, private val etat: EtatCarteSpo
         val maintenant = SystemClock.uptimeMillis()
         if (!survolVu) {
             // Une nouvelle lecture : on repart du cap du survol, sans geste.
-            degagee = CameraDegagee(vue.height / densite.toDouble())
+            degagee = null // faite à la première vérification, quand la vue a sa taille
             doigt.oublie()
             voulu = Degagement.AUCUN
             ecartLisse = 0.0
-            inclinaisonLisse = c.inclinaison
+            ecartInclinaison = 0.0
             derniereImage = maintenant
             derniereVerif = 0L
         }
         survolVu = true
-        if (doigtPose) carte.cameraState.let { doigt.lit(it.bearing, it.pitch, it.zoom) }
+        if (doigtPose || relire) carte.cameraState.let { doigt.lit(it.bearing, it.pitch, it.zoom) }
+        relire = false
         val (cap, inc, zoom) = doigt.applique(c.cap, c.inclinaison, c.zoom)
-        val d = degagee
-        if (d != null && etat.options.relief3d && !uni && maintenant - derniereVerif >= VERIF_MS && vue.height > 0) {
+        if (etat.options.relief3d && !uni && maintenant - derniereVerif >= VERIF_MS && vue.height > 0) {
             derniereVerif = maintenant
+            val d = degagee ?: CameraDegagee(vue.height / densite.toDouble()).also { degagee = it }
             voulu = d.verifie(::altitude, c.copy(cap = cap, inclinaison = inc, zoom = zoom))
         }
         val dt = (maintenant - derniereImage).coerceIn(0L, 500L)
         derniereImage = maintenant
         ecartLisse = CameraDegagee.lisseCap(ecartLisse, voulu.ecartCap, dt)
-        inclinaisonLisse = CameraDegagee.lisse(inclinaisonLisse, voulu.inclinaison ?: inc, dt)
+        ecartInclinaison = CameraDegagee.lisse(ecartInclinaison, voulu.inclinaison?.let { minOf(it, inc) - inc } ?: 0.0, dt)
         val capPose = cap + ecartLisse
-        carte.setCamera(CameraOptions.Builder().center(Point.fromLngLat(c.lon, c.lat)).zoom(zoom).bearing(capPose).pitch(inclinaisonLisse).build())
-        doigt.pose(capPose, inclinaisonLisse, zoom)
+        val incPose = (inc + ecartInclinaison).coerceIn(0.0, 85.0)
+        carte.setCamera(CameraOptions.Builder().center(Point.fromLngLat(c.lon, c.lat)).zoom(zoom).bearing(capPose).pitch(incPose).build())
+        doigt.pose(capPose, incPose, zoom)
     }
 
     /**
@@ -355,7 +360,8 @@ internal class CarteSportMapbox(context: Context, private val etat: EtatCarteSpo
     private fun ecouteDoigt() {
         fun debut() { doigtPose = true }
         fun fin() {
-            if (survolVu) carte.cameraState.let { doigt.lit(it.bearing, it.pitch, it.zoom) }
+            // DoigtSurvol.lit garde ce qui est lu comme référence : un second geste de la même pause compte aussi.
+            if (survolVu) { carte.cameraState.let { doigt.lit(it.bearing, it.pitch, it.zoom) }; relire = true }
             doigtPose = false
         }
         vue.gestures.addOnRotateListener(object : OnRotateListener {

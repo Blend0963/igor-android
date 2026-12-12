@@ -118,4 +118,34 @@ class CameraDegageeTest {
         doigt.oublie()
         assertEquals(Triple(12.0, 60.0, 14.0), doigt.applique(12.0, 60.0, 14.0))
     }
+
+    @Test fun `a second gesture in the same pause is kept too, no jump at the restart`() {
+        val doigt = DoigtSurvol()
+        doigt.pose(0.0, 60.0, 14.0)
+        doigt.lit(40.0, 60.0, 14.0) // en pause : tourner de 40°, lâcher
+        doigt.lit(40.0, 40.0, 14.0) // puis pencher de 20°, lâcher (aucune image posée entre les deux)
+        assertEquals(Triple(40.0, 40.0, 14.0), doigt.applique(0.0, 60.0, 14.0))
+    }
+
+    /** Le relief n'est connu que là où Mapbox a ses tuiles : ici, au sud du point (±20°) seulement. */
+    private fun connuAuSud(alt: (PointGeo) -> Double?): (PointGeo) -> Double? = { p ->
+        val dn = (p.lat - point.lat) * 111_320.0; val de = (p.lon - point.lon) * 111_320.0 * cos(Math.toRadians(point.lat))
+        val cap = (Math.toDegrees(kotlin.math.atan2(de, dn)) + 360) % 360
+        if (kotlin.math.hypot(dn, de) < 30 || kotlin.math.abs(cap - 180) <= 20) alt(p) else null
+    }
+
+    @Test fun `an unknown relief is not a clear view - a verified lower pitch beats an unverified bearing`() {
+        val alt = connuAuSud(montagne(180.0, 1_500.0))
+        val r = CameraDegagee(hauteur).verifie(alt, cam)
+        assertEquals(0.0, r.ecartCap, 0.0)
+        assertTrue(r.inclinaison!! < 60.0)
+        assertTrue(CameraDegagee.voit(montagne(180.0, 1_500.0), point, zoom, 0.0, r.inclinaison!!, hauteur))
+    }
+
+    @Test fun `an unknown reading never moves the camera - neither away from the current bearing nor back`() {
+        val inconnu: (PointGeo) -> Double? = { p -> if (p == point) 1_000.0 else null }
+        assertEquals(Degagement(60.0, null), CameraDegagee(hauteur, Degagement(60.0, null)).verifie(inconnu, cam))
+        assertEquals(Degagement.AUCUN, CameraDegagee(hauteur).verifie(inconnu, cam))
+        assertEquals(Degagement(60.0, null), CameraDegagee(hauteur, Degagement(60.0, null)).verifie({ null }, cam))
+    }
 }
