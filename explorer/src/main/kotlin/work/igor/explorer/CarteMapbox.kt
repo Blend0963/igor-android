@@ -110,14 +110,16 @@ import work.igor.explorer.ecrans.ui.Pictos
  * - Deux thèmes sur Mapbox Standard (PaletteExplorer.configStandard) : IGOR (le style donné par igor-geo
  *   ou Standard, recoloré en noir, thème « monochrome ») et MAPBOX (Standard tel quel, éclairé au choix).
  * - Deux thèmes à nous, LAGUNE (thème lagon) et ARDOISE : le style complet servi par igor-geo (« styles/… », signé
- *   par le site, sur les données Mapbox Streets), rechargé à chaque changement de variante (jour, nuit) ou de police ;
+ *   par le site, sur les données Mapbox Streets : sa source « mapbox://… » est gardée et résolue par le moteur, sans
+ *   signature), rechargé à chaque changement de variante (jour, nuit) ou de police ;
  *   ni recoloration ni configuration de Standard. Les calques d'Igor vont sous son repère « igor-repere-calques »
  *   (sous les noms). S'il ne charge pas : Standard avec la configuration du thème Igor, sans toucher au choix gardé ;
  *   la carte de secours seulement si Standard échoue à son tour.
- *   Changer de thème recharge le style (aucune couleur d'Igor ne reste) ; changer d'éclairage, non. Dans les deux, les
- *   lieux sont les épingles d'Igor ([fond]) : les étiquettes de lieux de Mapbox ne sont jamais montrées.
+ *   Changer de thème recharge le style (aucune couleur d'Igor ne reste) ; changer d'éclairage, non. Dans tous ces
+ *   thèmes, les lieux sont les épingles d'Igor ([fond]) : les étiquettes de lieux de Mapbox ne sont jamais montrées.
  * - Secours : si le style de Mapbox ne se charge pas (jeton refusé, Mapbox injoignable), la carte d'Igor servie par
- *   igor-geo (spare), par la porte signée du site (SignatureSite, posée seulement alors), jusqu'à la fermeture.
+ *   igor-geo (spare), par la porte signée du site (SignatureSite, posée aussi pour Lagune, Ardoise et mes thèmes),
+ *   jusqu'à la fermeture.
  * - Comme la carte du site : les lieux de Mapbox redessinés en épingles d'Igor ([fond], les calques décrits en JSON
  *   par `commun` : Epingles, CalquesPoints), la vue qui se penche seule selon le zoom ([Inclinaison]), les lieux des
  *   tuiles chargées pour « Autour de moi » ([lieuxAutour]).
@@ -266,6 +268,8 @@ class CarteMapbox(
                 encore = { styleIgor && styleIgorCharge == cle && perso == null && !secours },
                 // Le site n'a pas rendu le style : le même repli qu'un style refusé par le moteur.
                 siEchec = ::replie,
+                // Ses données sont celles de Mapbox Streets (« mapbox://… ») : gardées, sans signature du site.
+                mapbox = true,
             )
             return
         }
@@ -325,7 +329,11 @@ class CarteMapbox(
         styleDuSite("spare/style.json", mapOf("t" to if (clair) "jour" else "nuit", "b3" to "1"))
     }
 
-    /** La signature des requêtes du moteur : posée seulement pour la carte de secours (par le site), jamais pour Mapbox. */
+    /**
+     * La signature des requêtes du moteur, posée pour ce qui vient du site : la carte de secours, les styles Lagune et
+     * Ardoise d'igor-geo (et leurs polices), un thème d'Igor à moi ; retirée pour Mapbox Standard. Même posée, elle ne
+     * signe que les adresses de la porte du site (Geo.entetes) : jamais les « mapbox://… » ni les tuiles de Mapbox.
+     */
     private fun signe(parLeSite: Boolean) {
         if (parLeSite) {
             if (signature == null) signature = SignatureSite.pose(geo)
@@ -344,20 +352,22 @@ class CarteMapbox(
 
     /**
      * Un style rendu par le site. [encore] : ce style est-il toujours voulu à son arrivée (sinon il est laissé) ;
-     * [siEchec] est appelé si le site ne le rend pas (sans igor-geo : rien n'est appelé).
+     * [siEchec] est appelé si le site ne le rend pas (sans igor-geo : rien n'est appelé). [mapbox] : ses sources
+     * « mapbox://… » sont gardées (styles Lagune et Ardoise seulement ; voir StylesCarte.absolu).
      */
     private fun styleDuSite(
         chemin: String,
         parametres: Map<String, String>,
         encore: () -> Boolean = { true },
         siEchec: (() -> Unit)? = null,
+        mapbox: Boolean = false,
     ) {
         val g = geo ?: return
         scope.launch {
             val texte = runCatching { g.get(chemin, parametres).toString() }.getOrNull()
             if (!encore()) return@launch
             if (texte == null) { siEchec?.invoke(); return@launch }
-            charge(StylesCarte.absolu(texte, g.base))
+            charge(StylesCarte.absolu(texte, g.base, mapbox))
         }
     }
 
