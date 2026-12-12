@@ -164,6 +164,20 @@ class TrajetsEtatTest {
         assertTrue(points.all { it.titre == null })
     }
 
+    @Test fun `a station at the top of a map pitched at 60 degrees is drawn (the pitched view, not the flat one)`() = runTest {
+        // 650 m au nord du centre, au zoom 17 : en haut de l'écran penché à 60°, hors de la vue à plat même élargie (470 m).
+        val haut = """{"type":"Feature","geometry":{"type":"Point","coordinates":[${defense.lon},${defense.lat + 650 / 111_320.0}]},"properties":{"mode":"rer","colour":"#E2231A","badge":"A","refs":"A","lines":"[[\"rer\",\"A\",\"#E2231A\"]]"}}"""
+        val g = GeoTrajets(mutableMapOf("transit/lines" to """{"ok":true,"data":{"lines":[],"stations":[$haut]}}"""))
+        val e = ExplorerEtat(ReglagesCarte(calques = emptySet()))
+        val c = CarteFactice()
+        lance(e, c, g)
+        c.glisse(cam.copy(zoom = 17.0, inclinaison = 60.0)); advanceTimeBy(400); runCurrent()
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        // Tournée vers l'est, la station est hors de l'écran : plus dessinée.
+        c.glisse(cam.copy(zoom = 17.0, cap = 90.0, inclinaison = 60.0)); advanceTimeBy(400); runCurrent()
+        assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
+    }
+
     @Test fun `a station touched opens its sheet, its departures read every 30 s while open`() = runTest {
         val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES, "transit?" to PASSAGES))
         val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.TRANSPORTS)))
