@@ -201,6 +201,8 @@ fun BoxScope.HoteReconnues() {
                 onDeezer = { ouvreDeezer(ctx, r) },
                 onJouer = { l -> ReconnuesTel.ferme(); ReconnuesTel.joue(ctx, r, l) },
                 onNote = { ReconnuesTel.ferme(); ReconnuesTel.ajouteALaNote(ctx, r) },
+                onFavori = { ReconnuesTel.ferme(); ReconnuesTel.demandeAIgor(r, work.igor.commun.musique.DemandeReconnue.FAVORI) },
+                onFile = { ReconnuesTel.ferme(); ReconnuesTel.demandeAIgor(r, work.igor.commun.musique.DemandeReconnue.FILE) },
                 onSupprimer = { ReconnuesTel.supprime(ctx, r) },
             )
         }
