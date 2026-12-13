@@ -72,7 +72,7 @@ class InboxTest {
     @Test fun `an unknown or malformed order is acknowledged and nothing else`() {
         fun order(kind: String, value: String) = parse("ordre", """{"id":"$ID","kind":"$kind","value":$value,"at":5}""")
         for ((k, v) in listOf(
-            "ecran" to "\"demi\"", "ecran" to "1", "luminosite" to "101", "luminosite" to "-1", "luminosite" to "\"50\"", "luminosite" to "12.5",
+            "ecran" to "\"demi\"", "ecran" to "\"veille\"", "ecran" to "1", "luminosite" to "101", "luminosite" to "-1", "luminosite" to "\"50\"", "luminosite" to "12.5",
             "ouvrir" to "\"https://ailleurs.example\"", "ouvrir" to "\"tableau/../x\"", "ouvrir" to "\"tableau/Maison\"", "ouvrir" to "\"tableau/a/b/c\"",
             "ouvrir" to "\"tableau/\"", "ouvrir" to "3", "effacer" to "true",
         )) assertEquals("$k $v", Event.Ignored(ID), order(k, v))
