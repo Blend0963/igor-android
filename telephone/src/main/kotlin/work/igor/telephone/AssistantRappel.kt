@@ -50,6 +50,25 @@ enum class EstAssistant { Oui, Non, Inconnu }
 /** Ce dont l'application se souvient : Igor a été vu assistant ; « Plus tard » dit tant de fois ; ne plus le dire. */
 data class AssistantMemoire(val choisi: Boolean = false, val plusTard: Int = 0, val silence: Boolean = false)
 
+/**
+ * « Assistant prêt / pas prêt » (mur complet, L6) : le geste de l'assistant marche-t-il ? [pret] : oui ; [texte] : ce
+ * qu'il faut faire, dit dans les réglages de l'application.
+ */
+enum class DiagnosticAssistant(val pret: Boolean, val texte: String) {
+    PRET(true, "Prêt : le geste de l'assistant ouvre Igor."),
+    NON_RELIE(false, "Igor est choisi, mais Android n'a pas relié son service : ouvrez le choix de l'assistant, choisissez " +
+        "« Aucun » ou un autre, puis Igor de nouveau."),
+    INCOHERENT(false, "Les réglages d'Android se contredisent (une automatisation comme Tasker a pu n'en changer qu'un) : " +
+        "ouvrez le choix de l'assistant, choisissez « Aucun » ou un autre, puis Igor de nouveau."),
+    PAS_CHOISI(false, "Igor n'est pas l'assistant d'Android."),
+    INCONNU(false, "Android ne laisse pas lire ce réglage sur cet appareil."),
+}
+
+/** Le service de l'assistant relié par Android dans ce processus (IgorVoiceService : onReady, onShutdown). */
+object EtatAssistant {
+    @Volatile var relie: Boolean = false
+}
+
 /** Les règles, sans Android : essayées dans AssistantRappelTest. */
 object AssistantRegles {
     /** « Plus tard » dit ce nombre de fois : la personne a choisi, Igor n'insiste plus. */
@@ -69,6 +88,35 @@ object AssistantRegles {
         roleTenu == true || deMoi(paquet, assistant) || deMoi(paquet, service) -> EstAssistant.Oui
         roleTenu == null && assistant == null && service == null -> EstAssistant.Inconnu
         else -> EstAssistant.Non
+    }
+
+    private fun estService(composant: String?): Boolean = composant?.substringAfter('/', "")?.endsWith("IgorVoiceService") == true
+
+    /**
+     * Le diagnostic du geste : [roleTenu], [assistant], [service] comme [estIgor] ; [relie] : Android a relié le service de
+     * l'assistant d'Igor dans ce processus. Un seul signe contraire suffit à dire « incohérent » : c'est l'état que laisse
+     * une automatisation qui réécrit un seul des réglages (`assistant` ou `voice_interaction_service`) sans le rôle.
+     */
+    fun diagnostic(paquet: String, roleTenu: Boolean?, assistant: String?, service: String?, relie: Boolean): DiagnosticAssistant {
+        if (roleTenu == null && assistant == null && service == null) return DiagnosticAssistant.INCONNU
+        val a = deMoi(paquet, assistant)
+        val s = deMoi(paquet, service)
+        val autreA = !assistant.isNullOrEmpty() && !a
+        val autreS = !service.isNullOrEmpty() && !s
+        return when {
+            !a && !s && roleTenu != true -> DiagnosticAssistant.PAS_CHOISI
+            s -> when {
+                autreA || roleTenu == false -> DiagnosticAssistant.INCOHERENT
+                relie -> DiagnosticAssistant.PRET
+                else -> DiagnosticAssistant.NON_RELIE
+            }
+            // Le service n'est pas Igor : seule la porte ASSIST d'Igor (une activité) fait marcher le geste, sans service.
+            a && !estService(assistant) && !autreS && roleTenu != false -> DiagnosticAssistant.PRET
+            autreA || autreS || a || roleTenu == false -> DiagnosticAssistant.INCOHERENT
+            // Le rôle seul, réglages vides : le service relié décide.
+            relie -> DiagnosticAssistant.PRET
+            else -> DiagnosticAssistant.NON_RELIE
+        }
     }
 
     /** Vu assistant : on s'en souvient, et le compte des « Plus tard » repart de zéro. Sinon rien ne change. */
@@ -123,6 +171,11 @@ object AssistantRappel {
 
     fun lit(ctx: Context): EstAssistant =
         AssistantRegles.estIgor(ctx.packageName, roleTenu(ctx), reglage(ctx, "assistant"), reglage(ctx, "voice_interaction_service"))
+
+    /** « Assistant prêt / pas prêt », pour les réglages de l'application. Jamais d'exception. */
+    fun diagnostic(ctx: Context): DiagnosticAssistant = runCatching {
+        AssistantRegles.diagnostic(ctx.packageName, roleTenu(ctx), reglage(ctx, "assistant"), reglage(ctx, "voice_interaction_service"), EtatAssistant.relie)
+    }.getOrDefault(DiagnosticAssistant.INCONNU)
 
     /** Android vient de lier le service de l'assistant d'Igor : il est choisi (appelé par [IgorVoiceService], téléphone déverrouillé). */
     fun estChoisi(ctx: Context) {

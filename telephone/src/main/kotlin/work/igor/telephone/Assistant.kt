@@ -19,11 +19,19 @@ import android.speech.SpeechRecognizer
 class IgorVoiceService : VoiceInteractionService() {
     override fun onReady() {
         super.onReady()
+        // « Assistant prêt » dans les réglages : Android a relié le service dans ce processus (EtatAssistant).
+        EtatAssistant.relie = true
         // Igor never asks for what is on the screen: neither its text nor a capture is handed to the session.
         setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
         // Android ne lie ce service que pour l'assistant choisi : Igor l'est, on s'en souvient (AssistantRappel.kt).
         // Jamais avant le premier déverrouillage : les préférences ne sont pas encore lisibles.
         if (deverrouille(this)) AssistantRappel.estChoisi(this)
+    }
+
+    /** Android délie le service (un autre assistant choisi, ou Igor retiré) : le geste n'arrive plus à Igor par ici. */
+    override fun onShutdown() {
+        EtatAssistant.relie = false
+        super.onShutdown()
     }
 }
 
@@ -38,7 +46,14 @@ class IgorSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession = IgorSession(this)
 }
 
-/** The session only opens the panel (an activity of its own), then steps aside. */
+/**
+ * The session only opens the panel (an activity of its own), then steps aside.
+ *
+ * Elle se termine ensuite (finish) au lieu de rester cachée : une session seulement cachée reste la « session active »
+ * d'Android, réutilisée au geste suivant ; si le processus d'Igor a été tué entre-temps (batterie, mise à jour), le geste
+ * pouvait tomber sur une session morte jusqu'à ce qu'on resélectionne l'assistant. Terminée, chaque geste en recrée une
+ * neuve (onNewSession). Non vérifié sur le vrai téléphone (L6-rapport.md).
+ */
 class IgorSession(context: Context) : VoiceInteractionSession(context) {
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
@@ -47,6 +62,11 @@ class IgorSession(context: Context) : VoiceInteractionSession(context) {
             startAssistantActivity(Intent(context, AskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         hide()
+    }
+
+    override fun onHide() {
+        super.onHide()
+        runCatching { finish() }
     }
 }
 
