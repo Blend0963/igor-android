@@ -18,6 +18,8 @@ data class Said(
     val ecouteMusique: Boolean = false,
     /** Dit en mode dégradé (Mistral depuis l'appareil, le site injoignable) : un petit signe l'accompagne. */
     val degrade: Boolean = false,
+    /** Les pièces d'Igor sous la réponse (coeur/PiecesIgor.kt) ; null : texte seul. */
+    val composition: work.igor.commun.coeur.Composition? = null,
 )
 
 /**
@@ -88,7 +90,7 @@ class Talk(
                 dite && askSpoken != null -> askSpoken.invoke(q)
                 else -> ask(q)
             }
-            add(Said(false, r.text, r.done, r.scene.map(Card::of), ecouteMusique = r.ecouteMusique))
+            add(Said(false, r.text, r.done, r.scene.map(Card::of), ecouteMusique = r.ecouteMusique, composition = r.composition))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
