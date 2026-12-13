@@ -661,6 +661,7 @@ class MainActivity : FragmentActivity() {
                     onEye = { if (recording) stopRecording(scope) else askMicrophone() },
                     onBack = { LectureVoix.arrete(); screen = Screen.Board }, env = env, icons = b?.icons ?: emptyMap(),
                     extras = rememberExtrasConversation(::dire),
+                    pieces = remember { work.igor.telephone.coeur.pieces.PiecesTelephone.actions(this@MainActivity) { t -> scope.launch { House.talk.say(t) } } },
                 )
                 screen == Screen.Settings -> {
                     @Suppress("UNUSED_EXPRESSION") settingsTick

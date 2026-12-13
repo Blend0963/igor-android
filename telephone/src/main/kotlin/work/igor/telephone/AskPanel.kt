@@ -81,7 +81,11 @@ sealed interface AskState {
     data class Thinking(val question: String) : AskState
     /** [deezer] : le numéro du morceau reconnu chez Deezer (revalidé) : le bouton « Ouvrir dans Deezer ». */
     /** [degrade] : répondu en mode dégradé (Mistral depuis l'appareil, le site injoignable) ; un petit signe le dit. */
-    data class Answered(val question: String, val answer: String, val done: List<String>, val deezer: String? = null, val degrade: Boolean = false) : AskState
+    data class Answered(
+        val question: String, val answer: String, val done: List<String>, val deezer: String? = null, val degrade: Boolean = false,
+        /** Les pièces d'Igor sous la réponse dite (coeur/pieces/) ; la voix ne dit que la phrase. */
+        val composition: work.igor.commun.coeur.Composition? = null,
+    ) : AskState
     data class Failed(val question: String?, val reason: String) : AskState
 }
 
@@ -117,6 +121,7 @@ fun AskPanel(
     onOeil: (Offset) -> Unit = {},
     /** « Ouvrir dans Deezer » touché, avec le numéro du morceau ([AskState.Answered.deezer]). */
     onDeezer: (String) -> Unit = {},
+    pieces: work.igor.telephone.coeur.pieces.ActionsPieces = work.igor.telephone.coeur.pieces.ActionsPieces(),
 ) {
     // In a capture (no clock), everything is drawn as it ends.
     val still = LocalInspectionMode.current
@@ -222,6 +227,7 @@ fun AskPanel(
                         Spacer(Modifier.height(16.dp))
                         BoutonDeezer { onDeezer(n) }
                     }
+                    state.composition?.let { work.igor.telephone.coeur.pieces.CompositionIgor(it, actif = true, actions = pieces, modifier = Modifier.padding(top = 12.dp)) }
                 }
             }
             is AskState.Failed -> {
