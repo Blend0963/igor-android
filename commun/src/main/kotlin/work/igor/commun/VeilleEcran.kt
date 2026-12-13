@@ -35,4 +35,14 @@ object VeilleEcran {
      */
     @Suppress("UNUSED_PARAMETER")
     fun garderAllume(pleinEcran: Boolean, voile: Boolean): Boolean = pleinEcran
+
+    /** Maison éteinte : la tablette rallumée au toucher se revoile après 30 s sans toucher. */
+    const val REVEILLE_MS = 30_000L
+
+    /**
+     * Faut-il remettre le voile ? Seulement quand la maison dort ([sommeil] : le cœur a dit « éteint » et pas encore
+     * « allumé »). Voilée par le bouton « Éteindre l'écran », la tablette rallumée au toucher le reste.
+     */
+    fun revoiler(sommeil: Boolean, voile: Boolean, dernierToucherMs: Long, maintenantMs: Long): Boolean =
+        sommeil && !voile && maintenantMs - dernierToucherMs >= REVEILLE_MS
 }

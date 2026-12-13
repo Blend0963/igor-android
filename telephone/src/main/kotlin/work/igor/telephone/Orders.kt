@@ -47,8 +47,24 @@ object Orders {
     /** La tablette voilée par « maison éteinte » : noire, au plus bas ; un toucher ou l'ordre « allumé » la rallume. */
     val voile: StateFlow<Boolean> = _voile.asStateFlow()
 
+    private val _sommeil = MutableStateFlow(false)
+    /** « Maison éteinte » en cours : le cœur a dit « éteint », pas encore « allumé » (la re-veille de 30 s). */
+    val sommeil: StateFlow<Boolean> = _sommeil.asStateFlow()
+
+    /** Le dernier toucher sur l'écran (horloge `SystemClock.elapsedRealtime`), lu par la re-veille. */
+    @Volatile var dernierToucher: Long = 0L
+        private set
+
+    fun toucher(maintenant: Long) { dernierToucher = maintenant }
+
     /** Le toucher sur le voile : l'écran se rallume, sur place (rien ne part au site). */
-    fun leveVoile() { _voile.value = false }
+    fun leveVoile() { dernierToucher = android.os.SystemClock.elapsedRealtime(); _voile.value = false }
+
+    /** Le bouton « Éteindre l'écran » de la tablette : le voile, sans dire que la maison dort. */
+    fun voileManuel() { _voile.value = true }
+
+    /** La re-veille : maison éteinte, 30 s sans toucher (VeilleEcran.revoiler). */
+    internal fun revoile() { _voile.value = true }
 
     fun load(ctx: Context) {
         val s = Store(ctx.applicationContext)
@@ -67,8 +83,8 @@ object Orders {
             is DeviceOrder.Screen -> {
                 val s = Store(ctx.applicationContext)
                 when (work.igor.commun.VeilleEcran.geste(o.on, s.role, s.vues)) {
-                    work.igor.commun.GesteEcran.REVEILLER -> { _voile.value = false; wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } }
-                    work.igor.commun.GesteEcran.VOILER -> _voile.value = true
+                    work.igor.commun.GesteEcran.REVEILLER -> { _sommeil.value = false; _voile.value = false; wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } }
+                    work.igor.commun.GesteEcran.VOILER -> { _sommeil.value = true; _voile.value = true }
                     work.igor.commun.GesteEcran.VERROUILLER -> lock(ctx)
                 }
             }
