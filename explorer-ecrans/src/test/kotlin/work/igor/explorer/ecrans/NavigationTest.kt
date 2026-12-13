@@ -114,8 +114,9 @@ class NavigationTest {
         val geo = GeoFacticeGuidage().also { g -> garee?.let { g.garee = it } }
         val carte = CarteFactice()
         val dit = mutableListOf<String>()
-        // De nuit (2 h, sans position) : les teintes du tracé ne dépendent pas de l'heure de la machine d'essai.
-        backgroundScope.launch { LiaisonCarte(etat, carte, heureLocale = { 2 }).suis() }
+        // De nuit (2 h sans position, et le soleil d'une nuit de janvier une fois la position connue) : les teintes du
+        // tracé ne dépendent pas de l'heure de la machine d'essai (sans l'horloge, elles viraient au jour vers midi).
+        backgroundScope.launch { LiaisonCarte(etat, carte, horloge = { NUIT }, heureLocale = { 2 }).suis() }
         backgroundScope.launch {
             Navigation(etat, geo, carte, parleur ?: Parleur { dit += it }, memoire, horloge = { testScheduler.currentTime + T0 }, heure = { "12:00" },
                 prochainDepart = depart?.let { d -> { d } }, vitesseReelle = obd).suis()
@@ -928,5 +929,7 @@ class NavigationTest {
     private companion object {
         /** Un instant fixe (le 3 décembre 2026, 18 h UTC). */
         const val T0 = 1_796_320_800_000L
+        /** Une nuit fixe pour le soleil de la carte (le 15 janvier 2026, 2 h UTC). */
+        const val NUIT = 1_768_442_400_000L
     }
 }
