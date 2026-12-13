@@ -119,6 +119,7 @@ object Autoradio {
     private const val CLE_IGNORES = "defauts.ignores"
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
+    private const val CLE_PILOTER_DEEZER = "deezer.piloter"
     private const val CLE_SON_DEMARRAGE = "demarrage.son"
     private const val CARNET_MS = 5 * 60_000L
     private const val APPLICATIONS_MAX = 40
@@ -518,6 +519,20 @@ object Autoradio {
         if (lectureMessages()) add(Interrupteur.LectureAutoMessages)
         if (runCatching { Store(app).homeWanted && Kiosk.homeEnabled(app) }.getOrDefault(false)) add(Interrupteur.EcranAccueil)
         if (sonDemarrage()) add(Interrupteur.SonDemarrage)
+        if (piloteDeezer()) add(Interrupteur.PiloterDeezer)
+    }
+
+    /** L'essai de pilotage de Deezer : éteint au départ. */
+    private fun piloteDeezer(): Boolean = memoire.lit(CLE_PILOTER_DEEZER) == "1"
+
+    /** Un ordre `deezer` du cœur ; suivi seulement le réglage « Piloter Deezer (à essayer) » allumé. */
+    fun deezer(ctx: Context, o: DeviceOrder.Deezer) {
+        if (!work.igor.commun.musique.PiloteDeezer.suit(Store(ctx.applicationContext).role, piloteDeezer())) {
+            Voiture.journal.note("Ordre d'Igor non suivi (${o.label}) : « Piloter Deezer » est éteint.")
+            return
+        }
+        Voiture.journal.note("Ordre d'Igor : ${o.label}")
+        Voiture.journal.note(runCatching { DeezerAutoradio.fait(ctx, o) }.getOrElse { "Deezer : la commande a échoué." })
     }
 
     /** Le son du démarrage (croquis 74, 1.4) : éteint au départ. */
@@ -739,6 +754,7 @@ object Autoradio {
                 _telephone.value = vuTelephone(RemotePhone.state.value, Connection.status.value, allume)
             }
             Interrupteur.SonDemarrage -> memoire.ecrit(CLE_SON_DEMARRAGE, if (allume) "1" else null)
+            Interrupteur.PiloterDeezer -> memoire.ecrit(CLE_PILOTER_DEEZER, if (allume) "1" else null)
         }
     }
 

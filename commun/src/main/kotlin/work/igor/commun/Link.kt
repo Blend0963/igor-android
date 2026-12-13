@@ -68,6 +68,8 @@ sealed interface DeviceOrder {
     data class Obd(val value: String) : DeviceOrder
     /** « Rentrer » (conception « Finir la montre », § 3) : l'itinéraire vers la maison, envoyé à la montre. */
     data class Rentrer(val mode: work.igor.commun.montre.ModeRentrer) : DeviceOrder
+    /** L'essai de pilotage de Deezer sur l'autoradio ([work.igor.commun.musique.PiloteDeezer]) ; [recherche] pour « chercher ». */
+    data class Deezer(val commande: work.igor.commun.musique.CommandeDeezer, val recherche: String? = null) : DeviceOrder
 
     /** In words, for the person (the notification that brings Igor in front). */
     val label: String get() = when (this) {
@@ -83,6 +85,7 @@ sealed interface DeviceOrder {
         is Text -> "Un texte d'Igor"
         is Obd -> if (value == "effacer") "Effacer les défauts de la voiture" else "Relire les défauts de la voiture"
         is Rentrer -> "Rentrer à la maison (${mode.dit})"
+        is Deezer -> "Deezer : " + (recherche?.let { "chercher « $it »" } ?: commande.mot)
     }
 
     companion object {
@@ -140,9 +143,19 @@ internal object Inbox {
             "obd" -> o.str("value")?.takeIf { it in DeviceOrder.OBD_VALUES }?.let(DeviceOrder::Obd)
             // Le site envoie toujours « pied » ou « velo » ; toute autre valeur, ou aucune : seulement acquitté.
             "rentrer" -> work.igor.commun.montre.ModeRentrer.lis(o.str("value"))?.let(DeviceOrder::Rentrer)
+            "deezer" -> deezer(o)
             else -> null
         }
         return order?.let { Event.Order(id, at, it) } ?: Event.Ignored(id)
+    }
+
+    /** « chercher » demande un texte (1 à 200 caractères, sans caractère de contrôle) ; les autres commandes, aucun. */
+    private fun deezer(o: JsonObject): DeviceOrder? {
+        val c = work.igor.commun.musique.CommandeDeezer.lis(o.str("value")) ?: return null
+        if (c != work.igor.commun.musique.CommandeDeezer.CHERCHER) return DeviceOrder.Deezer(c)
+        val t = o.str("texte")?.takeIf { it.length <= work.igor.commun.musique.PiloteDeezer.MAX_RECHERCHE }
+            ?.let { plain(it, work.igor.commun.musique.PiloteDeezer.MAX_RECHERCHE).replace('\n', ' ') }?.takeIf { it.isNotBlank() } ?: return null
+        return DeviceOrder.Deezer(c, t)
     }
 
     /** Bounds only, the site's own ([PositionWire.read]); the age is the car radio's business ([RelayPolicy]). */

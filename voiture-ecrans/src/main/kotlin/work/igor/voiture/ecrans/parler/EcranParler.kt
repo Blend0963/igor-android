@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import work.igor.commun.coeur.PieceIgor
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Oeil
@@ -74,7 +75,11 @@ sealed interface EtatParler {
      * la réponse, qui part avec elle ; rien à toucher.
      */
     /** [degrade] : répondu en mode dégradé (Mistral depuis l'autoradio, le site injoignable) : la ligne du dessous le dit. */
-    data class Repond(val texte: String, val ouiNon: Boolean = false, val deezer: String? = null, val enregistree: Boolean = false, val degrade: Boolean = false) : EtatParler
+    /** [pieces] : les pièces d'Igor montrables en roulant (`musique`, `question` : [PiecesEnRoulant]), en grands boutons. */
+    data class Repond(
+        val texte: String, val ouiNon: Boolean = false, val deezer: String? = null, val enregistree: Boolean = false, val degrade: Boolean = false,
+        val pieces: List<PieceIgor> = emptyList(),
+    ) : EtatParler
     /** Rien entendu, site injoignable… : dit sans bloquer. */
     data class Echec(val texte: String) : EtatParler
 }
@@ -110,6 +115,8 @@ fun EcranParler(
     fermeture: Boolean = false, onFermeture: () -> Unit = {}, modifier: Modifier = Modifier,
     /** « Ouvrir dans Deezer » touché, avec le numéro du morceau ([EtatParler.Repond.deezer]). */
     onDeezer: (String) -> Unit = {},
+    /** Un grand bouton de pièce touché ([EtatParler.Repond.pieces]). */
+    onPiece: (GesteRoulant) -> Unit = {},
 ) {
     val faible = (etat as? EtatParler.Ecoute)?.micro?.faible == true
     Box(
@@ -132,7 +139,7 @@ fun EcranParler(
             is EtatParler.Repond -> Reponse(etat.texte, when {
                 etat.ouiNon -> "dites « oui » ou « non »"
                 etat.degrade -> MODE_DEGRADE_VOITURE
-                else -> ""
+                else -> PiecesEnRoulant.ligneMusique(etat.pieces) ?: ""
             }, Couleurs.texte, disque = etat.deezer != null || etat.enregistree, enregistree = etat.enregistree)
             is EtatParler.Echec -> Reponse(etat.texte, "touchez « Parler à Igor » pour recommencer", Couleurs.ambre)
         }
@@ -140,6 +147,8 @@ fun EcranParler(
             val forme = RoundedCornerShape(14.dp)
             // Après une reconnaissance réussie : le morceau dans Deezer, d'un appui (le texte seul, les couleurs d'Igor).
             val deezer = (etat as? EtatParler.Repond)?.deezer
+            val boutons = (etat as? EtatParler.Repond)?.pieces?.let { PiecesEnRoulant.boutons(it) }.orEmpty()
+            if (boutons.isNotEmpty() && !fermeture) RangeeEnRoulant(boutons, onPiece, Modifier.weight(1f).padding(end = 16.dp))
             if (deezer != null && !fermeture) Row(
                 Modifier.padding(end = 16.dp).height(72.dp).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.texte.copy(alpha = 0.55f), forme)
                     .cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 26.dp),
