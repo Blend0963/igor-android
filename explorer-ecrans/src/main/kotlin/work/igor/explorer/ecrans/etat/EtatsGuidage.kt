@@ -91,8 +91,31 @@ class EtatItineraires {
     /** Aller vers un lieu (la fiche d'un lieu, une station, un parking) : les itinéraires se calculent, la feuille s'ouvre. */
     fun allerVers(lieu: Lieu) = allerVers(lieu.position, lieu.nom.ifBlank { "Ce lieu" })
 
-    /** [mode] : le mode imposé par qui demande (« À pied » depuis une gare) ; null, celui déjà choisi. */
-    fun allerVers(point: PointGeo, nom: String, mode: ModeTrajet? = null) {
+    /**
+     * Un trajet proposé de dehors (l'ordre « destination » d'Igor, touché sur sa notification) : gardé ici jusqu'à ce que
+     * le moteur (Navigation) tourne, qui le prend une fois. Le choix s'ouvre dans ce mode, sans départ automatique.
+     */
+    val demandeExterieure = MutableStateFlow<work.igor.commun.explorer.TrajetDemande?>(null)
+
+    /** Le calcul en cours vient d'un trajet proposé de dehors : aucun compte à rebours ne part seul. */
+    @Volatile internal var sansDepartAuto = false
+
+    fun demandeDeDehors(t: work.igor.commun.explorer.TrajetDemande) { demandeExterieure.value = t }
+
+    /** Pris par le moteur : le mode présélectionné (jamais retenu comme [prefere]), puis le calcul, sans départ seul. */
+    internal fun prendsDemandeExterieure(): Boolean {
+        val t = demandeExterieure.value ?: return false
+        demandeExterieure.value = null
+        allerVers(t.point, t.nom, t.mode, departAuto = false)
+        return true
+    }
+
+    /**
+     * [mode] : le mode imposé par qui demande (« À pied » depuis une gare) ; null, celui déjà choisi.
+     * [departAuto] : faux pour un trajet proposé de dehors (rien ne part sans la personne).
+     */
+    fun allerVers(point: PointGeo, nom: String, mode: ModeTrajet? = null, departAuto: Boolean = true) {
+        sansDepartAuto = !departAuto
         mode?.let { this.mode.value = it }
         destination.value = Destination(point, nom.take(80), emptyList(), emptyList())
         choix.value = emptyList(); choisi.value = 0; erreur.value = null; detail.value = null

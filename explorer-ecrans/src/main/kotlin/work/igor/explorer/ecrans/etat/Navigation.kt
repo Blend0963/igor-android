@@ -255,6 +255,13 @@ class Navigation(
                 if (t is Touche.Long && etat.panneaux.ouvert.value == Panneau.ITINERAIRES) it_.ajouteEtape(t.point, "Étape ${(it_.destination.value?.etapes?.size ?: 0) + 1}")
             }
         }
+        // Un trajet proposé de dehors (la notification « Itinéraire vers … ») : pris dès que le moteur tourne, une fois.
+        // Pendant un guidage, elle est laissée de côté : le guidage en cours n'est jamais coupé par une notification.
+        launch {
+            it_.demandeExterieure.collect {
+                if (it != null) { if (gu.actif.value) it_.demandeExterieure.value = null else it_.prendsDemandeExterieure() }
+            }
+        }
         launch { while (true) { chaqueSeconde(); delay(1000) } }
         launch { while (true) { delay(1000); estimeSansGps(this) } }
         launch { while (true) { if (!gu.actif.value) regardeLeDepart(); delay(30_000) } }
@@ -309,7 +316,8 @@ class Navigation(
         dessineChoix(cadre = true)
         // Sans geste, le premier part au bout de 10 s, compté à l'écran ; un choix touché relance le compte pour lui.
         // En transports, rien ne part seul (croquis 122) : on regarde les options, on ouvre la sienne, on démarre.
-        if (mode != ModeTrajet.TRANSPORTS) lanceDepart(this@coroutineScope)
+        // Un trajet proposé par Igor (l'ordre « destination ») non plus : la personne choisit et part elle-même.
+        if (mode != ModeTrajet.TRANSPORTS && !it_.sansDepartAuto) lanceDepart(this@coroutineScope)
         // Les radars et le gazole sur chaque chemin, la météo de chacun : quand ils arrivent.
         opts.forEachIndexed { i, o ->
             launch {

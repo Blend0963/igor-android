@@ -103,6 +103,8 @@ object Orders {
             // L'essai de pilotage de Deezer : l'autoradio seul, réglage allumé (Autoradio.deezer le vérifie).
             is DeviceOrder.Deezer -> if (DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.voiture.Autoradio.deezer(ctx, o)
             is DeviceOrder.Rentrer -> if (!DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.montre.RentrerMontre.lance(ctx, o.mode)
+            // « Itinéraire vers … » : une notification qui ouvre le choix du trajet dans Explorer (téléphone seulement).
+            is DeviceOrder.Destination -> work.igor.telephone.guidage.DestinationNotification.montre(ctx, o.trajet)
         }
     }
 
