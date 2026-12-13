@@ -278,4 +278,26 @@ object Kiosk {
 
     /** Oublié (désappairé) : plus d'écran d'accueil. */
     fun off(ctx: Context) = setHome(ctx, false)
+
+    /** Android lance-t-il Igor au bouton Accueil ? (null : illisible) */
+    fun parDefaut(ctx: Context): Boolean? = runCatching {
+        val accueil = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        ctx.packageManager.resolveActivity(accueil, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == ctx.packageName
+    }.getOrNull()
+
+    /** Où en est l'écran d'accueil, pour la page de la tablette. */
+    fun etat(ctx: Context): work.igor.commun.EtatAccueil = work.igor.commun.EcranAccueil.etat(homeEnabled(ctx), parDefaut(ctx))
+
+    /**
+     * Le réglage d'Android où se choisit l'application d'accueil : « Application d'accueil » (HOME_SETTINGS), sinon les
+     * applications par défaut, sinon les réglages. Faux si aucun ne s'ouvre.
+     */
+    fun ouvreReglage(ctx: Context): Boolean {
+        val essais = listOfNotNull(
+            Intent(android.provider.Settings.ACTION_HOME_SETTINGS),
+            if (android.os.Build.VERSION.SDK_INT >= 24) Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) else null,
+            Intent(android.provider.Settings.ACTION_SETTINGS),
+        )
+        return essais.any { i -> runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false) }
+    }
 }

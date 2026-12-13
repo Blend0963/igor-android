@@ -457,6 +457,16 @@ object DeviceRules {
     fun notificationId(id: String): Int = 1_000 + (id.hashCode() and 0x3fffffff)
 }
 
+/**
+ * Où en est l'écran d'accueil de la tablette, tel qu'Android le voit (mur complet, L6) ; [bouton] : « En faire l'écran
+ * d'accueil » est proposé.
+ */
+enum class EtatAccueil(val texte: String, val bouton: Boolean) {
+    ACCUEIL("Igor est l'écran d'accueil de cette tablette.", false),
+    A_CHOISIR("Igor est proposé à Android : choisissez-le comme « Application d'accueil ».", true),
+    AUTRE("Igor n'est pas l'écran d'accueil de cette tablette.", true),
+}
+
 /** Ce que fait le toggle « Écran d'accueil ». */
 enum class GesteAccueil { Allumer, Eteindre, ChoisirCode }
 
@@ -476,4 +486,11 @@ object EcranAccueil {
 
     /** Retirer le verrou laisserait la tablette sans sortie gardée : refusé tant que son écran d'accueil est voulu. */
     fun verrouRetirable(modeTablette: Boolean, accueilVoulu: Boolean): Boolean = !(modeTablette && accueilVoulu)
+
+    /** [declare] : l'alias « Accueil » est allumé ; [parDefaut] : Android lance Igor au bouton Accueil (null : illisible). */
+    fun etat(declare: Boolean, parDefaut: Boolean?): EtatAccueil = when {
+        parDefaut == true -> EtatAccueil.ACCUEIL
+        declare -> EtatAccueil.A_CHOISIR
+        else -> EtatAccueil.AUTRE
+    }
 }
