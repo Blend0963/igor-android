@@ -24,6 +24,23 @@ class ClientPiecesTest {
         assertEquals("""{"jeton":"$jeton","confirme":true}""", p.appels[1].third)
     }
 
+    @Test fun laConfirmationRenvoieLeNonceDeLaQuestion() = runTest {
+        val nonce = "NoNcE_0123456789abcdef"
+        val jeton = "JetonDuNonce0123456789"
+        val p = FaussePorte(200 to """{"ok":false,"confirmer":"Ouvrir « Portail » ?","nonce":"$nonce"}""", 200 to """{"ok":true,"etats":[]}""")
+        val c = ClientPieces(p)
+        assertEquals(ResultatAgir.AConfirmer("Ouvrir « Portail » ?"), c.agir(jeton))
+        // Un autre client (le branchement en crée un par toucher) retrouve le nonce du même jeton.
+        assertEquals(ResultatAgir.Fait(null, emptyMap()), ClientPieces(p).agir(jeton, confirme = true))
+        assertEquals("""{"jeton":"$jeton","confirme":true,"nonce":"$nonce"}""", p.appels[1].third)
+    }
+
+    @Test fun uneQuestionReposeeApresConfirmationEstRendue() = runTest {
+        // Le nonce a expiré (30 s) : le cœur repose la question, elle revient comme une question.
+        val p = FaussePorte(200 to """{"ok":false,"confirmer":"Ouvrir « Portail » ?","nonce":"NoNcE_0123456789abcdeX"}""")
+        assertEquals(ResultatAgir.AConfirmer("Ouvrir « Portail » ?"), ClientPieces(p).agir("UnAutreJeton0123456789", confirme = true))
+    }
+
     @Test fun agirRefusEnMots() = runTest {
         val cas = listOf(
             404 to "Ce bouton n'est plus valable.", 403 to "Ce n'est pas permis ici.", 429 to "Trop de touches : attendez un peu.",

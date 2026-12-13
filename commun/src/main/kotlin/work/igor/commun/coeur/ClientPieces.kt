@@ -8,7 +8,10 @@ import work.igor.commun.SiteException
 sealed interface ResultatAgir {
     /** Fait ; [etats] : les états relus après l'action (`entite → etat`), ceux que l'appareil lit. */
     data class Fait(val message: String?, val etats: Map<String, String>) : ResultatAgir
-    /** Une action lourde : la question à poser ; le même jeton repart avec `confirme: true`. */
+    /**
+     * Une action lourde : la question à poser ; le même jeton repart avec `confirme: true` et le `nonce` de la question
+     * (30 s, gardé par [ClientPieces] pour ce jeton ; sans lui, le cœur repose la question).
+     */
     data class AConfirmer(val question: String) : ResultatAgir
     data class Refus(val texte: String) : ResultatAgir
 }
@@ -21,7 +24,8 @@ sealed interface ResultatAgir {
 class ClientPieces(private val porte: Porte) {
     suspend fun agir(jeton: String, confirme: Boolean = false): ResultatAgir {
         if (!PiecesIgor.JETON.matches(jeton)) return ResultatAgir.Refus(PERIME)
-        val corps = CoeurWire.corps("jeton" to JsonPrimitive(jeton), "confirme" to if (confirme) JsonPrimitive(true) else null)
+        val nonce = if (confirme) prendreNonce(jeton) else null
+        val corps = CoeurWire.corps("jeton" to JsonPrimitive(jeton), "confirme" to if (confirme) JsonPrimitive(true) else null, "nonce" to nonce?.let { JsonPrimitive(it) })
         val a = try { porte.appel("POST", AGIR, corps) } catch (e: SiteException) { return ResultatAgir.Refus(e.message ?: INJOIGNABLE) }
         val o = runCatching { CoeurWire.objet(a.body) }.getOrNull()
         if (a.status == 200 && o != null) {
@@ -32,7 +36,10 @@ class ClientPieces(private val porte: Porte) {
                 }.toMap()
                 return ResultatAgir.Fait(o.texte("message", 120)?.let { PiecesIgor.propre(it, 120) }?.ifEmpty { null }, etats)
             }
-            if (!confirme) o.texte("confirmer", 160)?.let { PiecesIgor.propre(it, 160) }?.ifEmpty { null }?.let { return ResultatAgir.AConfirmer(it) }
+            o.texte("confirmer", 160)?.let { PiecesIgor.propre(it, 160) }?.ifEmpty { null }?.let {
+                o.texte("nonce", 22)?.takeIf { n -> PiecesIgor.JETON.matches(n) }?.let { n -> garderNonce(jeton, n) }
+                return ResultatAgir.AConfirmer(it)
+            }
         }
         return ResultatAgir.Refus(refus(a.status, o?.texte("error", 40)))
     }
@@ -45,6 +52,14 @@ class ClientPieces(private val porte: Porte) {
     }
 
     companion object {
+        /** Le nonce de la dernière question de chaque jeton (quelques-uns, en mémoire seulement). */
+        private val nonces = LinkedHashMap<String, String>()
+        private fun garderNonce(jeton: String, nonce: String) = synchronized(nonces) {
+            nonces.remove(jeton); nonces[jeton] = nonce
+            while (nonces.size > 16) nonces.remove(nonces.keys.first())
+        }
+        private fun prendreNonce(jeton: String): String? = synchronized(nonces) { nonces.remove(jeton) }
+
         const val AGIR = "/site/app/pieces/agir"
         const val METEO = "/site/app/pieces/meteo"
         const val PERIME = "Ce bouton n'est plus valable."
