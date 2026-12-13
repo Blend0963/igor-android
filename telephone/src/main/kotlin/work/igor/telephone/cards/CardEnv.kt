@@ -59,6 +59,11 @@ data class CardEnv(
      * (la tablette, le mur, les captures du tableau).
      */
     val sousLecteur: (@Composable (lecteur: String) -> Unit)? = null,
+    /**
+     * Le son de la maison par le site (`/site/app/son`, contrat « son et tablette » § 4) ; null : la carte son garde
+     * l'ancien chemin par les entités (les captures, un appareil non appairé).
+     */
+    val son: work.igor.commun.son.SourceSon? = null,
 )
 
 val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte)

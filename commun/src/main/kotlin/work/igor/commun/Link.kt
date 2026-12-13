@@ -402,10 +402,25 @@ object DeviceRules {
      * L'application comme écran d'accueil d'Android : la tablette et l'autoradio, et seulement à la demande. L'autoradio
      * garde une sortie vers son lanceur d'origine (« Plus », « Ancien écran d'accueil »).
      */
-    fun homeScreen(role: String?, wanted: Boolean): Boolean = (role == TABLET || role == CAR) && wanted
+    fun homeScreen(role: String?, wanted: Boolean, vues: Boolean = false): Boolean = (modeTablette(role, vues) || role == CAR) && wanted
 
     /** Full screen, always on, the way out behind the eye and the lock. */
     fun kiosk(role: String?): Boolean = role == TABLET
+
+    /**
+     * Le rôle qui décide du mode de l'appareil : celui donné à l'appairage quand le site le dit (`roleAppaire`), sinon
+     * le rôle actuel. La clé retirée change le rôle actuel (« tablette-verrouillee »), jamais le mode de la tablette.
+     */
+    fun roleDuMode(role: String?, roleAppaire: String?): String? = roleAppaire?.takeIf { it.isNotBlank() } ?: role
+
+    /** Le mode tablette (l'écran d'accueil possible, la section « Tablette ») : le rôle tablette, ou des vues imposées. */
+    fun modeTablette(role: String?, vues: Boolean): Boolean = role == TABLET || vues
+
+    /** « Maison verrouillée · remettez la clé » : la clé de la maison est retirée (le site le dit dans /me). */
+    fun maisonVerrouillee(me: Me?): Boolean = me?.verrouillee == true
+
+    /** Pendant le verrou, /me est relu à ce rythme (et à chaque reconnexion du flux). */
+    const val RELIRE_VERROU_MS = 10_000L
 
     /** Ses tuiles remplissent tout l'écran, sans largeur de lecture ni rien autour (la tablette, l'autoradio). */
     fun fillsScreen(role: String?): Boolean = role == TABLET || role == CAR
@@ -416,4 +431,25 @@ object DeviceRules {
 
     /** A message's notification number: stable, and above those the application keeps for itself (under 1000). */
     fun notificationId(id: String): Int = 1_000 + (id.hashCode() and 0x3fffffff)
+}
+
+/** Ce que fait le toggle « Écran d'accueil ». */
+enum class GesteAccueil { Allumer, Eteindre, ChoisirCode }
+
+/**
+ * L'écran d'accueil de la tablette : sa sortie est gardée par le verrou de l'application. L'allumer sans verrou ouvre
+ * d'abord le choix du code, puis l'allume (aucun message qui refuse).
+ */
+object EcranAccueil {
+    fun geste(allumer: Boolean, verrou: Boolean): GesteAccueil = when {
+        !allumer -> GesteAccueil.Eteindre
+        verrou -> GesteAccueil.Allumer
+        else -> GesteAccueil.ChoisirCode
+    }
+
+    /** Le code a été choisi pour l'écran d'accueil ([attendu]) : il s'allume ; un choix abandonné, rien. */
+    fun allumerApresCode(attendu: Boolean, codeChoisi: Boolean): Boolean = attendu && codeChoisi
+
+    /** Retirer le verrou laisserait la tablette sans sortie gardée : refusé tant que son écran d'accueil est voulu. */
+    fun verrouRetirable(modeTablette: Boolean, accueilVoulu: Boolean): Boolean = !(modeTablette && accueilVoulu)
 }
