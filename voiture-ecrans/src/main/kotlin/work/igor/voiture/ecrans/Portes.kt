@@ -165,6 +165,8 @@ enum class Interrupteur {
     DemarrerSeul, FiletDeSecurite, EcranAccueil, SonDemarrage,
     /** Cet écran. */
     EcranAllume,
+    /** L'essai de pilotage de Deezer par les commandes média d'Android (ordre `deezer` du cœur) ; éteint au départ. */
+    PiloterDeezer,
 }
 
 /** Une application de l'autoradio ; [genre] choisit son pictogramme (jamais un logo). [raccourci] : sur l'écran Route. */

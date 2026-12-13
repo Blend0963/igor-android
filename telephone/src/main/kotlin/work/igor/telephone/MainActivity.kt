@@ -300,7 +300,7 @@ class MainActivity : FragmentActivity() {
         Orders.load(this)
         // Igor's brightness, on this window only, when followed.
         lifecycleScope.launch {
-            combine(Orders.brightness, Orders.followBrightness) { p, f -> DeviceRules.windowBrightness(p, f) }.collect { v ->
+            combine(Orders.brightness, Orders.followBrightness, Orders.voile) { p, f, voile -> work.igor.commun.VeilleEcran.luminosite(voile, DeviceRules.windowBrightness(p, f)) }.collect { v ->
                 window.attributes = window.attributes.apply { screenBrightness = v }
             }
         }
@@ -358,6 +358,8 @@ class MainActivity : FragmentActivity() {
                     Paired(onForget = oublie)
                 }
             }
+            // « Maison éteinte » : le voile de la tablette, par-dessus tout (Orders.voile).
+            VoileMaisonEteinte()
         }
     }
 
@@ -521,10 +523,12 @@ class MainActivity : FragmentActivity() {
         }
         // L'écran d'accueil allumé sans verrou : le code d'abord, puis il s'allume.
         var accueilApresCode by remember { mutableStateOf(false) }
-        LaunchedEffect(fullScreen, ecranAllume) {
+        val voile by Orders.voile.collectAsState()
+        LaunchedEffect(fullScreen, ecranAllume, voile) {
             // The tablet: its screen stays on, nothing around it (the compat controller keeps to each Android's way).
+            // Voilée par « maison éteinte » : toujours allumée, noire et au plus bas (le toucher la rallume).
             val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            if (fullScreen && ecranAllume != false) window.addFlags(keep) else window.clearFlags(keep)
+            if (work.igor.commun.VeilleEcran.garderAllume(fullScreen && ecranAllume != false, voile)) window.addFlags(keep) else window.clearFlags(keep)
             // Tenu ensuite : recaché au retour du focus, au retour devant, et (Android 11 et moins) 2 s après leur retour.
             pleinEcran(fullScreen)
         }
@@ -661,6 +665,7 @@ class MainActivity : FragmentActivity() {
                     onEye = { if (recording) stopRecording(scope) else askMicrophone() },
                     onBack = { LectureVoix.arrete(); screen = Screen.Board }, env = env, icons = b?.icons ?: emptyMap(),
                     extras = rememberExtrasConversation(::dire),
+                    pieces = remember { work.igor.telephone.coeur.pieces.PiecesTelephone.actions(this@MainActivity) { t -> scope.launch { House.talk.say(t) } } },
                 )
                 screen == Screen.Settings -> {
                     @Suppress("UNUSED_EXPRESSION") settingsTick

@@ -167,6 +167,8 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
         onTape = { e = e.tape(it) },
         onEnvoyer = { envoie() },
         onRepondreSondage = { t -> envoie(e.repond(t, System.currentTimeMillis())) },
+        // Les pièces d'Igor : ✦, question et formulaire partent comme un sondage répondu.
+        pieces = remember { work.igor.telephone.coeur.pieces.PiecesTelephone.actions(ctx) { t -> envoie(e.repond(t, System.currentTimeMillis())) } },
         onPreRemplir = { e = e.preRemplit(it) },
         onArreter = {
             envoi?.cancel()

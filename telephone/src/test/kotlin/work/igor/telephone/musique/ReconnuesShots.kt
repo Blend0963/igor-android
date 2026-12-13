@@ -101,11 +101,11 @@ class ReconnuesShots {
     }
 
     /** La fiche d'un morceau (commun au croquis). */
-    @Test fun fiche() = paparazzi.snapshot { SurLaPage { FicheReconnueVue(liste[0], maintenant, zone, listOf(salon)) } }
+    @Test fun fiche() = paparazzi.snapshot { SurLaPage { FicheReconnueVue(liste[0], maintenant, zone, listOf(salon), onFavori = {}, onFile = {}) } }
 
-    /** Plusieurs lecteurs montrés : l'appui sur « Jouer sur une enceinte » déplie le choix. */
+    /** Plusieurs lecteurs montrés : l'appui sur « Jouer à la maison » déplie le choix. */
     @Test fun ficheChoixLecteur() = paparazzi.snapshot {
-        SurLaPage { FicheReconnueVue(liste[0], maintenant, zone, listOf(salon, LecteurMontre("media_player.cuisine", "Radio de la cuisine")), choix = true) }
+        SurLaPage { FicheReconnueVue(liste[0], maintenant, zone, listOf(salon, LecteurMontre("media_player.cuisine", "Radio de la cuisine")), choix = true, onFavori = {}, onFile = {}) }
     }
 
     /** Sans numéro Deezer : la recherche ; aucun lecteur montré : pas de « Jouer ». */

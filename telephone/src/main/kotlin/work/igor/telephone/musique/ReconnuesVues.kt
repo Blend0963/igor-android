@@ -102,6 +102,8 @@ internal object Pictos {
     const val SUPPRIMER = "M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z"
     const val OUVRIR = "M5,17.59L15.59,7H9V5H19V15H17V8.41L6.41,19L5,17.59Z"
     const val ENCEINTE = "M12,12A3,3 0 0,0 9,15A3,3 0 0,0 12,18A3,3 0 0,0 15,15A3,3 0 0,0 12,12M12,20A5,5 0 0,1 7,15A5,5 0 0,1 12,10A5,5 0 0,1 17,15A5,5 0 0,1 12,20M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8C10.89,8 10,7.1 10,6C10,4.89 10.89,4 12,4M17,2H7C5.89,2 5,2.89 5,4V20A2,2 0 0,0 7,22H17A2,2 0 0,0 19,20V4C19,2.89 18.1,2 17,2Z"
+    const val ETOILE = "M12,15.39L8.24,17.66L9.23,13.38L5.91,10.5L10.29,10.13L12,6.09L13.71,10.13L18.09,10.5L14.77,13.38L15.76,17.66M22,9.24L14.81,8.63L12,2L9.19,8.63L2,9.24L7.45,13.97L5.82,21L12,17.27L18.18,21L16.54,13.97L22,9.24Z"
+    const val FILE = "M3 16H10V14H3M18 14V10H16V14H12V16H16V20H18V16H22V14M14 6H3V8H14M14 10H3V12H14V10Z"
     const val NOTE = "M5,3C3.89,3 3,3.89 3,5V19C3,20.11 3.89,21 5,21H19C20.11,21 21,20.11 21,19V5C21,3.89 20.11,3 19,3H5M5,5H19V19H5V5M7,7V9H17V7H7M7,11V13H17V11H7M7,15V17H14V15H7Z"
     const val LOUPE = "M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z"
     const val POINTS = "M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z"
@@ -366,7 +368,8 @@ private fun LignePage(r: Reconnue, zone: ZoneId, onClick: () -> Unit, onSupprime
 }
 
 /**
- * La fiche d'un morceau (commun au croquis) : Deezer, « Jouer sur … », la note « Musiques à écouter », supprimer.
+ * La fiche d'un morceau (commun au croquis) : Deezer, « Jouer à la maison », « Ajouter à mes favoris » et « Mettre dans
+ * la file » (demandés à Igor, [onFavori] et [onFile] ; null : pas proposés), la note « Musiques à écouter », supprimer.
  * [lecteurs] : ceux que l'application montre déjà ; aucun, pas de « Jouer » ; un seul, il joue d'un appui ; plusieurs,
  * l'appui déplie le choix ([choix] : déplié d'emblée, pour les captures).
  */
@@ -374,6 +377,7 @@ private fun LignePage(r: Reconnue, zone: ZoneId, onClick: () -> Unit, onSupprime
 fun FicheReconnueVue(
     r: Reconnue, maintenant: Long, zone: ZoneId, lecteurs: List<LecteurMontre>, choix: Boolean = false,
     onDeezer: () -> Unit = {}, onJouer: (LecteurMontre) -> Unit = {}, onNote: () -> Unit = {}, onSupprimer: () -> Unit = {},
+    onFavori: (() -> Unit)? = null, onFile: (() -> Unit)? = null,
 ) {
     var deplie by remember(r.id) { mutableStateOf(choix) }
     Column(
@@ -397,9 +401,9 @@ fun FicheReconnueVue(
         Action(Pictos.OUVRIR, "Ouvrir dans Deezer", if (r.deezer == null) "recherche « ${r.titre} »" else null, onClick = onDeezer)
         when (lecteurs.size) {
             0 -> Unit
-            1 -> Action(Pictos.ENCEINTE, "Jouer sur l'enceinte", lecteurs[0].nom) { onJouer(lecteurs[0]) }
+            1 -> Action(Pictos.ENCEINTE, "Jouer à la maison", lecteurs[0].nom) { onJouer(lecteurs[0]) }
             else -> {
-                Action(Pictos.ENCEINTE, "Jouer sur une enceinte", if (deplie) "choisissez le lecteur" else "${lecteurs.size} lecteurs") { deplie = !deplie }
+                Action(Pictos.ENCEINTE, "Jouer à la maison", if (deplie) "choisissez l'enceinte" else "${lecteurs.size} enceintes") { deplie = !deplie }
                 if (deplie) lecteurs.forEach { l ->
                     Text(
                         l.nom, style = st.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -409,6 +413,8 @@ fun FicheReconnueVue(
                 }
             }
         }
+        onFavori?.let { Action(Pictos.ETOILE, "Ajouter à mes favoris", "demandé à Igor", onClick = it) }
+        onFile?.let { Action(Pictos.FILE, "Mettre dans la file", "la musique de la maison, demandé à Igor", onClick = it) }
         Action(Pictos.NOTE, "Ajouter à « ${MusiquesAEcouter.TITRE} »", "une note de l'onglet Notes", onClick = onNote)
         Action(Pictos.SUPPRIMER, "Supprimer", null, IgorColors.rouge, onClick = onSupprimer)
     }

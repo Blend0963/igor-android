@@ -43,6 +43,13 @@ object Orders {
     private val _follow = MutableStateFlow(true)
     val followBrightness: StateFlow<Boolean> = _follow.asStateFlow()
 
+    private val _voile = MutableStateFlow(false)
+    /** La tablette voilée par « maison éteinte » : noire, au plus bas ; un toucher ou l'ordre « allumé » la rallume. */
+    val voile: StateFlow<Boolean> = _voile.asStateFlow()
+
+    /** Le toucher sur le voile : l'écran se rallume, sur place (rien ne part au site). */
+    fun leveVoile() { _voile.value = false }
+
     fun load(ctx: Context) {
         val s = Store(ctx.applicationContext)
         _brightness.value = s.brightness
@@ -56,7 +63,15 @@ object Orders {
 
     fun run(ctx: Context, o: DeviceOrder) {
         when (o) {
-            is DeviceOrder.Screen -> if (o.on) { wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } } else lock(ctx)
+            // « Maison éteinte » (le cœur) : la tablette se voile, le téléphone se verrouille ; « allumé » rallume tout.
+            is DeviceOrder.Screen -> {
+                val s = Store(ctx.applicationContext)
+                when (work.igor.commun.VeilleEcran.geste(o.on, s.role, s.vues)) {
+                    work.igor.commun.GesteEcran.REVEILLER -> { _voile.value = false; wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } }
+                    work.igor.commun.GesteEcran.VOILER -> _voile.value = true
+                    work.igor.commun.GesteEcran.VERROUILLER -> lock(ctx)
+                }
+            }
             is DeviceOrder.Brightness -> {
                 Store(ctx.applicationContext).brightness = o.percent
                 _brightness.value = o.percent
@@ -69,6 +84,8 @@ object Orders {
             // La voiture : suivi par l'autoradio seulement ; ailleurs, l'ordre est acquitté et rien ne se passe.
             is DeviceOrder.Obd -> if (DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.voiture.Autoradio.ordre(ctx, o)
             // « Rentrer » (la montre) : le site ne l'envoie qu'aux téléphones « tout » ; jamais suivi par l'autoradio.
+            // L'essai de pilotage de Deezer : l'autoradio seul, réglage allumé (Autoradio.deezer le vérifie).
+            is DeviceOrder.Deezer -> if (DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.voiture.Autoradio.deezer(ctx, o)
             is DeviceOrder.Rentrer -> if (!DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.montre.RentrerMontre.lance(ctx, o.mode)
         }
     }
