@@ -33,4 +33,15 @@ class VeilleEcranTest {
         assertEquals(Event.Order("o-1", 5, DeviceOrder.Screen(false)), ordre("off"))
         assertEquals(Event.Order("o-1", 5, DeviceOrder.Screen(true)), ordre("on"))
     }
+
+    @Test fun maisonEteinteLaTabletteSeRevoileApres30sSansToucher() {
+        // Rallumée au toucher pendant que la maison dort : de nouveau voilée 30 s après le dernier toucher.
+        assertFalse(VeilleEcran.revoiler(sommeil = true, voile = false, dernierToucherMs = 1_000, maintenantMs = 30_999))
+        assertTrue(VeilleEcran.revoiler(sommeil = true, voile = false, dernierToucherMs = 1_000, maintenantMs = 31_000))
+        // La maison ne dort pas (le bouton « Éteindre l'écran », ou le cœur a dit « allumé ») : rallumée pour de bon.
+        assertFalse(VeilleEcran.revoiler(sommeil = false, voile = false, dernierToucherMs = 0, maintenantMs = 999_999))
+        // Déjà voilée : rien à faire.
+        assertFalse(VeilleEcran.revoiler(sommeil = true, voile = true, dernierToucherMs = 0, maintenantMs = 999_999))
+        assertEquals(30_000L, VeilleEcran.REVEILLE_MS)
+    }
 }

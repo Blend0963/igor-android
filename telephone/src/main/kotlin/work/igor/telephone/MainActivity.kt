@@ -95,6 +95,12 @@ import work.igor.commun.horsligne.SuiviMaison
 private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre, Meteo, Reconnues }
 
 class MainActivity : FragmentActivity() {
+    /** Chaque toucher, pour la re-veille de 30 s de « maison éteinte » (Orders.dernierToucher). */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) Orders.toucher(android.os.SystemClock.elapsedRealtime())
+        return super.dispatchTouchEvent(ev)
+    }
+
     private var locked by mutableStateOf(false)
     private val recorder by lazy { Recorder(applicationContext) }
     private var recording by mutableStateOf(false)
