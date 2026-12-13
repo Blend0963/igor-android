@@ -57,4 +57,17 @@ class SettingsShots {
             positionAndCar = { PositionAndCarSection("tablette", true, position = { PositionSettingsView(true, LocationGrant.Always, null, {}, {}, null) }, relay = {}) },
         )
     }
+
+    /** La page de la tablette en tête (mur complet, L6) : pas encore l'écran d'accueil, le bouton qui y mène. */
+    @Test fun tabletteAccueilAChoisir() = paparazzi.snapshot {
+        SettingsView(
+            phone.copy(device = "Tablette", role = "tablette", tablet = true, home = false, lock = LockMode.None, accueil = work.igor.commun.EtatAccueil.AUTRE),
+            SettingsActions(),
+        )
+    }
+
+    /** L'assistant du téléphone : pas prêt (réglages d'Android contradictoires), et le bouton qui rouvre le choix. */
+    @Test fun assistantPasPret() = paparazzi.snapshot {
+        SettingsView(phone.copy(assistant = DiagnosticAssistant.INCOHERENT, assistantReminder = true), SettingsActions())
+    }
 }

@@ -157,8 +157,7 @@ fun BoardView(
             }
         }
         if (quiet && freshness != Freshness.Live) NotLiveDot()
-        // La tablette : « Éteindre l'écran », en bas à droite (le voile ; un toucher rallume).
-        if (quiet) BoutonVeille(Modifier.align(Alignment.BottomEnd).navigationBarsPadding())
+        // La tablette : « Éteindre l'écran » est dans sa barre du bas (BarreTablette), plus posé sur les tuiles.
     } }
 }
 

@@ -107,4 +107,19 @@ class TabletteVerrouTest {
         val ancienne = CopieMaison(me("tablette", ""), null, emptyList(), 5).texte()
         assertNull(CopieMaison.lis(ancienne)!!.me.roleAppaire)
     }
+
+    @Test fun `l'etat de l'ecran d'accueil se dit tel qu'Android le voit`() {
+        // Android lance Igor au bouton Accueil : c'est fait, quoi qu'on ait voulu.
+        assertEquals(EtatAccueil.ACCUEIL, EcranAccueil.etat(declare = true, parDefaut = true))
+        // Proposé à Android (l'alias allumé), pas encore choisi : il reste à le choisir dans Android.
+        assertEquals(EtatAccueil.A_CHOISIR, EcranAccueil.etat(declare = true, parDefaut = false))
+        assertEquals(EtatAccueil.A_CHOISIR, EcranAccueil.etat(declare = true, parDefaut = null))
+        assertEquals(EtatAccueil.AUTRE, EcranAccueil.etat(declare = false, parDefaut = false))
+        assertEquals(EtatAccueil.AUTRE, EcranAccueil.etat(declare = false, parDefaut = null))
+        for (e in EtatAccueil.entries) assertTrue(e.texte.isNotBlank())
+        // Le bouton « En faire l'écran d'accueil » tant qu'Igor ne l'est pas.
+        assertFalse(EtatAccueil.ACCUEIL.bouton)
+        assertTrue(EtatAccueil.A_CHOISIR.bouton)
+        assertTrue(EtatAccueil.AUTRE.bouton)
+    }
 }

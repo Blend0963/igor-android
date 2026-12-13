@@ -70,6 +70,11 @@ sealed interface DeviceOrder {
     data class Rentrer(val mode: work.igor.commun.montre.ModeRentrer) : DeviceOrder
     /** L'essai de pilotage de Deezer sur l'autoradio ([work.igor.commun.musique.PiloteDeezer]) ; [recherche] pour « chercher ». */
     data class Deezer(val commande: work.igor.commun.musique.CommandeDeezer, val recherche: String? = null) : DeviceOrder
+    /**
+     * « Itinéraire vers … » (contrat L3 ↔ L6) : une notification qui ouvre le choix du trajet dans Explorer, mode
+     * présélectionné ; rien ne part seul. Le site ne l'envoie qu'aux téléphones « tout » du propriétaire.
+     */
+    data class Destination(val trajet: work.igor.commun.explorer.TrajetDemande) : DeviceOrder
 
     /** In words, for the person (the notification that brings Igor in front). */
     val label: String get() = when (this) {
@@ -86,6 +91,7 @@ sealed interface DeviceOrder {
         is Obd -> if (value == "effacer") "Effacer les défauts de la voiture" else "Relire les défauts de la voiture"
         is Rentrer -> "Rentrer à la maison (${mode.dit})"
         is Deezer -> "Deezer : " + (recherche?.let { "chercher « $it »" } ?: commande.mot)
+        is Destination -> work.igor.commun.explorer.TrajetsDemandes.titre(trajet)
     }
 
     companion object {
@@ -144,6 +150,8 @@ internal object Inbox {
             // Le site envoie toujours « pied » ou « velo » ; toute autre valeur, ou aucune : seulement acquitté.
             "rentrer" -> work.igor.commun.montre.ModeRentrer.lis(o.str("value"))?.let(DeviceOrder::Rentrer)
             "deezer" -> deezer(o)
+            // Lu strictement (TrajetsDemandes) ; mal formé : seulement acquitté, et noté au journal sans nom ni position.
+            "destination" -> work.igor.commun.explorer.TrajetsDemandes.lis(o)?.let(DeviceOrder::Destination)
             else -> null
         }
         return order?.let { Event.Order(id, at, it) } ?: Event.Ignored(id)
@@ -417,6 +425,9 @@ object DeviceRules {
      */
     fun homeScreen(role: String?, wanted: Boolean, vues: Boolean = false): Boolean = (modeTablette(role, vues) || role == CAR) && wanted
 
+    /** L'ordre « destination » (« Itinéraire vers … ») : un téléphone seulement, jamais la tablette ni l'autoradio. */
+    fun destination(role: String?): Boolean = role != null && role != TABLET && role != CAR
+
     /** Full screen, always on, the way out behind the eye and the lock. */
     fun kiosk(role: String?): Boolean = role == TABLET
 
@@ -446,6 +457,16 @@ object DeviceRules {
     fun notificationId(id: String): Int = 1_000 + (id.hashCode() and 0x3fffffff)
 }
 
+/**
+ * Où en est l'écran d'accueil de la tablette, tel qu'Android le voit (mur complet, L6) ; [bouton] : « En faire l'écran
+ * d'accueil » est proposé.
+ */
+enum class EtatAccueil(val texte: String, val bouton: Boolean) {
+    ACCUEIL("Igor est l'écran d'accueil de cette tablette.", false),
+    A_CHOISIR("Igor est proposé à Android : choisissez-le comme « Application d'accueil ».", true),
+    AUTRE("Igor n'est pas l'écran d'accueil de cette tablette.", true),
+}
+
 /** Ce que fait le toggle « Écran d'accueil ». */
 enum class GesteAccueil { Allumer, Eteindre, ChoisirCode }
 
@@ -465,4 +486,11 @@ object EcranAccueil {
 
     /** Retirer le verrou laisserait la tablette sans sortie gardée : refusé tant que son écran d'accueil est voulu. */
     fun verrouRetirable(modeTablette: Boolean, accueilVoulu: Boolean): Boolean = !(modeTablette && accueilVoulu)
+
+    /** [declare] : l'alias « Accueil » est allumé ; [parDefaut] : Android lance Igor au bouton Accueil (null : illisible). */
+    fun etat(declare: Boolean, parDefaut: Boolean?): EtatAccueil = when {
+        parDefaut == true -> EtatAccueil.ACCUEIL
+        declare -> EtatAccueil.A_CHOISIR
+        else -> EtatAccueil.AUTRE
+    }
 }

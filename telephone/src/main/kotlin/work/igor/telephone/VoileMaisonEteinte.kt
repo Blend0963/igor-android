@@ -1,20 +1,8 @@
 package work.igor.telephone
 
 import android.os.SystemClock
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import work.igor.commun.VeilleEcran
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -46,25 +34,6 @@ fun VoileMaisonEteinte() {
         }
     }
     if (voile) VoileNoir(Orders::leveVoile)
-}
-
-/** « Éteindre l'écran » (la tablette) : un rond discret, en bas à droite ; le voile tombe, un toucher le lève. */
-@Composable
-fun BoutonVeille(modifier: Modifier = Modifier) {
-    val trait = IgorColors.pale
-    Box(
-        modifier.padding(10.dp).size(44.dp).clip(CircleShape).background(IgorColors.carte)
-            .clickable(role = Role.Button, onClickLabel = "Éteindre l'écran", onClick = Orders::voileManuel)
-            .semantics { contentDescription = "Éteindre l'écran" },
-        contentAlignment = Alignment.Center,
-    ) {
-        // Le signe « marche/arrêt » : un cercle ouvert en haut et un trait.
-        Canvas(Modifier.size(20.dp)) {
-            val w = 2.2.dp.toPx()
-            drawArc(trait, startAngle = -60f, sweepAngle = 300f, useCenter = false, style = Stroke(w, cap = StrokeCap.Round))
-            drawLine(trait, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height * 0.45f), w, StrokeCap.Round)
-        }
-    }
 }
 
 @Composable

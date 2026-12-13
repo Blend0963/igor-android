@@ -620,7 +620,9 @@ class MainActivity : FragmentActivity() {
         val exitCorner = if ((tablet || kiosk) && fullScreen && board != null) Modifier.cornerHold(5_000, corner, exit) else Modifier
         // La barre du bas du tableau : aussi sous la page d'attente de la maison (Explorer et les réglages y restent).
         val barreDuBas: @Composable () -> Unit = {
-            Box {
+            // La tablette (rôle) : sa barre, comme celle du mur (l'heure et la date, « Demander à Igor », ⏻ Éteindre l'écran).
+            if (kiosk) BarreTablette(onEteindre = Orders::voileManuel, demander = if (tablet) null else ({ screen = Screen.Talk }))
+            else Box {
                 AskBar(onAsk = { screen = Screen.Talk })
                 // Explorer (la carte), s'il est dans l'application : son icône, à gauche des « ⋯ » (croquis 63, B1).
                 val carte = remember { Explorer.icone(this@MainActivity) }
@@ -664,7 +666,9 @@ class MainActivity : FragmentActivity() {
                     bottomBar = barreDuBas, fill = fills,
                     extraPages = listOf(ExtraPage(ONGLET_MAISON, "Maison") { Waiting(problem) { House.reload(this@MainActivity) } }) + pagesAppli,
                 )
-                tablet && screen == Screen.Board && b != null -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true)
+                tablet && screen == Screen.Board && b != null -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true,
+                    // La tablette des vues imposées ne parle pas : sa barre n'a que l'information du jour et ⏻.
+                    bottomBar = { BarreTablette(onEteindre = Orders::voileManuel) })
                 screen == Screen.Talk -> ConversationView(
                     lines, busy, recording, typed, { typed = it },
                     onSend = { val q = typed; typed = ""; scope.launch { House.talk.say(q, PiecesConversation.prends()) } },
@@ -691,6 +695,9 @@ class MainActivity : FragmentActivity() {
                         musique = if (kiosk) null else st.detectionMusique,
                         resumeMessages = if (!kiosk && DeviceRules.healthTab(me?.role ?: st.role, wall)) work.igor.telephone.resume.ResumePrefs.messages(ctx) else null,
                         accesNotifications = work.igor.telephone.actions.Abilities.listenerGranted(ctx),
+                        accueil = if (DeviceRules.modeTablette(roleMode, tablet)) Kiosk.etat(ctx) else null,
+                        // « Assistant prêt / pas prêt » : relu à chaque retour devant (onResume relance settingsTick).
+                        assistant = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.diagnostic(ctx) else null,
                     )
                     SettingsView(info, SettingsActions(
                         onLock = { m ->
@@ -719,7 +726,14 @@ class MainActivity : FragmentActivity() {
                                 work.igor.commun.GesteAccueil.Eteindre -> { Kiosk.setWanted(ctx, false); settingsTick++ }
                             }
                         },
-                        onHomeChoice = { open(Intent(Settings.ACTION_HOME_SETTINGS)) },
+                        // « En faire l'écran d'accueil » : Igor se propose à Android (l'alias « Accueil »), puis le réglage
+                        // d'Android où on le choisit ; sans verrou, le choix du code d'abord (NewCode reprend ensuite).
+                        onHomeChoice = {
+                            when (work.igor.commun.EcranAccueil.geste(true, verrou = AppLock.mode(ctx) != LockMode.None)) {
+                                work.igor.commun.GesteAccueil.ChoisirCode -> { accueilApresCode = true; screen = Screen.NewCode }
+                                else -> { Kiosk.setWanted(ctx, true); settingsTick++; if (!Kiosk.ouvreReglage(ctx)) say("Ouvrez les réglages d'Android, « Applications par défaut », puis « Application d'accueil ».") }
+                            }
+                        },
                         onAndroid = { open(Intent(Settings.ACTION_SETTINGS)) },
                         onFollowBrightness = { on -> Orders.setFollowBrightness(ctx, on) },
                         onDisarm = if (me?.disarm == true) ({ startActivity(Intent(ctx, DisarmActivity::class.java)) }) else null,
@@ -759,7 +773,10 @@ class MainActivity : FragmentActivity() {
                 }
                 screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
                 screen == Screen.NewCode -> NewCode(onDone = { choisi ->
-                    if (work.igor.commun.EcranAccueil.allumerApresCode(accueilApresCode, choisi)) Kiosk.setWanted(this@MainActivity, true)
+                    if (work.igor.commun.EcranAccueil.allumerApresCode(accueilApresCode, choisi)) {
+                        Kiosk.setWanted(this@MainActivity, true)
+                        Kiosk.ouvreReglage(this@MainActivity)
+                    }
                     accueilApresCode = false
                     settingsTick++
                     screen = Screen.Settings
