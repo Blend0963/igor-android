@@ -95,6 +95,8 @@ class SettingsActions(
     val onReglages: (() -> Unit)? = null,
     /** « Réglages du cœur » (contrat K2, et le lien avec Home Assistant) : un téléphone administrateur seulement. */
     val onReglagesCoeur: (() -> Unit)? = null,
+    /** « Modèles d'IA » (lot 2) : local ou en ligne, les briques de vm-ia ; un téléphone administrateur seulement. */
+    val onModelesIa: (() -> Unit)? = null,
     /** « Mises à jour » (Igor, la maison, l'application) : un téléphone administrateur seulement (MajScreen.kt). */
     val onMaj: (() -> Unit)? = null,
     /** « La montre » : Igor Connect (installer, appairer, réglages), sur le téléphone seulement (montre/MontrePage.kt). */
@@ -187,6 +189,7 @@ fun SettingsView(
             actions.onDevices?.let { Line("Appareils", it) }
             actions.onReglages?.let { Line("Réglages d'Igor", it) }
             actions.onReglagesCoeur?.let { Line("Réglages du cœur", it) }
+            actions.onModelesIa?.let { Line("Modèles d'IA", it) }
             actions.onMaj?.let { Line("Mises à jour", it) }
             actions.onMontre?.let { Line("La montre (Igor Connect)", it) }
             actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }

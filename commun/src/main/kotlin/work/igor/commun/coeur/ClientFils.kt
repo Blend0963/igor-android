@@ -46,10 +46,37 @@ data class MessageFil(
 data class Fil(
     val id: String, val titre: String, val mode: ModeFil, val memoire: MemoireFil, val projet: ProjetRef?, val messages: List<MessageFil>,
     val epingle: Boolean = false,
+    /** Le modèle et la réflexion choisis pour ce fil (propriétaire) ; null : ceux d'Igor par défaut. */
+    val modele: String? = null,
+    val effort: EffortFil? = null,
     /** Igor répond encore (la réponse a été lancée ailleurs, ou avant) ; [partiel] : ce qu'il a déjà écrit. */
     val enCours: Boolean = false,
     val partiel: String = "",
 )
+
+/** La réflexion d'un fil (les mots du cœur : none, low, medium, high). */
+enum class EffortFil(val cle: String, val libelle: String) {
+    AUCUN("none", "Aucune"), BAS("low", "Légère"), MOYEN("medium", "Moyenne"), HAUT("high", "Poussée");
+    companion object { fun de(cle: String?) = entries.firstOrNull { it.cle == cle } }
+}
+
+/** Les modèles que le cœur propose pour un fil, et celui qu'il prend par défaut. */
+data class ModelesFil(val modeles: List<String>, val principal: String?)
+
+/** Le nom d'un modèle à l'écran : le modèle local d'Igor s'appelle « Igor local ». */
+object LibelleModele {
+    fun local(id: String) = id == "modele-local" || id == "igor-local" || id.startsWith("igor-local-")
+    fun de(id: String) = if (local(id)) "Igor local" else id
+}
+
+class OptionModele(val id: String?, val libelle: String)
+
+/** La liste à choisir : « Par défaut » d'abord, puis chaque modèle ; [avec] garde visible un modèle choisi qui n'est plus proposé. */
+class ChoixModele(val modeles: List<String>, val principal: String?) {
+    val options: List<OptionModele> = listOf(OptionModele(null, principal?.let { "Par défaut (${LibelleModele.de(it)})" } ?: "Par défaut")) +
+        modeles.map { OptionModele(it, LibelleModele.de(it)) }
+    fun avec(choisi: String?) = if (choisi == null || choisi in modeles) this else ChoixModele(modeles + choisi, principal)
+}
 
 /** Un fichier joint de tout type (PDF, texte, audio…) : son nom, son type et ses octets. */
 class FichierJoint(val nom: String, val type: String, val octets: ByteArray) {
@@ -193,7 +220,8 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
             titre = o.texte("titre", TITRE_MAX) ?: "",
             mode = mode(o.texte("mode")), memoire = memoire(o.texte("memoire")), projet = projet(o["projet"]),
             messages = messages.mapNotNull { (it as? JsonObject)?.let(::message) },
-            epingle = o.oui("epingle"), enCours = o.oui("enCours"), partiel = o.texte("partiel", 200_000) ?: "",
+            epingle = o.oui("epingle"), modele = o.texte("modele", 100)?.takeIf { it.isNotBlank() }, effort = EffortFil.de(o.texte("effort", 20)),
+            enCours = o.oui("enCours"), partiel = o.texte("partiel", 200_000) ?: "",
         )
     }
 
@@ -213,6 +241,24 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
             "epingle" to epingle?.let(::JsonPrimitive),
         )
         porte.demande("PATCH", "$BASE/${CoeurWire.id(id)}", corps, PARTI)
+    }
+
+    /** `GET /fils/modeles` : les modèles proposables (propriétaire seulement : 403 sinon). Un nom douteux est écarté. */
+    suspend fun modeles(): ModelesFil {
+        val o = CoeurWire.objet(porte.demande("GET", "$BASE/modeles"))
+        // Contrat du lot 2 : `choix` (`[{ id, nom }]`, dont « Igor local ») quand il est là, sinon `modeles` (des noms).
+        val liste = o["choix"] as? JsonArray ?: o["modeles"] as? JsonArray ?: CoeurWire.illisible()
+        // Un nom seul, ou un objet `{ id, nom }` ; le libellé reste celui de l'application (« Igor local »).
+        val ids = liste.mapNotNull { e ->
+            val id = (e as? JsonObject)?.texte("id", 100) ?: (e as? JsonPrimitive)?.takeIf { p -> p.isString }?.content
+            id?.takeIf { s -> MODELE.matches(s) }
+        }.distinct()
+        return ModelesFil(ids, o.texte("principal", 100)?.takeIf { MODELE.matches(it) })
+    }
+
+    /** Le modèle et la réflexion du fil ; null : revenir au choix d'Igor (mot vide envoyé, que le cœur lit comme « effacer »). */
+    suspend fun choisit(id: String, modele: String?, effort: EffortFil?) {
+        modifie(id, modele = modele ?: "", effort = effort?.cle ?: "")
     }
 
     /**
@@ -313,6 +359,7 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
         const val BASE = "/site/app/fils"
         const val TITRE_MAX = 120
         const val TEXTE_MAX_STT = 20_000
+        private val MODELE = Regex("^[A-Za-z0-9._:/@-]{1,100}$")
         private const val PARTI = "Ce fil n'existe plus."
     }
 }

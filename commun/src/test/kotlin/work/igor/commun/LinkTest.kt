@@ -59,6 +59,8 @@ class InboxTest {
         fun order(kind: String, value: String?) = parse("ordre", """{"id":"$ID","kind":"$kind",${if (value != null) "\"value\":$value," else ""}"at":5}""")
         assertEquals(Event.Order(ID, 5, DeviceOrder.Screen(true)), order("ecran", "\"on\""))
         assertEquals(Event.Order(ID, 5, DeviceOrder.Screen(false)), order("ecran", "\"off\""))
+        // « veille » (le bouton du mur) : éteint sans dire « la maison dort ».
+        assertEquals(Event.Order(ID, 5, DeviceOrder.Screen(false, douce = true)), order("ecran", "\"veille\""))
         assertEquals(Event.Order(ID, 5, DeviceOrder.Brightness(0)), order("luminosite", "0"))
         assertEquals(Event.Order(ID, 5, DeviceOrder.Brightness(100)), order("luminosite", "100"))
         assertEquals(Event.Order(ID, 5, DeviceOrder.Brightness(42)), order("luminosite", "42.0"))
@@ -72,7 +74,7 @@ class InboxTest {
     @Test fun `an unknown or malformed order is acknowledged and nothing else`() {
         fun order(kind: String, value: String) = parse("ordre", """{"id":"$ID","kind":"$kind","value":$value,"at":5}""")
         for ((k, v) in listOf(
-            "ecran" to "\"demi\"", "ecran" to "\"veille\"", "ecran" to "1", "luminosite" to "101", "luminosite" to "-1", "luminosite" to "\"50\"", "luminosite" to "12.5",
+            "ecran" to "\"demi\"", "ecran" to "1", "luminosite" to "101", "luminosite" to "-1", "luminosite" to "\"50\"", "luminosite" to "12.5",
             "ouvrir" to "\"https://ailleurs.example\"", "ouvrir" to "\"tableau/../x\"", "ouvrir" to "\"tableau/Maison\"", "ouvrir" to "\"tableau/a/b/c\"",
             "ouvrir" to "\"tableau/\"", "ouvrir" to "3", "effacer" to "true",
         )) assertEquals("$k $v", Event.Ignored(ID), order(k, v))

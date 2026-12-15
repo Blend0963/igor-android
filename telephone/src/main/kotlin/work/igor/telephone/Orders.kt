@@ -84,7 +84,8 @@ object Orders {
                 val s = Store(ctx.applicationContext)
                 when (work.igor.commun.VeilleEcran.geste(o.on, s.role, s.vues)) {
                     work.igor.commun.GesteEcran.REVEILLER -> { _sommeil.value = false; _voile.value = false; wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } }
-                    work.igor.commun.GesteEcran.VOILER -> { _sommeil.value = true; _voile.value = true }
+                    // « veille » (le bouton « Éteindre l'écran » du mur, lot 2) : le voile seul, sans dire que la maison dort.
+                    work.igor.commun.GesteEcran.VOILER -> { if (!o.douce) _sommeil.value = true; _voile.value = true }
                     work.igor.commun.GesteEcran.VERROUILLER -> lock(ctx)
                 }
             }

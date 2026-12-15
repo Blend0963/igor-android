@@ -18,7 +18,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.igor.commun.SiteClient
+import work.igor.commun.coeur.ChoixModele
 import work.igor.commun.coeur.ClientFils
+import work.igor.commun.coeur.EffortFil
+import work.igor.commun.coeur.LibelleModele
 import work.igor.commun.coeur.ModeFil
 import java.time.ZoneId
 
@@ -45,7 +48,7 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
 
     val id = ouvert
     if (id != null) {
-        FilPage(id, onRetour = { ouvert = null; relis() }, onSupprime = { ouvert = null; relis() })
+        FilPage(id, proprietaire = proprietaire, onRetour = { ouvert = null; relis() }, onSupprime = { ouvert = null; relis() })
         return
     }
     LaunchedEffect(e.recherche) { delay(if (e.recherche.isEmpty()) 0 else 350); relis() }
@@ -96,13 +99,16 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
 
 /** Un fil ouvert : lu, puis chaque envoi suivi évènement par évènement ; rien n'est perdu sur une panne. */
 @Composable
-fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
+fun FilPage(id: String, proprietaire: Boolean = false, onRetour: () -> Unit, onSupprime: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var e by remember(id) { mutableStateOf(FilEtat(id)) }
     var envoi by remember { mutableStateOf<Job?>(null) }
     var menu by remember { mutableStateOf(false) }
     var supprimer by remember { mutableStateOf(false) }
+    var modeleOuvert by remember { mutableStateOf(false) }
+    var choixModele by remember { mutableStateOf<ChoixModele?>(null) }
+    var problemeModele by remember { mutableStateOf<String?>(null) }
     val lecture by LectureVoix.texte.collectAsState()
     val zone = remember { ZoneId.systemDefault() }
     val (_, photo, choisirFichier) = rememberPieces(
@@ -138,7 +144,7 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
     LaunchedEffect(id) {
         appelCoeur(ctx) { ClientFilsDe(it).lit(id) }.fold({ e = e.copy(fil = it, probleme = null) }, { e = e.copy(probleme = it.enMots()) })
     }
-    BackHandler { if (menu || supprimer) { menu = false; supprimer = false } else if (enregistrement != null) dictee.annule() else { LectureVoix.arrete(); onRetour() } }
+    BackHandler { if (menu || supprimer || modeleOuvert) { menu = false; supprimer = false; modeleOuvert = false } else if (enregistrement != null) dictee.annule() else { LectureVoix.arrete(); onRetour() } }
 
     fun envoie(envoi0: Pair<FilEtat, EnvoiFil?> = e.envoi(System.currentTimeMillis())) {
         val (suite, quoi) = envoi0
@@ -203,7 +209,29 @@ fun FilPage(id: String, onRetour: () -> Unit, onSupprime: () -> Unit) {
 
     if (menu) Feuille({ menu = false }) {
         TitreFeuille(e.fil?.titre ?: "Ce fil")
+        if (proprietaire) LigneMenu("Modèle et réflexion", sous = e.fil?.modele?.let(LibelleModele::de)) {
+            menu = false; modeleOuvert = true; problemeModele = null
+            scope.launch {
+                appelCoeur(ctx) { ClientFilsDe(it).modeles() }.fold(
+                    { choixModele = ChoixModele(it.modeles, it.principal) },
+                    { problemeModele = it.enMots() },
+                )
+            }
+        }
         LigneMenu("Supprimer le fil…", danger = true) { menu = false; supprimer = true }
+    }
+    if (modeleOuvert) {
+        // Chaque choix part tout de suite ; la page ne change que si le cœur a dit oui.
+        fun choisit(modele: String?, effort: EffortFil?) {
+            scope.launch {
+                appelCoeur(ctx) { ClientFilsDe(it).choisit(id, modele, effort) }.fold(
+                    { e = e.copy(fil = e.fil?.copy(modele = modele, effort = effort), dit = null) },
+                    { problemeModele = it.enMots() },
+                )
+            }
+        }
+        FeuilleModele(e.fil?.titre ?: "Ce fil", choixModele, problemeModele, e.fil?.modele, e.fil?.effort,
+            onModele = { choisit(it, e.fil?.effort) }, onEffort = { choisit(e.fil?.modele, it) }, onFerme = { modeleOuvert = false })
     }
     if (supprimer) Feuille({ supprimer = false }) {
         TitreFeuille("Supprimer « ${e.fil?.titre ?: "ce fil"} » ?", "Ses messages seront effacés. Cela ne se défait pas.")

@@ -92,7 +92,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
 import work.igor.commun.horsligne.SuiviMaison
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre, Meteo, Reconnues }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, ModelesIa, Montre, Meteo, Reconnues }
 
 class MainActivity : FragmentActivity() {
     /** Chaque toucher, pour la re-veille de 30 s de « maison éteinte » (Orders.dernierToucher). */
@@ -543,7 +543,7 @@ class MainActivity : FragmentActivity() {
         BackHandler(enabled = screen != Screen.Board || sheet != null || way?.canGoBack == true) {
             when {
                 sheet != null -> sheet = null
-                screen == Screen.Boards || screen == Screen.ReglagesCoeur || screen == Screen.Montre -> screen = Screen.Settings
+                screen == Screen.Boards || screen == Screen.ReglagesCoeur || screen == Screen.ModelesIa || screen == Screen.Montre -> screen = Screen.Settings
                 screen != Screen.Board -> screen = Screen.Board
                 else -> trail = way?.back()
             }
@@ -756,6 +756,7 @@ class MainActivity : FragmentActivity() {
                         onReglages = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Reglages }) else null,
                         // Réglages du cœur : la même règle (administrateur, ni tablette ni autoradio).
                         onReglagesCoeur = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ReglagesCoeur }) else null,
+                        onModelesIa = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ModelesIa }) else null,
                         // Mises à jour : le téléphone administrateur seulement, et seulement si le site les a (un site ancien ne dit rien).
                         onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ majDepuis = Screen.Settings; screen = Screen.Maj }) else null,
                         // La montre (Igor Connect : installer, appairer, réglages) : le téléphone seulement, comme les onglets Santé et Sport.
@@ -787,6 +788,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board }, ouverture = ouverture)
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
+                screen == Screen.ModelesIa -> work.igor.telephone.coeur.ModelesIaPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Reconnues -> work.igor.telephone.musique.ReconnuesPage(onRetour = { screen = Screen.Board })
                 screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }

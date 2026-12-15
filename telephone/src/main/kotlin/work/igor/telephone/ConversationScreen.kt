@@ -109,6 +109,7 @@ fun ConversationView(
                                 )
                                 // Le mode dégradé (Mistral depuis l'appareil, le site injoignable) : un petit signe sous la réponse.
                                 if (!s.fromMe && s.degrade) Text(MODE_DEGRADE, style = style.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
+                                else if (!s.fromMe) work.igor.commun.Talk.libelleModele(s.modele)?.let { Text(it, style = style.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp)) }
                                 if (s.fromMe && s.pieces > 0) Text(if (s.pieces == 1) "1 image" else "${s.pieces} images", style = style.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
                                 if (!s.fromMe && !s.failed && extras != null && s.text.isNotBlank()) {
                                     val lit = extras.lecture == s.text

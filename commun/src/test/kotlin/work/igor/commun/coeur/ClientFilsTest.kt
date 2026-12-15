@@ -259,4 +259,62 @@ class ClientFilsTest {
         val gif = work.igor.commun.coeur.FichierJoint("a.gif", "image/gif", ByteArray(3))
         assertEquals(listOf(EvenementFil.Erreur("Type de fichier non accepté.")), ClientFils(p).envoie("f-1", "x", fichiers = listOf(gif)).toList())
     }
+
+    @Test fun `the models are read from the core, a bad entry is left out, the main one is kept`() = runTest {
+        val p = FaussePorte(200 to """{"modeles":["mistral-medium-latest","modele-local",42,"a b","mistral-large-latest"],"principal":"mistral-medium-latest"}""")
+        val m = ClientFils(p).modeles()
+        assertEquals("GET", p.appels[0].first)
+        assertEquals("/site/app/fils/modeles", p.appels[0].second)
+        assertEquals(listOf("mistral-medium-latest", "modele-local", "mistral-large-latest"), m.modeles)
+        assertEquals("mistral-medium-latest", m.principal)
+    }
+
+    @Test fun `the choice list is read first when present (lot 2 contract)`() = runTest {
+        val p = FaussePorte(200 to """{"modeles":["mistral-large-latest","igor-local","ignoré"],"choix":[{"id":"mistral-large-latest","nom":"Mistral Large"},{"id":"igor-local","nom":"Igor local"},{"id":"a b","nom":"x"},{"nom":"sans id"}],"principal":"mistral-large-latest"}""")
+        val m = ClientFils(p).modeles()
+        assertEquals(listOf("mistral-large-latest", "igor-local"), m.modeles)
+        assertEquals("Igor local", ChoixModele(m.modeles, m.principal).options.last().libelle)
+    }
+
+    @Test fun `an answer without a list of models is refused whole, and someone else is told it is reserved`() = runTest {
+        val e = runCatching { ClientFils(FaussePorte(200 to """{"modeles":"x"}""")).modeles() }.exceptionOrNull() as SiteException
+        assertEquals(CoeurWire.ILLISIBLE, e.message)
+        val e2 = runCatching { ClientFils(FaussePorte(403 to """{"error":"réservé au propriétaire"}""")).modeles() }.exceptionOrNull()
+        assertTrue(e2 is SiteException)
+    }
+
+    @Test fun `a thread tells its model and its effort, an unknown effort is none`() = runTest {
+        val avec = ClientFils(FaussePorte(200 to """{"id":"f-1","titre":"T","mode":"fil","memoire":"seule","modele":"modele-local","effort":"high","messages":[]}""")).lit("f-1")
+        assertEquals("modele-local", avec.modele)
+        assertEquals(EffortFil.HAUT, avec.effort)
+        val sans = ClientFils(FaussePorte(200 to """{"id":"f-1","titre":"T","mode":"fil","memoire":"seule","effort":"enorme","messages":[]}""")).lit("f-1")
+        assertNull(sans.modele)
+        assertNull(sans.effort)
+    }
+
+    @Test fun `choosing sends the model and the effort, going back to the default sends empty words`() = runTest {
+        val p = FaussePorte(200 to "{}", 200 to "{}")
+        val c = ClientFils(p)
+        c.choisit("f-1", "mistral-large-latest", EffortFil.BAS)
+        c.choisit("f-1", null, null)
+        val a = Json.parseToJsonElement(p.appels[0].third!!).jsonObject
+        assertEquals("mistral-large-latest", a["modele"]!!.jsonPrimitive.content)
+        assertEquals("low", a["effort"]!!.jsonPrimitive.content)
+        val b = Json.parseToJsonElement(p.appels[1].third!!).jsonObject
+        assertEquals("", b["modele"]!!.jsonPrimitive.content)
+        assertEquals("", b["effort"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `the local model is called Igor local, the others keep their name, the default says which it is`() {
+        assertEquals("Igor local", LibelleModele.de("modele-local"))
+        assertEquals("Igor local", LibelleModele.de("igor-local"))
+        assertEquals("mistral-large-latest", LibelleModele.de("mistral-large-latest"))
+        val choix = ChoixModele(listOf("mistral-medium-latest", "modele-local"), "mistral-medium-latest")
+        assertEquals(listOf(null, "mistral-medium-latest", "modele-local"), choix.options.map { it.id })
+        assertEquals("Par défaut (mistral-medium-latest)", choix.options[0].libelle)
+        assertEquals("Igor local", choix.options[2].libelle)
+        assertEquals("Par défaut", ChoixModele(emptyList(), null).options[0].libelle)
+        // Un modèle choisi autrefois et disparu de la liste reste visible, pour pouvoir le quitter.
+        assertEquals(listOf(null, "mistral-medium-latest", "modele-local", "ancien-modele"), choix.avec("ancien-modele").options.map { it.id })
+    }
 }

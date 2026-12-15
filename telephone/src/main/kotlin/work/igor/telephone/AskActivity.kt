@@ -349,7 +349,7 @@ class AskActivity : ComponentActivity() {
         montre(when {
             answer == null -> Micro.repli(autoradio, "Igor n'a pas répondu.")
             answer.failed -> AskState.Failed(question, answer.text)
-            else -> AskState.Answered(question ?: "", answer.text, answer.done, degrade = answer.degrade, composition = answer.composition)
+            else -> AskState.Answered(question ?: "", answer.text, answer.done, degrade = answer.degrade, modele = answer.modele, composition = answer.composition)
         })
         if (answer?.done?.isNotEmpty() == true) lifecycleScope.launch { WidgetData.refreshAll(applicationContext) }
     }

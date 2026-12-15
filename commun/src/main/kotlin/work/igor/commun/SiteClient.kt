@@ -95,8 +95,13 @@ sealed interface Disarm {
 
 /** Igor's answer, what he did as short labels, and the cards that answer (as the dashboards keep them). */
 /** [ecouteMusique] : Igor a compris qu'il faut écouter la musique (la puce `musique`, [work.igor.commun.musique.MusiqueParIgor]). */
+/**
+ * [modele] : « local » ou « en_ligne », quand le cœur dit qui a répondu à un tour d'appareil (lot 2) ; [ms] : la durée
+ * totale côté serveur (mesure du temps).
+ */
 data class Reply(
     val text: String, val done: List<String>, val scene: List<JsonObject> = emptyList(), val ecouteMusique: Boolean = false,
+    val modele: String? = null, val ms: Long? = null,
     /** Les pièces d'Igor de la réponse (`composition`), quand l'écran les a annoncées ; null : texte seul. */
     val composition: work.igor.commun.coeur.Composition? = null,
 )
@@ -474,7 +479,9 @@ class SiteClient(
         val o = obj(ok(a).body)
         val done = (o["actions"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("label") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
         val scene = (o["scene"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-        return Reply(o.str("answer"), done, scene, work.igor.commun.musique.MusiqueParIgor.demandee(o["actions"] as? JsonArray), work.igor.commun.coeur.PiecesIgor.lis(o["composition"]))
+        val modele = (o["modele"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it == "local" || it == "en_ligne" }
+        val ms = (o["ms"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toLong()
+        return Reply(o.str("answer"), done, scene, work.igor.commun.musique.MusiqueParIgor.demandee(o["actions"] as? JsonArray), modele = modele, ms = ms, composition = work.igor.commun.coeur.PiecesIgor.lis(o["composition"]))
     }
 
     /**
