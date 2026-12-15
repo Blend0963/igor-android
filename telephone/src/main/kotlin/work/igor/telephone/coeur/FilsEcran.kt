@@ -53,7 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import work.igor.commun.coeur.ChoixModele
+import work.igor.commun.coeur.EffortFil
 import work.igor.commun.coeur.FilResume
+import work.igor.commun.coeur.LibelleModele
 import work.igor.commun.coeur.MemoireFil
 import work.igor.commun.coeur.MessageFil
 import work.igor.commun.coeur.ModeFil
@@ -234,6 +237,8 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
                 if (it.memoire == MemoireFil.SEULE) Pastille("Mémoire du fil seul", false, IgorColors.ambre) else Pastille("Mémoire partagée", false, IgorColors.pale)
                 if (it.mode == ModeFil.CODE) Pastille("Igor Code", false, IgorColors.pale)
                 it.projet?.let { p -> Pastille(p.nom, false, IgorColors.pale) }
+                it.modele?.let { m -> Pastille(LibelleModele.de(m), false, IgorColors.pale) }
+                it.effort?.let { r -> Pastille("Réflexion : ${r.libelle.lowercase()}", false, IgorColors.pale) }
             }
         } }) {
             Text("⋮", style = txt.copy(fontSize = 20.sp, color = IgorColors.pale),
@@ -417,5 +422,25 @@ private fun BoutonMicro(enCours: Boolean, dicter: () -> Unit) {
         Icon(painterResource(work.igor.telephone.R.drawable.ic_micro), contentDescription = null,
             tint = if (enCours) IgorColors.ambre else IgorColors.texte,
             modifier = Modifier.size(20.dp).alpha(if (enCours) alpha else 1f))
+    }
+}
+
+/** Le choix du modèle et de la réflexion d'un fil (propriétaire) : une ligne par modèle, puis la réflexion. */
+@Composable
+internal fun FeuilleModele(
+    titre: String, choix: ChoixModele?, probleme: String?, modele: String?, effort: EffortFil?,
+    onModele: (String?) -> Unit, onEffort: (EffortFil?) -> Unit, onFerme: () -> Unit,
+) {
+    Feuille(onFerme) {
+        TitreFeuille(titre, "Pour ce fil seulement. « Par défaut » laisse Igor choisir.")
+        probleme?.let { Text(it, style = txt.copy(color = IgorColors.ambre), modifier = Modifier.padding(top = 8.dp)) }
+        Etiquette("Modèle")
+        if (choix != null) choix.avec(modele).options.forEach { o ->
+            LigneMenu((if (o.id == modele) "✓ " else "") + o.libelle) { onModele(o.id) }
+        } else if (probleme == null) Text("Lecture des modèles…", style = txt.copy(color = IgorColors.sourd))
+        Etiquette("Réflexion")
+        LigneMenu((if (effort == null) "✓ " else "") + "Par défaut") { onEffort(null) }
+        EffortFil.entries.forEach { r -> LigneMenu((if (r == effort) "✓ " else "") + r.libelle) { onEffort(r) } }
+        Spacer(Modifier.height(10.dp))
     }
 }
