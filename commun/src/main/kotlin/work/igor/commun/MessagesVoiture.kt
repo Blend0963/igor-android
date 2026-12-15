@@ -23,7 +23,7 @@ data class MessageVoiture(val id: String, val app: String, val de: String, val t
 data class MessagesTelephone(val nonLus: Int, val liste: List<MessageVoiture>)
 
 object MessagesWire {
-    const val LISTE_MAX = 5
+    const val LISTE_MAX = 30
     const val NON_LUS_MAX = 99
     const val APP_MAX = 40
     const val DE_MAX = 60

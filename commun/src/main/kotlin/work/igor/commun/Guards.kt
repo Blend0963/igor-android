@@ -21,9 +21,11 @@ object CallGuard {
 }
 
 /**
- * The phone's state for the car radio (contrat § 4, `/telephone`) goes only
- * while the car's Bluetooth is connected; when it goes away, once an empty
- * state, so that the car radio shows nothing of the phone any more.
+ * The phone's state for the car radio (contrat § 4, `/telephone`) goes while the
+ * car's Bluetooth is connected; when it goes away, once an empty state, so that
+ * the car radio shows nothing of the phone any more. Hors de la voiture, seul
+ * l'appel (sonne, en cours, puis fin) part encore, sans musique ni messages : la
+ * maison annonce l'appel et le fait décrocher.
  */
 object CarReport {
     /** Le téléphone a quitté la voiture (Bluetooth de la voiture coupé). */
@@ -52,7 +54,14 @@ object CarReport {
     /** What to send now, or null for nothing. [depuisMs]: time since the last state actually sent (null: never). */
     fun next(inCar: Boolean, current: PhoneState, last: PhoneState?, depuisMs: Long? = null): PhoneState? =
         if (inCar) current.takeIf { it != last || (depuisMs != null && depuisMs >= RAPPEL_MS) }
+        else if (!current.absent) current.takeIf { it != last }
         else EMPTY.takeIf { last != null && last != EMPTY }
+
+    /** Hors de la voiture : l'état d'appel seul, tant qu'il y a un appel ou que sa fin n'est pas encore dite ; sinon [EMPTY]. */
+    fun horsVoiture(appel: CallInfo, last: PhoneState?): PhoneState {
+        val finADire = last != null && !last.absent && last.call.status != CallStatus.None
+        return if (appel.status != CallStatus.None || finADire) PhoneState(appel, MediaInfo(null, null, null, false)) else EMPTY
+    }
 }
 
 /** A picture's size, read before it is decoded: cut down to [MAX_SIDE] a side, refused past [MAX_PIXELS]. */

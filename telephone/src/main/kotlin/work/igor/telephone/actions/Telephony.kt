@@ -3,6 +3,8 @@ package work.igor.telephone.actions
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -28,6 +30,7 @@ import work.igor.commun.CallKind
 import work.igor.commun.CallLogEntry
 import work.igor.commun.CallStatus
 import work.igor.commun.Contact
+import work.igor.commun.HautParleur
 import work.igor.commun.ContactNumber
 import work.igor.commun.PhoneAction
 import work.igor.commun.Privacy
@@ -91,11 +94,13 @@ object CallsAbility {
                 telecom.placeCall(Uri.fromParts("tel", number, null), null)
                 CallWatcher.dialled(number)
                 Traces.called(ctx, number)
+                if (a.hautParleur) Speaker.soon(ctx)
                 ok()
             }
-            PhoneAction.Pickup -> {
+            is PhoneAction.Pickup -> {
                 if (CallWatcher.read(ctx).status != CallStatus.Ringing) return err(ActionError.NotFound, "Aucun appel ne sonne.")
                 @Suppress("DEPRECATION") telecom.acceptRingingCall()
+                if (a.hautParleur) Speaker.soon(ctx)
                 ok()
             }
             PhoneAction.HangUp -> {
@@ -116,6 +121,44 @@ object CallsAbility {
         }
         @Suppress("DEPRECATION")
         return runCatching { PhoneNumberUtils.isEmergencyNumber(n) }.getOrDefault(false)
+    }
+}
+
+/**
+ * Le haut-parleur de l'appel (le micro et le haut-parleur restent ceux du téléphone, rien ne passe par Bluetooth).
+ * La route audio d'un appel s'établit en retard : on réessaie à 300 ms, 1 s, 2 s et 4 s, tant que l'appel est actif
+ * ([HautParleur] décide ; ici, seulement l'appel système). Essayé sur le vrai téléphone seulement.
+ */
+internal object Speaker {
+    private val main = Handler(Looper.getMainLooper())
+    /** Un seul enchaînement à la fois : un nouvel ordre repart de zéro. */
+    private var token = Any()
+
+    fun soon(ctx: Context) {
+        val c = ctx.applicationContext
+        val mine = Any().also { token = it }
+        // Android annonce l'appel un peu après placeCall : tant qu'on ne l'a pas vu, on continue d'attendre ; une fois vu puis fini, on s'arrête.
+        var vu = false
+        fun essai(n: Int) {
+            val wait = HautParleur.attenteAvant(n, !vu || CallWatcher.read(c).status != CallStatus.None) ?: return
+            main.postDelayed({
+                if (token !== mine) return@postDelayed
+                if (CallWatcher.read(c).status != CallStatus.None) { vu = true; runCatching { on(c) } }
+                essai(n + 1)
+            }, wait)
+        }
+        essai(0)
+    }
+
+    private fun on(ctx: Context) {
+        val audio = ctx.getSystemService(AudioManager::class.java) ?: return
+        when (HautParleur.methode(Build.VERSION.SDK_INT)) {
+            HautParleur.Methode.PeripheriqueDeCommunication -> if (Build.VERSION.SDK_INT >= 31) {
+                val speaker = audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                if (speaker != null && audio.communicationDevice?.id != speaker.id) audio.setCommunicationDevice(speaker)
+            }
+            HautParleur.Methode.DrapeauHautParleur -> @Suppress("DEPRECATION") { if (!audio.isSpeakerphoneOn) audio.isSpeakerphoneOn = true }
+        }
     }
 }
 

@@ -58,7 +58,13 @@ class ActionDecodeTest {
     @Test fun `the arguments are read as the contract writes them`() {
         assertEquals(PhoneAction.Contacts("Paul"), action("contacts_chercher", """{"requete":"Paul"}""").action)
         assertEquals(PhoneAction.Dial("+33 6 12 34 56 78"), action("appeler", """{"numero":"+33 6 12 34 56 78"}""").action)
-        assertEquals(PhoneAction.Pickup, action("appel_repondre", "{}").action)
+        assertEquals(PhoneAction.Pickup(), action("appel_repondre", "{}").action)
+        assertEquals(PhoneAction.Dial("0612345678", true), action("appeler", """{"numero":"0612345678","hautParleur":true}""").action)
+        assertEquals(PhoneAction.Dial("0612345678", false), action("appeler", """{"numero":"0612345678","hautParleur":false}""").action)
+        assertEquals(PhoneAction.Pickup(true), action("appel_repondre", """{"hautParleur":true}""").action)
+        assertEquals(PhoneAction.Pickup(false), action("appel_repondre", """{"hautParleur":false}""").action)
+        assertEquals("appeler" to """{"numero":"0612","hautParleur":true}""", Actions.encode(PhoneAction.Dial("0612", true)).let { it.first to it.second.toString() })
+        assertEquals("""{}""", Actions.encode(PhoneAction.Pickup()).second.toString())
         assertEquals(PhoneAction.HangUp, action("appel_raccrocher", "{}").action)
         assertEquals(PhoneAction.CurrentCall, action("appel_en_cours", "{}").action)
         assertEquals(PhoneAction.CallLog(10), action("appels_journal", "{}").action)
@@ -94,6 +100,8 @@ class ActionDecodeTest {
             "appeler" to """{"numero":"tel:0612"}""",
             "appeler" to """{"numero":"1"}""",
             "appel_repondre" to """{"x":1}""",
+            "appel_repondre" to """{"hautParleur":"oui"}""",
+            "appeler" to """{"numero":"0612345678","hautParleur":1}""",
             "appels_journal" to """{"limite":21}""",
             "appels_journal" to """{"limite":2.5}""",
             "appels_journal" to """{"limite":"3"}""",
@@ -140,7 +148,7 @@ class ActionDecodeTest {
 
     @Test fun `the arguments are written back as they are read (the car radio sends them)`() {
         val all = listOf(
-            PhoneAction.Contacts("Paul"), PhoneAction.Dial("0612345678"), PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall,
+            PhoneAction.Contacts("Paul"), PhoneAction.Dial("0612345678"), PhoneAction.Pickup(), PhoneAction.HangUp, PhoneAction.CurrentCall,
             PhoneAction.CallLog(4), PhoneAction.Media(MediaCommand.Toggle), PhoneAction.MediaState,
             PhoneAction.SetAlarm(6, 5, "Lever", listOf(6, 7)), PhoneAction.SetSound(SoundMode.DoNotDisturb, 0, 100),
             PhoneAction.CreateEvent("Réunion", 1, 2, null, true),
@@ -464,7 +472,7 @@ class PhoneClientTest {
         assertEquals(JsonObject(emptyMap()), sentBody["arguments"])
         assertEquals(CallStatus.Ringing, Results.readCall(ok.result)!!.status)
         assertEquals(ActionError.Offline, (c.remote(PhoneAction.Media(MediaCommand.Next)) as ActionOutcome.Err).error)
-        assertEquals(ActionError.Refused, (c.remote(PhoneAction.Pickup) as ActionOutcome.Err).error)
+        assertEquals(ActionError.Refused, (c.remote(PhoneAction.Pickup()) as ActionOutcome.Err).error)
     }
 
     @Test fun `the remote never sends what the car radio may not ask`() = runTest {

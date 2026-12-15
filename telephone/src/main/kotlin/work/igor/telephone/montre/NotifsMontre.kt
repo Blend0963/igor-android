@@ -108,7 +108,7 @@ object NotifsMontre {
             }
             SorteDemande.Rejet -> cle?.let { k -> runCatching { IgorNotificationListener.instance?.get()?.cancelNotification(k) } }
             // Seulement l'appel relayé à la montre : jamais décrocher ou raccrocher un appel qu'elle n'a pas montré.
-            SorteDemande.AppelAccepte -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.Pickup)
+            SorteDemande.AppelAccepte -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.Pickup())
             SorteDemande.AppelRejete -> if (appel.peutAgir() && Abilities.wanted(ctx, Capability.Calls)) CallsAbility.run(ctx, PhoneAction.HangUp)
             // M2 : trouver le téléphone, la musique et la météo ont leurs propres modules (PoignetMontre).
             SorteDemande.TrouverTelephone, SorteDemande.TrouverTelephoneFin, SorteDemande.Musique, SorteDemande.Meteo,
