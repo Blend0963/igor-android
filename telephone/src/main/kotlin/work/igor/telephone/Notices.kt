@@ -39,6 +39,8 @@ object Notices {
     /** La montée en voiture : « Allumer le Bluetooth » et « Téléphone non connecté » (MonteeLink). */
     const val MONTEE_CONNEXION_ID = 42
     const val MONTEE_ALLUMER_ID = 43
+    /** « La maison répond de nouveau » (lot 2, point 8) : discrète, effacée d'elle-même. */
+    const val MAISON_REVENUE_ID = 44
     /** Les traces de ce qu'Igor fait (Traces) : une plage de [TRACES_NOMBRE] identifiants à partir de celui-ci. */
     const val TRACES_ID = 500
     const val TRACES_NOMBRE = 10
@@ -99,6 +101,17 @@ object Notices {
         .build()
 
     fun updateConnection(ctx: Context, status: LinkStatus) = post(ctx, CONNECTION_ID, connection(ctx, status))
+
+    /** Au retour de la maison après une coupure : une ligne discrète (canal silencieux), retirée au bout d'une minute. */
+    fun maisonRevenue(ctx: Context) = post(ctx, MAISON_REVENUE_ID, NotificationCompat.Builder(ctx, CH_CONNECTION)
+        .setSmallIcon(R.drawable.ic_igor)
+        .setContentTitle("La maison répond de nouveau")
+        .setSilent(true)
+        .setAutoCancel(true)
+        .setTimeoutAfter(60_000)
+        .setPriority(NotificationCompat.PRIORITY_MIN)
+        .setContentIntent(openApp(ctx))
+        .build())
 
     /**
      * Ce qu'ouvre le toucher d'un message : l'application, et la note ou l'événement de [DeviceMessage.ouvre] s'il y en a

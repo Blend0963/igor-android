@@ -242,8 +242,13 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
     /** `GET /fils/modeles` : les modèles proposables (propriétaire seulement : 403 sinon). Un nom douteux est écarté. */
     suspend fun modeles(): ModelesFil {
         val o = CoeurWire.objet(porte.demande("GET", "$BASE/modeles"))
-        val liste = o["modeles"] as? JsonArray ?: CoeurWire.illisible()
-        val ids = liste.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.takeIf { s -> MODELE.matches(s) } }.distinct()
+        // Contrat du lot 2 : `choix` (`[{ id, nom }]`, dont « Igor local ») quand il est là, sinon `modeles` (des noms).
+        val liste = o["choix"] as? JsonArray ?: o["modeles"] as? JsonArray ?: CoeurWire.illisible()
+        // Un nom seul, ou un objet `{ id, nom }` ; le libellé reste celui de l'application (« Igor local »).
+        val ids = liste.mapNotNull { e ->
+            val id = (e as? JsonObject)?.texte("id", 100) ?: (e as? JsonPrimitive)?.takeIf { p -> p.isString }?.content
+            id?.takeIf { s -> MODELE.matches(s) }
+        }.distinct()
         return ModelesFil(ids, o.texte("principal", 100)?.takeIf { MODELE.matches(it) })
     }
 

@@ -96,15 +96,20 @@ object House {
     private val ecriture = Mutex()
     private var copieEcriteA = 0L
 
+    /** La mesure du temps (lot 2, point 3) : qui a répondu au tour d'appareil, et en combien de temps côté serveur. */
+    private fun journaliseTour(r: work.igor.commun.Reply) {
+        if (r.modele != null || r.ms != null) android.util.Log.i("igor", "tour d'appareil : modèle ${r.modele ?: "?"}, ${r.ms ?: "?"} ms")
+    }
+
     /** The talk with Igor, kept while the process lives (the conversation screen and the panel share it). */
     val talk: Talk by lazy {
         Talk(
-            ask = { q -> withClient(95_000) { it.ask(q) } },
+            ask = { q -> withClient(95_000) { it.ask(q) }.also(::journaliseTour) },
             transcribe = { audio, mime -> withClient(60_000) { it.transcribe(audio, mime) } },
             // Une question avec des images (« Qu'est-ce que c'est ? ») : Igor lit les images avant de répondre.
             askWith = { q, images -> withClient(95_000) { it.ask(q, images) } },
             // Une question dite au micro (le volet, la conversation, « Parler » de l'autoradio) : le style de la voix.
-            askSpoken = { q -> withClient(95_000) { it.ask(q, voix = true) } },
+            askSpoken = { q -> withClient(95_000) { it.ask(q, voix = true) }.also(::journaliseTour) },
             // Le site injoignable : Mistral depuis l'appareil (mode dégradé, téléphone et autoradio).
             secours = work.igor.telephone.horsligne.ModeDegrade.secours { context },
         )
@@ -219,6 +224,8 @@ object House {
         runCatching { work.igor.telephone.horsligne.ModeDegrade.retour(ctx) }
         runCatching { WidgetData.refreshAll(ctx) }
         runCatching { work.igor.telephone.coeur.RejeuNotes.rejoue(ctx) }
+        // Le mode dégradé se signale aussi à son retour (lot 2, point 8) : une notification discrète.
+        runCatching { Notices.maisonRevenue(ctx) }
     }
 
     /** Le tableau n'a pas pu être lu : un nouvel essai après un délai qui s'allonge, tant qu'un écran est montré. */

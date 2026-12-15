@@ -269,6 +269,13 @@ class ClientFilsTest {
         assertEquals("mistral-medium-latest", m.principal)
     }
 
+    @Test fun `the choice list is read first when present (lot 2 contract)`() = runTest {
+        val p = FaussePorte(200 to """{"modeles":["mistral-large-latest","igor-local","ignoré"],"choix":[{"id":"mistral-large-latest","nom":"Mistral Large"},{"id":"igor-local","nom":"Igor local"},{"id":"a b","nom":"x"},{"nom":"sans id"}],"principal":"mistral-large-latest"}""")
+        val m = ClientFils(p).modeles()
+        assertEquals(listOf("mistral-large-latest", "igor-local"), m.modeles)
+        assertEquals("Igor local", ChoixModele(m.modeles, m.principal).options.last().libelle)
+    }
+
     @Test fun `an answer without a list of models is refused whole, and someone else is told it is reserved`() = runTest {
         val e = runCatching { ClientFils(FaussePorte(200 to """{"modeles":"x"}""")).modeles() }.exceptionOrNull() as SiteException
         assertEquals(CoeurWire.ILLISIBLE, e.message)

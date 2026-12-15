@@ -110,6 +110,16 @@ class SiteClientMoreTest {
         assertEquals(JsonPrimitive("tile"), r.scene[0]["type"])
     }
 
+    @Test fun `a device turn says which model answered and how long it took (lot 2)`() = runTest {
+        val r = client(Scripted(200 to """{"answer":"Voilà.","actions":[],"modele":"local","ms":812}""")).ask("x", voix = true)
+        assertEquals("local", r.modele)
+        assertEquals(812L, r.ms)
+        // Un mot inconnu, une durée fausse : rien.
+        val r2 = client(Scripted(200 to """{"answer":"Voilà.","modele":"gpt","ms":"vite"}""")).ask("x")
+        assertEquals(null, r2.modele)
+        assertEquals(null, r2.ms)
+    }
+
     @Test fun `Igor busy or away says so`() = runTest {
         assertEquals("Trop de questions : attendez une minute.", runCatching { client(Scripted(429 to "{}")).ask("x") }.exceptionOrNull()!!.message)
         assertEquals("Igor ne répond pas.", runCatching { client(Scripted(502 to "{}")).ask("x") }.exceptionOrNull()!!.message)

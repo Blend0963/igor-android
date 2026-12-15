@@ -18,6 +18,9 @@ data class Said(
     val ecouteMusique: Boolean = false,
     /** Dit en mode dégradé (Mistral depuis l'appareil, le site injoignable) : un petit signe l'accompagne. */
     val degrade: Boolean = false,
+    /** Qui a répondu à un tour d'appareil (« local », « en_ligne »), quand le cœur le dit ; et sa durée côté serveur. */
+    val modele: String? = null,
+    val ms: Long? = null,
 )
 
 /**
@@ -60,6 +63,8 @@ class Talk(
 ) {
     private val _lines = MutableStateFlow<List<Said>>(emptyList())
     val lines: StateFlow<List<Said>> = _lines.asStateFlow()
+    /** La phrase du mode dégradé a été dite pendant cette coupure (remis à faux dès que le site répond). */
+    @Volatile private var annonceDite = false
     private val _busy = MutableStateFlow<Busy?>(null)
     val busy: StateFlow<Busy?> = _busy.asStateFlow()
 
@@ -88,7 +93,8 @@ class Talk(
                 dite && askSpoken != null -> askSpoken.invoke(q)
                 else -> ask(q)
             }
-            add(Said(false, r.text, r.done, r.scene.map(Card::of), ecouteMusique = r.ecouteMusique))
+            annonceDite = false
+            add(Said(false, r.text, r.done, r.scene.map(Card::of), ecouteMusique = r.ecouteMusique, modele = r.modele, ms = r.ms))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -106,12 +112,22 @@ class Talk(
         if (avecImages) { add(Said(false, "Les images ne passent pas en mode dégradé.", failed = true, degrade = true)); return }
         try {
             val r = s.demande(q, dite)
-            add(Said(false, r.text, r.done, degrade = true))
+            // À voix haute, la première réponse d'une coupure le dit, une seule fois (lot 2, point 8).
+            val annonce = dite && !annonceDite
+            if (annonce) annonceDite = true
+            add(Said(false, if (annonce) "$ANNONCE_DEGRADE ${r.text}" else r.text, r.done, degrade = true))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             add(Said(false, (e as? work.igor.commun.degrade.MistralException)?.message ?: "Le mode dégradé n'a pas pu répondre.", failed = true, degrade = true))
         }
+    }
+
+    companion object {
+        const val ANNONCE_DEGRADE = "Je n'arrive pas à joindre la maison, je réponds sans elle."
+
+        /** Le petit mot sous une réponse : qui a répondu ; null quand le cœur ne l'a pas dit. */
+        fun libelleModele(m: String?): String? = when (m) { "local" -> "Igor local"; "en_ligne" -> "En ligne"; else -> null }
     }
 
     private fun injoignable(e: Exception) = work.igor.commun.horsligne.CauseMaison.de(e) == work.igor.commun.horsligne.EtatMaison.SITE_INJOIGNABLE
