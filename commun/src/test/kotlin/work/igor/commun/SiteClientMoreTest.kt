@@ -120,6 +120,14 @@ class SiteClientMoreTest {
         assertEquals(null, r2.ms)
     }
 
+    @Test fun `an answer sent to Mistral says why (aiguille or repli)`() = runTest {
+        assertEquals("aiguille", client(Scripted(200 to """{"answer":"Ok.","modele":"en_ligne","aiguille":true}""")).ask("x").modele)
+        assertEquals("repli", client(Scripted(200 to """{"answer":"Ok.","modele":"en_ligne","repli":true}""")).ask("x").modele)
+        assertEquals("en_ligne", client(Scripted(200 to """{"answer":"Ok.","modele":"en_ligne","repli":"oui"}""")).ask("x").modele)
+        // Le local qui a répondu reste local, quoi que disent les autres champs.
+        assertEquals("local", client(Scripted(200 to """{"answer":"Ok.","modele":"local","aiguille":true}""")).ask("x").modele)
+    }
+
     @Test fun `Igor busy or away says so`() = runTest {
         assertEquals("Trop de questions : attendez une minute.", runCatching { client(Scripted(429 to "{}")).ask("x") }.exceptionOrNull()!!.message)
         assertEquals("Igor ne répond pas.", runCatching { client(Scripted(502 to "{}")).ask("x") }.exceptionOrNull()!!.message)
