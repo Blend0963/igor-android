@@ -90,7 +90,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
 import work.igor.commun.horsligne.SuiviMaison
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, Montre, Meteo, Reconnues }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, ModelesIa, Montre, Meteo, Reconnues }
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -283,6 +283,12 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun open(intent: Intent) { runCatching { startActivity(intent) } }
+
+    /** Chaque toucher compte pour la veille de la tablette (Orders.contact) ; rien d'autre ne change. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) Orders.contact()
+        return super.dispatchTouchEvent(ev)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -499,19 +505,30 @@ class MainActivity : FragmentActivity() {
             House.store.notices.collect { n -> Haptics.refused(view); notice = n; delay(3_500); if (notice == n) notice = null }
         }
         val fullScreen = (tablet || kiosk || fills) && screen == Screen.Board
-        LaunchedEffect(fullScreen, ecranAllume) {
-            // The tablet: its screen stays on, nothing around it (the compat controller keeps to each Android's way).
-            val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            if (fullScreen && ecranAllume != false) window.addFlags(keep) else window.clearFlags(keep)
+        val veilleTick by Orders.veilleTick.collectAsState()
+        LaunchedEffect(fullScreen, ecranAllume, veilleTick) {
             // Tenu ensuite : recaché au retour du focus, au retour devant, et (Android 11 et moins) 2 s après leur retour.
             pleinEcran(fullScreen)
+            // The tablet: its screen stays on, nothing around it (the compat controller keeps to each Android's way)...
+            // ...tant que la maison est éveillée, puis 5 min après le dernier toucher quand elle dort (lot 2, point 7).
+            // Ensuite FLAG_KEEP_SCREEN_ON est retiré (Android éteint à son propre délai) et lockNow() tenté si permis.
+            val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            val voulu = fullScreen && ecranAllume != false
+            while (true) {
+                val maintenant = System.currentTimeMillis()
+                val garder = voulu && Orders.veille.garderAllume(maintenant)
+                if (garder) window.addFlags(keep) else window.clearFlags(keep)
+                if (voulu && !garder) { Orders.lock(this@MainActivity); break }
+                val attente = Orders.veille.prochainExamen(maintenant) ?: break
+                delay(attente + 100)
+            }
         }
         // The way out of the tablet: the eye held 5 s, then the application's lock (none chosen: straight to the settings).
         val exit = { if (AppLock.mode(this@MainActivity) == LockMode.None) screen = Screen.Settings else exitAsked = true }
         BackHandler(enabled = screen != Screen.Board || sheet != null || way?.canGoBack == true) {
             when {
                 sheet != null -> sheet = null
-                screen == Screen.Boards || screen == Screen.ReglagesCoeur || screen == Screen.Montre -> screen = Screen.Settings
+                screen == Screen.Boards || screen == Screen.ReglagesCoeur || screen == Screen.ModelesIa || screen == Screen.Montre -> screen = Screen.Settings
                 screen != Screen.Board -> screen = Screen.Board
                 else -> trail = way?.back()
             }
@@ -703,6 +720,7 @@ class MainActivity : FragmentActivity() {
                         onReglages = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Reglages }) else null,
                         // Réglages du cœur : la même règle (administrateur, ni tablette ni autoradio).
                         onReglagesCoeur = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ReglagesCoeur }) else null,
+                        onModelesIa = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ModelesIa }) else null,
                         // Mises à jour : le téléphone administrateur seulement, et seulement si le site les a (un site ancien ne dit rien).
                         onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ majDepuis = Screen.Settings; screen = Screen.Maj }) else null,
                         // La montre (Igor Connect : installer, appairer, réglages) : le téléphone seulement, comme les onglets Santé et Sport.
@@ -726,6 +744,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board }, ouverture = ouverture)
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
+                screen == Screen.ModelesIa -> work.igor.telephone.coeur.ModelesIaPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Reconnues -> work.igor.telephone.musique.ReconnuesPage(onRetour = { screen = Screen.Board })
                 screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }

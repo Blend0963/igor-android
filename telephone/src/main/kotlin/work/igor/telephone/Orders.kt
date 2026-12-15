@@ -40,6 +40,21 @@ object Orders {
     private val _brightness = MutableStateFlow<Int?>(null)
     /** La dernière luminosité demandée par Igor (0 à 100), ou null. */
     val brightness: StateFlow<Int?> = _brightness.asStateFlow()
+    /**
+     * La veille de la tablette (lot 2, point 7) : l'écran reste allumé tant que la maison est éveillée, et 5 min après le
+     * dernier toucher quand elle dort ; l'écran principal la suit ([veilleTick] change à chaque ordre ou toucher qui compte).
+     */
+    val veille = work.igor.commun.VeilleTablette()
+    private val _veilleTick = MutableStateFlow(0)
+    val veilleTick: StateFlow<Int> = _veilleTick.asStateFlow()
+
+    /** Un toucher de l'écran : il ne fait recompter que si la maison dort (sinon rien ne change). */
+    fun contact() {
+        val dormait = !veille.maisonEveillee
+        veille.contact(System.currentTimeMillis())
+        if (dormait) _veilleTick.value++
+    }
+
     private val _follow = MutableStateFlow(true)
     val followBrightness: StateFlow<Boolean> = _follow.asStateFlow()
 
@@ -56,7 +71,16 @@ object Orders {
 
     fun run(ctx: Context, o: DeviceOrder) {
         when (o) {
-            is DeviceOrder.Screen -> if (o.on) { wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } } else lock(ctx)
+            is DeviceOrder.Screen -> {
+                val e = if (o.on) work.igor.commun.EcranOrdre.ALLUME else if (o.douce) work.igor.commun.EcranOrdre.VEILLE else work.igor.commun.EcranOrdre.ETEINT
+                veille.ordre(e, System.currentTimeMillis())
+                _veilleTick.value++
+                // Allumer : le wake lock (ACQUIRE_CAUSES_WAKEUP) puis l'écran devant (setTurnScreenOn / FLAG_TURN_SCREEN_ON).
+                if (o.on) { wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } }
+                // Éteindre, Igor caché : rien ne tient l'écran, on tente seulement lockNow(). Visible : l'écran principal
+                // retire FLAG_KEEP_SCREEN_ON une fois le délai du dernier toucher passé (MainActivity).
+                else if (visible.get() == 0) lock(ctx)
+            }
             is DeviceOrder.Brightness -> {
                 Store(ctx.applicationContext).brightness = o.percent
                 _brightness.value = o.percent
@@ -82,8 +106,8 @@ object Orders {
         }
     }
 
-    /** Éteint l'écran, si l'administration de l'appareil a été accordée ; sinon rien. */
-    private fun lock(ctx: Context) {
+    /** Éteint l'écran, si l'administration de l'appareil a été accordée ; sinon rien (Android éteint à son délai). */
+    fun lock(ctx: Context) {
         if (!IgorAdmin.active(ctx)) return
         runCatching { (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).lockNow() }
     }

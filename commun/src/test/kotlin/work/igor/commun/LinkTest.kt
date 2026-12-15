@@ -59,6 +59,8 @@ class InboxTest {
         fun order(kind: String, value: String?) = parse("ordre", """{"id":"$ID","kind":"$kind",${if (value != null) "\"value\":$value," else ""}"at":5}""")
         assertEquals(Event.Order(ID, 5, DeviceOrder.Screen(true)), order("ecran", "\"on\""))
         assertEquals(Event.Order(ID, 5, DeviceOrder.Screen(false)), order("ecran", "\"off\""))
+        // « veille » (le bouton du mur) : éteint sans dire « la maison dort ».
+        assertEquals(Event.Order(ID, 5, DeviceOrder.Screen(false, douce = true)), order("ecran", "\"veille\""))
         assertEquals(Event.Order(ID, 5, DeviceOrder.Brightness(0)), order("luminosite", "0"))
         assertEquals(Event.Order(ID, 5, DeviceOrder.Brightness(100)), order("luminosite", "100"))
         assertEquals(Event.Order(ID, 5, DeviceOrder.Brightness(42)), order("luminosite", "42.0"))

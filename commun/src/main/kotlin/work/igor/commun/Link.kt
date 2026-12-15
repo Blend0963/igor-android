@@ -54,7 +54,8 @@ sealed interface OpenTarget {
 
 /** What Igor asks the device to do. */
 sealed interface DeviceOrder {
-    data class Screen(val on: Boolean) : DeviceOrder
+    /** [douce] : la veille du bouton du mur (« ecran veille ») : éteint sans dire « la maison dort ». */
+    data class Screen(val on: Boolean, val douce: Boolean = false) : DeviceOrder
     /** 0 to 100. */
     data class Brightness(val percent: Int) : DeviceOrder
     data object Home : DeviceOrder
@@ -71,7 +72,7 @@ sealed interface DeviceOrder {
 
     /** In words, for the person (the notification that brings Igor in front). */
     val label: String get() = when (this) {
-        is Screen -> if (on) "Allumer l'écran" else "Éteindre l'écran"
+        is Screen -> if (on) "Allumer l'écran" else if (douce) "Mettre l'écran en veille" else "Éteindre l'écran"
         is Brightness -> "Luminosité à $percent %"
         Home -> "Revenir à l'accueil"
         Ring -> "Faire sonner l'appareil"
@@ -130,7 +131,10 @@ internal object Inbox {
         val id = o.id() ?: return null
         val at = o.long("at") ?: return Event.Ignored(id)
         val order: DeviceOrder? = when (o.str("kind")) {
-            "ecran" -> when (o.str("value")) { "on" -> DeviceOrder.Screen(true); "off" -> DeviceOrder.Screen(false); else -> null }
+            "ecran" -> when (EcranOrdre.lis(o.str("value"))) {
+                EcranOrdre.ALLUME -> DeviceOrder.Screen(true); EcranOrdre.ETEINT -> DeviceOrder.Screen(false)
+                EcranOrdre.VEILLE -> DeviceOrder.Screen(false, douce = true); null -> null
+            }
             "luminosite" -> o.num("value")?.takeIf { it in 0.0..100.0 && it == Math.floor(it) }?.let { DeviceOrder.Brightness(it.toInt()) }
             "accueil" -> DeviceOrder.Home
             "sonner" -> DeviceOrder.Ring
