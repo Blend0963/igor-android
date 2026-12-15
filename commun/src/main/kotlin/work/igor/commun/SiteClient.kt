@@ -96,7 +96,7 @@ sealed interface Disarm {
 /** Igor's answer, what he did as short labels, and the cards that answer (as the dashboards keep them). */
 /** [ecouteMusique] : Igor a compris qu'il faut écouter la musique (la puce `musique`, [work.igor.commun.musique.MusiqueParIgor]). */
 /**
- * [modele] : « local » ou « en_ligne », quand le cœur dit qui a répondu à un tour d'appareil (lot 2) ; [ms] : la durée
+ * [modele] : « local », « en_ligne », « aiguille » ou « repli » (en ligne, et pourquoi), quand le cœur dit qui a répondu à un tour d'appareil (lot 2) ; [ms] : la durée
  * totale côté serveur (mesure du temps).
  */
 data class Reply(
@@ -479,7 +479,10 @@ class SiteClient(
         val o = obj(ok(a).body)
         val done = (o["actions"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("label") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
         val scene = (o["scene"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+        val vrai = { k: String -> (o[k] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true }
+        // « en_ligne » se précise : « aiguille » (une demande que seul le modèle en ligne sait faire), « repli » (le local trop lent).
         val modele = (o["modele"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it == "local" || it == "en_ligne" }
+            ?.let { if (it == "en_ligne" && vrai("repli")) "repli" else if (it == "en_ligne" && vrai("aiguille")) "aiguille" else it }
         val ms = (o["ms"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toLong()
         return Reply(o.str("answer"), done, scene, work.igor.commun.musique.MusiqueParIgor.demandee(o["actions"] as? JsonArray), modele = modele, ms = ms, composition = work.igor.commun.coeur.PiecesIgor.lis(o["composition"]))
     }
