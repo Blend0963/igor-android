@@ -41,12 +41,13 @@ class MessagesVoitureTest {
         assertTrue(MessagesWire.ID.matches(TableMessages().etat(e).liste.single().id))
     }
 
-    @Test fun `les cinq plus recents non lus, bornes, et le compte des non lus`() {
+    @Test fun `les trente plus recents non lus, bornes, et le compte des non lus`() {
         val t = table()
-        val e = (1..8).map { entree("k$it", it * 1_000L, titre = "T".repeat(80), texte = "x".repeat(900), app = "A".repeat(50)) }
+        val e = (1..35).map { entree("k$it", it * 1_000L, titre = "T".repeat(80), texte = "x".repeat(900), app = "A".repeat(50)) }
         val m = t.etat(e.reversed())
-        assertEquals(8, m.nonLus)
-        assertEquals(listOf(8_000L, 7_000L, 6_000L, 5_000L, 4_000L), m.liste.map { it.a })
+        assertEquals(35, m.nonLus)
+        assertEquals((35 downTo 6).map { it * 1_000L }, m.liste.map { it.a })
+        assertEquals(30, MessagesWire.LISTE_MAX)
         val un = m.liste.first()
         assertEquals(40, un.app.length)
         assertEquals(60, un.de.length)
