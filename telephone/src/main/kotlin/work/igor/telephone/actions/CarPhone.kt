@@ -255,7 +255,7 @@ class CarPhoneActivity : ComponentActivity() {
                     if (number != null) send(PhoneAction.Dial(number)) { ui = ui.copy(message = null) }
                 },
                 onCancel = { ui = ui.copy(confirm = null) },
-                onAnswer = { send(PhoneAction.Pickup) {} },
+                onAnswer = { send(PhoneAction.Pickup()) {} },
                 onHangUp = { send(PhoneAction.HangUp) {} },
                 onMedia = { c -> send(PhoneAction.Media(c)) { refreshMedia() } },
                 onBack = ::finish,

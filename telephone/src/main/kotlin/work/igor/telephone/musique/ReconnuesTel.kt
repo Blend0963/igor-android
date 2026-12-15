@@ -297,6 +297,21 @@ object ReconnuesTel {
         }
     }
 
+    /**
+     * « Ajouter à mes favoris », « Mettre dans la file » : demandés à Igor par un message ordinaire de la conversation
+     * (le cœur n'a pas encore les actions ⚡ de la pièce `morceau`) ; la réponse d'Igor est dite dans le bandeau et reste
+     * dans la conversation.
+     */
+    fun demandeAIgor(r: Reconnue, d: work.igor.commun.musique.DemandeReconnue) {
+        dit(work.igor.commun.musique.DemandesReconnue.enCours(d))
+        scope.launch {
+            val avant = work.igor.telephone.House.talk.lines.value.size
+            work.igor.telephone.House.talk.say(work.igor.commun.musique.DemandesReconnue.phrase(r, d))
+            val reponse = work.igor.telephone.House.talk.lines.value.drop(avant).lastOrNull { !it.fromMe }
+            dit(reponse?.text?.lineSequence()?.firstOrNull()?.take(160)?.ifBlank { null } ?: "Igor n'a pas répondu.")
+        }
+    }
+
     /** « Jouer sur [l] » : par la route du site, qui retrouve lui-même le morceau rangé (rien d'autre que le lecteur ne part). */
     fun joue(ctx: Context, r: Reconnue, l: LecteurMontre) {
         val app = ctx.applicationContext

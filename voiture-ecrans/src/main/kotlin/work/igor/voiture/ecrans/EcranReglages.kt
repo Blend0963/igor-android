@@ -434,6 +434,11 @@ private fun Igor(v: Vue) {
             v.geste(GesteAutoradio.Regler(Interrupteur.LectureAutoMessages, it))
         }
         Filet()
+        // L'essai de pilotage de Deezer (lecture, pause, suivant, précédent, recherche), demandé par Igor.
+        LigneInterrupteur("Piloter Deezer (à essayer)", v.allume(Interrupteur.PiloterDeezer), "Igor commande Deezer ; par l'accès aux notifications") {
+            v.geste(GesteAutoradio.Regler(Interrupteur.PiloterDeezer, it))
+        }
+        Filet()
         Ligne("Voix d'Igor", v.reglages.sensibilite.nom.lowercase() + " ›", onClick = { v.etat.ouvre(PageReglages.Voix) })
         Filet()
         Ligne("Tester le micro", "›", detail = "chaque source du micro, mesurée", onClick = { v.etat.ouvre(PageReglages.EssaiMicro) })

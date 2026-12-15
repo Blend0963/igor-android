@@ -62,7 +62,7 @@ object PhoneActions {
     private suspend fun execute(ctx: Context, a: PhoneAction): ActionOutcome = try {
         when (a) {
             is PhoneAction.Contacts -> ContactsAbility.run(ctx, a)
-            is PhoneAction.Dial, PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall -> CallsAbility.run(ctx, a)
+            is PhoneAction.Dial, is PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall -> CallsAbility.run(ctx, a)
             is PhoneAction.CallLog -> CallLogAbility.run(ctx, a)
             is PhoneAction.SendSms, is PhoneAction.ReadSms -> SmsAbility.run(ctx, a)
             is PhoneAction.ReadNotifications, is PhoneAction.ReplyNotification, is PhoneAction.ClearNotifications,

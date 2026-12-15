@@ -37,7 +37,11 @@ data class Etape(val outil: String, val resume: String)
 
 data class Piece(val nom: String, val type: String)
 
-data class MessageFil(val deMoi: Boolean, val texte: String, val a: Long, val etapes: List<Etape> = emptyList(), val pieces: List<Piece> = emptyList(), val dictee: Boolean = false)
+data class MessageFil(
+    val deMoi: Boolean, val texte: String, val a: Long, val etapes: List<Etape> = emptyList(), val pieces: List<Piece> = emptyList(), val dictee: Boolean = false,
+    /** Les pièces d'Igor de la réponse (`composition`, PiecesIgor.kt) ; null : texte seul. */
+    val composition: Composition? = null,
+)
 
 data class Fil(
     val id: String, val titre: String, val mode: ModeFil, val memoire: MemoireFil, val projet: ProjetRef?, val messages: List<MessageFil>,
@@ -137,7 +141,7 @@ object Images {
 sealed interface EvenementFil {
     data class Etape(val outil: String, val resume: String) : EvenementFil
     data class Texte(val morceau: String) : EvenementFil
-    data class Fin(val texte: String) : EvenementFil
+    data class Fin(val texte: String, val composition: Composition? = null) : EvenementFil
     data class Erreur(val message: String) : EvenementFil
     /** Le fil a reçu son titre (le premier message). */
     data class Titre(val titre: String) : EvenementFil
@@ -171,7 +175,7 @@ class LecteurFlux {
         return when (o.texte("type")) {
             "etape" -> EvenementFil.Etape(o.texte("outil", 80) ?: "", o.texte("resume", 300) ?: "")
             "texte" -> o.texte("morceau")?.let(EvenementFil::Texte)
-            "fin" -> EvenementFil.Fin(o.texte("texte", 200_000) ?: "")
+            "fin" -> EvenementFil.Fin(o.texte("texte", 200_000) ?: "", PiecesIgor.lis(o["composition"]))
             "titre" -> o.texte("titre", ClientFils.TITRE_MAX)?.trim()?.ifEmpty { null }?.let(EvenementFil::Titre)
             "etat" -> o.texte("texte", 120)?.trim()?.ifEmpty { null }?.let(EvenementFil::Etat)
             "erreur" -> EvenementFil.Erreur(o.texte("message", 300)?.ifBlank { null } ?: "Igor n'a pas pu répondre.")
@@ -347,6 +351,7 @@ class ClientFils(private val porte: Porte, private val flux: PorteFlux? = null) 
             etapes = o.objets("etapes").map { Etape(it.texte("outil", 80) ?: "", it.texte("resume", 300) ?: "") },
             pieces = o.objets("pieces").mapNotNull { p -> p.texte("nom", 200)?.let { Piece(it, p.texte("type", 100) ?: "") } },
             dictee = o.oui("dictee"),
+            composition = if (deMoi) null else PiecesIgor.lis(o["composition"]),
         )
     }
 

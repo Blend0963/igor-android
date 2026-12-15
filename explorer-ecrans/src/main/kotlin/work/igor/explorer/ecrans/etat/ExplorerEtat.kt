@@ -78,6 +78,8 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
         if (guidage.confirmeArret.value) { guidage.continueLeGuidage(); return true }
         if (guidage.vignettes.ouverte() != null) { guidage.vignettes.ferme(); return true }
         val p = panneaux.ouvert.value
+        // Le détail d'une option en transports : retour à la liste.
+        if (p == Panneau.ITINERAIRES && !guidage.actif.value && itineraires.detail.value != null) { itineraires.detail.value = null; return true }
         if (p == Panneau.ITINERAIRES && !guidage.actif.value) { itineraires.annuler(); panneaux.retour(); return true }
         if (p != null) return panneaux.retour()
         if (guidage.actif.value) { guidage.confirmeArret.value = true; return true }

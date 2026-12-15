@@ -1,0 +1,230 @@
+package work.igor.telephone.coeur.pieces
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import work.igor.commun.coeur.BoutonPiece
+import work.igor.commun.coeur.Composition
+import work.igor.commun.coeur.ContenuPiece
+import work.igor.commun.coeur.PieceIgor
+import work.igor.commun.coeur.PiecesIgor
+import work.igor.commun.coeur.ResultatAgir
+import work.igor.commun.coeur.Sorte
+import work.igor.telephone.IgorColors
+import work.igor.telephone.coeur.txt
+
+/** Les couleurs des étiquettes (comme le mur, `pieces-style.js`) : native verte, composée turquoise, question ambre. */
+object CouleursPieces {
+    val native = Color(0xFF7FC79A)
+    val composee = Color(0xFF4CC4B4)
+    val question = IgorColors.ambre
+
+    fun de(s: Sorte): Color = when (s) { Sorte.NATIVE -> native; Sorte.COMPOSEE -> composee; Sorte.QUESTION -> question }
+}
+
+/**
+ * Les pièces d'Igor sous une réponse (la conversation, un fil, le volet de la voix, la tablette) : chaque pièce dans son
+ * cadre (étiquette, titre, contenu, boutons), puis les boutons de suite. [actif] : la dernière réponse (les ✦, la
+ * question et le formulaire n'y répondent que là). Les pièces que l'application ne dessine pas disent « À voir sur le
+ * mur ou sur le site ». Tout texte du serveur est posé en `Text`.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CompositionIgor(c: Composition, actif: Boolean, actions: ActionsPieces, modifier: Modifier = Modifier, largeurMax: androidx.compose.ui.unit.Dp = 560.dp) {
+    if (c.vide) return
+    var etat by remember(c) { mutableStateOf(EtatComposition(c)) }
+    val portee = rememberCoroutineScope()
+
+    fun agir(cle: String, jeton: String, confirme: Boolean) {
+        val a = actions.agir ?: run { etat = etat.mot(cle, GestesPieces.SANS_ACTION); return }
+        etat = etat.enCours(cle)
+        portee.launch {
+            val r = try { a(jeton, confirme) } catch (e: CancellationException) { throw e } catch (_: Exception) { ResultatAgir.Refus("Le site ne répond pas.") }
+            etat = etat.apres(cle, jeton, r)
+        }
+    }
+
+    fun meteo(p: PieceIgor, lieu: String) {
+        val m = actions.meteo ?: return
+        etat = etat.enCours(p.id)
+        portee.launch {
+            val corps = try { m(lieu) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val neuve = corps?.let { PiecesIgor.avecMeteo(p, it) }
+            etat = if (neuve != null) etat.remplace(neuve) else etat.mot(p.id, "La météo ne répond pas.")
+        }
+    }
+
+    fun envoie(t: String) { actions.envoyer?.invoke(t) }
+
+    fun touche(b: BoutonPiece, p: PieceIgor?) {
+        val cle = p?.id ?: GestesPieces.SUITE
+        when (val g = GestesPieces.geste(b, p, actif, actions.maintenant())) {
+            is GestePiece.Agir -> agir(cle, g.jeton, false)
+            is GestePiece.Envoyer -> envoie(g.texte)
+            is GestePiece.Local -> {
+                val lieu = g.cible["lieu"]
+                if (p != null && lieu != null && p.contenu is ContenuPiece.Meteo) meteo(p, lieu)
+            }
+            is GestePiece.Ouvrir -> if (actions.ouvrir?.invoke(g.cible, p) != true) etat = etat.mot(cle, "Pas encore dans l'application.")
+            is GestePiece.Refus -> etat = etat.mot(cle, g.texte)
+        }
+    }
+
+    val gestes = GestesEcran(
+        actif = actif, maintenant = actions.maintenant,
+        agir = ::agir, meteo = ::meteo,
+        choisit = { id, i, multiple ->
+            etat = etat.choisit(id, i, multiple)
+            if (!multiple) etat.reponseQuestion(id)?.let { (e, t) -> etat = e; envoie(t) }
+        },
+        envoieQuestion = { id -> etat.reponseQuestion(id)?.let { (e, t) -> etat = e; envoie(t) } },
+        valeur = { id, champ, v -> etat = etat.valeur(id, champ, v) },
+        envoieFormulaire = { id -> etat.reponseFormulaire(id)?.let { (e, t) -> etat = e; envoie(t) } },
+        ouvrir = { cible, p -> actions.ouvrir?.invoke(cible, p) == true },
+    )
+    Column(modifier.widthIn(max = largeurMax).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        etat.pieces.forEach { p ->
+            CadrePiece(p) {
+                ContenuDessine(p, etat, gestes)
+                RangeeBoutons(p.boutons, etat, p.id, actif = actif && p.vivante(actions.maintenant()), onTouche = { touche(it, p) }, onConfirme = { agir(p.id, it, true) }, onAnnule = { etat = etat.annuleConfirmation() })
+            }
+        }
+        RangeeBoutons(c.suite, etat, GestesPieces.SUITE, actif = actif, onTouche = { touche(it, null) }, onConfirme = { agir(GestesPieces.SUITE, it, true) }, onAnnule = { etat = etat.annuleConfirmation() })
+    }
+}
+
+/** Ce que les dessins peuvent demander à la composition. */
+class GestesEcran(
+    val actif: Boolean,
+    val maintenant: () -> Long,
+    val agir: (cle: String, jeton: String, confirme: Boolean) -> Unit,
+    val meteo: (PieceIgor, String) -> Unit,
+    val choisit: (id: String, i: Int, multiple: Boolean) -> Unit,
+    val envoieQuestion: (String) -> Unit,
+    val valeur: (id: String, champ: String, v: String) -> Unit,
+    val envoieFormulaire: (String) -> Unit,
+    val ouvrir: (Map<String, String>, PieceIgor?) -> Boolean,
+)
+
+/** Le cadre d'une pièce : l'étiquette de sa sorte, son titre, puis son contenu. */
+@Composable
+fun CadrePiece(p: PieceIgor, contenu: @Composable () -> Unit) {
+    val forme = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().clip(forme).background(IgorColors.carte).border(1.dp, IgorColors.trait, forme).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val k = CouleursPieces.de(p.sorte)
+            Text(GestesPieces.etiquette(p), style = txt.copy(fontSize = 11.sp, color = k),
+                modifier = Modifier.border(1.dp, k.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 1.dp))
+            val titre = p.titre ?: titreParDefaut(p)
+            if (titre != null) Text(titre, style = txt.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
+        }
+        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { contenu() }
+    }
+}
+
+private fun titreParDefaut(p: PieceIgor): String? = when (val c = p.contenu) {
+    is ContenuPiece.Recette -> c.titre
+    is ContenuPiece.Formulaire -> c.titre
+    is ContenuPiece.Texte -> c.titre
+    is ContenuPiece.Tableau -> c.titre
+    is ContenuPiece.Musique -> "Musique"
+    is ContenuPiece.Morceau -> "Morceau"
+    is ContenuPiece.Passages -> "Passages"
+    else -> null
+}
+
+/** Le contenu d'une pièce, par type. */
+@Composable
+fun ContenuDessine(p: PieceIgor, etat: EtatComposition, g: GestesEcran) {
+    when (val c = p.contenu) {
+        is ContenuPiece.Meteo -> PieceMeteo(p, c, g, etat.mots[p.id])
+        is ContenuPiece.Question -> PieceQuestion(p, c, etat, g)
+        is ContenuPiece.Formulaire -> PieceFormulaire(p, c, etat, g)
+        is ContenuPiece.Graphique -> PieceGraphique(c)
+        is ContenuPiece.Texte -> PieceTexte(c)
+        is ContenuPiece.Tableau -> PieceTableau(c)
+        is ContenuPiece.Recette -> PieceRecette(c)
+        is ContenuPiece.Appareils -> PieceAppareils(p, c, g)
+        is ContenuPiece.Commandes -> PieceCommandes(c)
+        is ContenuPiece.Musique -> PieceMusique(c)
+        is ContenuPiece.Morceau -> PieceMorceau(p, c, g)
+        is ContenuPiece.Passages -> PiecePassages(c)
+        is ContenuPiece.Ailleurs -> Text(c.texte, style = txt.copy(fontSize = 14.sp, color = IgorColors.pale))
+    }
+}
+
+/** Une rangée de boutons (d'une pièce ou de la suite), avec son mot et la confirmation d'une action lourde. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RangeeBoutons(
+    boutons: List<BoutonPiece>, etat: EtatComposition, cle: String, actif: Boolean,
+    onTouche: (BoutonPiece) -> Unit, onConfirme: (String) -> Unit, onAnnule: () -> Unit,
+) {
+    val conf = etat.aConfirmer?.takeIf { it.cle == cle }
+    val mot = etat.mots[cle]
+    if (boutons.isEmpty() && conf == null && mot == null) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (boutons.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            boutons.forEach { b ->
+                // Les ⚡ restent touchables dans une vieille réponse tant que le jeton vit ; les ✦ seulement dans la dernière.
+                BoutonPieceVue(b, permis = b.genre != work.igor.commun.coeur.GenreBouton.DEMANDE || actif) { onTouche(b) }
+            }
+        }
+        if (conf != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(conf.question, style = txt.copy(fontSize = 14.sp), modifier = Modifier.weight(1f, fill = false))
+            Pilule("Confirmer", IgorColors.rouge, IgorColors.texte) { onConfirme(conf.jeton) }
+            Pilule("Annuler", IgorColors.carte2, IgorColors.texte, onClick = onAnnule)
+        }
+        if (mot != null) Text(mot.texte, style = txt.copy(fontSize = 13.sp, color = if (mot.erreur) IgorColors.ambre else IgorColors.pale))
+    }
+}
+
+@Composable
+fun BoutonPieceVue(b: BoutonPiece, permis: Boolean, onClick: () -> Unit) {
+    val forme = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.clip(forme).background(IgorColors.carte2).border(1.dp, IgorColors.trait, forme)
+            .clickable(enabled = permis, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val a = if (permis) 1f else 0.45f
+        GestesPieces.signe(b)?.let { s ->
+            Text("$s ", style = txt.copy(fontSize = 14.sp, color = (if (s == "⚡") IgorColors.ambre else CouleursPieces.composee).copy(alpha = a)))
+        }
+        Text(b.libelle, style = txt.copy(fontSize = 14.sp, color = IgorColors.texte.copy(alpha = a)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun Pilule(t: String, fond: Color, encre: Color, actif: Boolean = true, onClick: () -> Unit) {
+    Text(t, style = txt.copy(fontSize = 14.sp, color = if (actif) encre else encre.copy(alpha = 0.45f), fontWeight = FontWeight.Medium), maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (actif) fond else fond.copy(alpha = 0.5f))
+            .clickable(enabled = actif, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp))
+}

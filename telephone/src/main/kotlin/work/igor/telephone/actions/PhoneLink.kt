@@ -277,9 +277,9 @@ class PhoneStateReporter(context: Context) {
         if (was != null && was != CarReport.EMPTY) CoroutineScope(Dispatchers.IO).launch { send(CarReport.EMPTY) }
     }
 
-    /** Hors de la voiture, rien n'est lu (ni l'appel ni la musique). */
+    /** Hors de la voiture, seul l'appel est lu (ni la musique ni les messages). */
     private fun read(inCar: Boolean): PhoneState {
-        if (!inCar) return CarReport.EMPTY
+        if (!inCar) return CarReport.horsVoiture(CallWatcher.call.value, last)
         val media = if (Abilities.listenerGranted(app)) runCatching { MediaAbility.state(app) }.getOrNull() else null
         return PhoneState(CallWatcher.call.value, media ?: work.igor.commun.MediaInfo(null, null, null, false), messages())
     }

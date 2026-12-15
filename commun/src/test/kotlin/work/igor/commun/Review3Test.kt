@@ -164,22 +164,48 @@ class Review3DispatcherTest {
 class Review3WireTest {
     @Test fun `the phone's state goes to the car radio only while in the car, then once empty`() {
         val s = PhoneState(CallInfo(CallStatus.Ringing, "0612", "Paul"), MediaInfo("Spotify", "Titre", "Artiste", true))
-        // Never in the car: nothing.
-        assertNull(CarReport.next(inCar = false, current = s, last = null))
+        // Hors de la voiture, rien à dire (état vide, sans appel) tant que rien n'est parti.
+        assertNull(CarReport.next(inCar = false, current = CarReport.EMPTY, last = null))
         assertEquals(s, CarReport.next(inCar = true, current = s, last = null))
         assertNull(CarReport.next(inCar = true, current = s, last = s))
         // Rien n'a changé, mais une minute est passée : il repart (l'autoradio qui se reconnecte le retrouve).
         assertNull(CarReport.next(inCar = true, current = s, last = s, depuisMs = 59_999))
         assertEquals(s, CarReport.next(inCar = true, current = s, last = s, depuisMs = 60_000))
         // Hors de la voiture : jamais de rappel.
-        assertNull(CarReport.next(inCar = false, current = s, last = CarReport.EMPTY, depuisMs = 600_000))
+        assertNull(CarReport.next(inCar = false, current = CarReport.EMPTY, last = CarReport.EMPTY, depuisMs = 600_000))
         // Out of the car: once empty, then nothing.
-        val empty = CarReport.next(inCar = false, current = s, last = s)!!
+        val empty = CarReport.next(inCar = false, current = CarReport.EMPTY, last = s)!!
         assertEquals(CallInfo(CallStatus.None, null, null), empty.call)
         assertEquals(MediaInfo(null, null, null, false), empty.media)
-        assertNull(CarReport.next(inCar = false, current = s, last = empty))
+        assertNull(CarReport.next(inCar = false, current = CarReport.EMPTY, last = empty))
         // Sur le fil : un objet vide (ni appel ni musique), que l'autoradio lit « absent ».
         assertEquals("{}", String(PhoneStateWire.body(empty)))
+    }
+
+    @Test fun `hors de la voiture, l'appel part des qu'il change, sans musique ni messages, puis sa fin`() {
+        val aucun = CallInfo(CallStatus.None, null, null)
+        val sonne = CallInfo(CallStatus.Ringing, "0612", "Paul")
+        val enCours = CallInfo(CallStatus.InCall, "0612", "Paul")
+        val rien = MediaInfo(null, null, null, false)
+        // Rien ne se passe, rien ne part.
+        assertEquals(CarReport.EMPTY, CarReport.horsVoiture(aucun, null))
+        assertNull(CarReport.next(false, CarReport.horsVoiture(aucun, null), null))
+        // Le téléphone sonne : l'état part, avec l'appel et sans musique, non « absent ».
+        val s1 = CarReport.next(false, CarReport.horsVoiture(sonne, null), null)!!
+        assertEquals(PhoneState(sonne, rien), s1)
+        assertEquals(false, s1.absent)
+        assertEquals("sonne", PhoneStateWire.body(s1).decodeToString().substringAfter("\"etat\":\"").substringBefore("\""))
+        // Pas de renvoi sans changement, même une heure plus tard (le rappel d'une minute est pour la voiture).
+        assertNull(CarReport.next(false, CarReport.horsVoiture(sonne, s1), s1, depuisMs = 3_600_000))
+        // On décroche : nouvel état.
+        val s2 = CarReport.next(false, CarReport.horsVoiture(enCours, s1), s1)!!
+        assertEquals(enCours, s2.call)
+        // On raccroche : d'abord « aucun » (non absent), puis l'état vide, puis rien.
+        val s3 = CarReport.next(false, CarReport.horsVoiture(aucun, s2), s2)!!
+        assertEquals(PhoneState(aucun, rien), s3)
+        assertEquals(CarReport.EMPTY, CarReport.horsVoiture(aucun, s3))
+        assertEquals(CarReport.EMPTY, CarReport.next(false, CarReport.horsVoiture(aucun, s3), s3))
+        assertNull(CarReport.next(false, CarReport.horsVoiture(aucun, CarReport.EMPTY), CarReport.EMPTY))
     }
 
     @Test fun `phone actions belong to the telephone role only`() {

@@ -226,6 +226,8 @@ class FilActions(
     /** La dictée (demande 13) : « Fini » (le texte final arrive) et « Annuler » (rien n'est gardé). */
     val onFiniDictee: () -> Unit = {},
     val onAnnulerDictee: () -> Unit = {},
+    /** Les boutons des pièces d'Igor (coeur/pieces/). */
+    val pieces: work.igor.telephone.coeur.pieces.ActionsPieces = work.igor.telephone.coeur.pieces.ActionsPieces(),
 )
 
 @Composable
@@ -256,7 +258,7 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
                 else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = liste, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { Spacer(Modifier.height(4.dp)) }
                     itemsIndexed(f.messages) { i, m ->
-                        Message(m, zone, a, lecture, SondagesFil(RenduFil.sondageActif(f.messages, i, e.enCours), RenduFil.reponseApres(f.messages, i), a.onRepondreSondage, a.onPreRemplir))
+                        Message(m, zone, a, lecture, SondagesFil(RenduFil.sondageActif(f.messages, i, e.enCours), RenduFil.reponseApres(f.messages, i), a.onRepondreSondage, a.onPreRemplir), RenduFil.sondageActif(f.messages, i, e.enCours))
                     }
                     if (e.enCours) item { EnTravail(e, a) }
                 }
@@ -277,7 +279,7 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
 }
 
 @Composable
-private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?, sondages: SondagesFil) {
+private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?, sondages: SondagesFil, dernier: Boolean = false) {
     if (m.deMoi) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -303,6 +305,7 @@ private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?
             }
         }
         RenduRiche(remember(m.texte) { RenduFil.blocs(m.texte) }, a.onCopier, sondages, Modifier.padding(top = 4.dp), a.onOuvreMedia)
+        m.composition?.let { work.igor.telephone.coeur.pieces.CompositionIgor(it, dernier, a.pieces, Modifier.padding(top = 8.dp)) }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Copier", style = txt.copy(fontSize = 12.sp, color = IgorColors.pale), modifier = Modifier.clickable(role = Role.Button) { a.onCopier(m.texte) }.padding(vertical = 4.dp))
             a.onLire?.let { lire ->

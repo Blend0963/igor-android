@@ -25,3 +25,6 @@ internal class FauxFlux(private val statut: Int, private val lignes: List<String
         return StreamAnswer(statut, corps, flowOf(*lignes.toTypedArray())) { ferme++ }
     }
 }
+
+/** La même, pour les essais d'autres paquets. */
+class FaussePortePublique(vararg reponses: Pair<Int, String>) : Porte by FaussePorte(*reponses)

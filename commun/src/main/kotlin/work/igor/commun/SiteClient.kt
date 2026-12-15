@@ -54,7 +54,17 @@ data class Me(
     val vehicle: Boolean = false,
     /** Les mises à jour : appareil administrateur confirmé, et le site les a branchées. Faux sur un site ancien. */
     val updates: Boolean = false,
-)
+    /**
+     * La clé de la maison est retirée : le rôle actuel ([role]) est celui de la clé retirée (contrat « son et
+     * tablette », § 2). Faux sur un site plus ancien.
+     */
+    val verrouillee: Boolean = false,
+    /** Le rôle donné à l'appairage ; null sur un site plus ancien (ou illisible). */
+    val roleAppaire: String? = null,
+) {
+    /** Le rôle qui décide du mode de l'appareil (tablette, autoradio…) : celui de l'appairage quand le site le donne. */
+    val roleDuMode: String? get() = DeviceRules.roleDuMode(role, roleAppaire)
+}
 
 /** A dashboard the device may open. */
 data class BoardRef(val urlPath: String, val title: String)
@@ -92,6 +102,8 @@ sealed interface Disarm {
 data class Reply(
     val text: String, val done: List<String>, val scene: List<JsonObject> = emptyList(), val ecouteMusique: Boolean = false,
     val modele: String? = null, val ms: Long? = null,
+    /** Les pièces d'Igor de la réponse (`composition`), quand l'écran les a annoncées ; null : texte seul. */
+    val composition: work.igor.commun.coeur.Composition? = null,
 )
 
 /** `error`: the site's own word for a refusal (« refused », « replayed »…), when it gave one. */
@@ -114,6 +126,11 @@ class SiteClient(
     private val stream: StreamTransport? = null,
     /** Nothing at all read on the stream for this long (the site speaks every 25 s): it is dead, let go. */
     private val streamIdleMs: Long = 45_000,
+    /**
+     * Les types de pièces d'Igor que cet écran dessine (`X-Igor-Pieces`, coeur/PiecesIgor.kt), annoncés sur les questions à
+     * Igor et les messages des fils seulement ; null : rien n'est annoncé (le cœur répond alors en texte seul).
+     */
+    private val piecesAnnoncees: String? = null,
 ) : HouseSource, LinkSource {
     var deviceId: String? = deviceId
         private set
@@ -160,6 +177,8 @@ class SiteClient(
             // Only an administrator edits, whatever the answer says.
             edit = if (admin) (o["edit"] as? JsonArray)?.let { names(it, BOARD) } ?: emptyList() else emptyList(),
             vehicle = o.flag("vehicle"), updates = o.flag("updates"),
+            verrouillee = o.flag("verrouillee"),
+            roleAppaire = (o["roleAppaire"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(AppareilsWire.ROLE::matches),
         )
     }
 
@@ -181,7 +200,7 @@ class SiteClient(
         val corps = b ?: ByteArray(0)
         var a: StreamAnswer? = null
         for (attempt in 0..1) {
-            val headers = Protocol.headers(signer, id, m, site.host, p, corps, clock() + clockOffset) + mapOf("Content-Type" to "application/json")
+            val headers = Protocol.headers(signer, id, m, site.host, p, corps, clock() + clockOffset) + mapOf("Content-Type" to "application/json") + pieces(p)
             val r = s.post(site.base + p, headers, corps)
             val serverTime = if (r.status == 401) clockRefusal(r.body) else null
             a = r
@@ -462,7 +481,7 @@ class SiteClient(
         val scene = (o["scene"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         val modele = (o["modele"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it == "local" || it == "en_ligne" }
         val ms = (o["ms"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toLong()
-        return Reply(o.str("answer"), done, scene, work.igor.commun.musique.MusiqueParIgor.demandee(o["actions"] as? JsonArray), modele, ms)
+        return Reply(o.str("answer"), done, scene, work.igor.commun.musique.MusiqueParIgor.demandee(o["actions"] as? JsonArray), modele = modele, ms = ms, composition = work.igor.commun.coeur.PiecesIgor.lis(o["composition"]))
     }
 
     /**
@@ -615,7 +634,7 @@ class SiteClient(
         var answer: Answer? = null
         for (attempt in 0..1) {
             val headers = Protocol.headers(signer, id, method, site.host, path, body ?: ByteArray(0), clock() + clockOffset) +
-                (if (body != null) mapOf("Content-Type" to contentType) else emptyMap())
+                (if (body != null) mapOf("Content-Type" to contentType) else emptyMap()) + pieces(path)
             val a = transport.send(method, site.base + path, headers, body)
             val serverTime = if (a.status == 401) clockRefusal(a.body) else null
             if (serverTime == null) return a
@@ -624,6 +643,12 @@ class SiteClient(
         }
         // Twice the clock, with the site's own time: the site has just started and refuses what it cannot vouch for.
         throw SiteException(503, "Le site vient de redémarrer : réessayez dans deux minutes.")
+    }
+
+    /** `X-Igor-Pieces` sur `/igor/ask` et `/fils/:id/message` seulement (hors de la signature : il ne change que la forme de la réponse). */
+    private fun pieces(path: String): Map<String, String> {
+        val a = piecesAnnoncees?.takeIf { it.isNotEmpty() } ?: return emptyMap()
+        return if (path == "/site/app/igor/ask" || FILS_MESSAGE.matches(path)) mapOf(work.igor.commun.coeur.PiecesIgor.ENTETE to a) else emptyMap()
     }
 
     private fun errorOf(body: String): String? = runCatching { obj(body)["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
@@ -654,6 +679,7 @@ class SiteClient(
         val ICON = Regex("^mdi:[a-z0-9-]{1,64}$")
         val AUDIO = Regex("^audio/[a-z0-9.+-]{1,40}$")
         val PICTURE = Regex("^(camera|image)\\.[a-z0-9_]+$")
+        val FILS_MESSAGE = Regex("^/site/app/fils/[A-Za-z0-9_:.-]{1,100}/message$")
     }
 
     private fun obj(text: String): JsonObject = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { JsonObject(emptyMap()) }

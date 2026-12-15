@@ -21,6 +21,8 @@ data class Said(
     /** Qui a répondu à un tour d'appareil (« local », « en_ligne »), quand le cœur le dit ; et sa durée côté serveur. */
     val modele: String? = null,
     val ms: Long? = null,
+    /** Les pièces d'Igor sous la réponse (coeur/PiecesIgor.kt) ; null : texte seul. */
+    val composition: work.igor.commun.coeur.Composition? = null,
 )
 
 /**
@@ -94,7 +96,7 @@ class Talk(
                 else -> ask(q)
             }
             annonceDite = false
-            add(Said(false, r.text, r.done, r.scene.map(Card::of), ecouteMusique = r.ecouteMusique, modele = r.modele, ms = r.ms))
+            add(Said(false, r.text, r.done, r.scene.map(Card::of), ecouteMusique = r.ecouteMusique, modele = r.modele, ms = r.ms, composition = r.composition))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

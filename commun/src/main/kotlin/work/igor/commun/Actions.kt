@@ -99,8 +99,8 @@ sealed interface PhoneAction {
     val name: ActionName
 
     data class Contacts(val query: String) : PhoneAction { override val name get() = ActionName.ContactsSearch }
-    data class Dial(val number: String) : PhoneAction { override val name get() = ActionName.Dial }
-    data object Pickup : PhoneAction { override val name get() = ActionName.Pickup }
+    data class Dial(val number: String, val hautParleur: Boolean = false) : PhoneAction { override val name get() = ActionName.Dial }
+    data class Pickup(val hautParleur: Boolean = false) : PhoneAction { override val name get() = ActionName.Pickup }
     data object HangUp : PhoneAction { override val name get() = ActionName.HangUp }
     data object CurrentCall : PhoneAction { override val name get() = ActionName.CurrentCall }
     data class CallLog(val limit: Int) : PhoneAction { override val name get() = ActionName.CallLog }
@@ -194,8 +194,8 @@ object Actions {
 
     private fun read(n: ActionName, a: Args): PhoneAction? = when (n) {
         ActionName.ContactsSearch -> a.only("requete") { PhoneAction.Contacts(a.text("requete", 60)!!) }
-        ActionName.Dial -> a.only("numero") { PhoneAction.Dial(a.number("numero")!!) }
-        ActionName.Pickup -> a.only { PhoneAction.Pickup }
+        ActionName.Dial -> a.only("numero", "hautParleur") { PhoneAction.Dial(a.number("numero")!!, a.bool("hautParleur") ?: false) }
+        ActionName.Pickup -> a.only("hautParleur") { PhoneAction.Pickup(a.bool("hautParleur") ?: false) }
         ActionName.HangUp -> a.only { PhoneAction.HangUp }
         ActionName.CurrentCall -> a.only { PhoneAction.CurrentCall }
         ActionName.CallLog -> a.only("limite") { PhoneAction.CallLog(a.int("limite", 1..20, optional = true) ?: 10) }
@@ -254,7 +254,8 @@ object Actions {
         }
         when (a) {
             is PhoneAction.Contacts -> put("requete", a.query)
-            is PhoneAction.Dial -> put("numero", a.number)
+            is PhoneAction.Dial -> { put("numero", a.number); if (a.hautParleur) put("hautParleur", true) }
+            is PhoneAction.Pickup -> if (a.hautParleur) put("hautParleur", true)
             is PhoneAction.CallLog -> put("limite", a.limit)
             is PhoneAction.SendSms -> { put("numero", a.number); put("texte", a.text) }
             is PhoneAction.ReadSms -> { put("numero", a.number); put("limite", a.limit) }
@@ -272,7 +273,7 @@ object Actions {
             is PhoneAction.MessageReply -> { put("id", a.id); put("texte", a.text) }
             is PhoneAction.MessageRead -> put("id", a.id)
             is PhoneAction.Trajet -> return GesteTrajetWire.ecrire(a.geste)
-            PhoneAction.Pickup, PhoneAction.HangUp, PhoneAction.CurrentCall, PhoneAction.NextAlarm, PhoneAction.MediaState, PhoneAction.State -> {}
+            PhoneAction.HangUp, PhoneAction.CurrentCall, PhoneAction.NextAlarm, PhoneAction.MediaState, PhoneAction.State -> {}
         }
         return a.name.wire to JsonObject(m)
     }

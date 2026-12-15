@@ -66,7 +66,15 @@ data class ChoixVu(
 /** Les itinéraires vers une destination (croquis 59, image 6). */
 class EtatItineraires {
     val destination = MutableStateFlow<Destination?>(null)
+    /** Le mode du calcul en cours : [prefere], ou celui qu'impose qui demande (« À pied » vers la voiture garée). */
     val mode = MutableStateFlow(ModeTrajet.VOITURE)
+    /**
+     * Le mode retenu (croquis 122) : le dernier choisi (la fiche, la recherche, la feuille des itinéraires), gardé dans
+     * les préférences ; « Y aller » part de lui. Un mode imposé ne le remplace pas.
+     */
+    val prefere = MutableStateFlow(ModeTrajet.VOITURE)
+    /** En transports : l'option dont le détail est ouvert (la frise, le trajet cadré sur la carte) ; null : la liste. */
+    val detail = MutableStateFlow<Int?>(null)
     /** Ce que la feuille évite (puces) : « motorways », « tollRoads », « ferries », « lowEmissionZones ». */
     val evites = MutableStateFlow<List<String>>(emptyList())
     val choix = MutableStateFlow<List<ChoixVu>>(emptyList())
@@ -83,11 +91,34 @@ class EtatItineraires {
     /** Aller vers un lieu (la fiche d'un lieu, une station, un parking) : les itinéraires se calculent, la feuille s'ouvre. */
     fun allerVers(lieu: Lieu) = allerVers(lieu.position, lieu.nom.ifBlank { "Ce lieu" })
 
-    /** [mode] : le mode imposé par qui demande (« À pied » depuis une gare) ; null, celui déjà choisi. */
-    fun allerVers(point: PointGeo, nom: String, mode: ModeTrajet? = null) {
+    /**
+     * Un trajet proposé de dehors (l'ordre « destination » d'Igor, touché sur sa notification) : gardé ici jusqu'à ce que
+     * le moteur (Navigation) tourne, qui le prend une fois. Le choix s'ouvre dans ce mode, sans départ automatique.
+     */
+    val demandeExterieure = MutableStateFlow<work.igor.commun.explorer.TrajetDemande?>(null)
+
+    /** Le calcul en cours vient d'un trajet proposé de dehors : aucun compte à rebours ne part seul. */
+    @Volatile internal var sansDepartAuto = false
+
+    fun demandeDeDehors(t: work.igor.commun.explorer.TrajetDemande) { demandeExterieure.value = t }
+
+    /** Pris par le moteur : le mode présélectionné (jamais retenu comme [prefere]), puis le calcul, sans départ seul. */
+    internal fun prendsDemandeExterieure(): Boolean {
+        val t = demandeExterieure.value ?: return false
+        demandeExterieure.value = null
+        allerVers(t.point, t.nom, t.mode, departAuto = false)
+        return true
+    }
+
+    /**
+     * [mode] : le mode imposé par qui demande (« À pied » depuis une gare) ; null, celui déjà choisi.
+     * [departAuto] : faux pour un trajet proposé de dehors (rien ne part sans la personne).
+     */
+    fun allerVers(point: PointGeo, nom: String, mode: ModeTrajet? = null, departAuto: Boolean = true) {
+        sansDepartAuto = !departAuto
         mode?.let { this.mode.value = it }
         destination.value = Destination(point, nom.take(80), emptyList(), emptyList())
-        choix.value = emptyList(); choisi.value = 0; erreur.value = null
+        choix.value = emptyList(); choisi.value = 0; erreur.value = null; detail.value = null
         _ordres.tryEmit(OrdreGuidage.Calcule)
     }
 
@@ -111,10 +142,26 @@ class EtatItineraires {
         _ordres.tryEmit(OrdreGuidage.Calcule)
     }
 
+    /** Un mode touché dans la feuille : il est retenu, et les itinéraires se recalculent dans ce mode. */
     fun changeMode(m: ModeTrajet) {
+        prefere.value = m
         if (mode.value == m) return
         mode.value = m
+        detail.value = null
         if (destination.value != null) _ordres.tryEmit(OrdreGuidage.Calcule)
+    }
+
+    /** Un mode choisi hors de la feuille (la fiche, la recherche) : retenu pour le prochain « Y aller ». */
+    fun retiensMode(m: ModeTrajet) {
+        prefere.value = m
+        if (destination.value == null) mode.value = m
+    }
+
+    /** En transports : le détail d'une option (la frise, le trajet cadré sur la carte). */
+    fun voirDetail(i: Int) {
+        if (i !in choix.value.indices) return
+        choisi.value = i
+        detail.value = i
     }
 
     /** Un choix touché : il passe en bleu, et le départ automatique repart de zéro pour lui (Choix.DELAI_CHOIX_MS). */
@@ -126,6 +173,8 @@ class EtatItineraires {
     /** « Annuler » : plus de destination ni d'itinéraires (l'état tout de suite, la carte par le moteur). */
     fun annuler() {
         destination.value = null
+        // Un mode imposé ne valait que pour ce trajet.
+        mode.value = prefere.value; detail.value = null
         choix.value = emptyList(); choisi.value = 0
         erreur.value = null; enCours.value = false; departDans.value = null
         _ordres.tryEmit(OrdreGuidage.Annuler)
@@ -146,6 +195,10 @@ class EtatGuidage {
     val bandeau = MutableStateFlow<Bandeau?>(null)
     val restant = MutableStateFlow<Restant?>(null)
     val vitesseKmh = MutableStateFlow<Int?>(null)
+    /** En route en transports (croquis 122, écran 5) : la consigne, les arrêts, l'arrivée ; null hors transports (le bandeau sert alors). */
+    val transports = MutableStateFlow<work.igor.commun.explorer.guidage.EnRouteTransports?>(null)
+    /** Le trajet en transports suivi (sa frise dans la feuille du guidage) ; null hors transports. */
+    val detailTransports = MutableStateFlow<work.igor.commun.explorer.DetailTransports?>(null)
     val limitation = MutableStateFlow<Limitation?>(null)
     val radar = MutableStateFlow<AlerteRadar?>(null)
     val reperes = MutableStateFlow<List<Repere>>(emptyList())

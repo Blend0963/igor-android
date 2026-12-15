@@ -78,6 +78,8 @@ fun ConversationView(
     voice: VoiceLevel? = null,
     /** Les images jointes et « Lire à voix haute » (lot T du cœur) ; null : la conversation d'avant. */
     extras: ExtrasConversation? = null,
+    /** Les boutons des pièces d'Igor sous les réponses (coeur/pieces/). */
+    pieces: work.igor.telephone.coeur.pieces.ActionsPieces = work.igor.telephone.coeur.pieces.ActionsPieces(),
 ) {
     val live by Recorder.level.collectAsState()
     val heard = voice ?: live
@@ -97,7 +99,7 @@ fun ConversationView(
                     val cardWidth = min(maxWidth, READING) - 32.dp
                     LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (lines.isEmpty()) item { Text("Écrivez, ou touchez l'œil pour parler.", style = style.copy(color = IgorColors.sourd, fontSize = 15.sp), modifier = Modifier.padding(top = 24.dp)) }
-                        itemsIndexed(lines) { _, s ->
+                        itemsIndexed(lines) { i, s ->
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = if (s.fromMe) Alignment.End else Alignment.Start) {
                                 Text(
                                     s.text,
@@ -121,6 +123,7 @@ fun ConversationView(
                                     }
                                 }
                                 s.scene.forEach { c -> Box(Modifier.padding(top = 8.dp)) { AnyCard(c, env, cardWidth) } }
+                                s.composition?.let { work.igor.telephone.coeur.pieces.CompositionIgor(it, i == lines.lastIndex && busy == null, pieces, Modifier.padding(top = 8.dp), cardWidth) }
                             }
                         }
                         if (busy != null) item {

@@ -129,6 +129,8 @@ class AskActivity : ComponentActivity() {
                 onFini = ::finish,
                 // Un appui seulement : le morceau s'ouvre dans Deezer (le volet se retire en passant derrière).
                 onDeezer = { n -> closing?.cancel(); OuvrirDeezer.ouvre(applicationContext, n) },
+                // Les pièces d'Igor sous la réponse : un toucher garde le volet ouvert ; ✦ et réponses partent comme une question tapée.
+                pieces = remember { work.igor.telephone.coeur.pieces.PiecesTelephone.actions(applicationContext) { t -> closing?.cancel(); ask(t) } },
             )
         }
         start()
@@ -347,7 +349,7 @@ class AskActivity : ComponentActivity() {
         montre(when {
             answer == null -> Micro.repli(autoradio, "Igor n'a pas répondu.")
             answer.failed -> AskState.Failed(question, answer.text)
-            else -> AskState.Answered(question ?: "", answer.text, answer.done, degrade = answer.degrade, modele = answer.modele)
+            else -> AskState.Answered(question ?: "", answer.text, answer.done, degrade = answer.degrade, modele = answer.modele, composition = answer.composition)
         })
         if (answer?.done?.isNotEmpty() == true) lifecycleScope.launch { WidgetData.refreshAll(applicationContext) }
     }
@@ -359,7 +361,7 @@ class AskActivity : ComponentActivity() {
         val dite = voix.dit(parole.aDire(state))
         // The panel withdraws by itself once read (and heard), unless it is touched.
         // Avec « Ouvrir dans Deezer » : le temps de le toucher.
-        val lu = if ((s as? AskState.Answered)?.deezer != null) 15_000L else 9_000L
+        val lu = if ((s as? AskState.Answered)?.deezer != null || (s as? AskState.Answered)?.composition?.vide == false) 15_000L else 9_000L
         closing = lifecycleScope.launch { dite?.join(); delay(lu); ferme() }
     }
 
@@ -420,6 +422,7 @@ internal fun AskVolet(
     onFini: () -> Unit = {},
     finFige: Long? = null,
     onDeezer: (String) -> Unit = {},
+    pieces: work.igor.telephone.coeur.pieces.ActionsPieces = work.igor.telephone.coeur.pieces.ActionsPieces(),
 ) {
     val still = LocalInspectionMode.current
     // « Le ressort » (croquis 53, A): the panel rises, goes a little past its place, and settles.
@@ -456,7 +459,7 @@ internal fun AskVolet(
                 AskPanel(
                     state, onTyped = onTyped, onSend = onSend, onListen = onListen,
                     voice = voice, pop = true, onKeyboard = onKeyboard, clavier = clavier,
-                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer,
+                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer, pieces = pieces,
                 )
             }
         }

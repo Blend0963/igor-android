@@ -44,7 +44,12 @@ private fun solFactice(e: Eclairage): SolFactice = when (e) {
  * flèche de position (FlechePosition) au lieu du point. Rien de Mapbox.
  */
 @Composable
-fun FondFactice(eclairage: Eclairage = Eclairage.NUIT, modifier: Modifier = Modifier, position: Boolean = true, guidage: Boolean = false, satellite: Boolean = false) {
+fun FondFactice(
+    eclairage: Eclairage = Eclairage.NUIT, modifier: Modifier = Modifier, position: Boolean = true, guidage: Boolean = false, satellite: Boolean = false,
+    /** Un trajet en transports dessiné comme sur la carte (TrajetFactice.kt), dans la bande [zoneTransports] de la hauteur ; [ici] : le point bleu. */
+    transports: work.igor.commun.explorer.DetailTransports? = null, zoneTransports: ClosedFloatingPointRange<Float> = 0.10f..0.48f,
+    ici: work.igor.commun.explorer.PointGeo? = null,
+) {
     val p = if (satellite) SATELLITE else solFactice(eclairage)
     val teintes = CouleursTrajet.Teintes.de(eclairage, satellite)
     Canvas(modifier.fillMaxSize()) {
@@ -77,6 +82,10 @@ fun FondFactice(eclairage: Eclairage = Eclairage.NUIT, modifier: Modifier = Modi
             hex(p.grandAxe), style = Stroke(16.dp.toPx()))
         drawLine(hex(p.autoroute), Offset(-10f, h * .15f), Offset(w + 10f, h * .08f), 16.dp.toPx())
         val x = w * .5f; val yp = h * .62f
+        if (transports != null) {
+            dessineTransportsFactices(transports, eclairage == Eclairage.NUIT || eclairage == Eclairage.CREPUSCULE || satellite, zoneTransports, ici)
+            return@Canvas
+        }
         if (guidage) {
             // Le tracé : de la flèche vers le haut, sa lueur dessous (largeur 2,2 fois, opacité 0,28, comme CarteMapbox).
             val trace = Path().apply { moveTo(x, yp); lineTo(x, h * .45f); cubicTo(x, h * .30f, w * .72f, h * .28f, w * .74f, -10f) }

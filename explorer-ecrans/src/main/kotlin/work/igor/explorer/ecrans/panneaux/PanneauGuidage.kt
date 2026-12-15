@@ -42,6 +42,19 @@ fun PanneauGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val restant by etat.guidage.restant.collectAsState()
     val d by etat.itineraires.destination.collectAsState()
     val voix by etat.voix.mode.collectAsState()
+    // En transports (croquis 122, écran 4) : le trajet en entier, arrêts à déplier, puis Arrêter.
+    val dt by etat.guidage.detailTransports.collectAsState()
+    dt?.let { t ->
+        TitrePanneau("Votre trajet · ${work.igor.commun.explorer.Formats.duree(t.trajetS ?: t.etapes.sumOf { it.dureeS })}")
+        // Les arrêts de la ligne où l'on est (ou de la prochaine) sont dépliés : le pas k de la frise est le départ de l'étape k.
+        val enRoute by etat.guidage.transports.collectAsState()
+        val ici = enRoute?.etape ?: 0
+        val ligne = (ici until t.etapes.size).firstOrNull { !t.etapes[it].aPied }
+        FriseTransports(work.igor.commun.explorer.guidage.ItineraireTransports.frise(t, nom.ifBlank { "Arrivée" }), deplies = setOfNotNull(ligne))
+        Spacer(Modifier.height(14.dp))
+        BoutonArreter(etat)
+        return
+    }
     TitrePanneau(nom.ifBlank { "Guidage" })
     restant?.let { r ->
         Texte("Arrivée à ${Formats.heure(r.arriveeMs)} · ${Formats.duree(r.secondes)} · ${Formats.distance(r.metres)}", Couleurs.pale, 15.sp)
@@ -67,6 +80,11 @@ fun PanneauGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
         Ligne("volume-high", "Voix : ${voix.nom}", Couleurs.accent, Modifier.weight(1f)) { etat.panneaux.ouvre(Panneau.VOIX) }
     }
     Spacer(Modifier.height(10.dp))
+    BoutonArreter(etat)
+}
+
+@Composable
+private fun BoutonArreter(etat: ExplorerEtat) =
     Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.rouge, 0.25f))
         .clickable(role = Role.Button) { etat.panneaux.fermeTout(); etat.itineraires.arreter() },
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -74,7 +92,6 @@ fun PanneauGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
         Spacer(Modifier.width(8.dp))
         Texte("Arrêter le guidage", Couleurs.rouge, 17.sp, poids = FontWeight.Medium)
     }
-}
 
 @Composable
 private fun Ligne(picto: String, nom: String, k: androidx.compose.ui.graphics.Color, modifier: Modifier, onClick: () -> Unit) =

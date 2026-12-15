@@ -170,7 +170,7 @@ data class FilEtat(
     fun recoit(e: EvenementFil, maintenant: Long = 0): FilEtat = when (e) {
         is EvenementFil.Etape -> copy(etapes = (etapes + Etape(e.outil, e.resume)).takeLast(30))
         is EvenementFil.Texte -> copy(partiel = (partiel + e.morceau).take(200_000))
-        is EvenementFil.Fin -> termine(e.texte.ifEmpty { partiel }, maintenant).copy(coupe = false)
+        is EvenementFil.Fin -> termine(e.texte.ifEmpty { partiel }, maintenant, e.composition).copy(coupe = false)
         is EvenementFil.Erreur -> panne(e.message, maintenant)
         is EvenementFil.Titre -> copy(fil = fil?.copy(titre = e.titre))
         is EvenementFil.Etat -> copy(etat = e.texte)
@@ -188,9 +188,9 @@ data class FilEtat(
     /** « Arrêter » : ce qui est écrit reste. */
     fun arrete(maintenant: Long) = if (partiel.isNotEmpty()) termine(partiel, maintenant).copy(coupe = true) else copy(enCours = false, etapes = emptyList(), etat = null)
 
-    private fun termine(texte: String, maintenant: Long): FilEtat {
+    private fun termine(texte: String, maintenant: Long, composition: work.igor.commun.coeur.Composition? = null): FilEtat {
         val f = fil ?: return copy(enCours = false)
-        val m = MessageFil(false, texte, maintenant, etapes)
+        val m = MessageFil(false, texte, maintenant, etapes, composition = composition)
         return copy(fil = f.copy(messages = f.messages + m), enCours = false, partiel = "", etapes = emptyList(), etat = null, envoye = "")
     }
 

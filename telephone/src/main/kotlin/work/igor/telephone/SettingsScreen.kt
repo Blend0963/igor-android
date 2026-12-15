@@ -63,6 +63,10 @@ data class SettingsInfo(
     val resumeMessages: Boolean? = null,
     /** L'accès aux notifications est-il accordé dans Android ? */
     val accesNotifications: Boolean = false,
+    /** Où en est l'écran d'accueil de la tablette (Kiosk.etat) ; null : déduit de [home]. */
+    val accueil: work.igor.commun.EtatAccueil? = null,
+    /** « Assistant prêt / pas prêt » (AssistantRappel.diagnostic) ; null : la ligne n'est pas montrée (tablette, autoradio). */
+    val assistant: DiagnosticAssistant? = null,
 )
 
 /** What the settings page can do. */
@@ -124,6 +128,22 @@ fun SettingsView(
             Fact("Nom", info.device ?: "—")
             Fact("Rôle", info.role ?: "—")
 
+            // La page de la tablette, en tête (mur complet, L6) : l'écran d'accueil s'y trouve sans chercher.
+            if (info.tablet) {
+                Section("Tablette")
+                val accueil = info.accueil ?: if (info.home) work.igor.commun.EtatAccueil.A_CHOISIR else work.igor.commun.EtatAccueil.AUTRE
+                Etat(if (accueil == work.igor.commun.EtatAccueil.ACCUEIL) "Écran d'accueil" else "Pas l'écran d'accueil", accueil.texte,
+                    ok = accueil == work.igor.commun.EtatAccueil.ACCUEIL)
+                if (accueil.bouton) Bouton("En faire l'écran d'accueil", actions.onHomeChoice)
+                Text(
+                    "Igor remplace l'accueil d'Android : plein écran, toujours allumé. Sortie : un doigt tenu 5 secondes dans le coin " +
+                        "en haut à droite, puis le verrou." + if (info.lock == LockMode.None) " Un code vous sera demandé d'abord : c'est lui qui garde la sortie." else "",
+                    style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp),
+                )
+                if (info.home) Line("Ne plus être l'écran d'accueil", { actions.onHome(false) })
+                Line("Réglages d'Android", actions.onAndroid)
+            }
+
             Section("Connexion permanente")
             Toggle("Rester connecté à Igor", info.connection, actions.onConnection,
                 detail = if (info.connection) info.connectionStatus else "Pour recevoir ses messages et ses ordres, même application fermée.")
@@ -152,14 +172,6 @@ fun SettingsView(
                 })
             }
 
-            if (info.tablet) {
-                Section("Tablette")
-                Toggle("Écran d'accueil", info.home, actions.onHome,
-                    detail = "Igor remplace l'accueil d'Android ; plein écran, toujours allumé. Sortie : un doigt tenu 5 secondes dans le coin en haut à droite, puis le verrou.")
-                if (info.home) Line("Choisir Igor comme accueil dans Android", actions.onHomeChoice)
-                Line("Réglages d'Android", actions.onAndroid)
-            }
-
             Section("Verrou de l'application")
             Choice("Aucun", info.lock == LockMode.None) { actions.onLock(LockMode.None) }
             Choice("Un code (4 à 8 chiffres)", info.lock == LockMode.Code) { actions.onLock(LockMode.Code) }
@@ -181,7 +193,12 @@ fun SettingsView(
             actions.onMaj?.let { Line("Mises à jour", it) }
             actions.onMontre?.let { Line("La montre (Igor Connect)", it) }
             actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }
-            if (!info.tablet) Line("Igor comme assistant du téléphone", actions.onAssistant)
+            val diag = info.assistant
+            if (diag != null) {
+                // Le geste de l'assistant (mur complet, L6) : prêt ou non, et quoi faire.
+                Etat(if (diag.pret) "Assistant prêt" else "Assistant pas prêt", diag.texte, ok = diag.pret)
+                Line(if (diag.pret) "Igor comme assistant du téléphone" else "Rouvrir le choix de l'assistant", actions.onAssistant)
+            } else if (!info.tablet) Line("Igor comme assistant du téléphone", actions.onAssistant)
             info.assistantReminder?.let { Toggle("Me prévenir si Igor n'est plus l'assistant", it, actions.onAssistantReminder) }
             info.musique?.let { m ->
                 // Le petit modèle local pendant l'écoute : en essai au départ, le temps de vérifier qu'il entend juste.
@@ -256,6 +273,32 @@ private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
             .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { Text(label, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.fond else IgorColors.texte)) }
+}
+
+/** Un état lu d'Android : un point vert (ça marche) ou ambre (à faire), un titre et ce qu'il faut savoir. */
+@Composable
+private fun Etat(titre: String, detail: String, ok: Boolean) {
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(if (ok) IgorColors.vert else IgorColors.ambre))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(titre, style = style.copy(fontSize = 15.sp))
+            Text(detail, style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+/** Un vrai bouton (56 dp), clair sur le fond sombre. */
+@Composable
+private fun Bouton(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(IgorColors.texte)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = style.copy(fontSize = 16.sp, color = IgorColors.fond, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)) }
 }
 
 @Composable

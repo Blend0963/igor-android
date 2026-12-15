@@ -48,6 +48,11 @@ class Store(context: Context) {
         get() = p.getString(ROLE, null)
         set(v) { if (v != role) p.edit().putString(ROLE, v).apply() }
 
+    /** Des vues imposées par le site (la tablette des interrupteurs) : le mode tablette, même sans le rôle. */
+    var vues: Boolean
+        get() = p.getBoolean("vues", false)
+        set(v) { if (v != vues) p.edit().putBoolean("vues", v).apply() }
+
     /** The tablet as Android's home screen, asked in the settings. */
     var homeWanted: Boolean
         get() = p.getBoolean("accueil", false)

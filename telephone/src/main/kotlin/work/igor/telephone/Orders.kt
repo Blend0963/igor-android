@@ -40,23 +40,31 @@ object Orders {
     private val _brightness = MutableStateFlow<Int?>(null)
     /** La dernière luminosité demandée par Igor (0 à 100), ou null. */
     val brightness: StateFlow<Int?> = _brightness.asStateFlow()
-    /**
-     * La veille de la tablette (lot 2, point 7) : l'écran reste allumé tant que la maison est éveillée, et 5 min après le
-     * dernier toucher quand elle dort ; l'écran principal la suit ([veilleTick] change à chaque ordre ou toucher qui compte).
-     */
-    val veille = work.igor.commun.VeilleTablette()
-    private val _veilleTick = MutableStateFlow(0)
-    val veilleTick: StateFlow<Int> = _veilleTick.asStateFlow()
-
-    /** Un toucher de l'écran : il ne fait recompter que si la maison dort (sinon rien ne change). */
-    fun contact() {
-        val dormait = !veille.maisonEveillee
-        veille.contact(System.currentTimeMillis())
-        if (dormait) _veilleTick.value++
-    }
-
     private val _follow = MutableStateFlow(true)
     val followBrightness: StateFlow<Boolean> = _follow.asStateFlow()
+
+    private val _voile = MutableStateFlow(false)
+    /** La tablette voilée par « maison éteinte » : noire, au plus bas ; un toucher ou l'ordre « allumé » la rallume. */
+    val voile: StateFlow<Boolean> = _voile.asStateFlow()
+
+    private val _sommeil = MutableStateFlow(false)
+    /** « Maison éteinte » en cours : le cœur a dit « éteint », pas encore « allumé » (la re-veille de 30 s). */
+    val sommeil: StateFlow<Boolean> = _sommeil.asStateFlow()
+
+    /** Le dernier toucher sur l'écran (horloge `SystemClock.elapsedRealtime`), lu par la re-veille. */
+    @Volatile var dernierToucher: Long = 0L
+        private set
+
+    fun toucher(maintenant: Long) { dernierToucher = maintenant }
+
+    /** Le toucher sur le voile : l'écran se rallume, sur place (rien ne part au site). */
+    fun leveVoile() { dernierToucher = android.os.SystemClock.elapsedRealtime(); _voile.value = false }
+
+    /** Le bouton « Éteindre l'écran » de la tablette : le voile, sans dire que la maison dort. */
+    fun voileManuel() { _voile.value = true }
+
+    /** La re-veille : maison éteinte, 30 s sans toucher (VeilleEcran.revoiler). */
+    internal fun revoile() { _voile.value = true }
 
     fun load(ctx: Context) {
         val s = Store(ctx.applicationContext)
@@ -71,15 +79,15 @@ object Orders {
 
     fun run(ctx: Context, o: DeviceOrder) {
         when (o) {
+            // « Maison éteinte » (le cœur) : la tablette se voile, le téléphone se verrouille ; « allumé » rallume tout.
             is DeviceOrder.Screen -> {
-                val e = if (o.on) work.igor.commun.EcranOrdre.ALLUME else if (o.douce) work.igor.commun.EcranOrdre.VEILLE else work.igor.commun.EcranOrdre.ETEINT
-                veille.ordre(e, System.currentTimeMillis())
-                _veilleTick.value++
-                // Allumer : le wake lock (ACQUIRE_CAUSES_WAKEUP) puis l'écran devant (setTurnScreenOn / FLAG_TURN_SCREEN_ON).
-                if (o.on) { wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } }
-                // Éteindre, Igor caché : rien ne tient l'écran, on tente seulement lockNow(). Visible : l'écran principal
-                // retire FLAG_KEEP_SCREEN_ON une fois le délai du dernier toucher passé (MainActivity).
-                else if (visible.get() == 0) lock(ctx)
+                val s = Store(ctx.applicationContext)
+                when (work.igor.commun.VeilleEcran.geste(o.on, s.role, s.vues)) {
+                    work.igor.commun.GesteEcran.REVEILLER -> { _sommeil.value = false; _voile.value = false; wake(ctx); front(ctx, o.label) { putExtra(EXTRA_WAKE, true) } }
+                    // « veille » (le bouton « Éteindre l'écran » du mur, lot 2) : le voile seul, sans dire que la maison dort.
+                    work.igor.commun.GesteEcran.VOILER -> { if (!o.douce) _sommeil.value = true; _voile.value = true }
+                    work.igor.commun.GesteEcran.VERROUILLER -> lock(ctx)
+                }
             }
             is DeviceOrder.Brightness -> {
                 Store(ctx.applicationContext).brightness = o.percent
@@ -93,7 +101,11 @@ object Orders {
             // La voiture : suivi par l'autoradio seulement ; ailleurs, l'ordre est acquitté et rien ne se passe.
             is DeviceOrder.Obd -> if (DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.voiture.Autoradio.ordre(ctx, o)
             // « Rentrer » (la montre) : le site ne l'envoie qu'aux téléphones « tout » ; jamais suivi par l'autoradio.
+            // L'essai de pilotage de Deezer : l'autoradio seul, réglage allumé (Autoradio.deezer le vérifie).
+            is DeviceOrder.Deezer -> if (DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.voiture.Autoradio.deezer(ctx, o)
             is DeviceOrder.Rentrer -> if (!DeviceRules.car(Store(ctx.applicationContext).role)) work.igor.telephone.montre.RentrerMontre.lance(ctx, o.mode)
+            // « Itinéraire vers … » : une notification qui ouvre le choix du trajet dans Explorer (téléphone seulement).
+            is DeviceOrder.Destination -> work.igor.telephone.guidage.DestinationNotification.montre(ctx, o.trajet)
         }
     }
 
@@ -106,8 +118,8 @@ object Orders {
         }
     }
 
-    /** Éteint l'écran, si l'administration de l'appareil a été accordée ; sinon rien (Android éteint à son délai). */
-    fun lock(ctx: Context) {
+    /** Éteint l'écran, si l'administration de l'appareil a été accordée ; sinon rien. */
+    private fun lock(ctx: Context) {
         if (!IgorAdmin.active(ctx)) return
         runCatching { (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).lockNow() }
     }
@@ -256,7 +268,7 @@ object Kiosk {
     /** Met l'alias d'accord avec le rôle et le souhait (un rôle changé l'éteint). */
     fun apply(ctx: Context) {
         val s = Store(ctx.applicationContext)
-        val want = DeviceRules.homeScreen(s.role, s.homeWanted)
+        val want = DeviceRules.homeScreen(s.role, s.homeWanted, s.vues)
         if (want != homeEnabled(ctx)) setHome(ctx, want)
     }
 
@@ -267,4 +279,26 @@ object Kiosk {
 
     /** Oublié (désappairé) : plus d'écran d'accueil. */
     fun off(ctx: Context) = setHome(ctx, false)
+
+    /** Android lance-t-il Igor au bouton Accueil ? (null : illisible) */
+    fun parDefaut(ctx: Context): Boolean? = runCatching {
+        val accueil = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        ctx.packageManager.resolveActivity(accueil, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == ctx.packageName
+    }.getOrNull()
+
+    /** Où en est l'écran d'accueil, pour la page de la tablette. */
+    fun etat(ctx: Context): work.igor.commun.EtatAccueil = work.igor.commun.EcranAccueil.etat(homeEnabled(ctx), parDefaut(ctx))
+
+    /**
+     * Le réglage d'Android où se choisit l'application d'accueil : « Application d'accueil » (HOME_SETTINGS), sinon les
+     * applications par défaut, sinon les réglages. Faux si aucun ne s'ouvre.
+     */
+    fun ouvreReglage(ctx: Context): Boolean {
+        val essais = listOfNotNull(
+            Intent(android.provider.Settings.ACTION_HOME_SETTINGS),
+            if (android.os.Build.VERSION.SDK_INT >= 24) Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) else null,
+            Intent(android.provider.Settings.ACTION_SETTINGS),
+        )
+        return essais.any { i -> runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false) }
+    }
 }

@@ -157,7 +157,17 @@ fun ExplorerEtat.chercheMaintenant() {
     if (recherche.texte.value.isNotBlank()) chercher.demande(DemandeChercher.Cherche(recherche.texte.value))
 }
 
-fun ExplorerEtat.choisisMode(m: ModeDeplacement) { recherche.mode.value = m; chercher.demande(DemandeChercher.Mode) }
+/** Le mode choisi dans la recherche : il vaut aussi pour « Y aller » (croquis 122 : le dernier mode choisi est retenu). */
+fun ExplorerEtat.choisisMode(m: ModeDeplacement) {
+    recherche.mode.value = m; chercher.demande(DemandeChercher.Mode)
+    work.igor.commun.explorer.guidage.ModeTrajet.entries.firstOrNull { it.cle == m.cle }?.let(itineraires::retiensMode)
+}
+
+/** Le mode choisi sur la fiche (croquis 122, écran 1) : retenu pour « Y aller », et la recherche le suit. */
+fun ExplorerEtat.choisisModeTrajet(m: work.igor.commun.explorer.guidage.ModeTrajet) {
+    itineraires.retiensMode(m)
+    if (recherche.mode.value.cle != m.cle) { recherche.mode.value = ModeDeplacement.de(m.cle); chercher.demande(DemandeChercher.Mode) }
+}
 
 /** Une tuile « Autour de vous » : ses lieux dans la zone regardée (ZoneRecherche). */
 fun ExplorerEtat.ouvreCategorie(c: Categorie) {
@@ -265,8 +275,8 @@ fun ExplorerEtat.ouvreFiche(l: Lieu, sorte: SorteFiche = SorteFiche.LIEU) {
 fun ExplorerEtat.allerVers(l: Lieu) {
     chercher.demande(DemandeChercher.Retiens(ResultatRecherche(l.nom, l.infos[work.igor.commun.explorer.Fiches.ADRESSE].orEmpty(), l.position)))
     lieu._allerVers.tryEmit(l)
-    // Le choix de l'itinéraire (équipe guidage) part de ce lieu.
-    itineraires.allerVers(l)
+    // Le choix de l'itinéraire (équipe guidage) part de ce lieu, dans le mode retenu (croquis 122).
+    itineraires.allerVers(l.position, l.nom.ifBlank { "Ce lieu" }, itineraires.prefere.value)
     panneaux.ouvre(Panneau.ITINERAIRES)
 }
 

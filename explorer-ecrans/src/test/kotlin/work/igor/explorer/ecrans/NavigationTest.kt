@@ -114,8 +114,9 @@ class NavigationTest {
         val geo = GeoFacticeGuidage().also { g -> garee?.let { g.garee = it } }
         val carte = CarteFactice()
         val dit = mutableListOf<String>()
-        // De nuit (2 h, sans position) : les teintes du tracé ne dépendent pas de l'heure de la machine d'essai.
-        backgroundScope.launch { LiaisonCarte(etat, carte, heureLocale = { 2 }).suis() }
+        // De nuit (2 h sans position, et le soleil d'une nuit de janvier une fois la position connue) : les teintes du
+        // tracé ne dépendent pas de l'heure de la machine d'essai (sans l'horloge, elles viraient au jour vers midi).
+        backgroundScope.launch { LiaisonCarte(etat, carte, horloge = { NUIT }, heureLocale = { 2 }).suis() }
         backgroundScope.launch {
             Navigation(etat, geo, carte, parleur ?: Parleur { dit += it }, memoire, horloge = { testScheduler.currentTime + T0 }, heure = { "12:00" },
                 prochainDepart = depart?.let { d -> { d } }, vitesseReelle = obd).suis()
@@ -925,8 +926,74 @@ class NavigationTest {
         assertEquals(routes, b.geo.nombre("route"))
     }
 
+    // --- l'ordre « destination » d'Igor (contrat L3 ↔ L6) : le choix prêt, le mode présélectionné, rien ne part seul ---
+
+    @Test fun `a trip asked by Igor opens the choice in its mode, and nothing leaves alone`() = runTest {
+        val b = banc()
+        va(b, 0.0)
+        val it = b.etat.itineraires
+        val gare = work.igor.commun.explorer.TrajetDemande("Gare de Pontoise", PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), ModeTrajet.VOITURE)
+        it.demandeDeDehors(gare); runCurrent()
+        assertEquals("Gare de Pontoise", it.destination.value?.nom)
+        assertEquals(ModeTrajet.VOITURE, it.mode.value)
+        assertEquals(Panneau.ITINERAIRES, b.etat.panneaux.ouvert.value)
+        assertEquals(2, it.choix.value.size)
+        // Aucun compte à rebours : la personne choisit et part elle-même.
+        assertNull(it.departDans.value)
+        advanceTimeBy(60_000); runCurrent()
+        assertFalse(b.etat.guidage.actif.value)
+        assertNull(it.departDans.value)
+        assertNull(it.demandeExterieure.value)
+        // « Partir » reste à elle.
+        it.partir(); runCurrent()
+        assertTrue(b.etat.guidage.actif.value)
+    }
+
+    @Test fun `the mode asked by Igor is preselected but not kept as the preferred one`() = runTest {
+        val memoire = MemoireFactice()
+        val b = banc(memoire)
+        va(b, 0.0)
+        val it = b.etat.itineraires
+        it.demandeDeDehors(work.igor.commun.explorer.TrajetDemande("Parc", PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), ModeTrajet.VELO))
+        runCurrent()
+        assertEquals(ModeTrajet.VELO, it.mode.value)
+        assertEquals(ModeTrajet.VOITURE, it.prefere.value)
+        assertEquals("bicycle", b.geo.appels.last { a -> a.first == "route" }.second["mode"]!!.jsonPrimitive.content)
+        // Ensuite, un lieu choisi par la personne retrouve le départ automatique habituel.
+        it.allerVers(PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Pontoise", ModeTrajet.VOITURE); runCurrent()
+        assertEquals(10, it.departDans.value)
+    }
+
+    @Test fun `a trip asked during a guidance never cuts it`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        assertTrue(b.etat.guidage.actif.value)
+        b.etat.itineraires.demandeDeDehors(work.igor.commun.explorer.TrajetDemande("Ailleurs", PointGeo(GeoFacticeGuidage.LAT0, GeoFacticeGuidage.LON + 0.01), ModeTrajet.A_PIED))
+        runCurrent()
+        assertTrue(b.etat.guidage.actif.value)
+        assertEquals("Pontoise", b.etat.itineraires.destination.value?.nom)
+        assertNull(b.etat.itineraires.demandeExterieure.value)
+    }
+
+    @Test fun `a trip asked before the engine runs is applied once it starts`() = runTest {
+        val etat = ExplorerEtat()
+        etat.itineraires.demandeDeDehors(work.igor.commun.explorer.TrajetDemande("Halle", PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), ModeTrajet.A_PIED))
+        val geo = GeoFacticeGuidage()
+        val carte = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(etat, carte, horloge = { NUIT }, heureLocale = { 2 }).suis() }
+        backgroundScope.launch { Navigation(etat, geo, carte, Parleur { }, MemoireFactice(), horloge = { testScheduler.currentTime + T0 }, heure = { "12:00" }).suis() }
+        runCurrent()
+        carte.recoit(PositionCarte(ici, 0.0, 0.0, 5.0, T0)); runCurrent()
+        assertEquals("Halle", etat.itineraires.destination.value?.nom)
+        assertEquals(ModeTrajet.A_PIED, etat.itineraires.mode.value)
+        assertNull(etat.itineraires.departDans.value)
+    }
+
     private companion object {
         /** Un instant fixe (le 3 décembre 2026, 18 h UTC). */
         const val T0 = 1_796_320_800_000L
+        /** Une nuit fixe pour le soleil de la carte (le 15 janvier 2026, 2 h UTC). */
+        const val NUIT = 1_768_442_400_000L
     }
 }

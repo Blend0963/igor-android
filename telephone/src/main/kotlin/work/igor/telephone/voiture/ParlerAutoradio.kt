@@ -43,6 +43,8 @@ import work.igor.voiture.ecrans.parler.EcouteMicro
 import work.igor.voiture.ecrans.parler.EcranParler
 import work.igor.voiture.ecrans.parler.EtatParler
 import work.igor.voiture.ecrans.parler.GainVoixFaible
+import work.igor.voiture.ecrans.parler.GesteRoulant
+import work.igor.commun.coeur.PiecesIgor
 import work.igor.voiture.ecrans.parler.LectureMicro
 import work.igor.voiture.ecrans.parler.Sensibilite
 import work.igor.voiture.ecrans.parler.Verdict
@@ -91,6 +93,8 @@ internal object ParlerAutoradio {
         var fin by remember { mutableStateOf(false) }
         // Chaque tour d'écoute (première écoute, ou réécoute après une question « oui ou non »).
         var tour by remember { mutableIntStateOf(0) }
+        // Un grand bouton de pièce touché (question ou musique, en roulant) : son propre déroulé, puis l'écran se retire.
+        var geste by remember { mutableStateOf<GesteRoulant?>(null) }
         val reduits = remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
 
         DisposableEffect(Unit) {
@@ -160,7 +164,11 @@ internal object ParlerAutoradio {
             etat = when {
                 reponse == null -> EtatParler.Echec("Igor n'a pas répondu.")
                 reponse.failed -> EtatParler.Echec(reponse.text)
-                else -> EtatParler.Repond(reponse.text, ouiNon = reecoute(attendOuiNon(reponse.text), tour), degrade = reponse.degrade)
+                else -> EtatParler.Repond(
+                    reponse.text, ouiNon = reecoute(attendOuiNon(reponse.text), tour), degrade = reponse.degrade,
+                    // En roulant : seulement `musique` et `question` ; la composition entière reste dans le fil.
+                    pieces = reponse.composition?.let { PiecesIgor.enRoulant(it) }.orEmpty(),
+                )
             }
             val e = etat
             if (e is EtatParler.Repond) {
@@ -171,9 +179,20 @@ internal object ParlerAutoradio {
                 // Réponse dite (à peu près) : la musique revient à son volume ; la voix de la route garde sa propre
                 // baisse si elle parle encore.
                 delay(attente(e.texte)); rends()
-                delay(4_000)
+                // Des grands boutons : le temps de toucher (un coup d'œil, pas plus).
+                delay(if (e.pieces.isEmpty()) 4_000 else 12_000)
             } else delay(5_000)
+            // Un bouton de pièce touché : son déroulé ferme l'écran lui-même.
+            if (geste != null) return@LaunchedEffect
             // L'écran se retire seul une fois lu : l'œil file à sa place en haut à gauche, puis onFerme.
+            fin = true
+        }
+        LaunchedEffect(geste) {
+            val g = geste ?: return@LaunchedEffect
+            etat = EtatParler.Reflechit()
+            etat = PiecesAutoradio.deroule(ctx, g)
+            val texte = (etat as? EtatParler.Repond)?.texte
+            if (texte != null) { musique.parole(); RouteAutoradio.dit(texte); delay(attente(texte)); rends(); delay(4_000) } else delay(5_000)
             fin = true
         }
         EcranParler(
@@ -181,6 +200,7 @@ internal object ParlerAutoradio {
             mouvementsReduits = reduits, fermeture = fin, onFermeture = onFerme,
             // Un appui seulement : le morceau s'ouvre dans Deezer (l'écran se retire en passant derrière).
             onDeezer = { n -> OuvrirDeezer.ouvre(ctx, n) },
+            onPiece = { g -> if (geste == null && !fin) geste = g },
         )
     }
 

@@ -31,6 +31,7 @@ data class CopieMaison(val me: Me, val tableau: RawBoard?, val etats: List<Entit
             "home" to (me.home?.let(::JsonPrimitive) ?: JsonNull),
             "edit" to JsonArray(me.edit.map(::JsonPrimitive)),
             "vehicle" to JsonPrimitive(me.vehicle), "updates" to JsonPrimitive(me.updates),
+            "verrouillee" to JsonPrimitive(me.verrouillee), "roleAppaire" to (me.roleAppaire?.let(::JsonPrimitive) ?: JsonNull),
         )))
         tableau?.let { t ->
             put("tableau", JsonObject(mapOf(
@@ -83,6 +84,7 @@ data class CopieMaison(val me: Me, val tableau: RawBoard?, val etats: List<Entit
                 views = (m["views"] as? JsonArray)?.let(::textes), dashboards = (m["dashboards"] as? JsonArray)?.let(::textes) ?: emptyList(),
                 home = m.str("home"), edit = (m["edit"] as? JsonArray)?.let(::textes) ?: emptyList(),
                 vehicle = m.bool("vehicle"), updates = m.bool("updates"),
+                verrouillee = m.bool("verrouillee"), roleAppaire = m.str("roleAppaire")?.takeIf(work.igor.commun.AppareilsWire.ROLE::matches),
             )
             val tableau = (o["tableau"] as? JsonObject)?.let { t ->
                 val vues = (t["views"] as? JsonArray)?.toList() ?: return@let null

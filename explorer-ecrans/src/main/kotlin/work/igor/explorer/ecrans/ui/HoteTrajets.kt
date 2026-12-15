@@ -3,6 +3,7 @@ package work.igor.explorer.ecrans.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import work.igor.commun.explorer.TrajetsDemandes
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
@@ -51,6 +52,24 @@ class HoteTrajets(private val activite: ComponentActivity, private val etat: Exp
     /** L'intention qui a ouvert (ou rouvert) Explorer : « mode=trajet » depuis la notification du socle. */
     fun intent(i: Intent?) {
         if (i?.getStringExtra(EXTRA_MODE) == MODE_TRAJET && SocleTrajets.enCours.value != null) etat.passeEnMode(ModeExplorer.TRAJET)
+        // « Itinéraire vers … » (l'ordre « destination » d'Igor, sa notification touchée) : le choix du trajet, prêt,
+        // avec le jeton de ce processus (TrajetsDemandes) ; sans lui, Explorer s'ouvre comme d'habitude. Rien ne part seul.
+        destination(i)?.let(etat.itineraires::demandeDeDehors)
+    }
+
+    private fun destination(i: Intent?): work.igor.commun.explorer.TrajetDemande? {
+        if (i == null || !i.hasExtra(TrajetsDemandes.EXTRA_JETON)) return null
+        // Pris une fois : une activité recréée (même intention) ne rouvre pas le choix.
+        val jeton = runCatching { i.getStringExtra(TrajetsDemandes.EXTRA_JETON) }.getOrNull()
+        runCatching { i.removeExtra(TrajetsDemandes.EXTRA_JETON) }
+        return runCatching {
+            TrajetsDemandes.depuisExtras(
+                jeton, i.getStringExtra(TrajetsDemandes.EXTRA_NOM),
+                if (i.hasExtra(TrajetsDemandes.EXTRA_LAT)) i.getDoubleExtra(TrajetsDemandes.EXTRA_LAT, Double.NaN) else null,
+                if (i.hasExtra(TrajetsDemandes.EXTRA_LON)) i.getDoubleExtra(TrajetsDemandes.EXTRA_LON, Double.NaN) else null,
+                i.getStringExtra(TrajetsDemandes.EXTRA_MODE),
+            )
+        }.getOrNull()
     }
 
     /** La taille de l'écran en dp, pour les carreaux de la vue. */
