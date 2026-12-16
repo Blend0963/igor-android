@@ -149,6 +149,11 @@ object BandeMeteo {
     }
 }
 
+/** La frise de la bande météo (croquis 138) : l'heure en cours puis une toutes les deux heures, six au plus. */
+object FriseMeteo {
+    fun <T> moments(h: List<T>): List<T> = h.filterIndexed { i, _ -> i % 2 == 0 }.take(6)
+}
+
 object EnTeteVivant {
     fun heure(t: Long, zone: ZoneId) = Instant.ofEpochMilli(t).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) }
 
