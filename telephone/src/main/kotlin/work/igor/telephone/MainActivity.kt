@@ -625,6 +625,7 @@ class MainActivity : FragmentActivity() {
             onLink = { if (!tablet && it.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
             // La carte météo du tableau ouvre l'écran Météo (la maison) : le téléphone seulement.
             onMeteo = if (wall) null else ({ meteoLieu = null; screen = Screen.Meteo }),
+            onBourse = if (wall || tablet) null else ({ screen = Screen.Bourse }),
             // Les musiques reconnues sous le lecteur (croquis 101, A) : le téléphone seulement.
             sousLecteur = if (wall) null else ({ p -> work.igor.telephone.musique.CarteReconnues(p, onToutVoir = { screen = Screen.Reconnues }) }),
         )

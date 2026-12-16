@@ -79,6 +79,11 @@ fun HomeHead(w: Welcome, env: CardEnv) {
                 w.insideMore?.let { Text(it, style = text.copy(color = Color(0xFF59D0E0), fontSize = 12.sp)) }
             }
         }
+        env.onBourse?.let { ouvre ->
+            Frame("bourse", Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = ouvre)) {
+                Text("Vos valeurs, leurs courbes et leurs actualités ›", style = text.copy(fontSize = 15.sp))
+            }
+        }
         if (w.chips.isNotEmpty()) Chips(w.chips, env)
     }
 }
