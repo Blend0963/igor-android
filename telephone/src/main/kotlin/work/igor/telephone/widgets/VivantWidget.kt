@@ -130,6 +130,7 @@ class VivantWidget internal constructor(
     private val verrou: Boolean? = null,
     private val telephone: TelephoneLocal? = null,
     private val agendaPose: Boolean? = null,
+    private val bourse: List<work.igor.commun.bourse.LigneBourse>? = null,
 ) : GlanceAppWidget() {
     constructor() : this(null)
     override val sizeMode = SizeMode.Exact
@@ -141,8 +142,11 @@ class VivantWidget internal constructor(
         val tel = telephone ?: EtatTelephone.lis(context)
         val agenda = agendaPose ?: EtatTelephone.agendaPose(context)
         val dessin = Dessin(context)
+        // La bande Bourse : vos valeurs (relues au plus toutes les 15 min), seulement quand le widget sait quelque chose.
+        val valeurs = bourse ?: if (d is EtatVivantWidget.Pret) DonneesBourse.charge(context) else emptyList()
+        val widgetId = runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrNull()
         provideContent {
-            ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, dessin)
+            ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, dessin, valeurs, widgetId)
         }
     }
 }
@@ -188,6 +192,7 @@ internal fun EnTeteB(oeil: ColorProvider, texte: String, ouvreOeil: androidx.gla
 fun ContenuVivantWidget(
     d: EtatVivantWidget, verrou: Boolean, taille: DpSize, maintenant: Long, zone: ZoneId, jeton: String,
     tel: TelephoneLocal, agendaPose: Boolean, dessin: Dessin,
+    bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(), widgetId: Int? = null,
 ) {
     if (d !is EtatVivantWidget.Pret) { CarteWidget(GlanceModifier.fillMaxSize()) { OuvrezIgorWidget("Igor") }; return }
     val a = VivantAffiche.de(d.liste, verrou)
@@ -199,7 +204,10 @@ fun ContenuVivantWidget(
     // Avec le verrou d'Igor, la case « messages » ne montre aucun prénom.
     val cases = CasesVivant.visibles(CasesVivant.affichees(d.liste, verrou)?.cases.orEmpty(), agendaPose)
     val disp = DispositionVivant.de(taille.height.value, meteo != null)
-    val rangees = GrilleCases.rangees(cases, disp.rangees)
+    // La bande Bourse prend la place d'une rangée de cases (croquis 138 : sous la météo).
+    val avecBourse = bourse.isNotEmpty() && disp.rangees >= 1
+    val rangees = GrilleCases.rangees(cases, disp.rangees - if (avecBourse) 1 else 0)
+    val slotBourse = if (avecBourse) 1 else 0
     // La largeur utile : le widget moins le cadre (12 dp de chaque côté, 2 de plus avec le liseré d'alerte).
     val largeur = taille.width.value - 24f - if (alerte) 4f else 0f
     CarteWidget(GlanceModifier.fillMaxSize(), bord = if (alerte) S.bord(ton) else null) {
@@ -210,7 +218,7 @@ fun ContenuVivantWidget(
             // La phrase, dessinée en Barlow avec son mot coloré ; toucher ouvre la conversation.
             val phrase = m?.phrase ?: a.vide
             // Entière (12 décembre) : la plus grande taille qui tient, la bande s'efface s'il le faut ; « … » en dernier recours.
-            val place = DispositionVivant.placePhrase(taille.height.value, meteo != null && disp.bande, rangees.size, alerte) { t -> dessin.lignesDe(phrase, largeur, t) }
+            val place = DispositionVivant.placePhrase(taille.height.value, meteo != null && disp.bande, rangees.size + slotBourse, alerte) { t -> dessin.lignesDe(phrase, largeur, t) }
             val img = dessin.phrase(phrase, m?.mot, couleur(ton), largeur, place.lignes, place.taille)
             val hPhrase = img.height / dessin.echelle
             // Les marges sont des espaces à part : en Glance, une marge intérieure serre l'image (déformée par FillBounds).
@@ -219,13 +227,20 @@ fun ContenuVivantWidget(
                 .clickable(OuvreWidget.conversation()), contentScale = ContentScale.FillBounds)
             if (meteo != null && place.bande) {
                 // La bande remplit toute la place qui reste (12 décembre : pas de trou sous elle).
-                val utilise = 24f + 24f + 4f + hPhrase + 8f + BANDE_DP + rangees.size * (CASE_DP + 8f) + (if (alerte) 4f else 0f)
+                val utilise = 24f + 24f + 4f + hPhrase + 8f + BANDE_DP + rangees.size * (CASE_DP + 8f) + slotBourse * (BandeBourse.HAUTEUR + 8f) + (if (alerte) 4f else 0f)
                 val hb = BANDE_DP + (taille.height.value - utilise - 2f).coerceAtLeast(0f)
                 val b = dessin.bande(meteo, largeur, hb, couleur(ton))
                 Spacer(GlanceModifier.height(8.dp))
                 Image(ImageProvider(b), "Météo : ${BandeMeteo.temperature(meteo) ?: ""} ${BandeMeteo.titre(meteo)}",
                     GlanceModifier.width(largeur.dp).height(hb.dp).clickable(OuvreWidget.meteo(meteo.lieu.cle, jeton)),
                     contentScale = ContentScale.FillBounds)
+            }
+            if (avecBourse) {
+                val ctx = androidx.glance.LocalContext.current
+                Spacer(GlanceModifier.height(8.dp))
+                Box(GlanceModifier.width(largeur.dp).height(BandeBourse.HAUTEUR.dp).background(S.carte2).cornerRadius(14.dp)) {
+                    androidx.glance.appwidget.AndroidRemoteViews(BandeBourse.vues(ctx, bourse, largeur, dessin, widgetId), GlanceModifier.fillMaxSize())
+                }
             }
             rangees.forEach { r ->
                 Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {

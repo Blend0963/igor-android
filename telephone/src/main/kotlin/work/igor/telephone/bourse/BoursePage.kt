@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.glance.appwidget.updateAll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -195,7 +196,12 @@ fun BoursePage(onRetour: () -> Unit) {
                     edition = ed.copy(enregistre = true, erreur = null)
                     scope.launch {
                         appelCoeur(ctx) { c -> ClientBourse(c.porte()).enregistre(ed.favoris) }.fold(
-                            { edition = null; dit("Valeurs enregistrées : le mur et le widget suivent."); relis() },
+                            {
+                                edition = null; dit("Valeurs enregistrées : le mur et le widget suivent."); relis()
+                                // Le widget relit tout de suite la nouvelle liste.
+                                work.igor.telephone.widgets.DonneesBourse.oublie(ctx)
+                                runCatching { work.igor.telephone.widgets.VivantWidget().updateAll(ctx) }
+                            },
                             { x -> edition = edition?.copy(enregistre = false, erreur = x.enMots()) },
                         )
                     }

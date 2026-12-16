@@ -131,6 +131,13 @@ object LectureBourse {
 class ClientBourse(private val porte: Porte) {
     suspend fun liste(): ListeBourse = lis(BASE, LectureBourse::liste)
 
+    /** La liste et le corps lu (le widget garde le corps, relu par [LectureBourse.liste]). */
+    suspend fun listeEtCorps(): Pair<ListeBourse, String> {
+        val a = porte.appel("GET", BASE, null)
+        if (a.status != 200) throw refus(a)
+        return (LectureBourse.liste(a.body) ?: throw SiteException(200, "La réponse du site est illisible.")) to a.body
+    }
+
     suspend fun serie(nom: String, periode: String): SerieBourse {
         if (nom.isBlank() || nom.length > 40 || LectureBourse.PERIODES.none { it.first == periode }) throw SiteException(400, "Demande illisible.")
         return lis("$BASE/serie?nom=${ClientMeteo.encode(nom.trim())}&periode=$periode", LectureBourse::serie)

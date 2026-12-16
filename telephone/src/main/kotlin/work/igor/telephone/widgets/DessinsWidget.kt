@@ -67,8 +67,8 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
     }
 
     /**
-     * La bande météo : en tête la température et le titre (BandeMeteo.titre), puis la courbe des températures heure
-     * par heure, les barres de pluie dessous, les heures en pied. En vigilance : la pastille de la vigilance et les
+     * La bande météo : en tête la température et le titre (BandeMeteo.titre), puis la frise du croquis 138 (six moments :
+     * l'heure, la température, la pluie en barre ; plus de courbe). En vigilance : la pastille de la vigilance et les
      * barres à sa couleur sur un fond teinté.
      */
     fun bande(m: MeteoMoment, largeur: Float, hauteur: Float, accent: Int = ROUGE): Bitmap {
@@ -113,28 +113,62 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
                 c.drawText("vent ${Math.round(v)} km/h", gx1, gy0 + px(10f), p)
             }
         }
-        val pas = if (h.size > 1) (gx1 - gx0) / (h.size - 1) else 0f
-        fun xi(i: Int) = if (h.size > 1) gx0 + i * pas else (gx0 + gx1) / 2
-        // Pluie : barres de bas en haut (4 mm/h remplissent la hauteur).
-        val pluieMax = max(2.5, h.maxOf { it.pluie })
-        val barre = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte ?: PLUIE }
-        val lb = min(px(12f), max(px(4f), pas * 0.55f))
-        h.forEachIndexed { i, e ->
-            if (e.pluie < BandeMeteo.PLUIE_MM && alerte == null) return@forEachIndexed
-            val hh = if (e.pluie < BandeMeteo.PLUIE_MM) px(3f) else max(px(3f), ((e.pluie / pluieMax) * (gy1 - gy0)).toFloat())
-            c.drawRoundRect(RectF(xi(i) - lb / 2, gy1 - hh, xi(i) + lb / 2, gy1), px(2f), px(2f), barre.apply { alpha = if (alerte != null && e.pluie < BandeMeteo.PLUIE_MM) 110 else 255 })
+        // La frise (croquis 138) : six moments au plus, un toutes les deux heures, « Maint. » en tête sur un fond à
+        // peine plus clair ; l'heure, la température, et dessous la pluie en barre (4 mm/h la remplissent).
+        val choix = FriseMeteo.moments(h)
+        val col = (gx1 - gx0 + px(8f)) / choix.size
+        val heureP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = px(11f); typeface = barlow; textAlign = Paint.Align.CENTER }
+        val tempP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = px(15f); typeface = barlowMoyen; textAlign = Paint.Align.CENTER }
+        val haut = gy1 - gy0
+        choix.forEachIndexed { i, e ->
+            val x0 = gx0 - px(4f) + i * col
+            val cx = x0 + col / 2
+            if (i == 0) c.drawRoundRect(RectF(x0 + px(1f), gy0 - px(2f), x0 + col - px(1f), gy1 + px(2f)), px(8f), px(8f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = melange(TEXTE, CARTE2, 0.06f) })
+            c.drawText(if (i == 0) "Maint." else "${e.h} h", cx, gy0 + haut * 0.30f, heureP)
+            c.drawText("${Math.round(e.t)}°", cx, gy0 + haut * 0.66f, tempP)
+            // La pluie : une barre pâle si rien n'est attendu, bleue et d'autant plus large que la pluie est forte.
+            val f = (e.pluie / 4.0).coerceIn(0.0, 1.0).toFloat()
+            val l = col * 0.62f
+            val y = gy0 + haut * 0.84f
+            c.drawRoundRect(RectF(cx - l / 2, y, cx + l / 2, y + px(4f)), px(2f), px(2f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TRAIT })
+            if (e.pluie >= BandeMeteo.PLUIE_MM) c.drawRoundRect(RectF(cx - l / 2, y, cx - l / 2 + max(px(4f), l * max(0.25f, f)), y + px(4f)), px(2f), px(2f),
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte ?: PLUIE })
         }
-        // Température : la courbe dans le tiers haut du graphique, un point à l'heure actuelle (la première).
-        val tMin = h.minOf { it.t }; val tMax = h.maxOf { it.t }
-        val ecart = max(4.0, tMax - tMin)
-        fun yi(t: Double) = (gy0 + px(2f) + (1 - (t - tMin) / ecart) * (gy1 - gy0) * 0.55f).toFloat()
-        val chemin = Path()
-        h.forEachIndexed { i, e -> if (i == 0) chemin.moveTo(xi(i), yi(e.t)) else chemin.lineTo(xi(i), yi(e.t)) }
-        c.drawPath(chemin, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = px(1.6f); color = TEXTE; strokeJoin = Paint.Join.ROUND })
-        c.drawCircle(xi(0), yi(h[0].t), px(3.2f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte ?: accent })
-        // Les heures : une sur trois.
-        val heure = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = SOURD; textSize = px(10f); typeface = barlow }
-        h.forEachIndexed { i, e -> if (i % 3 == 0) c.drawText("${e.h} h", xi(i) - px(4f), px(hauteur - 4f), heure) }
+        return b
+    }
+
+    /**
+     * Une page de la bande Bourse (croquis 138) : le nom, le cours et la variation du jour à gauche, la petite courbe
+     * de la séance à droite, les points des pages en pied (celui de cette page allumé). Fond transparent : la bande
+     * porte le fond. Échelle bornée à 2 : huit pages tiennent dans la mémoire permise à un widget.
+     */
+    fun pageBourse(nom: String, cours: String, variation: String, hausse: Boolean?, mini: List<Double>, i: Int, n: Int, largeur: Float, hauteur: Float): Bitmap {
+        val e = min(echelle, 2f)
+        fun p(dp: Float) = dp * e
+        val b = Bitmap.createBitmap(max(1, p(largeur).toInt()), max(1, p(hauteur).toInt()), Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val couleur = when (hausse) { true -> 0xFF5CC28F.toInt(); false -> ROUGE; null -> PALE }
+        val nomP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = p(12f); typeface = barlow }
+        val coursP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = p(17f); typeface = barlowMoyen }
+        val varP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = couleur; textSize = p(13f); typeface = barlowMoyen }
+        val courbeL = min(p(110f), p(largeur) * 0.36f)
+        val texteL = p(largeur) - courbeL - p(14f)
+        c.drawText(TextUtils.ellipsize(nom, nomP, texteL, TextUtils.TruncateAt.END).toString(), p(4f), p(15f), nomP)
+        c.drawText(cours, p(4f), p(35f), coursP)
+        c.drawText(variation, p(4f) + coursP.measureText(cours) + p(8f), p(35f), varP)
+        if (mini.size >= 2) {
+            val x0 = p(largeur) - courbeL - p(4f); val y0 = p(8f); val y1 = p(hauteur - 14f)
+            val lo = mini.min(); val ecart = (mini.max() - lo).takeIf { it > 1e-9 } ?: 1.0
+            val pas = courbeL / (mini.size - 1)
+            val ch = Path()
+            mini.forEachIndexed { k, v -> val y = (y1 - (v - lo) / ecart * (y1 - y0)).toFloat(); if (k == 0) ch.moveTo(x0, y) else ch.lineTo(x0 + k * pas, y) }
+            c.drawPath(ch, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = p(1.6f); color = couleur; strokeJoin = Paint.Join.ROUND })
+        }
+        if (n > 1) {
+            val r = p(2.6f); val ecartPts = p(9f)
+            val debut = p(largeur) / 2 - (n - 1) * ecartPts / 2
+            for (k in 0 until n) c.drawCircle(debut + k * ecartPts, p(hauteur - 5f), r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (k == i) TEXTE else 0xFF4A4640.toInt() })
+        }
         return b
     }
 
