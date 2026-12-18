@@ -38,6 +38,8 @@ import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
 import work.igor.voiture.guidage.Boutons
+import work.igor.voiture.guidage.LieuChoisi
+import work.igor.voiture.guidage.LieuxRecents
 import work.igor.commun.guidage.frise.Mots
 import work.igor.voiture.guidage.SorteRecherche
 
@@ -102,6 +104,13 @@ object ReglesChercher {
         if (enEtape && guide) GesteTrajet.Etape(l.lat, l.lon, Boutons.nom(l.nom)) else GesteTrajet.Aller(l.lat, l.lon, Boutons.nom(l.nom))
 
     fun distance(m: Int?): String = if (m == null) "" else Mots.metres(m.toDouble())
+
+    /**
+     * L'historique sous la barre : tous les lieux déjà choisis tant que moins de deux lettres sont tapées, puis ceux
+     * qui contiennent le texte (accents et majuscules ignorés). Ils se choisissent comme un résultat.
+     */
+    fun historique(texte: String, lieux: List<LieuChoisi>): List<LieuTrouve> =
+        (if (aChercher(texte) == null) lieux else LieuxRecents.filtre(lieux, texte)).map { LieuTrouve(it.nom, it.detail, it.lat, it.lon) }
 }
 
 // ── Le clavier ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -212,6 +221,7 @@ fun Chercher(
     etat: EtatChercher, vitesseKmh: Double?, guide: Boolean,
     onGeste: (GesteTrajet) -> Unit, onVoix: () -> Unit, onFerme: () -> Unit,
     chercheur: ChercheurLieux? = null, modifier: Modifier = Modifier,
+    historique: List<LieuChoisi> = emptyList(), onEffacer: (() -> Unit)? = null,
 ) {
     LaunchedEffect(vitesseKmh) { etat.saisie = ReglesChercher.saisie(etat.saisie, vitesseKmh) }
     if (chercheur != null) {
@@ -228,7 +238,7 @@ fun Chercher(
             BoutonMicro(onVoix)
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            Liste(etat, clavier, guide, onGeste)
+            Liste(etat, clavier, guide, historique, onGeste, onEffacer)
         }
         when {
             !clavier -> VoixSeule(onVoix)
@@ -268,24 +278,50 @@ private fun Champ(etat: EtatChercher, clavier: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun Liste(etat: EtatChercher, clavier: Boolean, guide: Boolean, onGeste: (GesteTrajet) -> Unit) {
-    when (val r = etat.resultats) {
-        is Resultats.Trouves -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            for (rang in r.lieux.chunked(2)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    for (l in rang) Resultat(l, etat.sorte, guide, onGeste, Modifier.weight(1f))
-                    if (rang.size == 1) Spacer(Modifier.weight(1f))
+private fun Liste(
+    etat: EtatChercher, clavier: Boolean, guide: Boolean, historique: List<LieuChoisi>,
+    onGeste: (GesteTrajet) -> Unit, onEffacer: (() -> Unit)?,
+) {
+    val deja = ReglesChercher.historique(etat.texte, historique)
+    val tout = ReglesChercher.aChercher(etat.texte) == null
+    // L'historique d'abord, puis les résultats autour de la voiture : une seule liste, qui défile.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        if (deja.isNotEmpty()) {
+            Titre("Déjà choisis")
+            Grille(deja, etat.sorte, guide, onGeste, Icone.Horloge.trace)
+            if (tout && onEffacer != null) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                    PetitBouton("Effacer l'historique", Icone.Balai.trace, Couleurs.pale, onEffacer)
                 }
             }
         }
-        Resultats.EnCours -> Message("Recherche près de la voiture…", Couleurs.pale)
-        Resultats.Rien -> Message("Rien trouvé près de la voiture. Essayez un autre mot, ou la ville.", Couleurs.pale)
-        is Resultats.Refus -> Message(r.phrase, Couleurs.ambre)
-        Resultats.Repos -> Message(
-            if (clavier) "Tapez au moins deux lettres : les lieux les plus proches de la voiture viennent d'abord."
-            else "En roulant, la voix seulement : touchez le micro et dites « emmène-moi à … ».",
-            Couleurs.sourd,
-        )
+        when (val r = etat.resultats) {
+            is Resultats.Trouves -> {
+                if (deja.isNotEmpty()) Titre("Autour de la voiture")
+                Grille(r.lieux, etat.sorte, guide, onGeste, TracesRoute.LIEU)
+            }
+            Resultats.EnCours -> Message("Recherche près de la voiture…", Couleurs.pale)
+            Resultats.Rien -> Message("Rien trouvé près de la voiture. Essayez un autre mot, ou la ville.", Couleurs.pale)
+            is Resultats.Refus -> Message(r.phrase, Couleurs.ambre)
+            Resultats.Repos -> when {
+                !clavier -> Message("En roulant, la voix seulement : touchez le micro et dites « emmène-moi à … ».", Couleurs.sourd)
+                deja.isEmpty() -> Message("Tapez au moins deux lettres : les lieux les plus proches de la voiture viennent d'abord.", Couleurs.sourd)
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun Titre(t: String) = Texte(t, 14, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(top = 10.dp, start = 6.dp, bottom = 2.dp))
+
+@Composable
+private fun Grille(lieux: List<LieuTrouve>, sorte: SorteRecherche, guide: Boolean, onGeste: (GesteTrajet) -> Unit, picto: String) {
+    for (rang in lieux.chunked(2)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            for (l in rang) Resultat(l, sorte, guide, onGeste, Modifier.weight(1f), picto)
+            if (rang.size == 1) Spacer(Modifier.weight(1f))
+        }
     }
 }
 
@@ -293,7 +329,7 @@ private fun Liste(etat: EtatChercher, clavier: Boolean, guide: Boolean, onGeste:
 private fun Message(t: String, k: Color) = Texte(t, 17, k, modifier = Modifier.padding(top = 14.dp, start = 6.dp), lignes = 3)
 
 @Composable
-private fun Resultat(l: LieuTrouve, sorte: SorteRecherche, guide: Boolean, onGeste: (GesteTrajet) -> Unit, modifier: Modifier) {
+private fun Resultat(l: LieuTrouve, sorte: SorteRecherche, guide: Boolean, onGeste: (GesteTrajet) -> Unit, modifier: Modifier, picto: String = TracesRoute.LIEU) {
     val enEtape = sorte != SorteRecherche.Destination
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -301,7 +337,7 @@ private fun Resultat(l: LieuTrouve, sorte: SorteRecherche, guide: Boolean, onGes
                 Modifier.weight(1f).cible(if (enEtape && guide) "Étape : ${l.nom}" else "Y aller : ${l.nom}") { onGeste(ReglesChercher.geste(l, enEtape, guide)) }.padding(end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PictoTrace(TracesRoute.LIEU, Couleurs.cyan, 22.dp, Modifier.padding(start = 4.dp, end = 12.dp))
+                PictoTrace(picto, Couleurs.cyan, 22.dp, Modifier.padding(start = 4.dp, end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Texte(l.nom, 17, lignes = 1)
                     if (l.detail.isNotEmpty()) Texte(l.detail, 13, Couleurs.pale, lignes = 1)

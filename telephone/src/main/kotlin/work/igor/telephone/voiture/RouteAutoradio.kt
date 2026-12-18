@@ -285,10 +285,13 @@ object RouteAutoradio {
     fun route(g: GesteAutoradio) {
         if (!demarre) return
         val a = System.currentTimeMillis()
+        val historique = g is GesteAutoradio.Trajet || g == GesteAutoradio.EffacerHistorique
+        // L'historique relu avant le geste : sinon une relecture tardive effacerait le lieu ajouté (ou rendrait l'effacé).
+        if (historique) litLieux()
         val s = pilote.geste(g, a)
         s.trajet?.let(::envoieTrajet)
         s.prix?.let(::prixVignette)
-        if (g is GesteAutoradio.Trajet) { litLieux(); runCatching { lieux.ecrit(CLE_RECENTS, Recents.ecrit(pilote.recents)) } }
+        if (historique) { runCatching { lieux.ecrit(CLE_RECENTS, Recents.ecrit(pilote.recents)) } }
     }
 
     /** « Reprendre le trajet ? » : oui (le geste « reprendre » part dans la file), ou nouveau trajet. */

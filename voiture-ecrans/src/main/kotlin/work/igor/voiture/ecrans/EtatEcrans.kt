@@ -162,6 +162,10 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
                 }
                 null
             }
+            GesteAutoradio.EffacerHistorique -> {
+                confirmation = Confirmation(g, "Effacer l'historique ?", "Les lieux déjà choisis sur l'autoradio s'en vont, ici et sur l'écran Route.", "Effacer")
+                null
+            }
             GesteAutoradio.OublierAppareil -> {
                 confirmation = Confirmation(g, "Oublier cet appareil ?", "L'autoradio ne sera plus relié à Igor : il faudra l'appairer de nouveau.", "Oublier")
                 null

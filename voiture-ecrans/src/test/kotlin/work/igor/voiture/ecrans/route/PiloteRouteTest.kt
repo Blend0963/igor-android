@@ -78,6 +78,15 @@ class PiloteRouteTest {
         assertEquals(25_000L, JeuRoute.route(lien = EtatLien.HorsLigne, entree = { it.copy(horsLigneDepuis = T - 25_000) }).horsLigne?.depuisMs)
     }
 
+    @Test fun `une etape entre aussi dans l'historique, et l'historique s'efface`() {
+        val p = PiloteRoute(zone = Jeu.ZONE)
+        p.geste(GesteAutoradio.Trajet(GesteTrajet.Aller(48.85, 2.35, "Bureau")), T)
+        p.geste(GesteAutoradio.Trajet(GesteTrajet.Etape(48.80, 2.30, "Station Un")), T)
+        assertEquals(listOf("Station Un", "Bureau"), p.recents.map { it.nom })
+        p.geste(GesteAutoradio.EffacerHistorique, T)
+        assertTrue(p.recents.isEmpty())
+    }
+
     @Test fun `aller quelque part pose la destination et la garde dans les derniers lieux`() {
         val p = PiloteRoute(zone = Jeu.ZONE)
         val s = p.geste(GesteAutoradio.Trajet(GesteTrajet.Aller(48.85, 2.35, "Bureau")), T)

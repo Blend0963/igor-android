@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.voiture.guidage.LieuChoisi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -211,6 +212,31 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
 
     @Test fun chercherRefus() {
         capture { Chercher(EtatChercher().also { it.texte = "gare"; it.resultats = Resultats.Refus("Hors ligne : la recherche attend le réseau.") }, 0.0, false, {}, {}, {}) }
+    }
+
+    // ── L'historique sous la barre ──
+    private val deja = listOf(
+        LieuChoisi("Bureau", 48.85, 2.35), LieuChoisi("Gare de l'Est", 48.87, 2.36), LieuChoisi("Boulangerie du Marché", 48.84, 2.33),
+        LieuChoisi("Piscine des Halles", 48.86, 2.34), LieuChoisi("Écluse du Pont", 48.80, 2.30), LieuChoisi("Chez Léa", 48.90, 2.40),
+        LieuChoisi("Boulodrome", 48.83, 2.31), LieuChoisi("Parking Sud", 48.82, 2.32),
+    )
+
+    /** Champ vide : tout l'historique, qui défile, et « Effacer l'historique ». */
+    @Test fun chercherHistorique() {
+        val e = EtatChercher()
+        val r = capture { Chercher(e, 0.0, guide = false, onGeste = {}, onVoix = {}, onFerme = {}, historique = deja, onEffacer = {}) }
+        assertTrue(r.textes.contains("Déjà choisis"))
+        assertTrue(r.cibles.contains("Effacer l'historique"))
+        assertTrue(r.cibles.contains("Y aller : Bureau"))
+    }
+
+    /** « boul » : les lieux déjà choisis qui conviennent d'abord, puis les résultats autour de la voiture. */
+    @Test fun chercherHistoriqueFiltre() {
+        val r = capture { Chercher(chercher("boul", true, Saisie.Clavier, range = true, n = 4), 0.0, guide = true, onGeste = {}, onVoix = {}, onFerme = {}, historique = deja, onEffacer = {}) }
+        assertTrue(r.cibles.contains("Y aller : Boulodrome"))
+        assertFalse(r.cibles.contains("Y aller : Bureau"))
+        assertFalse(r.cibles.contains("Effacer l'historique"))
+        assertTrue(r.textes.contains("Autour de la voiture"))
     }
 
     // ── Stations (6b) ──

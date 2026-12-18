@@ -266,6 +266,7 @@ class PiloteRoute(
             }
         }
         is GesteAutoradio.Trajet -> trajet(g.geste, maintenant)
+        GesteAutoradio.EffacerHistorique -> { recents = emptyList(); SuiteGeste() }
         else -> SuiteGeste()
     }
 
@@ -275,6 +276,8 @@ class PiloteRoute(
                 guidage.destinationPosee(t.nom, t.lat, t.lon, maintenant)
                 recents = LieuxRecents.ajoute(recents, LieuChoisi(t.nom, t.lat, t.lon))
             }
+            // Une étape entre aussi dans l'historique de la fenêtre Chercher.
+            is GesteTrajet.Etape -> recents = LieuxRecents.ajoute(recents, LieuChoisi(t.nom, t.lat, t.lon))
             GesteTrajet.Arreter -> guidage.arrete()
             else -> Unit
         }
