@@ -217,7 +217,11 @@ class CarteMapbox(
         // Pendant le zoom de jonction, le viewport est au repos : le doigt se voit par les gestes (CameraJonction).
         jonction.ecouteDoigt { if (suivi) { suivi = false; ecouteur?.cameraBougee(camera(), true) } }
         // La vue se penche seule selon le zoom, comme sur le site (pitchLaw) ; ce que l'utilisateur penche à deux doigts est tenu.
-        carte.subscribeCameraChanged { suisLeZoom(); ditLePalier(); placeFleche() }
+        carte.subscribeCameraChanged { suisLeZoom(); ditLePalier() }
+        // La flèche debout est replacée une fois l'image de la carte dessinée, pas au changement de caméra : Mapbox dessine
+        // sur son propre fil, un peu après ; replacée trop tôt, la flèche partait seule quand le doigt glissait la carte,
+        // et la carte suivait ensuite (défaut du 18 décembre, écran déporté).
+        carte.subscribeRenderFrameFinished { placeFleche() }
         vue.gestures.addOnShoveListener(object : OnShoveListener {
             override fun onShoveBegin(detector: ShoveGestureDetector) { penchage = true }
             override fun onShove(detector: ShoveGestureDetector) {}

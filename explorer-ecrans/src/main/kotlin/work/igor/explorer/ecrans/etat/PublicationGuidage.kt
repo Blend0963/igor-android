@@ -434,6 +434,8 @@ class PublicationGuidage(
     /** Le moteur peut calculer (igor-geo est là) ; posé par Navigation. */
     internal var pret: () -> Boolean = { true }
 
+    init { etat.guidage.prendsAppuiDeporte = { prendsAppui() } }
+
     /** L'offre d'itinéraires en cours (celle que l'autoradio montre), ou null. */
     @Volatile var offre: OffreItineraires? = null
         private set
@@ -593,13 +595,46 @@ class PublicationGuidage(
         return true
     }
 
+    /**
+     * Sur l'écran déporté, un appui long montre la vignette : « Ajouter une étape » quand un itinéraire existe (en choix
+     * ou en guidage), sinon « Itinéraire jusqu'ici ». Rend vrai si la vignette est montrée.
+     */
+    fun appuiLong(point: PointGeo): Boolean {
+        if (!deporte) return false
+        val etape = etat.guidage.actif.value || etat.itineraires.destination.value != null
+        etat.guidage.appuiDeporte.value = AppuiDeporte(point, etape)
+        return true
+    }
+
+    /** Le bouton de la vignette : l'itinéraire jusqu'au point, ou l'étape. Un refus reste écrit sur la vignette. */
+    fun prendsAppui(): SuiteGeste {
+        val v = etat.guidage.appuiDeporte.value ?: return SuiteGeste.Refuse("Plus de point choisi.")
+        val it_ = etat.itineraires
+        val suite = if (v.etape) {
+            val n = it_.destination.value?.etapes?.size
+            when {
+                n == null -> SuiteGeste.Refuse("L'itinéraire n'est plus là.")
+                n >= 3 -> SuiteGeste.Refuse("Trois étapes au plus.")
+                else -> { it_.ajouteEtape(v.point, "Étape ${n + 1}"); SuiteGeste.Fait }
+            }
+        } else if (!pret()) SuiteGeste.Refuse("La carte du téléphone n'est pas reliée au site d'Igor.")
+        else { it_.allerVers(v.point, "Point de la carte", ModeTrajet.VOITURE); SuiteGeste.Fait }
+        etat.guidage.appuiDeporte.value = (suite as? SuiteGeste.Refuse)?.let { v.copy(refus = it.raison) }
+        return suite
+    }
+
     /** La boucle : les gestes de l'autoradio reçus tant qu'elle tourne, le doigt sur l'écran déporté, et l'envoi des trames dues. */
     suspend fun suis() = coroutineScope {
         val fil = coroutineContext[ContinuationInterceptor]
         val moi: suspend (GesteTrajet) -> SuiteGeste = { g -> if (fil != null) withContext(fil) { geste(g) } else geste(g) }
         PontGuidage.gestes = moi
         try {
-            launch { etat.touches.collect { if (it is Touche.Carte) touche(it.point) } }
+            launch {
+                etat.touches.collect {
+                    if (it is Touche.Carte) touche(it.point)
+                    if (it is Touche.Long) appuiLong(it.point)
+                }
+            }
             while (true) {
                 val t = tic()
                 val f = envoi()

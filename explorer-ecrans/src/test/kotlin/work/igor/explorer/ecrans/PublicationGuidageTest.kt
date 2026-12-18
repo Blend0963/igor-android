@@ -595,6 +595,44 @@ class PublicationGuidageTest {
         assertTrue(b.p.touche(presDuSecond))
         assertEquals(1, b.etat.itineraires.choisi.value)
     }
+
+    @Test fun `on the dock, a long press shows the card - a route to here, or a stop when a route exists`() {
+        val b = Banc()
+        val ici = PointGeo(48.87, 2.33)
+        val v = b.etat.guidage.appuiDeporte
+        // Hors de l'écran déporté : pas de vignette.
+        assertFalse(b.p.appuiLong(ici)); assertNull(v.value)
+        b.etat.trajetEnCours.debut.value = b.t
+        b.ecoute()
+        // Sans itinéraire : « Itinéraire jusqu'ici », qui calcule les itinéraires (l'autoradio les propose).
+        assertTrue(b.p.appuiLong(ici))
+        assertFalse(v.value!!.etape)
+        assertEquals(SuiteGeste.Fait, b.p.prendsAppui())
+        assertNull(v.value)
+        assertEquals(ici, b.etat.itineraires.destination.value!!.position)
+        // Un itinéraire existe (en choix ou en guidage) : « Ajouter une étape ».
+        b.etat.guidage.actif.value = true
+        val la = PointGeo(48.86, 2.32)
+        assertTrue(b.p.appuiLong(la)); assertTrue(v.value!!.etape)
+        assertEquals(SuiteGeste.Fait, b.p.prendsAppui())
+        assertEquals(listOf(la), b.etat.itineraires.destination.value!!.etapes.map { it.position })
+        assertEquals("Étape 1", b.etat.itineraires.destination.value!!.etapes[0].nom)
+        // Annuler : la vignette s'en va, rien ne change.
+        b.p.appuiLong(la); b.etat.guidage.fermeAppui()
+        assertNull(v.value); assertEquals(1, b.etat.itineraires.destination.value!!.etapes.size)
+        // Trois étapes au plus : la vignette reste, avec la raison.
+        repeat(2) { b.p.appuiLong(la); b.p.prendsAppui() }
+        b.p.appuiLong(la)
+        assertTrue(b.p.prendsAppui() is SuiteGeste.Refuse)
+        assertEquals("Trois étapes au plus.", v.value!!.refus)
+        assertEquals(3, b.etat.itineraires.destination.value!!.etapes.size)
+        // Sans igor-geo : « Itinéraire jusqu'ici » est refusé, avec la raison.
+        b.etat.guidage.actif.value = false; b.etat.itineraires.destination.value = null
+        b.p.pret = { false }
+        b.p.appuiLong(ici)
+        assertTrue(b.p.prendsAppui() is SuiteGeste.Refuse)
+        assertNotNull(v.value!!.refus); assertNull(b.etat.itineraires.destination.value)
+    }
 }
 
 /** Un igor-geo réduit : le service route rend le trajet tout droit (3 km, un virage à droite à 1 km), le reste ne répond rien d'utile. */
