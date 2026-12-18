@@ -28,6 +28,14 @@ class SocleTest {
         assertFalse(Socle.dansLaVoiture(bluetooth = false))
     }
 
+    @Test fun `le guidage se croit dans la voiture par le Bluetooth, ou sur le socle quand l'autoradio est en ligne (croquis 144)`() {
+        assertTrue(Socle.guidageEnVoiture(bluetooth = true, sansFil = false, autoradioEnLigne = false))
+        assertTrue(Socle.guidageEnVoiture(bluetooth = false, sansFil = true, autoradioEnLigne = true))
+        // Un chargeur sans fil à la maison, l'autoradio éteint : pas dans la voiture.
+        assertFalse(Socle.guidageEnVoiture(bluetooth = false, sansFil = true, autoradioEnLigne = false))
+        assertFalse(Socle.guidageEnVoiture(bluetooth = false, sansFil = false, autoradioEnLigne = true))
+    }
+
     @Test fun `the chosen Bluetooth device is shown with its name and its address`() {
         assertEquals("« Ma voiture » (AA:BB:CC:DD:EE:FF)", Socle.appareil("Ma voiture", "aa:bb:cc:dd:ee:ff"))
         assertEquals("AA:BB:CC:DD:EE:FF", Socle.appareil(null, "aa:bb:cc:dd:ee:ff"))

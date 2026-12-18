@@ -210,6 +210,8 @@ class EtatGuidage {
     val parkings = MutableStateFlow<List<Pair<Parking, Double>>>(emptyList())
     /** La pastille de pause, après 1 h 50 de route. */
     val pause = MutableStateFlow<String?>(null)
+    /** Le guidage en voiture mis en pause : le téléphone a quitté la voiture (croquis 144, n° 3) ; il reprendra au retour. */
+    val horsVoiture = MutableStateFlow(false)
     val nomDestination = MutableStateFlow("")
     /** Retour pendant le guidage : « Arrêter le guidage ? » est demandé (ExplorerEtat.retour). */
     val confirmeArret = MutableStateFlow(false)

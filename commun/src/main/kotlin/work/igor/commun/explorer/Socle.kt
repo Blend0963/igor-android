@@ -301,6 +301,13 @@ object Socle {
      */
     fun dansLaVoiture(bluetooth: Boolean): Boolean = bluetooth
 
+    /**
+     * Le guidage se croit « dans la voiture » (il publie pour l'autoradio et accepte ses gestes) : le Bluetooth de la
+     * voiture, OU le téléphone sur le socle (charge sans fil) pendant que l'autoradio est en ligne. Le second cas couvre
+     * un Bluetooth pas encore revu (démarrage à chaud de l'autoradio) : croquis 144, n° 5.
+     */
+    fun guidageEnVoiture(bluetooth: Boolean, sansFil: Boolean, autoradioEnLigne: Boolean): Boolean = bluetooth || (sansFil && autoradioEnLigne)
+
     /** L'appareil Bluetooth choisi, pour le vérifier : son nom et son adresse (en majuscules) ; l'adresse seule sans nom. */
     fun appareil(nom: String?, adresse: String?): String? {
         val a = adresse?.uppercase() ?: return null
