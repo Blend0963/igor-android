@@ -81,7 +81,12 @@ data class Itineraire(
     val correspondances: List<Correspondance> = emptyList(),
     /** Le détail étape par étape d'un trajet en transports (igor-geo 0.85, croquis 122) ; null avant, ou hors transports. */
     val transports: DetailTransports? = null,
+    /** Un tronçon par étape (« legs » du calculateur, igor-geo 0.97.3) : l'heure d'arrivée à l'étape. Vide avant. */
+    val troncons: List<TronconEtape> = emptyList(),
 )
+
+/** D'une étape à la suivante : la longueur (m) et la durée (s) que donne le calculateur. */
+data class TronconEtape(val metres: Double, val secondes: Double)
 
 /** Un morceau de l'itinéraire (péage, ferry, ZFE, tunnel), de l'indice [debut] à [fin] de la trace. */
 data class Portion(val debut: Int, val fin: Int)

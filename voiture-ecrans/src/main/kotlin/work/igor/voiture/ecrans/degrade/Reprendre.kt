@@ -54,7 +54,7 @@ fun EncartRepriseTrajet(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier
         }
     } else {
         Row(fond.padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picto(if (e.boutons.firstOrNull()?.reprendre == false) Icone.Reprendre else Icone.Coche, Couleurs.cyan, 24.dp, Modifier.padding(end = 10.dp))
+            Picto(Icone.Coche, Couleurs.cyan, 24.dp, Modifier.padding(end = 10.dp))
             Column(Modifier.weight(1f)) {
                 Texte(e.titre, 18, Couleurs.texte, FontWeight.Medium, lignes = 1)
                 if (e.detail.isNotEmpty()) Texte(e.detail, 14, Couleurs.pale, lignes = 1)

@@ -401,10 +401,11 @@ private fun CarteMessages(v: Vue, modifier: Modifier) {
                 }
             }
         }
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BoutonPicto("Morceau précédent", Icone.Precedent) { v.geste(GesteAutoradio.Musique(CommandeMusique.Precedent)) }
-            BoutonPicto(if (m?.joue == true) "Pause" else "Lecture", if (m?.joue == true) Icone.Pause else Icone.Lecture, Couleurs.violet) { v.geste(GesteAutoradio.Musique(CommandeMusique.LecturePause)) }
-            BoutonPicto("Morceau suivant", Icone.Suivant) { v.geste(GesteAutoradio.Musique(CommandeMusique.Suivant)) }
+        // Les trois boutons se partagent toute la largeur de la carte (retour du 18 déc. 2026).
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BoutonPicto("Morceau précédent", Icone.Precedent, modifier = Modifier.weight(1f), large = true) { v.geste(GesteAutoradio.Musique(CommandeMusique.Precedent)) }
+            BoutonPicto(if (m?.joue == true) "Pause" else "Lecture", if (m?.joue == true) Icone.Pause else Icone.Lecture, Couleurs.violet, Modifier.weight(1f), large = true) { v.geste(GesteAutoradio.Musique(CommandeMusique.LecturePause)) }
+            BoutonPicto("Morceau suivant", Icone.Suivant, modifier = Modifier.weight(1f), large = true) { v.geste(GesteAutoradio.Musique(CommandeMusique.Suivant)) }
         }
     }
 }
