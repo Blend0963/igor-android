@@ -106,7 +106,12 @@ data class Depart(
     val heure: String, val minutes: Int, val tempsReel: Boolean, val retardMin: Int, val girouette: String,
 )
 
-data class Departs(val actif: Boolean, val ok: Boolean, val erreur: String?, val arret: Arret?, val departs: List<Depart>, val perturbations: List<String>, val source: String?)
+/** [lignes] : toutes les lignes de l'arrêt (igor-geo `lines`), même celles sans passage dans les deux heures. */
+data class Departs(val actif: Boolean, val ok: Boolean, val erreur: String?, val arret: Arret?, val departs: List<Depart>, val perturbations: List<String>, val source: String?,
+                   val lignes: List<LigneArret> = emptyList())
+
+/** Une ligne qui dessert l'arrêt : son mode (« Bus », « Métro »…), son numéro et ses couleurs. */
+data class LigneArret(val mode: String, val ligne: String, val couleur: String, val couleurTexte: String)
 
 data class LigneTransport(val id: String, val mode: String, val ref: String, val couleur: String, val nom: String, val reseau: String, val traces: List<List<PointGeo>>)
 

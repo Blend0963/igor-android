@@ -60,7 +60,8 @@ class EtatTransports {
     suspend fun lisPassages(geo: Geo?) {
         val p = position.value ?: return
         if (geo == null) return
-        val q = mapOf("lat" to "%.6f".format(java.util.Locale.ROOT, p.lat), "lon" to "%.6f".format(java.util.Locale.ROOT, p.lon), "name" to nom.value.take(80))
+        val q = mapOf("lat" to "%.6f".format(java.util.Locale.ROOT, p.lat), "lon" to "%.6f".format(java.util.Locale.ROOT, p.lon), "name" to nom.value.take(80)) +
+            listOfNotNull(Gares.modeDemande(station.value)?.let { "mode" to it })
         departs.value = essaie { Lecture.departs(geo.get("transit", q)).let { d -> d.copy(departs = Gares.pourStation(d.departs, station.value)) } }.getOrElse { Departs(true, false, mot(it), null, emptyList(), emptyList(), null) }
         departs.value?.arret?.nom?.takeIf { it.isNotBlank() && nom.value.isBlank() }?.let { nom.value = it }
     }
