@@ -23,6 +23,17 @@ fun NotesOnglet(visible: Boolean) = UneFoisVue(visible) {
     CompositionLocalProvider(LocalPageTableau provides true) { NotesPage(onRetour = {}, visible = visible) }
 }
 
+/** La Bourse et les Actualités, pages glissables du tableau (16 décembre : une entrée visible partout). */
+@Composable
+fun BourseOnglet(visible: Boolean) = UneFoisVue(visible) {
+    CompositionLocalProvider(LocalPageTableau provides true) { work.igor.telephone.bourse.BoursePage(onRetour = {}) }
+}
+
+@Composable
+fun ActualitesOnglet(visible: Boolean) = UneFoisVue(visible) {
+    CompositionLocalProvider(LocalPageTableau provides true) { work.igor.telephone.actualites.ActualitesPage(onRetour = {}) }
+}
+
 @Composable
 private fun UneFoisVue(visible: Boolean, contenu: @Composable () -> Unit) {
     var vue by rememberSaveable { mutableStateOf(false) }

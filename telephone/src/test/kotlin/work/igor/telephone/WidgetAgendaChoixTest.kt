@@ -134,4 +134,14 @@ class WidgetAgendaChoixTest {
         assertEquals(7, s.size)
         assertEquals(listOf(false, false, false, true, false, false, true), s.map { it.second })
     }
+
+    @Test fun `un jour touche reste choisi 5 min, puis le widget revient a aujourd hui`() {
+        val a = 1_000_000L
+        assertTrue(WidgetAgendaChoix.choixValide(a, a))
+        assertTrue(WidgetAgendaChoix.choixValide(a, a + 5 * 60_000L - 1))
+        assertFalse(WidgetAgendaChoix.choixValide(a, a + 5 * 60_000L))
+        // Pas d'heure de choix (un choix d'avant cette version) : aujourd'hui. Une horloge reculée : aujourd'hui aussi.
+        assertFalse(WidgetAgendaChoix.choixValide(null, a))
+        assertFalse(WidgetAgendaChoix.choixValide(a, a - 60_000L))
+    }
 }

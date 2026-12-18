@@ -1,8 +1,6 @@
 package work.igor.telephone.widgets
 
 import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
@@ -20,7 +18,7 @@ import work.igor.telephone.bourse.prix
 import work.igor.telephone.bourse.variation
 
 /*
- * La bande Bourse du widget vivant (croquis 138, option A validée : flèches, et défilement seul toutes les 8 s). Vos
+ * La bande Bourse du widget vivant (croquis 138, option A validée : flèches, et défilement seul toutes les 10 s). Vos
  * valeurs, celles de la liste du mur (`GET /site/app/bourse`), relues au plus toutes les 15 min quand Android redessine
  * le widget ; hors ligne, la dernière lecture. Le défilement est celui d'Android (ViewFlipper) : aucun réveil du
  * téléphone. Toucher une valeur ouvre l'écran Bourse. Des cours indicatifs.
@@ -52,51 +50,38 @@ object DonneesBourse {
 }
 
 object BandeBourse {
-    const val HAUTEUR = 56f
-    const val ACTION_PREC = "work.igor.telephone.bourse.PREC"
-    const val ACTION_SUIV = "work.igor.telephone.bourse.SUIV"
+    const val HAUTEUR = PlaceLibre.BOURSE
+    /** La largeur (dp) de chaque flèche ‹ ›. */
+    const val FLECHE = 26f
 
-    /** Les vues de la bande : une page par valeur dans le ViewFlipper, les flèches, le toucher qui ouvre l'écran Bourse. */
-    fun vues(ctx: Context, valeurs: List<LigneBourse>, largeur: Float, dessin: Dessin, widgetId: Int?): RemoteViews {
+    /**
+     * Les pages de la bande (une par valeur) dans le ViewFlipper, à [hauteur] dp ; [page] est celle que les flèches ont
+     * choisie (le défilement seul repart de là). Toucher une valeur ouvre l'écran Bourse.
+     */
+    fun vues(ctx: Context, valeurs: List<LigneBourse>, largeur: Float, hauteur: Float, dessin: Dessin, page: Int): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.widget_bourse)
         val ouvre = PendingIntent.getActivity(ctx, 7138, Intent(ctx, MainActivity::class.java)
             .putExtra(Ouverture.EXTRA_OUVRE, "panneau/bourse").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val pageL = largeur - 52f
+        val pageL = largeur - if (valeurs.size > 1) 2 * FLECHE else 0f
         valeurs.forEachIndexed { i, v ->
-            val page = RemoteViews(ctx.packageName, R.layout.widget_bourse_page)
-            page.setImageViewBitmap(R.id.bourse_image, dessin.pageBourse(v.nom, "${prix(v.cours)} ${v.devise}".trim(), variation(v.variation),
-                v.variation?.let { it >= 0 }, v.mini, i, valeurs.size, pageL, HAUTEUR))
-            page.setContentDescription(R.id.bourse_image, "${v.nom} : ${prix(v.cours)}, ${variation(v.variation)}")
-            page.setOnClickPendingIntent(R.id.bourse_image, ouvre)
-            rv.addView(R.id.bourse_flipper, page)
+            val vue = RemoteViews(ctx.packageName, R.layout.widget_bourse_page)
+            vue.setImageViewBitmap(R.id.bourse_image, dessin.pageBourse(v.nom, "${prix(v.cours)} ${v.devise}".trim(), variation(v.variation),
+                v.variation?.let { it >= 0 }, v.mini, i, valeurs.size, pageL, hauteur))
+            vue.setContentDescription(R.id.bourse_image, "${v.nom} : ${prix(v.cours)}, ${variation(v.variation)}")
+            vue.setOnClickPendingIntent(R.id.bourse_image, ouvre)
+            rv.addView(R.id.bourse_flipper, vue)
         }
-        if (valeurs.size > 1 && widgetId != null) {
-            fun fleche(action: String, code: Int) = PendingIntent.getBroadcast(ctx, code + widgetId, Intent(ctx, FlecheBourse::class.java).setAction(action)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            rv.setOnClickPendingIntent(R.id.bourse_prec, fleche(ACTION_PREC, 71_380_000))
-            rv.setOnClickPendingIntent(R.id.bourse_suiv, fleche(ACTION_SUIV, 71_390_000))
-        } else {
-            rv.setTextColor(R.id.bourse_prec, 0x00000000); rv.setTextColor(R.id.bourse_suiv, 0x00000000)
-        }
+        if (valeurs.isNotEmpty()) rv.setDisplayedChild(R.id.bourse_flipper, PageBourse.montree(page, valeurs.size))
         return rv
     }
 }
 
 /**
- * Les flèches ‹ › : une mise à jour partielle qui fait tourner le ViewFlipper d'une page (le défilement seul continue
- * de là). Non exportée : seules les flèches du widget l'atteignent.
+ * La page de la bande Bourse choisie par les flèches (16 décembre : la mise à jour partielle ne passait pas dans un
+ * widget Glance). Le numéro est gardé dans l'état du widget ; la flèche le change et redessine le widget entier.
  */
-class FlecheBourse : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, i: Intent) {
-        val id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
-        val rv = RemoteViews(ctx.packageName, R.layout.widget_bourse)
-        when (i.action) {
-            BandeBourse.ACTION_PREC -> rv.showPrevious(R.id.bourse_flipper)
-            BandeBourse.ACTION_SUIV -> rv.showNext(R.id.bourse_flipper)
-            else -> return
-        }
-        runCatching { AppWidgetManager.getInstance(ctx).partiallyUpdateAppWidget(id, rv) }
-    }
+object PageBourse {
+    fun apres(page: Int, n: Int, sens: Int): Int = if (n <= 0) 0 else Math.floorMod(page + sens, n)
+    fun montree(page: Int, n: Int): Int = if (n <= 0) 0 else Math.floorMod(page, n)
 }

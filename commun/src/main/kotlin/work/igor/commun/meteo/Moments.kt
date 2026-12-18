@@ -63,8 +63,8 @@ enum class LieuMeteoMoment(val cle: String) {
     companion object { fun de(s: String?) = entries.firstOrNull { it.cle == s } }
 }
 
-/** Une heure de la bande météo : l'heure (0..23), la température, la pluie (mm). */
-data class HeureMoment(val h: Int, val t: Double, val pluie: Double)
+/** Une heure de la bande météo : l'heure (0..23), la température, la pluie (mm), le ciel (code WMO, null si inconnu) et le jour. */
+data class HeureMoment(val h: Int, val t: Double, val pluie: Double, val code: Int? = null, val jour: Boolean = true)
 
 /** La vigilance de la bande (jaune, orange ou rouge ; la verte n'est pas une vigilance). */
 data class VigilanceMoment(val couleur: CouleurVigilance, val texte: String)
@@ -132,7 +132,8 @@ object Moments {
             val heure = h.entierStrict("h")?.takeIf { it in 0..23 } ?: return@mapNotNull null
             val t = h.nombre("t", -90.0, 60.0) ?: return@mapNotNull null
             val pluie = h.nombre("pluie", 0.0, 500.0) ?: return@mapNotNull null
-            HeureMoment(heure, t, pluie)
+            val jour = (h["jour"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBooleanStrictOrNull() ?: true
+            HeureMoment(heure, t, pluie, h.entierStrict("code")?.takeIf { it in 0..99 }, jour)
         }.take(HEURES_MAX).toList()
         val vigilance = (o["vigilance"] as? JsonObject)?.let { g ->
             val c = CouleurVigilance.de(g.texte("couleur", 6))?.takeIf { it != CouleurVigilance.VERTE } ?: return@let null
@@ -224,7 +225,8 @@ object Moments {
     private fun ecrisMeteo(m: MeteoMoment) = JsonObject(mapOf(
         "t" to (m.t?.let(::JsonPrimitive) ?: JsonNull), "condition" to (m.condition?.let(::JsonPrimitive) ?: JsonNull),
         "lieu" to JsonPrimitive(m.lieu.cle),
-        "heures" to JsonArray(m.heures.map { JsonObject(mapOf("h" to JsonPrimitive(it.h), "t" to JsonPrimitive(it.t), "pluie" to JsonPrimitive(it.pluie))) }),
+        "heures" to JsonArray(m.heures.map { JsonObject(mapOf("h" to JsonPrimitive(it.h), "t" to JsonPrimitive(it.t), "pluie" to JsonPrimitive(it.pluie),
+            "code" to (it.code?.let(::JsonPrimitive) ?: JsonNull), "jour" to JsonPrimitive(it.jour))) }),
         "vent" to (m.vent?.let(::JsonPrimitive) ?: JsonNull),
         "vigilance" to (m.vigilance?.let { JsonObject(mapOf("couleur" to JsonPrimitive(it.couleur.cle), "texte" to JsonPrimitive(it.texte))) } ?: JsonNull),
     ))

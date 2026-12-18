@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -135,9 +138,13 @@ fun BoursePage(onRetour: () -> Unit) {
         val nom = choisi ?: return@LaunchedEffect
         actus = appelCoeur(ctx) { c -> ClientBourse(c.porte()).actus(nom) }.getOrDefault(emptyList())
     }
-    BackHandler { if (edition != null) edition = null else onRetour() }
+    // Dans un onglet du tableau, le retour ferme seulement « Mes valeurs » (sinon il revient à l'accueil).
+    BackHandler(enabled = edition != null || !work.igor.telephone.coeur.LocalPageTableau.current) { if (edition != null) edition = null else onRetour() }
 
-    Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    // Les marges du système (16 décembre : « ← Igor » et « Mes valeurs » passaient sous la barre d'Android).
+    // Dans un onglet du tableau, c'est le tableau qui porte ces marges.
+    val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.statusBarsPadding().navigationBarsPadding().imePadding()
+    Box(Modifier.fillMaxSize().background(IgorColors.fond).then(marges)) {
         Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Bourse", onRetour) {
                 Text("Mes valeurs", style = txt.copy(fontSize = 14.sp, color = IgorColors.texte), maxLines = 1,
@@ -156,8 +163,14 @@ fun BoursePage(onRetour: () -> Unit) {
                     val ligne = e.l.valeurs.firstOrNull { it.nom == choisi }
                     if (ligne != null) Graphique(ligne, serie?.takeIf { it.nom == ligne.nom && it.periode == periode }, serieErreur, periode, bougies) { bougies = it }
                     Section("Vos valeurs", if (e.l.valeurs.isEmpty()) null else "touchez pour la courbe") {
-                        if (e.l.valeurs.isEmpty()) Text("Aucune valeur suivie : touchez « Mes valeurs ».", style = txt.copy(color = IgorColors.pale))
+                        if (e.l.valeurs.isEmpty()) Text("Aucune valeur suivie pour l'instant.", style = txt.copy(color = IgorColors.pale))
                         e.l.valeurs.forEach { v -> LigneValeur(v, v.nom == choisi) { choisi = v.nom } }
+                        // Toujours visible au bas de la liste (16 décembre : « Mes valeurs » restait introuvable).
+                        if (e.l.favoris.size < work.igor.commun.bourse.LectureBourse.FAVORIS_MAX)
+                            Text("+ Ajouter une valeur", style = txt.copy(fontSize = 15.sp, color = IgorColors.texte),
+                                modifier = Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .border(1.dp, IgorColors.trait, RoundedCornerShape(12.dp))
+                                    .clickable(role = Role.Button) { edition = Edition(e.l.favoris) }.padding(horizontal = 14.dp, vertical = 12.dp))
                     }
                     if (actus.isNotEmpty()) Section("Actualités · ${choisi ?: ""}") {
                         actus.forEach { a ->
@@ -166,7 +179,8 @@ fun BoursePage(onRetour: () -> Unit) {
                                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.lien)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                 }.padding(12.dp)) {
                                 Text(a.titre, style = txt.copy(fontSize = 15.sp))
-                                val sous = listOfNotNull(a.source.takeIf { it.isNotEmpty() }, a.quand).joinToString(" · ")
+                                val quand = work.igor.commun.bourse.QuandActu.texte(a.quand, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+                                val sous = listOfNotNull(a.source.takeIf { it.isNotEmpty() }, quand).joinToString(" · ")
                                 if (sous.isNotEmpty()) Text(sous, style = txt.copy(fontSize = 12.sp, color = IgorColors.pale))
                             }
                         }

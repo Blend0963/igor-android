@@ -491,6 +491,8 @@ class MainActivity : FragmentActivity() {
             listOf(
                 ExtraPage(ONGLET_AGENDA, "Agenda") { visible -> work.igor.telephone.coeur.AgendaOnglet(visible) },
                 ExtraPage(ONGLET_NOTES, "Notes") { visible -> work.igor.telephone.coeur.NotesOnglet(visible) },
+                ExtraPage(ONGLET_BOURSE, "Bourse") { visible -> work.igor.telephone.coeur.BourseOnglet(visible) },
+                ExtraPage(ONGLET_ACTUALITES, "Actualités") { visible -> work.igor.telephone.coeur.ActualitesOnglet(visible) },
             )
         }
         val lines by House.talk.lines.collectAsState()
