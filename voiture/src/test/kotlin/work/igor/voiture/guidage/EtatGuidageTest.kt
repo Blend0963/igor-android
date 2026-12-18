@@ -171,6 +171,18 @@ class EtatGuidageTest {
         assertEquals(EtatColonne.Degrade, d.etat); assertEquals(Trames.MAISON, d.relaisVoulu)
     }
 
+    @Test fun `croquis 144 - the phone in the car but its map silent offers to reopen it, never when gone or our link is cut`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        assertFalse(e.vue(Ambiance(t0 + 1_000)).rouvrir)
+        assertTrue(e.vue(Ambiance(t0 + 21_000)).rouvrir)
+        assertFalse(e.vue(Ambiance(t0 + 21_000, telephonePresent = false)).rouvrir)
+        assertFalse(e.vue(Ambiance(t0 + 21_000, lienCoupe = true)).rouvrir)
+        val relais = EtatRelais.Guide(Trames.guidee(0, m = 800, virage = VirageTrame("arrow-left-top", 800, "Tournez à gauche")))
+        assertTrue(e.vue(Ambiance(t0 + 30_000, relais = relais)).rouvrir)
+        assertFalse(e.vue(Ambiance(t0 + 31_000, relais = relais, telephonePresent = false)).rouvrir)
+    }
+
     @Test fun `the relay failing leaves the cut trip`() {
         val e = etat()
         e.recoit(Trames.guidee(1), t0)

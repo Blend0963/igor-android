@@ -281,7 +281,9 @@ class PhoneStateReporter(context: Context) {
     private fun read(inCar: Boolean): PhoneState {
         if (!inCar) return CarReport.horsVoiture(CallWatcher.call.value, last)
         val media = if (Abilities.listenerGranted(app)) runCatching { MediaAbility.state(app) }.getOrNull() else null
-        return PhoneState(CallWatcher.call.value, media ?: work.igor.commun.MediaInfo(null, null, null, false), messages())
+        // Sur le socle (charge sans fil) ou relié en Bluetooth seulement : l'autoradio le dit (croquis 144).
+        val socle = runCatching { work.igor.telephone.socle.MonteeLink.sansFil(app) }.getOrNull()
+        return PhoneState(CallWatcher.call.value, media ?: work.igor.commun.MediaInfo(null, null, null, false), messages(), socle = socle)
     }
 
     /**

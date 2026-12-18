@@ -532,7 +532,19 @@ class SiteClient(
     suspend fun sendTrigger(t: Trigger, active: Boolean, at: Long): Delivery = delivery(signed("POST", "/site/app/declencheur", TriggerWire.body(t, active, at)))
 
     /** The call and the music, for the car radio (contrat § 4, `POST /telephone`); 429 under 1 s. */
-    suspend fun sendPhoneState(s: PhoneState): Delivery = delivery(signed("POST", "/site/app/telephone", PhoneStateWire.body(s)))
+    suspend fun sendPhoneState(s: PhoneState): Delivery {
+        val avec = s.socle != null && !siteSansSocle
+        val a = signed("POST", "/site/app/telephone", PhoneStateWire.body(s, avecSocle = avec))
+        // Un site plus ancien refuse la clé `socle` (400) : l'état repart sans elle, et ne la porte plus ensuite.
+        if (a.status == 400 && avec) {
+            siteSansSocle = true
+            return delivery(signed("POST", "/site/app/telephone", PhoneStateWire.body(s, avecSocle = false)))
+        }
+        return delivery(a)
+    }
+
+    /** Le site a refusé `socle` dans l'état du téléphone : il est plus ancien que le croquis 144. */
+    @Volatile private var siteSansSocle = false
 
     /**
      * Le guidage, pour l'autoradio (`POST /site/app/guidage`, une trame par seconde au plus : 429 en dessous).

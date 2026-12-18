@@ -165,7 +165,7 @@ object Conversions {
         val m = s.media
         val musique = if (m.app == null && m.title == null && m.artist == null && !m.playing) null else MusiqueVue(m.app, m.title, m.artist, m.playing)
         val dernier = s.messages?.liste?.maxByOrNull { it.a }?.let(work.igor.voiture.ecrans.messages.MotsMessage::carte)
-        return TelephoneVu(present = true, messages = s.messages?.nonLus ?: 0, dernierMessage = dernier, lectureAuto = lectureAuto, musique = musique)
+        return TelephoneVu(present = true, messages = s.messages?.nonLus ?: 0, dernierMessage = dernier, lectureAuto = lectureAuto, musique = musique, socle = s.socle)
     }
 
     /**

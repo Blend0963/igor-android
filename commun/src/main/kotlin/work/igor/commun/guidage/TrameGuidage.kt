@@ -91,6 +91,7 @@ import work.igor.commun.Delivery
  *   trajet_etape   les mêmes
  *   trajet_choisir { a ! ms (la date de l'offre), n ! entier 0 à 4 }
  *   trajet_arreter {}
+ *   trajet_ouvrir  {}   (croquis 144 : rouvrir la carte du téléphone ; un site plus ancien le refuse)
  */
 
 /** Un lieu nommé (une étape de la destination). */
@@ -625,6 +626,7 @@ object TrameGuidageWire {
             }
             GesteTrajetWire.CHOISIR -> Champs(a, "a", "n").run { GesteTrajet.Choisir(ms("a").oblige(), petit("n", 0, MAX_CHOIX - 1).oblige()) }
             GesteTrajetWire.ARRETER -> Champs(a).run { GesteTrajet.Arreter }
+            GesteTrajetWire.OUVRIR -> Champs(a).run { GesteTrajet.Ouvrir }
             else -> null
         }
     } catch (_: Refus) {
@@ -642,6 +644,8 @@ sealed interface GesteTrajet {
     data class Choisir(val a: Long, val n: Int) : GesteTrajet
     /** Arrêter le guidage. */
     data object Arreter : GesteTrajet
+    /** Rouvrir la carte du téléphone (Explorer fermé pendant un guidage) : croquis 144. */
+    data object Ouvrir : GesteTrajet
 }
 
 /** Les gestes comme la télécommande les porte : le nom de l'action et ses arguments. */
@@ -650,14 +654,16 @@ object GesteTrajetWire {
     const val ETAPE = "trajet_etape"
     const val CHOISIR = "trajet_choisir"
     const val ARRETER = "trajet_arreter"
+    const val OUVRIR = "trajet_ouvrir"
     const val MAX_NOM = 60
-    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER)
+    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER, OUVRIR)
 
     fun nom(g: GesteTrajet): String = when (g) {
         is GesteTrajet.Aller -> ALLER
         is GesteTrajet.Etape -> ETAPE
         is GesteTrajet.Choisir -> CHOISIR
         GesteTrajet.Arreter -> ARRETER
+        GesteTrajet.Ouvrir -> OUVRIR
     }
 
     /** Côté autoradio : ce qui part par `POST /site/app/telecommande`. */
@@ -667,7 +673,7 @@ object GesteTrajetWire {
             is GesteTrajet.Aller -> lieu(g.lat, g.lon, g.nom)
             is GesteTrajet.Etape -> lieu(g.lat, g.lon, g.nom)
             is GesteTrajet.Choisir -> JsonObject(linkedMapOf("a" to JsonPrimitive(g.a), "n" to JsonPrimitive(g.n)))
-            GesteTrajet.Arreter -> JsonObject(emptyMap())
+            GesteTrajet.Arreter, GesteTrajet.Ouvrir -> JsonObject(emptyMap())
         }
         return nom(g) to args
     }

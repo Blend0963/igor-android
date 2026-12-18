@@ -82,6 +82,7 @@ private fun Etiquette(texte: String, trace: String, k: Color) {
 @Composable
 fun ColonneInterrompue(
     vue: VueInterrompu, wazeInstalle: Boolean, onWaze: () -> Unit, onArreter: () -> Unit, modifier: Modifier = Modifier,
+    onRouvrir: (() -> Unit)? = null,
 ) {
     Carte(modifier, bord = Couleurs.ambre.copy(alpha = 0.6f), pointille = true) {
         Etiquette("guidage interrompu", Fleches.INTERROMPU, Couleurs.ambre)
@@ -90,6 +91,8 @@ fun ColonneInterrompue(
         if (vue.reposez.isNotEmpty()) Texte(vue.reposez, 14, Couleurs.cyan, lignes = 2, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.weight(1f).size(1.dp))
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Croquis 144 : Explorer fermé, le téléphone sur le socle : le rouvrir d'ici.
+            if (onRouvrir != null) BoutonLarge(TextesDegrade.ROUVRIR, Fleches.NAVIGATION, Couleurs.vert, onClick = onRouvrir)
             if (wazeInstalle) BoutonLarge("Continuer avec Waze", Fleches.NAVIGATION, Couleurs.cyan, onClick = onWaze)
             BoutonLarge("Arrêter", Fleches.ARRET, Couleurs.rouge, onClick = onArreter)
         }
@@ -102,7 +105,7 @@ fun ColonneInterrompue(
  * « Continuer avec Waze » si Waze est installé. [vue] : `EtatGuidage.vue(…)` à l'état [EtatColonne.Degrade].
  */
 @Composable
-fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, modifier: Modifier = Modifier) {
+fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, modifier: Modifier = Modifier, onRouvrir: (() -> Unit)? = null) {
     val v = vue.virage
     val d = vue.degrade
     Carte(modifier, bord = Couleurs.ambre.copy(alpha = 0.7f)) {
@@ -142,6 +145,7 @@ fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, 
         }
         Spacer(Modifier.weight(1f).size(1.dp))
         if (d != null) Texte("${d.source} · ${d.note}", 12, Couleurs.sourd, lignes = 2, modifier = Modifier.padding(top = 4.dp))
+        if (onRouvrir != null && vue.rouvrir) BoutonLarge(TextesDegrade.ROUVRIR, Fleches.NAVIGATION, Couleurs.vert, Modifier.padding(top = 6.dp), onRouvrir)
         if (wazeInstalle && vue.waze) BoutonLarge("Continuer avec Waze", Fleches.NAVIGATION, Couleurs.cyan, Modifier.padding(top = 6.dp), onWaze)
     }
 }
@@ -151,10 +155,13 @@ private fun style(taille: Int, couleur: Color, poids: FontWeight = FontWeight.No
 
 /** La colonne quand le téléphone ne guide plus, d'après l'état : nul si l'état n'est pas l'un des deux. */
 @Composable
-fun ColonneSansTelephone(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, onArreter: () -> Unit, modifier: Modifier = Modifier): Boolean {
+fun ColonneSansTelephone(
+    vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, onArreter: () -> Unit, modifier: Modifier = Modifier, onRouvrir: (() -> Unit)? = null,
+): Boolean {
+    val rouvrir = onRouvrir?.takeIf { vue.rouvrir }
     when {
-        vue.etat == EtatColonne.Interrompu && vue.interrompu != null -> ColonneInterrompue(vue.interrompu!!, wazeInstalle && vue.waze, onWaze, onArreter, modifier)
-        vue.etat == EtatColonne.Degrade -> ColonneDegradee(vue, wazeInstalle, onWaze, modifier)
+        vue.etat == EtatColonne.Interrompu && vue.interrompu != null -> ColonneInterrompue(vue.interrompu!!, wazeInstalle && vue.waze, onWaze, onArreter, modifier, rouvrir)
+        vue.etat == EtatColonne.Degrade -> ColonneDegradee(vue, wazeInstalle, onWaze, modifier, rouvrir)
         else -> return false
     }
     return true

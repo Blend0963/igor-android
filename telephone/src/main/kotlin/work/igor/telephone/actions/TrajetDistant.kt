@@ -107,6 +107,8 @@ object TrajetDistant {
         ouvre: () -> Boolean,
         attenteMs: Long,
     ): ActionOutcome {
+        // Rouvrir la carte : seulement ouvrir Explorer (le guidage continue de tourner en fond).
+        if (g == GesteTrajet.Ouvrir) return if (runCatching(ouvre).getOrDefault(false)) ok() else ActionOutcome.Err(ActionError.Failed, SANS_EXPLORER)
         var moteur = pont()
         if (moteur == null) when (g) {
             is GesteTrajet.Aller -> {
@@ -116,7 +118,7 @@ object TrajetDistant {
             }
             is GesteTrajet.Etape -> return ActionOutcome.Err(ActionError.Refused, "Pas de guidage en cours : choisissez d'abord une destination.")
             is GesteTrajet.Choisir -> return ActionOutcome.Err(ActionError.Refused, "Ces itinéraires ne sont plus proposés.")
-            GesteTrajet.Arreter -> return ok()
+            GesteTrajet.Arreter, GesteTrajet.Ouvrir -> return ok()
         }
         val suite = withTimeoutOrNull(attenteMs) { runCatching { moteur(g) }.getOrNull() }
         return when (suite) {

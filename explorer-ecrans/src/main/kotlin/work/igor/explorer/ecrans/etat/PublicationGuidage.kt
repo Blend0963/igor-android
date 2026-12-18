@@ -575,6 +575,8 @@ class PublicationGuidage(
                 it_.arreter()
                 SuiteGeste.Fait
             }
+            // Le téléphone ouvre lui-même Explorer (TrajetDistant) : rien à faire ici.
+            GesteTrajet.Ouvrir -> SuiteGeste.Fait
         }
     }
 
