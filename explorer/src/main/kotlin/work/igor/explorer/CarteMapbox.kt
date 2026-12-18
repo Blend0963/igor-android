@@ -163,6 +163,8 @@ class CarteMapbox(
     private var secours = false
     private var secoursClair: Boolean? = null
     private var eclairage: Eclairage = Eclairage.NUIT
+    /** « Igor noir » sur l'écran déporté (Carte.carteNoire). */
+    private var noire = false
     private var calques: Set<Calque> = emptySet()
     /** 2D ou 3D selon le zoom, et ce que l'utilisateur tient lui-même (le bouton, deux doigts). */
     private val inclinaison = Inclinaison()
@@ -249,6 +251,16 @@ class CarteMapbox(
     }
 
     /**
+     * « Igor noir » (l'écran déporté, réglage de l'autoradio) : posé avant la lumière, que [lumiere] applique. En le
+     * quittant, le style est rechargé : les couleurs posées (colorLand…) n'ont pas de « retour à la valeur de Mapbox ».
+     */
+    override fun carteNoire(oui: Boolean) {
+        if (oui == noire) return
+        noire = oui
+        if (!oui) styleMapbox = null
+    }
+
+    /**
      * La vue satellite : Mapbox Standard Satellite à la place de Mapbox Standard, comme la carte Sport bascule de fond
      * (un nouveau style chargé, ce qu'Igor a posé remis par [charge]). Avant la première lumière, rien : le premier
      * chargement prendra le bon style. Sur la carte de secours : rien (elle n'a pas de photos).
@@ -328,7 +340,7 @@ class CarteMapbox(
      * est refusée sans dommage (une erreur rendue, ou levée : dans les deux cas les suivantes sont posées quand même).
      */
     private fun recolore(s: Style) {
-        for ((nom, v) in PaletteExplorer.configStandard(eclairage)) {
+        for ((nom, v) in if (noire) PaletteExplorer.configNoire() else PaletteExplorer.configStandard(eclairage)) {
             runCatching {
                 val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
                 s.setStyleImportConfigProperty("basemap", nom, valeur)

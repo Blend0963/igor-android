@@ -46,6 +46,15 @@ class PaletteFormatsStylesTest {
         assertEquals(PaletteExplorer.JOUR, PaletteExplorer.sol(Eclairage.AUBE))
     }
 
+    @Test fun `Igor noir for the remote screen - the original all-black theme, monochrome at night with Igor's night colours`() {
+        val c = PaletteExplorer.configNoire().toMap()
+        assertEquals("night", c["lightPreset"]); assertEquals("monochrome", c["theme"])
+        assertEquals(false, c["showPointOfInterestLabels"]); assertEquals(false, c["showTransitLabels"])
+        assertEquals("#181715", c["colorLand"]); assertEquals("#17242B", c["colorWater"]); assertEquals("#1A2620", c["colorGreenspace"])
+        assertEquals("#2B2925", c["colorRoads"]); assertEquals("#3E3831", c["colorTrunks"]); assertEquals("#6B5530", c["colorMotorways"])
+        assertEquals("#302D29", c["colorBuildings"]); assertEquals("#8D867B", c["colorPlaceLabels"]); assertEquals("#8D867B", c["colorRoadLabels"])
+    }
+
     // --- les formats ---
     @Test fun `the Mapbox styles - Standard, or Standard Satellite when the satellite view is on, the same Standard as the Sport map`() {
         assertEquals("mapbox://styles/mapbox/standard", StylesCarte.MAPBOX_STANDARD)

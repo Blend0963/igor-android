@@ -96,7 +96,7 @@ private fun explication(n: NiveauIgor): String = when (n) {
 
 /** Un choix en segments : chaque segment est une cible de toute la hauteur de la ligne ; le choisi est éclairé. */
 @Composable
-private fun Segments(noms: List<String>, choisi: Int, onChoix: (Int) -> Unit) {
+internal fun Segments(noms: List<String>, choisi: Int, onChoix: (Int) -> Unit) {
     val fond = Couleurs.carte2
     Row(
         Modifier.height(CIBLE).drawBehind {

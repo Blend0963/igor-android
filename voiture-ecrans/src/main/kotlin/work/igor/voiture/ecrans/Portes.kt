@@ -163,8 +163,11 @@ enum class Interrupteur {
     LectureAutoMessages,
     /** Démarrage. [SonDemarrage] : le petit son du démarrage de l'autoradio (croquis 74, 1.4) ; éteint au départ. */
     DemarrerSeul, FiletDeSecurite, EcranAccueil, SonDemarrage,
-    /** Cet écran. */
-    EcranAllume,
+    /**
+     * Cet écran. [CarteDeporteeNoire] : la carte de l'écran déporté (le téléphone sur son socle) en « Igor noir »
+     * plutôt que selon l'heure ; [SansCroquisCarrefours] : pas de croquis des carrefours au milieu de Route. Éteints au départ.
+     */
+    EcranAllume, CarteDeporteeNoire, SansCroquisCarrefours,
     /** L'essai de pilotage de Deezer par les commandes média d'Android (ordre `deezer` du cœur) ; éteint au départ. */
     PiloterDeezer,
 }

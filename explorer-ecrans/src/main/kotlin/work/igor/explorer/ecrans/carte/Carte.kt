@@ -23,6 +23,13 @@ interface Carte {
     fun lumiere(eclairage: Eclairage)
 
     /**
+     * « Igor noir » (réglage de l'autoradio, seulement sur l'écran déporté) : l'ancien thème tout noir d'Igor
+     * (PaletteExplorer.configNoire) à la place de la lumière de Mapbox ; faux, la lumière selon le soleil revient.
+     * Toujours appelé avant la [lumiere] qui va avec.
+     */
+    fun carteNoire(oui: Boolean) {}
+
+    /**
      * La vue satellite (Calques, 12 décembre 2026) : le style Mapbox Standard Satellite au lieu de Mapbox Standard
      * (work.igor.commun.explorer.StylesCarte.mapbox) ; tout ce qui est posé dessus est gardé.
      */

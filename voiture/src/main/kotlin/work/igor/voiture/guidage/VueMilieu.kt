@@ -149,6 +149,11 @@ data class EntreeMilieu(
     /** Sans téléphone : le radar de la liste officielle devant l'autoradio ([RadarsAutour.devant]). */
     val radarSansTelephone: RadarTrame? = null,
     val nomDestination: String? = null,
+    /**
+     * Réglage « Croquis des carrefours » de l'autoradio : faux, pas de vue de jonction au milieu (la colonne garde la
+     * flèche, la distance et le numéro de sortie ; la voix ne change pas).
+     */
+    val croquisCarrefours: Boolean = true,
 )
 
 class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
@@ -386,7 +391,7 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
             if (t - sport > r.tenueS * 1000 && calmeDepuis != 0L && t - calmeDepuis > r.calmeS * 1000) { sport = 0; finSport = t }
         }
         val offre = if (e.degrade) null else offre(e.trame, t)
-        val jx = jonction(e, v)
+        val jx = if (e.croquisCarrefours) jonction(e, v) else { tenue = null; null }
         jonction = jx
 
         var veut = when {

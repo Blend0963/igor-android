@@ -155,6 +155,30 @@ class EtatTest {
         assertEquals(Eclairage.JOUR, e.carte.lumiere.value)
     }
 
+    @Test fun `Igor noir from the head unit - only on the remote screen, at night colours, and back to the hour when it ends`() = runTest {
+        val pont = work.igor.commun.guidage.PontGuidage.carteNoire
+        try {
+            val e = ExplorerEtat()
+            val c = CarteFactice()
+            backgroundScope.launch { LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 }).suis() }
+            runCurrent()
+            assertEquals(Eclairage.JOUR, c.eclairage); assertEquals(false, c.noire)
+            // Le réglage choisi sur l'autoradio, mais pas d'écran déporté (Explorer ordinaire) : rien ne change.
+            pont.value = true; runCurrent()
+            assertEquals(Eclairage.JOUR, c.eclairage); assertEquals(false, c.noire)
+            // Sur le socle, un autoradio écoute : l'écran déporté, tout noir, et les couleurs du tracé de nuit.
+            e.trajetEnCours.debut.value = 1L; e.guidage.autoradioEcoute.value = true; runCurrent()
+            assertEquals(true, c.noire); assertEquals(Eclairage.NUIT, c.eclairage); assertEquals(Eclairage.NUIT, e.carte.lumiere.value)
+            // « Selon l'heure » sur l'autoradio : la lumière du soleil revient.
+            pont.value = false; runCurrent()
+            assertEquals(false, c.noire); assertEquals(Eclairage.JOUR, c.eclairage)
+            // De nouveau noir, puis l'autoradio s'en va : la carte d'Explorer reprend l'heure.
+            pont.value = true; runCurrent(); assertEquals(true, c.noire)
+            e.guidage.autoradioEcoute.value = false; runCurrent()
+            assertEquals(false, c.noire); assertEquals(Eclairage.JOUR, c.eclairage)
+        } finally { pont.value = false }
+    }
+
     @Test fun `the satellite view goes to the map at once, each change is kept`() = runTest {
         val gardes = mutableListOf<ReglagesCarte>()
         val e = ExplorerEtat(ReglagesCarte(satellite = true), garde = { gardes += it })

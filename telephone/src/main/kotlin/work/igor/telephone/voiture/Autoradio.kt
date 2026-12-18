@@ -120,6 +120,8 @@ object Autoradio {
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
     private const val CLE_PILOTER_DEEZER = "deezer.piloter"
+    private const val CLE_CARTE_NOIRE = "ecran.deporte.noir"
+    private const val CLE_SANS_CROQUIS = "route.sans.croquis"
     private const val CLE_SON_DEMARRAGE = "demarrage.son"
     private const val CARNET_MS = 5 * 60_000L
     private const val APPLICATIONS_MAX = 40
@@ -520,6 +522,8 @@ object Autoradio {
         if (runCatching { Store(app).homeWanted && Kiosk.homeEnabled(app) }.getOrDefault(false)) add(Interrupteur.EcranAccueil)
         if (sonDemarrage()) add(Interrupteur.SonDemarrage)
         if (piloteDeezer()) add(Interrupteur.PiloterDeezer)
+        if (memoire.lit(CLE_CARTE_NOIRE) == "1") add(Interrupteur.CarteDeporteeNoire)
+        if (memoire.lit(CLE_SANS_CROQUIS) == "1") add(Interrupteur.SansCroquisCarrefours)
     }
 
     /** L'essai de pilotage de Deezer : éteint au départ. */
@@ -755,6 +759,9 @@ object Autoradio {
             }
             Interrupteur.SonDemarrage -> memoire.ecrit(CLE_SON_DEMARRAGE, if (allume) "1" else null)
             Interrupteur.PiloterDeezer -> memoire.ecrit(CLE_PILOTER_DEEZER, if (allume) "1" else null)
+            // Lus par la route chaque seconde (RouteAutoradio : le geste `trajet_carte`, le milieu de Route).
+            Interrupteur.CarteDeporteeNoire -> memoire.ecrit(CLE_CARTE_NOIRE, if (allume) "1" else null)
+            Interrupteur.SansCroquisCarrefours -> memoire.ecrit(CLE_SANS_CROQUIS, if (allume) "1" else null)
         }
     }
 

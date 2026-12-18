@@ -30,6 +30,8 @@ class CarteFactice : Carte {
         require(eclairage != Eclairage.AUTO) { "un éclairage résolu, jamais AUTO" }
         this.eclairage = eclairage; journal += "lumiere $eclairage"
     }
+    var noire: Boolean = false; private set
+    override fun carteNoire(oui: Boolean) { noire = oui; journal += "noire $oui" }
     var randonnee: work.igor.commun.explorer.VueRandonnee? = null; private set
     override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) { randonnee = vue; journal += "randonnee $vue" }
     override fun calques(actifs: Set<Calque>) { calques = actifs; journal += "calques ${actifs.sorted()}" }
