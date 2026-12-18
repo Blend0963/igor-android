@@ -89,6 +89,9 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         geo = SourceGeo.geo
         hote = HoteTrajets(this, explorer)
         hote.intent(intent)
+        // Croquis 144 : sur l'écran verrouillé, seul le guidage se manipule ; le reste demande de déverrouiller.
+        explorer.panneaux.verrouille = ::verrouille
+        explorer.panneaux.deverrouille = ::demandeDeverrouiller
         // La carte de secours d'igor-geo (si Mapbox ne charge pas) passe par la porte signée du site : la carte pose la
         // signature de ses tuiles seulement alors (CarteMapbox.passeAuSecours), et la retire en s'en allant.
         charge()
@@ -144,6 +147,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         val socle by explorer.trajetEnCours.debut.collectAsState()
         val guidage by explorer.guidage.actif.collectAsState()
         val allume = socle != null || guidage
+        // Croquis 144 : pendant tout guidage, la carte se montre par-dessus l'écran verrouillé (sans rallumer l'écran).
+        LaunchedEffect(guidage) { montreSurVerrou(guidage) }
         LaunchedEffect(allume) {
             val w = window
             if (!allume) {
@@ -202,13 +207,37 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         }
     }
 
-    override fun parlerAIgor() = ouvre(DEMANDER)
-    override fun maison() = ouvre(MAISON)
-    override fun partage(titre: String, texte: String): Boolean { hote.partage(titre, texte); return true }
-    override fun ouvreLien(url: String): Boolean { hote.ouvreLien(url); return true }
-    override fun importeGpx() = hote.importeGpx()
+    override fun parlerAIgor() { if (!bloqueSiVerrouille()) ouvre(DEMANDER) }
+    override fun maison() { if (!bloqueSiVerrouille()) ouvre(MAISON) }
+    override fun partage(titre: String, texte: String): Boolean { if (bloqueSiVerrouille()) return true; hote.partage(titre, texte); return true }
+    override fun ouvreLien(url: String): Boolean { if (bloqueSiVerrouille()) return true; hote.ouvreLien(url); return true }
+    override fun importeGpx() { if (!bloqueSiVerrouille()) hote.importeGpx() }
+    // Verrouillé : vrai (géré : rien n'est composé, on demande de déverrouiller) ; sinon l'écran compose lui-même.
+    override fun appelle(numero: String): Boolean = bloqueSiVerrouille()
     override fun montrePossible(): Boolean = hote.montrePossible()
-    override fun envoieMontre(t: work.igor.commun.explorer.TraceGpx) = hote.envoieMontre(t)
+    override fun envoieMontre(t: work.igor.commun.explorer.TraceGpx) { if (!bloqueSiVerrouille()) hote.envoieMontre(t) }
+
+    /* ----- L'écran verrouillé (croquis 144) ----- */
+
+    private fun verrouille(): Boolean = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    private fun demandeDeverrouiller() {
+        runCatching { getSystemService(android.app.KeyguardManager::class.java)?.requestDismissKeyguard(this, null) }
+    }
+
+    /** Verrouillé : demande de déverrouiller et dit vrai (le geste n'est pas fait ; on le refait une fois déverrouillé). */
+    private fun bloqueSiVerrouille(): Boolean {
+        if (!verrouille()) return false
+        demandeDeverrouiller()
+        return true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun montreSurVerrou(oui: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(oui)
+        else if (oui) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+    }
 
     /** Ouvre un écran de l'application Igor par son nom : Explorer ne dépend pas de son code. */
     private fun ouvre(activite: String) {
