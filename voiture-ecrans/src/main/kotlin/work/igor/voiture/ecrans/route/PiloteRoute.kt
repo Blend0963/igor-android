@@ -65,6 +65,8 @@ data class EntreeRoute(
     /** Le dernier relevé du GPS de l'autoradio, pour le mode dégradé ; null : pas de GPS. */
     val releve: Releve? = null,
     val adresse: AdresseVoiture? = null,
+    /** La limitation lue par l'autoradio lui-même (igor-geo, car_limit), pour l'afficher même sans trajet ; celle du téléphone passe avant. */
+    val limiteHorsTrajet: Int? = null,
     val voix: ModeVoix = ModeVoix.TOUT,
     val wazeInstalle: Boolean = false,
     val maison: Favori? = null,
@@ -201,7 +203,7 @@ class PiloteRoute(
         if (pas.arrive) guidage.arrete()
         val aDire = pas.phrases.mapNotNull { parole.relais(it, e.voix, e.voix != ModeVoix.MUET) }
 
-        val g = guidage.vue(ambiance())
+        val g = guidage.vue(ambiance()).let { x -> if (x.limite == null && e.limiteHorsTrajet != null) x.copy(limite = e.limiteHorsTrajet) else x }
         val estDegrade = relais is EtatRelais.Guide
         val m = milieu.vue(EntreeMilieu(a, g.trame, g.trameRecueA, estDegrade, Regles.enLecture(v), null, guidage.nomDestination()))
         val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, vitesse, fuseau, estDegrade) }

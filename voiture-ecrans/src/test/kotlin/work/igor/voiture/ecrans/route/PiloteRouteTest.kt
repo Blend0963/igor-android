@@ -33,6 +33,15 @@ class PiloteRouteTest {
         assertNotNull("le trajet en cours fait la croisière", r.croisiere)
     }
 
+    @Test fun `sans trajet, la limitation lue par l autoradio se montre au meme endroit, celle du telephone passe avant`() {
+        val p = PiloteRoute(zone = Jeu.ZONE)
+        assertEquals(50, p.tour(EntreeRoute(T, Jeu.LECTURE, limiteHorsTrajet = 50)).vue.guidage.limite)
+        assertNull(p.tour(EntreeRoute(T, Jeu.LECTURE)).vue.guidage.limite)
+        val g = PiloteRoute(zone = Jeu.ZONE)
+        g.guidage(JeuRoute.GUIDEE, T, ModeVoix.TOUT)
+        assertEquals(90, g.tour(EntreeRoute(T, Jeu.LECTURE, limiteHorsTrajet = 30)).vue.guidage.limite)
+    }
+
     @Test fun `les itineraires du telephone vont au milieu, le choix part en geste`() {
         val p = PiloteRoute(zone = Jeu.ZONE)
         p.guidage(JeuRoute.ITINERAIRES, T, ModeVoix.TOUT)
