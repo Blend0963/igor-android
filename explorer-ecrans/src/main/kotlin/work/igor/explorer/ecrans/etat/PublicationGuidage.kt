@@ -577,6 +577,8 @@ class PublicationGuidage(
                 it_.arreter()
                 SuiteGeste.Fait
             }
+            // Gardé par l'application (TrajetDistant, PontGuidage.carteNoire), lu par LiaisonCarte : rien à faire ici.
+            is GesteTrajet.Carte -> SuiteGeste.Fait
         }
     }
 

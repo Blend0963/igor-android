@@ -625,6 +625,9 @@ object TrameGuidageWire {
             }
             GesteTrajetWire.CHOISIR -> Champs(a, "a", "n").run { GesteTrajet.Choisir(ms("a").oblige(), petit("n", 0, MAX_CHOIX - 1).oblige()) }
             GesteTrajetWire.ARRETER -> Champs(a).run { GesteTrajet.Arreter }
+            GesteTrajetWire.CARTE -> Champs(a, "theme").run {
+                when (chaine("theme").oblige()) { GesteTrajetWire.NOIR -> GesteTrajet.Carte(true); GesteTrajetWire.HEURE -> GesteTrajet.Carte(false); else -> refus() }
+            }
             else -> null
         }
     } catch (_: Refus) {
@@ -642,6 +645,11 @@ sealed interface GesteTrajet {
     data class Choisir(val a: Long, val n: Int) : GesteTrajet
     /** Arrêter le guidage. */
     data object Arreter : GesteTrajet
+    /**
+     * La carte de l'écran déporté (le téléphone sur son socle), choisie dans les réglages de l'autoradio : [noire], l'ancien
+     * thème tout noir d'Igor, de jour comme de nuit ; sinon selon l'heure, comme Explorer.
+     */
+    data class Carte(val noire: Boolean) : GesteTrajet
 }
 
 /** Les gestes comme la télécommande les porte : le nom de l'action et ses arguments. */
@@ -650,14 +658,18 @@ object GesteTrajetWire {
     const val ETAPE = "trajet_etape"
     const val CHOISIR = "trajet_choisir"
     const val ARRETER = "trajet_arreter"
+    const val CARTE = "trajet_carte"
+    const val NOIR = "noir"
+    const val HEURE = "heure"
     const val MAX_NOM = 60
-    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER)
+    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER, CARTE)
 
     fun nom(g: GesteTrajet): String = when (g) {
         is GesteTrajet.Aller -> ALLER
         is GesteTrajet.Etape -> ETAPE
         is GesteTrajet.Choisir -> CHOISIR
         GesteTrajet.Arreter -> ARRETER
+        is GesteTrajet.Carte -> CARTE
     }
 
     /** Côté autoradio : ce qui part par `POST /site/app/telecommande`. */
@@ -668,6 +680,7 @@ object GesteTrajetWire {
             is GesteTrajet.Etape -> lieu(g.lat, g.lon, g.nom)
             is GesteTrajet.Choisir -> JsonObject(linkedMapOf("a" to JsonPrimitive(g.a), "n" to JsonPrimitive(g.n)))
             GesteTrajet.Arreter -> JsonObject(emptyMap())
+            is GesteTrajet.Carte -> JsonObject(mapOf("theme" to JsonPrimitive(if (g.noire) NOIR else HEURE)))
         }
         return nom(g) to args
     }

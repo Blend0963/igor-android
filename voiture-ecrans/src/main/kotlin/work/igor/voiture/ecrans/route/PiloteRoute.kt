@@ -86,6 +86,8 @@ data class EntreeRoute(
     val parleAIgor: Boolean = false,
     /** Une consigne de guidage est en train d'être dite. */
     val consigneEnCours: Boolean = false,
+    /** Le réglage « Croquis des carrefours » (Cet écran) : faux, pas de vue de jonction au milieu. */
+    val croquisCarrefours: Boolean = true,
 )
 
 /** Le tour d'une seconde : l'écran, et ce que l'hôte doit faire. */
@@ -203,7 +205,7 @@ class PiloteRoute(
 
         val g = guidage.vue(ambiance())
         val estDegrade = relais is EtatRelais.Guide
-        val m = milieu.vue(EntreeMilieu(a, g.trame, g.trameRecueA, estDegrade, Regles.enLecture(v), null, guidage.nomDestination()))
+        val m = milieu.vue(EntreeMilieu(a, g.trame, g.trameRecueA, estDegrade, Regles.enLecture(v), null, guidage.nomDestination(), e.croquisCarrefours))
         val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, vitesse, fuseau, estDegrade) }
         frise = f
         val vignette = vignettes.vue(f, g.trame, vitesse, a, fuseau)

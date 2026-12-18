@@ -311,6 +311,11 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     @Test fun demarrage() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Demarrage)) }
     @Test fun cetEcran() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.CetEcran)) }
+    /** « Igor noir » et « Croquis des carrefours : Non » choisis. */
+    @Test fun cetEcranChoisis() {
+        val r = Jeu.REGLAGES.copy(allumes = Jeu.REGLAGES.allumes + Interrupteur.CarteDeporteeNoire + Interrupteur.SansCroquisCarrefours)
+        capture(FaussesPortes(Jeu.CONTACT, reglages = r), page(PageReglages.CetEcran))
+    }
     @Test fun boite() {
         capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(rapportsAppris = listOf(8.1, 14.6, 22.9, 31.0, 39.8))), page(PageReglages.Boite))
     }

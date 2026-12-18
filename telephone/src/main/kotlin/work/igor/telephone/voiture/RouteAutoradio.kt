@@ -45,6 +45,7 @@ import work.igor.voiture.conduite.Consommation
 import work.igor.voiture.conduite.RapportAppris
 import work.igor.voiture.ecrans.EtatLien
 import work.igor.voiture.ecrans.GesteAutoradio
+import work.igor.voiture.ecrans.Interrupteur
 import work.igor.voiture.ecrans.Pids
 import work.igor.voiture.ecrans.ReglagesAutoradio
 import work.igor.voiture.ecrans.Regles
@@ -136,6 +137,8 @@ object RouteAutoradio {
     private var horsLigneDepuis: Long? = null
     private var stations: List<StationRoute>? = null
     private var stationsA = 0L
+    /** La carte de l'écran déporté, redite au téléphone (réglage « Carte de l'écran déporté »). */
+    private val envoiCarte = work.igor.voiture.guidage.EnvoiCarte()
     private var memoireIgor = ""
     private var consigne = false
     private var maison: PointGeo? = null
@@ -235,8 +238,11 @@ object RouteAutoradio {
                 voix = modeVoix(), wazeInstalle = r.wazeInstalle, largeurPx = app.resources.displayMetrics.widthPixels,
                 relaisPermis = releve != null, prixLitre = hote.prixLitre(), moteur = r.moteur, reprise = pas, horsLigneDepuis = horsLigneDepuis,
                 echeances = hote.echeances(), stations = stations, consigneEnCours = consigne,
+                croquisCarrefours = Interrupteur.SansCroquisCarrefours !in r.allumes,
             ),
         )
+        // La carte de l'écran déporté : dite au téléphone dès que son guidage arrive, et à chaque changement du réglage.
+        envoiCarte.pas(Interrupteur.CarteDeporteeNoire in r.allumes, pilote.guidage.fraiche(a), a)?.let(::envoieCarte)
         _route.value = t.vue
         for (p in t.aDire) voix?.dit(p.texte, "relais:$a:${p.texte.hashCode()}")
         t.igorADire?.let { voix?.dit(it.texte, "igor:${it.cle}") }
@@ -319,6 +325,14 @@ object RouteAutoradio {
                 withContext(Dispatchers.Main) { pilote.guidage.gesteRefuse(System.currentTimeMillis()) }
                 hote.signale("Le téléphone n'a pas répondu.")
             }
+        }
+    }
+
+    /** Le choix de la carte de l'écran déporté : sans bruit ; refusé ou perdu, il est redit une minute plus tard. */
+    private fun envoieCarte(geste: GesteTrajet.Carte) {
+        portee.launch(Dispatchers.IO) {
+            val r = try { hote.client()?.remote(PhoneAction.Trajet(geste)) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (r !is ActionOutcome.Ok) withContext(Dispatchers.Main) { envoiCarte.echec(System.currentTimeMillis()) }
         }
     }
 
