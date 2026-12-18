@@ -10,6 +10,8 @@ import kotlin.math.ceil
 object TextesDegrade {
     /** Croquis 144 : Explorer fermé, le téléphone sur le socle. */
     const val ROUVRIR = "Rouvrir la carte du téléphone"
+    /** À l'écran, à côté de « Waze ». */
+    const val ROUVRIR_COURT = "Rouvrir la carte"
     /** « 800 m » → (« 800 », « m ») ; « 1,2 km » → (« 1,2 », « km »). */
     fun decoupe(distance: String): Pair<String, String> {
         val i = distance.trim().lastIndexOf(' ')

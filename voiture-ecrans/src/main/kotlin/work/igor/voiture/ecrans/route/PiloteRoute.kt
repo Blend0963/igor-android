@@ -281,6 +281,7 @@ class PiloteRoute(
             // Une étape entre aussi dans l'historique de la fenêtre Chercher.
             is GesteTrajet.Etape -> recents = LieuxRecents.ajoute(recents, LieuChoisi(t.nom, t.lat, t.lon))
             GesteTrajet.Arreter -> guidage.arrete()
+            GesteTrajet.Ouvrir -> guidage.rouvre(maintenant)
             else -> Unit
         }
         return SuiteGeste(trajet = t)

@@ -285,11 +285,11 @@ fun LigneEtape(e: VueEtape) {
 /** La plaque de rue (bleue, liserée de blanc) et le panneau d'entrée de ville (blanc, liseré de rouge). */
 @Composable
 fun Plaques(p: VuePlaque) {
-    // La plaque de rue prend toute la largeur de la colonne (retour du 18 déc. 2026) ; le panneau de ville garde la sienne.
+    // La plaque de rue s'arrête à la fin du nom (retour du 18 déc. 2026, second avis) ; trop long, il se coupe d'un « … ».
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (p.rue.isNotEmpty()) {
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1D4B9B)).padding(2.dp)
+                Modifier.weight(1f, fill = false).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1D4B9B)).padding(2.dp)
                     .border(1.5.dp, Color.White, RoundedCornerShape(3.dp)).padding(horizontal = 7.dp),
             ) {
                 Text(p.rue, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
