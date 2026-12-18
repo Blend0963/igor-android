@@ -627,6 +627,9 @@ object TrameGuidageWire {
             GesteTrajetWire.CHOISIR -> Champs(a, "a", "n").run { GesteTrajet.Choisir(ms("a").oblige(), petit("n", 0, MAX_CHOIX - 1).oblige()) }
             GesteTrajetWire.ARRETER -> Champs(a).run { GesteTrajet.Arreter }
             GesteTrajetWire.OUVRIR -> Champs(a).run { GesteTrajet.Ouvrir }
+            GesteTrajetWire.CARTE -> Champs(a, "theme").run {
+                when (chaine("theme").oblige()) { GesteTrajetWire.NOIR -> GesteTrajet.Carte(true); GesteTrajetWire.HEURE -> GesteTrajet.Carte(false); else -> refus() }
+            }
             else -> null
         }
     } catch (_: Refus) {
@@ -646,6 +649,11 @@ sealed interface GesteTrajet {
     data object Arreter : GesteTrajet
     /** Rouvrir la carte du téléphone (Explorer fermé pendant un guidage) : croquis 144. */
     data object Ouvrir : GesteTrajet
+    /**
+     * La carte de l'écran déporté (le téléphone sur son socle), choisie dans les réglages de l'autoradio : [noire], l'ancien
+     * thème tout noir d'Igor, de jour comme de nuit ; sinon selon l'heure, comme Explorer.
+     */
+    data class Carte(val noire: Boolean) : GesteTrajet
 }
 
 /** Les gestes comme la télécommande les porte : le nom de l'action et ses arguments. */
@@ -655,8 +663,11 @@ object GesteTrajetWire {
     const val CHOISIR = "trajet_choisir"
     const val ARRETER = "trajet_arreter"
     const val OUVRIR = "trajet_ouvrir"
+    const val CARTE = "trajet_carte"
+    const val NOIR = "noir"
+    const val HEURE = "heure"
     const val MAX_NOM = 60
-    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER, OUVRIR)
+    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER, OUVRIR, CARTE)
 
     fun nom(g: GesteTrajet): String = when (g) {
         is GesteTrajet.Aller -> ALLER
@@ -664,6 +675,7 @@ object GesteTrajetWire {
         is GesteTrajet.Choisir -> CHOISIR
         GesteTrajet.Arreter -> ARRETER
         GesteTrajet.Ouvrir -> OUVRIR
+        is GesteTrajet.Carte -> CARTE
     }
 
     /** Côté autoradio : ce qui part par `POST /site/app/telecommande`. */
@@ -674,6 +686,7 @@ object GesteTrajetWire {
             is GesteTrajet.Etape -> lieu(g.lat, g.lon, g.nom)
             is GesteTrajet.Choisir -> JsonObject(linkedMapOf("a" to JsonPrimitive(g.a), "n" to JsonPrimitive(g.n)))
             GesteTrajet.Arreter, GesteTrajet.Ouvrir -> JsonObject(emptyMap())
+            is GesteTrajet.Carte -> JsonObject(mapOf("theme" to JsonPrimitive(if (g.noire) NOIR else HEURE)))
         }
         return nom(g) to args
     }

@@ -138,6 +138,18 @@ class TransportsNavigationTest {
         assertEquals(2, b.etat.itineraires.choix.value.size)
     }
 
+    @Test fun `on the dock with a car radio listening, the marker is always the arrow, even without a route`() = runTest {
+        val b = banc()
+        runCurrent()
+        assertTrue(b.carte.journal.none { it == "repere fleche" })
+        b.etat.trajetEnCours.debut.value = T0
+        b.etat.guidage.autoradioEcoute.value = true; runCurrent()
+        assertEquals("repere fleche", b.carte.journal.last { it.startsWith("repere") })
+        // Le socle quitté : le point revient (hors guidage).
+        b.etat.trajetEnCours.debut.value = null; runCurrent()
+        assertEquals("repere point", b.carte.journal.last { it.startsWith("repere") })
+    }
+
     @Test fun `on the way - no car banner, Igor says where to board, where to get off, and the end clears the map`() = runTest {
         val b = banc()
         versLeTravail(b)

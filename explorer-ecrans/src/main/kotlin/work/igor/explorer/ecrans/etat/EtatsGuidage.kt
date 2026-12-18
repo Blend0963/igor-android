@@ -189,6 +189,9 @@ class EtatItineraires {
     fun versStation(l: LigneStation) { _ordres.tryEmit(OrdreGuidage.VersStation(l)) }
 }
 
+/** La vignette d'un appui long sur l'écran déporté : où, une étape (sinon un itinéraire), et la raison d'un refus. */
+data class AppuiDeporte(val point: PointGeo, val etape: Boolean, val refus: String? = null)
+
 /** Le guidage (croquis 59, image 2) : ce que le bandeau, les panneaux de vitesse et la barre du bas montrent. */
 class EtatGuidage {
     val actif = MutableStateFlow(false)
@@ -217,6 +220,13 @@ class EtatGuidage {
     val confirmeArret = MutableStateFlow(false)
     /** Un autoradio reçoit le guidage (PublicationGuidage) : il affiche et il parle ; sur le socle, le téléphone ne montre que la carte. */
     val autoradioEcoute = MutableStateFlow(false)
+    /**
+     * Un appui long sur l'écran déporté (PublicationGuidage.appuiLong) : la vignette « Itinéraire jusqu'ici », ou
+     * « Ajouter une étape » quand un itinéraire existe ; null : pas de vignette.
+     */
+    val appuiDeporte = MutableStateFlow<AppuiDeporte?>(null)
+    /** Le bouton de la vignette ; posé par PublicationGuidage. */
+    internal var prendsAppuiDeporte: () -> Unit = {}
     /** La fenêtre de jonction ouverte (FenetreJonction) : la même pour la trame de l'autoradio et le zoom de la carte. */
     val jonction = MutableStateFlow<work.igor.commun.guidage.JonctionOuverte?>(null)
 
@@ -225,6 +235,11 @@ class EtatGuidage {
     val departFerme = MutableStateFlow<Long?>(null)
     /** Où est la voiture (car/parked), sur la carte du téléphone. */
     val voitureGaree = MutableStateFlow<VoitureGaree?>(null)
+
+    /** « Itinéraire jusqu'ici » ou « Ajouter une étape », touché sur la vignette de l'écran déporté. */
+    fun prendsAppui() = prendsAppuiDeporte()
+    /** « Annuler » sur la vignette de l'écran déporté. */
+    fun fermeAppui() { appuiDeporte.value = null }
 
     /** « Continuer » : la question s'en va, le guidage continue. */
     fun continueLeGuidage() { confirmeArret.value = false }

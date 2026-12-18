@@ -2,6 +2,7 @@ package work.igor.voiture.ecrans.route
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,23 +10,13 @@ import work.igor.voiture.guidage.LieuChoisi
 import work.igor.commun.guidage.GesteTrajet
 
 class ChercherTest {
-    @Test fun `a l'arret le clavier, au-dessus de 5 km-h la voix seule`() {
-        assertEquals(Saisie.Clavier, ReglesChercher.saisie(Saisie.Clavier, 0.0))
-        assertEquals(Saisie.Clavier, ReglesChercher.saisie(Saisie.Clavier, 5.0))
-        assertEquals(Saisie.Voix, ReglesChercher.saisie(Saisie.Clavier, 5.5))
-        assertEquals(Saisie.Voix, ReglesChercher.saisie(Saisie.Clavier, 90.0))
-    }
-
-    @Test fun `le clavier revient seulement presque arrete (pas de va-et-vient a 5 km-h)`() {
-        assertEquals(Saisie.Voix, ReglesChercher.saisie(Saisie.Voix, 5.0))
-        assertEquals(Saisie.Voix, ReglesChercher.saisie(Saisie.Voix, 3.5))
-        assertEquals(Saisie.Clavier, ReglesChercher.saisie(Saisie.Voix, 3.0))
-    }
-
-    @Test fun `vitesse inconnue (OBD absent) - le clavier reste, comme l'original`() {
-        assertEquals(Saisie.Clavier, ReglesChercher.saisie(Saisie.Clavier, null))
-        assertEquals(Saisie.Voix, ReglesChercher.saisie(Saisie.Voix, null))
-        assertEquals(Saisie.Clavier, ReglesChercher.saisie(Saisie.Clavier, Double.NaN))
+    @Test fun `le clavier toujours là - range après « Chercher », un toucher sur le champ le rouvre`() {
+        val e = EtatChercher()
+        assertFalse(e.clavierRange)
+        e.touche(Touche.Valider)
+        assertTrue(e.clavierRange)
+        e.rouvreClavier()
+        assertFalse(e.clavierRange)
     }
 
     @Test fun `le texte cherche - nettoye, deux lettres au moins, 80 au plus`() {

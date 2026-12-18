@@ -69,16 +69,33 @@ class WidgetsShots {
                      ouvre: OuvreMoment? = null, jauge: JaugeCase? = null, avancement: Double? = null) =
         CaseMoment(id, type, ton, titre, texte, large, apparu, ouvre, jauge, avancement)
 
-    private fun vivant(maintenant: Long, l: MomentListe, tel: TelephoneLocal, agendaPose: Boolean = false, horsLigne: Boolean = false, h: Float = H) =
+    private fun vivant(maintenant: Long, l: MomentListe, tel: TelephoneLocal, agendaPose: Boolean = false, horsLigne: Boolean = false, h: Float = H,
+                       bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(), page: Int = 0) =
         dessine(L, h) {
             ContenuVivantWidget(EtatVivantWidget.Pret(l, maintenant - 31 * 60_000, horsLigne), false, DpSize(L.dp, h.dp), maintenant, zone, "jeton",
-                tel, agendaPose, Dessin(paparazzi.context))
+                tel, agendaPose, Dessin(paparazzi.context), bourse, page)
         }
+
+    private val valeurs = listOf(
+        work.igor.commun.bourse.LigneBourse("S&P 500", "^GSPC", 6012.4, "pts", 0.42, true, listOf(5990.0, 5995.0, 6001.0, 5998.0, 6004.0, 6010.0, 6008.0, 6012.4)),
+        work.igor.commun.bourse.LigneBourse("Air Liquide", "AI.PA", 171.32, "€", -0.85, true, listOf(173.0, 172.6, 172.1, 171.9, 171.5, 171.32)),
+    )
+
+    /** 16 décembre : la bande Bourse sous la météo, deux cases ; la place libre se partage, rien n'est étiré. */
+    @Test fun vivantBourse() { val (t, l) = matin(); vivant(t, l.copy(cases = l.cases.take(2)), TelephoneLocal(92, false, false), bourse = valeurs, page = 1) }
+
+    /** 16 décembre (capture de l'utilisateur, 11 h 22) : grand widget, une case, la bourse ; la météo ne prend plus tout. */
+    @Test fun vivantGrandBourse() {
+        val (t, l) = matin()
+        vivant(t, l.copy(liste = listOf(moment(NiveauMoment.JOURNEE, "Il fait 3 °C, ciel couvert, sans pluie probable avant ce soir. Premier rendez-vous à 10:30.", "sans pluie")),
+            cases = l.cases.take(1)), TelephoneLocal(92, false, false), h = 520f, bourse = valeurs)
+    }
 
     private fun matin(): Pair<Long, MomentListe> {
         val t = a(11, 7, 42)
         val pluie = mapOf(13 to 1.2, 14 to 2.0, 15 to 0.9, 16 to 0.2, 12 to 0.3)
-        val meteo = MeteoMoment(4.0, "Couvert", LieuMeteoMoment.MAISON, (7..18).map { h -> HeureMoment(h, 4.0 + (if (h < 14) (h - 7) * 0.9 else (21 - h) * 0.7), pluie[h] ?: 0.0) }, 12.0, null)
+        val meteo = MeteoMoment(4.0, "Couvert", LieuMeteoMoment.MAISON, (7..18).map { h -> HeureMoment(h, 4.0 + (if (h < 14) (h - 7) * 0.9 else (21 - h) * 0.7), pluie[h] ?: 0.0,
+            code = when { (pluie[h] ?: 0.0) >= 0.5 -> 63; h < 9 -> 2; h < 12 -> 3; else -> 1 }, jour = h in 8..16) }, 12.0, null)
         return t to MomentListe(t, listOf(moment(NiveauMoment.JOURNEE, "Bonjour. 4° et pluie vers 13 h : prenez le parapluie. Premier rendez-vous à 10:30.", "pluie vers 13 h")), meteo, listOf(
             case("rdv", TypeCase.RDV, TonCase.CALME, "10:30", "Prochain rendez-vous", ouvre = OuvreMoment.Agenda),
             case("piles", TypeCase.PILES, TonCase.SAVOIR, "15 %", "Pile capteur cave", apparu = t - 3 * 60_000),
@@ -91,7 +108,7 @@ class WidgetsShots {
 
     @Test fun vivantSoireeTele() {
         val t = a(11, 21, 14)
-        val meteo = MeteoMoment(6.0, "nuit sèche", LieuMeteoMoment.MAISON, (21..32).map { h -> HeureMoment(h % 24, 6.0 - (h - 21) * 0.3, 0.0) }, 8.0, null)
+        val meteo = MeteoMoment(6.0, "nuit sèche", LieuMeteoMoment.MAISON, (21..32).map { h -> HeureMoment(h % 24, 6.0 - (h - 21) * 0.3, 0.0, code = if (h < 26) 0 else 45, jour = false) }, 8.0, null)
         vivant(t, MomentListe(t, listOf(moment(NiveauMoment.LOISIRS, "Au salon, « Les Carnets du large » : encore 25 min. Léa vous a écrit, et le téléphone est à 23 %.", "« Les Carnets du large »")), meteo, listOf(
             case("tv", TypeCase.MEDIA, TonCase.LOISIRS, "Les Carnets du large", "Salon · épisode 4 · encore 25 min", large = true, avancement = 0.62),
             case("msg", TypeCase.MESSAGES, TonCase.CALME, "3 messages", "Léa · 2 · SMS · 1", apparu = t - 2 * 60_000, ouvre = OuvreMoment.Conversation),
@@ -102,7 +119,7 @@ class WidgetsShots {
     @Test fun vivantAlerte() {
         val t = a(11, 14, 5)
         val pluie = listOf(0.6, 0.8, 0.9, 1.0, 2.2, 2.6, 3.0, 2.4, 2.0, 1.6, 1.4, 1.2)
-        val meteo = MeteoMoment(11.0, "Venteux", LieuMeteoMoment.ICI, (0 until 12).map { i -> HeureMoment((14 + i) % 24, 11.0 - i * 0.4, pluie[i]) }, 64.0,
+        val meteo = MeteoMoment(11.0, "Venteux", LieuMeteoMoment.ICI, (0 until 12).map { i -> HeureMoment((14 + i) % 24, 11.0 - i * 0.4, pluie[i], code = if (i in 6..8) 95 else 81, jour = i < 4) }, 64.0,
             VigilanceMoment(CouleurVigilance.ORANGE, "Vigilance orange vent · maison · 18 h → 6 h"))
         vivant(t, MomentListe(t, listOf(moment(NiveauMoment.ALERTE, "Le serveur du homelab est à 84 °C et grimpe. Vigilance orange vent dès 18 h à la maison.", "serveur du homelab")), meteo, listOf(
             case("homelab", TypeCase.JAUGE, TonCase.ALERTE, "Homelab 84 °C", "Normal 55 °C · ventilateur à fond", apparu = t - 4 * 60_000, large = true,

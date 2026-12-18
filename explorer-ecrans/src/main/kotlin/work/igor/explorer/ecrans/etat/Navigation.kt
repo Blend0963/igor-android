@@ -256,12 +256,15 @@ class Navigation(
         // la bouge quand elle ne suit pas pendant le guidage).
         launch { combine(etat.carte.suivi, etat.carte.camera) { s, _ -> s }.collect { s -> if (!s) doigtA = horloge() } }
         // La feuille des itinéraires quittée (hors écran déporté) : plus de départ automatique.
+        // Sur le socle, tant qu'un autoradio écoute (l'écran déporté) : la flèche toujours, même sans trajet (demande du 18 décembre).
+        launch { combine(gu.autoradioEcoute, etat.trajetEnCours.debut) { e, d -> e && d != null }.collect { surLeSocle = it; majRepere() } }
         launch { etat.panneaux.ouvert.collect { if (it != Panneau.ITINERAIRES && !publication.deporte) arreteDepart() } }
         launch {
             etat.touches.collect { t ->
                 if (t is Touche.Point && t.couche == Couche.VOITURE) versLaVoiture()
                 // Un appui long pendant le choix de l'itinéraire : une étape (3 au plus).
-                if (t is Touche.Long && etat.panneaux.ouvert.value == Panneau.ITINERAIRES) it_.ajouteEtape(t.point, "Étape ${(it_.destination.value?.etapes?.size ?: 0) + 1}")
+                // Sur l'écran déporté, c'est la vignette qui le fait (PublicationGuidage.appuiLong).
+                if (t is Touche.Long && etat.panneaux.ouvert.value == Panneau.ITINERAIRES && !publication.deporte) it_.ajouteEtape(t.point, "Étape ${(it_.destination.value?.etapes?.size ?: 0) + 1}")
             }
         }
         // Un trajet proposé de dehors (la notification « Itinéraire vers … ») : pris dès que le moteur tourne, une fois.
@@ -276,6 +279,11 @@ class Navigation(
         launch { while (true) { if (!gu.actif.value) regardeLeDepart(); delay(30_000) } }
         launch { while (true) { regardeLaVoiture(); delay(60_000) } }
     }
+
+    /** La flèche du guidage en voiture (sinon le point) ; et l'écran déporté, où c'est toujours la flèche. */
+    private var flecheGuidage = false
+    private var surLeSocle = false
+    private fun majRepere() = carte.repere(flecheGuidage || surLeSocle)
 
     private fun reprendsLesReglages() {
         etat.voix.choisis(ModeVoix.lis(memoire.lis(VOIX)))
@@ -503,7 +511,7 @@ class Navigation(
         gu.bandeau.value = null
         etat.panneaux.fermeTout()
         carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
-        carte.repere(voiture)
+        flecheGuidage = voiture; majRepere()
         // Le mode guidage tout de suite : la flèche suivie de derrière, dans le sens de la route, en 3D.
         etat.carte.vueGuidage()
         if (o.route.zfe.isNotEmpty()) montre("Zone à faibles émissions · vignette requise", 9000)
@@ -533,7 +541,7 @@ class Navigation(
         carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
         if (ItineraireTransports.dessinable(tr)) carte.lignes(Couche.ITINERAIRE, emptyList())
         carte.points(Couche.RADARS, emptyList()); carte.points(Couche.STATIONS, emptyList())
-        carte.repere(false)
+        flecheGuidage = false; majRepere()
         transports.demarre(tr, d.nom)
         gu.detailTransports.value = tr
         gu.transports.value = dernier?.let { p -> transports.recoit(p.point, horloge(), p.precision)?.also { (_, a) -> a.forEach(::dis) }?.first }
@@ -582,7 +590,7 @@ class Navigation(
         gu.limitation.value = null; gu.vitesseKmh.value = null; gu.parkings.value = emptyList(); gu.pause.value = null
         if (!silencieux) it_.destination.value = null
         videChoix()
-        carte.repere(false)
+        flecheGuidage = false; majRepere()
         carte.zoomSuivi(null)
         if (effaceDestination) { aEcrire = ""; destinationEcrite = false }
     }

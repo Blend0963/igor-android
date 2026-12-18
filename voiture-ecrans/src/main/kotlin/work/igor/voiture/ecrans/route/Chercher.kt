@@ -46,7 +46,7 @@ import work.igor.voiture.guidage.SorteRecherche
 /*
  * Croquis 68, écran 6a : Chercher une destination (inventaire n° 27 et 30). Plein écran : le champ, les résultats
  * près de la voiture, un clavier AZERTY dessiné par Igor (celui d'Android couvre la moitié de l'écran, ses touches
- * sont petites). Décision du 5 décembre (question 3) : le clavier à l'arrêt ; au-dessus de 5 km/h, la voix seule.
+ * sont petites). Le clavier est toujours là, en roulant aussi (demande du 18 décembre, qui remplace la voix seule au-dessus de 5 km/h).
  *
  * La recherche elle-même passe par l'hôte (la porte geo signée du site, `car_search`) : il implémente
  * [ChercheurLieux]. Ici, aucun réseau.
@@ -70,31 +70,13 @@ interface ChercheurLieux {
     suspend fun stations(carburant: Carburant): ReponseGeo<PrixStations>
 }
 
-enum class Saisie { Clavier, Voix }
-
 object ReglesChercher {
-    /** Au-dessus, la voix seule. */
-    const val CLAVIER_MAX_KMH = 5.0
-    /** Le clavier ne revient que presque arrêté : pas de va-et-vient autour de 5 km/h. */
-    const val RETOUR_CLAVIER_KMH = 3.0
     const val MIN_CARACTERES = 2
     const val MAX_CARACTERES = 80
     const val MAX_RESULTATS = 8
     /** La pause de frappe avant de chercher. */
     const val PAUSE_MS = 450L
     const val INVITE = "Adresse, ville, lieu…"
-
-    /**
-     * Clavier ou voix, selon la vitesse (OBD, sinon GPS). Vitesse inconnue (aucune lecture) : on garde ce qui était,
-     * et le clavier au départ, comme l'original.
-     */
-    fun saisie(avant: Saisie, vitesseKmh: Double?): Saisie {
-        val v = vitesseKmh?.takeIf { it.isFinite() } ?: return avant
-        return when (avant) {
-            Saisie.Clavier -> if (v > CLAVIER_MAX_KMH) Saisie.Voix else Saisie.Clavier
-            Saisie.Voix -> if (v <= RETOUR_CLAVIER_KMH) Saisie.Clavier else Saisie.Voix
-        }
-    }
 
     /** Le texte à demander : espaces resserrés, deux lettres au moins, 80 au plus ; null : rien à chercher. */
     fun aChercher(t: String): String? = t.replace(Regex("\\s+"), " ").trim().take(MAX_CARACTERES).trim().takeIf { it.length >= MIN_CARACTERES }
@@ -184,7 +166,6 @@ sealed interface Resultats {
 class EtatChercher(val sorte: SorteRecherche = SorteRecherche.Destination) {
     var texte by mutableStateOf("")
     var resultats by mutableStateOf<Resultats>(Resultats.Repos)
-    var saisie by mutableStateOf(Saisie.Clavier)
     /** « Chercher » touché : le clavier se range, les 8 résultats se voient ; un toucher sur le champ le rouvre. */
     var clavierRange by mutableStateOf(false)
     /** Change à chaque « Chercher » : la recherche part sans attendre la pause. */
@@ -202,6 +183,9 @@ class EtatChercher(val sorte: SorteRecherche = SorteRecherche.Destination) {
             is ReponseGeo.Ok -> r.valeur.take(ReglesChercher.MAX_RESULTATS).let { if (it.isEmpty()) Resultats.Rien else Resultats.Trouves(it) }
         }
     }
+
+    /** Un toucher sur le champ : le clavier revient, toujours (demande du 18 décembre : il s'affiche tout le temps). */
+    fun rouvreClavier() { clavierRange = false }
 
     fun touche(t: Touche) {
         texte = clavier.tape(texte, t)
@@ -223,27 +207,22 @@ fun Chercher(
     chercheur: ChercheurLieux? = null, modifier: Modifier = Modifier,
     historique: List<LieuChoisi> = emptyList(), onEffacer: (() -> Unit)? = null,
 ) {
-    LaunchedEffect(vitesseKmh) { etat.saisie = ReglesChercher.saisie(etat.saisie, vitesseKmh) }
     if (chercheur != null) {
         LaunchedEffect(etat.texte, etat.relance) {
             if (etat.relance == 0 || !etat.clavierRange) delay(ReglesChercher.PAUSE_MS)
             etat.cherche(chercheur)
         }
     }
-    val clavier = etat.saisie == Saisie.Clavier
     Column(modifier.fillMaxSize().background(Couleurs.fond).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().height(CIBLE), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             BoutonPicto("Fermer la recherche", Icone.Retour, onClick = onFerme)
-            Champ(etat, clavier, Modifier.weight(1f).fillMaxHeight())
+            Champ(etat, Modifier.weight(1f).fillMaxHeight())
             BoutonMicro(onVoix)
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            Liste(etat, clavier, guide, historique, onGeste, onEffacer)
+            Liste(etat, guide, historique, onGeste, onEffacer)
         }
-        when {
-            !clavier -> VoixSeule(onVoix)
-            !etat.clavierRange -> Clavier(etat)
-        }
+        if (!etat.clavierRange) Clavier(etat)
     }
 }
 
@@ -259,18 +238,18 @@ internal fun BoutonMicro(onVoix: () -> Unit) {
 }
 
 @Composable
-private fun Champ(etat: EtatChercher, clavier: Boolean, modifier: Modifier) {
+private fun Champ(etat: EtatChercher, modifier: Modifier) {
     val forme = RoundedCornerShape(14.dp)
     Row(
-        modifier.clip(forme).background(Couleurs.carte).border(1.5.dp, if (clavier) Couleurs.cyan.copy(alpha = 0.7f) else Couleurs.trait, forme)
-            .cible("Champ de recherche", clavier) { etat.clavierRange = false }.padding(horizontal = 14.dp),
+        modifier.clip(forme).background(Couleurs.carte).border(1.5.dp, Couleurs.cyan.copy(alpha = 0.7f), forme)
+            .cible("Champ de recherche", onClick = etat::rouvreClavier).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PictoTrace(TracesRoute.CHERCHER, Couleurs.pale, 22.dp)
         val vide = etat.texte.isEmpty()
         val invite = if (etat.sorte == SorteRecherche.Etape) "Ajouter une étape : adresse, lieu…" else ReglesChercher.INVITE
         Texte(
-            if (vide) invite else etat.texte + if (clavier && !etat.clavierRange) "|" else "",
+            if (vide) invite else etat.texte + if (!etat.clavierRange) "|" else "",
             22, if (vide) Couleurs.sourd else Couleurs.texte, lignes = 1, modifier = Modifier.padding(start = 12.dp).weight(1f),
         )
         Texte("près de la voiture", 14, Couleurs.sourd, lignes = 1)
@@ -279,7 +258,7 @@ private fun Champ(etat: EtatChercher, clavier: Boolean, modifier: Modifier) {
 
 @Composable
 private fun Liste(
-    etat: EtatChercher, clavier: Boolean, guide: Boolean, historique: List<LieuChoisi>,
+    etat: EtatChercher, guide: Boolean, historique: List<LieuChoisi>,
     onGeste: (GesteTrajet) -> Unit, onEffacer: (() -> Unit)?,
 ) {
     val deja = ReglesChercher.historique(etat.texte, historique)
@@ -303,10 +282,8 @@ private fun Liste(
             Resultats.EnCours -> Message("Recherche près de la voiture…", Couleurs.pale)
             Resultats.Rien -> Message("Rien trouvé près de la voiture. Essayez un autre mot, ou la ville.", Couleurs.pale)
             is Resultats.Refus -> Message(r.phrase, Couleurs.ambre)
-            Resultats.Repos -> when {
-                !clavier -> Message("En roulant, la voix seulement : touchez le micro et dites « emmène-moi à … ».", Couleurs.sourd)
-                deja.isEmpty() -> Message("Tapez au moins deux lettres : les lieux les plus proches de la voiture viennent d'abord.", Couleurs.sourd)
-                else -> Unit
+            Resultats.Repos -> if (deja.isEmpty()) {
+                Message("Tapez au moins deux lettres : les lieux les plus proches de la voiture viennent d'abord.", Couleurs.sourd)
             }
         }
     }
@@ -363,30 +340,6 @@ internal fun PetitBouton(nom: String, trace: String, k: Color = Couleurs.cyan, o
     ) {
         PictoTrace(trace, k, 20.dp, Modifier.padding(end = 6.dp))
         Texte(nom, 15, lignes = 1)
-    }
-}
-
-/** Au-dessus de 5 km/h : pas de clavier, la voix. */
-@Composable
-private fun VoixSeule(onVoix: () -> Unit) {
-    val forme = RoundedCornerShape(16.dp)
-    Row(
-        Modifier.fillMaxWidth().height(110.dp).clip(forme).background(Couleurs.carte).border(1.dp, Couleurs.trait, forme).padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PictoTrace(TracesRoute.MICRO, Couleurs.rouge, 40.dp)
-        Column(Modifier.weight(1f).padding(start = 16.dp)) {
-            Texte("En roulant, la voix seulement", 20)
-            Texte("Le clavier revient à l'arrêt. Dites « Igor, emmène-moi à … ».", 15, Couleurs.pale, lignes = 2)
-        }
-        Row(
-            Modifier.height(72.dp).clip(RoundedCornerShape(14.dp)).background(Couleurs.teinte(Couleurs.rouge, 0.2f))
-                .border(1.dp, Couleurs.rouge.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).cible("Parler à Igor", onClick = onVoix).padding(horizontal = 22.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PictoTrace(TracesRoute.MICRO, Couleurs.rouge, 26.dp, Modifier.padding(end = 10.dp))
-            Texte("Parler à Igor", 19, poids = FontWeight.Medium, lignes = 1)
-        }
     }
 }
 

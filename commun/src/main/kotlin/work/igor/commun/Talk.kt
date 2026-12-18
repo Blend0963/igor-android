@@ -129,7 +129,13 @@ class Talk(
         const val ANNONCE_DEGRADE = "Je n'arrive pas à joindre la maison, je réponds sans elle."
 
         /** Le petit mot sous une réponse : qui a répondu ; null quand le cœur ne l'a pas dit. */
-        fun libelleModele(m: String?): String? = when (m) { "local" -> "Igor local"; "en_ligne" -> "En ligne"; else -> null }
+        fun libelleModele(m: String?): String? = when (m) {
+            "local" -> "Igor local"
+            "en_ligne" -> "En ligne (Mistral)"
+            "aiguille" -> "Mistral · demande faite en ligne"
+            "repli" -> "Mistral · Igor local trop lent"
+            else -> null
+        }
     }
 
     private fun injoignable(e: Exception) = work.igor.commun.horsligne.CauseMaison.de(e) == work.igor.commun.horsligne.EtatMaison.SITE_INJOIGNABLE

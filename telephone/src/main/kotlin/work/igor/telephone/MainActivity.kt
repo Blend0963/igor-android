@@ -92,7 +92,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
 import work.igor.commun.horsligne.SuiviMaison
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, ModelesIa, Montre, Meteo, Reconnues }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, ModelesIa, Montre, Meteo, Reconnues, Bourse }
 
 class MainActivity : FragmentActivity() {
     /** Chaque toucher, pour la re-veille de 30 s de « maison éteinte » (Orders.dernierToucher). */
@@ -219,7 +219,22 @@ class MainActivity : FragmentActivity() {
         recoitWidget(i)
         val o = Ouverture.de(i.getStringExtra(Ouverture.EXTRA_OUVRE), i.getBooleanExtra(Ouverture.EXTRA_AGENDA, false), i.getBooleanExtra(Ouverture.EXTRA_NOUVEAU, false))
         i.removeExtra(Ouverture.EXTRA_OUVRE); i.removeExtra(Ouverture.EXTRA_AGENDA); i.removeExtra(Ouverture.EXTRA_NOUVEAU)
-        if (o == null || DeviceRules.kiosk(Store(applicationContext).role) || !DeviceRules.healthTab(Store(applicationContext).role, false)) return
+        val role = Store(applicationContext).role
+        val panneau = o?.ouvre as? work.igor.commun.Ouvre.Panneau
+        if (panneau != null) {
+            // Un panneau (site 0.95.0) : « mise à jour en cours » ouvre les mises à jour. Ni la tablette, ni l'autoradio.
+            if (DeviceRules.kiosk(role) || DeviceRules.car(role)) return
+            screen = when (panneau.nom) {
+                "maj" -> Screen.Maj
+                "appareils" -> Screen.Devices
+                "meteo" -> { meteoLieu = null; Screen.Meteo }
+                "reveil" -> Screen.Reveil
+                "bourse" -> Screen.Bourse
+                else -> return
+            }
+            return
+        }
+        if (o == null || DeviceRules.kiosk(role) || !DeviceRules.healthTab(role, false)) return
         ouverture = OuvertureDemandee(o)
         screen = Screen.Coeur
     }
@@ -476,6 +491,8 @@ class MainActivity : FragmentActivity() {
             listOf(
                 ExtraPage(ONGLET_AGENDA, "Agenda") { visible -> work.igor.telephone.coeur.AgendaOnglet(visible) },
                 ExtraPage(ONGLET_NOTES, "Notes") { visible -> work.igor.telephone.coeur.NotesOnglet(visible) },
+                ExtraPage(ONGLET_BOURSE, "Bourse") { visible -> work.igor.telephone.coeur.BourseOnglet(visible) },
+                ExtraPage(ONGLET_ACTUALITES, "Actualités") { visible -> work.igor.telephone.coeur.ActualitesOnglet(visible) },
             )
         }
         val lines by House.talk.lines.collectAsState()
@@ -610,6 +627,7 @@ class MainActivity : FragmentActivity() {
             onLink = { if (!tablet && it.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
             // La carte météo du tableau ouvre l'écran Météo (la maison) : le téléphone seulement.
             onMeteo = if (wall) null else ({ meteoLieu = null; screen = Screen.Meteo }),
+            onBourse = if (wall || tablet) null else ({ screen = Screen.Bourse }),
             // Les musiques reconnues sous le lecteur (croquis 101, A) : le téléphone seulement.
             sousLecteur = if (wall) null else ({ p -> work.igor.telephone.musique.CarteReconnues(p, onToutVoir = { screen = Screen.Reconnues }) }),
         )
@@ -791,6 +809,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.ModelesIa -> work.igor.telephone.coeur.ModelesIaPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Reconnues -> work.igor.telephone.musique.ReconnuesPage(onRetour = { screen = Screen.Board })
+                screen == Screen.Bourse -> work.igor.telephone.bourse.BoursePage(onRetour = { screen = Screen.Board })
                 screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
                 else -> (shownBoard ?: b)?.let { vu -> key(here?.board) { BoardView(
                     vu, here?.view ?: vu.tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,

@@ -163,6 +163,8 @@ class CarteMapbox(
     private var secours = false
     private var secoursClair: Boolean? = null
     private var eclairage: Eclairage = Eclairage.NUIT
+    /** « Igor noir » sur l'écran déporté (Carte.carteNoire). */
+    private var noire = false
     private var calques: Set<Calque> = emptySet()
     /** 2D ou 3D selon le zoom, et ce que l'utilisateur tient lui-même (le bouton, deux doigts). */
     private val inclinaison = Inclinaison()
@@ -217,7 +219,11 @@ class CarteMapbox(
         // Pendant le zoom de jonction, le viewport est au repos : le doigt se voit par les gestes (CameraJonction).
         jonction.ecouteDoigt { if (suivi) { suivi = false; ecouteur?.cameraBougee(camera(), true) } }
         // La vue se penche seule selon le zoom, comme sur le site (pitchLaw) ; ce que l'utilisateur penche à deux doigts est tenu.
-        carte.subscribeCameraChanged { suisLeZoom(); ditLePalier(); placeFleche() }
+        carte.subscribeCameraChanged { suisLeZoom(); ditLePalier() }
+        // La flèche debout est replacée une fois l'image de la carte dessinée, pas au changement de caméra : Mapbox dessine
+        // sur son propre fil, un peu après ; replacée trop tôt, la flèche partait seule quand le doigt glissait la carte,
+        // et la carte suivait ensuite (défaut du 18 décembre, écran déporté).
+        carte.subscribeRenderFrameFinished { placeFleche() }
         vue.gestures.addOnShoveListener(object : OnShoveListener {
             override fun onShoveBegin(detector: ShoveGestureDetector) { penchage = true }
             override fun onShove(detector: ShoveGestureDetector) {}
@@ -242,6 +248,16 @@ class CarteMapbox(
         if (secours) { secoursEclaire(); return }
         signe(false)
         chargeMapbox()
+    }
+
+    /**
+     * « Igor noir » (l'écran déporté, réglage de l'autoradio) : posé avant la lumière, que [lumiere] applique. En le
+     * quittant, le style est rechargé : les couleurs posées (colorLand…) n'ont pas de « retour à la valeur de Mapbox ».
+     */
+    override fun carteNoire(oui: Boolean) {
+        if (oui == noire) return
+        noire = oui
+        if (!oui) styleMapbox = null
     }
 
     /**
@@ -324,7 +340,7 @@ class CarteMapbox(
      * est refusée sans dommage (une erreur rendue, ou levée : dans les deux cas les suivantes sont posées quand même).
      */
     private fun recolore(s: Style) {
-        for ((nom, v) in PaletteExplorer.configStandard(eclairage)) {
+        for ((nom, v) in if (noire) PaletteExplorer.configNoire() else PaletteExplorer.configStandard(eclairage)) {
             runCatching {
                 val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
                 s.setStyleImportConfigProperty("basemap", nom, valeur)

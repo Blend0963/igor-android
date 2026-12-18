@@ -82,7 +82,9 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
         !d.actif -> Mot("Les passages en temps réel ne sont pas réglés dans les options d'Igor.")
         else -> {
             val rangees = Gares.rangees(d.departs)
-            if (rangees.isEmpty()) Mot(if (!d.ok) "Départs indisponibles pour l'instant." else "Pas de départ dans les deux heures.")
+            val sans = Gares.sansPassage(d.departs, d.lignes)
+            if (rangees.isEmpty() && sans.isEmpty()) Mot(if (!d.ok) "Départs indisponibles pour l'instant." else "Pas de départ dans les deux heures.")
+            else if (rangees.isEmpty()) Mot("Pas de départ dans les deux heures.")
             else Bloc {
                 rangees.forEachIndexed { i, r ->
                     Rangee(derniere = i == rangees.lastIndex) {
@@ -92,6 +94,11 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
                         Texte(r.suivant.ifBlank { "—" }, Couleurs.sourd, 15.5.sp, Modifier.width(48.dp), lignes = 1)
                     }
                 }
+            }
+            // Les lignes de l'arrêt qui ne passent pas dans les deux heures : montrées quand même (toutes les lignes).
+            if (sans.isNotEmpty()) {
+                Texte("Sans passage dans les deux heures", Couleurs.pale, 13.sp, Modifier.padding(top = 10.dp, bottom = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { sans.forEach { PastilleLigne(it) } }
             }
             d.perturbations.take(3).forEach { p ->
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

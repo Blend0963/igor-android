@@ -149,6 +149,38 @@ object BandeMeteo {
     }
 }
 
+/** La frise de la bande météo (croquis 138) : l'heure en cours puis une toutes les deux heures, six au plus. */
+object FriseMeteo {
+    fun <T> moments(h: List<T>): List<T> = h.filterIndexed { i, _ -> i % 2 == 0 }.take(6)
+
+    /** La hauteur (dp) du bloc d'un moment : l'heure, le ciel et la température, la barre de pluie. */
+    const val BLOC = 40f
+
+    /** Le facteur unique qui grossit le bloc dans [hauteur] dp : 0,9 à 1,4 (rien n'est étiré, tout grossit pareil). */
+    fun facteur(hauteur: Float): Float = (hauteur / BLOC).coerceIn(0.9f, 1.4f)
+}
+
+/** Les hauteurs (dp) de la bande météo et de la bande Bourse ; 0 pour une bande absente. */
+data class HauteursBandes(val meteo: Float, val bourse: Float)
+
+/**
+ * La place libre du widget vivant (décision du 16 décembre) : la phrase entière et les cases d'abord (DispositionVivant),
+ * puis ce qui reste en bas se partage moitié-moitié entre la météo (au plus une fois et demie sa base) et la bourse
+ * (jusqu'à sa borne) ; au-delà, la place reste vide en bas. Chaque bande est dessinée à sa vraie hauteur.
+ */
+object PlaceLibre {
+    const val METEO = 76f
+    const val BOURSE = 56f
+    const val BOURSE_MAX = 90f
+
+    fun de(libre: Float, meteo: Boolean, bourse: Boolean): HauteursBandes {
+        val l = libre.coerceAtLeast(0f)
+        val partMeteo = if (!meteo) 0f else minOf(if (bourse) l / 2 else l, METEO * 0.5f)
+        val partBourse = if (!bourse) 0f else minOf(l - partMeteo, BOURSE_MAX - BOURSE)
+        return HauteursBandes(if (meteo) METEO + partMeteo else 0f, if (bourse) BOURSE + partBourse else 0f)
+    }
+}
+
 object EnTeteVivant {
     fun heure(t: Long, zone: ZoneId) = Instant.ofEpochMilli(t).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) }
 

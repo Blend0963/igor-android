@@ -8,10 +8,10 @@ import work.igor.commun.Ouvre
 
 /** Agenda et Notes, pages du tableau juste après Sport (chantier § 1), et ce qu'ouvre une intention. */
 class PagesTableauTest {
-    @Test fun `after Health and Sport come Agenda and Notes, with the same rights as the core's tabs`() {
-        assertEquals(listOf(ONGLET_SANTE, ONGLET_SPORT, ONGLET_AGENDA, ONGLET_NOTES), PagesTableau.chemins(DeviceRules.PHONE, admin = true, wall = false))
-        // Pas administrateur : ses notes, pas l'agenda de la maison.
-        assertEquals(listOf(ONGLET_SANTE, ONGLET_SPORT, ONGLET_NOTES), PagesTableau.chemins(DeviceRules.PHONE, admin = false, wall = false))
+    @Test fun `after Health and Sport come Agenda and Notes, then Bourse and Actualites, with the same rights as the core's tabs`() {
+        assertEquals(listOf(ONGLET_SANTE, ONGLET_SPORT, ONGLET_AGENDA, ONGLET_NOTES, ONGLET_BOURSE, ONGLET_ACTUALITES), PagesTableau.chemins(DeviceRules.PHONE, admin = true, wall = false))
+        // Pas administrateur : ses notes, pas l'agenda de la maison ; la bourse et les actualités restent.
+        assertEquals(listOf(ONGLET_SANTE, ONGLET_SPORT, ONGLET_NOTES, ONGLET_BOURSE, ONGLET_ACTUALITES), PagesTableau.chemins(DeviceRules.PHONE, admin = false, wall = false))
         // Ni la tablette, ni le mur, ni l'autoradio.
         assertEquals(emptyList<String>(), PagesTableau.chemins(DeviceRules.PHONE, admin = true, wall = true))
         assertEquals(emptyList<String>(), PagesTableau.chemins("vehicle", admin = true, wall = false))
