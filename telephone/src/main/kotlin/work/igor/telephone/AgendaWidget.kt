@@ -41,6 +41,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.unit.ColorProvider
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.SiteException
 import work.igor.commun.coeur.Agenda
@@ -153,19 +154,58 @@ internal object DonneesAgendaWidget {
     private fun ecrisNouveaux(m: Map<String, Long>) = m.entries.joinToString("\n") { "${it.key} ${it.value}" }
 }
 
-/** Le jour choisi dans la grille du mois (très grand widget), gardé par widget. */
+/** Le jour choisi dans la grille du mois (très grand widget), gardé par widget, et quand il a été touché. */
 private val JOUR_CHOISI = longPreferencesKey("jour")
+private val JOUR_CHOISI_A = longPreferencesKey("jour_a")
 private val JOUR = ActionParameters.Key<Long>("jour")
 private val OUVRE = ActionParameters.Key<String>(Ouverture.EXTRA_OUVRE)
 private val AGENDA = ActionParameters.Key<Boolean>(Ouverture.EXTRA_AGENDA)
 private val NOUVEAU = ActionParameters.Key<Boolean>(Ouverture.EXTRA_NOUVEAU)
 
-/** Un jour touché dans la grille du mois : sa liste dessous (sans relire le site). */
+/**
+ * Un jour touché dans la grille du mois : sa liste dessous (sans relire le site), pendant 5 min ; un réveil non
+ * réveillant ([RetourAgenda]) ramène ensuite le widget à aujourd'hui.
+ */
 class ChoisirJourAgenda : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val j = parameters[JOUR] ?: return
-        updateAppWidgetState(context, glanceId) { it[JOUR_CHOISI] = j }
+        updateAppWidgetState(context, glanceId) { it[JOUR_CHOISI] = j; it[JOUR_CHOISI_A] = System.currentTimeMillis() }
         AgendaWidget().update(context, glanceId)
+        RetourAgenda.programme(context)
+    }
+}
+
+/**
+ * Le retour à aujourd'hui, 5 min après le dernier jour touché : AlarmManager en ELAPSED_REALTIME (ne réveille pas le
+ * téléphone ; il passe au réveil suivant). Chaque widget au choix périmé l'oublie et se redessine. Non exporté.
+ */
+class RetourAgenda : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: android.content.Intent) {
+        val fin = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            try { oublie(ctx) } finally { fin.finish() }
+        }
+    }
+
+    companion object {
+        fun programme(ctx: Context) {
+            val am = ctx.getSystemService(android.app.AlarmManager::class.java) ?: return
+            val pi = android.app.PendingIntent.getBroadcast(ctx, 7_100, android.content.Intent(ctx, RetourAgenda::class.java),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            runCatching { am.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + WidgetAgendaChoix.CHOIX_MS + 5_000L, pi) }
+        }
+
+        suspend fun oublie(ctx: Context) {
+            val maintenant = System.currentTimeMillis()
+            val ids = runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(ctx).getGlanceIds(AgendaWidget::class.java) }.getOrDefault(emptyList())
+            for (id in ids) runCatching {
+                var change = false
+                updateAppWidgetState(ctx, id) { p ->
+                    if (p[JOUR_CHOISI] != null && !WidgetAgendaChoix.choixValide(p[JOUR_CHOISI_A], maintenant)) { p.remove(JOUR_CHOISI); p.remove(JOUR_CHOISI_A); change = true }
+                }
+                if (change) AgendaWidget().update(ctx, id)
+            }
+        }
     }
 }
 
@@ -176,7 +216,9 @@ class AgendaWidget(private val donnees: EtatWidgetAgenda? = null, private val ma
         val d = donnees ?: DonneesAgendaWidget.charge(context)
         val dessin = Dessin(context)
         provideContent {
-            val choisi = currentState<Preferences>()[JOUR_CHOISI]?.let(LocalDate::ofEpochDay)
+            val etat = currentState<Preferences>()
+            // Le jour touché vaut 5 min ; au-delà (ou sans heure de choix), aujourd'hui.
+            val choisi = etat[JOUR_CHOISI]?.takeIf { WidgetAgendaChoix.choixValide(etat[JOUR_CHOISI_A], System.currentTimeMillis()) }?.let(LocalDate::ofEpochDay)
             ContenuAgendaWidget(d, LocalSize.current, maintenant ?: System.currentTimeMillis(), choisi, dessin)
         }
     }

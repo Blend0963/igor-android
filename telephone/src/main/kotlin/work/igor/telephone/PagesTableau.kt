@@ -11,11 +11,14 @@ import work.igor.commun.Ouvre
 
 const val ONGLET_AGENDA = "igor:agenda"
 const val ONGLET_NOTES = "igor:notes"
+/** Bourse et Actualités (16 décembre : deux onglets distincts, visibles sans passer par le widget). */
+const val ONGLET_BOURSE = "igor:bourse"
+const val ONGLET_ACTUALITES = "igor:actualites"
 
 object PagesTableau {
     fun chemins(role: String?, admin: Boolean, wall: Boolean): List<String> {
         if (!DeviceRules.healthTab(role, wall)) return emptyList()
-        return listOfNotNull(ONGLET_SANTE, ONGLET_SPORT, ONGLET_AGENDA.takeIf { admin }, ONGLET_NOTES)
+        return listOfNotNull(ONGLET_SANTE, ONGLET_SPORT, ONGLET_AGENDA.takeIf { admin }, ONGLET_NOTES, ONGLET_BOURSE, ONGLET_ACTUALITES)
     }
 }
 

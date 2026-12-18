@@ -103,9 +103,9 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         }
         val h = m.heures
         if (h.isEmpty()) return b
-        // Le graphique : de 34 dp à hauteur - 16 dp.
+        // Le graphique : de 32 dp à hauteur - 6 dp.
         val gx0 = px(14f); val gx1 = px(largeur - 14f)
-        val gy0 = px(36f); val gy1 = px(hauteur - 17f)
+        val gy0 = px(32f); val gy1 = px(hauteur - 6f)
         if (alerte != null) {
             c.drawRect(gx0 - px(4f), gy0 - px(2f), gx1 + px(4f), gy1, Paint().apply { color = melange(alerte, CARTE2, 0.12f) })
             m.vent?.let { v ->
@@ -113,25 +113,40 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
                 c.drawText("vent ${Math.round(v)} km/h", gx1, gy0 + px(10f), p)
             }
         }
-        // La frise (croquis 138) : six moments au plus, un toutes les deux heures, « Maint. » en tête sur un fond à
-        // peine plus clair ; l'heure, la température, et dessous la pluie en barre (4 mm/h la remplissent).
+        // La frise (croquis 138, compacte depuis le 16 décembre) : six moments au plus, un toutes les deux heures,
+        // « Maint. » en tête sur un fond à peine plus clair ; l'heure, le ciel et la température, la pluie en barre
+        // (4 mm/h la remplissent). Un bloc de 48 dp centré, grossi d'un seul facteur si la bande est plus haute :
+        // rien n'est étiré.
         val choix = FriseMeteo.moments(h)
         val col = (gx1 - gx0 + px(8f)) / choix.size
-        val heureP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = px(11f); typeface = barlow; textAlign = Paint.Align.CENTER }
-        val tempP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = px(15f); typeface = barlowMoyen; textAlign = Paint.Align.CENTER }
-        val haut = gy1 - gy0
+        val k = FriseMeteo.facteur((gy1 - gy0) / echelle)
+        val bloc = px(FriseMeteo.BLOC * k)
+        val top = gy0 + ((gy1 - gy0) - bloc) / 2
+        val heureP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = px(11f * k); typeface = barlow; textAlign = Paint.Align.CENTER }
+        val tempP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = px(15f * k); typeface = barlowMoyen; textAlign = Paint.Align.LEFT }
+        val icone = px(17f * k)
         choix.forEachIndexed { i, e ->
             val x0 = gx0 - px(4f) + i * col
             val cx = x0 + col / 2
-            if (i == 0) c.drawRoundRect(RectF(x0 + px(1f), gy0 - px(2f), x0 + col - px(1f), gy1 + px(2f)), px(8f), px(8f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = melange(TEXTE, CARTE2, 0.06f) })
-            c.drawText(if (i == 0) "Maint." else "${e.h} h", cx, gy0 + haut * 0.30f, heureP)
-            c.drawText("${Math.round(e.t)}°", cx, gy0 + haut * 0.66f, tempP)
+            if (i == 0) c.drawRoundRect(RectF(x0 + px(1f), top - px(3f), x0 + col - px(1f), top + bloc + px(3f)), px(8f), px(8f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = melange(TEXTE, CARTE2, 0.06f) })
+            c.drawText(if (i == 0) "Maint." else "${e.h} h", cx, top + px(11f * k), heureP)
+            // Le ciel à gauche de la température, les deux centrés dans la colonne (sans ciel connu : la température seule).
+            val t = "${Math.round(e.t)}°"
+            val sorte = e.code?.let { work.igor.telephone.meteo.Ciel.sorte(it, e.jour) }
+            // Une colonne étroite (deux chiffres, vigilance) : le ciel rétrécit un peu, et disparaît sous 11 dp.
+            val ic = min(icone, col - tempP.measureText(t) - px(5f))
+            val avecCiel = sorte != null && ic >= px(11f)
+            val largeurPaire = tempP.measureText(t) + if (avecCiel) ic + px(2f) else 0f
+            var xp = cx - largeurPaire / 2
+            val yLigne = top + px(17f * k)
+            if (avecCiel) { CielWidget.dessine(c, sorte!!, xp, yLigne + (icone - ic) / 2, ic, if (alerte != null) melange(alerte, CARTE2, 0.12f) else CARTE2); xp += ic + px(2f) }
+            c.drawText(t, xp, yLigne + icone * 0.78f, tempP)
             // La pluie : une barre pâle si rien n'est attendu, bleue et d'autant plus large que la pluie est forte.
             val f = (e.pluie / 4.0).coerceIn(0.0, 1.0).toFloat()
             val l = col * 0.62f
-            val y = gy0 + haut * 0.84f
-            c.drawRoundRect(RectF(cx - l / 2, y, cx + l / 2, y + px(4f)), px(2f), px(2f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TRAIT })
-            if (e.pluie >= BandeMeteo.PLUIE_MM) c.drawRoundRect(RectF(cx - l / 2, y, cx - l / 2 + max(px(4f), l * max(0.25f, f)), y + px(4f)), px(2f), px(2f),
+            val y = top + bloc - px(4f * k)
+            c.drawRoundRect(RectF(cx - l / 2, y, cx + l / 2, y + px(4f * k)), px(2f), px(2f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TRAIT })
+            if (e.pluie >= BandeMeteo.PLUIE_MM) c.drawRoundRect(RectF(cx - l / 2, y, cx - l / 2 + max(px(4f), l * max(0.25f, f)), y + px(4f * k)), px(2f), px(2f),
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte ?: PLUIE })
         }
         return b
@@ -148,20 +163,27 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         val b = Bitmap.createBitmap(max(1, p(largeur).toInt()), max(1, p(hauteur).toInt()), Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val couleur = when (hausse) { true -> 0xFF5CC28F.toInt(); false -> ROUGE; null -> PALE }
-        val nomP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = p(12f); typeface = barlow }
-        val coursP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = p(17f); typeface = barlowMoyen }
-        val varP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = couleur; textSize = p(13f); typeface = barlowMoyen }
-        val courbeL = min(p(110f), p(largeur) * 0.36f)
+        // Plus haute que sa base (place libre du widget) : le texte grossit d'un seul facteur, la courbe s'allonge.
+        val k = (hauteur / BandeBourse.HAUTEUR).coerceIn(1f, 1.6f)
+        val haut = (hauteur - BandeBourse.HAUTEUR * k) / 2
+        val nomP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = p(12f * k); typeface = barlow }
+        val coursP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = p(17f * k); typeface = barlowMoyen }
+        val varP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = couleur; textSize = p(13f * k); typeface = barlowMoyen }
+        val courbeL = min(p(110f * k), p(largeur) * 0.36f)
         val texteL = p(largeur) - courbeL - p(14f)
-        c.drawText(TextUtils.ellipsize(nom, nomP, texteL, TextUtils.TruncateAt.END).toString(), p(4f), p(15f), nomP)
-        c.drawText(cours, p(4f), p(35f), coursP)
-        c.drawText(variation, p(4f) + coursP.measureText(cours) + p(8f), p(35f), varP)
-        if (mini.size >= 2) {
-            val x0 = p(largeur) - courbeL - p(4f); val y0 = p(8f); val y1 = p(hauteur - 14f)
+        c.drawText(TextUtils.ellipsize(nom, nomP, texteL, TextUtils.TruncateAt.END).toString(), p(4f), p(haut + 15f * k), nomP)
+        c.drawText(cours, p(4f), p(haut + 35f * k), coursP)
+        val finTexte = p(4f) + coursP.measureText(cours) + p(8f) + varP.measureText(variation)
+        c.drawText(variation, p(4f) + coursP.measureText(cours) + p(8f), p(haut + 35f * k), varP)
+        // La courbe à droite, jamais sur le cours ni la variation ; trop étroite, elle n'est pas dessinée.
+        val x0 = max(p(largeur) - courbeL - p(4f), finTexte + p(10f))
+        val courbeW = p(largeur) - p(4f) - x0
+        if (mini.size >= 2 && courbeW >= p(36f)) {
+            val y0 = p(8f); val y1 = p(hauteur - 14f)
             val lo = mini.min(); val ecart = (mini.max() - lo).takeIf { it > 1e-9 } ?: 1.0
-            val pas = courbeL / (mini.size - 1)
+            val pas = courbeW / (mini.size - 1)
             val ch = Path()
-            mini.forEachIndexed { k, v -> val y = (y1 - (v - lo) / ecart * (y1 - y0)).toFloat(); if (k == 0) ch.moveTo(x0, y) else ch.lineTo(x0 + k * pas, y) }
+            mini.forEachIndexed { j, v -> val y = (y1 - (v - lo) / ecart * (y1 - y0)).toFloat(); if (j == 0) ch.moveTo(x0, y) else ch.lineTo(x0 + j * pas, y) }
             c.drawPath(ch, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = p(1.6f); color = couleur; strokeJoin = Paint.Join.ROUND })
         }
         if (n > 1) {

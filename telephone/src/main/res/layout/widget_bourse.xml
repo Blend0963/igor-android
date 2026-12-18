@@ -1,38 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- La bande Bourse du widget vivant (croquis 138, option A) : ‹ les valeurs qui défilent seules toutes les 8 s › -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Les valeurs de la bande Bourse du widget vivant (croquis 138, option A), qui défilent seules toutes les 10 s.
+     Les flèches ‹ › sont dessinées par le widget (Glance) de part et d'autre ; la page touchée est posée par setDisplayedChild. -->
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/bourse_flipper"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:gravity="center_vertical">
-
-    <TextView
-        android:id="@+id/bourse_prec"
-        android:layout_width="26dp"
-        android:layout_height="match_parent"
-        android:gravity="center"
-        android:text="‹"
-        android:textColor="#6B665E"
-        android:textSize="22sp"
-        android:contentDescription="Valeur précédente" />
-
-    <ViewFlipper
-        android:id="@+id/bourse_flipper"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:autoStart="true"
-        android:flipInterval="8000"
-        android:inAnimation="@android:anim/fade_in"
-        android:outAnimation="@android:anim/fade_out" />
-
-    <TextView
-        android:id="@+id/bourse_suiv"
-        android:layout_width="26dp"
-        android:layout_height="match_parent"
-        android:gravity="center"
-        android:text="›"
-        android:textColor="#6B665E"
-        android:textSize="22sp"
-        android:contentDescription="Valeur suivante" />
-</LinearLayout>
+    android:autoStart="true"
+    android:flipInterval="10000"
+    android:inAnimation="@android:anim/fade_in"
+    android:outAnimation="@android:anim/fade_out" />
