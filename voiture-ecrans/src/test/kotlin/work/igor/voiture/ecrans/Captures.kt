@@ -175,7 +175,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         val pas = work.igor.voiture.trajet.PasReprise(null, bandeau = work.igor.voiture.trajet.BandeauReprise(true, "1 pause · 12 min"))
         val etat = EtatEcrans(Onglet.Telemetrie)
         val r = capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })), etat)
-        assertTrue(r.textes.contains("Trajet repris")); assertTrue(r.cibles.contains("Nouveau trajet"))
+        assertTrue(r.textes.contains("Trajet repris")); assertTrue(r.cibles.contains("Annuler · 60 s"))
     }
     /** La question hors ligne (sur une aire, souvent) : elle n'est plus cachée par l'encart « hors ligne ». */
     @Test fun repriseHorsLigne() {

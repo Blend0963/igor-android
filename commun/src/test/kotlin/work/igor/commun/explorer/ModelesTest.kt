@@ -46,7 +46,8 @@ class ModelesTest {
         val r = Lecture.itineraires(j("""{"enabled":true,"ok":true,"source":"here","routes":[
             {"coords":[[2.30,48.80],[2.31,48.81]],"distance":21700,"duration":2280,"delay":360,"toll_eur":2.9,"mode":"car",
              "steps":[{"at":0,"loc":[2.30,48.80],"maneuver":"TURN_RIGHT","text":"Tournez à droite","road":"Rue de Paris","refs":["D14"],"exit":"","to":"Pontoise"}],
-             "jams":[{"start":0,"end":1,"level":2,"delay":360,"kind":"jam"}]},
+             "jams":[{"start":0,"end":1,"level":2,"delay":360,"kind":"jam"}],
+             "legs":[{"distance":1000,"duration":600},{"distance":"x","duration":1},{"distance":20700,"duration":1680}]},
             {"coords":[[2.30,48.80],[2.32,48.82]],"distance":19900,"duration":2640,"delay":0}]}"""))
         assertTrue(r.actif); assertTrue(r.ok); assertNull(r.erreur)
         assertEquals(2, r.routes.size)
@@ -54,6 +55,8 @@ class ModelesTest {
         assertEquals(48.81, a.trace[1].lat, 0.0); assertEquals(21700.0, a.distanceM, 0.0); assertEquals(2280.0, a.dureeS, 0.0); assertEquals(360.0, a.retardS, 0.0)
         assertEquals(2.9, a.peageEur!!, 0.0); assertEquals("TURN_RIGHT", a.etapes[0].manoeuvre); assertEquals("Pontoise", a.etapes[0].direction)
         assertEquals(1, a.bouchons.size)
+        assertEquals(listOf(TronconEtape(1000.0, 600.0), TronconEtape(20700.0, 1680.0)), a.troncons)
+        assertTrue(r.routes[1].troncons.isEmpty())
         val off = Lecture.itineraires(j("""{"enabled":true,"ok":false,"error":"pas d'itinéraire"}"""))
         assertFalse(off.ok); assertEquals("pas d'itinéraire", off.erreur)
         assertFalse(Lecture.itineraires(j("""{"enabled":false}""")).actif)

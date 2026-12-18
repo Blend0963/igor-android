@@ -84,8 +84,8 @@ data class QuestionReprise(
     val defautReprise: Boolean = false,
 )
 
-/** Le bandeau d'une minute qui suit un choix : [repris] ou nouveau trajet, et de quoi changer d'avis. */
-data class BandeauReprise(val repris: Boolean, val pauses: String)
+/** Le bandeau d'une minute qui suit un choix : [repris] ou nouveau trajet, et de quoi changer d'avis pendant [resteS] secondes. */
+data class BandeauReprise(val repris: Boolean, val pauses: String, val resteS: Int = 60)
 
 /** Le guidage vu par l'hôte à l'instant : la destination en cours (ou nulle) et l'arrivée annoncée. */
 data class GuidageReprise(val actif: Boolean = false, val nom: String? = null, val destination: PointGeo? = null, val arrive: Boolean = false) {
@@ -175,8 +175,10 @@ object Reprise {
             )
         }
         val b = p.bandeau ?: return null
-        return if (b.repris) EncartReprise(false, "Trajet repris", b.pauses, "", listOf(BoutonReprise("Nouveau trajet", reprendre = false, principal = false)))
-        else EncartReprise(false, "Nouveau trajet", "Le trajet d'avant est fini.", "", listOf(BoutonReprise("Reprendre", reprendre = true, principal = false)))
+        // Le choix est fait : le bandeau le dit, et un petit « Annuler » avec son compte à rebours permet de changer d'avis.
+        val annuler = "Annuler · ${b.resteS.coerceIn(1, 60)} s"
+        return if (b.repris) EncartReprise(false, "Trajet repris", b.pauses.ifEmpty { "Le trajet continue." }, "", listOf(BoutonReprise(annuler, reprendre = false, principal = false)))
+        else EncartReprise(false, "Nouveau trajet", "Le trajet d'avant est fini.", "", listOf(BoutonReprise(annuler, reprendre = true, principal = false)))
     }
 
     /** Le trajet [b] à la suite de [a] : départ et numéro du premier, arrivée et état du second, le reste cumulé. */
@@ -334,7 +336,7 @@ class SuiviReprise(private val memoire: Memoire) {
         else TrajetCumule(enCours, 0, 0)
         val question = if (c.mode == Mode.Question && p != null)
             QuestionReprise((max(0L, arret) / 60_000).toInt(), p.cumul.trajet.distanceKm, p.vers?.takeIf { p.guidageFin && !p.arriveFin }, c.defaut) else null
-        val bandeau = if (bandeauEnCours && (c.mode == Mode.Repris || c.mode == Mode.Nouveau)) BandeauReprise(c.mode == Mode.Repris, trajet.texte) else null
+        val bandeau = if (bandeauEnCours && (c.mode == Mode.Repris || c.mode == Mode.Nouveau)) BandeauReprise(c.mode == Mode.Repris, trajet.texte, ((ANNULATION_MS - (maintenant - b!!) + 999) / 1000).toInt()) else null
         val decision = when (c.mode) {
             Mode.Attente -> Decision.Attendre
             Mode.Question -> Decision.Question

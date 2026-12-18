@@ -76,6 +76,12 @@ object Lecture {
                 Etape(x.n("at") ?: 0.0, lonLat(x["loc"]), x.s("maneuver").orEmpty(), x.s("text").orEmpty(), x.s("road").orEmpty(),
                     x.arr("refs").mapNotNull { it.str() }, x.s("exit").orEmpty(), x.s("to").orEmpty(), x.n("angle"), x.s("junction").orEmpty())
             },
+            troncons = o.arr("legs").mapNotNull { l ->
+                val x = l as? JsonObject ?: return@mapNotNull null
+                val m = x.n("distance")?.takeIf { it.isFinite() && it >= 0 } ?: return@mapNotNull null
+                val t = x.n("duration")?.takeIf { it.isFinite() && it >= 0 } ?: return@mapNotNull null
+                TronconEtape(m, t)
+            },
             bouchons = o.arr("jams").mapNotNull { j ->
                 val x = j as? JsonObject ?: return@mapNotNull null
                 Troncon(x.n("start")?.toInt() ?: 0, x.n("end")?.toInt() ?: 0, x.n("level")?.toInt() ?: 0, x.n("delay")?.toInt() ?: 0, x.s("kind").orEmpty())
