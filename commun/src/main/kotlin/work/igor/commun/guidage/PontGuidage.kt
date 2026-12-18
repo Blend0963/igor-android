@@ -25,6 +25,8 @@ object PontGuidage {
     /** Branché par Explorer tant que son moteur tourne : ce que l'autoradio demande pour le trajet. Null : Explorer n'est pas ouvert. */
     @Volatile var gestes: (suspend (GesteTrajet) -> SuiteGeste)? = null
 
+    /** Branché par l'application : rouvrir la carte d'Explorer au premier plan (reprise du guidage, croquis 144). */
+    @Volatile var ouvreCarte: () -> Unit = {}
     /**
      * La carte de l'écran déporté en « Igor noir » (réglage de l'autoradio, geste `trajet_carte`) : posée par
      * l'application (gardée dans ses préférences), lue par Explorer, qui ne l'applique que sur l'écran déporté.

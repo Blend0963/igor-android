@@ -577,6 +577,8 @@ class PublicationGuidage(
                 it_.arreter()
                 SuiteGeste.Fait
             }
+            // Le téléphone ouvre lui-même Explorer (TrajetDistant) : rien à faire ici.
+            GesteTrajet.Ouvrir -> SuiteGeste.Fait
             // Gardé par l'application (TrajetDistant, PontGuidage.carteNoire), lu par LiaisonCarte : rien à faire ici.
             is GesteTrajet.Carte -> SuiteGeste.Fait
         }

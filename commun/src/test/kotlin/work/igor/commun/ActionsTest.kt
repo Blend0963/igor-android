@@ -37,7 +37,7 @@ private fun json(b: ByteArray) = Json.parseToJsonElement(String(b)).jsonObject
 class ActionDecodeTest {
     @Test fun `every action of the contract is known, with its capability`() {
         val names = ActionName.entries.map { it.wire }
-        assertEquals(29, names.size)
+        assertEquals(30, names.size)
         assertEquals(names.size, names.toSet().size)
         assertEquals(Capability.Calls, ActionName.of("appeler")!!.capability)
         assertEquals(Capability.CallLog, ActionName.of("appels_journal")!!.capability)
@@ -46,7 +46,7 @@ class ActionDecodeTest {
         assertNull(ActionName.of("formater_le_telephone"))
         assertEquals(
             setOf("contacts_chercher", "appeler", "appel_repondre", "appel_raccrocher", "appel_en_cours", "medias", "medias_etat", "appels_journal",
-                "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "message_repondre", "message_lu"),
+                "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_ouvrir", "trajet_carte", "message_repondre", "message_lu"),
             ActionName.entries.filter { it.remote }.map { it.wire }.toSet(),
         )
         assertEquals(
@@ -492,5 +492,17 @@ class PhoneClientTest {
         assertEquals(Delivery.TooSoon, c.sendPhoneState(PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false))))
         assertEquals("POST https://igor.example/site/app/telephone", t.urls[2])
         assertEquals(JsonArray(emptyList()).size, 0)
+    }
+
+    @Test fun `an older site that refuses the dock flag gets the state again without it, and from then on`() = runTest {
+        val t = Scripted(400 to "{}", 200 to "{}", 200 to "{}")
+        val c = client(t)
+        val pose = PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false), socle = true)
+        assertEquals(Delivery.Done, c.sendPhoneState(pose))
+        assertTrue(t.bodies[0]!!.contains("socle"))
+        assertFalse(t.bodies[1]!!.contains("socle"))
+        assertEquals(Delivery.Done, c.sendPhoneState(pose))
+        assertEquals(3, t.urls.size)
+        assertFalse(t.bodies[2]!!.contains("socle"))
     }
 }

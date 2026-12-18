@@ -8,6 +8,8 @@ import kotlin.math.ceil
 
 /** Les phrases des écrans du mode dégradé, de « guidage interrompu », de la reprise et du hors ligne. Pur. */
 object TextesDegrade {
+    /** Croquis 144 : Explorer fermé, le téléphone sur le socle. */
+    const val ROUVRIR = "Rouvrir la carte du téléphone"
     /** « 800 m » → (« 800 », « m ») ; « 1,2 km » → (« 1,2 », « km »). */
     fun decoupe(distance: String): Pair<String, String> {
         val i = distance.trim().lastIndexOf(' ')

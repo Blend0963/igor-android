@@ -68,10 +68,11 @@ class SessionGuidage(
         demarree = true
         ici.launch { moteur(relais) }
         ici.launch {
-            combine(vue, vueVisible, etat.guidage.actif) { v, vis, actif -> Triple(v != null, v != null && vis, actif) }
+            // En pause hors de la voiture (croquis 144) : plus de GPS de fond, pour la batterie.
+            combine(vue, vueVisible, etat.guidage.actif, etat.guidage.horsVoiture) { v, vis, actif, hors -> listOf(v != null, v != null && vis, actif, hors) }
                 .distinctUntilChanged()
-                .collect { (present, voit, actif) ->
-                    allumeFond(actif && !voit)
+                .collect { (present, voit, actif, hors) ->
+                    allumeFond(actif && !voit && !hors)
                     if (!present && !actif) termine()
                 }
         }

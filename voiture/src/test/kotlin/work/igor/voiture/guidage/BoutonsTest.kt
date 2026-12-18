@@ -72,12 +72,24 @@ class BoutonsTest {
         assertEquals("destination", Boutons.nom("  ")); assertEquals("Rue A", Boutons.nom(" Rue\tA "))
     }
 
-    @Test fun `the last places chosen here, five kept, three shown, a name once`() {
+    @Test fun `the last places chosen here, thirty kept, three shown, a name once`() {
         var l = emptyList<LieuChoisi>()
-        for (i in 1..7) l = LieuxRecents.ajoute(l, LieuChoisi("Lieu $i", 48.0, 2.0))
-        assertEquals(listOf("Lieu 7", "Lieu 6", "Lieu 5", "Lieu 4", "Lieu 3"), l.map { it.nom })
-        l = LieuxRecents.ajoute(l, LieuChoisi("Lieu 5", 48.1, 2.1))
-        assertEquals(listOf("Lieu 5", "Lieu 7", "Lieu 6", "Lieu 4", "Lieu 3"), l.map { it.nom })
-        assertEquals(listOf("Lieu 5", "Lieu 7", "Lieu 6"), LieuxRecents.montres(l).map { it.nom })
+        for (i in 1..35) l = LieuxRecents.ajoute(l, LieuChoisi("Lieu $i", 48.0, 2.0))
+        assertEquals(30, l.size)
+        assertEquals(listOf("Lieu 35", "Lieu 34", "Lieu 33"), l.take(3).map { it.nom })
+        assertEquals("Lieu 6", l.last().nom)
+        l = LieuxRecents.ajoute(l, LieuChoisi("Lieu 20", 48.1, 2.1))
+        assertEquals(listOf("Lieu 20", "Lieu 35", "Lieu 34"), LieuxRecents.montres(l).map { it.nom })
+        assertEquals(30, l.size); assertEquals(1, l.count { it.nom == "Lieu 20" })
+    }
+
+    @Test fun `the history filtered while typing, accents and case ignored`() {
+        val l = listOf(LieuChoisi("Gare de l'Est", 48.87, 2.36), LieuChoisi("Bureau", 48.85, 2.35), LieuChoisi("Écluse du Pont", 48.0, 2.0))
+        assertEquals(l, LieuxRecents.filtre(l, ""))
+        assertEquals(l, LieuxRecents.filtre(l, " g "))
+        assertEquals(listOf("Gare de l'Est"), LieuxRecents.filtre(l, "GARE").map { it.nom })
+        assertEquals(listOf("Écluse du Pont"), LieuxRecents.filtre(l, "ecluse").map { it.nom })
+        assertEquals(listOf("Écluse du Pont"), LieuxRecents.filtre(l, "du  pont").map { it.nom })
+        assertEquals(emptyList<LieuChoisi>(), LieuxRecents.filtre(l, "piscine"))
     }
 }

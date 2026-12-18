@@ -231,10 +231,11 @@ object RouteAutoradio {
         PontReprise.pose(Reprise.encart(pas), ::reprise)
         RepriseAutoradio.phrase(pas, modeVoix(), runCatching { hote.appelEnCours() }.getOrDefault(true))?.let { voix?.dit(it, "reprise:$a") }
         val gps = e.position?.takeIf { it.source == SourceGps.Usb || it.source == SourceGps.Autoradio }?.takeIf { a - it.a < GPS_FRAIS_MS }
+        val limiteSeule = limiteHorsTrajet(a, e, lien)
         val releve = gps?.let { Releve(PointGeo(it.lat, it.lon), null, (Regles.valeur(e, Pids.VITESSE) ?: 0.0) / 3.6, null, it.a) }
         val t = pilote.tour(
             EntreeRoute(
-                maintenant = a, voiture = e, lien = lien, telephonePresent = hote.telephonePresent(), releve = releve,
+                maintenant = a, voiture = e, lien = lien, telephonePresent = hote.telephonePresent(), releve = releve, limiteHorsTrajet = limiteSeule,
                 voix = modeVoix(), wazeInstalle = r.wazeInstalle, largeurPx = app.resources.displayMetrics.widthPixels,
                 relaisPermis = releve != null, prixLitre = hote.prixLitre(), moteur = r.moteur, reprise = pas, horsLigneDepuis = horsLigneDepuis,
                 echeances = hote.echeances(), stations = stations, consigneEnCours = consigne,
@@ -255,16 +256,48 @@ object RouteAutoradio {
         if (lien == EtatLien.EnDirect && Regles.moteurTourne(e) && a - stationsA > STATIONS_MS) { stationsA = a; chercheStationsIgor(r.carburant) }
     }
 
+    // ── La limitation même sans trajet (lue par l'autoradio lui-même) ───────────────────────────────────────────────
+
+    private val limiteur = work.igor.commun.explorer.guidage.Limiteur()
+    @Volatile private var limiteEnCours = false
+    private var trajetLimite: Any? = null
+
+    /**
+     * La limitation de la route où roule la voiture, demandée à igor-geo (car_limit) par l'autoradio quand le téléphone
+     * ne la donne pas (pas de trajet) : au plus toutes les 10 s, après 300 m, 300 fois par trajet de la voiture ; gardée
+     * à moins de 1,5 km. Position : celle de la voiture (GPS de l'autoradio, sinon celle que donne le téléphone).
+     */
+    private fun limiteHorsTrajet(a: Long, e: EtatVoiture, lien: EtatLien): Int? {
+        val pos = e.position?.takeIf { a - it.a < GPS_FRAIS_MS } ?: return null
+        val ici = PointGeo(pos.lat, pos.lon)
+        val id = e.trajet?.id
+        if (id != trajetLimite) { trajetLimite = id; limiteur.nouveauTrajet() }
+        val duTelephone = _route.value.guidage.trame?.route?.limite
+        if (duTelephone == null && lien == EtatLien.EnDirect && !limiteEnCours && limiteur.doitDemander(a, ici)) {
+            limiteEnCours = true
+            portee.launch {
+                try {
+                    val r = geo("car_limit", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon) }).getOrNull()
+                    limiteur.recois(r?.let { runCatching { LectureGuidage.limite(it) }.getOrNull() }, ici)
+                } finally { limiteEnCours = false }
+            }
+        }
+        return limiteur.limitation(null, false, ici, 0.0).kmh
+    }
+
     // ── Les gestes de l'écran Route ─────────────────────────────────────────────────────────────────────────────────
 
     /** Un geste de l'écran Route : le pilote le fait, puis ce qu'il reste part au téléphone ou à igor-geo. */
     fun route(g: GesteAutoradio) {
         if (!demarre) return
         val a = System.currentTimeMillis()
+        val historique = g is GesteAutoradio.Trajet || g == GesteAutoradio.EffacerHistorique
+        // L'historique relu avant le geste : sinon une relecture tardive effacerait le lieu ajouté (ou rendrait l'effacé).
+        if (historique) litLieux()
         val s = pilote.geste(g, a)
         s.trajet?.let(::envoieTrajet)
         s.prix?.let(::prixVignette)
-        if (g is GesteAutoradio.Trajet) { litLieux(); runCatching { lieux.ecrit(CLE_RECENTS, Recents.ecrit(pilote.recents)) } }
+        if (historique) { runCatching { lieux.ecrit(CLE_RECENTS, Recents.ecrit(pilote.recents)) } }
     }
 
     /** « Reprendre le trajet ? » : oui (le geste « reprendre » part dans la file), ou nouveau trajet. */

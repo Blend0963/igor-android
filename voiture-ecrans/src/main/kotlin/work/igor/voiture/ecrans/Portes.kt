@@ -68,6 +68,8 @@ data class TelephoneVu(
     /** Annoncés à leur arrivée ([Interrupteur.LectureAutoMessages]). */
     val lectureAuto: Boolean,
     val musique: MusiqueVue?,
+    /** Sur le socle (charge sans fil) ; faux : relié en Bluetooth seulement ; null : on ne sait pas (croquis 144). */
+    val socle: Boolean? = null,
 )
 data class MusiqueVue(val source: String?, val titre: String?, val artiste: String?, val joue: Boolean)
 enum class CommandeMusique { Precedent, LecturePause, Suivant }
@@ -240,6 +242,8 @@ sealed interface GesteAutoradio {
     data class ActionEncart(val cle: String, val action: work.igor.voiture.igor.ActionIgor) : GesteAutoradio
     /** « Reprendre le trajet ? » : oui, ou nouveau trajet. */
     data class Reprise(val oui: Boolean) : GesteAutoradio
+    /** « Effacer l'historique » de la fenêtre Chercher (confirmé) : les derniers lieux choisis s'en vont. */
+    data object EffacerHistorique : GesteAutoradio
     /** Les lanceurs du bas réglés. */
     data class Lanceurs(val barre: BarreLanceurs) : GesteAutoradio
     data class ReglerSensibilite(val sensibilite: Sensibilite) : GesteAutoradio

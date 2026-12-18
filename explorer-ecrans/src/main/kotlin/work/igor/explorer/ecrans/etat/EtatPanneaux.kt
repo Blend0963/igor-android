@@ -28,6 +28,8 @@ enum class Panneau(val nom: String, val picto: String) {
 
     companion object {
         val BARRE = listOf(STATIONS, LIEUX, CALQUES, TRAJETS, VOIX)
+        /** Croquis 144 : ce qui s'ouvre sur l'écran verrouillé (le guidage et sa voix). */
+        val SUR_VERROU = setOf(GUIDAGE, VOIX)
     }
 }
 
@@ -36,8 +38,21 @@ class EtatPanneaux {
     private val _ouvert = MutableStateFlow<Panneau?>(null)
     val ouvert: StateFlow<Panneau?> = _ouvert.asStateFlow()
 
+    /** L'écran est-il verrouillé (la carte montrée par-dessus pendant un guidage) ? Croquis 144. Posé par l'activité. */
+    @Volatile var verrouille: () -> Boolean = { false }
+    /** Demande de déverrouiller (l'activité appelle Android). */
+    @Volatile var deverrouille: () -> Unit = {}
+
+    /** Verrouillé, [p] n'est pas du guidage : on demande de déverrouiller, et rien ne s'ouvre. */
+    private fun refuseVerrouille(p: Panneau): Boolean {
+        if (p in Panneau.SUR_VERROU || !runCatching(verrouille).getOrDefault(false)) return false
+        runCatching(deverrouille)
+        return true
+    }
+
     /** Ouvre un panneau par-dessus le précédent (le retour y revient). Un onglet de la barre repart de zéro. */
     fun ouvre(p: Panneau) {
+        if (refuseVerrouille(p)) return
         if (p in Panneau.BARRE) pile.clear()
         if (pile.lastOrNull() != p) pile.addLast(p)
         _ouvert.value = p
@@ -59,6 +74,7 @@ class EtatPanneaux {
 
     /** Revient à [p] s'il est dans la pile (ce qui était ouvert par-dessus s'en va), sinon l'ouvre. */
     fun revientA(p: Panneau) {
+        if (refuseVerrouille(p)) return
         if (p in pile) while (pile.last() != p) pile.removeLast() else pile.addLast(p)
         _ouvert.value = p
     }

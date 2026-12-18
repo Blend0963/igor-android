@@ -130,6 +130,7 @@ fun HoteAutoradio(
                     c, voiture.mesures[Pids.VITESSE]?.valeur?.takeIf { Regles.enLecture(voiture) }, guide(route),
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) },
                     onVoix = { etat.fermeFenetres(); etat.parler = true }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
+                    historique = route.recents, onEffacer = { vue.geste(GesteAutoradio.EffacerHistorique) },
                 )
             }
         }

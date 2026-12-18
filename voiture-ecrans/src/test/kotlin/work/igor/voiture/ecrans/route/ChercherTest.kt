@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.voiture.guidage.LieuChoisi
 import work.igor.commun.guidage.GesteTrajet
 
 class ChercherTest {
@@ -70,6 +71,17 @@ class ChercherTest {
         c.tape("1", Touche.Lettre("2"))
         assertEquals(PageClavier.Chiffres, c.page)
         assertEquals("a".repeat(80), c.tape("a".repeat(80), Touche.Lettre("b")))
+    }
+
+    @Test fun `l'historique sous la barre - tout avant deux lettres, filtre ensuite`() {
+        val h = listOf(LieuChoisi("Gare de l'Est", 48.87, 2.36), LieuChoisi("Bureau", 48.85, 2.35, "Paris 11e"))
+        assertEquals(listOf("Gare de l'Est", "Bureau"), ReglesChercher.historique("", h).map { it.nom })
+        assertEquals(listOf("Gare de l'Est", "Bureau"), ReglesChercher.historique("b", h).map { it.nom })
+        assertEquals(listOf(LieuTrouve("Bureau", "Paris 11e", 48.85, 2.35)), ReglesChercher.historique("bur", h))
+        assertTrue(ReglesChercher.historique("piscine", h).isEmpty())
+        // Un lieu de l'historique se choisit comme un résultat : y aller, ou en étape quand on est guidé.
+        val l = ReglesChercher.historique("bur", h).first()
+        assertEquals(GesteTrajet.Aller(48.85, 2.35, "Bureau"), ReglesChercher.geste(l, enEtape = false, guide = true))
     }
 
     @Test fun `la recherche - 8 resultats au plus, refus dit, reponse perimee ignoree`() = runTest {

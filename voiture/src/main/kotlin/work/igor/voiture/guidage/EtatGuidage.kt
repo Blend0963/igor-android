@@ -180,6 +180,8 @@ data class VueGuidage(
     val boutonsGps: Boolean = true,
     /** « Continuer avec Waze » est proposé (à montrer seulement si Waze est installé). */
     val waze: Boolean = false,
+    /** « Rouvrir la carte » est proposé : le téléphone est là mais sa carte ne guide plus (croquis 144). */
+    val rouvrir: Boolean = false,
     /** Le mode dégradé doit tourner vers cette destination ; nul : il doit être arrêté. */
     val relaisVoulu: DestinationTrame? = null,
     /** La trame fraîche du téléphone (guidée ou non), ou celle du mode dégradé ; nulle quand elle est périmée : pour Frise, VueMilieu, Parole. */
@@ -365,6 +367,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
                 bandeauRetour = bandeau,
                 frise = true,
                 waze = degrade,
+                rouvrir = degrade && a.telephonePresent && !a.lienCoupe,
                 relaisVoulu = relaisVoulu,
                 trame = g,
                 trameRecueA = if (degrade) now else recueA,
@@ -382,7 +385,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
             }
             val vers = "Vers " + (e.nom?.takeIf { it.isNotBlank() && it != "destination" } ?: "votre destination")
             return VueGuidage(EtatColonne.Interrompu, "guidage interrompu", interrompu = VueInterrompu(vers, raison, "⇣ reposez le téléphone : le guidage reprend"),
-                limite = limite, waze = true, relaisVoulu = relaisVoulu, bandeauRetour = bandeau)
+                limite = limite, waze = true, rouvrir = !absent && !a.lienCoupe, relaisVoulu = relaisVoulu, bandeauRetour = bandeau)
         }
         if (parti) {
             return VueGuidage(EtatColonne.SurLaRoute, "sur la route", surLaRoute = surLaRoute(a.adresse), limite = limite, bandeauRetour = bandeau)

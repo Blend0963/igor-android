@@ -513,9 +513,9 @@ class GesteTrajetTest {
     @Test fun `les quatre gestes s'ecrivent pour la telecommande et se relisent`() {
         val gestes = listOf(
             GesteTrajet.Aller(48.85341, 2.3488, "Maison"), GesteTrajet.Etape(-12.5, 170.25, "Station du coin"),
-            GesteTrajet.Choisir(1_796_480_000_000, 2), GesteTrajet.Arreter, GesteTrajet.Carte(true), GesteTrajet.Carte(false),
+            GesteTrajet.Choisir(1_796_480_000_000, 2), GesteTrajet.Arreter, GesteTrajet.Ouvrir, GesteTrajet.Carte(true), GesteTrajet.Carte(false),
         )
-        assertEquals(listOf("trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_carte"), gestes.map { GesteTrajetWire.ecrire(it).first })
+        assertEquals(listOf("trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_ouvrir", "trajet_carte", "trajet_carte"), gestes.map { GesteTrajetWire.ecrire(it).first })
         for (g in gestes) {
             val (nom, a) = GesteTrajetWire.ecrire(g)
             assertEquals(g, GesteTrajetWire.lire(nom, a))
@@ -523,6 +523,9 @@ class GesteTrajetTest {
         assertEquals(args("""{"lat":48.85341,"lon":2.3488,"nom":"Maison"}"""), GesteTrajetWire.ecrire(gestes[0]).second)
         assertEquals(args("""{"a":1796480000000,"n":2}"""), GesteTrajetWire.ecrire(gestes[2]).second)
         assertEquals(JsonObject(emptyMap()), GesteTrajetWire.ecrire(GesteTrajet.Arreter).second)
+        // Croquis 144 : rouvrir la carte, sans argument ; une clé de trop est refusée.
+        assertEquals(JsonObject(emptyMap()), GesteTrajetWire.ecrire(GesteTrajet.Ouvrir).second)
+        assertEquals(null, GesteTrajetWire.lire("trajet_ouvrir", args("""{"plein":true}""")))
         assertEquals(args("""{"theme":"noir"}"""), GesteTrajetWire.ecrire(GesteTrajet.Carte(true)).second)
         assertEquals(args("""{"theme":"heure"}"""), GesteTrajetWire.ecrire(GesteTrajet.Carte(false)).second)
     }

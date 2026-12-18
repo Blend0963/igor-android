@@ -175,7 +175,8 @@ private fun ColonneGauche(v: Vue, r: RouteVue, horsLigne: VueHorsLigne?, modifie
     val g = r.guidage
     when {
         horsLigne != null || g.etat == EtatColonne.VehiculeSeul -> CarteVehicule(lignesVehicule(v), modifier)
-        ColonneSansTelephone(g, v.reglages.wazeInstalle, { waze(v, r) }, { v.geste(GesteAutoradio.Trajet(GesteTrajet.Arreter)) }, modifier) -> Unit
+        ColonneSansTelephone(g, v.reglages.wazeInstalle, { waze(v, r) }, { v.geste(GesteAutoradio.Trajet(GesteTrajet.Arreter)) }, modifier,
+            onRouvrir = { v.geste(GesteAutoradio.Trajet(GesteTrajet.Ouvrir)) }) -> Unit
         g.etat == EtatColonne.Guide || g.etat == EtatColonne.Arrivee -> ColonneGuidage(g, modifier)
         r.milieu.milieu is Milieu.Itineraires -> VersDestination(v, r, (r.milieu.milieu as Milieu.Itineraires).vue.titre, modifier)
         g.etat == EtatColonne.SurLaRoute -> SurLaRoute(v, r, modifier)
@@ -359,12 +360,14 @@ private fun CarteTrajet(v: Vue, r: RouteVue, modifier: Modifier) {
 
 @Composable
 private fun CarteTelephone(v: Vue, modifier: Modifier) {
-    val present = v.telephone?.present == true
-    Carte(modifier, bord = if (present) null else Couleurs.ambre.copy(alpha = 0.6f), pointille = true) {
-        Titre("Téléphone", if (present) "● sur le socle" else "● absent", if (present) Couleurs.vert else Couleurs.ambre)
+    val e = SocleTelephone.etat(v.telephone)
+    val vert = e.ton == SocleTelephone.Ton.Vert
+    val couleur = if (vert) Couleurs.vert else Couleurs.ambre
+    Carte(modifier, bord = if (vert) null else Couleurs.ambre.copy(alpha = 0.6f), pointille = true) {
+        Titre("Téléphone", e.titre, couleur)
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picto(if (present) Icone.Telephone else Icone.TelephonePose, if (present) Couleurs.vert else Couleurs.ambre, 34.dp)
-            Texte(if (present) "Téléphone relié" else "Posez le téléphone sur le socle", 18, modifier = Modifier.padding(start = 12.dp), lignes = 2)
+            Picto(if (v.telephone?.present == true) Icone.Telephone else Icone.TelephonePose, couleur, 34.dp)
+            Texte(e.texte, 18, modifier = Modifier.padding(start = 12.dp), lignes = 2)
         }
         // « Ouvrir la navigation » n'est plus ici : la navigation de l'autoradio est un lanceur du bas (croquis 68).
     }

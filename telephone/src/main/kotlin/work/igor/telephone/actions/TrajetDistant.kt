@@ -1,5 +1,8 @@
 package work.igor.telephone.actions
 
+import work.igor.commun.explorer.Socle
+import work.igor.telephone.socle.MonteeLink
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -61,13 +64,18 @@ object TrajetDistant {
         }
         var vuA = 0L
         var permis = false
+        var socle = false
+        PontGuidage.ouvreCarte = { ouvreExplorer(app) }
         PontGuidage.enVoiture = {
-            if (!CarLink.connected.value) false else {
-                // Les réglages ne sont relus que toutes les 5 s (la publication regarde quatre fois par seconde).
-                val t = System.currentTimeMillis()
-                if (t - vuA > 5_000) { vuA = t; permis = runCatching { Capability.Remote in Abilities.announced(app) }.getOrDefault(false) }
-                permis
+            // Les réglages et la charge ne sont relus que toutes les 5 s (la publication regarde quatre fois par seconde).
+            val t = System.currentTimeMillis()
+            if (t - vuA > 5_000) {
+                vuA = t
+                permis = runCatching { Capability.Remote in Abilities.announced(app) }.getOrDefault(false)
+                socle = runCatching { MonteeLink.sansFil(app) }.getOrDefault(false)
             }
+            // Croquis 144 (n° 5) : le Bluetooth de la voiture, ou le socle pendant que l'autoradio est en ligne.
+            permis && Socle.guidageEnVoiture(CarLink.connected.value, socle, MonteeLink.autoradioVu)
         }
     }
 
@@ -108,6 +116,8 @@ object TrajetDistant {
         ouvre: () -> Boolean,
         attenteMs: Long,
     ): ActionOutcome {
+        // Rouvrir la carte : seulement ouvrir Explorer (le guidage continue de tourner en fond).
+        if (g == GesteTrajet.Ouvrir) return if (runCatching(ouvre).getOrDefault(false)) ok() else ActionOutcome.Err(ActionError.Failed, SANS_EXPLORER)
         var moteur = pont()
         if (moteur == null) when (g) {
             is GesteTrajet.Aller -> {
@@ -117,7 +127,7 @@ object TrajetDistant {
             }
             is GesteTrajet.Etape -> return ActionOutcome.Err(ActionError.Refused, "Pas de guidage en cours : choisissez d'abord une destination.")
             is GesteTrajet.Choisir -> return ActionOutcome.Err(ActionError.Refused, "Ces itinéraires ne sont plus proposés.")
-            GesteTrajet.Arreter, is GesteTrajet.Carte -> return ok()
+            GesteTrajet.Arreter, GesteTrajet.Ouvrir, is GesteTrajet.Carte -> return ok()
         }
         val suite = withTimeoutOrNull(attenteMs) { runCatching { moteur(g) }.getOrNull() }
         return when (suite) {

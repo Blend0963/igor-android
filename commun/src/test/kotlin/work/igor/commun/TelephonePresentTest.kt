@@ -35,4 +35,14 @@ class TelephonePresentTest {
         // Le rappel du téléphone (60 s) passe bien sous ce délai, même avec un envoi manqué.
         assertTrue(2 * CarReport.RAPPEL_MS < CarReport.SILENCE_MS)
     }
+
+    @Test fun `the dock flag goes over the wire only when known, and an old site gets it left out`() {
+        val pose = rien.copy(socle = true)
+        assertEquals(true, fil(pose)!!.socle)
+        assertEquals(false, fil(rien.copy(socle = false))!!.socle)
+        assertEquals(null, fil(rien)!!.socle)
+        assertFalse(PhoneStateWire.body(rien).decodeToString().contains("socle"))
+        assertFalse(PhoneStateWire.body(pose, avecSocle = false).decodeToString().contains("socle"))
+        assertEquals("{}", PhoneStateWire.body(CarReport.EMPTY.copy(socle = true)).decodeToString())
+    }
 }

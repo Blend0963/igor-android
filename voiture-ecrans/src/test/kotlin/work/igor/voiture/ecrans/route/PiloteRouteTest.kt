@@ -33,6 +33,15 @@ class PiloteRouteTest {
         assertNotNull("le trajet en cours fait la croisière", r.croisiere)
     }
 
+    @Test fun `sans trajet, la limitation lue par l autoradio se montre au meme endroit, celle du telephone passe avant`() {
+        val p = PiloteRoute(zone = Jeu.ZONE)
+        assertEquals(50, p.tour(EntreeRoute(T, Jeu.LECTURE, limiteHorsTrajet = 50)).vue.guidage.limite)
+        assertNull(p.tour(EntreeRoute(T, Jeu.LECTURE)).vue.guidage.limite)
+        val g = PiloteRoute(zone = Jeu.ZONE)
+        g.guidage(JeuRoute.GUIDEE, T, ModeVoix.TOUT)
+        assertEquals(90, g.tour(EntreeRoute(T, Jeu.LECTURE, limiteHorsTrajet = 30)).vue.guidage.limite)
+    }
+
     @Test fun `les itineraires du telephone vont au milieu, le choix part en geste`() {
         val p = PiloteRoute(zone = Jeu.ZONE)
         p.guidage(JeuRoute.ITINERAIRES, T, ModeVoix.TOUT)
@@ -67,6 +76,15 @@ class PiloteRouteTest {
         assertEquals(EtatColonne.Guide, r.guidage.etat)
         // La grâce écoulée, le lien dit « hors ligne » : l'encart dit depuis quand la coupure dure.
         assertEquals(25_000L, JeuRoute.route(lien = EtatLien.HorsLigne, entree = { it.copy(horsLigneDepuis = T - 25_000) }).horsLigne?.depuisMs)
+    }
+
+    @Test fun `une etape entre aussi dans l'historique, et l'historique s'efface`() {
+        val p = PiloteRoute(zone = Jeu.ZONE)
+        p.geste(GesteAutoradio.Trajet(GesteTrajet.Aller(48.85, 2.35, "Bureau")), T)
+        p.geste(GesteAutoradio.Trajet(GesteTrajet.Etape(48.80, 2.30, "Station Un")), T)
+        assertEquals(listOf("Station Un", "Bureau"), p.recents.map { it.nom })
+        p.geste(GesteAutoradio.EffacerHistorique, T)
+        assertTrue(p.recents.isEmpty())
     }
 
     @Test fun `aller quelque part pose la destination et la garde dans les derniers lieux`() {
