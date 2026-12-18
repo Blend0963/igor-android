@@ -159,6 +159,11 @@ object Lecture {
             },
             perturbations = o.arr("disruptions").mapNotNull { it.str() },
             source = o.s("source"),
+            lignes = o.arr("lines").mapNotNull { l ->
+                val x = l as? JsonObject ?: return@mapNotNull null
+                val n = x.s("line").orEmpty().takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                LigneArret(x.s("mode").orEmpty(), n, couleur(x.s("color")), couleur(x.s("text_color"), "#FFFFFF"))
+            },
         )
     }
 

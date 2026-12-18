@@ -52,6 +52,31 @@ class TransportsSentiersTest {
         assertEquals(listOf("A", "A", "1", "T2"), r.map { it.pastille.texte })
     }
 
+    @Test fun `every line of the stop gets its row, not only the first six`() {
+        val d = (1..9).map { dep("$it", "Terminus $it", it, "Bus", "#6E491E") }
+        assertEquals(9, Gares.rangees(d).size)
+    }
+
+    @Test fun `the stop's lines without a departure in two hours are listed apart, once`() {
+        val d = listOf(dep("38", "Gare du Nord", 4, "Bus"), dep("38", "Porte d'Orléans", 9, "Bus"))
+        val lignes = listOf(LigneArret("Bus", "38", "#6E491E", "#FFFFFF"), LigneArret("Bus", "91", "#00A0DF", "#FFFFFF"), LigneArret("Bus", "N14", "#000000", "#FFFFFF"))
+        assertEquals(listOf("91", "N14"), Gares.sansPassage(d, lignes).map { it.texte })
+        assertEquals(emptyList<Pastille>(), Gares.sansPassage(d, emptyList()))
+    }
+
+    @Test fun `the departures read the stop's lines`() {
+        val j = Json.parseToJsonElement("""{"ok":true,"enabled":true,"stop":{"id":"SP:1","name":"Mairie"},"departures":[],
+            "lines":[{"mode":"Bus","line":"91","color":"#00A0DF","text_color":"#FFFFFF"},{"mode":"Bus","line":""}]}""")
+        val d = Lecture.departs(j)
+        assertEquals(listOf(LigneArret("Bus", "91", "#00A0DF", "#FFFFFF")), d.lignes)
+    }
+
+    @Test fun `the stop's mode asked to igor-geo, from the touched station`() {
+        assertEquals("bus", Gares.modeDemande(Station(paris, "bus", "#000000", "38", "38", emptyList())))
+        assertEquals("rer", Gares.modeDemande(Station(paris, "rer", "#E2231A", "A", "A", emptyList())))
+        assertNull(Gares.modeDemande(null))
+    }
+
     @Test fun `a time is « à quai », minutes, or the hour past an hour`() {
         assertEquals("à quai", Gares.attente(0, "17:42"))
         assertEquals("7 min", Gares.attente(7, "17:49"))
