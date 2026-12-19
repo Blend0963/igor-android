@@ -617,7 +617,7 @@ class MoteurChercher(
             val ici = etat.carte.position.value?.point ?: etat.carte.camera.value?.centre
             val t = horloge()
             if (ici != null) {
-                val traficVoulu = Calque.TRAFIC in etat.carte.reglages.value.calques
+                val traficVoulu = Calque.TRAFIC in work.igor.commun.explorer.ModeSport.calquesMontres(etat.carte.reglages.value)
                 val bouge = traficOu?.let { Distance.metres(it, ici) > 8000 } ?: true
                 if (traficVoulu && (bouge || t - traficA > 5 * 60_000L)) {
                     traficA = t; traficOu = ici

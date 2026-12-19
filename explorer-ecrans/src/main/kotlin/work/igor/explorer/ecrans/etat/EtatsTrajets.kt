@@ -76,6 +76,10 @@ class EtatSentiers {
     var zone: ZoneId = ZoneId.systemDefault()
     /** Les sentiers des carreaux de la vue (calque « Sentiers »). */
     val visibles = MutableStateFlow<List<Sentier>>(emptyList())
+    /** Les pistes de ski des carreaux de la vue (calque « Pistes ») et la piste touchée (Igor Sport, croquis 148). */
+    val pistes = MutableStateFlow<List<work.igor.commun.explorer.Piste>>(emptyList())
+    val piste = MutableStateFlow<work.igor.commun.explorer.Piste?>(null)
+    val pistesAvis = MutableStateFlow<String?>(null)
     /** Le sentier balisé touché, et sa fiche (trails/info). */
     val choisi = MutableStateFlow<Sentier?>(null)
     val sentier = MutableStateFlow<SentierInfo?>(null)
@@ -104,13 +108,14 @@ class EtatSentiers {
 
     private fun change(l: List<TraceGpx>) { gardees.value = l; range(l) }
 
-    fun choisisSentier(s: Sentier) { choisi.value = s; trace.value = null; sentier.value = null; ficheMot.value = "Fiche du sentier…"; oublieProfil() }
+    fun choisisPiste(p: work.igor.commun.explorer.Piste) { oublie(); piste.value = p }
+    fun choisisSentier(s: Sentier) { piste.value = null; choisi.value = s; trace.value = null; sentier.value = null; ficheMot.value = "Fiche du sentier…"; oublieProfil() }
     /** Un tracé choisi (masqué, il se réaffiche : on vient de le demander). */
     fun choisisTrace(t: TraceGpx) {
         val vu = if (!t.visible && t in gardees.value) TracesGardees.change(gardees.value, t, visible = true).also { change(it.first) }.second else t
-        trace.value = vu; choisi.value = null; sentier.value = null; ficheMot.value = null; oublieProfil()
+        trace.value = vu; piste.value = null; choisi.value = null; sentier.value = null; ficheMot.value = null; oublieProfil()
     }
-    fun oublie() { choisi.value = null; trace.value = null; sentier.value = null; ficheMot.value = null; oublieProfil() }
+    fun oublie() { piste.value = null; choisi.value = null; trace.value = null; sentier.value = null; ficheMot.value = null; oublieProfil() }
     private fun oublieProfil() { profil.value = null; profilMot.value = null; igor.value = null }
 
     fun titre(): String = trace.value?.nom ?: choisi.value?.let { listOf(it.ref, it.nom).filter(String::isNotBlank).joinToString(" · ") }?.ifBlank { null } ?: "Sentier balisé"

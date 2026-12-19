@@ -135,11 +135,11 @@ class EtatTest {
         assertTrue(Calque.RELIEF in c.calques)
         e.guidage.actif.value = true; runCurrent()
         assertTrue(Calque.RELIEF in c.calques)
-        // Coupé de nouveau : les courbes s'en vont ; les sentiers suivent leur seul calque.
+        // Coupé de nouveau : les courbes s'en vont ; la couche raster des sentiers ne revient jamais (sentiers vectoriels).
         e.carte.bascule(Calque.RELIEF, false); runCurrent()
         assertEquals(false, c.randonnee?.courbes)
         e.carte.bascule(Calque.SENTIERS, true); runCurrent()
-        assertEquals(work.igor.commun.explorer.VueRandonnee(sentiers = true, courbes = false), c.randonnee)
+        assertEquals(work.igor.commun.explorer.VueRandonnee(sentiers = false, courbes = false), c.randonnee)
     }
 
     @Test fun `the route colours take the light the map shows, never AUTO`() = runTest {

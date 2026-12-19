@@ -108,11 +108,13 @@ private val PAS_DE_DISTANCE = setOf("salle", "natation")
  */
 @Composable
 fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie? = null, onFiltre: (Categorie?) -> Unit = {},
-             onApercu: ((String) -> Unit)? = null, onEnvoyerGpx: (() -> Unit)? = null, onPlus: (() -> Unit)? = null, onSeance: (String) -> Unit) {
+             onApercu: ((String) -> Unit)? = null, onEnvoyerGpx: (() -> Unit)? = null, onPlus: (() -> Unit)? = null,
+             onIgorSport: ((PageSport) -> Unit)? = null, onSeance: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Sport", null, etatCourt(d.montre, zone, batterie = false))
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
+            onIgorSport?.let { EntreesIgorSport(it) }
             onEnvoyerGpx?.let { work.igor.telephone.coeur.Bouton("Envoyer un GPX à la montre", it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) }
             // L'aperçu santé n'est pas une séance de sport (le site ne le met plus dans la liste ; un cache d'avant, si).
             val seances = d.liste?.seances.orEmpty().filter { it.type.groupe != "sante" }

@@ -49,6 +49,8 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     val voix = EtatVoix()
     val transports = EtatTransports()
     val sentiers = EtatSentiers()
+    /** La course contre le fantôme sur un sentier ou un tracé (Igor Sport). */
+    val course = CourseFantome()
     val souvenirs = EtatSouvenirs()
     val trajets = EtatTrajets()
     val trajetEnCours = EtatTrajetEnCours()

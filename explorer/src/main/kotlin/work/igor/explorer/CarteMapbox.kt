@@ -74,6 +74,7 @@ import work.igor.commun.explorer.CalquesPoints
 import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Epingles
+import work.igor.commun.explorer.ModeSport
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.LieuxEnRoute
 import work.igor.commun.explorer.Gares
@@ -340,7 +341,8 @@ class CarteMapbox(
      * est refusée sans dommage (une erreur rendue, ou levée : dans les deux cas les suivantes sont posées quand même).
      */
     private fun recolore(s: Style) {
-        for ((nom, v) in if (noire) PaletteExplorer.configNoire() else PaletteExplorer.configStandard(eclairage)) {
+        // L'écran déporté en « Igor noir » l'emporte ; sinon le mode de la carte (Ville ou Sport).
+        for ((nom, v) in if (noire) PaletteExplorer.configNoire() else ModeSport.config(sport, eclairage)) {
             runCatching {
                 val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
                 s.setStyleImportConfigProperty("basemap", nom, valeur)
@@ -420,7 +422,10 @@ class CarteMapbox(
         regle(s, Epingles.CALQUE_ARRETS, "visibility", visible(Epingles.arretsVisibles(eteintes)))
         regle(s, Epingles.CALQUE_ARRETS, "icon-image", valeur(Epingles.imageArrets(insignes).toString()))
         regle(s, Epingles.CALQUE_VUES, "visibility", visible(Epingles.vuesVisibles(eteintes)))
-        regle(s, Epingles.CALQUE_SOMMETS, "visibility", visible(Epingles.sommetsVisibles(eteintes)))
+        regle(s, Epingles.CALQUE_SOMMETS, "visibility", visible(ModeSport.sommetsVisibles(eteintes, sport)))
+        val (zoomSommets, tailleSommets) = ModeSport.sommets(sport)
+        regle(s, Epingles.CALQUE_SOMMETS, "minzoom", Value.valueOf(zoomSommets))
+        regle(s, Epingles.CALQUE_SOMMETS, "text-size", Value.valueOf(tailleSommets))
         regle(s, Epingles.CALQUE_SOMMETS, "text-color", Value.valueOf(if (clair) "#28323d" else "#e9e4da"))
         regle(s, Epingles.CALQUE_SOMMETS, "text-halo-color", Value.valueOf(if (clair) "#ffffff" else "#07080a"))
         val taille = valeur(CalquesPoints.tailleEpingles(enVoiture))
@@ -507,6 +512,21 @@ class CarteMapbox(
                 s.removeStyleSource(RELIEF)
             }
         }
+    }
+
+    /**
+     * Ville ou Sport (croquis 148) : le style Standard réglé de nouveau sans le recharger (ModeSport.config), les
+     * sommets, puis la caméra : penchée à 65° en Sport et tenue à tout zoom, rendue à la loi du zoom en Ville, en
+     * [ModeSport.DUREE_BASCULE_MS]. Pas essayé ici (pas de jeton Mapbox) : à voir sur le vrai téléphone.
+     */
+    private var sport = false
+    override fun modeSport(oui: Boolean) {
+        if (sport == oui) return
+        sport = oui
+        style?.let { s -> if (!secours) recolore(s) else regleLeFond(s) }
+        inclinaison.sport(oui, zoomCourant())
+        if (suivi) suis()
+        else carte.easeTo(CameraOptions.Builder().pitch(inclinaison.voulue(zoomCourant())).build(), mapAnimationOptions { duration(ModeSport.DUREE_BASCULE_MS) })
     }
 
     // --- la caméra ---

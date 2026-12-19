@@ -106,6 +106,9 @@ val Barlow = FontFamily(
     Font(R.font.barlow_medium, FontWeight.Medium),
 )
 
+/** Barlow Condensed italique : la police du mode Sport (croquis 148). Licence OFL, comme Barlow. */
+val BarlowSport = FontFamily(Font(R.font.barlow_condensed_semibold_italic, FontWeight.SemiBold, androidx.compose.ui.text.font.FontStyle.Italic))
+
 /** L'œil d'Igor : l'anneau rouge et sa pupille (même dessin que le croquis : anneau 36/256, pupille 46/256). */
 @Composable
 fun Oeil(taille: Dp = 20.dp, modifier: Modifier = Modifier) {

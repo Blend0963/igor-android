@@ -37,6 +37,8 @@ class CarteFactice : Carte {
     override fun calques(actifs: Set<Calque>) { calques = actifs; journal += "calques ${actifs.sorted()}" }
     var satellite: Boolean = false; private set
     override fun vueSatellite(oui: Boolean) { satellite = oui; journal += "satellite $oui" }
+    var sport: Boolean? = null; private set
+    override fun modeSport(oui: Boolean) { sport = oui; journal += "sport $oui" }
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
     override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
     override fun nord() { journal += "nord" }

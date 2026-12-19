@@ -59,6 +59,15 @@ class Inclinaison(
         return voulue(zoom)
     }
 
+    /**
+     * Le mode Sport (croquis 148) : la carte tenue à [penchee] degrés à tout zoom (plus que la loi : jamais lâchée en
+     * zoomant ni en dézoomant ; un geste ou le bouton la reprennent) ; la Ville lâche tout et rend la loi du zoom.
+     */
+    fun sport(oui: Boolean, zoom: Double, penchee: Double = ModeSport.INCLINAISON): Double {
+        if (oui) { tenue = penchee.coerceIn(0.0, MAX); forcee = true } else lache()
+        return voulue(zoom)
+    }
+
     private fun lache() { tenue = null; forcee = false }
 
     companion object {
