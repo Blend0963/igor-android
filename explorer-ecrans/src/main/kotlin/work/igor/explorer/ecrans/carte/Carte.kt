@@ -145,6 +145,8 @@ enum class Orientation { NORD, ROUTE }
 enum class Couche {
     ZONE,
     SENTIERS,
+    /** Les pistes de ski et les remontées (Igor Sport, croquis 148), au-dessus des sentiers. */
+    PISTES,
     /** Mes tracés GPX (EtatSentiers.gardees) : à part des sentiers balisés, chacun dans sa couleur. */
     TRACES_GPX,
     TRANSPORTS_LIGNES,

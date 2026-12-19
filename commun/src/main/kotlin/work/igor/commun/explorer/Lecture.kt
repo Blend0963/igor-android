@@ -193,6 +193,18 @@ object Lecture {
         })
     }
 
+    /** Les pistes de ski d'un carré (croquis 148) : une sorte inconnue est oubliée ; la couleur vient de [Pistes]. */
+    fun pistes(e: JsonElement): PistesTuile {
+        val o = e.obj()
+        val g = o["geojson"] as? JsonObject ?: JsonObject(emptyMap())
+        return PistesTuile(o.bool("pending"), g.arr("features").mapNotNull { f ->
+            val (geo, p) = feature(f) ?: return@mapNotNull null
+            val sorte = Pistes.sorte(p.s("sorte")) ?: return@mapNotNull null
+            val traces = lignes(geo).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            Piste(p.s("id").orEmpty().take(24), p.s("nom").orEmpty().take(60), sorte, Pistes.niveau(p.s("niveau")), p.s("remontee").orEmpty().take(20), traces)
+        })
+    }
+
     fun sentierInfo(e: JsonElement): SentierInfo? {
         val t = e.obj()["trail"] as? JsonObject ?: return null
         val infos = t.filterKeys { it !in setOf("id", "km_seen", "network_label") }.mapNotNull { (k, v) -> texte(v)?.let { k to it } }.toMap()

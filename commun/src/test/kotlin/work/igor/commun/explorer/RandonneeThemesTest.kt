@@ -26,13 +26,14 @@ class RandonneeThemesTest {
         assertEquals(8, SentiersWaymarked.ZOOM_MIN)
         assertEquals(17, SentiersWaymarked.ZOOM_MAX)
         assertEquals(256, SentiersWaymarked.TUILE)
-        assertEquals("Sentiers : © Waymarked Trails, données © OpenStreetMap", SentiersWaymarked.ATTRIBUTION)
+        assertEquals("Sentiers et pistes : données © OpenStreetMap", SentiersWaymarked.ATTRIBUTION)
     }
 
     @Test fun `la couche se montre quand le calque Sentiers est allume ou le theme Randonnee choisi`() {
         assertFalse(SentiersWaymarked.visible(calqueSentiers = false, themeRandonnee = false))
-        assertTrue(SentiersWaymarked.visible(calqueSentiers = true, themeRandonnee = false))
-        assertTrue(SentiersWaymarked.visible(calqueSentiers = false, themeRandonnee = true))
+        // Igor Sport (croquis 148) : plus de raster, les sentiers sont vectoriels.
+        assertFalse(SentiersWaymarked.visible(calqueSentiers = true, themeRandonnee = false))
+        assertFalse(SentiersWaymarked.visible(calqueSentiers = false, themeRandonnee = true))
         // Les courbes de niveau : avec le thème Randonnée seulement, dès le zoom 12, sur le fond Mapbox.
         assertEquals(12.0, SentiersWaymarked.COURBES_ZOOM, 0.0)
         assertEquals("mapbox://mapbox.mapbox-terrain-v2", SentiersWaymarked.COURBES_SOURCE)

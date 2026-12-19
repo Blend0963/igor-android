@@ -4,6 +4,7 @@ package work.igor.commun.explorer
 enum class Calque(val cle: String, val nom: String, val detail: String) {
     TRAFIC("trafic", "Trafic", "bouchons en direct"),
     SENTIERS("sentiers", "Sentiers de randonnée", "GR, GRP, PR"),
+    PISTES("pistes", "Pistes de ski", "couleur de la difficulté, remontées"),
     RELIEF("relief", "Relief et altitudes", "relief 3D, ombrage, courbes ; coupé à chaque ouverture"),
     TRANSPORTS("transports", "Transports en commun", "lignes, arrêts, gares"),
     SOUVENIRS("souvenirs", "Souvenirs", "vos photos, là où elles ont été prises"),

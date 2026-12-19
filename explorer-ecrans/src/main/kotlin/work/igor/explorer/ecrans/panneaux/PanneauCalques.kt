@@ -93,6 +93,7 @@ private fun couleurDe(c: Calque): Color = when (c) {
 private fun pictoDe(c: Calque) = when (c) {
     Calque.TRAFIC -> "traffic-light"
     Calque.SENTIERS -> "hiking"
+    Calque.PISTES -> "ski"
     Calque.RELIEF -> "terrain"
     Calque.TRANSPORTS -> "subway-variant"
     Calque.SOUVENIRS -> "image-multiple"

@@ -63,7 +63,26 @@ fun PanneauSentier(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val s = etat.sentiers
     val choisi by s.choisi.collectAsState()
     val trace by s.trace.collectAsState()
-    if (choisi == null && trace == null) Randonnee(etat, ctx) else Fiche(etat, ctx)
+    val piste by s.piste.collectAsState()
+    val p = piste
+    if (p != null) FichePiste(p) else if (choisi == null && trace == null) Randonnee(etat, ctx) else Fiche(etat, ctx)
+}
+
+/** La piste ou la remontée touchée (Igor Sport, croquis 148) : son nom, sa couleur, sa difficulté et sa sorte. */
+@Composable
+private fun FichePiste(p: work.igor.commun.explorer.Piste) {
+    val couleur = hex(work.igor.commun.explorer.Pistes.couleur(p))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Picto(if (p.sorte == work.igor.commun.explorer.Piste.Sorte.REMONTEE) "gondola" else "ski", couleur, 26.dp)
+        Spacer(Modifier.padding(start = 10.dp))
+        Column(Modifier.weight(1f)) {
+            Texte(work.igor.commun.explorer.Pistes.titre(p), Couleurs.texte, 20.sp)
+            Texte(work.igor.commun.explorer.Pistes.sousTitre(p), Couleurs.pale, 13.sp)
+        }
+        Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(couleur).height(14.dp).padding(horizontal = 7.dp))
+    }
+    Spacer(Modifier.height(10.dp))
+    Texte("Données OpenStreetMap : l'état d'ouverture du jour n'y est pas.", Couleurs.sourd, 12.5.sp)
 }
 
 @Composable

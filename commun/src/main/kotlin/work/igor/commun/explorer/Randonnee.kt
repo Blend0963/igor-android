@@ -1,7 +1,11 @@
 package work.igor.commun.explorer
 
 /**
- * Les sentiers balisés du monde entier par Waymarked Trails (conception GPS du 10 décembre 2026, § 6) : leur couche
+ * Depuis Igor Sport (croquis 148, 19 décembre 2026), la couche raster de Waymarked Trails n'est plus posée : floue de
+ * près, elle cachait les sentiers vectoriels d'igor-geo (Couche.SENTIERS), qui restent seuls, nets à tout zoom, avec
+ * les pistes de ski (Couche.PISTES). [visible] rend toujours faux ; l'adresse reste pour mémoire.
+ *
+ * Avant : les sentiers balisés du monde entier par Waymarked Trails (conception GPS du 10 décembre 2026, § 6) : leur couche
  * « hiking » (données OpenStreetMap, mise à jour chaque jour, sans clé), en surimpression raster du zoom 8 au zoom 17,
  * avec ses écussons de balisage. Les tuiles partent du téléphone vers Waymarked Trails, comme celles de Mapbox (ils
  * voient la zone regardée). Le calque vectoriel d'igor-geo reste pour la fiche du sentier au toucher.
@@ -14,15 +18,19 @@ object SentiersWaymarked {
     const val ZOOM_MIN = 8
     const val ZOOM_MAX = 17
     const val TUILE = 256
-    const val ATTRIBUTION = "Sentiers : © Waymarked Trails, données © OpenStreetMap"
+    const val ATTRIBUTION = "Sentiers et pistes : données © OpenStreetMap"
     const val OPACITE = 0.9
 
     const val COURBES_SOURCE = "mapbox://mapbox.mapbox-terrain-v2"
     const val COURBES_CALQUE = "contour"
     const val COURBES_ZOOM = 12.0
 
-    /** La couche se montre quand le calque Sentiers est allumé ou le thème Randonnée choisi. */
-    fun visible(calqueSentiers: Boolean, themeRandonnee: Boolean): Boolean = calqueSentiers || themeRandonnee
+    /** La couche raster n'est plus jamais montée (les sentiers sont vectoriels). */
+    @Suppress("UNUSED_PARAMETER")
+    fun visible(calqueSentiers: Boolean, themeRandonnee: Boolean): Boolean = false
+
+    /** L'attribution d'OpenStreetMap se montre avec les sentiers ou les pistes. */
+    fun attribution(calques: Set<Calque>): Boolean = Calque.SENTIERS in calques || Calque.PISTES in calques
 
     /** Les courbes de niveau : avec le thème Randonnée. */
     fun courbes(themeRandonnee: Boolean): Boolean = themeRandonnee

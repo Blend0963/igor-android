@@ -64,6 +64,8 @@ class LiaisonTrajets(
         launch { transports() }
         launch { sentiers() }
         launch { dessineSentiers() }
+        launch { pistes() }
+        launch { dessinePistes() }
         launch { dessineTraces() }
         launch { souvenirs() }
         launch { dessineSouvenirs() }
@@ -223,6 +225,48 @@ class LiaisonTrajets(
         }
     }
 
+    // --- pistes de ski (pistes?t=10/x/y, Igor Sport, croquis 148) ---
+    private val tuilesPistes = ConcurrentHashMap<String, Carreau<work.igor.commun.explorer.PistesTuile>>()
+
+    /** Les pistes des carrés de la vue, comme les sentiers : igor-geo les demande à OpenStreetMap en fond, on redemande. */
+    private suspend fun pistes() {
+        val g = geo
+        val s = etat.sentiers
+        combine(allume(Calque.PISTES), etat.carte.camera) { on, cam -> if (on) cam else null }.collectLatest { cam ->
+            if (cam == null || g == null || cam.zoom < work.igor.commun.explorer.Pistes.ZOOM_MIN) { s.pistes.value = emptyList(); s.pistesAvis.value = null; return@collectLatest }
+            delay(DELAI_MS)
+            while (true) {
+                val cles = Carreaux.clesProches(vue(cam), work.igor.commun.explorer.Pistes.ZOOM, work.igor.commun.explorer.Pistes.MAX_CARREAUX)
+                val attend = carreaux(tuilesPistes, cles, work.igor.commun.explorer.Pistes.REESSAI_MS, surErreur = {}) { k ->
+                    val t = Lecture.pistes(g.get("pistes", mapOf("t" to k)))
+                    t.enAttente to t
+                }
+                s.pistes.value = cles.mapNotNull { tuilesPistes[it]?.donnees }.flatMap { it.pistes }
+                s.pistesAvis.value = if (attend) work.igor.commun.explorer.Pistes.CHARGEMENT else null
+                if (!attend) break
+                delay(work.igor.commun.explorer.Pistes.REESSAI_MS)
+            }
+        }
+    }
+
+    /** Chaque piste dans la couleur de sa difficulté, les remontées en pointillé ; la piste touchée en halo. */
+    private suspend fun dessinePistes() {
+        val s = etat.sentiers
+        val zoom = etat.carte.camera.map { Math.floor((it?.zoom ?: 14.0) * 2) / 2 }.distinctUntilChanged()
+        combine(s.pistes, s.piste, zoom) { _, _, z -> z }.collect { z ->
+            val choisie = s.piste.value?.id
+            val large = work.igor.commun.explorer.Pistes.largeur(z)
+            carte.lignes(Couche.PISTES, s.pistes.value.flatMapIndexed { i, p ->
+                val couleur = work.igor.commun.explorer.Pistes.couleur(p)
+                p.traces.mapIndexed { j, tr ->
+                    LigneCarte("p-$i-$j-${p.id}", tr, couleur, if (p.id == choisie) large * 1.6f else large,
+                        pointillee = work.igor.commun.explorer.Pistes.pointillee(p), halo = p.id == choisie,
+                        lisere = work.igor.commun.explorer.Pistes.lisere(p), texte = work.igor.commun.explorer.Pistes.texte(p, z))
+                }
+            })
+        }
+    }
+
     /** Mes tracés GPX affichés, sur leur couche, chacun dans sa couleur sur un liseré blanc ; le tracé choisi en halo. */
     private suspend fun dessineTraces() {
         val s = etat.sentiers
@@ -343,6 +387,7 @@ class LiaisonTrajets(
         when (val t = etat.sentierSous(p)) {
             is SentierSous.Trace -> etat.sentiers.choisisTrace(t.trace)
             is SentierSous.Balise -> etat.sentiers.choisisSentier(t.sentier)
+            is SentierSous.Piste -> etat.sentiers.choisisPiste(t.piste)
             null -> return
         }
         etat.panneaux.ouvre(Panneau.SENTIER)
@@ -369,6 +414,8 @@ class LiaisonTrajets(
 sealed interface SentierSous {
     data class Trace(val trace: work.igor.commun.explorer.TraceGpx) : SentierSous
     data class Balise(val sentier: Sentier) : SentierSous
+    /** Une piste de ski ou une remontée (Igor Sport, croquis 148). */
+    data class Piste(val piste: work.igor.commun.explorer.Piste) : SentierSous
 }
 
 /**
@@ -382,6 +429,11 @@ fun ExplorerEtat.sentierSous(p: work.igor.commun.explorer.PointGeo): SentierSous
     val gardees = sentiers.gardees.value.filter { it.visible }
     val gardes = gardees.mapIndexed { i, t -> Sentier("gpx-$i", t.nom, "", "", t.couleur, t.lignes) }
     Sentiers.touche(p, gardes, tol)?.let { g -> gardees.getOrNull(g.id.removePrefix("gpx-").toInt())?.let { return SentierSous.Trace(it) } }
+    // Les pistes d'abord : sur un domaine skiable, c'est elles qu'on vise.
+    if (Calque.PISTES in carte.reglages.value.calques) {
+        val pistes = sentiers.pistes.value
+        Sentiers.touche(p, pistes.map(work.igor.commun.explorer.Pistes::commeSentier), tol)?.let { s -> pistes.firstOrNull { it.id == s.id }?.let { return SentierSous.Piste(it) } }
+    }
     if (Calque.SENTIERS !in carte.reglages.value.calques) return null
     return Sentiers.touche(p, sentiers.visibles.value, tol)?.let(SentierSous::Balise)
 }
