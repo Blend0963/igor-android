@@ -183,6 +183,23 @@ class EtatGuidageTest {
         assertFalse(e.vue(Ambiance(t0 + 31_000, relais = relais, telephonePresent = false)).rouvrir)
     }
 
+    @Test fun `after Rouvrir the button waits 30 s for the phone, then says nothing came, and a guided trame clears it`() {
+        val e = etat()
+        e.recoit(Trames.guidee(1), t0)
+        assertTrue(e.vue(Ambiance(t0 + 21_000)).rouvrir)
+        e.rouvre(t0 + 22_000)
+        val attente = e.vue(Ambiance(t0 + 23_000))
+        assertFalse(attente.rouvrir)
+        assertEquals(EtatGuidage.ROUVERTE_ATTENTE, attente.interrompu!!.raison)
+        val apres = e.vue(Ambiance(t0 + 53_000))
+        assertTrue(apres.rouvrir)
+        assertEquals(EtatGuidage.ROUVERTE_RIEN, apres.interrompu!!.raison)
+        e.recoit(Trames.guidee(2), t0 + 54_000)
+        assertEquals(EtatColonne.Guide, e.vue(Ambiance(t0 + 54_500)).etat)
+        // La trame revenue efface la réouverture : une nouvelle coupure repart du message ordinaire.
+        assertEquals("La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…).", e.vue(Ambiance(t0 + 80_000)).interrompu!!.raison)
+    }
+
     @Test fun `the relay failing leaves the cut trip`() {
         val e = etat()
         e.recoit(Trames.guidee(1), t0)

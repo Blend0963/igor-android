@@ -23,7 +23,7 @@ import java.time.ZoneId
 
 /** « Mises à jour » (croquis 66) : chaque état de l'écran, valeurs inventées. Aucun jeton, aucune adresse dans les captures. */
 class MajShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private val zone = ZoneId.of("Europe/Paris")
     /** Le 5 décembre 2026 à 21:56, heure de Paris. */

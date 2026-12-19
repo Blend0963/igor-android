@@ -8,7 +8,7 @@ import work.igor.commun.ServiceKey
 
 /** « Réglages d'Igor », clés des services (plan 2026-12-03-reglages-cles), clés inventées : seulement « réglée » ou non. */
 class ReglagesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 3000))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 3000)))
 
     private val keys = listOf(
         ServiceKey("mapbox_public_token", "Mapbox (jeton public)", "Carte", true),

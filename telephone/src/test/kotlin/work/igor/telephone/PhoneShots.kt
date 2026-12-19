@@ -27,7 +27,7 @@ import work.igor.telephone.actions.CarPhoneView
 
 /** « Ce qu'Igor peut faire sur ce téléphone » (téléphone seulement), long pour la montrer entière. */
 class AbilitiesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 5400))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 5400)))
 
     private val off = AbilitiesInfo(
         rows = Capability.entries.map { AbilityRow(it, on = false, granted = false) },
@@ -87,7 +87,7 @@ class AbilitiesShots {
 
 /** Le choix des applications ignorées : celles de départ cochées, puis les autres. */
 class IgnoredAppsShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     @Test fun choix() = paparazzi.snapshot {
         IgnoredAppsChooser(listOf(
@@ -130,14 +130,14 @@ private object CarSample {
 }
 
 class CarPhone1024Shots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = RADIO_1024)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(RADIO_1024))
     @Test fun appelEntrant() = paparazzi.snapshot { CarPhoneView(CarSample.ringing, CarPhoneActions()) }
     @Test fun recherche() = paparazzi.snapshot { CarPhoneView(CarSample.search, CarPhoneActions()) }
     @Test fun confirmation() = paparazzi.snapshot { CarPhoneView(CarSample.confirm, CarPhoneActions()) }
 }
 
 class CarPhone1280Shots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = RADIO_1280)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(RADIO_1280))
     @Test fun appelEntrant() = paparazzi.snapshot { CarPhoneView(CarSample.ringing, CarPhoneActions()) }
     @Test fun enCommunication() = paparazzi.snapshot { CarPhoneView(CarSample.inCall, CarPhoneActions()) }
     @Test fun horsVoiture() = paparazzi.snapshot { CarPhoneView(CarSample.away, CarPhoneActions()) }

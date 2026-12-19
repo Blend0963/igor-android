@@ -16,7 +16,7 @@ import org.junit.Test
 import work.igor.commun.VoiceLevel
 
 class AskShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     /** Over another, light application, without a veil (croquis 53): the application stays as it is. */
     @Composable private fun Over(state: AskState, voice: VoiceLevel = VoiceLevel.Quiet) =
@@ -36,6 +36,6 @@ class AskShots {
 }
 
 class DisarmShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
     @Test fun code() = paparazzi.snapshot { DisarmView("4321", "Code faux. Encore 2 essais." to false, false, {}, {}) }
 }

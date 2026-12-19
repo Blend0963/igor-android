@@ -30,7 +30,7 @@ import org.junit.Test
  * trait rouge), la descente de l'œil, l'onde qui monte depuis la barre, et « mouvements réduits » (un fondu).
  */
 class OuvertureShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     /** Un accueil d'Igor simulé (une « Bonsoir », deux pastilles allumées, la barre « Demander à Igor »). */
     @Composable private fun accueil() {

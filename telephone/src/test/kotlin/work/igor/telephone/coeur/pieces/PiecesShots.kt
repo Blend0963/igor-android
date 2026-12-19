@@ -50,7 +50,7 @@ private fun Reponse(c: Composition, actif: Boolean = true) {
 }
 
 class PiecesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = TELEPHONE)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(TELEPHONE))
 
     @Test fun meteo() = paparazzi.snapshot { Reponse(ExemplesPieces.lu("meteo")) }
     @Test fun meteoIndisponible() = paparazzi.snapshot { Reponse(ExemplesPieces.lu("meteo-indisponible")) }
@@ -73,7 +73,7 @@ class PiecesShots {
 }
 
 class PiecesTabletteShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = TABLETTE)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(TABLETTE))
 
     @Test fun tablette() = paparazzi.snapshot {
         val m = ExemplesPieces.lu("meteo")

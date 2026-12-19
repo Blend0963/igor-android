@@ -62,7 +62,7 @@ private object Donnees {
 
 /** Les pages entières (un écran très haut, pour tout voir d'un coup). */
 class MeteoShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 4200))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 4200)))
     private val zone = Donnees.zone
     private val maintenant = Donnees.maintenant
     private val maison = Donnees.maison
@@ -85,7 +85,7 @@ class MeteoShots {
 
 /** La recherche d'un lieu et la page sans position, sur un écran ordinaire. */
 class MeteoFeuillesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
     private val maintenant = Donnees.maintenant
 
     @Test fun ajouterUnLieu() = paparazzi.snapshot {
@@ -106,7 +106,7 @@ class MeteoFeuillesShots {
 
 /** Sans le site : la dernière lecture gardée, avec sa ligne discrète (application sans la maison). */
 class MeteoHorsLigneShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     @Test fun maisonHorsLigne() = paparazzi.snapshot {
         MeteoVue(EtatMeteoEcran(Donnees.onglets, "maison", mapOf("maison" to PageMeteo.Prete(Donnees.maison, "Maison", Donnees.maintenant - 3 * 3_600_000, horsLigne = true))),

@@ -121,6 +121,17 @@ abstract class CapturesDegrade(config: DeviceConfig) {
         assertEquals(listOf("Continuer avec Waze"), c)
     }
 
+    /** Croquis 144 : « Rouvrir la carte » et Waze ensemble, chacun à sa taille (aucun écrasé). */
+    @Test fun degradeAvecRouvrir() {
+        val c = capture({ m -> assertTrue(ColonneSansTelephone(degrade.copy(rouvrir = true), wazeInstalle = true, {}, {}, m, onRouvrir = {})) }, { Vide(it) })
+        assertEquals(listOf(TextesDegrade.ROUVRIR, "Continuer avec Waze"), c)
+    }
+
+    @Test fun interrompuAvecRouvrir() {
+        val c = capture({ ColonneInterrompue(interrompu, wazeInstalle = true, {}, {}, it, onRouvrir = {}) }, { Vide(it) })
+        assertEquals(listOf(TextesDegrade.ROUVRIR, "Continuer avec Waze", "Arrêter"), c)
+    }
+
     @Test fun degradeSansWaze() {
         val c = capture({ ColonneDegradee(degrade.copy(trame = degrade.trame!!.copy(radar = null)), wazeInstalle = false, {}, it) }, { Vide(it) })
         assertFalse(c.contains("Continuer avec Waze"))

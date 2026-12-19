@@ -10,7 +10,7 @@ import work.igor.commun.montre.ReglagesMontre
 
 /** « Importer l'historique de Gadgetbridge » : des chiffres inventés, aucune donnée réelle. */
 class ImportGadgetbridgeShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private val enCours = EtatImport(PhaseImport.Envoi, total = 2_744, envoyes = 1_180, dejaLa = 40, seances = 34, nuits = 124,
         suivis = 1_022, jours = 61, erreurs = 1)
@@ -33,7 +33,7 @@ class ImportGadgetbridgeShots {
 
 /** Le bouton, dans les réglages de la montre (la page entière). */
 class ImportGadgetbridgeReglagesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 7000))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 7000)))
 
     @Test fun boutonDansLesReglages() = paparazzi.snapshot {
         Cadre { MontreReglagesVue(MaquetteMontre.appairee, ReglagesMontre(), MaquetteMontre.site, MaquetteMontre.h, MaquetteMontre.zone, ActionsMontre(onImporter = {})) }

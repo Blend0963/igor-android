@@ -10,7 +10,7 @@ import work.igor.connect.contrat.FichierMontre
 
 /** « Diagnostic de la montre » et l'état « en charge » dans les réglages : des valeurs inventées, aucune donnée réelle. */
 class DiagnosticMontreShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
     private val m = MaquetteMontre
 
     private val diagnostic = Diagnostic(
