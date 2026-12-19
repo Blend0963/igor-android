@@ -12,7 +12,7 @@ import work.igor.telephone.horsligne.BandeauMaison
 
 /** L'application sans la maison (11 décembre 2026) : le bandeau fin, une fois, et la page du tableau qui attend seule. */
 class SansLaMaisonShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     @Test fun bandeauSiteInjoignable() = paparazzi.snapshot {
         Column {

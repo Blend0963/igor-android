@@ -31,7 +31,7 @@ import java.time.ZonedDateTime
 
 /** Le chantier « agenda et notes » : les vues Semaine et Mois, le filtre, l'agenda dans le tableau, « Me le rappeler ». Données inventées. */
 class AgendaNotesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private val zone = ZoneId.of("Europe/Paris")
     private fun le(j: Int, h: Int, m: Int = 0) = ZonedDateTime.of(2026, 12, j, h, m, 0, 0, zone).toInstant().toEpochMilli()

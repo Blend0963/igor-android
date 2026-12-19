@@ -45,7 +45,7 @@ import java.time.ZonedDateTime
 
 /** Les pages du cœur (croquis 70 et 71, version téléphone), avec des données inventées. */
 class CoeurShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private val zone = ZoneId.of("Europe/Paris")
     private val maintenant = ZonedDateTime.of(2026, 12, 5, 10, 0, 0, 0, zone).toInstant().toEpochMilli()

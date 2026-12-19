@@ -9,7 +9,7 @@ import work.igor.commun.montre.ModeCouleur
 
 /** Les demandes 8, 9 et 10 du 10 décembre 2026 : la nuit choisie et son détail, la séance renommée, l'aperçu du tracé. */
 class DetailsMontreShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
     private val m = MaquetteMontre
     private val sante = DonneesSante(m.appairee, m.resume, zonesMax = 188, direct = m.direct)
     /** La course renommée, la randonnée rangée en « Marche » : le titre et la catégorie dans la liste. */
@@ -39,7 +39,7 @@ class DetailsMontreShots {
 
 /** Les mêmes pages en entier (un écran très haut). */
 class DetailsMontreLonguesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 5600))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 5600)))
     private val m = MaquetteMontre
 
     @Test fun nuitEntiere() = paparazzi.snapshot {

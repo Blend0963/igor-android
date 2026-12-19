@@ -13,7 +13,7 @@ import kotlin.math.sin
 
 /** M2 : les options de la montre (la maison au poignet), « Trouver le téléphone », le retour sur le mur. Valeurs inventées. */
 class PoignetShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 5600))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 5600)))
     private val m = MaquetteMontre
     private val tuiles = listOf(TuileChoix("light.salon", "Salon"), TuileChoix("light.cuisine", "Cuisine"), TuileChoix("cover.volet", "Volet du bureau"),
         TuileChoix("scene.soir", "Soirée"), TuileChoix("switch.cafe", "Cafetière"), TuileChoix("fan.chambre", "Ventilateur"), TuileChoix("light.entree", "Entrée"))
@@ -27,13 +27,13 @@ class PoignetShots {
 }
 
 class PoignetEcransShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     @Test fun trouverLeTelephone() = paparazzi.snapshot { TrouverVue {} }
 }
 
 class RetourMurShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.NEXUS_10)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.NEXUS_10))
 
     // Une boucle inventée, quelque part dans les Alpes.
     private val boucle = (0..120).map { i ->

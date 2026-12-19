@@ -43,7 +43,7 @@ import java.time.ZonedDateTime
  */
 @OptIn(ExperimentalGlanceRemoteViewsApi::class)
 class WidgetsShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 1720, screenWidth = 1080), appCompatEnabled = false)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 1720, screenWidth = 1080)), appCompatEnabled = false)
 
     private val zone = ZoneId.of("Europe/Paris")
     private fun a(j: Int, h: Int, m: Int = 0) = ZonedDateTime.of(2026, 12, j, h, m, 0, 0, zone).toInstant().toEpochMilli()

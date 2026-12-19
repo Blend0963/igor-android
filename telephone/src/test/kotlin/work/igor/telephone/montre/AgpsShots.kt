@@ -11,7 +11,7 @@ import work.igor.connect.contrat.ResultatAgps
 
 /** « Données satellites (AGPS) » : chemins et dates inventés. */
 class AgpsShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private val t = 1_796_500_000_000L
     private val h = 3_600_000L
@@ -32,7 +32,7 @@ class AgpsShots {
 
 /** Le bouton, dans les réglages de la montre (la page entière). */
 class AgpsReglagesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 7000))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 7000)))
 
     @Test fun boutonDansLesReglages() = paparazzi.snapshot {
         Cadre { MontreReglagesVue(MaquetteMontre.appairee, ReglagesMontre(), MaquetteMontre.site, MaquetteMontre.h, MaquetteMontre.zone, ActionsMontre(onImporter = {}, onAgps = {})) }

@@ -13,7 +13,7 @@ import work.igor.telephone.position.RelaySettingsView
 
 /** The settings page (plan 5), long enough to show it whole. */
 class SettingsShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 3400))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 3400)))
 
     private val phone = SettingsInfo(
         site = "igor.example", device = "Téléphone", role = "telephone", version = "0.0.0-local",

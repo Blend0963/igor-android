@@ -15,7 +15,7 @@ private val TABLET = DeviceConfig.NEXUS_7.copy(
 
 /** La tablette sans jaune (cartes-apk.md, point 4) : ni ligne d'état ni avis, un point discret quand la maison n'est pas en direct. */
 class TabletteCalmeShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = TABLET)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(TABLET))
 
     /** Pas en direct, et un refus qui vient d'arriver : aucun texte, seulement le point en haut à gauche. */
     @Test fun pasEnDirect() = paparazzi.snapshot {

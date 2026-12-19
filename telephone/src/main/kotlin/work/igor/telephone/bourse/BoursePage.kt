@@ -158,7 +158,9 @@ fun BoursePage(onRetour: () -> Unit) {
                     Text(e.raison, style = txt.copy(color = IgorColors.pale))
                     Bouton("Réessayer", { scope.launch { etat = Etat.Chargement; relis() } }, Modifier.padding(top = 12.dp))
                 }
-                is Etat.Pret -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 30.dp)) {
+                is Etat.Pret -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 30.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Écran large (pliant ouvert, tablette) : tout dans la même colonne centrée, à la largeur de lecture.
                     Periodes(e.l.periodes, periode) { periode = it }
                     val ligne = e.l.valeurs.firstOrNull { it.nom == choisi }
                     if (ligne != null) Graphique(ligne, serie?.takeIf { it.nom == ligne.nom && it.periode == periode }, serieErreur, periode, bougies) { bougies = it }
@@ -185,7 +187,7 @@ fun BoursePage(onRetour: () -> Unit) {
                             }
                         }
                     }
-                    Text(e.l.note.ifEmpty { "Cours indicatifs, en différé ; pas un conseil." }, style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 12.dp))
+                    Text(e.l.note.ifEmpty { "Cours indicatifs, en différé ; pas un conseil." }, style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.widthIn(max = READING).fillMaxWidth().padding(top = 12.dp))
                 }
             }
         }
@@ -228,7 +230,7 @@ fun BoursePage(onRetour: () -> Unit) {
 
 @Composable
 private fun Periodes(periodes: List<Pair<String, String>>, choisie: String, onChoix: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.widthIn(max = READING).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         periodes.forEach { (k, l) ->
             val oui = k == choisie
             Text(l, style = txt.copy(fontSize = 13.sp, color = if (oui) IgorColors.fond else IgorColors.pale, fontWeight = if (oui) FontWeight.Medium else FontWeight.Normal),
@@ -261,7 +263,10 @@ private fun Graphique(v: LigneBourse, s: SerieBourse?, erreur: String?, periode:
         }
         Spacer(Modifier.height(8.dp))
         when {
-            s != null && s.points.size >= 2 -> Courbe(s, bougies, Modifier.fillMaxWidth().height(180.dp))
+            s != null && s.points.size >= 2 -> androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // La hauteur suit la largeur (pliant ouvert : la courbe ne s'aplatit pas) : 45 %, entre 160 et 300 dp.
+                Courbe(s, bougies, Modifier.fillMaxWidth().height(BourseMesures.hauteurCourbe(maxWidth.value).dp))
+            }
             erreur != null -> Text(erreur, style = txt.copy(color = IgorColors.pale), modifier = Modifier.padding(vertical = 40.dp))
             else -> Text("Lecture de la courbe…", style = txt.copy(color = IgorColors.pale), modifier = Modifier.padding(vertical = 40.dp))
         }
@@ -380,4 +385,9 @@ private fun Petit(t: String, actif: Boolean, onClick: () -> Unit) {
     Box(Modifier.size(44.dp).clickable(role = Role.Button, enabled = actif, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(t, style = txt.copy(fontSize = 17.sp, color = if (actif) IgorColors.texte else IgorColors.sourd))
     }
+}
+
+/** Les mesures de l'écran Bourse qui suivent la taille de l'écran (19 décembre : pliant ouvert et écran partagé). */
+object BourseMesures {
+    fun hauteurCourbe(largeur: Float): Float = (largeur * 0.45f).coerceIn(160f, 300f)
 }

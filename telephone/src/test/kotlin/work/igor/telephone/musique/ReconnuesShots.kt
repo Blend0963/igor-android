@@ -36,7 +36,7 @@ import java.time.ZoneId
  * bandeau. Titres et artistes inventés (ceux du croquis), heure figée au 11 décembre 2026, 18:50.
  */
 class ReconnuesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private val zone = ZoneId.of("Europe/Paris")
     private fun ms(t: String) = LocalDateTime.parse(t).atZone(zone).toInstant().toEpochMilli()
@@ -131,7 +131,7 @@ class ReconnuesShots {
 
 /** La même carte et la fiche sur un petit téléphone (360 × 640 dp). */
 class ReconnuesPetitShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.NEXUS_5.copy(screenWidth = 720, screenHeight = 1280, density = com.android.resources.Density.XHIGH, xdpi = 320, ydpi = 320))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.NEXUS_5.copy(screenWidth = 720, screenHeight = 1280, density = com.android.resources.Density.XHIGH, xdpi = 320, ydpi = 320)))
 
     private val zone = ZoneId.of("Europe/Paris")
     private val maintenant = LocalDateTime.parse("2026-12-11T18:50").atZone(zone).toInstant().toEpochMilli()

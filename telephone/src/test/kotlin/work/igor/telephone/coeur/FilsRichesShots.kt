@@ -19,7 +19,7 @@ import java.time.ZonedDateTime
 
 /** Les fils riches (croquis 77) : texte mis en forme, graphiques, sondages actifs et figés, avec des données inventées. */
 class FilsRichesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 3200))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 3200)))
 
     private val zone = ZoneId.of("Europe/Paris")
     private val maintenant = ZonedDateTime.of(2026, 12, 6, 15, 12, 0, 0, zone).toInstant().toEpochMilli()

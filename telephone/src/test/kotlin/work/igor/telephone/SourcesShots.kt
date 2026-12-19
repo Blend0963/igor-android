@@ -32,13 +32,13 @@ private object Videoprojecteur {
 }
 
 class SourcesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
     @Test fun fiche() = paparazzi.snapshot { Videoprojecteur.Sheet(null) }
     @Test fun page() = paparazzi.snapshot { Videoprojecteur.Sheet("Sources affichées") }
 }
 
 class SourcesTabletteShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.NEXUS_10)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.NEXUS_10))
     @Test fun page() = paparazzi.snapshot { Videoprojecteur.Sheet("Sources affichées") }
 }
 

@@ -178,7 +178,7 @@ internal fun Cadre(contenu: @Composable () -> Unit) {
 }
 
 class MontreShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
     private val m = MaquetteMontre
     private val sante = DonneesSante(m.appairee, m.resume, zonesMax = 188, direct = m.direct)
 
@@ -211,7 +211,7 @@ class MontreShots {
 }
 
 class MontreFoldShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = FOLD_OPEN)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(FOLD_OPEN))
     private val m = MaquetteMontre
     private val sante = DonneesSante(m.appairee, m.resume, zonesMax = 188, direct = m.direct)
 
@@ -222,7 +222,7 @@ class MontreFoldShots {
 
 /** Les pages longues en entier (un écran très haut), pour relire ce qui est sous le pli. */
 class MontreLonguesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 5600))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 5600)))
     private val m = MaquetteMontre
 
     @Test fun reglagesEntier() = paparazzi.snapshot {

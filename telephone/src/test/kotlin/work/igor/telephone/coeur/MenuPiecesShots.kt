@@ -24,7 +24,7 @@ import work.igor.telephone.IgorColors
  * liseré de [MenuDeroulantIgor]). En thème clair puis sombre d'Android : le menu doit être identique et lisible.
  */
 abstract class MenuPiecesShotsBase(nuit: NightMode) {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 700, nightMode = nuit))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 700, nightMode = nuit)))
 
     @Composable private fun menu(photo: Boolean) {
         Box(Modifier.fillMaxSize().background(IgorColors.fond).padding(24.dp)) {

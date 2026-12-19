@@ -239,7 +239,9 @@ fun ContenuVivantWidget(
             // La phrase, dessinée en Barlow avec son mot coloré ; toucher ouvre la conversation.
             val phrase = m?.phrase ?: a.vide
             // Entière (12 décembre) : la plus grande taille qui tient, la bande s'efface s'il le faut ; « … » en dernier recours.
-            val place = DispositionVivant.placePhrase(taille.height.value, meteo != null && disp.bande, rangees.size + slotBourse, alerte) { t -> dessin.lignesDe(phrase, largeur, t) }
+            val seule = rangees.isEmpty() && !avecBourse
+            val place = DispositionVivant.placePhrase(taille.height.value, meteo != null && disp.bande, rangees.size + slotBourse, alerte,
+                if (seule) DispositionVivant.TAILLES_SEULE else DispositionVivant.TAILLES) { t -> dessin.lignesDe(phrase, largeur, t) }
             val img = dessin.phrase(phrase, m?.mot, couleur(ton), largeur, place.lignes, place.taille)
             val hPhrase = img.height / dessin.echelle
             // Les marges sont des espaces à part : en Glance, une marge intérieure serre l'image (déformée par FillBounds).
@@ -248,45 +250,46 @@ fun ContenuVivantWidget(
             // annoncée, l'image rétrécit au lieu d'être coupée à droite (16 décembre : « sans pluie probable avan »).
             Image(ImageProvider(img), phrase, GlanceModifier.fillMaxWidth().height(hPhrase.dp)
                 .clickable(OuvreWidget.conversation()), contentScale = ContentScale.Fit)
-            // La place libre, une fois la phrase et les cases posées : moitié à la météo (bornée), le reste à la bourse ;
-            // chaque bande dessinée à sa vraie hauteur (rien d'étiré), le surplus reste vide en bas.
+            // Le bas (19 décembre) : chaque case sur sa ligne si la place le permet, puis toute la place partagée
+            // pour que les sections aient la même hauteur ; rien de vide en bas (RepartitionVivant).
             val avecBande = meteo != null && place.bande
-            val pose = 24f + 24f + 4f + hPhrase + (if (avecBande) 8f + PlaceLibre.METEO else 0f) + rangees.size * (CASE_DP + 8f) +
-                slotBourse * (PlaceLibre.BOURSE + 8f) + (if (alerte) 4f else 0f) + 2f
-            val hauteurs = PlaceLibre.de(taille.height.value - pose, avecBande, avecBourse)
+            val libre = taille.height.value - (24f + 24f + 4f + hPhrase + (if (alerte) 4f else 0f) + 2f)
+            val plan = RepartitionVivant.de(libre, avecBande, avecBourse, cases)
             if (avecBande) {
-                val b = dessin.bande(meteo!!, largeur, hauteurs.meteo, couleur(ton))
+                val b = dessin.bande(meteo!!, largeur, plan.meteo, couleur(ton))
                 Spacer(GlanceModifier.height(8.dp))
                 Image(ImageProvider(b), "Météo : ${BandeMeteo.temperature(meteo) ?: ""} ${BandeMeteo.titre(meteo)}",
-                    GlanceModifier.fillMaxWidth().height(hauteurs.meteo.dp).clickable(OuvreWidget.meteo(meteo.lieu.cle, jeton)),
+                    GlanceModifier.fillMaxWidth().height(plan.meteo.dp).clickable(OuvreWidget.meteo(meteo.lieu.cle, jeton)),
                     contentScale = ContentScale.Fit)
             }
             if (avecBourse) {
                 val ctx = androidx.glance.LocalContext.current
                 val plusieurs = bourse.size > 1
                 Spacer(GlanceModifier.height(8.dp))
-                Row(GlanceModifier.fillMaxWidth().height(hauteurs.bourse.dp).background(S.carte2).cornerRadius(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(GlanceModifier.fillMaxWidth().height(plan.bourse.dp).background(S.carte2).cornerRadius(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (plusieurs) FlecheTexte("‹", "Valeur précédente", fleche(-1, bourse.size))
                     Box(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                        androidx.glance.appwidget.AndroidRemoteViews(BandeBourse.vues(ctx, bourse, largeur, hauteurs.bourse, dessin, pageBourse), GlanceModifier.fillMaxSize())
+                        androidx.glance.appwidget.AndroidRemoteViews(BandeBourse.vues(ctx, bourse, largeur, plan.bourse, dessin, pageBourse), GlanceModifier.fillMaxSize())
                     }
                     if (plusieurs) FlecheTexte("›", "Valeur suivante", fleche(+1, bourse.size))
                 }
             }
-            rangees.forEach { r ->
-                Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
-                    if (r.size == 1 && r[0].large) Case(r[0], largeur, maintenant, jeton, dessin)
+            plan.rangees.forEachIndexed { k, r ->
+                val h = plan.rangee[k]
+                Spacer(GlanceModifier.height(RepartitionVivant.ECART.dp))
+                Row(GlanceModifier.fillMaxWidth()) {
+                    if (r.size == 1) Case(r[0], largeur, h, seule = true, maintenant, jeton, dessin)
                     else {
                         val w = (largeur - 8f) / 2
                         r.forEachIndexed { i, c ->
                             if (i > 0) Spacer(GlanceModifier.width(8.dp))
-                            Case(c, w, maintenant, jeton, dessin)
+                            Case(c, w, h, seule = false, maintenant, jeton, dessin)
                         }
                     }
                 }
             }
             // Un site plus ancien (paquet v1, sans cases) : les autres moments en une ligne chacun, comme avant.
-            if (rangees.isEmpty() && a.aussi.isNotEmpty() && disp.rangees > 0) Column(GlanceModifier.fillMaxWidth().padding(top = 10.dp)) {
+            if (plan.rangees.isEmpty() && a.aussi.isNotEmpty() && disp.rangees > 0) Column(GlanceModifier.fillMaxWidth().padding(top = 10.dp)) {
                 a.aussi.forEach { o ->
                     Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp).clickable(OuvreWidget.conversation()), verticalAlignment = Alignment.CenterVertically) {
                         Box(GlanceModifier.size(7.dp).background(S.point(o.niveau)).cornerRadius(4.dp)) {}
@@ -300,7 +303,6 @@ fun ContenuVivantWidget(
     }
 }
 
-private const val CASE_DP = 64f
 
 /** Une flèche de la bande Bourse : assez large pour le doigt, pâle. */
 @Composable
@@ -313,25 +315,25 @@ private fun FlecheTexte(t: String, description: String, action: androidx.glance.
 
 /** Une case : son icône (ou l'arc de sa jauge), son titre à la couleur du ton, son texte, sa barre ou sa courbe. */
 @Composable
-private fun Case(c: CaseMoment, largeur: Float, maintenant: Long, jeton: String, dessin: Dessin) {
+private fun Case(c: CaseMoment, largeur: Float, hauteur: Float, seule: Boolean, maintenant: Long, jeton: String, dessin: Dessin) {
     val ton = TonCouleur.de(c)
     val couleurTitre = couleurCase(ton)
     val ouvre = c.ouvre?.let { OuvreWidget.de(it, "", jeton) } ?: OuvreWidget.application()
     val nouvelle = CasesVivant.nouvelle(c, maintenant)
     val fond = if (nouvelle) GlanceModifier else GlanceModifier.background(S.carte2).cornerRadius(14.dp)
-    Box(fond.width(largeur.dp).height(CASE_DP.dp).clickable(ouvre)) {
-        if (nouvelle) Image(ImageProvider(dessin.fondPointille(largeur, CASE_DP, argb(ton))), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+    Box(fond.width(largeur.dp).height(hauteur.dp).clickable(ouvre)) {
+        if (nouvelle) Image(ImageProvider(dessin.fondPointille(largeur, hauteur, argb(ton))), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         Row(GlanceModifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val j = c.jauge
-            val gauche = if (j != null && c.large) 46f else 22f
+            val gauche = if (j != null && seule) 46f else 22f
             if (j != null) Image(ImageProvider(dessin.jauge(j, argb(ton), gauche)), null, GlanceModifier.size(gauche.dp))
             else Image(ImageProvider(icone(c.type)), null, GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(if (ton == TonCouleur.TEXTE) S.pale else couleurTitre))
             Spacer(GlanceModifier.width(10.dp))
-            val courbe = c.large && j != null && j.courbe.size >= 2
+            val courbe = seule && j != null && j.courbe.size >= 2
             val texteW = largeur - 20f - gauche - 10f - if (courbe) COURBE_DP + 8f else 0f
             Column(GlanceModifier.defaultWeight()) {
                 Text(c.titre, style = S.t(16, couleurTitre, FontWeight.Medium), maxLines = 1)
-                if (c.texte.isNotEmpty()) Text(c.texte, style = S.t(12, S.pale), maxLines = if (c.avancement != null) 1 else 2)
+                if (c.texte.isNotEmpty()) Text(c.texte, style = S.t(12, S.pale), maxLines = if (c.avancement != null) 1 else RepartitionVivant.lignesTexte(hauteur))
                 c.avancement?.let { f -> BarreAvancement(texteW, f.toFloat(), couleurTitre) }
             }
             // La petite courbe de la jauge, à droite (12 points au plus).
