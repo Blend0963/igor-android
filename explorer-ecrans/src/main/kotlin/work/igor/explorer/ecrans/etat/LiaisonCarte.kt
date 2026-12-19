@@ -69,7 +69,9 @@ class LiaisonCarte(
         launch {
             val enVoiture = combine(etat.guidage.actif, etat.itineraires.mode) { g, m -> g && m == work.igor.commun.explorer.guidage.ModeTrajet.VOITURE }
             // En route (le trajet en voiture suivi par la caméra) : les lieux de la voiture à tout zoom (LieuxEnRoute).
-            combine(etat.chercher.couche.eteintes, enVoiture, etat.transports.insignes, ec.suivi) { e, v, i, s -> FondVu(e, v, i, LieuxEnRoute.actif(v, s)) }
+            // En Sport, aucun lieu de la ville (demande du 19 décembre) : toutes les familles éteintes.
+            val vus = combine(etat.chercher.couche.eteintes, enVoiture, etat.transports.insignes, ec.suivi) { e, v, i, s -> FondVu(e, v, i, LieuxEnRoute.actif(v, s)) }
+            combine(vus, ec.mode) { f, m -> if (m == ModeCarte.SPORT) FondVu(Famille.entries.toSet(), false, false, false) else f }
                 .distinctUntilChanged().collect { f -> carte.lieuxDuFond(f.eteintes, f.enVoiture, f.insignes, f.enRoute) }
         }
         // Un trajet en cours : le point du véhicule descend, pour voir la route à venir.

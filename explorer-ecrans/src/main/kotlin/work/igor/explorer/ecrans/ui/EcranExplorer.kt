@@ -68,6 +68,8 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     val ecran = androidx.compose.ui.platform.LocalConfiguration.current
     // Relue à chaque recherche (pliage, rotation sans recréer l'activité), pas figée au lancement du moteur.
     val taille by androidx.compose.runtime.rememberUpdatedState(ecran.screenWidthDp to ecran.screenHeightDp)
+    // Ville ou Sport : en Sport, la carte ne montre que les lieux du sport (CarteSportive).
+    LaunchedEffect(ctx) { etat.carte.mode.collect { ctx.carte.sport(it == work.igor.commun.explorer.ModeCarte.SPORT) } }
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte), taille = { taille }).suis() } }
     Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize().carteIci(etat.carte.obstacles)) {
@@ -94,13 +96,17 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
             ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau).masqueLaCarte(etat.carte.obstacles, "feuille"), pied = piedPanneau(p, etat)) { ContenuPanneau(p, etat, ctx) } }
             return@BoxWithConstraints
         }
+        // Igor Sport (croquis 148, puis 149 : une application à part, qui ouvre la carte en Sport ; Explorer reste en Ville).
+        val modeCarte by etat.carte.mode.collectAsState()
+        if (modeCarte == work.igor.commun.explorer.ModeCarte.SPORT) {
+            EcranIgorSport(etat, ctx, haut, largeurMax, largeurPanneau, hauteurPanneau, large && maxHeight < 800.dp) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
+            return@BoxWithConstraints
+        }
         Column(haut.fillMaxWidth()) {
             if (ouvert == Panneau.ITINERAIRES) EnTeteItineraires(etat, Modifier.widthIn(max = largeurMax))
             else BarreRecherche("Où allez-vous ?", onMaison = ctx.actions::maison, onChercher = { etat.panneaux.ouvre(Panneau.RECHERCHE) },
                 onIgor = ctx.actions::parlerAIgor, modifier = Modifier.widthIn(max = largeurMax))
             depart?.let { d -> if (ouvert == null) PastilleDepart(d, System.currentTimeMillis(), etat.itineraires::yAller, etat.guidage::fermeDepart, Modifier.padding(top = 10.dp).widthIn(max = largeurMax)) }
-            val modeCarte by etat.carte.mode.collectAsState()
-            if (ouvert == null) BasculeSport(modeCarte, etat.carte::basculeMode, Modifier.padding(top = 10.dp))
             BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
             BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 8.dp))
         }

@@ -49,6 +49,12 @@ interface IgorPourExplorer {
         work.igor.commun.explorer.guidage.Synthese.Refus(work.igor.commun.explorer.guidage.RefusVoix.SITE_ANCIEN)
     /** Le meilleur passage déjà fait sur ce tracé (POST /site/app/montre/fantome, Igor Sport) ; null : aucun. */
     suspend fun fantome(trace: List<PointGeo>): work.igor.commun.montre.FantomeSport? = null
+    /** Ce que le cœur sait du sport (collection, territoire, casier, Body Battery, agenda, ciel) près de [ici] ; null : rien. */
+    suspend fun sport(ici: PointGeo?): DonneesSport? = null
+    /** Le Training Effect aérobie de la séance de montre commencée après [depuisMs] (moins 10 min), si elle est arrivée. */
+    suspend fun effetEntrainement(depuisMs: Long): Double? = null
+    /** L'application Igor Sport (croquis 149) : séances, casier, collection ; null sans site (captures, essais). */
+    val appliSport: work.igor.commun.sport.SportPourAppli? get() = null
 }
 
 /**
@@ -87,5 +93,28 @@ class IgorDuSite(private val site: work.igor.commun.SiteClient, override val cou
     override suspend fun phrase(d: DemandePhrase): String? = site.phrase(d.question, d.contexte, d.format)
     override suspend fun etats(): List<EntityState> = site.states()
     override suspend fun voix(texte: String) = site.tts(texte)
+    override val appliSport: work.igor.commun.sport.SportPourAppli by lazy { work.igor.commun.sport.SportDuSite(site.porte()) }
     override suspend fun fantome(trace: List<PointGeo>) = work.igor.commun.montre.ClientSport(site.porte()).fantome(trace)
+    override suspend fun effetEntrainement(depuisMs: Long): Double? =
+        work.igor.commun.montre.ClientMontre(site.porte()).seances(null, 5).seances
+            .firstOrNull { it.debut >= depuisMs - 10 * 60_000L }?.teAerobie
+    override suspend fun sport(ici: PointGeo?): DonneesSport {
+        val porte = site.porte()
+        val s = work.igor.commun.montre.ClientSport(porte)
+        val m = work.igor.commun.montre.ClientMontre(porte)
+        val zone = java.time.ZoneId.systemDefault()
+        val auj = java.time.LocalDate.now(zone)
+        suspend fun <T> ou(f: suspend () -> T): T? =
+            try { f() } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null }
+        return DonneesSport(
+            collection = ou { s.collection() },
+            territoire = ou { s.territoire() },
+            casier = ou { s.casier() } ?: emptyList(),
+            // La Body Battery du jour, telle que la montre l'a mesurée (dernier relevé) ; jamais estimée.
+            energie = ou { m.resume(auj, auj) }?.jours?.lastOrNull { it.date == auj.toString() }?.energieFin,
+            occupe = ou { work.igor.commun.coeur.ClientAgenda(porte).evenements(auj, auj) }
+                ?.let { AgendaSport.occupe(it, System.currentTimeMillis(), zone) } ?: emptyList(),
+            heures = ou { m.meteo(ici?.lat, ici?.lon) }?.heures ?: emptyList(),
+        )
+    }
 }

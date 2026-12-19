@@ -220,6 +220,8 @@ private fun Fiche(etat: ExplorerEtat, ctx: ContexteExplorer) {
             else if (wiki == null && site != null) add(Triple("Site", "web") { Sorties.ouvre(contexte, ctx.actions, site) })
             add(Triple("Igor prépare", "chart-areaspline", prepare))
             if (coursePossible) add(Triple("Course", "fantome", course))
+            // Dans la ville : le sentier se court dans Igor Sport, l'application à part (croquis 149, A).
+            if (modeCarte != work.igor.commun.explorer.ModeCarte.SPORT && ctx.actions.igorSportPresent()) add(Triple("Igor Sport ↗", "course-pied") { ctx.actions.ouvreIgorSport(depart) })
         }
         Boutons(*b.toTypedArray())
         if (wiki != null && page?.repli == true) PuceChercher(libelle, null, Fiches.PICTO_WIKI, Modifier.padding(top = 8.dp), ouvreWiki)

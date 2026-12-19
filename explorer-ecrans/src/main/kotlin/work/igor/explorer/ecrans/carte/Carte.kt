@@ -69,6 +69,18 @@ interface Carte {
     /** Va à un point (zoom gardé si null). Coupe le suivi, et le dit à l'écouteur ([EcouteurCarte.suiviCoupe]). */
     fun recentre(point: PointGeo, zoom: Double? = null)
 
+    /**
+     * La vue « au pied du sommet » d'Igor Sport (work.igor.commun.explorer.VueDuPied) : centre, cap, inclinaison et zoom
+     * donnés ; l'inclinaison est tenue comme un geste. Coupe le suivi. Par défaut : [recentre].
+     */
+    fun vueDuPied(c: work.igor.commun.explorer.CameraPied) = recentre(c.centre, c.zoom)
+
+    /**
+     * Le survol d'un tracé (comme l'aperçu d'une épreuve dans un jeu) : les étapes enchaînées, la dernière au départ.
+     * Un geste de la personne l'interrompt. Par défaut : la dernière étape seule.
+     */
+    fun survol(etapes: List<work.igor.commun.explorer.EtapeSurvol>) { etapes.lastOrNull()?.let { vueDuPied(it.camera) } }
+
     /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi, et le dit à l'écouteur. */
     fun cadre(points: List<PointGeo>, margeDp: Int = 64)
 
@@ -157,9 +169,15 @@ enum class Orientation { NORD, ROUTE }
  */
 enum class Couche {
     ZONE,
+    /** Le territoire découvert (Igor Sport) : les cellules parcourues, en clair sous tout le reste. */
+    TERRITOIRE,
     SENTIERS,
     /** Les pistes de ski et les remontées (Igor Sport, croquis 148), au-dessus des sentiers. */
     PISTES,
+    /** La course choisie sur la carte Sport (croquis 148) : son tracé orange en tirets. */
+    TRACE_SPORT,
+    /** Le tracé de la séance choisie dans Igor Sport (croquis 149, planche C). */
+    SEANCE,
     /** Mes tracés GPX (EtatSentiers.gardees) : à part des sentiers balisés, chacun dans sa couleur. */
     TRACES_GPX,
     TRANSPORTS_LIGNES,
@@ -189,6 +207,10 @@ enum class Couche {
      * personne d'autre n'efface, dessinée à tout zoom, le plus proche devant par-dessus les autres ([PointCarte.priorite]).
      */
     RADARS,
+    /** Les sommets, cols et refuges de la carte Sport : médaille d'or si atteint, grise sinon. */
+    SOMMETS,
+    /** Les départs de course de la carte Sport : la balise du sport, son nom, sa distance et son D+. */
+    DEPARTS,
     /** Le fantôme de la course (Igor Sport, croquis 148) : son tracé pâle et son point. */
     FANTOME,
     VOITURE,
@@ -214,7 +236,17 @@ enum class Couche {
      * radars (le plus proche devant), les arrêts (la gare et le métro devant le bus), ceux d'un trajet en transports
      * (où l'on monte, descend ou change, devant les arrêts traversés).
      */
-    val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS || this == ARRETS_TRAJET
+    val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS || this == ARRETS_TRAJET || this == DEPARTS
+
+    /** Une couche de la ville : cachée en mode Sport, qui ne montre que les lieux du sport (CarteSportive). */
+    val deLaVille: Boolean get() = this in VILLE
+
+    private companion object {
+        val VILLE = setOf(
+            TRANSPORTS_LIGNES, TRAJETS, ITINERAIRES_AUTRES, ITINERAIRE, ITINERAIRE_TRANSPORTS, SOUVENIRS, LIEUX, CATEGORIES,
+            STATIONS, TRANSPORTS_ARRETS, ARRETS_TRAJET, LIEUX_IGOR, MAISON, ALERTES, RADARS, LIEU_CHOISI, DESTINATION,
+        )
+    }
 }
 
 /**
@@ -246,6 +278,8 @@ data class PointCarte(
      * [Couche.triee] le lisent.
      */
     val priorite: Double? = null,
+    /** Une balise hexagonale (les départs d'Igor Sport) au lieu de la pastille ronde. */
+    val hexagone: Boolean = false,
 )
 
 data class LigneCarte(
@@ -274,7 +308,14 @@ data class LigneCarte(
     val degradeHalo: List<Pair<Double, String>> = emptyList(),
 )
 
-data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f)
+/**
+ * Une zone pleine : [contour], moins ses [trous] (le territoire déjà découvert dans le voile d'Igor Sport) ; [hachures] :
+ * des rayures claires par-dessus la couleur (le voile du croquis 148).
+ */
+data class ZoneCarte(
+    val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f,
+    val trous: List<List<PointGeo>> = emptyList(), val hachures: Boolean = false,
+)
 
 data class CameraCarte(val centre: PointGeo, val zoom: Double, val cap: Double, val inclinaison: Double)
 

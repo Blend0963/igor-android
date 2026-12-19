@@ -51,6 +51,7 @@ import com.mapbox.maps.plugin.LocationPuck2D
 import com.mapbox.maps.plugin.PuckBearing
 import com.mapbox.maps.plugin.animation.MapAnimationOptions.Companion.mapAnimationOptions
 import com.mapbox.maps.plugin.animation.easeTo
+import com.mapbox.maps.plugin.animation.flyTo
 import com.mapbox.maps.plugin.attribution.attribution
 import com.mapbox.maps.plugin.compass.compass
 import com.mapbox.maps.plugin.gestures.OnShoveListener
@@ -627,6 +628,49 @@ class CarteMapbox(
         carte.easeTo(CameraOptions.Builder().center(Point.fromLngLat(point.lon, point.lat)).apply { if (zoom != null) zoom(zoom) }.build(), mapAnimationOptions { duration(700L) })
     }
 
+    override fun vueDuPied(c: work.igor.commun.explorer.CameraPied) {
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        // Tenue comme un geste : la loi du zoom ne la reprend pas.
+        val penche = inclinaison.geste(c.inclinaison, c.zoom)
+        carte.easeTo(
+            CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(c.cap).pitch(penche).build(),
+            mapAnimationOptions { duration(1400L) },
+        )
+    }
+
+    private fun altitudeSol(p: PointGeo): Double? = runCatching { carte.getElevation(Point.fromLngLat(p.lon, p.lat)) }.getOrNull()
+
+    /** Le survol en cours : chaque nouveau survol (ou un geste qui annule l'animation) arrête le précédent. */
+    private var survolNo = 0
+
+    override fun survol(etapes: List<work.igor.commun.explorer.EtapeSurvol>) {
+        if (etapes.isEmpty()) return
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        val no = ++survolNo
+        fun etape(i: Int) {
+            if (no != survolNo || i >= etapes.size) return
+            // Juste avant chaque étape (les tuiles du relief sont alors chargées près d'elle) : pas de montagne devant.
+            val e = if (vue.height > 0) work.igor.commun.explorer.SurvolTrace.degage(etapes[i], ::altitudeSol, vue.height / densite.toDouble())
+                else etapes[i]
+            // La dernière étape est tenue comme un geste (vue du pied) : la loi du zoom ne la reprend pas.
+            val penche = if (i == etapes.lastIndex) inclinaison.geste(e.camera.inclinaison, e.camera.zoom) else e.camera.inclinaison
+            val cam = CameraOptions.Builder().center(Point.fromLngLat(e.camera.centre.lon, e.camera.centre.lat))
+                .zoom(e.camera.zoom).bearing(e.camera.cap).pitch(penche).build()
+            var coupee = false
+            val suite = object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) { coupee = true; if (no == survolNo) survolNo++ }
+                override fun onAnimationEnd(animation: android.animation.Animator) { if (!coupee) etape(i + 1) }
+            }
+            val options = mapAnimationOptions { duration(e.dureeMs); animatorListener(suite) }
+            if (e.vol) carte.flyTo(cam, options) else carte.easeTo(cam, options)
+        }
+        etape(0)
+    }
+
     override fun cadre(points: List<PointGeo>, margeDp: Int) {
         if (points.isEmpty()) return
         suivi = false
@@ -849,6 +893,11 @@ class CarteMapbox(
             runCatching {
                 s.addSource(geoJsonSource(z) { featureCollection(FeatureCollection.fromFeatures(emptyList())) })
                 s.addLayer(fillLayer(z, z) { fillColor(Expression.get("couleur")); fillOpacity(Expression.get("opacite")); fillEmissiveStrength(1.0) })
+                // Les hachures du voile d'Igor Sport (croquis 148), par-dessus sa couleur.
+                if (hachures(s)) s.addLayer(fillLayer("$z-hachures", z) {
+                    filter(Expression.eq(Expression.get("hachures"), Expression.literal(true)))
+                    fillPattern(HACHURES); fillOpacity(0.5); fillEmissiveStrength(1.0)
+                })
                 // L'itinéraire : lineMetrics, pour les colorer selon le trafic en dégradé (line-gradient, DegradeTrafic).
                 s.addSource(geoJsonSource(l) { featureCollection(FeatureCollection.fromFeatures(emptyList())); if (c.degradee) lineMetrics(true) })
                 // Le liseré d'un sentier ou d'une ligne de transport, sous la ligne.
@@ -945,9 +994,11 @@ class CarteMapbox(
     }
 
     private fun zoneEnFeature(z: ZoneCarte): Feature {
-        val anneau = (z.contour + z.contour.take(1)).map { Point.fromLngLat(it.lon, it.lat) }
-        return Feature.fromGeometry(Polygon.fromLngLats(listOf(anneau))).apply {
+        fun anneau(l: List<PointGeo>) = (l + l.take(1)).map { Point.fromLngLat(it.lon, it.lat) }
+        val anneaux = listOf(anneau(z.contour)) + z.trous.filter { it.size >= 3 }.map(::anneau)
+        return Feature.fromGeometry(Polygon.fromLngLats(anneaux)).apply {
             addStringProperty("id", z.id); addStringProperty("couleur", z.couleur); addNumberProperty("opacite", z.opacite)
+            addBooleanProperty("hachures", z.hachures)
         }
     }
 
@@ -962,7 +1013,7 @@ class CarteMapbox(
     private fun pointEnFeature(s: Style, p: PointCarte): Feature {
         val forme = p.forme
         // Une épingle (la forme de sa famille), sinon la pastille ronde d'un pictogramme, sinon une pastille seule.
-        val image = (if (forme != null) epingle(s, forme, p.picto, p.couleur) else p.picto?.let { image(s, it, p.couleur, p.grand) }).orEmpty()
+        val image = (if (forme != null) epingle(s, forme, p.picto, p.couleur) else p.picto?.let { image(s, it, p.couleur, p.grand, p.hexagone) }).orEmpty()
         return Feature.fromGeometry(Point.fromLngLat(p.position.lon, p.position.lat)).apply {
             addStringProperty("id", p.id); addStringProperty("couleur", p.couleur); addStringProperty("image", image)
             addStringProperty("titre", p.titre.orEmpty()); addNumberProperty("rayon", p.rayonDp ?: if (p.grand) 9f else 6f)
@@ -987,9 +1038,25 @@ class CarteMapbox(
         return nom
     }
 
+    /** Le motif des hachures (rayures claires en biais), ajouté une fois par style ; false s'il est refusé. */
+    private fun hachures(s: Style): Boolean {
+        if (HACHURES in images) return true
+        val cote = (12 * densite).toInt().coerceAtLeast(8)
+        val b = Bitmap.createBitmap(cote, cote, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(150, 255, 255, 255); strokeWidth = 1.5f * densite; style = Paint.Style.STROKE }
+        // Trois traits en biais : le motif se raccorde d'une tuile à l'autre.
+        c.drawLine(0f, cote.toFloat(), cote.toFloat(), 0f, p)
+        c.drawLine(-cote / 2f, cote / 2f, cote / 2f, -cote / 2f, p)
+        c.drawLine(cote / 2f, cote * 1.5f, cote * 1.5f, cote / 2f, p)
+        if (runCatching { s.addImage(HACHURES, b) }.isFailure) return false
+        images += HACHURES
+        return true
+    }
+
     /** La pastille d'un pictogramme : un rond de la couleur, le dessin en clair, un filet clair (fait une fois). */
-    private fun image(s: Style, picto: String, couleur: String, grand: Boolean): String? {
-        val nom = "igor-$picto-${couleur.removePrefix("#")}-${if (grand) "g" else "p"}"
+    private fun image(s: Style, picto: String, couleur: String, grand: Boolean, hexagone: Boolean = false): String? {
+        val nom = "igor-$picto-${couleur.removePrefix("#")}-${if (grand) "g" else "p"}${if (hexagone) "-hex" else ""}"
         if (nom in images) return nom
         val chemin = Pictos.chemin(picto)?.asAndroidPath() ?: return null
         val cote = ((if (grand) 36 else 26) * densite).toInt()
@@ -997,9 +1064,9 @@ class CarteMapbox(
         val c = Canvas(b)
         val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
         pinceau.color = android.graphics.Color.parseColor(PaletteExplorer.TEXTE)
-        c.drawCircle(cote / 2f, cote / 2f, cote / 2f, pinceau)
+        if (hexagone) c.drawPath(hexagone(cote / 2f, cote / 2f), pinceau) else c.drawCircle(cote / 2f, cote / 2f, cote / 2f, pinceau)
         pinceau.color = android.graphics.Color.parseColor(couleur)
-        c.drawCircle(cote / 2f, cote / 2f, cote / 2f - 2 * densite, pinceau)
+        if (hexagone) c.drawPath(hexagone(cote / 2f, cote / 2f - 2 * densite), pinceau) else c.drawCircle(cote / 2f, cote / 2f, cote / 2f - 2 * densite, pinceau)
         val echelle = cote * 0.58f / 24f
         chemin.transform(Matrix().apply { setScale(echelle, echelle); postTranslate(cote * 0.21f, cote * 0.21f) })
         pinceau.color = android.graphics.Color.parseColor(PaletteExplorer.TEXTE)
@@ -1007,6 +1074,16 @@ class CarteMapbox(
         if (runCatching { s.addImage(nom, b) }.isFailure) return null
         images += nom
         return nom
+    }
+
+    /** Un hexagone pointe en haut, de centre (m, m) et de rayon [r] (la balise d'un départ, croquis 148). */
+    private fun hexagone(m: Float, r: Float) = android.graphics.Path().apply {
+        for (i in 0 until 6) {
+            val a = Math.toRadians(-90.0 + 60.0 * i)
+            val x = m + r * kotlin.math.cos(a).toFloat(); val y = m + r * kotlin.math.sin(a).toFloat()
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
     }
 
     // --- les touches ---
@@ -1078,6 +1155,7 @@ class CarteMapbox(
 
     private companion object {
         const val TRAFIC = "igor-trafic"
+        const val HACHURES = "igor-hachures"
         /** Le point du véhicule en route : à 75 % de la hauteur de la carte, en partant du haut. */
         const val POINT_EN_ROUTE = 0.75
         const val RELIEF = "igor-relief"

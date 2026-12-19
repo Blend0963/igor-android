@@ -24,6 +24,7 @@ dependencies {
     implementation(project(":fleches-ecrans"))
     implementation(project(":frise-ecrans"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.gms.code.scanner)
     implementation(libs.androidx.activity.compose)
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.ui)

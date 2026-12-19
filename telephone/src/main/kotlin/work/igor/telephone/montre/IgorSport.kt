@@ -52,7 +52,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import work.igor.commun.explorer.SportCourse
 import work.igor.commun.montre.Categorie
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import work.igor.commun.montre.ClientSport
 import work.igor.commun.montre.CollectionSommets
 import work.igor.commun.montre.Materiel
@@ -81,7 +85,7 @@ import java.util.Locale
 enum class PageSport(val titre: String) { CASIER("Casier"), SOMMETS("Sommets"), TERRITOIRE("Territoire") }
 
 /** La police du mode Sport (Barlow Condensed italique, licence OFL). */
-private val BarlowSport = FontFamily(Font(R.font.barlow_condensed_semibold_italic, FontWeight.SemiBold, FontStyle.Italic))
+internal val BarlowSport = FontFamily(Font(R.font.barlow_condensed_semibold_italic, FontWeight.SemiBold, FontStyle.Italic))
 private val sport = TextStyle(fontFamily = BarlowSport, fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic, color = IgorColors.texte)
 
 /** La couleur d'un palier (la palette d'Igor). */
@@ -149,43 +153,122 @@ private fun Casier(client: ClientSport) {
         erreur?.let { Sous("    $it", IgorColors.ambre) }
         return
     }
+    var onglet by remember { mutableStateOf<SportCourse?>(SportCourse.TRAIL) }
+    val ajoute = {
+        edite = Materiel(Materiel.nouvelId(materiel.map { it.id }.toSet()), "", Categorie.Course, System.currentTimeMillis(), null, false, null,
+            onglet?.places?.firstOrNull() ?: PlaceCasier.PIEDS)
+    }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        // La planche E : CASIER et « + AJOUTER », les onglets par sport, la silhouette, la grille, « prêt pour… ».
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("CASIER", style = sport.copy(fontSize = 30.sp), modifier = Modifier.weight(1f))
+            if (materiel.size < Materiel.MAX) Text("+ AJOUTER", style = sport.copy(fontSize = 16.sp, color = IgorColors.fond),
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(IgorColors.orange).clickable(role = Role.Button, onClick = ajoute)
+                    .padding(horizontal = 12.dp, vertical = 7.dp))
+        }
         erreur?.let { Sous("    $it", IgorColors.ambre) }
         val l = objets
         if (l == null) { Sous("    Chargement…"); return@Column }
-        if (l.isEmpty()) work.igor.telephone.coeur.Vide("Le casier est vide", "Ajoutez vos chaussures, votre vélo, votre montre : Igor compte leurs kilomètres d'après vos séances.")
-        PlaceCasier.entries.forEach { place ->
-            val ici = l.filter { it.place == place }.sortedBy { it.retire }
-            if (ici.isEmpty()) return@forEach
-            Text(place.nom.uppercase(), style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd, letterSpacing = 0.8.sp), modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp))
-            ici.forEach { o -> CaseObjet(client, o) { edite = materiel.firstOrNull { it.id == o.id } } }
+        Puces(ONGLETS, onglet, { it?.let(::nomOnglet) ?: "TOUT" }) { onglet = it }
+        if (l.isEmpty()) { work.igor.telephone.coeur.Vide("Le casier est vide", "Ajoutez vos chaussures, votre vélo, votre montre : Igor compte leurs kilomètres d'après vos séances."); return@Column }
+        val o = onglet
+        val ici = (if (o == null) l else l.filter { it.place in o.places }).sortedWith(compareBy({ it.retire }, { -(it.km + it.heures) }))
+        Silhouette(l.filter { !it.retire }, o, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(230.dp))
+        if (ici.isEmpty()) Sous("    Rien pour ce sport dans le casier.")
+        ici.chunked(2).forEach { rangee ->
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rangee.forEach { x -> CaseObjet(client, x, Modifier.weight(1f)) { edite = materiel.firstOrNull { it.id == x.id } } }
+                if (rangee.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
-        if (materiel.size < Materiel.MAX) Bouton("Ajouter un objet", {
-            edite = Materiel(Materiel.nouvelId(materiel.map { it.id }.toSet()), "", Categorie.Course, System.currentTimeMillis(), null, false, null, PlaceCasier.PIEDS)
-        }, Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
+        o?.let { sp -> PretPour(sp, work.igor.commun.explorer.CarteSport.conseils(sp, l)) }
         Sous("    Les logos viennent de Wikidata ; sans logo connu, le nom de la marque.", IgorColors.sourd)
     }
 }
 
+/** Les onglets de la planche E : les sports des courses, puis tout le casier. */
+private val ONGLETS: List<SportCourse?> = listOf(SportCourse.TRAIL, SportCourse.RANDONNEE, SportCourse.SKI, SportCourse.VTT, SportCourse.KAYAK, null)
+private fun nomOnglet(s: SportCourse) = when (s) { SportCourse.RANDONNEE -> "RANDO"; SportCourse.SKI -> "SKI"; else -> s.nom.uppercase() }
+
+/** Les places de la silhouette (planche E), à gauche puis à droite. */
+private val GAUCHE = listOf(PlaceCasier.TETE, PlaceCasier.HAUT, PlaceCasier.MONTRE)
+private val DROITE = listOf(PlaceCasier.SAC, PlaceCasier.BATONS, PlaceCasier.PIEDS)
+
+/** La silhouette : chaque place porte la marque de l'objet le plus utilisé ; vide, un tiret (rose si le sport le demande). */
 @Composable
-private fun CaseObjet(client: ClientSport, o: ObjetCasier, onClick: () -> Unit) {
-    val c = couleur(o.palier)
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)
-        .border(1.dp, c.copy(alpha = if (o.retire) 0.15f else 0.55f), RoundedCornerShape(16.dp))
-        .clickable(role = Role.Button, onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Logo(client, o.marque, Modifier.size(52.dp))
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(o.nom, style = txt.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (o.retire) IgorColors.pale else IgorColors.texte), maxLines = 1)
-            Sous(listOfNotNull(o.marque, o.sport.nom, "retiré".takeIf { o.retire }).joinToString(" · "), lignes = 1)
-            o.usurePct?.let { u ->
-                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait)) {
-                    Box(Modifier.fillMaxWidth((u / 100).toFloat().coerceIn(0f, 1f)).height(4.dp).background(if (u >= 90) IgorColors.rouge else c))
+private fun Silhouette(actifs: List<ObjetCasier>, onglet: SportCourse?, m: Modifier) {
+    val trait = IgorColors.pale
+    Row(m.clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        @Composable fun Colonne(places: List<PlaceCasier>, fin: Boolean) = Column(Modifier.weight(1f), verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = if (fin) Alignment.End else Alignment.Start) {
+            places.forEach { p ->
+                val x = actifs.filter { it.place == p }.maxByOrNull { it.km + it.heures }
+                val demande = onglet?.places?.contains(p) == true
+                Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = if (fin) Alignment.End else Alignment.Start) {
+                    Text(p.nom.uppercase(), style = txt.copy(fontSize = 10.sp, color = IgorColors.sourd, letterSpacing = 0.8.sp))
+                    Text(x?.let { (it.marque ?: it.nom).uppercase() } ?: "—", maxLines = 1,
+                        style = sport.copy(fontSize = 16.sp, color = when { x != null -> couleur(x.palier); demande -> IgorColors.rouge; else -> IgorColors.sourd }))
                 }
             }
         }
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
-            Text(o.compteur(), style = sport.copy(fontSize = 22.sp))
-            Text(o.palier.nom.uppercase(), style = sport.copy(fontSize = 12.sp, color = c, letterSpacing = 0.8.sp))
+        Colonne(GAUCHE, fin = false)
+        Canvas(Modifier.width(90.dp).height(200.dp)) {
+            val w = size.width; val h = size.height; val e = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(trait, radius = w * 0.13f, center = Offset(w / 2, h * 0.1f), style = e)
+            drawLine(trait, Offset(w / 2, h * 0.2f), Offset(w / 2, h * 0.55f), 3.dp.toPx(), StrokeCap.Round)
+            drawLine(trait, Offset(w / 2, h * 0.26f), Offset(w * 0.12f, h * 0.45f), 3.dp.toPx(), StrokeCap.Round)
+            drawLine(trait, Offset(w / 2, h * 0.26f), Offset(w * 0.88f, h * 0.45f), 3.dp.toPx(), StrokeCap.Round)
+            drawLine(trait, Offset(w / 2, h * 0.55f), Offset(w * 0.25f, h * 0.95f), 3.dp.toPx(), StrokeCap.Round)
+            drawLine(trait, Offset(w / 2, h * 0.55f), Offset(w * 0.75f, h * 0.95f), 3.dp.toPx(), StrokeCap.Round)
+            drawRoundRect(trait, topLeft = Offset(w * 0.58f, h * 0.24f), size = Size(w * 0.2f, h * 0.2f), style = e)
+        }
+        Colonne(DROITE, fin = true)
+    }
+}
+
+/** « PRÊT POUR TRAIL » ou ce qui manque. */
+@Composable
+private fun PretPour(s: SportCourse, conseils: List<work.igor.commun.explorer.Conseil>) {
+    val manque = conseils.filter { it.objet == null }
+    val c = if (manque.isEmpty()) IgorColors.vert else IgorColors.rouge
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.12f))
+        .border(1.dp, c.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (manque.isEmpty()) "PRÊT POUR ${nomOnglet(s)}" else "PAS ENCORE PRÊT POUR ${nomOnglet(s)}", style = sport.copy(fontSize = 18.sp, color = c), modifier = Modifier.weight(1f))
+        if (manque.isNotEmpty()) Text("${manque.size} objet${if (manque.size > 1) "s manquent" else " manque"} : " + manque.joinToString(", ") { it.place.nom.lowercase() },
+            style = txt.copy(fontSize = 12.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 8.dp).weight(1f))
+    }
+}
+
+@Composable
+private fun CaseObjet(client: ClientSport, o: ObjetCasier, m: Modifier, onClick: () -> Unit) {
+    val c = couleur(o.palier)
+    val forme = RoundedCornerShape(16.dp)
+    Column(m.clip(forme).background(IgorColors.carte).border(1.5.dp, c.copy(alpha = if (o.retire) 0.15f else 0.7f), forme)
+        .clickable(role = Role.Button, onClick = onClick).padding(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text((o.marque ?: o.sport.nom).uppercase(), style = txt.copy(fontSize = 11.sp, color = IgorColors.pale, letterSpacing = 0.8.sp), maxLines = 1, modifier = Modifier.weight(1f))
+            Text(o.palier.nom.uppercase(), style = sport.copy(fontSize = 11.sp, color = c, letterSpacing = 0.6.sp),
+                modifier = Modifier.border(1.dp, c, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+        }
+        Logo(client, o.marque, Modifier.padding(top = 8.dp).size(48.dp))
+        Text(o.nom, style = txt.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (o.retire) IgorColors.pale else IgorColors.texte), maxLines = 1,
+            modifier = Modifier.padding(top = 6.dp))
+        // L'usure : du cyan au rouge, la part déjà faite.
+        o.usurePct?.let { u ->
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(IgorColors.trait)) {
+                Box(Modifier.fillMaxWidth((u / 100).toFloat().coerceIn(0f, 1f)).height(5.dp)
+                    .background(Brush.horizontalGradient(listOf(IgorColors.cyan, IgorColors.ambre, IgorColors.rouge))))
+            }
+        }
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+            Text(o.compteur(), style = sport.copy(fontSize = 20.sp))
+            val fin = when {
+                o.retire -> "retiré"
+                o.usurePct != null && o.usurePct!! >= 80 -> "bientôt usé"
+                o.usurePct != null && o.usurePct!! > 0 && o.place != PlaceCasier.MONTRE -> "sur ${(o.km * 100 / o.usurePct!!).toInt()} km"
+                else -> null
+            }
+            fin?.let { Text("  $it", style = txt.copy(fontSize = 12.sp, color = if (it == "bientôt usé") IgorColors.rouge else IgorColors.pale), maxLines = 1) }
         }
     }
 }
@@ -214,9 +297,9 @@ private fun FicheMateriel(m: Materiel, nouveau: Boolean, onAnnule: () -> Unit, o
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(if (nouveau) "Nouvel objet" else "Modifier", style = sport.copy(fontSize = 22.sp))
         Spacer(Modifier.height(8.dp))
-        Champ(nom, { nom = it.take(40) }, "Nom (Speedgoat 5, vélo de route…)")
+        Champ(marque, { marque = it.take(40) }, "Marque (Hoka, Salomon… facultatif)")
         Spacer(Modifier.height(8.dp))
-        Champ(marque, { marque = it.take(40) }, "Marque (facultatif)")
+        Champ(nom, { nom = it.take(40) }, "Modèle (Speedgoat 5, vélo de route…)")
         Sous("Où il se porte")
         Puces(PlaceCasier.entries, place, { it.nom }) { place = it }
         Sous("Pour quel sport (ses séances comptent pour lui)")
@@ -272,6 +355,7 @@ private fun Sommets(client: ClientSport) {
                 Column { Text("${x.saison}", style = sport.copy(fontSize = 40.sp, color = IgorColors.ambre)); Sous("cette année") }
                 x.sommets.maxByOrNull { it.alt }?.let { h -> Column { Text("${h.alt} m", style = sport.copy(fontSize = 40.sp, color = IgorColors.cyan)); Sous("le plus haut") } }
             }
+            ObjectifSaison(client, x) { n -> c = x.copy(objectif = n) }
             if (x.aTraiter > 0 || x.enCours) Sous("Igor relit encore vos traces (${x.aTraiter} séance${if (x.aTraiter > 1) "s" else ""}) : la collection grandit.", IgorColors.sourd)
         }
         if (x.sommets.isEmpty()) work.igor.telephone.coeur.Vide("Aucun sommet pour l'instant", "Un sommet compte quand une de vos traces passe à moins de 60 m de lui (sommets d'OpenStreetMap dont l'altitude est connue).")
@@ -287,6 +371,30 @@ private fun Sommets(client: ClientSport) {
             }
         }
     }
+}
+
+/** L'objectif de sommets de la saison (gardé au cœur, montré sur la carte Sport : « 23 / 50 SOMMETS »). */
+@Composable
+private fun ObjectifSaison(client: ClientSport, x: CollectionSommets, onGarde: (Int?) -> Unit) {
+    var texte by remember(x.objectif) { mutableStateOf(x.objectif?.toString().orEmpty()) }
+    var mot by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    x.objectif?.let { o ->
+        Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(IgorColors.trait)) {
+            Box(Modifier.fillMaxWidth((x.saison.toFloat() / o).coerceIn(0f, 1f)).height(6.dp).background(Brush.horizontalGradient(listOf(IgorColors.orange, IgorColors.ambre))))
+        }
+        Sous("${x.saison} / $o sommets cette saison")
+    }
+    Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) { Champ(texte, { v -> texte = v.filter(Char::isDigit).take(4) }, "Objectif de la saison (sommets)", clavier = KeyboardType.Number) }
+        val n = texte.toIntOrNull()?.takeIf { it in 1..1000 }
+        Bouton(if (texte.isEmpty() && x.objectif != null) "Retirer" else "Garder", {
+            scope.launch {
+                try { client.ecrisObjectif(n); onGarde(n); mot = null } catch (e: Exception) { mot = probleme(e) }
+            }
+        }, actif = n != x.objectif && (n != null || texte.isEmpty()))
+    }
+    mot?.let { Sous(it, IgorColors.ambre) }
 }
 
 // ---------- le territoire ----------

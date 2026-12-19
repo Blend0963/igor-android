@@ -40,6 +40,18 @@ object Explorer {
  * Explorer ; sans le module, [presente] est faux et la page Sport garde sa petite carte. La séance est posée dans
  * [work.igor.commun.sport.SortieOuverte] (même processus) ; l'Intent ne porte que son identifiant.
  */
+/** L'application Igor Sport (croquis 149) : son activité vit dans `:explorer`, présente seulement si Mapbox l'était à la construction. */
+object IgorSport {
+    const val ACTIVITE = "work.igor.explorer.IgorSportActivity"
+    private fun composant(ctx: Context) = ComponentName(ctx.packageName, ACTIVITE)
+
+    fun presente(ctx: Context): Boolean = runCatching { ctx.packageManager.getActivityInfo(composant(ctx), 0); true }.getOrDefault(false)
+
+    fun ouvre(ctx: Context): Boolean = runCatching {
+        ctx.startActivity(Intent().setComponent(composant(ctx)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    }.getOrDefault(false)
+}
+
 object CarteSport {
     private fun composant(ctx: Context) = ComponentName(ctx.packageName, work.igor.commun.sport.CarteSportNoms.ACTIVITE)
 

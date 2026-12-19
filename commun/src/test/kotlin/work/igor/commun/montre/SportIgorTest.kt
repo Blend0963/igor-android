@@ -26,7 +26,9 @@ class SportIgorTest {
 
     @Test fun `the collection, the territory and the ghost`() {
         val col = LecturesSport.collection("""{"sommets":[{"id":"n1","nom":"Puy de Dôme","alt":1465,"lat":45.77,"lon":2.96,"seance":"s1","debut":5}],
-          "total":1,"saison":1,"aTraiter":3,"enCours":true}""")!!
+          "total":1,"saison":1,"aTraiter":3,"enCours":true,"objectif":50}""")!!
+        assertEquals(50, col.objectif)
+        assertEquals(null, LecturesSport.collection("""{"sommets":[],"objectif":null}""")!!.objectif)
         assertEquals("Puy de Dôme", col.sommets[0].nom); assertEquals(1465, col.sommets[0].alt)
         assertEquals(3, col.aTraiter); assertTrue(col.enCours)
         val t = LecturesSport.territoire("""{"rayonKm":20,"celluleM":150,"pas":[0.00135,0.0019],"sentiers":200,"parcourues":30,"pct":15,"cellules":[[1,2],[3,"x"],[4,5]],"enCours":false}""")!!

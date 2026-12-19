@@ -73,7 +73,8 @@ data class Materiel(
 }
 
 data class SommetAtteint(val id: String, val nom: String, val alt: Int, val point: PointGeo, val seance: String, val debut: Long)
-data class CollectionSommets(val sommets: List<SommetAtteint>, val total: Int, val saison: Int, val aTraiter: Int, val enCours: Boolean)
+/** [objectif] : les sommets visés dans l'année (réglage objectifSommets du cœur, 0.98.1) ; null sans lui. */
+data class CollectionSommets(val sommets: List<SommetAtteint>, val total: Int, val saison: Int, val aTraiter: Int, val enCours: Boolean, val objectif: Int? = null)
 
 data class Territoire(
     val rayonKm: Int, val celluleM: Int, val pasLat: Double, val pasLon: Double, val sentiers: Int, val parcourues: Int,
@@ -122,7 +123,8 @@ object LecturesSport {
                 x.texte("seance") ?: "", x.reel("debut")?.toLong() ?: 0,
             )
         }
-        CollectionSommets(l, o.reel("total")?.toInt() ?: l.size, o.reel("saison")?.toInt() ?: 0, o.reel("aTraiter")?.toInt() ?: 0, o.bool("enCours") ?: false)
+        CollectionSommets(l, o.reel("total")?.toInt() ?: l.size, o.reel("saison")?.toInt() ?: 0, o.reel("aTraiter")?.toInt() ?: 0, o.bool("enCours") ?: false,
+            o.reel("objectif")?.toInt()?.takeIf { it in 1..1000 })
     }
 
     fun territoire(s: String): Territoire? = objet(s)?.let { o ->
@@ -185,6 +187,13 @@ class ClientSport(private val porte: Porte) {
                 })
             }
         }.toString()
+        val r = porte.appel("POST", "$base/reglages", corps.toByteArray())
+        if (r.status != 200) throw ClientMontre.refus(r)
+    }
+
+    /** L'objectif de sommets de l'année (1 à 1 000) ; null le retire. Le reste des réglages ne bouge pas. */
+    suspend fun ecrisObjectif(n: Int?) {
+        val corps = buildJsonObject { if (n != null) put("objectifSommets", n.coerceIn(1, 1000)) else put("objectifSommets", JsonNull) }.toString()
         val r = porte.appel("POST", "$base/reglages", corps.toByteArray())
         if (r.status != 200) throw ClientMontre.refus(r)
     }

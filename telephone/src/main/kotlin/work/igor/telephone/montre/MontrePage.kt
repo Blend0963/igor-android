@@ -187,6 +187,7 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     var envoi by remember { mutableStateOf(false) }
     var listeProbleme by remember { mutableStateOf<String?>(null) }
     val avecCarte = remember { work.igor.telephone.CarteSport.presente(ctx) }
+    val avecIgorSport = remember { work.igor.telephone.IgorSport.presente(ctx) }
     val carte = remember { carteExplorer() ?: carteDessinee }
     LaunchedEffect(Unit) { c.chargeUneFois() }
     LaunchedEffect(seanceOuverte) {
@@ -235,6 +236,7 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     } else null
     pageSport?.let { p -> return Column { PageIgorSport(p) { pageSport = null } } }
     if (seanceOuverte == null) return Column {
+        if (avecIgorSport) CarteOuvrirIgorSport { work.igor.telephone.IgorSport.ouvre(ctx) }
         listeProbleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
         SportVue(c.sport.copy(montre = etat), maintenant, zone, filtre, { filtre = it }, if (avecCarte) ::versCarte else null, envoyerGpx,
             onPlus = { scope.launch { c.plus() } }, onIgorSport = { pageSport = it }) { seanceOuverte = it }
@@ -384,5 +386,27 @@ private fun carteExplorer(): CarteSeance? {
             update = { v -> runCatching { colore.invoke(null, v, expression) } },
             modifier = m,
         )
+    }
+}
+
+
+/** Croquis 149 : le sport a son application ; l'onglet Sport d'Igor y mène (la santé reste ici). */
+@Composable
+private fun CarteOuvrirIgorSport(ouvre: () -> Unit) {
+    val feu = androidx.compose.ui.graphics.Color(0xFFFF5A1F)
+    val or = androidx.compose.ui.graphics.Color(0xFFFFC83D)
+    val nuit = androidx.compose.ui.graphics.Color(0xFF0B1020)
+    Row(
+        Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(feu, or)), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClickLabel = "Ouvrir Igor Sport", onClick = ouvre)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("IGOR SPORT", style = txt.copy(fontFamily = BarlowSport, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = nuit))
+            Text("Séances, carte, casier et collection", style = txt.copy(fontSize = 13.sp, color = nuit))
+        }
+        Text("Ouvrir ↗", style = txt.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = nuit))
     }
 }

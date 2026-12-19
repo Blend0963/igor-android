@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'icône d'Igor Sport (croquis 149, A) : l'œil d'Igor, pupille menthe, posé sur une flamme orange. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="24" android:translateY="22" android:scaleX="1.5" android:scaleY="1.5">
+        <path android:fillColor="#FF5A1F" android:pathData="M20,3c6,8 12,12 12,21a12,12 0,0 1,-24 0c0,-6 4,-9 6,-14 2,4 3,6 6,7z" />
+        <path android:fillColor="#0B1020" android:pathData="M11,26a9,6 0,1 0,18 0a9,6 0,1 0,-18 0z" />
+        <path android:fillColor="#3DF5C2" android:pathData="M16.8,26a3.2,3.2 0,1 0,6.4 0a3.2,3.2 0,1 0,-6.4 0z" />
+    </group>
+</vector>

@@ -282,8 +282,10 @@ class LiaisonTrajets(
         val s = etat.sentiers
         combine(s.choisi, s.trace) { c, t -> c?.id to t }.distinctUntilChanged().collectLatest { (c, t) ->
             if (c == null && t == null) return@collectLatest
-            // Un tracé GPX choisi : la carte le montre en entier.
-            if (t != null) t.lignes.flatten().takeIf { it.size >= 2 }?.let { carte.cadre(it) }
+            // Un tracé choisi (GPX gardé ou sentier balisé) : survolé comme l'aperçu d'une épreuve, puis posé au départ.
+            val ligne = (t?.lignes ?: s.choisi.value?.traces)?.maxByOrNull { it.size }
+            val survol = ligne?.let { work.igor.commun.explorer.SurvolTrace.trace(it, null) }.orEmpty()
+            if (survol.isNotEmpty()) carte.survol(survol) else t?.lignes?.flatten()?.takeIf { it.size >= 2 }?.let { carte.cadre(it) }
             if (c != null) s.lisFiche(geo)
             s.lisProfil(geo)
         }
