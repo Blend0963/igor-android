@@ -291,3 +291,138 @@ object AgendaSport {
         }
     }
 }
+
+/** Une caméra posée au pied d'une montée, tournée vers son sommet (demande du 19 décembre : « caler la vue en bas du sommet »). */
+data class CameraPied(val centre: PointGeo, val cap: Double, val inclinaison: Double, val zoom: Double)
+
+object VueDuPied {
+    const val INCLINAISON = 72.0
+    /** Le centre de la vue, entre le pied et le sommet : le pied reste en bas de l'écran, le sommet en haut. */
+    const val PART_VERS_SOMMET = 0.35
+
+    /** La caméra au pied [pied], vers [sommet] ; null s'ils sont à moins de 50 m l'un de l'autre. */
+    fun camera(pied: PointGeo, sommet: PointGeo): CameraPied? {
+        val d = Sentiers.distanceM(pied, sommet)
+        if (d < 50) return null
+        val centre = PointGeo(pied.lat + (sommet.lat - pied.lat) * PART_VERS_SOMMET, pied.lon + (sommet.lon - pied.lon) * PART_VERS_SOMMET)
+        val zoom = (15.5 - kotlin.math.ln(d / 500.0) / kotlin.math.ln(2.0)).coerceIn(11.5, 16.5)
+        return CameraPied(centre, work.igor.commun.explorer.guidage.Geodesie.cap(pied, sommet), INCLINAISON, zoom)
+    }
+
+    /** Une course : de son départ à son point le plus haut (profil de l'IGN), sinon à son dernier point. */
+    fun course(points: List<PointGeo>, profil: List<Double?>): CameraPied? {
+        if (points.size < 2) return null
+        val haut = profil.withIndex().filter { it.value != null && it.index < points.size }.maxByOrNull { it.value!! }?.index ?: points.lastIndex
+        return camera(points.first(), points[if (haut == 0) points.lastIndex else haut])
+    }
+
+    /** Une piste (OSM la trace de haut en bas) : du bas vers le haut. */
+    fun piste(trace: List<PointGeo>): CameraPied? = if (trace.size < 2) null else camera(trace.last(), trace.first())
+}
+
+/**
+ * Le voile du territoire (planche B) : un carré sombre et hachuré autour de [centre], percé des cellules déjà
+ * parcourues (la grille du cœur, floor(lat / pas)). Au plus [MAX_TROUS] cellules, les plus proches du centre.
+ */
+object VoileTerritoire {
+    const val DEMI_COTE = 0.25
+    const val MAX_TROUS = 2500
+
+    fun contour(centre: PointGeo, d: Double = DEMI_COTE) = listOf(
+        PointGeo(centre.lat - d, centre.lon - d), PointGeo(centre.lat - d, centre.lon + d),
+        PointGeo(centre.lat + d, centre.lon + d), PointGeo(centre.lat + d, centre.lon - d),
+    )
+
+    fun trous(t: Territoire, centre: PointGeo, d: Double = DEMI_COTE): List<List<PointGeo>> {
+        if (t.pasLat <= 0 || t.pasLon <= 0) return emptyList()
+        // Un peu en dedans du contour : un trou ne touche jamais le bord.
+        val m = d - maxOf(t.pasLat, t.pasLon)
+        return t.cellules.asSequence()
+            .map { (i, j) -> Triple(i, j, PointGeo(i * t.pasLat, j * t.pasLon)) }
+            .filter { (_, _, p) -> kotlin.math.abs(p.lat - centre.lat) < m && kotlin.math.abs(p.lon - centre.lon) < m }
+            .sortedBy { (_, _, p) -> kotlin.math.abs(p.lat - centre.lat) + kotlin.math.abs(p.lon - centre.lon) }
+            .take(MAX_TROUS)
+            .map { (i, j, _) ->
+                val a = i * t.pasLat; val b = j * t.pasLon
+                listOf(PointGeo(a, b), PointGeo(a + t.pasLat, b), PointGeo(a + t.pasLat, b + t.pasLon), PointGeo(a, b + t.pasLon))
+            }.toList()
+    }
+}
+
+/** Le temps d'accès estimé jusqu'à un départ (« À ≈ 6 min ») : la distance à vol d'oiseau × 1,3, à 45 km/h. */
+fun accesMin(eloignementKm: Double): Int = kotlin.math.max(1, (eloignementKm * 1.3 / 45.0 * 60).roundToInt())
+
+/** Une étape du survol : la caméra, la durée pour y aller, et si c'est un vol (arc qui monte) ou un glissé. */
+data class EtapeSurvol(val camera: CameraPied, val dureeMs: Long, val vol: Boolean)
+
+/**
+ * Le survol d'un tracé, comme l'aperçu d'une épreuve dans un jeu (demande du 19 décembre) : tout le parcours vu de
+ * haut, puis la caméra file le long du tracé dans son sens, puis se pose au départ, penchée vers le but. Pour tous
+ * les tracés : courses, sentiers, tracés gardés, pistes. Un geste sur la carte l'interrompt (côté carte).
+ */
+object SurvolTrace {
+    private const val ARRETS = 4
+
+    /** [points] dans le sens du parcours ; [but] : là où regarder depuis le départ (le sommet), sinon le point le plus loin. */
+    fun trace(points: List<PointGeo>, but: PointGeo?): List<EtapeSurvol> {
+        if (points.size < 2) return emptyList()
+        val loin = but ?: points.maxBy { Sentiers.distanceM(points.first(), it) }
+        val fin = VueDuPied.camera(points.first(), loin) ?: return emptyList()
+        return apercu(points) + longe(points) + EtapeSurvol(fin, 1_800L, vol = false)
+    }
+
+    /** Une course : regardée depuis son départ vers son point le plus haut (profil de l'IGN). */
+    fun course(points: List<PointGeo>, profil: List<Double?>): List<EtapeSurvol> {
+        val haut = profil.withIndex().filter { it.value != null && it.index in 1 until points.size }.maxByOrNull { it.value!! }?.index
+        return trace(points, haut?.let { points[it] })
+    }
+
+    /** Une piste (OSM la trace du haut vers le bas) : survolée de bas en haut, puis posée en haut, face à la pente. */
+    fun piste(trace: List<PointGeo>): List<EtapeSurvol> {
+        if (trace.size < 2) return emptyList()
+        val pente = trace[(trace.size * 0.6).toInt().coerceIn(1, trace.lastIndex)]
+        val fin = VueDuPied.camera(trace.first(), pente) ?: return emptyList()
+        val montee = trace.reversed()
+        return apercu(montee) + longe(montee) + EtapeSurvol(fin, 1_800L, vol = false)
+    }
+
+    /**
+     * L'étape [e] dégagée du relief (demande du 19 décembre : « attention aux montagnes devant la caméra ») : si une
+     * montagne coupe la vue sur le centre, la caméra tourne autour de lui (±30 à 180°) puis, au besoin, regarde plus
+     * d'en haut, comme la relecture (CameraDegagee). L'altitude vient de la carte ; inconnue, rien ne change.
+     */
+    fun degage(e: EtapeSurvol, altitude: (PointGeo) -> Double?, hauteurDp: Double): EtapeSurvol {
+        val c = e.camera
+        val d = work.igor.commun.sport.CameraDegagee(hauteurDp)
+            .verifie(altitude, work.igor.commun.sport.CameraSurvol(c.centre.lat, c.centre.lon, c.cap, c.inclinaison, c.zoom, 0.0))
+        if (d == work.igor.commun.sport.Degagement.AUCUN) return e
+        return e.copy(camera = c.copy(cap = ((c.cap + d.ecartCap) % 360 + 360) % 360, inclinaison = d.inclinaison?.let { minOf(it, c.inclinaison) } ?: c.inclinaison))
+    }
+
+    /** Tout le parcours, vu de haut et un peu penché, tourné dans le sens du départ vers l'arrivée. */
+    private fun apercu(p: List<PointGeo>): List<EtapeSurvol> {
+        val s = p.minOf { it.lat }; val n = p.maxOf { it.lat }; val o = p.minOf { it.lon }; val e = p.maxOf { it.lon }
+        val centre = PointGeo((s + n) / 2, (o + e) / 2)
+        val diag = Sentiers.distanceM(PointGeo(s, o), PointGeo(n, e)).coerceAtLeast(200.0)
+        val zoom = (14.2 - kotlin.math.ln(diag / 1000.0) / kotlin.math.ln(2.0)).coerceIn(9.0, 15.0)
+        // Vers l'arrivée ; pour une boucle (arrivée au départ), vers le point le plus loin du départ.
+        val vers = if (Sentiers.distanceM(p.first(), p.last()) > 300) p.last() else p.maxBy { Sentiers.distanceM(p.first(), it) }
+        val cap = if (Sentiers.distanceM(p.first(), vers) > 100) work.igor.commun.explorer.guidage.Geodesie.cap(p.first(), vers) else 0.0
+        return listOf(EtapeSurvol(CameraPied(centre, cap, 45.0, zoom), 2_000L, vol = true))
+    }
+
+    /** Quelques arrêts le long du tracé (à 20, 40, 60, 80 % de sa longueur), la caméra tournée vers la suite. */
+    private fun longe(p: List<PointGeo>): List<EtapeSurvol> {
+        val cumul = DoubleArray(p.size)
+        for (i in 1 until p.size) cumul[i] = cumul[i - 1] + Sentiers.distanceM(p[i - 1], p[i])
+        val total = cumul.last()
+        if (total < 300) return emptyList()
+        fun a(part: Double): Int { val d = total * part; return cumul.indexOfFirst { it >= d }.let { if (it < 0) p.lastIndex else it } }
+        val zoom = (16.0 - kotlin.math.ln(total / 2000.0) / kotlin.math.ln(2.0)).coerceIn(13.0, 16.0)
+        return (1..ARRETS).mapNotNull { k ->
+            val i = a(k / (ARRETS + 1.0)); val j = a((k + 0.6) / (ARRETS + 1.0))
+            if (j <= i || Sentiers.distanceM(p[i], p[j]) < 20) null
+            else EtapeSurvol(CameraPied(p[i], work.igor.commun.explorer.guidage.Geodesie.cap(p[i], p[j]), 62.0, zoom), 900L, vol = false)
+        }
+    }
+}

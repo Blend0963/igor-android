@@ -111,6 +111,7 @@ object DessinSport {
             etiquette = etiquette(d),
             // Le plus proche devant ; le choisi par-dessus tout.
             priorite = if (c) 1e6 else -(d.eloignementKm ?: 99.0),
+            hexagone = true,
         )
     }
 
@@ -123,6 +124,12 @@ object DessinSport {
             SorteMontagne.REFUGE -> PointCarte("lieu:${x.id}", x.point, "#8B6A4A", "refuge", titre)
         }
     }
+
+    /** Le voile du territoire autour de [centre] : sombre, hachuré, percé des cellules parcourues. */
+    fun voile(t: work.igor.commun.montre.Territoire, centre: PointGeo) = work.igor.explorer.ecrans.carte.ZoneCarte(
+        "territoire", work.igor.commun.explorer.VoileTerritoire.contour(centre), "#0E1726", 0.38f,
+        trous = work.igor.commun.explorer.VoileTerritoire.trous(t, centre), hachures = true,
+    )
 
     /** La course choisie : le tracé orange en tirets (planche B). */
     fun trace(f: FicheCourse?): List<LigneCarte> =
@@ -175,7 +182,9 @@ class MoteurIgorSport(
                 if (d == null || client == null) return@collectLatest
                 val f = ou { client.fiche(d.id) } ?: return@collectLatest
                 s.fiche.value = f
-                if (f.points.size >= 2) carte.cadre(f.points, 96)
+                // Le survol du parcours, puis la caméra posée au départ, tournée vers le sommet (demandes du 19 décembre).
+                val survol = work.igor.commun.explorer.SurvolTrace.course(f.points, f.profil)
+                if (survol.isNotEmpty()) carte.survol(survol) else if (f.points.size >= 2) carte.cadre(f.points, 96)
                 s.fantomeS.value = igor?.let { i -> ou { i.fantome(f.points) } }?.dureeS
             }
         }
@@ -191,6 +200,21 @@ class MoteurIgorSport(
         launch {
             combine(enSport, s.fiche) { o, f -> if (o) DessinSport.trace(f) else emptyList() }
                 .distinctUntilChanged().collect { carte.lignes(Couche.TRACE_SPORT, it) }
+        }
+        // Une piste touchée : survolée de bas en haut, puis posée en haut, face à la pente.
+        launch {
+            etat.sentiers.piste.collect { p ->
+                if (p == null || etat.carte.mode.value != ModeCarte.SPORT) return@collect
+                p.traces.maxByOrNull { it.size }?.let(work.igor.commun.explorer.SurvolTrace::piste)?.takeIf { it.isNotEmpty() }?.let(carte::survol)
+            }
+        }
+        // Le voile du territoire (planche B) : sombre et hachuré, percé de ce que l'on a déjà parcouru.
+        launch {
+            val centre = etat.carte.camera.map { it?.centre }.filter { it != null }.map { it!! }
+                .distinctUntilChanged { a, b -> Sentiers.distanceM(a, b) < 8000 }
+            combine(enSport, s.donnees.map { it?.territoire }.distinctUntilChanged(), centre) { o, t, c -> Triple(o, t, c) }.collectLatest { (o, t, c) ->
+                carte.zone(Couche.TERRITOIRE, if (o && t != null && t.cellules.isNotEmpty()) DessinSport.voile(t, c) else null)
+            }
         }
         // Toucher une balise : la course choisie (le carrousel la montre) ; toucher ailleurs : rien.
         launch {
@@ -213,6 +237,7 @@ class MoteurIgorSport(
     private fun efface() {
         s.ferme()
         carte.points(Couche.DEPARTS, emptyList()); carte.points(Couche.SOMMETS, emptyList()); carte.lignes(Couche.TRACE_SPORT, emptyList())
+        carte.zone(Couche.TERRITOIRE, null)
     }
 
     private suspend fun <T> ou(f: suspend () -> T): T? =

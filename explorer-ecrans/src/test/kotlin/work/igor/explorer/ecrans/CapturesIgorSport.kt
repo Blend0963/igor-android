@@ -41,7 +41,7 @@ private object RienSport : ActionsExplorer {
 }
 
 /** Les données du croquis 148 (planche B) : Les Crêtes, la saison, la fenêtre idéale, la Body Battery. */
-private fun etatSport(fiche: Boolean = false, fin: Boolean = false): ExplorerEtat {
+private fun etatSport(fiche: Boolean = false, fin: Boolean = false, piste: Boolean = false): ExplorerEtat {
     // 11 h à Paris, le 19 décembre 2026 : la fenêtre idéale de 14 h à 17 h.
     val onze = java.time.ZonedDateTime.of(2026, 12, 19, 11, 0, 0, 0, java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     val e = ExplorerEtat(ReglagesCarte(mode = ModeCarte.SPORT), horloge = { onze })
@@ -55,7 +55,7 @@ private fun etatSport(fiche: Boolean = false, fin: Boolean = false): ExplorerEta
     e.sport.departs.value = d
     val h0 = onze
     e.sport.donnees.value = DonneesSport(
-        collection = CollectionSommets(emptyList(), 41, 23, 0, false),
+        collection = CollectionSommets(emptyList(), 41, 23, 0, false, objectif = 50),
         territoire = Territoire(15, 250, 0.002, 0.003, 1000, 340, 34.0, emptyList(), false),
         casier = listOf(ObjetCasier("o1", "Speedgoat 5", "Hoka", PlaceCasier.PIEDS, Categorie.Course, false, 412.0, 0.0, 31, 55.0, work.igor.commun.montre.Palier.entries.first())),
         energie = 78,
@@ -68,6 +68,15 @@ private fun etatSport(fiche: Boolean = false, fin: Boolean = false): ExplorerEta
         e.sport.lieux.value = listOf(LieuMontagne("n1", SorteMontagne.SOMMET, "Pic Saint-Michel", 1966, PointGeo(45.12, 5.82)))
         e.sport.fantomeS.value = 6720
         e.sport.ouvreFiche()
+    }
+    if (piste) {
+        fun pi(id: String, nom: String, n: work.igor.commun.explorer.Piste.Niveau, k: Int) = work.igor.commun.explorer.Piste(id, nom, work.igor.commun.explorer.Piste.Sorte.ALPIN, n, "",
+            listOf((0..k).map { PointGeo(45.1 + it * 0.002, 6.0 + it * 0.001) }))
+        val l = listOf(pi("p1", "Le Grand Couloir", work.igor.commun.explorer.Piste.Niveau.NOIR, 12), pi("p2", "Les Marmottes", work.igor.commun.explorer.Piste.Niveau.VERT, 4),
+            pi("p3", "Les Lièvres", work.igor.commun.explorer.Piste.Niveau.BLEU, 6), pi("p4", "Le Lac", work.igor.commun.explorer.Piste.Niveau.BLEU, 6),
+            pi("p5", "La Combe", work.igor.commun.explorer.Piste.Niveau.ROUGE, 8))
+        e.sentiers.pistes.value = l
+        e.sentiers.piste.value = l[0]
     }
     if (fin) e.course.resultat.value = ResultatCourse(6531, 6723)
     return e
@@ -86,6 +95,7 @@ class CapturesIgorSport {
     @Test fun carteSport() = paparazzi.snapshot { EcranSport(etatSport()) }
     @Test fun ficheCourse() = paparazzi.snapshot { EcranSport(etatSport(fiche = true)) }
     @Test fun courseTerminee() = paparazzi.snapshot { EcranSport(etatSport(fin = true)) }
+    @Test fun fichePiste() = paparazzi.snapshot { EcranSport(etatSport(piste = true)) }
 }
 
 /** Croquis 148 sur l'autoradio, 1024 × 600 : la carte Sport et la fiche, à largeur de téléphone. */

@@ -83,4 +83,26 @@ class CarteIgorSportTest {
         ), h(9), zone)
         assertEquals(listOf(14 to 16), occ)
     }
+
+    @Test fun `the camera stands at the foot and looks at the summit`() {
+        val pied = PointGeo(45.0, 6.0)
+        val c = VueDuPied.course(listOf(pied, PointGeo(45.01, 6.0), PointGeo(45.005, 6.0)), listOf(800.0, 1500.0, 1200.0))!!
+        assertEquals(0.0, c.cap, 1.0) // plein nord, vers le point le plus haut
+        assertEquals(45.0035, c.centre.lat, 1e-6)
+        assertEquals(72.0, c.inclinaison, 0.0)
+        assertTrue(c.zoom in 11.5..16.5)
+        val p = VueDuPied.piste(listOf(PointGeo(45.01, 6.0), PointGeo(45.0, 6.0)))!!
+        assertEquals(0.0, p.cap, 1.0) // du bas de la piste vers le haut
+        assertNull(VueDuPied.camera(pied, PointGeo(45.0001, 6.0)))
+    }
+
+    @Test fun `the territory veil is pierced by the explored cells, and the access time is estimated`() {
+        val t = Territoire(20, 150, 0.001, 0.002, 100, 2, 2.0, listOf(45_000 to 3_000, 46_000 to 3_000), false)
+        val centre = PointGeo(45.0, 6.0)
+        assertEquals(4, VoileTerritoire.contour(centre).size)
+        val trous = VoileTerritoire.trous(t, centre)
+        assertEquals(1, trous.size) // la cellule de 46,0° est hors du voile
+        assertEquals(45.0, trous[0][0].lat, 1e-9); assertEquals(6.0, trous[0][0].lon, 1e-9)
+        assertEquals(7, accesMin(4.2)); assertEquals(1, accesMin(0.1))
+    }
 }

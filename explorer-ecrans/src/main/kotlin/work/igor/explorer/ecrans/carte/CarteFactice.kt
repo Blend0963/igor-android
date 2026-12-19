@@ -39,6 +39,10 @@ class CarteFactice : Carte {
     override fun vueSatellite(oui: Boolean) { satellite = oui; journal += "satellite $oui" }
     var sport: Boolean? = null; private set
     override fun modeSport(oui: Boolean) { sport = oui; journal += "sport $oui" }
+    var pied: work.igor.commun.explorer.CameraPied? = null; private set
+    var survols = 0; private set
+    override fun survol(etapes: List<work.igor.commun.explorer.EtapeSurvol>) { survols++; journal += "survol ${etapes.size}"; super.survol(etapes) }
+    override fun vueDuPied(c: work.igor.commun.explorer.CameraPied) { pied = c; centre = c.centre; journal += "pied ${c.cap.toInt()}" }
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
     override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
     override fun nord() { journal += "nord" }

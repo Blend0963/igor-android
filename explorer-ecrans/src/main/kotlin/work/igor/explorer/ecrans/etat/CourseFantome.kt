@@ -59,7 +59,7 @@ class CourseFantome(private val maintenant: () -> Long = System::currentTimeMill
         val chrono = ((maintenant() - debut) / 1000).toInt()
         val fs = (f.points.last().s - f.points.first().s).toInt()
         arrete(carte)
-        resultat.value = ResultatCourse(chrono, fs)
+        resultat.value = ResultatCourse(chrono, fs, debut)
     }
 
     fun arrete(carte: Carte) {
@@ -81,7 +81,7 @@ class CourseFantome(private val maintenant: () -> Long = System::currentTimeMill
 }
 
 /** Une course finie : le chrono (secondes, mesuré par le téléphone) et celui du fantôme. */
-data class ResultatCourse(val chronoS: Int, val fantomeS: Int) {
+data class ResultatCourse(val chronoS: Int, val fantomeS: Int, val debutMs: Long = 0L) {
     val record: Boolean get() = chronoS < fantomeS
     /** « 1:48:51 », « 52:10 ». */
     fun chrono(): String = hms(chronoS)

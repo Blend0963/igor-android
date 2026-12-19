@@ -75,6 +75,13 @@ import work.igor.commun.explorer.FicheCourse
 import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.SportCourse
 import work.igor.commun.explorer.TraceGpx
+import work.igor.commun.explorer.accesMin
+import work.igor.commun.explorer.Piste
+import work.igor.commun.explorer.Pistes
+import work.igor.commun.explorer.Sentiers
+import work.igor.commun.montre.CollectionSommets
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import work.igor.explorer.ecrans.etat.DessinSport
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.MoteurIgorSport
@@ -129,7 +136,7 @@ fun BoxScope.EcranIgorSport(
             // Écran large et bas (autoradio, tablette couchée) : les sports en ligne, à côté de la bascule.
             if (large) FiltresSport(s.filtre.collectAsState().value, s::filtre, Modifier.padding(start = 10.dp), enLigne = true)
             Spacer(Modifier.weight(1f))
-            donnees?.collection?.let { c -> PastilleSaison(c.saison, court = large) }
+            donnees?.collection?.let { c -> PastilleSaison(c, court = large) }
         }
         Row(Modifier.padding(top = 8.dp).widthIn(max = largeurMax).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ChercheSport(s.recherche.collectAsState().value.isNotEmpty(), Modifier.weight(1f)) { q -> portee.launch { moteur.cherche(q) } }
@@ -146,22 +153,34 @@ fun BoxScope.EcranIgorSport(
     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
         val avis by s.avis.collectAsState()
         val charge by s.charge.collectAsState()
-        if (!ficheOuverte) Row(Modifier.padding(start = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!ficheOuverte && etat.sentiers.piste.collectAsState().value == null) Row(Modifier.padding(start = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             donnees?.territoire?.let { t -> BadgeTerritoire(t.pct) }
             (if (charge) "Igor cherche des départs…" else avis)?.let { a -> Texte(a, Couleurs.pale, 13.sp, Modifier.padding(start = 10.dp)) }
         }
         val fiche by s.fiche.collectAsState()
         val c = choisi
+        val piste by etat.sentiers.piste.collectAsState()
+        val p = piste
         if (ficheOuverte && c != null) {
             Feuille(onFerme = { s.ficheOuverte.value = false }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau)) {
                 FicheCourseSport(etat, ctx, c, fiche)
+            }
+        } else if (p != null) {
+            Feuille(onFerme = { etat.sentiers.piste.value = null }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau)) {
+                FichePisteSport(etat, p)
             }
         } else if (departs.isNotEmpty()) {
             Carrousel(departs, choisi, s.fantomeS.collectAsState().value, s.anime) { d -> if (d.id == choisi?.id) s.ouvreFiche() else s.choisis(d) }
         }
         Spacer(Modifier.height(12.dp))
     }
-    resultat?.let { r -> CourseTerminee(r, donnees?.territoire?.pct, donnees?.collection?.saison, Modifier.align(Alignment.Center)) { etat.course.resultat.value = null } }
+    resultat?.let { r ->
+        // Le Training Effect est celui que la montre a calculé : lu dans sa séance une fois envoyée, jamais estimé ici.
+        var te by remember(r) { mutableStateOf<Double?>(null) }
+        var lu by remember(r) { mutableStateOf(0) }
+        LaunchedEffect(r, lu) { te = try { ctx.igor?.effetEntrainement(r.debutMs) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null } }
+        CourseTerminee(r, donnees?.territoire?.pct, donnees?.collection?.saison, te, { lu++ }, Modifier.align(Alignment.Center)) { etat.course.resultat.value = null }
+    }
 }
 
 /** La bascule animée (planche A) : « IGOR SPORT » en grand pendant que la caméra se penche, et une vibration légère. */
@@ -186,12 +205,22 @@ fun TitreBascule(etat: ExplorerEtat, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PastilleSaison(saison: Int, court: Boolean) {
+private fun PastilleSaison(c: CollectionSommets, court: Boolean) {
     val forme = RoundedCornerShape(12.dp)
-    Row(Modifier.clip(forme).background(Couleurs.carteVoile).border(1.dp, Couleurs.trait, forme).padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Picto("medaille", TeintesSport.or, 16.dp)
-        TexteSport((if (court) "" else "SAISON ${java.time.Year.now().value} · ") + "$saison SOMMET${if (saison > 1) "S" else ""}", Couleurs.texte, 14.sp, Modifier.padding(start = 6.dp), lignes = 1)
+    val saison = c.saison
+    Column(Modifier.clip(forme).background(Couleurs.carteVoile).border(1.dp, Couleurs.trait, forme).padding(horizontal = 12.dp, vertical = 7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Picto("medaille", TeintesSport.or, 16.dp)
+            val compte = c.objectif?.let { "$saison / $it SOMMETS" } ?: "$saison SOMMET${if (saison > 1) "S" else ""}"
+            TexteSport((if (court) "" else "SAISON ${java.time.Year.now().value} · ") + compte, Couleurs.texte, 14.sp, Modifier.padding(start = 6.dp), lignes = 1)
+        }
+        // L'objectif de la saison (réglé dans l'application, page Sommets) : une barre d'or.
+        c.objectif?.let { o ->
+            val part = (saison.toFloat() / o).coerceIn(0f, 1f)
+            Box(Modifier.padding(top = 5.dp).width(if (court) 110.dp else 170.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) {
+                Box(Modifier.fillMaxWidth(part).height(4.dp).background(Brush.horizontalGradient(listOf(TeintesSport.orange, TeintesSport.or))))
+            }
+        }
     }
 }
 
@@ -301,7 +330,7 @@ private fun CarteCourse(d: DepartCourse, choisie: Boolean, fantomeS: Int?, modif
     Column(modifier.width(230.dp).clip(forme).background(TeintesSport.voile).border(if (choisie) 2.dp else 1.dp, if (choisie) teinte else Couleurs.trait, forme)
         .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "Course ${d.nom}" }.padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TexteSport(d.sport.nom.uppercase() + (d.eloignementKm?.let { " · À ${DessinSport.km1(it)} KM" } ?: ""), teinte, 13.sp)
+            TexteSport(d.sport.nom.uppercase() + (d.eloignementKm?.let { " · À ≈ ${accesMin(it)} MIN" } ?: ""), teinte, 13.sp)
             Spacer(Modifier.weight(1f))
             fantomeS?.let { TexteSport("★" + duree(it), Color(0xFF8FD3FF), 13.sp) }
         }
@@ -327,7 +356,7 @@ private fun FicheCourseSport(etat: ExplorerEtat, ctx: ContexteExplorer, d: Depar
             Puce(d.sport.nom.uppercase(), teinte, plein = true)
             val diff = Difficulte.de(d.distanceKm, d.monteeM)
             Puce("»".repeat(diff.chevrons) + " " + diff.nom.uppercase(), if (diff == Difficulte.DIFFICILE) TeintesSport.rose else Couleurs.pale)
-            d.eloignementKm?.let { Puce("À ${DessinSport.km1(it)} KM", Couleurs.pale) }
+            d.eloignementKm?.let { Puce("À ≈ ${accesMin(it)} MIN · ${DessinSport.km1(it)} KM", Couleurs.pale) }
         }
         TexteSport(d.nom.uppercase(), Color.White, 30.sp, Modifier.padding(top = 8.dp))
         Texte(listOfNotNull(if (d.boucle) "Boucle" else "Départ", d.reseau, d.source.uppercase()).joinToString(" · "), Couleurs.pale, 13.sp)
@@ -341,16 +370,22 @@ private fun FicheCourseSport(etat: ExplorerEtat, ctx: ContexteExplorer, d: Depar
         val debloque = remember(f, lieux, donnees) { f?.let { CarteSport.aDebloquer(it.points, lieux, donnees?.collection, donnees?.territoire) } }
         if (debloque != null && (debloque.sommets.isNotEmpty() || debloque.territoirePct != null)) {
             Titre("À DÉBLOQUER")
-            debloque.sommets.forEach { x -> Ligne("medaille", TeintesSport.or, listOfNotNull(x.nom, x.alt?.let { "$it m" }).joinToString(" · ").ifEmpty { "Un sommet" }) }
-            debloque.territoirePct?.let { Ligne("terrain", TeintesSport.or, "Territoire +${"%.1f".format(java.util.Locale.FRANCE, it)} %") }
+            // Les médailles (planche C) : un sommet nouveau de la saison, la part de territoire découverte.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                debloque.sommets.forEach { x -> Medaille("medaille", (x.nom?.takeIf { it.isNotBlank() } ?: "Un sommet").uppercase(), x.alt?.let { "sommet ${milliers(it.toInt())} m" } ?: "sommet") }
+                debloque.territoirePct?.let { Medaille("terrain", "TERRITOIRE", "+${"%.1f".format(java.util.Locale.FRANCE, it)} % découvert") }
+            }
         }
         val conseils = remember(d.sport, donnees) { CarteSport.conseils(d.sport, donnees?.casier ?: emptyList()) }
         if (donnees != null) {
             Titre("ÉQUIPEMENT CONSEILLÉ")
-            conseils.forEach { k ->
-                val o = k.objet
-                if (o != null) Ligne("check", Color(0xFF2FD69B), "${o.nom} · ${o.compteur()}")
-                else Ligne("close", TeintesSport.rose, "Rien dans le casier pour : ${k.place.name.lowercase()}")
+            // Une puce par place (planche C) : la marque et une coche, ou un « ! » rose quand rien ne convient au casier.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                conseils.forEach { k ->
+                    val o = k.objet
+                    if (o != null) PuceMateriel((o.marque ?: o.nom).uppercase(), o.nom.takeIf { o.marque != null }, "✓", Color(0xFF2FD69B))
+                    else PuceMateriel(k.place.name.replace('_', ' '), "manque au casier", "!", TeintesSport.rose)
+                }
             }
         }
         if (complete && f != null) {
@@ -385,7 +420,7 @@ private fun yAller(etat: ExplorerEtat, d: DepartCourse) {
 
 /** La course terminée (planche F) : le chrono, le record contre le fantôme, ce que l'on sait déjà de la saison. */
 @Composable
-private fun CourseTerminee(r: ResultatCourse, territoire: Double?, saison: Int?, modifier: Modifier, onFerme: () -> Unit) {
+private fun CourseTerminee(r: ResultatCourse, territoire: Double?, saison: Int?, te: Double?, onRelis: () -> Unit, modifier: Modifier, onFerme: () -> Unit) {
     val forme = RoundedCornerShape(22.dp)
     Column(modifier.padding(20.dp).widthIn(max = 420.dp).fillMaxWidth().clip(forme).background(TeintesSport.nuit).border(1.dp, TeintesSport.orange.copy(alpha = 0.6f), forme).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -395,10 +430,104 @@ private fun CourseTerminee(r: ResultatCourse, territoire: Double?, saison: Int?,
         Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Tuile("TERRITOIRE", territoire?.let { "${it.toInt()} %" } ?: "—", Modifier.weight(1f), TeintesSport.or)
             Tuile("SAISON", saison?.let { "$it" } ?: "—", Modifier.weight(1f), TeintesSport.or)
-            Tuile("TRAINING EFFECT", "montre", Modifier.weight(1f))
+            Tuile("TRAINING EFFECT", te?.let { "%.1f".format(java.util.Locale.FRANCE, it) } ?: "montre", Modifier.weight(1f), if (te != null) Color(0xFF2FD69B) else Color.White)
         }
-        Texte("Le Training Effect et les sommets s'ajoutent quand la montre a envoyé la séance.", Couleurs.pale, 12.sp, Modifier.padding(top = 10.dp))
+        if (te == null) {
+            Texte("Le Training Effect et les sommets s'ajoutent quand la montre a envoyé la séance.", Couleurs.pale, 12.sp, Modifier.padding(top = 10.dp))
+            Bouton("RELIRE LA MONTRE", Couleurs.carte2, Couleurs.texte, Modifier.padding(top = 10.dp).fillMaxWidth(), onClick = onRelis)
+        }
         Bouton("FERMER", Couleurs.carte2, Couleurs.texte, Modifier.padding(top = 14.dp).fillMaxWidth(), onClick = onFerme)
+    }
+}
+
+/** La fiche d'une piste touchée (planche C) : couleur, nom, longueur, la collection de la station, « Y aller ». */
+@Composable
+private fun FichePisteSport(etat: ExplorerEtat, p: Piste) {
+    val teinte = teintePiste(p.sorte, p.niveau)
+    val pistes by etat.sentiers.pistes.collectAsState()
+    val longueurM = remember(p) { p.traces.sumOf { t -> t.zipWithNext { a, b -> Sentiers.distanceM(a, b) }.sum() } }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (p.sorte == Piste.Sorte.REMONTEE) Puce("REMONTÉE", teinte, plein = true)
+            else Puce(("PISTE " + p.niveau.mot).trim().uppercase(), teinte, plein = true)
+            Puce(p.sorte.mot.uppercase(), Couleurs.pale)
+            Puce("OSM", Couleurs.pale)
+        }
+        TexteSport(Pistes.titre(p).uppercase(), Color.White, 30.sp, Modifier.padding(top = 8.dp))
+        Texte(Pistes.sousTitre(p), Couleurs.pale, 13.sp)
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Tuile("LONGUEUR", if (longueurM >= 1000) "${DessinSport.km1(longueurM / 1000)} km" else "${longueurM.toInt()} m", Modifier.weight(1f))
+            Tuile("VOS DESCENTES", "—", Modifier.weight(1f))
+            Tuile("VIT. MAX", "—", Modifier.weight(1f))
+        }
+        Texte("Vos descentes et la vitesse max viendront des séances de ski de la montre ; elles ne sont pas encore reliées aux pistes.",
+            Couleurs.sourd, 11.sp, Modifier.padding(top = 6.dp))
+        // La collection de la station : les pistes chargées autour, par couleur.
+        val parNiveau = remember(pistes) { pistes.filter { it.sorte == Piste.Sorte.ALPIN }.groupingBy { it.niveau }.eachCount() }
+        if (parNiveau.isNotEmpty()) {
+            Titre("COLLECTION DE LA STATION")
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf(Piste.Niveau.VERT, Piste.Niveau.BLEU, Piste.Niveau.ROUGE, Piste.Niveau.NOIR).forEach { n ->
+                    val k = parNiveau[n] ?: 0
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(12.dp).clip(CircleShape).background(teintePiste(Piste.Sorte.ALPIN, n)).border(1.dp, Couleurs.trait, CircleShape))
+                        TexteSport("$k", Couleurs.texte, 16.sp, Modifier.padding(start = 5.dp))
+                    }
+                }
+            }
+        }
+        Titre("LÉGENDE")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(Piste.Niveau.VERT, Piste.Niveau.BLEU, Piste.Niveau.ROUGE, Piste.Niveau.NOIR).forEach { n ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(16.dp).height(4.dp).background(teintePiste(Piste.Sorte.ALPIN, n)))
+                    Texte(n.mot, Couleurs.pale, 12.sp, Modifier.padding(start = 4.dp))
+                }
+            }
+        }
+        val bas = p.traces.maxByOrNull { it.size }?.lastOrNull()
+        Bouton("Y ALLER → GUIDAGE", TeintesSport.orange, TeintesSport.nuit, Modifier.padding(top = 16.dp, bottom = 8.dp).fillMaxWidth(), actif = bas != null) {
+            val b = bas ?: return@Bouton
+            etat.sentiers.piste.value = null
+            etat.carte.basculeMode(ModeCarte.VILLE)
+            etat.itineraires.allerVers(b, Pistes.titre(p))
+            etat.panneaux.ouvre(Panneau.ITINERAIRES)
+        }
+    }
+}
+
+/** La couleur d'une piste sur fond sombre : la noire s'éclaircit pour rester lisible. */
+private fun teintePiste(s: Piste.Sorte, n: Piste.Niveau) = if (n == Piste.Niveau.NOIR) Color(0xFFE6E8EC) else couleur(Pistes.couleur(s, n))
+
+/** Une médaille à débloquer (planche C). */
+@Composable
+private fun Medaille(picto: String, titre: String, sous: String) {
+    val forme = RoundedCornerShape(14.dp)
+    Row(Modifier.clip(forme).background(Brush.linearGradient(listOf(Color(0x33FFC83D), Color(0x14FF6A2B)))).border(1.dp, TeintesSport.or.copy(alpha = 0.7f), forme)
+        .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(TeintesSport.or.copy(alpha = 0.18f)).border(1.5.dp, TeintesSport.or, CircleShape), contentAlignment = Alignment.Center) {
+            Picto(picto, TeintesSport.or, 18.dp)
+        }
+        Column(Modifier.padding(start = 10.dp)) {
+            TexteSport(titre, Color.White, 16.sp, lignes = 1)
+            Texte(sous, TeintesSport.or, 12.sp, lignes = 1)
+        }
+    }
+}
+
+/** Une puce d'équipement (planche C) : la marque, le modèle, et une coche ou un « ! ». */
+@Composable
+private fun PuceMateriel(titre: String, sous: String?, signe: String, c: Color) {
+    val forme = RoundedCornerShape(12.dp)
+    Row(Modifier.clip(forme).background(Couleurs.carte2).border(1.dp, c.copy(alpha = 0.6f), forme).padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            TexteSport(titre, Couleurs.texte, 14.sp, lignes = 1)
+            sous?.let { Texte(it, Couleurs.pale, 11.sp, lignes = 1) }
+        }
+        Box(Modifier.padding(start = 8.dp).size(20.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
+            TexteSport(signe, TeintesSport.nuit, 13.sp)
+        }
     }
 }
 

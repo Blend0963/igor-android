@@ -56,10 +56,10 @@ class LecturesSiteTest {
     @Test fun `la liste des seances, la suite et les records`() {
         val l = LecturesSite.seances("""{"seances":[
             {"id":"s-1-1000","sport":"course","debut":1765000000000,"dureeS":3160,"distanceM":10400.0,"dPlus":86,"dMoins":80,"calories":700,
-             "poulsMoy":154,"poulsMax":180,"cadenceMoy":170,"fitId":"f-1-1000","gps":true,"allureMoyS":304,
+             "poulsMoy":154,"poulsMax":180,"cadenceMoy":170,"fitId":"f-1-1000","gps":true,"allureMoyS":304,"teAerobie":3.4,
              "apercu":[[45.0,5.0],[45.1,5.1],["x"]],"meilleurs":{"1000":281,"5000":1490,"10000":null},
              "zonesS":[60,600,1500,900,100],"zonesMax":188,"meteo":{"temp":12.5,"condition":"nuageux","vent":15,"pluie":0,"source":"meteo"}},
-            {"id":"s-2-1000","sport":"plongee","debut":1764900000000,"dureeS":2100,"gps":false,"zonesS":[1,2]},
+            {"id":"s-2-1000","sport":"plongee","debut":1764900000000,"dureeS":2100,"gps":false,"zonesS":[1,2],"teAerobie":9},
             {"id":"S/../x","sport":"course","debut":1},
             {"sport":"course"}],
             "suite":1764900000000,
@@ -72,6 +72,7 @@ class LecturesSiteTest {
         assertEquals(mapOf(1000 to 281, 5000 to 1490), s.meilleurs)
         assertEquals(listOf(60, 600, 1500, 900, 100), s.zonesS); assertEquals(188, s.zonesMax)
         assertEquals(12.5, s.meteo!!.temp!!, 0.0); assertEquals("nuageux", s.meteo!!.condition)
+        assertEquals(3.4, s.teAerobie!!, 0.0); assertNull(l.seances[1].teAerobie)
         assertEquals("autre", l.seances[1].sport)
         assertNull(l.seances[1].distanceM)
         assertTrue(l.seances[1].zonesS.isEmpty())

@@ -69,6 +69,18 @@ interface Carte {
     /** Va à un point (zoom gardé si null). Coupe le suivi, et le dit à l'écouteur ([EcouteurCarte.suiviCoupe]). */
     fun recentre(point: PointGeo, zoom: Double? = null)
 
+    /**
+     * La vue « au pied du sommet » d'Igor Sport (work.igor.commun.explorer.VueDuPied) : centre, cap, inclinaison et zoom
+     * donnés ; l'inclinaison est tenue comme un geste. Coupe le suivi. Par défaut : [recentre].
+     */
+    fun vueDuPied(c: work.igor.commun.explorer.CameraPied) = recentre(c.centre, c.zoom)
+
+    /**
+     * Le survol d'un tracé (comme l'aperçu d'une épreuve dans un jeu) : les étapes enchaînées, la dernière au départ.
+     * Un geste de la personne l'interrompt. Par défaut : la dernière étape seule.
+     */
+    fun survol(etapes: List<work.igor.commun.explorer.EtapeSurvol>) { etapes.lastOrNull()?.let { vueDuPied(it.camera) } }
+
     /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi, et le dit à l'écouteur. */
     fun cadre(points: List<PointGeo>, margeDp: Int = 64)
 
@@ -264,6 +276,8 @@ data class PointCarte(
      * [Couche.triee] le lisent.
      */
     val priorite: Double? = null,
+    /** Une balise hexagonale (les départs d'Igor Sport) au lieu de la pastille ronde. */
+    val hexagone: Boolean = false,
 )
 
 data class LigneCarte(
@@ -292,7 +306,14 @@ data class LigneCarte(
     val degradeHalo: List<Pair<Double, String>> = emptyList(),
 )
 
-data class ZoneCarte(val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f)
+/**
+ * Une zone pleine : [contour], moins ses [trous] (le territoire déjà découvert dans le voile d'Igor Sport) ; [hachures] :
+ * des rayures claires par-dessus la couleur (le voile du croquis 148).
+ */
+data class ZoneCarte(
+    val id: String, val contour: List<PointGeo>, val couleur: String, val opacite: Float = 0.18f,
+    val trous: List<List<PointGeo>> = emptyList(), val hachures: Boolean = false,
+)
 
 data class CameraCarte(val centre: PointGeo, val zoom: Double, val cap: Double, val inclinaison: Double)
 

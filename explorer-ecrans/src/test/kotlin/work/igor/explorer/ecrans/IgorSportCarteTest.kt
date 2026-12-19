@@ -92,6 +92,7 @@ class IgorSportCarteTest {
         assertEquals("›››", DessinSport.chevrons(d[0]))
         val pts = DessinSport.departs(d, d[0])
         assertTrue(pts[0].grand); assertFalse(pts[1].grand)
+        assertTrue("les balises de départ sont hexagonales", pts.all { it.hexagone })
         assertEquals("#FF6A2B", pts[0].couleur); assertEquals("course-pied", pts[0].picto)
         val sommet = LieuMontagne("n1", SorteMontagne.SOMMET, "Moucherotte", 1901, PointGeo(45.1, 5.7))
         val col = CollectionSommets(listOf(SommetAtteint("n1", "Moucherotte", 1901, PointGeo(45.1, 5.7), "s", 0)), 1, 1, 0, false)
@@ -123,10 +124,22 @@ class IgorSportCarteTest {
         assertEquals("osm-r12", e.sport.choisi.value?.id)
         assertEquals(3, f.lignes[Couche.TRACE_SPORT]?.single()?.points?.size)
         assertTrue(f.lignes[Couche.TRACE_SPORT]!!.single().pointillee)
+        // La caméra au pied, tournée vers le point haut du profil (le dernier point), penchée.
+        assertEquals(work.igor.commun.explorer.VueDuPied.INCLINAISON, f.pied!!.inclinaison, 0.0)
+        assertTrue(f.pied!!.cap in 0.0..90.0)
 
         assertTrue(e.retour()); assertNull(e.sport.choisi.value)
         e.carte.basculeMode(ModeCarte.VILLE); runCurrent()
         assertEquals(emptyList<PointCarte>(), f.points[Couche.DEPARTS])
         assertEquals(emptyList<PointCarte>(), f.points[Couche.SOMMETS])
+    }
+
+    @Test fun `the territory veil is dark, hatched and pierced by the cells already walked`() {
+        val t = work.igor.commun.montre.Territoire(20, 150, 0.001, 0.0015, 10, 2, 3.5, listOf(45000 to 3333, 45001 to 3334, 0 to 0), false)
+        val z = DessinSport.voile(t, PointGeo(45.0, 5.0))
+        assertTrue(z.hachures)
+        assertEquals("#0E1726", z.couleur)
+        assertEquals(2, z.trous.size)
+        assertEquals(4, z.contour.size)
     }
 }
