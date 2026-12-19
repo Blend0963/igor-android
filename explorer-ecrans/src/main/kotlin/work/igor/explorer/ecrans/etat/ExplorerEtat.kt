@@ -34,7 +34,7 @@ sealed interface Touche {
  *
  * [garde] reçoit les réglages à chaque changement (les préférences de l'appareil, côté Android).
  */
-class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCarte) -> Unit = {}) {
+class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCarte) -> Unit = {}, horloge: () -> Long = System::currentTimeMillis) {
     val carte = EtatCarte(reglages, garde)
     val panneaux = EtatPanneaux()
 
@@ -51,6 +51,8 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     val sentiers = EtatSentiers()
     /** La course contre le fantôme sur un sentier ou un tracé (Igor Sport). */
     val course = CourseFantome()
+    /** La carte Igor Sport : départs, sommets, course choisie et sa fiche (croquis 148). */
+    val sport = EtatIgorSport(horloge)
     val souvenirs = EtatSouvenirs()
     val trajets = EtatTrajets()
     val trajetEnCours = EtatTrajetEnCours()
@@ -84,6 +86,7 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
         if (p == Panneau.ITINERAIRES && !guidage.actif.value && itineraires.detail.value != null) { itineraires.detail.value = null; return true }
         if (p == Panneau.ITINERAIRES && !guidage.actif.value) { itineraires.annuler(); panneaux.retour(); return true }
         if (p != null) return panneaux.retour()
+        if (carte.mode.value == work.igor.commun.explorer.ModeCarte.SPORT && sport.retour()) return true
         if (guidage.actif.value) { guidage.confirmeArret.value = true; return true }
         return false
     }

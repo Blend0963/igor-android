@@ -33,8 +33,11 @@ interface ActionsExplorer {
  */
 class ContexteExplorer(
     val geo: Geo?,
-    val carte: Carte,
+    carte: Carte,
     val actions: ActionsExplorer,
     /** Igor (sa phrase sur un lieu, « Demander à Igor ») et les états de la maison ; branché par l'application. */
     val igor: IgorPourExplorer? = SourceIgor.igor,
-)
+) {
+    /** La carte des écrans : la ville s'efface en mode Sport (CarteSportive, croquis 148). */
+    val carte: work.igor.explorer.ecrans.carte.CarteSportive = carte as? work.igor.explorer.ecrans.carte.CarteSportive ?: work.igor.explorer.ecrans.carte.CarteSportive(carte)
+}

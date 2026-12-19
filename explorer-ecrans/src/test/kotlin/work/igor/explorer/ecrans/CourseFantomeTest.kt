@@ -80,4 +80,20 @@ class CourseFantomeTest {
         course.tic(null, c)
         assertEquals("Le fantôme est arrivé en 1 min 40", course.fin.value)
     }
+
+    @Test fun arriveeAuBoutDuTraceDonneLeResultat() = runTest {
+        var t = 0L
+        val c = CarteFactice(); val course = CourseFantome(maintenant = { t })
+        course.lance(trace, c) { f }
+        t = 10_000
+        course.tic(PointGeo(45.009, 6.0), c) // au bout, mais trop tôt (moins de la moitié du temps du fantôme)
+        assertTrue(course.active.value)
+        t = 92_000
+        course.tic(PointGeo(45.009, 6.0), c)
+        assertTrue(!course.active.value)
+        val r = course.resultat.value!!
+        assertEquals(92, r.chronoS); assertTrue(r.record)
+        assertEquals("1:32", r.chrono()); assertEquals("FANTÔME BATTU DE 0:08", r.ecart())
+        assertEquals("1:48:51", work.igor.explorer.ecrans.etat.ResultatCourse(6531, 6723).chrono())
+    }
 }

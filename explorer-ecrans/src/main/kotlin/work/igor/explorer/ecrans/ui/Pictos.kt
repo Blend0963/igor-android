@@ -39,6 +39,13 @@ object Pictos {
         "gondola" to "M2 4.5L22 2.5L22.1 3.5L2.1 5.5Z M11.5 4H12.5V8H11.5Z M7 8H17A1 1 0 0 1 18 9V18A1 1 0 0 1 17 19H7A1 1 0 0 1 6 18V9A1 1 0 0 1 7 8Z",
         // Le fantôme de la course (Igor Sport), dessiné pour Igor : une cloche au bas ondulé, deux yeux évidés.
         "fantome" to "M12 2C7.6 2 4.5 5.3 4.5 9.6V21L7 19L9.5 21L12 19L14.5 21L17 19L19.5 21V9.6C19.5 5.3 16.4 2 12 2Z M9.3 8.2A1.5 1.5 0 1 1 9.3 11.2A1.5 1.5 0 1 1 9.3 8.2Z M14.7 8.2A1.5 1.5 0 1 1 14.7 11.2A1.5 1.5 0 1 1 14.7 8.2Z",
+        // La carte Igor Sport (planche B), dessinés pour Igor : le coureur, le kayak et sa pagaie, la médaille d'un
+        // sommet (ruban et disque), le col (une selle entre deux pentes), le refuge (un toit pentu).
+        "course-pied" to "M13.5 2A2 2 0 1 1 13.5 6A2 2 0 1 1 13.5 2Z M10 7L14.5 7.5L17 11L20 11.5L19.7 13L16 12.5L14.5 10.5L13.3 14L16 16.5L15 22H13.4L14.2 17.3L11.4 15L9.6 20H4.5V18.5H8.5L11.2 9.5L9 10.4V13.5H7.5V9.3Z",
+        "kayak" to "M2 16.5C6 14 18 9.5 22 9.8C20 12.5 8 17.5 2 16.5Z M4.5 21.5L19.5 3L20.6 3.9L5.6 22.4Z M11.5 8A1.8 1.8 0 1 1 11.5 11.6A1.8 1.8 0 1 1 11.5 8Z",
+        "medaille" to "M7 2H10.5L13 7.5H9.5Z M13.5 2H17L14.5 7.5H11Z M12 8.5A6.75 6.75 0 1 1 12 22A6.75 6.75 0 1 1 12 8.5Z",
+        "col" to "M1 19L7 8L12 13.5L17 8L23 19Z",
+        "refuge" to "M12 3L2 12H5V21H10V15H14V21H19V12H22Z",
         "subway-variant" to "M18,11H13V6H18M16.5,17A1.5,1.5 0 0,1 15,15.5A1.5,1.5 0 0,1 16.5,14A1.5,1.5 0 0,1 18,15.5A1.5,1.5 0 0,1 16.5,17M11,11H6V6H11M7.5,17A1.5,1.5 0 0,1 6,15.5A1.5,1.5 0 0,1 7.5,14A1.5,1.5 0 0,1 9,15.5A1.5,1.5 0 0,1 7.5,17M12,2C7.58,2 4,2.5 4,6V15.5A3.5,3.5 0 0,0 7.5,19L6,20.5V21H18V20.5L16.5,19A3.5,3.5 0 0,0 20,15.5V6C20,2.5 16.42,2 12,2Z",
         "image-multiple" to "M22,16V4A2,2 0 0,0 20,2H8A2,2 0 0,0 6,4V16A2,2 0 0,0 8,18H20A2,2 0 0,0 22,16M11,12L13.03,14.71L16,11L20,16H8M2,6V20A2,2 0 0,0 4,22H18V20H4V6",
         "navigation-variant" to "M21 3L3 10.53V11.5L9.84 14.16L12.5 21H13.46L21 3Z",

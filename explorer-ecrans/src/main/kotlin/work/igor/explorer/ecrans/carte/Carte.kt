@@ -157,9 +157,13 @@ enum class Orientation { NORD, ROUTE }
  */
 enum class Couche {
     ZONE,
+    /** Le territoire découvert (Igor Sport) : les cellules parcourues, en clair sous tout le reste. */
+    TERRITOIRE,
     SENTIERS,
     /** Les pistes de ski et les remontées (Igor Sport, croquis 148), au-dessus des sentiers. */
     PISTES,
+    /** La course choisie sur la carte Sport (croquis 148) : son tracé orange en tirets. */
+    TRACE_SPORT,
     /** Mes tracés GPX (EtatSentiers.gardees) : à part des sentiers balisés, chacun dans sa couleur. */
     TRACES_GPX,
     TRANSPORTS_LIGNES,
@@ -189,6 +193,10 @@ enum class Couche {
      * personne d'autre n'efface, dessinée à tout zoom, le plus proche devant par-dessus les autres ([PointCarte.priorite]).
      */
     RADARS,
+    /** Les sommets, cols et refuges de la carte Sport : médaille d'or si atteint, grise sinon. */
+    SOMMETS,
+    /** Les départs de course de la carte Sport : la balise du sport, son nom, sa distance et son D+. */
+    DEPARTS,
     /** Le fantôme de la course (Igor Sport, croquis 148) : son tracé pâle et son point. */
     FANTOME,
     VOITURE,
@@ -214,7 +222,17 @@ enum class Couche {
      * radars (le plus proche devant), les arrêts (la gare et le métro devant le bus), ceux d'un trajet en transports
      * (où l'on monte, descend ou change, devant les arrêts traversés).
      */
-    val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS || this == ARRETS_TRAJET
+    val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS || this == ARRETS_TRAJET || this == DEPARTS
+
+    /** Une couche de la ville : cachée en mode Sport, qui ne montre que les lieux du sport (CarteSportive). */
+    val deLaVille: Boolean get() = this in VILLE
+
+    private companion object {
+        val VILLE = setOf(
+            TRANSPORTS_LIGNES, TRAJETS, ITINERAIRES_AUTRES, ITINERAIRE, ITINERAIRE_TRANSPORTS, SOUVENIRS, LIEUX, CATEGORIES,
+            STATIONS, TRANSPORTS_ARRETS, ARRETS_TRAJET, LIEUX_IGOR, MAISON, ALERTES, RADARS, LIEU_CHOISI, DESTINATION,
+        )
+    }
 }
 
 /**

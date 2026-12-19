@@ -24,6 +24,8 @@ class CourseFantome(private val maintenant: () -> Long = System::currentTimeMill
     /** Le fantôme est arrivé : son temps. */
     val fin = MutableStateFlow<String?>(null)
     val cherche = MutableStateFlow(false)
+    /** La course finie (planche F) : le chrono du téléphone contre celui du fantôme ; null : rien à montrer. */
+    val resultat = MutableStateFlow<ResultatCourse?>(null)
     private var fantome: FantomeSport? = null
     private var debut = 0L
 
@@ -46,6 +48,18 @@ class CourseFantome(private val maintenant: () -> Long = System::currentTimeMill
         dessine(carte, s)
         if (s >= f.points.last().s && fin.value == null) fin.value = "Le fantôme est arrivé en ${duree(f.points.last().s - f.points.first().s)}"
         if (ici != null) ecart.value = Course.ecart(f, ici, s)?.let(Course::texte) ?: "Loin du tracé du fantôme"
+        // L'arrivée : à 30 m du bout du tracé, après au moins la moitié du temps du fantôme (pas au départ d'une boucle).
+        val bout = f.points.last()
+        if (ici != null && s >= (bout.s - f.points.first().s) / 2 && work.igor.commun.explorer.Sentiers.distanceM(ici, PointGeo(bout.lat, bout.lon)) <= ARRIVEE_M) termine(carte)
+    }
+
+    /** « Terminer » (ou l'arrivée) : le résultat, puis la course s'arrête. */
+    fun termine(carte: Carte) {
+        val f = fantome ?: return
+        val chrono = ((maintenant() - debut) / 1000).toInt()
+        val fs = (f.points.last().s - f.points.first().s).toInt()
+        arrete(carte)
+        resultat.value = ResultatCourse(chrono, fs)
     }
 
     fun arrete(carte: Carte) {
@@ -63,5 +77,15 @@ class CourseFantome(private val maintenant: () -> Long = System::currentTimeMill
         return if (d < 60) "$d s" else if (d < 3600) "${d / 60} min %02d".format(d % 60) else "${d / 3600} h %02d".format((d % 3600) / 60)
     }
 
-    companion object { const val COULEUR = "#8FD3FF" }
+    companion object { const val COULEUR = "#8FD3FF"; const val ARRIVEE_M = 30.0 }
+}
+
+/** Une course finie : le chrono (secondes, mesuré par le téléphone) et celui du fantôme. */
+data class ResultatCourse(val chronoS: Int, val fantomeS: Int) {
+    val record: Boolean get() = chronoS < fantomeS
+    /** « 1:48:51 », « 52:10 ». */
+    fun chrono(): String = hms(chronoS)
+    /** « FANTÔME BATTU DE 3:12 » ou « FANTÔME DEVANT DE 0:40 ». */
+    fun ecart(): String = if (record) "FANTÔME BATTU DE ${hms(fantomeS - chronoS)}" else "FANTÔME DEVANT DE ${hms(chronoS - fantomeS)}"
+    private fun hms(s: Int) = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
