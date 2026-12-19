@@ -176,6 +176,8 @@ enum class Couche {
     PISTES,
     /** La course choisie sur la carte Sport (croquis 148) : son tracé orange en tirets. */
     TRACE_SPORT,
+    /** Le tracé de la séance choisie dans Igor Sport (croquis 149, planche C). */
+    SEANCE,
     /** Mes tracés GPX (EtatSentiers.gardees) : à part des sentiers balisés, chacun dans sa couleur. */
     TRACES_GPX,
     TRANSPORTS_LIGNES,

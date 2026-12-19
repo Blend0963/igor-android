@@ -85,7 +85,7 @@ import java.util.Locale
 enum class PageSport(val titre: String) { CASIER("Casier"), SOMMETS("Sommets"), TERRITOIRE("Territoire") }
 
 /** La police du mode Sport (Barlow Condensed italique, licence OFL). */
-private val BarlowSport = FontFamily(Font(R.font.barlow_condensed_semibold_italic, FontWeight.SemiBold, FontStyle.Italic))
+internal val BarlowSport = FontFamily(Font(R.font.barlow_condensed_semibold_italic, FontWeight.SemiBold, FontStyle.Italic))
 private val sport = TextStyle(fontFamily = BarlowSport, fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic, color = IgorColors.texte)
 
 /** La couleur d'un palier (la palette d'Igor). */

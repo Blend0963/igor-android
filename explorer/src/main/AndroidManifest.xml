@@ -18,6 +18,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Igor Sport (croquis 149) : la troisième icône de la même application, sa fenêtre à elle. -->
+        <activity
+            android:name="work.igor.explorer.IgorSportActivity"
+            android:exported="true"
+            android:label="Igor Sport"
+            android:icon="@mipmap/ic_igor_sport"
+            android:roundIcon="@mipmap/ic_igor_sport"
+            android:taskAffinity="work.igor.sport"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- La carte Sport (croquis 95) : une activité à part d'Explorer, ouverte par la page Sport du téléphone. -->
         <activity
             android:name="work.igor.explorer.SportCarteActivity"

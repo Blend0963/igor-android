@@ -119,6 +119,8 @@ fun BoxScope.EcranIgorSport(
     val client = remember(ctx.geo) { ctx.geo?.let { ClientCarteSport(it) } }
     val moteur = remember(ctx, client) { MoteurIgorSport(etat, client, ctx.igor, ctx.carte) }
     LaunchedEffect(moteur) { moteur.suis() }
+    // Une séance ouverte dans Igor Sport : la carte seule (le moteur continue de lire et de dessiner).
+    if (s.epure.collectAsState().value) return
     val portee = rememberCoroutineScope()
     val donnees by s.donnees.collectAsState()
     val departs by s.departs.collectAsState()
@@ -131,10 +133,8 @@ fun BoxScope.EcranIgorSport(
 
     Column(haut.fillMaxWidth()) {
         Row(Modifier.widthIn(max = largeurMax).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val mode by etat.carte.mode.collectAsState()
-            BasculeSport(mode, etat.carte::basculeMode)
-            // Écran large et bas (autoradio, tablette couchée) : les sports en ligne, à côté de la bascule.
-            if (large) FiltresSport(s.filtre.collectAsState().value, s::filtre, Modifier.padding(start = 10.dp), enLigne = true)
+            // Écran large et bas (tablette couchée) : les sports en ligne, en haut.
+            if (large) FiltresSport(s.filtre.collectAsState().value, s::filtre, Modifier, enLigne = true)
             Spacer(Modifier.weight(1f))
             donnees?.collection?.let { c -> PastilleSaison(c, court = large) }
         }
@@ -405,14 +405,15 @@ private fun FicheCourseSport(etat: ExplorerEtat, ctx: ContexteExplorer, d: Depar
                 portee.launch { etat.course.lance(ff.points, ctx.carte) { ctx.igor?.fantome(it) } }
             }
             Bouton(if (complete) "Y ALLER" else "FICHE COMPLÈTE", Couleurs.carte2, Couleurs.texte, Modifier.weight(1f)) {
-                if (!complete) s.ficheComplete.value = true else yAller(etat, d)
+                if (!complete) s.ficheComplete.value = true else yAller(etat, ctx, d)
             }
         }
     }
 }
 
-/** « Y aller » : la course se prépare dans la ville (le mode Sport ne calcule pas de trajet). */
-private fun yAller(etat: ExplorerEtat, d: DepartCourse) {
+/** « Y aller » : la course se prépare dans Explorer (Igor Sport ne calcule pas de trajet, croquis 149). */
+private fun yAller(etat: ExplorerEtat, ctx: ContexteExplorer, d: DepartCourse) {
+    if (ctx.actions.yAller(d.depart, d.nom)) return
     etat.carte.basculeMode(ModeCarte.VILLE)
     etat.itineraires.allerVers(d.depart, d.nom)
     etat.panneaux.ouvre(Panneau.ITINERAIRES)

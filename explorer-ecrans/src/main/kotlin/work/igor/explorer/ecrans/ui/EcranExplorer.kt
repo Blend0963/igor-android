@@ -96,11 +96,10 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
             ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau).masqueLaCarte(etat.carte.obstacles, "feuille"), pied = piedPanneau(p, etat)) { ContenuPanneau(p, etat, ctx) } }
             return@BoxWithConstraints
         }
-        // Igor Sport (croquis 148) : un monde à part, sans recherche de la ville ni itinéraires (EcranIgorSport.kt).
+        // Igor Sport (croquis 148, puis 149 : une application à part, qui ouvre la carte en Sport ; Explorer reste en Ville).
         val modeCarte by etat.carte.mode.collectAsState()
         if (modeCarte == work.igor.commun.explorer.ModeCarte.SPORT) {
             EcranIgorSport(etat, ctx, haut, largeurMax, largeurPanneau, hauteurPanneau, large && maxHeight < 800.dp) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
-            TitreBascule(etat, Modifier.align(Alignment.Center))
             return@BoxWithConstraints
         }
         Column(haut.fillMaxWidth()) {
@@ -108,7 +107,6 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
             else BarreRecherche("Où allez-vous ?", onMaison = ctx.actions::maison, onChercher = { etat.panneaux.ouvre(Panneau.RECHERCHE) },
                 onIgor = ctx.actions::parlerAIgor, modifier = Modifier.widthIn(max = largeurMax))
             depart?.let { d -> if (ouvert == null) PastilleDepart(d, System.currentTimeMillis(), etat.itineraires::yAller, etat.guidage::fermeDepart, Modifier.padding(top = 10.dp).widthIn(max = largeurMax)) }
-            if (ouvert == null) BasculeSport(modeCarte, etat.carte::basculeMode, Modifier.padding(top = 10.dp))
             BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
             BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 8.dp))
         }

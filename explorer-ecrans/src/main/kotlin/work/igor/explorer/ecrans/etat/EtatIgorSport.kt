@@ -42,6 +42,8 @@ class EtatIgorSport(
 ) {
     /** Les cartes du carrousel arrivent une à une (planche A) ; coupé dans les captures. */
     var anime = true
+    /** La carte seule, sans les commandes de la carte Sport : une séance ouverte dans Igor Sport (croquis 149, C et D). */
+    val epure = MutableStateFlow(false)
     private val _filtre = MutableStateFlow(SportCourse.TRAIL)
     val filtre: StateFlow<SportCourse> = _filtre.asStateFlow()
     fun filtre(s: SportCourse) { if (s != _filtre.value) { _filtre.value = s; ferme() } }

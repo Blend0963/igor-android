@@ -53,6 +53,8 @@ interface IgorPourExplorer {
     suspend fun sport(ici: PointGeo?): DonneesSport? = null
     /** Le Training Effect aérobie de la séance de montre commencée après [depuisMs] (moins 10 min), si elle est arrivée. */
     suspend fun effetEntrainement(depuisMs: Long): Double? = null
+    /** L'application Igor Sport (croquis 149) : séances, casier, collection ; null sans site (captures, essais). */
+    val appliSport: work.igor.commun.sport.SportPourAppli? get() = null
 }
 
 /**
@@ -91,6 +93,7 @@ class IgorDuSite(private val site: work.igor.commun.SiteClient, override val cou
     override suspend fun phrase(d: DemandePhrase): String? = site.phrase(d.question, d.contexte, d.format)
     override suspend fun etats(): List<EntityState> = site.states()
     override suspend fun voix(texte: String) = site.tts(texte)
+    override val appliSport: work.igor.commun.sport.SportPourAppli by lazy { work.igor.commun.sport.SportDuSite(site.porte()) }
     override suspend fun fantome(trace: List<PointGeo>) = work.igor.commun.montre.ClientSport(site.porte()).fantome(trace)
     override suspend fun effetEntrainement(depuisMs: Long): Double? =
         work.igor.commun.montre.ClientMontre(site.porte()).seances(null, 5).seances

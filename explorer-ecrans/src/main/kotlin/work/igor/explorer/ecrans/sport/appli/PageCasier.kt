@@ -1,0 +1,261 @@
+package work.igor.explorer.ecrans.sport.appli
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import work.igor.commun.montre.Categorie
+import work.igor.commun.montre.Materiel
+import work.igor.commun.montre.ObjetCasier
+import work.igor.commun.montre.Palier
+import work.igor.commun.montre.PlaceCasier
+import work.igor.commun.sport.MarqueProposee
+import work.igor.commun.sport.ModelesProposes
+import work.igor.commun.sport.ProduitTrouve
+import work.igor.explorer.ecrans.ui.Barlow
+import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.Pictos
+
+/* ----- Le casier (croquis 148 E, puis 149 E : marque et modèle trouvés pour vous) ----- */
+
+/** Les logos déjà lus (le processus seulement) : une marque sans logo garde null. */
+private val logos = java.util.concurrent.ConcurrentHashMap<String, Any>()
+private object SansLogo
+
+/** Le logo d'une marque (Wikidata, par igor-geo) ; sans logo, son nom dans un cadre pointillé, comme sur les planches. */
+@Composable
+internal fun LogoMarque(ctx: ContexteExplorer, marque: String?, modifier: Modifier) {
+    val cle = marque?.trim()?.lowercase()?.takeIf { it.length >= 2 }
+    val image by produceState<ImageBitmap?>(null, cle) {
+        if (cle == null) return@produceState
+        (logos[cle] as? ImageBitmap)?.let { value = it; return@produceState }
+        if (logos[cle] === SansLogo) return@produceState
+        val octets = try { ctx.igor?.appliSport?.logo(cle) } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
+        val b = octets?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+        logos[cle] = b ?: SansLogo
+        value = b
+    }
+    Box(modifier.clip(RoundedCornerShape(8.dp)).background(if (image != null) Color.White else Color.Transparent)
+        .let { if (image == null) it.border(1.dp, TeintesAppli.sourd, RoundedCornerShape(8.dp)) else it }.padding(4.dp), contentAlignment = Alignment.Center) {
+        val i = image
+        if (i != null) Image(i, marque, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        else TexteSport((marque ?: "—").uppercase(), TeintesAppli.pale, 12.sp, lignes = 1)
+    }
+}
+
+private fun teintePalier(p: Palier) = when (p) {
+    Palier.COMMUN -> TeintesAppli.pale
+    Palier.RARE -> TeintesAppli.glace
+    Palier.EPIQUE -> TeintesAppli.orange
+    Palier.LEGENDAIRE -> TeintesAppli.or
+}
+
+@Composable
+internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: ContexteExplorer) {
+    var ajout by remember { mutableStateOf(false) }
+    if (ajout) { NouvelObjet(appli, moteur, ctx) { ajout = false }; return }
+    val casier by appli.casier.collectAsState()
+    Column(Modifier.fillMaxSize()) {
+        TitrePage("Casier") {
+            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(TeintesAppli.orange).clickable(role = Role.Button) { ajout = true }
+                .padding(horizontal = 14.dp, vertical = 7.dp)) { TexteSport("+ AJOUTER", Color.White, 16.sp) }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp)) {
+            val l = casier
+            when {
+                l == null -> TexteCourant("Le casier se lit au cœur d'Igor…")
+                l.isEmpty() -> TexteCourant("Le casier est vide : ajoutez vos chaussures, votre sac, vos bâtons… Igor compte leurs kilomètres avec vos séances.")
+                else -> for (ligne in l.filter { !it.retire }.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (o in ligne) CaseObjet(ctx, o, Modifier.weight(1f))
+                    if (ligne.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** Une case du casier : le palier en bordure, le logo, le nom, le compteur et l'usure. */
+@Composable
+private fun CaseObjet(ctx: ContexteExplorer, o: ObjetCasier, modifier: Modifier) {
+    val c = teintePalier(o.palier)
+    Panneau(modifier, bord = c) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Picto(o.place.picto.takeIf { Pictos.CHEMINS.containsKey(it) } ?: "tshirt-crew", c, 18.dp)
+                TexteSport(o.palier.nom.uppercase(), c, 13.sp, Modifier.padding(start = 6.dp))
+            }
+            LogoMarque(ctx, o.marque, Modifier.padding(top = 8.dp).fillMaxWidth().height(36.dp))
+            TexteSport(o.nom.uppercase(), Color.White, 17.sp, Modifier.padding(top = 6.dp), lignes = 1)
+            TexteCourant(listOfNotNull(o.marque, o.compteur()).joinToString(" · "), TeintesAppli.pale, 13.sp, lignes = 1)
+            o.usurePct?.let { u ->
+                BarreSport((u / 100).toFloat(), Modifier.padding(top = 6.dp))
+                val fin = when {
+                    u >= 80 -> "bientôt usé"
+                    u > 0 && o.place != PlaceCasier.MONTRE -> "sur ${(o.km * 100 / u).toInt()} km"
+                    else -> null
+                }
+                fin?.let { TexteCourant(it, if (u >= 80) TeintesAppli.rose else TeintesAppli.pale, 12.sp) }
+            }
+        }
+    }
+}
+
+/** Les places proposées en premier (planche E) ; « Autre » pour le reste. */
+private val PLACES = listOf(PlaceCasier.PIEDS, PlaceCasier.SAC, PlaceCasier.TETE, PlaceCasier.HAUT, PlaceCasier.BAS, PlaceCasier.MAINS,
+    PlaceCasier.MONTRE, PlaceCasier.BATONS, PlaceCasier.VELO, PlaceCasier.SKI, PlaceCasier.BATEAU, PlaceCasier.AUTRE)
+private val SPORTS = listOf(Categorie.Course, Categorie.Randonnee, Categorie.Velo, Categorie.Marche, Categorie.Natation, Categorie.Autre)
+
+/** Le nouvel objet (planche E) : la marque proposée pendant la saisie, puis le modèle ; ou le code-barres lu. */
+@Composable
+private fun NouvelObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: ContexteExplorer, onFerme: () -> Unit) {
+    val sport = ctx.igor?.appliSport
+    val portee = rememberCoroutineScope()
+    var marque by remember { mutableStateOf("") }
+    var modele by remember { mutableStateOf("") }
+    var place by remember { mutableStateOf(PlaceCasier.PIEDS) }
+    var categorie by remember { mutableStateOf(Categorie.Course) }
+    var marqueChoisie by remember { mutableStateOf(false) }
+    var trouve by remember { mutableStateOf<ProduitTrouve?>(null) }
+    var produits by remember { mutableStateOf<List<ProduitTrouve>>(emptyList()) }
+    var pasTrouve by remember { mutableStateOf(false) }
+    var avis by remember { mutableStateOf<String?>(null) }
+    var envoi by remember { mutableStateOf(false) }
+    val materiel by appli.materiel.collectAsState()
+    // Les marques de Wikidata, demandées après une courte pause de la frappe.
+    val marques by produceState<List<MarqueProposee>>(emptyList(), marque, marqueChoisie) {
+        value = emptyList()
+        if (marqueChoisie || marque.trim().length < 2 || sport == null) return@produceState
+        delay(350)
+        value = try { sport.marques(marque) } catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TitrePage("Nouvel objet") { TexteSport("✕", TeintesAppli.pale, 24.sp, Modifier.clickable(role = Role.Button, onClick = onFerme).padding(6.dp)) }
+        val col = Modifier.padding(horizontal = 20.dp)
+        Etiquette("Marque", col)
+        Champ(marque, col) { marque = it.take(40); marqueChoisie = false }
+        if (marques.isNotEmpty()) Liste(col) {
+            for (m in marques.take(5)) Row(Modifier.fillMaxWidth().clickable { marque = m.nom; marqueChoisie = true }.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                LogoMarque(ctx, m.nom, Modifier.size(width = 56.dp, height = 30.dp))
+                TexteCourant(m.nom, TeintesAppli.texte, 16.sp, Modifier.weight(1f).padding(start = 12.dp), lignes = 1)
+                TexteCourant("Wikidata", TeintesAppli.pale, 12.sp)
+            }
+        }
+        Etiquette("Modèle", col)
+        Champ(modele, col) { modele = it.take(40) }
+        val modeles = remember(marque, materiel, produits) { ModelesProposes.pour(marque, materiel, produits) }.filter { !it.nom.equals(modele, ignoreCase = true) }
+        if (modeles.isNotEmpty()) Liste(col) {
+            for (m in modeles) Row(Modifier.fillMaxWidth().clickable { modele = m.nom.take(40) }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                TexteCourant(m.nom, TeintesAppli.texte, 16.sp, Modifier.weight(1f), lignes = 1)
+                TexteCourant(m.origine, TeintesAppli.pale, 12.sp)
+            }
+        }
+        Etiquette("Où il se porte", col)
+        Row(col.horizontalScroll(rememberScrollState())) { for (p in PLACES) PuceSport(p.nom, p == place) { place = p } }
+        Etiquette("Pour", col)
+        Row(col.horizontalScroll(rememberScrollState())) { for (c in SPORTS) PuceSport(c.nom, c == categorie) { categorie = c } }
+        trouve?.let { p ->
+            Panneau(col.fillMaxWidth().padding(top = 14.dp), bord = TeintesAppli.menthe) {
+                Column {
+                    TexteCourant("Trouvé · ${p.source}", TeintesAppli.pale, 13.sp)
+                    TexteSport(listOfNotNull(p.marque, ModelesProposes.modele(p)).joinToString(" · ").uppercase(), Color.White, 20.sp)
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BoutonSport("Corriger", Modifier.weight(1f)) { p.marque?.let { marque = it; marqueChoisie = true }; modele = ModelesProposes.modele(p).take(40); trouve = null }
+                        BoutonSport("C'est lui", Modifier.weight(1f), principal = true) {
+                            p.marque?.let { marque = it; marqueChoisie = true }; modele = ModelesProposes.modele(p).take(40); trouve = null
+                        }
+                    }
+                }
+            }
+        }
+        if (pasTrouve) Panneau(col.fillMaxWidth().padding(top = 14.dp)) {
+            Column {
+                TexteSport("PAS TROUVÉ ?", TeintesAppli.pale, 15.sp)
+                TexteCourant("Ce code n'est dans aucune base ouverte. La marque et le modèle se tapent à la main, avec les propositions.", TeintesAppli.texte, 14.sp)
+            }
+        }
+        avis?.let { TexteCourant(it, TeintesAppli.rose, 14.sp, col.padding(top = 10.dp)) }
+        Row(col.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BoutonSport("▦ Scanner", Modifier.weight(1f), actif = sport != null) {
+                portee.launch {
+                    pasTrouve = false; trouve = null; avis = null
+                    val code = ctx.actions.scanne() ?: return@launch
+                    val p = try { sport?.produit(code) } catch (x: CancellationException) { throw x } catch (_: Exception) { avis = "La recherche du code ne répond pas pour l'instant."; return@launch }
+                    if (p == null) pasTrouve = true else { trouve = p; produits = produits + p }
+                }
+            }
+            BoutonSport(if (envoi) "…" else "Garder", Modifier.weight(1f), principal = true, actif = !envoi && modele.isNotBlank()) {
+                portee.launch {
+                    envoi = true
+                    val m = Materiel(Materiel.nouvelId(materiel.map { it.id }.toSet()), modele.trim(), categorie, System.currentTimeMillis(), null, false,
+                        marque.trim().takeIf { it.length >= 2 }, place)
+                    avis = moteur.ajoute(m)
+                    envoi = false
+                    if (avis == null) onFerme()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Etiquette(t: String, modifier: Modifier) = TexteSport(t.uppercase(), TeintesAppli.pale, 14.sp, modifier.padding(top = 14.dp, bottom = 6.dp))
+
+@Composable
+private fun Champ(v: String, modifier: Modifier, onV: (String) -> Unit) {
+    val forme = RoundedCornerShape(14.dp)
+    BasicTextField(v, onV, modifier.fillMaxWidth().clip(forme).background(TeintesAppli.panneau).border(1.5.dp, if (v.isNotEmpty()) TeintesAppli.orange else TeintesAppli.trait, forme)
+        .padding(horizontal = 16.dp, vertical = 13.dp), singleLine = true, cursorBrush = SolidColor(TeintesAppli.orange),
+        textStyle = TextStyle(fontFamily = Barlow, fontSize = 18.sp, color = TeintesAppli.texte), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
+}
+
+@Composable
+private fun Liste(modifier: Modifier, contenu: @Composable () -> Unit) {
+    val forme = RoundedCornerShape(14.dp)
+    Column(modifier.padding(top = 6.dp).fillMaxWidth().clip(forme).background(TeintesAppli.panneau).border(1.dp, TeintesAppli.trait, forme)) { contenu() }
+}

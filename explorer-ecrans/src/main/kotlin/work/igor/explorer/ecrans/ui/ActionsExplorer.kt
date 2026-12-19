@@ -25,6 +25,19 @@ interface ActionsExplorer {
     fun montrePossible(): Boolean = false
     /** Envoyer un tracé gardé à la montre (l'écran « Envoyer à la montre » de l'application). */
     fun envoieMontre(t: work.igor.commun.explorer.TraceGpx) {}
+
+    /* ----- Igor Sport, l'application à part (croquis 149) ----- */
+
+    /** Igor Sport est dans l'application : la fiche d'un sentier d'Explorer propose « IGOR SPORT ↗ ». */
+    fun igorSportPresent(): Boolean = false
+    /** Ouvre Igor Sport (depuis Explorer), sa carte posée sur [ici] (le départ du sentier) s'il est donné. */
+    fun ouvreIgorSport(ici: work.igor.commun.explorer.PointGeo? = null) {}
+    /** « Y aller » depuis Igor Sport : l'itinéraire se prépare dans Explorer ; false : l'écran le fait lui-même. */
+    fun yAller(point: work.igor.commun.explorer.PointGeo, nom: String): Boolean = false
+    /** « Revoir » une séance : la relecture en 3D (carte Sport du croquis 95) ; false : pas dans l'application. */
+    fun revoir(d: work.igor.commun.montre.SeanceDetail): Boolean = false
+    /** Lit un code-barres (Google Play services) ; null : annulé, ou pas de lecteur. Seul le numéro sort. */
+    suspend fun scanne(): String? = null
 }
 
 /**
