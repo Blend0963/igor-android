@@ -27,7 +27,7 @@ import work.igor.voiture.ecrans.parler.SpecPaupiere
  * gris vers la barre de geste, et « mouvements réduits » (un fondu). Posés par-dessus un volet « Demander à Igor » simulé.
  */
 class FinVoletShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     /** Un volet « Demander à Igor » simulé (le fond, un titre, le champ en bas). */
     @Composable private fun volet() {

@@ -73,6 +73,8 @@ enum class ActionName(val wire: String, val capability: Capability?, val remote:
     TrajetEtape(GesteTrajetWire.ETAPE, Capability.Remote, true),
     TrajetChoisir(GesteTrajetWire.CHOISIR, Capability.Remote, true),
     TrajetArreter(GesteTrajetWire.ARRETER, Capability.Remote, true),
+    TrajetOuvrir(GesteTrajetWire.OUVRIR, Capability.Remote, true),
+    TrajetCarte(GesteTrajetWire.CARTE, Capability.Remote, true),
     /** Un message lu par l'autoradio : y répondre par la réponse rapide, ou le marquer lu ([MessagesWire]). */
     MessageReply("message_repondre", Capability.Notifications, true),
     MessageRead("message_lu", Capability.Notifications, true);
@@ -131,6 +133,8 @@ sealed interface PhoneAction {
             is GesteTrajet.Etape -> ActionName.TrajetEtape
             is GesteTrajet.Choisir -> ActionName.TrajetChoisir
             GesteTrajet.Arreter -> ActionName.TrajetArreter
+            GesteTrajet.Ouvrir -> ActionName.TrajetOuvrir
+            is GesteTrajet.Carte -> ActionName.TrajetCarte
         }
     }
 }
@@ -236,7 +240,8 @@ object Actions {
         ActionName.State -> a.only { PhoneAction.State }
         ActionName.MessageReply -> a.only("id", "texte") { PhoneAction.MessageReply(a.idMessage(), a.text("texte", MessagesWire.TEXTE_MAX)!!) }
         ActionName.MessageRead -> a.only("id") { PhoneAction.MessageRead(a.idMessage()) }
-        ActionName.TrajetAller, ActionName.TrajetEtape, ActionName.TrajetChoisir, ActionName.TrajetArreter ->
+        ActionName.TrajetAller, ActionName.TrajetEtape, ActionName.TrajetChoisir, ActionName.TrajetArreter, ActionName.TrajetOuvrir,
+        ActionName.TrajetCarte ->
             GesteTrajetWire.lire(n.wire, a.o)?.let(PhoneAction::Trajet)
     }
 
@@ -601,17 +606,26 @@ object Results {
  * [messages] : seulement « Lire mes messages dans la voiture » allumé ([MessagesWire]) ; null sinon. [absent] : le
  * téléphone a quitté la voiture ([CarReport.EMPTY], `{}` sur le fil) ; distinct d'un téléphone posé où rien ne joue.
  */
-data class PhoneState(val call: CallInfo, val media: MediaInfo, val messages: MessagesTelephone? = null, val absent: Boolean = false) {
+data class PhoneState(
+    val call: CallInfo,
+    val media: MediaInfo,
+    val messages: MessagesTelephone? = null,
+    val absent: Boolean = false,
+    /** Posé sur le socle (en charge sans fil) ; null : on ne sait pas (téléphone ou site plus ancien). Croquis 144. */
+    val socle: Boolean? = null,
+) {
     /** Ni le numéro, ni la musique, ni les messages dans une trace (l'égalité reste celle de la classe). */
     override fun toString() = "PhoneState(masqué, appel=${call.status}, messages=${messages?.liste?.size ?: 0})"
 }
 
 object PhoneStateWire {
-    fun body(s: PhoneState): ByteArray {
+    /** [avecSocle] faux : un site plus ancien, qui refuse la clé `socle` (son schéma est strict). */
+    fun body(s: PhoneState, avecSocle: Boolean = true): ByteArray {
         // Sorti de la voiture : un état sans appel ni musique (le site le relaie tel quel à l'autoradio).
         if (s.absent) return "{}".toByteArray()
         val m = linkedMapOf<String, JsonElement>("appel" to Results.call(s.call), "media" to Results.media(s.media))
         s.messages?.let { m["messages"] = MessagesWire.json(it) }
+        if (avecSocle) s.socle?.let { m["socle"] = JsonPrimitive(it) }
         return JsonObject(m).toString().toByteArray()
     }
 
@@ -619,7 +633,8 @@ object PhoneStateWire {
         if (o["appel"] == null && o["media"] == null) return CarReport.EMPTY
         val call = (o["appel"] as? JsonObject)?.let(Results::readCall) ?: return null
         val media = (o["media"] as? JsonObject)?.let(Results::readMedia) ?: return null
-        return PhoneState(call, media, MessagesWire.read(o["messages"] as? JsonObject))
+        val socle = (o["socle"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+        return PhoneState(call, media, MessagesWire.read(o["messages"] as? JsonObject), socle = socle)
     }
 }
 

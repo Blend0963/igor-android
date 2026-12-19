@@ -81,7 +81,12 @@ data class Itineraire(
     val correspondances: List<Correspondance> = emptyList(),
     /** Le détail étape par étape d'un trajet en transports (igor-geo 0.85, croquis 122) ; null avant, ou hors transports. */
     val transports: DetailTransports? = null,
+    /** Un tronçon par étape (« legs » du calculateur, igor-geo 0.97.3) : l'heure d'arrivée à l'étape. Vide avant. */
+    val troncons: List<TronconEtape> = emptyList(),
 )
+
+/** D'une étape à la suivante : la longueur (m) et la durée (s) que donne le calculateur. */
+data class TronconEtape(val metres: Double, val secondes: Double)
 
 /** Un morceau de l'itinéraire (péage, ferry, ZFE, tunnel), de l'indice [debut] à [fin] de la trace. */
 data class Portion(val debut: Int, val fin: Int)
@@ -106,7 +111,12 @@ data class Depart(
     val heure: String, val minutes: Int, val tempsReel: Boolean, val retardMin: Int, val girouette: String,
 )
 
-data class Departs(val actif: Boolean, val ok: Boolean, val erreur: String?, val arret: Arret?, val departs: List<Depart>, val perturbations: List<String>, val source: String?)
+/** [lignes] : toutes les lignes de l'arrêt (igor-geo `lines`), même celles sans passage dans les deux heures. */
+data class Departs(val actif: Boolean, val ok: Boolean, val erreur: String?, val arret: Arret?, val departs: List<Depart>, val perturbations: List<String>, val source: String?,
+                   val lignes: List<LigneArret> = emptyList())
+
+/** Une ligne qui dessert l'arrêt : son mode (« Bus », « Métro »…), son numéro et ses couleurs. */
+data class LigneArret(val mode: String, val ligne: String, val couleur: String, val couleurTexte: String)
 
 data class LigneTransport(val id: String, val mode: String, val ref: String, val couleur: String, val nom: String, val reseau: String, val traces: List<List<PointGeo>>)
 

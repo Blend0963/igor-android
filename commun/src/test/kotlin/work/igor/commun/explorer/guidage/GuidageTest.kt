@@ -12,6 +12,7 @@ import org.junit.Test
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Etape
 import work.igor.commun.explorer.Itineraire
+import work.igor.commun.explorer.TronconEtape
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.Portion
@@ -252,6 +253,18 @@ class GuidageTest {
         val r = g.avance(releve(10.0, 0)).restant!!
         assertEquals("Boulangerie", r.etape!!.first)
         assertEquals(100_000.0, r.etape!!.second.toDouble(), 1500.0)
+    }
+
+    @Test fun `the stop's hour comes from the router's legs, not the share of the whole trip`() {
+        // 1 km de ville en 4 min jusqu'à l'étape, puis 2 km en 1 min : au prorata, on dirait 1 min 40 (retour du 18 déc. 2026).
+        val etape = Destination(trace[10], "Boulangerie", emptyList(), emptyList())
+        val it = route().copy(troncons = listOf(TronconEtape(1000.0, 240.0), TronconEtape(2000.0, 60.0)))
+        val g = Guide(Parcours(it), dest.copy(etapes = listOf(etape)), 0)
+        assertEquals(240_000.0, g.avance(releve(0.0, 0)).restant!!.etape!!.second.toDouble(), 3000.0)
+        assertEquals(10_000L + 120_000.0, g.avance(releve(5.0, 10_000)).restant!!.etape!!.second.toDouble(), 3000.0)
+        // Des tronçons qui ne vont pas avec les étapes (un seul) : le prorata d'avant.
+        val h = Guide(Parcours(route().copy(troncons = listOf(TronconEtape(3000.0, 300.0)))), dest.copy(etapes = listOf(etape)), 0)
+        assertEquals(100_000.0, h.avance(releve(0.0, 0)).restant!!.etape!!.second.toDouble(), 3000.0)
     }
 
     @Test fun `a toll within 2 km is said once, car parks at 1,2 km, the pause after 1 h 50, the traffic again after 3 min`() {

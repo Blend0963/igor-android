@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.etat
 
+import work.igor.commun.guidage.PontGuidage
+import work.igor.commun.guidage.HorsVoiture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -119,7 +121,14 @@ class Navigation(
     private val publication: PublicationGuidage = PublicationGuidage(etat, horloge = horloge),
     /** La vitesse réelle (m/s) lue sur la prise OBD, pour l'estime dans un tunnel ; null si inconnue. */
     private val vitesseReelle: () -> Double? = { SourceGuidage.vitesseReelle?.invoke() },
+    /** Le téléphone est dans la voiture (Bluetooth ou socle) : la pause et la reprise du guidage (croquis 144). */
+    private val enVoiture: () -> Boolean = { PontGuidage.enVoiture() },
+    /** Rouvrir la carte au premier plan quand le guidage reprend. */
+    private val ouvreCarte: () -> Unit = { PontGuidage.ouvreCarte() },
 ) {
+    /** Croquis 144, n° 3 et 4 : la pause hors de la voiture, la reprise au retour. */
+    private val horsVoiture = HorsVoiture()
+    private var repriseAuProchain = false
     private val it_ = etat.itineraires
     /** Le calage sur la route (CalageRoute), qui nourrit le repère et dit au guidage sur quelle route l'on roule. */
     private val caleur = Caleur(carte)
@@ -247,12 +256,15 @@ class Navigation(
         // la bouge quand elle ne suit pas pendant le guidage).
         launch { combine(etat.carte.suivi, etat.carte.camera) { s, _ -> s }.collect { s -> if (!s) doigtA = horloge() } }
         // La feuille des itinéraires quittée (hors écran déporté) : plus de départ automatique.
+        // Sur le socle, tant qu'un autoradio écoute (l'écran déporté) : la flèche toujours, même sans trajet (demande du 18 décembre).
+        launch { combine(gu.autoradioEcoute, etat.trajetEnCours.debut) { e, d -> e && d != null }.collect { surLeSocle = it; majRepere() } }
         launch { etat.panneaux.ouvert.collect { if (it != Panneau.ITINERAIRES && !publication.deporte) arreteDepart() } }
         launch {
             etat.touches.collect { t ->
                 if (t is Touche.Point && t.couche == Couche.VOITURE) versLaVoiture()
                 // Un appui long pendant le choix de l'itinéraire : une étape (3 au plus).
-                if (t is Touche.Long && etat.panneaux.ouvert.value == Panneau.ITINERAIRES) it_.ajouteEtape(t.point, "Étape ${(it_.destination.value?.etapes?.size ?: 0) + 1}")
+                // Sur l'écran déporté, c'est la vignette qui le fait (PublicationGuidage.appuiLong).
+                if (t is Touche.Long && etat.panneaux.ouvert.value == Panneau.ITINERAIRES && !publication.deporte) it_.ajouteEtape(t.point, "Étape ${(it_.destination.value?.etapes?.size ?: 0) + 1}")
             }
         }
         // Un trajet proposé de dehors (la notification « Itinéraire vers … ») : pris dès que le moteur tourne, une fois.
@@ -267,6 +279,11 @@ class Navigation(
         launch { while (true) { if (!gu.actif.value) regardeLeDepart(); delay(30_000) } }
         launch { while (true) { regardeLaVoiture(); delay(60_000) } }
     }
+
+    /** La flèche du guidage en voiture (sinon le point) ; et l'écran déporté, où c'est toujours la flèche. */
+    private var flecheGuidage = false
+    private var surLeSocle = false
+    private fun majRepere() = carte.repere(flecheGuidage || surLeSocle)
 
     private fun reprendsLesReglages() {
         etat.voix.choisis(ModeVoix.lis(memoire.lis(VOIX)))
@@ -494,7 +511,7 @@ class Navigation(
         gu.bandeau.value = null
         etat.panneaux.fermeTout()
         carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
-        carte.repere(voiture)
+        flecheGuidage = voiture; majRepere()
         // Le mode guidage tout de suite : la flèche suivie de derrière, dans le sens de la route, en 3D.
         etat.carte.vueGuidage()
         if (o.route.zfe.isNotEmpty()) montre("Zone à faibles émissions · vignette requise", 9000)
@@ -524,7 +541,7 @@ class Navigation(
         carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
         if (ItineraireTransports.dessinable(tr)) carte.lignes(Couche.ITINERAIRE, emptyList())
         carte.points(Couche.RADARS, emptyList()); carte.points(Couche.STATIONS, emptyList())
-        carte.repere(false)
+        flecheGuidage = false; majRepere()
         transports.demarre(tr, d.nom)
         gu.detailTransports.value = tr
         gu.transports.value = dernier?.let { p -> transports.recoit(p.point, horloge(), p.precision)?.also { (_, a) -> a.forEach(::dis) }?.first }
@@ -573,7 +590,7 @@ class Navigation(
         gu.limitation.value = null; gu.vitesseKmh.value = null; gu.parkings.value = emptyList(); gu.pause.value = null
         if (!silencieux) it_.destination.value = null
         videChoix()
-        carte.repere(false)
+        flecheGuidage = false; majRepere()
         carte.zoomSuivi(null)
         if (effaceDestination) { aEcrire = ""; destinationEcrite = false }
     }
@@ -591,6 +608,15 @@ class Navigation(
 
     // --- le guidage, à chaque position (navTick) ---
     private fun recoit(p: PositionCarte, portee: CoroutineScope, estimee: Boolean = false) {
+        // En pause hors de la voiture : rien n'avance, rien n'est dit.
+        if (horsVoiture.enPause) return
+        // Le guidage reprend : recalculé d'où l'on est, au premier vrai relevé.
+        if (repriseAuProchain && !estimee && guide != null) {
+            repriseAuProchain = false
+            val nom = guide?.destination?.nom?.takeIf { it.isNotBlank() && it != "destination" }
+            dis(Annonce("Je reprends le guidage" + (nom?.let { " vers $it" } ?: "") + ".", SorteAnnonce.ALERTE))
+            recalcule(portee, p.point, quiet = true)
+        }
         // Dans le tunnel, une position grossière (le réseau) ne ramène pas la flèche en arrière : seul le GPS met fin à l'estime.
         if (!estimee && (p.precision ?: 0.0) > PRECISION_TUNNEL_M && estime.actif(horloge())) return
         val avant = dernier
@@ -846,6 +872,13 @@ class Navigation(
     // --- chaque seconde : la reprise du suivi, les mots et barres qui s'effacent, ce qui attend d'être écrit ---
     private suspend fun chaqueSeconde() = coroutineScope {
         val t = horloge()
+        val enAuto = gu.actif.value && guide != null && option?.route?.mode == "car"
+        when (horsVoiture.tic(t, enAuto, runCatching(enVoiture).getOrDefault(false), dernier?.vitesse ?: vitesse)) {
+            HorsVoiture.Suite.PAUSE -> { gu.horsVoiture.value = true; montre("Guidage en pause · il reprendra dans la voiture", 10_000) }
+            HorsVoiture.Suite.REPRISE -> { gu.horsVoiture.value = false; repriseAuProchain = true; runCatching(ouvreCarte) }
+            HorsVoiture.Suite.ABANDON -> { gu.horsVoiture.value = false; arrete(silencieux = true) }
+            HorsVoiture.Suite.RIEN -> if (!enAuto && gu.horsVoiture.value) gu.horsVoiture.value = false
+        }
         // En guidage, la carte revient derrière la voiture 8 s après le dernier geste ; hors guidage, jamais (bouton de position).
         if (gu.actif.value && !etat.carte.suivi.value && (doigtA ?: t) + REPRISE_MS <= t) { if (transports.actif) etat.carte.suivre() else etat.carte.vueGuidage() }
         // Sous terre, sans bon relevé depuis un moment : le trajet en transports avance d'après les horaires.

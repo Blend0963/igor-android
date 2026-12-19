@@ -92,7 +92,7 @@ private val FOLD_OPEN = DeviceConfig.PIXEL_5.copy(screenWidth = 2208, screenHeig
 private val FOLD_FOLDED = DeviceConfig.PIXEL_5.copy(screenWidth = 1080, screenHeight = 2092, xdpi = 420, ydpi = 420, density = Density.create(420))
 
 class BoardShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = FOLD_FOLDED)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(FOLD_FOLDED))
 
     @Test fun commandesPlie() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
     @Test fun maisonPlie() = paparazzi.snapshot { BoardView(Maquette.board, "pieces", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }, now = Maquette.evening) }
@@ -186,7 +186,7 @@ class BoardShots {
 }
 
 class BoardOpenShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = FOLD_OPEN)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(FOLD_OPEN))
 
     @Test fun commandesOuvert() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }) }
     @Test fun maisonOuvert() = paparazzi.snapshot { BoardView(Maquette.board, "pieces", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }, now = Maquette.evening) }

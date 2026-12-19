@@ -150,13 +150,27 @@ object Gares {
         return Pastille(t, d.couleur, if (d.couleurTexte.isBlank()) texteSur(d.couleur) else d.couleurTexte, carreePour(d.mode) && d.mode.lowercase() != "rer")
     }
 
-    /** Les passages par ligne et direction (dans l'ordre où ils viennent) : les deux prochains ; six rangées au plus. */
-    fun rangees(departs: List<Depart>, max: Int = 6): List<RangeeDepart> =
+    /**
+     * Les passages par ligne et direction (dans l'ordre où ils viennent) : les deux prochains. Toutes les lignes de
+     * l'arrêt (chantier 5, 18 décembre) : [max] n'est qu'un garde-fou.
+     */
+    fun rangees(departs: List<Depart>, max: Int = 40): List<RangeeDepart> =
         departs.groupBy { it.ligne to it.direction }.values.take(max).map { g ->
             val tri = g.sortedBy { it.minutes }
             val a = tri[0]
             RangeeDepart(pastille(a), a.direction, attente(a.minutes, a.heure), tri.getOrNull(1)?.let { attente(it.minutes, it.heure) } ?: "—", a.tempsReel, a.retardMin)
         }
+
+    /** Les lignes de l'arrêt sans aucun passage dans les deux heures (chacune une fois), en pastilles. */
+    fun sansPassage(departs: List<Depart>, lignes: List<LigneArret>): List<Pastille> {
+        val passent = departs.map { it.ligne.uppercase() }.toSet()
+        return lignes.filter { it.ligne.uppercase() !in passent }.distinctBy { it.mode + "|" + it.ligne.uppercase() }.map {
+            pastille(Depart(it.mode, it.ligne, it.couleur, it.couleurTexte, "", "", 0, false, 0, ""))
+        }
+    }
+
+    /** Le mode de l'arrêt touché, demandé à igor-geo (`mode`) : un bus se lit à son poteau, sans le métro voisin. */
+    fun modeDemande(s: Station?): String? = s?.mode?.takeIf { it.isNotBlank() }
 
     /** Les pastilles d'en-tête d'une gare : « RER » d'abord s'il en passe, puis chaque ligne. */
     fun pastilles(s: Station): List<Pastille> {

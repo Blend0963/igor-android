@@ -21,7 +21,7 @@ private val TABLETTE = DeviceConfig.NEXUS_7.copy(
 private val HEURE = LocalDateTime.of(2026, 12, 13, 19, 30)
 
 class TabletteBarreShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = TABLETTE)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(TABLETTE))
 
     /** Les vues imposées (la tablette ne parle pas) : l'heure, la date et ⏻ « Éteindre l'écran ». */
     @Test fun vuesImposees() = paparazzi.snapshot {
@@ -39,7 +39,7 @@ class TabletteBarreShots {
 
 /** Une tablette étroite en portrait (600 dp) : les boutons passent à la ligne, jamais coupés au bord. */
 class TabletteBarreEtroiteShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 900))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 900)))
 
     @Test fun etroite() = paparazzi.snapshot {
         Box(Modifier.fillMaxSize().background(IgorColors.fond), contentAlignment = Alignment.BottomCenter) {

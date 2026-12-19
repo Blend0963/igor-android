@@ -19,7 +19,7 @@ import work.igor.commun.TileSpec
 
 /** The long press of croquis 53: lines with their values, a page per setting, a player's own sources. */
 class OptionsShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private fun s(id: String, state: String, attrs: String = "{}") = EntityState(id, state, Json.parseToJsonElement(attrs) as JsonObject)
     private val salon = s("light.salon", "on", """{"brightness":158,"color_mode":"color_temp","color_temp_kelvin":2700,"hs_color":[30,60],"supported_color_modes":["color_temp","hs"],"effect_list":["Arc-en-ciel","Respire"],"min_color_temp_kelvin":2200,"max_color_temp_kelvin":6500}""")

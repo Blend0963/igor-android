@@ -31,13 +31,21 @@ fun ecranDeporte(etat: ExplorerEtat): Boolean {
     return ecoute && socle != null
 }
 
-/** Rien par-dessus la carte, sauf « recentrer » quand elle ne suit plus la voiture. */
+/**
+ * Rien par-dessus la carte, sauf « recentrer » quand elle ne suit plus la voiture, et la vignette d'un appui long
+ * (« Itinéraire jusqu'ici » ou « Ajouter une étape », VignetteAppui.kt).
+ */
 @Composable
 fun EcranDeporte(etat: ExplorerEtat, margeCoins: Dp = 12.dp) {
     val suivi by etat.carte.suivi.collectAsState()
-    if (suivi) return
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(end = margeCoins, bottom = margeCoins + 12.dp)) {
-        BoutonCarte("Recentrer la carte sur la voiture", modifier = Modifier.align(Alignment.BottomEnd), taille = 56.dp, onClick = etat.carte::suivre) {
+    val appui by etat.guidage.appuiDeporte.collectAsState()
+    if (suivi && appui == null) return
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(start = margeCoins, end = margeCoins, bottom = margeCoins + 12.dp)) {
+        appui?.let { a ->
+            VignetteAppui(a, onPrendre = etat.guidage::prendsAppui, onAnnuler = etat.guidage::fermeAppui,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(end = if (suivi) 0.dp else 68.dp))
+        }
+        if (!suivi) BoutonCarte("Recentrer la carte sur la voiture", modifier = Modifier.align(Alignment.BottomEnd), taille = 56.dp, onClick = etat.carte::suivre) {
             Picto("crosshairs-gps", Couleurs.texte, 24.dp)
         }
     }

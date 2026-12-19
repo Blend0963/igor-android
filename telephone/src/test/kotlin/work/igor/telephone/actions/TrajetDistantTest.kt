@@ -100,4 +100,27 @@ class TrajetDistantTest {
         assertEquals(ActionError.Failed, erreur(o))
         assertTrue(currentTime - debut <= TrajetDistant.BUDGET_MS)
     }
+
+    @Test fun `reopening the map only opens Explorer, and says so when it cannot`() = runTest {
+        var ouvertures = 0
+        val moteur: suspend (GesteTrajet) -> SuiteGeste = { error("le moteur n'a rien à faire") }
+        assertTrue(TrajetDistant.traite(GesteTrajet.Ouvrir, { moteur }, { ouvertures++; true }) is ActionOutcome.Ok)
+        assertTrue(TrajetDistant.traite(GesteTrajet.Ouvrir, { null }, { ouvertures++; true }) is ActionOutcome.Ok)
+        assertEquals(2, ouvertures)
+        assertEquals(ActionError.Failed, erreur(TrajetDistant.traite(GesteTrajet.Ouvrir, { null }, { false })))
+        // Hors de la voiture, comme les autres gestes sauf « arrêter » : refusé.
+        assertEquals(ActionError.Refused, erreur(TrajetDistant.traite(GesteTrajet.Ouvrir, { null }, { true }, enVoiture = { false })))
+    }
+
+    @Test fun `the map colour of the remote screen is kept, without opening Explorer, even out of the car or past the limit`() = runTest {
+        val gardes = mutableListOf<Boolean>()
+        var ouvertures = 0
+        val recus = mutableListOf<GesteTrajet>()
+        val moteur: suspend (GesteTrajet) -> SuiteGeste = { g -> recus += g; SuiteGeste.Fait }
+        val cadence = work.igor.commun.SmsLimit(0, 60_000) { 0L }
+        assertTrue(TrajetDistant.traite(GesteTrajet.Carte(true), { null }, { ouvertures++; true }, enVoiture = { false }, cadence = cadence, garde = { gardes += it }) is ActionOutcome.Ok)
+        assertTrue(TrajetDistant.traite(GesteTrajet.Carte(false), { moteur }, { ouvertures++; true }, garde = { gardes += it }) is ActionOutcome.Ok)
+        assertEquals(listOf(true, false), gardes)
+        assertEquals(0, ouvertures); assertEquals(emptyList<GesteTrajet>(), recus)
+    }
 }

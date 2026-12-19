@@ -53,7 +53,7 @@ object MonteeLink : ConnectionListener {
     private var machine = MonteeVoiture()
     private var surSocle = false
     private var marche = false
-    private var autoradio = false
+    @Volatile private var autoradio = false
     private var connecte = false
 
     fun voulu(c: Context): Boolean = Abilities.phone(c) && Abilities.dockWireless(c) && c.carAddress != null &&
@@ -61,6 +61,9 @@ object MonteeLink : ConnectionListener {
 
     /** Le site dit si la voiture du même propriétaire tourne ; lu sur le fil du flux, appliqué sur le fil principal. */
     fun voitureEnMarche(v: Boolean) = principal { if (marche != v) { marche = v; change() } }
+
+    /** L'autoradio du même propriétaire est en ligne (dit par le site), pour le guidage (croquis 144). */
+    val autoradioVu: Boolean get() = autoradio
 
     /** Le site dit si l'autoradio du même propriétaire est en ligne (un site ancien ne le dit jamais). */
     fun autoradioEnLigne(v: Boolean) = principal { if (autoradio != v) { autoradio = v; change() } }
@@ -173,7 +176,8 @@ object MonteeLink : ConnectionListener {
     private fun bluetoothAllume(c: Context): Boolean =
         runCatching { c.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled }.getOrNull() == true
 
-    private fun sansFil(c: Context): Boolean {
+    /** Le téléphone charge sans fil (sur le socle). */
+    fun sansFil(c: Context): Boolean {
         val branche = runCatching { c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
             ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
         return branche and BatteryManager.BATTERY_PLUGGED_WIRELESS != 0

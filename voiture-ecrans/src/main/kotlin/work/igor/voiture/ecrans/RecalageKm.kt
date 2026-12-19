@@ -31,15 +31,17 @@ sealed interface ToucheKm {
     data object Vider : ToucheKm
 }
 
-/** « Recaler le kilométrage » : à l'arrêt seulement (comme le clavier de Chercher), un entier de 0 à 2 000 000. Pur (RecalageKmTest). */
+/** « Recaler le kilométrage » : à l'arrêt seulement, un entier de 0 à 2 000 000. Pur (RecalageKmTest). */
 object ReglesRecalage {
     const val KM_MAX = 2_000_000
     private const val CHIFFRES_MAX = 7
+    /** Au-dessus, la voiture roule : pas de recalage. */
+    const val ARRET_MAX_KMH = 5.0
 
     /** Pourquoi on ne peut pas recaler maintenant ; null : on peut (vitesse lue de 5 km/h au plus, ou pas de lecture). */
     fun blocage(voiture: EtatVoiture): String? {
         val v = Regles.valeur(voiture, Pids.VITESSE) ?: return null
-        return if (v > work.igor.voiture.ecrans.route.ReglesChercher.CLAVIER_MAX_KMH) "À l'arrêt seulement : arrêtez la voiture pour recaler le kilométrage." else null
+        return if (v > ARRET_MAX_KMH) "À l'arrêt seulement : arrêtez la voiture pour recaler le kilométrage." else null
     }
 
     fun horsBornes(km: Int): String? = if (km in 0..KM_MAX) null else "Le kilométrage va de 0 à ${Textes.entier(KM_MAX)} km."

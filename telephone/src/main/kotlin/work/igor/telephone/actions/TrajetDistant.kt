@@ -1,5 +1,8 @@
 package work.igor.telephone.actions
 
+import work.igor.commun.explorer.Socle
+import work.igor.telephone.socle.MonteeLink
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -51,6 +54,8 @@ object TrajetDistant {
      */
     fun branche(ctx: Context) {
         val app = ctx.applicationContext
+        // La carte de l'écran déporté choisie sur l'autoradio, gardée d'une ouverture à l'autre.
+        PontGuidage.carteNoire.value = runCatching { prefs(app).getBoolean(CLE_CARTE_NOIRE, false) }.getOrDefault(false)
         PontGuidage.envoie = { t ->
             withContext(Dispatchers.IO) {
                 val c = Site.client(app) ?: return@withContext Recu(0, Delivery.Failed("Ce téléphone n'est pas appairé."))
@@ -59,24 +64,34 @@ object TrajetDistant {
         }
         var vuA = 0L
         var permis = false
+        var socle = false
+        PontGuidage.ouvreCarte = { ouvreExplorer(app) }
         PontGuidage.enVoiture = {
-            if (!CarLink.connected.value) false else {
-                // Les réglages ne sont relus que toutes les 5 s (la publication regarde quatre fois par seconde).
-                val t = System.currentTimeMillis()
-                if (t - vuA > 5_000) { vuA = t; permis = runCatching { Capability.Remote in Abilities.announced(app) }.getOrDefault(false) }
-                permis
+            // Les réglages et la charge ne sont relus que toutes les 5 s (la publication regarde quatre fois par seconde).
+            val t = System.currentTimeMillis()
+            if (t - vuA > 5_000) {
+                vuA = t
+                permis = runCatching { Capability.Remote in Abilities.announced(app) }.getOrDefault(false)
+                socle = runCatching { MonteeLink.sansFil(app) }.getOrDefault(false)
             }
+            // Croquis 144 (n° 5) : le Bluetooth de la voiture, ou le socle pendant que l'autoradio est en ligne.
+            permis && Socle.guidageEnVoiture(CarLink.connected.value, socle, MonteeLink.autoradioVu)
         }
     }
 
     /** Une action `trajet_*` déjà vérifiée (capacité, arguments) : exécutée en moins de 10 s, hors du fil principal. */
     suspend fun run(ctx: Context, a: PhoneAction.Trajet): ActionOutcome =
-        traite(a.geste, pont = { PontGuidage.gestes }, ouvre = { ouvreExplorer(ctx.applicationContext) }, enVoiture = { PontGuidage.enVoiture() }, cadence = cadence)
+        traite(a.geste, pont = { PontGuidage.gestes }, ouvre = { ouvreExplorer(ctx.applicationContext) }, enVoiture = { PontGuidage.enVoiture() }, cadence = cadence,
+            garde = { noire -> PontGuidage.carteNoire.value = noire; runCatching { prefs(ctx.applicationContext).edit().putBoolean(CLE_CARTE_NOIRE, noire).apply() } })
+
+    private const val CLE_CARTE_NOIRE = "carte-deportee-noire"
+    private fun prefs(c: Context) = c.getSharedPreferences("explorer", Context.MODE_PRIVATE)
 
     /**
      * La logique, sans Android : [pont] rend le moteur d'Explorer s'il tourne, [ouvre] tente d'ouvrir Explorer et dit
      * s'il a pu le demander, [enVoiture] dit si le téléphone est dans la voiture (sinon seul « arrêter » passe),
-     * [cadence] retient les gestes au-delà de six par minute. Le tout tient en [BUDGET_MS].
+     * [cadence] retient les gestes au-delà de six par minute. Le tout tient en [BUDGET_MS]. La couleur de la carte de
+     * l'écran déporté ([GesteTrajet.Carte]) est seulement gardée ([garde]) : ni Explorer, ni voiture, ni cadence.
      */
     internal suspend fun traite(
         g: GesteTrajet,
@@ -85,7 +100,9 @@ object TrajetDistant {
         attenteMs: Long = ATTENTE_MS,
         enVoiture: () -> Boolean = { true },
         cadence: SmsLimit? = null,
+        garde: (Boolean) -> Unit = {},
     ): ActionOutcome {
+        if (g is GesteTrajet.Carte) { garde(g.noire); return ok() }
         if (g != GesteTrajet.Arreter) {
             if (!runCatching(enVoiture).getOrDefault(false)) return ActionOutcome.Err(ActionError.Refused, HORS_VOITURE)
             if (cadence != null && cadence.take() == null) return ActionOutcome.Err(ActionError.Limit, "Six demandes de trajet par minute : c'est la limite.")
@@ -99,6 +116,8 @@ object TrajetDistant {
         ouvre: () -> Boolean,
         attenteMs: Long,
     ): ActionOutcome {
+        // Rouvrir la carte : seulement ouvrir Explorer (le guidage continue de tourner en fond).
+        if (g == GesteTrajet.Ouvrir) return if (runCatching(ouvre).getOrDefault(false)) ok() else ActionOutcome.Err(ActionError.Failed, SANS_EXPLORER)
         var moteur = pont()
         if (moteur == null) when (g) {
             is GesteTrajet.Aller -> {
@@ -108,7 +127,7 @@ object TrajetDistant {
             }
             is GesteTrajet.Etape -> return ActionOutcome.Err(ActionError.Refused, "Pas de guidage en cours : choisissez d'abord une destination.")
             is GesteTrajet.Choisir -> return ActionOutcome.Err(ActionError.Refused, "Ces itinéraires ne sont plus proposés.")
-            GesteTrajet.Arreter -> return ok()
+            GesteTrajet.Arreter, GesteTrajet.Ouvrir, is GesteTrajet.Carte -> return ok()
         }
         val suite = withTimeoutOrNull(attenteMs) { runCatching { moteur(g) }.getOrNull() }
         return when (suite) {

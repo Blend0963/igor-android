@@ -98,7 +98,7 @@ private val FOLD_OUVERT = DeviceConfig.PIXEL_5.copy(screenWidth = 2208, screenHe
 private val TABLETTE = DeviceConfig.NEXUS_10.copy(screenWidth = 2560, screenHeight = 1600, xdpi = 320, ydpi = 320, density = Density.XHIGH, orientation = ScreenOrientation.LANDSCAPE)
 
 class ReseauShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = TELEPHONE)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(TELEPHONE))
 
     @Test fun schemaTelephone() = paparazzi.snapshot { Cartes(Reseau.lu, Reseau.schemaCarte) }
     @Test fun mondeTelephone() = paparazzi.snapshot { Cartes(Reseau.lu, Reseau.mondeCarte) }
@@ -107,13 +107,13 @@ class ReseauShots {
 }
 
 class ReseauFoldShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = FOLD_OUVERT)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(FOLD_OUVERT))
 
     @Test fun schemaFoldOuvert() = paparazzi.snapshot { Cartes(Reseau.lu, Reseau.schemaCarte) }
 }
 
 class ReseauTabletteShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = TABLETTE)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(TABLETTE))
 
     @Test fun schemaEtMondeTablette() = paparazzi.snapshot {
         Row(Modifier.fillMaxSize().background(IgorColors.fond), verticalAlignment = Alignment.Top) {

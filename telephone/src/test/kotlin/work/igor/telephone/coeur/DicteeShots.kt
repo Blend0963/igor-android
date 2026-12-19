@@ -20,7 +20,7 @@ import java.time.ZonedDateTime
  * qui s'écrit : la partie confirmée en clair, le reste en pâle ; avant le premier mot ; pendant la transcription.
  */
 class DicteeShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private val zone = ZoneId.of("Europe/Paris")
     private val maintenant = ZonedDateTime.of(2026, 12, 11, 10, 0, 0, 0, zone).toInstant().toEpochMilli()

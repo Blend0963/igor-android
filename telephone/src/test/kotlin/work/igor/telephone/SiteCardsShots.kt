@@ -211,7 +211,7 @@ private object Lectures {
 private val LONG = DeviceConfig.PIXEL_5.copy(screenWidth = 1080, screenHeight = 2600, xdpi = 420, ydpi = 420, density = Density.create(420))
 
 class SiteCardsShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = LONG)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(LONG))
 
     private fun shot(vararg cards: Card) = paparazzi.snapshot { Cards(cards.toList()) }
 

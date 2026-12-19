@@ -233,10 +233,11 @@ fun Bouton(nom: String, icone: Icone? = null, k: Color? = null, modifier: Modifi
 
 /** Un bouton qui ne porte qu'un pictogramme (musique) ; [nom] est dit par TalkBack. */
 @Composable
-fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier = Modifier, large: Boolean = false, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Box(
-        modifier.size(CIBLE).clip(forme).background(Couleurs.carte2).border(1.dp, k?.copy(alpha = 0.55f) ?: Couleurs.trait, forme).cible(nom, onClick = onClick),
+        // [large] : la hauteur d'une cible, la largeur donnée par [modifier] (un poids dans une rangée).
+        (if (large) modifier.height(CIBLE) else modifier.size(CIBLE)).clip(forme).background(Couleurs.carte2).border(1.dp, k?.copy(alpha = 0.55f) ?: Couleurs.trait, forme).cible(nom, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Picto(icone, k ?: Couleurs.texte, 22.dp) }
 }

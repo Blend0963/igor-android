@@ -55,6 +55,9 @@ class EtatEcransTest {
         assertEquals("Plein fait ?", e.confirmation!!.titre)
         assertEquals(GesteAutoradio.Carnet(GesteCarnet.Plein), e.confirme(Jeu.HORS_LIGNE, t))
         assertNull(e.demande(GesteAutoradio.OublierAppareil, Jeu.CONTACT)); assertNotNull(e.confirmation); e.annule()
+        assertNull(e.demande(GesteAutoradio.EffacerHistorique, Jeu.CONTACT))
+        assertEquals("Effacer l'historique ?", e.confirmation!!.titre)
+        assertEquals(GesteAutoradio.EffacerHistorique, e.confirme(Jeu.CONTACT, t))
         for (g in listOf(GesteAutoradio.RelireDefauts, GesteAutoradio.Rescanner, GesteAutoradio.EnvoyerMaintenant, GesteAutoradio.ChoisirProtocole(5),
             GesteAutoradio.Regler(Interrupteur.Trajets, false), GesteAutoradio.OuvrirApplication("nav"))) {
             assertEquals(g, e.demande(g, Jeu.CONTACT)); assertNull(e.confirmation)

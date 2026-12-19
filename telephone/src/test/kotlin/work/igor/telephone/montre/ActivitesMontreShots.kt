@@ -15,7 +15,7 @@ import work.igor.commun.montre.SeanceResume
  * activités détectées par la montre, à part et discrètes. Données inventées.
  */
 class ActivitesMontreShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 3600))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 3600)))
     private val m = MaquetteMontre
     private val MIN = 60_000L
     private val JOUR = 24 * 60 * MIN

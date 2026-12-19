@@ -29,7 +29,7 @@ private val RADIO_1280 = DeviceConfig.NEXUS_7.copy(
 )
 
 class Autoradio1024Shots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = RADIO_1024)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(RADIO_1024))
 
     @Test fun tableau() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }, fill = true) }
 
@@ -44,7 +44,7 @@ class Autoradio1024Shots {
 }
 
 class Autoradio1280Shots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = RADIO_1280)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(RADIO_1280))
 
     @Test fun tableau() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }, fill = true) }
 }
@@ -55,7 +55,7 @@ private val TABLET = DeviceConfig.NEXUS_7.copy(
 )
 
 class TabletteShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = TABLET)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(TABLET))
 
     /** Its tiles alone, over the whole screen, lit in their colour; nothing drawn around (croquis 54). */
     @Test fun tuiles() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(tablet = true), Freshness.Live, showTabs = false, fill = true) }

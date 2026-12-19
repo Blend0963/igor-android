@@ -175,7 +175,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         val pas = work.igor.voiture.trajet.PasReprise(null, bandeau = work.igor.voiture.trajet.BandeauReprise(true, "1 pause · 12 min"))
         val etat = EtatEcrans(Onglet.Telemetrie)
         val r = capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })), etat)
-        assertTrue(r.textes.contains("Trajet repris")); assertTrue(r.cibles.contains("Nouveau trajet"))
+        assertTrue(r.textes.contains("Trajet repris")); assertTrue(r.cibles.contains("Annuler · 60 s"))
     }
     /** La question hors ligne (sur une aire, souvent) : elle n'est plus cachée par l'encart « hors ligne ». */
     @Test fun repriseHorsLigne() {
@@ -311,6 +311,11 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     @Test fun demarrage() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Demarrage)) }
     @Test fun cetEcran() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.CetEcran)) }
+    /** « Igor noir » et « Croquis des carrefours : Non » choisis. */
+    @Test fun cetEcranChoisis() {
+        val r = Jeu.REGLAGES.copy(allumes = Jeu.REGLAGES.allumes + Interrupteur.CarteDeporteeNoire + Interrupteur.SansCroquisCarrefours)
+        capture(FaussesPortes(Jeu.CONTACT, reglages = r), page(PageReglages.CetEcran))
+    }
     @Test fun boite() {
         capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(rapportsAppris = listOf(8.1, 14.6, 22.9, 31.0, 39.8))), page(PageReglages.Boite))
     }

@@ -68,6 +68,8 @@ data class TelephoneVu(
     /** Annoncés à leur arrivée ([Interrupteur.LectureAutoMessages]). */
     val lectureAuto: Boolean,
     val musique: MusiqueVue?,
+    /** Sur le socle (charge sans fil) ; faux : relié en Bluetooth seulement ; null : on ne sait pas (croquis 144). */
+    val socle: Boolean? = null,
 )
 data class MusiqueVue(val source: String?, val titre: String?, val artiste: String?, val joue: Boolean)
 enum class CommandeMusique { Precedent, LecturePause, Suivant }
@@ -163,8 +165,11 @@ enum class Interrupteur {
     LectureAutoMessages,
     /** Démarrage. [SonDemarrage] : le petit son du démarrage de l'autoradio (croquis 74, 1.4) ; éteint au départ. */
     DemarrerSeul, FiletDeSecurite, EcranAccueil, SonDemarrage,
-    /** Cet écran. */
-    EcranAllume,
+    /**
+     * Cet écran. [CarteDeporteeNoire] : la carte de l'écran déporté (le téléphone sur son socle) en « Igor noir »
+     * plutôt que selon l'heure ; [SansCroquisCarrefours] : pas de croquis des carrefours au milieu de Route. Éteints au départ.
+     */
+    EcranAllume, CarteDeporteeNoire, SansCroquisCarrefours,
     /** L'essai de pilotage de Deezer par les commandes média d'Android (ordre `deezer` du cœur) ; éteint au départ. */
     PiloterDeezer,
 }
@@ -237,6 +242,8 @@ sealed interface GesteAutoradio {
     data class ActionEncart(val cle: String, val action: work.igor.voiture.igor.ActionIgor) : GesteAutoradio
     /** « Reprendre le trajet ? » : oui, ou nouveau trajet. */
     data class Reprise(val oui: Boolean) : GesteAutoradio
+    /** « Effacer l'historique » de la fenêtre Chercher (confirmé) : les derniers lieux choisis s'en vont. */
+    data object EffacerHistorique : GesteAutoradio
     /** Les lanceurs du bas réglés. */
     data class Lanceurs(val barre: BarreLanceurs) : GesteAutoradio
     data class ReglerSensibilite(val sensibilite: Sensibilite) : GesteAutoradio

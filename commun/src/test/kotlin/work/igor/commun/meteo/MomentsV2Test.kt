@@ -136,6 +136,17 @@ class MomentsV2Test {
         assertFalse(c.large)
     }
 
+    @Test fun `chaque heure porte le ciel (code WMO) et le jour, absents le ciel est inconnu et c est le jour`() {
+        val m = """{"t":4,"condition":null,"lieu":"maison","heures":[{"h":7,"t":4,"pluie":0,"code":61,"jour":true},{"h":22,"t":3,"pluie":0,"code":0,"jour":false},
+            {"h":8,"t":4,"pluie":0},{"h":9,"t":4,"pluie":0,"code":100,"jour":"non"},{"h":10,"t":4,"pluie":0,"code":2.5,"jour":true}],"vent":null,"vigilance":null}"""
+        val l = Moments.lis(paquet(m))!!
+        val h = l.meteo!!.heures
+        assertEquals(listOf(7, 22, 8, 9, 10), h.map { it.h })
+        assertEquals(listOf(61, 0, null, null, null), h.map { it.code })
+        assertEquals(listOf(true, false, true, true, true), h.map { it.jour })
+        assertEquals(l, Moments.lis(Moments.ecris(l)))
+    }
+
     @Test fun `le paquet v2 reecrit pour le cache se relit a l identique`() {
         val l = Moments.lis(paquet(meteo, rdv, jauge, media))!!
         assertEquals(l, Moments.lis(Moments.ecris(l)))

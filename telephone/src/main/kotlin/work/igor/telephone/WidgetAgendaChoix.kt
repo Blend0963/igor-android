@@ -26,6 +26,12 @@ enum class FormeWidget { PETIT, MOYEN, SEMAINE, GRAND, TRES_GRAND }
 enum class AccesWidgetAgenda { RIEN, MASQUE, COMPLET }
 
 object WidgetAgendaChoix {
+    /** Un jour touché dans la grille reste affiché ce temps-là, puis le widget revient seul à aujourd'hui (16 décembre). */
+    const val CHOIX_MS = 5 * 60_000L
+
+    /** Le jour touché à [choisiA] vaut encore à [maintenant] (moins de 5 min, horloge qui n'a pas reculé). */
+    fun choixValide(choisiA: Long?, maintenant: Long): Boolean = choisiA != null && maintenant - choisiA in 0 until CHOIX_MS
+
     /** La hauteur d'une ligne d'événement (dp), titre de jour compris. */
     const val LIGNE = 30f
 

@@ -112,10 +112,12 @@ class RepriseTest {
         val e = Reprise.encart(PasReprise(null, q))!!
         assertTrue(e.question); assertEquals(listOf("Oui", "Nouveau trajet"), e.boutons.map { it.texte })
         assertEquals("Sans réponse, le trajet sera repris.", e.pied)
-        val r = Reprise.encart(PasReprise(null, bandeau = BandeauReprise(true, "1 pause · 12 min")))!!
-        assertEquals("Trajet repris", r.titre); assertEquals("1 pause · 12 min", r.detail); assertFalse(r.boutons.single().reprendre)
-        val n = Reprise.encart(PasReprise(null, bandeau = BandeauReprise(false, "")))!!
-        assertEquals("Nouveau trajet", n.titre); assertTrue(n.boutons.single().reprendre)
+        // Le bandeau dit que c'est fait ; un petit « Annuler » avec le compte à rebours (retour du 18 déc. 2026).
+        val r = Reprise.encart(PasReprise(null, bandeau = BandeauReprise(true, "1 pause · 12 min", 52)))!!
+        assertEquals("Trajet repris", r.titre); assertEquals("1 pause · 12 min", r.detail)
+        assertEquals("Annuler · 52 s", r.boutons.single().texte); assertFalse(r.boutons.single().reprendre)
+        val n = Reprise.encart(PasReprise(null, bandeau = BandeauReprise(false, "", 3)))!!
+        assertEquals("Nouveau trajet", n.titre); assertEquals("Annuler · 3 s", n.boutons.single().texte); assertTrue(n.boutons.single().reprendre)
         assertNull(Reprise.encart(PasReprise(null)))
     }
 
@@ -172,7 +174,7 @@ class RepriseTest {
         val p = pas(43 * min, b)
         assertEquals(Decision.Reprise, p.decision); assertNull(p.question)
         assertFalse(p.envoyerReprise)   // pas encore : la minute pour changer d'avis
-        assertEquals(BandeauReprise(true, "1 pause · 12 min"), p.bandeau)
+        assertEquals(BandeauReprise(true, "1 pause · 12 min", 60), p.bandeau)
         assertEquals(41.0, p.trajet!!.trajet.distanceKm, 1e-9); assertEquals(0L, p.trajet!!.trajet.startMs)
         val apres = pas(44 * min + 1, b)
         assertTrue(apres.envoyerReprise); assertNull(apres.bandeau)
@@ -197,7 +199,7 @@ class RepriseTest {
         pas(43 * min, b)
         assertTrue(suivi.repond(false, 43 * min + 10_000))
         val p = pas(43 * min + 11_000, b)
-        assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, ""), p.bandeau); assertEquals(0, p.trajet!!.pauses)
+        assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, "", 59), p.bandeau); assertEquals(0, p.trajet!!.pauses)
         assertTrue(suivi.repond(true, 43 * min + 40_000))
         assertEquals(Decision.Reprise, pas(43 * min + 41_000, b).decision)
         assertTrue(pas(44 * min + 41_000, b).envoyerReprise)
@@ -285,7 +287,7 @@ class RepriseTest {
         assertTrue(suivi.repond(true, 92 * min))
         val p = pas(92 * min, b)
         assertNull(p.question); assertEquals(1, p.trajet!!.pauses); assertEquals("1 pause · 1 h 00", p.trajet!!.texte)
-        assertEquals(BandeauReprise(true, "1 pause · 1 h 00"), p.bandeau)
+        assertEquals(BandeauReprise(true, "1 pause · 1 h 00", 60), p.bandeau)
         assertTrue(pas(93 * min, b).envoyerReprise)
     }
 
@@ -304,7 +306,7 @@ class RepriseTest {
         val b = trajet(90 * min, 91 * min, 1.0, actif = true)
         pas(91 * min, b)
         val p = pas(91 * min + SuiviReprise.QUESTION_TENUE_MS + 1, b)
-        assertNull(p.question); assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, ""), p.bandeau)
+        assertNull(p.question); assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, "", 60), p.bandeau)
     }
 
     @Test fun `scenario 7, la question sans reponse apres 2 min de roulage, reprise par defaut apres l'autoroute`() {

@@ -65,6 +65,8 @@ data class EntreeRoute(
     /** Le dernier relevé du GPS de l'autoradio, pour le mode dégradé ; null : pas de GPS. */
     val releve: Releve? = null,
     val adresse: AdresseVoiture? = null,
+    /** La limitation lue par l'autoradio lui-même (igor-geo, car_limit), pour l'afficher même sans trajet ; celle du téléphone passe avant. */
+    val limiteHorsTrajet: Int? = null,
     val voix: ModeVoix = ModeVoix.TOUT,
     val wazeInstalle: Boolean = false,
     val maison: Favori? = null,
@@ -86,6 +88,8 @@ data class EntreeRoute(
     val parleAIgor: Boolean = false,
     /** Une consigne de guidage est en train d'être dite. */
     val consigneEnCours: Boolean = false,
+    /** Le réglage « Croquis des carrefours » (Cet écran) : faux, pas de vue de jonction au milieu. */
+    val croquisCarrefours: Boolean = true,
 )
 
 /** Le tour d'une seconde : l'écran, et ce que l'hôte doit faire. */
@@ -201,9 +205,9 @@ class PiloteRoute(
         if (pas.arrive) guidage.arrete()
         val aDire = pas.phrases.mapNotNull { parole.relais(it, e.voix, e.voix != ModeVoix.MUET) }
 
-        val g = guidage.vue(ambiance())
+        val g = guidage.vue(ambiance()).let { x -> if (x.limite == null && e.limiteHorsTrajet != null) x.copy(limite = e.limiteHorsTrajet) else x }
         val estDegrade = relais is EtatRelais.Guide
-        val m = milieu.vue(EntreeMilieu(a, g.trame, g.trameRecueA, estDegrade, Regles.enLecture(v), null, guidage.nomDestination()))
+        val m = milieu.vue(EntreeMilieu(a, g.trame, g.trameRecueA, estDegrade, Regles.enLecture(v), null, guidage.nomDestination(), e.croquisCarrefours))
         val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, vitesse, fuseau, estDegrade) }
         frise = f
         val vignette = vignettes.vue(f, g.trame, vitesse, a, fuseau)
@@ -264,6 +268,7 @@ class PiloteRoute(
             }
         }
         is GesteAutoradio.Trajet -> trajet(g.geste, maintenant)
+        GesteAutoradio.EffacerHistorique -> { recents = emptyList(); SuiteGeste() }
         else -> SuiteGeste()
     }
 
@@ -273,7 +278,10 @@ class PiloteRoute(
                 guidage.destinationPosee(t.nom, t.lat, t.lon, maintenant)
                 recents = LieuxRecents.ajoute(recents, LieuChoisi(t.nom, t.lat, t.lon))
             }
+            // Une étape entre aussi dans l'historique de la fenêtre Chercher.
+            is GesteTrajet.Etape -> recents = LieuxRecents.ajoute(recents, LieuChoisi(t.nom, t.lat, t.lon))
             GesteTrajet.Arreter -> guidage.arrete()
+            GesteTrajet.Ouvrir -> guidage.rouvre(maintenant)
             else -> Unit
         }
         return SuiteGeste(trajet = t)

@@ -111,6 +111,18 @@ class VueMilieuTest {
         assertEquals(Milieu.TrajetEnCours, VueMilieu().vue(entree(t0, Trames.battement(1), sansTel = RadarTrame(300, "Radar fixe"))).milieu)
     }
 
+    @Test fun `junction sketches off in the settings - the radar or the trip instead, the frieze stays, nothing held for the column`() {
+        val m = VueMilieu(); m.mesure(MesuresMoteur(50.0), t0)
+        val j = Trames.guidee(1).copy(jonction = JonctionTrame("rond_point", 300, sortie = 2))
+        val v = m.vue(EntreeMilieu(t0, j, t0, croquisCarrefours = false))
+        assertEquals(Milieu.TrajetEnCours, v.milieu); assertFalse(v.friseCachee); assertNull(m.jonction)
+        // Un radar en même temps : le radar.
+        assertTrue(m.vue(EntreeMilieu(t0 + 1000, j.copy(seq = 2, radar = RadarTrame(200, "Radar fixe", 50)), t0 + 1000, croquisCarrefours = false)).milieu is Milieu.Radar)
+        // Rallumés : le croquis revient.
+        val n = VueMilieu(); n.mesure(MesuresMoteur(50.0), t0)
+        assertTrue(n.vue(EntreeMilieu(t0, j, t0)).milieu is Milieu.Jonction)
+    }
+
     @Test fun `the junction shows from 800 m, 1500 m above 70, and is held until the car is through`() {
         fun trame(seq: Long, m: Int, modele: String = "carrefour") = Trames.guidee(seq).copy(jonction = JonctionTrame(modele, m))
         val ville = VueMilieu(); ville.mesure(MesuresMoteur(50.0), t0)

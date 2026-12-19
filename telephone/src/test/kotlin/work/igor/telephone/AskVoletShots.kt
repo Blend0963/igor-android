@@ -23,7 +23,7 @@ import work.igor.voiture.ecrans.parler.SpecPaupiere
  * fente de l'écoute (croquis 74, 2.1) branchée, la réflexion, la réponse, et la fin « téléphone » en cours.
  */
 class AskVoletShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     @Composable private fun Ecran(state: AskState, voice: VoiceLevel = VoiceLevel.Quiet, finFige: Long? = null, reduit: Boolean = false) =
         // Paparazzi n'avance pas l'horloge : le dessin est posé tel qu'il finit (le ressort posé, la paupière ouverte).

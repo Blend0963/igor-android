@@ -11,7 +11,7 @@ import kotlin.math.sin
 
 /** « Envoyer à la montre » : un tracé inventé (une boucle au hasard des Alpes), aucune donnée réelle. */
 class EnvoiParcoursShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private val boucle = PointsParcours(
         DoubleArray(300) { 45.2 + 0.01 * sin(it / 300.0 * 2 * Math.PI) + 0.002 * sin(it / 7.0) },

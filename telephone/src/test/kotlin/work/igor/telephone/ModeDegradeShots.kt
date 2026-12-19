@@ -21,7 +21,7 @@ import work.igor.telephone.horsligne.CleDegradeeVue
 
 /** Le mode dégradé avec Mistral (11 décembre 2026) : la ligne de la clé dans les réglages, et le signe dans la conversation. */
 class ModeDegradeShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     private fun reglage(ui: CleDegradeeUi) = paparazzi.snapshot {
         Column(Modifier.fillMaxSize().background(IgorColors.fond).padding(16.dp)) { CleDegradeeVue(ui, CleDegradeeActions()) }

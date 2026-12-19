@@ -12,7 +12,7 @@ import org.junit.Test
 
 /** « Android a retiré Igor comme assistant » : le bandeau, en haut de l'écran (plan 7, lot A8). */
 class AssistantRappelShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     @Test fun bandeau() = paparazzi.snapshot {
         Box(Modifier.fillMaxSize().background(IgorColors.fond)) {

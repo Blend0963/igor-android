@@ -53,7 +53,7 @@ internal fun Trace(trace: String, couleur: Color, taille: Dp, modifier: Modifier
 
 /** Un bouton large de la colonne (60 de haut sur la planche : 48 dp au moins sur l'écran le plus serré). */
 @Composable
-internal fun BoutonLarge(nom: String, trace: String, k: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun BoutonLarge(nom: String, trace: String, k: Color, modifier: Modifier = Modifier, court: String = nom, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Row(
         modifier.fillMaxWidth().clip(forme).background(Couleurs.teinte(k, 0.14f)).border(1.dp, k.copy(alpha = 0.55f), forme)
@@ -61,8 +61,18 @@ internal fun BoutonLarge(nom: String, trace: String, k: Color, modifier: Modifie
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Trace(trace, k, 22.dp, Modifier.padding(end = 8.dp))
-        Texte(nom, 16, k, FontWeight.Medium, lignes = 1)
+        Texte(court, 16, k, FontWeight.Medium, lignes = 1)
     }
+}
+
+/**
+ * « Rouvrir la carte » puis « Continuer avec Waze », l'un sous l'autre (croquis 144). Pour que Waze ne sorte plus écrasé
+ * par le bas, les textes secondaires (« puis », la note, « reposez ») se taisent quand « Rouvrir » s'affiche.
+ */
+@Composable
+private fun BoutonsRouvrir(onRouvrir: (() -> Unit)?, waze: Boolean, onWaze: () -> Unit, haut: Dp = 4.dp) {
+    if (onRouvrir != null) BoutonLarge(TextesDegrade.ROUVRIR, Fleches.NAVIGATION, Couleurs.vert, Modifier.padding(top = haut), court = TextesDegrade.ROUVRIR_COURT, onClick = onRouvrir)
+    if (waze) BoutonLarge("Continuer avec Waze", Fleches.NAVIGATION, Couleurs.cyan, Modifier.padding(top = haut), onClick = onWaze)
 }
 
 /** La petite étiquette en tête du bloc : pictogramme et mot, dans la couleur [k]. */
@@ -82,15 +92,19 @@ private fun Etiquette(texte: String, trace: String, k: Color) {
 @Composable
 fun ColonneInterrompue(
     vue: VueInterrompu, wazeInstalle: Boolean, onWaze: () -> Unit, onArreter: () -> Unit, modifier: Modifier = Modifier,
+    onRouvrir: (() -> Unit)? = null,
 ) {
     Carte(modifier, bord = Couleurs.ambre.copy(alpha = 0.6f), pointille = true) {
         Etiquette("guidage interrompu", Fleches.INTERROMPU, Couleurs.ambre)
-        Texte(vue.vers, 21, lignes = 2, modifier = Modifier.padding(top = 8.dp))
-        Texte(vue.raison, 14, Couleurs.pale, lignes = 3, modifier = Modifier.padding(top = 4.dp))
-        if (vue.reposez.isNotEmpty()) Texte(vue.reposez, 14, Couleurs.cyan, lignes = 2, modifier = Modifier.padding(top = 6.dp))
+        val serre = onRouvrir != null // trois boutons : la destination et la raison se resserrent
+        Texte(vue.vers, 21, lignes = if (serre) 1 else 2, modifier = Modifier.padding(top = 8.dp))
+        Texte(vue.raison, 14, Couleurs.pale, lignes = if (serre) 2 else 3, modifier = Modifier.padding(top = 4.dp))
+        // Le téléphone est là quand « Rouvrir la carte » s'affiche : « reposez-le » ne sert plus, la place va aux boutons.
+        if (vue.reposez.isNotEmpty() && onRouvrir == null) Texte(vue.reposez, 14, Couleurs.cyan, lignes = 2, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.weight(1f).size(1.dp))
-        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (wazeInstalle) BoutonLarge("Continuer avec Waze", Fleches.NAVIGATION, Couleurs.cyan, onClick = onWaze)
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(if (serre) 6.dp else 8.dp)) {
+            // Croquis 144 : Explorer fermé, le téléphone sur le socle : le rouvrir d'ici.
+            BoutonsRouvrir(onRouvrir, wazeInstalle, onWaze, haut = 0.dp)
             BoutonLarge("Arrêter", Fleches.ARRET, Couleurs.rouge, onClick = onArreter)
         }
     }
@@ -102,17 +116,19 @@ fun ColonneInterrompue(
  * « Continuer avec Waze » si Waze est installé. [vue] : `EtatGuidage.vue(…)` à l'état [EtatColonne.Degrade].
  */
 @Composable
-fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, modifier: Modifier = Modifier) {
+fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, modifier: Modifier = Modifier, onRouvrir: (() -> Unit)? = null) {
     val v = vue.virage
     val d = vue.degrade
+    val rouvrir = onRouvrir?.takeIf { vue.rouvrir }
+    val tuileDp = if (rouvrir != null) 48.dp else 56.dp // deux boutons : la tuile du virage se resserre
     Carte(modifier, bord = Couleurs.ambre.copy(alpha = 0.7f)) {
         Etiquette(d?.etiquette ?: "mode dégradé", Fleches.SATELLITE, Couleurs.ambre)
         if (v != null) {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val tuile = Couleurs.teinte(couleurDe(v.picto, Couleurs.ambre), 0.22f)
-                Box(Modifier.size(56.dp).background(tuile, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(tuileDp).background(tuile, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                     // Le même dessin que la colonne de guidage, en ambre ; sans animation (le mode dégradé reste sobre).
-                    Manoeuvre(v.picto, Couleurs.ambre, 44.dp, fond = tuile, rang = v.rang, angle = v.angle, police = Barlow)
+                    Manoeuvre(v.picto, Couleurs.ambre, tuileDp - 12.dp, fond = tuile, rang = v.rang, angle = v.angle, police = Barlow)
                 }
                 val (chiffre, unite) = TextesDegrade.decoupe(v.distance)
                 if (chiffre.isNotEmpty()) Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.Bottom) {
@@ -122,7 +138,7 @@ fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, 
                 }
             }
             Texte(v.texte, 21, lignes = 1, modifier = Modifier.padding(top = 4.dp))
-            if (v.puis.isNotEmpty()) Texte(v.puis, 14, Couleurs.pale, lignes = 1)
+            if (v.puis.isNotEmpty() && rouvrir == null) Texte(v.puis, 14, Couleurs.pale, lignes = 1)
         }
         vue.trame?.radar?.let { r ->
             val k = if (r.sansVitesse) Couleurs.ambre else Couleurs.rouge
@@ -141,8 +157,9 @@ fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, 
             }
         }
         Spacer(Modifier.weight(1f).size(1.dp))
-        if (d != null) Texte("${d.source} · ${d.note}", 12, Couleurs.sourd, lignes = 2, modifier = Modifier.padding(top = 4.dp))
-        if (wazeInstalle && vue.waze) BoutonLarge("Continuer avec Waze", Fleches.NAVIGATION, Couleurs.cyan, Modifier.padding(top = 6.dp), onWaze)
+        // Avec « Rouvrir la carte », la note se tait : la place va aux deux boutons.
+        if (d != null && rouvrir == null) Texte("${d.source} · ${d.note}", 12, Couleurs.sourd, lignes = 2, modifier = Modifier.padding(top = 4.dp))
+        BoutonsRouvrir(rouvrir, wazeInstalle && vue.waze, onWaze)
     }
 }
 
@@ -151,10 +168,13 @@ private fun style(taille: Int, couleur: Color, poids: FontWeight = FontWeight.No
 
 /** La colonne quand le téléphone ne guide plus, d'après l'état : nul si l'état n'est pas l'un des deux. */
 @Composable
-fun ColonneSansTelephone(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, onArreter: () -> Unit, modifier: Modifier = Modifier): Boolean {
+fun ColonneSansTelephone(
+    vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, onArreter: () -> Unit, modifier: Modifier = Modifier, onRouvrir: (() -> Unit)? = null,
+): Boolean {
+    val rouvrir = onRouvrir?.takeIf { vue.rouvrir }
     when {
-        vue.etat == EtatColonne.Interrompu && vue.interrompu != null -> ColonneInterrompue(vue.interrompu!!, wazeInstalle && vue.waze, onWaze, onArreter, modifier)
-        vue.etat == EtatColonne.Degrade -> ColonneDegradee(vue, wazeInstalle, onWaze, modifier)
+        vue.etat == EtatColonne.Interrompu && vue.interrompu != null -> ColonneInterrompue(vue.interrompu!!, wazeInstalle && vue.waze, onWaze, onArreter, modifier, rouvrir)
+        vue.etat == EtatColonne.Degrade -> ColonneDegradee(vue, wazeInstalle, onWaze, modifier, rouvrir)
         else -> return false
     }
     return true

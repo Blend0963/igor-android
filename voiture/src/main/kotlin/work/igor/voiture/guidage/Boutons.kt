@@ -120,14 +120,26 @@ object Boutons {
 }
 
 /**
- * Les derniers lieux choisis sur cet écran (« Où allons-nous ? ») : cinq gardés, trois montrés, le plus récent
- * d'abord, un même nom une seule fois. L'hôte garde la liste d'un lancement au suivant.
+ * Les derniers lieux choisis sur l'autoradio (destinations et étapes) : trente gardés, l'historique de la fenêtre
+ * Chercher ; trois montrés sur l'écran Route. Le plus récent d'abord, un même nom une seule fois. L'hôte garde la
+ * liste d'un lancement au suivant.
  */
 object LieuxRecents {
-    const val GARDES = 5
+    const val GARDES = 30
     const val MONTRES = 3
     const val SANS_AUCUN = "ou dites « Igor, emmène-moi à la maison »"
 
     fun ajoute(liste: List<LieuChoisi>, lieu: LieuChoisi): List<LieuChoisi> = (listOf(lieu) + liste.filter { it.nom != lieu.nom }).take(GARDES)
     fun montres(liste: List<LieuChoisi>): List<LieuChoisi> = liste.take(MONTRES)
+
+    /** Les lieux dont le nom (ou le détail) contient le texte tapé, sans tenir compte des accents ni des majuscules. */
+    fun filtre(liste: List<LieuChoisi>, texte: String): List<LieuChoisi> {
+        val q = simple(texte)
+        if (q.length < 2) return liste
+        return liste.filter { simple(it.nom).contains(q) || simple(it.detail).contains(q) }
+    }
+
+    private fun simple(t: String): String =
+        java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+            .lowercase().replace(Regex("\\s+"), " ").trim()
 }

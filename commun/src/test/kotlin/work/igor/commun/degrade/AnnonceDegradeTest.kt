@@ -47,7 +47,9 @@ class AnnonceDegradeTest {
         assertEquals("local", t.lines.value.last().modele)
         assertEquals(812L, t.lines.value.last().ms)
         assertEquals("Igor local", Talk.libelleModele("local"))
-        assertEquals("En ligne", Talk.libelleModele("en_ligne"))
+        assertEquals("En ligne (Mistral)", Talk.libelleModele("en_ligne"))
+        assertEquals("Mistral · demande faite en ligne", Talk.libelleModele("aiguille"))
+        assertEquals("Mistral · Igor local trop lent", Talk.libelleModele("repli"))
         assertEquals(null, Talk.libelleModele("autre"))
     }
 }

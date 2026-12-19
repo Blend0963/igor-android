@@ -149,6 +149,38 @@ object BandeMeteo {
     }
 }
 
+/** La frise de la bande météo (croquis 138) : l'heure en cours puis une toutes les deux heures, six au plus. */
+object FriseMeteo {
+    fun <T> moments(h: List<T>): List<T> = h.filterIndexed { i, _ -> i % 2 == 0 }.take(6)
+
+    /** La hauteur (dp) du bloc d'un moment : l'heure, le ciel et la température, la barre de pluie. */
+    const val BLOC = 40f
+
+    /** Le facteur unique qui grossit le bloc dans [hauteur] dp : 0,9 à 1,4 (rien n'est étiré, tout grossit pareil). */
+    fun facteur(hauteur: Float): Float = (hauteur / BLOC).coerceIn(0.9f, 1.4f)
+}
+
+/** Les hauteurs (dp) de la bande météo et de la bande Bourse ; 0 pour une bande absente. */
+data class HauteursBandes(val meteo: Float, val bourse: Float)
+
+/**
+ * La place libre du widget vivant (décision du 16 décembre) : la phrase entière et les cases d'abord (DispositionVivant),
+ * puis ce qui reste en bas se partage moitié-moitié entre la météo (au plus une fois et demie sa base) et la bourse
+ * (jusqu'à sa borne) ; au-delà, la place reste vide en bas. Chaque bande est dessinée à sa vraie hauteur.
+ */
+object PlaceLibre {
+    const val METEO = 76f
+    const val BOURSE = 56f
+    const val BOURSE_MAX = 90f
+
+    fun de(libre: Float, meteo: Boolean, bourse: Boolean): HauteursBandes {
+        val l = libre.coerceAtLeast(0f)
+        val partMeteo = if (!meteo) 0f else minOf(if (bourse) l / 2 else l, METEO * 0.5f)
+        val partBourse = if (!bourse) 0f else minOf(l - partMeteo, BOURSE_MAX - BOURSE)
+        return HauteursBandes(if (meteo) METEO + partMeteo else 0f, if (bourse) BOURSE + partBourse else 0f)
+    }
+}
+
 object EnTeteVivant {
     fun heure(t: Long, zone: ZoneId) = Instant.ofEpochMilli(t).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) }
 
@@ -187,13 +219,16 @@ data class DispositionVivant(val lignesPhrase: Int, val bande: Boolean, val rang
         /** Les tailles essayées pour que la phrase tienne entière : 17, puis 15, puis 13,5. */
         val TAILLES = listOf(17f, 15f, 13.5f)
 
+        /** Sans case ni bourse sous la phrase (19 décembre : pas de vide), elle peut grossir jusqu'à 24. */
+        val TAILLES_SEULE = listOf(24f, 21f, 19f) + TAILLES
+
         /**
          * Comment la phrase tient entière (12 décembre : plus de « … ») : la plus grande taille où elle tient avec la
          * bande, sinon sans la bande ; [lignesA] dit combien de lignes elle prend à une taille. Rien ne tient : la plus
          * petite taille, sans la bande, coupée aux lignes possibles.
          */
-        fun placePhrase(hauteur: Float, bande: Boolean, rangees: Int, alerte: Boolean, lignesA: (Float) -> Int): PlacePhrase {
-            for (avec in if (bande) listOf(true, false) else listOf(false)) for (t in TAILLES) {
+        fun placePhrase(hauteur: Float, bande: Boolean, rangees: Int, alerte: Boolean, tailles: List<Float> = TAILLES, lignesA: (Float) -> Int): PlacePhrase {
+            for (avec in if (bande) listOf(true, false) else listOf(false)) for (t in tailles) {
                 val n = lignesA(t)
                 if (n <= lignesPossibles(hauteur, avec, rangees, alerte, t * 1.3f)) return PlacePhrase(t, n, avec)
             }
@@ -205,3 +240,56 @@ data class DispositionVivant(val lignesPhrase: Int, val bande: Boolean, val rang
 
 /** La taille de la phrase, ses lignes, et si la bande météo reste. */
 data class PlacePhrase(val taille: Float, val lignes: Int, val bande: Boolean)
+
+/** Le plan du bas du widget vivant : les rangées de cases et la hauteur (dp) de chaque section, dans l'ordre affiché. */
+data class PlanVivant(val rangees: List<List<CaseMoment>>, val meteo: Float, val bourse: Float, val rangee: List<Float>) {
+    /** Les hauteurs des sections présentes : météo, bourse, puis chaque rangée. */
+    val sections: List<Float> get() = listOfNotNull(meteo.takeIf { it > 0f }, bourse.takeIf { it > 0f }) + rangee
+}
+
+/**
+ * La répartition du bas du widget vivant (19 décembre : « jamais de vide, aucune section plus grosse que les autres ;
+ * vigilance et message peuvent prendre une ligne entière ») : chaque case a sa ligne entière quand la place le permet,
+ * sinon deux par ligne ; puis toute la place libre est partagée pour que les sections aient la même hauteur (aucune
+ * ne descend sous sa base). Chaque section est précédée d'un espace de [ECART].
+ */
+object RepartitionVivant {
+    const val METEO = PlaceLibre.METEO
+    const val BOURSE = PlaceLibre.BOURSE
+    const val CASE = 64f
+    const val ECART = 8f
+
+    fun de(libre: Float, meteo: Boolean, bourse: Boolean, cases: List<CaseMoment>): PlanVivant {
+        val bandes = (if (meteo) METEO + ECART else 0f) + (if (bourse) BOURSE + ECART else 0f)
+        val pourCases = libre - bandes
+        val rangees = if (cases.isNotEmpty() && cases.size * (CASE + ECART) <= pourCases) seules(cases)
+        else GrilleCases.rangees(cases, (pourCases / (CASE + ECART)).toInt().coerceAtMost(cases.size))
+        val bases = listOfNotNull(METEO.takeIf { meteo }, BOURSE.takeIf { bourse }) + rangees.map { CASE }
+        val h = egalise(libre - bases.size * ECART, bases)
+        var i = 0
+        val m = if (meteo) h[i++] else 0f
+        val b = if (bourse) h[i++] else 0f
+        return PlanVivant(rangees, m, b, h.drop(i))
+    }
+
+    /** Une case par ligne, la large à sa place dans l'ordre du site. */
+    private fun seules(cases: List<CaseMoment>) = cases.map { listOf(it) }
+
+    /**
+     * Le partage de [place] : une même hauteur T pour tous, sans descendre sous sa base (max(base, T)), de façon que
+     * la somme fasse [place] ; trop peu de place : les bases.
+     */
+    fun egalise(place: Float, bases: List<Float>): List<Float> {
+        if (bases.isEmpty() || place <= bases.sum()) return bases
+        var bas = 0f
+        var haut = place
+        repeat(40) {
+            val t = (bas + haut) / 2
+            if (bases.sumOf { maxOf(it, t).toDouble() } > place) haut = t else bas = t
+        }
+        return bases.map { maxOf(it, bas) }
+    }
+
+    /** Les lignes du texte d'une case à sa hauteur : 2 à 64 dp, une de plus par 20 dp, 4 au plus. */
+    fun lignesTexte(hauteur: Float): Int = (2 + ((hauteur - CASE) / 20f).toInt()).coerceIn(2, 4)
+}

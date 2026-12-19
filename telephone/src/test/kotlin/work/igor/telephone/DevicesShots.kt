@@ -13,7 +13,7 @@ import work.igor.commun.Reported
 
 /** « Appareils » (contrat § 8), made-up devices. */
 class DevicesShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 3000))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 3000)))
 
     private val now = 1_800_000_000_000L
     private val me = "0123456789abcdef01234567"

@@ -147,7 +147,7 @@ object Aiguillage {
         is GesteAutoradio.VoixGuidage -> Suite.VoixGuidage(g.choix)
         is GesteAutoradio.Waze -> if (lienWaze(g.lien)) Suite.Waze(g.lien) else Suite.SansEffet("Ce lien n'est pas celui de Waze.")
         is GesteAutoradio.PointFrise, GesteAutoradio.ToucheVignette, is GesteAutoradio.Itineraire, GesteAutoradio.BulleIgor, GesteAutoradio.OeilIgor,
-        is GesteAutoradio.ActionEncart -> Suite.Route(g)
+        is GesteAutoradio.ActionEncart, GesteAutoradio.EffacerHistorique -> Suite.Route(g)
         is GesteAutoradio.Reprise -> Suite.Reprise(g.oui)
         is GesteAutoradio.Lanceurs -> Suite.Lanceurs(g.barre)
         is GesteAutoradio.ReglerSensibilite -> Suite.Sensibilite(g.sensibilite)

@@ -174,10 +174,28 @@ class Guide(
         val bouchons = if (p.itineraire.source == "tomtom" && p.itineraire.retardS >= 60) (p.itineraire.retardS / 60).roundToInt() else 0
         val etape = destination.etapes.firstOrNull()?.let { e ->
             val ea = etapesA.firstOrNull() ?: return@let null
-            e.nom to (r.instant + (p.duree * max(0.0, ea - a) / max(1.0, p.total) * 1000).toLong())
+            e.nom to (r.instant + (secondesEtape(ea, a) * 1000).toLong())
         }
         return Tour(pl, surLaRoute, bandeau, Restant(reste, secondes, r.instant + (secondes * 1000).toLong(), bouchons, etape), annonces, messages, ev,
             p.limite(pl.segment))
+    }
+
+    /**
+     * Les secondes jusqu'à la prochaine étape (le long de la trace en [ea], la voiture en [a]). Avec un tronçon par
+     * étape (le calculateur, « legs ») : la durée du premier tronçon, au prorata de ce qui en reste — une étape en
+     * ville avant l'autoroute ne sort plus trop tôt. Sinon : au prorata du trajet entier, comme avant.
+     */
+    private fun secondesEtape(ea: Double, a: Double): Double {
+        val p = parcours
+        val t = p.itineraire.troncons
+        if (t.size == destination.etapes.size + 1) {
+            val somme = t.sumOf { it.metres }
+            if (somme > 0) {
+                val fin = t[0].metres * p.total / somme // la fin du tronçon, à l'échelle de la trace
+                return t[0].secondes * max(0.0, fin - a) / max(1.0, fin)
+            }
+        }
+        return p.duree * max(0.0, ea - a) / max(1.0, p.total)
     }
 
     /** Les repères de la barre du trajet, de la position à l'arrivée : radars, péages, stations, pluie, étapes. */

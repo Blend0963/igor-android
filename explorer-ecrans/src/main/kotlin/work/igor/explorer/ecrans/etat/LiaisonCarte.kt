@@ -10,6 +10,7 @@ import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.ModeSport
 import work.igor.commun.explorer.Eclairage
+import work.igor.commun.guidage.PontGuidage
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.LieuxEnRoute
@@ -41,13 +42,17 @@ class LiaisonCarte(
         val ec = etat.carte
         // La vue satellite (gardée) : avant la lumière, pour que le premier style chargé soit déjà le bon.
         launch { ec.reglages.map { it.satellite }.distinctUntilChanged().collect { carte.vueSatellite(it) } }
-        // La lumière selon le soleil (croquis 119 : Mapbox seul, sans choix) : à la carte, et aux teintes du tracé.
+        // La lumière selon le soleil (croquis 119 : Mapbox seul, sans choix) : à la carte, et aux teintes du tracé. Sur
+        // l'écran déporté, l'autoradio peut demander « Igor noir » (PontGuidage.carteNoire) : la nuit, tout noir.
         launch {
             val minute = kotlinx.coroutines.flow.flow { while (true) { emit(horloge()); delay(60_000) } }
             val ici = ec.position.map { it?.point?.arrondi() }.distinctUntilChanged()
-            combine(ici, minute) { p, t -> Eclairage.AUTO.resolu(t, p, heureLocale()) }
+            val soleil = combine(ici, minute) { p, t -> Eclairage.AUTO.resolu(t, p, heureLocale()) }
+            val deporte = combine(etat.guidage.autoradioEcoute, etat.trajetEnCours.debut) { e, d -> e && d != null }
+            val noire = combine(PontGuidage.carteNoire, deporte) { n, d -> n && d }
+            combine(soleil, noire) { e, n -> if (n) Eclairage.NUIT to true else e to false }
                 .distinctUntilChanged()
-                .collect { e -> carte.lumiere(e); ec.lumiereMontree(e) }
+                .collect { (e, n) -> carte.carteNoire(n); carte.lumiere(e); ec.lumiereMontree(e) }
         }
         // Les calques, le relief compris (un interrupteur, coupé à chaque ouverture).
         // Ville ou Sport (croquis 148) : avant les calques, pour que la carte règle son style d'abord.

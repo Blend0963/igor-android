@@ -180,6 +180,8 @@ data class VueGuidage(
     val boutonsGps: Boolean = true,
     /** « Continuer avec Waze » est proposé (à montrer seulement si Waze est installé). */
     val waze: Boolean = false,
+    /** « Rouvrir la carte » est proposé : le téléphone est là mais sa carte ne guide plus (croquis 144). */
+    val rouvrir: Boolean = false,
     /** Le mode dégradé doit tourner vers cette destination ; nul : il doit être arrêté. */
     val relaisVoulu: DestinationTrame? = null,
     /** La trame fraîche du téléphone (guidée ou non), ou celle du mode dégradé ; nulle quand elle est périmée : pour Frise, VueMilieu, Parole. */
@@ -204,6 +206,8 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
     private var etaitDegrade = false
     private var retourA: Long? = null
     private var retourVers = ""
+    /** « Rouvrir la carte » touché à cette heure ; effacé par la première trame guidée qui revient. */
+    private var rouvertA: Long? = null
     /** Le chemin fait depuis la réception de [trame] (vitesse OBD), et jusqu'à quand il est compté. */
     private var parcouru = 0.0
     private var compteA = 0L
@@ -246,6 +250,9 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
 
     /** La télécommande a répondu `hors_ligne` ou `refuse` : le message vient tout de suite, sans attendre 6 s. */
     fun gesteRefuse(maintenant: Long) { if (enCours != null) refuseA = maintenant }
+
+    /** « Rouvrir la carte » vient d'être touché : le bouton se tait [ROUVERTE_MS] le temps que le téléphone reprenne. */
+    fun rouvre(maintenant: Long) { rouvertA = maintenant }
 
     /** Stop (ou l'arrivée du mode dégradé) : plus de destination. */
     fun arrete() { enCours = null; refuseA = null }
@@ -334,6 +341,9 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
             relaisVoulu = e.destination.takeIf { a.relaisPermis && (!a.lienCoupe || relaisGuide != null) }
             if (relaisGuide != null && relaisVoulu != null) { g = relaisGuide.trame; degrade = true }
         }
+        if (guideT != null) rouvertA = null
+        val rouvert = rouvertA
+        val enAttente = rouvert != null && now - rouvert < ROUVERTE_MS
         if (guideT != null && etaitDegrade) {
             retourA = now
             retourVers = e?.nom?.takeIf { it != "destination" }.orEmpty()
@@ -365,6 +375,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
                 bandeauRetour = bandeau,
                 frise = true,
                 waze = degrade,
+                rouvrir = degrade && a.telephonePresent && !a.lienCoupe && !enAttente,
                 relaisVoulu = relaisVoulu,
                 trame = g,
                 trameRecueA = if (degrade) now else recueA,
@@ -378,11 +389,13 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
                 a.lienCoupe && relaisVoulu == null -> LIEN_COUPE
                 a.relais == EtatRelais.Calcule && relaisVoulu != null -> "L'autoradio calcule l'itinéraire pour reprendre le guidage…"
                 absent -> "Le téléphone a quitté le socle : sa carte ne guide plus."
+                enAttente -> ROUVERTE_ATTENTE
+                rouvert != null -> ROUVERTE_RIEN
                 else -> "La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…)."
             }
             val vers = "Vers " + (e.nom?.takeIf { it.isNotBlank() && it != "destination" } ?: "votre destination")
             return VueGuidage(EtatColonne.Interrompu, "guidage interrompu", interrompu = VueInterrompu(vers, raison, "⇣ reposez le téléphone : le guidage reprend"),
-                limite = limite, waze = true, relaisVoulu = relaisVoulu, bandeauRetour = bandeau)
+                limite = limite, waze = true, rouvrir = !absent && !a.lienCoupe && !enAttente, relaisVoulu = relaisVoulu, bandeauRetour = bandeau)
         }
         if (parti) {
             return VueGuidage(EtatColonne.SurLaRoute, "sur la route", surLaRoute = surLaRoute(a.adresse), limite = limite, bandeauRetour = bandeau)
@@ -466,6 +479,11 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         const val RETOUR_MS = 6_000L
         const val LIEN_COUPE = "La connexion à Igor est coupée : le guidage reprend dès son retour."
         const val ATTENTE_SOCLE = "posez le téléphone sur le socle : c'est sa carte qui calcule l'itinéraire."
+        /** Après « Rouvrir la carte » : 30 s pour que le téléphone renvoie son guidage. */
+        const val ROUVERTE_MS = 30_000L
+        const val ROUVERTE_ATTENTE = "Carte du téléphone rouverte : en attente de son guidage…"
+        /** Cause non prouvée (18 décembre) : le téléphone n'envoie rien tant qu'il ne se croit pas dans la voiture. */
+        const val ROUVERTE_RIEN = "Carte rouverte, mais rien ne revient du téléphone : est-il connecté au Bluetooth de la voiture ?"
         const val ATTENTE_NE_REPOND_PAS = "la carte du téléphone ne répond pas : ouvrez Igor sur le téléphone."
     }
 }

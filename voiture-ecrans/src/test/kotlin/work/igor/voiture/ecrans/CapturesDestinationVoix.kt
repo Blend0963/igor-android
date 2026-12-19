@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.voiture.guidage.LieuChoisi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +56,6 @@ import work.igor.voiture.ecrans.route.EtatStations
 import work.igor.voiture.ecrans.route.ListeStations
 import work.igor.voiture.ecrans.route.LieuTrouve
 import work.igor.voiture.ecrans.route.Resultats
-import work.igor.voiture.ecrans.route.Saisie
 import work.igor.voiture.ecrans.route.StationTrouvee
 import work.igor.voiture.ecrans.route.Stations
 import work.igor.voiture.ecrans.route.TriStations
@@ -188,29 +188,53 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
     }
 
     // ── Chercher (6a) ──
-    private fun chercher(texte: String, guide: Boolean, saisie: Saisie, range: Boolean = false, sorte: SorteRecherche = SorteRecherche.Destination, n: Int = 6) = EtatChercher(sorte).also {
+    private fun chercher(texte: String, guide: Boolean, range: Boolean = false, sorte: SorteRecherche = SorteRecherche.Destination, n: Int = 6) = EtatChercher(sorte).also {
         it.texte = texte
         it.resultats = Resultats.Trouves(lieux.take(n))
-        it.saisie = saisie
         it.clavierRange = range
     }
 
     @Test fun chercherClavier() {
-        val r = capture { Chercher(chercher("boulang", false, Saisie.Clavier), 0.0, guide = false, onGeste = {}, onVoix = {}, onFerme = {}) }
+        val r = capture { Chercher(chercher("boulang", false), 0.0, guide = false, onGeste = {}, onVoix = {}, onFerme = {}) }
         assertTrue(r.cibles.contains("Chercher") && r.cibles.contains("Effacer"))
     }
 
-    @Test fun chercherHuitResultatsGuide() { capture { Chercher(chercher("boulang", true, Saisie.Clavier, range = true, n = 8), 0.0, guide = true, onGeste = {}, onVoix = {}, onFerme = {}) } }
+    @Test fun chercherHuitResultatsGuide() { capture { Chercher(chercher("boulang", true, range = true, n = 8), 0.0, guide = true, onGeste = {}, onVoix = {}, onFerme = {}) } }
 
-    /** En roulant : aucun clavier, la voix. */
+    /** En roulant aussi, le clavier (demande du 18 décembre), et le micro à côté du champ. */
     @Test fun chercherEnRoulant() {
-        val r = capture { Chercher(chercher("boulang", true, Saisie.Voix, n = 4), 50.0, guide = true, onGeste = {}, onVoix = {}, onFerme = {}) }
-        assertFalse(r.cibles.contains("Effacer"))
-        assertTrue(r.cibles.contains("Parler à Igor"))
+        val r = capture { Chercher(chercher("boulang", true, n = 4), 50.0, guide = true, onGeste = {}, onVoix = {}, onFerme = {}) }
+        assertTrue(r.cibles.contains("Effacer"))
+        assertTrue(r.cibles.contains("Chercher à la voix"))
     }
 
     @Test fun chercherRefus() {
         capture { Chercher(EtatChercher().also { it.texte = "gare"; it.resultats = Resultats.Refus("Hors ligne : la recherche attend le réseau.") }, 0.0, false, {}, {}, {}) }
+    }
+
+    // ── L'historique sous la barre ──
+    private val deja = listOf(
+        LieuChoisi("Bureau", 48.85, 2.35), LieuChoisi("Gare de l'Est", 48.87, 2.36), LieuChoisi("Boulangerie du Marché", 48.84, 2.33),
+        LieuChoisi("Piscine des Halles", 48.86, 2.34), LieuChoisi("Écluse du Pont", 48.80, 2.30), LieuChoisi("Chez Léa", 48.90, 2.40),
+        LieuChoisi("Boulodrome", 48.83, 2.31), LieuChoisi("Parking Sud", 48.82, 2.32),
+    )
+
+    /** Champ vide : tout l'historique, qui défile, et « Effacer l'historique ». */
+    @Test fun chercherHistorique() {
+        val e = EtatChercher()
+        val r = capture { Chercher(e, 0.0, guide = false, onGeste = {}, onVoix = {}, onFerme = {}, historique = deja, onEffacer = {}) }
+        assertTrue(r.textes.contains("Déjà choisis"))
+        assertTrue(r.cibles.contains("Effacer l'historique"))
+        assertTrue(r.cibles.contains("Y aller : Bureau"))
+    }
+
+    /** « boul » : les lieux déjà choisis qui conviennent d'abord, puis les résultats autour de la voiture. */
+    @Test fun chercherHistoriqueFiltre() {
+        val r = capture { Chercher(chercher("boul", true, range = true, n = 4), 0.0, guide = true, onGeste = {}, onVoix = {}, onFerme = {}, historique = deja, onEffacer = {}) }
+        assertTrue(r.cibles.contains("Y aller : Boulodrome"))
+        assertFalse(r.cibles.contains("Y aller : Bureau"))
+        assertFalse(r.cibles.contains("Effacer l'historique"))
+        assertTrue(r.textes.contains("Autour de la voiture"))
     }
 
     // ── Stations (6b) ──

@@ -8,6 +8,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -120,7 +122,9 @@ private fun deg(v: Double?) = v?.let { "${it.roundToInt()}°" } ?: "—"
 
 @Composable
 fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId) {
-    Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    // Les marges du système, comme la Bourse (18 décembre : l'en-tête et les onglets passaient sous la barre d'Android).
+    val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.statusBarsPadding().navigationBarsPadding()
+    Box(Modifier.fillMaxSize().background(IgorColors.fond).then(marges)) {
         Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Météo", a.onRetour)
             OngletsLieux(e, a)
