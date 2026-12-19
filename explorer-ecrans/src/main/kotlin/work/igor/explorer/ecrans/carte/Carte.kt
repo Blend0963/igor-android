@@ -44,6 +44,12 @@ interface Carte {
      */
     fun vue3d(oui: Boolean)
 
+    /**
+     * Ville ou Sport (croquis 148, work.igor.commun.explorer.ModeSport) : le style Standard réglé pour le sport, la
+     * caméra penchée à 65°, les sommets plus tôt et plus grands ; false rend la ville (la loi du zoom pour la caméra).
+     */
+    fun modeSport(oui: Boolean) {}
+
     /** Suivre la position (la carte se recentre à chaque position reçue), orientée au nord ou dans le sens de la marche. */
     fun suivi(actif: Boolean, orientation: Orientation)
 

@@ -20,7 +20,7 @@ import work.igor.explorer.ecrans.etat.ExplorerEtat
 @Composable
 fun AttributionSentiers(etat: ExplorerEtat, modifier: Modifier = Modifier) {
     val r by etat.carte.reglages.collectAsState()
-    if (!SentiersWaymarked.attribution(r.calques)) return
+    if (!SentiersWaymarked.attribution(work.igor.commun.explorer.ModeSport.calquesMontres(r))) return
     Texte(
         SentiersWaymarked.ATTRIBUTION, Couleurs.pale, 10.sp,
         modifier.clip(RoundedCornerShape(6.dp)).background(Couleurs.fond.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp),

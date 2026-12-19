@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Inclinaison
+import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.ReglagesCarte
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Orientation
@@ -37,6 +38,11 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     internal fun lumiereMontree(resolue: Eclairage) {
         _lumiere.value = resolue.takeIf { it != Eclairage.AUTO }
     }
+
+    /** Ville ou Sport (croquis 148), gardé ; et les calques que la carte montre dans ce mode (ModeSport). */
+    private val _mode = MutableStateFlow(initial.mode)
+    val mode: StateFlow<ModeCarte> = _mode.asStateFlow()
+    fun basculeMode(m: ModeCarte) = change { it.copy(mode = m) }
 
     /** Un calque allumé ou éteint ; le relief compris (un interrupteur, jamais gardé : ReglagesCarte). */
     fun bascule(c: Calque, allume: Boolean) = change { it.avec(c, allume) }
@@ -112,6 +118,7 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
         val r = f(_reglages.value)
         if (r == _reglages.value) return
         _reglages.value = r
+        _mode.value = r.mode
         garde(r)
     }
 }

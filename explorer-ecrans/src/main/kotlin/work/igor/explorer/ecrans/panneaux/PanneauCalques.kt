@@ -55,11 +55,17 @@ fun VueCalques(r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarr
         LigneReglage("earth", "Vue satellite", "photos aériennes", r.satellite, Couleurs.accent, onSatellite)
     }
     Section("Sur la carte", Modifier.padding(top = 6.dp))
+    val sport = r.mode == work.igor.commun.explorer.ModeCarte.SPORT
+    val montres = work.igor.commun.explorer.ModeSport.calquesMontres(r)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
+        // En Sport (croquis 148), sentiers, pistes et relief sont toujours montrés, le trafic caché : leurs lignes
+        // disent ce que la carte montre et ne changent rien ; la Ville rend les choix de l'utilisateur.
         Calque.entries.forEachIndexed { i, c ->
-            Ligne(c, c in r.calques, derniere = i == Calque.entries.lastIndex) { onCalque(c, it) }
+            val force = sport && (c in work.igor.commun.explorer.ModeSport.CALQUES || c in work.igor.commun.explorer.ModeSport.CACHES)
+            Ligne(c, c in montres, derniere = i == Calque.entries.lastIndex) { if (!force) onCalque(c, it) }
         }
     }
+    if (sport) Texte("Mode Sport : sentiers, pistes et relief toujours montrés, trafic caché.", Couleurs.pale, 12.sp, Modifier.padding(start = 4.dp, top = 8.dp))
     // Croquis 86 : le réglage qui coupe le zoom aux ronds-points et sorties (la carte reste en 3D qui suit).
     Section("En route", Modifier.padding(top = 6.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {

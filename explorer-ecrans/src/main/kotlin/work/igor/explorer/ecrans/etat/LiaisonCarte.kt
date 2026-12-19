@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.ModeCarte
+import work.igor.commun.explorer.ModeSport
 import work.igor.commun.explorer.Eclairage
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
@@ -48,10 +50,12 @@ class LiaisonCarte(
                 .collect { e -> carte.lumiere(e); ec.lumiereMontree(e) }
         }
         // Les calques, le relief compris (un interrupteur, coupé à chaque ouverture).
-        launch { ec.reglages.map { it.calques }.distinctUntilChanged().collect { carte.calques(it) } }
+        // Ville ou Sport (croquis 148) : avant les calques, pour que la carte règle son style d'abord.
+        launch { ec.mode.collect { m -> carte.modeSport(m == ModeCarte.SPORT) } }
+        launch { ec.reglages.map { ModeSport.calquesMontres(it) }.distinctUntilChanged().collect { carte.calques(it) } }
         // Les sentiers de Waymarked Trails (calque Sentiers) ; les courbes de niveau avec le relief (« relief 3D, ombrage, courbes »).
         launch {
-            ec.reglages.map { VueRandonnee(SentiersWaymarked.visible(Calque.SENTIERS in it.calques, false), Calque.RELIEF in it.calques) }
+            ec.reglages.map { ModeSport.calquesMontres(it) }.map { c -> VueRandonnee(SentiersWaymarked.visible(Calque.SENTIERS in c, false), Calque.RELIEF in c) }
                 .distinctUntilChanged().collect { carte.randonnee(it) }
         }
         // Le bouton 3D / 2D : chaque appui va à la carte (sans appui, elle se penche seule selon le zoom).

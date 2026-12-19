@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.ModeSport
 import work.igor.commun.explorer.Carreaux
 import work.igor.commun.explorer.DessinTransports
 import work.igor.commun.explorer.Epingles
@@ -55,7 +56,7 @@ class LiaisonTrajets(
     private val enCours: kotlinx.coroutines.flow.StateFlow<TrajetEnCoursInfo?> = SocleTrajets.enCours,
 ) {
     private val reglages get() = etat.carte.reglages
-    private fun allume(c: Calque) = reglages.map { c in it.calques }.distinctUntilChanged()
+    private fun allume(c: Calque) = reglages.map { c in ModeSport.calquesMontres(it) }.distinctUntilChanged()
     private fun vue(c: CameraCarte): Vue = taille().let { (w, h) -> Carreaux.vue(c.centre, c.zoom, w, h) }
     /** La boîte de la zone que l'écran montre vraiment, la carte penchée et tournée comprises (ZoneVisible) : les carreaux. */
     private fun zoneVue(c: CameraCarte): Vue = taille().let { (w, h) -> ZoneVisible.vue(c.centre, c.zoom, c.cap, c.inclinaison, w, h) }
@@ -430,10 +431,10 @@ fun ExplorerEtat.sentierSous(p: work.igor.commun.explorer.PointGeo): SentierSous
     val gardes = gardees.mapIndexed { i, t -> Sentier("gpx-$i", t.nom, "", "", t.couleur, t.lignes) }
     Sentiers.touche(p, gardes, tol)?.let { g -> gardees.getOrNull(g.id.removePrefix("gpx-").toInt())?.let { return SentierSous.Trace(it) } }
     // Les pistes d'abord : sur un domaine skiable, c'est elles qu'on vise.
-    if (Calque.PISTES in carte.reglages.value.calques) {
+    if (Calque.PISTES in ModeSport.calquesMontres(carte.reglages.value)) {
         val pistes = sentiers.pistes.value
         Sentiers.touche(p, pistes.map(work.igor.commun.explorer.Pistes::commeSentier), tol)?.let { s -> pistes.firstOrNull { it.id == s.id }?.let { return SentierSous.Piste(it) } }
     }
-    if (Calque.SENTIERS !in carte.reglages.value.calques) return null
+    if (Calque.SENTIERS !in ModeSport.calquesMontres(carte.reglages.value)) return null
     return Sentiers.touche(p, sentiers.visibles.value, tol)?.let(SentierSous::Balise)
 }

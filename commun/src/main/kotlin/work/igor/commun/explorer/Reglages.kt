@@ -31,12 +31,14 @@ data class ReglagesCarte(
     val zoomCarrefour: Boolean = true,
     /** La vue satellite (Calques, 12 décembre 2026) : le style Mapbox Standard Satellite ; coupée par défaut, gardée. */
     val satellite: Boolean = false,
+    /** Ville ou Sport (croquis 148) : gardé ; « mode=sport » seulement quand c'est Sport. */
+    val mode: ModeCarte = ModeCarte.VILLE,
 ) {
     fun enTexte(): String = listOf(
         "v=3",
         "calques=" + Calque.entries.filter { it in calques && it != Calque.RELIEF }.joinToString(",") { it.cle },
         "vue=" + if (vue3d) "3d" else "2d",
-    ).plus(listOfNotNull("carrefour=non".takeIf { !zoomCarrefour }, "satellite=oui".takeIf { satellite })).joinToString(";")
+    ).plus(listOfNotNull("carrefour=non".takeIf { !zoomCarrefour }, "satellite=oui".takeIf { satellite }, "mode=sport".takeIf { mode == ModeCarte.SPORT })).joinToString(";")
 
     fun avec(calque: Calque, allume: Boolean): ReglagesCarte = copy(calques = if (allume) calques + calque else calques - calque)
 
@@ -56,6 +58,7 @@ data class ReglagesCarte(
                 vue3d = when (parts["vue"]) { "2d" -> false; "3d" -> true; else -> d.vue3d },
                 zoomCarrefour = parts["carrefour"] != "non",
                 satellite = parts["satellite"] == "oui",
+                mode = ModeCarte.de(parts["mode"]),
             )
         }
     }
