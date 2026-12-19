@@ -665,8 +665,8 @@ class CarteMapbox(
                 override fun onAnimationCancel(animation: android.animation.Animator) { coupee = true; if (no == survolNo) survolNo++ }
                 override fun onAnimationEnd(animation: android.animation.Animator) { if (!coupee) etape(i + 1) }
             }
-            val options = mapAnimationOptions { duration(e.dureeMs); animatorListener(suite) }
-            if (e.vol) carte.flyTo(cam, options) else carte.easeTo(cam, options)
+            val options = mapAnimationOptions { duration(e.dureeMs) }
+            if (e.vol) carte.flyTo(cam, options, suite) else carte.easeTo(cam, options, suite)
         }
         etape(0)
     }
