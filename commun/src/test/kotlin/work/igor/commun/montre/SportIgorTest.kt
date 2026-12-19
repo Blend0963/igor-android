@@ -1,0 +1,86 @@
+package work.igor.commun.montre
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import work.igor.commun.Answer
+import work.igor.commun.Porte
+import work.igor.commun.explorer.PointGeo
+
+class SportIgorTest {
+    @Test fun `the casier is read field by field, a bad object is skipped`() {
+        val c = LecturesSport.casier("""{"objets":[
+          {"id":"trail-1","nom":"Speedgoat 5","marque":"Hoka","place":"pieds","sport":"course","depuis":1,"retire":false,
+           "km":512.4,"heures":60.5,"seances":48,"usurePct":64.1,"palier":"epique"},
+          {"id":"m","nom":"Instinct","marque":null,"place":"montre","sport":"autre","depuis":1,"retire":false,"km":0,"heures":12,"seances":3,"usurePct":null,"palier":"inconnu"},
+          {"nom":"sans id"}]}""")!!
+        assertEquals(2, c.size)
+        assertEquals("Hoka", c[0].marque); assertEquals(PlaceCasier.PIEDS, c[0].place); assertEquals(Palier.EPIQUE, c[0].palier)
+        assertEquals(512.4, c[0].km, 0.0); assertEquals(64.1, c[0].usurePct!!, 0.0)
+        assertNull(c[1].marque); assertEquals(Palier.COMMUN, c[1].palier)
+        assertEquals("12 h", c[1].compteur()); assertEquals("512 km", c[0].compteur())
+        assertNull(LecturesSport.casier("pas du json"))
+    }
+
+    @Test fun `the collection, the territory and the ghost`() {
+        val col = LecturesSport.collection("""{"sommets":[{"id":"n1","nom":"Puy de Dôme","alt":1465,"lat":45.77,"lon":2.96,"seance":"s1","debut":5}],
+          "total":1,"saison":1,"aTraiter":3,"enCours":true}""")!!
+        assertEquals("Puy de Dôme", col.sommets[0].nom); assertEquals(1465, col.sommets[0].alt)
+        assertEquals(3, col.aTraiter); assertTrue(col.enCours)
+        val t = LecturesSport.territoire("""{"rayonKm":20,"celluleM":150,"pas":[0.00135,0.0019],"sentiers":200,"parcourues":30,"pct":15,"cellules":[[1,2],[3,"x"],[4,5]],"enCours":false}""")!!
+        assertEquals(15.0, t.pct, 0.0); assertEquals(listOf(1 to 2, 4 to 5), t.cellules)
+        assertEquals(PointGeo(0.00135 * 1.5, 0.0019 * 2.5), t.centre(1 to 2))
+        assertNull(LecturesSport.fantome("""{"fantome":null}"""))
+        val f = LecturesSport.fantome("""{"fantome":{"seance":"s","debut":1,"dureeS":100,"points":[[45,3,0],[45.001,3,50],[45.002,3,100]]}}""")!!
+        assertEquals(100, f.dureeS); assertEquals(3, f.points.size)
+    }
+
+    @Test fun `the ghost runs along its trace in time, and the gap is read where I am`() {
+        val f = FantomeSport("s", 0, 100, listOf(PointFantome(45.0, 3.0, 0.0), PointFantome(45.001, 3.0, 50.0), PointFantome(45.002, 3.0, 100.0)))
+        assertEquals(PointGeo(45.0005, 3.0), Course.ou(f, 25.0))
+        assertEquals(PointGeo(45.002, 3.0), Course.ou(f, 500.0))
+        assertEquals(PointGeo(45.0, 3.0), Course.ou(f, -3.0))
+        // À la moitié en 60 s : le fantôme y était à 50 s, vous avez 10 s de retard.
+        assertEquals(10.0, Course.ecart(f, PointGeo(45.001, 3.0), 60.0)!!, 0.5)
+        assertEquals("Fantôme : 10 s devant", Course.texte(10.0))
+        assertEquals("Vous menez de 1 min 05", Course.texte(-65.0))
+        assertEquals("Au coude à coude", Course.texte(1.0))
+        // Loin du tracé : pas d'écart.
+        assertNull(Course.ecart(f, PointGeo(45.1, 3.1), 60.0))
+    }
+
+    @Test fun `the equipment list is written whole, with brand and place, and read back from the settings`() = runBlocking {
+        val m = LecturesSport.materiel("""{"seuilHaut":110,"materiel":[{"id":"a","nom":"Speedgoat","sport":"course","depuis":3,"kmMax":800,"retire":false,"marque":"Hoka","place":"pieds"}]}""")
+        assertEquals(listOf(Materiel("a", "Speedgoat", Categorie.Course, 3, 800.0, false, "Hoka", PlaceCasier.PIEDS)), m)
+        var corps = ""
+        val porte = Porte { meth, chemin, b -> corps = "$meth $chemin ${b?.decodeToString()}"; Answer(200, """{"seuilHaut":110}""") }
+        ClientSport(porte).ecrisMateriel(m + Materiel("b", "Instinct", Categorie.Autre, 4, null, false, null, PlaceCasier.MONTRE))
+        assertEquals("""POST /site/app/montre/reglages {"materiel":[{"id":"a","nom":"Speedgoat","sport":"course","depuis":3,"kmMax":800.0,"retire":false,"marque":"Hoka","place":"pieds"},{"id":"b","nom":"Instinct","sport":"autre","depuis":4,"kmMax":null,"retire":false,"marque":null,"place":"montre"}]}""", corps)
+        assertTrue(Materiel.nouvelId(setOf("x")).matches(Regex("^[a-z0-9_-]{1,40}$")))
+    }
+
+    @Test fun `the ghost is asked with the trace points, at most 2000`() = runBlocking {
+        var corps = ""
+        val porte = Porte { _, chemin, b -> corps = "$chemin ${b?.decodeToString()}"; Answer(200, """{"fantome":null}""") }
+        assertNull(ClientSport(porte).fantome(listOf(PointGeo(45.0, 3.0), PointGeo(45.1, 3.1))))
+        assertEquals("""/site/app/montre/fantome {"points":[[45.0,3.0],[45.1,3.1]]}""", corps)
+        ClientSport(porte).fantome((0 until 5000).map { PointGeo(45.0 + it * 1e-5, 3.0) })
+        assertEquals(2000, Regex("\\[45").findAll(corps).count())
+    }
+
+    @Test fun `a brand logo is a PNG asked by name, anything else is nothing`() = runBlocking {
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2)
+        var demande = ""
+        class P(val b: ByteArray, val st: Int = 200) : Porte, work.igor.commun.PorteOctets {
+            override suspend fun appel(method: String, path: String, body: ByteArray?) = Answer(404, "")
+            override suspend fun octets(path: String): work.igor.commun.BinaryAnswer { demande = path; return work.igor.commun.BinaryAnswer(st, "image/png", b) }
+        }
+        assertEquals(10, ClientSport(P(png)).logo("La Sportiva")!!.size)
+        assertEquals("/site/app/geo/marque/logo?nom=La+Sportiva", demande)
+        assertNull(ClientSport(P("<html>".toByteArray())).logo("Hoka"))
+        assertNull(ClientSport(P(png, 404)).logo("Hoka"))
+        assertNull(ClientSport(P(png)).logo("H"))
+    }
+}

@@ -47,6 +47,8 @@ interface IgorPourExplorer {
     /** La voix d'Igor pour une phrase du guidage (le MP3, ou pourquoi il n'y en a pas) ; sans elle : comme un site trop ancien. */
     suspend fun voix(texte: String): work.igor.commun.explorer.guidage.Synthese =
         work.igor.commun.explorer.guidage.Synthese.Refus(work.igor.commun.explorer.guidage.RefusVoix.SITE_ANCIEN)
+    /** Le meilleur passage déjà fait sur ce tracé (POST /site/app/montre/fantome, Igor Sport) ; null : aucun. */
+    suspend fun fantome(trace: List<PointGeo>): work.igor.commun.montre.FantomeSport? = null
 }
 
 /**
@@ -85,4 +87,5 @@ class IgorDuSite(private val site: work.igor.commun.SiteClient, override val cou
     override suspend fun phrase(d: DemandePhrase): String? = site.phrase(d.question, d.contexte, d.format)
     override suspend fun etats(): List<EntityState> = site.states()
     override suspend fun voix(texte: String) = site.tts(texte)
+    override suspend fun fantome(trace: List<PointGeo>) = work.igor.commun.montre.ClientSport(site.porte()).fantome(trace)
 }

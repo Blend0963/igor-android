@@ -101,6 +101,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
             depart?.let { d -> if (ouvert == null) PastilleDepart(d, System.currentTimeMillis(), etat.itineraires::yAller, etat.guidage::fermeDepart, Modifier.padding(top = 10.dp).widthIn(max = largeurMax)) }
             val modeCarte by etat.carte.mode.collectAsState()
             if (ouvert == null) BasculeSport(modeCarte, etat.carte::basculeMode, Modifier.padding(top = 10.dp))
+            BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
             BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 8.dp))
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {

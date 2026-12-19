@@ -175,6 +175,7 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     val zone = remember { ZoneId.systemDefault() }
     val etat by Montre.etat.collectAsState()
     var seanceOuverte by rememberSaveable { mutableStateOf<String?>(null) }
+    var pageSport by rememberSaveable { mutableStateOf<PageSport?>(null) }
     var courbes by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(ModeCouleur.Effort) }
     var detail by remember { mutableStateOf<SeanceDetail?>(null) }
@@ -203,8 +204,8 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
             if (detail == null) detailProbleme = probleme(e, false)
         }
     }
-    BackHandler(enabled = visible && (courbes || renommer || seanceOuverte != null)) {
-        when { courbes -> courbes = false; renommer -> renommer = false; else -> seanceOuverte = null }
+    BackHandler(enabled = visible && (pageSport != null || courbes || renommer || seanceOuverte != null)) {
+        when { pageSport != null -> pageSport = null; courbes -> courbes = false; renommer -> renommer = false; else -> seanceOuverte = null }
     }
     /** Le détail d'une séance : celui ouvert, sinon le cache, sinon le site. */
     suspend fun detailDe(id: String): SeanceDetail? {
@@ -232,10 +233,11 @@ fun SportOnglet(c: CarnetMontre, visible: Boolean) {
     val envoyerGpx: (() -> Unit)? = if (etat.installee) {
         { runCatching { ctxEnvoi.startActivity(android.content.Intent(ctxEnvoi, EnvoiParcoursActivity::class.java)) } }
     } else null
+    pageSport?.let { p -> return Column { PageIgorSport(p) { pageSport = null } } }
     if (seanceOuverte == null) return Column {
         listeProbleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
         SportVue(c.sport.copy(montre = etat), maintenant, zone, filtre, { filtre = it }, if (avecCarte) ::versCarte else null, envoyerGpx,
-            onPlus = { scope.launch { c.plus() } }) { seanceOuverte = it }
+            onPlus = { scope.launch { c.plus() } }, onIgorSport = { pageSport = it }) { seanceOuverte = it }
     }
     val d = detail
     when {

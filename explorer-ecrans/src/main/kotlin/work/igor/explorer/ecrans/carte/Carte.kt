@@ -182,6 +182,8 @@ enum class Couche {
      * personne d'autre n'efface, dessinée à tout zoom, le plus proche devant par-dessus les autres ([PointCarte.priorite]).
      */
     RADARS,
+    /** Le fantôme de la course (Igor Sport, croquis 148) : son tracé pâle et son point. */
+    FANTOME,
     VOITURE,
     /** Le lieu dont la fiche est ouverte (grosse épingle). */
     LIEU_CHOISI,

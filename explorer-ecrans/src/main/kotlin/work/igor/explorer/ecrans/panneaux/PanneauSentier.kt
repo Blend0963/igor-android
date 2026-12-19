@@ -171,11 +171,20 @@ private fun Fiche(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val rejoindre = position?.let { p -> lignes.flatten().minByOrNull { Sentiers.distanceM(it, p.point) } } ?: depart
     val prepare: () -> Unit = { portee.launch { s.prepare(ctx.geo, SourceIgor.phrase, s.maintenant(), s.zone) } }
     val voir: () -> Unit = { ctx.carte.cadre(lignes.flatten()) }
+    // Igor Sport : la course contre le meilleur passage déjà fait sur ce tracé (le fantôme part au toucher).
+    val modeCarte by etat.carte.mode.collectAsState()
+    val coursePossible = modeCarte == work.igor.commun.explorer.ModeCarte.SPORT && ctx.igor != null && lignes.flatten().size >= 2
+    val course: () -> Unit = {
+        portee.launch { etat.course.lance(lignes.flatten(), ctx.carte) { ctx.igor?.fantome(it) }; if (etat.course.active.value) etat.panneaux.fermeTout() }
+    }
+    val motCourse by etat.course.mot.collectAsState()
+    val chercheCourse by etat.course.cherche.collectAsState()
     if (gpx != null) {
         Boutons(
             *listOfNotNull<Triple<String, String, () -> Unit>>(
                 Triple("Voir", "eye-outline", voir),
                 Triple("Igor prépare", "chart-areaspline", prepare),
+                if (coursePossible) Triple("Course", "fantome", course) else null,
                 Triple("Aller au départ", "directions") { depart?.let { va(etat, it, gpx.nom) } },
                 if (ctx.actions.montrePossible()) Triple("Montre", "watch") { ctx.actions.envoieMontre(gpx) } else null,
                 Triple("Supprimer", "delete-outline") { s.supprime(gpx) },
@@ -210,10 +219,13 @@ private fun Fiche(etat: ExplorerEtat, ctx: ContexteExplorer) {
             if (wiki != null && page?.repli != true) add(Triple(libelle, Fiches.PICTO_WIKI, ouvreWiki))
             else if (wiki == null && site != null) add(Triple("Site", "web") { Sorties.ouvre(contexte, ctx.actions, site) })
             add(Triple("Igor prépare", "chart-areaspline", prepare))
+            if (coursePossible) add(Triple("Course", "fantome", course))
         }
         Boutons(*b.toTypedArray())
         if (wiki != null && page?.repli == true) PuceChercher(libelle, null, Fiches.PICTO_WIKI, Modifier.padding(top = 8.dp), ouvreWiki)
     }
+    if (chercheCourse) Texte("Igor cherche votre meilleur passage…", Couleurs.pale, 13.5.sp, Modifier.padding(top = 8.dp))
+    else motCourse?.let { Texte(it, Couleurs.ambre, 13.5.sp, Modifier.padding(top = 8.dp)) }
     Spacer(Modifier.height(4.dp))
 }
 
