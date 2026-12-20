@@ -300,6 +300,7 @@ fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplor
             }
             BoutonSport("→ Explorer", Modifier.weight(1f)) { ctx.actions.yAller(s.depart, s.nom) }
         }
+        PrendreUnSet(ctx, col.padding(top = 4.dp))
         if (f.credits.isNotEmpty()) TexteCourant(f.credits.joinToString(" · "), TeintesAppli.sourd, 12.sp, col.padding(top = 12.dp))
     }
 }

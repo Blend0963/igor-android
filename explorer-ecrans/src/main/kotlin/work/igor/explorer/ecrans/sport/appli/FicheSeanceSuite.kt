@@ -75,6 +75,7 @@ internal fun SuiteFiche(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
         }
     }
     if (d != null) TousLesChiffres(ChiffresSeance.tous(d.seance, r, ZoneId.systemDefault()))
+    EquipementDeLaSeance(appli, moteur, r)
     PhotosSeance(moteur, ctx, o)
     // Les gestes de la séance : ses courbes, son nom, l'effacer.
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
