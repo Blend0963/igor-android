@@ -1,6 +1,8 @@
 package work.igor.explorer.ecrans
 
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -738,5 +740,23 @@ class PublicationDansLeMoteurTest {
         assertTrue(b.dit.toString(), b.dit.any { it.contains("droite") })
         attends(3_000)
         assertTrue(b.trames.none { it.dire != null })
+    }
+}
+
+/** Retour du 20 décembre 2026 : Igor Sport ne parle jamais à l'autoradio (sinon deux moteurs s'y disputaient le trajet). */
+@kotlinx.coroutines.ExperimentalCoroutinesApi
+class PublicationSportTest {
+    @Test fun `the Igor Sport engine neither publishes to the head unit nor takes its gestures`() = kotlinx.coroutines.test.runTest {
+        val pont = work.igor.commun.guidage.PontGuidage
+        val avant = pont.gestes
+        try {
+            pont.gestes = null
+            var envois = 0
+            val p = PublicationGuidage(ExplorerEtat(), envoi = { { _: TrameGuidage -> envois++; work.igor.commun.guidage.Recu(1) } }, enVoiture = { true }, horloge = { 1_000L }, autoradio = false)
+            backgroundScope.launch { p.suis() }
+            advanceTimeBy(10_000); runCurrent()
+            assertNull(pont.gestes)
+            assertEquals(0, envois)
+        } finally { pont.gestes = avant }
     }
 }

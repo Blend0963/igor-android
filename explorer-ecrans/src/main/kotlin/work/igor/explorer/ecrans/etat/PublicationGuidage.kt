@@ -415,6 +415,12 @@ class PublicationGuidage(
     private val envoi: () -> (suspend (TrameGuidage) -> Recu)? = { PontGuidage.envoie },
     private val enVoiture: () -> Boolean = { PontGuidage.enVoiture() },
     private val horloge: () -> Long = System::currentTimeMillis,
+    /**
+     * Faux pour Igor Sport : un seul moteur parle à l'autoradio, celui d'Explorer (retour du 20 décembre 2026 : les
+     * deux publiaient, l'un « avec trajet », l'autre « sans trajet », et l'autoradio basculait de l'un à l'autre ; les
+     * gestes de l'autoradio, « Arrêter » compris, allaient au dernier lancé).
+     */
+    private val autoradio: Boolean = true,
 ) {
     private class Attente(val annonce: Annonce, val depuis: Long)
 
@@ -642,6 +648,7 @@ class PublicationGuidage(
 
     /** La boucle : les gestes de l'autoradio reçus tant qu'elle tourne, le doigt sur l'écran déporté, et l'envoi des trames dues. */
     suspend fun suis() = coroutineScope {
+        if (!autoradio) return@coroutineScope
         val fil = coroutineContext[ContinuationInterceptor]
         val moi: suspend (GesteTrajet) -> SuiteGeste = { g -> if (fil != null) withContext(fil) { geste(g) } else geste(g) }
         PontGuidage.gestes = moi

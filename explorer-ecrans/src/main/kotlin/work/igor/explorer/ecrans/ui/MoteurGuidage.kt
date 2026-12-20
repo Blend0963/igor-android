@@ -117,7 +117,7 @@ object MoteurDeFond {
                     try {
                         // « Voix d'Igor » choisie de nouveau : on la redemande au site, même après un refus.
                         launch { etat.voix.choix.drop(1).collect { if (it == ChoixVoix.IGOR) parleur.oublie() } }
-                        Navigation(etat, geo, carte, parleur, memoire).suis()
+                        Navigation(etat, geo, carte, parleur, memoire, principal = explorer).suis()
                     } finally { parleur.ferme() }
                 }
             },

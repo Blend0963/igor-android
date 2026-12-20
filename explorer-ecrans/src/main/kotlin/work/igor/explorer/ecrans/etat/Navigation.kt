@@ -119,8 +119,13 @@ class Navigation(
     private val horloge: () -> Long = System::currentTimeMillis,
     private val heure: (Long) -> String = { Formats.heure(it) },
     private val prochainDepart: (suspend () -> ProchainDepart?)? = SourceGuidage.prochainDepart,
+    /**
+     * Le moteur d'Explorer (vrai) ou celui d'Igor Sport (faux) : seul celui d'Explorer parle à l'autoradio, reçoit ses
+     * gestes, garde l'itinéraire en voiture et répond à « Fin de trajet » (retour du 20 décembre 2026).
+     */
+    private val principal: Boolean = true,
     /** Le guidage publié à l'autoradio (PublicationGuidage.kt) : il ne fait rien tant que le téléphone n'est pas dans la voiture. */
-    private val publication: PublicationGuidage = PublicationGuidage(etat, horloge = horloge),
+    private val publication: PublicationGuidage = PublicationGuidage(etat, horloge = horloge, autoradio = principal),
     /** La vitesse réelle (m/s) lue sur la prise OBD, pour l'estime dans un tunnel ; null si inconnue. */
     private val vitesseReelle: () -> Double? = { SourceGuidage.vitesseReelle?.invoke() },
     /** Le téléphone est dans la voiture (Bluetooth ou socle) : la pause et la reprise du guidage (croquis 144). */
@@ -265,7 +270,8 @@ class Navigation(
         launch { combine(etat.carte.suivi, etat.carte.camera) { s, _ -> s }.collect { s -> if (!s) doigtA = horloge() } }
         // La feuille des itinéraires quittée (hors écran déporté) : plus de départ automatique.
         // Sur le socle, tant qu'un autoradio écoute (l'écran déporté) : la flèche toujours, même sans trajet (demande du 18 décembre).
-        launch { combine(gu.autoradioEcoute, etat.trajetEnCours.debut) { e, d -> e && d != null }.collect { surLeSocle = it; majRepere() } }
+        // Relié à la voiture (demande du 20 décembre 2026) : la flèche, même sans trajet ni autoradio qui écoute.
+        launch { etat.trajetEnCours.debut.map { it != null }.distinctUntilChanged().collect { surLeSocle = it; majRepere() } }
         launch { etat.panneaux.ouvert.collect { if (it != Panneau.ITINERAIRES && !publication.deporte) arreteDepart() } }
         launch {
             etat.touches.collect { t ->
@@ -283,9 +289,11 @@ class Navigation(
             }
         }
         // « Fin de trajet » ou « Terminer » (le téléphone) : le guidage s'arrête et l'itinéraire gardé est oublié.
-        val finDeTrajet: () -> Unit = { memoire.ecris(ItineraireGarde.CLE, ""); it_.arreter() }
-        SourceGuidage.arreteGuidage = finDeTrajet
-        launch { try { awaitCancellation() } finally { if (SourceGuidage.arreteGuidage === finDeTrajet) SourceGuidage.arreteGuidage = null } }
+        if (principal) {
+            val finDeTrajet: () -> Unit = { memoire.ecris(ItineraireGarde.CLE, ""); it_.arreter() }
+            SourceGuidage.arreteGuidage = finDeTrajet
+            launch { try { awaitCancellation() } finally { if (SourceGuidage.arreteGuidage === finDeTrajet) SourceGuidage.arreteGuidage = null } }
+        }
         launch { while (true) { chaqueSeconde(); delay(1000) } }
         launch { while (true) { delay(1000); estimeSansGps(this) } }
         launch { while (true) { if (!gu.actif.value) regardeLeDepart(); delay(30_000) } }
@@ -950,6 +958,7 @@ class Navigation(
      * toutes les 5 min ; sans guidage, de retour dans la voiture, il revient (une fois par montée), recalculé d'ici.
      */
     private fun gardeItineraire(t: Long, enAuto: Boolean) {
+        if (!principal) return
         if (enAuto) {
             val d = it_.destination.value ?: return
             if (d != gardee || t - gardeeA >= GARDE_REECRIT_MS || t < gardeeA) { gardee = d; gardeeA = t; memoire.ecris(ItineraireGarde.CLE, ItineraireGarde.ecris(d, t)) }
@@ -964,7 +973,7 @@ class Navigation(
         runCatching(ouvreCarte)
     }
 
-    private fun oublieItineraire() { gardee = null; gardeeA = 0L; memoire.ecris(ItineraireGarde.CLE, "") }
+    private fun oublieItineraire() { if (!principal) return; gardee = null; gardeeA = 0L; memoire.ecris(ItineraireGarde.CLE, "") }
 
     private fun montre(texte: String, ms: Long) { gu.message.value = texte; messageJusqua = horloge() + ms }
 
