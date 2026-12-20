@@ -225,5 +225,18 @@ class JonctionModeleTest {
         val (avant, _) = JonctionModele.voitureDessus(m, 1.1, 5_000.0)
         assertTrue(avant.x.isFinite() && avant.y.isFinite())
     }
+
+    /** Retour du 20 décembre 2026 : sans les bras lus, le virage se cale sur la branche du carrefour (pas de cinquième route). */
+    @Test fun `without its arms a crossroads turn takes the nearest arm and adds no road`() {
+        for ((angle, bras) in listOf(-75 to -90.0, 110 to 90.0, 70 to 90.0, -120 to -90.0, -90 to -90.0)) {
+            val m = JonctionModele.modele("carrefour", ParamsJonction(angle = angle))!!
+            assertEquals("$angle", 4, m.chaussees.size)
+            val fin = m.trace.last(); val dep = m.trace[m.trace.size - 2]
+            val cap = Math.toDegrees(kotlin.math.atan2(fin.x - dep.x, fin.z - dep.z))
+            assertTrue("$angle : cap $cap", abs(cap - bras) < 1)
+        }
+        // Un virage très serré reste une branche à part : en arrière, il ne peut pas prendre la transversale.
+        assertEquals(5, JonctionModele.modele("carrefour", ParamsJonction(angle = -140))!!.chaussees.size)
+    }
 }
 

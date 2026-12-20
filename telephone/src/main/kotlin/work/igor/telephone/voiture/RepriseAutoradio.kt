@@ -6,6 +6,7 @@ import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.ModeVoix
 import work.igor.commun.guidage.DestinationTrame
 import work.igor.voiture.EtatVoiture
+import work.igor.voiture.guidage.Favori
 import work.igor.voiture.trajet.GuidageReprise
 import work.igor.voiture.trajet.PasReprise
 import work.igor.voiture.trajet.Reprise
@@ -23,6 +24,9 @@ internal object RepriseAutoradio {
 
     /** Le centre de la zone `zone.home` dans les états du site ; null : pas de maison. */
     fun maison(etats: List<EntityState>): PointGeo? = Maisons.lis(etats).maison?.centre
+
+    /** Le bouton « Maison » de l'autoradio : la zone de la maison (sinon grisé ; retour du 20 décembre 2026). */
+    fun favoriMaison(p: PointGeo?): Favori? = p?.let { Favori("Maison", it.lat, it.lon) }
 
     /** La maison gardée sur l'autoradio (« lat|lon »), pour servir hors ligne. */
     fun ecritMaison(p: PointGeo?): String? = p?.let { "${it.lat}|${it.lon}" }
