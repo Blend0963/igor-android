@@ -120,7 +120,7 @@ fun HoteAutoradio(
             Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 // Les onglets, d'une page à l'autre au doigt ([PagesOnglets]) ; « Plus » par-dessus.
-                if (etat.plus) EcranPlus(vue) else PagesOnglets(vue, route)
+                if (etat.plus) EcranPlus(vue) else PagesOnglets(vue, route, chercheur = portes.geo)
             }
         }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.

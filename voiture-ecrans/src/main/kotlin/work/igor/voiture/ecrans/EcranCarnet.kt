@@ -24,9 +24,10 @@ import androidx.compose.ui.unit.dp
 
 /** Croquis 57, planche 4 (la mise en page voulue : échéancier et carburant à gauche, les gestes à droite). */
 @Composable
-internal fun EcranCarnet(v: Vue) {
+internal fun EcranCarnet(v: Vue, chercheur: work.igor.voiture.ecrans.route.ChercheurLieux? = null) {
     val c = v.carnet
     v.etat.saisieKm?.let { PaveKm(v, it, c?.km); return }
+    v.etat.saisiePlein?.let { PavePlein(v, it, chercheur, v.reglages.carburant); return }
     Row(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (c == null) {
@@ -45,7 +46,9 @@ internal fun EcranCarnet(v: Vue) {
             }
         }
         Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val gestes = (c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre }
+            // « Plein fait » revient quand le site sait noter un plein saisi, même sans bouton réglé chez la maison.
+            val gestes = ((c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre })
+                .let { if (c?.plein == true && GesteCarnet.Plein !in it) listOf(GesteCarnet.Plein) + it else it }
             // Aucun geste réglé côté site : la colonne le dit au lieu de rester vide.
             if (gestes.isEmpty()) Carte(Modifier.fillMaxSize()) {
                 Titre("Gestes")
@@ -55,7 +58,10 @@ internal fun EcranCarnet(v: Vue) {
                 Tuile(
                     EtatEcrans.nomGeste(g), Modifier.fillMaxWidth().weight(1f), iconeGeste(g),
                     k = if (g == GesteCarnet.Plein) Couleurs.vert else null, centre = true,
-                ) { v.geste(GesteAutoradio.Carnet(g)) }
+                ) {
+                    if (g == GesteCarnet.Plein && c?.plein == true) v.etat.ouvrePlein(v.voiture, c.km, v.reglages.dernierPrixLitre)
+                    else v.geste(GesteAutoradio.Carnet(g))
+                }
             }
         }
     }

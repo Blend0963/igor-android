@@ -42,6 +42,8 @@ data class CarnetVu(
     val roule: Int = 0,
     /** Le kilométrage saisi sur l'autoradio, tant que la maison ne l'a pas ; null : aucun. */
     val recalageEnAttente: Int? = null,
+    /** Le site sait noter un plein saisi (litres, prix, compteur) : « Plein fait » ouvre le pavé (croquis 147). */
+    val plein: Boolean = false,
 )
 data class EcheanceVue(val nom: String, val resteKm: Int?, val resteJours: Int?, val etat: EtatEcheance)
 enum class EtatEcheance { Ok, Bientot, Depasse }
@@ -146,6 +148,8 @@ data class ReglagesAutoradio(
     val wazeInstalle: Boolean = false,
     /** Le carburant choisi dans Stations. */
     val carburant: Carburant = Carburant.Gazole,
+    /** Le dernier prix au litre tapé dans « Plein fait » ; null : aucun. */
+    val dernierPrixLitre: Double? = null,
 )
 
 data class AdaptateurVu(val id: String, val nom: String, val detail: String, val choisi: Boolean)
@@ -207,6 +211,8 @@ sealed interface GesteAutoradio {
     data class Carnet(val geste: GesteCarnet) : GesteAutoradio
     /** Le kilométrage recalé (0 à 2 000 000), confirmé, à l'arrêt : mis dans la file comme un geste du carnet. */
     data class RecalerKm(val km: Int) : GesteAutoradio
+    /** Le plein saisi (croquis 147) : confirmé, à l'arrêt, mis dans la file ; [prixLitre] null : non dit. */
+    data class Plein(val litres: Double, val prixLitre: Double?, val km: Int) : GesteAutoradio
     data class Musique(val commande: CommandeMusique) : GesteAutoradio
     data class OuvrirApplication(val id: String) : GesteAutoradio
     /** L'écran « Téléphone » de l'application. */

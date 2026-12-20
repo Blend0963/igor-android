@@ -55,4 +55,15 @@ class KilometrageAutoradioTest {
         assertTrue(Aiguillage.suit(GesteAutoradio.RecalerKm(2_000_001), c) is Suite.SansEffet)
         assertTrue(Aiguillage.suit(GesteAutoradio.RecalerKm(-5), c) is Suite.SansEffet)
     }
+
+    @Test fun `plein goes to the queue within bounds, and the carnet says the house can note it`() {
+        val c = Contexte(appaire = false, adaptateurs = emptySet(), adaptateurChoisi = false, connues = emptySet(), rapides = emptySet(), applications = emptySet())
+        assertEquals(Suite.Plein(42.5, 1.849, 123_456), Aiguillage.suit(GesteAutoradio.Plein(42.5, 1.849, 123_456), c))
+        assertEquals(Suite.Plein(42.5, null, 0), Aiguillage.suit(GesteAutoradio.Plein(42.5, null, 0), c))
+        assertTrue(Aiguillage.suit(GesteAutoradio.Plein(0.05, null, 1), c) is Suite.SansEffet)
+        assertTrue(Aiguillage.suit(GesteAutoradio.Plein(40.0, 4.5, 1), c) is Suite.SansEffet)
+        assertTrue(Aiguillage.suit(GesteAutoradio.Plein(40.0, null, 1_000_000), c) is Suite.SansEffet)
+        assertTrue(Conversions.carnet(carnet.copy(plein = true), 1, null).plein)
+        assertFalse(Conversions.carnet(carnet, 1, null).plein)
+    }
 }

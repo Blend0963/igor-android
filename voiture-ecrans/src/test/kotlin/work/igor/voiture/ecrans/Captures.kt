@@ -254,6 +254,20 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         "123456".forEach { etat.tapeKm(ToucheKm.Chiffre(it.toString())) }
         capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(recalage = true)), etat)
     }
+    /** « Plein fait » revient quand le site sait noter un plein, même sans bouton réglé chez la maison (croquis 147). */
+    @Test fun carnetPleinSansBouton() {
+        val r = capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(gestes = emptyList(), plein = true)), sur(Onglet.Carnet))
+        assertTrue(r.cibles.contains(EtatEcrans.nomGeste(GesteCarnet.Plein)))
+    }
+    /** Le pavé du plein : litres tapés, prix de la station, compteur vivant, total. */
+    @Test fun carnetPlein() {
+        val etat = sur(Onglet.Carnet)
+        etat.ouvrePlein(Jeu.CONTACT, km = 123_456, dernierPrix = 1.859)
+        "42,57".forEach { etat.tapePlein(if (it == ',') ToucheKm.Virgule else ToucheKm.Chiffre(it.toString())) }
+        etat.prixStation(1.799)
+        val r = capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(plein = true)), etat)
+        assertTrue(r.cibles.contains("Noter"))
+    }
     /** Un recalage qui attend d'être envoyé. */
     @Test fun carnetRecalageEnAttente() {
         capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, carnet = Jeu.CARNET.copy(recalage = true, recalageEnAttente = 123_456, km = 123_456)), sur(Onglet.Carnet))

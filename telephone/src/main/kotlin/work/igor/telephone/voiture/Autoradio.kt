@@ -117,6 +117,8 @@ object Autoradio {
     private const val CLE_REPRENDRE = "voiture.reprendre"
     private const val CLE_ECRAN = "ecran.allume"
     private const val CLE_IGNORES = "defauts.ignores"
+    /** Le dernier prix au litre tapé dans « Plein fait » (prérempli la fois suivante). */
+    private const val CLE_DERNIER_PRIX = "plein.dernier_prix"
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
     private const val CLE_PILOTER_DEEZER = "deezer.piloter"
@@ -588,6 +590,7 @@ object Autoradio {
                 chiffresIgor = igor,
                 moteur = ChiffresMoteur.fusion(locaux, igor),
                 refusCarnet = refusCarnet,
+                dernierPrixLitre = memoire.lit(CLE_DERNIER_PRIX)?.toDoubleOrNull()?.takeIf { it in 0.0..4.0 },
             ).let(RouteAutoradio::reglages)
         }
     }
@@ -672,6 +675,13 @@ object Autoradio {
                 val id = envoyeur.kilometrage(s.km)
                 if (id == null) Voiture.signale("La file d'envoi est pleine : le recalage n'a pas été noté.")
                 else { runCatching { kmVivant.recale(s.km, id) }; majKm(); envoieFile() }
+            }
+            is Suite.Plein -> {
+                if (envoyeur.plein(s.litres, s.prixLitre, s.km) == null) Voiture.signale("La file d'envoi est pleine : le plein n'a pas été noté.")
+                else {
+                    s.prixLitre?.let { p -> memoire.ecrit(CLE_DERNIER_PRIX, p.toString()); _reglages.update { it.copy(dernierPrixLitre = p) } }
+                    envoieFile()
+                }
             }
             is Suite.Musique -> when (Conversions.cibleMusique(_reglages.value.musiqueLocale, _telephone.value?.musique, appaire())) {
                 // La musique de l'autoradio même : ses commandes locales.
