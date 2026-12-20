@@ -37,7 +37,7 @@ private fun json(b: ByteArray) = Json.parseToJsonElement(String(b)).jsonObject
 class ActionDecodeTest {
     @Test fun `every action of the contract is known, with its capability`() {
         val names = ActionName.entries.map { it.wire }
-        assertEquals(30, names.size)
+        assertEquals(31, names.size)
         assertEquals(names.size, names.toSet().size)
         assertEquals(Capability.Calls, ActionName.of("appeler")!!.capability)
         assertEquals(Capability.CallLog, ActionName.of("appels_journal")!!.capability)
@@ -46,7 +46,7 @@ class ActionDecodeTest {
         assertNull(ActionName.of("formater_le_telephone"))
         assertEquals(
             setOf("contacts_chercher", "appeler", "appel_repondre", "appel_raccrocher", "appel_en_cours", "medias", "medias_etat", "appels_journal",
-                "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_ouvrir", "trajet_carte", "message_repondre", "message_lu"),
+                "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_ouvrir", "trajet_carte", "trajet_etapes", "message_repondre", "message_lu"),
             ActionName.entries.filter { it.remote }.map { it.wire }.toSet(),
         )
         assertEquals(

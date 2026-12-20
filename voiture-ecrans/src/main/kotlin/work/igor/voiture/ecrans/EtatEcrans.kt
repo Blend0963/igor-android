@@ -51,8 +51,18 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     var stations by mutableStateOf<EtatStations?>(null)
         private set
 
+    /** La fenêtre « Étapes » (croquis 152) : leur ordre, les retirer, en ajouter une. */
+    var etapes by mutableStateOf(false)
+        private set
+
+    fun ouvreEtapes() {
+        chercher = null; stations = null
+        etapes = true
+    }
+
     fun ouvreChercher(sorte: SorteRecherche) {
         stations = null
+        etapes = false
         chercher = EtatChercher(sorte)
     }
 
@@ -64,6 +74,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     fun fermeFenetres() {
         chercher = null
         stations = null
+        etapes = false
     }
     var confirmation by mutableStateOf<Confirmation?>(null)
         private set
@@ -153,6 +164,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
             parler -> parler = false
             chercher != null -> chercher = null
             stations != null -> stations = null
+            etapes -> etapes = false
             confirmation != null -> confirmation = null
             saisieKm != null -> saisieKm = null
             saisiePlein != null -> saisiePlein = null
