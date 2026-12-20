@@ -293,6 +293,26 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
         assertTrue(r.cibles.containsAll(listOf("Avancer", "Reculer", "Retirer")))
     }
 
+    /** Une place renommée avec un pictogramme choisi ; le clavier d'Igor ouvert pour le nom. */
+    @Test fun reglageLanceursRenommer() {
+        val b = barre.renomme(1, "Route boulot").pictogramme(1, work.igor.voiture.ecrans.lanceurs.PictoLanceur.Travail)
+        val e = EtatReglageLanceurs(choisie = 1).also { it.renomme("Route boulot") }
+        val r = capture { ColonneReglages { ReglageLanceurs(b, apps, onChange = {}, etat = e) } }
+        assertTrue(r.cibles.containsAll(listOf("Renommer", "Pictogramme", "Rétablir", "Valider")))
+    }
+
+    @Test fun reglageLanceursPictogramme() {
+        val e = EtatReglageLanceurs(choisie = 1).also { it.edition = work.igor.voiture.ecrans.lanceurs.EditionLanceur.Picto }
+        val r = capture { ColonneReglages { ReglageLanceurs(barre, apps, onChange = {}, etat = e) } }
+        assertTrue(r.cibles.contains("Maison"))
+    }
+
+    /** La rangée de Route montre le nom et le pictogramme choisis. */
+    @Test fun rangeeLanceursPerso() {
+        val b = barre.renomme(0, "Appels").pictogramme(1, work.igor.voiture.ecrans.lanceurs.PictoLanceur.Travail).renomme(1, "Boulot")
+        capture { MontageRoute(false, ModeVoix.TOUT, emptyList(), lanceurs = b) }
+    }
+
     @Test fun reglageLanceursEnRoulant() { capture { ColonneReglages { ReglageLanceurs(barre, apps, onChange = {}, aLArret = false) } } }
 
     @Test fun reglageSensibilite() {

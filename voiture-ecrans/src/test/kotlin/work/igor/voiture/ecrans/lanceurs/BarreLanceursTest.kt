@@ -29,14 +29,14 @@ class BarreLanceursTest {
     @Test fun `ecrire puis relire - les places vides restent vides`() {
         val b = BarreLanceurs(listOf(tel, null, a(nav), null, Lanceur.Ecran(EcranLanceur.Carnet), a(video)))
         val mot = BarreLanceurs.ecrit(b)
-        assertEquals("1;e:telephone;;a:org.exemple.nav;;e:carnet;a:org.exemple.video", mot)
+        assertEquals("2;e:telephone;;a:org.exemple.nav;;e:carnet;a:org.exemple.video", mot)
         assertEquals(b, BarreLanceurs.lit(mot))
     }
 
     @Test fun `relire un texte abime - rien de dangereux, rien en double, toujours 6 places`() {
         assertNull(BarreLanceurs.lit(null))
         assertNull(BarreLanceurs.lit(""))
-        assertNull(BarreLanceurs.lit("2;e:telephone"))
+        assertNull(BarreLanceurs.lit("3;e:telephone"))
         val b = BarreLanceurs.lit("1;e:telephone;e:telephone;a:../../etc;x:y;a:org.ok.app;e:inconnu;a:org.ok.app;e:carnet")!!
         assertEquals(listOf(tel, null, null, null, Lanceur.Application("org.ok.app"), null), b.places)
         assertEquals(6, BarreLanceurs.lit("1;e:carnet")!!.places.size)
