@@ -198,7 +198,18 @@ class ClientSorties(private val porte: Porte) {
 
     private suspend fun <T> lis(chemin: String, f: (String) -> T?): T {
         val r = porte.appel("GET", chemin, null)
-        if (r.status != 200) throw work.igor.commun.montre.ClientMontre.refus(r)
+        if (r.status != 200) throw refus(r)
         return f(r.body) ?: throw work.igor.commun.SiteException(200, "La réponse du site est illisible.")
+    }
+
+    companion object {
+        const val OVERPASS_MUET = "les serveurs d'OpenStreetMap (Overpass) sont saturés ou injoignables, réessayez plus tard."
+
+        /** Le refus en une phrase de la carte : « sentiers indisponibles » d'igor-geo, c'est Overpass qui ne répond pas. */
+        fun refus(r: work.igor.commun.Answer): work.igor.commun.SiteException {
+            val mot = work.igor.commun.montre.ClientMontre.refus(r).error
+            val phrase = if (mot == "sentiers indisponibles") OVERPASS_MUET else work.igor.commun.explorer.RaisonGeo.refus(r.status, r.body)
+            return work.igor.commun.SiteException(r.status, phrase, mot)
+        }
     }
 }
