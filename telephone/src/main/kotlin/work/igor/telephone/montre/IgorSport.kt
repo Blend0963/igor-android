@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -55,8 +54,6 @@ import kotlinx.coroutines.withContext
 import work.igor.commun.explorer.SportCourse
 import work.igor.commun.montre.Categorie
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
 import work.igor.commun.montre.ClientSport
 import work.igor.commun.montre.CollectionSommets
 import work.igor.commun.montre.Materiel
@@ -160,7 +157,7 @@ private fun Casier(client: ClientSport) {
             onglet?.places?.firstOrNull() ?: PlaceCasier.PIEDS)
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        // La planche E : CASIER et « + AJOUTER », les onglets par sport, la silhouette, la grille, « prêt pour… ».
+        // La planche E : CASIER et « + AJOUTER », les onglets par sport, la grille, « prêt pour… ».
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("CASIER", style = sport.copy(fontSize = 30.sp), modifier = Modifier.weight(1f))
             if (materiel.size < Materiel.MAX) Text("+ AJOUTER", style = sport.copy(fontSize = 16.sp, color = IgorColors.fond),
@@ -174,7 +171,6 @@ private fun Casier(client: ClientSport) {
         if (l.isEmpty()) { work.igor.telephone.coeur.Vide("Le casier est vide", "Ajoutez vos chaussures, votre vélo, votre montre : Igor compte leurs kilomètres d'après vos séances."); return@Column }
         val o = onglet
         val ici = (if (o == null) l else l.filter { it.place in o.places }).sortedWith(compareBy({ it.retire }, { -(it.km + it.heures) }))
-        Silhouette(l.filter { !it.retire }, o, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(230.dp))
         if (ici.isEmpty()) Sous("    Rien pour ce sport dans le casier.")
         ici.chunked(2).forEach { rangee ->
             Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -190,42 +186,6 @@ private fun Casier(client: ClientSport) {
 /** Les onglets de la planche E : les sports des courses, puis tout le casier. */
 private val ONGLETS: List<SportCourse?> = listOf(SportCourse.TRAIL, SportCourse.RANDONNEE, SportCourse.SKI, SportCourse.VTT, SportCourse.KAYAK, null)
 private fun nomOnglet(s: SportCourse) = when (s) { SportCourse.RANDONNEE -> "RANDO"; SportCourse.SKI -> "SKI"; else -> s.nom.uppercase() }
-
-/** Les places de la silhouette (planche E), à gauche puis à droite. */
-private val GAUCHE = listOf(PlaceCasier.TETE, PlaceCasier.HAUT, PlaceCasier.MONTRE)
-private val DROITE = listOf(PlaceCasier.SAC, PlaceCasier.BATONS, PlaceCasier.PIEDS)
-
-/** La silhouette : chaque place porte la marque de l'objet le plus utilisé ; vide, un tiret (rose si le sport le demande). */
-@Composable
-private fun Silhouette(actifs: List<ObjetCasier>, onglet: SportCourse?, m: Modifier) {
-    val trait = IgorColors.pale
-    Row(m.clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        @Composable fun Colonne(places: List<PlaceCasier>, fin: Boolean) = Column(Modifier.weight(1f), verticalArrangement = Arrangement.SpaceEvenly,
-            horizontalAlignment = if (fin) Alignment.End else Alignment.Start) {
-            places.forEach { p ->
-                val x = actifs.filter { it.place == p }.maxByOrNull { it.km + it.heures }
-                val demande = onglet?.places?.contains(p) == true
-                Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = if (fin) Alignment.End else Alignment.Start) {
-                    Text(p.nom.uppercase(), style = txt.copy(fontSize = 10.sp, color = IgorColors.sourd, letterSpacing = 0.8.sp))
-                    Text(x?.let { (it.marque ?: it.nom).uppercase() } ?: "—", maxLines = 1,
-                        style = sport.copy(fontSize = 16.sp, color = when { x != null -> couleur(x.palier); demande -> IgorColors.rouge; else -> IgorColors.sourd }))
-                }
-            }
-        }
-        Colonne(GAUCHE, fin = false)
-        Canvas(Modifier.width(90.dp).height(200.dp)) {
-            val w = size.width; val h = size.height; val e = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(trait, radius = w * 0.13f, center = Offset(w / 2, h * 0.1f), style = e)
-            drawLine(trait, Offset(w / 2, h * 0.2f), Offset(w / 2, h * 0.55f), 3.dp.toPx(), StrokeCap.Round)
-            drawLine(trait, Offset(w / 2, h * 0.26f), Offset(w * 0.12f, h * 0.45f), 3.dp.toPx(), StrokeCap.Round)
-            drawLine(trait, Offset(w / 2, h * 0.26f), Offset(w * 0.88f, h * 0.45f), 3.dp.toPx(), StrokeCap.Round)
-            drawLine(trait, Offset(w / 2, h * 0.55f), Offset(w * 0.25f, h * 0.95f), 3.dp.toPx(), StrokeCap.Round)
-            drawLine(trait, Offset(w / 2, h * 0.55f), Offset(w * 0.75f, h * 0.95f), 3.dp.toPx(), StrokeCap.Round)
-            drawRoundRect(trait, topLeft = Offset(w * 0.58f, h * 0.24f), size = Size(w * 0.2f, h * 0.2f), style = e)
-        }
-        Colonne(DROITE, fin = true)
-    }
-}
 
 /** « PRÊT POUR TRAIL » ou ce qui manque. */
 @Composable
