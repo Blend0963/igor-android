@@ -30,6 +30,8 @@ protobufPlugin = "0.10.1"
 gson = "2.11.0"
 
 [libraries]
+# Igor Sport (croquis 149 E) : le lecteur de codes-barres de Google Play services, sans permission de l'appareil photo.
+gms-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version = "16.1.0" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }

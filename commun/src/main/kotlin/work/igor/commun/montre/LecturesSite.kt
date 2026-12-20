@@ -108,6 +108,8 @@ data class SeanceResume(
     val activite: String? = null,
     /** Le nom du profil de la montre (« Squash », un profil personnalisé), s'il est connu. */
     val nomProfil: String? = null,
+    /** Le Training Effect aérobie calculé par la montre (0 à 5), s'il est dans la séance. */
+    val teAerobie: Double? = null,
 ) {
     /** Le type à montrer : celui de la séance, sinon celui de son sport (une séance d'un site d'avant). */
     val type: Activites.Type get() = Activites.type(activite ?: Activites.duSport(sport))
@@ -299,6 +301,7 @@ object LecturesSite {
             distanceM = o.reel("distanceM"), dPlus = o.reel("dPlus"), dMoins = o.reel("dMoins"), calories = o.entier("calories"),
             poulsMoy = o.entier("poulsMoy"), poulsMax = o.entier("poulsMax"), cadenceMoy = o.entier("cadenceMoy"),
             fitId = o.texte("fitId")?.takeIf { ClientMontre.ID.matches(it) },
+            teAerobie = o.reel("teAerobie")?.takeIf { it in 0.0..5.0 },
             gps = (o["gps"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull,
             allureMoyS = o.entier("allureMoyS")?.takeIf { it > 0 },
             apercu = liste(o["apercu"]).take(64).mapNotNull(::point),

@@ -1,0 +1,156 @@
+package work.igor.explorer.ecrans
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import org.junit.Rule
+import org.junit.Test
+import work.igor.commun.explorer.DepartCourse
+import work.igor.commun.explorer.Eclairage
+import work.igor.commun.explorer.LieuMontagne
+import work.igor.commun.explorer.ModeCarte
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.ReglagesCarte
+import work.igor.commun.explorer.SorteMontagne
+import work.igor.commun.explorer.SportCourse
+import work.igor.commun.montre.Categorie
+import work.igor.commun.montre.CollectionSommets
+import work.igor.commun.montre.ListeSeances
+import work.igor.commun.montre.Materiel
+import work.igor.commun.montre.ObjetCasier
+import work.igor.commun.montre.Palier
+import work.igor.commun.montre.PisteDescendue
+import work.igor.explorer.ecrans.sport.appli.OngletCollection
+import work.igor.commun.montre.PlaceCasier
+import work.igor.commun.montre.SeanceResume
+import work.igor.commun.montre.SommetAtteint
+import work.igor.commun.montre.Territoire
+import work.igor.commun.sport.MarqueProposee
+import work.igor.commun.sport.OngletSport
+import work.igor.commun.sport.ProduitTrouve
+import work.igor.commun.sport.SportPourAppli
+import work.igor.explorer.ecrans.carte.CarteFactice
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.sport.appli.AppliIgorSport
+import work.igor.explorer.ecrans.sport.appli.EtatAppliSport
+import work.igor.explorer.ecrans.sport.appli.SeanceOuverte
+import work.igor.explorer.ecrans.ui.ActionsExplorer
+import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.Couleurs
+import work.igor.explorer.ecrans.ui.FondFactice
+
+private object RienAppli : ActionsExplorer {
+    override fun parlerAIgor() {}
+    override fun maison() {}
+    override fun montrePossible() = true
+}
+
+private val jour = java.time.ZonedDateTime.of(2026, 12, 19, 11, 0, 0, 0, java.time.ZoneId.of("Europe/Paris")).toInstant().toEpochMilli()
+
+private fun boucle(lat: Double, lon: Double, n: Int = 60) = (0..n).map { i ->
+    val a = 2 * Math.PI * i / n
+    PointGeo(lat + 0.01 * kotlin.math.sin(a), lon + 0.015 * kotlin.math.cos(a) + 0.004 * kotlin.math.sin(3 * a))
+}
+
+private val seances = listOf(
+    SeanceResume("s1", "trail", jour - 86_400_000L, 6723, 14_200.0, 1120.0, 1110.0, 980, 148, 176, apercu = boucle(45.1, 5.8)),
+    SeanceResume("s2", "randonnee", jour - 3 * 86_400_000L, 14_400, 18_600.0, 1340.0, 1330.0, 1450, 112, 151, apercu = (0..40).map { PointGeo(45.2 + it * 0.002, 5.9 + it * 0.001) }),
+    SeanceResume("s3", "autre", jour - 6 * 86_400_000L, 10_800, 32_000.0, 4200.0, 4210.0, 1200, 120, 168, apercu = boucle(45.3, 6.1), activite = "ski"),
+    SeanceResume("s4", "course", jour - 8 * 86_400_000L, 2980, 10_020.0, 85.0, 85.0, 640, 156, 181, apercu = boucle(48.85, 2.35)),
+)
+
+/** Le cœur d'Igor pour les captures : des données fixes, rien ne part. */
+private class SportFactice : SportPourAppli {
+    override suspend fun seances(avant: Long?, n: Int) = ListeSeances(seances)
+    override suspend fun seance(id: String) = throw IllegalStateException("capture")
+    override suspend fun casier() = listOf(
+        ObjetCasier("o1", "Speedgoat 5", "Hoka", PlaceCasier.PIEDS, Categorie.Course, false, 612.0, 0.0, 48, 82.0, Palier.EPIQUE),
+        ObjetCasier("o2", "Instinct 2", "Garmin", PlaceCasier.MONTRE, Categorie.Course, false, 1840.0, 310.0, 160, null, Palier.LEGENDAIRE),
+        ObjetCasier("o3", "Ultra Vest 6", "Salomon", PlaceCasier.SAC, Categorie.Course, false, 230.0, 0.0, 15, 23.0, Palier.RARE),
+        ObjetCasier("o4", "Rando Pro", "Black Diamond", PlaceCasier.BATONS, Categorie.Marche, false, 96.0, 0.0, 8, null, Palier.COMMUN),
+    )
+    override suspend fun materiel(): List<Materiel> = emptyList()
+    override suspend fun ecrisMateriel(l: List<Materiel>) {}
+    override suspend fun collection() = CollectionSommets(
+        listOf(
+            SommetAtteint("n1", "Pic Saint-Michel", 1966, PointGeo(45.12, 5.82), "s1", jour - 86_400_000L),
+            SommetAtteint("n2", "Moucherotte", 1901, PointGeo(45.15, 5.65), "s2", jour - 3 * 86_400_000L),
+            SommetAtteint("n3", "Chamechaude", 2082, PointGeo(45.29, 5.79), "s2", jour - 20 * 86_400_000L),
+        ), 41, 23, 0, false, objectif = 50,
+        pistes = listOf(
+            PisteDescendue("w1", "Les Crêtes", "alpin", "rouge", "#D7372F", "s3", jour - 6 * 86_400_000L, 3),
+            PisteDescendue("w2", "Le Lac", "alpin", "bleu", "#2E6FD8", "s3", jour - 6 * 86_400_000L, 1),
+            PisteDescendue("w3", "La Combe", "alpin", "noir", "#1B1B1F", "s3", jour - 30 * 86_400_000L, 2),
+            PisteDescendue("w4", "", "alpin", "vert", "#2E9B4E", "s3", jour - 30 * 86_400_000L, 1),
+        ),
+    )
+    override suspend fun territoire() = Territoire(15, 250, 0.002, 0.003, 1000, 340, 34.0, emptyList(), false)
+    override suspend fun ecrisObjectif(n: Int?) {}
+    override suspend fun logo(marque: String): ByteArray? = null
+    override suspend fun marques(debut: String): List<MarqueProposee> = emptyList()
+    override suspend fun produit(code: String): ProduitTrouve? = null
+    override suspend fun mot(seance: String) = work.igor.commun.montre.MotIgor(
+        "Belle montée régulière : votre cardio est resté sous 160 dans la côte, mieux que le mois dernier. Récupération conseillée par la montre : 18 h.",
+        listOf("montre"), "2026-12-18")
+    override suspend fun gain(seance: String) = work.igor.commun.montre.GainTerritoire(14, 1.4)
+}
+
+private class IgorAppli : work.igor.commun.explorer.IgorPourExplorer by IgorFactice() {
+    override val appliSport: SportPourAppli = SportFactice()
+}
+
+private fun explorer(): ExplorerEtat {
+    val e = ExplorerEtat(ReglagesCarte(mode = ModeCarte.SPORT), horloge = { jour })
+    e.carte.lumiereMontree(Eclairage.CREPUSCULE)
+    e.sport.anime = false
+    e.sport.departs.value = listOf(
+        DepartCourse("osm-r12", "Les Crêtes", SportCourse.TRAIL, 14.2, 1120.0, false, true, PointGeo(45.1, 5.8), 4.2, 125, "Balisage jaune", "osm"),
+        DepartCourse("osm-r13", "Tour du Lac", SportCourse.TRAIL, 9.4, 320.0, true, true, PointGeo(45.12, 5.81), 6.0, 70, null, "osm"),
+    )
+    e.sport.lieux.value = listOf(
+        LieuMontagne("n1", SorteMontagne.SOMMET, "Pic Saint-Michel", 1966, PointGeo(45.12, 5.82)),
+        LieuMontagne("n9", SorteMontagne.SOMMET, "Grand Veymont", 2341, PointGeo(44.87, 5.52)),
+    )
+    return e
+}
+
+@Composable
+private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean = false) {
+    val a = EtatAppliSport { jour }
+    a.onglet.value = onglet
+    if (pistes) { a.ongletCollection.value = OngletCollection.PISTES; a.collection.value = kotlinx.coroutines.runBlocking { SportFactice().collection() } }
+    if (ouverte) a.ouverte.value = SeanceOuverte(seances[0], null, seances[0].apercu, (0..60).map { 900.0 + 600 * kotlin.math.sin(it / 9.0) },
+        mot = kotlinx.coroutines.runBlocking { SportFactice().mot("s1") }, gain = kotlinx.coroutines.runBlocking { SportFactice().gain("s1") })
+    Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+        AppliIgorSport(explorer(), a, ContexteExplorer(null, CarteFactice(), RienAppli, igor = IgorAppli())) { FondFactice(Eclairage.CREPUSCULE) }
+    }
+}
+
+/** Croquis 149 au téléphone : l'accueil, les séances, une séance ouverte, le casier, la collection. */
+class CapturesAppliSport {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
+
+    @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
+    @Test fun seances() = paparazzi.snapshot { Appli(OngletSport.SEANCES) }
+    @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
+    @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
+    @Test fun collection() = paparazzi.snapshot { Appli(OngletSport.COLLECTION) }
+    @Test fun pistes() = paparazzi.snapshot { Appli(OngletSport.COLLECTION, pistes = true) }
+}
+
+/** Croquis 149 sur le pliant ouvert : la séance à droite de la carte (planche D). */
+class CapturesAppliSportPliant {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(
+        screenWidth = 2152, screenHeight = 2076, xdpi = 480, ydpi = 480, density = com.android.resources.Density.XXHIGH,
+    ))
+    @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
+
+    @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
+    @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
+    @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
+}

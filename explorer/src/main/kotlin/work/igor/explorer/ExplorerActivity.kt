@@ -83,9 +83,12 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         super.onCreate(savedInstanceState)
         val gardes = ReglagesGardes(this)
         // Un guidage qui a continué sans l'écran (MoteurDeFond) : l'écran rouvert retrouve son état, rien ne recommence.
-        explorer = MoteurDeFond.etat { ExplorerEtat(gardes.lis(), gardes::garde) }
+        // Explorer est la carte de la ville : le sport a son application (Igor Sport, croquis 149).
+        explorer = MoteurDeFond.etat { ExplorerEtat(gardes.lis().copy(mode = work.igor.commun.explorer.ModeCarte.VILLE), gardes::garde) }
         // Une vraie ouverture (pas une rotation ni un pli) : le relief repart coupé (croquis 119), même si l'état a survécu.
         if (savedInstanceState == null) explorer.carte.ouverture()
+        // Un état d'avant (guidage continué en fond) resté en Sport : Explorer revient à la ville.
+        if (explorer.carte.mode.value != work.igor.commun.explorer.ModeCarte.VILLE) explorer.carte.basculeMode(work.igor.commun.explorer.ModeCarte.VILLE)
         geo = SourceGeo.geo
         hote = HoteTrajets(this, explorer)
         hote.intent(intent)
@@ -216,6 +219,15 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     override fun appelle(numero: String): Boolean = bloqueSiVerrouille()
     override fun montrePossible(): Boolean = hote.montrePossible()
     override fun envoieMontre(t: work.igor.commun.explorer.TraceGpx) { if (!bloqueSiVerrouille()) hote.envoieMontre(t) }
+    override fun igorSportPresent(): Boolean = runCatching { packageManager.getActivityInfo(android.content.ComponentName(packageName, IGOR_SPORT), 0); true }.getOrDefault(false)
+    override fun ouvreIgorSport(ici: work.igor.commun.explorer.PointGeo?) {
+        if (bloqueSiVerrouille()) return
+        runCatching {
+            val i = Intent().setClassName(packageName, IGOR_SPORT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            if (ici != null) i.putExtra(IgorSportActivity.EXTRA_LAT, ici.lat).putExtra(IgorSportActivity.EXTRA_LON, ici.lon)
+            startActivity(i)
+        }
+    }
 
     /* ----- L'écran verrouillé (croquis 144) ----- */
 
@@ -268,5 +280,6 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         @Volatile var derniere: JetonCarte? = null
         const val MAISON = "work.igor.telephone.MainActivity"
         const val DEMANDER = "work.igor.telephone.AskActivity"
+        const val IGOR_SPORT = "work.igor.explorer.IgorSportActivity"
     }
 }
