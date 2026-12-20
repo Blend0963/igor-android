@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -56,6 +58,7 @@ import work.igor.commun.montre.PlaceCasier
 import work.igor.commun.sport.MarqueProposee
 import work.igor.commun.sport.ModelesProposes
 import work.igor.commun.sport.ProduitTrouve
+import work.igor.commun.sport.Silhouette
 import work.igor.explorer.ecrans.ui.Barlow
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Picto
@@ -105,14 +108,27 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
             Box(Modifier.clip(RoundedCornerShape(14.dp)).background(TeintesAppli.orange).clickable(role = Role.Button) { ajout = true }
                 .padding(horizontal = 14.dp, vertical = 7.dp)) { TexteSport("+ AJOUTER", Color.White, 16.sp) }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp)) {
-            val l = casier
-            when {
-                l == null -> TexteCourant("Le casier se lit au cœur d'Igor…")
-                l.isEmpty() -> TexteCourant("Le casier est vide : ajoutez vos chaussures, votre sac, vos bâtons… Igor compte leurs kilomètres avec vos séances.")
-                else -> for (ligne in l.filter { !it.retire }.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (o in ligne) CaseObjet(ctx, o, Modifier.weight(1f))
-                    if (ligne.size == 1) Spacer(Modifier.weight(1f))
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Écran ouvert (pliant) : la silhouette à gauche, trois cases par ligne (croquis 148, planche E).
+            val ouvert = maxWidth >= 600.dp
+            Row(Modifier.fillMaxSize()) {
+                val l = casier
+                if (ouvert && !l.isNullOrEmpty()) {
+                    val silhouette = remember(l) { Silhouette.de(l) }
+                    SilhouetteCasier(silhouette, Modifier.width(280.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 6.dp))
+                }
+                Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    when {
+                        l == null -> TexteCourant("Le casier se lit au cœur d'Igor…")
+                        l.isEmpty() -> TexteCourant("Le casier est vide : ajoutez vos chaussures, votre sac, vos bâtons… Igor compte leurs kilomètres avec vos séances.")
+                        else -> {
+                            val n = if (ouvert) 3 else 2
+                            for (ligne in l.filter { !it.retire }.chunked(n)) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                for (o in ligne) CaseObjet(ctx, o, Modifier.weight(1f))
+                                repeat(n - ligne.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
                 }
             }
         }

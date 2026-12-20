@@ -301,12 +301,7 @@ private fun PageCollection(appli: EtatAppliSport, moteur: MoteurAppliSport, expl
                     if (records.isEmpty()) TexteCourant("Les records sont ceux que la montre a enregistrés ; aucun pour l'instant.")
                     for (r in records) CarteRecord(r)
                 }
-                OngletCollection.PISTES -> Panneau(Modifier.fillMaxWidth()) {
-                    Column {
-                        TexteSport("À VENIR", TeintesAppli.or, 18.sp)
-                        TexteCourant("Les pistes de ski descendues se compteront quand les séances de ski seront rapprochées des pistes d'OpenStreetMap. Ce n'est pas encore relié.", TeintesAppli.texte, 14.sp)
-                    }
-                }
+                OngletCollection.PISTES -> OngletPistes(collection)
             }
         }
     }

@@ -202,6 +202,10 @@ interface SportPourAppli {
     suspend fun marques(debut: String): List<MarqueProposee>
     /** Le produit d'un code-barres lu, ou null (« Pas trouvé ») ; seul le numéro part. */
     suspend fun produit(code: String): ProduitTrouve?
+    /** Le mot d'Igor sur une séance ; null : rien à dire (ou un site d'avant). */
+    suspend fun mot(seance: String): work.igor.commun.montre.MotIgor? = null
+    /** Le territoire que la séance a découvert la première ; null : inconnu. */
+    suspend fun gain(seance: String): work.igor.commun.montre.GainTerritoire? = null
 }
 
 class SportDuSite(private val porte: Porte) : SportPourAppli {
@@ -217,6 +221,8 @@ class SportDuSite(private val porte: Porte) : SportPourAppli {
     override suspend fun territoire() = sport.territoire()
     override suspend fun ecrisObjectif(n: Int?) = sport.ecrisObjectif(n)
     override suspend fun logo(marque: String) = sport.logo(marque)
+    override suspend fun mot(seance: String) = sport.mot("seance", seance)
+    override suspend fun gain(seance: String) = sport.gainSeance(seance)
 
     override suspend fun marques(debut: String): List<MarqueProposee> {
         val q = debut.trim().take(60).takeIf { it.length >= 2 } ?: return emptyList()

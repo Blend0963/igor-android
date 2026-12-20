@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import work.igor.commun.explorer.PointGeo
@@ -23,7 +24,11 @@ import work.igor.explorer.ecrans.carte.LigneCarte
 enum class OngletCollection(val titre: String) { SOMMETS("Sommets"), TERRITOIRE("Territoire"), RECORDS("Records"), PISTES("Pistes") }
 
 /** Une séance ouverte : son détail, son tracé et son profil (pour la carte, le survol et la planche D). */
-data class SeanceOuverte(val resume: SeanceResume, val detail: SeanceDetail?, val points: List<PointGeo>, val profil: List<Double?>)
+data class SeanceOuverte(
+    val resume: SeanceResume, val detail: SeanceDetail?, val points: List<PointGeo>, val profil: List<Double?>,
+    /** Le mot d'Igor et le territoire découvert, lus au cœur après la séance ; null : rien (ou pas encore). */
+    val mot: work.igor.commun.montre.MotIgor? = null, val gain: work.igor.commun.montre.GainTerritoire? = null,
+)
 
 /**
  * L'état de l'application Igor Sport (croquis 149) hors de la carte : l'onglet, les séances, le casier, la collection.
@@ -83,18 +88,27 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
      * Une séance touchée (planche C) : son tracé sur la carte, puis le survol (tout le parcours, le long du tracé, posé au
      * départ) ; une seule fois par minute pour le même tracé. Sans tracé (salle, piscine), la fiche seule.
      */
-    suspend fun ouvre(r: SeanceResume) {
+    suspend fun ouvre(r: SeanceResume): Unit = kotlinx.coroutines.coroutineScope {
         etat.ouverte.value = SeanceOuverte(r, null, r.apercu, emptyList())
         val d = sport?.let { s -> ou { s.seance(r.id) } }
         val (pts, profil) = d?.let { TraceSeance.de(it.seance.flux) } ?: (r.apercu to emptyList())
-        if (etat.ouverte.value?.resume?.id != r.id) return
+        if (etat.ouverte.value?.resume?.id != r.id) return@coroutineScope
         etat.ouverte.value = SeanceOuverte(r, d, pts, profil)
-        val c = carte ?: return
+        // Le mot et le territoire arrivent sans retenir le survol.
+        if (sport != null) {
+            val s = sport
+            launch {
+                val mot = ou { s.mot(r.id) }
+                val gain = ou { s.gain(r.id) }
+                etat.ouverte.value?.takeIf { it.resume.id == r.id }?.let { etat.ouverte.value = it.copy(mot = mot, gain = gain) }
+            }
+        }
+        val c = carte ?: return@coroutineScope
         c.lignes(Couche.SEANCE, if (pts.size < 2) emptyList() else listOf(LigneCarte("seance-${r.id}", pts, COULEUR, 5f, halo = true, couleurHalo = COULEUR)))
-        if (pts.size < 2) return
-        if (!etat.survolPermis(r.id)) { c.cadre(pts, 96); return }
+        if (pts.size < 2) return@coroutineScope
+        if (!etat.survolPermis(r.id)) { c.cadre(pts, 96); return@coroutineScope }
         val etapes = if (profil.any { it != null }) SurvolTrace.course(pts, profil) else SurvolTrace.trace(pts, null)
-        if (etapes.isEmpty()) { c.cadre(pts, 96); return }
+        if (etapes.isEmpty()) { c.cadre(pts, 96); return@coroutineScope }
         etat.survol.value = true
         c.survol(etapes)
     }

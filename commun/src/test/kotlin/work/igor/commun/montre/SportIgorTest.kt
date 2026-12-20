@@ -29,6 +29,13 @@ class SportIgorTest {
           "total":1,"saison":1,"aTraiter":3,"enCours":true,"objectif":50}""")!!
         assertEquals(50, col.objectif)
         assertEquals(null, LecturesSport.collection("""{"sommets":[],"objectif":null}""")!!.objectif)
+        // Les pistes descendues : une couleur fausse prend le gris, une piste sans id est oubliée ; absentes (cœur d'avant) : vide.
+        val p = LecturesSport.collection("""{"sommets":[],"pistes":[{"id":"w1","nom":"La Verte","sorte":"alpin","niveau":"novice","couleur":"#2FBF5B","seance":"s1","debut":5,"fois":3},
+            {"id":"w2","nom":"","sorte":"fond","niveau":"","couleur":"red;x","seance":"s2","debut":6,"fois":1},{"nom":"sans id"}]}""")!!.pistes
+        assertEquals(listOf("w1", "w2"), p.map { it.id })
+        assertEquals(PisteDescendue("w1", "La Verte", "alpin", "novice", "#2FBF5B", "s1", 5, 3), p[0])
+        assertEquals("#888888", p[1].couleur)
+        assertEquals(emptyList<PisteDescendue>(), LecturesSport.collection("""{"sommets":[]}""")!!.pistes)
         assertEquals("Puy de Dôme", col.sommets[0].nom); assertEquals(1465, col.sommets[0].alt)
         assertEquals(3, col.aTraiter); assertTrue(col.enCours)
         val t = LecturesSport.territoire("""{"rayonKm":20,"celluleM":150,"pas":[0.00135,0.0019],"sentiers":200,"parcourues":30,"pct":15,"cellules":[[1,2],[3,"x"],[4,5]],"enCours":false}""")!!
@@ -84,5 +91,23 @@ class SportIgorTest {
         assertNull(ClientSport(P("<html>".toByteArray())).logo("Hoka"))
         assertNull(ClientSport(P(png, 404)).logo("Hoka"))
         assertNull(ClientSport(P(png)).logo("H"))
+    }
+
+    @Test fun `the territory a session gained and Igor's word on it`() = runBlocking {
+        var chemin = ""
+        class P(val st: Int, val corps: String) : Porte {
+            override suspend fun appel(method: String, path: String, body: ByteArray?): Answer { chemin = path; return Answer(st, corps) }
+        }
+        val t = """{"rayonKm":20,"celluleM":150,"pas":[0.001,0.002],"sentiers":100,"parcourues":40,"pct":40,"cellules":[],"enCours":false,"seance":{"id":"s-1","nouvelles":7,"gagnePct":7}}"""
+        assertEquals(GainTerritoire(7, 7.0), ClientSport(P(200, t)).gainSeance("s-1"))
+        assertEquals("/site/app/montre/territoire?seance=s-1", chemin)
+        assertNull(ClientSport(P(404, "")).gainSeance("s-1"))
+        assertNull(ClientSport(P(200, t)).gainSeance("../x"))
+        val m = """{"texte":"Belle sortie, cardio sage.","sources":["montre"],"date":"2026-12-19"}"""
+        assertEquals(MotIgor("Belle sortie, cardio sage.", listOf("montre"), "2026-12-19"), ClientSport(P(200, m)).mot("seance", "s-1"))
+        assertEquals("/site/app/montre/mot?sujet=seance&id=s-1", chemin)
+        // Igor n'a rien à dire : pas de carte
+        assertNull(ClientSport(P(200, """{"texte":null,"sources":[],"date":"2026-12-19"}""")).mot("seance", "s-1"))
+        assertNull(ClientSport(P(404, "")).mot("seance", "s-1"))
     }
 }

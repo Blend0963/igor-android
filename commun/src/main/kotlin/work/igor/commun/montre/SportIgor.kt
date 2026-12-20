@@ -74,7 +74,11 @@ data class Materiel(
 
 data class SommetAtteint(val id: String, val nom: String, val alt: Int, val point: PointGeo, val seance: String, val debut: Long)
 /** [objectif] : les sommets visés dans l'année (réglage objectifSommets du cœur, 0.98.1) ; null sans lui. */
-data class CollectionSommets(val sommets: List<SommetAtteint>, val total: Int, val saison: Int, val aTraiter: Int, val enCours: Boolean, val objectif: Int? = null)
+data class CollectionSommets(val sommets: List<SommetAtteint>, val total: Int, val saison: Int, val aTraiter: Int, val enCours: Boolean, val objectif: Int? = null,
+    val pistes: List<PisteDescendue> = emptyList())
+
+/** Une piste de ski descendue (cœur 0.98.1) : sa première descente et le nombre de séances qui l'ont descendue. */
+data class PisteDescendue(val id: String, val nom: String, val sorte: String, val niveau: String, val couleur: String, val seance: String, val debut: Long, val fois: Int)
 
 data class Territoire(
     val rayonKm: Int, val celluleM: Int, val pasLat: Double, val pasLon: Double, val sentiers: Int, val parcourues: Int,
@@ -123,8 +127,17 @@ object LecturesSport {
                 x.texte("seance") ?: "", x.reel("debut")?.toLong() ?: 0,
             )
         }
+        val pistes = liste(o["pistes"]).take(500).mapNotNull { e ->
+            val x = e as? JsonObject ?: return@mapNotNull null
+            PisteDescendue(
+                x.texte("id")?.takeIf { it.length <= 24 } ?: return@mapNotNull null, x.texte("nom")?.take(60) ?: "",
+                x.texte("sorte")?.take(20) ?: "", x.texte("niveau")?.take(20) ?: "",
+                x.texte("couleur")?.takeIf { Regex("^#[0-9A-Fa-f]{6}$").matches(it) } ?: "#888888",
+                x.texte("seance") ?: "", x.reel("debut")?.toLong() ?: 0, x.reel("fois")?.toInt()?.coerceAtLeast(1) ?: 1,
+            )
+        }
         CollectionSommets(l, o.reel("total")?.toInt() ?: l.size, o.reel("saison")?.toInt() ?: 0, o.reel("aTraiter")?.toInt() ?: 0, o.bool("enCours") ?: false,
-            o.reel("objectif")?.toInt()?.takeIf { it in 1..1000 })
+            o.reel("objectif")?.toInt()?.takeIf { it in 1..1000 }, pistes)
     }
 
     fun territoire(s: String): Territoire? = objet(s)?.let { o ->
@@ -148,6 +161,21 @@ object LecturesSport {
         return FantomeSport(f.texte("seance") ?: "", f.reel("debut")?.toLong() ?: 0, f.reel("dureeS")?.toInt() ?: pts.last().s.toInt(), pts)
     }
 
+    /** Le gain d'une séance dans la réponse de `territoire?seance=` ; absent : null. */
+    fun gain(s: String): GainTerritoire? {
+        val g = objet(s)?.get("seance") as? JsonObject ?: return null
+        val n = g.reel("nouvelles")?.toInt()?.takeIf { it >= 0 } ?: return null
+        return GainTerritoire(n, g.reel("gagnePct")?.takeIf { it >= 0 } ?: 0.0)
+    }
+
+    /** Le mot d'Igor (`/montre/mot`) ; un texte vide ou absent : null (Igor n'a rien à dire). */
+    fun mot(s: String): MotIgor? {
+        val o = objet(s) ?: return null
+        val t = o.texte("texte")?.trim()?.take(600)?.takeIf { it.isNotEmpty() } ?: return null
+        val sources = liste(o["sources"]).mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.take(40) }.take(6)
+        return MotIgor(t, sources, o.texte("date")?.take(10))
+    }
+
     private fun objet(s: String): JsonObject? = runCatching { Json.parseToJsonElement(s) as? JsonObject }.getOrNull()
     private fun liste(e: JsonElement?): List<JsonElement> = (e as? JsonArray) ?: emptyList()
     private fun JsonObject.texte(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -168,6 +196,24 @@ class ClientSport(private val porte: Porte) {
         if (r.status != 200) throw ClientMontre.refus(r)
         return LecturesSport.territoire(r.body) ?: throw SiteException(200, "La réponse du site est illisible.")
     }
+    /** Les cellules du territoire que cette séance a parcourues la première ; null : inconnue, ou sans maison. */
+    suspend fun gainSeance(id: String): GainTerritoire? {
+        if (!ClientMontre.ID.matches(id)) return null
+        val r = porte.appel("GET", "$base/territoire?seance=$id", null)
+        if (r.status == 404) return null
+        if (r.status != 200) throw ClientMontre.refus(r)
+        return LecturesSport.gain(r.body)
+    }
+
+    /** Le mot d'Igor : `sujet` matin, seance ou semaine ; null quand il n'a rien à dire ou que le site ne le connaît pas. */
+    suspend fun mot(sujet: String, id: String? = null): MotIgor? {
+        if (sujet !in setOf("matin", "seance", "semaine") || (id != null && !ClientMontre.ID.matches(id))) return null
+        val r = porte.appel("GET", "$base/mot?sujet=$sujet" + (id?.let { "&id=$it" } ?: ""), null)
+        if (r.status == 404) return null
+        if (r.status != 200) throw ClientMontre.refus(r)
+        return LecturesSport.mot(r.body)
+    }
+
     suspend fun materiel(): List<Materiel> {
         val r = porte.appel("GET", "$base/reglages", null)
         if (r.status != 200) throw ClientMontre.refus(r)
@@ -268,3 +314,9 @@ object Course {
         return if (ecartS > 0) "Fantôme : $t devant" else "Vous menez de $t"
     }
 }
+
+/** Ce qu'une séance a ajouté au territoire : [nouvelles] cellules, soit [pct] % des sentiers autour de la maison. */
+data class GainTerritoire(val nouvelles: Int, val pct: Double)
+
+/** Le mot d'Igor, écrit d'après les seules mesures de la montre ([sources]). */
+data class MotIgor(val texte: String, val sources: List<String>, val date: String?)

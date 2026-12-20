@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -142,6 +143,9 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
     // L'écart avec le meilleur passage sur ce tracé (le fantôme) : lu au cœur, jamais estimé.
     var ecart by remember(r.id) { mutableStateOf<Int?>(null) }
     var record by remember(r.id) { mutableStateOf(false) }
+    // Le mot d'Igor (d'après la montre seulement) et le territoire découvert : lus au cœur, rien d'estimé ici.
+    val mot = o.mot
+    val gain = o.gain
     LaunchedEffect(r.id, o.points.size) {
         if (o.points.size < 2) return@LaunchedEffect
         val f = try { ctx.igor?.fantome(o.points) } catch (x: CancellationException) { throw x } catch (_: Exception) { null } ?: return@LaunchedEffect
@@ -186,9 +190,24 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
             }
         }
         if (o.profil.count { it != null } >= 2) ProfilSeance(o.profil, Modifier.fillMaxWidth().height(70.dp).padding(top = 12.dp))
+        mot?.let { m -> MotDIgor(m, Modifier.fillMaxWidth().padding(top = 14.dp)) }
         val sommets = Debloque.sommets(collection, r.id)
+        val decouvert = gain?.takeIf { it.nouvelles > 0 }
+        if (sommets.isNotEmpty() || decouvert != null) Section("Débloqué")
+        decouvert?.let { g ->
+            Panneau(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(TeintesAppli.menthe.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        work.igor.explorer.ecrans.ui.Picto("map-marker", TeintesAppli.menthe, 18.dp)
+                    }
+                    Column(Modifier.padding(start = 12.dp)) {
+                        TexteSport("TERRITOIRE +${LigneSeance.nombre(g.pct)} %", TeintesAppli.menthe, 17.sp, lignes = 1)
+                        TexteCourant(if (g.nouvelles == 1) "1 bout de sentier découvert" else "${g.nouvelles} bouts de sentier découverts", TeintesAppli.pale, 13.sp)
+                    }
+                }
+            }
+        }
         if (sommets.isNotEmpty()) {
-            Section("Débloqué")
             for (s in sommets) Panneau(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Piece(30.dp, true)
@@ -240,5 +259,21 @@ private fun ProfilSeance(p: List<Double?>, modifier: Modifier) {
         val plein = Path().apply { addPath(ligne); lineTo(pts.last().x, size.height); lineTo(pts[0].x, size.height); close() }
         drawPath(plein, Brush.verticalGradient(listOf(TeintesAppli.orange.copy(alpha = 0.55f), Color.Transparent)))
         drawPath(ligne, TeintesAppli.orange, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+/** Le mot d'Igor sur la séance (croquis 149, planche D) : l'œil, le texte, d'où il le tient. */
+@Composable
+internal fun MotDIgor(m: work.igor.commun.montre.MotIgor, modifier: Modifier = Modifier) {
+    Row(modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(TeintesAppli.panneau2)) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(TeintesAppli.menthe))
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                work.igor.explorer.ecrans.ui.Oeil(18.dp)
+                TexteSport("LE MOT D'IGOR", TeintesAppli.menthe, 14.sp, Modifier.padding(start = 8.dp))
+            }
+            TexteCourant(m.texte, Color.White, 15.sp, Modifier.padding(top = 6.dp), lignes = 6)
+            if ("montre" in m.sources) TexteCourant("D'après les mesures de votre montre", TeintesAppli.pale, 12.sp, Modifier.padding(top = 4.dp))
+        }
     }
 }

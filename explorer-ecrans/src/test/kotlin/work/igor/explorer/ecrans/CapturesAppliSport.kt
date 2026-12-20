@@ -23,6 +23,8 @@ import work.igor.commun.montre.ListeSeances
 import work.igor.commun.montre.Materiel
 import work.igor.commun.montre.ObjetCasier
 import work.igor.commun.montre.Palier
+import work.igor.commun.montre.PisteDescendue
+import work.igor.explorer.ecrans.sport.appli.OngletCollection
 import work.igor.commun.montre.PlaceCasier
 import work.igor.commun.montre.SeanceResume
 import work.igor.commun.montre.SommetAtteint
@@ -79,12 +81,22 @@ private class SportFactice : SportPourAppli {
             SommetAtteint("n2", "Moucherotte", 1901, PointGeo(45.15, 5.65), "s2", jour - 3 * 86_400_000L),
             SommetAtteint("n3", "Chamechaude", 2082, PointGeo(45.29, 5.79), "s2", jour - 20 * 86_400_000L),
         ), 41, 23, 0, false, objectif = 50,
+        pistes = listOf(
+            PisteDescendue("w1", "Les Crêtes", "alpin", "rouge", "#D7372F", "s3", jour - 6 * 86_400_000L, 3),
+            PisteDescendue("w2", "Le Lac", "alpin", "bleu", "#2E6FD8", "s3", jour - 6 * 86_400_000L, 1),
+            PisteDescendue("w3", "La Combe", "alpin", "noir", "#1B1B1F", "s3", jour - 30 * 86_400_000L, 2),
+            PisteDescendue("w4", "", "alpin", "vert", "#2E9B4E", "s3", jour - 30 * 86_400_000L, 1),
+        ),
     )
     override suspend fun territoire() = Territoire(15, 250, 0.002, 0.003, 1000, 340, 34.0, emptyList(), false)
     override suspend fun ecrisObjectif(n: Int?) {}
     override suspend fun logo(marque: String): ByteArray? = null
     override suspend fun marques(debut: String): List<MarqueProposee> = emptyList()
     override suspend fun produit(code: String): ProduitTrouve? = null
+    override suspend fun mot(seance: String) = work.igor.commun.montre.MotIgor(
+        "Belle montée régulière : votre cardio est resté sous 160 dans la côte, mieux que le mois dernier. Récupération conseillée par la montre : 18 h.",
+        listOf("montre"), "2026-12-18")
+    override suspend fun gain(seance: String) = work.igor.commun.montre.GainTerritoire(14, 1.4)
 }
 
 private class IgorAppli : work.igor.commun.explorer.IgorPourExplorer by IgorFactice() {
@@ -107,10 +119,12 @@ private fun explorer(): ExplorerEtat {
 }
 
 @Composable
-private fun Appli(onglet: OngletSport, ouverte: Boolean = false) {
+private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean = false) {
     val a = EtatAppliSport { jour }
     a.onglet.value = onglet
-    if (ouverte) a.ouverte.value = SeanceOuverte(seances[0], null, seances[0].apercu, (0..60).map { 900.0 + 600 * kotlin.math.sin(it / 9.0) })
+    if (pistes) { a.ongletCollection.value = OngletCollection.PISTES; a.collection.value = kotlinx.coroutines.runBlocking { SportFactice().collection() } }
+    if (ouverte) a.ouverte.value = SeanceOuverte(seances[0], null, seances[0].apercu, (0..60).map { 900.0 + 600 * kotlin.math.sin(it / 9.0) },
+        mot = kotlinx.coroutines.runBlocking { SportFactice().mot("s1") }, gain = kotlinx.coroutines.runBlocking { SportFactice().gain("s1") })
     Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
         AppliIgorSport(explorer(), a, ContexteExplorer(null, CarteFactice(), RienAppli, igor = IgorAppli())) { FondFactice(Eclairage.CREPUSCULE) }
     }
@@ -126,6 +140,7 @@ class CapturesAppliSport {
     @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
     @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
     @Test fun collection() = paparazzi.snapshot { Appli(OngletSport.COLLECTION) }
+    @Test fun pistes() = paparazzi.snapshot { Appli(OngletSport.COLLECTION, pistes = true) }
 }
 
 /** Croquis 149 sur le pliant ouvert : la séance à droite de la carte (planche D). */
@@ -136,5 +151,6 @@ class CapturesAppliSportPliant {
     @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
+    @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
     @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
 }

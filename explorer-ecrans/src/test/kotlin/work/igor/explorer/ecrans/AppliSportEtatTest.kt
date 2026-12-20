@@ -48,6 +48,8 @@ class AppliSportEtatTest {
         override suspend fun logo(marque: String): ByteArray? = null
         override suspend fun marques(debut: String) = listOf(MarqueProposee("Salomon", null))
         override suspend fun produit(code: String): ProduitTrouve? = null
+        override suspend fun mot(seance: String) = work.igor.commun.montre.MotIgor("Belle sortie.", listOf("montre"), null)
+        override suspend fun gain(seance: String) = work.igor.commun.montre.GainTerritoire(3, 0.3)
     }
 
     @Test fun chargeLesSeancesOuDitQueLeCoeurNeRepondPas() = runTest {
@@ -103,5 +105,13 @@ class AppliSportEtatTest {
         assertEquals(listOf(objet), f.ecrit)
         e.materiel.value = List(Materiel.MAX) { objet.copy(id = "m$it") }
         assertTrue(m.ajoute(objet)!!.contains("plein"))
+    }
+
+    @Test fun leMotEtLeTerritoireArriventSurLaSeance() = runTest {
+        val e = EtatAppliSport()
+        val m = MoteurAppliSport(e, Faux(), null)
+        m.ouvre(resume)
+        assertEquals("Belle sortie.", e.ouverte.value?.mot?.texte)
+        assertEquals(3, e.ouverte.value?.gain?.nouvelles)
     }
 }
