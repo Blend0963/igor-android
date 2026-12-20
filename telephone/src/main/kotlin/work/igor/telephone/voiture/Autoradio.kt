@@ -126,6 +126,7 @@ object Autoradio {
     private const val CLE_SANS_CROQUIS = "route.sans.croquis"
     private const val CLE_SON_DEMARRAGE = "demarrage.son"
     private const val CARNET_MS = 5 * 60_000L
+    private const val TRAJETS_MS = 30_000L
     private const val APPLICATIONS_MAX = 40
 
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -284,6 +285,7 @@ object Autoradio {
         runCatching { Voiture.oublieTrajets(app) }
         runCatching { Voiture.file(file.etat()) }
         _carnet.value = null
+        _trajets.value = null
         dernierCarnet = null
         refusCarnet = null
         _meteo.value = null
@@ -321,7 +323,36 @@ object Autoradio {
         return portes
     }
 
+    /** Les derniers trajets du carnet (onglet « Trajets »), en mémoire seulement ; null : jamais lus. */
+    private val _trajets = MutableStateFlow<work.igor.voiture.ecrans.TrajetsCarnet?>(null)
+    @Volatile private var lectureTrajets = 0L
+
+    /** Relit les trajets sur le site, au plus toutes les 30 s ; s'il ne répond pas, la copie reste et la raison est dite. */
+    private fun litTrajets() {
+        if (!DeviceRules.car(runCatching { Store(app).role }.getOrNull())) return
+        val demande = System.currentTimeMillis()
+        synchronized(this) {
+            if (demande - lectureTrajets in 0 until TRAJETS_MS) return
+            lectureTrajets = demande
+        }
+        portee.launch(Dispatchers.IO) {
+            val raison = try {
+                val p = porte() ?: throw work.igor.commun.SiteException(401, "non appairé")
+                val page = work.igor.commun.voiture.ClientTrajets(p).page(n = 30)
+                _trajets.value = work.igor.voiture.ecrans.TrajetsCarnet(System.currentTimeMillis(), page.trajets)
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ArretFile.de(e).phrase
+            }
+            if (raison != null) _trajets.update { (it ?: work.igor.voiture.ecrans.TrajetsCarnet(System.currentTimeMillis(), emptyList())).copy(raison = raison) }
+        }
+    }
+
     private val portes = object : PortesAutoradio {
+        override val trajets: StateFlow<work.igor.voiture.ecrans.TrajetsCarnet?> = _trajets.asStateFlow()
+        override fun lisTrajets() = litTrajets()
         override val voiture: StateFlow<EtatVoiture> get() = Voiture.etat
         override val lien: StateFlow<EtatLien> = _lien.asStateFlow()
         override val carnet: StateFlow<CarnetVu?> = _carnet.asStateFlow()

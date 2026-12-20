@@ -90,6 +90,7 @@ fun HoteAutoradio(
     val reglages by portes.reglages.etat.collectAsState()
     val route by portes.route.collectAsState()
     val message by portes.message.collectAsState()
+    val trajets by portes.trajets.collectAsState()
 
     var maintenant by remember { mutableLongStateOf(horloge()) }
     LaunchedEffect(Unit) {
@@ -120,7 +121,7 @@ fun HoteAutoradio(
             Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 // Les onglets, d'une page à l'autre au doigt ([PagesOnglets]) ; « Plus » par-dessus.
-                if (etat.plus) EcranPlus(vue) else PagesOnglets(vue, route, chercheur = portes.geo)
+                if (etat.plus) EcranPlus(vue) else PagesOnglets(vue, route, chercheur = portes.geo, trajets = trajets, lisTrajets = portes::lisTrajets)
             }
         }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.

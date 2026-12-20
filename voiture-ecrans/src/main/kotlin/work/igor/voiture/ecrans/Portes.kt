@@ -294,8 +294,13 @@ interface PortesAutoradio {
     val geo: ChercheurLieux? get() = null
     /** Le déroulé d'un message lu à voix haute ; null : aucun. */
     val message: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> get() = AUCUN_MESSAGE
+    /** Les derniers trajets du carnet (onglet « Trajets ») ; null : jamais lus. */
+    val trajets: StateFlow<TrajetsCarnet?> get() = AUCUNS_TRAJETS
+    /** Relire les trajets sur le site (l'onglet « Trajets » s'ouvre) ; hors ligne, la copie reste et la raison est dite. */
+    fun lisTrajets() {}
 }
 
 /** La route d'un hôte qui ne la calcule pas : rien de guidé. */
 private val ROUTE_IMMOBILE: StateFlow<RouteVue> = MutableStateFlow(RouteVue())
+private val AUCUNS_TRAJETS: StateFlow<TrajetsCarnet?> = MutableStateFlow(null)
 private val AUCUN_MESSAGE: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> = MutableStateFlow(null)

@@ -28,8 +28,9 @@ import kotlin.math.sin
 class FaussesPortes(
     voiture: EtatVoiture, lien: EtatLien = EtatLien.EnDirect, carnet: CarnetVu? = Jeu.CARNET, telephone: TelephoneVu? = null,
     meteo: String? = "7 °C · couvert", reglages: ReglagesAutoradio = Jeu.REGLAGES, route: RouteVue = RouteVue(),
-    message: work.igor.voiture.ecrans.messages.EtapeMessage? = null,
+    message: work.igor.voiture.ecrans.messages.EtapeMessage? = null, trajets: TrajetsCarnet? = null,
 ) : PortesAutoradio {
+    override val trajets = MutableStateFlow(trajets)
     override val message = MutableStateFlow(message)
     override val route = MutableStateFlow(route)
     override val voiture = MutableStateFlow(voiture)
@@ -271,6 +272,16 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     /** Un recalage qui attend d'être envoyé. */
     @Test fun carnetRecalageEnAttente() {
         capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, carnet = Jeu.CARNET.copy(recalage = true, recalageEnAttente = 123_456, km = 123_456)), sur(Onglet.Carnet))
+    }
+    /** L'onglet « Trajets » du carnet (croquis 147, C) : la part du téléphone (lieux, péages) et celle de l'autoradio seule. */
+    @Test fun carnetTrajets() {
+        val etat = sur(Onglet.Carnet).apply { carnetTrajets = true }
+        val r = capture(FaussesPortes(Jeu.CONTACT, trajets = Jeu.TRAJETS), etat)
+        assertTrue(r.cibles.contains("Entretien"))
+    }
+    @Test fun carnetTrajetsHorsLigne() {
+        val etat = sur(Onglet.Carnet).apply { carnetTrajets = true }
+        capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, trajets = TrajetsCarnet(Jeu.MAINTENANT, emptyList(), "hors ligne")), etat)
     }
     @Test fun carnetConfirmation() {
         val etat = sur(Onglet.Carnet)

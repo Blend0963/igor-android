@@ -81,6 +81,9 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
 
     fun fermeRecalage() { saisieKm = null }
 
+    /** Le carnet montre l'entretien (échéancier, carburant) ou les derniers trajets (croquis 147, C). */
+    var carnetTrajets by mutableStateOf(false)
+
     /** Le pavé « Plein fait » (croquis 147) ; null : fermé. */
     var saisiePlein by mutableStateOf<SaisiePlein?>(null)
         private set
