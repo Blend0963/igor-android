@@ -194,7 +194,7 @@ class IgorSportCarteTest {
     }
 
     @Test fun `toucher un depart ouvre sa fiche et lance le survol`() = runTest {
-        val (e, f) = enSport()
+        val (e, f) = enSport(igor = IgorSeances(listOf(maSeance), work.igor.commun.explorer.CoursesFaites(emptyList(), false)))
         val avant = f.survols
         e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8)))
         runCurrent()
@@ -205,6 +205,11 @@ class IgorSportCarteTest {
         e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("seance-s-9", work.igor.commun.explorer.FamilleSport.RANDO, "", 0.0, false, PointGeo(45.2, 5.9)))
         runCurrent()
         assertEquals("s-9", e.sport.seanceDemandee.value)
+        // Un « seance-… » qui ne vient pas de mes séances (une tuile) : rien n'est demandé au cœur.
+        e.sport.seanceDemandee.value = null
+        e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("seance-../x", work.igor.commun.explorer.FamilleSport.RANDO, "", 0.0, false, PointGeo(45.2, 5.9)))
+        runCurrent()
+        assertNull(e.sport.seanceDemandee.value)
     }
 
     @Test fun `pas encore de tuiles - avis Les departs arrivent cette nuit`() = runTest {

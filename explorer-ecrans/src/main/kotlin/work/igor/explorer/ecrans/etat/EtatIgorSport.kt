@@ -245,7 +245,9 @@ class MoteurIgorSport(
                 if (etat.carte.mode.value != ModeCarte.SPORT) return@collect
                 when {
                     t is Touche.GroupeSport -> carte.recentre(t.point, minOf(t.zoom + 2, ZOOM_DEGROUPE))
-                    t is Touche.DepartSport && t.id.startsWith(PREFIXE_SEANCE) -> s.seanceDemandee.value = t.id.removePrefix(PREFIXE_SEANCE)
+                    // Seulement une séance que le téléphone a lue lui-même (jamais un identifiant venu des tuiles).
+                    t is Touche.DepartSport && t.id.startsWith(PREFIXE_SEANCE) ->
+                        t.id.removePrefix(PREFIXE_SEANCE).takeIf { id -> s.mesSeances.value.any { it.id == id } }?.let { s.seanceDemandee.value = it }
                     t is Touche.DepartSport -> s.choisis(depart(t))
                     t is Touche.Point && t.couche == Couche.DEPARTS ->
                         t.id.removePrefix("depart:").let { id -> s.departs.value.firstOrNull { it.id == id }?.let(s::choisis) }
