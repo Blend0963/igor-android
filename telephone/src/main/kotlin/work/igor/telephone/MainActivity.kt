@@ -480,6 +480,8 @@ class MainActivity : FragmentActivity() {
         var coeurDepart by remember { mutableStateOf(OngletCoeur.FILS) }
         // Le carnet de la montre, partagé par les onglets Santé et Sport (chargé à la première page montrée).
         val carnet = work.igor.telephone.montre.rememberCarnetMontre()
+        // Igor Sport installé : l'onglet Sport s'y fond, son entrée passe en haut de Santé (demande du 20 décembre 2026).
+        val igorSport = remember { IgorSport.presente(applicationContext) }
         val ongletsMontre = remember(carnet) {
             listOf(
                 ExtraPage(ONGLET_SANTE, "Santé") { visible -> work.igor.telephone.montre.SanteOnglet(carnet, visible) },
@@ -660,7 +662,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         // Les pages de l'application parmi les onglets du tableau d'accueil (Santé, Sport, Agenda, Notes).
-        val pagesAppli = PagesTableau.chemins(me?.role ?: Store(applicationContext).role, me?.admin == true, wall)
+        val pagesAppli = PagesTableau.chemins(me?.role ?: Store(applicationContext).role, me?.admin == true, wall, igorSport)
             .let { c -> (ongletsMontre + ongletsCoeur).filter { it.path in c } }
         // Sans la maison : un seul bandeau fin, en haut, une fois (ni la tablette, qui a son point, ni l'autoradio).
         val etatMaison by House.etat.collectAsState()

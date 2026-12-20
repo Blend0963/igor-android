@@ -78,34 +78,7 @@ internal fun couleurCategorie(c: Categorie): Color = when (c) {
  * Tous les chiffres d'une séance, dans l'ordre de lecture : ceux que la montre a mesurés, rien d'inventé (une mesure
  * absente n'a pas de ligne).
  */
-internal fun tousLesChiffres(s: Seance, r: SeanceResume, zone: ZoneId): List<Pair<String, String>> = buildList {
-    fun h(t: Long) = Instant.ofEpochMilli(t).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) }
-    add("départ" to h(s.debut))
-    add("arrivée" to h(s.debut + s.dureeS * 1000L))
-    add("durée" to Formats.duree(s.dureeS))
-    val d = s.distanceM?.takeIf { it >= 100 }
-    if (d != null) {
-        add("distance" to "${Formats.km(d)} km")
-        (r.allureMoyS?.let(Formats::duree) ?: Formats.allure(d, s.dureeS))?.let { add("allure moyenne" to "$it /km") }
-        if (s.dureeS > 0) add("vitesse moyenne" to "${String.format(Locale.FRANCE, "%.1f", d / s.dureeS * 3.6)} km/h")
-    }
-    s.dPlus?.takeIf { it > 0 }?.let { add("montée" to "+${Formats.entier(it.toInt())} m") }
-    s.dMoins?.takeIf { it > 0 }?.let { add("descente" to "−${Formats.entier(it.toInt())} m") }
-    s.poulsMoy?.let { add("pouls moyen" to "$it bpm") }
-    s.poulsMax?.let { add("pouls maximum" to "$it bpm") }
-    s.cadenceMoy?.let { add("cadence" to "$it pas/min") }
-    s.calories?.let { add("calories" to "${Formats.entier(it)} kcal") }
-    if (s.tours.isNotEmpty()) add("tours" to s.tours.size.toString())
-    // Ce que la montre a calculé (croquis 145) : « — » quand elle ne l'a pas donné, aucune ligne pour une séance qui
-    // n'en porte rien (séance d'avant, import).
-    if (listOf(s.teAerobie, s.teAnaerobie, s.vo2max, s.recuperationH).any { it != null }) {
-        fun un(v: Double?) = v?.let { String.format(Locale.FRANCE, "%.1f", it) } ?: "—"
-        add("Training Effect aérobie" to un(s.teAerobie))
-        add("Training Effect anaérobie" to un(s.teAnaerobie))
-        add("récupération" to (s.recuperationH?.let { "$it h" } ?: "—"))
-        add("VO2max" to un(s.vo2max))
-    }
-}
+internal fun tousLesChiffres(s: Seance, r: SeanceResume, zone: ZoneId): List<Pair<String, String>> = work.igor.commun.sport.ChiffresSeance.tous(s, r, zone)
 
 /** La dernière sortie en grand (demande 10) : son tracé, son titre ; on la touche pour l'ouvrir sur la carte Sport (croquis 95). */
 @Composable

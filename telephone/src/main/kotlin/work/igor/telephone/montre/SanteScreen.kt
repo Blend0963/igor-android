@@ -92,9 +92,11 @@ internal fun dort(r: NuitResume): Int {
  */
 @Composable
 fun SanteVue(d: DonneesSante, onglet: OngletSante, onOnglet: (OngletSante) -> Unit, onCoeur: () -> Unit, maintenant: Long, zone: ZoneId,
-             nuitId: String? = null, onNuit: (String) -> Unit = {}, onDetailNuit: (() -> Unit)? = null) {
+             nuitId: String? = null, onNuit: (String) -> Unit = {}, onDetailNuit: (() -> Unit)? = null, enTete: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Santé", null, if (onglet == OngletSante.Sommeil) etatCourt(d.montre, zone, batterie = false) else etatCourt(d.montre, zone))
+        // L'entrée d'Igor Sport, en haut de Santé quand l'application est là (l'onglet Sport s'y est fondu).
+        enTete?.invoke()
         Segments(OngletSante.entries.map { it.titre }, onglet.ordinal, Modifier.padding(vertical = 6.dp)) { onOnglet(OngletSante.entries[it]) }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }

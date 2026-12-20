@@ -75,9 +75,17 @@ fun AppliIgorSport(
     val ouverte by appli.ouverte.collectAsState()
     val seance = onglet == OngletSport.SEANCES && ouverte != null
     val sorties by appli.sortiesOuvertes.collectAsState()
+    val vue by appli.vueSeance.collectAsState()
+    val bilan by appli.bilanOuvert.collectAsState()
     LaunchedEffect(seance) { explorer.sport.epure.value = seance }
-    BackHandler(enabled = onglet != OngletSport.ACCUEIL || ouverte != null) {
-        if (ouverte != null) moteur.efface() else appli.onglet.value = OngletSport.ACCUEIL
+    BackHandler(enabled = onglet != OngletSport.ACCUEIL || ouverte != null || bilan || sorties) {
+        when {
+            ouverte != null && vue != VueSeance.FICHE -> appli.vueSeance.value = VueSeance.FICHE
+            ouverte != null -> moteur.efface()
+            bilan -> appli.bilanOuvert.value = false
+            sorties -> appli.sortiesOuvertes.value = false
+            else -> appli.onglet.value = OngletSport.ACCUEIL
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(TeintesAppli.fond)) {
         val large = maxWidth > 600.dp
@@ -95,6 +103,12 @@ fun AppliIgorSport(
                     if (seance) ouverte?.let { o -> EnTeteSeance(appli, moteur, o, Modifier.align(Alignment.TopStart)) }
                 }
                 when {
+                    // Les courbes et le renommage d'une séance : en pleine page, par-dessus la carte.
+                    seance && vue != VueSeance.FICHE -> ouverte?.let { o ->
+                        Box(Modifier.fillMaxSize().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
+                            if (vue == VueSeance.COURBES) PageCourbes(appli, o) else PageRenommer(appli, moteur, o)
+                        }
+                    }
                     seance && large -> ouverte?.let { o ->
                         Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f).fillMaxHeight().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
                             FicheSeance(appli, moteur, explorer, ctx, o)
@@ -110,9 +124,12 @@ fun AppliIgorSport(
                     onglet == OngletSport.CARTE -> Unit
                     else -> Box(Modifier.fillMaxSize().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
                         when (onglet) {
-                            OngletSport.ACCUEIL -> if (sorties) PageSorties(appli, ctx, { explorer.carte.position.value?.point }) { appli.sortiesOuvertes.value = false }
-                                else PageAccueil(appli, moteur, explorer, ctx.igor != null)
-                            OngletSport.SEANCES -> PageSeances(appli, moteur)
+                            OngletSport.ACCUEIL -> when {
+                                sorties -> PageSorties(appli, ctx, { explorer.carte.position.value?.point }) { appli.sortiesOuvertes.value = false }
+                                bilan -> PageBilan(appli, moteur)
+                                else -> PageAccueil(appli, moteur, explorer, ctx.igor != null)
+                            }
+                            OngletSport.SEANCES -> PageSeances(appli, moteur, ctx)
                             OngletSport.CASIER -> PageCasier(appli, moteur, ctx)
                             OngletSport.COLLECTION -> PageCollection(appli, moteur, explorer)
                             OngletSport.CARTE -> Unit
@@ -120,7 +137,7 @@ fun AppliIgorSport(
                     }
                 }
             }
-            BarreOnglets(onglet) { o -> appli.sortiesOuvertes.value = false; if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }
+            BarreOnglets(onglet) { o -> appli.sortiesOuvertes.value = false; appli.bilanOuvert.value = false; if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }
         }
     }
 }
@@ -202,6 +219,16 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
         seances?.firstOrNull()?.let { r ->
             Section("Dernière séance", col)
             LigneDeSeance(r, false, col) { appli.onglet.value = OngletSport.SEANCES; portee.launch { moteur.ouvre(r) } }
+        }
+        // Le bilan de l'année (repris de l'ancien onglet Sport).
+        if (appaire) Panneau(col.fillMaxWidth().padding(top = 12.dp), onClick = { appli.bilanOuvert.value = true }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    TexteSport("BILAN ${java.time.Year.now().value}", Color.White, 19.sp)
+                    TexteCourant("Distance, montée, séances, records et défis de l'année", TeintesAppli.pale, 13.sp)
+                }
+                TexteSport("›", TeintesAppli.or, 26.sp)
+            }
         }
         if (departs.isNotEmpty()) {
             Section("Près de vous", col)

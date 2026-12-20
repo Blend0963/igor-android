@@ -164,6 +164,7 @@ fun SanteOnglet(c: CarnetMontre, visible: Boolean) {
     BackHandler(enabled = visible && (coeur || detailNuit)) { if (coeur) coeur = false else detailNuit = false }
     // Le mot du matin lu à voix haute : seulement si la personne l'a allumé, une fois par jour, onglet regardé.
     val ctx = LocalContext.current
+    val avecIgorSport = remember { work.igor.telephone.IgorSport.presente(ctx) }
     val portee = rememberCoroutineScope()
     val voix = remember { work.igor.telephone.VoixReponse(ctx.applicationContext, portee) }
     DisposableEffect(Unit) { onDispose { voix.ferme() } }
@@ -182,7 +183,8 @@ fun SanteOnglet(c: CarnetMontre, visible: Boolean) {
         coeur -> CoeurVue(d) { coeur = false }
         nuit != null -> NuitVue(nuit, d.resume?.jours.orEmpty().flatMap { it.points }, zone, { detailNuit = false })
         else -> SanteVue(d, ongletSante, { ongletSante = it }, { coeur = true }, System.currentTimeMillis(), zone,
-            nuitId = nuitId, onNuit = { nuitId = it }, onDetailNuit = { detailNuit = true })
+            nuitId = nuitId, onNuit = { nuitId = it }, onDetailNuit = { detailNuit = true },
+            enTete = if (avecIgorSport) ({ CarteOuvrirIgorSport { work.igor.telephone.IgorSport.ouvre(ctx) } }) else null)
     }
 }
 
@@ -409,7 +411,7 @@ private fun carteExplorer(): CarteSeance? {
 }
 
 
-/** Croquis 149 : le sport a son application ; l'onglet Sport d'Igor y mène (la santé reste ici). */
+/** Croquis 149 : le sport a son application ; l'entrée y mène, en haut de Santé (demande du 20 décembre 2026). */
 @Composable
 private fun CarteOuvrirIgorSport(ouvre: () -> Unit) {
     val feu = androidx.compose.ui.graphics.Color(0xFFFF5A1F)

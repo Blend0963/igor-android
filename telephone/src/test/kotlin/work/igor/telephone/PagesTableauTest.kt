@@ -18,6 +18,11 @@ class PagesTableauTest {
         assertEquals(emptyList<String>(), PagesTableau.chemins(null, admin = true, wall = false))
     }
 
+    @Test fun `with Igor Sport installed the Sport tab goes, Health stays first`() {
+        assertEquals(listOf(ONGLET_SANTE, ONGLET_AGENDA, ONGLET_NOTES, ONGLET_BOURSE, ONGLET_ACTUALITES),
+            PagesTableau.chemins(DeviceRules.PHONE, admin = true, wall = false, igorSport = true))
+    }
+
     @Test fun `what an intent asks to open, read again here`() {
         val u = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
         assertEquals(Ouverture(Ouvre.Note(u), false), Ouverture.de("note/$u", agenda = false, nouveau = false))

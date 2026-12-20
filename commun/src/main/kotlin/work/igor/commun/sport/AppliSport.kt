@@ -208,6 +208,22 @@ interface SportPourAppli {
     suspend fun gain(seance: String): work.igor.commun.montre.GainTerritoire? = null
     /** Les Sorties (croquis 145 D), par la porte de la carte ; null : pas appairé (captures). */
     val sorties: work.igor.commun.sorties.ClientSorties? get() = null
+
+    /* ----- Ce que faisait l'onglet Sport (demande du 20 décembre 2026) ; sans corps : rien (captures, essais) ----- */
+
+    /** Les activités remarquées seules par la montre ces 14 derniers jours. */
+    suspend fun detections(): work.igor.commun.montre.Detections = work.igor.commun.montre.Detections()
+    /** Renomme et range une séance ; rend ce que le site a gardé (nom, catégorie). */
+    suspend fun renomme(id: String, nom: String?, categorie: work.igor.commun.montre.Categorie): Pair<String?, work.igor.commun.montre.Categorie> =
+        throw work.igor.commun.SiteException(503, "Pas de site.")
+    /** Efface une séance pour de bon. */
+    suspend fun efface(id: String): Unit = throw work.igor.commun.SiteException(503, "Pas de site.")
+    /** Le bilan d'une année ; null : un site d'avant. */
+    suspend fun bilan(annee: Int): work.igor.commun.montre.BilanMontre? = null
+    /** Les photos de la sortie gardées par le site. */
+    suspend fun photos(seance: String): List<work.igor.commun.montre.PhotoSite> = emptyList()
+    suspend fun photo(seance: String, pid: String): ByteArray? = null
+    suspend fun retirePhoto(seance: String, pid: String): Unit = throw work.igor.commun.SiteException(503, "Pas de site.")
 }
 
 class SportDuSite(private val porte: Porte) : SportPourAppli {
@@ -226,6 +242,15 @@ class SportDuSite(private val porte: Porte) : SportPourAppli {
     override suspend fun mot(seance: String) = sport.mot("seance", seance)
     override suspend fun gain(seance: String) = sport.gainSeance(seance)
     override val sorties = work.igor.commun.sorties.ClientSorties(porte)
+    private val photosSite = work.igor.commun.montre.ClientPhotos(porte)
+
+    override suspend fun detections() = java.time.LocalDate.now().let { montre.detections(it.minusDays(13), it) }
+    override suspend fun renomme(id: String, nom: String?, categorie: work.igor.commun.montre.Categorie) = montre.renomme(id, nom, categorie)
+    override suspend fun efface(id: String) = montre.efface(id)
+    override suspend fun bilan(annee: Int) = sport.bilan(annee)
+    override suspend fun photos(seance: String) = photosSite.liste(seance)
+    override suspend fun photo(seance: String, pid: String) = photosSite.octets(seance, pid)
+    override suspend fun retirePhoto(seance: String, pid: String) = photosSite.retire(seance, pid)
 
     override suspend fun marques(debut: String): List<MarqueProposee> {
         val q = debut.trim().take(60).takeIf { it.length >= 2 } ?: return emptyList()

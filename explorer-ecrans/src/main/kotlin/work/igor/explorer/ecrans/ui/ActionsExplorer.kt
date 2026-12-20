@@ -36,6 +36,10 @@ interface ActionsExplorer {
     fun yAller(point: work.igor.commun.explorer.PointGeo, nom: String): Boolean = false
     /** « Revoir » une séance : la relecture en 3D (carte Sport du croquis 95) ; false : pas dans l'application. */
     fun revoir(d: work.igor.commun.montre.SeanceDetail): Boolean = false
+    /** « Envoyer un GPX à la montre » (l'écran de l'application Igor) ; false : pas là (captures, essais). */
+    fun envoieGpx(): Boolean = false
+    /** « Ajouter les photos de la sortie » (l'écran de l'application Igor : la galerie du téléphone) ; false : pas là. */
+    fun ajoutePhotos(seance: String, debut: Long, dureeS: Int, deja: List<String>): Boolean = false
     /** Lit un code-barres (Google Play services) ; null : annulé, ou pas de lecteur. Seul le numéro sort. */
     suspend fun scanne(): String? = null
 }

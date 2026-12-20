@@ -75,15 +75,9 @@ data class DonneesSport(val montre: EtatMontre = EtatMontre(), val liste: ListeS
                         /** Les activités détectées seules par la montre (rien n'a été lancé) : à part, plus discrètes. */
                         val detections: Detections = Detections())
 
-/** Les chiffres de la semaine en cours (lundi à dimanche). */
-data class SemaineSport(val km: Double, val dureeS: Int, val dPlus: Double, val kmParJour: List<Double>)
+internal typealias SemaineSport = work.igor.commun.sport.SemaineSport
 
-internal fun semaineSport(seances: List<SeanceResume>, maintenant: Long, zone: ZoneId): SemaineSport {
-    val lundi = Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate().let { it.minusDays((it.dayOfWeek.value - 1).toLong()) }
-    val dedans = seances.filter { val d = Instant.ofEpochMilli(it.debut).atZone(zone).toLocalDate(); !d.isBefore(lundi) && d.isBefore(lundi.plusDays(7)) }
-    val parJour = (0 until 7).map { k -> dedans.filter { Instant.ofEpochMilli(it.debut).atZone(zone).toLocalDate() == lundi.plusDays(k.toLong()) }.sumOf { (it.distanceM ?: 0.0) / 1000 } }
-    return SemaineSport(dedans.sumOf { (it.distanceM ?: 0.0) / 1000 }, dedans.sumOf { it.dureeS }, dedans.sumOf { it.dPlus ?: 0.0 }, parJour)
-}
+internal fun semaineSport(seances: List<SeanceResume>, maintenant: Long, zone: ZoneId) = work.igor.commun.sport.ChiffresSeance.semaine(seances, maintenant, zone)
 
 /** « hier 18:12 », « jeudi », « 12 nov. ». */
 internal fun quand(t: Long, maintenant: Long, zone: ZoneId, avecHeure: Boolean = true): String {

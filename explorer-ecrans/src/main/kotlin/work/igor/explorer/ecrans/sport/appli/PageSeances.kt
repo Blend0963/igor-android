@@ -59,8 +59,11 @@ import java.util.Locale
 /* ----- Les séances (planche C) ----- */
 
 @Composable
-internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport) {
+internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: ContexteExplorer? = null) {
     val seances by appli.seances.collectAsState()
+    val suite by appli.suite.collectAsState()
+    val detections by appli.detections.collectAsState()
+    var lecture by remember { mutableStateOf(false) }
     val filtre by appli.filtre.collectAsState()
     val avis by appli.avis.collectAsState()
     val portee = rememberCoroutineScope()
@@ -83,10 +86,22 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport) {
                 l == null -> TexteCourant(avis ?: "Les séances de la montre se lisent au cœur d'Igor…")
                 l.isEmpty() -> TexteCourant("Aucune séance ${if (filtre == FiltreSeance.TOUT) "de sport" else "de ce sport"} reçue de la montre.")
                 else -> {
+                    // La semaine en cours, toutes séances confondues (l'ancien onglet Sport).
+                    val zone = ZoneId.systemDefault()
+                    val maintenant = remember(seances) { System.currentTimeMillis() }
+                    val semaine = remember(seances) { work.igor.commun.sport.ChiffresSeance.semaine(seances.orEmpty(), maintenant, zone) }
+                    PanneauSemaine(semaine, Instant.ofEpochMilli(maintenant).atZone(zone).dayOfWeek.value - 1)
                     l.forEachIndexed { i, r -> LigneDeSeance(r, i == 0) { portee.launch { moteur.ouvre(r) } } }
-                    TexteCourant("Touchez une séance : la carte va droit à elle ; « Revoir » la rejoue en 3D.", TeintesAppli.pale, 13.sp, Modifier.padding(top = 4.dp))
+                    TexteCourant("Touchez une séance : la carte va droit à elle ; « Voir sur la carte » la rejoue en 3D.", TeintesAppli.pale, 13.sp, Modifier.padding(top = 4.dp))
                 }
             }
+            if (suite != null && seances != null) {
+                if (lecture) TexteCourant("Lecture des séances plus anciennes…", TeintesAppli.pale, 13.sp)
+                else PlusAnciennes { lecture = true; portee.launch { moteur.plus(); lecture = false } }
+            }
+            if (filtre == FiltreSeance.TOUT) DetecteParLaMontre(detections, ZoneId.systemDefault())
+            // Envoyer un GPX à la montre : l'écran d'envoi de l'application Igor (Igor Connect).
+            if (ctx != null && ctx.actions.montrePossible()) BoutonSport("Envoyer un GPX à la montre", Modifier.fillMaxWidth().padding(top = 8.dp)) { ctx.actions.envoieGpx() }
         }
     }
 }
@@ -232,7 +247,7 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (d != null) BoutonSport("Revoir", Modifier.weight(1f)) { ctx.actions.revoir(d) }
+            if (d != null) BoutonSport("Voir sur la carte", Modifier.weight(1.2f)) { ctx.actions.revoir(d) }
             if (o.points.size >= 2) BoutonSport("Contre ce fantôme", Modifier.weight(1.3f), principal = true) {
                 // La course contre votre meilleur passage sur ce tracé, sur la carte Sport.
                 val pts = o.points
@@ -244,6 +259,7 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
                 ctx.actions.envoieMontre(TraceGpx(r.titre(), listOf(o.points), emptyList(), (r.distanceM ?: 0.0) / 1000, r.dPlus ?: 0.0))
             }
         }
+        SuiteFiche(appli, moteur, ctx, o)
         Box(Modifier.height(12.dp))
     }
 }
