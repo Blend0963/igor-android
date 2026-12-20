@@ -33,7 +33,7 @@ import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.LiaisonCarte
 import work.igor.explorer.ecrans.etat.MoteurIgorSport
 
-private class GeoSport : Geo {
+private class GeoSport(val etatTuiles: String = """{"ok":true,"fabrique":5,"parcours":3,"erreur":null,"tuiles":true}""") : Geo {
     override val base = "https://exemple.invalid/site/app/geo/"
     val appels = mutableListOf<String>()
     override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement {
@@ -43,6 +43,7 @@ private class GeoSport : Geo {
                 {"id":"osm-r12","nom":"Les Crêtes","distance_km":14.2,"montee_m":1120,"depart":[45.1,5.8],"eloignement_km":4.2,"temps_min":125,"source":"osm"},
                 {"id":"osm-r13","nom":"Le Lac","distance_km":6,"depart":[45.12,5.81],"eloignement_km":1.5,"source":"osm"}]}"""
             "sommets" -> """{"ok":true,"lieux":[{"id":"n1","sorte":"sommet","nom":"Moucherotte","alt":1901,"lat":45.1,"lon":5.7}]}"""
+            "sport/tuiles/etat" -> etatTuiles
             "sortie/osm-r12" -> """{"ok":true,"id":"osm-r12","nom":"Les Crêtes","points":[[45.1,5.8],[45.11,5.81],[45.12,5.82]],"profil":[900,1200,1500]}"""
             else -> "{}"
         })
@@ -101,26 +102,25 @@ class IgorSportCarteTest {
         assertEquals("Moucherotte · 1901 m", DessinSport.lieux(listOf(sommet), null).single().titre)
     }
 
-    @Test fun `the Sport engine finds departures where we look, a touch picks a course and draws it, Ville clears all`() = runTest {
+    @Test fun `the Sport engine finds the mountain places where we look, a touched departure is drawn, Ville clears all`() = runTest {
         val e = ExplorerEtat(ReglagesCarte())
         val f = CarteFactice()
         val geo = GeoSport()
         backgroundScope.launch { MoteurIgorSport(e, ClientCarteSport(geo), null, f).suis() }
         e.carte.cameraBougee(CameraCarte(PointGeo(45.1, 5.8), 12.0, 0.0, 0.0), parLeDoigt = false)
         runCurrent()
-        assertTrue("rien n'est cherché en Ville", geo.appels.none { it.startsWith("sorties") })
+        assertTrue("rien n'est cherché en Ville", geo.appels.none { it.startsWith("sommets") })
 
         e.carte.basculeMode(ModeCarte.SPORT); runCurrent()
-        assertEquals(listOf("Le Lac", "Les Crêtes"), e.sport.departs.value.map { it.nom })
-        assertEquals(2, f.points[Couche.DEPARTS]?.size)
         assertEquals(1, f.points[Couche.SOMMETS]?.size)
 
         // À moins de 3 km : rien de plus n'est demandé.
-        val n = geo.appels.count { it.startsWith("sorties") }
+        val n = geo.appels.count { it.startsWith("sommets") }
         e.carte.cameraBougee(CameraCarte(PointGeo(45.11, 5.8), 12.0, 0.0, 0.0), parLeDoigt = true); runCurrent()
-        assertEquals(n, geo.appels.count { it.startsWith("sorties") })
+        assertEquals(n, geo.appels.count { it.startsWith("sommets") })
 
-        e.touche(work.igor.explorer.ecrans.etat.Touche.Point(Couche.DEPARTS, "depart:osm-r12")); runCurrent()
+        e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8)))
+        runCurrent()
         assertEquals("osm-r12", e.sport.choisi.value?.id)
         assertEquals(3, f.lignes[Couche.TRACE_SPORT]?.single()?.points?.size)
         assertTrue(f.lignes[Couche.TRACE_SPORT]!!.single().pointillee)
@@ -130,7 +130,7 @@ class IgorSportCarteTest {
 
         assertTrue(e.retour()); assertNull(e.sport.choisi.value)
         e.carte.basculeMode(ModeCarte.VILLE); runCurrent()
-        assertEquals(emptyList<PointCarte>(), f.points[Couche.DEPARTS])
+        assertNull(f.departsSport)
         assertEquals(emptyList<PointCarte>(), f.points[Couche.SOMMETS])
     }
 
@@ -141,5 +141,86 @@ class IgorSportCarteTest {
         assertEquals("#0E1726", z.couleur)
         assertEquals(2, z.trous.size)
         assertEquals(4, z.contour.size)
+    }
+
+    private class IgorSeances(val seances: List<work.igor.commun.explorer.SeanceCarte>, val faites: work.igor.commun.explorer.CoursesFaites) :
+        work.igor.commun.explorer.IgorPourExplorer {
+        override suspend fun phrase(d: work.igor.commun.explorer.DemandePhrase): String? = null
+        override suspend fun etats(): List<work.igor.commun.EntityState> = emptyList()
+        override suspend fun seancesCarte() = seances
+        override suspend fun coursesFaites() = faites
+    }
+
+    private val maSeance = work.igor.commun.explorer.SeanceCarte("s-9", work.igor.commun.explorer.FamilleSport.RANDO, 1_796_000_000_000,
+        PointGeo(45.2, 5.9), listOf(PointGeo(45.2, 5.9), PointGeo(45.21, 5.9)))
+
+    private fun kotlinx.coroutines.test.TestScope.enSport(geo: GeoSport = GeoSport(), igor: work.igor.commun.explorer.IgorPourExplorer? = null): Pair<ExplorerEtat, CarteFactice> {
+        val e = ExplorerEtat(ReglagesCarte())
+        val f = CarteFactice()
+        backgroundScope.launch { MoteurIgorSport(e, ClientCarteSport(geo), igor, f).suis() }
+        e.carte.cameraBougee(CameraCarte(PointGeo(45.1, 5.8), 9.0, 0.0, 0.0), parLeDoigt = false)
+        e.carte.basculeMode(ModeCarte.SPORT); runCurrent()
+        return e to f
+    }
+
+    @Test fun `en Sport la carte recoit les departs des tuiles, pas la couche DEPARTS`() = runTest {
+        val geo = GeoSport()
+        val faites = work.igor.commun.explorer.CoursesFaites(listOf(work.igor.commun.explorer.CourseFaite("osm-r1", 1, 0, listOf("s-1"))), false)
+        val (e, f) = enSport(geo, IgorSeances(listOf(maSeance), faites))
+        val v = f.departsSport!!
+        assertNull(v.filtre)
+        assertEquals(setOf("osm-r1"), v.faites)
+        assertTrue(v.mesDeparts.contains("seance-s-9")); assertTrue(v.mesTraces.contains("LineString"))
+        assertTrue("plus de recherche par rayon", geo.appels.none { it.startsWith("sorties") })
+        assertTrue(f.points[Couche.DEPARTS].isNullOrEmpty())
+        e.carte.basculeMode(ModeCarte.VILLE); runCurrent()
+        assertNull(f.departsSport)
+    }
+
+    @Test fun `le filtre TOUT donne une vue sans famille`() = runTest {
+        val (e, f) = enSport()
+        e.sport.filtre(work.igor.commun.explorer.FamilleSport.SKI); runCurrent()
+        assertEquals(work.igor.commun.explorer.FamilleSport.SKI, f.departsSport!!.filtre)
+        e.sport.filtre(null); runCurrent()
+        assertNull(f.departsSport!!.filtre)
+    }
+
+    @Test fun `toucher un groupe zoome de deux, au plus 12`() = runTest {
+        val (e, f) = enSport()
+        e.touche(work.igor.explorer.ecrans.etat.Touche.GroupeSport(PointGeo(45.3, 6.0), 7.0)); runCurrent()
+        assertEquals(PointGeo(45.3, 6.0), f.centre); assertEquals(9.0, f.zoomRecentre!!, 0.0)
+        e.touche(work.igor.explorer.ecrans.etat.Touche.GroupeSport(PointGeo(45.3, 6.0), 11.5)); runCurrent()
+        assertEquals(12.0, f.zoomRecentre!!, 0.0)
+    }
+
+    @Test fun `toucher un depart ouvre sa fiche et lance le survol`() = runTest {
+        val (e, f) = enSport()
+        val avant = f.survols
+        e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8)))
+        runCurrent()
+        assertEquals("osm-r12", e.sport.choisi.value?.id)
+        assertEquals("Les Crêtes", e.sport.fiche.value?.nom)
+        assertEquals(avant + 1, f.survols)
+        // Une de mes séances : la fiche de la séance, pas celle d'une course.
+        e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("seance-s-9", work.igor.commun.explorer.FamilleSport.RANDO, "", 0.0, false, PointGeo(45.2, 5.9)))
+        runCurrent()
+        assertEquals("s-9", e.sport.seanceDemandee.value)
+    }
+
+    @Test fun `pas encore de tuiles - avis Les departs arrivent cette nuit`() = runTest {
+        val (e, _) = enSport(GeoSport("""{"ok":true,"fabrique":null,"parcours":0,"erreur":null,"tuiles":false}"""))
+        assertEquals("Les départs arrivent cette nuit.", e.sport.avis.value)
+        val (e2, _) = enSport(GeoSport("""{"ok":false}"""))
+        assertEquals("Igor n'a pas pu lire les départs.", e2.sport.avis.value)
+    }
+
+    @Test fun `en Sport la voiture et la maison sont cachees, revenues en Ville`() {
+        val f = CarteFactice()
+        val c = CarteSportive(f)
+        c.points(Couche.VOITURE, listOf(p("voiture"))); c.points(Couche.MAISON, listOf(p("maison")))
+        c.sport(true)
+        assertEquals(emptyList<PointCarte>(), f.points[Couche.VOITURE]); assertEquals(emptyList<PointCarte>(), f.points[Couche.MAISON])
+        c.sport(false)
+        assertEquals("voiture", f.points[Couche.VOITURE]?.single()?.id); assertEquals("maison", f.points[Couche.MAISON]?.single()?.id)
     }
 }

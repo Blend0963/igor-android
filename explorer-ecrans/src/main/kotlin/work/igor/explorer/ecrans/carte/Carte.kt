@@ -79,6 +79,12 @@ interface Carte {
      * Le survol d'un tracé (comme l'aperçu d'une épreuve dans un jeu) : les étapes enchaînées, la dernière au départ.
      * Un geste de la personne l'interrompt. Par défaut : la dernière étape seule.
      */
+    /**
+     * La carte Igor Sport « façon jeu » (croquis 156) : les tuiles de départs d'igor-geo, mes séances, le [VueDepartsSport.filtre]
+     * et les courses faites ; null retire tout. Une carte qui ne sait pas dessiner de tuiles l'ignore.
+     */
+    fun departsSport(vue: VueDepartsSport?) {}
+
     fun survol(etapes: List<work.igor.commun.explorer.EtapeSurvol>) { etapes.lastOrNull()?.let { vueDuPied(it.camera) } }
 
     /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi, et le dit à l'écouteur. */
@@ -238,13 +244,13 @@ enum class Couche {
      */
     val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS || this == ARRETS_TRAJET || this == DEPARTS
 
-    /** Une couche de la ville : cachée en mode Sport, qui ne montre que les lieux du sport (CarteSportive). */
+    /** Une couche de la ville : cachée en mode Sport, qui ne montre que les lieux du sport (CarteSportive) ; la voiture et la maison comprises (croquis 156). */
     val deLaVille: Boolean get() = this in VILLE
 
     private companion object {
         val VILLE = setOf(
             TRANSPORTS_LIGNES, TRAJETS, ITINERAIRES_AUTRES, ITINERAIRE, ITINERAIRE_TRANSPORTS, SOUVENIRS, LIEUX, CATEGORIES,
-            STATIONS, TRANSPORTS_ARRETS, ARRETS_TRAJET, LIEUX_IGOR, MAISON, ALERTES, RADARS, LIEU_CHOISI, DESTINATION,
+            STATIONS, TRANSPORTS_ARRETS, ARRETS_TRAJET, LIEUX_IGOR, MAISON, ALERTES, RADARS, LIEU_CHOISI, DESTINATION, VOITURE,
         )
     }
 }
@@ -317,6 +323,14 @@ data class ZoneCarte(
     val trous: List<List<PointGeo>> = emptyList(), val hachures: Boolean = false,
 )
 
+/**
+ * Ce que la carte Igor Sport montre (croquis 156) : [filtre] null pour « tout » ; [faites] les ids `osm-r…` déjà
+ * faits (l'anneau or, le trait plein) ; [mesDeparts] et [mesTraces] le GeoJSON de mes séances (MesDepartsSport).
+ */
+data class VueDepartsSport(
+    val filtre: work.igor.commun.explorer.FamilleSport?, val faites: Set<String>, val mesDeparts: String, val mesTraces: String,
+)
+
 data class CameraCarte(val centre: PointGeo, val zoom: Double, val cap: Double, val inclinaison: Double)
 
 /** Une position reçue du téléphone (ou du GPS de l'autoradio) : cap en degrés, vitesse en m/s, précision en mètres. */
@@ -333,6 +347,10 @@ data class PositionCarte(
 interface EcouteurCarte {
     /** Un point d'une couche touché (son id). */
     fun pointTouche(couche: Couche, id: String) {}
+    /** Un départ de la carte Igor Sport touché (croquis 156) : couche `departs` des tuiles ou mes séances. */
+    fun departSportTouche(id: String, famille: work.igor.commun.explorer.FamilleSport, nom: String, km: Double, boucle: Boolean, point: PointGeo) {}
+    /** Un groupe de départs touché, la carte étant au [zoom]. */
+    fun groupeSportTouche(point: PointGeo, zoom: Double) {}
     /** Un lieu du fond de carte touché (un point d'intérêt de Mapbox), déjà lu comme un lieu d'Igor (PoisMapbox). */
     fun lieuTouche(lieu: Lieu) {}
     /** La carte touchée ailleurs que sur un point ou un lieu. */

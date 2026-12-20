@@ -46,7 +46,10 @@ class CarteFactice : Carte {
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
     override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
     override fun nord() { journal += "nord" }
-    override fun recentre(point: PointGeo, zoom: Double?) { centre = point; suivi = false; journal += "recentre"; ecouteur?.suiviCoupe() }
+    var departsSport: VueDepartsSport? = null; private set
+    override fun departsSport(vue: VueDepartsSport?) { departsSport = vue; journal += "departsSport ${vue?.filtre}" }
+    var zoomRecentre: Double? = null; private set
+    override fun recentre(point: PointGeo, zoom: Double?) { zoomRecentre = zoom; centre = point; suivi = false; journal += "recentre"; ecouteur?.suiviCoupe() }
     override fun cadre(points: List<PointGeo>, margeDp: Int) { cadre = points; suivi = false; journal += "cadre ${points.size}"; ecouteur?.suiviCoupe() }
     var margesCadre: work.igor.commun.explorer.MargesCadre? = null; private set
     var cadreEn3d: Boolean? = null; private set

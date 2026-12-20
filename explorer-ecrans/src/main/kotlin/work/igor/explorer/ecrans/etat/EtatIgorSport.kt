@@ -23,7 +23,12 @@ import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.Sentiers
 import work.igor.commun.explorer.SorteMontagne
+import work.igor.commun.explorer.CourseFaite
+import work.igor.commun.explorer.FamilleSport
+import work.igor.commun.explorer.MesDepartsSport
+import work.igor.commun.explorer.SeanceCarte
 import work.igor.commun.explorer.SportCourse
+import work.igor.explorer.ecrans.carte.VueDepartsSport
 import work.igor.commun.montre.CollectionSommets
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
@@ -44,9 +49,16 @@ class EtatIgorSport(
     var anime = true
     /** La carte seule, sans les commandes de la carte Sport : une séance ouverte dans Igor Sport (croquis 149, C et D). */
     val epure = MutableStateFlow(false)
-    private val _filtre = MutableStateFlow(SportCourse.TRAIL)
-    val filtre: StateFlow<SportCourse> = _filtre.asStateFlow()
-    fun filtre(s: SportCourse) { if (s != _filtre.value) { _filtre.value = s; ferme() } }
+    /** La discipline montrée (croquis 156) ; null : « TOUT ». */
+    private val _filtre = MutableStateFlow<FamilleSport?>(null)
+    val filtre: StateFlow<FamilleSport?> = _filtre.asStateFlow()
+    fun filtre(f: FamilleSport?) { if (f != _filtre.value) { _filtre.value = f; ferme() } }
+
+    /** Mes séances posées sur la carte et les courses des tuiles déjà faites (croquis 156). */
+    val mesSeances = MutableStateFlow<List<SeanceCarte>>(emptyList())
+    val faites = MutableStateFlow<List<CourseFaite>>(emptyList())
+    /** Une de mes séances touchée sur la carte : l'écran ouvre sa fiche (l'application Igor Sport), puis remet null. */
+    val seanceDemandee = MutableStateFlow<String?>(null)
 
     val departs = MutableStateFlow<List<DepartCourse>>(emptyList())
     val lieux = MutableStateFlow<List<LieuMontagne>>(emptyList())
@@ -158,25 +170,33 @@ class MoteurIgorSport(
             enSport.collectLatest { oui ->
                 if (!oui) { efface(); return@collectLatest }
                 etat.fermePanneaux()
-                if (igor != null) s.donnees.value = ou { igor.sport(etat.carte.position.value?.point ?: etat.carte.camera.value?.centre) }
+                if (client != null) {
+                    val t = ou { client.etatTuiles() }
+                    s.avis.value = when { t == null -> "Igor n'a pas pu lire les départs."; !t.tuiles -> "Les départs arrivent cette nuit."; else -> null }
+                }
+                if (igor != null) {
+                    ou { igor.seancesCarte() }?.let { s.mesSeances.value = it }
+                    ou { igor.coursesFaites() }?.let { s.faites.value = it.faites }
+                    s.donnees.value = ou { igor.sport(etat.carte.position.value?.point ?: etat.carte.camera.value?.centre) }
+                }
             }
         }
-        // Chercher autour du centre (la caméra ou le lieu cherché), par sport.
+        // Les départs viennent des tuiles d'igor-geo (croquis 156) : plus de recherche par rayon. Autour du centre (la
+        // caméra ou le lieu cherché), seulement les sommets, cols et refuges.
         launch {
             val centre = combine(etat.carte.camera.map { it?.centre }, s.centreDemande) { c, d -> d ?: c }
                 .filter { it != null }.map { it!! }
                 .distinctUntilChanged { a, b -> Sentiers.distanceM(a, b) < 3000 }
-            combine(enSport, centre, s.filtre) { o, c, f -> Triple(o, c, f) }.collectLatest { (o, c, f) ->
+            combine(enSport, centre) { o, c -> o to c }.collectLatest { (o, c) ->
                 if (!o || client == null) return@collectLatest
-                s.charge.value = true; s.avis.value = null
-                val d = ou { client.departs(c, f) }
-                s.charge.value = false
-                if (d == null) { s.avis.value = "Igor n'a pas pu chercher les départs." } else {
-                    s.departs.value = d.sortedBy { it.eloignementKm ?: 99.0 }
-                    if (d.isEmpty()) s.avis.value = "Aucun départ de ${f.nom.lowercase()} à ${CarteSport.RAYON_KM} km."
-                }
                 ou { client.lieux(c) }?.let { s.lieux.value = it }
             }
+        }
+        // Les tuiles, mes séances, le filtre et les courses faites : une seule vue, retirée hors du Sport.
+        launch {
+            combine(enSport, s.filtre, s.mesSeances, s.faites) { o, f, m, d ->
+                if (!o) null else VueDepartsSport(f, d.mapTo(mutableSetOf()) { it.id }, MesDepartsSport.geojson(m, d), MesDepartsSport.traces(m, d))
+            }.distinctUntilChanged().collect { carte.departsSport(it) }
         }
         // La course choisie : sa fiche, son fantôme, et la carte qui la cadre.
         launch {
@@ -218,12 +238,17 @@ class MoteurIgorSport(
                 carte.zone(Couche.TERRITOIRE, if (o && t != null && t.cellules.isNotEmpty()) DessinSport.voile(t, c) else null)
             }
         }
-        // Toucher une balise : la course choisie (le carrousel la montre) ; toucher ailleurs : rien.
+        // Toucher un départ : la course choisie (sa fiche, le survol) ou, pour une de mes séances, sa fiche ; toucher un
+        // groupe : deux crans de zoom, 12 au plus (là où les groupes se défont).
         launch {
             etat.touches.collect { t ->
-                if (t is Touche.Point && t.couche == Couche.DEPARTS) {
-                    val id = t.id.removePrefix("depart:")
-                    s.departs.value.firstOrNull { it.id == id }?.let(s::choisis)
+                if (etat.carte.mode.value != ModeCarte.SPORT) return@collect
+                when {
+                    t is Touche.GroupeSport -> carte.recentre(t.point, minOf(t.zoom + 2, ZOOM_DEGROUPE))
+                    t is Touche.DepartSport && t.id.startsWith(PREFIXE_SEANCE) -> s.seanceDemandee.value = t.id.removePrefix(PREFIXE_SEANCE)
+                    t is Touche.DepartSport -> s.choisis(depart(t))
+                    t is Touche.Point && t.couche == Couche.DEPARTS ->
+                        t.id.removePrefix("depart:").let { id -> s.departs.value.firstOrNull { it.id == id }?.let(s::choisis) }
                 }
             }
         }
@@ -240,12 +265,22 @@ class MoteurIgorSport(
         s.ferme()
         carte.points(Couche.DEPARTS, emptyList()); carte.points(Couche.SOMMETS, emptyList()); carte.lignes(Couche.TRACE_SPORT, emptyList())
         carte.zone(Couche.TERRITOIRE, null)
+        carte.departsSport(null)
     }
 
     private suspend fun <T> ou(f: suspend () -> T): T? =
         try { f() } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
 
     companion object {
+        /** Le zoom où les groupes de départs se défont (FamilleSport.ZOOM_GROUPES_MAX + 1). */
+        const val ZOOM_DEGROUPE = 12.0
+        const val PREFIXE_SEANCE = "seance-"
+
+        /** Un départ des tuiles, touché : la course choisie, sans attendre sa fiche (le carrousel la montre). */
+        fun depart(t: Touche.DepartSport) = DepartCourse(
+            t.id, t.nom.ifBlank { "Course" }, t.famille.sportCourse, t.km, null, t.boucle, true, t.point, null, null, null, "osm",
+        )
+
         /** L'invitation d'Igor (planche B), d'après le ciel, la Body Battery et l'agenda ; null : pas d'invitation. */
         fun invitation(d: DonneesSport?, depart: DepartCourse?, maintenant: Long, zone: ZoneId = ZoneId.systemDefault()): String? =
             d?.let { CarteSport.invitation(CarteSport.fenetre(it.heures, maintenant, zone), it.energie, it.occupe, depart) }

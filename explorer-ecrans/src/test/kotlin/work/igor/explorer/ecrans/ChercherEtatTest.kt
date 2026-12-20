@@ -870,7 +870,7 @@ class ChercherEtatTest {
         runCurrent()
         assertTrue(b.e.chercher.aLaMaison.value)
         assertEquals("Vous êtes à la maison", b.carte.points[Couche.MAISON]!!.single().titre)
-        assertEquals(1, b.carte.lignes[Couche.ZONE]!!.size)
+        assertTrue("aucune zone de Home Assistant n'est dessinée", b.carte.lignes[Couche.ZONE].isNullOrEmpty() && b.carte.points[Couche.ZONE].isNullOrEmpty())
         b.e.touche(Touche.Point(Couche.MAISON, "maison")); runCurrent()
         assertEquals(SorteFiche.MAISON, b.e.lieu.sorte.value)
         assertEquals("Maison", b.e.lieu.lieu.value!!.nom)

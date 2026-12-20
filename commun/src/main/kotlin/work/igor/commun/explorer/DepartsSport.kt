@@ -25,6 +25,11 @@ enum class FamilleSport(val cle: String, val nom: String, val couleur: String, v
     /** L'image du départ (pastille et pictogramme blanc), que la carte dessine quand le moteur la demande. */
     val image: String get() = "sport-$cle"
 
+    /** Le sport des Sorties d'igor-geo le plus proche (la fiche `sortie/{id}`, le carrousel) ; la course est un trail. */
+    val sportCourse: SportCourse get() = when (this) {
+        COURSE -> SportCourse.TRAIL; RANDO -> SportCourse.RANDONNEE; VELO -> SportCourse.VTT; SKI -> SportCourse.SKI; KAYAK -> SportCourse.KAYAK
+    }
+
     companion object {
         /** Ce qui est fait : l'anneau d'un départ, le tracé plein. */
         const val OR = "#FFC83D"
