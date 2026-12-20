@@ -383,6 +383,20 @@ class PhoneWireTest {
         assertEquals(TriggerGate.Verdict.Send, g.offer(Trigger.Charger, false, 2_000))
     }
 
+    @Test fun `the car trigger is said again every 4 minutes while on so the site keeps the phone in the car`() {
+        val g = TriggerGate()
+        // Jamais envoyé : pas de rappel (le premier envoi passe par offer).
+        assertFalse(g.rappel(Trigger.Car, 0))
+        g.sent(Trigger.Car, true, 0)
+        assertFalse(g.rappel(Trigger.Car, TriggerGate.RAPPEL_MS - 1))
+        assertTrue(g.rappel(Trigger.Car, TriggerGate.RAPPEL_MS))
+        // Le site oublie la voiture apres 10 min sans nouvelles : le rappel passe bien avant.
+        assertTrue(TriggerGate.RAPPEL_MS < 10 * 60_000L)
+        // Eteint : rien a redire.
+        g.sent(Trigger.Car, false, 1_000)
+        assertFalse(g.rappel(Trigger.Car, 1_000 + TriggerGate.RAPPEL_MS))
+    }
+
     @Test fun `home, arrived with the home Wi-Fi, left only after 5 minutes without it`() {
         val h = HomePresence(graceMs = 300_000)
         assertEquals(false, h.feed(false, 0))

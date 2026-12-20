@@ -675,6 +675,17 @@ class TriggerGate(private val floorMs: Long = 2_000) {
     }
 
     @Synchronized fun sent(t: Trigger, active: Boolean, now: Long) { last[t] = active to now }
+
+    /**
+     * Allumé depuis [RAPPEL_MS] : à redire. Le site oublie « dans la voiture » après 10 min sans nouvelles du
+     * téléphone ; sans musique ni messages, seul ce rappel le tient à bord tant que le Bluetooth est connecté.
+     */
+    @Synchronized fun rappel(t: Trigger, now: Long): Boolean {
+        val (on, at) = last[t] ?: return false
+        return on && now - at >= RAPPEL_MS
+    }
+
+    companion object { const val RAPPEL_MS = 4 * 60_000L }
 }
 
 /**

@@ -55,8 +55,8 @@ import work.igor.voiture.trajet.QuestionReprise
 abstract class CapturesDegrade(config: DeviceConfig) {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
 
-    private val interrompu = VueInterrompu("Vers Bureau", "La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…).", "⇣ reposez le téléphone : le guidage reprend")
-    private val calcule = VueInterrompu("Vers Bureau", "L'autoradio calcule l'itinéraire pour reprendre le guidage…", "⇣ reposez le téléphone : le guidage reprend")
+    private val interrompu = VueInterrompu("Vers Bureau", "La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…).", "⇣ reliez le téléphone en Bluetooth : le guidage reprend")
+    private val calcule = VueInterrompu("Vers Bureau", "L'autoradio calcule l'itinéraire pour reprendre le guidage…", "⇣ reliez le téléphone en Bluetooth : le guidage reprend")
     private val degrade = VueGuidage(
         EtatColonne.Degrade, "guidage",
         virage = VueVirage("arrow-right-top", "800 m", true, "Tournez à droite", "Avenue des Tilleuls", "", "", emptyList(), "", emptyList(), null, false, false),
