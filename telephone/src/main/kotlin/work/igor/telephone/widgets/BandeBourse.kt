@@ -9,6 +9,8 @@ import work.igor.commun.SiteException
 import work.igor.commun.bourse.ClientBourse
 import work.igor.commun.bourse.LectureBourse
 import work.igor.commun.bourse.LigneBourse
+import work.igor.commun.bourse.LecturePortefeuille
+import work.igor.commun.bourse.Portefeuille
 import work.igor.telephone.MainActivity
 import work.igor.telephone.Ouverture
 import work.igor.telephone.R
@@ -27,6 +29,19 @@ object DonneesBourse {
     private const val PREFS = "igor-bourse"
     private const val FRAIS_MS = 15 * 60_000L
 
+    /** « Masquer les montants » (croquis 145 E) : éteint par défaut ; réglé sur l'écran Bourse. */
+    fun masque(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS_REGLAGE, Context.MODE_PRIVATE).getBoolean("masque", false)
+    fun masque(ctx: Context, oui: Boolean) { ctx.getSharedPreferences(PREFS_REGLAGE, Context.MODE_PRIVATE).edit().putBoolean("masque", oui).apply() }
+    private const val PREFS_REGLAGE = "igor-bourse-reglage"
+
+    /** Les pages à montrer, ou rien (pas appairé, pas le droit, aucune valeur suivie). */
+    suspend fun pages(ctx: Context): List<PageBande> {
+        val valeurs = charge(ctx)
+        if (valeurs.isEmpty()) return emptyList()
+        val pf = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("portefeuille", null)?.let(LecturePortefeuille::portefeuille)
+        return PagesBourse.de(valeurs, pf, masque(ctx))
+    }
+
     /** Les valeurs à montrer, ou rien (pas appairé, pas le droit, aucune valeur suivie). */
     suspend fun charge(ctx: Context): List<LigneBourse> {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -35,8 +50,13 @@ object DonneesBourse {
             withTimeoutOrNull(10_000) {
                 try {
                     val c = Site.client(ctx) ?: return@withTimeoutOrNull
-                    val (_, corps) = try { ClientBourse(c.porte()).listeEtCorps() } finally { Site.keep(ctx, c) }
-                    if (Store(ctx).saved != null) p.edit().putString("liste", corps).putLong("lu", System.currentTimeMillis()).apply()
+                    val client = ClientBourse(c.porte())
+                    // Le portefeuille : seulement au propriétaire d'Igor ; un refus (403) ou une panne le retire du widget.
+                    val (corps, pf) = try {
+                        client.listeEtCorps().second to (try { client.portefeuilleEtCorps().second } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null })
+                    } finally { Site.keep(ctx, c) }
+                    if (Store(ctx).saved != null) p.edit().putString("liste", corps).putLong("lu", System.currentTimeMillis())
+                        .apply { if (pf != null) putString("portefeuille", pf) else remove("portefeuille") }.apply()
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: SiteException) {
                     // Plus de droit (401, 403) ou un site sans bourse (404) : la bande disparaît.
                     if (e.status == 401 || e.status == 403 || e.status == 404) p.edit().clear().putLong("lu", System.currentTimeMillis()).apply()
@@ -49,6 +69,36 @@ object DonneesBourse {
     fun oublie(ctx: Context) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
 }
 
+/** Une page de la bande : une valeur suivie, ou le portefeuille (croquis 145 E). */
+data class PageBande(val nom: String, val prix: String, val variation: String, val hausse: Boolean?, val mini: List<Double>, val description: String)
+
+/**
+ * Les pages de la bande (croquis 145 E) : le portefeuille en tête quand il existe, puis chaque valeur ; une valeur
+ * détenue dit sa plus-value depuis l'achat. [masque] (« Masquer les montants ») : seuls les pourcentages restent.
+ */
+object PagesBourse {
+    fun de(valeurs: List<LigneBourse>, p: Portefeuille?, masque: Boolean): List<PageBande> {
+        val tete = p?.takeIf { it.lignes.isNotEmpty() }?.let { pf ->
+            val t = pf.total
+            val sans = if (pf.manquantes > 0) " · sans ${pf.manquantes} valeur${if (pf.manquantes > 1) "s" else ""}" else ""
+            val d = symbole(pf.devise)
+            val prixT = when { t == null -> "—"; masque -> variation(t.plusValuePct); else -> "${prix(t.valeur)} $d" }
+            val varT = when { t == null -> ""; masque -> "depuis l'achat"; else -> "${signe(t.plusValue)}${prix(kotlin.math.abs(t.plusValue))} $d · ${variation(t.plusValuePct)}" }
+            PageBande("Portefeuille$sans", prixT, varT, t?.let { it.plusValue >= 0 }, emptyList(),
+                if (t == null) "Portefeuille : aucun cours connu" else "Portefeuille : $prixT, $varT")
+        }
+        return listOfNotNull(tete) + valeurs.map { v ->
+            val pv = p?.ligne(v.nom)?.plusValuePct
+            val nom = if (pv != null) "${v.nom} · ${variation(pv)} depuis l'achat" else v.nom
+            PageBande(nom, "${prix(v.cours)} ${v.devise}".trim(), variation(v.variation), v.variation?.let { it >= 0 }, v.mini,
+                "${v.nom} : ${prix(v.cours)}, ${variation(v.variation)}")
+        }
+    }
+
+    fun symbole(devise: String): String = when (devise.uppercase()) { "EUR" -> "€"; "USD" -> "$"; "GBP" -> "£"; else -> devise }
+    private fun signe(v: Double) = if (v >= 0) "+" else "−"
+}
+
 object BandeBourse {
     const val HAUTEUR = PlaceLibre.BOURSE
     /** La largeur (dp) de chaque flèche ‹ ›. */
@@ -58,7 +108,7 @@ object BandeBourse {
      * Les pages de la bande (une par valeur) dans le ViewFlipper, à [hauteur] dp ; [page] est celle que les flèches ont
      * choisie (le défilement seul repart de là). Toucher une valeur ouvre l'écran Bourse.
      */
-    fun vues(ctx: Context, valeurs: List<LigneBourse>, largeur: Float, hauteur: Float, dessin: Dessin, page: Int): RemoteViews {
+    fun vues(ctx: Context, valeurs: List<PageBande>, largeur: Float, hauteur: Float, dessin: Dessin, page: Int): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.widget_bourse)
         val ouvre = PendingIntent.getActivity(ctx, 7138, Intent(ctx, MainActivity::class.java)
             .putExtra(Ouverture.EXTRA_OUVRE, "panneau/bourse").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -66,9 +116,8 @@ object BandeBourse {
         val pageL = largeur - if (valeurs.size > 1) 2 * FLECHE else 0f
         valeurs.forEachIndexed { i, v ->
             val vue = RemoteViews(ctx.packageName, R.layout.widget_bourse_page)
-            vue.setImageViewBitmap(R.id.bourse_image, dessin.pageBourse(v.nom, "${prix(v.cours)} ${v.devise}".trim(), variation(v.variation),
-                v.variation?.let { it >= 0 }, v.mini, i, valeurs.size, pageL, hauteur))
-            vue.setContentDescription(R.id.bourse_image, "${v.nom} : ${prix(v.cours)}, ${variation(v.variation)}")
+            vue.setImageViewBitmap(R.id.bourse_image, dessin.pageBourse(v.nom, v.prix, v.variation, v.hausse, v.mini, i, valeurs.size, pageL, hauteur))
+            vue.setContentDescription(R.id.bourse_image, v.description)
             vue.setOnClickPendingIntent(R.id.bourse_image, ouvre)
             rv.addView(R.id.bourse_flipper, vue)
         }

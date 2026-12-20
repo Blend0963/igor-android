@@ -70,10 +70,11 @@ class WidgetsShots {
         CaseMoment(id, type, ton, titre, texte, large, apparu, ouvre, jauge, avancement)
 
     private fun vivant(maintenant: Long, l: MomentListe, tel: TelephoneLocal, agendaPose: Boolean = false, horsLigne: Boolean = false, h: Float = H,
-                       bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(), page: Int = 0) =
+                       bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(), page: Int = 0,
+                       portefeuille: work.igor.commun.bourse.Portefeuille? = null, masque: Boolean = false) =
         dessine(L, h) {
             ContenuVivantWidget(EtatVivantWidget.Pret(l, maintenant - 31 * 60_000, horsLigne), false, DpSize(L.dp, h.dp), maintenant, zone, "jeton",
-                tel, agendaPose, Dessin(paparazzi.context), bourse, page)
+                tel, agendaPose, Dessin(paparazzi.context), PagesBourse.de(bourse, portefeuille, masque), page)
         }
 
     private val valeurs = listOf(
@@ -83,6 +84,17 @@ class WidgetsShots {
 
     /** 16 décembre : la bande Bourse sous la météo, deux cases ; la place libre se partage, rien n'est étiré. */
     @Test fun vivantBourse() { val (t, l) = matin(); vivant(t, l.copy(cases = l.cases.take(2)), TelephoneLocal(92, false, false), bourse = valeurs, page = 1) }
+
+    private val portefeuille = work.igor.commun.bourse.Portefeuille(
+        listOf(work.igor.commun.bourse.LigneCalculee("Air Liquide", 42.5, 112.64, 4787.2, 7281.1, 2493.9, 52.1, -0.85, "EUR"),
+            work.igor.commun.bourse.LigneCalculee("Nvidia", 3.0, 90.0, 270.0, null, null, null, null, null)),
+        work.igor.commun.bourse.TotalPortefeuille(4787.2, 7281.1, 2493.9, 52.1, -0.85), 1, "EUR")
+
+    /** Croquis 145 E : le portefeuille en tête de la bande, une valeur sans cours (« sans 1 valeur »). */
+    @Test fun vivantPortefeuille() { val (t, l) = matin(); vivant(t, l.copy(cases = l.cases.take(2)), TelephoneLocal(92, false, false), bourse = valeurs, portefeuille = portefeuille) }
+
+    /** « Masquer les montants » : seuls les pourcentages restent. */
+    @Test fun vivantPortefeuilleMasque() { val (t, l) = matin(); vivant(t, l.copy(cases = l.cases.take(2)), TelephoneLocal(92, false, false), bourse = valeurs, portefeuille = portefeuille, masque = true) }
 
     /** 16 décembre (capture de l'utilisateur, 11 h 22) : grand widget, une case, la bourse ; la météo ne prend plus tout. */
     @Test fun vivantGrandBourse() {
