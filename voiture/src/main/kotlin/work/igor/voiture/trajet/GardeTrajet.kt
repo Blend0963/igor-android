@@ -15,6 +15,7 @@ object GardeTrajet {
         "fuel" to t.fuelLitres, "accel" to t.harshAccelerations, "brake" to t.harshBrakings,
         "overRev" to t.overRevs, "coldOverRev" to t.coldOverRevs, "crank" to t.crankVoltage,
         "t0100" to t.zeroTo100Seconds, "t80120" to t.eightyTo120Seconds,
+        "sharp" to t.sharpAccelSeconds, "firm" to t.firmBrakeSeconds, "highRpm" to t.highRpmSeconds, "fast" to t.fastSeconds,
     ).joinToString(";") { (k, v) -> "$k=${v ?: ""}" }
 
     /** Null quand le texte est abîmé : mieux vaut perdre un trajet que faire tomber le service. */
@@ -32,6 +33,9 @@ object GardeTrajet {
             overRevs = i("overRev"), coldOverRevs = i("coldOverRev"), crankVoltage = dn("crank"),
             zeroTo100Seconds = dn("t0100"), eightyTo120Seconds = dn("t80120"),
             fuelRateLh = null, fuelL100 = null,
+            // Absents d'une garde écrite avant la note au temps : zéro
+            sharpAccelSeconds = dn("sharp") ?: 0.0, firmBrakeSeconds = dn("firm") ?: 0.0,
+            highRpmSeconds = dn("highRpm") ?: 0.0, fastSeconds = dn("fast") ?: 0.0,
         )
     }.getOrNull()
 }

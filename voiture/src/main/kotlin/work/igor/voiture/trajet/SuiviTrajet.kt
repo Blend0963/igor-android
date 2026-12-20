@@ -172,6 +172,10 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         var freinages = 0
         var surregimes = 0
         var surregimesAFroid = 0
+        var secondesVives = 0.0
+        var secondesAppuyees = 0.0
+        var secondesHautRegime = 0.0
+        var secondesRapides = 0.0
         var zeroCent: Double? = null
         var quatreVingtCentVingt: Double? = null
         var debitLh: Double? = null
@@ -211,6 +215,7 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
             val avant = derniereVitesse
             derniereVitesse = t to v
             vitesseMax = max(vitesseMax, v)
+            val acceleration = evenements(t, v)
             if (avant != null) {
                 val dt = (t - avant.first) / 1000.0
                 if (dt in 0.0..TROU_MAX_S) {
@@ -218,20 +223,25 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
                     val moteurTourne = (valeurs[REGIME] ?: 0.0) >= REGIME_TOURNANT
                     if (v < 1 && avant.second < 1) { if (moteurTourne) secondesRalenti += dt } else secondesRoulees += dt
                     chronos(avant.first, avant.second, t, v)
+                    if (acceleration != null && acceleration > ACCELERATION_VIVE) secondesVives += dt
+                    if (acceleration != null && acceleration < -FREINAGE_APPUYE) secondesAppuyees += dt
+                    if (v >= 1 && (valeurs[REGIME] ?: 0.0) > HAUT_REGIME) secondesHautRegime += dt
+                    if ((avant.second + v) / 2 > RAPIDE_KMH) secondesRapides += dt
                 }
             }
-            evenements(t, v)
         }
 
-        private fun evenements(t: Long, v: Double) {
+        /** Compte les événements brusques ; rend l'accélération sur la dernière seconde (m/s²), null sans fenêtre stable. */
+        private fun evenements(t: Long, v: Double): Double? {
             fenetre.addLast(t to v)
             while (fenetre.size > 2 && t - fenetre[1].first >= 1000) fenetre.removeFirst()
             val (t0, v0) = fenetre.first()
             val dt = (t - t0) / 1000.0
-            if (dt < 0.8 || dt > 3) return
+            if (dt < 0.8 || dt > 3) return null
             val acceleration = (v - v0) / 3.6 / dt  // m/s²
             if (acceleration > ACCELERATION_BRUSQUE && passe(derniereAccelerationMs, t)) { accelerations++; derniereAccelerationMs = t }
             if (acceleration < -FREINAGE_BRUSQUE && passe(dernierFreinageMs, t)) { freinages++; dernierFreinageMs = t }
+            return acceleration
         }
 
         private fun passe(dernier: Long?, t: Long) = dernier == null || t - dernier > ANTI_REBOND_MS
@@ -295,6 +305,8 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
                 fuelRateLh = debit,
                 fuelL100 = if (debit != null && vitesse >= 5) debit / vitesse * 100 else null,
                 paused = enPause,
+                sharpAccelSeconds = secondesVives, firmBrakeSeconds = secondesAppuyees,
+                highRpmSeconds = secondesHautRegime, fastSeconds = secondesRapides,
             )
         }
 
@@ -313,6 +325,10 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
                 surregimesAFroid = t.coldOverRevs
                 zeroCent = t.zeroTo100Seconds
                 quatreVingtCentVingt = t.eightyTo120Seconds
+                secondesVives = t.sharpAccelSeconds
+                secondesAppuyees = t.firmBrakeSeconds
+                secondesHautRegime = t.highRpmSeconds
+                secondesRapides = t.fastSeconds
             }
         }
     }
@@ -370,6 +386,11 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
 
         const val ACCELERATION_BRUSQUE = 2.7   // m/s² : un 2.0 HDi à fond fait environ 3
         const val FREINAGE_BRUSQUE = 3.5       // m/s²
+        /** La conduite vive, comptée en temps pour la note : une estimation, à caler sur de vrais trajets. */
+        const val ACCELERATION_VIVE = 1.5      // m/s² : 0 à 100 km/h en moins de 19 s
+        const val FREINAGE_APPUYE = 2.5        // m/s²
+        const val HAUT_REGIME = 2_800.0        // tr/min : un diesel est économe entre 1 500 et 2 500
+        const val RAPIDE_KMH = 130.0
         private const val ANTI_REBOND_MS = 3_000L
         const val SURREGIME = 3_800.0
         const val SURREGIME_A_FROID = 2_500.0

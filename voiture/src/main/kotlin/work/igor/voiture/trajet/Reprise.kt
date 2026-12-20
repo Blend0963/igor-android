@@ -190,6 +190,8 @@ object Reprise {
         harshAccelerations = a.harshAccelerations + b.harshAccelerations, harshBrakings = a.harshBrakings + b.harshBrakings,
         overRevs = a.overRevs + b.overRevs, coldOverRevs = a.coldOverRevs + b.coldOverRevs,
         crankVoltage = a.crankVoltage ?: b.crankVoltage,
+        sharpAccelSeconds = a.sharpAccelSeconds + b.sharpAccelSeconds, firmBrakeSeconds = a.firmBrakeSeconds + b.firmBrakeSeconds,
+        highRpmSeconds = a.highRpmSeconds + b.highRpmSeconds, fastSeconds = a.fastSeconds + b.fastSeconds,
         zeroTo100Seconds = listOfNotNull(a.zeroTo100Seconds, b.zeroTo100Seconds).minOrNull(),
         eightyTo120Seconds = listOfNotNull(a.eightyTo120Seconds, b.eightyTo120Seconds).minOrNull(),
     )
