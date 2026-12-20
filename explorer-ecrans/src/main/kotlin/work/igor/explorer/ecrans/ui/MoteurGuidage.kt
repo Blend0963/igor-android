@@ -34,6 +34,7 @@ import work.igor.commun.explorer.IgorPourExplorer
 import work.igor.commun.explorer.PointGeo
 import work.igor.explorer.ecrans.carte.PositionCarte
 import work.igor.explorer.ecrans.etat.SessionGuidage
+import work.igor.explorer.ecrans.etat.PlacesGuidage
 import work.igor.commun.explorer.guidage.ChoixVoix
 import work.igor.commun.explorer.guidage.RefusVoix
 import work.igor.commun.explorer.guidage.Synthese
@@ -78,17 +79,24 @@ fun MoteurGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
  */
 object MoteurDeFond {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var session: SessionGuidage? = null
+    // Une session par application : Explorer et Igor Sport ne se prennent ni ne s'arrêtent leur guidage (PlacesGuidage).
+    private val places = PlacesGuidage<SessionGuidage>({ it.finie }, { it.termine() })
+    /** L'état rendu à Explorer (par [etat]) : il désigne la place d'Explorer ; tout autre état est celui d'Igor Sport. */
+    private var etatExplorer: ExplorerEtat? = null
 
-    /** L'état d'Explorer d'un écran qui s'ouvre : celui de la session en cours (un guidage qui continue), sinon [nouvel]. */
-    fun etat(nouvel: () -> ExplorerEtat): ExplorerEtat = session?.takeIf { !it.finie }?.etat ?: nouvel()
+    /**
+     * L'état d'Explorer qui s'ouvre : celui de sa session en cours (un guidage qui continue), sinon [nouvel]. Jamais
+     * celui d'Igor Sport (retour du 20 décembre : la carte rouverte par la voiture restait en mode Sport, sans GPS).
+     */
+    fun etat(nouvel: () -> ExplorerEtat): ExplorerEtat =
+        (places.en(PlacesGuidage.Place.EXPLORER)?.etat ?: nouvel()).also { etatExplorer = it }
 
     internal fun session(contexte: Context, etat: ExplorerEtat, geo: Geo, igor: IgorPourExplorer?): SessionGuidage {
-        session?.let { s ->
-            if (!s.finie && s.etat === etat) return s
-            // Un autre état (ne devrait pas arriver : l'écran prend celui de la session) : un seul moteur à la fois.
-            s.termine()
-        }
+        val place = if (etat === etatExplorer) PlacesGuidage.Place.EXPLORER else PlacesGuidage.Place.SPORT
+        return places.pour(place, { it.etat === etat }) { nouvelle(contexte, etat, geo, igor, place == PlacesGuidage.Place.EXPLORER) }
+    }
+
+    private fun nouvelle(contexte: Context, etat: ExplorerEtat, geo: Geo, igor: IgorPourExplorer?, explorer: Boolean): SessionGuidage {
         val app = contexte.applicationContext
         val telephone = ParleurAndroid(app)
         val memoire = MemoireAndroid(app)
@@ -115,8 +123,8 @@ object MoteurDeFond {
             },
             positionDeFond = position::allume,
             surFin = { position.allume(false); telephone.ferme() },
+            publieGuidage = explorer,
         )
-        session = s
         return s
     }
 }
