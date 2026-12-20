@@ -313,7 +313,7 @@ fun MontrePage(onRetour: () -> Unit) {
                 val copie = runCatching { presse?.setPrimaryClip(android.content.ClipData.newPlainText("Diagnostic de la montre", texte)) }.isSuccess
                 // Android 13 et plus montre lui-même que c'est copié.
                 if (copie && android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(ctx, "Diagnostic copié", android.widget.Toast.LENGTH_SHORT).show()
-            }) { diagnosticOuvert = false }
+            }, { diagnosticOuvert = false }, economie = !BatterieIgor.exemptee(ctx), onExempter = { BatterieIgor.demander(ctx) })
         } else Box(Modifier.weight(1f).fillMaxWidth()) {
             MontreReglagesVue(etat, c.reglages, c.site, System.currentTimeMillis(), zone, ActionsMontre(
                 onReglages = { r -> c.reglages = r; Montre.reglages(ctx, r) },

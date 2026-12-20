@@ -50,6 +50,9 @@ import work.igor.connect.contrat.VersConnect
 import work.igor.connect.contrat.Wire
 import work.igor.telephone.Site
 import java.io.File
+import work.igor.commun.montre.EtapeSynchro
+import work.igor.commun.montre.EtatSynchro
+import work.igor.commun.montre.etapeSynchro
 
 /** Ce que l'application sait de la montre, pour les pages et les réglages. */
 data class EtatMontre(
@@ -67,9 +70,17 @@ data class EtatMontre(
     val enCharge: Boolean? = null,
     /** La version du micrologiciel annoncée par la montre (« 15.20 ») ; null : inconnue. */
     val micrologiciel: String? = null,
+    /** Les fichiers que Connect garde encore pour Igor ; null : inconnu (Connect d'avant). */
+    val fichiersConnect: Int? = null,
 ) {
     /** Ce qui part au site (`POST montre/etat`). */
     fun pourSite() = EtatSiteMontre(batterie, enCharge, derniereSynchro, micrologiciel, nom)
+
+    /** L'étape où attendent les données (croquis 145) ; un arrêt de la file compte comme un échec d'envoi récent. */
+    fun etape(maintenant: Long): EtapeSynchro = etapeSynchro(maintenant, EtatSynchro(
+        installee, liee, nom != null || derniereSynchro != null, derniereSynchro, fichiersConnect,
+        file.enAttente, file.dernierEnvoi, if (file.arret != null) maintenant else null,
+    ))
 }
 
 /**
@@ -334,7 +345,8 @@ object Montre {
             is Etat -> {
                 val avant = _etat.value
                 _etat.value = avant.copy(connectee = m.connectee, nom = m.nom ?: avant.nom, batterie = m.batterie, derniereSynchro = m.derniereSynchro ?: avant.derniereSynchro, direct = m.direct,
-                    enCharge = m.enCharge, micrologiciel = m.micrologiciel?.take(EtatSiteMontre.TEXTE_MAX) ?: avant.micrologiciel)
+                    enCharge = m.enCharge, micrologiciel = m.micrologiciel?.take(EtatSiteMontre.TEXTE_MAX) ?: avant.micrologiciel,
+                    fichiersConnect = m.enAttente?.coerceIn(0, 100_000))
                 appli?.let { AlertesMontre.veille(it).verifie() }
                 portee.launch { runCatching { envoieEtat() } }
             }

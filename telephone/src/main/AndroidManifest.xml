@@ -16,6 +16,8 @@
     <!-- La position suivie par la connexion permanente (Android 14 et plus), si elle est activée et autorisée. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Croquis 145 : la synchronisation de la montre tenue ; l'exemption est proposée dans le Diagnostic de la montre. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Les messages d'Igor (demandée depuis les réglages, Android 13 et plus). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Les ordres : allumer l'écran, remettre Igor devant. -->

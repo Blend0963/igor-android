@@ -145,6 +145,8 @@ class EssaiActivity : Activity() {
             else -> "appairée, pas à portée"
         }, etat.connectee)
         etat.batterie?.let { ligne("Batterie de la montre", "$it %", it > 15) }
+        val economie = !Batterie.exemptee(this)
+        ligne("Économie de batterie", if (economie) "active : Android peut arrêter Connect" else "Connect exemptée", !economie)
         etat.derniereSynchro?.let { texte("Dernière synchronisation : ${heure(it)}", 14f, PALE) }
         val derniers = connect.journal.derniers(5)
         if (derniers.isNotEmpty()) {
@@ -153,6 +155,7 @@ class EssaiActivity : Activity() {
         }
 
         bouton(if (appairee) "Appairer une autre montre" else "Appairer la montre") { appairer() }
+        if (economie) bouton("Exempter de l'économie de batterie") { Batterie.demander(this) }
         bouton("Synchroniser") {
             connect.pilote.recevoir(Synchroniser)
             message = if (etat.connectee) "Synchronisation demandée." else "La montre n'est pas à portée : elle sera synchronisée à son retour."
