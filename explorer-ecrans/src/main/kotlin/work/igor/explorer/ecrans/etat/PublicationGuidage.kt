@@ -16,6 +16,7 @@ import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Etape
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.VoiesTroncon
+import work.igor.commun.explorer.guidage.PrixPeages
 import work.igor.commun.explorer.guidage.AlerteRadar
 import work.igor.commun.explorer.guidage.Annonce
 import work.igor.commun.explorer.guidage.Geodesie
@@ -289,7 +290,11 @@ object ConversionGuidage {
             out += PointDevant(SortePoint.Bouchon, max(0.0, de - ici).roundToInt(),
                 if (fort) (if (b.retardS >= 60) "+${(b.retardS / 60.0).roundToInt()} min" else "bouchon") else "ralenti", long = long(de, a), niveau = if (fort) 2 else 1)
         }
-        p.itineraire.peages.forEach { s -> listOf(s.debut, s.fin).forEach { i -> val a = p.aIndice(i); if (a > ici - PEAGE_DERRIERE_M) out += PointDevant(SortePoint.Peage, (a - ici).roundToInt(), "péage") } }
+        // Croquis 147 : le prix de chaque gare (HERE), sinon l'estimation du téléphone à la sortie de la portion.
+        PrixPeages.peages(p).forEach { g ->
+            if (g.a > ici - PEAGE_DERRIERE_M) out += PointDevant(SortePoint.Peage, (g.a - ici).roundToInt(), nom(g.nom, "péage"),
+                prix = g.prix?.let { (it * 100).roundToInt() / 100.0 }?.takeIf { it in 0.0..1000.0 }, estime = if (g.prix != null) g.estime else null)
+        }
         g.meteo?.zones?.forEach { z ->
             if (z.b <= ici) return@forEach
             out += PointDevant(SortePoint.Meteo, max(0.0, z.a - ici).roundToInt(), nom(z.nom, "météo"), long = long(z.a, z.b),

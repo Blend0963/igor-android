@@ -101,6 +101,13 @@ object Lecture {
                 (l as? JsonObject)?.let { Correspondance(it.s("mode").orEmpty(), it.s("dep").orEmpty(), it.s("kind").orEmpty(), it.s("name").orEmpty()) }
             },
             transports = detailTransports(o),
+            garesPeage = o.arr("toll_gares").take(20).mapNotNull { g ->
+                val x = g as? JsonObject ?: return@mapNotNull null
+                val eur = x.n("eur")?.takeIf { it.isFinite() && it in 0.0..1000.0 } ?: return@mapNotNull null
+                val lat = x.n("lat")?.takeIf { it.isFinite() && it in -90.0..90.0 } ?: return@mapNotNull null
+                val lon = x.n("lon")?.takeIf { it.isFinite() && it in -180.0..180.0 } ?: return@mapNotNull null
+                GarePeage(eur, PointGeo(lat, lon), x.s("nom").orEmpty().trim().take(40))
+            },
         )
     }
 

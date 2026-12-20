@@ -64,7 +64,8 @@ import work.igor.commun.Delivery
  *                      "c" radar   : rien d'autre
  *                      "f" station : prix ? nombre 0 à 10 ; lat ? et lon ? (ensemble ou pas du tout)
  *                      "j" bouchon : long ? mètres ; niveau ? entier 1 ou 2
- *                      "p" péage   : rien d'autre
+ *                      "p" péage   : prix ? nombre 0 à 1000 (la gare, HERE, ou l'estimation du téléphone) ; estime ? booléen
+ *                                    (croquis 147 ; un site d'avant la 0.98 les refuse : TrameGuidageWire.sansPrixPeage)
  *                      "w" météo   : long ? mètres ; sorte ? "rain" | "snow" | "ice" | "fog" | "storm" | "wind" ; conseil ? texte(60)
  *                      "e" étape   : rien d'autre
  *   meteoArrivee ? { temp ! entier -80 à 60, texte ! texte(40), condition ? chaîne ^[a-z0-9-]{1,24}$ (refusée sinon) }
@@ -184,10 +185,12 @@ data class PointDevant(
     val sorte: String? = null,
     /** Météo : le conseil. */
     val conseil: String? = null,
-    /** Station : le prix du litre. */
+    /** Station : le prix du litre. Péage : le prix de la gare, en euros. */
     val prix: Double? = null,
     val lat: Double? = null,
     val lon: Double? = null,
+    /** Péage : le prix est l'estimation du téléphone (« ≈ »), pas celui de HERE. */
+    val estime: Boolean? = null,
 )
 
 /** Le temps qu'il fera à l'arrivée. */
@@ -242,6 +245,11 @@ data class TrameGuidage(
     val itineraires: OffreItineraires? = null,
     val dire: PhraseTrame? = null,
 )
+
+/** Le site a refusé le prix des péages (avant la 0.98) : les trames partent sans, jusqu'à la fin du guidage. */
+object GuidageAncienSite {
+    @Volatile var sansPrixPeage: Boolean = false
+}
 
 /** Ce que l'envoi d'une trame a donné : combien d'autoradios écoutent (0 : le téléphone garde la voix), et le sort de l'envoi. */
 data class Recu(val autoradios: Int, val envoi: Delivery = Delivery.Done)
@@ -319,6 +327,13 @@ object TrameGuidageWire {
      * (jamais le virage ni la phrase). Null quand la trame sort du contrat (une borne passée, un nombre qui
      * n'en est pas un, encore trop grosse sans ses points) : ce qui part est toujours lisible par [read].
      */
+    /** La trame porte un prix ou une estimation sur un péage (ce qu'un site d'avant la 0.98 refuse). */
+    fun aPrixPeage(t: TrameGuidage): Boolean = t.devant.any { it.t == SortePoint.Peage && (it.prix != null || it.estime != null) }
+
+    /** La même trame sans prix ni estimation de péage, pour un site d'avant la 0.98 (qui répond 400). */
+    fun sansPrixPeage(t: TrameGuidage): TrameGuidage =
+        t.copy(devant = t.devant.map { if (it.t == SortePoint.Peage) it.copy(prix = null, estime = null) else it })
+
     fun body(t: TrameGuidage): ByteArray? {
         if (t.devant.size > MAX_DEVANT) return null
         var devant = t.devant
@@ -412,7 +427,7 @@ object TrameGuidageWire {
         if (t.devant.isNotEmpty()) o("devant", JsonArray(t.devant.map { p ->
             objet {
                 brut("t", p.t.lettre); n("m", p.m); t("nom", p.nom, 40); n("long", p.long); n("niveau", p.niveau); brut("sorte", p.sorte)
-                tf("conseil", p.conseil, 60); n("prix", p.prix); n("lat", p.lat); n("lon", p.lon)
+                tf("conseil", p.conseil, 60); n("prix", p.prix); n("lat", p.lat); n("lon", p.lon); p.estime?.let { b("estime", it) }
             }
         }))
         o("meteoArrivee", t.meteoArrivee?.let { w -> objet { n("temp", w.temp); t("texte", w.texte, 40); brut("condition", w.condition) } })
@@ -585,7 +600,8 @@ object TrameGuidageWire {
     private fun point(o: JsonObject): PointDevant {
         val sorte = SortePoint.de((o["t"] as? JsonPrimitive)?.takeIf { it.isString }?.content).oblige()
         val c = when (sorte) {
-            SortePoint.Radar, SortePoint.Peage, SortePoint.Etape -> Champs(o, "t", "m", "nom")
+            SortePoint.Radar, SortePoint.Etape -> Champs(o, "t", "m", "nom")
+            SortePoint.Peage -> Champs(o, "t", "m", "nom", "prix", "estime")
             SortePoint.Station -> Champs(o, "t", "m", "nom", "prix", "lat", "lon")
             SortePoint.Bouchon -> Champs(o, "t", "m", "nom", "long", "niveau")
             SortePoint.Meteo -> Champs(o, "t", "m", "nom", "long", "sorte", "conseil")
@@ -596,7 +612,8 @@ object TrameGuidageWire {
         return PointDevant(
             t = sorte, m = c.petit("m", -MAX_METRES, MAX_METRES).oblige(), nom = c.texte("nom", 40).oblige(), long = c.metres("long"),
             niveau = c.petit("niveau", 1, 2), sorte = c.chaine("sorte")?.also { if (it !in METEOS) refus() }, conseil = c.texte("conseil", 60),
-            prix = c.nombre("prix", 0.0, 10.0), lat = lat, lon = lon,
+            prix = c.nombre("prix", 0.0, if (sorte == SortePoint.Peage) 1_000.0 else 10.0), lat = lat, lon = lon,
+            estime = if (sorte == SortePoint.Peage) c.bool("estime") else null,
         )
     }
 

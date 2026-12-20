@@ -1,5 +1,6 @@
 package work.igor.commun
 
+import work.igor.commun.guidage.GuidageAncienSite
 import work.igor.commun.guidage.Recu
 import work.igor.commun.guidage.TrameGuidage
 import work.igor.commun.guidage.TrameGuidageWire
@@ -556,8 +557,17 @@ class SiteClient(
      * Une panne du réseau se lève comme pour les envois voisins.
      */
     suspend fun sendGuidage(t: TrameGuidage): Recu {
-        val body = TrameGuidageWire.body(t) ?: return Recu(0, Delivery.Failed("Trame de guidage hors du contrat."))
-        val a = signed("POST", "/site/app/guidage", body)
+        // Croquis 147 : un site d'avant la 0.98 refuse le prix des péages (400) ; la trame repart sans, et le téléphone
+        // s'en souvient jusqu'à la fin du guidage (une trame sans guidage remet à zéro).
+        if (!t.guide) GuidageAncienSite.sansPrixPeage = false
+        val envoyee = if (GuidageAncienSite.sansPrixPeage) TrameGuidageWire.sansPrixPeage(t) else t
+        val body = TrameGuidageWire.body(envoyee) ?: return Recu(0, Delivery.Failed("Trame de guidage hors du contrat."))
+        var a = signed("POST", "/site/app/guidage", body)
+        if (a.status == 400 && TrameGuidageWire.aPrixPeage(envoyee)) {
+            GuidageAncienSite.sansPrixPeage = true
+            val sans = TrameGuidageWire.body(TrameGuidageWire.sansPrixPeage(envoyee)) ?: return Recu(0, Delivery.Failed("Trame de guidage hors du contrat."))
+            a = signed("POST", "/site/app/guidage", sans)
+        }
         if (a.status == 409) return Recu(0, Delivery.Failed("Un autre téléphone guide déjà."))
         val envoi = delivery(a)
         return if (envoi == Delivery.Done) Recu(TrameGuidageWire.recu(a.body), envoi) else Recu(0, envoi)
