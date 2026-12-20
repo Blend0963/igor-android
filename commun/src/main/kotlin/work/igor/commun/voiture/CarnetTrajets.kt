@@ -147,8 +147,11 @@ sealed interface Envoi {
 class ClientTrajets(private val porte: Porte) {
     suspend fun envoie(part: PartTelephone): Envoi {
         val corps = part.json() ?: return Envoi.Refuse("Ce trajet sort des bornes du site.")
-        return envoi(porte.appel("POST", CHEMIN, corps.encodeToByteArray()))
+        return envoieCorps(corps)
     }
+
+    /** Une part déjà mise en forme ([PartTelephone.json]), gardée dans la [FileTrajets]. */
+    suspend fun envoieCorps(corps: String): Envoi = envoi(porte.appel("POST", CHEMIN, corps.encodeToByteArray()))
 
     suspend fun page(avant: Long? = null, n: Int = 20): PageTrajets {
         val q = (avant?.takeIf { it >= 0 }?.let { "avant=$it&" } ?: "") + "n=${n.coerceIn(1, 100)}"

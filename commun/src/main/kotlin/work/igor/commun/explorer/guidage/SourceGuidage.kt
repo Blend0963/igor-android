@@ -12,4 +12,9 @@ object SourceGuidage {
      * autoradio : Explorer y tourne dans le même processus) et la mesure fraîche ; null sinon (un téléphone). Sert à l'estime dans un tunnel (sans GPS, le repère avance à cette vitesse sur l'itinéraire).
      */
     @Volatile var vitesseReelle: (() -> Double?)? = null
+    /**
+     * La part du téléphone d'un trajet guidé en voiture, à la fin du guidage (croquis 147, B) : l'application la range
+     * dans sa file vers le carnet des trajets et le dit par une notification. null : personne ne la prend.
+     */
+    @Volatile var finDeTrajet: ((work.igor.commun.voiture.PartTelephone) -> Unit)? = null
 }

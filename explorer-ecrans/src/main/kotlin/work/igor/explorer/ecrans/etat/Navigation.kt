@@ -501,6 +501,10 @@ class Navigation(
         limiteur.nouveauTrajet()
         val voiture = o.route.mode == "car"
         guide = Guide(Parcours(o.route), d, debutTrajet, voiture, dits)
+        // La part du téléphone pour le carnet des trajets : en voiture seulement ; un nouveau départ ferme la précédente.
+        finitPart(arrive = false)
+        partTelephone = if (voiture) work.igor.commun.voiture.PartGuidee(d.nom.takeIf { it.isNotBlank() && it != "destination" }, o.route.peageEur) else null
+        arriveeVue = false
         estime.oublie()
         long = longsChoix[indice]
         meteo = null
@@ -571,7 +575,19 @@ class Navigation(
     private var destinationEcrite = false
     private var aChercher = false
 
+    /** La part du téléphone du trajet guidé en cours (carnet des trajets) ; null : pas en voiture. */
+    private var partTelephone: work.igor.commun.voiture.PartGuidee? = null
+    private var arriveeVue = false
+
+    /** La part du trajet guidé part au carnet (par l'application), une seule fois. */
+    private fun finitPart(arrive: Boolean) {
+        val p = partTelephone ?: return
+        partTelephone = null
+        p.termine(horloge(), arrive)?.let { part -> runCatching { SourceGuidage.finDeTrajet?.invoke(part) } }
+    }
+
     private fun arrete(silencieux: Boolean = false) {
+        finitPart(arriveeVue)
         gu.confirmeArret.value = false
         if (guide == null && !gu.actif.value) { videChoix(); return }
         // La destination de la voiture n'est effacée côté site que si un guidage l'y avait écrite.
@@ -632,6 +648,8 @@ class Navigation(
         if (cale != null && estimeeMontree) { if (!cale.cale && !enVoiture) carte.positionCalee(null); estimeeMontree = false }
         // Un relevé impossible pour une voiture (GardeVoiture) : la flèche ne le suit pas (Caleur), le tracé pâli non plus.
         val jete = cale?.sorte == SorteGarde.JETEE
+        // Le tracé du carnet : les vrais relevés seulement, pas ceux que la garde de la voiture a jetés.
+        if (!estimee && !jete) partTelephone?.position(p.point, p.instant)
         if (transports.actif) { if (!estimee) enTransports(p, portee); return }
         val g = guide ?: return
         val maintenant = horloge()
@@ -699,7 +717,7 @@ class Navigation(
                 aEcrire = it_.destination.value?.let { d -> DestinationTexte.ecris(d.copy(eviter = option?.evite.orEmpty().filter { it in setOf("motorways", "tollRoads", "ferries") })) }
                 recalcule(portee, p.point, quiet = true)
             }
-            Evenement.ARRIVEE -> portee.launch { delay(4000); if (guide === g) arrete() }
+            Evenement.ARRIVEE -> { arriveeVue = true; portee.launch { delay(4000); if (guide === g) arrete() } }
             Evenement.PARKINGS -> portee.launch { parkings(g.destination) }
             Evenement.PAUSE -> {
                 gu.pause.value = "Vous roulez depuis près de 2 heures · une pause ?"
