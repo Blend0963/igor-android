@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +52,9 @@ internal fun BilanPage(client: ClientSport) {
 /** Le bilan d'une année, tel que le site l'a calculé. */
 @Composable
 fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    // Pliant ouvert ou tablette : la colonne reste à la largeur de lecture, centrée.
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = work.igor.telephone.READING).fillMaxWidth().padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
             listOf(annee - 1, annee).plus(if (annee < LocalDate.now().year) listOf(annee + 1) else emptyList()).forEach { a ->
                 Puce(a.toString(), a == annee) { onAnnee(a) }
@@ -103,5 +106,6 @@ fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Uni
                 }
             }
         }
+    }
     }
 }
