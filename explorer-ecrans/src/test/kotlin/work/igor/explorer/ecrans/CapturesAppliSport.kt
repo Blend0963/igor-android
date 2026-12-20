@@ -37,6 +37,15 @@ import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.sport.appli.AppliIgorSport
 import work.igor.explorer.ecrans.sport.appli.EtatAppliSport
+import work.igor.explorer.ecrans.sport.appli.EtatSorties
+import work.igor.commun.sorties.AbriSortie
+import work.igor.commun.sorties.EtapeSortie
+import work.igor.commun.sorties.FicheSortie
+import work.igor.commun.sorties.Filtres
+import work.igor.commun.sorties.LieuSortie
+import work.igor.commun.sorties.ListeSorties
+import work.igor.commun.sorties.Sortie
+import work.igor.commun.sorties.SportSortie
 import work.igor.explorer.ecrans.sport.appli.SeanceOuverte
 import work.igor.explorer.ecrans.ui.ActionsExplorer
 import work.igor.explorer.ecrans.ui.ContexteExplorer
@@ -119,9 +128,10 @@ private fun explorer(): ExplorerEtat {
 }
 
 @Composable
-private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean = false) {
+private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean = false, sorties: (EtatSorties.() -> Unit)? = null) {
     val a = EtatAppliSport { jour }
     a.onglet.value = onglet
+    sorties?.let { a.sortiesOuvertes.value = true; a.sortiesEtat.it() }
     if (pistes) { a.ongletCollection.value = OngletCollection.PISTES; a.collection.value = kotlinx.coroutines.runBlocking { SportFactice().collection() } }
     if (ouverte) a.ouverte.value = SeanceOuverte(seances[0], null, seances[0].apercu, (0..60).map { 900.0 + 600 * kotlin.math.sin(it / 9.0) },
         mot = kotlinx.coroutines.runBlocking { SportFactice().mot("s1") }, gain = kotlinx.coroutines.runBlocking { SportFactice().gain("s1") })
@@ -153,4 +163,43 @@ class CapturesAppliSportPliant {
     @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
     @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
     @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
+}
+
+private val sortiesVercors = listOf(
+    Sortie("osm-r101", "Tour du Mont Aiguille", "lwn", 13.4, true, true, PointGeo(44.84, 5.55), 2.1, 290, 820, "osm"),
+    Sortie("gt-1-55", "Les Crêtes du Vercors par le Grand Veymont", "Parc du Vercors", 21.0, false, true, PointGeo(44.87, 5.52), 6.4, 410, 1250, "geotrek"),
+    Sortie("osm-r102", "Sentier des Pas", "", 7.2, true, false, PointGeo(44.9, 5.6), 9.8, 140, null, "osm"),
+)
+
+private fun EtatSorties.liste() {
+    lieu.value = LieuSortie("Gresse-en-Vercors", "Isère, France", 44.9, 5.56); texte.value = "Gresse-en-Vercors"
+    recents.value = listOf(lieu.value!!, LieuSortie("Chamrousse", "Isère, France", 45.1, 5.9))
+    allure.value = 11.5
+    filtres.value = Filtres(boucle = null, loinMaxKm = 10.0)
+    liste.value = ListeSorties(sortiesVercors, listOf("© OpenStreetMap", "Geotrek"))
+}
+
+private fun EtatSorties.fiche(complet: Boolean) {
+    liste()
+    val s = if (complet) sortiesVercors[1] else sortiesVercors[2]
+    if (complet) sport.value = SportSortie.TREKKING
+    fiche.value = FicheSortie(s, boucle(44.87, 5.52), (0..80).map { if (it == 40) null else 1200.0 + 900 * kotlin.math.sin(it / 14.0) },
+        s.monteeM, s.monteeM, if (complet) 2341 else null,
+        if (complet) listOf(AbriSortie("Cabane des Aiguillettes", "cabane", PointGeo(44.86, 5.53), 350, "https://www.refuges.info/point/1"),
+            AbriSortie("Fontaine de la Grande Cabane", "pt_eau", PointGeo(44.86, 5.54), 120, null)) else emptyList(),
+        complet, listOf("© OpenStreetMap", "refuges.info"))
+    if (complet) etapes.value = listOf(EtapeSortie(1, 0.0, 7.4, 7.4, 180, null), EtapeSortie(2, 7.4, 14.1, 6.7, 170, null), EtapeSortie(3, 14.1, 21.0, 6.9, 160, null))
+}
+
+/** Croquis 145 D dans Igor Sport : la liste, le lieu à choisir, une fiche complète (trekking) et un tracé incomplet. */
+class CapturesSortiesSport {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+
+    @Test fun sortiesListe() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { liste() } }
+    @Test fun sortiesChoixDuLieu() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) {
+        texte.value = "Saint-Pierre"
+        choix.value = listOf(LieuSortie("Saint-Pierre-de-Chartreuse", "Isère, France", 45.34, 5.81), LieuSortie("Saint-Pierre", "La Réunion, France", -21.34, 55.48))
+    } }
+    @Test fun sortiesFicheTrek() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { fiche(true) } }
+    @Test fun sortiesFicheIncomplete() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { fiche(false) } }
 }

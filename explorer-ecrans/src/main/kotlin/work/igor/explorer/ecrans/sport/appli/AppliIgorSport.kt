@@ -74,6 +74,7 @@ fun AppliIgorSport(
     val onglet by appli.onglet.collectAsState()
     val ouverte by appli.ouverte.collectAsState()
     val seance = onglet == OngletSport.SEANCES && ouverte != null
+    val sorties by appli.sortiesOuvertes.collectAsState()
     LaunchedEffect(seance) { explorer.sport.epure.value = seance }
     BackHandler(enabled = onglet != OngletSport.ACCUEIL || ouverte != null) {
         if (ouverte != null) moteur.efface() else appli.onglet.value = OngletSport.ACCUEIL
@@ -103,7 +104,8 @@ fun AppliIgorSport(
                     onglet == OngletSport.CARTE -> Unit
                     else -> Box(Modifier.fillMaxSize().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
                         when (onglet) {
-                            OngletSport.ACCUEIL -> PageAccueil(appli, moteur, explorer, ctx.igor != null)
+                            OngletSport.ACCUEIL -> if (sorties) PageSorties(appli, ctx, { explorer.carte.position.value?.point }) { appli.sortiesOuvertes.value = false }
+                                else PageAccueil(appli, moteur, explorer, ctx.igor != null)
                             OngletSport.SEANCES -> PageSeances(appli, moteur)
                             OngletSport.CASIER -> PageCasier(appli, moteur, ctx)
                             OngletSport.COLLECTION -> PageCollection(appli, moteur, explorer)
@@ -112,7 +114,7 @@ fun AppliIgorSport(
                     }
                 }
             }
-            BarreOnglets(onglet) { o -> if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }
+            BarreOnglets(onglet) { o -> appli.sortiesOuvertes.value = false; if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }
         }
     }
 }
@@ -176,6 +178,7 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
             }
         }
         avis?.let { a -> TexteCourant(a, TeintesAppli.pale, 14.sp, col.padding(top = 10.dp)) }
+        if (appaire) EntreeSorties(col.fillMaxWidth().padding(top = 12.dp)) { appli.sortiesOuvertes.value = true }
         Row(col.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             (collection ?: donnees?.collection)?.let { c -> TuileSaison(c, Modifier.weight(1f)) { appli.onglet.value = OngletSport.COLLECTION } }
             (territoire ?: donnees?.territoire)?.let { t ->

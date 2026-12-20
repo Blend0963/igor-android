@@ -206,6 +206,8 @@ interface SportPourAppli {
     suspend fun mot(seance: String): work.igor.commun.montre.MotIgor? = null
     /** Le territoire que la séance a découvert la première ; null : inconnu. */
     suspend fun gain(seance: String): work.igor.commun.montre.GainTerritoire? = null
+    /** Les Sorties (croquis 145 D), par la porte de la carte ; null : pas appairé (captures). */
+    val sorties: work.igor.commun.sorties.ClientSorties? get() = null
 }
 
 class SportDuSite(private val porte: Porte) : SportPourAppli {
@@ -223,6 +225,7 @@ class SportDuSite(private val porte: Porte) : SportPourAppli {
     override suspend fun logo(marque: String) = sport.logo(marque)
     override suspend fun mot(seance: String) = sport.mot("seance", seance)
     override suspend fun gain(seance: String) = sport.gainSeance(seance)
+    override val sorties = work.igor.commun.sorties.ClientSorties(porte)
 
     override suspend fun marques(debut: String): List<MarqueProposee> {
         val q = debut.trim().take(60).takeIf { it.length >= 2 } ?: return emptyList()
