@@ -357,6 +357,26 @@ class SiteClient(
     }
 
     /**
+     * La carte du tracé d'un trajet (igor-geo `POST /geo/trace.png`, croquis 147) : l'image PNG, ou null (pas de jeton
+     * Mapbox, droit refusé, réponse illisible). Une erreur de réseau reste une exception.
+     */
+    suspend fun carteTrace(trace: List<work.igor.commun.explorer.PointGeo>): ByteArray? {
+        val body = work.igor.commun.voiture.CarteTrace.corps(trace) ?: return null
+        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        val path = work.igor.commun.voiture.CarteTrace.CHEMIN
+        for (attempt in 0..1) {
+            val headers = Protocol.headers(signer, id, "POST", site.host, path, body, clock() + clockOffset)
+            val a = transport.exchange("POST", site.base + path, headers, body, "application/json")
+            if (a.status == 401 && attempt == 0) {
+                val serverTime = clockRefusal(a.bytes.decodeToString())
+                if (serverTime != null) { clockOffset = serverTime - clock(); continue }
+            }
+            return work.igor.commun.voiture.CarteTrace.image(a)
+        }
+        return null
+    }
+
+    /**
      * The changes of state as they happen. Ends when the site closes the
      * stream; the caller then reads everything again and opens it anew.
      */
