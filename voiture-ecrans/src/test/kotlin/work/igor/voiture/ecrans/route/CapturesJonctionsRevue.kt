@@ -94,6 +94,14 @@ abstract class CapturesJonctionsRevue(config: DeviceConfig, private val l: Int, 
         Triple("présélection, à gauche", JonctionTrame("preselection", 200, angle = -90, codeVoies = "l*l,s,r"), v("arrow-left-top", "Tournez à gauche")),
         Triple("présélection, à droite", JonctionTrame("preselection", 200, angle = 90, codeVoies = "l,s,s,sr*r"), v("arrow-right-top", "Tournez à droite")),
     )
+    @Test fun a13_carrefourReel() = paire(
+        Triple("carrefour réel, à gauche à -75°", JonctionTrame("carrefour", 150, angle = -75), v("arrow-left-top", "Tournez à gauche")),
+        Triple("carrefour réel, à droite à 110°", JonctionTrame("carrefour", 150, angle = 110), v("arrow-right-top", "Tournez à droite")),
+    )
+    @Test fun a14_carrefourReel2() = paire(
+        Triple("carrefour réel, à droite à 70°", JonctionTrame("carrefour", 150, angle = 70), v("arrow-right-top", "Tournez à droite")),
+        Triple("carrefour réel, à gauche à -120°", JonctionTrame("carrefour", 150, angle = -120), v("arrow-left-top", "Tournez à gauche")),
+    )
 }
 
 private fun gabarit(largeur: Int, hauteur: Int, dpi: Int, densite: Density) = DeviceConfig.NEXUS_7.copy(

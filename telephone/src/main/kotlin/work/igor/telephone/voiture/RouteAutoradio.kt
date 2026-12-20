@@ -237,7 +237,7 @@ object RouteAutoradio {
         val t = pilote.tour(
             EntreeRoute(
                 maintenant = a, voiture = e, lien = lien, telephonePresent = hote.telephonePresent(), releve = releve, limiteHorsTrajet = limiteSeule,
-                voix = modeVoix(), wazeInstalle = r.wazeInstalle, largeurPx = app.resources.displayMetrics.widthPixels,
+                voix = modeVoix(), wazeInstalle = r.wazeInstalle, maison = RepriseAutoradio.favoriMaison(maison), largeurPx = app.resources.displayMetrics.widthPixels,
                 relaisPermis = releve != null, prixLitre = hote.prixLitre(), moteur = r.moteur, reprise = pas, horsLigneDepuis = horsLigneDepuis,
                 echeances = hote.echeances(), stations = stations, consigneEnCours = consigne,
                 croquisCarrefours = Interrupteur.SansCroquisCarrefours !in r.allumes,

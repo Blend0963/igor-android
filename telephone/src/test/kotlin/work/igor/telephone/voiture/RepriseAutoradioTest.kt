@@ -51,4 +51,10 @@ class RepriseAutoradioTest {
         assertNull(RepriseAutoradio.phrase(p, ModeVoix.TOUT, appel = true))
         assertNull(RepriseAutoradio.phrase(p.copy(direQuestion = false), ModeVoix.TOUT, appel = false))
     }
+
+    /** Retour du 20 décembre 2026 : le bouton Maison de l'autoradio restait grisé, la maison ne lui était jamais donnée. */
+    @Test fun `the home button gets the home zone`() {
+        assertEquals(work.igor.voiture.guidage.Favori("Maison", 48.9, 2.3), RepriseAutoradio.favoriMaison(PointGeo(48.9, 2.3)))
+        assertEquals(null, RepriseAutoradio.favoriMaison(null))
+    }
 }
