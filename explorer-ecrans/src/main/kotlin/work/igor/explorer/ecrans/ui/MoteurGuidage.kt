@@ -172,7 +172,7 @@ private class PositionDeFond(private val contexte: Context, private val etat: Ex
 
 /** Les choix du guidage (voix, carburant, mode, évitements), gardés dans les préférences de l'appareil. */
 private class MemoireAndroid(contexte: Context) : Memoire {
-    private val prefs = contexte.getSharedPreferences("explorer_guidage", Context.MODE_PRIVATE)
+    private val prefs = contexte.getSharedPreferences(work.igor.commun.guidage.ItineraireGarde.PREFS, Context.MODE_PRIVATE)
     override fun lis(cle: String): String? = prefs.getString(cle, null)
     override fun ecris(cle: String, valeur: String) { prefs.edit().putString(cle, valeur).apply() }
 }

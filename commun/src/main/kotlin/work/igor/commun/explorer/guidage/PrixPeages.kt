@@ -34,7 +34,12 @@ object PrixPeages {
             val prix = if (km > 0.5) max(0.5, (km * EUROS_PAR_KM * 2).roundToInt() / 2.0) else null
             listOf(Peage(de, "péage", null, false), Peage(a, "péage", prix, prix != null))
         }
-        return (gares + portions).sortedBy { it.a }
+        // L'entrée d'un péage fermé (le ticket, sans prix : on paie à la sortie), sauf si une gare est déjà là.
+        val entrees = r.entreesPeage.mapNotNull { e ->
+            val a = p.aLongDe(e.position, PRES_M) ?: return@mapNotNull null
+            if (gares.any { kotlin.math.abs(it.a - a) < PRES_M }) null else Peage(a, e.nom.ifBlank { "entrée de péage" }, null, false)
+        }
+        return (gares + entrees + portions).sortedBy { it.a }
     }
 
     /** Le prix écrit sous le péage : « 8,40 € », « ≈ 8,50 € », ou vide. */

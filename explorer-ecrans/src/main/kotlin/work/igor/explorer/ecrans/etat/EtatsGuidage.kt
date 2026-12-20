@@ -124,6 +124,19 @@ class EtatItineraires {
         _ordres.tryEmit(OrdreGuidage.Calcule)
     }
 
+    /**
+     * L'itinéraire gardé revient (croquis 154) : la destination et ses étapes telles qu'elles étaient, en voiture,
+     * recalculées d'ici avec le compte à rebours habituel ; l'ordre des étapes reste celui d'avant.
+     */
+    internal fun reprends(d: Destination) {
+        sansDepartAuto = false
+        mode.value = ModeTrajet.VOITURE
+        destination.value = d
+        ordreManuel.value = true
+        choix.value = emptyList(); choisi.value = 0; erreur.value = null; detail.value = null
+        _ordres.tryEmit(OrdreGuidage.Calcule)
+    }
+
     /** La position (le moteur la branche sur la carte) : l'ordre automatique des étapes part d'elle. */
     @Volatile var ici: () -> PointGeo? = { null }
     /**

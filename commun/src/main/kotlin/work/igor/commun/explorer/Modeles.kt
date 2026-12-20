@@ -85,10 +85,15 @@ data class Itineraire(
     val troncons: List<TronconEtape> = emptyList(),
     /** Les gares de péage où l'on paie, avec leur prix (HERE, `toll_gares`, croquis 147) ; vide sans clé HERE. */
     val garesPeage: List<GarePeage> = emptyList(),
+    /** L'entrée des péages fermés (le ticket), d'après HERE (`toll_entrees`, igor-geo du 20 décembre) ; vide sinon. */
+    val entreesPeage: List<EntreePeage> = emptyList(),
 )
 
 /** Une gare de péage : le prix qu'on y paie (le tarif le moins cher de HERE), où, et son nom. */
 data class GarePeage(val eur: Double, val position: PointGeo, val nom: String)
+
+/** L'entrée d'un péage fermé : on y prend le ticket, on paie à sa gare de sortie. */
+data class EntreePeage(val position: PointGeo, val nom: String)
 
 /** D'une étape à la suivante : la longueur (m) et la durée (s) que donne le calculateur. */
 data class TronconEtape(val metres: Double, val secondes: Double)

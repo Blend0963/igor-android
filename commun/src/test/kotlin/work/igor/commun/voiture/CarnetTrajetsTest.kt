@@ -86,4 +86,15 @@ class CarnetTrajetsTest {
         assertEquals(120, l[0].essai!!.ms)
         assertEquals(Triple("POST", "/site/app/api/essai", "{}"), porte.appels.last())
     }
+
+    @Test fun ficheDuTrajetFini() {
+        val min = 60_000L
+        fun t(id: String, fin: Long) = TrajetVu(id, fin - 30 * min, fin, 20.0, null, null, null, false, null, null, null, false)
+        val maintenant = 1_000 * min
+        // Le plus récent fini dans les 20 min avant « Fin de trajet » ; un vieux trajet n'est jamais pris pour lui.
+        assertEquals("b", ficheFinie(listOf(t("b", maintenant - 3 * min), t("a", maintenant - 60 * min)), maintenant)?.id)
+        assertNull(ficheFinie(listOf(t("a", maintenant - 60 * min)), maintenant))
+        assertNull(ficheFinie(emptyList(), maintenant))
+        assertEquals("c", ficheFinie(listOf(t("c", maintenant + min)), maintenant)?.id)
+    }
 }

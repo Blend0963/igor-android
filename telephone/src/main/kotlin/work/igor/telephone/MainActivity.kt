@@ -142,6 +142,8 @@ class MainActivity : FragmentActivity() {
     private var meteoLieu by mutableStateOf<String?>(null)
     /** « Trajets en voiture » ouvert sur la saisie du plein (la notification « Trajet enregistré »). */
     private var trajetsPlein by mutableStateOf(false)
+    /** « Fin de trajet » (croquis 154) : quand il a été touché ; le carnet ouvre la fiche du trajet fini à ce moment. */
+    private var trajetsFin by mutableStateOf<Long?>(null)
     /** An order of Igor « accueil »: back to the landing board. */
     private var homeTick by mutableStateOf(0)
     /** An order of Igor « ouvrir tableau/… », opened once the board is read. */
@@ -222,7 +224,9 @@ class MainActivity : FragmentActivity() {
         // La notification « Trajet enregistré » : la liste des trajets, ou la saisie du plein. Le téléphone seulement.
         i.getStringExtra(work.igor.telephone.voiture.TrajetsTelephone.EXTRA)?.let { quoi ->
             i.removeExtra(work.igor.telephone.voiture.TrajetsTelephone.EXTRA)
-            if (DeviceRules.phoneActions(Store(applicationContext).role) && (quoi == "plein" || quoi == "liste")) {
+            if (DeviceRules.phoneActions(Store(applicationContext).role) && (quoi == "plein" || quoi == "liste" || quoi == "fin")) {
+                // « Fin de trajet » : le trajet est fini partout, puis ses chiffres.
+                if (quoi == "fin") { work.igor.telephone.voiture.FinTrajetLink.finDeTrajet(applicationContext); trajetsFin = System.currentTimeMillis() } else trajetsFin = null
                 trajetsPlein = quoi == "plein"; screen = Screen.Trajets
             }
         }
@@ -825,7 +829,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Reconnues -> work.igor.telephone.musique.ReconnuesPage(onRetour = { screen = Screen.Board })
                 screen == Screen.Bourse -> work.igor.telephone.bourse.BoursePage(onRetour = { screen = Screen.Board })
-                screen == Screen.Trajets -> key(trajetsPlein) { work.igor.telephone.voiture.TrajetsPage(trajetsPlein, onRetour = { screen = Screen.Settings }) }
+                screen == Screen.Trajets -> key(trajetsPlein, trajetsFin) { work.igor.telephone.voiture.TrajetsPage(trajetsPlein, onRetour = { screen = Screen.Settings }, finA = trajetsFin) }
                 screen == Screen.Apis -> work.igor.telephone.coeur.ApisPage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
                 else -> (shownBoard ?: b)?.let { vu -> key(here?.board) { BoardView(

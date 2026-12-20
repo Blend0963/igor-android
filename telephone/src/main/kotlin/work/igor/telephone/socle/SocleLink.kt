@@ -43,6 +43,9 @@ import work.igor.commun.explorer.TrajetFerme
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.ConnectionService
 import work.igor.telephone.MainActivity
+import work.igor.telephone.Store
+import work.igor.commun.DeviceRules
+import work.igor.telephone.voiture.TrajetsTelephone
 import work.igor.telephone.Notices
 import work.igor.telephone.R
 import work.igor.telephone.Site
@@ -186,6 +189,8 @@ object SocleLink : ConnectionListener {
     private fun change() {
         val c = app ?: return
         evenement(detecteur.etat(dansLaVoiture(), System.currentTimeMillis()))
+        // Le moteur coupé (Bluetooth perdu) ou revenu : « Fin de trajet » paraît ou part (croquis 154).
+        notifie()
         // Croquis 153 : le socle ne fait que montrer la carte, une fois par pose.
         if (pose.etat(charge, dansLaVoiture())) ouvreExplorer(c)
     }
@@ -274,14 +279,21 @@ object SocleLink : ConnectionListener {
         val e = enregistreur ?: return
         if (!enregistre) return
         val texte = Socle.notification(e.distanceM, System.currentTimeMillis() - e.debut)
-        val n = NotificationCompat.Builder(c, CANAL)
+        val b = NotificationCompat.Builder(c, CANAL)
             .setSmallIcon(R.drawable.ic_igor)
             .setContentTitle(texte)
             .setContentText(if (horsLigne) "Hors ligne : il partira vers Igor au retour du réseau." else "Touchez pour voir la carte.")
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setContentIntent(PendingIntent.getActivity(c, 7, versExplorer(c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            .build()
+        // Le moteur coupé (Bluetooth de la voiture perdu) : « Fin de trajet » ferme le trajet et montre ses chiffres (croquis 154).
+        // Un téléphone seulement (le carnet des trajets est le sien).
+        if (detecteur.horsVoiture && DeviceRules.phoneActions(runCatching { Store(c).role }.getOrNull())) {
+            val fin = Intent(c, MainActivity::class.java).putExtra(TrajetsTelephone.EXTRA, "fin")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            b.addAction(0, "Fin de trajet", PendingIntent.getActivity(c, 4706, fin, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }
+        val n = b.build()
         runCatching { c.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n) }
     }
 

@@ -89,7 +89,7 @@ internal fun argent(t: TrajetVu): String? = listOfNotNull(
 internal fun decimal(s: String): Double? = s.trim().replace(',', '.').replace(" ", "").toDoubleOrNull()?.takeIf { it.isFinite() }
 
 @Composable
-fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit) {
+fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var trajets by remember { mutableStateOf<List<TrajetVu>?>(null) }
@@ -106,6 +106,16 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit) {
         }, { erreur = it.enMots() })
     }
     LaunchedEffect(Unit) { lis(null) }
+    // « Fin de trajet » (croquis 154) : la fiche du trajet tout juste fini, dès qu'il est au carnet (la part part
+    // au site quelques secondes après le geste ; le carnet se relit à chaque envoi reçu, 2 min au plus).
+    if (finA != null) LaunchedEffect(finA) {
+        var montree = false
+        fun cherche() { if (!montree) work.igor.commun.voiture.ficheFinie(trajets.orEmpty(), finA)?.let { fiche = it; montree = true } }
+        cherche()
+        kotlinx.coroutines.withTimeoutOrNull(120_000) {
+            TrajetsTelephone.envoyes.collect { if (!montree) { lis(null); cherche() } }
+        }
+    }
     BackHandler { when { plein -> plein = false; fiche != null -> fiche = null; else -> onRetour() } }
 
     Box(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().imePadding()) {

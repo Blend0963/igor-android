@@ -138,6 +138,21 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
 
     // --- les gestes de la notification ---
     fun terminer() = fais { it.terminer(maintenant()) }
+
+    /**
+     * « Fin de trajet » (la notification « Trajet en cours », le moteur coupé) ou « Terminer » (croquis 154) : le trajet
+     * est fini partout. Le trajet du Bluetooth se ferme, la part du téléphone part au carnet, le guidage d'Explorer
+     * s'arrête et l'itinéraire gardé est oublié (il ne reviendra pas en remontant dans la voiture).
+     */
+    fun finDeTrajet(c: Context) {
+        runCatching { work.igor.commun.explorer.SocleTrajets.termine?.invoke() }
+        terminer()
+        runCatching {
+            c.getSharedPreferences(work.igor.commun.guidage.ItineraireGarde.PREFS, Context.MODE_PRIVATE).edit()
+                .putString(work.igor.commun.guidage.ItineraireGarde.CLE, "").apply()
+        }
+        runCatching { SourceGuidage.arreteGuidage?.invoke() }
+    }
     fun jeRepars() = fais { it.jeRepars(maintenant()) }
     fun reprendre() = fais { it.reprendre(); null }
 
@@ -219,7 +234,7 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
 class GestesTrajet : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
-            FinTrajetLink.TERMINER -> FinTrajetLink.terminer()
+            FinTrajetLink.TERMINER -> FinTrajetLink.finDeTrajet(c)
             FinTrajetLink.REPARS -> FinTrajetLink.jeRepars()
             FinTrajetLink.REPRENDRE -> { FinTrajetLink.reprendre(); TrajetsTelephone.retireReprise(c) }
         }

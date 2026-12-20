@@ -34,6 +34,13 @@ data class TrajetVu(
 }
 
 data class PageTrajets(val trajets: List<TrajetVu>, val suite: Long?)
+
+/**
+ * Le trajet que « Fin de trajet » vient de fermer (croquis 154) : le plus récent du carnet fini entre 20 min avant
+ * [finA] (le moteur coupé avant le geste) et 2 min après ; null : pas encore arrivé au site (ou aucun).
+ */
+fun ficheFinie(trajets: List<TrajetVu>, finA: Long): TrajetVu? =
+    trajets.filter { it.fin in (finA - 20 * 60_000L)..(finA + 2 * 60_000L) }.maxByOrNull { it.fin }
 data class TrajetDetail(val trajet: TrajetVu, val points: List<PointGeo>)
 
 /** La part du téléphone, prête à partir : les bornes du site sont appliquées ici (un trajet faux ne part pas). */
