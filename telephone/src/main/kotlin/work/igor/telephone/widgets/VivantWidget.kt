@@ -138,6 +138,12 @@ class VivantWidget internal constructor(
     constructor() : this(null)
     override val sizeMode = SizeMode.Exact
 
+    /** Une erreur en se dessinant : le widget la dit (ErreurWidget) au lieu du message muet d'Android. */
+    override fun onCompositionError(context: android.content.Context, glanceId: androidx.glance.GlanceId, appWidgetId: Int, throwable: Throwable) {
+        android.util.Log.e("IgorWidget", "Igor", throwable)
+        work.igor.telephone.widgets.ErreurWidget.montre(context, appWidgetId, "Igor", throwable)
+    }
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = donnees ?: DonneesMoments.charge(context)
         val v = verrou ?: (AppLock.mode(context) != LockMode.None)

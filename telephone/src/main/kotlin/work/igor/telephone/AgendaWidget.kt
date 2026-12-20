@@ -210,6 +210,12 @@ class RetourAgenda : android.content.BroadcastReceiver() {
 }
 
 class AgendaWidget(private val donnees: EtatWidgetAgenda? = null, private val maintenant: Long? = null) : GlanceAppWidget() {
+
+    /** Une erreur en se dessinant : le widget la dit (ErreurWidget) au lieu du message muet d'Android. */
+    override fun onCompositionError(context: android.content.Context, glanceId: androidx.glance.GlanceId, appWidgetId: Int, throwable: Throwable) {
+        android.util.Log.e("IgorWidget", "Agenda", throwable)
+        work.igor.telephone.widgets.ErreurWidget.montre(context, appWidgetId, "Agenda", throwable)
+    }
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
