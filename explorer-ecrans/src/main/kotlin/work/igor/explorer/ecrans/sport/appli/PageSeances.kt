@@ -84,7 +84,7 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport) {
                 l.isEmpty() -> TexteCourant("Aucune séance ${if (filtre == FiltreSeance.TOUT) "de sport" else "de ce sport"} reçue de la montre.")
                 else -> {
                     l.forEachIndexed { i, r -> LigneDeSeance(r, i == 0) { portee.launch { moteur.ouvre(r) } } }
-                    TexteCourant("Touchez une séance : le survol de son tracé.", TeintesAppli.pale, 13.sp, Modifier.padding(top = 4.dp))
+                    TexteCourant("Touchez une séance : la carte va droit à elle ; « Revoir » la rejoue en 3D.", TeintesAppli.pale, 13.sp, Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -120,7 +120,7 @@ internal fun EnTeteSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, o: Se
         Column(Modifier.clip(RoundedCornerShape(14.dp)).background(TeintesAppli.nuit.copy(alpha = 0.9f)).border(1.dp, TeintesAppli.trait, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp)) {
             TexteSport((o.resume.titre() + (o.resume.distanceM?.let { " · " + LigneSeance.km(it) } ?: "")).uppercase(), Color.White, 18.sp, lignes = 1)
-            TexteCourant(if (survol) "Le survol du tracé, jusqu'au départ" else "Posée au départ après le survol", TeintesAppli.pale, 13.sp)
+            TexteCourant(if (survol) "Le survol du tracé, jusqu'au départ" else "Toute la séance, départ compris", TeintesAppli.pale, 13.sp)
         }
     }
     if (survol) Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {

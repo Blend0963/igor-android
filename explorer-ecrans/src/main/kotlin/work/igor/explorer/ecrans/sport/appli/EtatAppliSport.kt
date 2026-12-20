@@ -4,7 +4,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import work.igor.commun.explorer.PointGeo
-import work.igor.commun.explorer.SurvolTrace
 import work.igor.commun.montre.CollectionSommets
 import work.igor.commun.montre.Materiel
 import work.igor.commun.montre.ObjetCasier
@@ -88,16 +87,20 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
     }
 
     /**
-     * Une séance touchée (planche C) : son tracé sur la carte, puis le survol (tout le parcours, le long du tracé, posé au
-     * départ) ; une seule fois par minute pour le même tracé. Sans tracé (salle, piscine), la fiche seule.
+     * Une séance touchée : son tracé sur la carte, et la carte posée tout de suite sur la séance, départ compris, comme
+     * « Montrer sur la carte » (demande du 20 décembre : plus de survol automatique, « Revoir » le garde). Sans tracé
+     * (salle, piscine), la fiche seule.
      */
     suspend fun ouvre(r: SeanceResume): Unit = kotlinx.coroutines.coroutineScope {
+        etat.survol.value = false
         etat.ouverte.value = SeanceOuverte(r, null, r.apercu, emptyList())
+        // L'aperçu d'abord : la carte part vers la séance sans attendre le détail.
+        carte?.let { c -> pose(c, r, r.apercu) }
         val d = sport?.let { s -> ou { s.seance(r.id) } }
         val (pts, profil) = d?.let { TraceSeance.de(it.seance.flux) } ?: (r.apercu to emptyList())
         if (etat.ouverte.value?.resume?.id != r.id) return@coroutineScope
         etat.ouverte.value = SeanceOuverte(r, d, pts, profil)
-        // Le mot et le territoire arrivent sans retenir le survol.
+        // Le mot et le territoire arrivent ensuite.
         if (sport != null) {
             val s = sport
             launch {
@@ -106,14 +109,12 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
                 etat.ouverte.value?.takeIf { it.resume.id == r.id }?.let { etat.ouverte.value = it.copy(mot = mot, gain = gain) }
             }
         }
-        val c = carte ?: return@coroutineScope
+        carte?.let { c -> if (pts !== r.apercu) pose(c, r, pts) }
+    }
+
+    private fun pose(c: Carte, r: SeanceResume, pts: List<PointGeo>) {
         c.lignes(Couche.SEANCE, if (pts.size < 2) emptyList() else listOf(LigneCarte("seance-${r.id}", pts, COULEUR, 5f, halo = true, couleurHalo = COULEUR)))
-        if (pts.size < 2) return@coroutineScope
-        if (!etat.survolPermis(r.id)) { c.cadre(pts, 96); return@coroutineScope }
-        val etapes = if (profil.any { it != null }) SurvolTrace.course(pts, profil) else SurvolTrace.trace(pts, null)
-        if (etapes.isEmpty()) { c.cadre(pts, 96); return@coroutineScope }
-        etat.survol.value = true
-        c.survol(etapes)
+        if (pts.size >= 2) c.cadre(pts, 96)
     }
 
     /** « Passer › » : la caméra se pose tout de suite au départ. */
