@@ -82,7 +82,13 @@ fun AppliIgorSport(
     BoxWithConstraints(Modifier.fillMaxSize().background(TeintesAppli.fond)) {
         val large = maxWidth > 600.dp
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // La place libre pour cadrer une séance : sous l'en-tête, au-dessus de la fiche (55 % du bas) au téléphone.
+                val hautDp = maxHeight.value.toInt()
+                LaunchedEffect(hautDp, large) {
+                    appli.margesSeance.value = if (large) work.igor.commun.explorer.MargesCadre(120, 40, 48, 40)
+                        else work.igor.commun.explorer.MargesCadre(120, 32, (hautDp * 0.55f).toInt() + 24, 32)
+                }
                 // La carte : toute la largeur, sauf une séance ouverte sur un écran large (la moitié gauche, planche D).
                 Box(Modifier.fillMaxHeight().fillMaxWidth(if (seance && large) 0.5f else 1f)) {
                     EcranExplorer(explorer, ctx, margeCoins, positionPermise, vueCarte)
@@ -179,14 +185,16 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
         }
         avis?.let { a -> TexteCourant(a, TeintesAppli.pale, 14.sp, col.padding(top = 10.dp)) }
         if (appaire) EntreeSorties(col.fillMaxWidth().padding(top = 12.dp)) { appli.sortiesOuvertes.value = true }
-        Row(col.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            (collection ?: donnees?.collection)?.let { c -> TuileSaison(c, Modifier.weight(1f)) { appli.onglet.value = OngletSport.COLLECTION } }
+        // Les tuiles côte à côte ont la même hauteur (retour du 20 décembre).
+        Row(col.padding(top = 12.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            (collection ?: donnees?.collection)?.let { c -> TuileSaison(c, Modifier.weight(1f).fillMaxHeight()) { appli.onglet.value = OngletSport.COLLECTION } }
             (territoire ?: donnees?.territoire)?.let { t ->
-                Panneau(Modifier.weight(1f), onClick = { appli.ongletCollection.value = OngletCollection.TERRITOIRE; appli.onglet.value = OngletSport.COLLECTION }) {
+                Panneau(Modifier.weight(1f).fillMaxHeight(), onClick = { appli.ongletCollection.value = OngletCollection.TERRITOIRE; appli.onglet.value = OngletSport.COLLECTION }) {
                     Column {
                         TexteSport("TERRITOIRE", TeintesAppli.pale, 14.sp)
                         TexteSport("${LigneSeance.nombre(t.pct, 0)} %", TeintesAppli.menthe, 34.sp)
-                        TexteSport("${t.parcourues} / ${t.sentiers} CASES", TeintesAppli.pale, 13.sp)
+                        // Les sentiers se lisent en fond chez igor-geo (OpenStreetMap, carré par carré) : on le dit au lieu de « 0 / 0 ».
+                        TexteSport(if (t.enCours && t.sentiers == 0) "SENTIERS EN LECTURE…" else "${t.parcourues} / ${t.sentiers} CASES" + if (t.enCours) " · SUITE EN LECTURE" else "", TeintesAppli.pale, 13.sp, lignes = 2)
                     }
                 }
             }
@@ -197,8 +205,8 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
         }
         if (departs.isNotEmpty()) {
             Section("Près de vous", col)
-            Row(col.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (d in departs.take(2)) CarteProche(d, Modifier.weight(1f)) { s.choisis(d); appli.onglet.value = OngletSport.CARTE }
+            Row(col.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (d in departs.take(2)) CarteProche(d, Modifier.weight(1f).fillMaxHeight()) { s.choisis(d); appli.onglet.value = OngletSport.CARTE }
                 if (departs.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -318,7 +326,7 @@ private fun CarteRecord(r: Record) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 r.distanceM?.let { TuileChiffre("Plus longue", LigneSeance.km(it.valeur), Modifier.weight(1f)) }
                 r.dPlus?.let { TuileChiffre("Plus grand D+", "${LigneSeance.milliers(it.valeur.toInt())} m", Modifier.weight(1f)) }
-                r.dureeS?.let { TuileChiffre("Plus longue durée", LigneSeance.duree(it.valeur.toInt()), Modifier.weight(1f)) }
+                r.dureeS?.let { TuileChiffre("Durée max", LigneSeance.duree(it.valeur.toInt()), Modifier.weight(1f)) }
             }
             if (r.temps.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((m, v) in r.temps.toSortedMap()) TuileChiffre(if (m % 1000 == 0) "${m / 1000} km" else "$m m", LigneSeance.duree(v.valeur.toInt()), Modifier.weight(1f), TeintesAppli.menthe)

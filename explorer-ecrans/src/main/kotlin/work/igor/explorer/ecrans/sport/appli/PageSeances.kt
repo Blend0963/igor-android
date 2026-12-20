@@ -170,9 +170,9 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
             r.distanceM?.takeIf { it > 0 }?.let { Triple("Distance", LigneSeance.km(it), TeintesAppli.texte) },
             r.dPlus?.takeIf { it >= 1 }?.let { Triple("D+", "${LigneSeance.milliers(it.toInt())} m", TeintesAppli.texte) },
             r.poulsMoy?.let { Triple("Cardio moy.", "$it", TeintesAppli.texte) },
-            LigneSeance.te(r.teAerobie ?: d?.seance?.teAerobie)?.let { Triple("Training effect", it, TeintesAppli.menthe) },
-            LigneSeance.te(d?.seance?.teAnaerobie)?.let { Triple("Anaérobie", it, TeintesAppli.texte) },
-            d?.seance?.recuperationH?.let { Triple("Récupération", "$it h", TeintesAppli.texte) },
+            LigneSeance.te(r.teAerobie ?: d?.seance?.teAerobie)?.let { Triple("TE aérobie", it, TeintesAppli.menthe) },
+            LigneSeance.te(d?.seance?.teAnaerobie)?.let { Triple("TE anaérobie", it, TeintesAppli.texte) },
+            d?.seance?.recuperationH?.let { Triple("Récup.", "$it h", TeintesAppli.texte) },
             when {
                 record -> Triple("Fantôme", "Record", TeintesAppli.menthe)
                 ecart != null -> Triple("Fantôme", (if (ecart!! > 0) "+" else "−") + LigneSeance.duree(kotlin.math.abs(ecart!!)), if (ecart!! > 0) TeintesAppli.rose else TeintesAppli.menthe)
@@ -183,8 +183,8 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             val n = if (maxWidth >= 380.dp) 4 else 3
             Column {
-                for (ligne in tuiles.chunked(n)) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((t, v, c) in ligne) TuileChiffre(t, v, Modifier.weight(1f), c)
+                for (ligne in tuiles.chunked(n)) Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((t, v, c) in ligne) TuileChiffre(t, v, Modifier.weight(1f).fillMaxHeight(), c)
                     repeat(n - ligne.size) { Box(Modifier.weight(1f)) }
                 }
             }

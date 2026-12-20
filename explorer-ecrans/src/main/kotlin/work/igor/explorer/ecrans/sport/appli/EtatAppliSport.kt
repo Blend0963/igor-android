@@ -39,6 +39,8 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
     val records = MutableStateFlow<List<Record>>(emptyList())
     val filtre = MutableStateFlow(FiltreSeance.TOUT)
     val ouverte = MutableStateFlow<SeanceOuverte?>(null)
+    /** La place libre de la carte quand une séance est ouverte (en dp) : l'écran la donne (la fiche couvre le bas). */
+    val margesSeance = MutableStateFlow(work.igor.commun.explorer.MargesCadre(96))
     /** Le survol en cours (« Passer › » le montre) ; faux une fois posé au départ. */
     val survol = MutableStateFlow(false)
     val casier = MutableStateFlow<List<ObjetCasier>?>(null)
@@ -114,7 +116,9 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
 
     private fun pose(c: Carte, r: SeanceResume, pts: List<PointGeo>) {
         c.lignes(Couche.SEANCE, if (pts.size < 2) emptyList() else listOf(LigneCarte("seance-${r.id}", pts, COULEUR, 5f, halo = true, couleurHalo = COULEUR)))
-        if (pts.size >= 2) c.cadre(pts, 96)
+        // Cadrée quand la carte a sa taille, dans la place que la fiche laisse libre (l'ancien cadrage partait trop tôt :
+        // la carte restait sur l'Europe, retour du 20 décembre).
+        if (pts.size >= 2) c.cadreTrace(pts, etat.margesSeance.value, en3d = false)
     }
 
     /** « Passer › » : la caméra se pose tout de suite au départ. */
