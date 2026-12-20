@@ -135,6 +135,9 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
             Interrupteur("Retour à la maison sur le mur", site?.murRetour == true, "Le tracé seul d'une sortie qui finit à la maison, 5 minutes sur la tablette. Aucun chiffre.") {
                 a.onSite((site ?: ReglagesSite()).copy(murRetour = it))
             }
+            Interrupteur("Le mot du matin à voix haute", site?.motMatinVoix == true, "Igor lit son mot du matin à l'ouverture de Santé, une fois par jour. Éteint par défaut.") {
+                a.onSite((site ?: ReglagesSite()).copy(motMatinVoix = it))
+            }
 
             Section("Synchronisation")
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

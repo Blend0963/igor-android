@@ -115,6 +115,7 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie?
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
             onIgorSport?.let { EntreesIgorSport(it) }
+            onIgorSport?.let { o -> Tuile("Bilan de l'année", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), onClick = { o(PageSport.BILAN) }, droite = "›") {} }
             onEnvoyerGpx?.let { work.igor.telephone.coeur.Bouton("Envoyer un GPX à la montre", it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) }
             // L'aperçu santé n'est pas une séance de sport (le site ne le met plus dans la liste ; un cache d'avant, si).
             val seances = d.liste?.seances.orEmpty().filter { it.type.groupe != "sante" }

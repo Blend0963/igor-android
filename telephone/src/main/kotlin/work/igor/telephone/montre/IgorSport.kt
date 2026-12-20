@@ -82,7 +82,7 @@ import java.util.Locale
  * gardé sur le téléphone. Règle de la santé : ces écrans ne montrent que vos données, à vous.
  */
 
-enum class PageSport(val titre: String) { CASIER("Casier"), SOMMETS("Sommets"), TERRITOIRE("Territoire") }
+enum class PageSport(val titre: String) { CASIER("Casier"), SOMMETS("Sommets"), TERRITOIRE("Territoire"), BILAN("Bilan de l'année") }
 
 /** La police du mode Sport (Barlow Condensed italique, licence OFL). */
 internal val BarlowSport = FontFamily(Font(R.font.barlow_condensed_semibold_italic, FontWeight.SemiBold, FontStyle.Italic))
@@ -102,7 +102,7 @@ fun EntreesIgorSport(onPage: (PageSport) -> Unit) {
     Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
         Text("IGOR SPORT", style = sport.copy(fontSize = 18.sp, color = IgorColors.rouge, letterSpacing = 1.sp))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PageSport.entries.forEach { p ->
+            PageSport.entries.filter { it != PageSport.BILAN }.forEach { p ->
                 Text(p.titre, style = sport.copy(fontSize = 17.sp), maxLines = 1,
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
                         .clickable(role = Role.Button) { onPage(p) }.padding(horizontal = 10.dp, vertical = 12.dp))
@@ -123,6 +123,7 @@ fun PageIgorSport(page: PageSport, onRetour: () -> Unit) {
             PageSport.CASIER -> Casier(client)
             PageSport.SOMMETS -> Sommets(client)
             PageSport.TERRITOIRE -> TerritoireVue(client)
+            PageSport.BILAN -> BilanPage(client)
         }
     }
 }

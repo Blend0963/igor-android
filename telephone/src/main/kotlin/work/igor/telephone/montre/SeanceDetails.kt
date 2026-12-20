@@ -96,6 +96,15 @@ internal fun tousLesChiffres(s: Seance, r: SeanceResume, zone: ZoneId): List<Pai
     s.cadenceMoy?.let { add("cadence" to "$it pas/min") }
     s.calories?.let { add("calories" to "${Formats.entier(it)} kcal") }
     if (s.tours.isNotEmpty()) add("tours" to s.tours.size.toString())
+    // Ce que la montre a calculé (croquis 145) : « — » quand elle ne l'a pas donné, aucune ligne pour une séance qui
+    // n'en porte rien (séance d'avant, import).
+    if (listOf(s.teAerobie, s.teAnaerobie, s.vo2max, s.recuperationH).any { it != null }) {
+        fun un(v: Double?) = v?.let { String.format(Locale.FRANCE, "%.1f", it) } ?: "—"
+        add("Training Effect aérobie" to un(s.teAerobie))
+        add("Training Effect anaérobie" to un(s.teAnaerobie))
+        add("récupération" to (s.recuperationH?.let { "$it h" } ?: "—"))
+        add("VO2max" to un(s.vo2max))
+    }
 }
 
 /** La dernière sortie en grand (demande 10) : son tracé, son titre ; on la touche pour l'ouvrir sur la carte Sport (croquis 95). */
