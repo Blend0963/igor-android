@@ -141,6 +141,8 @@ class ConnectionService : Service() {
         Connection.register(work.igor.telephone.actions.PhoneLink)
         // Le socle : le trajet enregistré quand le téléphone charge, connecté à la voiture.
         Connection.register(work.igor.telephone.socle.SocleLink)
+        // La fin de trajet décidée par le téléphone (croquis 147, B) : dans la voiture, le trajet suivi, guidé ou non.
+        Connection.register(work.igor.telephone.voiture.FinTrajetLink)
         // La montée en voiture : sur le socle, voiture ou autoradio démarrés, le Bluetooth allumé et connecté (Igor Liaison).
         Connection.register(work.igor.telephone.socle.MonteeLink)
         // Le widget vivant v2 : le résumé du téléphone (batterie, casque, messages résumés), le téléphone seulement.
@@ -302,7 +304,7 @@ class ConnectionService : Service() {
             val prefs = PositionPrefs(ctx)
             val role = Store(ctx.applicationContext).role
             val wanted = (prefs.phonePosition && DeviceRules.sendsOwnPosition(role)) || (prefs.gpsRelay && DeviceRules.relaysGps(role)) ||
-                work.igor.telephone.socle.SocleLink.enregistre ||
+                work.igor.telephone.socle.SocleLink.enregistre || work.igor.telephone.voiture.FinTrajetLink.enregistre ||
                 // Un guidage d'Explorer en cours : sa position doit arriver l'écran fermé (GuidageNotification).
                 work.igor.commun.guidage.GuidageEnCours.actif
             return if (wanted && LocationAccess.any(ctx)) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE

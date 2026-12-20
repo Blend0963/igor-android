@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import work.igor.commun.DeviceRules
 import work.igor.commun.explorer.guidage.SourceGuidage
 import work.igor.commun.voiture.FileTrajets
+import work.igor.commun.voiture.FinTrajet
 import work.igor.commun.voiture.PartTelephone
 import work.igor.commun.voiture.ResumeTrajet
 import work.igor.telephone.MainActivity
@@ -25,9 +26,11 @@ import work.igor.telephone.Site
 import work.igor.telephone.Store
 
 /*
- * La fin d'un trajet guidé en voiture, côté téléphone (croquis 147, B) : la part du téléphone (tracé, distance,
- * arrivée, péages estimés) part au carnet des trajets par une file gardée (sans réseau, rien n'est perdu), et une
- * notification « Trajet enregistré » la résume, avec « Plein fait » et « Voir les trajets ». Le téléphone seulement :
+ * La fin d'un trajet en voiture, côté téléphone (croquis 147, B) : la part du téléphone (tracé, distance, arrivée,
+ * péages estimés) part au carnet des trajets par une file gardée (sans réseau, rien n'est perdu). Les notifications :
+ * « Trajet terminé ? » (Terminer, Je repars, Plein fait à une station), « Trajet enregistré » (Plein fait, la liste),
+ * « Reprendre le trajet ? » ; la grande image est le tracé dessiné par le téléphone. Décidé par [FinTrajetLink] (ou,
+ * sans voiture choisie, à la fin du guidage). Le téléphone seulement :
  * ni la tablette, ni l'autoradio (qui envoie sa propre part). Jamais Home Assistant, le mur ni la mémoire.
  */
 object TrajetsTelephone {
@@ -35,6 +38,10 @@ object TrajetsTelephone {
     private const val CLE = "file"
     private const val CANAL = "trajets"
     private const val NOTIF_ID = 47
+    /** « Reprendre le trajet ? » (scénario 11), à part : la fin du trajet d'avant reste lisible. */
+    private const val NOTIF_REPRISE = 48
+    /** La proposition de reprise s'efface seule au bout de 10 min. */
+    private const val REPRISE_MS = 10 * 60_000L
     /** L'écran demandé par la notification : « plein » ou « liste ». */
     const val EXTRA = "igor.trajets"
 
@@ -55,14 +62,30 @@ object TrajetsTelephone {
 
     private fun telephone(ctx: Context) = DeviceRules.phoneActions(runCatching { Store(ctx).role }.getOrNull())
 
-    private fun recoit(ctx: Context, part: PartTelephone) {
+    /** La part d'un trajet guidé sans suivi du téléphone (pas de voiture choisie) : comme une fin enregistrée. */
+    private fun recoit(ctx: Context, part: PartTelephone) = enregistre(ctx, part, plein = false, remplace = null)
+
+    /** Ce que décide le suivi des trajets du téléphone ([FinTrajetLink]). */
+    fun suite(ctx: Context, s: FinTrajet.Suite) {
+        when (s) {
+            is FinTrajet.Suite.Enregistre -> enregistre(ctx, s.part, s.plein, s.remplace)
+            is FinTrajet.Suite.Demande -> notifie(ctx, s.apercu, question = true, plein = s.plein)
+            FinTrajet.Suite.Retire -> runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
+            FinTrajet.Suite.ProposeReprise -> proposeReprise(ctx)
+        }
+    }
+
+    private fun enregistre(ctx: Context, part: PartTelephone, plein: Boolean, remplace: String?) {
         if (!telephone(ctx)) return
         portee.launch {
-            val gardee = verrou.withLock { file(ctx).ajoute(part) }
-            if (gardee) notifie(ctx, part)
+            val gardee = verrou.withLock { file(ctx).ajoute(part, remplace) }
+            if (gardee) notifie(ctx, part, question = false, plein = plein)
+            else runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
             envoie(ctx)
         }
     }
+
+    fun retireReprise(ctx: Context) { runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_REPRISE) } }
 
     /** Envoie ce qui attend (au démarrage, à chaque fin de trajet). */
     fun envoie(ctx: Context) {
@@ -79,29 +102,68 @@ object TrajetsTelephone {
     fun oublie(ctx: Context) {
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
         runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
+        retireReprise(ctx)
     }
 
-    private fun notifie(ctx: Context, part: PartTelephone) {
-        if (!Notices.allowed(ctx)) return
+    private fun canal(ctx: Context): NotificationManager {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CANAL, "Trajets", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "La fin d'un trajet guidé en voiture : distance, durée, péages."
+            description = "La fin d'un trajet en voiture : distance, durée, péages ; « Trajet terminé ? »."
             setSound(null, null)
         })
-        fun ouvre(quoi: String, code: Int) = PendingIntent.getActivity(
-            ctx, code, Intent(ctx, MainActivity::class.java).putExtra(EXTRA, quoi).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        return nm
+    }
+
+    private fun ouvre(ctx: Context, quoi: String, code: Int) = PendingIntent.getActivity(
+        ctx, code, Intent(ctx, MainActivity::class.java).putExtra(EXTRA, quoi).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun geste(ctx: Context, action: String, code: Int) = PendingIntent.getBroadcast(
+        ctx, code, FinTrajetLink.intent(ctx, action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /**
+     * « Trajet enregistré » ou « Trajet terminé ? » ([question] : « Terminer », « Je repars ») ; « Plein fait » à une
+     * station (et toujours sur un trajet enregistré). La grande image : le tracé dessiné par le téléphone.
+     */
+    private fun notifie(ctx: Context, part: PartTelephone, question: Boolean, plein: Boolean) {
+        if (!Notices.allowed(ctx)) return
+        canal(ctx)
         val texte = listOfNotNull(ResumeTrajet.ligne(part), ResumeTrajet.argent(part)).joinToString("\n")
+        val b = NotificationCompat.Builder(ctx, CANAL)
+            .setSmallIcon(R.drawable.ic_igor)
+            .setContentTitle(if (question) "Trajet terminé ?" else "Trajet enregistré")
+            .setContentText(ResumeTrajet.ligne(part))
+            .setContentIntent(ouvre(ctx, "liste", 4701))
+            .setOnlyAlertOnce(true)
+        val image = runCatching { ImageTrace.dessine(part.trace) }.getOrNull()
+        if (image != null) b.setLargeIcon(image).setStyle(NotificationCompat.BigPictureStyle().bigPicture(image).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(texte))
+        else b.setStyle(NotificationCompat.BigTextStyle().bigText(texte))
+        if (question) {
+            b.addAction(0, "Terminer", geste(ctx, FinTrajetLink.TERMINER, 4703))
+            b.addAction(0, "Je repars", geste(ctx, FinTrajetLink.REPARS, 4704))
+            if (plein) b.addAction(0, "Plein fait", ouvre(ctx, "plein", 4702))
+            b.setAutoCancel(false)
+        } else {
+            b.addAction(0, "Plein fait", ouvre(ctx, "plein", 4702))
+            b.setAutoCancel(true)
+        }
+        try { NotificationManagerCompat.from(ctx).notify(NOTIF_ID, b.build()) } catch (_: SecurityException) {}
+    }
+
+    /** « Reprendre le trajet ? » : remonté en voiture juste après « Terminer » (scénario 11). */
+    private fun proposeReprise(ctx: Context) {
+        if (!telephone(ctx) || !Notices.allowed(ctx)) return
+        canal(ctx)
         val n = NotificationCompat.Builder(ctx, CANAL)
             .setSmallIcon(R.drawable.ic_igor)
-            .setContentTitle("Trajet enregistré")
-            .setContentText(ResumeTrajet.ligne(part))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(texte))
-            .setContentIntent(ouvre("liste", 4701))
-            .addAction(0, "Plein fait", ouvre("plein", 4702))
+            .setContentTitle("Reprendre le trajet ?")
+            .setContentText("Le trajet vient d'être terminé : celui-ci peut le continuer.")
+            .addAction(0, "Reprendre", geste(ctx, FinTrajetLink.REPRENDRE, 4705))
+            .setTimeoutAfter(REPRISE_MS)
             .setAutoCancel(true)
             .build()
-        try { NotificationManagerCompat.from(ctx).notify(NOTIF_ID, n) } catch (_: SecurityException) {}
+        try { NotificationManagerCompat.from(ctx).notify(NOTIF_REPRISE, n) } catch (_: SecurityException) {}
     }
 }

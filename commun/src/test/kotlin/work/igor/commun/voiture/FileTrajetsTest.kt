@@ -60,4 +60,18 @@ class FileTrajetsTest {
         val m = Memoire().apply { texte = "abîmé" }
         assertEquals(0, file(m).enAttente())
     }
+
+    @Test fun `a resumed trip replaces the old part, dropped if still waiting, else erased on the site first`() = runTest {
+        val m = Memoire()
+        val f = file(m)
+        f.ajoute(part(1))
+        f.ajoute(part(2), remplace = part(1).id)
+        assertEquals(1, f.enAttente())
+        val porte = FaussePorte(200)
+        assertEquals(1, f.envoie(porte))
+        f.ajoute(part(3), remplace = part(2).id)
+        assertEquals(1, f.envoie(porte))
+        assertEquals(listOf("POST /site/app/voiture/trajets", "DELETE /site/app/voiture/trajets/${part(2).id}", "POST /site/app/voiture/trajets"), porte.appels)
+        assertEquals(0, f.enAttente())
+    }
 }

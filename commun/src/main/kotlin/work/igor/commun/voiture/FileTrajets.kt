@@ -16,12 +16,22 @@ class FileTrajets(private val lit: () -> String?, private val ecrit: (String?) -
 
     private fun garde(l: List<String>) = ecrit(l.takeLast(MAX).joinToString("\n").ifEmpty { null })
 
-    fun enAttente(): Int = lignes().size
+    /** Les parts qui attendent (les effacements demandés ne comptent pas). */
+    fun enAttente(): Int = lignes().count { !it.startsWith(EFFACE) }
 
-    /** false : la part sort des bornes du site, elle n'est pas gardée. */
-    fun ajoute(part: PartTelephone): Boolean {
+    /**
+     * false : la part sort des bornes du site, elle n'est pas gardée. [remplace] : l'identifiant de la part qu'elle
+     * reprend (« Reprendre le trajet ? ») ; encore dans la file, elle en sort ; déjà partie, elle sera effacée du site
+     * avant l'envoi de la nouvelle.
+     */
+    fun ajoute(part: PartTelephone, remplace: String? = null): Boolean {
         val corps = part.json() ?: return false
-        garde(lignes() + corps)
+        var l = lignes()
+        if (remplace != null && PartTelephone.UUID_ID.matches(remplace)) {
+            val marque = "\"id\":\"$remplace\""
+            l = if (l.any { marque in it }) l.filterNot { marque in it } else l + "$EFFACE$remplace\"}"
+        }
+        garde(l + corps)
         return true
     }
 
@@ -31,7 +41,11 @@ class FileTrajets(private val lit: () -> String?, private val ecrit: (String?) -
         var restent = lignes()
         var faites = 0
         while (restent.isNotEmpty()) {
-            val e = try { client.envoieCorps(restent.first()) } catch (x: CancellationException) { throw x } catch (_: Exception) { Envoi.Plustard("hors ligne") }
+            val ligne = restent.first()
+            val e = try {
+                if (ligne.startsWith(EFFACE)) efface(client, ligne.removePrefix(EFFACE).removeSuffix("\"}"))
+                else client.envoieCorps(ligne)
+            } catch (x: CancellationException) { throw x } catch (_: Exception) { Envoi.Plustard("hors ligne") }
             if (e is Envoi.Plustard) break
             if (e == Envoi.Fait) faites++
             restent = restent.drop(1)
@@ -40,8 +54,16 @@ class FileTrajets(private val lit: () -> String?, private val ecrit: (String?) -
         return faites
     }
 
+    /** Un effacement refusé pour de bon (droits, forme) est oublié ; un refus passager le garde. */
+    private suspend fun efface(client: ClientTrajets, id: String): Envoi = try {
+        client.efface(id); Envoi.Refuse("effacé")
+    } catch (e: work.igor.commun.SiteException) {
+        if (e.status in 400..499 && e.status != 429) Envoi.Refuse("refusé") else Envoi.Plustard("plus tard")
+    }
+
     companion object {
         const val MAX = 20
+        private const val EFFACE = "{\"efface\":\""
         private const val LIGNE_MAX = 200_000
     }
 }

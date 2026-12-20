@@ -5,6 +5,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.commun.explorer.GarePeage
 import work.igor.commun.explorer.PointGeo
 
 /** La part du téléphone d'un trajet guidé en voiture (croquis 147, B) : tracé, distance, arrivée, péages. */
@@ -58,5 +59,42 @@ class PartGuideeTest {
         val t = roule(p, 0, 600, pas = 10.0, s = 1_000)  // 6 km, un point tous les 10 m
         val part = p.termine(t, arrive = true)!!
         assertTrue("${part.trace.size}", part.trace.size <= 260)
+    }
+
+    @Test fun `with toll gates, only the gates really passed are counted, even without arriving (scenario 12)`() {
+        // La route : trois gares sur la ligne vers l'est ; on quitte l'itinéraire avant la troisième.
+        val gares = listOf(
+            GarePeage(3.2, PointGeo(48.0, 2.0 + 1_000 / 74_400.0), "A"),
+            GarePeage(5.1, PointGeo(48.0005, 2.0 + 3_000 / 74_400.0), "B"),  // ≈ 55 m au nord du tracé
+            GarePeage(9.9, PointGeo(48.1, 2.5), "C"),
+        )
+        val p = PartGuidee("Lyon", peagesEur = 18.2, gares = gares)
+        val part = p.termine(roule(p, 0, 50), arrive = false)!!
+        assertEquals(8.3, part.peagesEur!!, 1e-9)
+        assertEquals(true, part.peagesEstime)
+    }
+
+    @Test fun `guidance given on the way adds the destination and the gates`() {
+        val p = PartGuidee(null)
+        val t = roule(p, 0, 20)
+        p.guide("Lyon", 4.0, listOf(GarePeage(4.0, PointGeo(48.0, 2.0 + 3_000 / 74_400.0), "A")))
+        var u = t
+        for (i in 20 until 40) { p.position(PointGeo(48.0, 2.0 + i * 100 / 74_400.0), u); u += 5_000 }
+        val part = p.termine(u, arrive = true)!!
+        assertEquals("Lyon", part.arrivee)
+        assertEquals(4.0, part.peagesEur!!, 1e-9)
+    }
+
+    @Test fun `a resumed trip starts with the previous part (scenario 11)`() {
+        val a = PartGuidee(null)
+        val avant = a.termine(roule(a, 0, 21), arrive = false)!!
+        val b = PartGuidee(null)
+        b.reprend(avant)
+        var t = avant.fin + 120_000
+        for (i in 25 until 45) { b.position(PointGeo(48.0, 2.0 + i * 100 / 74_400.0), t); t += 5_000 }
+        val part = b.termine(t, arrive = false)!!
+        assertEquals(avant.debut, part.debut)
+        assertEquals(4_400.0, part.distanceM, 200.0)
+        assertTrue(part.trace.size > avant.trace.size)
     }
 }
