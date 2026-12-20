@@ -32,6 +32,11 @@ class SessionGuidage(
     private val moteur: suspend (Carte) -> Unit,
     private val positionDeFond: (Boolean) -> Unit = {},
     private val surFin: () -> Unit = {},
+    /**
+     * Faux pour Igor Sport : il ne guide pas de voiture, et ne doit ni publier « pas de guidage » ni prendre l'arrêt
+     * de la notification par-dessus celui d'Explorer (retour du 20 décembre 2026).
+     */
+    private val publieGuidage: Boolean = true,
 ) {
     private val job = SupervisorJob(portee.coroutineContext[Job])
     private val ici = CoroutineScope(portee.coroutineContext + job)
@@ -76,8 +81,8 @@ class SessionGuidage(
                     if (!present && !actif) termine()
                 }
         }
-        GuidageEnCours.arrete = arret
-        ici.launch {
+        if (publieGuidage) GuidageEnCours.arrete = arret
+        if (publieGuidage) ici.launch {
             // La distance qui reste sert au plafond du guidage à pied (VeilleVoiture) : arrondie à 10 m, pour ne pas
             // republier à chaque pas.
             combine(etat.guidage.actif, etat.guidage.nomDestination, etat.guidage.bandeau, etat.guidage.restant) { actif, nom, b, r ->
