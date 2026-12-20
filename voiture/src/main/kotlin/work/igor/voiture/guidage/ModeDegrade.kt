@@ -5,6 +5,7 @@ import work.igor.commun.guidage.frise.*
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Itineraire
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.guidage.PrixPeages
 import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.explorer.guidage.Guide
 import work.igor.commun.explorer.guidage.Parcours
@@ -213,7 +214,7 @@ class ModeDegrade {
             }
         }
         // Les deux barrières de chaque tronçon payant, y compris celle qu'on vient de passer (1,5 km derrière).
-        p.itineraire.peages.forEach { s -> listOf(p.aIndice(s.debut), p.aIndice(s.fin)).forEach { pa -> if (pa > a - 1500) ev += PointDevant(SortePoint.Peage, (pa - a).roundToInt(), "péage") } }
+        PrixPeages.peages(p).forEach { g -> if (g.a > a - 1500) ev += PointDevant(SortePoint.Peage, (g.a - a).roundToInt(), g.nom.take(40).ifBlank { "péage" }, prix = g.prix, estime = if (g.prix != null) g.estime else null) }
 
         val trame = TrameGuidage(seq = seq++, a = maintenant, guide = true, destination = voulu, virage = virage, reste = resteT,
             route = RouteTrame(limite = tour?.limiteRoute?.takeIf { it in 5..150 }), radar = radar, devant = ev.sortedBy { it.m }.take(24))

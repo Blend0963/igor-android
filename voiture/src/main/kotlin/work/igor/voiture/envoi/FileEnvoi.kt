@@ -208,6 +208,7 @@ class FileEnvoi(
             synchronized(verrou) { horsLigne = false }
             val mot = ClientVoiture.mot(reponse.body)
             val recalage = tete.element.sorte == Sorte.Kilometrage
+            val plein = tete.element.sorte == Sorte.Plein
             // Un recalage ne retient jamais la file longtemps : au-delà de quelques 503 ou 429, il est mis de côté.
             val passager = recalage && (reponse.status == 503 || reponse.status == 429)
             val stop: ArretFile? = when {
@@ -216,8 +217,9 @@ class FileEnvoi(
                     200 -> { fait(tete); null }
                     400 -> {
                         refuse(tete, when {
-                            mot == "hors bornes" -> "kilométrage hors des bornes de Home Assistant"
+                            mot == "hors bornes" -> if (plein) "plein hors des bornes" else "kilométrage hors des bornes de Home Assistant"
                             recalage && mot == "non réglé" -> NON_REGLE
+                            plein && mot == "non réglé" -> PLEIN_NON_REGLE
                             else -> "forme refusée par le site"
                         })
                         null
@@ -280,8 +282,9 @@ class FileEnvoi(
         const val COTE_MAX = 50
         const val ESSAIS_RECALAGE = 3
         const val NON_REGLE = "recalage non réglé chez la maison"
+        const val PLEIN_NON_REGLE = "plein non réglé chez la maison"
         /** Jamais sortis de la file pleine. */
-        val PROTEGES = setOf(Sorte.Trajet, Sorte.Kilometrage)
+        val PROTEGES = setOf(Sorte.Trajet, Sorte.Kilometrage, Sorte.Plein)
         val ID = Regex("^[0-9a-f]{32}$")
     }
 }

@@ -83,7 +83,12 @@ data class Itineraire(
     val transports: DetailTransports? = null,
     /** Un tronçon par étape (« legs » du calculateur, igor-geo 0.97.3) : l'heure d'arrivée à l'étape. Vide avant. */
     val troncons: List<TronconEtape> = emptyList(),
+    /** Les gares de péage où l'on paie, avec leur prix (HERE, `toll_gares`, croquis 147) ; vide sans clé HERE. */
+    val garesPeage: List<GarePeage> = emptyList(),
 )
+
+/** Une gare de péage : le prix qu'on y paie (le tarif le moins cher de HERE), où, et son nom. */
+data class GarePeage(val eur: Double, val position: PointGeo, val nom: String)
 
 /** D'une étape à la suivante : la longueur (m) et la durée (s) que donne le calculateur. */
 data class TronconEtape(val metres: Double, val secondes: Double)

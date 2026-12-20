@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -58,7 +57,6 @@ import work.igor.commun.montre.PlaceCasier
 import work.igor.commun.sport.MarqueProposee
 import work.igor.commun.sport.ModelesProposes
 import work.igor.commun.sport.ProduitTrouve
-import work.igor.commun.sport.Silhouette
 import work.igor.explorer.ecrans.ui.Barlow
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Picto
@@ -109,14 +107,10 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
                 .padding(horizontal = 14.dp, vertical = 7.dp)) { TexteSport("+ AJOUTER", Color.White, 16.sp) }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            // Écran ouvert (pliant) : la silhouette à gauche, trois cases par ligne (croquis 148, planche E).
+            // Écran ouvert (pliant) : trois cases par ligne.
             val ouvert = maxWidth >= 600.dp
             Row(Modifier.fillMaxSize()) {
                 val l = casier
-                if (ouvert && !l.isNullOrEmpty()) {
-                    val silhouette = remember(l) { Silhouette.de(l) }
-                    SilhouetteCasier(silhouette, Modifier.width(280.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 6.dp))
-                }
                 Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp)) {
                     when {
                         l == null -> TexteCourant("Le casier se lit au cœur d'Igor…")

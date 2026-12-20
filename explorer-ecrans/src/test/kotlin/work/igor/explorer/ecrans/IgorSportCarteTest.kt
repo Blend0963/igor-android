@@ -2,6 +2,7 @@ package work.igor.explorer.ecrans
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -36,8 +37,11 @@ import work.igor.explorer.ecrans.etat.MoteurIgorSport
 private class GeoSport : Geo {
     override val base = "https://exemple.invalid/site/app/geo/"
     val appels = mutableListOf<String>()
+    /** Combien de fois « sorties » échoue encore (le site a coupé : igor-geo lisait Overpass). */
+    var echecs = 0
     override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement {
         appels += chemin + parametres.toSortedMap()
+        if (chemin == "sorties" && echecs > 0) { echecs--; throw work.igor.commun.explorer.GeoException(502, work.igor.commun.explorer.RaisonGeo.GEO_MUET) }
         return Json.parseToJsonElement(when (chemin) {
             "sorties" -> """{"ok":true,"sorties":[
                 {"id":"osm-r12","nom":"Les Crêtes","distance_km":14.2,"montee_m":1120,"depart":[45.1,5.8],"eloignement_km":4.2,"temps_min":125,"source":"osm"},
@@ -141,5 +145,28 @@ class IgorSportCarteTest {
         assertEquals("#0E1726", z.couleur)
         assertEquals(2, z.trous.size)
         assertEquals(4, z.contour.size)
+    }
+
+    @Test fun `departures that time out are asked again, and a lasting failure says why`() = runTest {
+        val e = ExplorerEtat(ReglagesCarte())
+        val geo = GeoSport().apply { echecs = 1 }
+        backgroundScope.launch { MoteurIgorSport(e, ClientCarteSport(geo), null, CarteFactice()).suis() }
+        e.carte.cameraBougee(CameraCarte(PointGeo(45.1, 5.8), 12.0, 0.0, 0.0), parLeDoigt = false)
+        e.carte.basculeMode(ModeCarte.SPORT); runCurrent()
+        assertTrue(e.sport.departs.value.isEmpty())
+        assertEquals(MoteurIgorSport.CHERCHE_ENCORE, e.sport.avis.value)
+        advanceTimeBy(MoteurIgorSport.REESSAI_MS + 1); runCurrent()
+        assertEquals(listOf("Le Lac", "Les Crêtes"), e.sport.departs.value.map { it.nom })
+        assertNull(e.sport.avis.value)
+
+        val e2 = ExplorerEtat(ReglagesCarte())
+        val geo2 = GeoSport().apply { echecs = 99 }
+        backgroundScope.launch { MoteurIgorSport(e2, ClientCarteSport(geo2), null, CarteFactice()).suis() }
+        e2.carte.cameraBougee(CameraCarte(PointGeo(45.1, 5.8), 12.0, 0.0, 0.0), parLeDoigt = false)
+        e2.carte.basculeMode(ModeCarte.SPORT); runCurrent()
+        advanceTimeBy(MoteurIgorSport.REESSAI_MS * 3); runCurrent()
+        val avis = e2.sport.avis.value!!
+        assertTrue(avis, avis.startsWith("Igor n'a pas pu chercher les départs") && avis.contains("igor-geo"))
+        assertEquals(1 + MoteurIgorSport.REESSAIS, geo2.appels.count { it.startsWith("sorties") })
     }
 }

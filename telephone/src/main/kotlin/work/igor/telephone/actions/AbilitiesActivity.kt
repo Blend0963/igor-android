@@ -161,6 +161,7 @@ class AbilitiesActivity : ComponentActivity() {
         tick++
         PhoneLink.refresh()
         work.igor.telephone.socle.SocleLink.refresh()
+        work.igor.telephone.voiture.FinTrajetLink.refresh()
         work.igor.telephone.socle.MonteeLink.refresh()
     }
 

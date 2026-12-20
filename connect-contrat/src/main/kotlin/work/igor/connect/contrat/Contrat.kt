@@ -38,6 +38,8 @@ data class Etat(
     val enCharge: Boolean? = null,
     /** La version du micrologiciel telle que la montre la donne (« 19.10 ») ; null : inconnue. */
     val micrologiciel: String? = null,
+    /** Les fichiers reçus de la montre que Connect garde encore pour Igor (pas encore lus ni accusés) ; null : inconnu. */
+    val enAttente: Int? = null,
 ) : DeConnect
 
 /**

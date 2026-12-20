@@ -119,8 +119,21 @@ class LecturesSiteTest {
         assertEquals(ReglagesSite(188, 115, 38, 12, 9000, null), a)
         val b = LecturesSite.reglages("""{"seuilHaut":120}""")!!
         assertEquals(120, b.seuilHaut); assertEquals(40, b.seuilBas); assertEquals(10, b.minutes)
-        assertEquals("""{"seuilHaut":120,"seuilBas":40,"minutes":10,"zonesMax":null,"objectifPas":null,"objectifKmSemaine":null,"murRetour":false}""", b.json())
+        assertEquals("""{"seuilHaut":120,"seuilBas":40,"minutes":10,"zonesMax":null,"objectifPas":null,"objectifKmSemaine":null,"murRetour":false,"motMatinVoix":false}""", b.json())
         assertEquals(Seuils(120, 40, 10), b.seuils())
+        // Le mot du matin lu à voix haute : éteint sauf si la personne l'allume.
+        assertEquals(true, LecturesSite.reglages("""{"motMatinVoix":true}""")!!.motMatinVoix)
+        assertEquals(false, LecturesSite.reglages("""{"motMatinVoix":"oui"}""")!!.motMatinVoix)
+    }
+
+    @Test fun `la forme du jour, selon la montre, champ par champ`() {
+        val r = LecturesSite.resume("""{"jours":[{"date":"2026-12-19","forme":{"vo2max":52.5,"vo2maxVelo":null,"ageForme":31,"chargeAigue":420,"chargeChronique":380,"recuperationH":"x"}},
+            {"date":"2026-12-18","forme":null}],"nuits":[]}""")!!
+        val f = r.jours.first { it.date == "2026-12-19" }.forme!!
+        assertEquals(52.5, f.vo2max!!, 0.0); assertEquals(null, f.vo2maxVelo); assertEquals(31, f.ageForme)
+        assertEquals(420, f.chargeAigue); assertEquals(380, f.chargeChronique); assertEquals(null, f.recuperationH)
+        assertEquals(null, r.jours.first { it.date == "2026-12-18" }.forme)
+        assertEquals(FormeJour(vo2max = 52.5, ageForme = 31, chargeAigue = 420, chargeChronique = 380), FormeJour.derniere(r.jours))
     }
 }
 

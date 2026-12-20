@@ -32,6 +32,7 @@ class Connect private constructor(context: Context) {
             }
         }
         pilote.demarrer()
+        SecoursSynchro.planifier(app)
         scope.launch { appairage.appairee.collect { if (it) ConnectService.tenir(app, journal) } }
     }
 

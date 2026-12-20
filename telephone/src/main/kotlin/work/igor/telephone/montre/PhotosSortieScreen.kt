@@ -243,10 +243,10 @@ class PhotosSortieActivity : ComponentActivity() {
     private fun fermer() = finish()
 
     companion object {
-        const val EXTRA_SEANCE = "seance"
-        const val EXTRA_DEBUT = "debut"
-        const val EXTRA_DUREE = "duree"
-        const val EXTRA_DEJA = "deja"
+        const val EXTRA_SEANCE = work.igor.commun.montre.EcransTelephone.EXTRA_SEANCE
+        const val EXTRA_DEBUT = work.igor.commun.montre.EcransTelephone.EXTRA_DEBUT
+        const val EXTRA_DUREE = work.igor.commun.montre.EcransTelephone.EXTRA_DUREE
+        const val EXTRA_DEJA = work.igor.commun.montre.EcransTelephone.EXTRA_DEJA
 
         fun intent(ctx: Context, seanceId: String, debut: Long, dureeS: Int, deja: List<String>): Intent =
             Intent(ctx, PhotosSortieActivity::class.java).putExtra(EXTRA_SEANCE, seanceId).putExtra(EXTRA_DEBUT, debut)

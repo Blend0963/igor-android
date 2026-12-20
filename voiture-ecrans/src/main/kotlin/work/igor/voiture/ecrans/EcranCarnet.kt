@@ -24,12 +24,17 @@ import androidx.compose.ui.unit.dp
 
 /** Croquis 57, planche 4 (la mise en page voulue : échéancier et carburant à gauche, les gestes à droite). */
 @Composable
-internal fun EcranCarnet(v: Vue) {
+internal fun EcranCarnet(
+    v: Vue, chercheur: work.igor.voiture.ecrans.route.ChercheurLieux? = null, trajets: TrajetsCarnet? = null, lisTrajets: () -> Unit = {},
+) {
     val c = v.carnet
     v.etat.saisieKm?.let { PaveKm(v, it, c?.km); return }
+    v.etat.saisiePlein?.let { PavePlein(v, it, chercheur, v.reglages.carburant); return }
     Row(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (c == null) {
+            if (v.etat.carnetTrajets) {
+                ListeTrajets(v, trajets, lisTrajets, Modifier.fillMaxWidth().weight(1f))
+            } else if (c == null) {
                 Carte(Modifier.fillMaxSize()) {
                     Titre("Carnet")
                     Texte("Le carnet n'a pas encore été reçu d'Igor", 26, poids = FontWeight.Light)
@@ -45,7 +50,15 @@ internal fun EcranCarnet(v: Vue) {
             }
         }
         Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val gestes = (c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre }
+            // L'entretien ou les derniers trajets, à gauche (croquis 147, C).
+            val trajetsVus = v.etat.carnetTrajets
+            Tuile(
+                if (trajetsVus) "Entretien" else "Trajets", Modifier.fillMaxWidth().height(CIBLE),
+                if (trajetsVus) Icone.Huile else Icone.Liste, k = Couleurs.bleu, enLigne = true,
+            ) { v.etat.carnetTrajets = !trajetsVus }
+            // « Plein fait » revient quand le site sait noter un plein saisi, même sans bouton réglé chez la maison.
+            val gestes = ((c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre })
+                .let { if (c?.plein == true && GesteCarnet.Plein !in it) listOf(GesteCarnet.Plein) + it else it }
             // Aucun geste réglé côté site : la colonne le dit au lieu de rester vide.
             if (gestes.isEmpty()) Carte(Modifier.fillMaxSize()) {
                 Titre("Gestes")
@@ -55,7 +68,10 @@ internal fun EcranCarnet(v: Vue) {
                 Tuile(
                     EtatEcrans.nomGeste(g), Modifier.fillMaxWidth().weight(1f), iconeGeste(g),
                     k = if (g == GesteCarnet.Plein) Couleurs.vert else null, centre = true,
-                ) { v.geste(GesteAutoradio.Carnet(g)) }
+                ) {
+                    if (g == GesteCarnet.Plein && c?.plein == true) v.etat.ouvrePlein(v.voiture, c.km, v.reglages.dernierPrixLitre)
+                    else v.geste(GesteAutoradio.Carnet(g))
+                }
             }
         }
     }

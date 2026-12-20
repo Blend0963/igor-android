@@ -117,7 +117,8 @@ fun BarreSport(part: Float, modifier: Modifier = Modifier) {
 fun TuileChiffre(titre: String, valeur: String, modifier: Modifier = Modifier, couleur: Color = TeintesAppli.texte) {
     val forme = RoundedCornerShape(12.dp)
     Column(modifier.clip(forme).background(TeintesAppli.panneau2).padding(horizontal = 10.dp, vertical = 9.dp)) {
-        TexteSport(titre.uppercase(), TeintesAppli.pale, 12.sp, lignes = 2)
+        // Une ligne de titre : toutes les tuiles d'une rangée gardent la même hauteur (retour du 20 décembre).
+        TexteSport(titre.uppercase(), TeintesAppli.pale, 12.sp, lignes = 1)
         TexteSport(valeur, couleur, 22.sp, lignes = 1)
     }
 }

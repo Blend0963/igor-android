@@ -1,0 +1,227 @@
+package work.igor.telephone.voiture
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import work.igor.commun.explorer.GarePeage
+import work.igor.commun.explorer.Maisons
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.guidage.Geodesie
+import work.igor.commun.explorer.guidage.LectureGuidage
+import work.igor.commun.explorer.guidage.SourceGuidage
+import work.igor.commun.explorer.guidage.SuiviGuidage
+import work.igor.commun.voiture.FinTrajet
+import work.igor.telephone.ConnectionListener
+import work.igor.telephone.ConnectionService
+import work.igor.telephone.House
+import work.igor.telephone.Site
+import work.igor.telephone.actions.Abilities
+import work.igor.telephone.actions.Abilities.carAddress
+import work.igor.telephone.actions.CarLink
+import work.igor.telephone.position.LocationAccess
+import java.lang.ref.WeakReference
+
+/**
+ * La fin de trajet décidée par le téléphone (croquis 147, B), sur la connexion permanente : dans la voiture (connecté
+ * à son Bluetooth, l'appareil choisi pour le déclencheur « voiture »), le téléphone suit le trajet, guidé ou non ; à
+ * la sortie, [FinTrajet] (commun, essayé sans Android) décide : enregistré, « Trajet terminé ? », en pause…
+ * Ici seulement Android : le Bluetooth, le GPS (dans la voiture et 3 min après), la station la plus proche (igor-geo
+ * `car_fuel`), la maison (`zone.home`), les notifications ([TrajetsTelephone]).
+ *
+ * Un téléphone seulement, avec une voiture choisie. Les positions restent sur le téléphone ; seule la part finie
+ * part au carnet des trajets de la personne (jamais Home Assistant, le mur ni la mémoire). Le trajet en cours n'est
+ * pas gardé si Android arrête l'application (le service au premier plan l'évite d'ordinaire).
+ */
+@SuppressLint("StaticFieldLeak")
+object FinTrajetLink : ConnectionListener, SuiviGuidage {
+    private var app: Context? = null
+    private var service: WeakReference<Context>? = null
+    private var scope: CoroutineScope? = null
+    private var fin: FinTrajet? = null
+    private var ecoute = false
+    /** La maison (`zone.home`), pour la fin de trajet et le nom « Maison ». */
+    @Volatile var maison: PointGeo? = null
+        private set
+    private var maisonA = 0L
+
+    /** Le GPS sert (le service demande alors le type « location », Android 14 et plus). */
+    @Volatile var enregistre = false
+        private set
+
+    fun voulu(c: Context): Boolean = Abilities.phone(c) && c.carAddress != null
+
+    override fun onStarted(service: Context) {
+        this.service = WeakReference(service)
+        app = service.applicationContext
+        refresh()
+    }
+
+    override fun onStopped(service: Context) {
+        arrete()
+        this.service = null
+    }
+
+    /** Les réglages relus (la voiture choisie) ; rien si la connexion ne tourne pas. */
+    fun refresh() {
+        val c = app ?: return
+        if (voulu(c)) demarre(c) else arrete()
+    }
+
+    @Synchronized private fun demarre(c: Context) {
+        if (scope != null) return
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        scope = s
+        fin = FinTrajet { maison }
+        SourceGuidage.suivi = this
+        val filtre = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED); addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        }
+        // EXPORTED voulu, comme pour le socle : des diffusions protégées (le système seul les envoie) ; NOT_EXPORTED les
+        // perdrait sous Android 13 (permission de signature que le Bluetooth n'a pas).
+        ContextCompat.registerReceiver(c, recepteur, filtre, ContextCompat.RECEIVER_EXPORTED)
+        if (CarLink.connectedNow(c)) fais { it.voiture(true, maintenant()) }
+        s.launch {
+            while (isActive) {
+                fais { it.tic(maintenant()) }
+                cherche(c)
+                delay(10_000)
+            }
+        }
+        s.launch(Dispatchers.IO) { while (isActive) { litMaison(c); delay(MAISON_MS) } }
+    }
+
+    @Synchronized private fun arrete() {
+        if (SourceGuidage.suivi === this) SourceGuidage.suivi = null
+        scope?.cancel(); scope = null
+        app?.let { c -> runCatching { c.unregisterReceiver(recepteur) } }
+        fin = null
+        gps(false)
+    }
+
+    private fun maintenant() = System.currentTimeMillis()
+
+    /** Un pas de la décision, sous le verrou ; sa suite part aux notifications, le GPS suit. */
+    private fun fais(pas: (FinTrajet) -> FinTrajet.Suite?) {
+        val c = app ?: return
+        val s = synchronized(this) { val f = fin ?: return; pas(f) }
+        s?.let { TrajetsTelephone.suite(c, it) }
+        ContextCompat.getMainExecutor(c).execute { gps(synchronized(this) { fin?.ecoute(maintenant()) == true }) }
+    }
+
+    private val recepteur = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+            val voulu = c.carAddress
+            if (d == null || voulu == null || !d.address.equals(voulu, ignoreCase = true)) return
+            val dans = i.action == BluetoothDevice.ACTION_ACL_CONNECTED
+            fais { it.voiture(dans, maintenant()) }
+        }
+    }
+
+    // --- les gestes de la notification ---
+    fun terminer() = fais { it.terminer(maintenant()) }
+    fun jeRepars() = fais { it.jeRepars(maintenant()) }
+    fun reprendre() = fais { it.reprendre(); null }
+
+    // --- le guidage d'Explorer (SuiviGuidage) ---
+    override fun guidage(destination: String?, peagesEur: Double?, gares: List<GarePeage>): Boolean {
+        var tient = false
+        fais { f -> f.guidage(destination, peagesEur, gares, maintenant()).also { tient = it.tient }.suite }
+        return tient
+    }
+
+    override fun arrivee() = fais { it.arrivee(); null }
+
+    override fun fini(arrive: Boolean) = fais { it.guidageFini(arrive, maintenant()) }
+
+    // --- la position ---
+    private val auditeur = object : LocationListener {
+        override fun onLocationChanged(l: Location) {
+            if (l.hasAccuracy() && l.accuracy > PRECISION_MAX_M) return
+            val t = l.time.takeIf { it > 0 } ?: maintenant()
+            fais { it.position(PointGeo(l.latitude, l.longitude), if (l.hasSpeed()) l.speed.toDouble() else null, t) }
+        }
+        @Deprecated("Android < 10") override fun onStatusChanged(p: String?, s: Int, b: Bundle?) {}
+        override fun onProviderEnabled(p: String) {}
+        override fun onProviderDisabled(p: String) {}
+    }
+
+    /** Le GPS allumé ou coupé (fil principal). */
+    @SuppressLint("MissingPermission")
+    private fun gps(voulu: Boolean) {
+        val c = app ?: return
+        val lm = c.getSystemService(LocationManager::class.java) ?: return
+        if (voulu && !ecoute && LocationAccess.fine(c) && lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
+            ecoute = runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, auditeur, Looper.getMainLooper()) }.isSuccess
+        } else if (!voulu && ecoute) {
+            runCatching { lm.removeUpdates(auditeur) }
+            ecoute = false
+        }
+        if (enregistre != ecoute) {
+            enregistre = ecoute
+            (service?.get() as? ConnectionService)?.refreshForeground()
+        }
+    }
+
+    // --- la station-service et la maison ---
+    /** La voiture quittée : une station connue à 50 m ? (igor-geo `car_fuel`, 1 km autour). Sans réponse : rien. */
+    private fun cherche(c: Context) {
+        val ou = synchronized(this) { fin?.stationACherche() } ?: return
+        scope?.launch(Dispatchers.IO) {
+            val r = runCatching {
+                val geo = Site.client(c)?.geo() ?: return@runCatching null
+                LectureGuidage.stationsPrix(geo.appel("car_fuel", buildJsonObject { put("latitude", ou.lat); put("longitude", ou.lon); put("radius_km", 1) }))
+            }.getOrNull() ?: return@launch
+            val pres = r.any { Geodesie.distance(it.position, ou) <= STATION_M }
+            synchronized(this@FinTrajetLink) { fin?.station(pres) }
+        }
+    }
+
+    /** La maison : la zone `zone.home` que l'application connaît, sinon relue au site (au plus toutes les 30 min). */
+    private suspend fun litMaison(c: Context) {
+        Maisons.lis(House.store.states.value.values.toList()).maison?.centre?.let { maison = it; return }
+        if (maisonA != 0L && maintenant() - maisonA < MAISON_MS) return
+        maisonA = maintenant()
+        val client = Site.client(c) ?: return
+        runCatching { Maisons.lis(client.states()).maison?.centre }.getOrNull()?.let { maison = it }
+    }
+
+    /** Un intent pour un geste de la notification (explicite, vers ce récepteur non exporté). */
+    fun intent(c: Context, action: String): Intent = Intent(c, GestesTrajet::class.java).setAction(action)
+
+    const val TERMINER = "work.igor.telephone.trajet.TERMINER"
+    const val REPARS = "work.igor.telephone.trajet.REPARS"
+    const val REPRENDRE = "work.igor.telephone.trajet.REPRENDRE"
+    private const val STATION_M = 50.0
+    private const val PRECISION_MAX_M = 50f
+    private const val MAISON_MS = 30 * 60_000L
+}
+
+/** Les boutons des notifications de fin de trajet : « Terminer », « Je repars », « Reprendre ». Non exporté. */
+class GestesTrajet : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        when (i.action) {
+            FinTrajetLink.TERMINER -> FinTrajetLink.terminer()
+            FinTrajetLink.REPARS -> FinTrajetLink.jeRepars()
+            FinTrajetLink.REPRENDRE -> { FinTrajetLink.reprendre(); TrajetsTelephone.retireReprise(c) }
+        }
+    }
+}

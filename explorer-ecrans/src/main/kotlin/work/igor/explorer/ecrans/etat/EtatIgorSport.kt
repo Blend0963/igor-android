@@ -2,6 +2,7 @@ package work.igor.explorer.ecrans.etat
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +22,7 @@ import work.igor.commun.explorer.IgorPourExplorer
 import work.igor.commun.explorer.LieuMontagne
 import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.RaisonGeo
 import work.igor.commun.explorer.Sentiers
 import work.igor.commun.explorer.SorteMontagne
 import work.igor.commun.explorer.SportCourse
@@ -169,9 +171,15 @@ class MoteurIgorSport(
             combine(enSport, centre, s.filtre) { o, c, f -> Triple(o, c, f) }.collectLatest { (o, c, f) ->
                 if (!o || client == null) return@collectLatest
                 s.charge.value = true; s.avis.value = null
-                val d = ou { client.departs(c, f) }
-                s.charge.value = false
-                if (d == null) { s.avis.value = "Igor n'a pas pu chercher les départs." } else {
+                // igor-geo lit Overpass et peut dépasser le délai du site ; il garde quand même la réponse : on redemande.
+                var d: List<DepartCourse>? = null
+                var raison = ""
+                for (essai in 0..REESSAIS) {
+                    if (essai > 0) { s.avis.value = CHERCHE_ENCORE; delay(REESSAI_MS) }
+                    try { d = client.departs(c, f); break } catch (x: CancellationException) { throw x } catch (x: Exception) { raison = RaisonGeo.de(x) }
+                }
+                s.charge.value = false; s.avis.value = null
+                if (d == null) { s.avis.value = "Igor n'a pas pu chercher les départs : $raison" } else {
                     s.departs.value = d.sortedBy { it.eloignementKm ?: 99.0 }
                     if (d.isEmpty()) s.avis.value = "Aucun départ de ${f.nom.lowercase()} à ${CarteSport.RAYON_KM} km."
                 }
@@ -246,6 +254,11 @@ class MoteurIgorSport(
         try { f() } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
 
     companion object {
+        /** Les départs redemandés après un échec (le site coupe à 20 s, igor-geo finit et garde) : combien de fois, après combien. */
+        const val REESSAIS = 2
+        const val REESSAI_MS = 15_000L
+        const val CHERCHE_ENCORE = "Igor cherche encore les départs…"
+
         /** L'invitation d'Igor (planche B), d'après le ciel, la Body Battery et l'agenda ; null : pas d'invitation. */
         fun invitation(d: DonneesSport?, depart: DepartCourse?, maintenant: Long, zone: ZoneId = ZoneId.systemDefault()): String? =
             d?.let { CarteSport.invitation(CarteSport.fenetre(it.heures, maintenant, zone), it.energie, it.occupe, depart) }

@@ -66,7 +66,22 @@ data class JourResume(
     val spo2Min: Int? = null, val spo2Moy: Int? = null,
     val respirationMoy: Double? = null,
     val points: List<PointJour> = emptyList(),
+    /** La forme selon la montre (VO2max, âge de forme, charges, récupération) ; null si elle n'en a rien dit. */
+    val forme: FormeJour? = null,
 )
+
+/** Ce que la montre dit de la forme un jour donné : ses propres calculs, jamais refaits par Igor. */
+data class FormeJour(
+    val vo2max: Double? = null, val vo2maxVelo: Double? = null, val ageForme: Int? = null,
+    val chargeAigue: Int? = null, val chargeChronique: Int? = null, val recuperationH: Int? = null,
+) {
+    val vide: Boolean get() = listOf(vo2max, vo2maxVelo, ageForme, chargeAigue, chargeChronique, recuperationH).all { it == null }
+
+    companion object {
+        /** La forme la plus récente que la montre a donnée parmi [jours] ; null sans aucune. */
+        fun derniere(jours: List<JourResume>): FormeJour? = jours.sortedByDescending { it.date }.firstNotNullOfOrNull { it.forme?.takeIf { f -> !f.vide } }
+    }
+}
 
 /** Une nuit et ses durées comptées par le site (minutes) ; [minutes] : par phase, celles que le site a données. */
 data class NuitResume(
@@ -152,6 +167,8 @@ data class ReglagesSite(
     val objectifKmSemaine: Double? = null,
     /** « Retour à la maison sur le mur » (M2) : le tracé d'une séance finie près de la maison, montré aux tablettes. */
     val murRetour: Boolean = false,
+    /** Le mot d'Igor du matin lu à voix haute à l'ouverture de Santé ; éteint par défaut. */
+    val motMatinVoix: Boolean = false,
 ) {
     fun seuils() = Seuils(seuilHaut, seuilBas, minutes)
 
@@ -159,7 +176,7 @@ data class ReglagesSite(
     fun json(): String = buildJsonObject {
         put("seuilHaut", seuilHaut); put("seuilBas", seuilBas); put("minutes", minutes)
         put("zonesMax", zonesMax); put("objectifPas", objectifPas); put("objectifKmSemaine", objectifKmSemaine)
-        put("murRetour", murRetour)
+        put("murRetour", murRetour); put("motMatinVoix", motMatinVoix)
     }.toString()
 }
 
@@ -250,6 +267,7 @@ object LecturesSite {
             objectifPas = o.entier("objectifPas")?.takeIf { it in 1..200_000 },
             objectifKmSemaine = o.reel("objectifKmSemaine")?.takeIf { it > 0 && it <= 2_000 },
             murRetour = o.nombre("murRetour")?.booleanOrNull ?: d.murRetour,
+            motMatinVoix = o.nombre("motMatinVoix")?.booleanOrNull ?: d.motMatinVoix,
         )
     }
 
@@ -269,6 +287,11 @@ object LecturesSite {
                 val t = x.long("t") ?: return@mapNotNull null
                 PointJour(t, x.entier("bpm"), x.entier("stress"), x.entier("energie"), x.entier("spo2"), x.reel("respiration"), x.entier("pas"))
             }.sortedBy { it.t },
+            forme = (o["forme"] as? JsonObject)?.let { f ->
+                FormeJour(f.reel("vo2max")?.takeIf { it in 10.0..100.0 }, f.reel("vo2maxVelo")?.takeIf { it in 10.0..100.0 },
+                    f.entier("ageForme")?.takeIf { it in 5..120 }, f.entier("chargeAigue")?.takeIf { it >= 0 },
+                    f.entier("chargeChronique")?.takeIf { it >= 0 }, f.entier("recuperationH")?.takeIf { it in 0..240 })
+            }?.takeIf { !it.vide },
         )
     }
 

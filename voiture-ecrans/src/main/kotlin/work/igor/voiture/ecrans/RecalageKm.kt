@@ -29,6 +29,8 @@ sealed interface ToucheKm {
     data object Retour : ToucheKm
     /** Efface tout. */
     data object Vider : ToucheKm
+    /** La virgule (le pavé du plein ; sans effet sur le kilométrage). */
+    data object Virgule : ToucheKm
 }
 
 /** « Recaler le kilométrage » : à l'arrêt seulement, un entier de 0 à 2 000 000. Pur (RecalageKmTest). */
@@ -49,6 +51,7 @@ object ReglesRecalage {
     fun tape(texte: String, t: ToucheKm): String = when (t) {
         ToucheKm.Retour -> texte.dropLast(1)
         ToucheKm.Vider -> ""
+        ToucheKm.Virgule -> texte
         is ToucheKm.Chiffre -> when {
             t.c.length != 1 || !t.c[0].isDigit() -> texte
             texte == "0" -> t.c
@@ -100,7 +103,7 @@ internal fun PaveKm(v: Vue, saisie: String, actuel: Int?) {
 }
 
 @Composable
-private fun Touche(t: String, modifier: Modifier, petit: Boolean = false, onClick: () -> Unit) {
+internal fun Touche(t: String, modifier: Modifier, petit: Boolean = false, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     Box(
         modifier.fillMaxHeight().clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme).cible(t, onClick = onClick),

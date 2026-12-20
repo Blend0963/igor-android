@@ -28,6 +28,8 @@ data class Carnet(
     val vehicule: Vehicule? = null,
     /** Le site sait recaler le kilométrage de la maison (`recaler_km` dans voiture.json) ; faux pour un site plus ancien. */
     val recalage: Boolean = false,
+    /** Le plein se saisit (`plein_script` dans voiture.json, croquis 147) : la tuile « Plein fait » ouvre le pavé. */
+    val plein: Boolean = false,
 )
 enum class EtatEcheance(val mot: String) { Ok("ok"), Bientot("bientot"), Depasse("depasse") }
 data class Echeance(val nom: String, val resteKm: Double?, val resteJours: Double?, val etat: EtatEcheance)
@@ -88,6 +90,7 @@ object CarnetWire {
             meteo = (o["meteo"] as? JsonObject)?.let(::meteo),
             vehicule = (o["vehicule"] as? JsonObject)?.let(::vehicule),
             recalage = (o["recalage"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true,
+            plein = (o["plein"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true,
         )
     }
 
@@ -136,6 +139,7 @@ object CarnetWire {
             put("bientot", JsonPrimitive(m.bientot))
         } } ?: JsonNull)
         put("recalage", JsonPrimitive(c.recalage))
+        put("plein", JsonPrimitive(c.plein))
         put("vehicule", c.vehicule?.let { v -> buildJsonObject {
             v.nom?.let { put("nom", JsonPrimitive(it)) }
             v.chevaux?.let { put("chevaux", JsonPrimitive(it)) }; v.regimePuissance?.let { put("regime_puissance", JsonPrimitive(it)) }

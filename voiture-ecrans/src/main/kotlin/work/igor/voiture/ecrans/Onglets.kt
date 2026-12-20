@@ -18,7 +18,10 @@ import androidx.compose.ui.Modifier
  * glissent de côté (barre du GPS, réglage des lanceurs) gardent leur geste : la page ne prend que ce qu'elles laissent.
  */
 @Composable
-internal fun PagesOnglets(v: Vue, route: RouteVue, modifier: Modifier = Modifier) {
+internal fun PagesOnglets(
+    v: Vue, route: RouteVue, modifier: Modifier = Modifier, chercheur: work.igor.voiture.ecrans.route.ChercheurLieux? = null,
+    trajets: TrajetsCarnet? = null, lisTrajets: () -> Unit = {},
+) {
     val e = v.etat
     val pages = rememberPagerState(initialPage = e.onglet.ordinal) { Onglet.entries.size }
     // Un onglet touché dans le bandeau : la page y saute d'un coup.
@@ -32,7 +35,7 @@ internal fun PagesOnglets(v: Vue, route: RouteVue, modifier: Modifier = Modifier
             Onglet.Route -> EcranRoute(v, route)
             Onglet.Telemetrie -> EcranTelemetrie(v)
             Onglet.Diagnostic -> EcranDiagnostic(v)
-            Onglet.Carnet -> EcranCarnet(v)
+            Onglet.Carnet -> EcranCarnet(v, chercheur, trajets, lisTrajets)
             Onglet.Reglages -> EcranReglages(v)
         }
     }

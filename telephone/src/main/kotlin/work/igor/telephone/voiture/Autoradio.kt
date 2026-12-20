@@ -117,6 +117,8 @@ object Autoradio {
     private const val CLE_REPRENDRE = "voiture.reprendre"
     private const val CLE_ECRAN = "ecran.allume"
     private const val CLE_IGNORES = "defauts.ignores"
+    /** Le dernier prix au litre tapé dans « Plein fait » (prérempli la fois suivante). */
+    private const val CLE_DERNIER_PRIX = "plein.dernier_prix"
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
     private const val CLE_PILOTER_DEEZER = "deezer.piloter"
@@ -124,6 +126,7 @@ object Autoradio {
     private const val CLE_SANS_CROQUIS = "route.sans.croquis"
     private const val CLE_SON_DEMARRAGE = "demarrage.son"
     private const val CARNET_MS = 5 * 60_000L
+    private const val TRAJETS_MS = 30_000L
     private const val APPLICATIONS_MAX = 40
 
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -282,6 +285,7 @@ object Autoradio {
         runCatching { Voiture.oublieTrajets(app) }
         runCatching { Voiture.file(file.etat()) }
         _carnet.value = null
+        _trajets.value = null
         dernierCarnet = null
         refusCarnet = null
         _meteo.value = null
@@ -319,7 +323,36 @@ object Autoradio {
         return portes
     }
 
+    /** Les derniers trajets du carnet (onglet « Trajets »), en mémoire seulement ; null : jamais lus. */
+    private val _trajets = MutableStateFlow<work.igor.voiture.ecrans.TrajetsCarnet?>(null)
+    @Volatile private var lectureTrajets = 0L
+
+    /** Relit les trajets sur le site, au plus toutes les 30 s ; s'il ne répond pas, la copie reste et la raison est dite. */
+    private fun litTrajets() {
+        if (!DeviceRules.car(runCatching { Store(app).role }.getOrNull())) return
+        val demande = System.currentTimeMillis()
+        synchronized(this) {
+            if (demande - lectureTrajets in 0 until TRAJETS_MS) return
+            lectureTrajets = demande
+        }
+        portee.launch(Dispatchers.IO) {
+            val raison = try {
+                val p = porte() ?: throw work.igor.commun.SiteException(401, "non appairé")
+                val page = work.igor.commun.voiture.ClientTrajets(p).page(n = 30)
+                _trajets.value = work.igor.voiture.ecrans.TrajetsCarnet(System.currentTimeMillis(), page.trajets)
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ArretFile.de(e).phrase
+            }
+            if (raison != null) _trajets.update { (it ?: work.igor.voiture.ecrans.TrajetsCarnet(System.currentTimeMillis(), emptyList())).copy(raison = raison) }
+        }
+    }
+
     private val portes = object : PortesAutoradio {
+        override val trajets: StateFlow<work.igor.voiture.ecrans.TrajetsCarnet?> = _trajets.asStateFlow()
+        override fun lisTrajets() = litTrajets()
         override val voiture: StateFlow<EtatVoiture> get() = Voiture.etat
         override val lien: StateFlow<EtatLien> = _lien.asStateFlow()
         override val carnet: StateFlow<CarnetVu?> = _carnet.asStateFlow()
@@ -588,6 +621,7 @@ object Autoradio {
                 chiffresIgor = igor,
                 moteur = ChiffresMoteur.fusion(locaux, igor),
                 refusCarnet = refusCarnet,
+                dernierPrixLitre = memoire.lit(CLE_DERNIER_PRIX)?.toDoubleOrNull()?.takeIf { it in 0.0..4.0 },
             ).let(RouteAutoradio::reglages)
         }
     }
@@ -672,6 +706,13 @@ object Autoradio {
                 val id = envoyeur.kilometrage(s.km)
                 if (id == null) Voiture.signale("La file d'envoi est pleine : le recalage n'a pas été noté.")
                 else { runCatching { kmVivant.recale(s.km, id) }; majKm(); envoieFile() }
+            }
+            is Suite.Plein -> {
+                if (envoyeur.plein(s.litres, s.prixLitre, s.km) == null) Voiture.signale("La file d'envoi est pleine : le plein n'a pas été noté.")
+                else {
+                    s.prixLitre?.let { p -> memoire.ecrit(CLE_DERNIER_PRIX, p.toString()); _reglages.update { it.copy(dernierPrixLitre = p) } }
+                    envoieFile()
+                }
             }
             is Suite.Musique -> when (Conversions.cibleMusique(_reglages.value.musiqueLocale, _telephone.value?.musique, appaire())) {
                 // La musique de l'autoradio même : ses commandes locales.

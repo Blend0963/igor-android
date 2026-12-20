@@ -59,7 +59,7 @@ abstract class CapturesFrise(config: DeviceConfig) {
             PointDevant(SortePoint.Meteo, 12_000, "Forte pluie", long = 8_000, sorte = "rain"), PointDevant(SortePoint.Peage, 12_000, "péage"), s(12_400, "Station du Péage", 1.749)),
         "5 · tout ensemble, arrivée à 24 km" to trame(24_000,
             r(1_200), PointDevant(SortePoint.Meteo, 1_500, "Brouillard", long = 7_500, sorte = "fog"), r(2_600), r(2_900), s(3_000, "Station A", 1.689), r(3_300),
-            PointDevant(SortePoint.Bouchon, 9_000, "+6 min", long = 3_000, niveau = 2), PointDevant(SortePoint.Peage, 13_000, "péage"),
+            PointDevant(SortePoint.Bouchon, 9_000, "+6 min", long = 3_000, niveau = 2), PointDevant(SortePoint.Peage, 13_000, "péage", prix = 3.5, estime = true),
             PointDevant(SortePoint.Meteo, 13_000, "Neige", long = 5_000, sorte = "snow"), PointDevant(SortePoint.Meteo, 19_000, "Verglas", long = 3_000, sorte = "ice")),
     )
 
