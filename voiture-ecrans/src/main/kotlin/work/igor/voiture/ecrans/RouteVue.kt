@@ -54,4 +54,6 @@ data class RouteVue(
     val recents: List<LieuChoisi> = emptyList(),
     /** La météo à l'arrivée, pour l'en-tête des itinéraires (« averses à l'arrivée · 9 °C »). */
     val meteoArrivee: String? = null,
+    /** Les étapes du trajet, dans l'ordre où la voiture y passera (croquis 152) ; vide : aucune. */
+    val etapes: List<work.igor.commun.guidage.LieuTrame> = emptyList(),
 )

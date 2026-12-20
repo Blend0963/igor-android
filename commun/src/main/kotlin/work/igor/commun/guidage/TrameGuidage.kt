@@ -644,6 +644,20 @@ object TrameGuidageWire {
             GesteTrajetWire.CHOISIR -> Champs(a, "a", "n").run { GesteTrajet.Choisir(ms("a").oblige(), petit("n", 0, MAX_CHOIX - 1).oblige()) }
             GesteTrajetWire.ARRETER -> Champs(a).run { GesteTrajet.Arreter }
             GesteTrajetWire.OUVRIR -> Champs(a).run { GesteTrajet.Ouvrir }
+            GesteTrajetWire.ETAPES -> Champs(a, "n", "ordre", "auto").run {
+                val n = petit("n", 0, GesteTrajetWire.MAX_ETAPES).oblige()
+                val auto = o["auto"]
+                val ordre = liste("ordre", GesteTrajetWire.MAX_ETAPES)
+                when {
+                    auto != null && ordre == null -> { if (bool("auto") != true) refus(); GesteTrajet.Etapes(n, null) }
+                    auto == null && ordre != null -> {
+                        val rangs = ordre.map { e -> (e as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull() ?: refus() }
+                        if (rangs.any { it !in 0 until n } || rangs.toSet().size != rangs.size) refus()
+                        GesteTrajet.Etapes(n, rangs)
+                    }
+                    else -> refus()
+                }
+            }
             GesteTrajetWire.CARTE -> Champs(a, "theme").run {
                 when (chaine("theme").oblige()) { GesteTrajetWire.NOIR -> GesteTrajet.Carte(true); GesteTrajetWire.HEURE -> GesteTrajet.Carte(false); else -> refus() }
             }
@@ -671,6 +685,12 @@ sealed interface GesteTrajet {
      * thème tout noir d'Igor, de jour comme de nuit ; sinon selon l'heure, comme Explorer.
      */
     data class Carte(val noire: Boolean) : GesteTrajet
+    /**
+     * L'ordre des étapes (croquis 152), vu sur une liste de [n] étapes : [ordre] donne les rangs gardés, dans l'ordre voulu
+     * (une étape absente est retirée) ; null : l'ordre automatique, au moins de chemin. Refusé si le téléphone n'a plus
+     * [n] étapes (la liste a changé entre-temps).
+     */
+    data class Etapes(val n: Int, val ordre: List<Int>?) : GesteTrajet
 }
 
 /** Les gestes comme la télécommande les porte : le nom de l'action et ses arguments. */
@@ -681,10 +701,13 @@ object GesteTrajetWire {
     const val ARRETER = "trajet_arreter"
     const val OUVRIR = "trajet_ouvrir"
     const val CARTE = "trajet_carte"
+    const val ETAPES = "trajet_etapes"
+    /** Les étapes d'un trajet : 3 au plus (le service route). */
+    const val MAX_ETAPES = 3
     const val NOIR = "noir"
     const val HEURE = "heure"
     const val MAX_NOM = 60
-    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER, OUVRIR, CARTE)
+    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER, OUVRIR, CARTE, ETAPES)
 
     fun nom(g: GesteTrajet): String = when (g) {
         is GesteTrajet.Aller -> ALLER
@@ -693,6 +716,7 @@ object GesteTrajetWire {
         GesteTrajet.Arreter -> ARRETER
         GesteTrajet.Ouvrir -> OUVRIR
         is GesteTrajet.Carte -> CARTE
+        is GesteTrajet.Etapes -> ETAPES
     }
 
     /** Côté autoradio : ce qui part par `POST /site/app/telecommande`. */
@@ -704,6 +728,8 @@ object GesteTrajetWire {
             is GesteTrajet.Choisir -> JsonObject(linkedMapOf("a" to JsonPrimitive(g.a), "n" to JsonPrimitive(g.n)))
             GesteTrajet.Arreter, GesteTrajet.Ouvrir -> JsonObject(emptyMap())
             is GesteTrajet.Carte -> JsonObject(mapOf("theme" to JsonPrimitive(if (g.noire) NOIR else HEURE)))
+            is GesteTrajet.Etapes -> JsonObject(linkedMapOf("n" to JsonPrimitive(g.n),
+                if (g.ordre == null) "auto" to JsonPrimitive(true) else "ordre" to kotlinx.serialization.json.JsonArray(g.ordre.map { JsonPrimitive(it) })))
         }
         return nom(g) to args
     }

@@ -75,6 +75,7 @@ enum class ActionName(val wire: String, val capability: Capability?, val remote:
     TrajetArreter(GesteTrajetWire.ARRETER, Capability.Remote, true),
     TrajetOuvrir(GesteTrajetWire.OUVRIR, Capability.Remote, true),
     TrajetCarte(GesteTrajetWire.CARTE, Capability.Remote, true),
+    TrajetEtapes(GesteTrajetWire.ETAPES, Capability.Remote, true),
     /** Un message lu par l'autoradio : y répondre par la réponse rapide, ou le marquer lu ([MessagesWire]). */
     MessageReply("message_repondre", Capability.Notifications, true),
     MessageRead("message_lu", Capability.Notifications, true);
@@ -135,6 +136,7 @@ sealed interface PhoneAction {
             GesteTrajet.Arreter -> ActionName.TrajetArreter
             GesteTrajet.Ouvrir -> ActionName.TrajetOuvrir
             is GesteTrajet.Carte -> ActionName.TrajetCarte
+            is GesteTrajet.Etapes -> ActionName.TrajetEtapes
         }
     }
 }
@@ -241,7 +243,7 @@ object Actions {
         ActionName.MessageReply -> a.only("id", "texte") { PhoneAction.MessageReply(a.idMessage(), a.text("texte", MessagesWire.TEXTE_MAX)!!) }
         ActionName.MessageRead -> a.only("id") { PhoneAction.MessageRead(a.idMessage()) }
         ActionName.TrajetAller, ActionName.TrajetEtape, ActionName.TrajetChoisir, ActionName.TrajetArreter, ActionName.TrajetOuvrir,
-        ActionName.TrajetCarte ->
+        ActionName.TrajetCarte, ActionName.TrajetEtapes ->
             GesteTrajetWire.lire(n.wire, a.o)?.let(PhoneAction::Trajet)
     }
 
@@ -675,6 +677,17 @@ class TriggerGate(private val floorMs: Long = 2_000) {
     }
 
     @Synchronized fun sent(t: Trigger, active: Boolean, now: Long) { last[t] = active to now }
+
+    /**
+     * Allumé depuis [RAPPEL_MS] : à redire. Le site oublie « dans la voiture » après 10 min sans nouvelles du
+     * téléphone ; sans musique ni messages, seul ce rappel le tient à bord tant que le Bluetooth est connecté.
+     */
+    @Synchronized fun rappel(t: Trigger, now: Long): Boolean {
+        val (on, at) = last[t] ?: return false
+        return on && now - at >= RAPPEL_MS
+    }
+
+    companion object { const val RAPPEL_MS = 4 * 60_000L }
 }
 
 /**

@@ -586,6 +586,14 @@ class PublicationGuidage(
             GesteTrajet.Ouvrir -> SuiteGeste.Fait
             // Gardé par l'application (TrajetDistant, PontGuidage.carteNoire), lu par LiaisonCarte : rien à faire ici.
             is GesteTrajet.Carte -> SuiteGeste.Fait
+            // Croquis 152 : l'ordre des étapes choisi sur l'autoradio, ou l'ordre automatique.
+            is GesteTrajet.Etapes -> {
+                val n = it_.destination.value?.etapes?.size ?: return SuiteGeste.Refuse("L'itinéraire n'est plus là.")
+                if (n != g.n) return SuiteGeste.Refuse("Les étapes ont changé entre-temps : regardez la liste à nouveau.")
+                val ordre = g.ordre
+                if (ordre == null) { it_.ordreAuto(); SuiteGeste.Fait }
+                else if (it_.ordonne(g.n, ordre)) SuiteGeste.Fait else SuiteGeste.Refuse("Cet ordre des étapes n'est pas valable.")
+            }
         }
     }
 

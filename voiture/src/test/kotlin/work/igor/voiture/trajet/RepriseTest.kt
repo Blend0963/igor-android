@@ -123,6 +123,20 @@ class RepriseTest {
 
     // ── La fusion ────────────────────────────────────────────────────────────────────────────────────────────────
 
+    @Test fun `the head unit shows the whole resumed trip and not the new part alone`() {
+        val avant = trajet(0, 3_600_000, 100.0)
+        val apres = trajet(4_200_000, 4_800_000, 10.0, actif = true)
+        val cumul = TrajetCumule(Reprise.fusionne(avant, apres), 1, 600_000)
+        val repris = PasReprise(cumul, decision = Decision.Reprise)
+        assertEquals(110.0, Reprise.trajetAffiche(repris, apres)!!.distanceKm, 1e-9)
+        assertEquals(0L, Reprise.trajetAffiche(repris, apres)!!.startMs)
+        // Nouveau trajet, question en cours ou rien : le trajet tel quel.
+        assertEquals(10.0, Reprise.trajetAffiche(repris.copy(decision = Decision.Nouveau), apres)!!.distanceKm, 1e-9)
+        assertEquals(10.0, Reprise.trajetAffiche(repris.copy(decision = Decision.Question), apres)!!.distanceKm, 1e-9)
+        assertEquals(10.0, Reprise.trajetAffiche(null, apres)!!.distanceKm, 1e-9)
+        assertEquals(null, Reprise.trajetAffiche(repris, null))
+    }
+
     private fun trajet(debut: Long, fin: Long, km: Double, actif: Boolean = false, kmh: Double = 100.0, t0100: Double? = null) = Trajet(
         id = debut, active = actif, startMs = debut, endMs = fin, distanceKm = km, drivingSeconds = (fin - debut) / 1000.0 - 60,
         idleSeconds = 60.0, maxSpeedKmh = kmh, maxRpm = 3000.0, maxCoolantC = 90.0, fuelLitres = km / 20, harshAccelerations = 1,

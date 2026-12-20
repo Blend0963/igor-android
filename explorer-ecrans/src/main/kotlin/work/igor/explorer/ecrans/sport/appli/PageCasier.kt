@@ -68,7 +68,7 @@ import work.igor.explorer.ecrans.ui.Pictos
 private val logos = java.util.concurrent.ConcurrentHashMap<String, Any>()
 private object SansLogo
 
-/** Le logo d'une marque (Wikidata, par igor-geo) ; sans logo, son nom dans un cadre pointillé, comme sur les planches. */
+/** Le logo d'une marque (base de marques d'Igor, logo de Wikidata, par igor-geo) ; sans logo, son nom dans un cadre pointillé, comme sur les planches. */
 @Composable
 internal fun LogoMarque(ctx: ContexteExplorer, marque: String?, modifier: Modifier) {
     val cle = marque?.trim()?.lowercase()?.takeIf { it.length >= 2 }
@@ -99,7 +99,13 @@ private fun teintePalier(p: Palier) = when (p) {
 @Composable
 internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: ContexteExplorer) {
     var ajout by remember { mutableStateOf(false) }
+    var fiche by remember { mutableStateOf<String?>(null) }
+    // Le set ouvert : null fermé ; un set sans id (« + Set ») pour en faire un.
+    var setOuvert by remember { mutableStateOf<work.igor.commun.montre.SetMateriel?>(null) }
+    var nouveauSet by remember { mutableStateOf(false) }
     if (ajout) { NouvelObjet(appli, moteur, ctx) { ajout = false }; return }
+    fiche?.let { id -> FicheObjet(appli, moteur, ctx, id) { fiche = null }; return }
+    if (nouveauSet || setOuvert != null) { FicheSet(appli, moteur, setOuvert) { nouveauSet = false; setOuvert = null }; return }
     val casier by appli.casier.collectAsState()
     Column(Modifier.fillMaxSize()) {
         TitrePage("Casier") {
@@ -118,9 +124,11 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
                         else -> {
                             val n = if (ouvert) 3 else 2
                             for (ligne in l.filter { !it.retire }.chunked(n)) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                for (o in ligne) CaseObjet(ctx, o, Modifier.weight(1f))
+                                for (o in ligne) CaseObjet(ctx, o, Modifier.weight(1f)) { fiche = o.id }
                                 repeat(n - ligne.size) { Spacer(Modifier.weight(1f)) }
                             }
+                            SetsDuCasier(appli) { s -> if (s == null) nouveauSet = true else setOuvert = s }
+                            RetiresDuCasier(appli) { fiche = it }
                         }
                     }
                 }
@@ -131,9 +139,9 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
 
 /** Une case du casier : le palier en bordure, le logo, le nom, le compteur et l'usure. */
 @Composable
-private fun CaseObjet(ctx: ContexteExplorer, o: ObjetCasier, modifier: Modifier) {
+private fun CaseObjet(ctx: ContexteExplorer, o: ObjetCasier, modifier: Modifier, onClick: () -> Unit) {
     val c = teintePalier(o.palier)
-    Panneau(modifier, bord = c) {
+    Panneau(modifier, bord = c, onClick = onClick) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Picto(o.place.picto.takeIf { Pictos.CHEMINS.containsKey(it) } ?: "tshirt-crew", c, 18.dp)
@@ -175,13 +183,15 @@ private fun NouvelObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
     var pasTrouve by remember { mutableStateOf(false) }
     var avis by remember { mutableStateOf<String?>(null) }
     var envoi by remember { mutableStateOf(false) }
+    var usage by remember { mutableStateOf(false) }
+    var depart by remember { mutableStateOf(DepartSaisi()) }
     val materiel by appli.materiel.collectAsState()
-    // Les marques de Wikidata, demandées après une courte pause de la frappe.
-    val marques by produceState<List<MarqueProposee>>(emptyList(), marque, marqueChoisie) {
+    // Les marques de la base d'Igor (selon la place), demandées après une courte pause de la frappe.
+    val marques by produceState<List<MarqueProposee>>(emptyList(), marque, marqueChoisie, place) {
         value = emptyList()
         if (marqueChoisie || marque.trim().length < 2 || sport == null) return@produceState
         delay(350)
-        value = try { sport.marques(marque) } catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
+        value = try { sport.marquesDe(marque, work.igor.commun.montre.GestesCasier.sorte(place)) } catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TitrePage("Nouvel objet") { TexteSport("✕", TeintesAppli.pale, 24.sp, Modifier.clickable(role = Role.Button, onClick = onFerme).padding(6.dp)) }
@@ -193,7 +203,7 @@ private fun NouvelObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
                 verticalAlignment = Alignment.CenterVertically) {
                 LogoMarque(ctx, m.nom, Modifier.size(width = 56.dp, height = 30.dp))
                 TexteCourant(m.nom, TeintesAppli.texte, 16.sp, Modifier.weight(1f).padding(start = 12.dp), lignes = 1)
-                TexteCourant("Wikidata", TeintesAppli.pale, 12.sp)
+                TexteCourant(m.description?.take(24) ?: "Igor", TeintesAppli.pale, 12.sp, lignes = 1)
             }
         }
         Etiquette("Modèle", col)
@@ -209,6 +219,16 @@ private fun NouvelObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
         Row(col.horizontalScroll(rememberScrollState())) { for (p in PLACES) PuceSport(p.nom, p == place) { place = p } }
         Etiquette("Pour", col)
         Row(col.horizontalScroll(rememberScrollState())) { for (c in SPORTS) PuceSport(c.nom, c == categorie) { categorie = c } }
+        Etiquette("État", col)
+        Row(col) { PuceSport("Neuf", !usage) { usage = false }; PuceSport("Déjà utilisé", usage) { usage = true } }
+        if (usage) {
+            TexteCourant("Ce qu'il a déjà fait avant Igor (facultatif) : Igor l'ajoute à ses séances.", TeintesAppli.pale, 13.sp, col.padding(top = 6.dp))
+            Row(col.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChampCasier(depart.km, Modifier.weight(1f), nombre = true, indice = "km") { depart = depart.copy(km = it.take(9)) }
+                ChampCasier(depart.seances, Modifier.weight(1f), nombre = true, indice = "séances") { depart = depart.copy(seances = it.take(6)) }
+                ChampCasier(depart.heures, Modifier.weight(1f), nombre = true, indice = "heures") { depart = depart.copy(heures = it.take(6)) }
+            }
+        }
         trouve?.let { p ->
             Panneau(col.fillMaxWidth().padding(top = 14.dp), bord = TeintesAppli.menthe) {
                 Column {
@@ -242,8 +262,10 @@ private fun NouvelObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
             BoutonSport(if (envoi) "…" else "Garder", Modifier.weight(1f), principal = true, actif = !envoi && modele.isNotBlank()) {
                 portee.launch {
                     envoi = true
-                    val m = Materiel(Materiel.nouvelId(materiel.map { it.id }.toSet()), modele.trim(), categorie, System.currentTimeMillis(), null, false,
+                    val neuf = Materiel(Materiel.nouvelId(materiel.map { it.id }.toSet()), modele.trim(), categorie, System.currentTimeMillis(), null, false,
                         marque.trim().takeIf { it.length >= 2 }, place)
+                    // Déjà utilisé : son départ (ce qu'il a fait avant), plus les séances d'Igor à partir d'aujourd'hui (pas de double compte).
+                    val m = if (usage) depart.applique(neuf) else neuf
                     avis = moteur.ajoute(m)
                     envoi = false
                     if (avis == null) onFerme()

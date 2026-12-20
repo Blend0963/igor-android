@@ -181,6 +181,15 @@ object Reprise {
         else EncartReprise(false, "Nouveau trajet", "Le trajet d'avant est fini.", "", listOf(BoutonReprise(annuler, reprendre = true, principal = false)))
     }
 
+    /**
+     * Le trajet que l'autoradio montre en roulant : repris, le cumul (distance, durée, carburant depuis le premier
+     * départ) ; sinon le trajet tel quel. Sans ce cumul, « Trajet repris » repartait de zéro à l'écran.
+     */
+    fun trajetAffiche(p: PasReprise?, brut: Trajet?): Trajet? {
+        if (brut == null || !brut.active || p?.decision != Decision.Reprise) return brut
+        return p.trajet?.trajet?.takeIf { it.active } ?: brut
+    }
+
     /** Le trajet [b] à la suite de [a] : départ et numéro du premier, arrivée et état du second, le reste cumulé. */
     fun fusionne(a: Trajet, b: Trajet): Trajet = b.copy(
         id = a.id, startMs = a.startMs,

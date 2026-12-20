@@ -5,7 +5,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.montre.CollectionSommets
+import work.igor.commun.montre.EquipementSeance
+import work.igor.commun.montre.GestesCasier
 import work.igor.commun.montre.Materiel
+import work.igor.commun.montre.SetMateriel
 import work.igor.commun.montre.ObjetCasier
 import work.igor.commun.montre.Record
 import work.igor.commun.montre.SeanceDetail
@@ -56,6 +59,8 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
     val survol = MutableStateFlow(false)
     val casier = MutableStateFlow<List<ObjetCasier>?>(null)
     val materiel = MutableStateFlow<List<Materiel>>(emptyList())
+    /** Les sets du casier (partie 2, 20 décembre 2026). */
+    val sets = MutableStateFlow<List<work.igor.commun.montre.SetMateriel>>(emptyList())
     val collection = MutableStateFlow<CollectionSommets?>(null)
     val territoire = MutableStateFlow<Territoire?>(null)
     val ongletCollection = MutableStateFlow(OngletCollection.SOMMETS)
@@ -98,6 +103,7 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         ou { s.territoire() }?.let { etat.territoire.value = it }
         ou { s.casier() }?.let { etat.casier.value = it }
         ou { s.materiel() }?.let { etat.materiel.value = it }
+        ou { s.sets() }?.let { etat.sets.value = it }
     }
 
     /**
@@ -206,6 +212,56 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         etat.materiel.value = l + m
         ou { s.casier() }?.let { etat.casier.value = it }
         return null
+    }
+
+    /* ----- Le casier, partie 2 : retirer, effacer, sets, équipement d'une séance, set prévu ----- */
+
+    private suspend fun ecrisListe(l: List<Materiel>): String? {
+        val s = sport ?: return "Ouvrez d'abord Igor pour appairer ce téléphone."
+        if (ou { s.ecrisMateriel(l) } == null) return "Le cœur d'Igor ne répond pas : rien n'est changé."
+        etat.materiel.value = l
+        ou { s.casier() }?.let { etat.casier.value = it }
+        return null
+    }
+
+    /** Retire un objet (il reste dans l'historique) ; rend le problème, ou null. */
+    suspend fun retire(id: String) = ecrisListe(GestesCasier.retire(etat.materiel.value, id))
+    suspend fun remet(id: String) = ecrisListe(GestesCasier.remet(etat.materiel.value, id))
+
+    /** Efface un objet pour de bon ; les sets qui le portaient le perdent aussi. */
+    suspend fun effaceObjet(id: String): String? {
+        val (l, sets) = GestesCasier.efface(etat.materiel.value, etat.sets.value, id)
+        ecrisListe(l)?.let { return it }
+        if (sets != etat.sets.value) ecrisSets(sets)?.let { return it }
+        return null
+    }
+
+    private suspend fun ecrisSets(l: List<SetMateriel>): String? {
+        val s = sport ?: return "Ouvrez d'abord Igor pour appairer ce téléphone."
+        if (ou { s.ecrisSets(l) } == null) return "Le cœur d'Igor ne répond pas : le set n'est pas gardé."
+        etat.sets.value = l
+        ou { s.casier() }?.let { etat.casier.value = it }
+        return null
+    }
+
+    /** Garde un set (nouveau ou changé) ; 10 au plus ; un seul « par défaut » par sport. */
+    suspend fun gardeSet(set: SetMateriel): String? {
+        val l = etat.sets.value
+        if (l.none { it.id == set.id } && l.size >= SetMateriel.MAX) return "Dix sets au plus."
+        return ecrisSets(GestesCasier.garde(l, set))
+    }
+
+    suspend fun effaceSet(id: String) = ecrisSets(etat.sets.value.filter { it.id != id })
+
+    /** L'équipement porté pendant une séance ; null : inconnu ou cœur muet. */
+    suspend fun equipement(seance: String): EquipementSeance? = sport?.let { s -> ou { s.equipement(seance) } }
+
+    /** Pose un set ou des objets cochés ; null les deux : le choix par défaut. Rend le nouvel équipement, ou null. */
+    suspend fun choisisEquipement(seance: String, set: String?, objets: List<String>?): EquipementSeance? {
+        val s = sport ?: return null
+        val e = ou { s.choisisEquipement(seance, set, objets) } ?: return null
+        ou { s.casier() }?.let { etat.casier.value = it }
+        return e
     }
 
     companion object { const val COULEUR = "#FF6A2B" }

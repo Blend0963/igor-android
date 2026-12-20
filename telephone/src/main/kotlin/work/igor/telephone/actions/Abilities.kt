@@ -98,7 +98,7 @@ object Abilities {
     fun triggersOn(ctx: Context): List<Trigger> = if (!phone(ctx)) emptyList() else Trigger.entries.filter { triggerWanted(ctx, it) }
 
     /** Le socle : enregistrer les trajets quand le téléphone charge, connecté à la voiture (éteint au départ). */
-    fun dockTrips(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-trajets", false)
+    fun dockTrips(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-trajets", true) // croquis 153 : allumé par défaut
     fun setDockTrips(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("socle-trajets", on).apply() }
 
     /**

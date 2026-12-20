@@ -35,6 +35,14 @@ class PrixPeagesTest {
         assertTrue(l[1].estime)
     }
 
+    @Test fun `une portion sans gare de HERE garde son entree et sa sortie, a cote des gares des autres`() {
+        val p = Parcours(itineraire(gares = listOf(GarePeage(8.4, PointGeo(48.10, 2.0), "Gare A")), peages = listOf(Portion(5, 12), Portion(25, 35))))
+        val l = PrixPeages.peages(p)
+        assertEquals(listOf("Gare A", "péage", "péage"), l.map { it.nom })
+        assertEquals(null, l[1].prix)
+        assertTrue(l[2].estime)
+    }
+
     @Test fun `l'etiquette`() {
         assertEquals("8,40 €", PrixPeages.etiquette(8.4, false))
         assertEquals("≈ 3,00 €", PrixPeages.etiquette(3.0, true))

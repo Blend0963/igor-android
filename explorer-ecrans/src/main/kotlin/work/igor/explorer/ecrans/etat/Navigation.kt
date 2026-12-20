@@ -681,7 +681,7 @@ class Navigation(
         // La limitation : celle de la route, sinon celle de TomTom (car_limit), bornée.
         val voiture = option?.route?.mode == "car"
         if (voiture) {
-            if (tour.limiteRoute == null && geo != null && !limiteEnCours && limiteur.doitDemander(maintenant, p.point)) {
+            if (tour.limiteRoute == null && geo != null && !limiteEnCours && limiteur.doitDemander(maintenant, p.point, vitesse)) {
                 limiteEnCours = true
                 portee.launch {
                     val v = runCatching { LectureGuidage.limite(geo.appel("car_limit", buildJsonObject {

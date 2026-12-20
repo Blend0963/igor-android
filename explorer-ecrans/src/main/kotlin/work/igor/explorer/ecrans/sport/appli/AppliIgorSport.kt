@@ -116,8 +116,8 @@ fun AppliIgorSport(
                     }
                     seance -> ouverte?.let { o ->
                         val survol by appli.survol.collectAsState()
-                        if (!survol) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.55f)
-                            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(TeintesAppli.fond)) {
+                        // La fiche part de 55 % de l'écran et monte en faisant défiler (comme l'ancien onglet Sport), sous l'en-tête (retour).
+                        if (!survol) FicheQuiMonte(maxHeight * 0.55f, maxHeight - 112.dp, Modifier.align(Alignment.BottomCenter)) {
                             FicheSeance(appli, moteur, explorer, ctx, o)
                         }
                     }

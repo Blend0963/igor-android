@@ -293,7 +293,7 @@ abstract class CapturesGuidage(config: DeviceConfig) {
         capture {
             Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ColonneGuidage(degrade, Modifier.width(286.dp).fillMaxHeight())
-                ColonneGuidage(VueGuidage(EtatColonne.Arrivee, "guidage", arrive = "Bureau", bandeauRetour = "✓ téléphone sur le socle · sa carte reprend le guidage vers Bureau"), Modifier.width(286.dp).fillMaxHeight())
+                ColonneGuidage(VueGuidage(EtatColonne.Arrivee, "guidage", arrive = "Bureau", bandeauRetour = "✓ téléphone relié · sa carte reprend le guidage vers Bureau"), Modifier.width(286.dp).fillMaxHeight())
             }
         }
     }

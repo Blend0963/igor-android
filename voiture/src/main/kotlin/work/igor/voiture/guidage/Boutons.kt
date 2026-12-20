@@ -41,6 +41,8 @@ sealed interface ActionBouton {
     data class Voix(val mode: ModeVoix) : ActionBouton
     /** Ouvrir Waze sur l'autoradio avec ce lien. */
     data class Waze(val lien: String) : ActionBouton
+    /** Ouvrir la fenêtre « Étapes » (croquis 152) : leur ordre, les retirer, en ajouter une. */
+    data object Etapes : ActionBouton
 }
 
 data class VueBouton(
@@ -94,7 +96,8 @@ object Boutons {
         liste += favori(Bouton.Maison, e.maison ?: Favori("Maison", null, null))
         e.travail?.let { liste += favori(Bouton.Travail, it) }
         liste += b(Bouton.Stations, tel, ActionBouton.Ouvrir(SorteRecherche.Stations))
-        liste += b(Bouton.Etape, tel, ActionBouton.Ouvrir(SorteRecherche.Etape))
+        // Des étapes déjà là : le bouton ouvre leur liste (l'ordre, retirer, ajouter) ; sinon la recherche d'une étape.
+        liste += b(Bouton.Etape, tel, if (e.destination?.etapes.isNullOrEmpty()) ActionBouton.Ouvrir(SorteRecherche.Etape) else ActionBouton.Etapes)
         liste += b(Bouton.Voix, true, ActionBouton.Voix(e.voix.suivant()),
             picto = when (e.voix) { ModeVoix.TOUT -> "volume-high"; ModeVoix.ALERTES -> "volume-medium"; ModeVoix.MUET -> "volume-off" },
             accent = if (e.voix == ModeVoix.TOUT) AccentBouton.Aucun else AccentBouton.Allume)

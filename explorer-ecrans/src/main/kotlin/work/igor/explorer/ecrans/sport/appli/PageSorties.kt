@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import work.igor.commun.explorer.MagasinTexte
@@ -87,6 +88,7 @@ class EtatSorties {
 class MoteurSorties(
     private val etat: EtatSorties, private val client: ClientSorties?, private val seances: () -> List<SeanceResume>?,
     private val memoire: MagasinTexte?, private val ici: () -> PointGeo?,
+    private val attenteMs: Long = REESSAI_MS,
 ) {
     private suspend fun <T> ou(f: suspend () -> T): T? = try { f() } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
 
@@ -126,11 +128,22 @@ class MoteurSorties(
         val allure = seances()?.let { Allure.mediane(it, sport.cle) }
         etat.allure.value = allure
         etat.enCours.value = true
-        val r = ou { c.sorties(l.lat, l.lon, sport.cle, allure) }
+        // igor-geo lit Overpass, qui peut dépasser le délai du site ; il finit et garde la réponse : on redemande.
+        var r: ListeSorties? = null
+        var raison = ""
+        for (essai in 0..REESSAIS) {
+            if (essai > 0) { etat.avis.value = CHERCHE_ENCORE; delay(attenteMs) }
+            try { r = c.sorties(l.lat, l.lon, sport.cle, allure); break } catch (x: CancellationException) { throw x } catch (x: Exception) {
+                raison = work.igor.commun.explorer.RaisonGeo.de(x)
+                // Un refus durable (appairage, rôle, adresse) ne changera pas en redemandant.
+                if (x is work.igor.commun.SiteException && x.status in 400..499 && x.status != 429) break
+            }
+        }
         etat.enCours.value = false
-        if (r == null) etat.avis.value = "Les sentiers ne répondent pas : réessayez dans un instant."
+        if (r == null) etat.avis.value = "Les sentiers ne répondent pas : $raison"
         else { etat.liste.value = r; etat.avis.value = null }
     }
+
 
     suspend fun ouvre(s: Sortie) {
         val c = client ?: return
@@ -152,6 +165,10 @@ class MoteurSorties(
     companion object {
         const val AUTOUR = "Autour de moi"
         const val PAS_APPAIRE = "Ouvrez d'abord Igor pour appairer ce téléphone."
+        /** Combien de fois redemander après un échec, et après combien (comme les départs de la carte Sport). */
+        const val REESSAIS = 2
+        const val REESSAI_MS = 15_000L
+        const val CHERCHE_ENCORE = "Igor cherche encore les sentiers…"
     }
 }
 
@@ -300,6 +317,7 @@ fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplor
             }
             BoutonSport("→ Explorer", Modifier.weight(1f)) { ctx.actions.yAller(s.depart, s.nom) }
         }
+        PrendreUnSet(ctx, col.padding(top = 4.dp))
         if (f.credits.isNotEmpty()) TexteCourant(f.credits.joinToString(" · "), TeintesAppli.sourd, 12.sp, col.padding(top = 12.dp))
     }
 }

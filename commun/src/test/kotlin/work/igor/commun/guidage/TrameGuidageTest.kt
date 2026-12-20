@@ -538,6 +538,23 @@ class TrameGuidageEcritureTest {
 class GesteTrajetTest {
     private fun args(texte: String) = obj(texte)
 
+    @Test fun `the steps order is written and read strictly (sketch 152)`() {
+        val ordre = GesteTrajet.Etapes(3, listOf(2, 0))
+        assertEquals("trajet_etapes", GesteTrajetWire.ecrire(ordre).first)
+        assertEquals(args("""{"n":3,"ordre":[2,0]}"""), GesteTrajetWire.ecrire(ordre).second)
+        assertEquals(ordre, GesteTrajetWire.lire("trajet_etapes", GesteTrajetWire.ecrire(ordre).second))
+        val auto = GesteTrajet.Etapes(2, null)
+        assertEquals(args("""{"n":2,"auto":true}"""), GesteTrajetWire.ecrire(auto).second)
+        assertEquals(auto, GesteTrajetWire.lire("trajet_etapes", GesteTrajetWire.ecrire(auto).second))
+        // Toutes retirées : une liste vide passe.
+        assertEquals(GesteTrajet.Etapes(1, emptyList()), GesteTrajetWire.lire("trajet_etapes", args("""{"n":1,"ordre":[]}""")))
+        // Un rang en double, hors de la liste, trop d'étapes, les deux à la fois, ou rien : refusé.
+        for (faux in listOf("""{"n":3,"ordre":[1,1]}""", """{"n":2,"ordre":[2]}""", """{"n":4,"ordre":[0]}""", """{"n":2,"ordre":[0],"auto":true}""",
+            """{"n":2}""", """{"n":2,"auto":false}""", """{"n":2,"ordre":["0"]}""", """{"n":2,"ordre":[0],"x":1}""")) {
+            assertEquals(faux, null, GesteTrajetWire.lire("trajet_etapes", args(faux)))
+        }
+    }
+
     @Test fun `les quatre gestes s'ecrivent pour la telecommande et se relisent`() {
         val gestes = listOf(
             GesteTrajet.Aller(48.85341, 2.3488, "Maison"), GesteTrajet.Etape(-12.5, 170.25, "Station du coin"),

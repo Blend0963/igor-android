@@ -37,7 +37,7 @@ private fun json(b: ByteArray) = Json.parseToJsonElement(String(b)).jsonObject
 class ActionDecodeTest {
     @Test fun `every action of the contract is known, with its capability`() {
         val names = ActionName.entries.map { it.wire }
-        assertEquals(30, names.size)
+        assertEquals(31, names.size)
         assertEquals(names.size, names.toSet().size)
         assertEquals(Capability.Calls, ActionName.of("appeler")!!.capability)
         assertEquals(Capability.CallLog, ActionName.of("appels_journal")!!.capability)
@@ -46,7 +46,7 @@ class ActionDecodeTest {
         assertNull(ActionName.of("formater_le_telephone"))
         assertEquals(
             setOf("contacts_chercher", "appeler", "appel_repondre", "appel_raccrocher", "appel_en_cours", "medias", "medias_etat", "appels_journal",
-                "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_ouvrir", "trajet_carte", "message_repondre", "message_lu"),
+                "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_ouvrir", "trajet_carte", "trajet_etapes", "message_repondre", "message_lu"),
             ActionName.entries.filter { it.remote }.map { it.wire }.toSet(),
         )
         assertEquals(
@@ -381,6 +381,20 @@ class PhoneWireTest {
         assertEquals(TriggerGate.Verdict.Later(1_500), g.offer(Trigger.Charger, false, 500))
         assertEquals(TriggerGate.Verdict.Send, g.offer(Trigger.Car, true, 500))
         assertEquals(TriggerGate.Verdict.Send, g.offer(Trigger.Charger, false, 2_000))
+    }
+
+    @Test fun `the car trigger is said again every 4 minutes while on so the site keeps the phone in the car`() {
+        val g = TriggerGate()
+        // Jamais envoyé : pas de rappel (le premier envoi passe par offer).
+        assertFalse(g.rappel(Trigger.Car, 0))
+        g.sent(Trigger.Car, true, 0)
+        assertFalse(g.rappel(Trigger.Car, TriggerGate.RAPPEL_MS - 1))
+        assertTrue(g.rappel(Trigger.Car, TriggerGate.RAPPEL_MS))
+        // Le site oublie la voiture apres 10 min sans nouvelles : le rappel passe bien avant.
+        assertTrue(TriggerGate.RAPPEL_MS < 10 * 60_000L)
+        // Eteint : rien a redire.
+        g.sent(Trigger.Car, false, 1_000)
+        assertFalse(g.rappel(Trigger.Car, 1_000 + TriggerGate.RAPPEL_MS))
     }
 
     @Test fun `home, arrived with the home Wi-Fi, left only after 5 minutes without it`() {

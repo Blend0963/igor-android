@@ -24,7 +24,8 @@ import kotlin.math.roundToInt
  * Igor Sport (croquis 148, conception « Igor Sport » du 19 décembre 2026 dans l'atelier), côté téléphone : les
  * lectures des routes du cœur (site/montre-sport.ts) et la course contre le fantôme. Formes :
  *
- * GET  montre/casier      → {objets: [{id, nom, marque, place, sport, depuis, retire, km, heures, seances, usurePct, palier}]}
+ * GET  montre/casier      → {objets: [{id, nom, marque, place, sport, depuis, retire, km, heures, seances, departKm, departSeances,
+ *                            departHeures, usurePct, palier}], sets} (les sets, l'équipement d'une séance : CasierSets.kt)
  * GET  montre/collection  → {sommets: [{id, nom, alt, lat, lon, seance, debut}], total, saison, aTraiter, enCours}
  * GET  montre/territoire  → {rayonKm, celluleM, pas: [dLat, dLon], sentiers, parcourues, pct, cellules: [[i, j]], enCours}
  * POST montre/fantome {points: [[lat, lon]] 2..2000} → {fantome: null | {seance, debut, dureeS, points: [[lat, lon, s]]}}
@@ -53,6 +54,8 @@ enum class PlaceCasier(val cle: String, val nom: String, val picto: String) {
 data class ObjetCasier(
     val id: String, val nom: String, val marque: String?, val place: PlaceCasier, val sport: Categorie, val retire: Boolean,
     val km: Double, val heures: Double, val seances: Int, val usurePct: Double?, val palier: Palier,
+    /** Ce qu'il avait déjà fait avant Igor (matériel déjà utilisé), compté dans km, heures et séances ; null : neuf. */
+    val departKm: Double? = null, val departSeances: Int? = null, val departHeures: Double? = null,
 ) {
     /** Ce qui compte pour lui : les heures d'une montre, les km du reste. */
     fun compteur(): String = if (place == PlaceCasier.MONTRE) "${heures.roundToInt()} h" else "${km.roundToInt()} km"
@@ -62,6 +65,8 @@ data class ObjetCasier(
 data class Materiel(
     val id: String, val nom: String, val sport: Categorie, val depuis: Long, val kmMax: Double?, val retire: Boolean,
     val marque: String?, val place: PlaceCasier,
+    /** Matériel déjà utilisé (casier, partie 2) : km, séances et heures d'avant Igor ; null : neuf. */
+    val departKm: Double? = null, val departSeances: Int? = null, val departHeures: Double? = null,
 ) {
     companion object {
         const val MAX = 20
@@ -105,6 +110,8 @@ object LecturesSport {
                 sport = Categorie.de(x.texte("sport")) ?: Categorie.Autre, retire = x.bool("retire") ?: false,
                 km = x.reel("km") ?: 0.0, heures = x.reel("heures") ?: 0.0, seances = x.reel("seances")?.toInt() ?: 0,
                 usurePct = x.reel("usurePct"), palier = Palier.de(x.texte("palier")),
+                departKm = x.reel("departKm")?.takeIf { it >= 0 }, departSeances = x.reel("departSeances")?.toInt()?.takeIf { it >= 0 },
+                departHeures = x.reel("departHeures")?.takeIf { it >= 0 },
             )
         }
     }
@@ -117,6 +124,9 @@ object LecturesSport {
                 sport = Categorie.de(x.texte("sport")) ?: Categorie.Autre, depuis = x.reel("depuis")?.toLong() ?: 0,
                 kmMax = x.reel("kmMax"), retire = x.bool("retire") ?: false,
                 marque = x.texte("marque")?.takeIf { it.isNotBlank() }, place = PlaceCasier.de(x.texte("place")),
+                departKm = x.reel("departKm")?.takeIf { it in 0.0..1_000_000.0 },
+                departSeances = x.reel("departSeances")?.toInt()?.takeIf { it in 0..100_000 },
+                departHeures = x.reel("departHeures")?.takeIf { it in 0.0..100_000.0 },
             )
         }
     } ?: emptyList()
@@ -268,6 +278,9 @@ class ClientSport(private val porte: Porte) {
                     put("retire", m.retire)
                     if (m.marque != null) put("marque", m.marque.take(40)) else put("marque", JsonNull)
                     put("place", m.place.cle)
+                    m.departKm?.let { put("departKm", it.coerceIn(0.0, 1_000_000.0)) }
+                    m.departSeances?.let { put("departSeances", it.coerceIn(0, 100_000)) }
+                    m.departHeures?.let { put("departHeures", it.coerceIn(0.0, 100_000.0)) }
                 })
             }
         }.toString()
