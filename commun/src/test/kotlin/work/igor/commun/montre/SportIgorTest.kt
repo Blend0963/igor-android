@@ -110,4 +110,29 @@ class SportIgorTest {
         assertNull(ClientSport(P(200, """{"texte":null,"sources":[],"date":"2026-12-19"}""")).mot("seance", "s-1"))
         assertNull(ClientSport(P(404, "")).mot("seance", "s-1"))
     }
+
+    @Test fun `the year's review is read field by field and asked for one year`() = runBlocking {
+        var chemin = ""
+        class P(val st: Int, val corps: String) : Porte {
+            override suspend fun appel(method: String, path: String, body: ByteArray?): Answer { chemin = path; return Answer(st, corps) }
+        }
+        val b = """{"annee":2026,"parSport":[{"sport":"course","seances":48,"km":412.5,"montee":6100,"dureeS":160000},{"sport":"??","seances":1,"km":1,"montee":0,"dureeS":10}],
+          "total":{"seances":49,"km":413.5,"montee":6100,"dureeS":160010},"records":{"plusLongueKm":31.2,"plusGrandeMontee":1820},
+          "materiel":[{"id":"trail-1","km":512.4,"usurePct":64.1},{"id":"m","km":0,"usurePct":null}],
+          "defis":[{"sport":"tout","kmAn":1000,"fait":413.5},{"sport":"velo","kmAn":2000,"fait":0}]}"""
+        val bilan = ClientSport(P(200, b)).bilan(2026)!!
+        assertEquals("/site/app/montre/bilan?annee=2026", chemin)
+        assertEquals(2026, bilan.annee)
+        assertEquals(listOf("course", "autre"), bilan.parSport.map { it.sport.cle })
+        assertEquals(412.5, bilan.parSport[0].km, 0.0); assertEquals(6100, bilan.parSport[0].montee)
+        assertEquals(49, bilan.total.seances); assertEquals(31.2, bilan.plusLongueKm, 0.0); assertEquals(1820, bilan.plusGrandeMontee)
+        assertEquals(64.1, bilan.materiel[0].usurePct!!, 0.0); assertNull(bilan.materiel[1].usurePct)
+        assertEquals("Tout", bilan.defis[0].nom); assertEquals(0.41, bilan.defis[0].part, 0.01)
+        assertEquals(0.0, bilan.defis[1].part, 0.0)
+        // Une année hors bornes n'est pas demandée ; un site d'avant (404) : pas de bilan.
+        chemin = ""
+        assertNull(ClientSport(P(200, b)).bilan(1999)); assertEquals("", chemin)
+        assertNull(ClientSport(P(404, "")).bilan(2026))
+        assertNull(LecturesSport.bilan("pas du json"))
+    }
 }

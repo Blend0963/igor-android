@@ -49,6 +49,9 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
     val ongletCollection = MutableStateFlow(OngletCollection.SOMMETS)
     /** Ce qui n'a pas pu se lire, dit simplement (« Le cœur ne répond pas. ») ; null : rien à dire. */
     val avis = MutableStateFlow<String?>(null)
+    /** La page Sorties, ouverte par-dessus l'accueil (croquis 145 D) ; son état survit aux changements d'onglet. */
+    val sortiesOuvertes = MutableStateFlow(false)
+    val sortiesEtat = EtatSorties()
 
     /** Le dernier tracé survolé et quand : pas de second survol du même tracé dans la minute (planche C). */
     private var dernierSurvol: Pair<String, Long>? = null

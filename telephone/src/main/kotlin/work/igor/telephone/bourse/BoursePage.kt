@@ -117,6 +117,12 @@ fun BoursePage(onRetour: () -> Unit) {
     var actus by remember { mutableStateOf<List<ActuBourse>>(emptyList()) }
     var edition by remember { mutableStateOf<Edition?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    // Le portefeuille (croquis 145 E) : null tant qu'il n'est pas lu, ou pour un téléphone qui n'est pas au propriétaire.
+    var portefeuille by remember { mutableStateOf<work.igor.commun.bourse.Portefeuille?>(null) }
+    var masque by remember { mutableStateOf(work.igor.telephone.widgets.DonneesBourse.masque(ctx)) }
+    var saisies by remember { mutableStateOf<Map<String, SaisieLigne>?>(null) }
+    var saisieEnCours by remember { mutableStateOf(false) }
+    var saisieErreur by remember { mutableStateOf<String?>(null) }
 
     fun dit(t: String) { message = t; scope.launch { delay(3_500); if (message == t) message = null } }
 
@@ -126,6 +132,13 @@ fun BoursePage(onRetour: () -> Unit) {
             if (choisi == null || l.valeurs.none { it.nom == choisi }) choisi = l.valeurs.firstOrNull()?.nom
             if (l.valeurs.isEmpty() && l.favoris.isEmpty()) edition = Edition(emptyList())
         }, { if (etat !is Etat.Pret) etat = Etat.Erreur(it.enMots()) else dit(it.enMots()) })
+        // Un refus (pas le propriétaire) ou une panne : la carte n'apparaît pas, sans message.
+        portefeuille = appelCoeur(ctx) { c -> ClientBourse(c.porte()).portefeuille() }.getOrNull()
+    }
+
+    fun redessineWidget() {
+        work.igor.telephone.widgets.DonneesBourse.oublie(ctx)
+        scope.launch { runCatching { work.igor.telephone.widgets.VivantWidget().updateAll(ctx) } }
     }
 
     LaunchedEffect(Unit) { relis() }
@@ -139,7 +152,9 @@ fun BoursePage(onRetour: () -> Unit) {
         actus = appelCoeur(ctx) { c -> ClientBourse(c.porte()).actus(nom) }.getOrDefault(emptyList())
     }
     // Dans un onglet du tableau, le retour ferme seulement « Mes valeurs » (sinon il revient à l'accueil).
-    BackHandler(enabled = edition != null || !work.igor.telephone.coeur.LocalPageTableau.current) { if (edition != null) edition = null else onRetour() }
+    BackHandler(enabled = edition != null || saisies != null || !work.igor.telephone.coeur.LocalPageTableau.current) {
+        when { saisies != null -> saisies = null; edition != null -> edition = null; else -> onRetour() }
+    }
 
     // Les marges du système (16 décembre : « ← Igor » et « Mes valeurs » passaient sous la barre d'Android).
     // Dans un onglet du tableau, c'est le tableau qui porte ces marges.
@@ -168,11 +183,16 @@ fun BoursePage(onRetour: () -> Unit) {
                         if (e.l.valeurs.isEmpty()) Text("Aucune valeur suivie pour l'instant.", style = txt.copy(color = IgorColors.pale))
                         e.l.valeurs.forEach { v -> LigneValeur(v, v.nom == choisi) { choisi = v.nom } }
                         // Toujours visible au bas de la liste (16 décembre : « Mes valeurs » restait introuvable).
-                        if (e.l.favoris.size < work.igor.commun.bourse.LectureBourse.FAVORIS_MAX)
+                        if (e.l.favoris.size < LectureBourse.FAVORIS_MAX)
                             Text("+ Ajouter une valeur", style = txt.copy(fontSize = 15.sp, color = IgorColors.texte),
                                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                     .border(1.dp, IgorColors.trait, RoundedCornerShape(12.dp))
                                     .clickable(role = Role.Button) { edition = Edition(e.l.favoris) }.padding(horizontal = 14.dp, vertical = 12.dp))
+                    }
+                    portefeuille?.let { p ->
+                        CartePortefeuille(p, masque, { masque = it; work.igor.telephone.widgets.DonneesBourse.masque(ctx, it); redessineWidget() }) {
+                            saisieErreur = null; saisies = SaisiePortefeuille.depuis(p)
+                        }
                     }
                     if (actus.isNotEmpty()) Section("Actualités · ${choisi ?: ""}") {
                         actus.forEach { a ->
@@ -192,6 +212,22 @@ fun BoursePage(onRetour: () -> Unit) {
             }
         }
         message?.let { Text(it, style = txt.copy(fontSize = 13.sp), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2).padding(12.dp)) }
+        saisies?.let { sa ->
+            val favoris = (etat as? Etat.Pret)?.l?.favoris.orEmpty()
+            FeuillePortefeuille(favoris, sa, saisieEnCours, saisieErreur, { saisies = it; saisieErreur = null }, {
+                val lignes = SaisiePortefeuille.lignes(favoris, sa)
+                if (lignes != null) {
+                    saisieEnCours = true
+                    scope.launch {
+                        appelCoeur(ctx) { c -> ClientBourse(c.porte()).enregistrePortefeuille(lignes) }.fold(
+                            { portefeuille = it; saisies = null; dit("Portefeuille enregistré."); redessineWidget() },
+                            { x -> saisieErreur = x.enMots() },
+                        )
+                        saisieEnCours = false
+                    }
+                }
+            }, { saisies = null })
+        }
         edition?.let { ed ->
             val suivies = (etat as? Etat.Pret)?.l?.plusSuivis ?: emptyList()
             MesValeurs(ed, suivies,
@@ -242,7 +278,7 @@ private fun Periodes(periodes: List<Pair<String, String>>, choisie: String, onCh
 }
 
 @Composable
-private fun Section(titre: String, droite: String? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(titre: String, droite: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.widthIn(max = READING).fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(18.dp)).background(IgorColors.carte)
         .border(1.dp, IgorColors.trait, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {

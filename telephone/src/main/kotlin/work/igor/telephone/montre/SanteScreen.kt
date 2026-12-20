@@ -51,6 +51,8 @@ data class DonneesSante(
     val probleme: String? = null,
     /** Les activités détectées seules par la montre et les aperçus santé : en bas du jour, discrets. */
     val detections: work.igor.commun.montre.Detections = work.igor.commun.montre.Detections(),
+    /** Le mot d'Igor du matin (croquis 145 B) ; null quand il n'a rien à dire. */
+    val motMatin: work.igor.commun.montre.MotIgor? = null,
 ) {
     val aujourdhui: JourResume? get() = resume?.jours?.maxByOrNull { it.date }
     val nuit: NuitResume? get() = resume?.nuits?.maxByOrNull { it.nuit.fin }
@@ -107,6 +109,7 @@ fun SanteVue(d: DonneesSante, onglet: OngletSante, onOnglet: (OngletSante) -> Un
 
 @Composable
 private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, onSommeil: () -> Unit, maintenant: Long, zone: ZoneId) {
+    d.motMatin?.let { CarteMotIgor(it, "Le mot d'Igor, ce matin") }
     val j = d.aujourdhui
     if (j == null && d.direct.isEmpty()) {
         work.igor.telephone.coeur.Vide("Rien de la montre aujourd'hui", if (d.montre.installee) "La montre n'a pas encore été synchronisée aujourd'hui." else "Installez Igor Connect et appairez la montre (onglet Montre).")
@@ -218,6 +221,7 @@ private fun Semaine(d: DonneesSante, zone: ZoneId) {
     if (jours.count { it.repos != null } >= 2) Tuile("Pouls au repos", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), droite = jours.last().repos?.let { "$it bpm" }) {
         Courbe(jours.map { it.repos?.toFloat() }, IgorColors.rouge, Modifier.fillMaxWidth().height(56.dp).padding(top = 6.dp), ecartMin = 10f)
     }
+    work.igor.commun.montre.FormeJour.derniere(d.resume?.jours.orEmpty())?.let { TuileForme(it) }
     d.resume?.charge?.let { c ->
         Tuile("Forme et récupération", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
             Row(Modifier.padding(top = 4.dp)) {

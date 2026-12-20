@@ -169,7 +169,7 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         val nomP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = p(12f * k); typeface = barlow }
         val coursP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = p(17f * k); typeface = barlowMoyen }
         val varP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = couleur; textSize = p(13f * k); typeface = barlowMoyen }
-        val courbeL = min(p(110f * k), p(largeur) * 0.36f)
+        val courbeL = if (mini.size < 2) 0f else min(p(110f * k), p(largeur) * 0.36f)
         val texteL = p(largeur) - courbeL - p(14f)
         c.drawText(TextUtils.ellipsize(nom, nomP, texteL, TextUtils.TruncateAt.END).toString(), p(4f), p(haut + 15f * k), nomP)
         c.drawText(cours, p(4f), p(haut + 35f * k), coursP)

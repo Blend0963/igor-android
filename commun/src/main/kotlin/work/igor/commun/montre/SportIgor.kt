@@ -28,6 +28,8 @@ import kotlin.math.roundToInt
  * GET  montre/collection  → {sommets: [{id, nom, alt, lat, lon, seance, debut}], total, saison, aTraiter, enCours}
  * GET  montre/territoire  → {rayonKm, celluleM, pas: [dLat, dLon], sentiers, parcourues, pct, cellules: [[i, j]], enCours}
  * POST montre/fantome {points: [[lat, lon]] 2..2000} → {fantome: null | {seance, debut, dureeS, points: [[lat, lon, s]]}}
+ * GET  montre/bilan?annee → {annee, parSport: [{sport, seances, km, montee, dureeS}], total, records: {plusLongueKm, plusGrandeMontee},
+ *                           materiel: [{id, km, usurePct}], defis: [{sport, kmAn, fait}]} (croquis 145 C)
  * Le matériel s'écrit par `POST montre/reglages {materiel: [...]}` (la liste entière, 20 au plus).
  *
  * Règle de la santé : ces données ne vont qu'à la personne (jamais à Home Assistant, au mur ni à la mémoire).
@@ -63,6 +65,8 @@ data class Materiel(
 ) {
     companion object {
         const val MAX = 20
+        /** La forme d'un identifiant de matériel (règle du site, `ID_MATERIEL`). */
+        val ID = Regex("^[a-z0-9_-]{1,40}$")
         /** Un identifiant neuf (`[a-z0-9_-]`, comme le site), qui n'est pas déjà pris. */
         fun nouvelId(pris: Set<String>): String {
             var i = System.currentTimeMillis().toString(36)
@@ -176,6 +180,31 @@ object LecturesSport {
         return MotIgor(t, sources, o.texte("date")?.take(10))
     }
 
+    /** Le bilan de l'année (`/montre/bilan`) ; null si la réponse n'en est pas un. Un sport inconnu compte dans « Autre ». */
+    fun bilan(s: String): BilanMontre? {
+        val o = objet(s) ?: return null
+        val annee = o.reel("annee")?.toInt()?.takeIf { it in 2000..2100 } ?: return null
+        fun ligne(x: JsonObject, sport: Categorie) = LigneBilan(sport, x.reel("seances")?.toInt()?.coerceAtLeast(0) ?: 0,
+            x.reel("km")?.coerceAtLeast(0.0) ?: 0.0, x.reel("montee")?.roundToInt()?.coerceAtLeast(0) ?: 0, x.reel("dureeS")?.toLong()?.coerceAtLeast(0) ?: 0)
+        val par = liste(o["parSport"]).mapNotNull { e -> (e as? JsonObject)?.let { ligne(it, Categorie.de(it.texte("sport")) ?: Categorie.Autre) } }.take(20)
+        val total = (o["total"] as? JsonObject)?.let { ligne(it, Categorie.Autre) } ?: return null
+        val rec = o["records"] as? JsonObject
+        val materiel = liste(o["materiel"]).mapNotNull { e ->
+            val x = e as? JsonObject ?: return@mapNotNull null
+            val id = x.texte("id")?.takeIf { Materiel.ID.matches(it) } ?: return@mapNotNull null
+            MaterielBilan(id, x.reel("km")?.coerceAtLeast(0.0) ?: 0.0, x.reel("usurePct")?.takeIf { it >= 0 })
+        }.take(Materiel.MAX)
+        val defis = liste(o["defis"]).mapNotNull { e ->
+            val x = e as? JsonObject ?: return@mapNotNull null
+            val cle = x.texte("sport") ?: return@mapNotNull null
+            val nom = if (cle == "tout") "Tout" else Categorie.de(cle)?.nom ?: return@mapNotNull null
+            val kmAn = x.reel("kmAn")?.takeIf { it > 0 } ?: return@mapNotNull null
+            DefiBilan(nom, kmAn, x.reel("fait")?.coerceAtLeast(0.0) ?: 0.0)
+        }.take(6)
+        return BilanMontre(annee, par, total, rec?.reel("plusLongueKm")?.coerceAtLeast(0.0) ?: 0.0,
+            rec?.reel("plusGrandeMontee")?.roundToInt()?.coerceAtLeast(0) ?: 0, materiel, defis)
+    }
+
     private fun objet(s: String): JsonObject? = runCatching { Json.parseToJsonElement(s) as? JsonObject }.getOrNull()
     private fun liste(e: JsonElement?): List<JsonElement> = (e as? JsonArray) ?: emptyList()
     private fun JsonObject.texte(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -212,6 +241,15 @@ class ClientSport(private val porte: Porte) {
         if (r.status == 404) return null
         if (r.status != 200) throw ClientMontre.refus(r)
         return LecturesSport.mot(r.body)
+    }
+
+    /** Le bilan d'une année (2000 à 2100) ; null hors bornes ou d'un site qui ne le connaît pas (404). */
+    suspend fun bilan(annee: Int): BilanMontre? {
+        if (annee !in 2000..2100) return null
+        val r = porte.appel("GET", "$base/bilan?annee=$annee", null)
+        if (r.status == 404) return null
+        if (r.status != 200) throw ClientMontre.refus(r)
+        return LecturesSport.bilan(r.body) ?: throw SiteException(200, "La réponse du site est illisible.")
     }
 
     suspend fun materiel(): List<Materiel> {
@@ -319,4 +357,17 @@ object Course {
 data class GainTerritoire(val nouvelles: Int, val pct: Double)
 
 /** Le mot d'Igor, écrit d'après les seules mesures de la montre ([sources]). */
+/** Le bilan d'une année : ce que la montre a mesuré, additionné par le cœur ; rien d'inventé. */
+data class BilanMontre(
+    val annee: Int, val parSport: List<LigneBilan>, val total: LigneBilan,
+    val plusLongueKm: Double, val plusGrandeMontee: Int,
+    val materiel: List<MaterielBilan>, val defis: List<DefiBilan>,
+)
+data class LigneBilan(val sport: Categorie, val seances: Int, val km: Double, val montee: Int, val dureeS: Long)
+data class MaterielBilan(val id: String, val km: Double, val usurePct: Double?)
+data class DefiBilan(val nom: String, val kmAn: Double, val fait: Double) {
+    /** La part du défi faite, de 0 à 1. */
+    val part: Double get() = (fait / kmAn).coerceIn(0.0, 1.0)
+}
+
 data class MotIgor(val texte: String, val sources: List<String>, val date: String?)

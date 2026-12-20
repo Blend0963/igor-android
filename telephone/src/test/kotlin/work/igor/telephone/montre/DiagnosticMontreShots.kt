@@ -26,6 +26,18 @@ class DiagnosticMontreShots {
 
     @Test fun diagnostic() = paparazzi.snapshot { Cadre { DiagnosticMontreVue(diagnostic, enCharge, {}, {}) } }
     @Test fun diagnosticVide() = paparazzi.snapshot { Cadre { DiagnosticMontreVue(null, m.aPreparer, {}, {}) } }
+    // Croquis 145 : une capture par étape de la synchronisation (les valeurs sont inventées).
+    private val heure = 3_600_000L
+    private fun etape(e: EtatMontre, eco: Boolean = false) = paparazzi.snapshot { Cadre { DiagnosticMontreVue(diagnostic, e, {}, {}, m.h, eco) } }
+    private val aJour = enCharge.copy(installee = true, liee = true, derniereSynchro = m.h - 10 * 60_000, fichiersConnect = 0,
+        file = work.igor.commun.montre.EtatFileMontre(0, 0, m.h - 60_000, null))
+    @Test fun etapeAJour() = etape(aJour)
+    @Test fun etapeIgorNonLie() = etape(aJour.copy(liee = false), eco = true)
+    @Test fun etapeSansSynchro() = etape(aJour.copy(derniereSynchro = m.h - 3 * heure))
+    @Test fun etapeFichiersChezConnect() = etape(aJour.copy(fichiersConnect = 4))
+    @Test fun etapeEnvoiEnEchec() = etape(aJour.copy(file = work.igor.commun.montre.EtatFileMontre(3, 0, m.h - 2 * heure, work.igor.commun.montre.ArretMontre.HorsLigne)))
+    @Test fun etapeMontreAbsente() = etape(EtatMontre())
+
     @Test fun reglagesEnCharge() = paparazzi.snapshot {
         Cadre { MontreReglagesVue(enCharge, ReglagesMontre(), m.site, m.h, m.zone, ActionsMontre(onDiagnostic = {})) }
     }

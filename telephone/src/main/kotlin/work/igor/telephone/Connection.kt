@@ -145,6 +145,8 @@ class ConnectionService : Service() {
         Connection.register(work.igor.telephone.socle.MonteeLink)
         // Le widget vivant v2 : le résumé du téléphone (batterie, casque, messages résumés), le téléphone seulement.
         Connection.register(work.igor.telephone.resume.ResumeLink)
+        // La montre (croquis 145) : Igor se relie à Connect dès que la connexion démarre, sans attendre l'écran.
+        Connection.register(work.igor.telephone.montre.MontreLien)
     }
 
     /** Android a refusé le premier plan (onCreate) : le service s'arrête sans rien lancer. */
