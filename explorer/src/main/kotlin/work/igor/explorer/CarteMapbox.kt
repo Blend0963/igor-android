@@ -101,6 +101,7 @@ import work.igor.explorer.ecrans.carte.PointCarte
 import work.igor.explorer.ecrans.carte.PositionCarte
 import work.igor.explorer.ecrans.carte.ZoneCarte
 import work.igor.explorer.ecrans.ui.ImagesCarte
+import work.igor.explorer.ecrans.carte.VueDepartsSport
 import work.igor.explorer.ecrans.ui.Pictos
 
 /**
@@ -196,8 +197,12 @@ class CarteMapbox(
     private val zones = mutableMapOf<Couche, ZoneCarte?>()
     private val images = mutableSetOf<String>()
     private var dernierePosition = 0L
-    /** La signature posée par cette carte (SignatureSite), tant que le fond passe par le site. */
+    /** La signature posée par cette carte (SignatureSite), tant que le fond ou les tuiles d'Igor Sport passent par le site. */
     private var signature: SignatureSite? = null
+    private var signeFond = false
+    private var signeSport = false
+    /** Les départs de la carte Igor Sport (croquis 156), dans leur propre fichier. */
+    private val departs = DepartsSportMapbox(densite)
 
     init {
         vue.addView(flecheDebout, FrameLayout.LayoutParams(coteFleche.toInt(), coteFleche.toInt()))
@@ -218,6 +223,8 @@ class CarteMapbox(
             }
         })
         carte.subscribeMapIdle { ecouteur?.cameraBougee(camera(), false) }
+        // Les anneaux des groupes de départs (Igor Sport) : dessinés quand le moteur en demande un.
+        carte.subscribeStyleImageMissing { e -> style?.let { departs.imageManquante(it, e.imageId) } }
         // Pendant le zoom de jonction, le viewport est au repos : le doigt se voit par les gestes (CameraJonction).
         jonction.ecouteDoigt { if (suivi) { suivi = false; ecouteur?.cameraBougee(camera(), true) } }
         // La vue se penche seule selon le zoom, comme sur le site (pitchLaw) ; ce que l'utilisateur penche à deux doigts est tenu.
@@ -298,14 +305,25 @@ class CarteMapbox(
     }
 
     /** La signature des requêtes du moteur : posée seulement pour la carte de secours (par le site), jamais pour Mapbox. */
-    private fun signe(parLeSite: Boolean) {
-        if (parLeSite) {
+    private fun signe(parLeSite: Boolean) { signeFond = parLeSite; signeOuRetire() }
+
+    /** Posée tant que le fond (carte de secours) ou les tuiles d'Igor Sport passent par le site ; retirée sinon. */
+    private fun signeOuRetire() {
+        if (signeFond || signeSport) {
             if (signature == null) signature = SignatureSite.pose(geo)
         } else {
             SignatureSite.retire(signature)
             signature = null
         }
     }
+
+    override fun departsSport(vue: VueDepartsSport?) {
+        signeSport = vue != null && geo != null
+        signeOuRetire()
+        style?.let { departs.applique(it, vue, geo?.base) } ?: run { departsEnAttente = vue }
+    }
+    /** La vue des départs demandée avant que le style soit prêt : posée à son chargement. */
+    private var departsEnAttente: VueDepartsSport? = null
 
     /** La carte s'en va (l'écran quitte) : sa signature est retirée, si c'est encore elle qui est posée. */
     fun ferme() {
@@ -328,12 +346,16 @@ class CarteMapbox(
         carte.loadStyle(styleOuAdresse) { s ->
             style = s
             images.clear()
+            departs.nouveauStyle()
             if (!secours) recolore(s)
             calquesDuMoteur(s)
             CoucheRandonnee.applique(s, randonnee, !secours, varianteClaire())
             fond(s)
             couches(s)
             Couche.entries.forEach { remets(s, it) }
+            // La carte Igor Sport reposée à chaque style (thème, satellite, carte de secours).
+            departs.applique(s, departsEnAttente ?: departs.vue, geo?.base)
+            departsEnAttente = null
         }
     }
 
@@ -1121,16 +1143,19 @@ class CarteMapbox(
         val e = ecouteur ?: return
         val calquesDePoints = Couche.entries.reversed().flatMap { listOf("${src(it, "points")}-epingle", src(it, "points"), "${src(it, "points")}-pastille") }
         val calquesDuFond = listOf(Epingles.CALQUE_LIEUX, Epingles.CALQUE_VUES, Epingles.CALQUE_ARRETS).filter { style?.styleLayerExists(it) == true }
-        carte.queryRenderedFeatures(RenderedQueryGeometry(pixel), RenderedQueryOptions(calquesDePoints + calquesDuFond, null)) { r ->
+        val calquesSport = departs.touchables.filter { style?.styleLayerExists(it) == true }
+        carte.queryRenderedFeatures(RenderedQueryGeometry(pixel), RenderedQueryOptions(calquesDePoints + calquesSport + calquesDuFond, null)) { r ->
             val trouve = r.value?.firstNotNullOfOrNull { q ->
                 val couche = Couche.entries.firstOrNull { q.queriedFeature.source == src(it, "points") } ?: return@firstNotNullOfOrNull null
                 val id = texte(q.queriedFeature.feature, "id") ?: return@firstNotNullOfOrNull null
                 couche to id
             }
             val duFond = lieu ?: r.value?.firstNotNullOfOrNull { q -> runCatching { lieuDuFond(q.queriedFeature.source, q.queriedFeature.sourceLayer, q.queriedFeature.feature) }.getOrNull() }
+            val sport = r.value.orEmpty()
             vue.post {
                 when {
                     trouve != null && !long -> e.pointTouche(trouve.first, trouve.second)
+                    !long && departs.touche(sport, carte.cameraState.zoom, e) -> {}
                     long -> e.appuiLong(ou)
                     duFond != null -> e.lieuTouche(duFond)
                     else -> e.carteTouchee(ou)

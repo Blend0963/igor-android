@@ -88,6 +88,17 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
      * Une séance touchée (planche C) : son tracé sur la carte, puis le survol (tout le parcours, le long du tracé, posé au
      * départ) ; une seule fois par minute pour le même tracé. Sans tracé (salle, piscine), la fiche seule.
      */
+    /**
+     * Une de mes séances touchée sur la carte (croquis 156) : sa fiche, sur l'onglet Séances. Le résumé vient de la liste
+     * déjà lue, sinon du cœur ; faux si rien ne se lit (la carte reste telle quelle).
+     */
+    suspend fun ouvreId(id: String): Boolean {
+        val r = etat.seances.value?.firstOrNull { it.id == id } ?: sport?.let { s -> ou { s.seance(id) } }?.resume ?: return false
+        etat.onglet.value = OngletSport.SEANCES
+        ouvre(r)
+        return true
+    }
+
     suspend fun ouvre(r: SeanceResume): Unit = kotlinx.coroutines.coroutineScope {
         etat.ouverte.value = SeanceOuverte(r, null, r.apercu, emptyList())
         val d = sport?.let { s -> ou { s.seance(r.id) } }

@@ -19,6 +19,7 @@ import work.igor.commun.montre.SeanceResume
 import work.igor.commun.montre.Territoire
 import work.igor.commun.sport.MarqueProposee
 import work.igor.commun.sport.ProduitTrouve
+import work.igor.commun.sport.OngletSport
 import work.igor.commun.sport.SportPourAppli
 import work.igor.connect.contrat.Flux
 import work.igor.connect.contrat.Seance
@@ -37,8 +38,9 @@ class AppliSportEtatTest {
     private inner class Faux(var panne: Boolean = false) : SportPourAppli {
         var ecrit: List<Materiel>? = null
         var objectif: Int? = -1
+        var seancePanne = false
         override suspend fun seances(avant: Long?, n: Int) = if (panne) error("hors ligne") else ListeSeances(listOf(resume))
-        override suspend fun seance(id: String) = SeanceDetail(Seance(id = id, sport = "trail", debut = 1_000L, dureeS = 3600, flux = flux), resume)
+        override suspend fun seance(id: String) = if (seancePanne) error("hors ligne") else SeanceDetail(Seance(id = id, sport = "trail", debut = 1_000L, dureeS = 3600, flux = flux), resume)
         override suspend fun casier() = emptyList<ObjetCasier>()
         override suspend fun materiel() = emptyList<Materiel>()
         override suspend fun ecrisMateriel(l: List<Materiel>) { ecrit = l }
@@ -92,6 +94,19 @@ class AppliSportEtatTest {
         m.efface()
         assertTrue(c.lignes[Couche.SEANCE]!!.isEmpty())
         assertNull(e.ouverte.value)
+    }
+
+    @Test fun uneSeanceToucheeSurLaCarteOuvreSaFiche() = runTest {
+        val e = EtatAppliSport()
+        val m = MoteurAppliSport(e, Faux(), CarteFactice())
+        // Pas encore chargée : relue au cœur par son identifiant.
+        assertTrue(m.ouvreId("s1"))
+        assertEquals(OngletSport.SEANCES, e.onglet.value)
+        assertEquals("s1", e.ouverte.value?.resume?.id)
+        // Sans cœur : rien ne s'ouvre.
+        val e2 = EtatAppliSport()
+        assertFalse(MoteurAppliSport(e2, Faux(panne = true).also { it.seancePanne = true }, null).ouvreId("s9"))
+        assertNull(e2.ouverte.value)
     }
 
     @Test fun objectifEtCasier() = runTest {
