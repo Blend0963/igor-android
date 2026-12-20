@@ -37,7 +37,7 @@ import work.igor.telephone.Store
 /*
  * La fin d'un trajet en voiture, côté téléphone (croquis 147, B) : la part du téléphone (tracé, distance, arrivée,
  * péages estimés) part au carnet des trajets par une file gardée (sans réseau, rien n'est perdu). Les notifications :
- * « Trajet terminé ? » (Terminer, Je repars, Plein fait à une station), « Trajet enregistré » (Plein fait, la liste),
+ * « Trajet terminé ? » (Terminer, Je repars), « Trajet enregistré » (la liste ; « Plein fait » est à l'autoradio),
  * « Reprendre le trajet ? » ; la grande image est la carte du tracé (igor-geo), sinon le tracé dessiné par le téléphone. Décidé par [FinTrajetLink] (ou,
  * sans voiture choisie, à la fin du guidage). Le téléphone seulement :
  * ni la tablette, ni l'autoradio (qui envoie sa propre part). Jamais Home Assistant, le mur ni la mémoire.
@@ -53,7 +53,9 @@ object TrajetsTelephone {
     private const val REPRISE_MS = 10 * 60_000L
     private const val CARTE_MS = 12_000L
     private const val NOMS_MS = 6_000L
-    /** L'écran demandé par la notification : « plein » ou « liste ». */
+    /** Monte à chaque envoi reçu par le site : le carnet ouvert se relit (et montre la fiche d'un trajet tout juste fini). */
+    val envoyes = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** L'écran demandé par la notification : « plein », « liste » ou « fin » (« Fin de trajet », croquis 154). */
     const val EXTRA = "igor.trajets"
 
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -74,7 +76,7 @@ object TrajetsTelephone {
     private fun telephone(ctx: Context) = DeviceRules.phoneActions(runCatching { Store(ctx).role }.getOrNull())
 
     /** La part d'un trajet guidé sans suivi du téléphone (pas de voiture choisie) : comme une fin enregistrée. */
-    private fun recoit(ctx: Context, part: PartTelephone) = enregistre(ctx, part, plein = false, remplace = null, n = synchronized(this) { ++tour })
+    private fun recoit(ctx: Context, part: PartTelephone) = enregistre(ctx, part, remplace = null, n = synchronized(this) { ++tour })
 
     /** Le rang de la dernière décision : une notification en retard (la carte attendue) ne passe pas devant une plus récente. */
     private var tour = 0
@@ -83,19 +85,19 @@ object TrajetsTelephone {
     fun suite(ctx: Context, s: FinTrajet.Suite) {
         val n = synchronized(this) { ++tour }
         when (s) {
-            is FinTrajet.Suite.Enregistre -> enregistre(ctx, s.part, s.plein, s.remplace, n)
-            is FinTrajet.Suite.Demande -> portee.launch { notifie(ctx, nomme(ctx, s.apercu), question = true, plein = s.plein, n = n) }
+            is FinTrajet.Suite.Enregistre -> enregistre(ctx, s.part, s.remplace, n)
+            is FinTrajet.Suite.Demande -> portee.launch { notifie(ctx, nomme(ctx, s.apercu), question = true, n = n) }
             FinTrajet.Suite.Retire -> runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
             FinTrajet.Suite.ProposeReprise -> proposeReprise(ctx)
         }
     }
 
-    private fun enregistre(ctx: Context, part: PartTelephone, plein: Boolean, remplace: String?, n: Int) {
+    private fun enregistre(ctx: Context, part: PartTelephone, remplace: String?, n: Int) {
         if (!telephone(ctx)) return
         portee.launch {
             val part = nomme(ctx, part)
             val gardee = verrou.withLock { file(ctx).ajoute(part, remplace) }
-            if (gardee) notifie(ctx, part, question = false, plein = plein, n = n)
+            if (gardee) notifie(ctx, part, question = false, n = n)
             else runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
             envoie(ctx)
         }
@@ -109,7 +111,7 @@ object TrajetsTelephone {
         portee.launch {
             verrou.withLock {
                 val porte = runCatching { Site.client(ctx)?.porte() }.getOrNull() ?: return@withLock
-                runCatching { file(ctx).envoie(porte) }
+                runCatching { file(ctx).envoie(porte) }.getOrNull()?.takeIf { it > 0 }?.let { envoyes.value = envoyes.value + 1 }
             }
         }
     }
@@ -140,8 +142,8 @@ object TrajetsTelephone {
     )
 
     /**
-     * « Trajet enregistré » ou « Trajet terminé ? » ([question] : « Terminer », « Je repars ») ; « Plein fait » à une
-     * station (et toujours sur un trajet enregistré). La grande image : le tracé dessiné par le téléphone.
+     * « Trajet enregistré » ou « Trajet terminé ? » ([question] : « Terminer », « Je repars ») ; « Plein fait » est à
+     * l'autoradio, plus ici (demande du 20 décembre 2026). La grande image : le tracé dessiné par le téléphone.
      */
     /** Les derniers noms trouvés (bouts du tracé arrondis à 100 m), pour ne pas les redemander à l'enregistrement. */
     @Volatile private var noms: Pair<String, Pair<String?, String?>>? = null
@@ -185,7 +187,7 @@ object TrajetsTelephone {
         return runCatching { ImageTrace.dessine(part.trace) }.getOrNull()
     }
 
-    private suspend fun notifie(ctx: Context, part: PartTelephone, question: Boolean, plein: Boolean, n: Int) {
+    private suspend fun notifie(ctx: Context, part: PartTelephone, question: Boolean, n: Int) {
         if (!Notices.allowed(ctx)) return
         canal(ctx)
         val texte = listOfNotNull(ResumeTrajet.ligne(part), ResumeTrajet.argent(part)).joinToString("\n")
@@ -202,10 +204,8 @@ object TrajetsTelephone {
         if (question) {
             b.addAction(0, "Terminer", geste(ctx, FinTrajetLink.TERMINER, 4703))
             b.addAction(0, "Je repars", geste(ctx, FinTrajetLink.REPARS, 4704))
-            if (plein) b.addAction(0, "Plein fait", ouvre(ctx, "plein", 4702))
             b.setAutoCancel(false)
         } else {
-            b.addAction(0, "Plein fait", ouvre(ctx, "plein", 4702))
             b.setAutoCancel(true)
         }
         try { NotificationManagerCompat.from(ctx).notify(NOTIF_ID, b.build()) } catch (_: SecurityException) {}

@@ -23,12 +23,13 @@ import work.igor.explorer.ecrans.etat.ExplorerEtat
  * (PublicationGuidage.touche). Le trajet se termine par Stop sur l'autoradio ou en quittant le socle.
  */
 
-/** Vrai quand Explorer ne doit montrer que la carte : sur le socle (un trajet s'enregistre) et tant qu'un autoradio écoute. */
+/** Vrai quand Explorer ne doit montrer que la carte : relié à la voiture (un trajet s'enregistre). */
 @Composable
 fun ecranDeporte(etat: ExplorerEtat): Boolean {
-    val ecoute by etat.guidage.autoradioEcoute.collectAsState()
-    val socle by etat.trajetEnCours.debut.collectAsState()
-    return ecoute && socle != null
+    // Demande du 20 décembre 2026 : dès que le téléphone est relié à la voiture (un trajet s'enregistre), avec ou sans
+    // itinéraire, que l'autoradio écoute ou non : la carte seule, le tracé du guidage s'il y en a un, et la flèche.
+    val voiture by etat.trajetEnCours.debut.collectAsState()
+    return voiture != null
 }
 
 /**

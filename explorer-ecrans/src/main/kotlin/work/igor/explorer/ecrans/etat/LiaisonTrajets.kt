@@ -353,11 +353,12 @@ class LiaisonTrajets(
     // --- le mode trajet (socle) ---
     private suspend fun modeTrajet() {
         var avant: TrajetEnCoursInfo? = null
-        // L'écran déporté (un autoradio écoute) ne montre pas le tracé rouge : il cache la route. L'enregistrement continue.
-        combine(enCours, etat.guidage.autoradioEcoute) { i, ecoute -> i to ecoute }.collect { (i, ecoute) ->
+        // Relié à la voiture, plus de tracé rouge derrière la flèche (demande du 20 décembre 2026) : il cachait la route.
+        // L'enregistrement continue ; la couche reste vide.
+        enCours.collect { i ->
             val e = etat.trajetEnCours
             e.trace.value = i?.trace.orEmpty(); e.debut.value = i?.debut; e.distanceM.value = i?.distanceM ?: 0.0; e.horsLigne.value = i?.horsLigne ?: false
-            carte.lignes(Couche.TRACE, if (i == null || ecoute || i.trace.size < 2) emptyList() else listOf(LigneCarte("trace", i.trace, PaletteExplorer.TRACE, 6f)))
+            carte.lignes(Couche.TRACE, emptyList())
             if (i != null && avant == null) etat.passeEnMode(ModeExplorer.TRAJET)
             if (i == null && avant != null && etat.mode.value == ModeExplorer.TRAJET) etat.passeEnMode(ModeExplorer.EXPLORATION)
             avant = i

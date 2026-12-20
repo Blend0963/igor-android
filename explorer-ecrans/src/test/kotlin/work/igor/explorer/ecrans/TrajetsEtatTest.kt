@@ -438,7 +438,7 @@ class TrajetsEtatTest {
     }
 
     // --- le mode trajet ---
-    @Test fun `a trip on the dock turns Explorer to the trip mode, its trace in red, back to exploring when it ends`() = runTest {
+    @Test fun `a trip in the car turns Explorer to the trip mode, without the red trace, back to exploring when it ends`() = runTest {
         val enCours = MutableStateFlow<TrajetEnCoursInfo?>(null)
         val e = ExplorerEtat()
         val c = CarteFactice()
@@ -448,24 +448,14 @@ class TrajetsEtatTest {
         assertEquals(ModeExplorer.TRAJET, e.mode.value)
         assertTrue(e.trajetEnCours.horsLigne.value)
         assertEquals(12_400.0, e.trajetEnCours.distanceM.value, 0.0)
-        assertEquals("#E0372F", c.lignes[Couche.TRACE]!!.single().couleur)
+        // Demande du 20 décembre 2026 : le tracé parcouru n'est plus dessiné (il cachait la route) ; il s'enregistre toujours.
+        assertEquals(2, e.trajetEnCours.trace.value.size)
+        assertTrue(c.lignes[Couche.TRACE].orEmpty().isEmpty())
+        e.guidage.autoradioEcoute.value = true; runCurrent()
+        assertTrue(c.lignes[Couche.TRACE].orEmpty().isEmpty())
         enCours.value = null; runCurrent()
         assertEquals(ModeExplorer.EXPLORATION, e.mode.value)
-        assertTrue(c.lignes[Couche.TRACE]!!.isEmpty())
+        assertTrue(c.lignes[Couche.TRACE].orEmpty().isEmpty())
         assertNull(e.trajetEnCours.debut.value)
-    }
-
-    @Test fun `on the remote screen (a car radio listens) the recorded trace is not drawn, the trip still records`() = runTest {
-        val enCours = MutableStateFlow<TrajetEnCoursInfo?>(null)
-        val e = ExplorerEtat()
-        val c = CarteFactice()
-        lance(e, c, null, enCours)
-        e.guidage.autoradioEcoute.value = true
-        enCours.value = TrajetEnCoursInfo(1_000, 12_400.0, listOf(defense, PointGeo(48.9, 2.3)), horsLigne = false); runCurrent()
-        assertEquals(ModeExplorer.TRAJET, e.mode.value)
-        assertEquals(2, e.trajetEnCours.trace.value.size)
-        assertTrue(c.lignes[Couche.TRACE]!!.isEmpty())
-        e.guidage.autoradioEcoute.value = false; runCurrent()
-        assertEquals("#E0372F", c.lignes[Couche.TRACE]!!.single().couleur)
     }
 }

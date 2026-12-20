@@ -117,7 +117,7 @@ object MoteurDeFond {
                     try {
                         // « Voix d'Igor » choisie de nouveau : on la redemande au site, même après un refus.
                         launch { etat.voix.choix.drop(1).collect { if (it == ChoixVoix.IGOR) parleur.oublie() } }
-                        Navigation(etat, geo, carte, parleur, memoire).suis()
+                        Navigation(etat, geo, carte, parleur, memoire, principal = explorer).suis()
                     } finally { parleur.ferme() }
                 }
             },
@@ -172,7 +172,7 @@ private class PositionDeFond(private val contexte: Context, private val etat: Ex
 
 /** Les choix du guidage (voix, carburant, mode, évitements), gardés dans les préférences de l'appareil. */
 private class MemoireAndroid(contexte: Context) : Memoire {
-    private val prefs = contexte.getSharedPreferences("explorer_guidage", Context.MODE_PRIVATE)
+    private val prefs = contexte.getSharedPreferences(work.igor.commun.guidage.ItineraireGarde.PREFS, Context.MODE_PRIVATE)
     override fun lis(cle: String): String? = prefs.getString(cle, null)
     override fun ecris(cle: String, valeur: String) { prefs.edit().putString(cle, valeur).apply() }
 }

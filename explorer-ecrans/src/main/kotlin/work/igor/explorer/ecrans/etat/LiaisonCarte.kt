@@ -48,7 +48,7 @@ class LiaisonCarte(
             val minute = kotlinx.coroutines.flow.flow { while (true) { emit(horloge()); delay(60_000) } }
             val ici = ec.position.map { it?.point?.arrondi() }.distinctUntilChanged()
             val soleil = combine(ici, minute) { p, t -> Eclairage.AUTO.resolu(t, p, heureLocale()) }
-            val deporte = combine(etat.guidage.autoradioEcoute, etat.trajetEnCours.debut) { e, d -> e && d != null }
+            val deporte = etat.trajetEnCours.debut.map { it != null }
             val noire = combine(PontGuidage.carteNoire, deporte) { n, d -> n && d }
             combine(soleil, noire) { e, n -> if (n) Eclairage.NUIT to true else e to false }
                 .distinctUntilChanged()

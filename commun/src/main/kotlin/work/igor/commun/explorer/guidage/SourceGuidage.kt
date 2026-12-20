@@ -24,6 +24,12 @@ object SourceGuidage {
      * pas sa propre part. null : pas de suivi (pas de voiture choisie) ; le guidage fait sa part comme avant.
      */
     @Volatile var suivi: SuiviGuidage? = null
+
+    /**
+     * « Fin de trajet » ou « Terminer » (croquis 154) : le guidage d'Explorer, s'il tourne, s'arrête et oublie
+     * l'itinéraire gardé. Posé par le moteur du guidage tant qu'il tourne ; null sinon.
+     */
+    @Volatile var arreteGuidage: (() -> Unit)? = null
 }
 
 /** Ce que le guidage dit au suivi des trajets du téléphone. Appelé du fil du guidage ; l'hôte repasse sur le sien. */

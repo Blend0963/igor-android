@@ -114,14 +114,19 @@ object BandeBourse {
             .putExtra(Ouverture.EXTRA_OUVRE, "panneau/bourse").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val pageL = largeur - if (valeurs.size > 1) 2 * FLECHE else 0f
-        valeurs.forEachIndexed { i, v ->
+        // Pas plus de [PageBourse.MAX_IMAGES] images à la fois, à partir de la page montrée : chaque page est une image,
+        // et un portefeuille de 25 valeurs dépassait la mémoire des images d'un widget (« exceeds maximum bitmap memory »,
+        // 20 décembre). Les flèches parcourent toujours toutes les valeurs (le widget est redessiné à partir d'elles).
+        val montree = PageBourse.montree(page, valeurs.size)
+        PageBourse.fenetre(montree, valeurs.size).forEach { i ->
+            val v = valeurs[i]
             val vue = RemoteViews(ctx.packageName, R.layout.widget_bourse_page)
             vue.setImageViewBitmap(R.id.bourse_image, dessin.pageBourse(v.nom, v.prix, v.variation, v.hausse, v.mini, i, valeurs.size, pageL, hauteur))
             vue.setContentDescription(R.id.bourse_image, v.description)
             vue.setOnClickPendingIntent(R.id.bourse_image, ouvre)
             rv.addView(R.id.bourse_flipper, vue)
         }
-        if (valeurs.isNotEmpty()) rv.setDisplayedChild(R.id.bourse_flipper, PageBourse.montree(page, valeurs.size))
+        if (valeurs.isNotEmpty()) rv.setDisplayedChild(R.id.bourse_flipper, 0)
         return rv
     }
 }
@@ -133,4 +138,10 @@ object BandeBourse {
 object PageBourse {
     fun apres(page: Int, n: Int, sens: Int): Int = if (n <= 0) 0 else Math.floorMod(page + sens, n)
     fun montree(page: Int, n: Int): Int = if (n <= 0) 0 else Math.floorMod(page, n)
+
+    /** Les images dessinées à la fois, au plus. */
+    const val MAX_IMAGES = 5
+
+    /** Les pages dessinées : la montrée, puis les suivantes (en boucle), [MAX_IMAGES] au plus. */
+    fun fenetre(montree: Int, n: Int): List<Int> = if (n <= 0) emptyList() else List(minOf(n, MAX_IMAGES)) { (montree + it) % n }
 }

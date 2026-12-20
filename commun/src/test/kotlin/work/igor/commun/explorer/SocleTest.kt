@@ -58,6 +58,20 @@ class SocleTest {
         assertTrue(d.enTrajet)
     }
 
+    @Test fun `engine off - out of the car during the trip, the notification offers to end it (sketch 154)`() {
+        val d = DetecteurSocle()
+        assertFalse(d.horsVoiture)
+        d.etat(true, 0)
+        assertFalse(d.horsVoiture)
+        d.etat(false, 10 * MIN)
+        assertTrue(d.horsVoiture)
+        d.etat(true, 11 * MIN)
+        assertFalse(d.horsVoiture)
+        d.etat(false, 12 * MIN)
+        d.tic(16 * MIN)
+        assertFalse(d.horsVoiture)
+    }
+
     @Test fun `Bluetooth lost more than 3 minutes, the trip ends when it was lost`() {
         val d = DetecteurSocle()
         d.etat(true, 0)

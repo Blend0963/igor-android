@@ -3,6 +3,7 @@ package work.igor.commun.explorer.guidage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.commun.explorer.EntreePeage
 import work.igor.commun.explorer.GarePeage
 import work.igor.commun.explorer.Itineraire
 import work.igor.commun.explorer.PointGeo
@@ -11,8 +12,8 @@ import work.igor.commun.explorer.Portion
 class PrixPeagesTest {
     // Une ligne droite vers le nord, un point tous les ~1,1 km.
     private val trace = List(41) { PointGeo(48.0 + it * 0.01, 2.0) }
-    private fun itineraire(gares: List<GarePeage> = emptyList(), peages: List<Portion> = emptyList()) =
-        Itineraire(trace, 44_000.0, 1_800.0, 0.0, null, "car", null, emptyList(), emptyList(), peages = peages, garesPeage = gares)
+    private fun itineraire(gares: List<GarePeage> = emptyList(), peages: List<Portion> = emptyList(), entrees: List<EntreePeage> = emptyList()) =
+        Itineraire(trace, 44_000.0, 1_800.0, 0.0, null, "car", null, emptyList(), emptyList(), peages = peages, garesPeage = gares, entreesPeage = entrees)
 
     @Test fun `les gares de HERE sont placees sur la trace, avec leur prix, celles trop loin oubliees`() {
         val p = Parcours(itineraire(gares = listOf(
@@ -41,6 +42,13 @@ class PrixPeagesTest {
         assertEquals(listOf("Gare A", "péage", "péage"), l.map { it.nom })
         assertEquals(null, l[1].prix)
         assertTrue(l[2].estime)
+    }
+
+    @Test fun `l'entree d'un peage ferme est montree sans prix, la gare de sortie avec le sien`() {
+        val p = Parcours(itineraire(gares = listOf(GarePeage(11.9, PointGeo(48.30, 2.0), "Macon Sud")),
+            entrees = listOf(EntreePeage(PointGeo(48.10, 2.0), "Villefranche"), EntreePeage(PointGeo(48.30, 2.0), "doublon")), peages = listOf(Portion(9, 31))))
+        val l = PrixPeages.peages(p)
+        assertEquals(listOf("Villefranche" to null, "Macon Sud" to 11.9), l.map { it.nom to it.prix })
     }
 
     @Test fun `l'etiquette`() {

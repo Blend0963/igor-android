@@ -109,7 +109,7 @@ class NavigationTest {
         val etat: ExplorerEtat, val geo: GeoFacticeGuidage, val carte: CarteFactice, val dit: MutableList<String>, val memoire: MemoireFactice,
     )
 
-    private fun TestScope.banc(memoire: MemoireFactice = MemoireFactice(), depart: ProchainDepart? = null, garee: String? = null, parleur: Parleur? = null, obd: () -> Double? = { null }): Banc {
+    private fun TestScope.banc(memoire: MemoireFactice = MemoireFactice(), depart: ProchainDepart? = null, garee: String? = null, parleur: Parleur? = null, obd: () -> Double? = { null }, voiture: () -> Boolean = { false }): Banc {
         val etat = ExplorerEtat()
         val geo = GeoFacticeGuidage().also { g -> garee?.let { g.garee = it } }
         val carte = CarteFactice()
@@ -119,7 +119,7 @@ class NavigationTest {
         backgroundScope.launch { LiaisonCarte(etat, carte, horloge = { NUIT }, heureLocale = { 2 }).suis() }
         backgroundScope.launch {
             Navigation(etat, geo, carte, parleur ?: Parleur { dit += it }, memoire, horloge = { testScheduler.currentTime + T0 }, heure = { "12:00" },
-                prochainDepart = depart?.let { d -> { d } }, vitesseReelle = obd).suis()
+                prochainDepart = depart?.let { d -> { d } }, vitesseReelle = obd, enVoiture = voiture, ouvreCarte = {}).suis()
         }
         runCurrent()
         return Banc(etat, geo, carte, dit, memoire)
@@ -224,6 +224,50 @@ class NavigationTest {
         val finBouchon = route.degrade.last { it.second == "#E0372F" }.first
         assertTrue("le bouchon (fin à $finBouchon) est derrière la flèche (${b.carte.fraction(Couche.ITINERAIRE)})", b.carte.fraction(Couche.ITINERAIRE) > finBouchon)
         assertTrue(b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!.all { it.degrade.isEmpty() })
+    }
+
+    // --- croquis 154 : l'itinéraire gardé tant que le trajet n'est pas fini ---
+    private val cle = work.igor.commun.guidage.ItineraireGarde.CLE
+
+    @Test fun `guidance in the car keeps the itinerary until it is stopped`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(1_500); runCurrent()
+        val garde = work.igor.commun.guidage.ItineraireGarde.lis(b.memoire.m[cle], T0 + testScheduler.currentTime)
+        assertEquals("Pontoise", garde?.nom)
+        b.etat.itineraires.arreter(); runCurrent()
+        assertEquals("", b.memoire.m[cle])
+    }
+
+    @Test fun `back in the car without guidance, the kept itinerary comes back with its stops`() = runTest {
+        val m = MemoireFactice()
+        val d = work.igor.commun.explorer.Destination(PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Pontoise",
+            listOf(work.igor.commun.explorer.Destination(PointGeo(GeoFacticeGuidage.LAT0 + 10 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Cergy", emptyList(), emptyList())), emptyList())
+        m.m[cle] = work.igor.commun.guidage.ItineraireGarde.ecris(d, T0 - 3_600_000L)
+        var dedans = false
+        val b = banc(memoire = m, voiture = { dedans })
+        va(b, 0.0)
+        advanceTimeBy(2_000); runCurrent()
+        assertNull(b.etat.itineraires.destination.value)
+        dedans = true
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(d, b.etat.itineraires.destination.value)
+        assertEquals(ModeTrajet.VOITURE, b.etat.itineraires.mode.value)
+        assertTrue(b.geo.nombre("route") > 0)
+        val via = b.geo.appels.last { it.first == "route" }.second["via"].toString()
+        assertTrue(via, via.contains("${GeoFacticeGuidage.LAT0 + 10 * GeoFacticeGuidage.PAS}"))
+    }
+
+    @Test fun `a kept itinerary older than 12 hours does not come back`() = runTest {
+        val m = MemoireFactice()
+        val d = work.igor.commun.explorer.Destination(PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Pontoise", emptyList(), emptyList())
+        m.m[cle] = work.igor.commun.guidage.ItineraireGarde.ecris(d, T0 - 13 * 3_600_000L)
+        val b = banc(memoire = m, voiture = { true })
+        va(b, 0.0)
+        advanceTimeBy(3_000); runCurrent()
+        assertNull(b.etat.itineraires.destination.value)
+        assertEquals(0, b.geo.nombre("route"))
     }
 
     /** L'abscisse (m) d'une position du trajet factice tout droit vers le nord, depuis son début. */

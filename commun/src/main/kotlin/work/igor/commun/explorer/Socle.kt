@@ -38,6 +38,8 @@ class DetecteurSocle(private val graceMs: Long = GRACE_MS) {
     private var attendDepart = false
 
     val enTrajet: Boolean get() = debut != null
+    /** En trajet, le Bluetooth perdu (le moteur coupé) depuis moins de 3 min : la notification offre « Fin de trajet » (croquis 154). */
+    val horsVoiture: Boolean get() = debut != null && perduDepuis != null
 
     /** [voiture] : connecté au Bluetooth de la voiture (croquis 153 : la charge ne compte plus). */
     fun etat(voiture: Boolean, t: Long): EvenementSocle? {
