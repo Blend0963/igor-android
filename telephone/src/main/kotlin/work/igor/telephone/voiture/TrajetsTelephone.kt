@@ -13,7 +13,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.guidage.Geodesie
+import work.igor.commun.voiture.LieuNomme
+import work.igor.commun.voiture.NomsTrajet
 import work.igor.commun.DeviceRules
 import work.igor.commun.explorer.guidage.SourceGuidage
 import work.igor.commun.voiture.FileTrajets
@@ -44,6 +52,7 @@ object TrajetsTelephone {
     /** La proposition de reprise s'efface seule au bout de 10 min. */
     private const val REPRISE_MS = 10 * 60_000L
     private const val CARTE_MS = 12_000L
+    private const val NOMS_MS = 6_000L
     /** L'écran demandé par la notification : « plein » ou « liste ». */
     const val EXTRA = "igor.trajets"
 
@@ -75,7 +84,7 @@ object TrajetsTelephone {
         val n = synchronized(this) { ++tour }
         when (s) {
             is FinTrajet.Suite.Enregistre -> enregistre(ctx, s.part, s.plein, s.remplace, n)
-            is FinTrajet.Suite.Demande -> portee.launch { notifie(ctx, s.apercu, question = true, plein = s.plein, n = n) }
+            is FinTrajet.Suite.Demande -> portee.launch { notifie(ctx, nomme(ctx, s.apercu), question = true, plein = s.plein, n = n) }
             FinTrajet.Suite.Retire -> runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
             FinTrajet.Suite.ProposeReprise -> proposeReprise(ctx)
         }
@@ -84,6 +93,7 @@ object TrajetsTelephone {
     private fun enregistre(ctx: Context, part: PartTelephone, plein: Boolean, remplace: String?, n: Int) {
         if (!telephone(ctx)) return
         portee.launch {
+            val part = nomme(ctx, part)
             val gardee = verrou.withLock { file(ctx).ajoute(part, remplace) }
             if (gardee) notifie(ctx, part, question = false, plein = plein, n = n)
             else runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
@@ -133,6 +143,32 @@ object TrajetsTelephone {
      * « Trajet enregistré » ou « Trajet terminé ? » ([question] : « Terminer », « Je repars ») ; « Plein fait » à une
      * station (et toujours sur un trajet enregistré). La grande image : le tracé dessiné par le téléphone.
      */
+    /** Les derniers noms trouvés (bouts du tracé arrondis à 100 m), pour ne pas les redemander à l'enregistrement. */
+    @Volatile private var noms: Pair<String, Pair<String?, String?>>? = null
+
+    /**
+     * Les noms du départ et de l'arrivée qui manquent (trajet sans guidage, ou guidage pas arrivé) : « Maison » à moins
+     * de 300 m de la maison, sinon la ville (la rue dans la même ville) que donne igor-geo (`car_limit`, TomTom) ; 6 s
+     * au plus. Sans clé TomTom ni réseau : sans nom, comme avant.
+     */
+    private suspend fun nomme(ctx: Context, part: PartTelephone): PartTelephone {
+        if (part.depart != null && part.arrivee != null) return part
+        val a = part.trace.firstOrNull() ?: return part
+        val b = part.trace.last()
+        val cle = "%.3f,%.3f,%.3f,%.3f".format(java.util.Locale.ROOT, a.lat, a.lon, b.lat, b.lon)
+        noms?.takeIf { it.first == cle }?.let { return NomsTrajet.complete(part, it.second.first, it.second.second) }
+        val m = FinTrajetLink.maison
+        fun chez(p: PointGeo) = m != null && Geodesie.distance(m, p) <= FinTrajet.MAISON_M
+        val geo = runCatching { Site.client(ctx)?.geo() }.getOrNull()
+        suspend fun lieu(p: PointGeo): LieuNomme? = if (geo == null || chez(p)) null else withTimeoutOrNull(NOMS_MS) {
+            runCatching { NomsTrajet.lis(geo.appel("car_limit", buildJsonObject { put("latitude", p.lat); put("longitude", p.lon) })) }.getOrNull()
+        }
+        val (la, lb) = coroutineScope { val x = async { lieu(a) }; val y = async { lieu(b) }; x.await() to y.await() }
+        val n = NomsTrajet.noms(la, lb, departMaison = chez(a), arriveeMaison = chez(b))
+        noms = cle to n
+        return NomsTrajet.complete(part, n.first, n.second)
+    }
+
     /** La dernière carte reçue, pour ne pas la redemander entre « Trajet terminé ? » et « Trajet enregistré ». */
     @Volatile private var carte: Pair<Int, android.graphics.Bitmap>? = null
 

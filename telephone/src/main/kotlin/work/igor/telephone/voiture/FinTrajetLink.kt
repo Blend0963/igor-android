@@ -57,7 +57,9 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
     private var scope: CoroutineScope? = null
     private var fin: FinTrajet? = null
     private var ecoute = false
-    @Volatile private var maison: PointGeo? = null
+    /** La maison (`zone.home`), pour la fin de trajet et le nom « Maison ». */
+    @Volatile var maison: PointGeo? = null
+        private set
     private var maisonA = 0L
 
     /** Le GPS sert (le service demande alors le type « location », Android 14 et plus). */

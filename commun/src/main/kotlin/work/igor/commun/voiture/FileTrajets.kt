@@ -72,9 +72,14 @@ class FileTrajets(private val lit: () -> String?, private val ecrit: (String?) -
 object ResumeTrajet {
     private val FR = Locale.FRENCH
 
-    /** « → Lyon · 312 km · 3 h 05 ». */
+    /** « Maison → Lyon · 312 km · 3 h 05 » ; « → Lyon » sans départ connu. */
     fun ligne(p: PartTelephone): String = listOfNotNull(
-        p.arrivee?.let { "→ $it" },
+        when {
+            p.depart != null && p.arrivee != null -> "${p.depart} → ${p.arrivee}"
+            p.arrivee != null -> "→ ${p.arrivee}"
+            p.depart != null -> "Depuis ${p.depart}"
+            else -> null
+        },
         "${(p.distanceM / 1000).roundToLong()} km",
         duree(p.fin - p.debut),
     ).joinToString(" · ")
