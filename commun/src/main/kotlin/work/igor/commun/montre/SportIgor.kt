@@ -16,7 +16,10 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.longOrNull
 import work.igor.commun.Porte
 import work.igor.commun.SiteException
+import work.igor.commun.explorer.CoursesFaites
+import work.igor.commun.explorer.LecturesCarteSport
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.SeanceCarte
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -266,6 +269,11 @@ class ClientSport(private val porte: Porte) {
         if (r.status != 200) throw ClientMontre.refus(r)
         return LecturesSport.fantome(r.body)
     }
+
+    /** Mes séances pour la carte Igor Sport « façon jeu » (croquis 156). */
+    suspend fun seancesCarte(): List<SeanceCarte> = lis("$base/seances-carte", LecturesCarteSport::seancesCarte)
+    /** Les courses des tuiles déjà faites ; `enCours` : le site en lit encore. */
+    suspend fun coursesFaites(): CoursesFaites = lis("$base/courses-faites", LecturesCarteSport::coursesFaites)
 
     private suspend fun <T> lis(chemin: String, f: (String) -> T?): T {
         val r = porte.appel("GET", chemin, null)
