@@ -215,9 +215,11 @@ class PiloteRoute(
         val boutons = Boutons.vue(EntreeBoutons(g.etat, e.telephonePresent, guide, guidage.destination(), e.voix, e.maison, e.travail, e.wazeInstalle, e.largeurPx))
 
         val conso = consommation.instant(v.trajet, vitesse)
-        val moyenne = consommation.moyenneTrajet(v.trajet)
+        // Repris : le trajet en cours compte depuis le premier départ (distance, durée, carburant, moyenne).
+        val montre = work.igor.voiture.trajet.Reprise.trajetAffiche(e.reprise, v.trajet)
+        val moyenne = consommation.moyenneTrajet(montre)
         val pauses = e.reprise?.trajet?.texte.orEmpty()
-        val croisiere = v.trajet?.takeIf { it.active }?.let { t ->
+        val croisiere = montre?.takeIf { it.active }?.let { t ->
             VueMilieuRegles.croisiere(t, milieu, conso, moyenne, e.prixLitre, a, zone).let { c ->
                 if (pauses.isEmpty()) c else c.copy(droite = c.droite + " · " + pauses)
             }
