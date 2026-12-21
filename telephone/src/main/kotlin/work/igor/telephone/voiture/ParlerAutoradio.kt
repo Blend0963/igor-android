@@ -40,6 +40,7 @@ import work.igor.commun.musique.EcouteMusique
 import work.igor.commun.musique.ReponseMusique
 import work.igor.voiture.ecrans.messages.OrdreMessages
 import work.igor.voiture.ecrans.parler.EcouteMicro
+import work.igor.voiture.ecrans.parler.FinParTexte
 import work.igor.voiture.ecrans.parler.EcranParler
 import work.igor.voiture.ecrans.parler.EtatParler
 import work.igor.voiture.ecrans.parler.GainVoixFaible
@@ -87,6 +88,9 @@ internal object ParlerAutoradio {
         // Le micro en direct de l'écoute en cours (demande 13) : la phrase s'écrit sous l'œil ; null : l'envoi entier.
         val direct = remember { java.util.concurrent.atomic.AtomicReference<DirectMicro?>(null) }
         val annuleDirect = remember { { direct.getAndSet(null)?.annule(); Unit } }
+        // Croquis 158 : « Envoyer » (ce qui est entendu part tout de suite) et « Écouter la musique » (le morceau qui
+        // jouait à l'appui sur « Parler »), lus par la boucle d'écoute à sa lecture suivante (100 ms).
+        val boutons = remember { BoutonsEcoute() }
         var etat by remember { mutableStateOf<EtatParler>(EtatParler.Ecoute(LectureMicro.REPOS)) }
         var heure by remember { mutableStateOf(LocalTime.now().format(HEURE)) }
         // La fin (croquis 74, 2.1) : l'œil file en haut à gauche et cligne une fois, puis l'écran se retire.
@@ -122,7 +126,8 @@ internal object ParlerAutoradio {
             if (!actif.get()) return@LaunchedEffect
             Autoradio.reprise.annule()
             musique.ecoute()
-            val fini = ecoute(ctx, enregistreur, sensibilite, actif, direct) { etat = it } ?: run { annuleDirect(); delay(4_000); onFerme(); return@LaunchedEffect }
+            boutons.remet()
+            val fini = ecoute(ctx, enregistreur, sensibilite, actif, direct, boutons) { etat = it } ?: run { annuleDirect(); delay(4_000); onFerme(); return@LaunchedEffect }
             // Croquis 83 : 2 s de musique sans voix, Igor cherche le morceau tout seul (rien de la phrase ne part).
             if (fini is EtatParler.Musique) {
                 withContext(Dispatchers.IO) { enregistreur.stopQuietly() }
@@ -201,6 +206,9 @@ internal object ParlerAutoradio {
             // Un appui seulement : le morceau s'ouvre dans Deezer (l'écran se retire en passant derrière).
             onDeezer = { n -> OuvrirDeezer.ouvre(ctx, n) },
             onPiece = { g -> if (geste == null && !fin) geste = g },
+            onEnvoyer = { boutons.envoyer.set(true) },
+            musiqueJouait = releve.vue?.joue == true,
+            onMusique = { boutons.musique.set(true) },
         )
     }
 
@@ -210,7 +218,7 @@ internal object ParlerAutoradio {
      */
     private suspend fun ecoute(
         ctx: Context, r: EnregistreurAutoradio, s: Sensibilite, actif: java.util.concurrent.atomic.AtomicBoolean,
-        direct: java.util.concurrent.atomic.AtomicReference<DirectMicro?>, montre: (EtatParler) -> Unit,
+        direct: java.util.concurrent.atomic.AtomicReference<DirectMicro?>, boutons: BoutonsEcoute, montre: (EtatParler) -> Unit,
     ): EtatParler? {
         if (!actif.get()) return null
         val detection = runCatching { work.igor.telephone.Store(ctx).detectionMusique }.getOrDefault(DetectionMusique.DEPART)
@@ -218,7 +226,7 @@ internal object ParlerAutoradio {
         val oreille = if (detection.analyse) OreilleMusique(ctx) { sons.add(it) } else null
         r.oreille = oreille
         try {
-            return ecouteAvecOreille(ctx, r, s, actif, direct, montre, detection, sons)
+            return ecouteAvecOreille(ctx, r, s, actif, direct, montre, detection, sons, boutons)
         } finally {
             // Seulement la sienne : une réécoute a pu poser la suivante.
             if (r.oreille === oreille) r.oreille = null
@@ -229,7 +237,7 @@ internal object ParlerAutoradio {
     private suspend fun ecouteAvecOreille(
         ctx: Context, r: EnregistreurAutoradio, s: Sensibilite, actif: java.util.concurrent.atomic.AtomicBoolean,
         direct: java.util.concurrent.atomic.AtomicReference<DirectMicro?>, montre: (EtatParler) -> Unit,
-        detection: DetectionMusique, sons: java.util.Queue<SonClasse>,
+        detection: DetectionMusique, sons: java.util.Queue<SonClasse>, boutons: BoutonsEcoute,
     ): EtatParler? {
         // Le texte en direct (demande 13) : le robinet avant le micro, pour ne pas perdre le début de la parole ; pas de
         // direct si le site a dit il y a peu qu'il n'en a pas. Rien n'est lu du KeyStore ici (DirectMicro le fait à part).
@@ -253,7 +261,9 @@ internal object ParlerAutoradio {
         }
         // MediaRecorder a pris la main : pas de direct, l'œil seul, le texte à la fin.
         if (d != null && !r.direct && direct.compareAndSet(d, null)) d.annule()
-        val ecoute = EcouteMicro(s)
+        // Croquis 158, C : en voiture, 0,9 s de calme ou le texte du direct immobile 1 s finit la phrase ; 12 s au plus.
+        val ecoute = EcouteMicro.voiture(s)
+        val finTexte = FinParTexte()
         val t0 = SystemClock.elapsedRealtime()
         // Le gain de la voix faible (retour d'essai du 6 décembre) : pour la jauge et la fin de phrase seulement, le
         // fichier envoyé reste brut. Réappris si la source muette est remplacée.
@@ -271,6 +281,10 @@ internal object ParlerAutoradio {
             var bascule = false
             while (true) { val son = sons.poll() ?: break; if (detecteur.lit(son)) bascule = true }
             if (bascule && detection.bascule && r.analysable) return EtatParler.Musique()
+            if (boutons.musique.get()) return EtatParler.Musique()
+            val enDirect = (direct.get()?.etat?.value as? EtatDictee.Ecoute)?.texte?.ifBlank { null }
+            if (boutons.envoyer.get() && (l.entendu || enDirect != null)) return EtatParler.Reflechit()
+            if (l.verdict == Verdict.Continue && finTexte.lit(enDirect, l.entendu, maintenant)) return EtatParler.Reflechit()
             val essai = if (detection == DetectionMusique.Essai) detecteur.dernierSon?.let { DetecteurMusique.essai(it) } else null
             when (l.verdict) {
                 Verdict.Continue -> {
@@ -340,4 +354,11 @@ internal object ParlerAutoradio {
 
     /** Le temps de dire la réponse, à peu près (15 caractères par seconde), entre 2 et 12 secondes. */
     private fun attente(t: String): Long = (t.length * 1000L / 15).coerceIn(2_000, 12_000)
+}
+
+/** Les deux boutons de l'écoute (croquis 158), touchés sur l'écran, lus par la boucle d'écoute. */
+internal class BoutonsEcoute {
+    val envoyer = java.util.concurrent.atomic.AtomicBoolean(false)
+    val musique = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun remet() { envoyer.set(false); musique.set(false) }
 }

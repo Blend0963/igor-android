@@ -81,4 +81,19 @@ class SilenceTest {
         run(s, 4000 to 1000L)
         assertEquals(true, s.entendu)
     }
+
+    @Test fun `in the car, 0,9 s of quiet ends it, 12 s at most`() {
+        val s = Silence.voiture()
+        var t = 0L
+        var v = Silence.Verdict.Go
+        for (i in 1..6) { t += 100; v = s.feed(200, t) }
+        for (i in 1..15) { t += 100; v = s.feed(3000, t) }
+        val calme = t
+        while (v == Silence.Verdict.Go) { t += 100; v = s.feed(200, t) }
+        assertEquals(Silence.Verdict.Done, v)
+        assertEquals(1_000L, t - calme)
+        val l = Silence.voiture(); var u = 0L; var w = Silence.Verdict.Go
+        while (w == Silence.Verdict.Go && u < 30_000) { u += 100; w = l.feed(if (u < 600) 200 else 3000, u) }
+        assertEquals(Silence.Verdict.Done, w); assertEquals(12_100L, u) // 12 s après la première lecture (100 ms)
+    }
 }

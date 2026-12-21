@@ -41,6 +41,16 @@ abstract class CapturesParlerEcoute(config: DeviceConfig) {
     @Test fun ecouteTropFaible() = paparazzi.snapshot {
         EcranParler(EtatParler.Ecoute(micro(0.22f, 0.45f, faible = true)), "17:54", onArreter = {}, mouvementsReduits = true)
     }
+
+    /** Croquis 158, A : de la musique jouait ; « Envoyer » prêt (une phrase entendue). */
+    @Test fun ecouteEnvoyerMusique() = paparazzi.snapshot {
+        EcranParler(EtatParler.Ecoute(micro(0.6f, 0.4f), "Trouve-moi une station essence sur la route"), "17:54", onArreter = {}, mouvementsReduits = true, musiqueJouait = true)
+    }
+
+    /** Croquis 158, A : rien entendu encore, « Envoyer » pâle. */
+    @Test fun ecouteRienEncore() = paparazzi.snapshot {
+        EcranParler(EtatParler.Ecoute(LectureMicro.REPOS), "17:54", onArreter = {}, mouvementsReduits = true)
+    }
 }
 
 private fun gabaritParler(largeur: Int, hauteur: Int, dpi: Int, densite: Density) = DeviceConfig.NEXUS_7.copy(

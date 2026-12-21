@@ -86,4 +86,33 @@ class EcouteMicroTest {
         assertEquals(Sensibilite.Automatique, Sensibilite.de(null))
         assertEquals(Sensibilite.Automatique, Sensibilite.de("n'importe"))
     }
+
+    // Croquis 158, C : en voiture, 0,9 s de calme finit la phrase, 12 s au plus.
+    @Test fun `en voiture - fini apres 0,9 s de calme, 12 s au plus`() {
+        val (l, t) = ecoute(EcouteMicro.voiture(), 300 to 600L, 4000 to 1500L, 300 to 3000L)
+        assertEquals(Verdict.Fini, l.verdict)
+        assertEquals(600L + 1500 + 100 + 900, t)
+        val (l2, t2) = ecoute(EcouteMicro.voiture(), 300 to 600L, 5000 to 30_000L)
+        assertEquals(Verdict.Fini, l2.verdict)
+        assertEquals(12_100L, t2) // 12 s après la première lecture (100 ms)
+    }
+
+    @Test fun `en voiture - le texte du direct immobile 1 s apres une voix finit la phrase`() {
+        val f = FinParTexte()
+        assertFalse(f.lit("Trouve", entendu = true, aMs = 1_000))
+        assertFalse(f.lit("Trouve-moi une station", entendu = true, aMs = 1_500))
+        assertFalse(f.lit("Trouve-moi une station", entendu = true, aMs = 2_400))
+        assertTrue(f.lit("Trouve-moi une station", entendu = true, aMs = 2_500))
+        // Sans voix entendue, ou sans texte : jamais.
+        val g = FinParTexte()
+        assertFalse(g.lit("bruit", entendu = false, aMs = 0)); assertFalse(g.lit("bruit", entendu = false, aMs = 5_000))
+        val h = FinParTexte()
+        assertFalse(h.lit(null, entendu = true, aMs = 0)); assertFalse(h.lit(" ", entendu = true, aMs = 5_000))
+    }
+
+    @Test fun `Envoyer ne fait rien tant que rien n'est entendu`() {
+        assertFalse(ReglesParler.envoiPossible(EtatParler.Ecoute(LectureMicro.REPOS)))
+        assertTrue(ReglesParler.envoiPossible(EtatParler.Ecoute(LectureMicro.REPOS, phrase = "quel temps")))
+        assertTrue(ReglesParler.envoiPossible(EtatParler.Ecoute(LectureMicro.REPOS.copy(entendu = true))))
+    }
 }
