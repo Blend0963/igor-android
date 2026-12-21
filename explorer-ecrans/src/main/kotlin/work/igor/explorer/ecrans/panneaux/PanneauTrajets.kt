@@ -38,6 +38,7 @@ import work.igor.explorer.ecrans.ui.Texte
 @Composable
 fun PanneauTrajets(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val t = etat.trajets
+    val modeCarte by etat.carte.mode.collectAsState()
     val liste by t.liste.collectAsState()
     val attente by t.enAttente.collectAsState()
     val traces by t.traces.collectAsState()
@@ -70,15 +71,18 @@ fun PanneauTrajets(etat: ExplorerEtat, ctx: ContexteExplorer) {
             }
         }
     }
-    Section("Randonnée")
-    Bloc(Couleurs.carte) {
-        Rangee(derniere = true, onClick = { etat.sentiers.oublie(); etat.panneaux.ouvre(Panneau.SENTIER) }) {
-            Picto("hiking", Couleurs.vert, 22.dp)
-            Column(Modifier.weight(1f)) {
-                Texte("Tracés de randonnée", Couleurs.texte, 15.5.sp)
-                Texte("vos fichiers GPX et les sentiers gardés", Couleurs.pale, 12.5.sp)
+    // Les tracés de randonnée sont du sport : pas en Ville.
+    if (modeCarte == work.igor.commun.explorer.ModeCarte.SPORT) {
+        Section("Randonnée")
+        Bloc(Couleurs.carte) {
+            Rangee(derniere = true, onClick = { etat.sentiers.oublie(); etat.panneaux.ouvre(Panneau.SENTIER) }) {
+                Picto("hiking", Couleurs.vert, 22.dp)
+                Column(Modifier.weight(1f)) {
+                    Texte("Tracés de randonnée", Couleurs.texte, 15.5.sp)
+                    Texte("vos fichiers GPX et les sentiers gardés", Couleurs.pale, 12.5.sp)
+                }
+                Picto("chevron-right", Couleurs.sourd, 20.dp)
             }
-            Picto("chevron-right", Couleurs.sourd, 20.dp)
         }
     }
 }

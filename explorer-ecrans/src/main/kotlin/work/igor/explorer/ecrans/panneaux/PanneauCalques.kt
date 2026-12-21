@@ -60,9 +60,10 @@ fun VueCalques(r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarr
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
         // En Sport (croquis 148), sentiers, pistes et relief sont toujours montrés, le trafic caché : leurs lignes
         // disent ce que la carte montre et ne changent rien ; la Ville rend les choix de l'utilisateur.
-        Calque.entries.forEachIndexed { i, c ->
+        val offerts = work.igor.commun.explorer.ModeSport.calquesOfferts(r.mode)
+        offerts.forEachIndexed { i, c ->
             val force = sport && (c in work.igor.commun.explorer.ModeSport.CALQUES || c in work.igor.commun.explorer.ModeSport.CACHES)
-            Ligne(c, c in montres, derniere = i == Calque.entries.lastIndex) { if (!force) onCalque(c, it) }
+            Ligne(c, c in montres, derniere = i == offerts.lastIndex) { if (!force) onCalque(c, it) }
         }
     }
     if (sport) Texte("Mode Sport : sentiers, pistes et relief toujours montrés, trafic caché.", Couleurs.pale, 12.sp, Modifier.padding(start = 4.dp, top = 8.dp))
