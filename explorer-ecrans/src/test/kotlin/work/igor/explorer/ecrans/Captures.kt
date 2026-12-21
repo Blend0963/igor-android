@@ -57,6 +57,13 @@ class ExplorerShots {
         Ecran(ExplorerEtat(r).also { it.panneaux.ouvre(Panneau.CALQUES) })
     }
 
+    /** Croquis 162 : sous le calque Transports allumé, les puces des modes (métro et tram montrés, le reste caché). */
+    @Test fun panneauCalquesModesTransport() = paparazzi.snapshot {
+        val e = ExplorerEtat(ReglagesCarte(setOf(Calque.TRANSPORTS), vue3d = false))
+        e.chercher.couche.modesTransport.value = setOf(work.igor.commun.explorer.ModeTransport.METRO, work.igor.commun.explorer.ModeTransport.TRAM)
+        Ecran(e.also { it.panneaux.ouvre(Panneau.CALQUES) })
+    }
+
     /** Un panneau à venir (la place est prête). */
     @Test fun panneauLieux() = paparazzi.snapshot { Ecran(ExplorerEtat().also { it.panneaux.ouvre(Panneau.LIEUX) }) }
 
