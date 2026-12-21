@@ -54,9 +54,13 @@ class SeanceSurCarteTest {
         override suspend fun produit(code: String): ProduitTrouve? = null
     }
 
-    private suspend fun ouverte(): Triple<EtatAppliSport, MoteurAppliSport, CarteFactice> {
+    private val avant = work.igor.explorer.ecrans.carte.CameraCarte(PointGeo(46.0, 5.0), 9.0, 0.0, 0.0)
+
+    private suspend fun ouverte(reduites: Boolean = false): Triple<EtatAppliSport, MoteurAppliSport, CarteFactice> {
         val e = EtatAppliSport()
         val c = CarteFactice()
+        c.camera = avant
+        c.reduites = reduites
         val m = MoteurAppliSport(e, Faux { id -> SeanceDetail(Seance(id = id, sport = "trail", debut = 1_000L, dureeS = resume.dureeS, flux = flux), resume) }, c)
         m.ouvre(resume)
         return Triple(e, m, c)
@@ -88,8 +92,7 @@ class SeanceSurCarteTest {
         assertEquals(DessinSeance.VIVE, l[1].couleur)
         assertTrue(l[1].points.all { it.lat in 45.0 + 2000 / 111_195.0 - 1e-4..45.0 + 3000 / 111_195.0 + 1e-4 })
         assertEquals(s.pointsPortion, c.glisse)
-        assertEquals(MoteurAppliSport.GLISSE_MS, c.dureeGlisse)
-        assertEquals(700L, MoteurAppliSport.GLISSE_MS)
+        assertEquals(700L, c.dureeGlisse)
         // Toucher ailleurs sur la carte rend le tracé entier.
         assertTrue(m.touche(Touche.Carte(PointGeo(46.0, 7.0))))
         assertNull(s.portionChoisie)
@@ -139,5 +142,34 @@ class SeanceSurCarteTest {
         assertNull(e.carteSeance.value)
         assertTrue(c.points[Couche.SEANCE]!!.isEmpty())
         assertTrue(c.lignes[Couche.SEANCE]!!.isEmpty())
+    }
+
+    @Test fun laSeanceSOuvreEnGlissantEtSeFermeSurLaVueDAvant() = runTest {
+        val (_, m, c) = ouverte()
+        // Plus de saut (cadreTrace) : un glissement de 900 ms jusqu'au tracé.
+        assertFalse(c.journal.any { it.startsWith("cadreTrace") })
+        assertEquals(n, c.glisse.size)
+        assertEquals(900L, c.dureeGlisse)
+        // Le volet change de cran : la carte suit au même pas que lui (250 ms).
+        m.recadre()
+        assertEquals(250L, c.dureeGlisse)
+        // Fermée : la caméra revient où elle était, par le même mouvement.
+        m.efface()
+        assertEquals(avant to work.igor.commun.explorer.AnimationCarte(900, vol = false), c.rendue)
+        // Une seule fois.
+        c.oublieRendue()
+        m.efface()
+        assertNull(c.rendue)
+    }
+
+    @Test fun animationsReduitesGlissementsCourtsVoletImmediat() = runTest {
+        val (e, m, c) = ouverte(reduites = true)
+        assertEquals(200L, c.dureeGlisse)
+        m.recadre()
+        assertEquals(0L, c.dureeGlisse)
+        m.choisisPortion(e.carteSeance.value!!.portions.first { it.sorte == SortePortion.Kilometre })
+        assertEquals(200L, c.dureeGlisse)
+        m.efface()
+        assertEquals(avant to work.igor.commun.explorer.AnimationCarte(200, vol = false), c.rendue)
     }
 }

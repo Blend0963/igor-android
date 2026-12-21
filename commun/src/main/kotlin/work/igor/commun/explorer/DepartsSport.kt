@@ -157,6 +157,16 @@ object StyleDepartsSport {
         return null
     }
 
+    /** Les calques des épingles de départ, dont la taille suit le rebond de l'épingle touchée (planche D). */
+    val CALQUES_EPINGLES = listOf("sport-departs", "sport-moi-departs")
+
+    /**
+     * L'« icon-size » des épingles de départ : l'épingle [id] à l'[echelle] donnée, les autres à 1 ; sans [id], toutes à 1.
+     * (« icon-size » est une propriété de mise en page : un état d'objet n'y entre pas, d'où une expression sur l'id.)
+     */
+    fun tailleEpingle(id: String?, echelle: Double): String =
+        if (id == null) JsonPrimitive(1.0).toString() else a("case", a("==", get("id"), id), echelle, 1.0).toString()
+
     fun sources(base: String): List<Pair<String, String>> {
         val vide = buildJsonObject { put("type", "FeatureCollection"); put("features", JsonArray(emptyList())) }
         return listOf(

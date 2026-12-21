@@ -11,6 +11,7 @@ import com.mapbox.maps.extension.style.sources.getSourceAs
 import work.igor.commun.explorer.FamilleSport
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.StyleDepartsSport
+import work.igor.commun.explorer.TransitionsSport
 import work.igor.explorer.ecrans.carte.EcouteurCarte
 import work.igor.explorer.ecrans.carte.VueDepartsSport
 import work.igor.explorer.ecrans.ui.EpinglesSport
@@ -34,6 +35,8 @@ internal class DepartsSportMapbox(private val densite: Float) {
     /** Pose (ou retire, [v] null) les départs sur [s] ; [base] : l'adresse de la porte de la carte (« …/site/app/geo/ »). */
     fun applique(s: Style, v: VueDepartsSport?, base: String?) {
         vue = v
+        // Les calques reposés ont leur taille d'origine : plus d'épingle grossie.
+        rebond?.cancel(); rebond = null; grossie = null
         retireCalques(s)
         if (v == null || base == null) { retireSources(s); return }
         epingles(s)
@@ -76,7 +79,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
      * Ce que le doigt a touché parmi [r] : un départ (`Touche.DepartSport` par [e]) ou un groupe (`Touche.GroupeSport`,
      * au [zoom] de la carte) ; false si rien de la carte Sport.
      */
-    fun touche(r: List<QueriedRenderedFeature>, zoom: Double, e: EcouteurCarte): Boolean {
+    fun touche(r: List<QueriedRenderedFeature>, zoom: Double, e: EcouteurCarte, s: Style?, reduites: Boolean): Boolean {
         for (q in r) {
             if (q.queriedFeature.source != StyleDepartsSport.SOURCE && q.queriedFeature.source != StyleDepartsSport.SOURCE_MOI) continue
             val f = q.queriedFeature.feature
@@ -85,10 +88,41 @@ internal class DepartsSportMapbox(private val densite: Float) {
             if (f.hasProperty("point_count")) { e.groupeSportTouche(ou, zoom); return true }
             val id = texte(f, "id") ?: continue
             val famille = FamilleSport.deCle(texte(f, "d")) ?: continue
+            s?.let { rebondit(it, id, reduites) }
             e.departSportTouche(id, famille, texte(f, "nom").orEmpty(), nombre(f, "km") ?: 0.0, (nombre(f, "boucle") ?: 0.0) > 0, ou)
             return true
         }
+        // Rien de la carte Sport sous le doigt : l'épingle grossie reprend sa taille.
+        s?.let(::relache)
         return false
+    }
+
+    /* ----- Le rebond de l'épingle touchée (croquis 164, planche D) : ×1,3 puis ×1,15 en 250 ms (TransitionsSport). ----- */
+
+    private var rebond: android.animation.ValueAnimator? = null
+    private var grossie: String? = null
+
+    /** L'épingle [id] rebondit, puis reste un peu plus grande ; animations réduites : posée grossie, sans rebond. */
+    private fun rebondit(s: Style, id: String, reduites: Boolean) {
+        rebond?.cancel()
+        grossie = id
+        if (reduites) { taille(s, id, TransitionsSport.ECHELLE_CHOISIE); return }
+        rebond = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = TransitionsSport.REBOND_MS
+            addUpdateListener { taille(s, id, TransitionsSport.rebond((it.animatedFraction * TransitionsSport.REBOND_MS).toLong())) }
+            start()
+        }
+    }
+
+    private fun relache(s: Style) {
+        if (grossie == null) return
+        rebond?.cancel(); rebond = null; grossie = null
+        taille(s, null, 1.0)
+    }
+
+    private fun taille(s: Style, id: String?, echelle: Double) {
+        val v = Value.fromJson(StyleDepartsSport.tailleEpingle(id, echelle)).value ?: return
+        for (c in StyleDepartsSport.CALQUES_EPINGLES) if (s.styleLayerExists(c)) runCatching { s.setStyleLayerProperty(c, "icon-size", v) }
     }
 
     private fun texte(f: Feature, nom: String): String? = runCatching { f.getStringProperty(nom) }.getOrNull()

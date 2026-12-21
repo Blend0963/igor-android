@@ -777,6 +777,40 @@ class CarteMapbox(
         try { carte.setCamera(cam) } finally { enReglage = false }
     }
 
+    /* ----- Les transitions d'Igor Sport (croquis 164, planche D) : les décisions sont dans TransitionsSport (commun). ----- */
+
+    override val animationsReduites: Boolean get() = !android.animation.ValueAnimator.areAnimatorsEnabled()
+
+    override fun cameraActuelle(): CameraCarte = camera()
+
+    override fun vaVers(point: PointGeo, zoom: Double?, a: work.igor.commun.explorer.AnimationCarte) {
+        ++demandeCadre // un cadrage qui attendait la mesure de la vue ne part plus
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        anime(CameraOptions.Builder().center(Point.fromLngLat(point.lon, point.lat)).apply { if (zoom != null) zoom(zoom) }.build(), a)
+    }
+
+    override fun rends(c: CameraCarte, a: work.igor.commun.explorer.AnimationCarte) {
+        ++demandeCadre
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        // Tenue comme un geste : la loi du zoom ne la reprend pas.
+        val penche = inclinaison.geste(c.inclinaison, c.zoom)
+        anime(CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(c.cap).pitch(penche).build(), a)
+    }
+
+    /** Vol (flyTo), glissement (easeTo), ou posée d'un coup (0 ms). */
+    private fun anime(cam: CameraOptions, a: work.igor.commun.explorer.AnimationCarte) {
+        val options = mapAnimationOptions { duration(a.dureeMs) }
+        when {
+            a.dureeMs <= 0 -> { enReglage = true; try { carte.setCamera(cam) } finally { enReglage = false } }
+            a.vol -> carte.flyTo(cam, options)
+            else -> carte.easeTo(cam, options)
+        }
+    }
+
     override fun marges(hautDp: Int, basDp: Int) =
         carte.setCamera(CameraOptions.Builder().padding(EdgeInsets((hautDp * densite).toDouble(), 0.0, (basDp * densite).toDouble(), 0.0)).build())
 
@@ -1206,7 +1240,7 @@ class CarteMapbox(
             vue.post {
                 when {
                     trouve != null && !long -> e.pointTouche(trouve.first, trouve.second)
-                    !long && departs.touche(sport, carte.cameraState.zoom, e) -> {}
+                    !long && departs.touche(sport, carte.cameraState.zoom, e, style, animationsReduites) -> {}
                     long -> e.appuiLong(ou)
                     duFond != null -> e.lieuTouche(duFond)
                     else -> e.carteTouchee(ou)

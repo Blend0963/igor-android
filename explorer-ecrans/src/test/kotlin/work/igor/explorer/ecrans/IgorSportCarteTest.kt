@@ -13,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.commun.explorer.AnimationCarte
 import work.igor.commun.explorer.ClientCarteSport
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Geo
@@ -124,7 +125,7 @@ class IgorSportCarteTest {
         assertEquals(n, geo.appels.count { it.startsWith("sommets") })
 
         e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8)))
-        runCurrent()
+        advanceTimeBy(1_001); runCurrent()
         assertEquals("osm-r12", e.sport.choisi.value?.id)
         assertEquals(3, f.lignes[Couche.TRACE_SPORT]?.single()?.points?.size)
         assertTrue(f.lignes[Couche.TRACE_SPORT]!!.single().pointillee)
@@ -189,19 +190,44 @@ class IgorSportCarteTest {
         assertNull(f.departsSport!!.filtre)
     }
 
-    @Test fun `toucher un groupe zoome de deux, au plus 12`() = runTest {
+    @Test fun `toucher un groupe vole jusqu'au zoom ou il se separe, sinon de deux, au plus 12`() = runTest {
         val (e, f) = enSport()
         e.touche(work.igor.explorer.ecrans.etat.Touche.GroupeSport(PointGeo(45.3, 6.0), 7.0)); runCurrent()
-        assertEquals(PointGeo(45.3, 6.0), f.centre); assertEquals(9.0, f.zoomRecentre!!, 0.0)
+        assertEquals(PointGeo(45.3, 6.0), f.centre)
+        assertEquals(Triple(PointGeo(45.3, 6.0), 9.0, AnimationCarte(900, vol = true)), f.vol)
         e.touche(work.igor.explorer.ecrans.etat.Touche.GroupeSport(PointGeo(45.3, 6.0), 11.5)); runCurrent()
-        assertEquals(12.0, f.zoomRecentre!!, 0.0)
+        assertEquals(12.0, f.vol!!.second!!, 0.0)
+        // Le zoom de séparation donné par la carte (un groupe de mes séances).
+        e.touche(work.igor.explorer.ecrans.etat.Touche.GroupeSport(PointGeo(45.3, 6.0), 7.0, expansion = 10.0)); runCurrent()
+        assertEquals(10.0, f.vol!!.second!!, 0.0)
+        // Animations réduites : un glissement de 200 ms.
+        f.reduites = true
+        e.touche(work.igor.explorer.ecrans.etat.Touche.GroupeSport(PointGeo(45.3, 6.0), 7.0)); runCurrent()
+        assertEquals(AnimationCarte(200, vol = false), f.vol!!.third)
+    }
+
+    @Test fun `toucher un depart vole jusqu'a lui, le survol suit le vol, le retour rend la vue d'avant`() = runTest {
+        val (e, f) = enSport()
+        val avant = CameraCarte(PointGeo(45.0, 5.5), 9.0, 0.0, 0.0)
+        f.camera = avant
+        val survols = f.survols
+        e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8)))
+        runCurrent()
+        assertEquals(Triple(PointGeo(45.1, 5.8), work.igor.commun.explorer.TransitionsSport.ZOOM_DEPART, AnimationCarte(1_000, vol = true)), f.vol)
+        // La fiche est lue, mais le tracé attend que la caméra soit posée.
+        assertEquals(survols, f.survols)
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(survols + 1, f.survols)
+        // Retour : la vue d'avant le vol, par le même mouvement.
+        assertTrue(e.retour()); runCurrent()
+        assertEquals(avant to AnimationCarte(1_000, vol = true), f.rendue)
     }
 
     @Test fun `toucher un depart ouvre sa fiche et lance le survol`() = runTest {
         val (e, f) = enSport(igor = IgorSeances(listOf(maSeance), work.igor.commun.explorer.CoursesFaites(emptyList(), false)))
         val avant = f.survols
         e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8)))
-        runCurrent()
+        advanceTimeBy(1_001); runCurrent()
         assertEquals("osm-r12", e.sport.choisi.value?.id)
         assertEquals("Les Crêtes", e.sport.fiche.value?.nom)
         assertEquals(avant + 1, f.survols)

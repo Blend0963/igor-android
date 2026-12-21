@@ -68,6 +68,24 @@ class CarteFactice : Carte {
     /** La dernière caméra posée d'un coup (la relecture). */
     var cameraPosee: work.igor.commun.explorer.CameraPied? = null; private set
     override fun cameraImmediate(c: work.igor.commun.explorer.CameraPied) { cameraPosee = c; centre = c.centre; suivi = false }
+    /** Le réglage « animations réduites » joué par les essais. */
+    var reduites = false
+    override val animationsReduites: Boolean get() = reduites
+    /** La caméra que la carte dit avoir (Carte.cameraActuelle), posée par les essais. */
+    var camera: CameraCarte? = null
+    override fun cameraActuelle(): CameraCarte? = camera
+    /** Le dernier vol ou glissement vers un point (Carte.vaVers) : le point, le zoom, l'animation. */
+    var vol: Triple<PointGeo, Double?, work.igor.commun.explorer.AnimationCarte>? = null; private set
+    override fun vaVers(point: PointGeo, zoom: Double?, a: work.igor.commun.explorer.AnimationCarte) {
+        vol = Triple(point, zoom, a); centre = point; zoomRecentre = zoom; suivi = false
+        journal += "vaVers ${a.dureeMs} ${a.vol}"; ecouteur?.suiviCoupe()
+    }
+    /** La dernière vue rendue (Carte.rends) et son animation. */
+    var rendue: Pair<CameraCarte, work.igor.commun.explorer.AnimationCarte>? = null; private set
+    override fun rends(c: CameraCarte, a: work.igor.commun.explorer.AnimationCarte) {
+        rendue = c to a; centre = c.centre; suivi = false; journal += "rends ${a.dureeMs}"; ecouteur?.suiviCoupe()
+    }
+    fun oublieRendue() { rendue = null }
     override fun marges(hautDp: Int, basDp: Int) { marges = hautDp to basDp }
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; journal += "points $couche ${points.size}" }
     override fun lignes(couche: Couche, lignes: List<LigneCarte>) {

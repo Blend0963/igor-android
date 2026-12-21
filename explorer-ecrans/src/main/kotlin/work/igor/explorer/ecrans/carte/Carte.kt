@@ -115,6 +115,25 @@ interface Carte {
      */
     fun cameraImmediate(c: work.igor.commun.explorer.CameraPied) = vueDuPied(c)
 
+    /**
+     * Le réglage « animations réduites » d'Android (croquis 164, planche D) : vrai, les vols deviennent des glissements
+     * courts (TransitionsSport). Par défaut : faux.
+     */
+    val animationsReduites: Boolean get() = false
+
+    /** La caméra du moment (gardée avant un vol, rendue au retour) ; null si la carte ne la connaît pas. */
+    fun cameraActuelle(): CameraCarte? = null
+
+    /**
+     * La caméra vole ([a].vol : flyTo, elle s'élève puis redescend) ou glisse (easeTo) en [a].dureeMs jusqu'à [point], au
+     * [zoom] donné (null : le même). Coupe le suivi. Par défaut : [recentre].
+     */
+    fun vaVers(point: PointGeo, zoom: Double?, a: work.igor.commun.explorer.AnimationCarte) = recentre(point, zoom)
+
+    /** La caméra revient à [c] (la vue d'avant un vol), animée par [a]. Coupe le suivi. Par défaut : [vueDuPied]. */
+    fun rends(c: CameraCarte, a: work.igor.commun.explorer.AnimationCarte) =
+        vueDuPied(work.igor.commun.explorer.CameraPied(c.centre, c.cap, c.inclinaison, c.zoom))
+
     /** La place prise par l'interface en haut et en bas (dp) : la carte centre ce qu'elle montre dans le reste. */
     fun marges(hautDp: Int, basDp: Int)
 

@@ -127,47 +127,64 @@ fun AppliIgorSport(
                         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) { PanneauSurvol(e, basSysteme = false) { moteur.imageRelecture(e) } }
                     }
                 }
-                when {
-                    // Les courbes et le renommage d'une séance : en pleine page, par-dessus la carte.
-                    seance && vue != VueSeance.FICHE -> ouverte?.let { o ->
-                        Box(Modifier.fillMaxSize().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
-                            if (vue == VueSeance.COURBES) PageCourbes(appli, o) else PageRenommer(appli, moteur, o)
+                // Les changements d'écran glissent et se fondent (planche D) : ce qui est montré suit la clé de l'écran, pas
+                // l'état du moment (l'écran qui s'en va reste lui-même pendant le fondu).
+                val ecran = EcranSport(
+                    when {
+                        seance && vue != VueSeance.FICHE -> SorteEcran.SEANCE_PAGE
+                        seance && large -> SorteEcran.SEANCE_LARGE
+                        seance -> SorteEcran.SEANCE_VOLET
+                        onglet == OngletSport.CARTE -> SorteEcran.CARTE
+                        else -> SorteEcran.PAGE
+                    },
+                    onglet, vue, sorties, bilan,
+                )
+                val reduites = !android.animation.ValueAnimator.areAnimatorsEnabled()
+                val disponible = maxHeight
+                androidx.compose.animation.AnimatedContent(ecran, Modifier.fillMaxSize(), transitionSpec = { transitionEcran(reduites) }, label = "ecran") { e ->
+                  Box(Modifier.fillMaxSize()) {
+                    when (e.sorte) {
+                        // Les courbes et le renommage d'une séance : en pleine page, par-dessus la carte.
+                        SorteEcran.SEANCE_PAGE -> ouverte?.let { o ->
+                            Box(Modifier.fillMaxSize().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
+                                if (e.vue == VueSeance.COURBES) PageCourbes(appli, o) else PageRenommer(appli, moteur, o)
+                            }
                         }
-                    }
-                    seance && large -> ouverte?.let { o ->
-                        Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f).fillMaxHeight().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
-                            FicheSeance(appli, moteur, explorer, ctx, o)
+                        SorteEcran.SEANCE_LARGE -> ouverte?.let { o ->
+                            Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f).fillMaxHeight().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
+                                FicheSeance(appli, moteur, explorer, ctx, o)
+                            }
                         }
-                    }
-                    seance -> ouverte?.let { o ->
-                        val survol by appli.survol.collectAsState()
-                        val disponible = maxHeight
-                        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                            AttributionOsm(Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 2.dp))
-                            when {
-                                // La relecture (▶) : pause, curseur et vitesses à la place du volet.
-                                relecture -> cs?.let { e -> PanneauSurvol(e, basSysteme = false) { moteur.imageRelecture(e) } }
-                                // Le volet s'ouvre bas et se tire par crans, ou monte en faisant défiler, jusque sous l'en-tête.
-                                !survol -> FicheQuiMonte(disponible, cran, { appli.cranSeance.value = it }) {
-                                    FicheSeance(appli, moteur, explorer, ctx, o)
+                        SorteEcran.SEANCE_VOLET -> ouverte?.let { o ->
+                            val survol by appli.survol.collectAsState()
+                            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                                AttributionOsm(Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 2.dp))
+                                when {
+                                    // La relecture (▶) : pause, curseur et vitesses à la place du volet.
+                                    relecture -> cs?.let { c -> PanneauSurvol(c, basSysteme = false) { moteur.imageRelecture(c) } }
+                                    // Le volet s'ouvre bas et se tire par crans, ou monte en faisant défiler, jusque sous l'en-tête.
+                                    !survol -> FicheQuiMonte(disponible, cran, { appli.cranSeance.value = it }) {
+                                        FicheSeance(appli, moteur, explorer, ctx, o)
+                                    }
                                 }
                             }
                         }
-                    }
-                    onglet == OngletSport.CARTE -> Unit
-                    else -> Box(Modifier.fillMaxSize().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
-                        when (onglet) {
-                            OngletSport.ACCUEIL -> when {
-                                sorties -> PageSorties(appli, ctx, { explorer.carte.position.value?.point }) { appli.sortiesOuvertes.value = false }
-                                bilan -> PageBilan(appli, moteur)
-                                else -> PageAccueil(appli, moteur, explorer, ctx.igor != null)
+                        SorteEcran.CARTE -> Unit
+                        SorteEcran.PAGE -> Box(Modifier.fillMaxSize().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
+                            when (e.onglet) {
+                                OngletSport.ACCUEIL -> when {
+                                    e.sorties -> PageSorties(appli, ctx, { explorer.carte.position.value?.point }) { appli.sortiesOuvertes.value = false }
+                                    e.bilan -> PageBilan(appli, moteur)
+                                    else -> PageAccueil(appli, moteur, explorer, ctx.igor != null)
+                                }
+                                OngletSport.SEANCES -> PageSeances(appli, moteur, ctx)
+                                OngletSport.CASIER -> PageCasier(appli, moteur, ctx)
+                                OngletSport.COLLECTION -> PageCollection(appli, moteur, explorer)
+                                OngletSport.CARTE -> Unit
                             }
-                            OngletSport.SEANCES -> PageSeances(appli, moteur, ctx)
-                            OngletSport.CASIER -> PageCasier(appli, moteur, ctx)
-                            OngletSport.COLLECTION -> PageCollection(appli, moteur, explorer)
-                            OngletSport.CARTE -> Unit
                         }
                     }
+                  }
                 }
             }
             BarreOnglets(onglet) { o -> appli.sortiesOuvertes.value = false; appli.bilanOuvert.value = false; if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }

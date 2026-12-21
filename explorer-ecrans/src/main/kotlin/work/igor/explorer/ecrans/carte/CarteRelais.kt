@@ -67,6 +67,10 @@ class CarteRelais : Carte {
     override fun cadreTrace(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, en3d: Boolean) { vers?.cadreTrace(points, marges, en3d) }
     override fun glisseVers(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, dureeMs: Long) { vers?.glisseVers(points, marges, dureeMs) }
     override fun cameraImmediate(c: work.igor.commun.explorer.CameraPied) { vers?.cameraImmediate(c) }
+    override val animationsReduites: Boolean get() = vers?.animationsReduites ?: false
+    override fun cameraActuelle(): CameraCarte? = vers?.cameraActuelle()
+    override fun vaVers(point: PointGeo, zoom: Double?, a: work.igor.commun.explorer.AnimationCarte) { vers?.vaVers(point, zoom, a) }
+    override fun rends(c: CameraCarte, a: work.igor.commun.explorer.AnimationCarte) { vers?.rends(c, a) }
     override fun marges(hautDp: Int, basDp: Int) { vers?.marges(hautDp, basDp) }
     override fun ecouteur(e: EcouteurCarte?) { vers?.ecouteur(e) }
     override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, couverts: Set<String>, enRoute: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, couverts, enRoute) }

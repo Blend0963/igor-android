@@ -1,6 +1,7 @@
 package work.igor.explorer.ecrans.etat
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,8 @@ import work.igor.commun.explorer.FicheCourse
 import work.igor.commun.explorer.IgorPourExplorer
 import work.igor.commun.explorer.LieuMontagne
 import work.igor.commun.explorer.ModeCarte
+import work.igor.commun.explorer.MouvementCarte
+import work.igor.commun.explorer.TransitionsSport
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.Sentiers
 import work.igor.commun.explorer.SorteMontagne
@@ -163,6 +166,10 @@ class MoteurIgorSport(
     private val carte: Carte,
 ) {
     private val s get() = etat.sport
+    /** La vue d'avant le vol vers un départ, rendue quand plus aucune course n'est choisie. */
+    private val memoire = work.igor.explorer.ecrans.carte.MemoireCamera()
+    /** La durée du vol vers le départ touché : le survol de son tracé l'attend. */
+    private var attenteVol = 0L
 
     suspend fun suis() = coroutineScope {
         val enSport = etat.carte.mode.map { it == ModeCarte.SPORT }.distinctUntilChanged()
@@ -199,11 +206,21 @@ class MoteurIgorSport(
                 if (!o) null else VueDepartsSport(f, d.mapTo(mutableSetOf()) { it.id }, MesDepartsSport.geojson(m, d), MesDepartsSport.traces(m, d))
             }.distinctUntilChanged().collect { carte.departsSport(it) }
         }
-        // La course choisie : sa fiche, son fantôme, et la carte qui la cadre.
+        // La course choisie : sa fiche, son fantôme, et la carte qui la cadre. Touchée sur la carte, le tracé attend que la
+        // caméra ait fini son vol (planche D) ; plus de course choisie : la caméra revient à la vue d'avant le vol.
         launch {
             s.choisi.collectLatest { d ->
-                if (d == null || client == null) return@collectLatest
-                val f = ou { client.fiche(d.id) } ?: return@collectLatest
+                if (d == null) {
+                    val r = memoire.rends()
+                    if (r != null && etat.carte.mode.value == ModeCarte.SPORT) carte.rends(r.first, TransitionsSport.de(r.second, carte.animationsReduites))
+                    return@collectLatest
+                }
+                val vol = attenteVol.also { attenteVol = 0 }
+                if (client == null) return@collectLatest
+                val f = coroutineScope {
+                    val pose = async { delay(vol) }
+                    ou { client.fiche(d.id) }.also { pose.await() }
+                } ?: return@collectLatest
                 s.fiche.value = f
                 // Le survol du parcours, puis la caméra posée au départ, tournée vers le sommet (demandes du 19 décembre).
                 val survol = work.igor.commun.explorer.SurvolTrace.course(f.points, f.profil)
@@ -239,17 +256,25 @@ class MoteurIgorSport(
                 carte.zone(Couche.TERRITOIRE, if (o && t != null && t.cellules.isNotEmpty()) DessinSport.voile(t, c) else null)
             }
         }
-        // Toucher un départ : la course choisie (sa fiche, le survol) ou, pour une de mes séances, sa fiche ; toucher un
-        // groupe : deux crans de zoom, 12 au plus (là où les groupes se défont).
+        // Toucher un départ : la caméra vole jusqu'à lui, puis la course choisie (sa fiche, le survol) ; pour une de mes
+        // séances, sa fiche. Toucher un groupe : la caméra vole jusqu'au zoom où il se sépare (planche D).
         launch {
             etat.touches.collect { t ->
                 if (etat.carte.mode.value != ModeCarte.SPORT) return@collect
                 when {
-                    t is Touche.GroupeSport -> carte.recentre(t.point, minOf(t.zoom + 2, ZOOM_DEGROUPE))
+                    t is Touche.GroupeSport -> carte.vaVers(t.point, TransitionsSport.zoomGroupe(t.zoom, t.expansion, ZOOM_DEGROUPE),
+                        TransitionsSport.de(MouvementCarte.GROUPE, carte.animationsReduites))
                     // Seulement une séance que le téléphone a lue lui-même (jamais un identifiant venu des tuiles).
                     t is Touche.DepartSport && t.id.startsWith(PREFIXE_SEANCE) ->
                         t.id.removePrefix(PREFIXE_SEANCE).takeIf { id -> s.mesSeances.value.any { it.id == id } }?.let { s.seanceDemandee.value = it }
-                    t is Touche.DepartSport -> s.choisis(depart(t))
+                    t is Touche.DepartSport -> if (t.id != s.choisi.value?.id) {
+                        val a = TransitionsSport.de(MouvementCarte.EPINGLE, carte.animationsReduites)
+                        val ici = carte.cameraActuelle() ?: etat.carte.camera.value
+                        memoire.garde(ici, MouvementCarte.EPINGLE)
+                        carte.vaVers(t.point, TransitionsSport.zoomDepart(ici?.zoom ?: 0.0), a)
+                        attenteVol = a.dureeMs
+                        s.choisis(depart(t))
+                    }
                     t is Touche.Point && t.couche == Couche.DEPARTS ->
                         t.id.removePrefix("depart:").let { id -> s.departs.value.firstOrNull { it.id == id }?.let(s::choisis) }
                 }

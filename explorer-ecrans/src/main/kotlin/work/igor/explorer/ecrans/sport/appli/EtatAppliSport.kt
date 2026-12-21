@@ -3,7 +3,9 @@ package work.igor.explorer.ecrans.sport.appli
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import work.igor.commun.explorer.MouvementCarte
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.TransitionsSport
 import work.igor.commun.montre.CollectionSommets
 import work.igor.commun.montre.EquipementSeance
 import work.igor.commun.montre.GestesCasier
@@ -134,6 +136,8 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
     }
 
     suspend fun ouvre(r: SeanceResume): Unit = kotlinx.coroutines.coroutineScope {
+        // La vue d'avant (seulement à la première séance ouverte : en passer d'une séance à l'autre ne la remplace pas).
+        carte?.let { memoire.garde(it.cameraActuelle(), MouvementCarte.SEANCE) }
         etat.survol.value = false
         etat.cranSeance.value = CranFiche.BASSE
         etat.ouverte.value = SeanceOuverte(r, null, r.apercu, emptyList())
@@ -189,7 +193,7 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         e.choisisPortion(q)
         redessine(dernierZoom)
         val pts = e.pointsPortion
-        if (q != null && pts.size >= 2) carte?.glisseVers(pts, etat.margesSeance.value, GLISSE_MS)
+        if (q != null && pts.size >= 2) carte?.let { it.glisseVers(pts, etat.margesSeance.value, duree(it, MouvementCarte.PORTION)) }
     }
 
     /** Le doigt sur le profil de la fiche ([f] de 0 à 1) : le repère, et le kilomètre où il tombe allumé. */
@@ -226,7 +230,7 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
     /** « ⊙ » : la caméra glisse sur le tracé entier, dans la place que la fiche laisse. */
     fun recentreTrace() {
         val pts = etat.ouverte.value?.points ?: return
-        if (pts.size >= 2) carte?.glisseVers(pts, etat.margesSeance.value, GLISSE_MS)
+        if (pts.size >= 2) carte?.let { it.glisseVers(pts, etat.margesSeance.value, duree(it, MouvementCarte.PORTION)) }
     }
 
     /** « ▶ » : la relecture de la séance (Survol, ×30 par défaut), la caméra derrière le point. */
@@ -262,15 +266,23 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         c.lignes(Couche.SEANCE, DessinSeance.lignes(r.id, pts, emptyList()))
         c.points(Couche.SEANCE, emptyList())
         // Cadrée quand la carte a sa taille, dans la place que la fiche laisse libre (l'ancien cadrage partait trop tôt :
-        // la carte restait sur l'Europe, retour du 20 décembre).
-        if (pts.size >= 2) c.cadreTrace(pts, etat.margesSeance.value, en3d = false)
+        // la carte restait sur l'Europe, retour du 20 décembre) ; la caméra y glisse au lieu de sauter (planche D).
+        if (pts.size >= 2) c.glisseVers(pts, etat.margesSeance.value, duree(c, MouvementCarte.SEANCE))
     }
 
-    /** Le volet a changé de cran (ou l'écran de taille) : le tracé est recadré dans la place laissée libre. */
+    /**
+     * Le volet a changé de cran (ou l'écran de taille) : le tracé est recadré dans la place laissée libre, en glissant au
+     * même pas que le volet (250 ms ; d'un coup quand les animations sont coupées, comme le volet).
+     */
     fun recadre() {
         val pts = etat.ouverte.value?.points ?: return
-        if (pts.size >= 2) carte?.cadreTrace(pts, etat.margesSeance.value, en3d = false)
+        if (pts.size >= 2) carte?.let { it.glisseVers(pts, etat.margesSeance.value, duree(it, MouvementCarte.VOLET)) }
     }
+
+    /** La vue d'avant l'ouverture d'une séance, rendue à sa fermeture (planche D). */
+    private val memoire = work.igor.explorer.ecrans.carte.MemoireCamera()
+
+    private fun duree(c: Carte, m: MouvementCarte): Long = TransitionsSport.de(m, c.animationsReduites).dureeMs
 
     /** « Passer › » : la caméra se pose tout de suite au départ. */
     fun passe() {
@@ -281,7 +293,12 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         if (pied != null) carte?.vueDuPied(pied) else if (pts.size >= 2) carte?.cadre(pts, 96)
     }
 
-    fun efface() { carte?.lignes(Couche.SEANCE, emptyList()); carte?.points(Couche.SEANCE, emptyList()); etat.ferme() }
+    /** La séance fermée : son tracé s'efface et la caméra revient, par le même glissement, à la vue d'avant. */
+    fun efface() {
+        carte?.lignes(Couche.SEANCE, emptyList()); carte?.points(Couche.SEANCE, emptyList()); etat.ferme()
+        val r = memoire.rends() ?: return
+        carte?.let { it.rends(r.first, TransitionsSport.de(r.second, it.animationsReduites)) }
+    }
 
     /** « Plus anciennes › » : la suite de la liste, ajoutée au bout (sans doublon) ; faux si rien n'a pu se lire. */
     suspend fun plus(): Boolean {
@@ -399,7 +416,5 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
 
     companion object {
         const val COULEUR = "#FF6A2B"
-        /** Le glissement de la caméra vers une portion, ou sur le tracé entier (planche C). */
-        const val GLISSE_MS = 700L
     }
 }
