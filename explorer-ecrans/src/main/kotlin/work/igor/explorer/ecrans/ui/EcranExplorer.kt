@@ -112,10 +112,6 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             val p = ouvert
-            // Ce que le calque des sentiers dit pendant qu'igor-geo les télécharge (le site : un mot passager).
-            val avis by etat.sentiers.avis.collectAsState()
-            avis?.let { a -> if (p == null) AvisCarte(a, Modifier.padding(start = margeCoins, end = margeCoins, bottom = 10.dp).widthIn(max = largeurMax)) }
-            if (p == null) AttributionSentiers(etat, Modifier.padding(start = margeCoins, bottom = 6.dp))
             if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) {
                 ContenuPanneau(p, etat, ctx)
             }

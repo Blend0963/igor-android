@@ -3,7 +3,9 @@ package work.igor.explorer.ecrans.sport.appli
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import work.igor.commun.explorer.MouvementCarte
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.TransitionsSport
 import work.igor.commun.montre.CollectionSommets
 import work.igor.commun.montre.EquipementSeance
 import work.igor.commun.montre.GestesCasier
@@ -20,7 +22,11 @@ import work.igor.commun.sport.SportPourAppli
 import work.igor.commun.sport.TraceSeance
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.Couche
-import work.igor.explorer.ecrans.carte.LigneCarte
+import work.igor.commun.sport.Bornes
+import work.igor.commun.sport.OptionsCarteSport
+import work.igor.commun.sport.SortieSport
+import work.igor.explorer.ecrans.etat.Touche
+import work.igor.explorer.ecrans.sport.EtatCarteSport
 
 /** Les onglets de la collection (planche F). */
 enum class OngletCollection(val titre: String) { SOMMETS("Sommets"), TERRITOIRE("Territoire"), RECORDS("Records"), PISTES("Pistes") }
@@ -53,8 +59,15 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
     val bilanOuvert = MutableStateFlow(false)
     val filtre = MutableStateFlow(FiltreSeance.TOUT)
     val ouverte = MutableStateFlow<SeanceOuverte?>(null)
+    /** La hauteur du volet de la séance au téléphone : il s'ouvre bas, le tracé se voit d'abord (croquis 164, B). */
+    val cranSeance = MutableStateFlow(CranFiche.BASSE)
     /** La place libre de la carte quand une séance est ouverte (en dp) : l'écran la donne (la fiche couvre le bas). */
     val margesSeance = MutableStateFlow(work.igor.commun.explorer.MargesCadre(96))
+    /**
+     * La séance sur la carte (croquis 164, planche C) : ses portions, ses bornes, la relecture, l'état de l'ancien écran
+     * de la carte Sport réutilisé tel quel ; null tant que le détail n'est pas lu (ou sans tracé).
+     */
+    val carteSeance = MutableStateFlow<work.igor.explorer.ecrans.sport.EtatCarteSport?>(null)
     /** Le survol en cours (« Passer › » le montre) ; faux une fois posé au départ. */
     val survol = MutableStateFlow(false)
     val casier = MutableStateFlow<List<ObjetCasier>?>(null)
@@ -82,7 +95,7 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
         return true
     }
 
-    fun ferme() { ouverte.value = null; survol.value = false; vueSeance.value = VueSeance.FICHE }
+    fun ferme() { ouverte.value = null; carteSeance.value = null; cranSeance.value = CranFiche.BASSE; survol.value = false; vueSeance.value = VueSeance.FICHE }
 
     companion object { const val SURVOL_REPOS_MS = 60_000L }
 }
@@ -90,7 +103,10 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
 /**
  * Ce qui lit le cœur et pose les séances sur la carte. [sport] null (captures, pas appairé) : rien ne se lit, l'avis le dit.
  */
-class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: SportPourAppli?, private val carte: Carte?) {
+class MoteurAppliSport(
+    private val etat: EtatAppliSport, private val sport: SportPourAppli?, private val carte: Carte?,
+    private val horloge: () -> Long = System::currentTimeMillis,
+) {
     private suspend fun <T> ou(f: suspend () -> T): T? = try { f() } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
 
     suspend fun charge() {
@@ -123,7 +139,10 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
     }
 
     suspend fun ouvre(r: SeanceResume): Unit = kotlinx.coroutines.coroutineScope {
+        // La vue d'avant (seulement à la première séance ouverte : en passer d'une séance à l'autre ne la remplace pas).
+        carte?.let { memoire.garde(it.cameraActuelle(), MouvementCarte.SEANCE) }
         etat.survol.value = false
+        etat.cranSeance.value = CranFiche.BASSE
         etat.ouverte.value = SeanceOuverte(r, null, r.apercu, emptyList())
         // L'aperçu d'abord : la carte part vers la séance sans attendre le détail.
         carte?.let { c -> pose(c, r, r.apercu) }
@@ -131,6 +150,8 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         val (pts, profil) = d?.let { TraceSeance.de(it.seance.flux) } ?: (r.apercu to emptyList())
         if (etat.ouverte.value?.resume?.id != r.id) return@coroutineScope
         etat.ouverte.value = SeanceOuverte(r, d, pts, profil)
+        // Les portions, les bornes et la relecture : l'état de l'ancienne carte Sport, sur cette carte-ci (planche C).
+        etat.carteSeance.value = d?.takeIf { pts.size >= 2 }?.let { EtatCarteSport(SortieSport(it, null), OptionsCarteSport()) }?.takeIf { it.profil != null }
         // Le mot et le territoire arrivent ensuite.
         if (sport != null) {
             val s = sport
@@ -143,12 +164,152 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         carte?.let { c -> if (pts !== r.apercu) pose(c, r, pts) }
     }
 
-    private fun pose(c: Carte, r: SeanceResume, pts: List<PointGeo>) {
-        c.lignes(Couche.SEANCE, if (pts.size < 2) emptyList() else listOf(LigneCarte("seance-${r.id}", pts, COULEUR, 5f, halo = true, couleurHalo = COULEUR)))
-        // Cadrée quand la carte a sa taille, dans la place que la fiche laisse libre (l'ancien cadrage partait trop tôt :
-        // la carte restait sur l'Europe, retour du 20 décembre).
-        if (pts.size >= 2) c.cadreTrace(pts, etat.margesSeance.value, en3d = false)
+    /* ----- La séance sur la même carte (croquis 164, planche C) ----- */
+
+    /**
+     * Le tracé (entier, ou pâli sous la portion choisie), les bornes selon le [zoom] de la carte (Bornes.pasSelonZoom)
+     * et le point de la relecture, redessinés dans la couche SEANCE.
+     */
+    fun redessine(zoom: Double?) {
+        val c = carte ?: return
+        val o = etat.ouverte.value ?: return
+        val e = etat.carteSeance.value
+        dernierZoom = zoom
+        c.lignes(Couche.SEANCE, DessinSeance.lignes(o.resume.id, o.points, e?.pointsPortion.orEmpty()))
+        dessinePoints()
     }
+
+    /**
+     * Les bornes et le point de la relecture seuls (à chaque image de la relecture, le tracé ne se redessine pas) : les
+     * bornes ne se recalculent que si le profil ou leur pas changent ; à chaque image, seul le point de la relecture est neuf.
+     */
+    private fun dessinePoints() {
+        val c = carte ?: return
+        val e = etat.carteSeance.value
+        val profil = e?.profil
+        val pas = Bornes.pasSelonZoom(dernierZoom)
+        val cle = profil to pas
+        val bornes = pointsBornes?.takeIf { it.first == cle }?.second
+            ?: DessinSeance.points(profil?.let { Bornes.de(it, pas) }.orEmpty(), null).also { pointsBornes = cle to it }
+        c.points(Couche.SEANCE, bornes + DessinSeance.points(emptyList(), e?.takeIf { it.survolActif }?.pointRepere))
+    }
+
+    /** Les pastilles des bornes déjà dessinées, et pour quel profil et quel pas. */
+    private var pointsBornes: Pair<Pair<Any?, Any?>, List<work.igor.explorer.ecrans.carte.PointCarte>>? = null
+
+    /** Le zoom du dernier dessin : la relecture redessine son point sans changer les bornes. */
+    private var dernierZoom: Double? = null
+
+    /** Une portion touchée (ou null : le tracé entier) : elle s'allume, la caméra glisse jusqu'à elle ; la fiche ne bouge pas. */
+    fun choisisPortion(q: work.igor.commun.sport.PortionSport?) {
+        val e = etat.carteSeance.value ?: return
+        e.choisisPortion(q)
+        redessine(dernierZoom)
+        val pts = e.pointsPortion
+        if (q != null && pts.size >= 2) carte?.let { it.glisseVers(pts, etat.margesSeance.value, duree(it, MouvementCarte.PORTION)) }
+    }
+
+    /** Le doigt sur le profil de la fiche ([f] de 0 à 1) : le repère, et le kilomètre où il tombe allumé. */
+    fun toucheProfil(f: Double) {
+        val e = etat.carteSeance.value ?: return
+        if (e.survolActif) return
+        e.toucheProfil(f)
+        choisisPortion(e.repere?.let(e::kilometreA))
+    }
+
+    /**
+     * Ce que le doigt a touché sur la carte, pendant qu'une séance est ouverte : une borne allume son kilomètre ; la carte
+     * ailleurs rend le tracé entier. Vrai si la séance l'a pris.
+     */
+    fun touche(t: Touche): Boolean {
+        val e = etat.carteSeance.value ?: return false
+        return when (t) {
+            is Touche.Point -> {
+                val km = if (t.couche == Couche.SEANCE) DessinSeance.kmDeBorne(t.id) else null
+                val q = km?.let(e::kilometreDeBorne) ?: return false
+                choisisPortion(q)
+                true
+            }
+            is Touche.Carte -> {
+                if (e.portionChoisie == null && e.repere == null) return false
+                e.toucheAilleurs()
+                redessine(dernierZoom)
+                true
+            }
+            else -> false
+        }
+    }
+
+    /** « ⊙ » : la caméra glisse sur le tracé entier, dans la place que la fiche laisse. */
+    fun recentreTrace() {
+        val pts = etat.ouverte.value?.points ?: return
+        if (pts.size >= 2) carte?.let { it.glisseVers(pts, etat.margesSeance.value, duree(it, MouvementCarte.PORTION)) }
+    }
+
+    /** « ▶ » : la relecture de la séance (Survol, ×30 par défaut), la caméra derrière le point. */
+    fun lanceRelecture() {
+        val e = etat.carteSeance.value ?: return
+        e.lanceSurvol()
+        imageRelecture(e)
+    }
+
+    fun arreteRelecture() {
+        val e = etat.carteSeance.value ?: return
+        e.arreteSurvol()
+        redessine(dernierZoom)
+    }
+
+    /** Une image de plus de la relecture ([dtMs] depuis la précédente) : le point avance, la caméra le suit. */
+    fun avanceRelecture(dtMs: Long) {
+        val e = etat.carteSeance.value ?: return
+        e.avance(dtMs)
+        imageRelecture(e)
+    }
+
+    /** La caméra et le point posés où en est la relecture (aussi quand le curseur est tiré à la main). */
+    fun imageRelecture(e: EtatCarteSport) {
+        if (!e.survolActif) return
+        e.survol?.camera(e.avanceSurvol)?.let { k ->
+            carte?.cameraImmediate(work.igor.commun.explorer.CameraPied(PointGeo(k.lat, k.lon), k.cap, k.inclinaison, k.zoom))
+        }
+        dessinePoints()
+    }
+
+    private fun pose(c: Carte, r: SeanceResume, pts: List<PointGeo>) {
+        c.lignes(Couche.SEANCE, DessinSeance.lignes(r.id, pts, emptyList()))
+        c.points(Couche.SEANCE, emptyList())
+        // Cadrée quand la carte a sa taille, dans la place que la fiche laisse libre (l'ancien cadrage partait trop tôt :
+        // la carte restait sur l'Europe, retour du 20 décembre) ; la caméra y glisse au lieu de sauter (planche D).
+        if (pts.size >= 2) {
+            val d = duree(c, MouvementCarte.SEANCE)
+            finOuverture = horloge() + d
+            c.glisseVers(pts, etat.margesSeance.value, d)
+        }
+    }
+
+    /**
+     * Le volet a changé de cran (ou l'écran de taille) : le tracé est recadré dans la place laissée libre, en glissant au
+     * même pas que le volet (250 ms ; d'un coup quand les animations sont coupées, comme le volet).
+     */
+    fun recadre() {
+        val o = etat.ouverte.value ?: return
+        // Une portion choisie reste cadrée ; sinon le tracé entier.
+        val pts = etat.carteSeance.value?.pointsPortion?.takeIf { it.size >= 2 } ?: o.points
+        if (pts.size < 2) return
+        val c = carte ?: return
+        // Pendant le glissement de l'ouverture (le volet remis en bas en fait partie), il continue vers la nouvelle place
+        // et arrive au même instant, au lieu d'être coupé par un glissement de 250 ms.
+        val reste = finOuverture - horloge()
+        c.glisseVers(pts, etat.margesSeance.value, maxOf(reste, duree(c, MouvementCarte.VOLET)))
+    }
+
+    /** Quand finit le glissement de la caméra vers la séance ouverte (horloge du moteur). */
+    private var finOuverture = 0L
+
+    /** La vue d'avant l'ouverture d'une séance, rendue à sa fermeture (planche D). */
+    private val memoire = work.igor.explorer.ecrans.carte.MemoireCamera()
+
+    private fun duree(c: Carte, m: MouvementCarte): Long = TransitionsSport.de(m, c.animationsReduites).dureeMs
 
     /** « Passer › » : la caméra se pose tout de suite au départ. */
     fun passe() {
@@ -159,7 +320,12 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         if (pied != null) carte?.vueDuPied(pied) else if (pts.size >= 2) carte?.cadre(pts, 96)
     }
 
-    fun efface() { carte?.lignes(Couche.SEANCE, emptyList()); etat.ferme() }
+    /** La séance fermée : son tracé s'efface et la caméra revient, par le même glissement, à la vue d'avant. */
+    fun efface() {
+        carte?.lignes(Couche.SEANCE, emptyList()); carte?.points(Couche.SEANCE, emptyList()); etat.ferme()
+        val r = memoire.rends() ?: return
+        carte?.let { it.rends(r.first, TransitionsSport.de(r.second, it.animationsReduites)) }
+    }
 
     /** « Plus anciennes › » : la suite de la liste, ajoutée au bout (sans doublon) ; faux si rien n'a pu se lire. */
     suspend fun plus(): Boolean {
@@ -275,5 +441,7 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         return e
     }
 
-    companion object { const val COULEUR = "#FF6A2B" }
+    companion object {
+        const val COULEUR = "#FF6A2B"
+    }
 }

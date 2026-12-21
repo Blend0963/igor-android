@@ -87,6 +87,9 @@ interface Carte {
      */
     fun departsSport(vue: VueDepartsSport?) {}
 
+    /** Plus de départ choisi (sa fiche fermée) : l'épingle touchée, restée grossie, reprend sa taille. Par défaut : rien. */
+    fun departSportRelache() {}
+
     fun survol(etapes: List<work.igor.commun.explorer.EtapeSurvol>) { etapes.lastOrNull()?.let { vueDuPied(it.camera) } }
 
     /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi, et le dit à l'écouteur. */
@@ -101,6 +104,39 @@ interface Carte {
         cadre(points, maxOf(marges.haut, marges.droite, marges.bas, marges.gauche))
         if (en3d) vue3d(true)
     }
+
+    /**
+     * Comme [cadreTrace] à plat, mais la caméra glisse (easeTo de [dureeMs]) au lieu de sauter : une portion touchée
+     * dans la fiche d'une séance, « recadrer sur le tracé » (croquis 164, planche C). Garde l'inclinaison ; la carte
+     * revient au nord (le cadrage est calculé carte au nord, Cadrage).
+     * Par défaut : [cadreTrace].
+     */
+    fun glisseVers(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, dureeMs: Long) = cadreTrace(points, marges, false)
+
+    /**
+     * La caméra posée d'un coup, sans animation (la relecture d'une séance, à chaque image) ; tenue comme un geste (la
+     * loi du zoom ne la reprend pas). Coupe le suivi. Par défaut : [vueDuPied].
+     */
+    fun cameraImmediate(c: work.igor.commun.explorer.CameraPied) = vueDuPied(c)
+
+    /**
+     * Le réglage « animations réduites » d'Android (croquis 164, planche D) : vrai, les vols deviennent des glissements
+     * courts (TransitionsSport). Par défaut : faux.
+     */
+    val animationsReduites: Boolean get() = false
+
+    /** La caméra du moment (gardée avant un vol, rendue au retour) ; null si la carte ne la connaît pas. */
+    fun cameraActuelle(): CameraCarte? = null
+
+    /**
+     * La caméra vole ([a].vol : flyTo, elle s'élève puis redescend) ou glisse (easeTo) en [a].dureeMs jusqu'à [point], au
+     * [zoom] donné (null : le même). Coupe le suivi. Par défaut : [recentre].
+     */
+    fun vaVers(point: PointGeo, zoom: Double?, a: work.igor.commun.explorer.AnimationCarte) = recentre(point, zoom)
+
+    /** La caméra revient à [c] (la vue d'avant un vol), animée par [a]. Coupe le suivi. Par défaut : [vueDuPied]. */
+    fun rends(c: CameraCarte, a: work.igor.commun.explorer.AnimationCarte) =
+        vueDuPied(work.igor.commun.explorer.CameraPied(c.centre, c.cap, c.inclinaison, c.zoom))
 
     /** La place prise par l'interface en haut et en bas (dp) : la carte centre ce qu'elle montre dans le reste. */
     fun marges(hautDp: Int, basDp: Int)

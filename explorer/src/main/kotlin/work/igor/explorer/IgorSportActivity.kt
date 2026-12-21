@@ -47,9 +47,6 @@ import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.SourceGeo
 import work.igor.commun.explorer.TrajetsDemandes
 import work.igor.commun.explorer.guidage.ModeTrajet
-import work.igor.commun.montre.SeanceDetail
-import work.igor.commun.sport.CarteSportNoms
-import work.igor.commun.sport.SortieOuverte
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.LiaisonCarte
 import work.igor.explorer.ecrans.etat.LiaisonTrajets
@@ -202,15 +199,6 @@ class IgorSportActivity : ComponentActivity(), ActionsExplorer {
             .putExtra(TrajetsDemandes.EXTRA_MODE, ModeTrajet.VOITURE.cle))
         true
     }.getOrDefault(false)
-
-    /** « Revoir » : la relecture en 3D de la carte Sport (croquis 95), dans ce même module. */
-    override fun revoir(d: SeanceDetail): Boolean {
-        SortieOuverte.pose(d, null)
-        return runCatching {
-            startActivity(Intent().setComponent(ComponentName(packageName, CarteSportNoms.ACTIVITE)).putExtra(CarteSportNoms.EXTRA_SEANCE, d.seance.id))
-            true
-        }.getOrDefault(false)
-    }
 
     override suspend fun scanne(): String? = LecteurCodeBarre.lis(this)
 

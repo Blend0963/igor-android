@@ -78,8 +78,9 @@ class AppliSportEtatTest {
         assertEquals(n, c.lignes[Couche.SEANCE]!!.first().points.size)
         assertEquals(0, c.survols)
         assertFalse(e.survol.value)
-        assertEquals(n, c.cadre.size)
-        assertEquals(c.lignes[Couche.SEANCE]!!.first().points.first(), c.cadre.first())
+        // Le tracé entier, rejoint en glissant (croquis 164, planche D).
+        assertEquals(n, c.glisse.size)
+        assertEquals(c.lignes[Couche.SEANCE]!!.first().points.first(), c.glisse.first())
         assertEquals(n, e.ouverte.value?.points?.size)
         m.efface()
         assertTrue(c.lignes[Couche.SEANCE]!!.isEmpty())

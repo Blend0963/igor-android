@@ -50,6 +50,7 @@ import com.mapbox.maps.ImageHolder
 import com.mapbox.maps.plugin.LocationPuck2D
 import com.mapbox.maps.plugin.PuckBearing
 import com.mapbox.maps.plugin.animation.MapAnimationOptions.Companion.mapAnimationOptions
+import com.mapbox.maps.plugin.animation.camera
 import com.mapbox.maps.plugin.animation.easeTo
 import com.mapbox.maps.plugin.animation.flyTo
 import com.mapbox.maps.plugin.attribution.attribution
@@ -229,7 +230,7 @@ class CarteMapbox(
             }
         })
         carte.subscribeMapIdle { ecouteur?.cameraBougee(camera(), false) }
-        // Les anneaux des groupes de départs (Igor Sport) : dessinés quand le moteur en demande un.
+        // Les épingles des groupes de départs (Igor Sport) : dessinées quand le moteur en demande une.
         carte.subscribeStyleImageMissing { e -> style?.let { departs.imageManquante(it, e.imageId) } }
         // Pendant le zoom de jonction, le viewport est au repos : le doigt se voit par les gestes (CameraJonction).
         jonction.ecouteDoigt { if (suivi) { suivi = false; ecouteur?.cameraBougee(camera(), true) } }
@@ -322,6 +323,8 @@ class CarteMapbox(
             signature = null
         }
     }
+
+    override fun departSportRelache() { style?.let(departs::relache) }
 
     override fun departsSport(vue: VueDepartsSport?) {
         signeSport = vue != null && geo != null
@@ -743,6 +746,76 @@ class CarteMapbox(
             // Posée d'un coup, sans animation : la loi de l'inclinaison (suisLeZoom) n'interrompt rien en route.
             enReglage = true
             try { carte.setCamera(cam) } finally { enReglage = false }
+        }
+    }
+
+    /**
+     * Une portion d'une séance, ou le tracé entier (croquis 164, planche C) : la caméra de Cadrage (commun, essayé),
+     * avec l'inclinaison de la carte, au nord (Cadrage cadre carte au nord), rejointe en glissant ([dureeMs]) quand la
+     * carte a sa taille.
+     */
+    override fun glisseVers(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, dureeMs: Long) {
+        val valides = points.filter(work.igor.commun.explorer.Cadrage::valide)
+        if (valides.isEmpty()) return
+        val demande = ++demandeCadre
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        vue.quandMesuree {
+            if (demande != demandeCadre || suivi) return@quandMesuree
+            val l = vue.width / densite.toDouble(); val h = vue.height / densite.toDouble()
+            val penche = carte.cameraState.pitch
+            val c = work.igor.commun.explorer.Cadrage.camera(valides, l, h, marges, penche) ?: return@quandMesuree
+            val cam = CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(0.0).pitch(penche)
+                .padding(EdgeInsets(0.0, 0.0, 0.0, 0.0)).build()
+            carte.easeTo(cam, mapAnimationOptions { duration(dureeMs) })
+        }
+    }
+
+    /** La relecture d'une séance : la caméra posée à chaque image, tenue comme un geste (la loi du zoom ne la reprend pas). */
+    override fun cameraImmediate(c: work.igor.commun.explorer.CameraPied) {
+        if (suivi) { suivi = false; vue.viewport.idle(); ecouteur?.suiviCoupe() }
+        val penche = inclinaison.geste(c.inclinaison, c.zoom)
+        val cam = CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(c.cap).pitch(penche).build()
+        // Un glissement en cours (l'ouverture, une portion) se battrait avec la relecture : il s'arrête, et tout cadrage
+        // qui attendait la mesure de la vue ne part plus.
+        ++demandeCadre
+        vue.camera.cancelAllAnimators()
+        enReglage = true
+        try { carte.setCamera(cam) } finally { enReglage = false }
+    }
+
+    /* ----- Les transitions d'Igor Sport (croquis 164, planche D) : les décisions sont dans TransitionsSport (commun). ----- */
+
+    override val animationsReduites: Boolean get() = !android.animation.ValueAnimator.areAnimatorsEnabled()
+
+    override fun cameraActuelle(): CameraCarte = camera()
+
+    override fun vaVers(point: PointGeo, zoom: Double?, a: work.igor.commun.explorer.AnimationCarte) {
+        ++demandeCadre // un cadrage qui attendait la mesure de la vue ne part plus
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        anime(CameraOptions.Builder().center(Point.fromLngLat(point.lon, point.lat)).apply { if (zoom != null) zoom(zoom) }.build(), a)
+    }
+
+    override fun rends(c: CameraCarte, a: work.igor.commun.explorer.AnimationCarte) {
+        ++demandeCadre
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        // Tenue comme un geste : la loi du zoom ne la reprend pas.
+        val penche = inclinaison.geste(c.inclinaison, c.zoom)
+        anime(CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(c.cap).pitch(penche).build(), a)
+    }
+
+    /** Vol (flyTo), glissement (easeTo), ou posée d'un coup (0 ms). */
+    private fun anime(cam: CameraOptions, a: work.igor.commun.explorer.AnimationCarte) {
+        val options = mapAnimationOptions { duration(a.dureeMs) }
+        when {
+            a.dureeMs <= 0 -> { vue.camera.cancelAllAnimators(); enReglage = true; try { carte.setCamera(cam) } finally { enReglage = false } }
+            a.vol -> carte.flyTo(cam, options)
+            else -> carte.easeTo(cam, options)
         }
     }
 
@@ -1175,7 +1248,7 @@ class CarteMapbox(
             vue.post {
                 when {
                     trouve != null && !long -> e.pointTouche(trouve.first, trouve.second)
-                    !long && departs.touche(sport, carte.cameraState.zoom, e) -> {}
+                    !long && departs.touche(sport, carte.cameraState.zoom, e, style, animationsReduites) -> {}
                     long -> e.appuiLong(ou)
                     duFond != null -> e.lieuTouche(duFond)
                     else -> e.carteTouchee(ou)

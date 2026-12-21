@@ -29,8 +29,11 @@ sealed interface Touche {
         val id: String, val famille: work.igor.commun.explorer.FamilleSport, val nom: String, val km: Double,
         val boucle: Boolean, val point: PointGeo,
     ) : Touche
-    /** Un groupe de départs de la carte Igor Sport, touché au [zoom] de la carte. */
-    data class GroupeSport(val point: PointGeo, val zoom: Double) : Touche
+    /**
+     * Un groupe de départs de la carte Igor Sport, touché au [zoom] de la carte ; [expansion] : le zoom où il se sépare,
+     * si la carte le connaît (sinon deux crans de plus, TransitionsSport.zoomGroupe).
+     */
+    data class GroupeSport(val point: PointGeo, val zoom: Double, val expansion: Double? = null) : Touche
 }
 
 /**

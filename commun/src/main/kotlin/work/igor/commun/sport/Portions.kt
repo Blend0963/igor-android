@@ -10,6 +10,12 @@ object Bornes {
     /** Les écarts proposés dans les options (0 : sans bornes). */
     val PAS = listOf(0, 1, 2, 5)
 
+    /** Le zoom à partir duquel la carte d'Igor Sport pose une borne à chaque kilomètre (croquis 164, planche C). */
+    const val ZOOM_FINES = 13.0
+
+    /** L'écart des bornes sur la carte d'Igor Sport : tous les 5 km de loin (ou zoom inconnu), tous les kilomètres de près. */
+    fun pasSelonZoom(zoom: Double?): Int = if (zoom != null && zoom >= ZOOM_FINES) 1 else 5
+
     /** Une borne tous les [pasKm] kilomètres, jamais au départ ni au-delà de l'arrivée. */
     fun de(p: Profil, pasKm: Int): List<Borne> {
         if (pasKm <= 0) return emptyList()

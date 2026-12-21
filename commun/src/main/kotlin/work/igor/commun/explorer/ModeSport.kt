@@ -27,13 +27,24 @@ object ModeSport {
     const val POLICE_SPORT = "Barlow"
     const val POLICE_VILLE = "DIN Pro"
 
+    /** Les calques du sport : en Ville ils ne sont ni montrés ni offerts, même gardés dans d'anciens réglages. */
+    val SPORT_SEULS = setOf(Calque.SENTIERS, Calque.PISTES)
+
     /** Les calques que le mode Sport montre en plus, sans les garder (Ville rend ceux de l'utilisateur). */
     val CALQUES = setOf(Calque.SENTIERS, Calque.PISTES, Calque.RELIEF)
     /** Les calques que le mode Sport cache (les bouchons n'ont rien à faire sur un sentier). */
     val CACHES = setOf(Calque.TRAFIC)
 
     fun calquesMontres(r: ReglagesCarte): Set<Calque> =
-        if (r.mode == ModeCarte.SPORT) r.calques - CACHES + CALQUES else r.calques
+        if (r.mode == ModeCarte.SPORT) r.calques - CACHES + CALQUES else r.calques - SPORT_SEULS
+
+    /** Les lignes du panneau Calques. */
+    fun calquesOfferts(mode: ModeCarte): List<Calque> =
+        if (mode == ModeCarte.SPORT) Calque.entries else Calque.entries - SPORT_SEULS
+
+    /** Les tuiles de la recherche : les randonnées sont du sport. */
+    fun categoriesOffertes(mode: ModeCarte): List<Categorie> =
+        if (mode == ModeCarte.SPORT) Categorie.entries else Categorie.entries - Categorie.RANDOS
 
     /**
      * Standard en Sport : la lumière de l'aube tant qu'il fait jour (plus chaude, le relief mieux dessiné), le

@@ -209,10 +209,6 @@ class ChercherShots {
     }
     /** Les épingles d'Igor comme sur la carte du site : neuf familles, la voiture en trajet, le prix, les stations. */
     @Test fun epingles() = paparazzi.snapshot { work.igor.explorer.ecrans.ui.PlancheEpingles(Modifier.fillMaxSize()) }
-    /** Le calque des sentiers pendant qu'igor-geo les télécharge : l'écran le dit. */
-    @Test fun sentiersEnChargement() = paparazzi.snapshot {
-        EcranC(avecPosition().also { it.sentiers.avis.value = work.igor.commun.explorer.Sentiers.CHARGEMENT })
-    }
     /** « Demander à Igor » sur la carte. */
     @Test fun lieuxIgor() = paparazzi.snapshot { EcranC(etatLieuxIgor()) }
 }

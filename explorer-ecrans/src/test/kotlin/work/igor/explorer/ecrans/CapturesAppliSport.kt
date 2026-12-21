@@ -128,13 +128,25 @@ private fun explorer(): ExplorerEtat {
 }
 
 @Composable
-private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean = false, sorties: (EtatSorties.() -> Unit)? = null) {
+private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean = false, portions: Boolean = false, sorties: (EtatSorties.() -> Unit)? = null) {
     val a = EtatAppliSport { jour }
     a.onglet.value = onglet
     sorties?.let { a.sortiesOuvertes.value = true; a.sortiesEtat.it() }
     if (pistes) { a.ongletCollection.value = OngletCollection.PISTES; a.collection.value = kotlinx.coroutines.runBlocking { SportFactice().collection() } }
     if (ouverte) a.ouverte.value = SeanceOuverte(seances[0], null, seances[0].apercu, (0..60).map { 900.0 + 600 * kotlin.math.sin(it / 9.0) },
         mot = kotlinx.coroutines.runBlocking { SportFactice().mot("s1") }, gain = kotlinx.coroutines.runBlocking { SportFactice().gain("s1") })
+    if (portions) {
+        // La séance lue (planche C) : son tracé de 14 km, son pouls, ses portions ; le volet tiré, le 3e kilomètre allumé.
+        val pts = boucle(45.1, 5.8, 400)
+        val flux = work.igor.connect.contrat.Flux(t = pts.indices.map { it * 17 }, lat = pts.map { it.lat }, lon = pts.map { it.lon },
+            alt = pts.indices.map { 900.0 + 600 * kotlin.math.sin(it / 60.0) }, bpm = pts.indices.map { 130 + (it % 40) })
+        val d = work.igor.commun.montre.SeanceDetail(work.igor.connect.contrat.Seance(id = "s1", sport = "trail", debut = seances[0].debut, dureeS = 400 * 17, flux = flux), seances[0])
+        a.ouverte.value = a.ouverte.value!!.copy(detail = d, points = pts)
+        val e = work.igor.explorer.ecrans.sport.EtatCarteSport(work.igor.commun.sport.SortieSport(d, null), work.igor.commun.sport.OptionsCarteSport())
+        e.choisisPortion(e.kilometreDeBorne(3))
+        a.carteSeance.value = e
+        a.cranSeance.value = work.igor.explorer.ecrans.sport.appli.CranFiche.HAUTE
+    }
     Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
         AppliIgorSport(explorer(), a, ContexteExplorer(null, CarteFactice(), RienAppli, igor = IgorAppli())) { FondFactice(Eclairage.CREPUSCULE) }
     }
@@ -148,6 +160,8 @@ class CapturesAppliSport {
     @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
     @Test fun seances() = paparazzi.snapshot { Appli(OngletSport.SEANCES) }
     @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
+    /** Croquis 164, planche C : les portions dans la fiche, la 3e allumée ; les boutons de la carte à droite. */
+    @Test fun seancePortions() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true, portions = true) }
     @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
     @Test fun collection() = paparazzi.snapshot { Appli(OngletSport.COLLECTION) }
     @Test fun pistes() = paparazzi.snapshot { Appli(OngletSport.COLLECTION, pistes = true) }

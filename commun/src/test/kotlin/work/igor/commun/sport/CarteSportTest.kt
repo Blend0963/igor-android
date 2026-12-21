@@ -132,6 +132,15 @@ class BornesEtPortionsTest {
         proche(Fabrique.LAT0 + 2000 / Fabrique.M_PAR_DEGRE, Bornes.de(p, 2).single().lat, 1e-5)
     }
 
+    @Test fun `sur la carte, une borne tous les 5 km de loin, tous les kilometres a partir du zoom 13`() {
+        // Croquis 164, planche C : pas de « collier » de bornes vu de haut.
+        assertEquals(5, Bornes.pasSelonZoom(null))
+        assertEquals(5, Bornes.pasSelonZoom(9.0))
+        assertEquals(5, Bornes.pasSelonZoom(12.99))
+        assertEquals(1, Bornes.pasSelonZoom(13.0))
+        assertEquals(1, Bornes.pasSelonZoom(16.5))
+    }
+
     @Test fun `chaque kilometre est une portion, le bout qui reste aussi s'il est assez long`() {
         val p = Profil.de(Fabrique.flux(834))!! // 2 499 m
         val km = Portions.kilometres(p)

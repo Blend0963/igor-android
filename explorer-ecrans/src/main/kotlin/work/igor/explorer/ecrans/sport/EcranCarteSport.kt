@@ -171,11 +171,11 @@ private fun BoutonsCarte(etat: EtatCarteSport, actions: ActionsCarteSport, modif
     }
 }
 
-@Composable private fun Triangle() { val t = LocalTeinte.current; Canvas(Modifier.size(16.dp)) {
+@Composable internal fun Triangle() { val t = LocalTeinte.current; Canvas(Modifier.size(16.dp)) {
     drawPath(Path().apply { moveTo(size.width * 0.2f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.2f, size.height); close() }, t.texte)
 } }
 
-@Composable private fun Carre() { val t = LocalTeinte.current; Canvas(Modifier.size(14.dp)) { drawRect(t.texte) } }
+@Composable internal fun Carre() { val t = LocalTeinte.current; Canvas(Modifier.size(14.dp)) { drawRect(t.texte) } }
 
 @Composable
 private fun Bulle(texte: String, modifier: Modifier) {
@@ -207,10 +207,11 @@ private fun PanneauSortie(etat: EtatCarteSport, actions: ActionsCarteSport) {
     }
 }
 
+/** [basSysteme] : le panneau touche le bas de l'écran (sa barre de gestes est évitée) ; faux au-dessus des onglets d'Igor Sport. */
 @Composable
-private fun Panneau(contenu: @Composable () -> Unit) {
+private fun Panneau(basSysteme: Boolean = true, contenu: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Couleurs.carte)
-        .border(1.dp, Couleurs.trait, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).navigationBarsPadding()
+        .border(1.dp, Couleurs.trait, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).let { if (basSysteme) it.navigationBarsPadding() else it }
         .padding(horizontal = 16.dp, vertical = 10.dp)) {
         Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait))
         Spacer(Modifier.height(8.dp))
@@ -247,8 +248,9 @@ private fun Legende(bouts: Pair<String, String>, couleurs: List<Color>) {
  * Le profil relié (croquis 95) : l'altitude le long de la distance, peinte de la couleur du tracé ; le doigt (toucher
  * ou glisser) place le repère, qui se voit aussi sur la carte. Les kilomètres sont écrits dessous.
  */
+/** [onTouche] : ce que fait le doigt (la fraction de la distance) ; par défaut, le repère seul. */
 @Composable
-internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier) {
+internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier, onTouche: (Double) -> Unit = etat::toucheProfil) {
     val t = LocalTeinte.current
     val p = etat.profil ?: return
     val arrets = etat.arrets
@@ -264,8 +266,8 @@ internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier) {
     val repere = if (etat.survolActif) etat.avanceSurvol else etat.repere?.let { it / p.total }
     val pas = when { p.total > 60_000 -> 10_000; p.total > 20_000 -> 5_000; p.total > 6_000 -> 2_000; else -> 1_000 }
     Canvas(modifier.semantics { contentDescription = "Profil de la sortie" }
-        .pointerInput(p) { detectTapGestures { o -> if (!etat.survolActif) etat.toucheProfil((o.x / size.width).toDouble()) } }
-        .pointerInput(p) { detectHorizontalDragGestures { ch, _ -> if (!etat.survolActif) etat.toucheProfil((ch.position.x / size.width).toDouble()) } }) {
+        .pointerInput(p) { detectTapGestures { o -> if (!etat.survolActif) onTouche((o.x / size.width).toDouble()) } }
+        .pointerInput(p) { detectHorizontalDragGestures { ch, _ -> if (!etat.survolActif) onTouche((ch.position.x / size.width).toDouble()) } }) {
         val w = size.width; val hTot = size.height - 14.dp.toPx()
         val l = w / colonnes.size
         val ligne = Path()
@@ -318,12 +320,16 @@ private fun PhotoOuverte(etat: EtatCarteSport, id: String) {
     }
 }
 
-/** Le survol (planche 1, écran 3) : pause, l'avancée, les vitesses, le profil qui suit. */
+/**
+ * Le survol (planche 1, écran 3) : pause, l'avancée, les vitesses, le profil qui suit. Partagé avec la carte d'Igor
+ * Sport (la relecture d'une séance, croquis 164) : [basSysteme] faux au-dessus des onglets, [onCurseur] quand le doigt
+ * déplace l'avancée (la carte suit).
+ */
 @Composable
-private fun PanneauSurvol(etat: EtatCarteSport) {
+internal fun PanneauSurvol(etat: EtatCarteSport, basSysteme: Boolean = true, onCurseur: () -> Unit = {}) {
     val t = LocalTeinte.current
     val p = etat.profil ?: return
-    Panneau {
+    Panneau(basSysteme) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(Couleurs.texte)
                 .clickable(role = Role.Button) {
@@ -339,7 +345,7 @@ private fun PanneauSurvol(etat: EtatCarteSport) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Slider(etat.avanceSurvol.toFloat(), { etat.avanceSurvol = it.toDouble(); etat.survolPause = true },
+                Slider(etat.avanceSurvol.toFloat(), { etat.avanceSurvol = it.toDouble(); etat.survolPause = true; onCurseur() },
                     colors = SliderDefaults.colors(thumbColor = Couleurs.texte, activeTrackColor = Couleurs.texte, inactiveTrackColor = Couleurs.trait, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent))
                 Row(Modifier.fillMaxWidth()) {
                     Texte(Formats.heures(etat.tempsSurvolS), Couleurs.pale, 12.sp, Modifier.weight(1f))
@@ -446,9 +452,12 @@ internal fun FeuillePortions(etat: EtatCarteSport) {
     }
 }
 
+/** [accent] : le liseré de la portion choisie (l'orange d'Igor Sport dans la fiche d'une séance). */
 @Composable
-private fun LignePortion(q: PortionSport, choisie: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (choisie) Couleurs.carte2 else Color.Transparent)
+internal fun LignePortion(q: PortionSport, choisie: Boolean, accent: Color? = null, onClick: () -> Unit) {
+    val forme = RoundedCornerShape(12.dp)
+    Row(Modifier.fillMaxWidth().clip(forme).background(if (choisie) Couleurs.carte2 else Color.Transparent)
+        .let { if (choisie && accent != null) it.border(1.5.dp, accent, forme) else it }
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Texte(q.titre, taille = 16.sp)

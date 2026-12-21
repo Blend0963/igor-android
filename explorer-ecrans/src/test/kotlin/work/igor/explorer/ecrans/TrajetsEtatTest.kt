@@ -278,7 +278,7 @@ class TrajetsEtatTest {
     @Test fun `a touch near a trail opens its sheet, its facts and profile read, Igor prepares`() = runTest {
         val g = GeoTrajets(mutableMapOf("trails?" to SENTIERS, "trails/info" to """{"ok":true,"trail":{"id":"r9","distance":"42","ascent":"820"}}""",
             "elevation" to """{"ok":true,"z":[500,520,560,540],"up":60,"down":20}""", "places/near" to """{"ok":true,"places":[]}"""))
-        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
         val questions = mutableListOf<DemandePhrase>()
         lance(e, c, g, demande = { questions += it; "Facile. Partez avant 14 h." })
@@ -303,7 +303,7 @@ class TrajetsEtatTest {
 
     @Test fun `trails are drawn like the site, and the screen says while they are downloaded, refused or too far up`() = runTest {
         val g = GeoTrajets(mutableMapOf("trails?" to SENTIERS.replace("\"ok\":true,", "\"ok\":true,\"pending\":true,")))
-        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
         lance(e, c, g, maintenant = { testScheduler.currentTime })
         val vue = CameraCarte(PointGeo(45.0, 6.005), 14.0, 0.0, 0.0)
@@ -329,15 +329,15 @@ class TrajetsEtatTest {
         assertEquals(Sentiers.TROP_HAUT, e.sentiers.avis.value)
         advanceTimeBy(5_000); runCurrent()
         assertNull(e.sentiers.avis.value)
-        // Le calque éteint : plus de mot.
-        e.carte.bascule(Calque.SENTIERS, false); runCurrent()
+        // En Ville (calque gardé allumé) : plus de sentiers, plus de mot.
+        e.carte.basculeMode(ModeCarte.VILLE); runCurrent()
         assertNull(e.sentiers.avis.value)
     }
 
     @Test fun `trails refused by the site are said, not shown as still loading`() = runTest {
         val g = GeoTrajets()
         g.refus = GeoException(403, "cet accès ne permet pas les sentiers.")
-        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
         lance(e, c, g, maintenant = { testScheduler.currentTime })
         c.glisse(CameraCarte(PointGeo(45.0, 6.005), 14.0, 0.0, 0.0)); advanceTimeBy(400); runCurrent()
@@ -346,7 +346,7 @@ class TrajetsEtatTest {
 
     @Test fun `a touch on a trail opens only the trail, not a place nor this point, the search engine running too`() = runTest {
         val g = GeoTrajets(mutableMapOf("trails?" to SENTIERS, "places/near" to """{"ok":true,"places":[]}"""))
-        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
         // La recherche écoute la première : sans précaution, elle ouvrirait « Ce point » avant le sentier.
         backgroundScope.launch { MoteurChercher(e, g, c, null, MemoireEnRam()).suis() }
@@ -361,6 +361,19 @@ class TrajetsEtatTest {
         c.toucheCarte(PointGeo(45.02, 6.004)); runCurrent()
         assertEquals(Panneau.LIEU, e.panneaux.ouvert.value)
         assertEquals("Ce point", e.lieu.lieu.value!!.nom)
+    }
+
+    @Test fun `Ville asks igor-geo neither trails nor pistes, even kept in old settings, Sport asks them`() = runTest {
+        val g = GeoTrajets()
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS, Calque.PISTES)))
+        val c = CarteFactice()
+        lance(e, c, g, maintenant = { testScheduler.currentTime })
+        for (z in listOf(13.0, 15.0)) { c.glisse(CameraCarte(PointGeo(45.0, 6.005), z, 0.0, 0.0)); advanceTimeBy(40_000); runCurrent() }
+        fun sport() = g.demandes.filter { it.startsWith("trails") || it.startsWith("pistes") }
+        assertEquals(emptyList<String>(), sport())
+        e.carte.basculeMode(ModeCarte.SPORT); advanceTimeBy(400); runCurrent()
+        assertTrue(sport().any { it.startsWith("trails?t=10/") })
+        assertTrue(sport().any { it.startsWith("pistes?t=10/") })
     }
 
     @Test fun `on foot from a station asks the routes on foot`() {

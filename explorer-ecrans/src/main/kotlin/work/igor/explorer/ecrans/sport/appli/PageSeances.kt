@@ -166,18 +166,12 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
         val f = try { ctx.igor?.fantome(o.points) } catch (x: CancellationException) { throw x } catch (_: Exception) { null } ?: return@LaunchedEffect
         if (f.seance == r.id) record = true else ecart = r.dureeS - f.dureeS
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp)) {
-        Row {
-            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(TeintesAppli.orange).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                TexteSport(nomSport(r.sport, r.activite).uppercase(), Color.White, 15.sp)
-            }
-            (d?.seance?.nomProfil ?: r.nomProfil)?.let { p ->
-                Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(TeintesAppli.panneau2).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    TexteSport(p.uppercase(), Color.White, 15.sp, lignes = 1)
-                }
-            }
-        }
-        TexteSport(r.titre().uppercase(), Color.White, 34.sp, Modifier.padding(top = 8.dp), lignes = 2)
+    // Sous le cran haut, la fiche montre toujours son début : le nom, la date, les chiffres.
+    val cran by appli.cranSeance.collectAsState()
+    val defilement = rememberScrollState()
+    LaunchedEffect(cran) { if (cran != CranFiche.HAUTE) defilement.scrollTo(0) }
+    Column(Modifier.fillMaxSize().verticalScroll(defilement).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp)) {
+        TexteSport(r.titre().uppercase(), Color.White, 32.sp, lignes = if (cran == CranFiche.HAUTE) 2 else 1)
         TexteCourant(LigneSeance.sous(r, ZoneId.systemDefault()), TeintesAppli.pale, 13.sp)
         // Les chiffres de la montre ; un chiffre absent n'est pas affiché.
         val tuiles = listOfNotNull(
@@ -194,17 +188,31 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
                 else -> null
             },
         )
-        // Quatre tuiles par ligne au téléphone, trois sur une moitié de pliant (les durées ne se coupent pas).
+        // Quatre tuiles par ligne au téléphone (le cran bas montre quatre chiffres), trois sur une moitié de pliant (les durées ne se coupent pas).
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val n = if (maxWidth >= 380.dp) 4 else 3
+            val n = if (maxWidth >= 330.dp) 4 else 3
             Column {
                 for (ligne in tuiles.chunked(n)) Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((t, v, c) in ligne) TuileChiffre(t, v, Modifier.weight(1f).fillMaxHeight(), c)
+                    for ((t, v, c) in ligne) TuileChiffre(t, v, Modifier.weight(1f).fillMaxHeight(), c, marge = 8.dp)
                     repeat(n - ligne.size) { Box(Modifier.weight(1f)) }
                 }
             }
         }
-        if (o.profil.count { it != null } >= 2) ProfilSeance(o.profil, Modifier.fillMaxWidth().height(70.dp).padding(top = 12.dp))
+        Row(Modifier.padding(top = 12.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(TeintesAppli.orange).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                TexteSport(nomSport(r.sport, r.activite).uppercase(), Color.White, 15.sp)
+            }
+            (d?.seance?.nomProfil ?: r.nomProfil)?.let { p ->
+                Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(TeintesAppli.panneau2).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    TexteSport(p.uppercase(), Color.White, 15.sp, lignes = 1)
+                }
+            }
+        }
+        // Les portions sur la même carte (croquis 164, planche C) ; avant le détail lu, le profil d'altitude seul.
+        val carteSeance by appli.carteSeance.collectAsState()
+        val cs = carteSeance
+        if (cs != null) PortionsSeance(cs, moteur)
+        else if (o.profil.count { it != null } >= 2) ProfilSeance(o.profil, Modifier.fillMaxWidth().height(70.dp).padding(top = 12.dp))
         mot?.let { m -> MotDIgor(m, Modifier.fillMaxWidth().padding(top = 14.dp)) }
         val sommets = Debloque.sommets(collection, r.id)
         val decouvert = gain?.takeIf { it.nouvelles > 0 }
@@ -247,7 +255,6 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (d != null) BoutonSport("Voir sur la carte", Modifier.weight(1.2f)) { ctx.actions.revoir(d) }
             if (o.points.size >= 2) BoutonSport("Contre ce fantôme", Modifier.weight(1.3f), principal = true) {
                 // La course contre votre meilleur passage sur ce tracé, sur la carte Sport.
                 val pts = o.points
