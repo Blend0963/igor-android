@@ -19,6 +19,7 @@ import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.DemandePhrase
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Gares
+import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.GeoException
 import work.igor.commun.explorer.PointGeo
@@ -99,11 +100,14 @@ class TrajetsEtatTest {
             assertNull(it.insigne); assertNull(it.rayonDp); assertNull(it.titre); assertEquals(Gares.ZOOM_GARES, it.zoomMin!!, 0.0)
             assertEquals(Gares.priorite("rer"), it.priorite!!, 0.0)
         }
-        // Les arrêts de Mapbox ne laissent la place que sous le carré d'igor-geo qui a ses stations.
-        assertEquals(1, e.transports.couverts.value.size)
-        assertEquals(e.transports.couverts.value, c.lieuxDuFond!!.third)
+        // Un carré qu'igor-geo relit encore (21 décembre : ses données gardées n'avaient que les bus) ne cache pas les
+        // arrêts de Mapbox : ils restent tant qu'il n'est pas complet.
+        assertTrue(e.transports.couverts.value.isEmpty())
         g.reponses["transit/lines"] = LIGNES
         advanceTimeBy(27_000); runCurrent()
+        // Complet : les arrêts de Mapbox ne laissent la place que sous le carré d'igor-geo qui a ses stations.
+        assertEquals(1, e.transports.couverts.value.size)
+        assertEquals(e.transports.couverts.value, c.lieuxDuFond!!.third)
         assertTrue(g.demandes.count { it.startsWith("transit/lines") } > n)
         val m = g.demandes.size
         advanceTimeBy(60_000); runCurrent()
@@ -459,5 +463,52 @@ class TrajetsEtatTest {
         assertEquals(ModeExplorer.EXPLORATION, e.mode.value)
         assertTrue(c.lignes[Couche.TRACE].orEmpty().isEmpty())
         assertNull(e.trajetEnCours.debut.value)
+    }
+
+    // --- 21 décembre 2026 : « les transports apparaissent sur la carte Sport, on a dit que NON » ---
+    @Test fun `the Sport map shows no transport stop nor line, and Ville gets them back`() = runTest {
+        val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.TRANSPORTS)))
+        val c = CarteFactice()
+        lance(e, c, g)
+        c.glisse(cam); advanceTimeBy(400); runCurrent()
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        e.carte.basculeMode(ModeCarte.SPORT); runCurrent()
+        assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
+        assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
+        assertTrue(e.transports.couverts.value.isEmpty())
+        // On se promène en Sport : toujours rien, et igor-geo n'est plus interrogé pour les transports.
+        val n = g.demandes.count { it.startsWith("transit/lines") }
+        c.glisse(cam.copy(zoom = 16.0)); advanceTimeBy(30_000); runCurrent()
+        assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
+        assertEquals(n, g.demandes.count { it.startsWith("transit/lines") })
+        e.carte.basculeMode(ModeCarte.VILLE); runCurrent()
+        c.glisse(cam); advanceTimeBy(400); runCurrent()
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        assertEquals(1, c.lignes[Couche.TRANSPORTS_LIGNES]!!.size)
+    }
+
+    @Test fun `Igor Sport, opened straight in Sport, never draws a transport stop`() = runTest {
+        val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.TRANSPORTS), mode = ModeCarte.SPORT))
+        val c = CarteFactice()
+        lance(e, c, g)
+        for (z in listOf(12.0, 15.0, 17.0)) { c.glisse(cam.copy(zoom = z)); advanceTimeBy(400); runCurrent() }
+        assertTrue(c.points[Couche.TRANSPORTS_ARRETS].orEmpty().isEmpty())
+        assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES].orEmpty().isEmpty())
+        assertTrue(g.demandes.none { it.startsWith("transit/lines") })
+    }
+
+    /** Place de l'Étoile : le métro 1, 2, 6 et le RER A au milieu des bus, tous dessinés avec leur lettre. */
+    @Test fun `metro, RER, tram, train and bus all get their plate`() = runTest {
+        fun st(dLat: Double, mode: String, ref: String) = """{"type":"Feature","geometry":{"type":"Point","coordinates":[${defense.lon},${defense.lat + dLat}]},"properties":{"mode":"$mode","colour":"#5a7d9a","badge":"$ref","refs":"$ref","lines":"[[\"$mode\",\"$ref\",\"#5a7d9a\"]]"}}"""
+        val tuile = """{"ok":true,"data":{"lines":[],"stations":[${listOf(st(0.0, "subway", "1"), st(0.0005, "rer", "A"), st(0.001, "tram", "T2"), st(0.0015, "train", "L"), st(-0.0005, "bus", "73")).joinToString(",")}]}}"""
+        val g = GeoTrajets(mutableMapOf("transit/lines" to tuile))
+        val e = ExplorerEtat(ReglagesCarte(calques = emptySet()))
+        val c = CarteFactice()
+        lance(e, c, g)
+        c.glisse(cam.copy(zoom = 16.0)); advanceTimeBy(400); runCurrent()
+        val lettres = c.points[Couche.TRANSPORTS_ARRETS]!!.map { it.plaque!!.lettre }.toSet()
+        assertEquals(setOf("M", "RER", "T", null, "B"), lettres)   // null : le pictogramme du train
     }
 }
