@@ -41,7 +41,7 @@ import work.igor.commun.musique.ReponseMusique
 import work.igor.voiture.ecrans.messages.OrdreMessages
 import work.igor.voiture.ecrans.parler.EcouteMicro
 import work.igor.voiture.ecrans.parler.FinParTexte
-import work.igor.voiture.ecrans.parler.EcranParler
+import work.igor.voiture.ecrans.parler.ZoneParler
 import work.igor.voiture.ecrans.parler.EtatParler
 import work.igor.voiture.ecrans.parler.GainVoixFaible
 import work.igor.voiture.ecrans.parler.GesteRoulant
@@ -54,7 +54,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.coroutines.resume
 
 /**
- * « Parler à Igor » sur l'autoradio (croquis 68, écran 7) : l'écran plein de la voix ([EcranParler]) sur le micro de
+ * « Parler à Igor » sur l'autoradio (croquis 68, écran 7) : la zone de la voix ([ZoneParler], croquis 170 ; avant, l'écran plein [work.igor.voiture.ecrans.parler.EcranParler]) sur le micro de
  * l'autoradio. L'écoute suit [EcouteMicro] (la sensibilité réglée), la phrase part au site (`talk.spoken`), la réponse
  * s'affiche et se dit par la voix de la route ; une question « oui ou non » fait réécouter aussitôt.
  * La musique ([FocusMusique]) : en pause pendant l'écoute et la réflexion, baissée pendant la réponse, rendue une fois
@@ -200,7 +200,8 @@ internal object ParlerAutoradio {
             if (texte != null) { musique.parole(); RouteAutoradio.dit(texte); delay(attente(texte)); rends(); delay(4_000) } else delay(5_000)
             fin = true
         }
-        EcranParler(
+        // Croquis 170 : la zone du bas, l'écran derrière sa vitre (posée par l'hôte).
+        ZoneParler(
             etat, heure, onArreter = { actif.set(false); enregistreur.stopQuietly(); annuleDirect(); RouteAutoradio.tais(); rends(); onFerme() },
             mouvementsReduits = reduits, fermeture = fin, onFermeture = onFerme,
             // Un appui seulement : le morceau s'ouvre dans Deezer (l'écran se retire en passant derrière).
