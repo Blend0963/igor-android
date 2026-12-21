@@ -100,16 +100,7 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
             Evitement.entries.forEach { e -> Puce(e.puce.removePrefix("Éviter ").replaceFirstChar { c -> c.uppercase() }, null, e.cle in evites, Couleurs.ambre) { it.evite(e) } }
         }
         val etapes = destination?.etapes.orEmpty()
-        Section("Étapes")
-        etapes.forEachIndexed { i, e ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Picto("flag-variant", Couleurs.trajetEtape, 20.dp)
-                Spacer(Modifier.width(10.dp))
-                Texte(e.nom, Couleurs.texte, 15.sp, Modifier.weight(1f), lignes = 1)
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { it.retireEtape(i) }.semantics { contentDescription = "Retirer l'étape" },
-                    contentAlignment = Alignment.Center) { Picto("delete-outline", Couleurs.pale, 20.dp) }
-            }
-        }
+        if (etapes.isEmpty()) Section("Étapes") else ListeEtapes(etapes, it)
         if (etapes.size < 3) LigneChercherEtape { etat.chercherEtape() }
     }
 }
@@ -212,7 +203,11 @@ private fun CarteChoix(c: ChoixVu, choisi: Boolean, mode: ModeTrajet, onClick: (
             c.radars?.takeIf { n -> n > 0 }?.let { n -> add((if (n == 1) "1 radar" else "$n radars") to Couleurs.ambre) }
             if (c.bouchonsMin > 0) add("+${c.bouchonsMin} min de bouchons" to Couleurs.rouge)
             c.gazoleMin?.let { p -> add("gazole ${Choix.euros(p)} sur le trajet" to Couleurs.vert) }
-            if (r.peages.isNotEmpty() || (r.peageEur ?: 0.0) > 0) add("péage" + (r.peageEur?.takeIf { e -> e > 0 }?.let { e -> " " + Choix.euros(e) } ?: "") to Couleurs.violet)
+            // Croquis 147 : sans prix de HERE, l'estimation du téléphone (« ≈ »).
+            if (r.peages.isNotEmpty() || (r.peageEur ?: 0.0) > 0) {
+                val c = Choix.cout(r, null)
+                add("péage" + (c?.peage?.takeIf { e -> e > 0 }?.let { e -> " " + (if (c.estime) "≈ " else "") + Choix.euros(e) } ?: "") to Couleurs.violet)
+            }
             if (r.zfe.isNotEmpty()) add("ZFE" to Couleurs.ambre)
             if (r.ferries.isNotEmpty()) add("ferry" to Couleurs.bleu)
             c.meteo?.let { m -> add(m to if (c.meteoMauvaise) Couleurs.cyan else Couleurs.pale) }

@@ -215,9 +215,11 @@ class PiloteRoute(
         val boutons = Boutons.vue(EntreeBoutons(g.etat, e.telephonePresent, guide, guidage.destination(), e.voix, e.maison, e.travail, e.wazeInstalle, e.largeurPx))
 
         val conso = consommation.instant(v.trajet, vitesse)
-        val moyenne = consommation.moyenneTrajet(v.trajet)
+        // Repris : le trajet en cours compte depuis le premier départ (distance, durée, carburant, moyenne).
+        val montre = work.igor.voiture.trajet.Reprise.trajetAffiche(e.reprise, v.trajet)
+        val moyenne = consommation.moyenneTrajet(montre)
         val pauses = e.reprise?.trajet?.texte.orEmpty()
-        val croisiere = v.trajet?.takeIf { it.active }?.let { t ->
+        val croisiere = montre?.takeIf { it.active }?.let { t ->
             VueMilieuRegles.croisiere(t, milieu, conso, moyenne, e.prixLitre, a, zone).let { c ->
                 if (pauses.isEmpty()) c else c.copy(droite = c.droite + " · " + pauses)
             }
@@ -240,6 +242,7 @@ class PiloteRoute(
             moyenne = moyenne, croisiere = croisiere, moteur = MoteurEnPlus(conseil, Regles.puissance(v, e.moteur), Regles.couple(v, e.moteur)),
             igor = s, reprise = e.reprise?.question, encartReprise = work.igor.voiture.trajet.Reprise.encart(e.reprise), pauses = pauses, horsLigne = horsLigne, recents = recents,
             meteoArrivee = g.meteoArrivee?.let { "${it.texte} à l'arrivée · ${it.temperature} °C" },
+            etapes = guidage.destination()?.etapes.orEmpty(),
         )
         return TourRoute(vue, aDire, s.aDire, pas)
     }

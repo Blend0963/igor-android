@@ -26,6 +26,21 @@ class ContratsTest {
         assertEquals(false, trajet.paused)
     }
 
+    @Test fun `the score weighs the share of the driving time spent brisk, high in the revs or fast`() {
+        // 1 % du temps en accélération vive (3 points), 1 % en freinage appuyé (4), 10 % au-dessus de 2 800 tr/min (10),
+        // 10 % au-dessus de 130 km/h (5), plus les 2,33 points des événements brusques.
+        val vif = trajet.copy(sharpAccelSeconds = 27.0, firmBrakeSeconds = 27.0, highRpmSeconds = 270.0, fastSeconds = 270.0)
+        assertEquals(75, vif.ecoScore)
+        // Le même trajet conduit sans rien de tout cela reste à 97.
+        assertEquals(97, trajet.ecoScore)
+    }
+
+    @Test fun `a minute of brisk driving on a trip that barely moved does not take everything`() {
+        // Le temps de conduite compte au moins une minute : 6 s vives sur 6 s roulées ne font pas 100 %.
+        val court = trajet.copy(distanceKm = 0.1, drivingSeconds = 6.0, idleSeconds = 0.0, harshAccelerations = 0, harshBrakings = 0, sharpAccelSeconds = 6.0)
+        assertEquals(70, court.ecoScore)
+    }
+
     @Test fun `a trip too short has no consumption, one without driving no average`() {
         val court = trajet.copy(distanceKm = 0.4, drivingSeconds = 0.0, idleSeconds = 0.0)
         assertNull(court.litresPer100Km)

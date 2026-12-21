@@ -9,10 +9,10 @@ class SocleTelephoneTest {
 
     @Test fun `on the dock, Bluetooth only, unknown and absent`() {
         assertEquals(SocleTelephone.Etat("● sur le socle", "Téléphone relié", SocleTelephone.Ton.Vert), SocleTelephone.etat(t(true, true)))
-        assertEquals(SocleTelephone.Etat("● hors du socle", "Relié en Bluetooth, hors du socle", SocleTelephone.Ton.Ambre), SocleTelephone.etat(t(true, false)))
+        assertEquals(SocleTelephone.Etat("● relié", "Relié en Bluetooth", SocleTelephone.Ton.Vert), SocleTelephone.etat(t(true, false)))
         // Un téléphone (ou un site) plus ancien ne dit rien du socle : comme avant.
         assertEquals(SocleTelephone.Etat("● sur le socle", "Téléphone relié", SocleTelephone.Ton.Vert), SocleTelephone.etat(t(true, null)))
-        assertEquals(SocleTelephone.Etat("● absent", "Posez le téléphone sur le socle", SocleTelephone.Ton.Ambre), SocleTelephone.etat(t(false, true)))
-        assertEquals(SocleTelephone.Etat("● absent", "Posez le téléphone sur le socle", SocleTelephone.Ton.Ambre), SocleTelephone.etat(null))
+        assertEquals(SocleTelephone.Etat("● absent", "Reliez le téléphone en Bluetooth", SocleTelephone.Ton.Ambre), SocleTelephone.etat(t(false, true)))
+        assertEquals(SocleTelephone.Etat("● absent", "Reliez le téléphone en Bluetooth", SocleTelephone.Ton.Ambre), SocleTelephone.etat(null))
     }
 }

@@ -16,9 +16,10 @@ const val ONGLET_BOURSE = "igor:bourse"
 const val ONGLET_ACTUALITES = "igor:actualites"
 
 object PagesTableau {
-    fun chemins(role: String?, admin: Boolean, wall: Boolean): List<String> {
+    /** [igorSport] : l'application Igor Sport est là ; l'onglet Sport s'y est fondu (demande du 20 décembre 2026). */
+    fun chemins(role: String?, admin: Boolean, wall: Boolean, igorSport: Boolean = false): List<String> {
         if (!DeviceRules.healthTab(role, wall)) return emptyList()
-        return listOfNotNull(ONGLET_SANTE, ONGLET_SPORT, ONGLET_AGENDA.takeIf { admin }, ONGLET_NOTES, ONGLET_BOURSE, ONGLET_ACTUALITES)
+        return listOfNotNull(ONGLET_SANTE, ONGLET_SPORT.takeIf { !igorSport }, ONGLET_AGENDA.takeIf { admin }, ONGLET_NOTES, ONGLET_BOURSE, ONGLET_ACTUALITES)
     }
 }
 

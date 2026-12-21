@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
 import work.igor.commun.SiteException
 import work.igor.commun.montre.Categorie
 import work.igor.commun.montre.ClientMontre
+import work.igor.commun.montre.ClientSport
 import work.igor.commun.montre.Sommeil
 import work.igor.commun.montre.titre
 import work.igor.telephone.Explorer
@@ -104,6 +105,10 @@ class CarnetMontre internal constructor(private val ctx: Context) {
         } catch (e: Exception) {
             sport = sport.copy(probleme = probleme(e, sport.liste != null))
         }
+        // Le mot d'Igor du matin (croquis 145 B) ; un site d'avant ou une panne : pas de carte.
+        try {
+            sante = sante.copy(motMatin = Site.client(ctx)?.porte()?.let(::ClientSport)?.mot("matin"))
+        } catch (_: Exception) { }
         // Les activités détectées seules par la montre (14 jours) : à part des séances ; un site d'avant n'en a pas.
         try {
             val det = client.detections(auj.minusDays(13), auj)
@@ -157,13 +162,29 @@ fun SanteOnglet(c: CarnetMontre, visible: Boolean) {
         onDispose { if (directVoulu) Montre.direct(false) }
     }
     BackHandler(enabled = visible && (coeur || detailNuit)) { if (coeur) coeur = false else detailNuit = false }
+    // Le mot du matin lu à voix haute : seulement si la personne l'a allumé, une fois par jour, onglet regardé.
+    val ctx = LocalContext.current
+    val avecIgorSport = remember { work.igor.telephone.IgorSport.presente(ctx) }
+    val portee = rememberCoroutineScope()
+    val voix = remember { work.igor.telephone.VoixReponse(ctx.applicationContext, portee) }
+    DisposableEffect(Unit) { onDispose { voix.ferme() } }
+    LaunchedEffect(visible, c.sante.motMatin, c.site?.motMatinVoix) {
+        val m = c.sante.motMatin
+        val prefs = ctx.getSharedPreferences("igor_mot_matin", android.content.Context.MODE_PRIVATE)
+        val auj = LocalDate.now(zone).toString()
+        if (visible && work.igor.commun.montre.MotDuMatin.aDire(c.site?.motMatinVoix == true, m, prefs.getString("dit", null), auj)) {
+            prefs.edit().putString("dit", auj).apply()
+            voix.dit(work.igor.commun.coeur.LireAVoixHaute.morceaux(m!!.texte))
+        }
+    }
     val d = c.sante.copy(montre = etat, direct = pouls)
     val nuit = if (detailNuit) Sommeil.choisie(d.resume?.nuits.orEmpty(), nuitId) else null
     when {
         coeur -> CoeurVue(d) { coeur = false }
         nuit != null -> NuitVue(nuit, d.resume?.jours.orEmpty().flatMap { it.points }, zone, { detailNuit = false })
         else -> SanteVue(d, ongletSante, { ongletSante = it }, { coeur = true }, System.currentTimeMillis(), zone,
-            nuitId = nuitId, onNuit = { nuitId = it }, onDetailNuit = { detailNuit = true })
+            nuitId = nuitId, onNuit = { nuitId = it }, onDetailNuit = { detailNuit = true },
+            enTete = if (avecIgorSport) ({ CarteOuvrirIgorSport { work.igor.telephone.IgorSport.ouvre(ctx) } }) else null)
     }
 }
 
@@ -313,7 +334,7 @@ fun MontrePage(onRetour: () -> Unit) {
                 val copie = runCatching { presse?.setPrimaryClip(android.content.ClipData.newPlainText("Diagnostic de la montre", texte)) }.isSuccess
                 // Android 13 et plus montre lui-même que c'est copié.
                 if (copie && android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(ctx, "Diagnostic copié", android.widget.Toast.LENGTH_SHORT).show()
-            }) { diagnosticOuvert = false }
+            }, { diagnosticOuvert = false }, economie = !BatterieIgor.exemptee(ctx), onExempter = { BatterieIgor.demander(ctx) })
         } else Box(Modifier.weight(1f).fillMaxWidth()) {
             MontreReglagesVue(etat, c.reglages, c.site, System.currentTimeMillis(), zone, ActionsMontre(
                 onReglages = { r -> c.reglages = r; Montre.reglages(ctx, r) },
@@ -390,7 +411,7 @@ private fun carteExplorer(): CarteSeance? {
 }
 
 
-/** Croquis 149 : le sport a son application ; l'onglet Sport d'Igor y mène (la santé reste ici). */
+/** Croquis 149 : le sport a son application ; l'entrée y mène, en haut de Santé (demande du 20 décembre 2026). */
 @Composable
 private fun CarteOuvrirIgorSport(ouvre: () -> Unit) {
     val feu = androidx.compose.ui.graphics.Color(0xFFFF5A1F)

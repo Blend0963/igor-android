@@ -128,7 +128,21 @@ class Triggers(context: Context) {
         // Des annonces du système seulement.
         if (filter.countActions() > 0) ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         if (Abilities.triggerWanted(app, Trigger.Charger)) charging()?.let { offer(Trigger.Charger, it) }
-        if (Abilities.triggerWanted(app, Trigger.Car) && bluetoothAllowed()) CarLink.set(CarLink.connectedNow(app))
+        if (Abilities.triggerWanted(app, Trigger.Car) && bluetoothAllowed()) {
+            // Déjà relié au démarrage (application relancée en route) : le site l'apprend tout de suite, puis toutes les
+            // 4 min tant que le Bluetooth tient (il oublie la voiture après 10 min sans nouvelles). Le socle ne compte pas.
+            val relie = CarLink.connectedNow(app)
+            CarLink.set(relie)
+            offer(Trigger.Car, relie)
+            s.launch {
+                while (isActive) {
+                    delay(30_000)
+                    if (!CarLink.connected.value) continue
+                    // Un envoi raté laisse « éteint » dans la porte : offer le redit ; sinon le rappel.
+                    if (gate.rappel(Trigger.Car, System.currentTimeMillis())) envoie(Trigger.Car, true) else offer(Trigger.Car, true)
+                }
+            }
+        }
         if (Abilities.triggerWanted(app, Trigger.HomeWifi) || Abilities.triggerWanted(app, Trigger.Home)) {
             watchWifi()
             s.launch { while (isActive) { delay(60_000); wifiChanged(wifiHome) } }
@@ -185,17 +199,20 @@ class Triggers(context: Context) {
         when (val v = gate.offer(t, active, now)) {
             TriggerGate.Verdict.Same -> {}
             is TriggerGate.Verdict.Later -> { later[t]?.cancel(); later[t] = s.launch { delay(v.ms); offer(t, active) } }
-            TriggerGate.Verdict.Send -> {
-                later.remove(t)?.cancel()
-                gate.sent(t, active, now)
-                s.launch(Dispatchers.IO) {
-                    val c = Site.client(app) ?: return@launch
-                    val d = runCatching { c.sendTrigger(t, active, now + Store(app).clockOffset) }.getOrNull()
-                    Site.keep(app, c)
-                    // Pas passé (réseau, 429) : redit au prochain changement ; le site garde le dernier reçu.
-                    if (d != Delivery.Done && d != Delivery.NotAllowed) gate.sent(t, !active, now)
-                }
-            }
+            TriggerGate.Verdict.Send -> { later.remove(t)?.cancel(); envoie(t, active) }
+        }
+    }
+
+    private fun envoie(t: Trigger, active: Boolean) {
+        val s = scope ?: return
+        val now = System.currentTimeMillis()
+        gate.sent(t, active, now)
+        s.launch(Dispatchers.IO) {
+            val c = Site.client(app) ?: return@launch
+            val d = runCatching { c.sendTrigger(t, active, now + Store(app).clockOffset) }.getOrNull()
+            Site.keep(app, c)
+            // Pas passé (réseau, 429) : redit au prochain changement ; le site garde le dernier reçu.
+            if (d != Delivery.Done && d != Delivery.NotAllowed) gate.sent(t, !active, now)
         }
     }
 

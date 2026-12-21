@@ -333,6 +333,34 @@ class TrameGuidageStricteTest {
         refuse(""""devant":[{"t":"w","m":1,"nom":"A","sorte":"grele"}]""")
     }
 
+    @Test fun `le peage porte son prix (0 a 1000) et s'il est estime, croquis 147`() {
+        val t = lire(avec(""""devant":[{"t":"p","m":1,"nom":"Gare de Fleury","prix":8.4,"estime":true}]"""))!!
+        assertEquals(8.4, t.devant[0].prix!!, 0.0)
+        assertEquals(true, t.devant[0].estime)
+        accepte(""""devant":[{"t":"p","m":1,"nom":"A","prix":1000}]""")
+        refuse(""""devant":[{"t":"p","m":1,"nom":"A","prix":1000.5}]""")
+        refuse(""""devant":[{"t":"p","m":1,"nom":"A","estime":1}]""")
+        refuse(""""devant":[{"t":"c","m":1,"nom":"A","estime":true}]""")
+        refuse(""""devant":[{"t":"f","m":1,"nom":"A","estime":true}]""")
+        // Écrite puis relue : la même.
+        val trame = TrameGuidage(seq = 1, a = 1, guide = true, devant = listOf(PointDevant(SortePoint.Peage, 500, "Gare", prix = 24.6, estime = false)))
+        assertEquals(trame.devant, TrameGuidageWire.lire(String(TrameGuidageWire.body(trame)!!))!!.devant)
+    }
+
+    @Test fun `un site d'avant la 0_98 - la trame sans prix ni estime de peage`() {
+        val trame = TrameGuidage(seq = 1, a = 1, guide = true, devant = listOf(
+            PointDevant(SortePoint.Peage, 500, "Gare", prix = 24.6, estime = true),
+            PointDevant(SortePoint.Station, 900, "Total", prix = 1.8),
+        ))
+        assertTrue(TrameGuidageWire.aPrixPeage(trame))
+        val sans = TrameGuidageWire.sansPrixPeage(trame)
+        assertFalse(TrameGuidageWire.aPrixPeage(sans))
+        assertEquals(null, sans.devant[0].prix)
+        assertEquals(null, sans.devant[0].estime)
+        assertEquals(1.8, sans.devant[1].prix!!, 0.0)
+        assertFalse(TrameGuidageWire.aPrixPeage(TrameGuidage(seq = 1, a = 1, guide = true, devant = listOf(PointDevant(SortePoint.Peage, 5, "péage")))))
+    }
+
     @Test fun `la meteo a l'arrivee`() {
         accepte(""""meteoArrivee":{"temp":-80,"texte":"A","condition":"clear-night"}""")
         accepte(""""meteoArrivee":{"temp":60,"texte":"A"}""")
@@ -510,6 +538,23 @@ class TrameGuidageEcritureTest {
 class GesteTrajetTest {
     private fun args(texte: String) = obj(texte)
 
+    @Test fun `the steps order is written and read strictly (sketch 152)`() {
+        val ordre = GesteTrajet.Etapes(3, listOf(2, 0))
+        assertEquals("trajet_etapes", GesteTrajetWire.ecrire(ordre).first)
+        assertEquals(args("""{"n":3,"ordre":[2,0]}"""), GesteTrajetWire.ecrire(ordre).second)
+        assertEquals(ordre, GesteTrajetWire.lire("trajet_etapes", GesteTrajetWire.ecrire(ordre).second))
+        val auto = GesteTrajet.Etapes(2, null)
+        assertEquals(args("""{"n":2,"auto":true}"""), GesteTrajetWire.ecrire(auto).second)
+        assertEquals(auto, GesteTrajetWire.lire("trajet_etapes", GesteTrajetWire.ecrire(auto).second))
+        // Toutes retirées : une liste vide passe.
+        assertEquals(GesteTrajet.Etapes(1, emptyList()), GesteTrajetWire.lire("trajet_etapes", args("""{"n":1,"ordre":[]}""")))
+        // Un rang en double, hors de la liste, trop d'étapes, les deux à la fois, ou rien : refusé.
+        for (faux in listOf("""{"n":3,"ordre":[1,1]}""", """{"n":2,"ordre":[2]}""", """{"n":4,"ordre":[0]}""", """{"n":2,"ordre":[0],"auto":true}""",
+            """{"n":2}""", """{"n":2,"auto":false}""", """{"n":2,"ordre":["0"]}""", """{"n":2,"ordre":[0],"x":1}""")) {
+            assertEquals(faux, null, GesteTrajetWire.lire("trajet_etapes", args(faux)))
+        }
+    }
+
     @Test fun `les quatre gestes s'ecrivent pour la telecommande et se relisent`() {
         val gestes = listOf(
             GesteTrajet.Aller(48.85341, 2.3488, "Maison"), GesteTrajet.Etape(-12.5, 170.25, "Station du coin"),
@@ -673,6 +718,24 @@ class GuidageEnvoiTest {
         assertEquals(COMPLETE, lire(t.corps[0]!!))
         assertEquals(Recu(0, Delivery.Done), c.sendGuidage(BATTEMENT))
         assertEquals("""{"v":1,"seq":7,"a":1796480000000,"guide":false}""", t.corps[1])
+    }
+
+    @Test fun `un site d'avant la 0_98 refuse le prix des peages - la trame repart sans, jusqu'a la fin du guidage`() = runTest {
+        GuidageAncienSite.sansPrixPeage = false
+        val avecPrix = TrameGuidage(seq = 7, a = 1796480000000, guide = true, devant = listOf(PointDevant(SortePoint.Peage, 500, "Gare", prix = 8.4)))
+        val t = Scripte(400 to """{"ok":false,"error":"bad request"}""", 200 to """{"ok":true,"recu":1}""", 200 to """{"ok":true,"recu":1}""", 200 to """{"ok":true,"recu":0}""", 200 to """{"ok":true,"recu":1}""")
+        val c = client(t)
+        assertEquals(Recu(1, Delivery.Done), c.sendGuidage(avecPrix))
+        assertTrue(t.corps[0]!!.contains("\"prix\":8.4"))
+        assertFalse(t.corps[1]!!.contains("prix"))
+        // La suivante part tout de suite sans (un seul envoi).
+        c.sendGuidage(avecPrix)
+        assertFalse(t.corps[2]!!.contains("prix"))
+        // Fin du guidage : la prochaine trame guidée retente avec le prix.
+        c.sendGuidage(BATTEMENT)
+        c.sendGuidage(avecPrix)
+        assertTrue(t.corps[4]!!.contains("\"prix\":8.4"))
+        GuidageAncienSite.sansPrixPeage = false
     }
 
     @Test fun `tout refus ou reponse illisible compte zero autoradio`() = runTest {

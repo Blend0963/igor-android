@@ -33,6 +33,7 @@ import work.igor.commun.LinkStatus
 import work.igor.commun.explorer.DetecteurSocle
 import work.igor.commun.explorer.Enregistreur
 import work.igor.commun.explorer.EvenementSocle
+import work.igor.commun.explorer.PoseSocle
 import work.igor.commun.explorer.FileTrajets
 import work.igor.commun.explorer.PointTrajet
 import work.igor.commun.explorer.Socle
@@ -42,6 +43,9 @@ import work.igor.commun.explorer.TrajetFerme
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.ConnectionService
 import work.igor.telephone.MainActivity
+import work.igor.telephone.Store
+import work.igor.commun.DeviceRules
+import work.igor.telephone.voiture.TrajetsTelephone
 import work.igor.telephone.Notices
 import work.igor.telephone.R
 import work.igor.telephone.Site
@@ -53,16 +57,16 @@ import java.io.File
 import java.lang.ref.WeakReference
 
 /**
- * Le socle (conception « socle et mode trajet », § 4 ; croquis 64, image 1), sur la connexion permanente :
- * téléphone qui charge ET dans la voiture : connecté à son Bluetooth (l'appareil choisi pour le déclencheur « voiture » ;
- * le chargeur sans fil ne fait que demander cette connexion : [MonteeLink]) ;
- * réglage « Enregistrer mes trajets sur le socle » allumé, sur un téléphone seulement.
+ * Le trajet en voiture (conception « socle et mode trajet », § 4 ; croquis 64 ; croquis 153), sur la connexion permanente :
+ * le téléphone dans la voiture = connecté à son Bluetooth (l'appareil choisi pour le déclencheur « voiture »), qu'il
+ * charge ou non ; réglage « Enregistrer mes trajets en voiture » allumé (par défaut), sur un téléphone seulement.
+ * Le socle (la charge pendant que le Bluetooth tient) ne fait que basculer l'écran vers Explorer en mode trajet ([PoseSocle]).
  *
  * - le trajet s'enregistre : une position par seconde en roulant, 5 m d'écart au moins (Enregistreur, commun),
  *   écrite au fil de l'eau dans un fichier (FileTrajets) ; simplifiée à la fermeture ;
- * - la notification « Trajet en cours · 12 km · 18 min » ; la toucher ouvre Explorer en mode trajet ;
- *   Explorer s'ouvre de lui-même si « Afficher par-dessus les autres applications » est accordé ;
- * - fermé après 3 min sans charge ou sans Bluetooth (repris s'il revient avant) ou par « Terminer » ;
+ * - la notification permanente « Trajet en cours · 12 km · 18 min » ; la toucher ouvre Explorer en mode trajet ;
+ *   posé sur le socle, Explorer s'ouvre de lui-même si « Afficher par-dessus les autres applications » est accordé ;
+ * - fermé après 3 min sans Bluetooth (repris s'il revient avant) ou par « Terminer » ;
  * - envoyé à Igor (POST trips d'igor-geo), gardé jusqu'au « reçu », 30 jours au plus.
  * La logique est dans commun (Socle.kt) et y est essayée ; ici, seulement Android. Fil principal.
  */
@@ -73,6 +77,7 @@ object SocleLink : ConnectionListener {
     private var scope: CoroutineScope? = null
     private var file: FileTrajets? = null
     private val detecteur = DetecteurSocle()
+    private val pose = PoseSocle()
     private var enregistreur: Enregistreur? = null
     private var ecoute = false
     /** Le flux du site est ouvert ; le dernier envoi a manqué le réseau. « hors ligne » : l'un ou l'autre. */
@@ -136,8 +141,8 @@ object SocleLink : ConnectionListener {
         voiture = CarLink.connectedNow(c)
         // Un trajet resté ouvert (l'application tuée en route) : repris s'il est encore sur le socle, sinon fermé.
         f.enCours()?.let { e ->
-            if (charge && dansLaVoiture() && System.currentTimeMillis() - (e.points.lastOrNull()?.t ?: e.debut) < DetecteurSocle.GRACE_MS) {
-                detecteur.etat(true, true, e.debut)
+            if (dansLaVoiture() && System.currentTimeMillis() - (e.points.lastOrNull()?.t ?: e.debut) < DetecteurSocle.GRACE_MS) {
+                detecteur.etat(true, e.debut)
                 ouvre(c, e.debut, e.points)
             } else s.launch(Dispatchers.IO) { f.ferme(e.points.lastOrNull()?.t ?: e.debut) }
         }
@@ -181,7 +186,14 @@ object SocleLink : ConnectionListener {
         }
     }
 
-    private fun change() { if (app == null) return; evenement(detecteur.etat(charge, dansLaVoiture(), System.currentTimeMillis())) }
+    private fun change() {
+        val c = app ?: return
+        evenement(detecteur.etat(dansLaVoiture(), System.currentTimeMillis()))
+        // Le moteur coupé (Bluetooth perdu) ou revenu : « Fin de trajet » paraît ou part (croquis 154).
+        notifie()
+        // Croquis 153 : le socle ne fait que montrer la carte, une fois par pose.
+        if (pose.etat(charge, dansLaVoiture())) ouvreExplorer(c)
+    }
 
     private fun dansLaVoiture() = Socle.dansLaVoiture(voiture)
 
@@ -194,7 +206,6 @@ object SocleLink : ConnectionListener {
                 val id = TrajetFerme.nouvelId(e.t)
                 f.ouvre(id, e.t)
                 ouvre(c, e.t, emptyList())
-                ouvreExplorer(c)
             }
             is EvenementSocle.Reprend -> notifie()
             is EvenementSocle.Termine -> {
@@ -260,7 +271,7 @@ object SocleLink : ConnectionListener {
     private fun canal(c: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         c.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CANAL, "Trajet en cours", NotificationManager.IMPORTANCE_LOW).apply { description = "Le trajet enregistré sur le socle de la voiture." })
+            NotificationChannel(CANAL, "Trajet en cours", NotificationManager.IMPORTANCE_LOW).apply { description = "Le trajet enregistré en voiture (Bluetooth de la voiture)." })
     }
 
     private fun notifie() {
@@ -268,14 +279,21 @@ object SocleLink : ConnectionListener {
         val e = enregistreur ?: return
         if (!enregistre) return
         val texte = Socle.notification(e.distanceM, System.currentTimeMillis() - e.debut)
-        val n = NotificationCompat.Builder(c, CANAL)
+        val b = NotificationCompat.Builder(c, CANAL)
             .setSmallIcon(R.drawable.ic_igor)
             .setContentTitle(texte)
             .setContentText(if (horsLigne) "Hors ligne : il partira vers Igor au retour du réseau." else "Touchez pour voir la carte.")
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setContentIntent(PendingIntent.getActivity(c, 7, versExplorer(c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            .build()
+        // Le moteur coupé (Bluetooth de la voiture perdu) : « Fin de trajet » ferme le trajet et montre ses chiffres (croquis 154).
+        // Un téléphone seulement (le carnet des trajets est le sien).
+        if (detecteur.horsVoiture && DeviceRules.phoneActions(runCatching { Store(c).role }.getOrNull())) {
+            val fin = Intent(c, MainActivity::class.java).putExtra(TrajetsTelephone.EXTRA, "fin")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            b.addAction(0, "Fin de trajet", PendingIntent.getActivity(c, 4706, fin, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }
+        val n = b.build()
         runCatching { c.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n) }
     }
 
@@ -285,7 +303,7 @@ object SocleLink : ConnectionListener {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         else Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** « Afficher par-dessus les autres applications » accordé : Explorer s'ouvre seul ; sinon, la notification suffit. */
+    /** Posé sur le socle, « Afficher par-dessus les autres applications » accordé : Explorer s'ouvre seul ; sinon, la notification suffit. */
     private fun ouvreExplorer(c: Context) {
         if (!work.igor.telephone.Explorer.present(c) || !Settings.canDrawOverlays(c)) return
         runCatching { c.startActivity(versExplorer(c)) }

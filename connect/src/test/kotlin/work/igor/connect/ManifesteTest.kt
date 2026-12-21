@@ -70,6 +70,17 @@ class ManifesteTest {
     }
 
     @Test
+    fun `demarrage et secours de la synchronisation`() {
+        assertTrue("android.permission.RECEIVE_BOOT_COMPLETED" in permissionsDemandees())
+        assertTrue("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" in permissionsDemandees())
+        val r = elements("receiver").single { it.a("name") == "work.igor.connect.DemarrageConnect" }
+        assertEquals("false", r.a("exported"))
+        val j = elements("service").single { it.a("name") == "work.igor.connect.SecoursSynchro" }
+        assertEquals("android.permission.BIND_JOB_SERVICE", j.a("permission"))
+        assertEquals("false", j.a("exported"))
+    }
+
+    @Test
     fun `pas de sauvegarde et Igor visible`() {
         assertEquals("false", elements("application").single().a("allowBackup"))
         val paquets = elements("queries").flatMap { q ->

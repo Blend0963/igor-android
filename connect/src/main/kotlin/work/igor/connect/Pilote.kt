@@ -663,6 +663,7 @@ class Pilote(
             direct = e.direct,
             enCharge = e.enCharge,
             micrologiciel = e.micrologiciel,
+            enAttente = runCatching { depot.entrants().size + depot.disponibles().size }.getOrNull(),
         ),
     )
 

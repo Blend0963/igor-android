@@ -133,10 +133,16 @@ class VivantWidget internal constructor(
     private val verrou: Boolean? = null,
     private val telephone: TelephoneLocal? = null,
     private val agendaPose: Boolean? = null,
-    private val bourse: List<work.igor.commun.bourse.LigneBourse>? = null,
+    private val bourse: List<PageBande>? = null,
 ) : GlanceAppWidget() {
     constructor() : this(null)
     override val sizeMode = SizeMode.Exact
+
+    /** Une erreur en se dessinant : le widget la dit (ErreurWidget) au lieu du message muet d'Android. */
+    override fun onCompositionError(context: android.content.Context, glanceId: androidx.glance.GlanceId, appWidgetId: Int, throwable: Throwable) {
+        android.util.Log.e("IgorWidget", "Igor", throwable)
+        work.igor.telephone.widgets.ErreurWidget.montre(context, appWidgetId, "Igor", throwable)
+    }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = donnees ?: DonneesMoments.charge(context)
@@ -146,7 +152,7 @@ class VivantWidget internal constructor(
         val agenda = agendaPose ?: EtatTelephone.agendaPose(context)
         val dessin = Dessin(context)
         // La bande Bourse : vos valeurs (relues au plus toutes les 15 min), seulement quand le widget sait quelque chose.
-        val valeurs = bourse ?: if (d is EtatVivantWidget.Pret) DonneesBourse.charge(context) else emptyList()
+        val valeurs = bourse ?: if (d is EtatVivantWidget.Pret) DonneesBourse.pages(context) else emptyList()
         provideContent {
             val page = androidx.glance.currentState<androidx.datastore.preferences.core.Preferences>()[PAGE_BOURSE] ?: 0
             ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, dessin, valeurs, page)
@@ -213,7 +219,7 @@ internal fun EnTeteB(oeil: ColorProvider, texte: String, ouvreOeil: androidx.gla
 fun ContenuVivantWidget(
     d: EtatVivantWidget, verrou: Boolean, taille: DpSize, maintenant: Long, zone: ZoneId, jeton: String,
     tel: TelephoneLocal, agendaPose: Boolean, dessin: Dessin,
-    bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(), pageBourse: Int = 0,
+    bourse: List<PageBande> = emptyList(), pageBourse: Int = 0,
 ) {
     if (d !is EtatVivantWidget.Pret) { CarteWidget(GlanceModifier.fillMaxSize()) { OuvrezIgorWidget("Igor") }; return }
     val a = VivantAffiche.de(d.liste, verrou)

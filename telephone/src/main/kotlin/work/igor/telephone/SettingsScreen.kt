@@ -103,6 +103,10 @@ class SettingsActions(
     val onMontre: (() -> Unit)? = null,
     /** « Ce qu'Igor peut faire sur ce téléphone » : un téléphone seulement (contrat téléphone-IA). */
     val onAbilities: (() -> Unit)? = null,
+    /** « Trajets en voiture » (carnet des trajets, plein) : le téléphone seulement (voiture/TrajetsPage.kt). */
+    val onTrajets: (() -> Unit)? = null,
+    /** « Les API d'Igor » (croquis 146) : un téléphone administrateur seulement (coeur/ApisPage.kt). */
+    val onApis: (() -> Unit)? = null,
 )
 
 /**
@@ -188,10 +192,12 @@ fun SettingsView(
             actions.onBoards?.let { Line("Tableaux", it) }
             actions.onDevices?.let { Line("Appareils", it) }
             actions.onReglages?.let { Line("Réglages d'Igor", it) }
+            actions.onApis?.let { Line("Les API d'Igor", it) }
             actions.onReglagesCoeur?.let { Line("Réglages du cœur", it) }
             actions.onModelesIa?.let { Line("Modèles d'IA", it) }
             actions.onMaj?.let { Line("Mises à jour", it) }
             actions.onMontre?.let { Line("La montre (Igor Connect)", it) }
+            actions.onTrajets?.let { Line("Trajets en voiture", it) }
             actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }
             val diag = info.assistant
             if (diag != null) {

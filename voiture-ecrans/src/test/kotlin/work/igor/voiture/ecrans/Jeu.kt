@@ -61,6 +61,14 @@ object Jeu {
     fun efface(reussi: Boolean, message: String, a: Long = MAINTENANT) =
         CONTACT.copy(defauts = SAIN.copy(codes = emptyList(), effacement = Effacement(reussi, message, a)))
 
+    /** Les derniers trajets du carnet : avec le téléphone (lieux, péages), puis l'autoradio seule. */
+    val TRAJETS = TrajetsCarnet(MAINTENANT - 120_000, listOf(
+        work.igor.commun.voiture.TrajetVu("t1", MAINTENANT - 5 * 3_600_000L, MAINTENANT - 5 * 3_600_000L + 11_100_000, 312.4, "Maison", "Lyon · Part-Dieu", 24.6, false, 17.2, 29.0, 84.0, true),
+        work.igor.commun.voiture.TrajetVu("t2", MAINTENANT - 30 * 3_600_000L, MAINTENANT - 30 * 3_600_000L + 1_500_000, 18.2, "Bureau", "Maison", null, false, 1.1, 2.0, 91.0, true),
+        work.igor.commun.voiture.TrajetVu("t3", MAINTENANT - 52 * 3_600_000L, MAINTENANT - 52 * 3_600_000L + 2_520_000, 41.0, null, null, 8.4, true, 2.6, null, 63.0, false),
+        work.igor.commun.voiture.TrajetVu("t4", MAINTENANT - 75 * 3_600_000L, MAINTENANT - 75 * 3_600_000L + 600_000, 6.3, null, null, null, false, 0.5, null, 100.0, false),
+    ))
+
     val CARNET = CarnetVu(
         a = MAINTENANT - 3_600_000L, km = 123_456,
         echeances = listOf(

@@ -16,6 +16,8 @@
     <!-- La position suivie par la connexion permanente (Android 14 et plus), si elle est activée et autorisée. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Croquis 145 : la synchronisation de la montre tenue ; l'exemption est proposée dans le Diagnostic de la montre. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Les messages d'Igor (demandée depuis les réglages, Android 13 et plus). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Les ordres : allumer l'écran, remettre Igor devant. -->
@@ -161,6 +163,8 @@
              Loisirs et homelab, Météo et Maison sont retirés : leurs récepteurs restent, cachés de la liste (widget_retire),
              pour qu'un widget déjà posé dise « posez le widget Igor ». -->
         <receiver android:name=".RetourAgenda" android:exported="false" />
+        <!-- Les boutons de la fin de trajet (Terminer, Je repars, Reprendre) : intents explicites de l'application seulement. -->
+        <receiver android:name=".voiture.GestesTrajet" android:exported="false" />
         <receiver android:name=".widgets.VivantReceiver" android:exported="false" android:label="@string/widget_vivant">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_vivant" />

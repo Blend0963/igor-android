@@ -97,7 +97,7 @@ class EtatGuidageTest {
         val e = etat()
         e.destinationPosee("Gare", 48.8, 2.2, t0)
         e.gesteRefuse(t0 + 100)
-        assertEquals("Destination : Gare — posez le téléphone sur le socle : c'est sa carte qui calcule l'itinéraire.", e.vue(Ambiance(t0 + 200)).attente)
+        assertEquals("Destination : Gare — le téléphone n'est pas vu dans la voiture : reliez-le en Bluetooth à l'autoradio, sa carte calcule l'itinéraire.", e.vue(Ambiance(t0 + 200)).attente)
     }
 
     @Test fun `phone away and no trip, on the road with the street and the town`() {
@@ -117,7 +117,7 @@ class EtatGuidageTest {
         assertEquals("Vers Maison", v.interrompu!!.vers)
         assertEquals("La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…).", v.interrompu!!.raison)
         assertTrue(v.waze); assertFalse(v.frise); assertEquals(Trames.MAISON, v.relaisVoulu); assertNull(v.trame)
-        assertEquals("Le téléphone a quitté le socle : sa carte ne guide plus.", e.vue(Ambiance(t0 + 21_000, telephonePresent = false)).interrompu!!.raison)
+        assertEquals("Le téléphone n'est plus relié en Bluetooth : sa carte ne guide plus.", e.vue(Ambiance(t0 + 21_000, telephonePresent = false)).interrompu!!.raison)
         assertEquals("L'autoradio calcule l'itinéraire pour reprendre le guidage…", e.vue(Ambiance(t0 + 21_000, relais = EtatRelais.Calcule)).interrompu!!.raison)
         assertNull(e.vue(Ambiance(t0 + 21_000, relaisPermis = false)).relaisVoulu)
     }
@@ -151,7 +151,7 @@ class EtatGuidageTest {
         e.recoit(Trames.guidee(2), t0 + 40_000)
         val retour = e.vue(Ambiance(t0 + 40_000, relais = relais))
         assertEquals(EtatColonne.Guide, retour.etat); assertNull(retour.relaisVoulu)
-        assertEquals("✓ téléphone sur le socle · sa carte reprend le guidage vers Maison", retour.bandeauRetour)
+        assertEquals("✓ téléphone relié · sa carte reprend le guidage vers Maison", retour.bandeauRetour)
         assertNotNull(e.vue(Ambiance(t0 + 45_000)).bandeauRetour)
         e.recoit(Trames.guidee(3), t0 + 46_000)
         assertNull(e.vue(Ambiance(t0 + 46_500)).bandeauRetour)

@@ -107,6 +107,24 @@ class GuidageDeFondTest {
     private fun TestScope.session(etat: ExplorerEtat, m: Moteur, positions: MutableList<Boolean>, fins: IntArray) =
         SessionGuidage(etat, backgroundScope, m.lance, positionDeFond = { positions += it }, surFin = { fins[0]++ })
 
+    @Test fun uneSessionIgorSportNeTouchePasAuGuidageDExplorer() = runTest {
+        // Explorer guide : son résumé est publié, son arrêt branché.
+        val r = GuidageEnCours.resume("Le bureau", null)
+        GuidageEnCours.publie(r)
+        val arretExplorer: () -> Unit = {}
+        GuidageEnCours.arrete = arretExplorer
+        // Igor Sport s'ouvre (pas de guidage) puis se ferme : ni « pas de guidage », ni arrêt pris, ni effacé.
+        val s = SessionGuidage(ExplorerEtat(), backgroundScope, Moteur().lance, publieGuidage = false)
+        val c = CarteFactice()
+        s.attache(c); s.demarre(); runCurrent()
+        assertSame(r, GuidageEnCours.resume.value)
+        assertSame(arretExplorer, GuidageEnCours.arrete)
+        s.detache(c); runCurrent()
+        assertTrue(s.finie)
+        assertSame(r, GuidageEnCours.resume.value)
+        assertSame(arretExplorer, GuidageEnCours.arrete)
+    }
+
     @Test fun lEcranPartiSansGuidageLaSessionSeTermine() = runTest {
         val etat = ExplorerEtat(); val m = Moteur(); val pos = mutableListOf<Boolean>(); val fins = intArrayOf(0)
         val s = session(etat, m, pos, fins)

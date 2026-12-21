@@ -96,6 +96,7 @@ object Conversions {
         dernierTrajet = c.dernierTrajet?.let { t -> t.fin?.let { DernierTrajetVu(it, t.distanceKm, t.dureeMin?.roundToInt(), t.litres, t.eur) } },
         gestes = c.gestes.mapNotNull { g -> GesteCarnet.entries.firstOrNull { it.mot == g.mot } },
         recalage = c.recalage,
+        plein = c.plein,
         roule = (km?.depuisLecture ?: 0.0).roundToInt().coerceAtLeast(0),
         recalageEnAttente = km?.recalageEnAttente,
     )

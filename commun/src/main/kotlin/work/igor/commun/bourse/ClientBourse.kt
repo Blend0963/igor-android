@@ -163,6 +163,25 @@ class ClientBourse(private val porte: Porte) {
         return LectureBourse.favoris(a.body) ?: throw SiteException(200, "La réponse du site est illisible.")
     }
 
+    /** Le portefeuille (propriétaire d'Igor seulement : 403 sinon). */
+    suspend fun portefeuille(): Portefeuille = lis("$BASE/portefeuille", LecturePortefeuille::portefeuille)
+
+    /** Le portefeuille et le corps lu (le widget garde le corps, relu par [LecturePortefeuille.portefeuille]). */
+    suspend fun portefeuilleEtCorps(): Pair<Portefeuille, String> {
+        val a = porte.appel("GET", "$BASE/portefeuille", null)
+        if (a.status != 200) throw refus(a)
+        return (LecturePortefeuille.portefeuille(a.body) ?: throw SiteException(200, "La réponse du site est illisible.")) to a.body
+    }
+
+    /** Écrit tout le portefeuille (8 lignes au plus, parmi les valeurs suivies) ; rend celui que le site a calculé. */
+    suspend fun enregistrePortefeuille(lignes: List<LignePortefeuille>): Portefeuille {
+        if (lignes.size > LectureBourse.FAVORIS_MAX) throw SiteException(400, "Huit valeurs au plus.")
+        if (!lignes.all(LecturePortefeuille::valide)) throw SiteException(400, "Parts et prix doivent être des nombres positifs.")
+        val a = porte.appel("PUT", "$BASE/portefeuille", LecturePortefeuille.corps(lignes).toByteArray())
+        if (a.status != 200) throw refus(a)
+        return LecturePortefeuille.portefeuille(a.body) ?: throw SiteException(200, "La réponse du site est illisible.")
+    }
+
     private suspend fun <T> lis(chemin: String, lecteur: (String) -> T?): T {
         val a = porte.appel("GET", chemin, null)
         if (a.status != 200) throw refus(a)
@@ -175,7 +194,11 @@ class ClientBourse(private val porte: Porte) {
         fun refus(a: Answer): SiteException {
             val mot = ClientMontre.mot(a.body)
             val phrase = when (a.status) {
-                400 -> if (mot == "liste refusée") "Cette liste ne peut pas être gardée." else "Demande illisible."
+                400 -> when (mot) {
+                    "liste refusée" -> "Cette liste ne peut pas être gardée."
+                    "portefeuille refusé" -> "Ce portefeuille ne peut pas être gardé (valeurs suivies seulement, nombres positifs)."
+                    else -> "Demande illisible."
+                }
                 401 -> "Ce téléphone n'a pas le droit de lire la bourse."
                 403 -> if (mot == "réservé au propriétaire d'Igor") "Seul le propriétaire d'Igor change les valeurs suivies." else "Ce téléphone n'a pas le droit de lire la bourse."
                 404 -> "Valeur inconnue (ou site trop ancien)."

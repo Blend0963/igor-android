@@ -27,7 +27,9 @@ data class Element(val id: String, val sorte: Sorte, val a: Long, val heureDoute
 enum class Sorte(val mot: String) {
     Trajet("trajet"), Defauts("defauts"), Effacement("effacement"), Geste("geste"),
     /** Le kilométrage recalé sur l'autoradio (`{km}`), que le site règle dans Home Assistant. */
-    Kilometrage("kilometrage");
+    Kilometrage("kilometrage"),
+    /** Le plein saisi sur l'autoradio (`{litres, prix_litre?, km}`), que le site donne au script de la maison (croquis 147). */
+    Plein("plein");
 
     companion object { fun de(mot: String?): Sorte? = entries.firstOrNull { it.mot == mot } }
 }
@@ -235,6 +237,18 @@ object Elements {
     /** Le kilométrage saisi pour recaler celui de la maison : `{km}`, de 0 à [KM_MAX] ; null au-delà. */
     fun kilometrage(km: Int, a: Long, douteuse: Boolean = Heures.douteuse(a), id: String = nouvelId()): Element? =
         if (km !in 0..KM_MAX) null else Element(id, Sorte.Kilometrage, a, douteuse, Charges.objet("{\"km\":$km}"))
+
+    /**
+     * Le plein saisi : `{litres: 0,1..100, prix_litre?: 0..4, km: 0..999 999}` (les bornes du script de la maison) ;
+     * null hors bornes. Les litres au centième, le prix au millième.
+     */
+    fun plein(litres: Double, prixLitre: Double?, km: Int, a: Long, douteuse: Boolean = Heures.douteuse(a), id: String = nouvelId()): Element? {
+        if (!litres.isFinite() || litres < 0.1 || litres > 100 || km !in 0..999_999) return null
+        if (prixLitre != null && (!prixLitre.isFinite() || prixLitre < 0 || prixLitre > 4)) return null
+        val l = "%.2f".format(Locale.ROOT, litres).toDouble()
+        val prix = prixLitre?.let { ",\"prix_litre\":" + "%.3f".format(Locale.ROOT, it).toDouble() }.orEmpty()
+        return Element(id, Sorte.Plein, a, douteuse, Charges.objet("{\"litres\":$l$prix,\"km\":$km}"))
+    }
 
     fun nouvelId(): String = ByteArray(16).also { hasard.nextBytes(it) }.joinToString("") { "%02x".format(it) }
 

@@ -34,7 +34,7 @@ import work.igor.voiture.ecrans.route.PictoTrace
 import work.igor.voiture.ecrans.route.TracesRoute
 
 /** Le pictogramme d'un lanceur : celui de son genre (jamais un logo), ou celui de l'écran d'Igor. */
-internal fun traceLanceur(v: LanceurVu): String = when (val l = v.lanceur) {
+internal fun traceLanceur(v: LanceurVu): String = v.picto?.trace ?: when (val l = v.lanceur) {
     is Lanceur.Application -> icone(v.genre ?: GenreApplication.Autre).trace
     is Lanceur.Ecran -> when (l.ecran) {
         EcranLanceur.Telephone -> Icone.Telephone.trace

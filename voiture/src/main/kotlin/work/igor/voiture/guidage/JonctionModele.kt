@@ -268,6 +268,9 @@ object JonctionModele {
         var a = vise
         // La sortie : le vrai bras le plus proche de l'angle du virage.
         if (brasLus.isNotEmpty()) bras0.toList().forEach { b -> if (abs(b - vise) < abs(a - vise) || (a == vise && a !in bras0)) a = b }
+        // Sans les bras lus (le téléphone ne les envoie pas) : le virage prend la branche du carrefour la plus proche, à
+        // 45° près ; sinon le tracé partait sur une cinquième route et coupait la transversale (retour du 20 décembre 2026).
+        else bras0.minByOrNull { abs(it - vise) }?.takeIf { abs(it - vise) <= 45 }?.let { a = it }
         if (a !in bras0) bras0 += a
         val chaussees = (bras0 + 180.0).map { b -> bras(b, if (b == 180.0) J + 10 else 160.0, 2.0) }
         val d = dir(a)
@@ -429,12 +432,18 @@ object JonctionModele {
         val anneau = m.ilot?.let { it.rayon + LW * 2 } ?: (LW * 2)
         val portee = anneau + 30
         val pts = m.trace.filter { hypot(it.x - c.x, it.z - c.z) <= portee } + m.sorties +
-            listOf(Pt(c.x - anneau, c.z - anneau), Pt(c.x + anneau, c.z + anneau))
+            listOf(Pt(c.x - anneau, c.z - anneau), Pt(c.x + anneau, c.z + anneau)) +
+            // Un carrefour : chaque route sur 20 m, pour qu'il ne soit plus collé en haut, la route d'en face coupée
+            // (retour du 20 décembre 2026).
+            (if (m.ilot == null) m.chaussees.mapNotNull { ch -> ch.axe.lastOrNull { hypot(it.x - c.x, it.z - c.z) <= BRAS_DESSUS_M } } else emptyList())
         val x0 = pts.minOf { it.x } - LW; val x1 = pts.maxOf { it.x } + LW
         val z0 = pts.minOf { it.z } - LW; val z1 = pts.maxOf { it.z } + LW
         val k = minOf((BAS_DE_VUE - HAUT_DESSUS) / (z1 - z0), (1 - 2 * MARGE_DESSUS) * aspect / (x1 - x0))
         return CadreDessus((x0 + x1) / 2, (z0 + z1) / 2, k)
     }
+
+    /** La longueur de chaque route d'un carrefour gardée dans le plan de dessus (m). */
+    const val BRAS_DESSUS_M = 20.0
 
     /** La marge de chaque côté du plan de dessus (part de la largeur). */
     const val MARGE_DESSUS = 0.08

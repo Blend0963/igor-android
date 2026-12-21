@@ -2,6 +2,8 @@ package work.igor.explorer.ecrans.etat
 
 import work.igor.commun.guidage.PontGuidage
 import work.igor.commun.guidage.HorsVoiture
+import work.igor.commun.guidage.ItineraireGarde
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -117,8 +119,13 @@ class Navigation(
     private val horloge: () -> Long = System::currentTimeMillis,
     private val heure: (Long) -> String = { Formats.heure(it) },
     private val prochainDepart: (suspend () -> ProchainDepart?)? = SourceGuidage.prochainDepart,
+    /**
+     * Le moteur d'Explorer (vrai) ou celui d'Igor Sport (faux) : seul celui d'Explorer parle à l'autoradio, reçoit ses
+     * gestes, garde l'itinéraire en voiture et répond à « Fin de trajet » (retour du 20 décembre 2026).
+     */
+    private val principal: Boolean = true,
     /** Le guidage publié à l'autoradio (PublicationGuidage.kt) : il ne fait rien tant que le téléphone n'est pas dans la voiture. */
-    private val publication: PublicationGuidage = PublicationGuidage(etat, horloge = horloge),
+    private val publication: PublicationGuidage = PublicationGuidage(etat, horloge = horloge, autoradio = principal),
     /** La vitesse réelle (m/s) lue sur la prise OBD, pour l'estime dans un tunnel ; null si inconnue. */
     private val vitesseReelle: () -> Double? = { SourceGuidage.vitesseReelle?.invoke() },
     /** Le téléphone est dans la voiture (Bluetooth ou socle) : la pause et la reprise du guidage (croquis 144). */
@@ -129,6 +136,10 @@ class Navigation(
     /** Croquis 144, n° 3 et 4 : la pause hors de la voiture, la reprise au retour. */
     private val horsVoiture = HorsVoiture()
     private var repriseAuProchain = false
+    /** Croquis 154 : l'itinéraire gardé (écrit à [gardeeA]) ; la reprise tentée une fois par montée dans la voiture. */
+    private var gardee: Destination? = null
+    private var gardeeA = 0L
+    private var repriseTentee = false
     private val it_ = etat.itineraires
     /** Le calage sur la route (CalageRoute), qui nourrit le repère et dit au guidage sur quelle route l'on roule. */
     private val caleur = Caleur(carte)
@@ -236,6 +247,8 @@ class Navigation(
                         if (g != null && d != null && Geodesie.distance(d.position, g.destination.position) < 1) {
                             etat.carte.position.value?.let { p -> recalcule(this, p.point, quiet = false, nouvelle = d) }
                         } else {
+                            // Une autre arrivée : l'itinéraire d'avant n'a plus à revenir.
+                            if (g != null) oublieItineraire()
                             if (g != null || transports.actif) arrete(silencieux = true)
                             calcul?.cancel(); calcul = launch { calcule() }
                         }
@@ -247,7 +260,7 @@ class Navigation(
                     is OrdreGuidage.VersStation -> versLaStation(o.ligne)
                     OrdreGuidage.Choisi -> if (options.isNotEmpty() && !gu.actif.value && it_.mode.value != ModeTrajet.TRANSPORTS) lanceDepart(this)
                     OrdreGuidage.Attendre -> {}
-                    OrdreGuidage.Annuler -> if (!gu.actif.value) { calcul?.cancel(); options = emptyList(); videChoix() }
+                    OrdreGuidage.Annuler -> if (!gu.actif.value) { calcul?.cancel(); options = emptyList(); videChoix(); oublieItineraire() }
                 }
             }
         }
@@ -257,7 +270,8 @@ class Navigation(
         launch { combine(etat.carte.suivi, etat.carte.camera) { s, _ -> s }.collect { s -> if (!s) doigtA = horloge() } }
         // La feuille des itinéraires quittée (hors écran déporté) : plus de départ automatique.
         // Sur le socle, tant qu'un autoradio écoute (l'écran déporté) : la flèche toujours, même sans trajet (demande du 18 décembre).
-        launch { combine(gu.autoradioEcoute, etat.trajetEnCours.debut) { e, d -> e && d != null }.collect { surLeSocle = it; majRepere() } }
+        // Relié à la voiture (demande du 20 décembre 2026) : la flèche, même sans trajet ni autoradio qui écoute.
+        launch { etat.trajetEnCours.debut.map { it != null }.distinctUntilChanged().collect { surLeSocle = it; majRepere() } }
         launch { etat.panneaux.ouvert.collect { if (it != Panneau.ITINERAIRES && !publication.deporte) arreteDepart() } }
         launch {
             etat.touches.collect { t ->
@@ -273,6 +287,12 @@ class Navigation(
             it_.demandeExterieure.collect {
                 if (it != null) { if (gu.actif.value) it_.demandeExterieure.value = null else it_.prendsDemandeExterieure() }
             }
+        }
+        // « Fin de trajet » ou « Terminer » (le téléphone) : le guidage s'arrête et l'itinéraire gardé est oublié.
+        if (principal) {
+            val finDeTrajet: () -> Unit = { memoire.ecris(ItineraireGarde.CLE, ""); it_.arreter() }
+            SourceGuidage.arreteGuidage = finDeTrajet
+            launch { try { awaitCancellation() } finally { if (SourceGuidage.arreteGuidage === finDeTrajet) SourceGuidage.arreteGuidage = null } }
         }
         launch { while (true) { chaqueSeconde(); delay(1000) } }
         launch { while (true) { delay(1000); estimeSansGps(this) } }
@@ -501,6 +521,13 @@ class Navigation(
         limiteur.nouveauTrajet()
         val voiture = o.route.mode == "car"
         guide = Guide(Parcours(o.route), d, debutTrajet, voiture, dits)
+        // La part du téléphone pour le carnet des trajets : en voiture seulement ; un nouveau départ ferme la précédente.
+        finitPart(arrive = false)
+        val nomPart = d.nom.takeIf { it.isNotBlank() && it != "destination" }
+        // Le suivi des trajets du téléphone tient le trajet quand le téléphone est dans la voiture ; sinon, la part du guidage.
+        suiviTenu = voiture && runCatching { SourceGuidage.suivi?.guidage(nomPart, o.route.peageEur, o.route.garesPeage) }.getOrNull() == true
+        partTelephone = if (voiture && !suiviTenu) work.igor.commun.voiture.PartGuidee(nomPart, o.route.peageEur, o.route.garesPeage) else null
+        arriveeVue = false
         estime.oublie()
         long = longsChoix[indice]
         meteo = null
@@ -571,7 +598,24 @@ class Navigation(
     private var destinationEcrite = false
     private var aChercher = false
 
+    /** La part du téléphone du trajet guidé en cours (carnet des trajets) ; null : pas en voiture. */
+    private var partTelephone: work.igor.commun.voiture.PartGuidee? = null
+    private var arriveeVue = false
+    /** Le suivi des trajets du téléphone tient ce trajet guidé. */
+    private var suiviTenu = false
+
+    /** La part du trajet guidé part au carnet (par l'application), une seule fois. */
+    private fun finitPart(arrive: Boolean) {
+        if (suiviTenu) { suiviTenu = false; runCatching { SourceGuidage.suivi?.fini(arrive) } }
+        val p = partTelephone ?: return
+        partTelephone = null
+        p.termine(horloge(), arrive)?.let { part -> runCatching { SourceGuidage.finDeTrajet?.invoke(part) } }
+    }
+
     private fun arrete(silencieux: Boolean = false) {
+        finitPart(arriveeVue)
+        // Arrivé, ou arrêté par la personne : le trajet est fini, l'itinéraire ne reviendra pas (croquis 154).
+        if (!silencieux) oublieItineraire()
         gu.confirmeArret.value = false
         if (guide == null && !gu.actif.value) { videChoix(); return }
         // La destination de la voiture n'est effacée côté site que si un guidage l'y avait écrite.
@@ -632,6 +676,8 @@ class Navigation(
         if (cale != null && estimeeMontree) { if (!cale.cale && !enVoiture) carte.positionCalee(null); estimeeMontree = false }
         // Un relevé impossible pour une voiture (GardeVoiture) : la flèche ne le suit pas (Caleur), le tracé pâli non plus.
         val jete = cale?.sorte == SorteGarde.JETEE
+        // Le tracé du carnet : les vrais relevés seulement, pas ceux que la garde de la voiture a jetés.
+        if (!estimee && !jete) partTelephone?.position(p.point, p.instant)
         if (transports.actif) { if (!estimee) enTransports(p, portee); return }
         val g = guide ?: return
         val maintenant = horloge()
@@ -657,7 +703,7 @@ class Navigation(
         // La limitation : celle de la route, sinon celle de TomTom (car_limit), bornée.
         val voiture = option?.route?.mode == "car"
         if (voiture) {
-            if (tour.limiteRoute == null && geo != null && !limiteEnCours && limiteur.doitDemander(maintenant, p.point)) {
+            if (tour.limiteRoute == null && geo != null && !limiteEnCours && limiteur.doitDemander(maintenant, p.point, vitesse)) {
                 limiteEnCours = true
                 portee.launch {
                     val v = runCatching { LectureGuidage.limite(geo.appel("car_limit", buildJsonObject {
@@ -699,7 +745,7 @@ class Navigation(
                 aEcrire = it_.destination.value?.let { d -> DestinationTexte.ecris(d.copy(eviter = option?.evite.orEmpty().filter { it in setOf("motorways", "tollRoads", "ferries") })) }
                 recalcule(portee, p.point, quiet = true)
             }
-            Evenement.ARRIVEE -> portee.launch { delay(4000); if (guide === g) arrete() }
+            Evenement.ARRIVEE -> { arriveeVue = true; if (suiviTenu) runCatching { SourceGuidage.suivi?.arrivee() }; portee.launch { delay(4000); if (guide === g) arrete() } }
             Evenement.PARKINGS -> portee.launch { parkings(g.destination) }
             Evenement.PAUSE -> {
                 gu.pause.value = "Vous roulez depuis près de 2 heures · une pause ?"
@@ -876,9 +922,10 @@ class Navigation(
         when (horsVoiture.tic(t, enAuto, runCatching(enVoiture).getOrDefault(false), dernier?.vitesse ?: vitesse)) {
             HorsVoiture.Suite.PAUSE -> { gu.horsVoiture.value = true; montre("Guidage en pause · il reprendra dans la voiture", 10_000) }
             HorsVoiture.Suite.REPRISE -> { gu.horsVoiture.value = false; repriseAuProchain = true; runCatching(ouvreCarte) }
-            HorsVoiture.Suite.ABANDON -> { gu.horsVoiture.value = false; arrete(silencieux = true) }
+            HorsVoiture.Suite.ABANDON -> { gu.horsVoiture.value = false; oublieItineraire(); arrete(silencieux = true) }
             HorsVoiture.Suite.RIEN -> if (!enAuto && gu.horsVoiture.value) gu.horsVoiture.value = false
         }
+        gardeItineraire(t, enAuto)
         // En guidage, la carte revient derrière la voiture 8 s après le dernier geste ; hors guidage, jamais (bouton de position).
         if (gu.actif.value && !etat.carte.suivi.value && (doigtA ?: t) + REPRISE_MS <= t) { if (transports.actif) etat.carte.suivre() else etat.carte.vueGuidage() }
         // Sous terre, sans bon relevé depuis un moment : le trajet en transports avance d'après les horaires.
@@ -905,6 +952,28 @@ class Navigation(
             if (m == null) relecture.echec() else if (guide === gm) { meteo = m; gm.meteo = m }
         }
     }
+
+    /**
+     * Croquis 154 : en guidage en voiture, l'itinéraire (destination, étapes) est gardé, réécrit à chaque changement et
+     * toutes les 5 min ; sans guidage, de retour dans la voiture, il revient (une fois par montée), recalculé d'ici.
+     */
+    private fun gardeItineraire(t: Long, enAuto: Boolean) {
+        if (!principal) return
+        if (enAuto) {
+            val d = it_.destination.value ?: return
+            if (d != gardee || t - gardeeA >= GARDE_REECRIT_MS || t < gardeeA) { gardee = d; gardeeA = t; memoire.ecris(ItineraireGarde.CLE, ItineraireGarde.ecris(d, t)) }
+            return
+        }
+        if (!runCatching(enVoiture).getOrDefault(false)) { repriseTentee = false; return }
+        if (repriseTentee || gu.actif.value || guide != null || transports.actif || it_.destination.value != null || it_.enCours.value) return
+        repriseTentee = true
+        val d = ItineraireGarde.lis(memoire.lis(ItineraireGarde.CLE), t) ?: return
+        montre("Itinéraire repris vers ${d.nom}", 8000)
+        it_.reprends(d)
+        runCatching(ouvreCarte)
+    }
+
+    private fun oublieItineraire() { if (!principal) return; gardee = null; gardeeA = 0L; memoire.ecris(ItineraireGarde.CLE, "") }
 
     private fun montre(texte: String, ms: Long) { gu.message.value = texte; messageJusqua = horloge() + ms }
 
@@ -1023,6 +1092,7 @@ class Navigation(
         const val CARBURANT = "carburant"
         const val MODE = "mode"
         const val EVITES = "evites"
+        const val GARDE_REECRIT_MS = 5 * 60_000L
         /** Le tracé parcouru : le turquoise de la route, éteint (croquis 116). */
         const val BLEU_PALI = "#3A7298"
     }

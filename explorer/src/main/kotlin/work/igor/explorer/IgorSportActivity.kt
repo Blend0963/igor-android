@@ -214,6 +214,17 @@ class IgorSportActivity : ComponentActivity(), ActionsExplorer {
 
     override suspend fun scanne(): String? = LecteurCodeBarre.lis(this)
 
+    override fun envoieGpx(): Boolean = runCatching {
+        startActivity(Intent().setClassName(packageName, work.igor.commun.montre.EcransTelephone.ENVOI_GPX)); true
+    }.getOrDefault(false)
+
+    override fun ajoutePhotos(seance: String, debut: Long, dureeS: Int, deja: List<String>): Boolean = runCatching {
+        val e = work.igor.commun.montre.EcransTelephone
+        startActivity(Intent().setClassName(packageName, e.PHOTOS).putExtra(e.EXTRA_SEANCE, seance).putExtra(e.EXTRA_DEBUT, debut)
+            .putExtra(e.EXTRA_DUREE, dureeS).putExtra(e.EXTRA_DEJA, deja.toTypedArray()))
+        true
+    }.getOrDefault(false)
+
     private fun ouvre(activite: String) {
         runCatching {
             startActivity(Intent().setClassName(packageName, activite).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))

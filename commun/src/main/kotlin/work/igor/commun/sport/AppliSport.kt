@@ -198,7 +198,7 @@ interface SportPourAppli {
     suspend fun territoire(): Territoire?
     suspend fun ecrisObjectif(n: Int?)
     suspend fun logo(marque: String): ByteArray?
-    /** Les marques connues de Wikidata qui commencent comme [debut] (2 lettres au moins). */
+    /** Les marques de la base d'Igor qui commencent comme [debut] (2 lettres au moins). */
     suspend fun marques(debut: String): List<MarqueProposee>
     /** Le produit d'un code-barres lu, ou null (« Pas trouvé ») ; seul le numéro part. */
     suspend fun produit(code: String): ProduitTrouve?
@@ -206,6 +206,38 @@ interface SportPourAppli {
     suspend fun mot(seance: String): work.igor.commun.montre.MotIgor? = null
     /** Le territoire que la séance a découvert la première ; null : inconnu. */
     suspend fun gain(seance: String): work.igor.commun.montre.GainTerritoire? = null
+    /** Les Sorties (croquis 145 D), par la porte de la carte ; null : pas appairé (captures). */
+    val sorties: work.igor.commun.sorties.ClientSorties? get() = null
+
+    /* ----- Ce que faisait l'onglet Sport (demande du 20 décembre 2026) ; sans corps : rien (captures, essais) ----- */
+
+    /** Les activités remarquées seules par la montre ces 14 derniers jours. */
+    suspend fun detections(): work.igor.commun.montre.Detections = work.igor.commun.montre.Detections()
+    /** Renomme et range une séance ; rend ce que le site a gardé (nom, catégorie). */
+    suspend fun renomme(id: String, nom: String?, categorie: work.igor.commun.montre.Categorie): Pair<String?, work.igor.commun.montre.Categorie> =
+        throw work.igor.commun.SiteException(503, "Pas de site.")
+    /** Efface une séance pour de bon. */
+    suspend fun efface(id: String): Unit = throw work.igor.commun.SiteException(503, "Pas de site.")
+    /** Le bilan d'une année ; null : un site d'avant. */
+    suspend fun bilan(annee: Int): work.igor.commun.montre.BilanMontre? = null
+    /** Les photos de la sortie gardées par le site. */
+    suspend fun photos(seance: String): List<work.igor.commun.montre.PhotoSite> = emptyList()
+    suspend fun photo(seance: String, pid: String): ByteArray? = null
+    suspend fun retirePhoto(seance: String, pid: String): Unit = throw work.igor.commun.SiteException(503, "Pas de site.")
+
+    /* ----- Le casier, partie 2 (20 décembre 2026) : sets, équipement d'une séance, set prévu, base de marques ----- */
+
+    suspend fun sets(): List<work.igor.commun.montre.SetMateriel> = emptyList()
+    suspend fun ecrisSets(l: List<work.igor.commun.montre.SetMateriel>): Unit = throw work.igor.commun.SiteException(503, "Pas de site.")
+    /** L'équipement d'une séance ; null : inconnu, ou un site d'avant. */
+    suspend fun equipement(seance: String): work.igor.commun.montre.EquipementSeance? = null
+    suspend fun choisisEquipement(seance: String, set: String?, objets: List<String>?): work.igor.commun.montre.EquipementSeance =
+        throw work.igor.commun.SiteException(503, "Pas de site.")
+    suspend fun setPrevu(jour: java.time.LocalDate, sport: work.igor.commun.montre.Categorie): String? = null
+    suspend fun prendsSet(jour: java.time.LocalDate, sport: work.igor.commun.montre.Categorie, set: String?): Unit =
+        throw work.igor.commun.SiteException(503, "Pas de site.")
+    /** Les marques de la base d'Igor pour une sorte de matériel (`GestesCasier.sorte`) ; sans sorte : toutes. */
+    suspend fun marquesDe(debut: String, sorte: String?): List<MarqueProposee> = marques(debut)
 }
 
 class SportDuSite(private val porte: Porte) : SportPourAppli {
@@ -223,10 +255,32 @@ class SportDuSite(private val porte: Porte) : SportPourAppli {
     override suspend fun logo(marque: String) = sport.logo(marque)
     override suspend fun mot(seance: String) = sport.mot("seance", seance)
     override suspend fun gain(seance: String) = sport.gainSeance(seance)
+    override val sorties = work.igor.commun.sorties.ClientSorties(porte)
+    private val photosSite = work.igor.commun.montre.ClientPhotos(porte)
 
-    override suspend fun marques(debut: String): List<MarqueProposee> {
+    override suspend fun detections() = java.time.LocalDate.now().let { montre.detections(it.minusDays(13), it) }
+    override suspend fun renomme(id: String, nom: String?, categorie: work.igor.commun.montre.Categorie) = montre.renomme(id, nom, categorie)
+    override suspend fun efface(id: String) = montre.efface(id)
+    override suspend fun bilan(annee: Int) = sport.bilan(annee)
+    override suspend fun photos(seance: String) = photosSite.liste(seance)
+    override suspend fun photo(seance: String, pid: String) = photosSite.octets(seance, pid)
+    override suspend fun retirePhoto(seance: String, pid: String) = photosSite.retire(seance, pid)
+
+    private val casierSets = work.igor.commun.montre.ClientCasier(porte)
+    override suspend fun sets() = casierSets.sets()
+    override suspend fun ecrisSets(l: List<work.igor.commun.montre.SetMateriel>) = casierSets.ecrisSets(l)
+    override suspend fun equipement(seance: String) = casierSets.equipement(seance)
+    override suspend fun choisisEquipement(seance: String, set: String?, objets: List<String>?) = casierSets.choisisEquipement(seance, set, objets)
+    override suspend fun setPrevu(jour: java.time.LocalDate, sport: work.igor.commun.montre.Categorie) = casierSets.setPrevu(jour, sport)
+    override suspend fun prendsSet(jour: java.time.LocalDate, sport: work.igor.commun.montre.Categorie, set: String?) = casierSets.prendsSet(jour, sport, set)
+
+    override suspend fun marques(debut: String): List<MarqueProposee> = marquesDe(debut, null)
+
+    /** La base de marques d'Igor (igor-geo, 20 décembre 2026) : plus la recherche libre de Wikidata. */
+    override suspend fun marquesDe(debut: String, sorte: String?): List<MarqueProposee> {
         val q = debut.trim().take(60).takeIf { it.length >= 2 } ?: return emptyList()
-        return lis("/site/app/geo/marque/cherche?q=" + java.net.URLEncoder.encode(q, "UTF-8"))?.let(LecturesCasier::marques) ?: emptyList()
+        val filtre = sorte?.takeIf { Regex("^[a-z]{2,20}$").matches(it) }?.let { "&sorte=$it" } ?: ""
+        return lis("/site/app/geo/marque/cherche?q=" + java.net.URLEncoder.encode(q, "UTF-8") + filtre)?.let(LecturesCasier::marques) ?: emptyList()
     }
 
     override suspend fun produit(code: String): ProduitTrouve? {

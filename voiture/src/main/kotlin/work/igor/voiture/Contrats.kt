@@ -117,6 +117,11 @@ data class Trajet(
     /** Les meilleurs temps de la voiture, tous trajets confondus (gardés sur l'appareil, jamais envoyés). */
     val best0to100Seconds: Double? = null,
     val best80to120Seconds: Double? = null,
+    /** Le temps (secondes) en accélération vive, en freinage appuyé, au-dessus de 2 800 tr/min, au-dessus de 130 km/h. */
+    val sharpAccelSeconds: Double = 0.0,
+    val firmBrakeSeconds: Double = 0.0,
+    val highRpmSeconds: Double = 0.0,
+    val fastSeconds: Double = 0.0,
 ) {
     /** Du départ à l'arrivée, arrêts compris. */
     val durationSeconds: Double get() = (endMs - startMs) / 1000.0
@@ -128,13 +133,18 @@ data class Trajet(
     val idlePercent: Double get() = if (engineSeconds > 0) idleSeconds / engineSeconds * 100 else 0.0
 
     /**
-     * La note de conduite sur 100 : les événements pèsent par 10 km (un freinage brusque sur un petit trajet ne
-     * l'enfonce pas), et le ralenti ne compte qu'au-delà de 20 % du trajet.
+     * La note de conduite sur 100. Les événements brusques pèsent par 10 km (un freinage brusque sur un petit trajet
+     * ne l'enfonce pas) ; puis la part du temps de conduite (une minute au moins) passée en accélération vive
+     * (3 points par %), en freinage appuyé (4), au-dessus de 2 800 tr/min (1) et de 130 km/h (½) ; le ralenti ne
+     * compte qu'au-delà de 20 % du trajet.
      */
     val ecoScore: Int
         get() {
             val par10Km = max(distanceKm / 10, 1.0)
+            val conduite = max(drivingSeconds, 60.0)
+            fun part(s: Double) = s / conduite * 100
             val perdu = (harshAccelerations * 6 + harshBrakings * 8 + overRevs * 4 + coldOverRevs * 6) / par10Km +
+                part(sharpAccelSeconds) * 3 + part(firmBrakeSeconds) * 4 + part(highRpmSeconds) + part(fastSeconds) / 2 +
                 max(0.0, idlePercent - 20) / 2
             return (100 - perdu).coerceIn(0.0, 100.0).toInt()
         }

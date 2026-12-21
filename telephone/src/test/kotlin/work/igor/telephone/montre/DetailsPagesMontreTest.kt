@@ -79,4 +79,15 @@ class DetailsPagesMontreTest {
         assertTrue(salle.keys.none { it in setOf("distance", "allure moyenne", "vitesse moyenne", "montée", "pouls moyen", "tours") })
         assertEquals("310 kcal", salle["calories"])
     }
+
+    @Test fun `what the watch computed for the session, a dash when it gave nothing, no line for an old session`() {
+        val s = Seance("s", "course", t(5, 9, 58), 3_420, teAerobie = 3.4, recuperationH = 18, flux = Flux(t = emptyList()))
+        val c = tousLesChiffres(s, SeanceResume("s", "course", s.debut, s.dureeS), zone).toMap()
+        assertEquals("3,4", c["Training Effect aérobie"])
+        assertEquals("—", c["Training Effect anaérobie"])
+        assertEquals("18 h", c["récupération"])
+        assertEquals("—", c["VO2max"])
+        val vieille = tousLesChiffres(Seance("v", "course", t(5, 9, 58), 3_420, flux = Flux(t = emptyList())), SeanceResume("v", "course", s.debut, s.dureeS), zone).toMap()
+        assertTrue(vieille.keys.none { it.startsWith("Training") || it == "récupération" || it == "VO2max" })
+    }
 }

@@ -51,8 +51,18 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     var stations by mutableStateOf<EtatStations?>(null)
         private set
 
+    /** La fenêtre « Étapes » (croquis 152) : leur ordre, les retirer, en ajouter une. */
+    var etapes by mutableStateOf(false)
+        private set
+
+    fun ouvreEtapes() {
+        chercher = null; stations = null
+        etapes = true
+    }
+
     fun ouvreChercher(sorte: SorteRecherche) {
         stations = null
+        etapes = false
         chercher = EtatChercher(sorte)
     }
 
@@ -64,6 +74,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     fun fermeFenetres() {
         chercher = null
         stations = null
+        etapes = false
     }
     var confirmation by mutableStateOf<Confirmation?>(null)
         private set
@@ -80,6 +91,41 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     fun tapeKm(t: ToucheKm) { saisieKm = saisieKm?.let { ReglesRecalage.tape(it, t) } }
 
     fun fermeRecalage() { saisieKm = null }
+
+    /** Le carnet montre l'entretien (échéancier, carburant) ou les derniers trajets (croquis 147, C). */
+    var carnetTrajets by mutableStateOf(false)
+
+    /** Le pavé « Plein fait » (croquis 147) ; null : fermé. */
+    var saisiePlein by mutableStateOf<SaisiePlein?>(null)
+        private set
+
+    /** Le pavé s'ouvre à l'arrêt seulement, prérempli du dernier prix tapé et du compteur vivant ([km]). */
+    fun ouvrePlein(voiture: EtatVoiture, km: Int?, dernierPrix: Double?) {
+        refus = ReglesPlein.blocage(voiture)
+        if (refus == null) saisiePlein = SaisiePlein(
+            prix = dernierPrix?.takeIf { it in 0.0..4.0 }?.let { ReglesPlein.texteDecimal(it, 3) }.orEmpty(),
+            km = km?.takeIf { it in 0..ReglesPlein.KM_MAX }?.toString().orEmpty(),
+        )
+    }
+
+    fun champPlein(c: ChampPlein) { saisiePlein = saisiePlein?.copy(champ = c) }
+
+    fun tapePlein(t: ToucheKm) {
+        val s = saisiePlein ?: return
+        saisiePlein = when (s.champ) {
+            ChampPlein.Litres -> s.copy(litres = ReglesPlein.tape(s.litres, t, ChampPlein.Litres))
+            ChampPlein.Prix -> s.copy(prix = ReglesPlein.tape(s.prix, t, ChampPlein.Prix), prixTouche = true)
+            ChampPlein.Km -> s.copy(km = ReglesPlein.tape(s.km, t, ChampPlein.Km))
+        }
+    }
+
+    /** Le prix de la station où l'on est : il remplace le prix prérempli, jamais un prix tapé. */
+    fun prixStation(prix: Double) {
+        val s = saisiePlein ?: return
+        if (!s.prixTouche && prix in 0.0..4.0) saisiePlein = s.copy(prix = ReglesPlein.texteDecimal(prix, 3))
+    }
+
+    fun fermePlein() { saisiePlein = null }
     /** Pourquoi le dernier geste n'est pas parti (« le moteur tourne ») ; effacé au geste suivant. */
     var refus by mutableStateOf<String?>(null)
     var effacement by mutableStateOf<EtatEffacement>(EtatEffacement.Repos)
@@ -100,6 +146,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         plus = false
         fermeFenetres()
         saisieKm = null
+        saisiePlein = null
         refus = null
         if (o == Onglet.Reglages) page = PageReglages.Accueil
     }
@@ -117,8 +164,10 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
             parler -> parler = false
             chercher != null -> chercher = null
             stations != null -> stations = null
+            etapes -> etapes = false
             confirmation != null -> confirmation = null
             saisieKm != null -> saisieKm = null
+            saisiePlein != null -> saisiePlein = null
             plus -> plus = false
             onglet == Onglet.Reglages && page.parent != null -> page = page.parent!!
             onglet != Onglet.Route -> onglet = Onglet.Route
@@ -162,6 +211,15 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
                 }
                 null
             }
+            is GesteAutoradio.Plein -> {
+                val blocage = ReglesPlein.blocage(voiture)
+                if (blocage != null) refus = blocage
+                else {
+                    saisiePlein = null
+                    confirmation = Confirmation(g, "Noter le plein ?", ReglesPlein.detail(g), "Noter")
+                }
+                null
+            }
             GesteAutoradio.EffacerHistorique -> {
                 confirmation = Confirmation(g, "Effacer l'historique ?", "Les lieux déjà choisis sur l'autoradio s'en vont, ici et sur l'écran Route.", "Effacer")
                 null
@@ -189,6 +247,9 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         if (c.geste is GesteAutoradio.RecalerKm) {
             ReglesRecalage.blocage(voiture)?.let { refus = it; return null }
         }
+        if (c.geste is GesteAutoradio.Plein) {
+            ReglesPlein.blocage(voiture)?.let { refus = it; return null }
+        }
         return c.geste
     }
 
@@ -201,6 +262,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         effacement = ReglesEffacement.suit(effacement, ReglesEffacement.compteRendu(voiture), maintenant)
         // La voiture repart pendant la saisie : le pavé se ferme.
         if (saisieKm != null) ReglesRecalage.blocage(voiture)?.let { saisieKm = null; refus = it }
+        if (saisiePlein != null) ReglesPlein.blocage(voiture)?.let { saisiePlein = null; refus = it }
         if (!Regles.enLecture(voiture)) return
         var change = false
         for (pid in COURBES) voiture.mesures[pid]?.let { if (historique.ajoute(it)) change = true }

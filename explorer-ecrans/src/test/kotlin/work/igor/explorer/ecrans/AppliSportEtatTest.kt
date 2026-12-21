@@ -68,29 +68,19 @@ class AppliSportEtatTest {
         assertTrue(e3.avis.value!!.contains("appairer"))
     }
 
-    @Test fun seanceToucheeDessineEtSurvoleUneFoisParMinute() = runTest {
-        var t = 0L
-        val e = EtatAppliSport { t }
+    @Test fun seanceToucheeDessineEtSePoseToutDeSuiteSurLaSeance() = runTest {
+        // Demande du 20 décembre : comme « Montrer sur la carte », la carte va droit à la séance, sans survol.
+        val e = EtatAppliSport()
         val c = CarteFactice()
         val m = MoteurAppliSport(e, Faux(), c)
         m.ouvre(resume)
         assertEquals(1, c.lignes[Couche.SEANCE]?.size)
         assertEquals(n, c.lignes[Couche.SEANCE]!!.first().points.size)
-        assertEquals(1, c.survols)
-        assertTrue(e.survol.value)
-        assertEquals(n, e.ouverte.value?.points?.size)
-        // Revenu sur le même tracé dans la minute : pas de second survol, le tracé cadré.
-        t = 30_000L
-        m.ouvre(resume)
-        assertEquals(1, c.survols)
-        assertTrue(c.journal.last().startsWith("cadre"))
-        t = 120_000L
-        m.ouvre(resume)
-        assertEquals(2, c.survols)
-        // « Passer › » : posé au départ (vue du pied), survol fini.
-        m.passe()
+        assertEquals(0, c.survols)
         assertFalse(e.survol.value)
-        assertNotNull(c.pied)
+        assertEquals(n, c.cadre.size)
+        assertEquals(c.lignes[Couche.SEANCE]!!.first().points.first(), c.cadre.first())
+        assertEquals(n, e.ouverte.value?.points?.size)
         m.efface()
         assertTrue(c.lignes[Couche.SEANCE]!!.isEmpty())
         assertNull(e.ouverte.value)

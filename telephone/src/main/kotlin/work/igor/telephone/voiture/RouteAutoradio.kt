@@ -1,5 +1,6 @@
 package work.igor.telephone.voiture
 
+import work.igor.commun.explorer.guidage.Geodesie
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -236,7 +237,7 @@ object RouteAutoradio {
         val t = pilote.tour(
             EntreeRoute(
                 maintenant = a, voiture = e, lien = lien, telephonePresent = hote.telephonePresent(), releve = releve, limiteHorsTrajet = limiteSeule,
-                voix = modeVoix(), wazeInstalle = r.wazeInstalle, largeurPx = app.resources.displayMetrics.widthPixels,
+                voix = modeVoix(), wazeInstalle = r.wazeInstalle, maison = RepriseAutoradio.favoriMaison(maison), largeurPx = app.resources.displayMetrics.widthPixels,
                 relaisPermis = releve != null, prixLitre = hote.prixLitre(), moteur = r.moteur, reprise = pas, horsLigneDepuis = horsLigneDepuis,
                 echeances = hote.echeances(), stations = stations, consigneEnCours = consigne,
                 croquisCarrefours = Interrupteur.SansCroquisCarrefours !in r.allumes,
@@ -261,23 +262,35 @@ object RouteAutoradio {
     private val limiteur = work.igor.commun.explorer.guidage.Limiteur()
     @Volatile private var limiteEnCours = false
     private var trajetLimite: Any? = null
+    /** Le dernier point d'où le cap a été tiré (au moins 20 m avant), et ce cap. */
+    private var capDe: PointGeo? = null
+    private var capVoiture: Double? = null
 
     /**
      * La limitation de la route où roule la voiture, demandée à igor-geo (car_limit) par l'autoradio quand le téléphone
-     * ne la donne pas (pas de trajet) : au plus toutes les 10 s, après 300 m, 300 fois par trajet de la voiture ; gardée
-     * à moins de 1,5 km. Position : celle de la voiture (GPS de l'autoradio, sinon celle que donne le téléphone).
+     * ne la donne pas (pas de trajet) : au rythme du [work.igor.commun.explorer.guidage.Limiteur] (5 s, 150 m, gardée
+     * 500 m, redemandée tout de suite quand on roule bien plus vite). Avec le cap de la voiture : sans lui, TomTom peut
+     * prendre la route voisine (la bretelle à 90 le long de l'autoroute). Position : celle de la voiture (GPS de
+     * l'autoradio, sinon celle que donne le téléphone).
      */
     private fun limiteHorsTrajet(a: Long, e: EtatVoiture, lien: EtatLien): Int? {
         val pos = e.position?.takeIf { a - it.a < GPS_FRAIS_MS } ?: return null
         val ici = PointGeo(pos.lat, pos.lon)
         val id = e.trajet?.id
         if (id != trajetLimite) { trajetLimite = id; limiteur.nouveauTrajet() }
+        val de = capDe
+        if (de == null) capDe = ici
+        else if (Geodesie.distance(de, ici) >= 20) { capVoiture = Geodesie.cap(de, ici); capDe = ici }
+        val vitesse = Regles.valeur(e, Pids.VITESSE)?.let { it / 3.6 }
         val duTelephone = _route.value.guidage.trame?.route?.limite
-        if (duTelephone == null && lien == EtatLien.EnDirect && !limiteEnCours && limiteur.doitDemander(a, ici)) {
+        if (duTelephone == null && lien == EtatLien.EnDirect && !limiteEnCours && limiteur.doitDemander(a, ici, vitesse)) {
             limiteEnCours = true
+            val cap = capVoiture
             portee.launch {
                 try {
-                    val r = geo("car_limit", buildJsonObject { put("latitude", ici.lat); put("longitude", ici.lon) }).getOrNull()
+                    val r = geo("car_limit", buildJsonObject {
+                        put("latitude", ici.lat); put("longitude", ici.lon); cap?.let { put("heading", ((it % 360) + 360) % 360) }
+                    }).getOrNull()
                     limiteur.recois(r?.let { runCatching { LectureGuidage.limite(it) }.getOrNull() }, ici)
                 } finally { limiteEnCours = false }
             }

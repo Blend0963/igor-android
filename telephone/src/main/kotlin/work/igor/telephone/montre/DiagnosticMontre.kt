@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import work.igor.commun.montre.EtapeSynchro
 import work.igor.commun.montre.TexteDiagnostic
 import work.igor.connect.contrat.Diagnostic
 import work.igor.telephone.IgorColors
@@ -24,10 +25,14 @@ import work.igor.telephone.coeur.txt
  * « Copier » le texte à coller après le premier essai sur la vraie montre. Rien de personnel n'y est.
  */
 @Composable
-fun DiagnosticMontreVue(d: Diagnostic?, e: EtatMontre, onCopier: (String) -> Unit, onRetour: () -> Unit) {
+fun DiagnosticMontreVue(
+    d: Diagnostic?, e: EtatMontre, onCopier: (String) -> Unit, onRetour: () -> Unit,
+    maintenant: Long = System.currentTimeMillis(), economie: Boolean = false, onExempter: () -> Unit = {},
+) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Diagnostic de la montre", onRetour)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            EtapeSynchroVue(e.etape(maintenant), e, economie, onExempter)
             if (d == null) {
                 Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
                     Text("Rien encore : le diagnostic arrive après la première synchronisation de la montre avec Igor Connect.",
@@ -62,6 +67,29 @@ fun DiagnosticMontreVue(d: Diagnostic?, e: EtatMontre, onCopier: (String) -> Uni
             TexteDiag(b.agps.joinToString("\n").ifEmpty { "aucune" })
         }
     }
+}
+
+/** Croquis 145 : l'étape où attendent les données, de la montre au site, et ce qu'on peut y faire. */
+@Composable
+private fun EtapeSynchroVue(etape: EtapeSynchro, e: EtatMontre, economie: Boolean, onExempter: () -> Unit) {
+    Section("Synchronisation")
+    val bien = etape == EtapeSynchro.A_JOUR || etape == EtapeSynchro.ENVOI_EN_COURS
+    Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) {
+        Text(etape.titre, style = txt.copy(fontSize = 17.sp, color = if (bien) IgorColors.vert else IgorColors.ambre))
+        Text(etape.conseil, style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 4.dp))
+        val etapes = listOf(
+            "Montre → Connect" to (etape != EtapeSynchro.MONTRE_ABSENTE && etape != EtapeSynchro.CONNECT_SANS_SYNCHRO && etape != EtapeSynchro.IGOR_NON_LIE),
+            "Connect → Igor" to (etape == EtapeSynchro.A_JOUR || etape == EtapeSynchro.ENVOI_EN_COURS || etape == EtapeSynchro.ENVOI_AU_SITE_EN_ECHEC),
+            "Igor → site" to (etape == EtapeSynchro.A_JOUR),
+        )
+        // Igor non relié : il ne peut rien savoir de ce que Connect a reçu de la montre.
+        val inconnu = etape == EtapeSynchro.IGOR_NON_LIE || etape == EtapeSynchro.MONTRE_ABSENTE
+        for ((nom, ok) in etapes) LigneDiag(nom, if (ok) "bon" else if (inconnu) "inconnu" else "en attente")
+        e.fichiersConnect?.let { LigneDiag("Fichiers chez Connect", "$it") }
+        LigneDiag("À envoyer au site", "${e.file.enAttente}")
+    }
+    if (economie) Bouton("Exempter Igor de l'économie de batterie", onExempter,
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
 }
 
 @Composable

@@ -50,6 +50,7 @@ sealed interface Suite {
     data class Carnet(val geste: Geste) : Suite
     /** Le kilométrage recalé : mis dans la file, il part quand Igor répond. */
     data class Kilometrage(val km: Int) : Suite
+    data class Plein(val litres: Double, val prixLitre: Double?, val km: Int) : Suite
     data class Musique(val commande: CommandeMusique) : Suite
     data class Application(val id: String) : Suite
     data class Systeme(val ecran: EcranSysteme) : Suite
@@ -133,6 +134,9 @@ object Aiguillage {
         // Comme un geste du carnet : il attend dans la file, appairé ou non.
         is GesteAutoradio.RecalerKm ->
             if (g.km in 0..Elements.KM_MAX) Suite.Kilometrage(g.km) else Suite.SansEffet("Le kilométrage va de 0 à 2 000 000 km.")
+        is GesteAutoradio.Plein ->
+            if (g.litres in 0.1..100.0 && g.km in 0..999_999 && g.prixLitre.let { it == null || it in 0.0..4.0 }) Suite.Plein(g.litres, g.prixLitre, g.km)
+            else Suite.SansEffet("Ce plein est hors des bornes.")
         is GesteAutoradio.OuvrirApplication -> if (g.id in c.applications) Suite.Application(g.id) else Suite.SansEffet("Cette application n'est pas dans la liste.")
         GesteAutoradio.OuvrirTelephone -> if (c.appaire) Suite.Telephone else Suite.SansEffet(NON_APPAIRE)
         is GesteAutoradio.Systeme -> Suite.Systeme(g.ecran)

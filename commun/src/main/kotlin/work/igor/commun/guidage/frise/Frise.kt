@@ -1,5 +1,7 @@
 package work.igor.commun.guidage.frise
 
+import work.igor.commun.explorer.guidage.PrixPeages
+
 import work.igor.commun.guidage.PointDevant
 import work.igor.commun.guidage.SortePoint
 import work.igor.commun.guidage.TrameGuidage
@@ -276,7 +278,7 @@ object Frise {
                 SortePoint.Radar -> Brut("c|${p.nom}", SorteFrise.Radar, IconeFrise.Radar, e.d, "", p)
                 SortePoint.Station -> Brut("f|${p.nom}", SorteFrise.Station, IconeFrise.Station, e.d, p.prix?.let { Mots.virgule(it, 3) + " €" }.orEmpty(), p)
                 SortePoint.Bouchon -> Brut("j|${p.nom}", SorteFrise.Bouchon, if (e.niveau == 2) IconeFrise.Bouchon else IconeFrise.Ralenti, e.d, "", p)
-                SortePoint.Peage -> Brut("p|${p.nom}", SorteFrise.Peage, IconeFrise.Peage, e.d, "", p)
+                SortePoint.Peage -> Brut("p|${p.nom}", SorteFrise.Peage, IconeFrise.Peage, e.d, PrixPeages.etiquette(p.prix, p.estime), p)
                 SortePoint.Meteo -> Brut("w|${p.nom}", SorteFrise.Meteo, MeteoRoute.de(p.sorte).icone, e.d, p.nom.lowercase(), p, dansZone = e.d < 0)
                 SortePoint.Etape -> Brut("e|${p.nom}", SorteFrise.Etape, IconeFrise.Etape, e.d, "", p)
             }
@@ -343,9 +345,9 @@ object Frise {
         class Candidate(val id: String, val sorte: SorteEtiquette, val texte: String, val ancre: Double, val largeurDp: Double, val aGauche: Boolean, val icone: IconeFrise?, val teinte: TeinteFrise)
         val candidates = bandes.sortedBy { it.de }.map {
             Candidate(it.pointId, SorteEtiquette.Meteo, it.libelle, it.de, PASTILLE_METEO_DP + 5 + largeurTexteDp(it.libelle), true, it.meteo.icone, it.meteo.teinte)
-        } + groupes.filter { it.seul && it.principal == IconeFrise.Station && it.points[0].etiquette.isNotEmpty() && !it.passe }.map {
+        } + groupes.filter { it.seul && (it.principal == IconeFrise.Station || it.principal == IconeFrise.Peage) && it.points[0].etiquette.isNotEmpty() && !it.passe }.map {
             val t = it.points[0].etiquette
-            Candidate(it.id, SorteEtiquette.Prix, t, it.x, largeurTexteDp(t), false, null, TeinteFrise.Station)
+            Candidate(it.id, SorteEtiquette.Prix, t, it.x, largeurTexteDp(t), false, null, if (it.principal == IconeFrise.Peage) TeinteFrise.Peage else TeinteFrise.Station)
         }
         val posees = mutableListOf<EtiquetteFrise>()
         val ecart = ECART_ETIQUETTES_DP / pisteDp

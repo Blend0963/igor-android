@@ -2,6 +2,7 @@ package work.igor.explorer.ecrans
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -36,8 +37,11 @@ import work.igor.explorer.ecrans.etat.MoteurIgorSport
 private class GeoSport(val etatTuiles: String = """{"ok":true,"fabrique":5,"parcours":3,"erreur":null,"tuiles":true}""") : Geo {
     override val base = "https://exemple.invalid/site/app/geo/"
     val appels = mutableListOf<String>()
+    /** Combien de fois « sorties » échoue encore (le site a coupé : igor-geo lisait Overpass). */
+    var echecs = 0
     override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement {
         appels += chemin + parametres.toSortedMap()
+        if (chemin == "sorties" && echecs > 0) { echecs--; throw work.igor.commun.explorer.GeoException(502, work.igor.commun.explorer.RaisonGeo.GEO_MUET) }
         return Json.parseToJsonElement(when (chemin) {
             "sorties" -> """{"ok":true,"sorties":[
                 {"id":"osm-r12","nom":"Les Crêtes","distance_km":14.2,"montee_m":1120,"depart":[45.1,5.8],"eloignement_km":4.2,"temps_min":125,"source":"osm"},

@@ -22,18 +22,15 @@ class SocleTest {
     @get:Rule val dossier = TemporaryFolder()
     private val MIN = 60_000L
 
-    // --- le déclenchement : la charge ET le Bluetooth de la voiture ---
+    // --- le déclenchement : le Bluetooth de la voiture (croquis 153) ---
     @Test fun `in the car - only the connection to its Bluetooth proves it (the wireless charger only starts that connection)`() {
         assertTrue(Socle.dansLaVoiture(bluetooth = true))
         assertFalse(Socle.dansLaVoiture(bluetooth = false))
     }
 
-    @Test fun `le guidage se croit dans la voiture par le Bluetooth, ou sur le socle quand l'autoradio est en ligne (croquis 144)`() {
-        assertTrue(Socle.guidageEnVoiture(bluetooth = true, sansFil = false, autoradioEnLigne = false))
-        assertTrue(Socle.guidageEnVoiture(bluetooth = false, sansFil = true, autoradioEnLigne = true))
-        // Un chargeur sans fil à la maison, l'autoradio éteint : pas dans la voiture.
-        assertFalse(Socle.guidageEnVoiture(bluetooth = false, sansFil = true, autoradioEnLigne = false))
-        assertFalse(Socle.guidageEnVoiture(bluetooth = false, sansFil = false, autoradioEnLigne = true))
+    @Test fun `le guidage se croit dans la voiture par le Bluetooth seulement, jamais par le socle (croquis 153)`() {
+        assertTrue(Socle.guidageEnVoiture(bluetooth = true))
+        assertFalse(Socle.guidageEnVoiture(bluetooth = false))
     }
 
     @Test fun `the chosen Bluetooth device is shown with its name and its address`() {
@@ -43,43 +40,67 @@ class SocleTest {
         assertNull(Socle.appareil("Ma voiture", null))
     }
 
-    @Test fun `the dock needs both the charge and the car's Bluetooth`() {
+    @Test fun `the trip starts with the car's Bluetooth alone, charging or not (sketch 153)`() {
         val d = DetecteurSocle()
-        assertNull(d.etat(charge = true, voiture = false, t = 0))
-        assertNull(d.etat(charge = false, voiture = true, t = 1_000))
-        assertEquals(EvenementSocle.Commence(2_000), d.etat(charge = true, voiture = true, t = 2_000))
+        assertNull(d.etat(voiture = false, t = 0))
+        assertEquals(EvenementSocle.Commence(1_000), d.etat(voiture = true, t = 1_000))
         assertTrue(d.enTrajet)
+        assertNull(d.etat(voiture = true, t = 2_000))
     }
 
-    @Test fun `lost less than 3 minutes, the same trip goes on (fuel, toll)`() {
+    @Test fun `Bluetooth lost less than 3 minutes, the same trip goes on (fuel, toll)`() {
         val d = DetecteurSocle()
-        d.etat(true, true, 0)
-        assertNull(d.etat(false, true, 10 * MIN))
+        d.etat(true, 0)
+        assertNull(d.etat(false, 10 * MIN))
         assertNull(d.tic(12 * MIN))
-        assertEquals(EvenementSocle.Reprend(12 * MIN + 1), d.etat(true, true, 12 * MIN + 1))
+        assertEquals(EvenementSocle.Reprend(12 * MIN + 1), d.etat(true, 12 * MIN + 1))
         assertNull(d.tic(30 * MIN))
         assertTrue(d.enTrajet)
     }
 
-    @Test fun `lost more than 3 minutes, the trip ends when it was lost`() {
+    @Test fun `engine off - out of the car during the trip, the notification offers to end it (sketch 154)`() {
         val d = DetecteurSocle()
-        d.etat(true, true, 0)
-        d.etat(true, false, 20 * MIN)
+        assertFalse(d.horsVoiture)
+        d.etat(true, 0)
+        assertFalse(d.horsVoiture)
+        d.etat(false, 10 * MIN)
+        assertTrue(d.horsVoiture)
+        d.etat(true, 11 * MIN)
+        assertFalse(d.horsVoiture)
+        d.etat(false, 12 * MIN)
+        d.tic(16 * MIN)
+        assertFalse(d.horsVoiture)
+    }
+
+    @Test fun `Bluetooth lost more than 3 minutes, the trip ends when it was lost`() {
+        val d = DetecteurSocle()
+        d.etat(true, 0)
+        d.etat(false, 20 * MIN)
         assertNull(d.tic(22 * MIN))
         assertEquals(EvenementSocle.Termine(20 * MIN), d.tic(23 * MIN))
         assertFalse(d.enTrajet)
         assertNull(d.tic(30 * MIN))
-        assertEquals(EvenementSocle.Commence(31 * MIN), d.etat(true, true, 31 * MIN))
+        assertEquals(EvenementSocle.Commence(31 * MIN), d.etat(true, 31 * MIN))
     }
 
-    @Test fun `ended by hand, a new trip waits for the dock to be left and found again`() {
+    @Test fun `ended by hand, a new trip waits for the Bluetooth to be lost and found again`() {
         val d = DetecteurSocle()
-        d.etat(true, true, 0)
+        d.etat(true, 0)
         assertEquals(EvenementSocle.Termine(5 * MIN), d.termine(5 * MIN))
-        assertNull(d.etat(true, true, 6 * MIN))
-        assertNull(d.etat(false, true, 7 * MIN))
-        assertEquals(EvenementSocle.Commence(8 * MIN), d.etat(true, true, 8 * MIN))
+        assertNull(d.etat(true, 6 * MIN))
+        assertNull(d.etat(false, 7 * MIN))
+        assertEquals(EvenementSocle.Commence(8 * MIN), d.etat(true, 8 * MIN))
         assertNull(DetecteurSocle().termine(0))
+    }
+
+    @Test fun `the dock only switches to the map, once each time the phone is put on it in the car (sketch 153)`() {
+        val p = PoseSocle()
+        assertFalse(p.etat(charge = true, voiture = false)) // un chargeur hors de la voiture
+        assertTrue(p.etat(charge = true, voiture = true)) // le Bluetooth arrive, le téléphone déjà en charge
+        assertFalse(p.etat(charge = true, voiture = true)) // pas deux fois
+        assertFalse(p.etat(charge = false, voiture = true))
+        assertTrue(p.etat(charge = true, voiture = true)) // reposé
+        assertFalse(p.etat(charge = false, voiture = false))
     }
 
     // --- l'enregistrement : un point par seconde au plus, tous les 5 m au plus ---

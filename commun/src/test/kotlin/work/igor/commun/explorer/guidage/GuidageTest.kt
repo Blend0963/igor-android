@@ -288,7 +288,7 @@ class GuidageTest {
         assertNull(g.avance(releve(20.0, 1000)).limiteRoute)
         val l = Limiteur()
         val p = trace[3]
-        assertTrue(l.doitDemander(0, p)); assertFalse(l.doitDemander(5_000, p))
+        assertTrue(l.doitDemander(0, p)); assertFalse(l.doitDemander(4_000, p))
         l.recois(70, p)
         assertFalse(l.doitDemander(20_000, p))  // la même route : gardée
         assertEquals(Limitation(50, "route", false), l.limitation(50, true, p, 50 / 3.6))
@@ -296,6 +296,22 @@ class GuidageTest {
         assertEquals(Limitation(null, "", false), l.limitation(null, true, trace[30], 90 / 3.6))
         val cap = Limiteur(plafond = 2)
         assertTrue(cap.doitDemander(0, trace[0])); assertTrue(cap.doitDemander(20_000, trace[10])); assertFalse(cap.doitDemander(40_000, trace[20]))
+    }
+
+    @Test fun `the limit follows the road live - every 5 s, after 150 m, kept 500 m, asked again at once when far too fast`() {
+        val a = PointGeo(48.80, 2.30)
+        val l = Limiteur()
+        assertTrue(l.doitDemander(0, a))
+        l.recois(90, a)
+        val apres100 = Geodesie.projette(a, 0.0, 100.0)
+        val apres200 = Geodesie.projette(a, 0.0, 200.0)
+        assertFalse(l.doitDemander(6_000, apres100, 85 / 3.6)) // 100 m, à la bonne vitesse : gardée
+        assertTrue(l.doitDemander(6_000, apres100, 125 / 3.6)) // 125 sous un 90 gardé : périmée, redemandée
+        l.recois(130, apres100)
+        assertFalse(l.doitDemander(8_000, apres200, 125 / 3.6)) // moins de 5 s
+        assertTrue(l.doitDemander(12_000, Geodesie.projette(a, 0.0, 300.0), 125 / 3.6)) // 200 m plus loin
+        assertEquals(130, l.limitation(null, false, Geodesie.projette(a, 0.0, 550.0), 0.0).kmh)
+        assertNull(l.limitation(null, false, Geodesie.projette(a, 0.0, 700.0), 0.0).kmh) // plus de 500 m : oubliée
     }
 
     @Test fun `a camera on the way ahead, within 500 m (1 km above 90 km h)`() {

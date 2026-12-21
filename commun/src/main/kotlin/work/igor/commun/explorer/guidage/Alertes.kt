@@ -129,19 +129,23 @@ data class Limitation(val kmh: Int?, val source: String, val depassee: Boolean)
 
 /**
  * Les sources de la limitation, dans l'ordre du site : les limites de l'itinéraire (quand on est dessus), puis
- * car_limit (TomTom), demandé au plus toutes les 10 s et 300 fois par trajet, gardé pour la route à moins de 1,5 km.
+ * car_limit (TomTom). Pour suivre la route en direct (une sortie à 90, puis l'autoroute à 130) : demandé toutes les
+ * 5 s au plus, dès 150 m parcourus, et gardé à moins de 500 m ; plus tôt (sans attendre les 150 m) quand on roule
+ * nettement plus vite que la limite gardée (une valeur périmée, celle de la bretelle) ; 1 500 fois par trajet au plus.
  * Le site lit aussi les voies d'OpenStreetMap (Overpass) et en tire une supposition (20 en zone de rencontre, 50 en
  * rue résidentielle) : pas ici (Overpass n'est pas derrière igor-geo).
  */
-class Limiteur(private val intervalleMs: Long = 10_000, private val plafond: Int = 300) {
+class Limiteur(private val intervalleMs: Long = 5_000, private val plafond: Int = 1_500) {
     private var demandeA = Long.MIN_VALUE / 2
     private var demandes = 0
     private var tomtom: Pair<Int?, PointGeo>? = null
 
-    fun doitDemander(maintenant: Long, p: PointGeo): Boolean {
-        val t = tomtom
-        if (t != null && Geodesie.distance(t.second, p) < 300) return false
+    /** [vitesse] en m/s (null : inconnue). */
+    fun doitDemander(maintenant: Long, p: PointGeo, vitesse: Double? = null): Boolean {
         if (demandes >= plafond || maintenant - demandeA < intervalleMs) return false
+        val t = tomtom
+        val perimee = t?.first != null && vitesse != null && vitesse * 3.6 > t.first!! + ECART_PERIME
+        if (t != null && !perimee && Geodesie.distance(t.second, p) < REDEMANDE_M) return false
         demandeA = maintenant; demandes++
         return true
     }
@@ -151,13 +155,21 @@ class Limiteur(private val intervalleMs: Long = 10_000, private val plafond: Int
     fun nouveauTrajet() { demandes = 0; tomtom = null }
 
     fun limitation(route: Int?, surLaRoute: Boolean, p: PointGeo?, vitesse: Double): Limitation {
-        val t = tomtom?.takeIf { p != null && Geodesie.distance(it.second, p) < 1500 }?.first
+        val t = tomtom?.takeIf { p != null && Geodesie.distance(it.second, p) < GARDE_M }?.first
         val (v, src) = when {
             route != null && surLaRoute -> route to "route"
             t != null -> t to "tomtom"
             else -> null to ""
         }
         return Limitation(v, src, v != null && (vitesse * 3.6).roundToInt() > v + 3)
+    }
+
+    companion object {
+        /** Redemandé après 150 m ; gardé à moins de 500 m. */
+        const val REDEMANDE_M = 150.0
+        const val GARDE_M = 500.0
+        /** Plus de 25 km/h au-dessus de la limite gardée : sans doute celle d'une autre route. */
+        const val ECART_PERIME = 25
     }
 }
 

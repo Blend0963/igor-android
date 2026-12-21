@@ -16,6 +16,7 @@ import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Etape
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.VoiesTroncon
+import work.igor.commun.explorer.guidage.PrixPeages
 import work.igor.commun.explorer.guidage.AlerteRadar
 import work.igor.commun.explorer.guidage.Annonce
 import work.igor.commun.explorer.guidage.Geodesie
@@ -289,7 +290,11 @@ object ConversionGuidage {
             out += PointDevant(SortePoint.Bouchon, max(0.0, de - ici).roundToInt(),
                 if (fort) (if (b.retardS >= 60) "+${(b.retardS / 60.0).roundToInt()} min" else "bouchon") else "ralenti", long = long(de, a), niveau = if (fort) 2 else 1)
         }
-        p.itineraire.peages.forEach { s -> listOf(s.debut, s.fin).forEach { i -> val a = p.aIndice(i); if (a > ici - PEAGE_DERRIERE_M) out += PointDevant(SortePoint.Peage, (a - ici).roundToInt(), "péage") } }
+        // Croquis 147 : le prix de chaque gare (HERE), sinon l'estimation du téléphone à la sortie de la portion.
+        PrixPeages.peages(p).forEach { g ->
+            if (g.a > ici - PEAGE_DERRIERE_M) out += PointDevant(SortePoint.Peage, (g.a - ici).roundToInt(), nom(g.nom, "péage"),
+                prix = g.prix?.let { (it * 100).roundToInt() / 100.0 }?.takeIf { it in 0.0..1000.0 }, estime = if (g.prix != null) g.estime else null)
+        }
         g.meteo?.zones?.forEach { z ->
             if (z.b <= ici) return@forEach
             out += PointDevant(SortePoint.Meteo, max(0.0, z.a - ici).roundToInt(), nom(z.nom, "météo"), long = long(z.a, z.b),
@@ -410,6 +415,12 @@ class PublicationGuidage(
     private val envoi: () -> (suspend (TrameGuidage) -> Recu)? = { PontGuidage.envoie },
     private val enVoiture: () -> Boolean = { PontGuidage.enVoiture() },
     private val horloge: () -> Long = System::currentTimeMillis,
+    /**
+     * Faux pour Igor Sport : un seul moteur parle à l'autoradio, celui d'Explorer (retour du 20 décembre 2026 : les
+     * deux publiaient, l'un « avec trajet », l'autre « sans trajet », et l'autoradio basculait de l'un à l'autre ; les
+     * gestes de l'autoradio, « Arrêter » compris, allaient au dernier lancé).
+     */
+    private val autoradio: Boolean = true,
 ) {
     private class Attente(val annonce: Annonce, val depuis: Long)
 
@@ -581,6 +592,14 @@ class PublicationGuidage(
             GesteTrajet.Ouvrir -> SuiteGeste.Fait
             // Gardé par l'application (TrajetDistant, PontGuidage.carteNoire), lu par LiaisonCarte : rien à faire ici.
             is GesteTrajet.Carte -> SuiteGeste.Fait
+            // Croquis 152 : l'ordre des étapes choisi sur l'autoradio, ou l'ordre automatique.
+            is GesteTrajet.Etapes -> {
+                val n = it_.destination.value?.etapes?.size ?: return SuiteGeste.Refuse("L'itinéraire n'est plus là.")
+                if (n != g.n) return SuiteGeste.Refuse("Les étapes ont changé entre-temps : regardez la liste à nouveau.")
+                val ordre = g.ordre
+                if (ordre == null) { it_.ordreAuto(); SuiteGeste.Fait }
+                else if (it_.ordonne(g.n, ordre)) SuiteGeste.Fait else SuiteGeste.Refuse("Cet ordre des étapes n'est pas valable.")
+            }
         }
     }
 
@@ -629,6 +648,7 @@ class PublicationGuidage(
 
     /** La boucle : les gestes de l'autoradio reçus tant qu'elle tourne, le doigt sur l'écran déporté, et l'envoi des trames dues. */
     suspend fun suis() = coroutineScope {
+        if (!autoradio) return@coroutineScope
         val fil = coroutineContext[ContinuationInterceptor]
         val moi: suspend (GesteTrajet) -> SuiteGeste = { g -> if (fil != null) withContext(fil) { geste(g) } else geste(g) }
         PontGuidage.gestes = moi

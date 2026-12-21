@@ -1,5 +1,7 @@
 package work.igor.commun.guidage.frise
 
+import work.igor.commun.explorer.guidage.PrixPeages
+
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.guidage.GesteTrajet
@@ -134,7 +136,10 @@ class Vignettes {
                 if ((e.long ?: 0) > 0) lignes += LigneVignette("arrow-expand-horizontal", "Longueur", Mots.metres(e.long!!.toDouble()))
                 if (Regex("\\+\\d+").containsMatchIn(e.nom)) lignes += LigneVignette("clock-alert-outline", "Retard", e.nom, Ton.Mauvais)
             }
-            SorteFrise.Peage -> { titre = "Péage"; sous = "gare de péage" }
+            SorteFrise.Peage -> {
+                titre = "Péage"; sous = e?.nom?.takeIf { it.isNotBlank() && it != "péage" } ?: "gare de péage"
+                e?.prix?.let { lignes += LigneVignette("cash", if (e.estime == true) "Prix estimé" else "Prix", PrixPeages.etiquette(it, e.estime)) }
+            }
             SorteFrise.Meteo -> {
                 titre = e!!.nom; sous = "à l'heure où vous y passerez"
                 if ((e.long ?: 0) > 0) lignes += LigneVignette("map-marker-distance", "Sur", Mots.metres(e.long!!.toDouble()))
@@ -175,7 +180,7 @@ class Vignettes {
             SorteFrise.Radar -> e?.nom?.ifBlank { null } ?: "Radar"
             SorteFrise.Station -> (e?.nom?.ifBlank { null } ?: "Station") + if (p.etiquette.isNotEmpty()) " · " + p.etiquette else ""
             SorteFrise.Bouchon -> (if (p.icone == IconeFrise.Bouchon) "Bouchon" else "Ralentissement") + (e?.nom?.takeIf { it.startsWith("+") }?.let { " · $it" } ?: "")
-            SorteFrise.Peage -> "Péage"
+            SorteFrise.Peage -> "Péage" + if (p.etiquette.isNotEmpty()) " · " + p.etiquette else ""
             SorteFrise.Etape -> e?.nom?.ifBlank { null } ?: "Étape"
             SorteFrise.Arrivee -> "Arrivée"
             SorteFrise.Suite -> "La suite"

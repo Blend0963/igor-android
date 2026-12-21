@@ -155,7 +155,7 @@ class EtatTest {
         assertEquals(Eclairage.JOUR, e.carte.lumiere.value)
     }
 
-    @Test fun `Igor noir from the head unit - only on the remote screen, at night colours, and back to the hour when it ends`() = runTest {
+    @Test fun `Igor noir from the head unit - only in the car, at night colours, and back to the hour when it ends`() = runTest {
         val pont = work.igor.commun.guidage.PontGuidage.carteNoire
         try {
             val e = ExplorerEtat()
@@ -166,15 +166,15 @@ class EtatTest {
             // Le réglage choisi sur l'autoradio, mais pas d'écran déporté (Explorer ordinaire) : rien ne change.
             pont.value = true; runCurrent()
             assertEquals(Eclairage.JOUR, c.eclairage); assertEquals(false, c.noire)
-            // Sur le socle, un autoradio écoute : l'écran déporté, tout noir, et les couleurs du tracé de nuit.
-            e.trajetEnCours.debut.value = 1L; e.guidage.autoradioEcoute.value = true; runCurrent()
+            // Relié à la voiture (un trajet s'enregistre), l'autoradio écoutant ou non : la carte seule, tout noir, le tracé de nuit.
+            e.trajetEnCours.debut.value = 1L; runCurrent()
             assertEquals(true, c.noire); assertEquals(Eclairage.NUIT, c.eclairage); assertEquals(Eclairage.NUIT, e.carte.lumiere.value)
             // « Selon l'heure » sur l'autoradio : la lumière du soleil revient.
             pont.value = false; runCurrent()
             assertEquals(false, c.noire); assertEquals(Eclairage.JOUR, c.eclairage)
-            // De nouveau noir, puis l'autoradio s'en va : la carte d'Explorer reprend l'heure.
+            // De nouveau noir, puis le trajet finit (hors de la voiture) : la carte d'Explorer reprend l'heure.
             pont.value = true; runCurrent(); assertEquals(true, c.noire)
-            e.guidage.autoradioEcoute.value = false; runCurrent()
+            e.trajetEnCours.debut.value = null; runCurrent()
             assertEquals(false, c.noire); assertEquals(Eclairage.JOUR, c.eclairage)
         } finally { pont.value = false }
     }

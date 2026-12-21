@@ -92,7 +92,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
 import work.igor.commun.horsligne.SuiviMaison
 
-private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, ModelesIa, Montre, Meteo, Reconnues, Bourse }
+private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, ModelesIa, Montre, Meteo, Reconnues, Bourse, Trajets, Apis }
 
 class MainActivity : FragmentActivity() {
     /** Chaque toucher, pour la re-veille de 30 s de « maison éteinte » (Orders.dernierToucher). */
@@ -140,6 +140,10 @@ class MainActivity : FragmentActivity() {
     private var ouverture by mutableStateOf<OuvertureDemandee?>(null)
     /** Le lieu de l'écran Météo (un widget Météo, le widget vivant, la carte météo du tableau) ; null : la maison. */
     private var meteoLieu by mutableStateOf<String?>(null)
+    /** « Trajets en voiture » ouvert sur la saisie du plein (la notification « Trajet enregistré »). */
+    private var trajetsPlein by mutableStateOf(false)
+    /** « Fin de trajet » (croquis 154) : quand il a été touché ; le carnet ouvre la fiche du trajet fini à ce moment. */
+    private var trajetsFin by mutableStateOf<Long?>(null)
     /** An order of Igor « accueil »: back to the landing board. */
     private var homeTick by mutableStateOf(0)
     /** An order of Igor « ouvrir tableau/… », opened once the board is read. */
@@ -217,6 +221,15 @@ class MainActivity : FragmentActivity() {
     private fun recoitOuverture(i: Intent?) {
         if (i == null) return
         recoitWidget(i)
+        // La notification « Trajet enregistré » : la liste des trajets, ou la saisie du plein. Le téléphone seulement.
+        i.getStringExtra(work.igor.telephone.voiture.TrajetsTelephone.EXTRA)?.let { quoi ->
+            i.removeExtra(work.igor.telephone.voiture.TrajetsTelephone.EXTRA)
+            if (DeviceRules.phoneActions(Store(applicationContext).role) && (quoi == "plein" || quoi == "liste" || quoi == "fin")) {
+                // « Fin de trajet » : le trajet est fini partout, puis ses chiffres.
+                if (quoi == "fin") { work.igor.telephone.voiture.FinTrajetLink.finDeTrajet(applicationContext); trajetsFin = System.currentTimeMillis() } else trajetsFin = null
+                trajetsPlein = quoi == "plein"; screen = Screen.Trajets
+            }
+        }
         val o = Ouverture.de(i.getStringExtra(Ouverture.EXTRA_OUVRE), i.getBooleanExtra(Ouverture.EXTRA_AGENDA, false), i.getBooleanExtra(Ouverture.EXTRA_NOUVEAU, false))
         i.removeExtra(Ouverture.EXTRA_OUVRE); i.removeExtra(Ouverture.EXTRA_AGENDA); i.removeExtra(Ouverture.EXTRA_NOUVEAU)
         val role = Store(applicationContext).role
@@ -361,6 +374,8 @@ class MainActivity : FragmentActivity() {
                         Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
                         House.forget(this); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
+                        // Les trajets qui attendaient de partir au carnet (avec leur tracé) s'en vont aussi.
+                        work.igor.telephone.voiture.TrajetsTelephone.oublie(this)
                         // Les musiques reconnues : la copie hors ligne et tout ce que l'écran en gardait.
                         work.igor.telephone.musique.ReconnuesTel.oublie(this)
                         // Le widget de l'agenda : sa dernière lecture s'efface, il dit « Ouvrez Igor ».
@@ -480,6 +495,8 @@ class MainActivity : FragmentActivity() {
         var coeurDepart by remember { mutableStateOf(OngletCoeur.FILS) }
         // Le carnet de la montre, partagé par les onglets Santé et Sport (chargé à la première page montrée).
         val carnet = work.igor.telephone.montre.rememberCarnetMontre()
+        // Igor Sport installé : l'onglet Sport s'y fond, son entrée passe en haut de Santé (demande du 20 décembre 2026).
+        val igorSport = remember { IgorSport.presente(applicationContext) }
         val ongletsMontre = remember(carnet) {
             listOf(
                 ExtraPage(ONGLET_SANTE, "Santé") { visible -> work.igor.telephone.montre.SanteOnglet(carnet, visible) },
@@ -660,7 +677,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         // Les pages de l'application parmi les onglets du tableau d'accueil (Santé, Sport, Agenda, Notes).
-        val pagesAppli = PagesTableau.chemins(me?.role ?: Store(applicationContext).role, me?.admin == true, wall)
+        val pagesAppli = PagesTableau.chemins(me?.role ?: Store(applicationContext).role, me?.admin == true, wall, igorSport)
             .let { c -> (ongletsMontre + ongletsCoeur).filter { it.path in c } }
         // Sans la maison : un seul bandeau fin, en haut, une fois (ni la tablette, qui a son point, ni l'autoradio).
         val etatMaison by House.etat.collectAsState()
@@ -779,6 +796,8 @@ class MainActivity : FragmentActivity() {
                         onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ majDepuis = Screen.Settings; screen = Screen.Maj }) else null,
                         // La montre (Igor Connect : installer, appairer, réglages) : le téléphone seulement, comme les onglets Santé et Sport.
                         onMontre = if (DeviceRules.healthTab(info.role, wall)) ({ screen = Screen.Montre }) else null,
+                        onTrajets = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ trajetsPlein = false; screen = Screen.Trajets }) else null,
+                        onApis = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Apis }) else null,
                         onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
                     ), positionAndCar = {
                         val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
@@ -810,6 +829,8 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Reconnues -> work.igor.telephone.musique.ReconnuesPage(onRetour = { screen = Screen.Board })
                 screen == Screen.Bourse -> work.igor.telephone.bourse.BoursePage(onRetour = { screen = Screen.Board })
+                screen == Screen.Trajets -> key(trajetsPlein, trajetsFin) { work.igor.telephone.voiture.TrajetsPage(trajetsPlein, onRetour = { screen = Screen.Settings }, finA = trajetsFin) }
+                screen == Screen.Apis -> work.igor.telephone.coeur.ApisPage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
                 else -> (shownBoard ?: b)?.let { vu -> key(here?.board) { BoardView(
                     vu, here?.view ?: vu.tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,

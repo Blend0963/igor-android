@@ -344,24 +344,28 @@ internal fun PetitBouton(nom: String, trace: String, k: Color = Couleurs.cyan, o
 }
 
 @Composable
-private fun Clavier(etat: EtatChercher) {
+private fun Clavier(etat: EtatChercher) = ClavierIgor(etat.clavier, "Chercher") { etat.touche(it) }
+
+/** Le clavier AZERTY d'Igor (Chercher, le nom d'un lanceur) ; [valider] : le mot de la touche verte. */
+@Composable
+internal fun ClavierIgor(clavier: EtatClavier, valider: String, onTouche: (Touche) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (rang in etat.clavier.rangees()) {
+        for (rang in clavier.rangees()) {
             Row(Modifier.fillMaxWidth().height(CIBLE), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (t in rang) Cle(t, etat) { etat.touche(t) }
+                for (t in rang) Cle(t, clavier, valider) { onTouche(t) }
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.Cle(t: Touche, etat: EtatChercher, onClick: () -> Unit) {
+private fun RowScope.Cle(t: Touche, clavier: EtatClavier, motValider: String, onClick: () -> Unit) {
     val (mot, nom, largeur) = when (t) {
-        is Touche.Lettre -> Triple(if (etat.clavier.majuscule) t.l.uppercase() else t.l, t.l, 1f)
+        is Touche.Lettre -> Triple(if (clavier.majuscule) t.l.uppercase() else t.l, t.l, 1f)
         Touche.Majuscule -> Triple("", "Majuscule", 1.4f)
         Touche.Effacer -> Triple("", "Effacer", 1.4f)
         Touche.Espace -> Triple("espace", "Espace", 4f)
-        Touche.Valider -> Triple("Chercher", "Chercher", 2.2f)
+        Touche.Valider -> Triple(motValider, motValider, 2.2f)
         is Touche.Page -> when (t.page) {
             PageClavier.Lettres -> Triple("abc", "Lettres", 1.4f)
             PageClavier.Accents -> Triple("é è à ç", "Accents", 1.4f)
@@ -369,7 +373,7 @@ private fun RowScope.Cle(t: Touche, etat: EtatChercher, onClick: () -> Unit) {
         }
     }
     val valider = t == Touche.Valider
-    val allumee = t == Touche.Majuscule && etat.clavier.majuscule
+    val allumee = t == Touche.Majuscule && clavier.majuscule
     val forme = RoundedCornerShape(10.dp)
     Box(
         Modifier.weight(largeur).fillMaxHeight().clip(forme)

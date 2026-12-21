@@ -219,6 +219,31 @@ class SuiviTrajetTest {
         assertEquals(4_100.0, trajet.maxRpm, 0.0)
     }
 
+    @Test fun `brisk accelerations, firm brakings, high revs and speed above 130 are counted in seconds`() {
+        var t = roule(0, (0..47).map { it * 3.0 })                       // +6 km/h par seconde : 1,7 m/s², vif sans être brusque
+        t = roule(t, List(20) { 140.0 }, regime = 3_000.0)                // 10 s à 140 km/h et 3 000 tr/min
+        roule(t, (1..6).map { 140.0 - it * 10.0 })                       // −20 km/h par seconde : 5,6 m/s²
+
+        val trajet = suivi.enCours!!
+        assertEquals(0, trajet.harshAccelerations)
+        assertTrue("${trajet.sharpAccelSeconds}", trajet.sharpAccelSeconds in 20.0..24.0)
+        assertTrue("${trajet.highRpmSeconds}", trajet.highRpmSeconds in 9.5..10.5)
+        assertTrue("${trajet.fastSeconds}", trajet.fastSeconds in 10.0..13.5)
+        assertTrue("${trajet.firmBrakeSeconds}", trajet.firmBrakeSeconds in 1.0..3.0)
+        assertTrue(trajet.ecoScore < 80)
+    }
+
+    @Test fun `smooth driving keeps a high score`() {
+        var t = roule(0, (0..30).map { it * 1.5 })                       // +3 km/h par seconde : 0,8 m/s²
+        t = roule(t, List(1200) { 45.0 })
+        roule(t, (1..15).map { 45.0 - it * 3.0 })
+
+        val trajet = suivi.enCours!!
+        assertEquals(0.0, trajet.sharpAccelSeconds, 0.0)
+        assertEquals(0.0, trajet.firmBrakeSeconds, 0.0)
+        assertEquals(100, trajet.ecoScore)
+    }
+
     @Test fun `revving a cold engine is counted apart`() {
         donne(suivi, 0x05, 35.0, 0)
         val t = roule(0, List(10) { 40.0 }, regime = 2_800.0)

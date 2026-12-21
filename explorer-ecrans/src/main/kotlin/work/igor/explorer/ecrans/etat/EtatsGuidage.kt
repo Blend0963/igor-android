@@ -4,6 +4,7 @@ package work.igor.explorer.ecrans.etat
 // la voix, les stations-service. Sans Android ni réseau : les écrans y lisent ; les ordres (calculer, partir, arrêter…)
 // partent par [ordres] vers le moteur (Navigation.kt), qui tourne tant que l'écran d'Explorer est là.
 
+import work.igor.commun.explorer.guidage.OrdreEtapes
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -118,15 +119,74 @@ class EtatItineraires {
         sansDepartAuto = !departAuto
         mode?.let { this.mode.value = it }
         destination.value = Destination(point, nom.take(80), emptyList(), emptyList())
+        ordreManuel.value = false
         choix.value = emptyList(); choisi.value = 0; erreur.value = null; detail.value = null
         _ordres.tryEmit(OrdreGuidage.Calcule)
     }
 
-    /** Une étape sur le chemin (3 au plus, comme le service route), dans l'ordre où elles viennent. */
+    /**
+     * L'itinéraire gardé revient (croquis 154) : la destination et ses étapes telles qu'elles étaient, en voiture,
+     * recalculées d'ici avec le compte à rebours habituel ; l'ordre des étapes reste celui d'avant.
+     */
+    internal fun reprends(d: Destination) {
+        sansDepartAuto = false
+        mode.value = ModeTrajet.VOITURE
+        destination.value = d
+        ordreManuel.value = true
+        choix.value = emptyList(); choisi.value = 0; erreur.value = null; detail.value = null
+        _ordres.tryEmit(OrdreGuidage.Calcule)
+    }
+
+    /** La position (le moteur la branche sur la carte) : l'ordre automatique des étapes part d'elle. */
+    @Volatile var ici: () -> PointGeo? = { null }
+    /**
+     * Croquis 152 : faux, les étapes vont dans l'ordre du moins de chemin depuis la position (refait à chaque ajout) ;
+     * vrai dès qu'une étape est déplacée à la main (le téléphone ou l'autoradio) : un ajout se met alors à la fin.
+     */
+    val ordreManuel = MutableStateFlow(false)
+
+    /** Une étape sur le chemin (3 au plus, comme le service route). */
     fun ajouteEtape(point: PointGeo, nom: String) {
         val d = destination.value ?: return
         if (d.etapes.size >= 3) return
-        destination.value = d.copy(etapes = d.etapes + Destination(point, nom.take(80), emptyList(), emptyList()))
+        val etapes = d.etapes + Destination(point, nom.take(80), emptyList(), emptyList())
+        poseEtapes(d, if (ordreManuel.value) etapes else auto(d, etapes))
+    }
+
+    /** L'étape [i] monte ([sens] −1) ou descend (+1) : l'ordre devient celui de la personne. */
+    fun deplaceEtape(i: Int, sens: Int) {
+        val d = destination.value ?: return
+        val etapes = OrdreEtapes.deplace(d.etapes, i, sens)
+        if (etapes == d.etapes) return
+        ordreManuel.value = true
+        poseEtapes(d, etapes)
+    }
+
+    /** « Remettre l'ordre automatique ». */
+    fun ordreAuto() {
+        val d = destination.value ?: return
+        ordreManuel.value = false
+        val etapes = auto(d, d.etapes)
+        if (etapes != d.etapes) poseEtapes(d, etapes)
+    }
+
+    /**
+     * L'ordre choisi sur l'autoradio, sur la liste de [n] étapes qu'il voyait : [ordre] les rangs gardés dans l'ordre voulu.
+     * Faux (rien ne bouge) si la liste a changé entre-temps ou si l'ordre est faux.
+     */
+    fun ordonne(n: Int, ordre: List<Int>): Boolean {
+        val d = destination.value ?: return false
+        if (d.etapes.size != n || ordre.any { it !in d.etapes.indices } || ordre.toSet().size != ordre.size) return false
+        val etapes = ordre.map { d.etapes[it] }
+        ordreManuel.value = true
+        if (etapes != d.etapes) poseEtapes(d, etapes)
+        return true
+    }
+
+    private fun auto(d: Destination, etapes: List<Destination>) = OrdreEtapes.auMoinsDeChemin(runCatching(ici).getOrNull(), etapes, d.position) { it.position }
+
+    private fun poseEtapes(d: Destination, etapes: List<Destination>) {
+        destination.value = d.copy(etapes = etapes)
         _ordres.tryEmit(OrdreGuidage.Calcule)
     }
 

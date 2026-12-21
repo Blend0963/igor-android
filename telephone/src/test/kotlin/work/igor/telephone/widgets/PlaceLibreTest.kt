@@ -50,4 +50,10 @@ class PlaceLibreTest {
         assertEquals(1, PageBourse.montree(7, 3))
         assertEquals(0, PageBourse.montree(-2, 0))
     }
+
+    @Test fun `la bourse ne dessine que 5 pages a la fois, a partir de la page montree (memoire du widget)`() {
+        assertEquals(listOf(23, 24, 0, 1, 2), PageBourse.fenetre(23, 25))
+        assertEquals(listOf(1, 2, 0), PageBourse.fenetre(1, 3))
+        assertEquals(emptyList<Int>(), PageBourse.fenetre(0, 0))
+    }
 }

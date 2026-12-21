@@ -30,6 +30,13 @@ class ItinerairesIgorGeoTest {
         assertNull(LectureGuidage.raisonItineraire(json(voiture)))
     }
 
+    @Test fun `les gares de peage de HERE (croquis 147) - bornees et nettoyees`() {
+        val brut = voiture.replace(""""mode": "car"}]}""", """"mode": "car", "toll_gares": [{"eur": 8.4, "lat": 48.995, "lon": 2.27, "nom": "Gare de Fleury"}, {"eur": -1, "lat": 1, "lon": 1, "nom": "x"}, {"eur": 3.1, "lat": 95, "lon": 1, "nom": "y"}, {"eur": 2.5, "lat": 49.0, "lon": 2.28}]}]}""")
+        val g = Lecture.itineraires(json(brut)).routes.single().garesPeage
+        assertEquals(listOf(GarePeage(8.4, PointGeo(48.995, 2.27), "Gare de Fleury"), GarePeage(2.5, PointGeo(49.0, 2.28), "")), g)
+        assertTrue(Lecture.itineraires(json(voiture)).routes.single().garesPeage.isEmpty())
+    }
+
     @Test fun `why there is no route - igor-geo's own word, else no key at all`() {
         // Ce qu'igor-geo répond sans aucune clé (essayé en local) : rien d'autre que {"enabled": false}.
         assertEquals(LectureGuidage.SANS_CLE, LectureGuidage.raisonItineraire(json("""{"enabled": false}""")))

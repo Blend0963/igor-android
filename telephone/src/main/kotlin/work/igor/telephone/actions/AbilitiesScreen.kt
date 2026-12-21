@@ -58,7 +58,7 @@ data class AbilitiesInfo(
     /** Combien d'applications ont leurs notifications ignorées (Home Assistant, le système… au départ). */
     val ignoredCount: Int = 0,
     /** Le socle : les trajets enregistrés en voiture ; la position permise ; l'affichage par-dessus permis. */
-    val dockTrips: Boolean = false,
+    val dockTrips: Boolean = true,
     val location: Boolean = false,
     val overlay: Boolean = false,
     /** L'adresse MAC de l'appareil choisi, montrée avec son nom pour le vérifier. */
@@ -213,9 +213,10 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
             }
 
             Section("Mes trajets en voiture")
-            Toggle("Enregistrer mes trajets sur le socle", info.dockTrips, actions.onDockTrips,
-                detail = "Téléphone branché et connecté au Bluetooth de la voiture : le trajet s'enregistre (une position par seconde en roulant) et part vers Igor ; " +
-                    "il s'arrête 3 minutes après le débranchement. Explorer le montre en mode trajet. Rien ne reste sur le téléphone plus de 30 jours.")
+            Toggle("Enregistrer mes trajets en voiture", info.dockTrips, actions.onDockTrips,
+                detail = "Connecté au Bluetooth de la voiture, branché ou non : le GPS tourne en arrière-plan, le trajet s'enregistre (une position par seconde en roulant), " +
+                    "une notification permanente le montre, et il part vers Igor ; il s'arrête 3 minutes après la perte du Bluetooth. Posé sur le socle, " +
+                    "le téléphone bascule sur la carte d'Explorer, en mode trajet. Rien ne reste sur le téléphone plus de 30 jours.")
             if (info.dockTrips) {
                 Socle.appareil(info.carName, info.carAddress)?.let {
                     Text("Appareil Bluetooth de la voiture : $it", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))

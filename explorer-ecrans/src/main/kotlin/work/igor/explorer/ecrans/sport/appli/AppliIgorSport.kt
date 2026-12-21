@@ -78,20 +78,41 @@ fun AppliIgorSport(
     val onglet by appli.onglet.collectAsState()
     val ouverte by appli.ouverte.collectAsState()
     val seance = onglet == OngletSport.SEANCES && ouverte != null
+    val sorties by appli.sortiesOuvertes.collectAsState()
+    val vue by appli.vueSeance.collectAsState()
+    val bilan by appli.bilanOuvert.collectAsState()
     LaunchedEffect(seance) { explorer.sport.epure.value = seance }
-    BackHandler(enabled = onglet != OngletSport.ACCUEIL || ouverte != null) {
-        if (ouverte != null) moteur.efface() else appli.onglet.value = OngletSport.ACCUEIL
+    BackHandler(enabled = onglet != OngletSport.ACCUEIL || ouverte != null || bilan || sorties) {
+        when {
+            ouverte != null && vue != VueSeance.FICHE -> appli.vueSeance.value = VueSeance.FICHE
+            ouverte != null -> moteur.efface()
+            bilan -> appli.bilanOuvert.value = false
+            sorties -> appli.sortiesOuvertes.value = false
+            else -> appli.onglet.value = OngletSport.ACCUEIL
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(TeintesAppli.fond)) {
         val large = maxWidth > 600.dp
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // La place libre pour cadrer une séance : sous l'en-tête, au-dessus de la fiche (55 % du bas) au téléphone.
+                val hautDp = maxHeight.value.toInt()
+                LaunchedEffect(hautDp, large) {
+                    appli.margesSeance.value = if (large) work.igor.commun.explorer.MargesCadre(120, 40, 48, 40)
+                        else work.igor.commun.explorer.MargesCadre(120, 32, (hautDp * 0.55f).toInt() + 24, 32)
+                }
                 // La carte : toute la largeur, sauf une séance ouverte sur un écran large (la moitié gauche, planche D).
                 Box(Modifier.fillMaxHeight().fillMaxWidth(if (seance && large) 0.5f else 1f)) {
                     EcranExplorer(explorer, ctx, margeCoins, positionPermise, vueCarte)
                     if (seance) ouverte?.let { o -> EnTeteSeance(appli, moteur, o, Modifier.align(Alignment.TopStart)) }
                 }
                 when {
+                    // Les courbes et le renommage d'une séance : en pleine page, par-dessus la carte.
+                    seance && vue != VueSeance.FICHE -> ouverte?.let { o ->
+                        Box(Modifier.fillMaxSize().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
+                            if (vue == VueSeance.COURBES) PageCourbes(appli, o) else PageRenommer(appli, moteur, o)
+                        }
+                    }
                     seance && large -> ouverte?.let { o ->
                         Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f).fillMaxHeight().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
                             FicheSeance(appli, moteur, explorer, ctx, o)
@@ -99,16 +120,20 @@ fun AppliIgorSport(
                     }
                     seance -> ouverte?.let { o ->
                         val survol by appli.survol.collectAsState()
-                        if (!survol) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.55f)
-                            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(TeintesAppli.fond)) {
+                        // La fiche part de 55 % de l'écran et monte en faisant défiler (comme l'ancien onglet Sport), sous l'en-tête (retour).
+                        if (!survol) FicheQuiMonte(maxHeight * 0.55f, maxHeight - 112.dp, Modifier.align(Alignment.BottomCenter)) {
                             FicheSeance(appli, moteur, explorer, ctx, o)
                         }
                     }
                     onglet == OngletSport.CARTE -> Unit
                     else -> Box(Modifier.fillMaxSize().background(TeintesAppli.fond).windowInsetsPadding(WindowInsets.statusBars)) {
                         when (onglet) {
-                            OngletSport.ACCUEIL -> PageAccueil(appli, moteur, explorer, ctx.igor != null)
-                            OngletSport.SEANCES -> PageSeances(appli, moteur)
+                            OngletSport.ACCUEIL -> when {
+                                sorties -> PageSorties(appli, ctx, { explorer.carte.position.value?.point }) { appli.sortiesOuvertes.value = false }
+                                bilan -> PageBilan(appli, moteur)
+                                else -> PageAccueil(appli, moteur, explorer, ctx.igor != null)
+                            }
+                            OngletSport.SEANCES -> PageSeances(appli, moteur, ctx)
                             OngletSport.CASIER -> PageCasier(appli, moteur, ctx)
                             OngletSport.COLLECTION -> PageCollection(appli, moteur, explorer)
                             OngletSport.CARTE -> Unit
@@ -116,7 +141,7 @@ fun AppliIgorSport(
                     }
                 }
             }
-            BarreOnglets(onglet) { o -> if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }
+            BarreOnglets(onglet) { o -> appli.sortiesOuvertes.value = false; appli.bilanOuvert.value = false; if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }
         }
     }
 }
@@ -180,14 +205,17 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
             }
         }
         avis?.let { a -> TexteCourant(a, TeintesAppli.pale, 14.sp, col.padding(top = 10.dp)) }
-        Row(col.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            (collection ?: donnees?.collection)?.let { c -> TuileSaison(c, Modifier.weight(1f)) { appli.onglet.value = OngletSport.COLLECTION } }
+        if (appaire) EntreeSorties(col.fillMaxWidth().padding(top = 12.dp)) { appli.sortiesOuvertes.value = true }
+        // Les tuiles côte à côte ont la même hauteur (retour du 20 décembre).
+        Row(col.padding(top = 12.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            (collection ?: donnees?.collection)?.let { c -> TuileSaison(c, Modifier.weight(1f).fillMaxHeight()) { appli.onglet.value = OngletSport.COLLECTION } }
             (territoire ?: donnees?.territoire)?.let { t ->
-                Panneau(Modifier.weight(1f), onClick = { appli.ongletCollection.value = OngletCollection.TERRITOIRE; appli.onglet.value = OngletSport.COLLECTION }) {
+                Panneau(Modifier.weight(1f).fillMaxHeight(), onClick = { appli.ongletCollection.value = OngletCollection.TERRITOIRE; appli.onglet.value = OngletSport.COLLECTION }) {
                     Column {
                         TexteSport("TERRITOIRE", TeintesAppli.pale, 14.sp)
                         TexteSport("${LigneSeance.nombre(t.pct, 0)} %", TeintesAppli.menthe, 34.sp)
-                        TexteSport("${t.parcourues} / ${t.sentiers} CASES", TeintesAppli.pale, 13.sp)
+                        // Les sentiers se lisent en fond chez igor-geo (OpenStreetMap, carré par carré) : on le dit au lieu de « 0 / 0 ».
+                        TexteSport(if (t.enCours && t.sentiers == 0) "SENTIERS EN LECTURE…" else "${t.parcourues} / ${t.sentiers} CASES" + if (t.enCours) " · SUITE EN LECTURE" else "", TeintesAppli.pale, 13.sp, lignes = 2)
                     }
                 }
             }
@@ -196,10 +224,20 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
             Section("Dernière séance", col)
             LigneDeSeance(r, false, col) { appli.onglet.value = OngletSport.SEANCES; portee.launch { moteur.ouvre(r) } }
         }
+        // Le bilan de l'année (repris de l'ancien onglet Sport).
+        if (appaire) Panneau(col.fillMaxWidth().padding(top = 12.dp), onClick = { appli.bilanOuvert.value = true }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    TexteSport("BILAN ${java.time.Year.now().value}", Color.White, 19.sp)
+                    TexteCourant("Distance, montée, séances, records et défis de l'année", TeintesAppli.pale, 13.sp)
+                }
+                TexteSport("›", TeintesAppli.or, 26.sp)
+            }
+        }
         if (departs.isNotEmpty()) {
             Section("Près de vous", col)
-            Row(col.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (d in departs.take(2)) CarteProche(d, Modifier.weight(1f)) { s.choisis(d); appli.onglet.value = OngletSport.CARTE }
+            Row(col.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (d in departs.take(2)) CarteProche(d, Modifier.weight(1f).fillMaxHeight()) { s.choisis(d); appli.onglet.value = OngletSport.CARTE }
                 if (departs.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -319,7 +357,7 @@ private fun CarteRecord(r: Record) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 r.distanceM?.let { TuileChiffre("Plus longue", LigneSeance.km(it.valeur), Modifier.weight(1f)) }
                 r.dPlus?.let { TuileChiffre("Plus grand D+", "${LigneSeance.milliers(it.valeur.toInt())} m", Modifier.weight(1f)) }
-                r.dureeS?.let { TuileChiffre("Plus longue durée", LigneSeance.duree(it.valeur.toInt()), Modifier.weight(1f)) }
+                r.dureeS?.let { TuileChiffre("Durée max", LigneSeance.duree(it.valeur.toInt()), Modifier.weight(1f)) }
             }
             if (r.temps.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((m, v) in r.temps.toSortedMap()) TuileChiffre(if (m % 1000 == 0) "${m / 1000} km" else "$m m", LigneSeance.duree(v.valeur.toInt()), Modifier.weight(1f), TeintesAppli.menthe)

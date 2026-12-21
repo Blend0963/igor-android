@@ -16,30 +16,34 @@ import java.io.File
 import java.security.SecureRandom
 
 /*
- * Le socle (conception igor-geo-explorer-socle § 4 ; croquis 59, image 8 ; croquis 64, image 1) : le téléphone qui
- * charge ET est connecté en Bluetooth à la voiture enregistre le trajet ; la logique est ici, en Kotlin pur. Le
- * téléphone (module telephone) n'y met que la charge, le Bluetooth, le GPS et le réseau.
+ * Le trajet en voiture (conception igor-geo-explorer-socle § 4 ; croquis 64 ; croquis 153) : le téléphone connecté en
+ * Bluetooth à la voiture enregistre le trajet (GPS en arrière-plan, notification permanente), qu'il charge ou non. Le
+ * socle (la charge, la voiture connectée) ne fait que basculer l'écran vers la carte ([PoseSocle]). La logique est ici,
+ * en Kotlin pur ; le téléphone (module telephone) n'y met que la charge, le Bluetooth, le GPS et le réseau.
  */
 
 sealed interface EvenementSocle {
     data class Commence(val t: Long) : EvenementSocle
-    /** La charge ou le Bluetooth revenus avant 3 minutes : le même trajet continue (station-service, péage). */
+    /** Le Bluetooth revenu avant 3 minutes : le même trajet continue (station-service, péage). */
     data class Reprend(val t: Long) : EvenementSocle
-    /** [fin] : quand la charge ou le Bluetooth ont disparu (ou le bouton « Terminer »). */
+    /** [fin] : quand le Bluetooth a disparu (ou le bouton « Terminer »). */
     data class Termine(val fin: Long) : EvenementSocle
 }
 
-/** Les deux conditions et la minuterie de 3 minutes. [tic] doit être appelé régulièrement (chaque minute suffit à peu près). */
+/** Le Bluetooth de la voiture et la minuterie de 3 minutes. [tic] doit être appelé régulièrement (chaque minute suffit à peu près). */
 class DetecteurSocle(private val graceMs: Long = GRACE_MS) {
     private var debut: Long? = null
     private var perduDepuis: Long? = null
-    /** Terminé à la main : on attend que le socle soit quitté avant d'en recommencer un. */
+    /** Terminé à la main : on attend que le Bluetooth soit perdu avant d'en recommencer un. */
     private var attendDepart = false
 
     val enTrajet: Boolean get() = debut != null
+    /** En trajet, le Bluetooth perdu (le moteur coupé) depuis moins de 3 min : la notification offre « Fin de trajet » (croquis 154). */
+    val horsVoiture: Boolean get() = debut != null && perduDepuis != null
 
-    fun etat(charge: Boolean, voiture: Boolean, t: Long): EvenementSocle? {
-        val sur = charge && voiture
+    /** [voiture] : connecté au Bluetooth de la voiture (croquis 153 : la charge ne compte plus). */
+    fun etat(voiture: Boolean, t: Long): EvenementSocle? {
+        val sur = voiture
         if (!sur) {
             attendDepart = false
             if (debut != null && perduDepuis == null) perduDepuis = t
@@ -291,6 +295,22 @@ object SocleTrajets {
     @Volatile var enAttente: () -> List<TrajetLocal> = { emptyList() }
 }
 
+/**
+ * Le socle (croquis 153) : le téléphone posé en charge pendant qu'il est connecté au Bluetooth de la voiture. Il ne fait
+ * que basculer l'écran vers la carte (Explorer en mode trajet), une fois par pose ; il ne calcule rien et n'allume pas
+ * le GPS (c'est le Bluetooth qui le fait).
+ */
+class PoseSocle {
+    private var pose = false
+
+    /** Vrai seulement au moment où le téléphone est posé (la charge et le Bluetooth réunis, et ils ne l'étaient pas). */
+    fun etat(charge: Boolean, voiture: Boolean): Boolean {
+        val avant = pose
+        pose = charge && voiture
+        return pose && !avant
+    }
+}
+
 object Socle {
     fun notification(distanceM: Double, dureeMs: Long): String = "Trajet en cours · ${Formats.distance(distanceM)} · ${Formats.duree(dureeMs / 1000.0)}"
 
@@ -303,10 +323,9 @@ object Socle {
 
     /**
      * Le guidage se croit « dans la voiture » (il publie pour l'autoradio et accepte ses gestes) : le Bluetooth de la
-     * voiture, OU le téléphone sur le socle (charge sans fil) pendant que l'autoradio est en ligne. Le second cas couvre
-     * un Bluetooth pas encore revu (démarrage à chaud de l'autoradio) : croquis 144, n° 5.
+     * voiture, seulement. Croquis 153 : le socle ne fait que montrer la carte ; il ne fait plus guider.
      */
-    fun guidageEnVoiture(bluetooth: Boolean, sansFil: Boolean, autoradioEnLigne: Boolean): Boolean = bluetooth || (sansFil && autoradioEnLigne)
+    fun guidageEnVoiture(bluetooth: Boolean): Boolean = bluetooth
 
     /** L'appareil Bluetooth choisi, pour le vérifier : son nom et son adresse (en majuscules) ; l'adresse seule sans nom. */
     fun appareil(nom: String?, adresse: String?): String? {

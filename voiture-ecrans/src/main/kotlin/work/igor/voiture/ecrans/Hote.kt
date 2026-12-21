@@ -90,6 +90,7 @@ fun HoteAutoradio(
     val reglages by portes.reglages.etat.collectAsState()
     val route by portes.route.collectAsState()
     val message by portes.message.collectAsState()
+    val trajets by portes.trajets.collectAsState()
 
     var maintenant by remember { mutableLongStateOf(horloge()) }
     LaunchedEffect(Unit) {
@@ -110,7 +111,7 @@ fun HoteAutoradio(
     }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler(enabled = message != null) { portes.geste(GesteAutoradio.ArreterMessage) }
-        BackHandler(enabled = message == null && (etat.parler || etat.chercher != null || etat.stations != null || etat.confirmation != null || etat.plus || etat.onglet != Onglet.Route)) { etat.retour() }
+        BackHandler(enabled = message == null && (etat.parler || etat.chercher != null || etat.stations != null || etat.etapes || etat.confirmation != null || etat.plus || etat.onglet != Onglet.Route)) { etat.retour() }
     }
 
     val vue = Vue(voiture, lien, carnet, telephone, reglages, maintenant, zone, etat) { g -> etat.demande(g, voiture)?.let(portes::geste) }
@@ -120,7 +121,7 @@ fun HoteAutoradio(
             Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 // Les onglets, d'une page à l'autre au doigt ([PagesOnglets]) ; « Plus » par-dessus.
-                if (etat.plus) EcranPlus(vue) else PagesOnglets(vue, route)
+                if (etat.plus) EcranPlus(vue) else PagesOnglets(vue, route, chercheur = portes.geo, trajets = trajets, lisTrajets = portes::lisTrajets)
             }
         }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
@@ -140,6 +141,15 @@ fun HoteAutoradio(
                     st, guide(route), maintenant,
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() },
                     chercheur = portes.geo, onCarburant = { vue.geste(GesteAutoradio.ChoisirCarburant(it)) },
+                )
+            }
+        }
+        if (etat.etapes) {
+            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+                work.igor.voiture.ecrans.route.FenetreEtapes(
+                    route.etapes,
+                    onGeste = { g -> vue.geste(GesteAutoradio.Trajet(g)) },
+                    onAjouter = { etat.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Etape) }, onFerme = { etat.fermeFenetres() },
                 )
             }
         }
