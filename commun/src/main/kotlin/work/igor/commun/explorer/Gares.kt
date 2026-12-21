@@ -318,6 +318,14 @@ object Gares {
     }
 
     /**
+     * Les carrés de zoom 11 sous lesquels les arrêts de Mapbox laissent la place à ceux d'igor-geo (croquis 159) :
+     * ceux qui ont des stations et qu'igor-geo ne relit plus (21 décembre 2026 : un carré gardé par une version
+     * d'avant, en attente d'être relu, n'avait que ses bus ; les métros de Mapbox disparaissaient avec lui).
+     */
+    fun couverts(tuiles: Map<String, LignesTransport?>): Set<String> =
+        tuiles.filterValues { it != null && !it.enAttente && it.stations.isNotEmpty() }.keys
+
+    /**
      * Les paliers de zoom où la carte change ce qu'elle dessine (lignes, stations, numéros, bus, noms ; incidents) :
      * le moteur prévient les écrans dès qu'un palier est franchi, sans attendre la fin du geste.
      */

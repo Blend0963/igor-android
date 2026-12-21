@@ -71,6 +71,8 @@ fun AppliIgorSport(
 ) {
     val moteur = remember(appli, ctx) { MoteurAppliSport(appli, ctx.igor?.appliSport, ctx.carte) }
     LaunchedEffect(moteur) { moteur.charge() }
+    // La carte des écrans sépare la ville du sport (CarteSportive), comme dans Explorer : Igor Sport s'ouvre en Sport.
+    LaunchedEffect(ctx) { explorer.carte.mode.collect { ctx.carte.sport(it == work.igor.commun.explorer.ModeCarte.SPORT) } }
     // Une de mes séances touchée sur la carte : sa fiche (croquis 156).
     LaunchedEffect(moteur) {
         explorer.sport.seanceDemandee.collect { id -> if (id != null) { explorer.sport.seanceDemandee.value = null; moteur.ouvreId(id) } }
