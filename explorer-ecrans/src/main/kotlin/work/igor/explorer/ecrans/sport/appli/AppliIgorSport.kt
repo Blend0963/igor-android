@@ -52,6 +52,7 @@ import work.igor.commun.montre.Record
 import work.igor.commun.sport.LigneSeance
 import work.igor.commun.sport.OngletSport
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.sport.PanneauSurvol
 import work.igor.explorer.ecrans.etat.MoteurIgorSport
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.EcranExplorer
@@ -84,8 +85,15 @@ fun AppliIgorSport(
     val vue by appli.vueSeance.collectAsState()
     val bilan by appli.bilanOuvert.collectAsState()
     LaunchedEffect(seance) { explorer.sport.epure.value = seance }
+    // La séance sur la même carte (croquis 164, planche C) : bornes, portion choisie, relecture.
+    val carteSeance by appli.carteSeance.collectAsState()
+    val cs = carteSeance.takeIf { seance }
+    if (cs != null) SuiviSeanceSurCarte(explorer, moteur, cs)
+    val relecture = cs?.survolActif == true
     BackHandler(enabled = onglet != OngletSport.ACCUEIL || ouverte != null || bilan || sorties) {
         when {
+            relecture -> moteur.arreteRelecture()
+            cs?.portionChoisie != null -> moteur.choisisPortion(null)
             ouverte != null && vue != VueSeance.FICHE -> appli.vueSeance.value = VueSeance.FICHE
             ouverte != null -> moteur.efface()
             bilan -> appli.bilanOuvert.value = false
@@ -111,6 +119,13 @@ fun AppliIgorSport(
                 Box(Modifier.fillMaxHeight().fillMaxWidth(if (seance && large) 0.5f else 1f)) {
                     EcranExplorer(explorer, ctx, margeCoins, positionPermise, vueCarte)
                     if (seance) ouverte?.let { o -> EnTeteSeance(appli, moteur, o, Modifier.align(Alignment.TopStart)) }
+                    if (seance && vue == VueSeance.FICHE) BoutonsSeance(explorer, moteur, cs, Modifier.align(Alignment.TopEnd).padding(top = 112.dp, end = 14.dp))
+                    // Les sentiers, pistes et départs viennent d'OpenStreetMap : l'attribution reste visible sur la carte.
+                    if (onglet == OngletSport.CARTE || (seance && large)) AttributionOsm(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 2.dp))
+                    // La relecture sur un écran large : son panneau sous la carte, la fiche reste à droite.
+                    if (relecture && large && vue == VueSeance.FICHE) cs?.let { e ->
+                        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) { PanneauSurvol(e, basSysteme = false) { moteur.imageRelecture(e) } }
+                    }
                 }
                 when {
                     // Les courbes et le renommage d'une séance : en pleine page, par-dessus la carte.
@@ -126,9 +141,17 @@ fun AppliIgorSport(
                     }
                     seance -> ouverte?.let { o ->
                         val survol by appli.survol.collectAsState()
-                        // Le volet s'ouvre bas et se tire par crans, ou monte en faisant défiler, jusque sous l'en-tête.
-                        if (!survol) FicheQuiMonte(maxHeight, cran, { appli.cranSeance.value = it }, Modifier.align(Alignment.BottomCenter)) {
-                            FicheSeance(appli, moteur, explorer, ctx, o)
+                        val disponible = maxHeight
+                        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                            AttributionOsm(Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 2.dp))
+                            when {
+                                // La relecture (▶) : pause, curseur et vitesses à la place du volet.
+                                relecture -> cs?.let { e -> PanneauSurvol(e, basSysteme = false) { moteur.imageRelecture(e) } }
+                                // Le volet s'ouvre bas et se tire par crans, ou monte en faisant défiler, jusque sous l'en-tête.
+                                !survol -> FicheQuiMonte(disponible, cran, { appli.cranSeance.value = it }) {
+                                    FicheSeance(appli, moteur, explorer, ctx, o)
+                                }
+                            }
                         }
                     }
                     onglet == OngletSport.CARTE -> Unit

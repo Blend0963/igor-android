@@ -102,6 +102,19 @@ interface Carte {
         if (en3d) vue3d(true)
     }
 
+    /**
+     * Comme [cadreTrace] à plat, mais la caméra glisse (easeTo de [dureeMs]) au lieu de sauter : une portion touchée
+     * dans la fiche d'une séance, « recadrer sur le tracé » (croquis 164, planche C). Garde l'inclinaison et le cap.
+     * Par défaut : [cadreTrace].
+     */
+    fun glisseVers(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, dureeMs: Long) = cadreTrace(points, marges, false)
+
+    /**
+     * La caméra posée d'un coup, sans animation (la relecture d'une séance, à chaque image) ; tenue comme un geste (la
+     * loi du zoom ne la reprend pas). Coupe le suivi. Par défaut : [vueDuPied].
+     */
+    fun cameraImmediate(c: work.igor.commun.explorer.CameraPied) = vueDuPied(c)
+
     /** La place prise par l'interface en haut et en bas (dp) : la carte centre ce qu'elle montre dans le reste. */
     fun marges(hautDp: Int, basDp: Int)
 

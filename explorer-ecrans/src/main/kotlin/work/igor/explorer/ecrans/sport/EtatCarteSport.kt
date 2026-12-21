@@ -24,6 +24,7 @@ import work.igor.commun.sport.Placement
 import work.igor.commun.sport.PortionSport
 import work.igor.commun.sport.Portions
 import work.igor.commun.sport.Profil
+import work.igor.commun.sport.SortePortion
 import work.igor.commun.sport.SortieSport
 import work.igor.commun.sport.Survol
 import work.igor.connect.contrat.Activites
@@ -150,6 +151,19 @@ class EtatCarteSport(val sortie: SortieSport, optionsGardees: OptionsCarteSport,
     }
 
     fun choisisPortion(p: PortionSport?) { portionChoisie = p; if (p != null) feuille = FeuilleSport.Aucune }
+
+    /** Le kilomètre où tombe [d] (mètres depuis le départ) : celui qu'on allume en touchant le profil ; null sans portions. */
+    fun kilometreA(d: Double): PortionSport? {
+        val km = portions.filter { it.sorte == SortePortion.Kilometre }
+        return km.firstOrNull { d >= it.debutM && d < it.finM } ?: km.lastOrNull()?.takeIf { d >= it.finM }
+    }
+
+    /** Le kilomètre qui finit à la borne [km] (« Kilomètre 3 » finit à la borne 3) ; null s'il n'existe pas. */
+    fun kilometreDeBorne(km: Int): PortionSport? =
+        portions.firstOrNull { it.sorte == SortePortion.Kilometre && kotlin.math.abs(it.finM - km * 1000.0) < 0.5 }
+
+    /** Le doigt ailleurs sur la carte (croquis 164, planche C) : le tracé redevient entier, le repère s'en va. */
+    fun toucheAilleurs() { portionChoisie = null; repere = null }
 
     /** Les positions de la portion choisie (à cadrer et à surligner). */
     val pointsPortion: List<PointGeo> get() = portionChoisie?.let { q -> profil?.entre(q.debutM, q.finM) }.orEmpty()

@@ -746,6 +746,37 @@ class CarteMapbox(
         }
     }
 
+    /**
+     * Une portion d'une séance, ou le tracé entier (croquis 164, planche C) : la caméra de Cadrage (commun, essayé),
+     * avec l'inclinaison et le cap de la carte, rejointe en glissant ([dureeMs]) quand la carte a sa taille.
+     */
+    override fun glisseVers(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, dureeMs: Long) {
+        val valides = points.filter(work.igor.commun.explorer.Cadrage::valide)
+        if (valides.isEmpty()) return
+        val demande = ++demandeCadre
+        suivi = false
+        vue.viewport.idle()
+        ecouteur?.suiviCoupe()
+        vue.quandMesuree {
+            if (demande != demandeCadre || suivi) return@quandMesuree
+            val l = vue.width / densite.toDouble(); val h = vue.height / densite.toDouble()
+            val penche = carte.cameraState.pitch
+            val c = work.igor.commun.explorer.Cadrage.camera(valides, l, h, marges, penche) ?: return@quandMesuree
+            val cam = CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(0.0).pitch(penche)
+                .padding(EdgeInsets(0.0, 0.0, 0.0, 0.0)).build()
+            carte.easeTo(cam, mapAnimationOptions { duration(dureeMs) })
+        }
+    }
+
+    /** La relecture d'une séance : la caméra posée à chaque image, tenue comme un geste (la loi du zoom ne la reprend pas). */
+    override fun cameraImmediate(c: work.igor.commun.explorer.CameraPied) {
+        if (suivi) { suivi = false; vue.viewport.idle(); ecouteur?.suiviCoupe() }
+        val penche = inclinaison.geste(c.inclinaison, c.zoom)
+        val cam = CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(c.cap).pitch(penche).build()
+        enReglage = true
+        try { carte.setCamera(cam) } finally { enReglage = false }
+    }
+
     override fun marges(hautDp: Int, basDp: Int) =
         carte.setCamera(CameraOptions.Builder().padding(EdgeInsets((hautDp * densite).toDouble(), 0.0, (basDp * densite).toDouble(), 0.0)).build())
 

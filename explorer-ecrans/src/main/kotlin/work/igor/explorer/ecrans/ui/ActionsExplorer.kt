@@ -34,8 +34,6 @@ interface ActionsExplorer {
     fun ouvreIgorSport(ici: work.igor.commun.explorer.PointGeo? = null) {}
     /** « Y aller » depuis Igor Sport : l'itinéraire se prépare dans Explorer ; false : l'écran le fait lui-même. */
     fun yAller(point: work.igor.commun.explorer.PointGeo, nom: String): Boolean = false
-    /** « Revoir » une séance : la relecture en 3D (carte Sport du croquis 95) ; false : pas dans l'application. */
-    fun revoir(d: work.igor.commun.montre.SeanceDetail): Boolean = false
     /** « Envoyer un GPX à la montre » (l'écran de l'application Igor) ; false : pas là (captures, essais). */
     fun envoieGpx(): Boolean = false
     /** « Ajouter les photos de la sortie » (l'écran de l'application Igor : la galerie du téléphone) ; false : pas là. */

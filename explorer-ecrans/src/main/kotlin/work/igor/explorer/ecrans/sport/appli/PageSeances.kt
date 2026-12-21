@@ -208,7 +208,11 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
                 }
             }
         }
-        if (o.profil.count { it != null } >= 2) ProfilSeance(o.profil, Modifier.fillMaxWidth().height(70.dp).padding(top = 12.dp))
+        // Les portions sur la même carte (croquis 164, planche C) ; avant le détail lu, le profil d'altitude seul.
+        val carteSeance by appli.carteSeance.collectAsState()
+        val cs = carteSeance
+        if (cs != null) PortionsSeance(cs, moteur)
+        else if (o.profil.count { it != null } >= 2) ProfilSeance(o.profil, Modifier.fillMaxWidth().height(70.dp).padding(top = 12.dp))
         mot?.let { m -> MotDIgor(m, Modifier.fillMaxWidth().padding(top = 14.dp)) }
         val sommets = Debloque.sommets(collection, r.id)
         val decouvert = gain?.takeIf { it.nouvelles > 0 }
@@ -251,7 +255,6 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (d != null) BoutonSport("Voir sur la carte", Modifier.weight(1.2f)) { ctx.actions.revoir(d) }
             if (o.points.size >= 2) BoutonSport("Contre ce fantôme", Modifier.weight(1.3f), principal = true) {
                 // La course contre votre meilleur passage sur ce tracé, sur la carte Sport.
                 val pts = o.points

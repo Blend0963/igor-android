@@ -58,6 +58,16 @@ class CarteFactice : Carte {
         if (en3d) vue3d = true
         journal += "cadreTrace ${points.size}"; ecouteur?.suiviCoupe()
     }
+    /** Le dernier glissement de caméra (Carte.glisseVers) : ses points et sa durée. */
+    var glisse: List<PointGeo> = emptyList(); private set
+    var dureeGlisse: Long? = null; private set
+    override fun glisseVers(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, dureeMs: Long) {
+        glisse = points; dureeGlisse = dureeMs; margesCadre = marges; suivi = false
+        journal += "glisseVers ${points.size} $dureeMs"; ecouteur?.suiviCoupe()
+    }
+    /** La dernière caméra posée d'un coup (la relecture). */
+    var cameraPosee: work.igor.commun.explorer.CameraPied? = null; private set
+    override fun cameraImmediate(c: work.igor.commun.explorer.CameraPied) { cameraPosee = c; centre = c.centre; suivi = false }
     override fun marges(hautDp: Int, basDp: Int) { marges = hautDp to basDp }
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; journal += "points $couche ${points.size}" }
     override fun lignes(couche: Couche, lignes: List<LigneCarte>) {
