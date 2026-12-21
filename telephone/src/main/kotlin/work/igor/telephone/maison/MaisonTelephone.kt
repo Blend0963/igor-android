@@ -100,7 +100,9 @@ object MaisonTelephone {
             .setOngoing(true).setSilent(true).setShowWhen(false)
             .setColor(0xFFE2A94A.toInt())
             .setContentIntent(ouvrir(ctx))
-            .addAction(0, Phrases.REVEILLER, PendingIntent.getBroadcast(ctx, 31, Intent(ctx, ReveillerIgor::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            // « Réveiller » depuis l'écran verrouillé demande d'abord de déverrouiller (Android 12 et plus), comme la tuile.
+            .addAction(NotificationCompat.Action.Builder(0, Phrases.REVEILLER, PendingIntent.getBroadcast(ctx, 31, Intent(ctx, ReveillerIgor::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .setAuthenticationRequired(true).build())
             .build())
         else runCatching { nm.cancel(Notices.SOURDINE_ID) }
         if (p.invite) {

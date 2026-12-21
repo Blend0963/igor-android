@@ -1,5 +1,6 @@
 package work.igor.telephone.maison
 
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -31,6 +32,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -166,7 +169,11 @@ object AlarmeMaison {
             .setContentText(texte)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // Écran verrouillé : l'alarme et l'heure, jamais les clichés de l'intérieur (relecture de sécurité).
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(NotificationCompat.Builder(c, CANAL).setSmallIcon(R.drawable.ic_igor).setContentTitle(a.titre)
+                .setContentText(listOfNotNull(a.heure?.let { "À $it" }, "déverrouillez pour voir les clichés").joinToString(" · "))
+                .setCategory(NotificationCompat.CATEGORY_ALARM).setColor(0xFFE0372F.toInt()).build())
             .setColor(0xFFE0372F.toInt())
             .setAutoCancel(true)
             // Le son et la vibration une fois : l'arrivée des clichés met l'image à jour en silence.
@@ -195,20 +202,33 @@ class AlarmeActivity : ComponentActivity() {
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         setContent {
             val v by AlarmeMaison.enCours.collectAsState()
-            AlarmeVueEcran(v) { AlarmeMaison.vu(this); finish() }
+            AlarmeVueEcran(v, verrouille, onDeverrouiller = {
+                if (Build.VERSION.SDK_INT >= 26) getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() { verrouille = false }
+                })
+            }) { AlarmeMaison.vu(this); finish() }
         }
+    }
+
+    // Les clichés de l'intérieur ne se montrent qu'au téléphone déverrouillé (relecture de sécurité).
+    private var verrouille by mutableStateOf(true)
+
+    override fun onResume() {
+        super.onResume()
+        verrouille = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: false
     }
 }
 
 @Composable
-fun AlarmeVueEcran(v: AlarmeVue?, onVu: () -> Unit) {
+fun AlarmeVueEcran(v: AlarmeVue?, verrouille: Boolean = false, onDeverrouiller: () -> Unit = {}, onVu: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(IgorColors.fond).verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(v?.alarme?.titre ?: "Alarme à la maison", style = txt.copy(fontSize = 26.sp, fontWeight = FontWeight.Medium, color = IgorColors.rouge), modifier = Modifier.padding(top = 24.dp))
         v?.alarme?.heure?.let { Text("À $it", style = txt.copy(fontSize = 16.sp, color = IgorColors.pale)) }
-        v?.photos?.forEachIndexed { i, b ->
+        if (verrouille && !v?.photos.isNullOrEmpty()) Bouton("Déverrouiller pour voir les clichés", onDeverrouiller, Modifier.fillMaxWidth())
+        if (!verrouille) v?.photos?.forEachIndexed { i, b ->
             val m = Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(14.dp))
             if (b != null) Image(b.asImageBitmap(), "Cliché ${i + 1}", m, contentScale = ContentScale.Crop)
             else Column(m.background(IgorColors.carte2), verticalArrangement = Arrangement.Center) {
