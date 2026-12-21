@@ -30,13 +30,13 @@ internal class DepartsSportMapbox(private val densite: Float) {
     private val images = mutableSetOf<String>()
 
     /** Un nouveau style : ses images sont à refaire. */
-    fun nouveauStyle() { images.clear() }
+    fun nouveauStyle() { images.clear(); rebond.removeCallbacksAndMessages(null); grossie = null }
 
     /** Pose (ou retire, [v] null) les départs sur [s] ; [base] : l'adresse de la porte de la carte (« …/site/app/geo/ »). */
     fun applique(s: Style, v: VueDepartsSport?, base: String?) {
         vue = v
         // Les calques reposés ont leur taille d'origine : plus d'épingle grossie.
-        rebond?.cancel(); rebond = null; grossie = null
+        rebond.removeCallbacksAndMessages(null); grossie = null
         retireCalques(s)
         if (v == null || base == null) { retireSources(s); return }
         epingles(s)
@@ -97,26 +97,27 @@ internal class DepartsSportMapbox(private val densite: Float) {
         return false
     }
 
-    /* ----- Le rebond de l'épingle touchée (croquis 164, planche D) : ×1,3 puis ×1,15 en 250 ms (TransitionsSport). ----- */
+    /*
+     * ----- Le rebond de l'épingle touchée (croquis 164, planche D) : ×1,3 puis ×1,15 à 150 ms (TransitionsSport). -----
+     * « icon-size » est une propriété de mise en page : deux poses en tout, pas une par image (saccades).
+     */
 
-    private var rebond: android.animation.ValueAnimator? = null
+    private val rebond = android.os.Handler(android.os.Looper.getMainLooper())
     private var grossie: String? = null
 
     /** L'épingle [id] rebondit, puis reste un peu plus grande ; animations réduites : posée grossie, sans rebond. */
     private fun rebondit(s: Style, id: String, reduites: Boolean) {
-        rebond?.cancel()
+        rebond.removeCallbacksAndMessages(null)
         grossie = id
-        if (reduites) { taille(s, id, TransitionsSport.ECHELLE_CHOISIE); return }
-        rebond = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = TransitionsSport.REBOND_MS
-            addUpdateListener { taille(s, id, TransitionsSport.rebond((it.animatedFraction * TransitionsSport.REBOND_MS).toLong())) }
-            start()
+        for ((t, echelle) in TransitionsSport.etapesRebond(reduites)) {
+            if (t <= 0) taille(s, id, echelle) else rebond.postDelayed({ if (grossie == id) taille(s, id, echelle) }, t)
         }
     }
 
-    private fun relache(s: Style) {
+    /** L'épingle grossie reprend sa taille (le doigt ailleurs, ou la fiche du départ fermée). */
+    fun relache(s: Style) {
         if (grossie == null) return
-        rebond?.cancel(); rebond = null; grossie = null
+        rebond.removeCallbacksAndMessages(null); grossie = null
         taille(s, null, 1.0)
     }
 

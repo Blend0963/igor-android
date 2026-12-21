@@ -221,6 +221,8 @@ class IgorSportCarteTest {
         // Retour : la vue d'avant le vol, par le même mouvement.
         assertTrue(e.retour()); runCurrent()
         assertEquals(avant to AnimationCarte(1_000, vol = true), f.rendue)
+        // La fiche fermée : l'épingle grossie reprend sa taille.
+        assertTrue(f.journal.contains("relache"))
     }
 
     @Test fun `toucher un depart ouvre sa fiche et lance le survol`() = runTest {

@@ -20,11 +20,10 @@ data class AnimationCarte(val dureeMs: Long, val vol: Boolean)
 object TransitionsSport {
     /** Animations réduites (réglage d'Android) : un glissement court au lieu du vol. */
     const val REDUITE_MS = 200L
-    /** Le rebond de l'épingle touchée : ×1,3 au sommet, puis posée à ×1,15. */
-    const val REBOND_MS = 250L
-    const val SOMMET_REBOND_MS = 100L
+    /** Le rebond de l'épingle touchée : ×1,3 tout de suite, puis posée à ×1,15 après 150 ms. */
     const val ECHELLE_SOMMET = 1.3
     const val ECHELLE_CHOISIE = 1.15
+    const val POSE_REBOND_MS = 150L
     /** Le zoom où la caméra se pose sur un départ touché de loin (les tracés se montrent dès le zoom 12). */
     const val ZOOM_DEPART = 13.0
     private const val ECRAN_MS = 300
@@ -41,18 +40,13 @@ object TransitionsSport {
     fun dureeEcranMs(reduites: Boolean): Int = if (reduites) ECRAN_REDUIT_MS else ECRAN_MS
     fun glisseEcran(reduites: Boolean): Boolean = !reduites
 
-    /** L'échelle de l'épingle touchée [tMs] après le doigt : monte vite à ×1,3, redescend se poser à ×1,15. */
-    fun rebond(tMs: Long): Double {
-        if (tMs <= 0) return 1.0
-        if (tMs >= REBOND_MS) return ECHELLE_CHOISIE
-        return if (tMs <= SOMMET_REBOND_MS) {
-            val f = tMs.toDouble() / SOMMET_REBOND_MS
-            1.0 + (ECHELLE_SOMMET - 1.0) * (1 - (1 - f) * (1 - f)) // ralentit en arrivant au sommet
-        } else {
-            val f = (tMs - SOMMET_REBOND_MS).toDouble() / (REBOND_MS - SOMMET_REBOND_MS)
-            ECHELLE_SOMMET + (ECHELLE_CHOISIE - ECHELLE_SOMMET) * f * f * (3 - 2 * f)
-        }
-    }
+    /**
+     * Le rebond de l'épingle touchée, en étapes (l'instant en ms après le doigt, l'échelle) : « icon-size » est une
+     * propriété de mise en page, la changer à chaque image refaisait toutes les tuiles d'épingles (saccades) ; deux poses
+     * suffisent. Animations réduites : posée grossie, sans rebond.
+     */
+    fun etapesRebond(reduites: Boolean): List<Pair<Long, Double>> =
+        if (reduites) listOf(0L to ECHELLE_CHOISIE) else listOf(0L to ECHELLE_SOMMET, POSE_REBOND_MS to ECHELLE_CHOISIE)
 
     /**
      * Le zoom où voler pour un groupe touché au [zoom] de la carte : celui où il se sépare ([expansion], s'il est connu et

@@ -50,6 +50,7 @@ import com.mapbox.maps.ImageHolder
 import com.mapbox.maps.plugin.LocationPuck2D
 import com.mapbox.maps.plugin.PuckBearing
 import com.mapbox.maps.plugin.animation.MapAnimationOptions.Companion.mapAnimationOptions
+import com.mapbox.maps.plugin.animation.camera
 import com.mapbox.maps.plugin.animation.easeTo
 import com.mapbox.maps.plugin.animation.flyTo
 import com.mapbox.maps.plugin.attribution.attribution
@@ -322,6 +323,8 @@ class CarteMapbox(
             signature = null
         }
     }
+
+    override fun departSportRelache() { style?.let(departs::relache) }
 
     override fun departsSport(vue: VueDepartsSport?) {
         signeSport = vue != null && geo != null
@@ -748,7 +751,8 @@ class CarteMapbox(
 
     /**
      * Une portion d'une séance, ou le tracé entier (croquis 164, planche C) : la caméra de Cadrage (commun, essayé),
-     * avec l'inclinaison et le cap de la carte, rejointe en glissant ([dureeMs]) quand la carte a sa taille.
+     * avec l'inclinaison de la carte, au nord (Cadrage cadre carte au nord), rejointe en glissant ([dureeMs]) quand la
+     * carte a sa taille.
      */
     override fun glisseVers(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, dureeMs: Long) {
         val valides = points.filter(work.igor.commun.explorer.Cadrage::valide)
@@ -773,6 +777,10 @@ class CarteMapbox(
         if (suivi) { suivi = false; vue.viewport.idle(); ecouteur?.suiviCoupe() }
         val penche = inclinaison.geste(c.inclinaison, c.zoom)
         val cam = CameraOptions.Builder().center(Point.fromLngLat(c.centre.lon, c.centre.lat)).zoom(c.zoom).bearing(c.cap).pitch(penche).build()
+        // Un glissement en cours (l'ouverture, une portion) se battrait avec la relecture : il s'arrête, et tout cadrage
+        // qui attendait la mesure de la vue ne part plus.
+        ++demandeCadre
+        vue.camera.cancelAllAnimators()
         enReglage = true
         try { carte.setCamera(cam) } finally { enReglage = false }
     }
@@ -805,7 +813,7 @@ class CarteMapbox(
     private fun anime(cam: CameraOptions, a: work.igor.commun.explorer.AnimationCarte) {
         val options = mapAnimationOptions { duration(a.dureeMs) }
         when {
-            a.dureeMs <= 0 -> { enReglage = true; try { carte.setCamera(cam) } finally { enReglage = false } }
+            a.dureeMs <= 0 -> { vue.camera.cancelAllAnimators(); enReglage = true; try { carte.setCamera(cam) } finally { enReglage = false } }
             a.vol -> carte.flyTo(cam, options)
             else -> carte.easeTo(cam, options)
         }

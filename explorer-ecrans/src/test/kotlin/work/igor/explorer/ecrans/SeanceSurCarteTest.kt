@@ -56,12 +56,15 @@ class SeanceSurCarteTest {
 
     private val avant = work.igor.explorer.ecrans.carte.CameraCarte(PointGeo(46.0, 5.0), 9.0, 0.0, 0.0)
 
+    /** L'horloge des essais : le temps n'avance que quand l'essai le dit. */
+    private var maintenant = 0L
+
     private suspend fun ouverte(reduites: Boolean = false): Triple<EtatAppliSport, MoteurAppliSport, CarteFactice> {
         val e = EtatAppliSport()
         val c = CarteFactice()
         c.camera = avant
         c.reduites = reduites
-        val m = MoteurAppliSport(e, Faux { id -> SeanceDetail(Seance(id = id, sport = "trail", debut = 1_000L, dureeS = resume.dureeS, flux = flux), resume) }, c)
+        val m = MoteurAppliSport(e, Faux { id -> SeanceDetail(Seance(id = id, sport = "trail", debut = 1_000L, dureeS = resume.dureeS, flux = flux), resume) }, c) { maintenant }
         m.ouvre(resume)
         return Triple(e, m, c)
     }
@@ -150,7 +153,8 @@ class SeanceSurCarteTest {
         assertFalse(c.journal.any { it.startsWith("cadreTrace") })
         assertEquals(n, c.glisse.size)
         assertEquals(900L, c.dureeGlisse)
-        // Le volet change de cran : la carte suit au même pas que lui (250 ms).
+        // Le volet change de cran (le glissement de l'ouverture fini) : la carte suit au même pas que lui (250 ms).
+        maintenant += 1_000
         m.recadre()
         assertEquals(250L, c.dureeGlisse)
         // Fermée : la caméra revient où elle était, par le même mouvement.
@@ -165,11 +169,53 @@ class SeanceSurCarteTest {
     @Test fun animationsReduitesGlissementsCourtsVoletImmediat() = runTest {
         val (e, m, c) = ouverte(reduites = true)
         assertEquals(200L, c.dureeGlisse)
+        maintenant += 1_000
         m.recadre()
         assertEquals(0L, c.dureeGlisse)
         m.choisisPortion(e.carteSeance.value!!.portions.first { it.sorte == SortePortion.Kilometre })
         assertEquals(200L, c.dureeGlisse)
         m.efface()
         assertEquals(avant to work.igor.commun.explorer.AnimationCarte(200, vol = false), c.rendue)
+    }
+
+    @Test fun leVoletQuiChangeAOuvertureNeCoupePasLeGlissementDeLOuverture() = runTest {
+        val (e, m, c) = ouverte()
+        assertEquals(900L, c.dureeGlisse)
+        // L'ouverture remet le volet en bas : l'écran donne ses nouvelles marges 100 ms après, et recadre.
+        maintenant += 100
+        val basses = work.igor.commun.explorer.MargesCadre(96, 0, 300, 0)
+        e.margesSeance.value = basses
+        m.recadre()
+        // Le glissement de l'ouverture continue jusqu'au même instant, dans la nouvelle place (pas 250 ms qui le coupent).
+        assertEquals(800L, c.dureeGlisse)
+        assertEquals(basses, c.margesCadre)
+        assertEquals(n, c.glisse.size)
+    }
+
+    @Test fun unePortionChoisieResteCadreeQuandLeVoletChange() = runTest {
+        val (e, m, c) = ouverte()
+        val s = e.carteSeance.value!!
+        m.choisisPortion(s.portions.first { it.sorte == SortePortion.Kilometre && it.titre == "Kilomètre 3" })
+        maintenant += 1_000
+        m.recadre()
+        assertEquals(s.pointsPortion, c.glisse)
+        assertEquals(250L, c.dureeGlisse)
+        // La portion éteinte : le tracé entier.
+        m.choisisPortion(null)
+        m.recadre()
+        assertEquals(n, c.glisse.size)
+    }
+
+    @Test fun laRelectureNeRecalculePasLesBornesAChaqueImage() = runTest {
+        val (e, m, c) = ouverte()
+        m.redessine(14.0)
+        m.lanceRelecture()
+        val avantImage = c.points[Couche.SEANCE]!!.filter { it.id != DessinSeance.ID_RELECTURE }
+        m.avanceRelecture(1_000)
+        val apres = c.points[Couche.SEANCE]!!.filter { it.id != DessinSeance.ID_RELECTURE }
+        // Les mêmes bornes, le même objet : seule la pastille de la relecture est refaite.
+        assertTrue(avantImage.zip(apres).all { (a, b) -> a === b })
+        assertEquals(avantImage.size, apres.size)
+        assertNotNull(e.carteSeance.value)
     }
 }

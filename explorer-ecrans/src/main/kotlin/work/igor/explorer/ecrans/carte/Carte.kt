@@ -87,6 +87,9 @@ interface Carte {
      */
     fun departsSport(vue: VueDepartsSport?) {}
 
+    /** Plus de départ choisi (sa fiche fermée) : l'épingle touchée, restée grossie, reprend sa taille. Par défaut : rien. */
+    fun departSportRelache() {}
+
     fun survol(etapes: List<work.igor.commun.explorer.EtapeSurvol>) { etapes.lastOrNull()?.let { vueDuPied(it.camera) } }
 
     /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi, et le dit à l'écouteur. */
@@ -104,7 +107,8 @@ interface Carte {
 
     /**
      * Comme [cadreTrace] à plat, mais la caméra glisse (easeTo de [dureeMs]) au lieu de sauter : une portion touchée
-     * dans la fiche d'une séance, « recadrer sur le tracé » (croquis 164, planche C). Garde l'inclinaison et le cap.
+     * dans la fiche d'une séance, « recadrer sur le tracé » (croquis 164, planche C). Garde l'inclinaison ; la carte
+     * revient au nord (le cadrage est calculé carte au nord, Cadrage).
      * Par défaut : [cadreTrace].
      */
     fun glisseVers(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, dureeMs: Long) = cadreTrace(points, marges, false)

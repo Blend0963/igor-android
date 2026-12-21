@@ -211,6 +211,8 @@ class MoteurIgorSport(
         launch {
             s.choisi.collectLatest { d ->
                 if (d == null) {
+                    // L'épingle touchée, restée grossie, reprend sa taille.
+                    carte.departSportRelache()
                     val r = memoire.rends()
                     if (r != null && etat.carte.mode.value == ModeCarte.SPORT) carte.rends(r.first, TransitionsSport.de(r.second, carte.animationsReduites))
                     return@collectLatest

@@ -103,7 +103,10 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
 /**
  * Ce qui lit le cœur et pose les séances sur la carte. [sport] null (captures, pas appairé) : rien ne se lit, l'avis le dit.
  */
-class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: SportPourAppli?, private val carte: Carte?) {
+class MoteurAppliSport(
+    private val etat: EtatAppliSport, private val sport: SportPourAppli?, private val carte: Carte?,
+    private val horloge: () -> Long = System::currentTimeMillis,
+) {
     private suspend fun <T> ou(f: suspend () -> T): T? = try { f() } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
 
     suspend fun charge() {
@@ -176,13 +179,23 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         dessinePoints()
     }
 
-    /** Les bornes et le point de la relecture seuls (à chaque image de la relecture, le tracé ne se redessine pas). */
+    /**
+     * Les bornes et le point de la relecture seuls (à chaque image de la relecture, le tracé ne se redessine pas) : les
+     * bornes ne se recalculent que si le profil ou leur pas changent ; à chaque image, seul le point de la relecture est neuf.
+     */
     private fun dessinePoints() {
         val c = carte ?: return
         val e = etat.carteSeance.value
-        val bornes = e?.profil?.let { Bornes.de(it, Bornes.pasSelonZoom(dernierZoom)) }.orEmpty()
-        c.points(Couche.SEANCE, DessinSeance.points(bornes, e?.takeIf { it.survolActif }?.pointRepere))
+        val profil = e?.profil
+        val pas = Bornes.pasSelonZoom(dernierZoom)
+        val cle = profil to pas
+        val bornes = pointsBornes?.takeIf { it.first == cle }?.second
+            ?: DessinSeance.points(profil?.let { Bornes.de(it, pas) }.orEmpty(), null).also { pointsBornes = cle to it }
+        c.points(Couche.SEANCE, bornes + DessinSeance.points(emptyList(), e?.takeIf { it.survolActif }?.pointRepere))
     }
+
+    /** Les pastilles des bornes déjà dessinées, et pour quel profil et quel pas. */
+    private var pointsBornes: Pair<Pair<Any?, Any?>, List<work.igor.explorer.ecrans.carte.PointCarte>>? = null
 
     /** Le zoom du dernier dessin : la relecture redessine son point sans changer les bornes. */
     private var dernierZoom: Double? = null
@@ -267,7 +280,11 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         c.points(Couche.SEANCE, emptyList())
         // Cadrée quand la carte a sa taille, dans la place que la fiche laisse libre (l'ancien cadrage partait trop tôt :
         // la carte restait sur l'Europe, retour du 20 décembre) ; la caméra y glisse au lieu de sauter (planche D).
-        if (pts.size >= 2) c.glisseVers(pts, etat.margesSeance.value, duree(c, MouvementCarte.SEANCE))
+        if (pts.size >= 2) {
+            val d = duree(c, MouvementCarte.SEANCE)
+            finOuverture = horloge() + d
+            c.glisseVers(pts, etat.margesSeance.value, d)
+        }
     }
 
     /**
@@ -275,9 +292,19 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
      * même pas que le volet (250 ms ; d'un coup quand les animations sont coupées, comme le volet).
      */
     fun recadre() {
-        val pts = etat.ouverte.value?.points ?: return
-        if (pts.size >= 2) carte?.let { it.glisseVers(pts, etat.margesSeance.value, duree(it, MouvementCarte.VOLET)) }
+        val o = etat.ouverte.value ?: return
+        // Une portion choisie reste cadrée ; sinon le tracé entier.
+        val pts = etat.carteSeance.value?.pointsPortion?.takeIf { it.size >= 2 } ?: o.points
+        if (pts.size < 2) return
+        val c = carte ?: return
+        // Pendant le glissement de l'ouverture (le volet remis en bas en fait partie), il continue vers la nouvelle place
+        // et arrive au même instant, au lieu d'être coupé par un glissement de 250 ms.
+        val reste = finOuverture - horloge()
+        c.glisseVers(pts, etat.margesSeance.value, maxOf(reste, duree(c, MouvementCarte.VOLET)))
     }
+
+    /** Quand finit le glissement de la caméra vers la séance ouverte (horloge du moteur). */
+    private var finOuverture = 0L
 
     /** La vue d'avant l'ouverture d'une séance, rendue à sa fermeture (planche D). */
     private val memoire = work.igor.explorer.ecrans.carte.MemoireCamera()

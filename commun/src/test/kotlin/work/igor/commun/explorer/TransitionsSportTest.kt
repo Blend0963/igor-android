@@ -32,19 +32,11 @@ class TransitionsSportTest {
         assertFalse(TransitionsSport.glisseEcran(reduites = true))
     }
 
-    @Test fun leRebondMonteA13PuisSePoseA115() {
-        assertEquals(1.0, TransitionsSport.rebond(0), 1e-9)
-        assertEquals(1.3, TransitionsSport.rebond(TransitionsSport.SOMMET_REBOND_MS), 1e-9)
-        assertEquals(1.15, TransitionsSport.rebond(TransitionsSport.REBOND_MS), 1e-9)
-        assertEquals(1.15, TransitionsSport.rebond(5_000), 1e-9)
-        assertEquals(250L, TransitionsSport.REBOND_MS)
-        // Ça monte, puis ça redescend, sans sauter.
-        val v = (0..250 step 10).map { TransitionsSport.rebond(it.toLong()) }
-        val sommet = v.indexOf(v.max())
-        assertTrue(v.take(sommet + 1).zipWithNext().all { (a, b) -> b >= a })
-        assertTrue(v.drop(sommet).zipWithNext().all { (a, b) -> b <= a })
-        assertTrue(v.zipWithNext().all { (a, b) -> kotlin.math.abs(b - a) < 0.1 })
-        assertTrue(v.all { it in 1.0..1.3 })
+    @Test fun leRebondEnTroisTempsSansRelayoutAChaqueImage() {
+        // ×1,3 tout de suite, ×1,15 à 150 ms, et c'est fini : deux poses de « icon-size », pas une par image.
+        assertEquals(listOf(0L to 1.3, 150L to 1.15), TransitionsSport.etapesRebond(reduites = false))
+        // Animations réduites : posée grossie, sans rebond.
+        assertEquals(listOf(0L to 1.15), TransitionsSport.etapesRebond(reduites = true))
     }
 
     @Test fun leZoomDUnGroupeTouche() {
