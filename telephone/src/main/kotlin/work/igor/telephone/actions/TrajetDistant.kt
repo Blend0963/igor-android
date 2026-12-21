@@ -61,6 +61,13 @@ object TrajetDistant {
                 c.sendGuidage(t).also { Site.keep(app, c) }
             }
         }
+        // Croquis 157 : la route du guidage pour les outils de la voiture du cœur ; null la retire.
+        PontGuidage.envoieTrace = { tr ->
+            withContext(Dispatchers.IO) {
+                val c = Site.client(app) ?: return@withContext false
+                runCatching { if (tr == null) c.clearTrace() else c.sendTrace(tr) }.getOrDefault(false).also { Site.keep(app, c) }
+            }
+        }
         var vuA = 0L
         var permis = false
         PontGuidage.ouvreCarte = { ouvreExplorer(app) }

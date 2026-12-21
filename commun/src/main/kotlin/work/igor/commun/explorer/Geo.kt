@@ -83,15 +83,19 @@ object GeoChemin {
      * Les seuls coins de la porte que le moteur de carte demande lui-même, donc les seuls qu'il fait signer
      * ([Geo.entetes]) : les fonds d'igor-geo, tels que CarteMapbox et StylesCarte les produisent —
      * « basemap/{z}/{x}/{y}.png » (TomTom), « spare/… » (carte d'Igor : tuiles, polices, style),
-     * « offline/… » (hors ligne). Jamais les lieux gardés, les trajets, les services, les souvenirs, la voiture.
+     * « offline/… » (hors ligne), et les tuiles d'Igor Sport « sport/tuiles/{z}/{x}/{y}.pbf » ([duMoteur]). Jamais les lieux gardés, les trajets, les services, les souvenirs, la voiture.
      */
     val FONDS_DU_MOTEUR = setOf("basemap", "spare", "offline")
 
     /** Le chemin (déjà [valide]) est-il sous un fond du moteur ? (premier segment exact, et quelque chose dessous) */
     fun duMoteur(chemin: String): Boolean {
         val segments = chemin.split('/')
+        if (segments.size == 5 && segments[0] == "sport") return TUILE_SPORT.matches(chemin)
         return segments.size >= 2 && segments[0] in FONDS_DU_MOTEUR && segments.drop(1).all { it.isNotEmpty() }
     }
+
+    /** Les tuiles d'Igor Sport (croquis 156) : seulement « sport/tuiles/z/x/y.pbf », rien d'autre sous « sport/ ». */
+    private val TUILE_SPORT = Regex("^sport/tuiles/\\d{1,2}/\\d{1,6}/\\d{1,6}\\.pbf$")
 
     /** « /site/app/geo/<chemin>?<paramètres encodés> » ; le chemin doit être [valide]. */
     fun adresse(chemin: String, parametres: Map<String, String>): String {

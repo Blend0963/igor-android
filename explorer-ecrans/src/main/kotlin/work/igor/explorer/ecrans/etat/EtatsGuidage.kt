@@ -276,6 +276,8 @@ class EtatGuidage {
     /** Le guidage en voiture mis en pause : le téléphone a quitté la voiture (croquis 144, n° 3) ; il reprendra au retour. */
     val horsVoiture = MutableStateFlow(false)
     val nomDestination = MutableStateFlow("")
+    /** Croquis 157 : la route suivie en voiture (« Sur le trajet » cherche le long d'elle) ; null hors guidage en voiture. */
+    val trace = MutableStateFlow<List<work.igor.commun.explorer.PointGeo>?>(null)
     /** Retour pendant le guidage : « Arrêter le guidage ? » est demandé (ExplorerEtat.retour). */
     val confirmeArret = MutableStateFlow(false)
     /** Un autoradio reçoit le guidage (PublicationGuidage) : il affiche et il parle ; sur le socle, le téléphone ne montre que la carte. */

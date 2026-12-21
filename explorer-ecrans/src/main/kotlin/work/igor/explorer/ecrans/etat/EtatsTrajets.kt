@@ -45,16 +45,23 @@ class EtatTransports {
     /** La station du calque des lignes, si c'en est une (ses pastilles). */
     val station = MutableStateFlow<Station?>(null)
     val departs = MutableStateFlow<Departs?>(null)
+    /** Quand les passages ont été lus (« lu chez … il y a 20 s », croquis 159). */
+    val lusA = MutableStateFlow<Long?>(null)
+    /** L'heure (fixée dans les essais et les captures). */
+    var maintenant: () -> Long = System::currentTimeMillis
     /** Le calque : lignes et stations des carreaux de la vue. */
     val dessin = MutableStateFlow(DessinTransports(emptyList(), emptyList()))
-    /** Des pastilles de lignes sont dessinées : les arrêts du fond de carte leur laissent la place (leurs noms restent). */
-    val insignes = MutableStateFlow(false)
+    /**
+     * Les carrés de zoom 11 (« 11/x/y ») où igor-geo a ses stations, dessinées : les arrêts du fond de carte leur
+     * laissent la place là seulement, et restent ailleurs (croquis 159, 21 décembre).
+     */
+    val couverts = MutableStateFlow<Set<String>>(emptySet())
 
     fun choisis(position: PointGeo, nom: String = "", station: Station? = null) {
         this.position.value = position; this.nom.value = nom; this.station.value = station; departs.value = null
     }
 
-    fun oublie() { position.value = null; station.value = null; departs.value = null; nom.value = "" }
+    fun oublie() { position.value = null; station.value = null; departs.value = null; lusA.value = null; nom.value = "" }
 
     /** transit?lat&lon&name, gardé aux passages de la station touchée ([Gares.pourStation]) ; une panne devient un « indisponible », jamais une erreur. */
     suspend fun lisPassages(geo: Geo?) {
@@ -62,6 +69,7 @@ class EtatTransports {
         if (geo == null) return
         val q = mapOf("lat" to "%.6f".format(java.util.Locale.ROOT, p.lat), "lon" to "%.6f".format(java.util.Locale.ROOT, p.lon), "name" to nom.value.take(80)) +
             listOfNotNull(Gares.modeDemande(station.value)?.let { "mode" to it })
+        lusA.value = maintenant()
         departs.value = essaie { Lecture.departs(geo.get("transit", q)).let { d -> d.copy(departs = Gares.pourStation(d.departs, station.value)) } }.getOrElse { Departs(true, false, mot(it), null, emptyList(), emptyList(), null) }
         departs.value?.arret?.nom?.takeIf { it.isNotBlank() && nom.value.isBlank() }?.let { nom.value = it }
     }

@@ -6,6 +6,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.sinh
 import kotlin.math.tan
 
 /** Ce que l'écran montre de la carte, en degrés. */
@@ -44,6 +45,13 @@ object Carreaux {
     fun y(lat: Double, z: Int): Int {
         val r = lat * PI / 180
         return floor((1 - ln(tan(r) + 1 / cos(r)) / PI) / 2 * (1 shl z)).toInt().coerceIn(0, (1 shl z) - 1)
+    }
+
+    /** Les bornes d'un carré (ouest, sud, est, nord), comme `tile_bbox` d'igor-geo. */
+    fun bornes(z: Int, x: Int, y: Int): List<Double> {
+        val n = (1 shl z).toDouble()
+        fun lat(yy: Double) = atan(sinh(PI * (1 - 2 * yy / n))) * 180 / PI
+        return listOf(x / n * 360 - 180, lat(y + 1.0), (x + 1) / n * 360 - 180, lat(y.toDouble()))
     }
 
     /** Les clés « z/x/y » des carrés de la vue ; vide s'il y en a plus que [max]. */

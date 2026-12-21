@@ -369,6 +369,20 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun lanceurs() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Lanceurs)) }
     @Test fun chercher() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination) }) }
     @Test fun stations() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreStations(false, work.igor.voiture.ecrans.route.Carburant.Gazole) }) }
+    /** Croquis 157, planche B : « Sur le trajet » (la liste posée, la bande de droite est un schéma). */
+    @Test fun surLeTrajet() {
+        val t = work.igor.voiture.ecrans.route.SurLeTrajetAutoradioTest
+        val e = EtatEcrans().also { it.ouvreSurLeTrajet("gazole") }
+        e.surLeTrajet!!.liste = work.igor.voiture.ecrans.route.ListeSurLeTrajet.Trouves(
+            work.igor.voiture.ecrans.route.ReglesSurLeTrajet.ordre(listOf(t.VIGNES, t.ROND_POINT, t.SAINT_RAMBERT, t.INCONNUE)),
+        )
+        capture(FaussesPortes(Jeu.LECTURE), e)
+    }
+    @Test fun surLeTrajetIndisponible() {
+        val e = EtatEcrans().also { it.ouvreSurLeTrajet("gazole") }
+        e.surLeTrajet!!.liste = work.igor.voiture.ecrans.route.ListeSurLeTrajet.Refus(work.igor.voiture.ecrans.route.ReglesSurLeTrajet.INDISPONIBLE)
+        capture(FaussesPortes(Jeu.LECTURE), e)
+    }
     @Test fun aPropos() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.APropos)) }
 
     // ── Plus et Parler à Igor (planches 16 et 17) ──

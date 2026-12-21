@@ -21,6 +21,16 @@ sealed interface Touche {
     /** Un lieu du fond de carte (un point d'intérêt de Mapbox), lu comme un lieu d'Igor. */
     data class Poi(val lieu: Lieu) : Touche
     data class Long(val point: PointGeo) : Touche
+    /**
+     * Un départ de la carte Igor Sport (croquis 156), lu dans les tuiles ou dans mes séances (`seance-<id>`) : de quoi
+     * poser la course choisie sans relire la tuile ; sa fiche vient d'igor-geo.
+     */
+    data class DepartSport(
+        val id: String, val famille: work.igor.commun.explorer.FamilleSport, val nom: String, val km: Double,
+        val boucle: Boolean, val point: PointGeo,
+    ) : Touche
+    /** Un groupe de départs de la carte Igor Sport, touché au [zoom] de la carte. */
+    data class GroupeSport(val point: PointGeo, val zoom: Double) : Touche
 }
 
 /**
@@ -42,6 +52,8 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     val lieu = EtatLieu()
     val lieuxIgor = EtatLieuxIgor()
     val stations = EtatStations()
+    /** Croquis 157 : « Sur le trajet », les lieux le long de la route suivie. */
+    val surLeTrajet = EtatSurLeTrajet(horloge)
     /** Le reste de chercher : couche des lieux, alertes, maison, autour de moi, lieux gardés (EtatsChercher.kt). */
     val chercher = EtatChercher()
     val itineraires = EtatItineraires().also { i -> i.ici = { carte.position.value?.point } }

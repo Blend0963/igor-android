@@ -119,6 +119,8 @@ data class Arret(val id: String, val nom: String)
 data class Depart(
     val mode: String, val ligne: String, val couleur: String, val couleurTexte: String, val direction: String,
     val heure: String, val minutes: Int, val tempsReel: Boolean, val retardMin: Int, val girouette: String,
+    /** L'heure du passage (ms), quand igor-geo la donne : les minutes se recomptent à l'écran ([Gares.aJour]). */
+    val a: Long? = null,
 )
 
 /** [lignes] : toutes les lignes de l'arrêt (igor-geo `lines`), même celles sans passage dans les deux heures. */

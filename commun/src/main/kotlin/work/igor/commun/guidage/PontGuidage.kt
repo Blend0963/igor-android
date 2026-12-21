@@ -19,6 +19,12 @@ object PontGuidage {
      */
     @Volatile var envoie: (suspend (TrameGuidage) -> Recu)? = null
 
+    /**
+     * Branché par l'application (croquis 157) : la route du guidage pour le cœur (`SiteClient.sendTrace`), ou, avec
+     * null, son retrait (`clearTrace`). Rend vrai si le site l'a prise.
+     */
+    @Volatile var envoieTrace: (suspend (TraceGuidage?) -> Boolean)? = null
+
     /** Branché par l'application : le téléphone est dans la voiture (déclencheur « voiture ») et peut être piloté par l'autoradio. */
     @Volatile var enVoiture: () -> Boolean = { false }
 

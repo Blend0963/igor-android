@@ -73,7 +73,7 @@ import work.igor.commun.explorer.DepartCourse
 import work.igor.commun.explorer.Difficulte
 import work.igor.commun.explorer.FicheCourse
 import work.igor.commun.explorer.ModeCarte
-import work.igor.commun.explorer.SportCourse
+import work.igor.commun.explorer.FamilleSport
 import work.igor.commun.explorer.TraceGpx
 import work.igor.commun.explorer.accesMin
 import work.igor.commun.explorer.Piste
@@ -277,9 +277,9 @@ private fun Invitation(texte: String, modifier: Modifier, onVoir: () -> Unit) {
     }
 }
 
-/** Les sports, en colonne à gauche (planche B) : le choisi dans sa couleur. */
+/** Les disciplines, en colonne à gauche (planche B, croquis 156) : « TOUT » en tête, la choisie dans sa couleur. */
 @Composable
-private fun FiltresSport(choisi: SportCourse, onSport: (SportCourse) -> Unit, modifier: Modifier, enLigne: Boolean = false) {
+private fun FiltresSport(choisi: FamilleSport?, onSport: (FamilleSport?) -> Unit, modifier: Modifier, enLigne: Boolean = false) {
     val forme = RoundedCornerShape(22.dp)
     val fond = modifier.clip(forme).background(Couleurs.carteVoile).border(1.dp, Couleurs.trait, forme).padding(if (enLigne) 2.dp else 5.dp)
     if (enLigne) Row(fond, horizontalArrangement = Arrangement.spacedBy(2.dp)) { BoutonsSports(choisi, onSport, 32.dp) }
@@ -287,13 +287,19 @@ private fun FiltresSport(choisi: SportCourse, onSport: (SportCourse) -> Unit, mo
 }
 
 @Composable
-private fun BoutonsSports(choisi: SportCourse, onSport: (SportCourse) -> Unit, taille: Dp) {
-        for (sp in SportCourse.entries) {
-            val oui = sp == choisi
-            Box(Modifier.size(taille).clip(CircleShape).background(if (oui) couleur(sp.couleur) else Color.Transparent)
-                .clickable(role = Role.Tab) { onSport(sp) }.semantics { contentDescription = sp.nom; selected = oui },
+private fun BoutonsSports(choisi: FamilleSport?, onSport: (FamilleSport?) -> Unit, taille: Dp) {
+        val tout = choisi == null
+        Box(Modifier.size(taille).clip(CircleShape).background(if (tout) TeintesSport.or else Color.Transparent)
+            .clickable(role = Role.Tab) { onSport(null) }.semantics { contentDescription = "Toutes les disciplines"; selected = tout },
+            contentAlignment = Alignment.Center) {
+            Texte("TOUT", if (tout) TeintesSport.nuit else Couleurs.pale, (taille.value * 0.26f).sp, poids = FontWeight.Bold)
+        }
+        for (f in FamilleSport.entries) {
+            val oui = f == choisi
+            Box(Modifier.size(taille).clip(CircleShape).background(if (oui) couleur(f.couleur) else Color.Transparent)
+                .clickable(role = Role.Tab) { onSport(f) }.semantics { contentDescription = f.nom; selected = oui },
                 contentAlignment = Alignment.Center) {
-                Picto(sp.picto, if (oui) TeintesSport.nuit else Couleurs.pale, taille * 0.55f)
+                Picto(f.picto, if (oui) TeintesSport.nuit else Couleurs.pale, taille * 0.55f)
             }
         }
 }

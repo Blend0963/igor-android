@@ -36,6 +36,7 @@ fun ContenuPanneau(p: Panneau, etat: ExplorerEtat, ctx: ContexteExplorer) = when
     Panneau.SENTIER -> PanneauSentier(etat, ctx)
     Panneau.SOUVENIR -> PanneauSouvenir(etat, ctx)
     Panneau.TRAJET -> PanneauTrajet(etat, ctx)
+    Panneau.SUR_LE_TRAJET -> PanneauSurLeTrajet(etat, ctx)
 }
 
 /**

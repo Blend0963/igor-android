@@ -68,6 +68,8 @@ sealed interface ReponseGeo<out T> {
 interface ChercheurLieux {
     suspend fun lieux(texte: String): ReponseGeo<List<LieuTrouve>>
     suspend fun stations(carburant: Carburant): ReponseGeo<PrixStations>
+    /** « Sur le trajet » (croquis 157, planche B) : le cœur cherche sur la route du téléphone ([genres] : 4 au plus). */
+    suspend fun leLong(genres: List<String>): ReponseGeo<List<work.igor.commun.explorer.LieuLeLong>> = ReponseGeo.Refus(ReglesSurLeTrajet.INDISPONIBLE)
 }
 
 object ReglesChercher {

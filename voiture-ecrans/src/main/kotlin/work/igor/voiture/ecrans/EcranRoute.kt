@@ -144,6 +144,7 @@ private fun actionGps(v: Vue, r: RouteVue, a: ActionBouton) {
         is ActionBouton.Voix -> v.geste(GesteAutoradio.Voix(a.mode))
         is ActionBouton.Waze -> v.geste(GesteAutoradio.Waze(a.lien))
         ActionBouton.Etapes -> v.etat.ouvreEtapes()
+        ActionBouton.SurLeTrajet -> v.etat.ouvreSurLeTrajet(v.reglages.carburant.code)
     }
 }
 

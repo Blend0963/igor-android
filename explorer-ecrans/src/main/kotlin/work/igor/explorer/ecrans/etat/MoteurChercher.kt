@@ -467,6 +467,8 @@ class MoteurChercher(
             }
             // Un appui long ne sert ici qu'à définir Maison ou Travail (la recherche l'attend).
             is Touche.Long -> if (etat.attendMonLieu()) carteTouchee(t.point)
+            // La carte Igor Sport s'en charge (MoteurIgorSport).
+            is Touche.DepartSport, is Touche.GroupeSport -> {}
         }
     }
 
@@ -673,8 +675,7 @@ class MoteurChercher(
                 carte.points(Couche.MAISON, listOfNotNull(m.maison?.let {
                     PointCarte("maison", it.centre, PaletteExplorer.AMBRE, "home", if (dedans) "Vous êtes à la maison" else "Maison", grand = true)
                 }))
-                carte.lignes(Couche.ZONE, m.zones.map { z -> LigneCarte("zone:${z.id}", Maisons.cercle(z), PaletteExplorer.VERT, 1.6f, pointillee = true) })
-                carte.points(Couche.ZONE, m.zones.map { z -> PointCarte("zone:${z.id}", z.centre, PaletteExplorer.VERT, null, z.nom) })
+                // Les zones de Home Assistant ne sont plus dessinées (croquis 156) ; m.zones reste lu pour le reste.
             } catch (x: CancellationException) { throw x } catch (_: Exception) { }
             delay(120_000)
         }

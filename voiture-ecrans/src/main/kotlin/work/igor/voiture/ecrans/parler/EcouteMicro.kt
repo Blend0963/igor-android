@@ -104,6 +104,9 @@ class EcouteMicro(
     private fun lecture(v: Verdict) = LectureMicro(niveau, if (plancher < 0) 0f else echelle(fort()), faibleMs >= 1_000, entendu, v, tick)
 
     companion object {
+        /** Croquis 158, C : en voiture, 0,9 s de calme après la voix finit la phrase, 12 s au plus. */
+        fun voiture(s: Sensibilite = Sensibilite.Automatique) = EcouteMicro(s, pauseMs = 900, plusLongMs = 12_000)
+
         private const val AUTO_MIN = 0.45
         private const val BAS = 250.0
         private const val HAUT = 20_000.0
@@ -116,5 +119,20 @@ class EcouteMicro(
             val n = avant + (brut - avant) * if (brut > avant) 0.7f else 0.3f
             return if (n < 0.005f) 0f else n
         }
+    }
+}
+
+/**
+ * Croquis 158, C : la phrase est finie quand le texte de la dictée en direct ne bouge plus depuis [stableMs], une
+ * voix ayant été entendue (le bruit de la route ne la tient plus ouverte).
+ */
+class FinParTexte(private val stableMs: Long = 1_000) {
+    private var texte: String? = null
+    private var depuis = -1L
+
+    fun lit(t: String?, entendu: Boolean, aMs: Long): Boolean {
+        val n = t?.trim()?.ifEmpty { null }
+        if (n != texte) { texte = n; depuis = aMs }
+        return entendu && n != null && aMs - depuis >= stableMs
     }
 }

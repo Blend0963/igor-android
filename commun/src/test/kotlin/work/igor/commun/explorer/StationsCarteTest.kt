@@ -148,8 +148,8 @@ class StationsCarteTest {
     }
 
     @Test fun `Mapbox's stop names are never written on the map (12 December), nor anything under Igor's pins`() {
-        for (insignes in listOf(false, true)) {
-            val l = calque(Epingles.calqueArrets(emptySet(), insignes))["layout"]!!.jsonObject
+        for (couverts in listOf(emptySet(), setOf("11/1036/704"))) {
+            val l = calque(Epingles.calqueArrets(emptySet(), couverts))["layout"]!!.jsonObject
             assertNull(l["text-field"]); assertNull(l["text-offset"])
             assertEquals("false", l["icon-allow-overlap"].toString())
         }

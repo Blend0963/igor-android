@@ -135,14 +135,14 @@ class EpinglesTest {
         assertNotEquals(s["paint"], calque(Epingles.calqueSommets(emptySet(), clair = true))["paint"])
     }
 
-    @Test fun `the stops of Mapbox - from zoom 13, buses from 15, their icon gives way to the badges`() {
-        val c = calque(Epingles.calqueArrets(emptySet(), insignes = false))
+    @Test fun `the stops of Mapbox - from zoom 13, buses from 15, the shape of their mode`() {
+        val c = calque(Epingles.calqueArrets(emptySet(), couverts = emptySet()))
         assertEquals(13.0, c["minzoom"]!!.jsonPrimitive.content.toDouble(), 0.0)
         assertEquals("transit_stop_label", c["source-layer"]!!.jsonPrimitive.content)
         assertEquals("""["all",["!=",["get","stop_type"],"entrance"],["any",["!=",["get","mode"],"bus"],[">=",["zoom"],15.0]]]""", c["filter"].toString())
-        assertTrue(c.layout("icon-image").toString().contains("igl|transport|subway-variant"))
-        val avec = calque(Epingles.calqueArrets(setOf(Famille.TRANSPORT), insignes = true))
-        assertEquals("""["match",["get","mode"],["ferry"],"igl|transport|ferry",""]""", avec.layout("icon-image").toString())
+        assertTrue(c.layout("icon-image").toString().contains(PlaquesArrets.nomMapbox("metro_rail")))
+        val avec = calque(Epingles.calqueArrets(setOf(Famille.TRANSPORT), couverts = setOf("11/1036/704")))
+        assertEquals(c.layout("icon-image"), avec.layout("icon-image"))
         assertEquals("none", avec.layout("visibility")!!.jsonPrimitive.content)
         assertEquals("subway", Epingles.arret("Châtelet", "metro_rail", PointGeo(48.85, 2.35))!!.sousClasse)
         assertEquals("bus_stop", Epingles.arret("Mairie", "bus", PointGeo(48.85, 2.35))!!.sousClasse)

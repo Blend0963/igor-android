@@ -150,9 +150,11 @@ class VivantWidget internal constructor(
         val jeton = JetonWidget.de(context)
         val tel = telephone ?: EtatTelephone.lis(context)
         val agenda = agendaPose ?: EtatTelephone.agendaPose(context)
-        val dessin = Dessin(context)
         // La bande Bourse : vos valeurs (relues au plus toutes les 15 min), seulement quand le widget sait quelque chose.
         val valeurs = bourse ?: if (d is EtatVivantWidget.Pret) DonneesBourse.pages(context) else emptyList()
+        // Toutes les tailles du widget dans la mémoire d'images permise (21 décembre : refus d'Android sur un pliable).
+        val idAndroid = runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrNull()
+        val dessin = Dessin(context, imposee = BudgetImages.pour(context, idAndroid, bourse = valeurs.isNotEmpty()))
         provideContent {
             val page = androidx.glance.currentState<androidx.datastore.preferences.core.Preferences>()[PAGE_BOURSE] ?: 0
             ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, dessin, valeurs, page)

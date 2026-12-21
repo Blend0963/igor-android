@@ -14,6 +14,9 @@ import work.igor.commun.montre.SommetAtteint
 import work.igor.commun.montre.Territoire
 import work.igor.connect.contrat.Temps
 import java.time.ZoneId
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import java.time.ZonedDateTime
 
 class CarteIgorSportTest {
@@ -104,5 +107,27 @@ class CarteIgorSportTest {
         assertEquals(1, trous.size) // la cellule de 46,0° est hors du voile
         assertEquals(45.0, trous[0][0].lat, 1e-9); assertEquals(6.0, trous[0][0].lon, 1e-9)
         assertEquals(7, accesMin(4.2)); assertEquals(1, accesMin(0.1))
+    }
+
+    private class GeoEtat(val corps: String?, val refus: Int? = null) : Geo {
+        override val base = "https://igor.example/site/app/geo/"
+        val chemins = mutableListOf<String>()
+        override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement {
+            chemins += chemin
+            refus?.let { throw GeoException(it, "refus $it") }
+            return Json.parseToJsonElement(corps!!)
+        }
+        override suspend fun post(chemin: String, corps: JsonElement): JsonElement = JsonObject(emptyMap())
+        override suspend fun appel(service: String, donnees: JsonObject): JsonObject = JsonObject(emptyMap())
+        override suspend fun octets(chemin: String, parametres: Map<String, String>): ByteArray? = null
+        override fun entetes(methode: String, url: String): Map<String, String>? = null
+    }
+
+    @Test fun `l'etat des tuiles de sport est lu, une panne donne null`() = runTest {
+        val g = GeoEtat("""{"ok":true,"fabrique":5,"parcours":3,"erreur":null,"tuiles":true}""")
+        assertEquals(EtatTuilesSport(true, 5, 3, null), ClientCarteSport(g).etatTuiles())
+        assertEquals(listOf("sport/tuiles/etat"), g.chemins)
+        assertNull(ClientCarteSport(GeoEtat(null, refus = 503)).etatTuiles())
+        assertNull(ClientCarteSport(GeoEtat("""{"ok":false,"error":"x"}""")).etatTuiles())
     }
 }

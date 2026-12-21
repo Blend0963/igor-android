@@ -111,6 +111,17 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
      * « Montrer sur la carte » (demande du 20 décembre : plus de survol automatique, « Revoir » le garde). Sans tracé
      * (salle, piscine), la fiche seule.
      */
+    /**
+     * Une de mes séances touchée sur la carte (croquis 156) : sa fiche, sur l'onglet Séances. Le résumé vient de la liste
+     * déjà lue, sinon du cœur ; faux si rien ne se lit (la carte reste telle quelle).
+     */
+    suspend fun ouvreId(id: String): Boolean {
+        val r = etat.seances.value?.firstOrNull { it.id == id } ?: sport?.let { s -> ou { s.seance(id) } }?.resume ?: return false
+        etat.onglet.value = OngletSport.SEANCES
+        ouvre(r)
+        return true
+    }
+
     suspend fun ouvre(r: SeanceResume): Unit = kotlinx.coroutines.coroutineScope {
         etat.survol.value = false
         etat.ouverte.value = SeanceOuverte(r, null, r.apercu, emptyList())

@@ -65,14 +65,14 @@ class LiaisonCarte(
         }
         // Le bouton 3D / 2D : chaque appui va à la carte (sans appui, elle se penche seule selon le zoom).
         launch { ec.demande3d.collect { (rang, oui) -> if (rang > 0) carte.vue3d(oui) } }
-        // Les lieux du fond : les familles allumées, plus gros pour la voiture en trajet, les arrêts sous les insignes.
+        // Les lieux du fond : les familles allumées, plus gros pour la voiture en trajet, les arrêts hors des carrés d'igor-geo.
         launch {
             val enVoiture = combine(etat.guidage.actif, etat.itineraires.mode) { g, m -> g && m == work.igor.commun.explorer.guidage.ModeTrajet.VOITURE }
             // En route (le trajet en voiture suivi par la caméra) : les lieux de la voiture à tout zoom (LieuxEnRoute).
             // En Sport, aucun lieu de la ville (demande du 19 décembre) : toutes les familles éteintes.
-            val vus = combine(etat.chercher.couche.eteintes, enVoiture, etat.transports.insignes, ec.suivi) { e, v, i, s -> FondVu(e, v, i, LieuxEnRoute.actif(v, s)) }
-            combine(vus, ec.mode) { f, m -> if (m == ModeCarte.SPORT) FondVu(Famille.entries.toSet(), false, false, false) else f }
-                .distinctUntilChanged().collect { f -> carte.lieuxDuFond(f.eteintes, f.enVoiture, f.insignes, f.enRoute) }
+            val vus = combine(etat.chercher.couche.eteintes, enVoiture, etat.transports.couverts, ec.suivi) { e, v, i, s -> FondVu(e, v, i, LieuxEnRoute.actif(v, s)) }
+            combine(vus, ec.mode) { f, m -> if (m == ModeCarte.SPORT) FondVu(Famille.entries.toSet(), false, emptySet(), false) else f }
+                .distinctUntilChanged().collect { f -> carte.lieuxDuFond(f.eteintes, f.enVoiture, f.couverts, f.enRoute) }
         }
         // Un trajet en cours : le point du véhicule descend, pour voir la route à venir.
         launch {
@@ -93,6 +93,9 @@ class LiaisonCarte(
 
     override fun pointTouche(couche: Couche, id: String) = etat.touche(Touche.Point(couche, id))
     override fun lieuTouche(lieu: Lieu) = etat.touche(Touche.Poi(lieu))
+    override fun departSportTouche(id: String, famille: work.igor.commun.explorer.FamilleSport, nom: String, km: Double, boucle: Boolean, point: PointGeo) =
+        etat.touche(Touche.DepartSport(id, famille, nom, km, boucle, point))
+    override fun groupeSportTouche(point: PointGeo, zoom: Double) = etat.touche(Touche.GroupeSport(point, zoom))
     override fun carteTouchee(point: PointGeo) = etat.touche(Touche.Carte(point))
     override fun appuiLong(point: PointGeo) = etat.touche(Touche.Long(point))
     override fun cameraBougee(camera: CameraCarte, parLeDoigt: Boolean) = etat.carte.cameraBougee(camera, parLeDoigt)
@@ -104,4 +107,4 @@ class LiaisonCarte(
 }
 
 /** Ce que le fond montre de ses lieux (Carte.lieuxDuFond). */
-private data class FondVu(val eteintes: Set<Famille>, val enVoiture: Boolean, val insignes: Boolean, val enRoute: Boolean)
+private data class FondVu(val eteintes: Set<Famille>, val enVoiture: Boolean, val couverts: Set<String>, val enRoute: Boolean)

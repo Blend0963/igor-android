@@ -174,7 +174,8 @@ object Lecture {
             departs = o.arr("departures").mapNotNull { d ->
                 val x = d as? JsonObject ?: return@mapNotNull null
                 Depart(x.s("mode").orEmpty(), x.s("line").orEmpty(), couleur(x.s("color")), couleur(x.s("text_color"), "#FFFFFF"), x.s("direction").orEmpty(),
-                    x.s("time").orEmpty(), x.n("min")?.toInt() ?: 0, x.bool("realtime"), x.n("delay")?.toInt() ?: 0, x.s("headsign").orEmpty())
+                    x.s("time").orEmpty(), x.n("min")?.toInt() ?: 0, x.bool("realtime"), x.n("delay")?.toInt() ?: 0, x.s("headsign").orEmpty(),
+                    x.n("at")?.toLong()?.takeIf { it > 0 })
             },
             perturbations = o.arr("disruptions").mapNotNull { it.str() },
             source = o.s("source"),

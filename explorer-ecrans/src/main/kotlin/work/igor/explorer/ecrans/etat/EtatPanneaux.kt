@@ -24,7 +24,9 @@ enum class Panneau(val nom: String, val picto: String) {
     TRANSPORT("Gare et transports", "subway-variant"),
     SENTIER("Sentier", "hiking"),
     SOUVENIR("Souvenir", "image-multiple"),
-    TRAJET("Trajet", "map-marker-path");
+    TRAJET("Trajet", "map-marker-path"),
+    /** Croquis 157 : les lieux le long de la route suivie. */
+    SUR_LE_TRAJET("Sur le trajet", "road-variant");
 
     companion object {
         val BARRE = listOf(STATIONS, LIEUX, CALQUES, TRAJETS, VOIX)

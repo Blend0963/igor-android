@@ -92,6 +92,17 @@ const val ENREGISTREE = "Enregistrée dans Reconnues"
 /** Sous une réponse du mode dégradé (le site injoignable, Mistral depuis l'autoradio). */
 const val MODE_DEGRADE_VOITURE = "mode dégradé · sans la maison ni la mémoire"
 
+/** Croquis 158 : les deux boutons de l'écoute. */
+const val ENVOYER = "Envoyer"
+const val ECOUTER_LA_MUSIQUE = "Écouter la musique"
+/** Material Design Icons « arrow-right » (Apache 2.0). */
+internal const val FLECHE_ENVOYER = "M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"
+
+object ReglesParler {
+    /** « Envoyer » ne fait rien (pâle) tant que rien n'est entendu : ni voix prise, ni texte en direct. */
+    fun envoiPossible(e: EtatParler.Ecoute): Boolean = e.micro.entendu || !e.phrase.isNullOrBlank()
+}
+
 /** Ce que l'écran dit sous la phrase quand la voix est trop faible (croquis, animation C). */
 const val PARLEZ_PLUS_FORT = "Je vous entends mal : parlez plus fort"
 
@@ -117,6 +128,11 @@ fun EcranParler(
     onDeezer: (String) -> Unit = {},
     /** Un grand bouton de pièce touché ([EtatParler.Repond.pieces]). */
     onPiece: (GesteRoulant) -> Unit = {},
+    /** Croquis 158 : « Envoyer » pendant l'écoute, ce qui est entendu part tout de suite. */
+    onEnvoyer: () -> Unit = {},
+    /** De la musique jouait à l'appui sur « Parler à Igor » : « Écouter la musique » s'affiche pendant l'écoute. */
+    musiqueJouait: Boolean = false,
+    onMusique: () -> Unit = {},
 ) {
     val faible = (etat as? EtatParler.Ecoute)?.micro?.faible == true
     Box(
@@ -149,6 +165,27 @@ fun EcranParler(
             val deezer = (etat as? EtatParler.Repond)?.deezer
             val boutons = (etat as? EtatParler.Repond)?.pieces?.let { PiecesEnRoulant.boutons(it) }.orEmpty()
             if (boutons.isNotEmpty() && !fermeture) RangeeEnRoulant(boutons, onPiece, Modifier.weight(1f).padding(end = 16.dp))
+            val ecoute = etat as? EtatParler.Ecoute
+            if (ecoute != null && !fermeture) {
+                if (musiqueJouait) Row(
+                    Modifier.padding(end = 14.dp).height(72.dp).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.bleu.copy(alpha = 0.55f), forme)
+                        .cible(ECOUTER_LA_MUSIQUE, onClick = onMusique).padding(horizontal = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                ) {
+                    Picto(Icone.Musique, Couleurs.bleu, 22.dp, Modifier.padding(end = 10.dp))
+                    Texte(ECOUTER_LA_MUSIQUE, 19, Couleurs.bleu, lignes = 1)
+                }
+                val pret = ReglesParler.envoiPossible(ecoute)
+                val k = if (pret) Couleurs.vert else Couleurs.vert.copy(alpha = 0.4f)
+                Row(
+                    Modifier.weight(1f).padding(end = 14.dp).height(72.dp).clip(forme).background(Couleurs.teinte(Couleurs.vert, if (pret) 0.12f else 0.05f))
+                        .border(1.5.dp, Couleurs.vert.copy(alpha = if (pret) 0.65f else 0.25f), forme).cible(ENVOYER, pret, onEnvoyer),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                ) {
+                    work.igor.voiture.ecrans.route.PictoTrace(FLECHE_ENVOYER, k, 24.dp, Modifier.padding(end = 10.dp))
+                    Texte(ENVOYER, 22, k, lignes = 1)
+                }
+            }
             if (deezer != null && !fermeture) Row(
                 Modifier.padding(end = 16.dp).height(72.dp).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.texte.copy(alpha = 0.55f), forme)
                     .cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 26.dp),
@@ -178,7 +215,8 @@ fun EcranParler(
 @Composable
 private fun Ecoute(e: EtatParler.Ecoute, reduits: Boolean) {
     val m = e.micro
-    Column(Modifier.fillMaxSize().padding(top = 62.dp, bottom = 22.dp, start = 180.dp, end = 180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // Croquis 158 : la phrase et la barre au-dessus des trois boutons (72 de haut, à 22 du bas).
+    Column(Modifier.fillMaxSize().padding(top = 62.dp, bottom = 22.dp + 72.dp + 14.dp, start = 180.dp, end = 180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             OeilEcoutePaupiere(m, reduits, 236.dp)
         }

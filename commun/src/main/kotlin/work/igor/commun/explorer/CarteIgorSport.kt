@@ -239,6 +239,10 @@ object CarteSport {
 
 /** Ce que la carte Sport demande à igor-geo, par la porte de la carte. */
 class ClientCarteSport(private val geo: Geo) {
+    /** L'état des tuiles de sport de la maison (croquis 156) ; null en panne ou réponse illisible. */
+    suspend fun etatTuiles(): EtatTuilesSport? =
+        runCatching { LecturesCarteSport.etatTuiles(geo.get("sport/tuiles/etat")) }.getOrNull()
+
     suspend fun departs(centre: PointGeo, sport: SportCourse, rayonKm: Int = CarteSport.RAYON_KM): List<DepartCourse> =
         CarteSport.departs(geo.get("sorties", mapOf(
             "lat" to "%.4f".format(java.util.Locale.ROOT, centre.lat), "lon" to "%.4f".format(java.util.Locale.ROOT, centre.lon),

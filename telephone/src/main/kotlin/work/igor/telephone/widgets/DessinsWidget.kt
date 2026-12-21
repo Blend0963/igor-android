@@ -29,8 +29,9 @@ import kotlin.math.min
  * l'arc et la petite courbe d'une jauge, le bord pointillé de ce qui vient d'apparaître. Les tailles sont en dp ;
  * [Dessin.echelle] est la densité de l'écran, plafonnée (la mémoire des images d'un widget est comptée).
  */
-class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMetrics.density) {
-    val echelle = min(max(densite, 1f), 2.5f)
+class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMetrics.density, imposee: Float? = null) {
+    /** [imposee] : l'échelle tenue dans la mémoire permise ([BudgetImages]) ; sinon la densité, bornée. */
+    val echelle = imposee ?: min(max(densite, 1f), 2.5f)
     private val barlow: Typeface = police(R.font.barlow_regular)
     private val barlowMoyen: Typeface = police(R.font.barlow_medium)
 

@@ -71,6 +71,10 @@ fun AppliIgorSport(
 ) {
     val moteur = remember(appli, ctx) { MoteurAppliSport(appli, ctx.igor?.appliSport, ctx.carte) }
     LaunchedEffect(moteur) { moteur.charge() }
+    // Une de mes séances touchée sur la carte : sa fiche (croquis 156).
+    LaunchedEffect(moteur) {
+        explorer.sport.seanceDemandee.collect { id -> if (id != null) { explorer.sport.seanceDemandee.value = null; moteur.ouvreId(id) } }
+    }
     val onglet by appli.onglet.collectAsState()
     val ouverte by appli.ouverte.collectAsState()
     val seance = onglet == OngletSport.SEANCES && ouverte != null

@@ -121,8 +121,8 @@ class EtatTest {
         assertFalse(e.carte.en3d.value)
         e.carte.basculeVue3d(); runCurrent()
         assertEquals(true, c.vue3d)
-        // Les lieux du fond de carte : rien d'éteint, pas en voiture, pas d'insignes.
-        assertEquals(Triple(emptySet<work.igor.commun.explorer.Famille>(), false, false), c.lieuxDuFond)
+        // Les lieux du fond de carte : rien d'éteint, pas en voiture, aucun carré couvert par igor-geo.
+        assertEquals(Triple(emptySet<work.igor.commun.explorer.Famille>(), false, emptySet<String>()), c.lieuxDuFond)
         e.chercher.couche.eteintes.value = setOf(work.igor.commun.explorer.Famille.MANGER); runCurrent()
         assertEquals(setOf(work.igor.commun.explorer.Famille.MANGER), c.lieuxDuFond!!.first)
         e.carte.bascule(Calque.TRANSPORTS, true); runCurrent()

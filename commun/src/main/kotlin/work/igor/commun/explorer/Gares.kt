@@ -14,7 +14,10 @@ data class DessinTransports(val lignes: List<LigneTransport>, val stations: List
  * 30 s), les pastilles des lignes, les mots de la fiche, le calque des lignes (transit/lines?t=11/x/y).
  */
 object Gares {
-    const val RELECTURE_MS = 30_000L
+    /** Les passages sont relus toutes les 20 s (igor-geo les garde 15 s) ; entre deux, les minutes se recomptent. */
+    const val RELECTURE_MS = 20_000L
+    /** Un passage parti depuis plus que cela n'est plus montré. */
+    const val PARTI_MS = 30_000L
     /** Un carreau « en attente » (igor-geo le télécharge) est redemandé au bout de ce temps. */
     const val REESSAI_MS = 26_000L
     /** Les arrêts de bus ne se montrent que de près (le site : zoom 15). */
@@ -154,6 +157,16 @@ object Gares {
      * Les passages par ligne et direction (dans l'ordre où ils viennent) : les deux prochains. Toutes les lignes de
      * l'arrêt (chantier 5, 18 décembre) : [max] n'est qu'un garde-fou.
      */
+    /**
+     * Les passages à l'heure de [maintenant] (21 décembre : « dans 5 min » alors qu'il était passé) : les minutes
+     * recomptées depuis l'heure du passage, ceux partis depuis plus de [PARTI_MS] retirés. Un passage sans heure
+     * connue (une version d'igor-geo d'avant) reste tel qu'il est venu.
+     */
+    fun aJour(departs: List<Depart>, maintenant: Long): List<Depart> = departs.mapNotNull { d ->
+        val a = d.a ?: return@mapNotNull d
+        if (a < maintenant - PARTI_MS) null else d.copy(minutes = ((a - maintenant).coerceAtLeast(0) / 60_000).toInt())
+    }
+
     fun rangees(departs: List<Depart>, max: Int = 40): List<RangeeDepart> =
         departs.groupBy { it.ligne to it.direction }.values.take(max).map { g ->
             val tri = g.sortedBy { it.minutes }
@@ -264,6 +277,17 @@ object Gares {
     }
 
     /** Le mot d'Igor sur un arrêt (sans réseau d'IA : tiré des passages) ; null si les transports ne sont pas réglés. */
+    /**
+     * D'où viennent les passages et quand ils ont été lus (croquis 159) : « lu chez Île-de-France Mobilités il y a
+     * 20 s ». null sans source connue. [ageMs] : depuis la lecture.
+     */
+    fun lu(d: Departs, ageMs: Long): String? {
+        val chez = when (d.source) { "prim" -> "Île-de-France Mobilités"; "sncf" -> "la SNCF"; else -> return null }
+        val s = (ageMs.coerceAtLeast(0) / 1000)
+        val quand = when { s < 10 -> "à l'instant"; s < 60 -> "il y a ${s / 10 * 10} s"; else -> "il y a ${s / 60} min" }
+        return "lu chez $chez $quand"
+    }
+
     fun conseil(d: Departs): String? {
         if (!d.actif) return null
         if (!d.ok) return "Départs indisponibles pour l'instant."

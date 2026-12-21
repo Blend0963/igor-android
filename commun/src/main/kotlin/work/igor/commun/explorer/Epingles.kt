@@ -1,5 +1,6 @@
 package work.igor.commun.explorer
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -273,19 +274,19 @@ object Epingles {
     }
 
     /**
-     * Les arrêts et les gares de Mapbox (« transit_stop_label ») en épingles des transports
-     * (igor-transit-stops du site) : dès le zoom 13, les bus dès 15, pas les entrées. [insignes] : les stations
-     * d'igor-geo sont dessinées (leurs épingles, leurs lignes dessous) ; les épingles de Mapbox leur laissent la
-     * place (le bac garde la sienne). Leur nom n'est jamais écrit (choix de l'utilisateur, 12 décembre).
+     * Les arrêts et les gares de Mapbox (« transit_stop_label ») : dès le zoom 13, les bus dès 15, pas les entrées,
+     * avec la forme de leur mode (croquis 159 A, [PlaquesArrets.imageMapbox]). Sous les carrés où igor-geo a ses
+     * stations ([couverts], clés « 11/x/y »), ils leur laissent la place ; ailleurs ils restent (21 décembre : un seul
+     * arrêt de bus d'igor-geo à l'écran cachait tous les métros de Mapbox). Leur nom n'est jamais écrit (12 décembre).
      */
-    fun calqueArrets(eteintes: Set<Famille>, insignes: Boolean): String = buildJsonObject {
+    fun calqueArrets(eteintes: Set<Famille>, couverts: Set<String>): String = buildJsonObject {
         put("id", CALQUE_ARRETS); put("type", "symbol"); put("source", SOURCE_MAPBOX); put("source-layer", "transit_stop_label")
         put("minzoom", ZOOM_ARRETS)
-        put("filter", a("all", a("!=", get("stop_type"), "entrance"), a("any", a("!=", get("mode"), "bus"), a(">=", a("zoom"), Gares.ZOOM_BUS))))
+        put("filter", filtreArrets(couverts))
         put("layout", buildJsonObject {
-            put("icon-image", imageArrets(insignes)); put("icon-size", tailleFixe(13.0, 0.8, 16.0, 1.1, 18.0, 1.35))
-            put("icon-anchor", "bottom"); put("icon-allow-overlap", false)
-            // Pas de nom (12 décembre) : la carte n'écrit que les lignes, sous l'épingle d'Igor.
+            put("icon-image", imageArrets()); put("icon-size", tailleFixe(13.0, 0.8, 16.0, 1.0, 18.0, 1.25))
+            put("icon-anchor", a("match", get("mode"), "ferry", "bottom", "center")); put("icon-allow-overlap", false)
+            // Pas de nom (12 décembre).
             put("symbol-sort-key", a("match", get("mode"), "bus", 2, 1))
             put("visibility", visible(arretsVisibles(eteintes)))
         })
@@ -294,11 +295,15 @@ object Epingles {
         })
     }.toString()
 
-    fun imageArrets(insignes: Boolean): JsonArray {
-        fun t(p: String) = image(Famille.TRANSPORT, p)
-        return if (insignes) a("match", get("mode"), a("ferry"), t("ferry"), "")
-        else a("match", get("mode"), a("metro_rail"), t("subway-variant"), a("tram", "light_rail"), t("tram"), a("bus"), t("bus"), a("ferry"), t("ferry"), t("train"))
+    /** Le filtre des arrêts de Mapbox : pas les entrées, les bus de près, et rien sous les carrés couverts par igor-geo. */
+    fun filtreArrets(couverts: Set<String>): JsonArray {
+        val base = a("all", a("!=", get("stop_type"), "entrance"), a("any", a("!=", get("mode"), "bus"), a(">=", a("zoom"), Gares.ZOOM_BUS)))
+        val zone = PlaquesArrets.couverture(couverts) ?: return base
+        return JsonArray(base + listOf(a("!", a("within", Json.parseToJsonElement(zone)))))
     }
+
+    /** L'icône d'un arrêt de Mapbox : la plaque de son mode ; le bac garde son épingle. */
+    fun imageArrets(): JsonArray = PlaquesArrets.imageMapbox(image(Famille.TRANSPORT, "ferry"))
 
     fun source(adresse: String): String = buildJsonObject { put("type", "vector"); put("url", adresse) }.toString()
 

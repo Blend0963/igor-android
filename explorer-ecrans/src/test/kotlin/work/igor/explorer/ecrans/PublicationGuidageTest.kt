@@ -370,6 +370,36 @@ class PublicationGuidageTest {
         }
     }
 
+    @Test fun `croquis 157 - la route part au debut du guidage, a chaque recalcul, et se retire a la fin`() {
+        val etat = ExplorerEtat()
+        var t = 1_796_480_000_000
+        var g: GuidageVu? = null
+        var voiture = true
+        val p = PublicationGuidage(etat, envoi = { { _: TrameGuidage -> throw IllegalStateException() } }, enVoiture = { voiture }, horloge = { t },
+            envoiTrace = { { _: work.igor.commun.guidage.TraceGuidage? -> true } }).also { it.source = { g } }
+        assertNull(p.traceDue())
+        val dest = Destination(pt(30.0), "Pontoise", listOf(Destination(pt(10.0), "Boulangerie", emptyList(), emptyList())), emptyList())
+        g = vu(itineraire(), 0.0, destination = dest)
+        val a = p.traceDue()!!.second!!
+        assertEquals("Pontoise", a.destination.nom)
+        assertEquals(listOf("Boulangerie"), a.etapes.map { it.nom })
+        assertEquals(31, a.points.size)
+        assertEquals(t, a.departMs)
+        t += 1_000
+        g = vu(itineraire(), 100.0, destination = dest, parcours = g!!.parcours)
+        assertNull(p.traceDue())
+        t += 1_000
+        g = vu(itineraire(points = 25), 100.0, destination = dest)
+        assertTrue(p.traceDue()!!.second!!.seq > a.seq)
+        t += 1_000; g = null
+        val fin = p.traceDue()!!
+        assertNull(fin.second)
+        assertNull(p.traceDue())
+        // Hors de la voiture, rien ne part.
+        voiture = false; g = vu(itineraire(), 0.0)
+        assertNull(p.traceDue())
+    }
+
     @Test fun `out of the car nothing leaves, in the car the heartbeat every 5 s`() {
         val b = Banc()
         b.voiture = false

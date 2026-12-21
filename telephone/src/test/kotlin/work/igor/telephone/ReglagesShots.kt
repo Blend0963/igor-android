@@ -37,6 +37,19 @@ class ReglagesShots {
         ReglagesView(ReglagesUi(lockSet = true, problem = "Le site n'a pas encore les réglages : mettez Igor à jour."), ReglagesActions())
     }
 
+    /** « Overpass de la maison » (croquis 157, planche C) au-dessus des clés, puis quand il ne répond pas et se construit. */
+    @Test fun overpass() = paparazzi.snapshot {
+        val e = work.igor.commun.OverpassWire.lire("""{"ok":true,"repond":true,"ms":412,"donnees_du":"2026-12-21T07:45:00Z",
+            "part_maison":{"maison":97,"miroir":2,"tomtom":1},"pays":["france"],"disque":{"utilise_go":61.5,"total_go":140}}""")!!
+        ReglagesView(ReglagesUi(lockSet = true, keys = keys, overpass = work.igor.commun.OverpassWire.presente(e, java.time.LocalDate.of(2026, 12, 21))), ReglagesActions())
+    }
+
+    @Test fun overpassEnConstruction() = paparazzi.snapshot {
+        val e = work.igor.commun.OverpassWire.lire("""{"ok":true,"repond":false,"ms":5000,"part_maison":{"maison":0,"miroir":5,"tomtom":1},
+            "pays":["france"],"disque":{"utilise_go":12,"total_go":140},"construction":{"depuis":"2026-12-21T07:45"}}""")!!
+        ReglagesView(ReglagesUi(lockSet = true, keys = keys, overpass = work.igor.commun.OverpassWire.presente(e, java.time.LocalDate.of(2026, 12, 21))), ReglagesActions())
+    }
+
     /** Sans verrou (il est un choix) : les clés sont là ; un envoi demande une confirmation à l'écran. */
     @Test fun sansVerrou() = paparazzi.snapshot { ReglagesView(ReglagesUi(lockSet = false, keys = keys), ReglagesActions()) }
 }

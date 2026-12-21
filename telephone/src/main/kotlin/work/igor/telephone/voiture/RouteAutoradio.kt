@@ -475,6 +475,17 @@ object RouteAutoradio {
             if (rp.isFailure && rf.isFailure) return@coroutineScope ReponseGeo.Refus(raison(rp.exceptionOrNull()))
             GeoRoute.stations(rp.getOrNull(), rf.getOrNull(), ici, carburant, System.currentTimeMillis())
         }
+
+        override suspend fun leLong(genres: List<String>): ReponseGeo<List<work.igor.commun.explorer.LieuLeLong>> = withContext(Dispatchers.IO) {
+            val c = hote.client() ?: return@withContext ReponseGeo.Refus("Cet autoradio n'est pas appairé à Igor.")
+            val (statut, r) = try { c.leLongAutoradio(genres) } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 to null }
+            when {
+                r != null -> ReponseGeo.Ok(r.lieux)
+                statut == 404 -> ReponseGeo.Refus(work.igor.voiture.ecrans.route.ReglesSurLeTrajet.SANS_GUIDAGE)
+                statut == 429 -> ReponseGeo.Refus("Trop de recherches : réessayez dans un instant.")
+                else -> ReponseGeo.Refus(work.igor.voiture.ecrans.route.ReglesSurLeTrajet.INDISPONIBLE)
+            }
+        }
     }
 
     private fun prixVignette(d: DemandePrix) {

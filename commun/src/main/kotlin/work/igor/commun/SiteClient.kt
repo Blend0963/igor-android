@@ -278,6 +278,13 @@ class SiteClient(
         return ReglagesWire.keys(a.body)
     }
 
+    /** « Overpass de la maison » (croquis 157, planche C), lecture seule ; appareil administrateur. */
+    suspend fun etatOverpass(): EtatOverpass {
+        val a = signed("GET", "/site/app/reglages/overpass", null)
+        if (a.status != 200) throw SiteException(a.status, ReglagesWire.refusal(a.status), ReglagesWire.word(errorOf(a.body)))
+        return OverpassWire.lire(a.body) ?: throw SiteException(200, "Réponse du site illisible.")
+    }
+
     /**
      * Remplace une clé ([value]) ou l'efface (null). Rien n'est envoyé pour une clé
      * hors de la liste fermée ou une valeur que le site refuserait. La valeur
@@ -592,6 +599,29 @@ class SiteClient(
         val envoi = delivery(a)
         return if (envoi == Delivery.Done) Recu(TrameGuidageWire.recu(a.body), envoi) else Recu(0, envoi)
     }
+
+    /**
+     * La route du guidage pour le cœur (croquis 157, `POST /site/app/guidage/trace`) : les outils de la voiture
+     * cherchent sur elle. Faux : pas arrivée (réseau, refus, site d'avant la 0.100 : 404) ; on retentera.
+     */
+    suspend fun sendTrace(t: work.igor.commun.guidage.TraceGuidage): Boolean {
+        val body = work.igor.commun.guidage.TraceGuidageWire.body(t) ?: return false
+        return signed("POST", "/site/app/guidage/trace", body).status == 200
+    }
+
+    /**
+     * « Sur le trajet » à l'autoradio (croquis 157, planche B) : le cœur cherche sur la route du téléphone du même
+     * propriétaire. Rend le statut (404 : pas de guidage ; 429 : trop tôt) et la réponse lue (200 seulement).
+     */
+    suspend fun leLongAutoradio(genres: List<String>): Pair<Int, work.igor.commun.explorer.ReponseLeLong?> {
+        val corps = JsonObject(mapOf("genres" to kotlinx.serialization.json.JsonArray(genres.distinct().take(4).map(::JsonPrimitive)))).toString().toByteArray()
+        val a = signed("POST", "/site/app/guidage/le-long", corps)
+        val r = if (a.status == 200) runCatching { (json.parseToJsonElement(a.body) as? JsonObject)?.let(work.igor.commun.explorer.LeLongWire::lire) }.getOrNull() else null
+        return a.status to r
+    }
+
+    /** La fin du guidage : le site oublie la route. */
+    suspend fun clearTrace(): Boolean = signed("DELETE", "/site/app/guidage/trace", null).status == 200
 
     /**
      * The car radio drives the owner's phone (contrat § 5, `POST /telecommande`):
