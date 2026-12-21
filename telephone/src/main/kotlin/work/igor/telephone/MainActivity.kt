@@ -137,7 +137,7 @@ class MainActivity : FragmentActivity() {
         override fun oublie() { forget?.invoke() }
     }
     /** Une note ou un événement à ouvrir (une notification d'Igor, le widget de l'agenda), dans les pages du cœur. */
-    private var ouverture by mutableStateOf<OuvertureDemandee?>(null)
+    private val demandesCoeur = work.igor.telephone.coeur.DemandesCoeur()
     /** Le lieu de l'écran Météo (un widget Météo, le widget vivant, la carte météo du tableau) ; null : la maison. */
     private var meteoLieu by mutableStateOf<String?>(null)
     /** An order of Igor « accueil »: back to the landing board. */
@@ -235,7 +235,7 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (o == null || DeviceRules.kiosk(role) || !DeviceRules.healthTab(role, false)) return
-        ouverture = OuvertureDemandee(o)
+        demandesCoeur.demander(OuvertureDemandee(o))
         screen = Screen.Coeur
     }
 
@@ -615,7 +615,7 @@ class MainActivity : FragmentActivity() {
                 when {
                     Tuiles.ouvreMaj(b, maj) -> { majDepuis = Screen.Board; screen = Screen.Maj }
                     // « Discussions » : les fils d'Igor dans l'application, plus le site (lot T du cœur).
-                    Tuiles.ouvreFils(b) -> if (wall) say("Les fils se lisent sur le téléphone.") else { coeurDepart = OngletCoeur.FILS; screen = Screen.Coeur }
+                    Tuiles.ouvreFils(b) -> if (wall) say("Les fils se lisent sur le téléphone.") else { demandesCoeur.ouvrirFils(); coeurDepart = OngletCoeur.FILS; screen = Screen.Coeur }
                     else -> button(b, scope, openSite, ::say)
                 }
             },
@@ -803,7 +803,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Reglages -> ReglagesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Maj -> MajPage(this@MainActivity, onBack = { screen = majDepuis }, onChooseLock = { screen = Screen.Settings })
-                screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board }, ouverture = ouverture)
+                screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board }, ouverture = demandesCoeur.enAttente, onServie = demandesCoeur::servie)
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.ModelesIa -> work.igor.telephone.coeur.ModelesIaPage(this@MainActivity, onRetour = { screen = Screen.Settings })

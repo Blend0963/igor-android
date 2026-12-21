@@ -21,7 +21,8 @@ import androidx.compose.ui.platform.LocalContext
  * [ouvrirFil] : un fil à ouvrir tout de suite (une notification, le bouton « Discussions »).
  */
 @Composable
-fun CoeurPage(depart: OngletCoeur, admin: Boolean, onRetour: () -> Unit, ouvrirFil: String? = null, ouverture: OuvertureDemandee? = null) {
+fun CoeurPage(depart: OngletCoeur, admin: Boolean, onRetour: () -> Unit, ouvrirFil: String? = null, ouverture: OuvertureDemandee? = null,
+              onServie: (OuvertureDemandee) -> Unit = {}) {
     val ctx = LocalContext.current
     val visibles = if (admin) OngletCoeur.entries else listOf(OngletCoeur.FILS, OngletCoeur.NOTES)
     var actif by rememberSaveable { mutableStateOf(if (depart in visibles) depart else OngletCoeur.FILS) }
@@ -34,6 +35,8 @@ fun CoeurPage(depart: OngletCoeur, admin: Boolean, onRetour: () -> Unit, ouvrirF
             o.ouverture.ouvre is Ouvre.Note -> actif = OngletCoeur.NOTES
             o.ouverture.agenda && OngletCoeur.AGENDA in visibles -> actif = OngletCoeur.AGENDA
         }
+        // Servie : elle ne se rejoue plus à la prochaine ouverture de l'écran (gardée ici dans `demande`).
+        onServie(o)
     }
     // Un onglet choisi à la main : la demande est servie, elle ne se rejoue pas au retour sur Agenda ou Notes.
     val onglets: @Composable () -> Unit = { Onglets(actif, visibles) { actif = it; demande = null } }
