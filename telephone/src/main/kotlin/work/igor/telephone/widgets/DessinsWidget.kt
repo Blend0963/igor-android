@@ -29,9 +29,10 @@ import kotlin.math.min
  * l'arc et la petite courbe d'une jauge, le bord pointillé de ce qui vient d'apparaître. Les tailles sont en dp ;
  * [Dessin.echelle] est la densité de l'écran, plafonnée (la mémoire des images d'un widget est comptée).
  */
-class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMetrics.density, imposee: Float? = null) {
-    /** [imposee] : l'échelle tenue dans la mémoire permise ([BudgetImages]) ; sinon la densité, bornée. */
-    val echelle = imposee ?: min(max(densite, 1f), 2.5f)
+class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMetrics.density, imposee: BudgetImages.Echelles? = null) {
+    /** [imposee] : les finesses tenues dans la mémoire permise ([BudgetImages]) ; sinon la densité, bornée. */
+    val echelle = imposee?.principale ?: min(max(densite, 1f), 2.5f)
+    private val echelleBourse = imposee?.bourse ?: min(echelle, 2f)
     private val barlow: Typeface = police(R.font.barlow_regular)
     private val barlowMoyen: Typeface = police(R.font.barlow_medium)
 
@@ -159,7 +160,7 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
      * porte le fond. Échelle bornée à 2 : huit pages tiennent dans la mémoire permise à un widget.
      */
     fun pageBourse(nom: String, cours: String, variation: String, hausse: Boolean?, mini: List<Double>, i: Int, n: Int, largeur: Float, hauteur: Float): Bitmap {
-        val e = min(echelle, 2f)
+        val e = echelleBourse
         fun p(dp: Float) = dp * e
         val b = Bitmap.createBitmap(max(1, p(largeur).toInt()), max(1, p(hauteur).toInt()), Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
