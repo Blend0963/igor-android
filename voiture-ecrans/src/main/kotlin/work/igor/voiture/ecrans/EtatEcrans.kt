@@ -8,6 +8,8 @@ import work.igor.voiture.EtatVoiture
 import work.igor.voiture.ecrans.route.Carburant
 import work.igor.voiture.ecrans.route.EtatChercher
 import work.igor.voiture.ecrans.route.EtatStations
+import work.igor.voiture.ecrans.route.EtatSurLeTrajetAutoradio
+import work.igor.voiture.ecrans.route.GenreAutoradio
 import work.igor.voiture.guidage.SorteRecherche
 
 /** Les onglets du bandeau. */
@@ -55,23 +57,37 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     var etapes by mutableStateOf(false)
         private set
 
+    /** La fenêtre « Sur le trajet » (croquis 157, planche B) ; null : fermée. Le genre choisi est gardé d'une fois à l'autre. */
+    var surLeTrajet by mutableStateOf<EtatSurLeTrajetAutoradio?>(null)
+        private set
+    private var genreLeLong = GenreAutoradio.Carburant
+
+    fun ouvreSurLeTrajet(carburant: String) {
+        chercher = null; stations = null; etapes = false
+        surLeTrajet = EtatSurLeTrajetAutoradio(genreLeLong, carburant)
+    }
+
     fun ouvreEtapes() {
-        chercher = null; stations = null
+        chercher = null; stations = null; surLeTrajet = null
         etapes = true
     }
 
     fun ouvreChercher(sorte: SorteRecherche) {
         stations = null
+        surLeTrajet = null
         etapes = false
         chercher = EtatChercher(sorte)
     }
 
     fun ouvreStations(guide: Boolean, carburant: Carburant) {
         chercher = null
+        surLeTrajet = null
         stations = EtatStations(guide, carburant)
     }
 
     fun fermeFenetres() {
+        surLeTrajet?.let { genreLeLong = it.genre }
+        surLeTrajet = null
         chercher = null
         stations = null
         etapes = false
@@ -164,6 +180,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
             parler -> parler = false
             chercher != null -> chercher = null
             stations != null -> stations = null
+            surLeTrajet != null -> fermeFenetres()
             etapes -> etapes = false
             confirmation != null -> confirmation = null
             saisieKm != null -> saisieKm = null

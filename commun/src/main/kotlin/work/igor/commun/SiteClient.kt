@@ -602,6 +602,17 @@ class SiteClient(
         return signed("POST", "/site/app/guidage/trace", body).status == 200
     }
 
+    /**
+     * « Sur le trajet » à l'autoradio (croquis 157, planche B) : le cœur cherche sur la route du téléphone du même
+     * propriétaire. Rend le statut (404 : pas de guidage ; 429 : trop tôt) et la réponse lue (200 seulement).
+     */
+    suspend fun leLongAutoradio(genres: List<String>): Pair<Int, work.igor.commun.explorer.ReponseLeLong?> {
+        val corps = JsonObject(mapOf("genres" to kotlinx.serialization.json.JsonArray(genres.distinct().take(4).map(::JsonPrimitive)))).toString().toByteArray()
+        val a = signed("POST", "/site/app/guidage/le-long", corps)
+        val r = if (a.status == 200) runCatching { (json.parseToJsonElement(a.body) as? JsonObject)?.let(work.igor.commun.explorer.LeLongWire::lire) }.getOrNull() else null
+        return a.status to r
+    }
+
     /** La fin du guidage : le site oublie la route. */
     suspend fun clearTrace(): Boolean = signed("DELETE", "/site/app/guidage/trace", null).status == 200
 

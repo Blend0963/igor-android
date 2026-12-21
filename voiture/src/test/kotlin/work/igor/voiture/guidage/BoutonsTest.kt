@@ -32,6 +32,10 @@ class BoutonsTest {
         val v = Boutons.vue(entree(EtatColonne.Guide, guide = true, dest = Trames.MAISON))
         assertEquals(ActionBouton.Trajet(GesteTrajet.Arreter), v.de(Bouton.Stop).action); assertTrue(v.de(Bouton.Stop).actif)
         assertTrue(Boutons.vue(entree(dest = Trames.MAISON)).de(Bouton.Stop).actif)
+        // Guidé : « sur le trajet » après l'étape ; jamais sans guidage ni sans téléphone.
+        assertEquals(listOf(Bouton.Chercher, Bouton.Maison, Bouton.Stations, Bouton.Etape, Bouton.SurLeTrajet, Bouton.Voix, Bouton.Stop), v.boutons.map { it.bouton })
+        assertEquals(ActionBouton.SurLeTrajet, v.de(Bouton.SurLeTrajet).action)
+        assertTrue(Boutons.vue(entree(EtatColonne.Guide, tel = false, guide = true)).boutons.none { it.bouton == Bouton.SurLeTrajet })
     }
 
     @Test fun `phone away, the five that need its map are greyed`() {

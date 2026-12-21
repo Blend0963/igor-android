@@ -20,7 +20,7 @@ import java.util.Locale
 
 enum class Bouton(val picto: String, val nom: String) {
     Chercher("magnify", "chercher"), Maison("home", "maison"), Travail("briefcase", "travail"), Stations("gas-station", "stations"),
-    Etape("flag-checkered", "étape"), Voix("volume-high", "voix"), Waze("waze", "waze"), Stop("stop", "stop"),
+    Etape("flag-checkered", "étape"), SurLeTrajet("road-variant", "trajet"), Voix("volume-high", "voix"), Waze("waze", "waze"), Stop("stop", "stop"),
 }
 
 /** Un lieu favori (Maison, Travail) ; sans position, son bouton est grisé. */
@@ -43,6 +43,8 @@ sealed interface ActionBouton {
     data class Waze(val lien: String) : ActionBouton
     /** Ouvrir la fenêtre « Étapes » (croquis 152) : leur ordre, les retirer, en ajouter une. */
     data object Etapes : ActionBouton
+    /** Ouvrir « Sur le trajet » (croquis 157, planche B) : les lieux devant soi, guidé seulement. */
+    data object SurLeTrajet : ActionBouton
 }
 
 data class VueBouton(
@@ -98,6 +100,8 @@ object Boutons {
         liste += b(Bouton.Stations, tel, ActionBouton.Ouvrir(SorteRecherche.Stations))
         // Des étapes déjà là : le bouton ouvre leur liste (l'ordre, retirer, ajouter) ; sinon la recherche d'une étape.
         liste += b(Bouton.Etape, tel, if (e.destination?.etapes.isNullOrEmpty()) ActionBouton.Ouvrir(SorteRecherche.Etape) else ActionBouton.Etapes)
+        // Guidé par le téléphone : ce qu'il y a devant, sur sa route (croquis 157).
+        if (e.guide && tel) liste += b(Bouton.SurLeTrajet, true, ActionBouton.SurLeTrajet)
         liste += b(Bouton.Voix, true, ActionBouton.Voix(e.voix.suivant()),
             picto = when (e.voix) { ModeVoix.TOUT -> "volume-high"; ModeVoix.ALERTES -> "volume-medium"; ModeVoix.MUET -> "volume-off" },
             accent = if (e.voix == ModeVoix.TOUT) AccentBouton.Aucun else AccentBouton.Allume)
