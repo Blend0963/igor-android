@@ -21,7 +21,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.launch
+import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -115,13 +121,49 @@ fun HoteAutoradio(
     }
 
     val vue = Vue(voiture, lien, carnet, telephone, reglages, maintenant, zone, etat) { g -> etat.demande(g, voiture)?.let(portes::geste) }
+    // Croquis 170 (V1, V2b, VC) : « Parler à Igor » pose une vitre sur l'écran, sauf la vitesse et la manœuvre.
+    val ctxAndroid = androidx.compose.ui.platform.LocalContext.current
+    val reduits = remember { runCatching { android.provider.Settings.Global.getFloat(ctxAndroid.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
+    val enGuidage = guide(route)
+    // Un écran recomposé alors que la voix est déjà ouverte (une rotation, les captures) : la vitre est posée d'un coup.
+    val vitre = remember { Animatable(if (etat.parler) 1f else 0f) }
+    val lanceurs = remember { Animatable(if (etat.parler) 1f else 0f) }
+    var motParler by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(etat.parler) {
+        val S = SpecEcouteAutoradio
+        if (etat.parler) {
+            motParler = null
+            launch { lanceurs.animateTo(1f, tween(S.duree(S.LANCEURS_MS, reduits))) }
+            vitre.animateTo(1f, tween(S.duree(S.VITRE_MS, reduits)))
+        } else {
+            launch { lanceurs.animateTo(0f, tween(S.duree(S.RETOUR_MS, reduits))) }
+            vitre.animateTo(0f, tween(S.duree(S.RETOUR_MS, reduits)))
+        }
+    }
+    LaunchedEffect(motParler) { if (motParler != null) { delay(SpecEcouteAutoradio.LIBELLE_MS); motParler = null } }
+    val palier = SpecEcouteAutoradio.palier(android.os.Build.VERSION.SDK_INT)
+    val vitrePosee by remember { androidx.compose.runtime.derivedStateOf { vitre.value > 0f } }
+    val laVitre = if (etat.parler || vitrePosee) {
+        remember(palier, enGuidage) { Vitre(palier, SpecEcouteAutoradio.vitre(palier, enGuidage), { vitre.value }, { lanceurs.value }) }
+    } else null
+    val vitesseKmh = voiture.mesures[Pids.VITESSE]?.valeur
+    val contexte = ContexteEcoute(
+        enRoulant = SpecEcouteAutoradio.enRoulant(vitesseKmh),
+        manoeuvreProche = enGuidage && SpecEcouteAutoradio.manoeuvreProche(route.guidage.virage?.distance),
+        tuiles = 2 + (reglages.lanceurs ?: work.igor.voiture.ecrans.lanceurs.BarreLanceurs.parDefaut(reglages.applications)).visibles(reglages.applications)
+            .take(work.igor.voiture.ecrans.lanceurs.BarreLanceurs.PLACES).size,
+        mouvementsReduits = reduits,
+        onFin = { mot -> if (mot != null) motParler = mot },
+    )
     Planche {
+      CompositionLocalProvider(LocalVitre provides laVitre, LocalContexteEcoute provides contexte, LocalMotParler provides motParler) {
         Column(Modifier.fillMaxSize()) {
-            Bandeau(vue, meteo, route.igor)
+            Box(Modifier.sousVitre()) { Bandeau(vue, meteo, route.igor) }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 // Les onglets, d'une page à l'autre au doigt ([PagesOnglets]) ; « Plus » par-dessus.
-                if (etat.plus) EcranPlus(vue) else PagesOnglets(vue, route, chercheur = portes.geo, trajets = trajets, lisTrajets = portes::lisTrajets)
+                if (etat.plus) Box(Modifier.fillMaxSize().sousVitre()) { EcranPlus(vue) }
+                else PagesOnglets(vue, route, chercheur = portes.geo, trajets = trajets, lisTrajets = portes::lisTrajets)
             }
         }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
@@ -166,10 +208,12 @@ fun HoteAutoradio(
         }
         // « Reprendre le trajet ? » et le bandeau « Trajet repris » : par-dessus tous les onglets et fenêtres, sous la voix.
         route.encartReprise?.let { e -> CoucheReprise(e) { portes.geste(GesteAutoradio.Reprise(it)) } }
-        // Parler à Igor : en plein écran (croquis 68, écran 7).
+        // Parler à Igor : la zone du bas, l'écran sous sa vitre (croquis 170, V2b). Le doigt posé à côté ne touche rien
+        // de ce qui est derrière.
         if (etat.parler) {
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) { portes.Parler { etat.parler = false } }
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = {})) { portes.Parler { etat.parler = false } }
         }
+      }
         // Un message du téléphone lu à voix haute : par-dessus tout, de courtes indications seulement.
         message?.let { m ->
             EcranMessage(
@@ -205,7 +249,11 @@ private fun Bandeau(v: Vue, meteo: String?, igor: SortieIgor) {
             // À gauche : l'œil, la voiture, les onglets ; l'état de la voiture prend la place qui reste, pas plus.
             Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                 OeilIgor(igor, 26.dp) { v.geste(GesteAutoradio.OeilIgor) }
-                Texte("Igor", 20, poids = FontWeight.Medium, modifier = Modifier.padding(start = 9.dp), lignes = 1)
+                // Croquis 170, C1 : « IGOR » en capitales espacées (Barlow 600, 0,18 em).
+                Text(
+                    "IGOR", Modifier.padding(start = 9.dp), maxLines = 1,
+                    style = styleTexte(20, Couleurs.texte, FontWeight.SemiBold).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.18f, androidx.compose.ui.unit.TextUnitType.Em)),
+                )
                 // Une bulle d'Igor, ou « Igor parle », prend la place de l'état de la voiture et des onglets le temps qu'il faut.
                 if (igor.occupeBandeau()) {
                     BandeauIgor(igor, Modifier.weight(1f)) { v.geste(GesteAutoradio.BulleIgor) }

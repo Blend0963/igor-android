@@ -41,6 +41,10 @@ object Notices {
     const val MONTEE_ALLUMER_ID = 43
     /** « La maison répond de nouveau » (lot 2, point 8) : discrète, effacée d'elle-même. */
     const val MAISON_REVENUE_ID = 44
+    /** La maison qui écoute (maison/) : Igor en sourdine, le mode invité, l'alarme de la maison. */
+    const val SOURDINE_ID = 45
+    const val INVITE_ID = 46
+    const val ALARME_ID = 47
     /** Les traces de ce qu'Igor fait (Traces) : une plage de [TRACES_NOMBRE] identifiants à partir de celui-ci. */
     const val TRACES_ID = 500
     const val TRACES_NOMBRE = 10

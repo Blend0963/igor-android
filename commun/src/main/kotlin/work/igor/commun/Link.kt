@@ -28,6 +28,8 @@ import kotlin.math.abs
 data class DeviceMessage(
     val id: String, val title: String, val text: String, val at: Long,
     val trace: List<work.igor.commun.explorer.PointGeo>? = null, val ouvre: Ouvre? = null,
+    /** La sourdine, le mode invité ou l'alarme (lot « la maison qui écoute ») : null pour un message ordinaire. */
+    val maison: work.igor.commun.maison.MessageMaison? = null,
 )
 
 /** Where « ouvrir » leads: the conversation, or a board (and one of its views). */
@@ -129,6 +131,11 @@ internal object Inbox {
         val id = o.id() ?: return null
         // Le retour à la maison sur le mur : seulement des coordonnées, lues strictement ; le reste du message est ignoré.
         if (o.str("kind") == "retour") return RetourMur.points(o)?.let { Event.Message(DeviceMessage(id, "", "", o.long("at") ?: 0, trace = it)) } ?: Event.Ignored(id)
+        // La maison (sourdine, mode invité, alarme) : son propre affichage sur le téléphone ([work.igor.commun.maison]).
+        work.igor.commun.maison.MaisonWire.message(o)?.let { m ->
+            val titre = (m as? work.igor.commun.maison.MessageMaison.Alarme)?.titre ?: "Igor"
+            return Event.Message(DeviceMessage(id, titre, "", o.long("at") ?: 0, maison = m))
+        }
         if (o.str("kind") != "notification") return Event.Ignored(id)
         val title = plain(o.str("title") ?: "", 80)
         val text = plain(o.str("text") ?: "", 1000)

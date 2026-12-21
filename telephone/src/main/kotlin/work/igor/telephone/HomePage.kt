@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,8 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeHead(w: Welcome, env: CardEnv) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Le mode invité et la sourdine (maison/CarteMaison.kt) : rien tant que l'état n'est pas lu.
+        if (!LocalInspectionMode.current) work.igor.telephone.maison.CarteMaison()
         Column {
             Text(w.date, style = text.copy(color = IgorColors.pale, fontSize = 13.sp))
             Text(w.greeting, style = text.copy(fontSize = 34.sp, fontWeight = FontWeight.Light), modifier = Modifier.padding(top = 2.dp))
