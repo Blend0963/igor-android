@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -36,7 +34,7 @@ private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 @Composable
 fun ConfirmeGeste(question: String, onOui: () -> Unit, onNon: () -> Unit) {
     BackHandler { onNon() }
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(24.dp)) {
             Eye(44.dp)
             Text(question, style = style.copy(fontSize = 22.sp), modifier = Modifier.padding(top = 18.dp))

@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.telephone.margesFenetre
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -111,7 +111,7 @@ class AgpsActivity : ComponentActivity() {
             // L'âge avance pendant que l'écran est ouvert.
             var maintenant by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(Unit) { while (true) { delay(60_000); maintenant = System.currentTimeMillis() } }
-            Box(Modifier.fillMaxSize().background(IgorColors.fond).systemBarsPadding()) {
+            Box(Modifier.fillMaxSize().background(IgorColors.fond).margesFenetre()) {
                 AgpsVue(AgpsRegles.lignes(e, maintenant), message.value, ActionsAgps(::choisir, AgpsMontre::retirer, ::finish))
             }
         }

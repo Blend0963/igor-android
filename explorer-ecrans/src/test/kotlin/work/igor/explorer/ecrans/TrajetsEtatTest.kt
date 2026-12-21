@@ -117,6 +117,33 @@ class TrajetsEtatTest {
         assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
     }
 
+    @Test fun `21 decembre - a gesture on the map no longer sends the transport lines and stops again at every frame`() = runTest {
+        // La carte ramait : à chaque image d'un geste, toutes les lignes (leur largeur suit le zoom) et tous les arrêts
+        // repartaient vers Mapbox. Pendant le geste, rien ne repart tant que le palier et la largeur arrondie ne changent pas ;
+        // à la fin du geste, les arrêts de la vue s'ils ont changé, les lignes seulement si elles ont changé.
+        val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.TRANSPORTS)))
+        val c = CarteFactice()
+        lance(e, c, g)
+        c.glisse(cam); advanceTimeBy(400); runCurrent()
+        assertEquals(1, c.lignes[Couche.TRANSPORTS_LIGNES]!!.size)
+        val avant = c.journal.size
+        // Un geste : vingt images, la carte glisse et zoome un peu (14,0 → 14,19).
+        for (i in 1..20) { c.glisse(cam.copy(centre = PointGeo(defense.lat + i * 1e-5, defense.lon), zoom = 14.0 + i * 0.01)); advanceTimeBy(16); runCurrent() }
+        val pendant = c.journal.drop(avant)
+        assertEquals(0, pendant.count { it.startsWith("lignes TRANSPORTS_LIGNES") })
+        assertEquals(0, pendant.count { it.startsWith("points TRANSPORTS_ARRETS") })
+        advanceTimeBy(400); runCurrent()
+        val apres = c.journal.drop(avant)
+        assertEquals(0, apres.count { it.startsWith("lignes TRANSPORTS_LIGNES") })
+        assertEquals(0, apres.count { it.startsWith("points TRANSPORTS_ARRETS") }) // les mêmes arrêts dans la vue : rien ne repart
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        // Un vrai changement de zoom (une demi-unité) : les lignes repartent, plus larges.
+        val l0 = c.lignes[Couche.TRANSPORTS_LIGNES]!!.single().largeurDp
+        c.glisse(cam.copy(zoom = 15.0)); runCurrent()
+        assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.single().largeurDp > l0)
+    }
+
     @Test fun `croquis 162 - hiding a transport mode hides its stations and lines, and the last mode cannot be hidden`() = runTest {
         val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
         val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.TRANSPORTS)))
@@ -162,7 +189,7 @@ class TrajetsEtatTest {
             assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
             assertNull("zoom $z", c.points[Couche.TRANSPORTS_ARRETS]!!.single().titre)
         }
-        // Plus haut que 11 (croquis 108 : les gares dès 11) : plus de stations.
+        // Plus haut que 12 (les gares au zoom des autres lieux) : plus de stations.
         c.glisse(cam.copy(zoom = 10.5)); advanceTimeBy(400); runCurrent()
         assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
         assertTrue(e.transports.couverts.value.isEmpty())

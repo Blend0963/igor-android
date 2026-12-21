@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -431,7 +429,7 @@ class MajActions(
 @Composable
 fun MajView(ui: MajUi, actions: MajActions, zone: ZoneId = ZoneId.systemDefault()) {
     Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
                 Text(if (ui.ecran == MajEcran.Maison) "‹  Home Assistant" else "‹  Mises à jour", style = style.copy(fontSize = 20.sp),
                     modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp, horizontal = 2.dp))
@@ -703,7 +701,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Feuille(contenu: @Compos
     Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(IgorColors.carte)
         // La feuille avale les touchers : seul le voile annule.
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-        .navigationBarsPadding().heightIn(max = haut).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 22.dp)) {
+        .margeBas().heightIn(max = haut).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 22.dp)) {
         Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp).size(38.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait))
         contenu()
     }

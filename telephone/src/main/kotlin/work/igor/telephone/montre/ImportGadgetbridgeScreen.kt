@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.telephone.margesFenetre
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -277,7 +277,7 @@ class ImportGadgetbridgeActivity : ComponentActivity() {
         setContent {
             val e by ImportMontre.etat.collectAsState()
             val reprendre = ImportMontre.dernier?.let { u -> { ImportMontre.lance(this, u) } }
-            Box(Modifier.fillMaxSize().background(IgorColors.fond).systemBarsPadding()) {
+            Box(Modifier.fillMaxSize().background(IgorColors.fond).margesFenetre()) {
                 ImportVue(e, ActionsImport(::choisir, ImportMontre::arrete, reprendre, ::finish) { ImportMontre.toutRenvoyer(filesDir) })
             }
         }
