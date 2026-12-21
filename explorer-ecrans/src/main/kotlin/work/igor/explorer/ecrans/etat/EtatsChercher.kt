@@ -92,6 +92,8 @@ class EtatLieuxIgor {
 /** La couche « Lieux » sur la carte : les familles éteintes (cases du panneau Lieux) et ce qui est dessiné. */
 class EtatCoucheLieux {
     val eteintes = MutableStateFlow<Set<Famille>>(emptySet())
+    /** Les modes de transport montrés (croquis 162) : stations (Lieux) et lignes (Calques) ensemble. */
+    val modesTransport = MutableStateFlow(work.igor.commun.explorer.FiltreTransports.TOUT)
     val montres = MutableStateFlow<List<Lieu>>(emptyList())
 }
 
@@ -124,6 +126,7 @@ sealed interface DemandeChercher {
     data class Retiens(val r: ResultatRecherche) : DemandeChercher
     data object Familles : DemandeChercher
     data object Mode : DemandeChercher
+    data object ModesTransport : DemandeChercher
 }
 
 /** Le reste de chercher. */
@@ -328,6 +331,12 @@ fun ExplorerEtat.basculeFamille(f: Famille, allumee: Boolean) {
     val e = chercher.couche.eteintes.value
     chercher.couche.eteintes.value = if (allumee) e - f else e + f
     chercher.demande(DemandeChercher.Familles)
+}
+
+/** Croquis 162 : montrer ou cacher un mode de transport ; le dernier montré reste. */
+fun ExplorerEtat.basculeModeTransport(m: work.igor.commun.explorer.ModeTransport) {
+    chercher.couche.modesTransport.value = work.igor.commun.explorer.FiltreTransports.bascule(chercher.couche.modesTransport.value, m)
+    chercher.demande(DemandeChercher.ModesTransport)
 }
 
 fun ExplorerEtat.toutesLesFamilles(allumees: Boolean) {
