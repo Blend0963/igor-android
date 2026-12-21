@@ -71,16 +71,41 @@ class WidgetsShots {
 
     private fun vivant(maintenant: Long, l: MomentListe, tel: TelephoneLocal, agendaPose: Boolean = false, horsLigne: Boolean = false, h: Float = H,
                        bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(), page: Int = 0,
-                       portefeuille: work.igor.commun.bourse.Portefeuille? = null, masque: Boolean = false) =
+                       portefeuille: work.igor.commun.bourse.Portefeuille? = null, masque: Boolean = false,
+                       transports: work.igor.commun.explorer.BandeFavoris.Bande? = null) =
         dessine(L, h) {
             ContenuVivantWidget(EtatVivantWidget.Pret(l, maintenant - 31 * 60_000, horsLigne), false, DpSize(L.dp, h.dp), maintenant, zone, "jeton",
-                tel, agendaPose, Dessin(paparazzi.context), PagesBourse.de(bourse, portefeuille, masque), page)
+                tel, agendaPose, Dessin(paparazzi.context), PagesBourse.de(bourse, portefeuille, masque), page, transports)
         }
 
     private val valeurs = listOf(
         work.igor.commun.bourse.LigneBourse("S&P 500", "^GSPC", 6012.4, "pts", 0.42, true, listOf(5990.0, 5995.0, 6001.0, 5998.0, 6004.0, 6010.0, 6008.0, 6012.4)),
         work.igor.commun.bourse.LigneBourse("Air Liquide", "AI.PA", 171.32, "€", -0.85, true, listOf(173.0, 172.6, 172.1, 171.9, 171.5, 171.32)),
     )
+
+    // — Croquis 161 : les transports favoris, près de l'arrêt ; en vert les heures du direct —
+    private fun favori(ligne: String, direction: String, mode: String, couleur: String) =
+        work.igor.commun.explorer.FavoriTransport("Charles de Gaulle – Étoile", 48.8738, 2.2950, mode, ligne, direction, couleur)
+    private fun depart(f: work.igor.commun.explorer.FavoriTransport, t: Long, min: Int, direct: Boolean) =
+        work.igor.commun.explorer.Depart(f.mode, f.ligne, f.couleur, "", f.direction, "", min, direct, 0, "", t + min * 60_000L)
+    private fun bandeTransports(t: Long, quatre: Boolean): work.igor.commun.explorer.BandeFavoris.Bande {
+        val m1 = favori("1", "La Défense", "Métro", "#FFCE00")
+        val a = favori("A", "Saint-Germain-en-Laye", "RER", "#E2231A")
+        val b30 = favori("30", "Gare de l'Est", "Bus", "#6E8494")
+        val m6 = favori("6", "Nation", "Métro", "#83C491")
+        val favs = listOf(m1, a, b30) + if (quatre) listOf(m6) else emptyList()
+        val s = work.igor.commun.explorer.ZoneFavoris.StationProche("Charles de Gaulle – Étoile", m1.position, if (quatre) 320 else 180, favs)
+        val d = listOf(depart(m1, t, 1, true), depart(m1, t, 5, true), depart(a, t, 2, false), depart(a, t, 9, false),
+            depart(b30, t, 6, true), depart(b30, t, 21, false)) + if (quatre) listOf(depart(m6, t, 12, true)) else emptyList()
+        return work.igor.commun.explorer.BandeFavoris.de(s, d, t)!!
+    }
+
+    @Test fun vivantTransportsFavoris() { val (t, l) = matin(); vivant(t, l, TelephoneLocal(92, false, false), transports = bandeTransports(t, false)) }
+
+    /** Relecture : un widget bas avec la Bourse ; la bande garde ce qui tient, rien n'est rogné en bas. */
+    @Test fun vivantTransportsPetit() { val (t, l) = matin(); vivant(t, l, TelephoneLocal(92, false, false), h = 300f, bourse = valeurs, transports = bandeTransports(t, true)) }
+
+    @Test fun vivantTransportsUnAutre() { val (t, l) = matin(); vivant(t, l, TelephoneLocal(92, false, false), transports = bandeTransports(t, true)) }
 
     /** 16 décembre : la bande Bourse sous la météo, deux cases ; la place libre se partage, rien n'est étiré. */
     @Test fun vivantBourse() { val (t, l) = matin(); vivant(t, l.copy(cases = l.cases.take(2)), TelephoneLocal(92, false, false), bourse = valeurs, page = 1) }

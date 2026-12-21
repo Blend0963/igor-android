@@ -832,7 +832,8 @@ class MainActivity : FragmentActivity() {
                             position = { PositionSettings(senderStatus, onChange = { PositionLink.refresh() }) },
                             relay = { RelaySettings(relayStatus, onChange = { PositionLink.refresh() }) },
                         )
-                    }, modeDegrade = { work.igor.telephone.horsligne.CleDegradeeSection(me?.role, me?.admin == true && !wall) })
+                    }, modeDegrade = { work.igor.telephone.horsligne.CleDegradeeSection(me?.role, me?.admin == true && !wall) },
+                        transportsFavoris = { if (!wall) TransportsFavorisSection(work.igor.telephone.widgets.MagasinFavorisApp.de(this@MainActivity)) })
                 }
                 screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
                 screen == Screen.NewCode -> NewCode(onDone = { choisi ->

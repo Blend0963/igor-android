@@ -175,4 +175,16 @@ class StationsCarteTest {
         assertEquals(Alertes.MAX_INCIDENTS, Alertes.aDessiner(foule, 16.0).size)
         assertEquals("a86", Alertes.aDessiner(foule, 16.0).first().id)
     }
+
+    /** 21 décembre 2026 : un carré qu'igor-geo relit (gardé par une version d'avant, bus seuls) ne cache rien de Mapbox. */
+    @Test fun `only complete squares with stations cover the Mapbox stops`() {
+        val s = listOf(station("bus", "73"))
+        val couverts = Gares.couverts(mapOf(
+            "11/1/1" to LignesTransport(false, emptyList(), s),
+            "11/1/2" to LignesTransport(true, emptyList(), s),
+            "11/1/3" to LignesTransport(false, emptyList(), emptyList()),
+            "11/1/4" to null,
+        ))
+        assertEquals(setOf("11/1/1"), couverts)
+    }
 }

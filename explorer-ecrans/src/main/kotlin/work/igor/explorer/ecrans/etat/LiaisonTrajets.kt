@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.ModeSport
 import work.igor.commun.explorer.Carreaux
 import work.igor.commun.explorer.DessinTransports
@@ -32,6 +33,7 @@ import work.igor.commun.explorer.Vue
 import work.igor.commun.explorer.ZoneVisible
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
+import work.igor.explorer.ecrans.carte.CarteSportive
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.LigneCarte
 import work.igor.explorer.ecrans.carte.PointCarte
@@ -49,7 +51,7 @@ import java.util.concurrent.ConcurrentHashMap
 class LiaisonTrajets(
     private val etat: ExplorerEtat,
     private val geo: Geo?,
-    private val carte: Carte,
+    carte: Carte,
     private val horloge: () -> Long = System::currentTimeMillis,
     /** La taille de l'écran en dp (pour savoir quels carreaux il montre). */
     private val taille: () -> Pair<Int, Int> = { 400 to 800 },
@@ -57,6 +59,12 @@ class LiaisonTrajets(
     private val locaux: () -> List<TrajetLocal> = { SocleTrajets.enAttente() },
     private val enCours: kotlinx.coroutines.flow.StateFlow<TrajetEnCoursInfo?> = SocleTrajets.enCours,
 ) {
+    /**
+     * La carte, qui sépare la ville du sport (CarteSportive) : les transports, les souvenirs et les trajets sont des
+     * couches de la ville, jamais sur la carte Sport (21 décembre 2026 : les arrêts y passaient, l'activité donnant ici
+     * la vraie carte et non celle des écrans).
+     */
+    private val carte: CarteSportive = carte as? CarteSportive ?: CarteSportive(carte)
     private val reglages get() = etat.carte.reglages
     private fun allume(c: Calque) = reglages.map { c in ModeSport.calquesMontres(it) }.distinctUntilChanged()
     private fun vue(c: CameraCarte): Vue = taille().let { (w, h) -> Carreaux.vue(c.centre, c.zoom, w, h) }
@@ -64,6 +72,7 @@ class LiaisonTrajets(
     private fun zoneVue(c: CameraCarte): Vue = taille().let { (w, h) -> ZoneVisible.vue(c.centre, c.zoom, c.cap, c.inclinaison, w, h) }
 
     suspend fun suis() = coroutineScope {
+        launch { etat.carte.mode.collect { carte.sport(it == ModeCarte.SPORT) } }
         launch { transports() }
         launch { sentiers() }
         launch { dessineSentiers() }
@@ -117,8 +126,10 @@ class LiaisonTrajets(
     private suspend fun transports() {
         val g = geo ?: return
         val stations = etat.chercher.couche.eteintes.map { Famille.TRANSPORT !in it }.distinctUntilChanged()
+        // En Sport, aucun transport : ni lignes, ni arrêts, et rien de demandé à igor-geo (Gares.voulu).
+        val ville = etat.carte.mode.map { it != ModeCarte.SPORT }.distinctUntilChanged()
         // Croquis 162 : les modes montrés ; un changement redessine ce qui est là (le dessin entier est gardé, filtré au dessin).
-        combine(allume(Calque.TRANSPORTS), stations, etat.carte.camera, etat.chercher.couche.modesTransport) { on, st, cam, _ -> Triple(on, st, cam) }.collectLatest { (on, st, cam) ->
+        combine(allume(Calque.TRANSPORTS), stations, ville, etat.carte.camera, etat.chercher.couche.modesTransport) { on, st, v, cam, _ -> Triple(on && v, st && v, cam) }.collectLatest { (on, st, cam) ->
             if (cam == null || !Gares.voulu(on, st, cam.zoom)) {
                 dessineTransports(DessinTransports(emptyList(), emptyList()), cam, on, st); etat.transports.couverts.value = emptySet(); return@collectLatest
             }
@@ -133,8 +144,8 @@ class LiaisonTrajets(
                     t.enAttente to t
                 }
                 dessineTransports(Gares.dessin(cles.mapNotNull { tuilesTransport[it]?.donnees }), cam, on, st)
-                // Les arrêts de Mapbox ne laissent la place que sous les carrés où igor-geo a ses stations (croquis 159).
-                etat.transports.couverts.value = if (!st) emptySet() else cles.filter { tuilesTransport[it]?.donnees?.stations?.isNotEmpty() == true }.toSet()
+                // Les arrêts de Mapbox ne laissent la place que sous les carrés complets où igor-geo a ses stations (croquis 159).
+                etat.transports.couverts.value = if (!st) emptySet() else Gares.couverts(cles.associateWith { tuilesTransport[it]?.donnees })
                 if (!attend) break
                 delay(Gares.REESSAI_MS)
             }

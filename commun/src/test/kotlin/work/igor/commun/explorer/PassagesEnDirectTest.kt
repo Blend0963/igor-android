@@ -29,4 +29,13 @@ class PassagesEnDirectTest {
         val l = Lecture.departs(o).departs
         assertEquals(t0, l[0].a); assertNull(l[1].a); assertNull(l[2].a)
     }
+
+    /** 21 décembre (capture) : « Bus 238 à quai vers Zac Louvresses » alors que ce bus était parti ; la fiche montrait le 238 vers Saint-Gratien dans 13 min. */
+    @Test fun `Igor's sentence counts the minutes again too, a departed bus is not at the stop`() {
+        val parti = Depart("Bus", "238", "#F49FC4", "#111111", "Zac Louvresses", "18:06", 0, true, 0, "", t0)
+        val suivant = Depart("Bus", "238", "#F49FC4", "#111111", "Saint-Gratien", "18:19", 13, true, 0, "", t0 + 13 * 60_000)
+        val d = Departs(true, true, null, null, listOf(parti, suivant), emptyList(), "prim")
+        // Une minute plus tard, le bus vers Zac Louvresses est parti.
+        assertEquals("Bus 238 dans 12 min vers Saint-Gratien.", Gares.conseil(d, t0 + 60_000))
+    }
 }
