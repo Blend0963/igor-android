@@ -34,7 +34,7 @@ import work.igor.telephone.Site
  */
 object MaisonTelephone {
     private const val CANAL = "maison"
-    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> })
 
     private val _etat = MutableStateFlow<EtatMaison?>(null)
     /** Null : pas encore lu, ou ce téléphone n'y a pas droit (seul le propriétaire le lit). */
@@ -47,12 +47,13 @@ object MaisonTelephone {
     private fun client(ctx: Context) = Site.client(ctx)?.let { c -> c to ClientMaison(c.porte()) }
 
     private suspend fun appel(ctx: Context, bloc: suspend (ClientMaison) -> EtatMaison): Boolean {
-        val (c, m) = client(ctx) ?: return false
+        // Pas appairé, clé de l'appareil illisible : rien n'est dit, rien ne s'affiche.
+        val (c, m) = try { client(ctx) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return false
         return try {
             montre(ctx, bloc(m)); _refus.value = null; true
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             _refus.value = e.message; false
-        } finally { Site.keep(ctx, c) }
+        } finally { runCatching { Site.keep(ctx, c) } }
     }
 
     @Volatile private var luA = 0L

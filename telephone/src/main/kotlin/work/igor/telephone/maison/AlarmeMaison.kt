@@ -78,7 +78,7 @@ data class AlarmeVue(val alarme: MessageMaison.Alarme, val photos: List<Bitmap?>
 object AlarmeMaison {
     private const val CANAL = "alarme-maison"
     private const val LARGEUR = 960
-    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> })
     private val verrou = Mutex()
     private var lecture: Job? = null
 
@@ -92,7 +92,7 @@ object AlarmeMaison {
         lecture?.cancel()
         if (a.photos.isEmpty()) return
         lecture = portee.launch {
-            val client = Site.client(c, readTimeoutMs = 15_000) ?: return@launch
+            val client = runCatching { Site.client(c, readTimeoutMs = 15_000) }.getOrNull() ?: return@launch
             try {
                 val porte = client.porte() as? PorteOctets ?: return@launch
                 a.photos.mapIndexed { i, chemin ->
@@ -106,7 +106,7 @@ object AlarmeMaison {
                         }
                     }
                 }.awaitAll()
-            } finally { Site.keep(c, client) }
+            } finally { runCatching { Site.keep(c, client) } }
         }
     }
 
