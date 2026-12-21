@@ -23,17 +23,25 @@ class StationsCarteTest {
         for (m in listOf("subway", "rer", "tram", "bus")) assertTrue(Epingles.image(Famille.TRANSPORT, Gares.picto(m)) in Epingles.images())
     }
 
-    @Test fun `croquis 108 - trains from 11, metro from 12,5, tram from 13,5, bus from 15`() {
-        assertEquals(11.0, Gares.zoomMin("rer"), 0.0); assertEquals(11.0, Gares.zoomMin("train"), 0.0); assertEquals(11.0, Gares.zoomMin("transilien"), 0.0)
+    @Test fun `21 decembre - trains from 12 like the other places, metro from 12,5, tram from 13,5, bus from 15`() {
+        assertEquals(12.0, Gares.zoomMin("rer"), 0.0); assertEquals(12.0, Gares.zoomMin("train"), 0.0); assertEquals(12.0, Gares.zoomMin("transilien"), 0.0)
         assertEquals(12.5, Gares.zoomMin("subway"), 0.0); assertEquals(13.5, Gares.zoomMin("tram"), 0.0); assertEquals(15.0, Gares.zoomMin("bus"), 0.0)
         val toutes = listOf(station("subway", "1"), station("rer", "A"), station("tram", "T2"), station("bus", "141"))
-        assertTrue(Gares.aMontrer(toutes, 10.9, null).isEmpty())
-        assertEquals(listOf("rer"), Gares.aMontrer(toutes, 11.0, null).map { it.mode })
+        assertTrue(Gares.aMontrer(toutes, 11.9, null).isEmpty())
+        assertEquals(listOf("rer"), Gares.aMontrer(toutes, 12.0, null).map { it.mode })
         assertEquals(listOf("subway", "rer"), Gares.aMontrer(toutes, 12.5, null).map { it.mode })
         assertEquals(listOf("subway", "rer", "tram"), Gares.aMontrer(toutes, 13.5, null).map { it.mode })
         assertEquals(4, Gares.aMontrer(toutes, 15.0, null).size)
-        // Les carreaux sont demandés dès 11 pour les gares.
-        assertTrue(Gares.voulu(calque = false, stations = true, zoom = 11.0)); assertFalse(Gares.voulu(calque = false, stations = true, zoom = 10.9))
+        // Les carreaux des stations sont demandés dès 12 ; le calque des lignes garde son seuil.
+        assertTrue(Gares.voulu(calque = false, stations = true, zoom = 12.0)); assertFalse(Gares.voulu(calque = false, stations = true, zoom = 11.9))
+    }
+
+    @Test fun `21 decembre - no transport point shows before the other places, whatever its mode`() {
+        // Demande de l'utilisateur : les points des transports, tous sans exception (TER compris), disparaissent avec le reste.
+        for (m in listOf("train", "ter", "rer", "transilien", "rail", "subway", "tram", "bus", "ferry", "funicular", "monorail", "light_rail", ""))
+            assertTrue("$m : ${Gares.zoomMin(m)}", Gares.zoomMin(m) >= CoucheLieux.ZOOM_MIN)
+        assertTrue(Epingles.ZOOM_ARRETS >= CoucheLieux.ZOOM_MIN)
+        assertTrue(PlaquesArrets.ZOOM_LIGNES >= CoucheLieux.ZOOM_MIN)
     }
 
     @Test fun `croquis 108 - each mode its own pin shape and colour`() {
@@ -119,9 +127,9 @@ class StationsCarteTest {
     private fun d2(a: PointGeo, b: PointGeo) = (a.lon - b.lon) * (a.lon - b.lon) + (a.lat - b.lat) * (a.lat - b.lat)
 
     @Test fun `the zoom steps - one more each time a threshold is passed`() {
-        // Croquis 108 : les gares (11) et le tram (13,5) ajoutent leurs paliers.
-        assertEquals(listOf(9.5, 10.0, 11.0, 12.5, 13.0, 13.0, 13.5, 15.0, 15.2), Gares.PALIERS)
-        assertEquals(0, Gares.palier(9.0)); assertEquals(3, Gares.palier(11.0)); assertEquals(4, Gares.palier(12.5))
+        // Croquis 108 : les gares (12 depuis le 21 décembre) et le tram (13,5) ajoutent leurs paliers.
+        assertEquals(listOf(9.5, 10.0, 12.0, 12.5, 13.0, 13.0, 13.5, 15.0, 15.2), Gares.PALIERS)
+        assertEquals(0, Gares.palier(9.0)); assertEquals(2, Gares.palier(11.0)); assertEquals(3, Gares.palier(12.0)); assertEquals(4, Gares.palier(12.5))
         assertEquals(7, Gares.palier(14.9)); assertEquals(8, Gares.palier(15.0)); assertEquals(9, Gares.palier(15.2)); assertEquals(9, Gares.palier(20.0))
         // Du zoom 15,5 au zoom 11 : le palier change, les écrans sont prévenus.
         assertTrue(Gares.palier(15.5) != Gares.palier(11.0))

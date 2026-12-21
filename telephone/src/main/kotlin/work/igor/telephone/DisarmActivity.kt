@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -90,7 +89,7 @@ class DisarmActivity : ComponentActivity() {
 fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onCode: (String) -> Unit, onSubmit: () -> Unit) {
     val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp)
     // Le clavier ouvert : la page se raccourcit au-dessus de lui et défile ; sans clavier, centrée.
-    BoxWithConstraints(Modifier.fillMaxSize().background(IgorColors.fond).systemBarsPadding().imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(IgorColors.fond).margesFenetre().imePadding()) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Eye(60.dp)
         Spacer(Modifier.height(20.dp))

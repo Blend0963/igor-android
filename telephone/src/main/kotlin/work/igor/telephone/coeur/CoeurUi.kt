@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur
 
+import work.igor.telephone.margeBas
+import work.igor.telephone.margeHaut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,10 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -193,7 +193,7 @@ internal fun Feuille(onFerme: () -> Unit, contenu: @Composable ColumnScope.() ->
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(remember { MutableInteractionSource() }, null, onClick = onFerme), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.widthIn(max = READING).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(IgorColors.carte)
-                .clickable(remember { MutableInteractionSource() }, null) {}.navigationBarsPadding().imePadding()
+                .clickable(remember { MutableInteractionSource() }, null) {}.margeBas().imePadding()
                 .heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait))
@@ -299,7 +299,7 @@ internal fun Vide(titre: String, texte: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun PageCoeur(contenu: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(IgorColors.fond), contentAlignment = Alignment.TopCenter) {
-        val marges = if (LocalPageTableau.current) Modifier else Modifier.statusBarsPadding().navigationBarsPadding().imePadding()
+        val marges = if (LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas().imePadding()
         Column(Modifier.widthIn(max = READING).fillMaxSize().then(marges), content = contenu)
     }
 }

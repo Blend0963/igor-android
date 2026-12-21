@@ -10,16 +10,19 @@ import kotlinx.coroutines.launch
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.ModeSport
+import work.igor.commun.explorer.ModeTransport
 import work.igor.commun.explorer.Carreaux
 import work.igor.commun.explorer.DessinTransports
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.FiltreTransports
 import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.PlaquesArrets
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.Gpx
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.LignesTransport
+import work.igor.commun.explorer.Station
 import work.igor.commun.explorer.PaletteExplorer
 import work.igor.commun.explorer.Photos
 import work.igor.commun.explorer.Sentier
@@ -127,12 +130,13 @@ class LiaisonTrajets(
         val stations = etat.chercher.couche.eteintes.map { Famille.TRANSPORT !in it }.distinctUntilChanged()
         // En Sport, aucun transport : ni lignes, ni arrêts, et rien de demandé à igor-geo (Gares.voulu).
         val ville = etat.carte.mode.map { it != ModeCarte.SPORT }.distinctUntilChanged()
-        combine(allume(Calque.TRANSPORTS), stations, ville, etat.carte.camera) { on, st, v, cam -> Triple(on && v, st && v, cam) }.collectLatest { (on, st, cam) ->
+        // Croquis 162 : les modes montrés ; un changement redessine ce qui est là (le dessin entier est gardé, filtré au dessin).
+        combine(allume(Calque.TRANSPORTS), stations, ville, etat.carte.camera, etat.chercher.couche.modesTransport) { on, st, v, cam, _ -> Triple(on && v, st && v, cam) }.collectLatest { (on, st, cam) ->
             if (cam == null || !Gares.voulu(on, st, cam.zoom)) {
                 dessineTransports(DessinTransports(emptyList(), emptyList()), cam, on, st); etat.transports.couverts.value = emptySet(); return@collectLatest
             }
             // Ce qui est déjà dessiné suit tout de suite le calque, la famille et le zoom ; la lecture attend la fin du geste.
-            dessineTransports(etat.transports.dessin.value, cam, on, st)
+            dessineTransports(etat.transports.dessin.value, cam, on, st, geste = true)
             delay(DELAI_MS)
             while (true) {
                 // Les carreaux de ce que l'écran montre, penché compris ; trop nombreux (de haut et très penché) : ceux de la vue à plat.
@@ -141,7 +145,7 @@ class LiaisonTrajets(
                     val t = Lecture.lignesTransport(g.get("transit/lines", mapOf("t" to k)))
                     t.enAttente to t
                 }
-                dessineTransports(Gares.dessin(cles.mapNotNull { tuilesTransport[it]?.donnees }), cam, on, st)
+                dessineTransports(dessinDe(cles.mapNotNull { tuilesTransport[it]?.donnees }), cam, on, st)
                 // Les arrêts de Mapbox ne laissent la place que sous les carrés complets où igor-geo a ses stations (croquis 159).
                 etat.transports.couverts.value = if (!st) emptySet() else Gares.couverts(cles.associateWith { tuilesTransport[it]?.donnees })
                 if (!attend) break
@@ -153,16 +157,58 @@ class LiaisonTrajets(
     /**
      * Les lignes dans leur couleur, leur numéro le long (calque allumé) ; chaque station une épingle de son mode
      * (croquis 108 : sa forme et sa teinte, [Epingles.contourArret], [Gares.couleurEpingle]), le pictogramme du mode, rien
-     * d'écrit dessous (13 décembre ; famille « Transports » allumée). Gares dès 11, métro dès 12,5, tram dès 13,5, bus
+     * d'écrit dessous (13 décembre ; famille « Transports » allumée). Gares dès 12 (avec les autres lieux), métro dès 12,5, tram dès 13,5, bus
      * dès 15 : la liste est refaite pour le zoom du moment (jamais celle d'un zoom plus proche), dans la vue seulement ;
      * quand deux épingles se chevauchent, la gare, puis le métro, puis le tram passent devant le bus ([Gares.priorite]).
      */
-    private fun dessineTransports(d: DessinTransports, cam: CameraCarte?, lignes: Boolean, stations: Boolean) {
+    // --- ce qui est déjà parti vers la carte (21 décembre : la carte ramait, tout repartait à chaque image d'un geste) ---
+    private var carreauxDessines: List<LignesTransport> = emptyList()
+    private var dessinDesCarreaux: DessinTransports? = null
+    private var lignesEnvoyees: Triple<DessinTransports, Boolean, Double>? = null
+    private var arretsEnvoyes: Pair<DessinTransports, Boolean>? = null
+    private var paliersArrets = -1
+    private var vuesEnvoyees: List<Station>? = null
+    // Croquis 162 : le dessin filtré par les modes montrés, gardé tant que le dessin et les modes ne changent pas
+    // (le même objet d'une image à l'autre, sinon tout repartirait pendant un geste).
+    private var filtreDe: Pair<DessinTransports, Set<ModeTransport>>? = null
+    private var filtre: DessinTransports? = null
+
+    private fun filtre(tout: DessinTransports): DessinTransports {
+        val modes = etat.chercher.couche.modesTransport.value
+        val avant = filtreDe
+        if (avant != null && avant.first === tout && avant.second == modes) return filtre!!
+        return FiltreTransports.applique(tout, modes).also { filtreDe = tout to modes; filtre = it }
+    }
+
+    /** Le dessin des carreaux : le même objet tant que ce sont les mêmes carreaux lus (rien n'est refait ni renvoyé). */
+    private fun dessinDe(carreaux: List<LignesTransport>): DessinTransports {
+        val avant = dessinDesCarreaux
+        if (avant != null && carreaux.size == carreauxDessines.size && carreaux.indices.all { carreaux[it] === carreauxDessines[it] }) return avant
+        return Gares.dessin(carreaux).also { carreauxDessines = carreaux; dessinDesCarreaux = it }
+    }
+
+    /**
+     * [geste] : appelé à chaque image d'un geste. Les lignes ne repartent que si le dessin, le calque ou leur largeur
+     * (le zoom arrondi à la demi-unité) changent ; les arrêts, pendant le geste, seulement si le dessin, la famille ou un
+     * palier de zoom changent (le moteur cache déjà chaque arrêt sous son zoom), puis, le geste fini, si ceux de la vue changent.
+     */
+    private fun dessineTransports(tout: DessinTransports, cam: CameraCarte?, lignes: Boolean, stations: Boolean, geste: Boolean = false) {
         val z = cam?.zoom ?: 0.0
-        etat.transports.dessin.value = d
-        carte.lignes(Couche.TRANSPORTS_LIGNES, if (!lignes) emptyList() else d.lignes.flatMapIndexed { i, l ->
-            l.traces.mapIndexed { j, tr -> LigneCarte("tl-$i-$j-${l.id}", tr, l.couleur, Gares.largeur(l.mode, z), lisere = Gares.LISERE, texte = Gares.numero(l, z)) }
-        })
+        etat.transports.dessin.value = tout
+        val d = filtre(tout)
+        val zl = Math.round(z * 2) / 2.0
+        val cleL = Triple(d, lignes, if (lignes) zl else 0.0)
+        val avantL = lignesEnvoyees
+        if (avantL == null || avantL.first !== d || avantL.second != cleL.second || avantL.third != cleL.third) {
+            lignesEnvoyees = cleL
+            carte.lignes(Couche.TRANSPORTS_LIGNES, if (!lignes) emptyList() else d.lignes.flatMapIndexed { i, l ->
+                l.traces.mapIndexed { j, tr -> LigneCarte("tl-$i-$j-${l.id}", tr, l.couleur, Gares.largeur(l.mode, zl), lisere = Gares.LISERE, texte = Gares.numero(l, z)) }
+            })
+        }
+        val palier = Gares.palier(z)
+        val avantA = arretsEnvoyes
+        val memes = avantA != null && avantA.first === d && avantA.second == stations && paliersArrets == palier
+        if (geste && memes) return
         val vues = if (!stations || cam == null) emptyList() else {
             // Le trapèze vraiment vu (penchée, tournée) ; au-delà du plafond, le premier plan d'abord : les plus proches
             // du centre de la caméra, ou de l'utilisateur s'il est dans la zone (relecture du 13 décembre).
@@ -170,6 +216,8 @@ class LiaisonTrajets(
             val ici = etat.carte.position.value?.point
             Gares.aMontrer(d.stations, z, zone, if (ici != null && ZoneVisible.contient(zone, ici)) ici else cam.centre)
         }
+        if (memes && vues == vuesEnvoyees) return
+        arretsEnvoyes = d to stations; paliersArrets = palier; vuesEnvoyees = vues
         carte.points(Couche.TRANSPORTS_ARRETS, vues.map { s ->
             // Croquis 159 B : la lettre du mode, puis ses lignes dans leurs couleurs (une de loin, trois de près et « +n »).
             PointCarte(Gares.id(s), s.position, Gares.couleurEpingle(s.mode), Gares.picto(s.mode),
@@ -387,7 +435,9 @@ class LiaisonTrajets(
             when (t) {
                 is Touche.Point -> when (t.couche) {
                     Couche.TRANSPORTS_ARRETS -> etat.transports.dessin.value.stations.firstOrNull { Gares.id(it) == t.id }?.let { s ->
-                        etat.transports.choisis(s.position, "", s)
+                        // Croquis 162 : la station telle qu'elle est montrée (ses modes montrés), pour en demander les passages.
+                        val vue = FiltreTransports.station(s, etat.chercher.couche.modesTransport.value) ?: s
+                        etat.transports.choisis(vue.position, "", vue)
                         etat.panneaux.ouvre(Panneau.TRANSPORT)
                     }
                     Couche.SOUVENIRS -> etat.souvenirs.grappes.value.firstOrNull { it.id == t.id }?.let { g ->

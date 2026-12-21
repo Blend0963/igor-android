@@ -42,6 +42,7 @@ import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.carte.PositionCarte
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.basculeModeTransport
 import work.igor.explorer.ecrans.etat.MemoireChercher
 import work.igor.explorer.ecrans.etat.MemoireEnRam
 import work.igor.explorer.ecrans.etat.MoteurChercher
@@ -943,5 +944,15 @@ class ChercherEtatTest {
         advanceTimeBy(1_000); runCurrent()
         assertEquals(listOf("Boulangerie du Pont"), b.e.chercher.autour.vus.value.map { it.lieu.nom })
         assertFalse(b.e.chercher.autour.enCours.value)
+    }
+
+    @Test fun `croquis 162 - the shown transport modes are kept on the phone and read back`() = runTest {
+        val m0 = MemoireEnRam().apply { ecris(MemoireChercher.MODES_TRANSPORT, "metro,tram") }
+        val e = ExplorerEtat()
+        backgroundScope.launch { MoteurChercher(e, GeoFactice(), CarteFactice(), null, m0).suis() }
+        runCurrent()
+        assertEquals(setOf(work.igor.commun.explorer.ModeTransport.METRO, work.igor.commun.explorer.ModeTransport.TRAM), e.chercher.couche.modesTransport.value)
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.BUS); runCurrent()
+        assertEquals("metro,tram,bus", m0.lis(MemoireChercher.MODES_TRANSPORT))
     }
 }
