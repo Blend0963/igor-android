@@ -1,5 +1,7 @@
 package work.igor.telephone.musique
 
+import work.igor.telephone.margeBas
+import work.igor.telephone.margeHaut
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -14,9 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -140,7 +140,7 @@ fun ReconnuesPage(onRetour: () -> Unit) {
     // Le retour ferme d'abord la confirmation, puis la recherche ; ensuite la page (MainActivity).
     BackHandler(enabled = confirme || recherche != null) { if (confirme) confirme = false else recherche = null }
     val vues = liste?.let { e.visibles(it) }
-    Box(Modifier.fillMaxSize().background(work.igor.telephone.IgorColors.fond).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(work.igor.telephone.IgorColors.fond).margeHaut().margeBas()) {
         PageReconnuesVue(
             vues?.let { VueReconnues.jours(it, t, zone) }, zone,
             recherche, { recherche = it }, filtre, { filtre = it },
@@ -195,7 +195,7 @@ fun BoxScope.HoteReconnues() {
         // Seulement les lecteurs que l'application montre déjà (les vues du rôle) ; aucun : rien n'est proposé.
         val montres = (listOfNotNull(board) + autres.values).flatMap { it.entities() }
         val lecteurs = VueReconnues.lecteurs(montres, ReconnuesTel.lecteur) { etats[it]?.name }
-        Box(Modifier.navigationBarsPadding()) {
+        Box(Modifier.margeBas()) {
             FicheReconnueVue(
                 r, t, ZoneId.systemDefault(), lecteurs,
                 onDeezer = { ouvreDeezer(ctx, r) },
@@ -208,7 +208,7 @@ fun BoxScope.HoteReconnues() {
         }
     }
     val b = bandeau
-    if (b != null && fiche == null) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp)) {
+    if (b != null && fiche == null) Box(Modifier.align(Alignment.BottomCenter).margeBas().padding(bottom = 80.dp)) {
         BandeauReconnues(b, ReconnuesTel::annule)
     }
 }

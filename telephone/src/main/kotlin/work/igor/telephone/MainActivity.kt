@@ -19,9 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -154,6 +152,8 @@ class MainActivity : FragmentActivity() {
     private var settingsTick by mutableStateOf(0)
     /** Le plein écran est voulu (tablette, autoradio) : les barres d'Android sont recachées dès qu'elles reviennent. */
     private var pleinEcranVoulu = false
+    /** Le même, pour les marges des pages ([LocalPleinEcran]) : les barres cachées par Igor ne gardent pas leur place. */
+    private var pleinEcranEtat by mutableStateOf(false)
     private val recache = Runnable { if (pleinEcranVoulu) cacheBarres() }
 
     /** Cache les barres d'Android ; un glissement depuis le bord les montre un instant, puis elles repartent. */
@@ -167,6 +167,7 @@ class MainActivity : FragmentActivity() {
     /** Le plein écran suit l'écran montré ; voulu, il est tenu (focus, retour devant, barres revenues). */
     private fun pleinEcran(voulu: Boolean) {
         pleinEcranVoulu = voulu
+        pleinEcranEtat = voulu
         window.decorView.removeCallbacks(recache)
         if (voulu) cacheBarres()
         else androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -363,7 +364,7 @@ class MainActivity : FragmentActivity() {
         Kiosk.apply(this)
         // Le rôle gardé : l'autoradio pose (ou retire) ses démarrages dès l'ouverture, sans attendre le site.
         if (store.saved != null) Autoradio.role(this, store.role)
-        setContent {
+        setContent { androidx.compose.runtime.CompositionLocalProvider(LocalPleinEcran provides pleinEcranEtat) {
             var paired by remember { mutableStateOf(store.saved != null) }
             // L'autoradio non appairé (oublié, ou son appairage perdu) : ses écrans marchent sans le site ; l'appairage se demande.
             var appairer by remember { mutableStateOf(false) }
@@ -405,7 +406,7 @@ class MainActivity : FragmentActivity() {
             }
             // « Maison éteinte » : le voile de la tablette, par-dessus tout (Orders.voile).
             VoileMaisonEteinte()
-        }
+        } }
     }
 
     /** Les widgets suivent le verrou d'Igor (titres masqués) et l'oubli de l'appairage : ils se redessinent. */
@@ -426,7 +427,7 @@ class MainActivity : FragmentActivity() {
             pleinEcran(true)
             onDispose { pleinEcran(false) }
         }
-        Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas()) {
             androidx.compose.foundation.layout.Row(
                 Modifier.fillMaxWidth().background(IgorColors.carte).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAppairer)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -713,7 +714,7 @@ class MainActivity : FragmentActivity() {
         }
         Column(Modifier.fillMaxSize().background(IgorColors.fond).then(exitCorner)) {
         if (texteBandeau != null) work.igor.telephone.horsligne.BandeauMaison(texteBandeau) { House.masqueBandeau() }
-        Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
+        Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(margesHaut()) else Modifier)) {
             val b = board
             when {
                 // Avant le tableau : les écrans de la voiture lisent la mémoire de l'application, ils marchent sans le site.
@@ -995,7 +996,7 @@ internal fun MaisonVerrouillee() {
 
 @Composable
 internal fun Waiting(problem: String?, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxSize().navigationBarsPadding().padding(28.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+    Column(Modifier.fillMaxSize().margeBas().padding(28.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
         Eye(56.dp)
         Text(problem ?: "Lecture du tableau…", style = TextStyle(fontFamily = Barlow, color = if (problem != null) IgorColors.ambre else IgorColors.pale, fontSize = 17.sp), modifier = Modifier.padding(top = 18.dp))
         if (problem != null) Text("Réessayer", style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 16.sp),

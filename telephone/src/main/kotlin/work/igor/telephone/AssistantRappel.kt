@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -284,7 +283,7 @@ fun AssistantRappelBandeau(onRemettre: () -> Unit, onPlusTard: () -> Unit, modif
     val forme = RoundedCornerShape(16.dp)
     val texte = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 15.sp)
     Column(
-        modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 560.dp).fillMaxWidth()
+        modifier.margeHaut().padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 560.dp).fillMaxWidth()
             .clip(forme).background(IgorColors.carte2).border(1.dp, IgorColors.trait, forme)
             // Un toucher sur le bandeau ne traverse pas vers le tableau.
             .clickable(interactionSource = null, indication = null) {}

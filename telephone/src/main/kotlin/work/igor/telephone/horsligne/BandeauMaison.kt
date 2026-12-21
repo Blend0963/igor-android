@@ -1,5 +1,6 @@
 package work.igor.telephone.horsligne
 
+import work.igor.telephone.margeHaut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -33,7 +33,7 @@ import work.igor.telephone.IgorColors
 @Composable
 fun BandeauMaison(texte: String, onMasque: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(IgorColors.carte).statusBarsPadding()
+        Modifier.fillMaxWidth().background(IgorColors.carte).margeHaut()
             .clickable(role = Role.Button, onClickLabel = "Masquer", onClick = onMasque)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 16.dp, vertical = 6.dp),
