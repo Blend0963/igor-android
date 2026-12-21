@@ -179,6 +179,8 @@
         <receiver android:name=".RetourAgenda" android:exported="false" />
         <!-- Les boutons de la fin de trajet (Terminer, Je repars, Reprendre) : intents explicites de l'application seulement. -->
         <receiver android:name=".voiture.GestesTrajet" android:exported="false" />
+        <!-- Les transports favoris (croquis 161) : le widget redessiné chaque minute près d'un arrêt favori. -->
+        <receiver android:name=".widgets.RafraichitFavoris" android:exported="false" />
         <receiver android:name=".widgets.VivantReceiver" android:exported="false" android:label="@string/widget_vivant">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_vivant" />

@@ -109,6 +109,8 @@ class PositionSender(
         if (l.mock()) return
         // La météo d'« ici » (widgets, écran Météo) : arrondie au centième, gardée 6 h.
         work.igor.telephone.meteo.DernierePosition.garde(app, l)
+        // Les transports favoris du widget (croquis 161) : la position exacte, en mémoire seulement.
+        runCatching { work.igor.telephone.widgets.ProchesFavoris.position(app, l) }
         val fix = l.toFix(Store(app).clockOffset)
         if (PositionPolicy.better(best, fix)) best = fix
         best?.let(::offer)
