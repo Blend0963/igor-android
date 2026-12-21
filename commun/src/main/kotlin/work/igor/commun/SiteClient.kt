@@ -594,6 +594,18 @@ class SiteClient(
     }
 
     /**
+     * La route du guidage pour le cœur (croquis 157, `POST /site/app/guidage/trace`) : les outils de la voiture
+     * cherchent sur elle. Faux : pas arrivée (réseau, refus, site d'avant la 0.100 : 404) ; on retentera.
+     */
+    suspend fun sendTrace(t: work.igor.commun.guidage.TraceGuidage): Boolean {
+        val body = work.igor.commun.guidage.TraceGuidageWire.body(t) ?: return false
+        return signed("POST", "/site/app/guidage/trace", body).status == 200
+    }
+
+    /** La fin du guidage : le site oublie la route. */
+    suspend fun clearTrace(): Boolean = signed("DELETE", "/site/app/guidage/trace", null).status == 200
+
+    /**
      * The car radio drives the owner's phone (contrat § 5, `POST /telecommande`):
      * the reduced list only, never sent otherwise.
      */

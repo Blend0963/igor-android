@@ -521,6 +521,7 @@ class Navigation(
         limiteur.nouveauTrajet()
         val voiture = o.route.mode == "car"
         guide = Guide(Parcours(o.route), d, debutTrajet, voiture, dits)
+        gu.trace.value = o.route.trace.takeIf { voiture }
         // La part du téléphone pour le carnet des trajets : en voiture seulement ; un nouveau départ ferme la précédente.
         finitPart(arrive = false)
         val nomPart = d.nom.takeIf { it.isNotBlank() && it != "destination" }
@@ -557,6 +558,7 @@ class Navigation(
         arreteDepart()
         option = o
         guide = null
+        gu.trace.value = null
         debutTrajet = horloge()
         dits.clear()
         gu.actif.value = true
@@ -624,7 +626,7 @@ class Navigation(
             // Un mode imposé (à pied vers la voiture) ne valait que pour ce trajet ; le détail d'une option se referme.
             it_.mode.value = it_.prefere.value; it_.detail.value = null
         }
-        guide = null; option = null; options = emptyList()
+        guide = null; option = null; options = emptyList(); gu.trace.value = null
         transports.arrete(); gu.transports.value = null; gu.detailTransports.value = null
         estime.oublie()
         gu.actif.value = false
@@ -793,6 +795,7 @@ class Navigation(
                 guide = Guide(Parcours(route), d, debutTrajet, route.mode == "car", dits).also {
                     it.calculeA = horloge(); it.pauseDite = ancien.pauseDite; it.parkingsDemandes = ancien.parkingsDemandes
                 }
+                gu.trace.value = route.trace.takeIf { route.mode == "car" }
                 long = null
                 // Les anciennes zones de météo étaient mesurées le long de l'ancien tracé : vidées, relues pour celui-ci.
                 meteo = null; relecture.nouveauParcours()

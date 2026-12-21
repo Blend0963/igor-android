@@ -52,6 +52,8 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     val lieu = EtatLieu()
     val lieuxIgor = EtatLieuxIgor()
     val stations = EtatStations()
+    /** Croquis 157 : « Sur le trajet », les lieux le long de la route suivie. */
+    val surLeTrajet = EtatSurLeTrajet(horloge)
     /** Le reste de chercher : couche des lieux, alertes, maison, autour de moi, lieux gardés (EtatsChercher.kt). */
     val chercher = EtatChercher()
     val itineraires = EtatItineraires().also { i -> i.ici = { carte.position.value?.point } }

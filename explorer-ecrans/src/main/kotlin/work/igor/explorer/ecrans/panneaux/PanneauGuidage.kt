@@ -64,6 +64,12 @@ fun PanneauGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
     ListeEtapes(etapes, etat.itineraires)
     if (etapes.size < 3) LigneChercherEtape { etat.chercherEtape() }
     Spacer(Modifier.height(12.dp))
+    // Croquis 157 : les lieux le long de la route (en voiture seulement).
+    val trace by etat.guidage.trace.collectAsState()
+    if (trace != null) {
+        Ligne("road-variant", "Sur le trajet", Couleurs.accent, Modifier.fillMaxWidth()) { etat.panneaux.ouvre(Panneau.SUR_LE_TRAJET) }
+        Spacer(Modifier.height(8.dp))
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Ligne("gas-station", "Stations", Couleurs.vert, Modifier.weight(1f)) { etat.panneaux.ouvre(Panneau.STATIONS) }
         Ligne("volume-high", "Voix : ${voix.nom}", Couleurs.accent, Modifier.weight(1f)) { etat.panneaux.ouvre(Panneau.VOIX) }

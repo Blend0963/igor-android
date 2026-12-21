@@ -135,6 +135,24 @@ private fun aLaPompe() = ExplorerEtat().also { e ->
     e.panneaux.ouvre(Panneau.STATIONS)
 }
 
+/** Croquis 157, planche A : « Sur le trajet », lieux et prix inventés. */
+private fun surLeTrajet(fiche: Boolean = false) = enGuidage().also { e ->
+    e.guidage.trace.value = (0..40).map { PointGeo(48.85 + it * 0.02, 2.3) }
+    fun l(id: String, nom: String, km: Double, detour: Double, ouvert: Boolean?, prix: Double?, aire: String? = null, ouvre: String? = null) =
+        work.igor.commun.explorer.LieuLeLong(id, work.igor.commun.explorer.GenreLeLong.CARBURANT, nom, "", PointGeo(49.0, 2.3), km, 50.0, detour, aire != null, aire,
+            MAINTENANT + (km * 60_000).toLong(), ouvert, "22:00".takeIf { ouvert == true }, ouvre, prix?.let { mapOf("gazole" to it, "sp98" to it + 0.12) }.orEmpty())
+    val s = e.surLeTrajet
+    s.cherche = { _ -> work.igor.commun.explorer.ReponseLeLong(MAINTENANT, listOf(
+        l("a", "Aire de Saint-Rambert", 18.0, 0.0, true, 1.82, aire = "Aire de Saint-Rambert"),
+        l("b", "Station du Rond-Point", 27.0, 4.2, true, 1.69),
+        l("c", "Station des Vignes", 61.0, 6.0, false, 1.66, ouvre = "16:00"),
+        l("d", "Relais du Moulin", 74.0, 0.6, null, null),
+    ), listOf("maison", "ministere"), false, false) }
+    e.panneaux.ouvre(Panneau.SUR_LE_TRAJET)
+    kotlinx.coroutines.runBlocking { s.tic(e.guidage.trace.value, null, 25.0) }
+    if (fiche) s.choisi.value = s.lieux.value[1]
+}
+
 /** Le téléphone (Pixel 5). */
 class GuidageShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
@@ -143,6 +161,12 @@ class GuidageShots {
 
     /** Croquis 59, image 2 : le guidage. */
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
+
+    /** Croquis 157, A1 : le volet « Sur le trajet ». */
+    @Test fun surLeTrajetListe() = paparazzi.snapshot { EcranG(surLeTrajet()) }
+
+    /** Croquis 157, A2 : la fiche d'un lieu, « Ajouter comme étape ». */
+    @Test fun surLeTrajetFiche() = paparazzi.snapshot { EcranG(surLeTrajet(fiche = true)) }
 
     /** La vitesse au-delà de la limite, un péage annoncé, les parkings près de l'arrivée. */
     @Test fun guidageAlertes() = paparazzi.snapshot {

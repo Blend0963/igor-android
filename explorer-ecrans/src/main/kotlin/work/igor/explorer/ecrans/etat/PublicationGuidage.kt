@@ -49,6 +49,9 @@ import work.igor.commun.guidage.SortePhrase
 import work.igor.commun.guidage.SortePoint
 import work.igor.commun.guidage.SuiteGeste
 import work.igor.commun.guidage.TrameGuidage
+import work.igor.commun.guidage.LieuTrace
+import work.igor.commun.guidage.SuiviTrace
+import work.igor.commun.guidage.TraceGuidage
 import work.igor.commun.guidage.CodeVoies
 import work.igor.commun.guidage.Pictos
 import work.igor.commun.guidage.TrameGuidageWire
@@ -421,10 +424,13 @@ class PublicationGuidage(
      * gestes de l'autoradio, « Arrêter » compris, allaient au dernier lancé).
      */
     private val autoradio: Boolean = true,
+    /** Croquis 157 : l'envoi (ou, avec null, le retrait) de la route du guidage au cœur. */
+    private val envoiTrace: () -> (suspend (TraceGuidage?) -> Boolean)? = { PontGuidage.envoieTrace },
 ) {
     private class Attente(val annonce: Annonce, val depuis: Long)
 
     private val cadence = CadenceGuidage()
+    private val suiviTrace = SuiviTrace()
     private val repli = RepliGuidage()
     private val phrases = ArrayDeque<Attente>()
     private var idPhrase = 0L
@@ -489,6 +495,31 @@ class PublicationGuidage(
         val dire = phrase?.let { phrases.removeFirst(); idPhrase = max(idPhrase + 1, t); ConversionGuidage.phrase(idPhrase, it.annonce, it.depuis) }
         return trame.copy(seq = cadence.envoie(t, cle), a = t, dire = dire).also { enVol = it; enVolPhrase = phrase?.annonce; enVolDepuis = t }
     }
+
+    /**
+     * Croquis 157 : la route du guidage pour le cœur, quand elle est due (début, recalcul, une fois l'heure), avec
+     * l'heure de la décision ; `second` null : la retirer (fin du guidage, sortie de la voiture). Null : rien à faire.
+     */
+    fun traceDue(): Pair<Long, TraceGuidage?>? {
+        if (!autoradio) return null
+        val t = horloge()
+        val g = source()
+        return when (val s = suiviTrace.tic(t, g != null, envoiTrace() != null && enVoiture(), g?.parcours)) {
+            SuiviTrace.Suite.Rien -> null
+            SuiviTrace.Suite.Retirer -> t to null
+            is SuiviTrace.Suite.Envoyer -> {
+                val d = g!!.destination
+                t to TraceGuidage(
+                    seq = s.seq, points = g.parcours.trace, departMs = t,
+                    destination = LieuTrace(d.nom, d.position.lat, d.position.lon),
+                    etapes = d.etapes.take(3).map { LieuTrace(it.nom, it.position.lat, it.position.lon) },
+                )
+            }
+        }
+    }
+
+    /** L'envoi de la route n'a pas abouti : retenté dans une minute. */
+    fun traceRatee(t: Long) = suiviTrace.echec(t)
 
     /** Ce que l'envoi de la dernière trame a donné : le nombre d'autoradios qui l'ont reçue (0 : personne, ou un échec). */
     fun resultat(recu: Int) {
@@ -660,6 +691,14 @@ class PublicationGuidage(
                 }
             }
             while (true) {
+                traceDue()?.let { (quand, trace) ->
+                    val e = envoiTrace()
+                    launch {
+                        val ok = try { e != null && (withTimeoutOrNull(ENVOI_MS) { e(trace) } ?: false) }
+                            catch (x: CancellationException) { throw x } catch (_: Exception) { false }
+                        if (!ok && trace != null) traceRatee(quand)
+                    }
+                }
                 val t = tic()
                 val f = envoi()
                 if (t != null) launch {

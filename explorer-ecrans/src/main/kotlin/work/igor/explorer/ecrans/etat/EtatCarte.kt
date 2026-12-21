@@ -114,6 +114,9 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     /** Le réglage : la carte se pose sur les ronds-points et sorties, ou jamais. */
     fun zoomCarrefour(oui: Boolean) { change { it.copy(zoomCarrefour = oui) }; if (!oui) _zoomJonction.value = null }
 
+    /** Croquis 157 : le genre et le carburant de « Sur le trajet », gardés. */
+    fun leLong(genre: String, carburant: String?) = change { it.copy(genreLeLong = genre, carburantLeLong = carburant) }
+
     private fun change(f: (ReglagesCarte) -> ReglagesCarte) {
         val r = f(_reglages.value)
         if (r == _reglages.value) return
