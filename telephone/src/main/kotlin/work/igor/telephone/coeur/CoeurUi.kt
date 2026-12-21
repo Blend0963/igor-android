@@ -65,9 +65,16 @@ import work.igor.telephone.READING
 internal val vert = Color(0xFF7FB58F)
 internal val txt = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 15.sp)
 
-/** Les pages, en onglets ; un appareil qui n'est pas administrateur ne voit que les fils et les notes. */
+/**
+ * Les pages de l'écran d'Igor (l'icône « Discussions »), en onglets. Agenda et Notes n'y sont plus (21 déc.) : ce sont
+ * des onglets du tableau. Un appareil qui n'est pas administrateur ne voit que les fils.
+ */
 enum class OngletCoeur(val titre: String) {
-    FILS("Fils"), MEMOIRE("Mémoire"), RAPPELS("Rappels"), AGENDA("Agenda"), NOTES("Notes"), COUTS("Coûts")
+    FILS("Fils"), MEMOIRE("Mémoire"), RAPPELS("Rappels"), COUTS("Coûts");
+
+    companion object {
+        fun visibles(admin: Boolean): List<OngletCoeur> = if (admin) entries else listOf(FILS)
+    }
 }
 
 /**

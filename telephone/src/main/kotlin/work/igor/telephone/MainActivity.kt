@@ -208,6 +208,7 @@ class MainActivity : FragmentActivity() {
         recoitImages(intent)
         handleOrder(intent)
         recoitOuverture(intent)
+        recoitDiscussions(intent)
     }
 
     /**
@@ -235,7 +236,14 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (o == null || DeviceRules.kiosk(role) || !DeviceRules.healthTab(role, false)) return
+        // Une note ou l'agenda : les onglets Notes et Agenda du tableau (l'effet de l'écran principal y va).
         demandesCoeur.demander(OuvertureDemandee(o))
+    }
+
+    /** L'icône « Discussions » (alias de lancement) ouvre l'écran d'Igor sur les fils. */
+    private fun recoitDiscussions(i: Intent?) {
+        if (i?.component?.className?.endsWith(".Discussions") != true || i.action != Intent.ACTION_MAIN) return
+        demandesCoeur.ouvrirFils()
         screen = Screen.Coeur
     }
 
@@ -318,6 +326,7 @@ class MainActivity : FragmentActivity() {
         recoitImages(intent)
         handleOrder(intent)
         recoitOuverture(intent)
+        recoitDiscussions(intent)
         Orders.load(this)
         // Igor's brightness, on this window only, when followed.
         lifecycleScope.launch {
@@ -489,8 +498,12 @@ class MainActivity : FragmentActivity() {
         // Agenda et Notes, juste après Sport (chantier « agenda et notes », PagesTableau.kt).
         val ongletsCoeur = remember {
             listOf(
-                ExtraPage(ONGLET_AGENDA, "Agenda") { visible -> work.igor.telephone.coeur.AgendaOnglet(visible) },
-                ExtraPage(ONGLET_NOTES, "Notes") { visible -> work.igor.telephone.coeur.NotesOnglet(visible) },
+                ExtraPage(ONGLET_AGENDA, "Agenda") { visible ->
+                    work.igor.telephone.coeur.AgendaOnglet(visible, demandesCoeur.enAttente?.takeIf { it.ouverture.agenda }, demandesCoeur::servie)
+                },
+                ExtraPage(ONGLET_NOTES, "Notes") { visible ->
+                    work.igor.telephone.coeur.NotesOnglet(visible, demandesCoeur.enAttente?.takeIf { it.ouverture.ouvre is work.igor.commun.Ouvre.Note }, demandesCoeur::servie)
+                },
                 ExtraPage(ONGLET_BOURSE, "Bourse") { visible -> work.igor.telephone.coeur.BourseOnglet(visible) },
                 ExtraPage(ONGLET_ACTUALITES, "Actualités") { visible -> work.igor.telephone.coeur.ActualitesOnglet(visible) },
             )
@@ -669,6 +682,18 @@ class MainActivity : FragmentActivity() {
         val texteBandeau = if (bandeauVoulu && !wall && autoradio == null) SuiviMaison.texte(etatMaison, releve, java.time.ZoneId.systemDefault()) else null
         // Tant que le tableau n'est pas lu : sa page attend, les autres s'ouvrent.
         var pageAttente by remember { mutableStateOf(ONGLET_MAISON) }
+        // Une note ou l'agenda demandés (notification, widget, note d'un rappel) : leur onglet du tableau d'accueil.
+        val aMontrer = demandesCoeur.aMontrer
+        LaunchedEffect(aMontrer, me?.admin, landing?.board) {
+            val o = aMontrer ?: return@LaunchedEffect
+            if (o.ouverture.agenda && me == null) return@LaunchedEffect   // les droits pas encore lus : on attend
+            val page = work.igor.telephone.coeur.DemandesCoeur.page(o.ouverture, me?.admin == true)
+            if (page == null) { demandesCoeur.servie(o); demandesCoeur.montree(o); return@LaunchedEffect }
+            screen = Screen.Board
+            val l = landing
+            if (l != null) trail = Trail.of(Place(l.board, page)) else pageAttente = page
+            demandesCoeur.montree(o)
+        }
         Column(Modifier.fillMaxSize().background(IgorColors.fond).then(exitCorner)) {
         if (texteBandeau != null) work.igor.telephone.horsligne.BandeauMaison(texteBandeau) { House.masqueBandeau() }
         Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
@@ -803,7 +828,8 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Reglages -> ReglagesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Maj -> MajPage(this@MainActivity, onBack = { screen = majDepuis }, onChooseLock = { screen = Screen.Settings })
-                screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board }, ouverture = demandesCoeur.enAttente, onServie = demandesCoeur::servie)
+                screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board },
+                    onNote = { id -> demandesCoeur.demander(OuvertureDemandee(Ouverture(work.igor.commun.Ouvre.Note(id), false))) })
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
                 screen == Screen.ModelesIa -> work.igor.telephone.coeur.ModelesIaPage(this@MainActivity, onRetour = { screen = Screen.Settings })

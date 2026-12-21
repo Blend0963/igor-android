@@ -58,7 +58,7 @@ class AgendaNotesShots {
         OccurrenceAgenda("a10", "a10", "c-t", "Point annuel", le(17, 14), le(17, 15), false),
     )
     private val e = AgendaEtat(agenda, evenements, jour = jeudi)
-    private val onglets = @androidx.compose.runtime.Composable { Onglets(OngletCoeur.AGENDA, OngletCoeur.entries) {} }
+    private val onglets = @androidx.compose.runtime.Composable { }  // Agenda : un onglet du tableau, sans rangée propre (21 déc.)
 
     @Test fun agendaSemaine() = paparazzi.snapshot { AgendaVue(e.copy(vue = VueAgenda.SEMAINE), AgendaActions(), jeudi, onglets) }
 

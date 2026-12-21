@@ -33,7 +33,7 @@ class NotesShots {
         note("note-livres", "# Livres à lire\n\n- L'Écume des jours\n- Les Misérables", igor = NiveauIgor.LECTURE, modifiee = il(60 * 24 * 6), local = true),
         note("note-conflit", "# Idées pour le week-end (conflit, téléphone, 10 déc. 14:32)\n\nAller voir l'expo.", modifiee = il(200), conflit = true),
     )
-    private val onglets = @androidx.compose.runtime.Composable { Onglets(OngletCoeur.NOTES, listOf(OngletCoeur.FILS, OngletCoeur.NOTES)) {} }
+    private val onglets = @androidx.compose.runtime.Composable { }  // Notes : un onglet du tableau, sans rangée propre (21 déc.)
 
     @Test fun liste() = paparazzi.snapshot { NotesVue(NotesEtat(notes = notes), NotesActions(), maintenant, zone, onglets = onglets) }
 

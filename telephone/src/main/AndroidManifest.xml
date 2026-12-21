@@ -119,6 +119,20 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <!-- L'icône « Discussions » (21 déc.) : l'écran d'Igor sur les fils (Fils, Mémoire, Rappels, Coûts). Un alias de
+             MainActivity : même verrou, même appairage ; MainActivity reconnaît l'alias (recoitDiscussions). -->
+        <activity-alias
+            android:name=".Discussions"
+            android:targetActivity=".MainActivity"
+            android:label="Discussions"
+            android:icon="@mipmap/ic_discussions"
+            android:roundIcon="@mipmap/ic_discussions"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <!-- L'écran d'accueil de la tablette : désactivé ; activé seulement en rôle tablette, depuis les réglages. -->
         <activity-alias
             android:name=".Accueil"
