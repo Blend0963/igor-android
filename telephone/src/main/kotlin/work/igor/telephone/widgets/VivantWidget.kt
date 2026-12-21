@@ -134,6 +134,7 @@ class VivantWidget internal constructor(
     private val telephone: TelephoneLocal? = null,
     private val agendaPose: Boolean? = null,
     private val bourse: List<PageBande>? = null,
+    private val transports: work.igor.commun.explorer.BandeFavoris.Bande? = null,
 ) : GlanceAppWidget() {
     constructor() : this(null)
     override val sizeMode = SizeMode.Exact
@@ -152,12 +153,14 @@ class VivantWidget internal constructor(
         val agenda = agendaPose ?: EtatTelephone.agendaPose(context)
         // La bande Bourse : vos valeurs (relues au plus toutes les 15 min), seulement quand le widget sait quelque chose.
         val valeurs = bourse ?: if (d is EtatVivantWidget.Pret) DonneesBourse.pages(context) else emptyList()
+        // Les transports favoris (croquis 161) : seulement près d'un arrêt favori ; jamais une erreur.
+        val proches = transports ?: if (d is EtatVivantWidget.Pret) runCatching { ProchesFavoris.bande(context) }.getOrNull() else null
         // Toutes les tailles du widget dans la mémoire d'images permise (21 décembre : refus d'Android sur un pliable).
         val idAndroid = runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrNull()
         val dessin = Dessin(context, imposee = BudgetImages.pour(context, idAndroid, bourse = valeurs.isNotEmpty()))
         provideContent {
             val page = androidx.glance.currentState<androidx.datastore.preferences.core.Preferences>()[PAGE_BOURSE] ?: 0
-            ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, dessin, valeurs, page)
+            ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, dessin, valeurs, page, proches)
         }
     }
 }
@@ -222,6 +225,7 @@ fun ContenuVivantWidget(
     d: EtatVivantWidget, verrou: Boolean, taille: DpSize, maintenant: Long, zone: ZoneId, jeton: String,
     tel: TelephoneLocal, agendaPose: Boolean, dessin: Dessin,
     bourse: List<PageBande> = emptyList(), pageBourse: Int = 0,
+    transports: work.igor.commun.explorer.BandeFavoris.Bande? = null,
 ) {
     if (d !is EtatVivantWidget.Pret) { CarteWidget(GlanceModifier.fillMaxSize()) { OuvrezIgorWidget("Igor") }; return }
     val a = VivantAffiche.de(d.liste, verrou)
@@ -232,7 +236,12 @@ fun ContenuVivantWidget(
     val meteo = d.liste?.meteo
     // Avec le verrou d'Igor, la case « messages » ne montre aucun prénom.
     val cases = CasesVivant.visibles(CasesVivant.affichees(d.liste, verrou)?.cases.orEmpty(), agendaPose)
-    val disp = DispositionVivant.de(taille.height.value, meteo != null)
+    // Les transports favoris (croquis 161), juste sous la phrase : ce qui tient de la bande, puis le reste du widget se
+    // dispose dans la hauteur qui reste, comme un widget plus petit (rien n'est rogné en bas).
+    val vus = transports?.let { PlaceFavoris.ajuste(it, taille.height.value - PlaceFavoris.RESTE_MIN - (if (alerte) 4f else 0f)) }
+    val hTransports = PlaceFavoris.hauteur(vus)
+    val hUtile = taille.height.value - (if (vus != null) hTransports + RepartitionVivant.ECART else 0f)
+    val disp = DispositionVivant.de(hUtile, meteo != null)
     // La bande Bourse prend la place d'une rangée de cases (croquis 138 : sous la météo).
     val avecBourse = bourse.isNotEmpty() && disp.rangees >= 1
     val rangees = GrilleCases.rangees(cases, disp.rangees - if (avecBourse) 1 else 0)
@@ -248,7 +257,7 @@ fun ContenuVivantWidget(
             val phrase = m?.phrase ?: a.vide
             // Entière (12 décembre) : la plus grande taille qui tient, la bande s'efface s'il le faut ; « … » en dernier recours.
             val seule = rangees.isEmpty() && !avecBourse
-            val place = DispositionVivant.placePhrase(taille.height.value, meteo != null && disp.bande, rangees.size + slotBourse, alerte,
+            val place = DispositionVivant.placePhrase(hUtile, meteo != null && disp.bande, rangees.size + slotBourse, alerte,
                 if (seule) DispositionVivant.TAILLES_SEULE else DispositionVivant.TAILLES) { t -> dessin.lignesDe(phrase, largeur, t) }
             val img = dessin.phrase(phrase, m?.mot, couleur(ton), largeur, place.lignes, place.taille)
             val hPhrase = img.height / dessin.echelle
@@ -261,7 +270,11 @@ fun ContenuVivantWidget(
             // Le bas (19 décembre) : chaque case sur sa ligne si la place le permet, puis toute la place partagée
             // pour que les sections aient la même hauteur ; rien de vide en bas (RepartitionVivant).
             val avecBande = meteo != null && place.bande
-            val libre = taille.height.value - (24f + 24f + 4f + hPhrase + (if (alerte) 4f else 0f) + 2f)
+            val libre = hUtile - (24f + 24f + 4f + hPhrase + (if (alerte) 4f else 0f) + 2f)
+            if (vus != null) {
+                Spacer(GlanceModifier.height(RepartitionVivant.ECART.dp))
+                BandeTransports(vus, hTransports)
+            }
             val plan = RepartitionVivant.de(libre, avecBande, avecBourse, cases)
             if (avecBande) {
                 val b = dessin.bande(meteo!!, largeur, plan.meteo, couleur(ton))

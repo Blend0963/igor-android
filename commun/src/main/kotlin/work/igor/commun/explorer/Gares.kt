@@ -4,7 +4,8 @@ package work.igor.commun.explorer
 data class Pastille(val texte: String, val couleur: String, val couleurTexte: String, val carree: Boolean)
 
 /** Une rangée « prochains passages » : une ligne, une direction, ses deux prochains passages. */
-data class RangeeDepart(val pastille: Pastille, val direction: String, val premier: String, val suivant: String, val tempsReel: Boolean, val retardMin: Int)
+data class RangeeDepart(val pastille: Pastille, val direction: String, val premier: String, val suivant: String, val tempsReel: Boolean, val retardMin: Int,
+                        val mode: String = "", val ligne: String = "")
 
 /** Ce que le calque des transports dessine : les lignes (une par carreau qui la porte) et chaque station une fois. */
 data class DessinTransports(val lignes: List<LigneTransport>, val stations: List<Station>)
@@ -171,8 +172,12 @@ object Gares {
         departs.groupBy { it.ligne to it.direction }.values.take(max).map { g ->
             val tri = g.sortedBy { it.minutes }
             val a = tri[0]
-            RangeeDepart(pastille(a), a.direction, attente(a.minutes, a.heure), tri.getOrNull(1)?.let { attente(it.minutes, it.heure) } ?: "—", a.tempsReel, a.retardMin)
+            RangeeDepart(pastille(a), a.direction, attente(a.minutes, a.heure), tri.getOrNull(1)?.let { attente(it.minutes, it.heure) } ?: "—", a.tempsReel, a.retardMin, a.mode, a.ligne)
         }
+
+    /** Les rangées d'une même ligne ensemble (ses deux sens l'un sous l'autre), dans l'ordre où les lignes viennent (croquis 161, A). */
+    fun parLigne(r: List<RangeeDepart>): List<RangeeDepart> =
+        r.groupBy { it.ligne.ifBlank { it.pastille.texte }.uppercase(java.util.Locale.ROOT) }.values.flatten()
 
     /** Les lignes de l'arrêt sans aucun passage dans les deux heures (chacune une fois), en pastilles. */
     fun sansPassage(departs: List<Depart>, lignes: List<LigneArret>): List<Pastille> {
@@ -288,10 +293,11 @@ object Gares {
         return "lu chez $chez $quand"
     }
 
-    fun conseil(d: Departs): String? {
+    /** [maintenant] : les minutes se recomptent comme dans la liste (un bus parti n'est plus « à quai », 21 décembre). */
+    fun conseil(d: Departs, maintenant: Long? = null): String? {
         if (!d.actif) return null
         if (!d.ok) return "Départs indisponibles pour l'instant."
-        val premier = d.departs.minByOrNull { it.minutes }
+        val premier = (if (maintenant != null) aJour(d.departs, maintenant) else d.departs).minByOrNull { it.minutes }
         val pert = d.perturbations.firstOrNull()?.trim()?.take(160)
         val base = premier?.let {
             val quand = when { it.minutes <= 0 -> "à quai"; it.minutes < 60 -> "dans ${it.minutes} min"; else -> "à ${it.heure}" }

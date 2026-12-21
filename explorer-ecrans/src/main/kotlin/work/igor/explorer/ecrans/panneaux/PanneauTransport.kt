@@ -27,7 +27,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.semantics
 import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.FavoriTransport
+import work.igor.commun.explorer.Favoris
+import work.igor.commun.explorer.SourceFavoris
 import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.guidage.ModeTrajet
@@ -65,6 +81,11 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val titre = t.titre()
     // Les minutes se recomptent toutes les 5 s depuis l'heure de chaque passage (un passage parti ne reste pas « dans 5 min »).
     val maintenant by produceState(t.maintenant(), departs) { while (true) { value = t.maintenant(); kotlinx.coroutines.delay(5_000) } }
+    // Les transports favoris (croquis 161) : l'étoile d'un sens, et ce qu'elle vient de faire (4 s).
+    val ici = position
+    val favoris by (SourceFavoris.magasin?.favoris ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList())).collectAsState()
+    var mot by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(mot) { if (mot != null) { kotlinx.coroutines.delay(4_000); mot = null } }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -83,20 +104,27 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
         !d.actif -> Mot("Les passages en temps réel ne sont pas réglés dans les options d'Igor.")
         else -> {
             val aJour = Gares.aJour(d.departs, maintenant)
-            val rangees = Gares.rangees(aJour)
+            val rangees = Gares.parLigne(Gares.rangees(aJour))
             val sans = Gares.sansPassage(aJour, d.lignes)
             if (rangees.isEmpty() && sans.isEmpty()) Mot(if (!d.ok) "Départs indisponibles pour l'instant." else "Pas de départ dans les deux heures.")
             else if (rangees.isEmpty()) Mot("Pas de départ dans les deux heures.")
             else Bloc {
                 rangees.forEachIndexed { i, r ->
+                    // Les deux sens d'une ligne l'un sous l'autre : la pastille une fois (croquis 161, A).
+                    val cleLigne = { x: work.igor.commun.explorer.RangeeDepart -> x.ligne.ifBlank { x.pastille.texte } }
+                    val memeLigne = i > 0 && cleLigne(rangees[i - 1]).equals(cleLigne(r), ignoreCase = true)
                     Rangee(derniere = i == rangees.lastIndex) {
-                        PastilleLigne(r.pastille)
+                        Box(Modifier.widthIn(min = PASTILLE_DP.dp)) { if (!memeLigne) PastilleLigne(r.pastille) }
                         Texte(r.direction, Couleurs.texte, 15.5.sp, Modifier.weight(1f), lignes = 1)
                         Texte(r.premier + if (r.retardMin > 0) " +${r.retardMin}" else "", if (r.tempsReel) Couleurs.vert else Couleurs.texte, 15.5.sp)
                         Texte(r.suivant.takeIf { it.isNotBlank() }?.let { "puis $it" } ?: "—", Couleurs.sourd, 14.sp, Modifier.width(64.dp), lignes = 1)
+                        // Une ligne sans numéro ne se retrouverait pas dans les passages : pas d'étoile.
+                        if (r.ligne.isNotBlank()) ici?.let { p -> EtoileFavori(favoris, FavoriTransport(titre, p.lat, p.lon, r.mode, r.ligne, r.direction,
+                            r.pastille.couleur, r.pastille.couleurTexte, Gares.modeDemande(station).orEmpty())) { mot = it } }
                     }
                 }
             }
+            mot?.let { Texte(it, Couleurs.pale, 13.sp, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, lignes = 2) }
             // Les lignes de l'arrêt qui ne passent pas dans les deux heures : montrées quand même (toutes les lignes).
             if (sans.isNotEmpty()) {
                 Texte("Sans passage dans les deux heures", Couleurs.pale, 13.sp, Modifier.padding(top = 10.dp, bottom = 6.dp))
@@ -130,9 +158,8 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
             }
         }
     }
-    d?.let(Gares::conseil)?.let { PhraseIgor(it, Modifier.padding(top = 10.dp)) }
+    d?.let { Gares.conseil(it, maintenant) }?.let { PhraseIgor(it, Modifier.padding(top = 10.dp)) }
 
-    val ici = position
     val gardee = ici?.let { mes.garde(titre, it) }
     val boutons = buildList {
         if (ici != null) add(Triple("À pied", "walk") {
@@ -156,6 +183,26 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
     if (station?.let(Gares::billet) == true) Texte("Billet : « De $titre à … » est copié, collez-le dans la recherche de SNCF Connect.", Couleurs.sourd, 12.sp,
         Modifier.padding(top = 6.dp), lignes = 2)
     Spacer(Modifier.height(4.dp))
+}
+
+private const val PASTILLE_DP = 44
+
+/** L'étoile d'une ligne dans un sens : pleine (or) quand elle est au widget ; touchée, elle bascule. */
+@Composable
+private fun EtoileFavori(favoris: List<FavoriTransport>, f: FavoriTransport, dit: (String) -> Unit) {
+    val magasin = SourceFavoris.magasin ?: return
+    val pris = favoris.any { it.cle == f.cle }
+    Box(Modifier.size(48.dp).clip(CircleShape).background(if (pris) Couleurs.ambre.copy(alpha = 0.14f) else Color.Transparent)
+        .clickable(role = Role.Button, onClickLabel = if (pris) "Retirer du widget" else "Ajouter au widget") {
+            dit(when (magasin.bascule(f)) {
+                Favoris.Bascule.AJOUTE -> "★ Ajouté au widget · ${f.ligne} vers ${f.direction}"
+                Favoris.Bascule.RETIRE -> "Retiré du widget · ${f.ligne} vers ${f.direction}"
+                Favoris.Bascule.PLEIN -> "${Favoris.MAX} favoris au plus : retirez-en un dans les réglages du widget."
+            })
+        }.semantics { contentDescription = if (pris) "Favori du widget : ${f.ligne} vers ${f.direction}" else "Mettre en favori : ${f.ligne} vers ${f.direction}" },
+        contentAlignment = Alignment.Center) {
+        Picto("star", if (pris) Couleurs.ambre else Couleurs.sourd, 22.dp)
+    }
 }
 
 /** « lu chez Île-de-France Mobilités il y a 20 s », redit toutes les 5 s ; null sans passages lus ni source connue. */

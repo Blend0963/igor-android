@@ -22,6 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -122,6 +128,8 @@ fun SettingsView(
     positionAndCar: @Composable () -> Unit = {},
     /** La clé Mistral du mode dégradé (téléphone et autoradio) : horsligne/CleDegradeeEcran.kt. */
     modeDegrade: @Composable () -> Unit = {},
+    /** Les transports favoris du widget (croquis 161, planche C). */
+    transportsFavoris: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -175,6 +183,8 @@ fun SettingsView(
                         "le même qui sert aussi à la voiture et à la montre."
                 })
             }
+
+            transportsFavoris()
 
             Section("Verrou de l'application")
             Choice("Aucun", info.lock == LockMode.None) { actions.onLock(LockMode.None) }
@@ -313,4 +323,64 @@ private fun Line(label: String, onClick: () -> Unit, warn: Boolean = false) {
         label, style = style.copy(fontSize = 15.sp, color = if (warn) IgorColors.ambre else IgorColors.texte),
         modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 14.dp),
     )
+}
+
+/** La section des réglages qui lit et range les transports favoris du téléphone. */
+@Composable
+fun TransportsFavorisSection(m: work.igor.telephone.widgets.MagasinFavorisApp) {
+    val favoris by m.favoris.collectAsState()
+    var rayon by remember { mutableIntStateOf(m.rayon) }
+    var actif by remember { mutableStateOf(m.actif) }
+    TransportsFavorisVue(favoris, rayon, actif, onRetire = { m.retire(it) }, onRayon = { m.rayon = it; rayon = m.rayon }, onActif = { m.actif = it; actif = it })
+}
+
+/**
+ * Croquis 161, planche C : les favoris rangés par station, « Retirer » ; la taille de la zone ; l'interrupteur. Sans
+ * favori, une phrase dit où les choisir.
+ */
+@Composable
+fun TransportsFavorisVue(
+    favoris: List<work.igor.commun.explorer.FavoriTransport>, rayon: Int, actif: Boolean,
+    onRetire: (work.igor.commun.explorer.FavoriTransport) -> Unit, onRayon: (Int) -> Unit, onActif: (Boolean) -> Unit,
+) {
+    Section("Transports favoris")
+    Toggle("Montrer dans le widget", actif, onActif,
+        detail = "Près d'un arrêt favori, le widget montre ses prochains passages, en vert quand ils sont en direct. " +
+            "Les favoris et la position restent dans le téléphone.")
+    if (favoris.isEmpty()) {
+        Text("Aucun favori : touchez l'étoile d'un sens dans la fiche des passages d'un arrêt, dans Explorer.",
+            style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 8.dp))
+        return
+    }
+    work.igor.commun.explorer.Favoris.parStation(favoris).forEach { (station, liste) ->
+        Text(station, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+        liste.forEach { f ->
+            Row(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+                .padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                val p = f.pastille()
+                Box(Modifier.heightIn(min = 24.dp).widthIn(min = 24.dp).clip(RoundedCornerShape(if (p.carree) 6.dp else 12.dp))
+                    .background(couleurLigne(p.couleur)).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                    Text(p.texte, style = style.copy(fontSize = 12.sp, color = couleurLigne(p.couleurTexte, IgorColors.texte)))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("vers ${f.direction}", style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f), maxLines = 1)
+                Text("Retirer", style = style.copy(color = IgorColors.pale, fontSize = 14.sp),
+                    modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Retirer ${f.ligne} vers ${f.direction}") { onRetire(f) }
+                        .padding(horizontal = 14.dp, vertical = 16.dp))
+            }
+        }
+    }
+    Text("Taille de la zone", style = style.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(top = 14.dp))
+    Row(Modifier.padding(top = 2.dp).fillMaxWidth()) {
+        work.igor.commun.explorer.ZoneFavoris.RAYONS.forEachIndexed { i, r ->
+            if (i > 0) Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) { Choice("$r m", r == rayon) { onRayon(r) } }
+        }
+    }
+}
+
+private fun couleurLigne(s: String, defaut: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFF6E8494)): androidx.compose.ui.graphics.Color {
+    val h = s.trim().removePrefix("#")
+    if (h.length != 6 || !h.all { it in "0123456789abcdefABCDEF" }) return defaut
+    return androidx.compose.ui.graphics.Color(0xFF000000 or h.toLong(16))
 }

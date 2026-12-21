@@ -99,6 +99,8 @@ class IgorApp : Application() {
         // igor-geo pour Explorer (lieux, itinéraires, transports…, et les tuiles du fond d'Igor, signées).
         // Le client est relu à chaque ouverture : un appairage refait est pris tel quel.
         SourceGeo.ouvre = { Site.client(ctx)?.geo() }
+        // Les transports favoris (croquis 161) : l'étoile de la fiche des passages les range ici, le widget les lit.
+        work.igor.commun.explorer.SourceFavoris.magasin = work.igor.telephone.widgets.MagasinFavorisApp.de(ctx)
         // L'ordre « destination » mal formé : noté au journal (jamais le nom ni la position).
         work.igor.commun.explorer.TrajetsDemandes.journal = { android.util.Log.w("IgorDestination", it) }
         // La carte Sport : la porte signée du site (la séance, « Tous mes passages ») et les photos de la sortie.
