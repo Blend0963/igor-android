@@ -85,10 +85,12 @@ data class ReglagesUi(
     val typed: String = "",
     /** La clé dont l'effacement attend la confirmation. */
     val clearing: String? = null,
+    /** « Overpass de la maison » (croquis 157, planche C), lecture seule ; absent si le site ne le donne pas. */
+    val overpass: work.igor.commun.PresentationOverpass? = null,
 ) {
     /** Jamais la valeur tapée (un journal, une trace d'erreur). */
     override fun toString() = "ReglagesUi(lockSet=$lockSet, keys=$keys, problem=$problem, said=$said, busy=$busy, editing=$editing, " +
-        "typed=${if (typed.isEmpty()) "vide" else "masqué"}, clearing=$clearing)"
+        "typed=${if (typed.isEmpty()) "vide" else "masqué"}, clearing=$clearing, overpass=${overpass != null})"
 
     private fun label(name: String) = keys?.firstOrNull { it.name == name }?.label ?: name
 
@@ -154,6 +156,8 @@ fun ReglagesView(ui: ReglagesUi, actions: ReglagesActions) {
             Text("‹  Réglages d'Igor", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
             ui.said?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 14.sp), modifier = Modifier.padding(vertical = 6.dp)) }
             ui.problem?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 15.sp), modifier = Modifier.padding(vertical = 6.dp)) }
+
+            ui.overpass?.let { CarteOverpass(it) }
 
             Text("Clés des services", style = style.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(top = 14.dp))
             Text("Écrites seulement : Igor ne les montre jamais, même ici. Si vous avez mis un verrou, il vous est redemandé à chaque envoi.",
@@ -271,6 +275,10 @@ fun ReglagesPage(activity: FragmentActivity, onBack: () -> Unit, onChooseLock: (
                 { ui = ui.copy(keys = it, problem = null) },
                 { ui = ui.copy(problem = it.message) },
             )
+            // Lecture seule ; un site d'avant la 0.100 répond 404 : la carte reste absente, sans message.
+            call { it.etatOverpass() }.onSuccess { e ->
+                ui = ui.copy(overpass = work.igor.commun.OverpassWire.presente(e, java.time.LocalDate.now()))
+            }
         }
     }
 

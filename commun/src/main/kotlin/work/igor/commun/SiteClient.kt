@@ -278,6 +278,13 @@ class SiteClient(
         return ReglagesWire.keys(a.body)
     }
 
+    /** « Overpass de la maison » (croquis 157, planche C), lecture seule ; appareil administrateur. */
+    suspend fun etatOverpass(): EtatOverpass {
+        val a = signed("GET", "/site/app/reglages/overpass", null)
+        if (a.status != 200) throw SiteException(a.status, ReglagesWire.refusal(a.status), ReglagesWire.word(errorOf(a.body)))
+        return OverpassWire.lire(a.body) ?: throw SiteException(200, "Réponse du site illisible.")
+    }
+
     /**
      * Remplace une clé ([value]) ou l'efface (null). Rien n'est envoyé pour une clé
      * hors de la liste fermée ou une valeur que le site refuserait. La valeur
