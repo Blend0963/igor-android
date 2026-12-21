@@ -89,14 +89,14 @@ class CarteFactice : Carte {
     var zoomJonction: ZoomJonction? = null; private set
     override fun zoomJonction(zoom: ZoomJonction?) { if (zoom?.cle != zoomJonction?.cle) journal += "zoomJonction ${zoom?.cle}"; zoomJonction = zoom }
 
-    /** Ce que le fond montre de ses lieux : les familles éteintes, « en voiture », « les insignes sont là ». */
-    var lieuxDuFond: Triple<Set<Famille>, Boolean, Boolean>? = null; private set
+    /** Ce que le fond montre de ses lieux : les familles éteintes, « en voiture », les carrés couverts par igor-geo. */
+    var lieuxDuFond: Triple<Set<Famille>, Boolean, Set<String>>? = null; private set
     /** Les lieux du fond en route (trajet en voiture suivi par la caméra). */
     var enRoute: Boolean = false; private set
-    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) {
-        lieuxDuFond = Triple(eteintes, enVoiture, insignes)
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, couverts: Set<String>, enRoute: Boolean) {
+        lieuxDuFond = Triple(eteintes, enVoiture, couverts)
         this.enRoute = enRoute
-        journal += "lieuxDuFond ${eteintes.map { it.cle }.sorted()} voiture=$enVoiture insignes=$insignes"
+        journal += "lieuxDuFond ${eteintes.map { it.cle }.sorted()} voiture=$enVoiture couverts=${couverts.size}"
     }
 
     /**

@@ -94,12 +94,14 @@ class TrajetsEtatTest {
         // La station : une épingle des transports (croquis 108 : la forme et la couleur de son mode), le pictogramme de son mode, pas
         // de bulle ni d'insigne, rien d'écrit dessous ; la gare dessinée devant les autres.
         c.points[Couche.TRANSPORTS_ARRETS]!!.single().let {
-            assertEquals(Famille.TRANSPORT, it.forme); assertEquals("train", it.picto); assertEquals("#4A586E", it.couleur)
+            // Croquis 159 B : la plaque (la lettre RER, sa ligne A ; de loin, une ligne), plus l'épingle.
+            assertNull(it.forme); assertEquals("RER", it.plaque!!.lettre); assertEquals("A", it.plaque!!.pastilles.first().texte)
             assertNull(it.insigne); assertNull(it.rayonDp); assertNull(it.titre); assertEquals(Gares.ZOOM_GARES, it.zoomMin!!, 0.0)
             assertEquals(Gares.priorite("rer"), it.priorite!!, 0.0)
         }
-        assertTrue(e.transports.insignes.value)
-        assertTrue(c.lieuxDuFond!!.third)
+        // Les arrêts de Mapbox ne laissent la place que sous le carré d'igor-geo qui a ses stations.
+        assertEquals(1, e.transports.couverts.value.size)
+        assertEquals(e.transports.couverts.value, c.lieuxDuFond!!.third)
         g.reponses["transit/lines"] = LIGNES
         advanceTimeBy(27_000); runCurrent()
         assertTrue(g.demandes.count { it.startsWith("transit/lines") } > n)
@@ -125,7 +127,7 @@ class TrajetsEtatTest {
         // Plus haut que 11 (croquis 108 : les gares dès 11) : plus de stations.
         c.glisse(cam.copy(zoom = 10.5)); advanceTimeBy(400); runCurrent()
         assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
-        assertFalse(e.transports.insignes.value)
+        assertTrue(e.transports.couverts.value.isEmpty())
         // La famille éteinte, le calque allumé : les lignes seules.
         e.chercher.couche.eteintes.value = setOf(Famille.TRANSPORT)
         e.carte.bascule(Calque.TRANSPORTS, true)

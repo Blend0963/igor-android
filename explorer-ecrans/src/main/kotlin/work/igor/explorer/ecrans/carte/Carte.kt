@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.carte
 
+import work.igor.commun.explorer.PlaqueArret
+
 import work.igor.commun.explorer.Alertes
 import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.Eclairage
@@ -125,11 +127,12 @@ interface Carte {
      * (neuf familles, qui viennent et s'en vont seules selon le zoom) ; au thème Mapbox, les étiquettes d'origine de
      * Mapbox, ou les épingles dès qu'une famille est éteinte. [eteintes] : les familles éteintes dans l'onglet Lieux ;
      * [enVoiture] : un trajet en voiture est en cours (les lieux de la voiture une fois et demie plus gros) ;
-     * [insignes] : les stations d'igor-geo sont dessinées (TRANSPORTS_ARRETS) : les arrêts du fond leur laissent la place.
+     * [couverts] : les carrés de zoom 11 (« 11/x/y ») où les stations d'igor-geo sont dessinées (TRANSPORTS_ARRETS) : les
+     * arrêts du fond leur laissent la place là seulement.
      * [enRoute] : le trajet en voiture suivi par la caméra (work.igor.commun.explorer.LieuxEnRoute) : seuls les lieux de
      * la voiture, à tout zoom, jamais cachés par une collision ; le doigt qui déplace la carte rend la carte habituelle.
      */
-    fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean = false) {}
+    fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, couverts: Set<String>, enRoute: Boolean = false) {}
 
     /**
      * Les lieux que le fond connaît à [rayonM] mètres de [centre] (les tuiles de Mapbox déjà chargées autour), lus
@@ -286,6 +289,8 @@ data class PointCarte(
     val priorite: Double? = null,
     /** Une balise hexagonale (les départs d'Igor Sport) au lieu de la pastille ronde. */
     val hexagone: Boolean = false,
+    /** Un arrêt de transport (croquis 159 B) : la lettre du mode et ses lignes dans leurs couleurs, centrées sur le point. */
+    val plaque: PlaqueArret? = null,
 )
 
 data class LigneCarte(

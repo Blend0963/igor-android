@@ -14,6 +14,7 @@ import work.igor.commun.explorer.DessinTransports
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Gares
+import work.igor.commun.explorer.PlaquesArrets
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.Gpx
 import work.igor.commun.explorer.Lecture
@@ -116,7 +117,9 @@ class LiaisonTrajets(
         val g = geo ?: return
         val stations = etat.chercher.couche.eteintes.map { Famille.TRANSPORT !in it }.distinctUntilChanged()
         combine(allume(Calque.TRANSPORTS), stations, etat.carte.camera) { on, st, cam -> Triple(on, st, cam) }.collectLatest { (on, st, cam) ->
-            if (cam == null || !Gares.voulu(on, st, cam.zoom)) { dessineTransports(DessinTransports(emptyList(), emptyList()), cam, on, st); return@collectLatest }
+            if (cam == null || !Gares.voulu(on, st, cam.zoom)) {
+                dessineTransports(DessinTransports(emptyList(), emptyList()), cam, on, st); etat.transports.couverts.value = emptySet(); return@collectLatest
+            }
             // Ce qui est déjà dessiné suit tout de suite le calque, la famille et le zoom ; la lecture attend la fin du geste.
             dessineTransports(etat.transports.dessin.value, cam, on, st)
             delay(DELAI_MS)
@@ -128,6 +131,8 @@ class LiaisonTrajets(
                     t.enAttente to t
                 }
                 dessineTransports(Gares.dessin(cles.mapNotNull { tuilesTransport[it]?.donnees }), cam, on, st)
+                // Les arrêts de Mapbox ne laissent la place que sous les carrés où igor-geo a ses stations (croquis 159).
+                etat.transports.couverts.value = if (!st) emptySet() else cles.filter { tuilesTransport[it]?.donnees?.stations?.isNotEmpty() == true }.toSet()
                 if (!attend) break
                 delay(Gares.REESSAI_MS)
             }
@@ -155,10 +160,10 @@ class LiaisonTrajets(
             Gares.aMontrer(d.stations, z, zone, if (ici != null && ZoneVisible.contient(zone, ici)) ici else cam.centre)
         }
         carte.points(Couche.TRANSPORTS_ARRETS, vues.map { s ->
+            // Croquis 159 B : la lettre du mode, puis ses lignes dans leurs couleurs (une de loin, trois de près et « +n »).
             PointCarte(Gares.id(s), s.position, Gares.couleurEpingle(s.mode), Gares.picto(s.mode),
-                forme = Famille.TRANSPORT, zoomMin = Gares.zoomMin(s.mode), priorite = Gares.priorite(s.mode))
+                zoomMin = Gares.zoomMin(s.mode), priorite = Gares.priorite(s.mode), plaque = PlaquesArrets.de(s, z))
         })
-        etat.transports.insignes.value = vues.isNotEmpty()
     }
 
     // --- sentiers (trails?t=10/x/y) et tracés gardés ---

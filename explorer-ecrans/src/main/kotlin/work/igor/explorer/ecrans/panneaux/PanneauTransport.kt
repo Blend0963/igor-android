@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -31,6 +32,7 @@ import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.guidage.ModeTrajet
 import work.igor.commun.explorer.Gares
+import work.igor.commun.explorer.PlaquesArrets
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.Panneau
 import work.igor.explorer.ecrans.etat.basculeGarde
@@ -39,6 +41,7 @@ import work.igor.explorer.ecrans.ui.Couleurs
 import work.igor.explorer.ecrans.ui.Epingle
 import work.igor.explorer.ecrans.ui.hex
 import work.igor.explorer.ecrans.ui.Picto
+import work.igor.explorer.ecrans.ui.PlaqueStation
 import work.igor.explorer.ecrans.ui.Section
 import work.igor.explorer.ecrans.ui.Sorties
 import work.igor.explorer.ecrans.ui.Texte
@@ -60,18 +63,16 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val contexte = LocalContext.current
     val mes by etat.chercher.mesLieux.collectAsState()
     val titre = t.titre()
+    // Les minutes se recomptent toutes les 5 s depuis l'heure de chaque passage (un passage parti ne reste pas « dans 5 min »).
+    val maintenant by produceState(t.maintenant(), departs) { while (true) { value = t.maintenant(); kotlinx.coroutines.delay(5_000) } }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        station?.let { s ->
-            // L'épingle de son mode (croquis 108), puis ses lignes.
-            Epingle(Famille.TRANSPORT, Gares.picto(s.mode), 36.dp, couleur = hex(Gares.couleurEpingle(s.mode)))
-            Spacer(Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Gares.pastilles(s).forEach { PastilleLigne(it) } }
-            Spacer(Modifier.width(8.dp))
-        }
         Column(Modifier.weight(1f)) {
+            // Croquis 159 B : la plaque de la station (la lettre du mode, toutes ses lignes), le nom, d'où viennent les passages.
+            station?.let { s -> PlaqueStation(PlaquesArrets.de(s, 18.0), Modifier.padding(bottom = 6.dp), Gares.sousTitre(s)) }
             Texte(titre, Couleurs.texte, 20.sp)
             station?.let { Texte(Gares.sousTitre(it), Couleurs.pale, 13.sp) }
+            luChez(t)?.let { Texte(it, Couleurs.sourd, 12.5.sp, lignes = 1) }
         }
     }
 
@@ -81,8 +82,9 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
         d == null -> Mot("Lecture des passages…")
         !d.actif -> Mot("Les passages en temps réel ne sont pas réglés dans les options d'Igor.")
         else -> {
-            val rangees = Gares.rangees(d.departs)
-            val sans = Gares.sansPassage(d.departs, d.lignes)
+            val aJour = Gares.aJour(d.departs, maintenant)
+            val rangees = Gares.rangees(aJour)
+            val sans = Gares.sansPassage(aJour, d.lignes)
             if (rangees.isEmpty() && sans.isEmpty()) Mot(if (!d.ok) "Départs indisponibles pour l'instant." else "Pas de départ dans les deux heures.")
             else if (rangees.isEmpty()) Mot("Pas de départ dans les deux heures.")
             else Bloc {
@@ -91,7 +93,7 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
                         PastilleLigne(r.pastille)
                         Texte(r.direction, Couleurs.texte, 15.5.sp, Modifier.weight(1f), lignes = 1)
                         Texte(r.premier + if (r.retardMin > 0) " +${r.retardMin}" else "", if (r.tempsReel) Couleurs.vert else Couleurs.texte, 15.5.sp)
-                        Texte(r.suivant.ifBlank { "—" }, Couleurs.sourd, 15.5.sp, Modifier.width(48.dp), lignes = 1)
+                        Texte(r.suivant.takeIf { it.isNotBlank() }?.let { "puis $it" } ?: "—", Couleurs.sourd, 14.sp, Modifier.width(64.dp), lignes = 1)
                     }
                 }
             }
@@ -100,8 +102,10 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
                 Texte("Sans passage dans les deux heures", Couleurs.pale, 13.sp, Modifier.padding(top = 10.dp, bottom = 6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { sans.forEach { PastilleLigne(it) } }
             }
+            // Les perturbations, en bandeau (croquis 159).
             d.perturbations.take(3).forEach { p ->
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Couleurs.ambre.copy(alpha = 0.16f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Picto("alert-outline", Couleurs.ambre, 18.dp)
                     Texte(p.take(240), Couleurs.ambre, 13.5.sp)
                 }
@@ -119,8 +123,7 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
                 Row(Modifier.height(38.dp).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme)
                     .clickable(role = Role.Button) { t.choisis(o.position, "", o) }.padding(start = 4.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Epingle(Famille.TRANSPORT, Gares.picto(o.mode), 28.dp, couleur = hex(Gares.couleurEpingle(o.mode)))
-                    Gares.pastilles(o).take(3).forEach { PastilleLigne(it) }
+                    PlaqueStation(PlaquesArrets.de(o, 18.0), description = Gares.sousTitre(o))
                     Texte(Formats.distance(m), Couleurs.pale, 12.5.sp, lignes = 1)
                     Picto("chevron-right", Couleurs.pale, 16.dp)
                 }
@@ -153,4 +156,15 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
     if (station?.let(Gares::billet) == true) Texte("Billet : « De $titre à … » est copié, collez-le dans la recherche de SNCF Connect.", Couleurs.sourd, 12.sp,
         Modifier.padding(top = 6.dp), lignes = 2)
     Spacer(Modifier.height(4.dp))
+}
+
+/** « lu chez Île-de-France Mobilités il y a 20 s », redit toutes les 5 s ; null sans passages lus ni source connue. */
+@Composable
+private fun luChez(t: work.igor.explorer.ecrans.etat.EtatTransports): String? {
+    val d by t.departs.collectAsState()
+    val a by t.lusA.collectAsState()
+    val maintenant by produceState(t.maintenant(), a) { while (true) { value = t.maintenant(); kotlinx.coroutines.delay(5_000) } }
+    val dd = d ?: return null
+    val quand = a ?: return null
+    return Gares.lu(dd, maintenant - quand)
 }

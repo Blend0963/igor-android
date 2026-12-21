@@ -98,6 +98,9 @@ import work.igor.explorer.ecrans.carte.PointPosition
 import work.igor.explorer.ecrans.carte.LigneCarte
 import work.igor.explorer.ecrans.carte.Orientation
 import work.igor.explorer.ecrans.carte.PointCarte
+import work.igor.explorer.ecrans.ui.DessinPlaque
+import work.igor.commun.explorer.PlaqueArret
+import work.igor.commun.explorer.PlaquesArrets
 import work.igor.explorer.ecrans.carte.PositionCarte
 import work.igor.explorer.ecrans.carte.ZoneCarte
 import work.igor.explorer.ecrans.ui.ImagesCarte
@@ -182,7 +185,10 @@ class CarteMapbox(
     private var enVoiture = false
     /** En route (LieuxEnRoute) : les lieux de la voiture seuls, à tout zoom, jamais cachés. */
     private var enRoute = false
-    private var insignes = false
+    /** Les carreaux de zoom 11 où igor-geo dessine ses stations : les arrêts de Mapbox s'y effacent (croquis 159). */
+    private var couverts: Set<String> = emptySet()
+    /** La police des plaques d'arrêts (Barlow), lue une fois. */
+    private val policePlaques by lazy { DessinPlaque.police(context) }
     private var suivi = false
     private var orientation = Orientation.ROUTE
     private val points = mutableMapOf<Couche, List<PointCarte>>()
@@ -375,11 +381,11 @@ class CarteMapbox(
     }
 
     // --- les lieux du fond de carte, comme sur le site (placesLayer, stopsLayer, placesApply, mbLookApply) ---
-    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) {
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, couverts: Set<String>, enRoute: Boolean) {
         this.eteintes = eteintes
         this.enVoiture = enVoiture
         this.enRoute = enRoute
-        this.insignes = insignes
+        this.couverts = couverts
         style?.let(::regleLeFond)
     }
 
@@ -407,6 +413,8 @@ class CarteMapbox(
             val (famille, picto) = Epingles.lis(nom) ?: continue
             runCatching { s.addImage(nom, ImagesCarte.epingle(famille, picto, Epingles.couleur(famille), densite)) }
         }
+        // Les plaques des arrêts de Mapbox (croquis 159 B) : la lettre du mode seule (M, T, B, le train).
+        for ((nom, plaque) in PlaquesArrets.mapbox()) runCatching { s.addImage(nom, DessinPlaque.image(plaque, densite, policePlaques)) }
         valeur(Epingles.source(Epingles.TUILES_OSM))?.let { v -> runCatching { s.addStyleSource(Epingles.SOURCE_OSM, v) } }
         if (!secours) {
             valeur(Epingles.source(Epingles.TUILES_MAPBOX))?.let { v -> runCatching { s.addStyleSource(Epingles.SOURCE_MAPBOX, v) } }
@@ -414,7 +422,7 @@ class CarteMapbox(
             pose(s, VEILLE_JSON)
             pose(s, RoutesMapbox.VEILLE_JSON)
             pose(s, Epingles.calqueLieux(eteintes, enVoiture))
-            pose(s, Epingles.calqueArrets(eteintes, insignes))
+            pose(s, Epingles.calqueArrets(eteintes, couverts))
         }
         pose(s, Epingles.calqueVues(eteintes))
         pose(s, Epingles.calqueSommets(eteintes, clair))
@@ -443,7 +451,8 @@ class CarteMapbox(
         regle(s, Epingles.CALQUE_LIEUX, "icon-allow-overlap", Value.valueOf(enRoute))
         regle(s, Epingles.CALQUE_LIEUX, "icon-size", valeur(Epingles.tailleMapbox(enVoiture).toString()))
         regle(s, Epingles.CALQUE_ARRETS, "visibility", visible(Epingles.arretsVisibles(eteintes)))
-        regle(s, Epingles.CALQUE_ARRETS, "icon-image", valeur(Epingles.imageArrets(insignes).toString()))
+        regle(s, Epingles.CALQUE_ARRETS, "icon-image", valeur(Epingles.imageArrets().toString()))
+        regle(s, Epingles.CALQUE_ARRETS, "filter", valeur(Epingles.filtreArrets(couverts).toString()))
         regle(s, Epingles.CALQUE_VUES, "visibility", visible(Epingles.vuesVisibles(eteintes)))
         regle(s, Epingles.CALQUE_SOMMETS, "visibility", visible(ModeSport.sommetsVisibles(eteintes, sport)))
         val (zoomSommets, tailleSommets) = ModeSport.sommets(sport)
@@ -1035,12 +1044,14 @@ class CarteMapbox(
     private fun pointEnFeature(s: Style, p: PointCarte): Feature {
         val forme = p.forme
         // Une épingle (la forme de sa famille), sinon la pastille ronde d'un pictogramme, sinon une pastille seule.
-        val image = (if (forme != null) epingle(s, forme, p.picto, p.couleur) else p.picto?.let { image(s, it, p.couleur, p.grand, p.hexagone) }).orEmpty()
+        // Une station d'igor-geo : sa plaque (croquis 159 B), sinon, dessin refusé, sa pastille ronde.
+        val plaque = p.plaque?.let { plaqueImage(s, it) }
+        val image = (plaque ?: if (forme != null) epingle(s, forme, p.picto, p.couleur) else p.picto?.let { image(s, it, p.couleur, p.grand, p.hexagone) }).orEmpty()
         return Feature.fromGeometry(Point.fromLngLat(p.position.lon, p.position.lat)).apply {
             addStringProperty("id", p.id); addStringProperty("couleur", p.couleur); addStringProperty("image", image)
             addStringProperty("titre", p.titre.orEmpty()); addNumberProperty("rayon", p.rayonDp ?: if (p.grand) 9f else 6f)
             // Sans image d'épingle (dessin refusé) : la pastille ronde, pas rien.
-            addStringProperty("forme", if (forme != null && image.isNotEmpty()) forme.cle else "")
+            addStringProperty("forme", if (plaque == null && forme != null && image.isNotEmpty()) forme.cle else "")
             addStringProperty("insigne", p.insigne.orEmpty()); addStringProperty("encre", Gares.encre(p.couleur))
             addStringProperty("bord", if (p.insigne != null) "#FFFFFF" else PaletteExplorer.TEXTE)
             addStringProperty("etiquette", p.etiquette.orEmpty())
@@ -1049,6 +1060,15 @@ class CarteMapbox(
             // L'ordre de dessin dans la couche (les radars : le plus proche devant au-dessus).
             addNumberProperty("priorite", p.priorite ?: 0.0)
         }
+    }
+
+    /** La plaque d'une station (lettre du mode, pastilles des lignes), faite une fois par style. */
+    private fun plaqueImage(s: Style, p: PlaqueArret): String? {
+        val nom = PlaquesArrets.nom(p)
+        if (nom in images) return nom
+        if (runCatching { s.addImage(nom, DessinPlaque.image(p, densite, policePlaques)) }.isFailure) return null
+        images += nom
+        return nom
     }
 
     /** L'épingle d'une famille, de cette couleur (celle de la famille, sauf mention), faite une fois par style. */

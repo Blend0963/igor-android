@@ -67,7 +67,7 @@ class CarteRelais : Carte {
     override fun cadreTrace(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, en3d: Boolean) { vers?.cadreTrace(points, marges, en3d) }
     override fun marges(hautDp: Int, basDp: Int) { vers?.marges(hautDp, basDp) }
     override fun ecouteur(e: EcouteurCarte?) { vers?.ecouteur(e) }
-    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, insignes: Boolean, enRoute: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, insignes, enRoute) }
+    override fun lieuxDuFond(eteintes: Set<Famille>, enVoiture: Boolean, couverts: Set<String>, enRoute: Boolean) { vers?.lieuxDuFond(eteintes, enVoiture, couverts, enRoute) }
     override suspend fun lieuxAutour(centre: PointGeo, rayonM: Int, filtre: (Lieu) -> Boolean): List<Lieu> = vers?.lieuxAutour(centre, rayonM, filtre).orEmpty()
     override suspend fun routesAutour(centre: PointGeo, rayonM: Int) = vers?.routesAutour(centre, rayonM).orEmpty()
     override fun positionCalee(p: PositionCarte?) { vers?.positionCalee(p) }
