@@ -88,6 +88,16 @@ class MaisonTest {
         assertEquals("/site/app/igor/cliche?c=1", MaisonWire.cheminPhoto("https://igor.exemple:8443/site/app/igor/cliche?c=1"))
     }
 
+    @Test fun `les messages tels que le coeur les envoie (kind notification, type, champs a plat)`() {
+        val a = message("""{"id":"c1","kind":"notification","type":"alarme","titre":"Alarme","heure":"03:12","photos":["https://igor.exemple/site/app/alarme-photo/ab-1?e=1&s=f0"]}""")!!.maison as MessageMaison.Alarme
+        assertEquals(listOf("/site/app/alarme-photo/ab-1?e=1&s=f0"), a.photos)
+        assertEquals(MessageMaison.Sourdine(Sourdine(null, CauseSourdine.Cle)),
+            message("""{"id":"c2","kind":"notification","type":"sourdine","active":true,"jusqu_a":null,"cause":"cle"}""")!!.maison)
+        assertEquals(MessageMaison.Sourdine(null),
+            message("""{"id":"c3","kind":"notification","type":"sourdine","active":false,"jusqu_a":null,"cause":null}""")!!.maison)
+        assertEquals(MessageMaison.Invite(true), message("""{"id":"c4","kind":"notification","type":"invite","actif":true}""")!!.maison)
+    }
+
     @Test fun `la sourdine et le mode invite arrivent aussi par les messages`() {
         val s = message("""{"id":"s1","kind":"sourdine","sourdine":{"active":true,"jusqu_a":null,"cause":"cle"}}""")!!.maison
         assertEquals(MessageMaison.Sourdine(Sourdine(null, CauseSourdine.Cle)), s)

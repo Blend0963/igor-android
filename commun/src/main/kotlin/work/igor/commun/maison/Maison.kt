@@ -86,8 +86,8 @@ object MaisonWire {
 
     fun corpsInvite(actif: Boolean): ByteArray = CoeurWire.corps("actif" to JsonPrimitive(actif))
 
-    /** La sorte d'un message de la maison (`kind`, ou `type`), ou null : un message ordinaire. */
-    fun sorte(o: JsonObject): String? = (o.texte("kind", 20) ?: o.texte("type", 20))?.takeIf { it in SORTES }
+    /** La sorte d'un message de la maison (`kind`, ou `type` quand le cœur met `kind: "notification"`), ou null. */
+    fun sorte(o: JsonObject): String? = listOfNotNull(o.texte("kind", 20), o.texte("type", 20)).firstOrNull { it in SORTES }
 
     /** Un message de la maison, lu strictement ; null si ce n'en est pas un. */
     fun message(o: JsonObject): MessageMaison? = when (sorte(o)) {
@@ -96,7 +96,8 @@ object MaisonWire {
             o.texte("heure", 20),
             (o["photos"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.let(::cheminPhoto) }.take(PHOTOS_MAX),
         )
-        "sourdine" -> MessageMaison.Sourdine(sourdine(o["sourdine"]))
+        // Le cœur envoie les champs à plat (`active`, `jusqu_a`, `cause`) ; un objet `sourdine` est lu aussi.
+        "sourdine" -> MessageMaison.Sourdine(sourdine(if (o.containsKey("sourdine")) o["sourdine"] else o))
         "invite" -> MessageMaison.Invite(o.vrai("actif"))
         else -> null
     }
