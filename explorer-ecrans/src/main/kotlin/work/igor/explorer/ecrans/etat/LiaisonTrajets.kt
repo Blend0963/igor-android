@@ -14,6 +14,7 @@ import work.igor.commun.explorer.Carreaux
 import work.igor.commun.explorer.DessinTransports
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.FiltreTransports
 import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.PlaquesArrets
 import work.igor.commun.explorer.Geo
@@ -127,7 +128,8 @@ class LiaisonTrajets(
         val stations = etat.chercher.couche.eteintes.map { Famille.TRANSPORT !in it }.distinctUntilChanged()
         // En Sport, aucun transport : ni lignes, ni arrêts, et rien de demandé à igor-geo (Gares.voulu).
         val ville = etat.carte.mode.map { it != ModeCarte.SPORT }.distinctUntilChanged()
-        combine(allume(Calque.TRANSPORTS), stations, ville, etat.carte.camera) { on, st, v, cam -> Triple(on && v, st && v, cam) }.collectLatest { (on, st, cam) ->
+        // Croquis 162 : les modes montrés ; un changement redessine ce qui est là (le dessin entier est gardé, filtré au dessin).
+        combine(allume(Calque.TRANSPORTS), stations, ville, etat.carte.camera, etat.chercher.couche.modesTransport) { on, st, v, cam, _ -> Triple(on && v, st && v, cam) }.collectLatest { (on, st, cam) ->
             if (cam == null || !Gares.voulu(on, st, cam.zoom)) {
                 dessineTransports(DessinTransports(emptyList(), emptyList()), cam, on, st); etat.transports.couverts.value = emptySet(); return@collectLatest
             }
@@ -157,9 +159,10 @@ class LiaisonTrajets(
      * dès 15 : la liste est refaite pour le zoom du moment (jamais celle d'un zoom plus proche), dans la vue seulement ;
      * quand deux épingles se chevauchent, la gare, puis le métro, puis le tram passent devant le bus ([Gares.priorite]).
      */
-    private fun dessineTransports(d: DessinTransports, cam: CameraCarte?, lignes: Boolean, stations: Boolean) {
+    private fun dessineTransports(tout: DessinTransports, cam: CameraCarte?, lignes: Boolean, stations: Boolean) {
         val z = cam?.zoom ?: 0.0
-        etat.transports.dessin.value = d
+        etat.transports.dessin.value = tout
+        val d = FiltreTransports.applique(tout, etat.chercher.couche.modesTransport.value)
         carte.lignes(Couche.TRANSPORTS_LIGNES, if (!lignes) emptyList() else d.lignes.flatMapIndexed { i, l ->
             l.traces.mapIndexed { j, tr -> LigneCarte("tl-$i-$j-${l.id}", tr, l.couleur, Gares.largeur(l.mode, z), lisere = Gares.LISERE, texte = Gares.numero(l, z)) }
         })
@@ -387,7 +390,9 @@ class LiaisonTrajets(
             when (t) {
                 is Touche.Point -> when (t.couche) {
                     Couche.TRANSPORTS_ARRETS -> etat.transports.dessin.value.stations.firstOrNull { Gares.id(it) == t.id }?.let { s ->
-                        etat.transports.choisis(s.position, "", s)
+                        // Croquis 162 : la station telle qu'elle est montrée (ses modes montrés), pour en demander les passages.
+                        val vue = FiltreTransports.station(s, etat.chercher.couche.modesTransport.value) ?: s
+                        etat.transports.choisis(vue.position, "", vue)
                         etat.panneaux.ouvre(Panneau.TRANSPORT)
                     }
                     Couche.SOUVENIRS -> etat.souvenirs.grappes.value.firstOrNull { it.id == t.id }?.let { g ->
