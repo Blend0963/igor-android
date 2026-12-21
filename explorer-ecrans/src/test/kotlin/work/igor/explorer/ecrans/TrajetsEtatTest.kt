@@ -31,6 +31,7 @@ import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.basculeModeTransport
 import work.igor.explorer.ecrans.etat.LiaisonCarte
 import work.igor.explorer.ecrans.etat.LiaisonTrajets
 import work.igor.explorer.ecrans.etat.MemoireEnRam
@@ -141,6 +142,39 @@ class TrajetsEtatTest {
         val l0 = c.lignes[Couche.TRANSPORTS_LIGNES]!!.single().largeurDp
         c.glisse(cam.copy(zoom = 15.0)); runCurrent()
         assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.single().largeurDp > l0)
+    }
+
+    @Test fun `croquis 162 - hiding a transport mode hides its stations and lines, and the last mode cannot be hidden`() = runTest {
+        val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.TRANSPORTS)))
+        val c = CarteFactice()
+        lance(e, c, g)
+        c.glisse(cam); advanceTimeBy(400); runCurrent()
+        assertEquals(1, c.lignes[Couche.TRANSPORTS_LIGNES]!!.size)
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        // Seulement le bus : la ligne A du RER et sa gare s'en vont, sans relire igor-geo.
+        val n = g.demandes.size
+        e.chercher.couche.modesTransport.value = setOf(work.igor.commun.explorer.ModeTransport.BUS); runCurrent()
+        assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
+        assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
+        assertEquals(n, g.demandes.size)
+        // Le RER rallumé par sa puce : la gare et la ligne reviennent ; le bus éteint, le RER reste seul et ne s'éteint pas.
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.RER_TRAIN); runCurrent()
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.BUS); runCurrent()
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.RER_TRAIN); runCurrent()
+        assertEquals(setOf(work.igor.commun.explorer.ModeTransport.RER_TRAIN), e.chercher.couche.modesTransport.value)
+        assertEquals(1, c.lignes[Couche.TRANSPORTS_LIGNES]!!.size)
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        // Seul le métro montré : la gare (RER A + métro 1) devient une épingle de métro ; touchée, la fiche est celle du
+        // métro montré (relecture : pas les passages du mode caché).
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.METRO); runCurrent()
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.RER_TRAIN); runCurrent()
+        val p = c.points[Couche.TRANSPORTS_ARRETS]!!.single()
+        c.touche(Couche.TRANSPORTS_ARRETS, p.id); runCurrent()
+        assertEquals("subway", e.transports.station.value!!.mode)
+        assertEquals(listOf("1"), e.transports.station.value!!.lignes.map { it.ref })
+        // Les arrêts de Mapbox restent cachés sous le carré d'igor-geo, même filtré.
+        assertTrue(e.transports.couverts.value.isNotEmpty())
     }
 
     @Test fun `stations go with the places (the Transports family), lines with the layer, nothing written under them`() = runTest {
