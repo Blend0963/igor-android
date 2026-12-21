@@ -229,7 +229,7 @@ class CarteMapbox(
             }
         })
         carte.subscribeMapIdle { ecouteur?.cameraBougee(camera(), false) }
-        // Les anneaux des groupes de départs (Igor Sport) : dessinés quand le moteur en demande un.
+        // Les épingles des groupes de départs (Igor Sport) : dessinées quand le moteur en demande une.
         carte.subscribeStyleImageMissing { e -> style?.let { departs.imageManquante(it, e.imageId) } }
         // Pendant le zoom de jonction, le viewport est au repos : le doigt se voit par les gestes (CameraJonction).
         jonction.ecouteDoigt { if (suivi) { suivi = false; ecouteur?.cameraBougee(camera(), true) } }

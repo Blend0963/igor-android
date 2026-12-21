@@ -1,6 +1,20 @@
 package work.igor.explorer.ecrans
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import work.igor.commun.explorer.AnneauSport
+import work.igor.commun.explorer.FamilleSport
+import work.igor.commun.explorer.StyleDepartsSport
+import work.igor.explorer.ecrans.ui.EpinglesSport
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -96,6 +110,29 @@ class CapturesIgorSport {
     @Test fun ficheCourse() = paparazzi.snapshot { EcranSport(etatSport(fiche = true)) }
     @Test fun courseTerminee() = paparazzi.snapshot { EcranSport(etatSport(fin = true)) }
     @Test fun fichePiste() = paparazzi.snapshot { EcranSport(etatSport(piste = true)) }
+}
+
+/** Croquis 164, planche A : les images des épingles de la carte, telles que la carte les reçoit. */
+class CapturesEpinglesSport {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+
+    @Test fun epingles() = paparazzi.snapshot {
+        val densite = LocalDensity.current.density
+        val noms = FamilleSport.entries.flatMap { listOf(StyleDepartsSport.nomEpingle(it.cle, false), StyleDepartsSport.nomEpingle(it.cle, true)) }
+        val groupes = listOf(false, true).map { fait ->
+            StyleDepartsSport.nomGroupe(AnneauSport.cle(mapOf(FamilleSport.COURSE to 3, FamilleSport.RANDO to 2, FamilleSport.VELO to 1)), fait)
+        }
+        Column(Modifier.fillMaxSize().background(Couleurs.fond).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            (noms + groupes).chunked(2).forEach { paire ->
+                Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.Bottom) {
+                    paire.forEach { nom ->
+                        val image = EpinglesSport.image(nom, densite)!!
+                        Image(image.asImageBitmap(), null, Modifier.size((image.width / densite).dp, (image.height / densite).dp))
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Croquis 148 sur l'autoradio, 1024 × 600 : la carte Sport et la fiche, à largeur de téléphone. */

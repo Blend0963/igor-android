@@ -1,11 +1,5 @@
 package work.igor.explorer
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.RectF
-import androidx.compose.ui.graphics.asAndroidPath
 import com.mapbox.bindgen.Value
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.FeatureCollection
@@ -14,18 +8,17 @@ import com.mapbox.maps.QueriedRenderedFeature
 import com.mapbox.maps.Style
 import com.mapbox.maps.extension.style.sources.generated.GeoJsonSource
 import com.mapbox.maps.extension.style.sources.getSourceAs
-import work.igor.commun.explorer.AnneauSport
 import work.igor.commun.explorer.FamilleSport
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.StyleDepartsSport
 import work.igor.explorer.ecrans.carte.EcouteurCarte
 import work.igor.explorer.ecrans.carte.VueDepartsSport
-import work.igor.explorer.ecrans.ui.Pictos
+import work.igor.explorer.ecrans.ui.EpinglesSport
 
 /**
  * La carte Igor Sport « façon jeu » sur Mapbox (croquis 156), à côté de [CarteMapbox] pour ne pas le grossir : les
- * sources et les calques écrits par `commun` (StyleDepartsSport), posés tels quels ; les pictogrammes blancs des cinq
- * familles ; les anneaux des groupes, dessinés quand le moteur les demande (StyleImageMissing) ; le toucher d'un départ
+ * sources et les calques écrits par `commun` (StyleDepartsSport), posés tels quels ; les images des épingles
+ * (EpinglesSport), celles des groupes dessinées quand le moteur les demande (StyleImageMissing) ; le toucher d'un départ
  * ou d'un groupe. Les pointillés des tracés sont fixes (pas d'animation : la batterie). Écrit d'après les sources du
  * SDK, construit par la CI seulement (sans jeton Mapbox ici) ; pas essayé sur l'appareil.
  */
@@ -43,7 +36,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
         vue = v
         retireCalques(s)
         if (v == null || base == null) { retireSources(s); return }
-        pictos(s)
+        epingles(s)
         for ((id, json) in StyleDepartsSport.sources(base)) {
             if (!s.styleSourceExists(id)) Value.fromJson(json).value?.let { runCatching { s.addStyleSource(id, it) } }
         }
@@ -62,49 +55,22 @@ internal class DepartsSportMapbox(private val densite: Float) {
         }
     }
 
-    /** Une image demandée par le moteur : un anneau de groupe (« anneau-c3r4v1s0k0 ») est dessiné ; true s'il l'a été. */
+    /** Une image demandée par le moteur : l'épingle d'un départ ou d'un groupe est dessinée ; true si elle est posée. */
     fun imageManquante(s: Style, id: String): Boolean {
         if (id in images) return true
-        val parts = AnneauSport.parts(id).takeIf { it.isNotEmpty() } ?: return false
-        val cote = (40 * densite).toInt().coerceAtLeast(24)
-        val b = Bitmap.createBitmap(cote, cote, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        val m = cote / 2f
-        val epaisseur = 5 * densite
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = android.graphics.Color.parseColor(FOND)
-        c.drawCircle(m, m, m, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = epaisseur; p.strokeCap = Paint.Cap.BUTT
-        val r = RectF(epaisseur / 2 + densite, epaisseur / 2 + densite, cote - epaisseur / 2 - densite, cote - epaisseur / 2 - densite)
-        var depart = -90f
-        for ((f, n) in parts) {
-            val angle = 360f * n / 8
-            p.color = android.graphics.Color.parseColor(f.couleur)
-            // Un petit écart entre les parts, sauf pour un anneau d'une seule famille.
-            c.drawArc(r, depart, if (parts.size > 1) angle - 4f else angle, false, p)
-            depart += angle
-        }
+        val b = EpinglesSport.image(id, densite) ?: return false
         if (runCatching { s.addImage(id, b) }.isFailure) return false
         images += id
         return true
     }
 
-    /** Les pictogrammes blancs des familles (« sport-course »…), posés sur la pastille de couleur des calques. */
-    private fun pictos(s: Style) {
-        for (f in FamilleSport.entries) {
-            if (f.image in images) continue
-            val chemin = Pictos.chemin(f.picto)?.asAndroidPath() ?: continue
-            val cote = (40 * densite).toInt().coerceAtLeast(24)
-            val b = Bitmap.createBitmap(cote, cote, Bitmap.Config.ARGB_8888)
-            val echelle = cote * 0.8f / 24f
-            chemin.transform(Matrix().apply { setScale(echelle, echelle); postTranslate(cote * 0.1f, cote * 0.1f) })
-            Canvas(b).drawPath(chemin, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
-            if (runCatching { s.addImage(f.image, b) }.isSuccess) images += f.image
-        }
+    /** Les épingles des départs (cinq familles, faites ou non) ; celles des groupes viennent à la demande. */
+    private fun epingles(s: Style) {
+        for (f in FamilleSport.entries) for (fait in listOf(false, true)) imageManquante(s, StyleDepartsSport.nomEpingle(f.cle, fait))
     }
 
     /** Les calques que le doigt peut toucher (départs et groupes, des tuiles et de mes séances). */
-    val touchables: List<String> get() = if (vue == null) emptyList() else TOUCHABLES
+    val touchables: List<String> get() = if (vue == null) emptyList() else StyleDepartsSport.TOUCHABLES
 
     /**
      * Ce que le doigt a touché parmi [r] : un départ (`Touche.DepartSport` par [e]) ou un groupe (`Touche.GroupeSport`,
@@ -127,9 +93,4 @@ internal class DepartsSportMapbox(private val densite: Float) {
 
     private fun texte(f: Feature, nom: String): String? = runCatching { f.getStringProperty(nom) }.getOrNull()
     private fun nombre(f: Feature, nom: String): Double? = runCatching { f.getNumberProperty(nom)?.toDouble() }.getOrNull()
-
-    private companion object {
-        const val FOND = "#0E1530"
-        val TOUCHABLES = listOf("sport-groupes", "sport-departs", "sport-departs-picto", "sport-moi-groupes", "sport-moi-departs", "sport-moi-departs-picto")
-    }
 }

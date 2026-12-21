@@ -22,9 +22,6 @@ enum class FamilleSport(val cle: String, val nom: String, val couleur: String, v
     KAYAK("kayak", "Kayak", "#22D3EE", "kayak"),
     ;
 
-    /** L'image du départ (pastille et pictogramme blanc), que la carte dessine quand le moteur la demande. */
-    val image: String get() = "sport-$cle"
-
     /** Le sport des Sorties d'igor-geo le plus proche (la fiche `sortie/{id}`, le carrousel) ; la course est un trail. */
     val sportCourse: SportCourse get() = when (this) {
         COURSE -> SportCourse.TRAIL; RANDO -> SportCourse.RANDONNEE; VELO -> SportCourse.VTT; SKI -> SportCourse.SKI; KAYAK -> SportCourse.KAYAK
@@ -123,9 +120,42 @@ object StyleDepartsSport {
     /** Tous les calques, dans l'ordre de [calques] (pour les retirer d'un coup). */
     val IDS = listOf(
         "sport-traces-halo", "sport-traces-lisere", "sport-traces-faites", "sport-traces", "sport-fleches",
-        "sport-groupes", "sport-departs", "sport-departs-picto", "sport-noms",
-        "sport-moi-traces", "sport-moi-groupes", "sport-moi-groupes-nombre", "sport-moi-departs", "sport-moi-departs-picto",
+        "sport-groupes", "sport-departs", "sport-noms",
+        "sport-moi-traces", "sport-moi-groupes", "sport-moi-departs",
     )
+
+    /** Les calques que le doigt peut toucher : la zone est toute l'image de l'épingle (tête, tige et point). */
+    val TOUCHABLES = listOf("sport-groupes", "sport-departs", "sport-moi-groupes", "sport-moi-departs")
+
+    // La géométrie des épingles (croquis 164, planche A), en dp, partagée entre les calques et le dessin des images.
+    /** La marge sous le point posé au sol (l'ombre) : l'image ancrée en bas est redescendue d'autant. */
+    const val MARGE_SOL_DP = 5.0
+    /** La hauteur du centre de la tête au-dessus du sol : d'un départ, d'un groupe. */
+    const val TETE_DEPART_DP = 40.0
+    const val TETE_GROUPE_DP = 50.0
+    private const val TAILLE_NOMBRE = 16.0
+
+    private const val PREFIXE_EPINGLE = "sport-epingle-"
+    private const val PREFIXE_GROUPE = "sport-groupe-"
+
+    /** L'image de l'épingle d'un départ (« sport-epingle-course-1 » : une course faite). */
+    fun nomEpingle(cle: String, fait: Boolean): String = "$PREFIXE_EPINGLE$cle-${if (fait) 1 else 0}"
+
+    /** L'image de l'épingle d'un groupe, d'après la clé de son anneau ([AnneauSport.cle]) ; [fait] : le liseré doré. */
+    fun nomGroupe(anneau: String, fait: Boolean): String = "$PREFIXE_GROUPE${if (fait) 1 else 0}-$anneau"
+
+    /** La famille et l'état d'une image de départ ; null pour un autre nom. */
+    fun epingleDe(nom: String): Pair<FamilleSport, Boolean>? =
+        FamilleSport.entries.flatMap { f -> listOf(f to false, f to true) }.firstOrNull { nomEpingle(it.first.cle, it.second) == nom }
+
+    /** Les parts de l'anneau et le liseré d'une image de groupe ; null pour un autre nom. */
+    fun groupeDe(nom: String): Pair<List<Pair<FamilleSport, Int>>, Boolean>? {
+        for (fait in listOf(false, true)) {
+            val prefixe = nomGroupe("", fait)
+            if (nom.startsWith(prefixe)) return AnneauSport.parts(nom.removePrefix(prefixe)).takeIf { it.isNotEmpty() }?.let { it to fait }
+        }
+        return null
+    }
 
     fun sources(base: String): List<Pair<String, String>> {
         val vide = buildJsonObject { put("type", "FeatureCollection"); put("features", JsonArray(emptyList())) }
@@ -172,11 +202,24 @@ object StyleDepartsSport {
     }
     private fun m(vararg e: Pair<String, Any>): Map<String, JsonElement> = e.associate { it.first to p(it.second) }
 
+    /** Ce qui est commun aux épingles : ancrées au sol, sans se cacher, la plus basse à l'écran (au sud) devant. */
+    private fun epingle(image: Any, vararg plus: Pair<String, Any>): Map<String, JsonElement> =
+        m("icon-image" to image, "icon-anchor" to "bottom", "icon-offset" to a(0, MARGE_SOL_DP), "icon-allow-overlap" to true,
+            "symbol-z-order" to "viewport-y", *plus)
+
+    /** L'épingle d'un groupe : son anneau par famille et, dans la tête, le nombre de départs. */
+    private fun epingleGroupe(fait: Boolean): Map<String, JsonElement> = epingle(
+        a("concat", nomGroupe("", fait), AnneauSport.expression()),
+        "text-field" to a("to-string", a("coalesce", get("point_count_abbreviated"), get("point_count"))),
+        "text-size" to TAILLE_NOMBRE, "text-anchor" to "center", "text-offset" to a(0, -TETE_GROUPE_DP / TAILLE_NOMBRE),
+        "text-allow-overlap" to true,
+    )
+
     /**
      * Les calques, dans l'ordre : halo, liseré, tracés faits (pleins, or), tracés à faire (tirets de la couleur),
-     * flèches de sens (pas sur une boucle), groupes (anneau et nombre), départs (pastille, anneau or s'ils sont faits),
-     * pictogrammes, noms (zoom 14) ; puis mes séances (toujours en or). [filtre] : une seule famille ; les groupes qui
-     * n'en ont aucune disparaissent.
+     * flèches de sens (pas sur une boucle), groupes (épingle, anneau et nombre), départs (épingle de la famille, anneau
+     * or s'ils sont faits), noms (zoom 14) ; puis mes séances (toujours faites). [filtre] : une seule famille ; les
+     * groupes qui n'en ont aucune disparaissent.
      */
     fun calques(filtre: FamilleSport?, faites: Set<String>): List<String> {
         val f = famille(filtre)
@@ -184,6 +227,7 @@ object StyleDepartsSport {
         val traces = tous(plus = f)
         val groupes = if (filtre == null) groupe else a("all", groupe, a(">", n(filtre), 0))
         val emissif = "line-emissive-strength" to 1
+        val blanc = m("text-color" to BLANC, "icon-emissive-strength" to 1, "text-emissive-strength" to 1)
         return listOf(
             calque("sport-traces-halo", "line", SOURCE, COUCHE_TRACES, tz, traces,
                 m("line-cap" to "round", "line-join" to "round"), m("line-color" to FOND, "line-opacity" to 0.35, "line-width" to 9, "line-blur" to 3)),
@@ -197,35 +241,18 @@ object StyleDepartsSport {
                 m("symbol-placement" to "line", "symbol-spacing" to 120, "text-field" to "›", "text-size" to 18,
                     "text-keep-upright" to false, "text-allow-overlap" to true, "text-ignore-placement" to true),
                 m("text-color" to couleur(), "text-halo-color" to FOND, "text-halo-width" to 1, "text-emissive-strength" to 1)),
-            calque("sport-groupes", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes,
-                m("icon-image" to AnneauSport.expression(), "icon-allow-overlap" to true,
-                    "text-field" to a("to-string", a("coalesce", get("point_count_abbreviated"), get("point_count"))),
-                    "text-size" to 13, "text-allow-overlap" to true),
-                m("text-color" to BLANC, "icon-emissive-strength" to 1, "text-emissive-strength" to 1)),
-            calque("sport-departs", "circle", SOURCE, COUCHE_DEPARTS, null, tous(seul, plus = f),
-                paint = m("circle-color" to couleur(), "circle-radius" to 9,
-                    "circle-stroke-color" to a("case", faite(faites), FamilleSport.OR, FOND),
-                    "circle-stroke-width" to a("case", faite(faites), 3, 1.5), "circle-emissive-strength" to 1)),
-            calque("sport-departs-picto", "symbol", SOURCE, COUCHE_DEPARTS, null, tous(seul, plus = f),
-                m("icon-image" to a("concat", "sport-", get("d")), "icon-size" to 0.55, "icon-allow-overlap" to true),
+            calque("sport-groupes", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes, epingleGroupe(false), blanc),
+            calque("sport-departs", "symbol", SOURCE, COUCHE_DEPARTS, null, tous(seul, plus = f),
+                epingle(a("concat", PREFIXE_EPINGLE, get("d"), a("case", faite(faites), "-1", "-0"))),
                 m("icon-emissive-strength" to 1)),
             calque("sport-noms", "symbol", SOURCE, COUCHE_DEPARTS, FamilleSport.ZOOM_NOMS, tous(seul, plus = f),
-                m("text-field" to get("nom"), "text-size" to 11.5, "text-anchor" to "top", "text-offset" to a(0, 1.1), "text-optional" to true),
+                m("text-field" to get("nom"), "text-size" to 11.5, "text-anchor" to "top", "text-offset" to a(0, 0.7), "text-optional" to true),
                 m("text-color" to PaletteExplorer.TEXTE, "text-halo-color" to PaletteExplorer.FOND, "text-halo-width" to 1.2, "text-emissive-strength" to 1)),
             calque("sport-moi-traces", "line", SOURCE_MOI_TRACES, null, tz, tous(plus = f),
                 m("line-cap" to "round", "line-join" to "round"), m("line-color" to FamilleSport.OR, "line-width" to 2.4, "line-opacity" to 0.9, emissif)),
-            calque("sport-moi-groupes", "circle", SOURCE_MOI, null, null, if (filtre == null) groupe else a("all", groupe, a(">", n(filtre), 0)),
-                paint = m("circle-color" to FamilleSport.OR, "circle-radius" to 11, "circle-stroke-color" to FOND, "circle-stroke-width" to 1.5,
-                    "circle-translate" to a(16, -16), "circle-emissive-strength" to 1)),
-            calque("sport-moi-groupes-nombre", "symbol", SOURCE_MOI, null, null, if (filtre == null) groupe else a("all", groupe, a(">", n(filtre), 0)),
-                m("text-field" to a("concat", "★", a("to-string", get("point_count"))), "text-size" to 11, "text-allow-overlap" to true),
-                m("text-color" to FOND, "text-translate" to a(16, -16), "text-emissive-strength" to 1)),
-            calque("sport-moi-departs", "circle", SOURCE_MOI, null, null, tous(seul, plus = f),
-                paint = m("circle-color" to couleur(), "circle-radius" to 8, "circle-stroke-color" to FamilleSport.OR,
-                    "circle-stroke-width" to 3, "circle-emissive-strength" to 1)),
-            calque("sport-moi-departs-picto", "symbol", SOURCE_MOI, null, null, tous(seul, plus = f),
-                m("icon-image" to a("concat", "sport-", get("d")), "icon-size" to 0.5, "icon-allow-overlap" to true),
-                m("icon-emissive-strength" to 1)),
+            calque("sport-moi-groupes", "symbol", SOURCE_MOI, null, null, groupes, epingleGroupe(true), blanc),
+            calque("sport-moi-departs", "symbol", SOURCE_MOI, null, null, tous(seul, plus = f),
+                epingle(a("concat", PREFIXE_EPINGLE, get("d"), "-1")), m("icon-emissive-strength" to 1)),
         )
     }
 }
