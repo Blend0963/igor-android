@@ -97,11 +97,15 @@ fun AppliIgorSport(
         val large = maxWidth > 600.dp
         Column(Modifier.fillMaxSize()) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                // La place libre pour cadrer une séance : sous l'en-tête, au-dessus de la fiche (55 % du bas) au téléphone.
+                // La place libre pour cadrer une séance : sous l'en-tête, au-dessus du volet (à son cran) au téléphone.
                 val hautDp = maxHeight.value.toInt()
-                LaunchedEffect(hautDp, large) {
-                    appli.margesSeance.value = if (large) work.igor.commun.explorer.MargesCadre(120, 40, 48, 40)
-                        else work.igor.commun.explorer.MargesCadre(120, 32, (hautDp * 0.55f).toInt() + 24, 32)
+                val cran by appli.cranSeance.collectAsState()
+                LaunchedEffect(hautDp, large, cran) {
+                    val marges = CransFiche.marges(cran, hautDp, large)
+                    if (marges != appli.margesSeance.value) {
+                        appli.margesSeance.value = marges
+                        if (appli.ouverte.value != null) moteur.recadre()
+                    }
                 }
                 // La carte : toute la largeur, sauf une séance ouverte sur un écran large (la moitié gauche, planche D).
                 Box(Modifier.fillMaxHeight().fillMaxWidth(if (seance && large) 0.5f else 1f)) {
@@ -122,8 +126,8 @@ fun AppliIgorSport(
                     }
                     seance -> ouverte?.let { o ->
                         val survol by appli.survol.collectAsState()
-                        // La fiche part de 55 % de l'écran et monte en faisant défiler (comme l'ancien onglet Sport), sous l'en-tête (retour).
-                        if (!survol) FicheQuiMonte(maxHeight * 0.55f, maxHeight - 112.dp, Modifier.align(Alignment.BottomCenter)) {
+                        // Le volet s'ouvre bas et se tire par crans, ou monte en faisant défiler, jusque sous l'en-tête.
+                        if (!survol) FicheQuiMonte(maxHeight, cran, { appli.cranSeance.value = it }, Modifier.align(Alignment.BottomCenter)) {
                             FicheSeance(appli, moteur, explorer, ctx, o)
                         }
                     }

@@ -53,6 +53,8 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
     val bilanOuvert = MutableStateFlow(false)
     val filtre = MutableStateFlow(FiltreSeance.TOUT)
     val ouverte = MutableStateFlow<SeanceOuverte?>(null)
+    /** La hauteur du volet de la séance au téléphone : il s'ouvre bas, le tracé se voit d'abord (croquis 164, B). */
+    val cranSeance = MutableStateFlow(CranFiche.BASSE)
     /** La place libre de la carte quand une séance est ouverte (en dp) : l'écran la donne (la fiche couvre le bas). */
     val margesSeance = MutableStateFlow(work.igor.commun.explorer.MargesCadre(96))
     /** Le survol en cours (« Passer › » le montre) ; faux une fois posé au départ. */
@@ -82,7 +84,7 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
         return true
     }
 
-    fun ferme() { ouverte.value = null; survol.value = false; vueSeance.value = VueSeance.FICHE }
+    fun ferme() { ouverte.value = null; cranSeance.value = CranFiche.BASSE; survol.value = false; vueSeance.value = VueSeance.FICHE }
 
     companion object { const val SURVOL_REPOS_MS = 60_000L }
 }
@@ -124,6 +126,7 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
 
     suspend fun ouvre(r: SeanceResume): Unit = kotlinx.coroutines.coroutineScope {
         etat.survol.value = false
+        etat.cranSeance.value = CranFiche.BASSE
         etat.ouverte.value = SeanceOuverte(r, null, r.apercu, emptyList())
         // L'aperçu d'abord : la carte part vers la séance sans attendre le détail.
         carte?.let { c -> pose(c, r, r.apercu) }
@@ -148,6 +151,12 @@ class MoteurAppliSport(private val etat: EtatAppliSport, private val sport: Spor
         // Cadrée quand la carte a sa taille, dans la place que la fiche laisse libre (l'ancien cadrage partait trop tôt :
         // la carte restait sur l'Europe, retour du 20 décembre).
         if (pts.size >= 2) c.cadreTrace(pts, etat.margesSeance.value, en3d = false)
+    }
+
+    /** Le volet a changé de cran (ou l'écran de taille) : le tracé est recadré dans la place laissée libre. */
+    fun recadre() {
+        val pts = etat.ouverte.value?.points ?: return
+        if (pts.size >= 2) carte?.cadreTrace(pts, etat.margesSeance.value, en3d = false)
     }
 
     /** « Passer › » : la caméra se pose tout de suite au départ. */
