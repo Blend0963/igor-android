@@ -36,7 +36,7 @@ object Gares {
     /** Les couleurs claires du site, sur lesquelles l'insigne s'écrit en sombre. */
     private val CLAIRES = setOf("#FFCE00", "#D5C900", "#F3A4BA", "#98D4E2", "#CEADD2", "#E3B32A", "#83C491")
 
-    /** Faut-il demander les carreaux ? Le calque des lignes (dès 9,5), ou les stations avec les lieux (dès 11, les gares). */
+    /** Faut-il demander les carreaux ? Le calque des lignes (dès 9,5), ou les stations avec les lieux (dès 12, les gares). */
     fun voulu(calque: Boolean, stations: Boolean, zoom: Double): Boolean = (calque && zoom >= ZOOM_LIGNES) || (stations && zoom >= ZOOM_GARES)
 
     /** Jamais plus de stations dessinées à la fois (les plus proches du centre de la vue). */
@@ -48,12 +48,16 @@ object Gares {
      */
     fun picto(mode: String): String = when (mode) { "subway" -> "subway-variant"; "tram" -> "tram"; "bus" -> "bus"; else -> "train" }
 
-    /** Train, RER et Transilien se montrent dès ce zoom (croquis 108). */
-    const val ZOOM_GARES = 11.0
+    /**
+     * Train, RER, Transilien et TER se montrent dès ce zoom : celui des autres lieux ([CoucheLieux.ZOOM_MIN]). Demande de
+     * l'utilisateur du 21 décembre : aucun point des transports ne reste sur la carte quand les autres lieux ont disparu
+     * (le croquis 108 les montrait dès 11).
+     */
+    const val ZOOM_GARES = CoucheLieux.ZOOM_MIN
     /** Le tram dès ce zoom (croquis 108). */
     const val ZOOM_TRAM = 13.5
 
-    /** Le zoom à partir duquel une station se montre (croquis 108) : 11 les gares, 12,5 le métro, 13,5 le tram, 15 le bus. */
+    /** Le zoom à partir duquel une station se montre (croquis 108, gares au zoom des lieux) : 12 les gares, 12,5 le métro, 13,5 le tram, 15 le bus. */
     fun zoomMin(mode: String): Double = when (mode) {
         "bus" -> ZOOM_BUS
         "tram" -> ZOOM_TRAM

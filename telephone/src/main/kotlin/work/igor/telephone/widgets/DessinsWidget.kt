@@ -31,7 +31,7 @@ import kotlin.math.min
  */
 class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMetrics.density, imposee: BudgetImages.Echelles? = null) {
     /** [imposee] : les finesses tenues dans la mémoire permise ([BudgetImages]) ; sinon la densité, bornée. */
-    val echelle = imposee?.principale ?: min(max(densite, 1f), 2.5f)
+    val echelle = imposee?.principale ?: min(max(densite, 1f), BudgetImages.PLAFOND)
     private val echelleBourse = imposee?.bourse ?: min(echelle, 2f)
     private val barlow: Typeface = police(R.font.barlow_regular)
     private val barlowMoyen: Typeface = police(R.font.barlow_medium)

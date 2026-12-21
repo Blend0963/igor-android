@@ -128,7 +128,7 @@ class TrajetsEtatTest {
             assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
             assertNull("zoom $z", c.points[Couche.TRANSPORTS_ARRETS]!!.single().titre)
         }
-        // Plus haut que 11 (croquis 108 : les gares dès 11) : plus de stations.
+        // Plus haut que 12 (les gares au zoom des autres lieux) : plus de stations.
         c.glisse(cam.copy(zoom = 10.5)); advanceTimeBy(400); runCurrent()
         assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
         assertTrue(e.transports.couverts.value.isEmpty())
