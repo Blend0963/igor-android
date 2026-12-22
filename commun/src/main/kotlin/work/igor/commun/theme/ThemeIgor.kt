@@ -102,6 +102,13 @@ object ThemeIgor {
      */
     fun paliersCloche(n: Int): List<Double> = List(n) { quantile((it + 0.5) / n) }
 
+    /**
+     * Le nombre de paliers d'une ombre dessinée sans flou : un par pixel de flou (de 7 à 48), mais jamais tant que la
+     * part de chacun tombe sous 2/255 d'opacité, qu'un écran 8 bits arrondit à rien (la lumière du relief, à 7 %).
+     */
+    fun nombreDePaliers(flouPx: Float, alpha: Double): Int =
+        min(flouPx.toInt().coerceIn(7, 48), max(3, Math.round(alpha * 255 / 2).toInt()))
+
     /** Le quantile de la loi normale (Abramowitz et Stegun 26.2.23, précis à 0,0005). */
     private fun quantile(p: Double): Double {
         if (p == 0.5) return 0.0
