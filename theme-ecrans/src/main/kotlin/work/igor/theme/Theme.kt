@@ -133,19 +133,50 @@ fun degradeEnBiais(degres: Float, debut: Color, fin: Color): Brush = object : Sh
     }
 }
 
+/** La part d'une ombre gaussienne encore présente à la distance [d] de son bord (écart-type [sigma]) : 1 dedans, 0,5 au bord, 0 loin. */
+private fun partOmbre(d: Float, sigma: Float): Float {
+    val x = d / (sigma * 1.41421356f); val ax = kotlin.math.abs(x)
+    val t = 1f / (1f + 0.3275911f * ax)
+    val erf = 1f - (((((1.061405429f * t - 1.453152027f) * t) + 1.421413741f) * t - 0.284496736f) * t + 0.254829592f) * t * kotlin.math.exp(-ax * ax)
+    return 0.5f * (1f - if (x >= 0f) erf else -erf)
+}
+
 /**
  * Une ombre portée dessinée sans flou, aux cotes d'une ombre CSS : décalage ([dx], [dy]), [flou], et [retrait] (l'ombre
- * part d'une forme rentrée d'autant). Des rectangles arrondis de même poids, posés sur une cloche de Gauss d'écart-type
- * flou / 2, donnent le même fondu, traîne comprise.
+ * part d'une forme rentrée d'autant). Des DÉGRADÉS (quatre bords droits, quatre coins ronds, un cœur plein) qui suivent
+ * une cloche de Gauss d'écart-type flou / 2 : chaque point n'est peint qu'une fois, à son alpha entier. Des paliers
+ * empilés, eux, portent chacun un alpha si faible qu'il s'arrondit à rien en 8 bits.
  */
 private fun DrawScope.ombrePortee(c: Color, dx: Float, dy: Float, flou: Float, rayon: Float, retrait: Float = 0f) {
-    val n = ThemeIgor.nombreDePaliers(flou, c.alpha.toDouble())
-    val part = c.copy(alpha = c.alpha / n)
-    for (q in ThemeIgor.paliersCloche(n)) {
-        val g = flou / 2 * q.toFloat() - retrait
-        val l = size.width + 2 * g; val h = size.height + 2 * g
-        if (l > 0f && h > 0f) drawRoundRect(part, Offset(dx - g, dy - g), Size(l, h), CornerRadius((rayon + g).coerceAtLeast(0f)))
+    val x0 = kotlin.math.round(dx + retrait); val y0 = kotlin.math.round(dy + retrait)
+    val x1 = kotlin.math.round(dx + size.width - retrait); val y1 = kotlin.math.round(dy + size.height - retrait)
+    if (x1 <= x0 || y1 <= y0) return
+    val demi = minOf(x1 - x0, y1 - y0) / 2f
+    val f = kotlin.math.round(flou.coerceAtLeast(1f))
+    val sigma = f / 2
+    // Le flou arrondit les coins : la bande fondue rentre du plus grand des deux, rayon ou flou, sans passer le milieu.
+    val m = kotlin.math.floor(maxOf(rayon - retrait, f).coerceAtMost(demi)).coerceAtLeast(0f)
+    // Une forme plus petite que son flou n'atteint jamais la pleine ombre.
+    fun plein(demiCote: Float) = 1f - 2f * partOmbre(demiCote, sigma)
+    val force = c.alpha * plein((x1 - x0) / 2f) * plein((y1 - y0) / 2f)
+    val n = 18
+    val arrets = Array(n + 1) { i ->
+        val d = -m + (m + f) * i / n
+        (i.toFloat() / n) to c.copy(alpha = if (i == n) 0f else (force * partOmbre(d, sigma)).coerceIn(0f, 1f))
     }
+    val ix0 = x0 + m; val iy0 = y0 + m; val ix1 = x1 - m; val iy1 = y1 - m
+    val t = m + f
+    if (ix1 > ix0 && iy1 > iy0) drawRect(arrets[0].second, Offset(ix0, iy0), Size(ix1 - ix0, iy1 - iy0))
+    if (ix1 > ix0) {
+        drawRect(Brush.verticalGradient(*arrets, startY = iy0, endY = iy0 - t), Offset(ix0, iy0 - t), Size(ix1 - ix0, t))
+        drawRect(Brush.verticalGradient(*arrets, startY = iy1, endY = iy1 + t), Offset(ix0, iy1), Size(ix1 - ix0, t))
+    }
+    if (iy1 > iy0) {
+        drawRect(Brush.horizontalGradient(*arrets, startX = ix0, endX = ix0 - t), Offset(ix0 - t, iy0), Size(t, iy1 - iy0))
+        drawRect(Brush.horizontalGradient(*arrets, startX = ix1, endX = ix1 + t), Offset(ix1, iy0), Size(t, iy1 - iy0))
+    }
+    for ((cx, gx) in listOf(ix0 to ix0 - t, ix1 to ix1)) for ((cy, gy) in listOf(iy0 to iy0 - t, iy1 to iy1))
+        drawRect(Brush.radialGradient(*arrets, center = Offset(cx, cy), radius = t), Offset(gx, gy), Size(t, t))
 }
 
 private fun DrawScope.contour(rayon: Float, dx: Float = 0f, dy: Float = 0f, rentre: Float = 0f): Path = Path().apply {
