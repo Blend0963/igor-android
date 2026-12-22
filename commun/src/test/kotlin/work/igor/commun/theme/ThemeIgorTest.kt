@@ -97,4 +97,14 @@ class ThemeIgorTest {
         for (k in p.indices) assertEquals(attendu[k], p[k], 0.02)
         assertEquals(0.0, ThemeIgor.paliersCloche(20).sum(), 1e-9)
     }
+
+    @Test fun `le nombre de paliers suit le flou, sans descendre sous ce qu'un écran 8 bits peut peindre`() {
+        // Un palier par pixel de flou, de 7 à 48.
+        assertEquals(7, ThemeIgor.nombreDePaliers(3f, 0.52))
+        assertEquals(21, ThemeIgor.nombreDePaliers(21f, 0.52))
+        assertEquals(48, ThemeIgor.nombreDePaliers(160f, 0.70))
+        // Une lumière à 7 % : chaque palier garde au moins 2/255, sinon rien n'est peint.
+        assertEquals(9, ThemeIgor.nombreDePaliers(31f, 0x12 / 255.0))
+        assertEquals(3, ThemeIgor.nombreDePaliers(31f, 0.01))
+    }
 }
