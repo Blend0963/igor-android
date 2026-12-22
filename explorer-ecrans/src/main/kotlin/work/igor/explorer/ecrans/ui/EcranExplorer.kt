@@ -93,6 +93,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         val largeurMax = if (large) 480.dp else maxWidth
         val largeurPanneau = if (large) 560.dp else maxWidth
         val hauteurPanneau = maxHeight * 0.8f
+        val hauteurRepliee = maxHeight * work.igor.commun.explorer.RechercheSurCarte.PART_REPLIEE.toFloat()
         val haut = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 14.dp)
         if (deporte) {
             EcranDeporte(etat, margeCoins)
@@ -127,7 +128,11 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             val p = ouvert
-            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) {
+            // La recherche repliée sur ses résultats (Entrée sur un genre de lieu) laisse voir la carte et ses épingles ;
+            // sur un écran large la feuille est à gauche et ne les cache pas.
+            val repliee by etat.recherche.repliee.collectAsState()
+            val hauteurFeuille = if (p == Panneau.RECHERCHE && repliee && !large) hauteurRepliee else hauteurPanneau
+            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurFeuille, modifier = Modifier.widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) {
                 ContenuPanneau(p, etat, ctx)
             }
             BarreDuBas(ouvert, onOnglet = etat::onglet)

@@ -24,6 +24,7 @@ import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Gares
 import work.igor.commun.explorer.GenreCherche
+import work.igor.commun.explorer.RechercheSurCarte
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.FicheLieu
 import work.igor.commun.explorer.Fiches
@@ -119,7 +120,8 @@ class MoteurChercher(
             var aut: Job? = null
             etat.chercher.demandes.collect { d ->
                 when (d) {
-                    is DemandeChercher.Cherche -> launch { cherche(d.texte) }
+                    is DemandeChercher.Cherche -> launch { cherche(d.texte, d.valide) }
+                    is DemandeChercher.Montre -> montre(d.r)
                     is DemandeChercher.Categorie -> { cat?.cancel(); cat = launch { dansLaZone(ZoneRecherche.deCategorie(d.c)) } }
                     is DemandeChercher.Fiche -> { fiche?.cancel(); fiche = launch { fiche(d.lieu) } }
                     is DemandeChercher.CePoint -> { fiche?.cancel(); fiche = launch { cePoint(d.point) } }
@@ -154,13 +156,16 @@ class MoteurChercher(
         // Les épingles de ce que l'on regarde.
         launch {
             combine(etat.lieu.lieu, etat.panneaux.ouvert) { l, p -> if (p == Panneau.LIEU) l else null }.distinctUntilChanged().collect { l ->
-                // Un incident, la maison, « ce point » n'ont pas de genre : la pastille ; un lieu : son épingle, en grand.
-                carte.points(Couche.LIEU_CHOISI, listOfNotNull(l?.let { point(it, grand = true, epingle = it.sousClasse.isNotBlank() || it.classe.isNotBlank()) }))
+                // Un incident, la maison, « ce point » n'ont pas de genre : la pastille ; un lieu : son épingle, en grand ;
+                // le résultat de la recherche montré sur la carte aussi (une ville n'a pas de genre, mais c'est elle que l'on cherche).
+                val cherche = etat.recherche.montre.value?.let { lieuDe(it).id }
+                carte.points(Couche.LIEU_CHOISI, listOfNotNull(l?.let { point(it, grand = true, epingle = it.sousClasse.isNotBlank() || it.classe.isNotBlank() || it.id == cherche) }))
             }
         }
         launch {
-            combine(etat.recherche.genre, etat.recherche.lieuxCategorie, etat.chercher.autour.actif, etat.chercher.autour.lieux) { g, lc, a, la ->
-                if (a) la else if (g != null) lc else emptyList()
+            combine(etat.recherche.genre, etat.recherche.lieuxCategorie, etat.chercher.autour.actif, etat.chercher.autour.lieux, etat.recherche.montre) { g, lc, a, la, m ->
+                // Le résultat montré (un lieu précis) garde son épingle tant que la recherche n'est pas effacée.
+                if (a) la else if (g != null) lc else listOfNotNull(m?.let(::lieuDe))
             }.distinctUntilChanged().collect { ls -> ls.forEach { lieuxTouchables[it.id] = it }; carte.points(Couche.CATEGORIES, ls.map { point(it) }) }
         }
         launch {
@@ -206,8 +211,19 @@ class MoteurChercher(
     /** La préférence de proximité d'une recherche par nom : là où l'on regarde (12 décembre), sinon la position. */
     private fun regarde(): PointGeo? = etat.carte.camera.value?.centre ?: etat.carte.position.value?.point
 
+    /** La place que l'interface laisse à la carte autour de ce que la recherche montre (RechercheSurCarte.marges). */
+    private fun marges(dessous: RechercheSurCarte.Dessous) = taille().let { (w, h) -> RechercheSurCarte.marges(w, h, dessous) }
+
+    /** La carte va au résultat choisi : au zoom de sa nature, posé au milieu de ce que la fiche laisse voir. */
+    private fun montre(x: ResultatRecherche) {
+        val (w, h) = taille()
+        val cam = RechercheSurCarte.camera(x.position, x.nature.zoom, w, h, marges(RechercheSurCarte.Dessous.FICHE), etat.carte.camera.value?.cap ?: 0.0)
+        carte.recentre(cam.centre, cam.zoom)
+    }
+
     // --- la recherche ---
-    internal suspend fun cherche(texte: String) {
+    /** [valide] (la touche Entrée) : le résultat est montré sur la carte ; sinon (la frappe) la liste seule. */
+    internal suspend fun cherche(texte: String, valide: Boolean = false) {
         val r = etat.recherche
         // Un genre de lieu tapé (« pharmacie ») : dans la zone regardée, comme une tuile ; un nom précis : par nom.
         ZoneRecherche.genreDuMot(texte)?.let { g ->
@@ -227,6 +243,8 @@ class MoteurChercher(
             if (texte != r.texte.value && r.texte.value.isNotBlank()) return
             r.resultats.value = trouves.orEmpty()
             r.message.value = when { trouves == null -> RegleRecherche.IMPOSSIBLE; trouves.isEmpty() -> RegleRecherche.RIEN; else -> null }
+            // Entrée : le premier résultat sur la carte, sa fiche ; les autres restent dans la liste. Rien trouvé : rien ne bouge.
+            if (valide && texte == r.texte.value) (RechercheSurCarte.decide(texte, trouves) as? RechercheSurCarte.UnLieu)?.let { etat.choisisResultat(it.premier) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             r.resultats.value = emptyList()
             r.message.value = if (e is GeoException && e.status != 0) e.message else RegleRecherche.IMPOSSIBLE
@@ -305,7 +323,10 @@ class MoteurChercher(
             val ls = ZoneRecherche.trie(trouves, origine).take(ZoneRecherche.NOMBRE)
             r.lieuxCategorie.value = ls
             r.message.value = if (ls.isEmpty()) ZoneRecherche.RIEN else null
-            (if (zone != null) ZoneRecherche.aCadrer(ls, centre, zone) else ZoneRecherche.aCadrer(ls, centre, vue))?.let { carte.cadre(it) }
+            // Validée par Entrée (la feuille est repliée) : la carte se cadre sur les épingles, dans la place libre, même
+            // si elle les montrait déjà ; sinon comme avant (elle ne bouge que si la zone vue ne les montre pas toutes).
+            if (r.repliee.value) RechercheSurCarte.aCadrer(ls.map { it.position }, centre).takeIf { it.isNotEmpty() }?.let { carte.cadreTrace(it, marges(RechercheSurCarte.Dessous.LISTE), false) }
+            else (if (zone != null) ZoneRecherche.aCadrer(ls, centre, zone) else ZoneRecherche.aCadrer(ls, centre, vue))?.let { carte.cadre(it) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             r.message.value = e.message ?: RegleRecherche.IMPOSSIBLE
         } finally { r.enCours.value = false }

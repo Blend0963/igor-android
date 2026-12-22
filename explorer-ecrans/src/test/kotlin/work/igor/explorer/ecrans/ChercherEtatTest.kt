@@ -57,8 +57,11 @@ import work.igor.explorer.ecrans.etat.peutAjouterEtape
 import work.igor.explorer.ecrans.etat.autourDeMoi
 import work.igor.explorer.ecrans.etat.basculeFamille
 import work.igor.explorer.ecrans.etat.basculeGarde
+import work.igor.explorer.ecrans.etat.choisisLieu
 import work.igor.explorer.ecrans.etat.choisisMode
+import work.igor.explorer.ecrans.etat.chercheMaintenant
 import work.igor.explorer.ecrans.etat.choisisResultat
+import work.igor.explorer.ecrans.etat.deplieRecherche
 import work.igor.explorer.ecrans.etat.demandeAIgor
 import work.igor.explorer.ecrans.etat.ecrit
 import work.igor.explorer.ecrans.etat.ouvreCategorie
@@ -954,5 +957,111 @@ class ChercherEtatTest {
         assertEquals(setOf(work.igor.commun.explorer.ModeTransport.METRO, work.igor.commun.explorer.ModeTransport.TRAM), e.chercher.couche.modesTransport.value)
         e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.BUS); runCurrent()
         assertEquals("metro,tram,bus", m0.lis(MemoireChercher.MODES_TRANSPORT))
+    }
+    // --- la recherche montrée sur la carte (22 décembre) ---
+
+    private val orleansJson = """{"lat":47.9029,"lon":1.9093,"name":"Orléans","address":"Orléans","type":"geo","city":"Orléans"}"""
+
+    @Test fun `Enter on a precise place - the map goes there at the town's zoom, a pin, its card`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[$orleansJson]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.ecrit("Orléans"); b.e.chercheMaintenant(); runCurrent()
+        // La carte y va, au zoom d'une ville ; le lieu tombe au-dessus de la fiche (la caméra vise plus au sud).
+        assertEquals(work.igor.commun.explorer.NatureLieu.VILLE.zoom, b.carte.zoomRecentre!!, 0.0)
+        assertEquals(1.9093, b.carte.centre!!.lon, 0.02)
+        assertTrue(b.carte.centre!!.lat < 47.9029 && b.carte.centre!!.lat > 47.5)
+        // Une épingle (pas une pastille), et la fiche du lieu.
+        val pin = b.carte.points[Couche.CATEGORIES]!!.single()
+        assertEquals(PointGeo(47.9029, 1.9093), pin.position)
+        assertTrue(pin.forme != null)
+        assertTrue(b.carte.points[Couche.LIEU_CHOISI]!!.single().forme != null)
+        assertEquals(Panneau.LIEU, b.e.panneaux.ouvert.value)
+        assertEquals("Orléans", b.e.lieu.lieu.value?.nom)
+        // Retour : la liste est toujours là, l'épingle aussi.
+        b.e.panneaux.retour(); runCurrent()
+        assertEquals(Panneau.RECHERCHE, b.e.panneaux.ouvert.value)
+        assertEquals(1, b.carte.points[Couche.CATEGORIES]!!.size)
+        // La croix : plus d'épingle.
+        b.e.ecrit(""); runCurrent()
+        assertTrue(b.carte.points[Couche.CATEGORIES]!!.isEmpty())
+        assertNull(b.e.recherche.montre.value)
+    }
+
+    @Test fun `typing alone does not move the map - only Enter or a touched result does`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[$orleansJson,{"lat":47.84,"lon":1.94,"name":"Orléans-la-Source","address":"Orléans","type":"geo","city":"Orléans"}]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.ecrit("Orléans"); advanceTimeBy(700); runCurrent()
+        assertEquals(2, b.e.recherche.resultats.value.size)
+        assertFalse("recentre" in b.carte.journal)
+        assertEquals(Panneau.RECHERCHE, b.e.panneaux.ouvert.value)
+        // Le deuxième résultat touché : montré comme le premier l'aurait été.
+        b.e.choisisResultat(b.e.recherche.resultats.value[1]); runCurrent()
+        assertTrue("recentre" in b.carte.journal)
+        assertEquals(1.94, b.carte.centre!!.lon, 0.02)
+        assertEquals(PointGeo(47.84, 1.94), b.carte.points[Couche.CATEGORIES]!!.single().position)
+        assertEquals("Orléans-la-Source", b.e.lieu.lieu.value?.nom)
+    }
+
+    @Test fun `several places of the same name - the first is shown, the others stay in the list`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[
+            {"lat":48.9362,"lon":2.3574,"name":"Saint-Denis","address":"Saint-Denis","type":"geo","city":"Saint-Denis"},
+            {"lat":-20.8789,"lon":55.4481,"name":"Saint-Denis","address":"Saint-Denis, La Réunion","type":"geo","city":"Saint-Denis"}]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.ecrit("Saint-Denis"); b.e.chercheMaintenant(); runCurrent()
+        assertEquals(2.3574, b.carte.centre!!.lon, 0.02)
+        assertEquals(2, b.e.recherche.resultats.value.size)
+        assertEquals(1, b.carte.points[Couche.CATEGORIES]!!.size)
+    }
+
+    @Test fun `Enter with nothing found - said, and the map does not move`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.ecrit("Xyzzyville"); b.e.chercheMaintenant(); runCurrent()
+        assertEquals("Rien trouvé.", b.e.recherche.message.value)
+        assertFalse(b.carte.journal.any { it == "recentre" || it.startsWith("cadre") })
+        assertEquals(Panneau.RECHERCHE, b.e.panneaux.ouvert.value)
+        assertTrue(b.carte.points[Couche.CATEGORIES].orEmpty().isEmpty())
+    }
+
+    @Test fun `Enter on a kind of place - every one of the area as pins, the map framed on them, the sheet folded`() = runTest {
+        val b = banc(position = null)
+        b.igorGeoReel()
+        fun boulangerie(i: Int) = Lieu("mbx:b$i", PointGeo(lyon.lat + i * 0.002, lyon.lon + (i % 2) * 0.003), "bakery", "bakery", "Boulangerie $i", 3)
+        b.carte.lieuxDuMoteur = (1..6).map(::boulangerie)
+        // Tous déjà à l'écran : la carte se cadre quand même sur eux, dans la place que la feuille repliée laisse.
+        b.e.carte.cameraBougee(CameraCarte(lyon, 12.0, 0.0, 0.0), true)
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.ecrit("boulangerie"); b.e.chercheMaintenant(); runCurrent()
+        assertEquals(0, b.geo.nombre("CALL car_search"))
+        assertEquals(6, b.carte.points[Couche.CATEGORIES]!!.size)
+        assertTrue(b.e.recherche.repliee.value)
+        assertEquals(Panneau.RECHERCHE, b.e.panneaux.ouvert.value)
+        assertEquals(6, b.carte.cadre.size)
+        assertEquals(work.igor.commun.explorer.RechercheSurCarte.marges(400, 800, work.igor.commun.explorer.RechercheSurCarte.Dessous.LISTE), b.carte.margesCadre)
+        assertEquals(false, b.carte.cadreEn3d)
+        // Une ligne (ou une épingle) touchée : sa fiche.
+        b.e.choisisLieu(b.e.recherche.lieuxCategorie.value[0]); runCurrent()
+        assertEquals(Panneau.LIEU, b.e.panneaux.ouvert.value)
+        // Retour, puis « Déplier » : toute la recherche revient ; la croix retire les épingles.
+        b.e.panneaux.retour(); b.e.deplieRecherche()
+        assertFalse(b.e.recherche.repliee.value)
+        assertEquals(6, b.carte.points[Couche.CATEGORIES]!!.size)
+        b.e.ecrit(""); runCurrent()
+        assertTrue(b.carte.points[Couche.CATEGORIES]!!.isEmpty())
+    }
+
+    @Test fun `a kind typed without Enter keeps the sheet open, as before`() = runTest {
+        val b = banc(position = null)
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = (1..5).map { pharmacie("$it", it * 100.0) }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 15.0, 0.0, 0.0), true)
+        b.e.ecrit("pharmacie"); advanceTimeBy(700); runCurrent()
+        assertEquals(5, b.carte.points[Couche.CATEGORIES]!!.size)
+        assertFalse(b.e.recherche.repliee.value)
+        assertNull(b.carte.margesCadre)
     }
 }

@@ -59,6 +59,23 @@ object Cadrage {
         return centre(ok, bas, largeur, hauteur, m, inclinaison, boite)
     }
 
+    /**
+     * La caméra qui pose [p] au milieu de la place libre ([marges]) au [zoom] donné, carte à plat, tournée de [cap] : un lieu
+     * montré au-dessus d'une feuille (RechercheSurCarte). Les marges sont prises telles quelles : même étroite, c'est
+     * la place libre qui compte, le point ne doit pas finir sous la feuille.
+     */
+    fun pose(p: PointGeo, zoom: Double, largeur: Double, hauteur: Double, marges: MargesCadre, cap: Double = 0.0): Camera {
+        if (!valide(p) || largeur <= 0 || hauteur <= 0) return Camera(p, zoom)
+        val m = marges
+        val monde = TUILE * 2.0.pow(zoom)
+        // Le point doit tomber à (viseX, viseY) : le centre de la caméra est décalé d'autant, en sens inverse.
+        val dx = (m.gauche + largeur - m.droite) / 2 - largeur / 2
+        val dy = (m.haut + hauteur - m.bas) / 2 - hauteur / 2
+        // Une carte tournée ([cap] : ce qui est en haut de l'écran) : le décalage de l'écran est ramené au sol.
+        val t = Math.toRadians(cap)
+        return Camera(PointGeo(lat(y(p.lat) - (dx * sin(t) + dy * cos(t)) / monde), lon(x(p.lon) - (dx * cos(t) - dy * sin(t)) / monde)), zoom)
+    }
+
     /** Où [p] tombe sur l'écran (dp, depuis le coin en haut à gauche) ; null derrière l'horizon. */
     fun projette(p: PointGeo, cam: Camera, largeur: Double, hauteur: Double, inclinaison: Double = 0.0): Pair<Double, Double>? {
         val monde = TUILE * 2.0.pow(cam.zoom)
