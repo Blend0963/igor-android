@@ -1,6 +1,11 @@
 package work.igor.explorer.ecrans.panneaux
 
-import androidx.compose.foundation.layout.Spacer
+import work.igor.explorer.ecrans.ui.*
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -48,9 +53,11 @@ fun piedPanneau(p: Panneau, etat: ExplorerEtat): (@Composable () -> Unit)? = whe
     else -> null
 }
 
-/** Le titre d'un panneau (croquis : 21 sp). */
+/** Le titre d'un panneau (croquis 172, « e-t ») : 24 sp ; [aDroite] : un mot discret au bout de la ligne (« Retour »). */
 @Composable
-fun TitrePanneau(t: String) {
-    Texte(t, Couleurs.texte, 21.sp)
-    Spacer(Modifier.height(10.dp))
+fun TitrePanneau(t: String, dessous: androidx.compose.ui.unit.Dp = 0.dp, aDroite: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(bottom = dessous), verticalAlignment = Alignment.CenterVertically) {
+        Texte(t, Couleurs.texte, 24.sp, Modifier.weight(1f), espacement = (-0.24).sp, lignes = 1, hauteurLigne = 27.6.sp)
+        aDroite?.invoke()
+    }
 }
