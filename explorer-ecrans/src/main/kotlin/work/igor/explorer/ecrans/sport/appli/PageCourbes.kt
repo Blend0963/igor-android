@@ -112,9 +112,9 @@ internal fun Courbes(d: SeanceDetail, points: List<work.igor.commun.explorer.Poi
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onRetour).padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
-                    TexteSport("‹", Color.White, 34.sp)
+                    TexteSport("‹", TeintesAppli.texte, 34.sp)
                 }
-                TexteSport("COURBES", Color.White, 36.sp, Modifier.weight(1f), lignes = 1)
+                TexteSport("COURBES", TeintesAppli.texte, 36.sp, Modifier.weight(1f), lignes = 1)
                 TexteSport(listOfNotNull(km?.let { "${Formats.km(it * 1000)} KM" }, Formats.duree(tS)).joinToString(" · "), TeintesAppli.or, 16.sp, lignes = 1)
             }
             // Le tracé et le point qui avance avec le curseur.
@@ -132,8 +132,8 @@ internal fun Courbes(d: SeanceDetail, points: List<work.igor.commun.explorer.Poi
                     drawCircle(TeintesAppli.menthe, 4.5.dp.toPx(), p(ou))
                 }
                 Column(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(10.dp)).background(TeintesAppli.fond.copy(alpha = 0.85f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    TexteCourant(Formats.duree(tS), Color.White, 13.sp)
-                    listOfNotNull(bpm?.let { "♥ $it" }, alt?.let { "${it.toInt()} m" }).takeIf { it.isNotEmpty() }?.let { TexteCourant(it.joinToString(" · "), Color.White, 13.sp) }
+                    TexteCourant(Formats.duree(tS), TeintesAppli.texte, 13.sp)
+                    listOfNotNull(bpm?.let { "♥ $it" }, alt?.let { "${it.toInt()} m" }).takeIf { it.isNotEmpty() }?.let { TexteCourant(it.joinToString(" · "), TeintesAppli.texte, 13.sp) }
                     pen.getOrNull(i)?.let { TexteCourant("pente ${String.format(Locale.FRANCE, "%.1f", it * 100)} %", TeintesAppli.pale, 13.sp) }
                 }
             }
@@ -167,7 +167,7 @@ internal fun Courbes(d: SeanceDetail, points: List<work.igor.commun.explorer.Poi
                 Box(Modifier.size(52.dp).clip(CircleShape).background(TeintesAppli.orange).clickable(role = Role.Button) {
                     if (!lecture && curseur >= 1f) curseur = 0f
                     lecture = !lecture
-                }, contentAlignment = Alignment.Center) { TexteSport(if (lecture) "❚❚" else "▶", Color.White, 20.sp) }
+                }, contentAlignment = Alignment.Center) { TexteSport(if (lecture) "❚❚" else "▶", TeintesAppli.texte, 20.sp) }
                 for (v in listOf(10, 60, 300)) Box(Modifier.padding(start = 8.dp)) { PuceSport("×$v", v == vitesse) { vitesse = v } }
                 Box(Modifier.weight(1f))
                 TexteCourant("rejouer la sortie", TeintesAppli.sourd, 13.sp, lignes = 1)
@@ -220,9 +220,9 @@ internal fun PageRenommer(appli: EtatAppliSport, moteur: MoteurAppliSport, o: Se
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { appli.vueSeance.value = VueSeance.FICHE }.padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
-                    TexteSport("‹", Color.White, 34.sp)
+                    TexteSport("‹", TeintesAppli.texte, 34.sp)
                 }
-                TexteSport("RENOMMER", Color.White, 36.sp, Modifier.weight(1f), lignes = 1)
+                TexteSport("RENOMMER", TeintesAppli.texte, 36.sp, Modifier.weight(1f), lignes = 1)
             }
             Section("Nom")
             val forme = RoundedCornerShape(14.dp)

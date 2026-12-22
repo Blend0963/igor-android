@@ -126,13 +126,13 @@ internal fun SetsDuCasier(appli: EtatAppliSport, onOuvre: (SetMateriel?) -> Unit
     val sets by appli.sets.collectAsState()
     val materiel by appli.materiel.collectAsState()
     Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        TexteSport("SETS", TeintesAppli.or, 14.sp, Modifier.weight(1f))
+        work.igor.explorer.ecrans.sport.Etiquette("SETS", Modifier.weight(1f))
         if (sets.size < SetMateriel.MAX && materiel.any { !it.retire }) TexteSport("+ SET", TeintesAppli.orange, 15.sp, Modifier.clickable(role = Role.Button) { onOuvre(null) }.padding(6.dp))
     }
     if (sets.isEmpty()) TexteCourant("Un set réunit ce que vous portez ensemble (« Trail long » : chaussures, sac, bâtons). Sans set, Igor compte un objet par place, le plus récent du sport.", TeintesAppli.pale, 13.sp)
     for (s in sets) Panneau(Modifier.fillMaxWidth().padding(bottom = 6.dp), bord = if (s.parDefaut) TeintesAppli.menthe else TeintesAppli.trait, onClick = { onOuvre(s) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TexteSport(s.nom.uppercase(), Color.White, 16.sp, Modifier.weight(1f), lignes = 1)
+            TexteSport(s.nom.uppercase(), TeintesAppli.texte, 16.sp, Modifier.weight(1f), lignes = 1)
             TexteCourant(listOfNotNull(s.sport.nom, "${s.objets.size} objet${if (s.objets.size > 1) "s" else ""}", if (s.parDefaut) "par défaut" else null).joinToString(" · "),
                 if (s.parDefaut) TeintesAppli.menthe else TeintesAppli.pale, 13.sp, lignes = 1)
         }
@@ -226,13 +226,13 @@ internal fun EquipementDeLaSeance(appli: EtatAppliSport, moteur: MoteurAppliSpor
     Panneau(Modifier.fillMaxWidth().padding(top = 12.dp), onClick = { ouvert = !ouvert }) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TexteSport("ÉQUIPEMENT", TeintesAppli.or, 14.sp, Modifier.weight(1f))
+                work.igor.explorer.ecrans.sport.Etiquette("ÉQUIPEMENT", Modifier.weight(1f))
                 TexteSport(if (ouvert) "‹" else "›", TeintesAppli.pale, 18.sp)
             }
             val nomSet = lu.set?.let { id -> sets.firstOrNull { it.id == id }?.nom }
             TexteCourant(listOfNotNull(nomSet, lu.source.dit).joinToString(" · "), TeintesAppli.pale, 13.sp)
             val noms = lu.objets.mapNotNull { id -> materiel.firstOrNull { it.id == id }?.nom }
-            TexteCourant(if (noms.isEmpty()) "Aucun objet compté." else noms.joinToString(", "), Color.White, 15.sp)
+            TexteCourant(if (noms.isEmpty()) "Aucun objet compté." else noms.joinToString(", "), TeintesAppli.texte, 15.sp)
         }
     }
     if (!ouvert) return

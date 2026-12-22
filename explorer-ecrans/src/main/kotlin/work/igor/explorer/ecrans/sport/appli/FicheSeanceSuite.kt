@@ -67,7 +67,7 @@ internal fun SuiteFiche(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
             val record = ici != null && p.meilleur != null && ici.tempsS <= p.meilleur!!.tempsS
             Panneau(Modifier.fillMaxWidth().padding(bottom = 6.dp), bord = if (record) TeintesAppli.menthe else TeintesAppli.trait) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TexteSport(p.longueurM?.let { "${Formats.km(it)} KM" } ?: "PORTION", Color.White, 16.sp, Modifier.weight(1f), lignes = 1)
+                    TexteSport(p.longueurM?.let { "${Formats.km(it)} KM" } ?: "PORTION", TeintesAppli.texte, 16.sp, Modifier.weight(1f), lignes = 1)
                     TexteCourant(listOfNotNull(ici?.let { Formats.duree(it.tempsS) }, if (record) "record" else p.meilleur?.let { "meilleur ${Formats.duree(it.tempsS)}" },
                         "${p.passages.size} passage${if (p.passages.size > 1) "s" else ""}").joinToString(" · "), if (record) TeintesAppli.menthe else TeintesAppli.pale, 13.sp, lignes = 1)
                 }
@@ -92,12 +92,12 @@ private fun TousLesChiffres(l: List<Pair<String, String>>) {
     Panneau(Modifier.fillMaxWidth().padding(top = 12.dp), onClick = { ouvert = !ouvert }) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TexteSport("TOUS LES CHIFFRES", TeintesAppli.or, 14.sp, Modifier.weight(1f))
+                work.igor.explorer.ecrans.sport.Etiquette("TOUS LES CHIFFRES", Modifier.weight(1f))
                 TexteSport(if (ouvert) "‹" else "›", TeintesAppli.pale, 18.sp)
             }
             if (ouvert) for ((t, v) in l) Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 TexteCourant(t, TeintesAppli.pale, 14.sp, Modifier.weight(1f), lignes = 1)
-                TexteCourant(v, Color.White, 14.sp, lignes = 1)
+                TexteCourant(v, TeintesAppli.texte, 14.sp, lignes = 1)
             }
         }
     }
