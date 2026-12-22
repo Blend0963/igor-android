@@ -14,6 +14,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -91,7 +94,8 @@ class Matiere(val fond: Color, val bosseHaut: Color, val bosseBas: Color, val cr
         internal val sombre get() = ombre
     }
     /** Le dégradé du relief, du coin éclairé (haut gauche) au coin à l'ombre. */
-    val bosse: Brush get() = Brush.linearGradient(listOf(bosseHaut, bosseBas))
+    /** Le dégradé du relief, à 145° comme `--bosse` du croquis 175 (et non d'un coin à l'autre). */
+    val bosse: Brush get() = degradeEnBiais(145f, bosseHaut, bosseBas)
 }
 
 /** Le pinceau uni du fond d'un écran. Pour le fond complet, avec ses deux lueurs, voir [fondIgor]. */
@@ -115,6 +119,17 @@ fun Modifier.fondIgor(matiere: Matiere, large: Boolean = false): Modifier = draw
     } else {
         lueur(matiere.lueurHaut, 0f, size.height * 0.26f, size.width * 0.75f, size.height * 0.36f)
         lueur(matiere.lueurBas, size.width, size.height * 0.78f, size.width * 0.80f, size.height * 0.40f)
+    }
+}
+
+/** Un dégradé linéaire à l'angle CSS [degres] (0° vers le haut, 90° vers la droite), de bord à bord comme en CSS. */
+fun degradeEnBiais(degres: Float, debut: Color, fin: Color): Brush = object : ShaderBrush() {
+    override fun createShader(size: Size): Shader {
+        val a = Math.toRadians(degres.toDouble())
+        val vx = kotlin.math.sin(a).toFloat(); val vy = -kotlin.math.cos(a).toFloat()
+        val demi = (kotlin.math.abs(vx) * size.width + kotlin.math.abs(vy) * size.height) / 2
+        val c = Offset(size.width / 2, size.height / 2)
+        return LinearGradientShader(Offset(c.x - vx * demi, c.y - vy * demi), Offset(c.x + vx * demi, c.y + vy * demi), listOf(debut, fin))
     }
 }
 
