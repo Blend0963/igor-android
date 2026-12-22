@@ -430,7 +430,7 @@ private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
 private fun Refus(message: String, onFerme: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(bottom = 18.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
-            Modifier.verre(16.dp, allume = Couleurs.ambre)
+            Modifier.verre(16.dp, allume = Couleurs.ambre, dense = true)
                 .cible("Fermer le message", onClick = onFerme).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

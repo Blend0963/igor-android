@@ -190,7 +190,14 @@ private fun DrawScope.contour(rayon: Float, dx: Float = 0f, dy: Float = 0f, rent
  * liseré teinté, reflet qui suit l'arrondi du haut, ombre douce et lueur autour. Les valeurs sont celles de `.tu.on`.
  * Rien de flou ni d'animé : la même matière tient sur l'autoradio. Les ombres débordent de la carte.
  */
-fun Modifier.verre(rayon: Dp = 20.dp, allume: Color? = null, matiere: Matiere = Matiere.Igor): Modifier {
+fun Modifier.verre(
+    rayon: Dp = 20.dp, allume: Color? = null, matiere: Matiere = Matiere.Igor,
+    /**
+     * Un verre FUMÉ DENSE : la plaque allumée est posée sur le fond uni de la matière. Pour une pièce qui flotte par-dessus
+     * d'autres écritures (bandeau, encart) là où rien n'est flouté derrière elle : sans cela, on lirait à travers.
+     */
+    dense: Boolean = false,
+): Modifier {
     val forme = RoundedCornerShape(rayon)
     return this
         .drawBehind {
@@ -210,6 +217,7 @@ fun Modifier.verre(rayon: Dp = 20.dp, allume: Color? = null, matiere: Matiere = 
         .clip(forme)
         .then(if (allume == null) Modifier.background(matiere.bosse) else Modifier.drawBehind {
             // Le voile blanc de la plaque, à 160° (de haut en bas, un peu vers la droite).
+            if (dense) drawRect(matiere.fond)
             val vx = 0.342f; val vy = 0.940f
             val demi = (vx * size.width + vy * size.height) / 2
             val c = Offset(size.width / 2, size.height / 2)

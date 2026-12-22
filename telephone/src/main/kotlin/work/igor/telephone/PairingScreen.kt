@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -110,13 +108,9 @@ fun PairingView(
                 Spacer(Modifier.height(10.dp))
                 if (state is PairingState.Error) Text(state.message, style = text.copy(color = IgorColors.ambre, fontSize = 15.sp, textAlign = TextAlign.Center))
                 Spacer(Modifier.height(16.dp))
-                Button(
-                    enabled = !busy && address.isNotBlank() && code.isNotBlank(),
-                    onClick = onSubmit,
-                    shape = RoundedCornerShape(23.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = IgorColors.texte, contentColor = IgorColors.fond),
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                ) { Text("Appairer", style = text.copy(color = IgorColors.fond, fontWeight = FontWeight.Medium)) }
+                // Croquis 175 : LE bouton plein de l'écran, ambre et en relief.
+                work.igor.telephone.coeur.Bouton("Appairer", onSubmit, Modifier.fillMaxWidth(), work.igor.telephone.coeur.SorteBouton.PRINCIPAL,
+                    actif = !busy && address.isNotBlank() && code.isNotBlank())
             }
         }
     } }

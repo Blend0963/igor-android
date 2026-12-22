@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.pleinAmbre
+import work.igor.voiture.ecrans.ENCRE_AMBRE
 import work.igor.voiture.ecrans.relief
 import work.igor.theme.creux
 import work.igor.theme.verre
@@ -247,7 +249,7 @@ internal fun BoutonMicro(onVoix: () -> Unit) {
 private fun Champ(etat: EtatChercher, modifier: Modifier) {
     val forme = RoundedCornerShape(14.dp)
     Row(
-        modifier.creux(14.dp).border(1.5.dp, Couleurs.cyan.copy(alpha = 0.7f), forme)
+        modifier.creux(14.dp).border(1.dp, Couleurs.cyan.copy(alpha = 0.42f), forme)
             .cible("Champ de recherche", onClick = etat::rouvreClavier).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -383,14 +385,14 @@ private fun RowScope.Cle(t: Touche, clavier: EtatClavier, motValider: String, on
     val forme = RoundedCornerShape(10.dp)
     Box(
         Modifier.weight(largeur).fillMaxHeight()
-            .then(if (valider) Modifier.relief(10.dp).background(Couleurs.cyan) else Modifier.verre(10.dp, allume = if (allumee) Couleurs.cyan else null))
+            .then(if (valider) Modifier.pleinAmbre(10.dp) else Modifier.verre(10.dp, allume = if (allumee) Couleurs.cyan else null))
             .cible(nom, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         when (t) {
             Touche.Majuscule -> PictoTrace(TracesRoute.MAJUSCULE, if (allumee) Couleurs.cyan else Couleurs.texte, 22.dp)
             Touche.Effacer -> PictoTrace(TracesRoute.EFFACER, Couleurs.texte, 22.dp)
-            else -> Texte(mot, if (t is Touche.Lettre) 22 else 15, if (valider) Couleurs.fond else if (t == Touche.Espace) Couleurs.pale else Couleurs.texte,
+            else -> Texte(mot, if (t is Touche.Lettre) 22 else 15, if (valider) ENCRE_AMBRE else if (t == Touche.Espace) Couleurs.pale else Couleurs.texte,
                 if (valider) FontWeight.Medium else FontWeight.Normal, lignes = 1, centre = true)
         }
     }

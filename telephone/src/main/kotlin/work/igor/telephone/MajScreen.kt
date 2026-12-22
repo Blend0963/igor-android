@@ -2,6 +2,7 @@ package work.igor.telephone
 
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
+import work.igor.telephone.coeur.plein
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -821,17 +822,18 @@ private fun Puce(texte: String, ambre: Boolean = false) = Text(texte, style = st
 private fun Bouton(texte: String, onClick: () -> Unit, clair: Boolean = false, sourd: Boolean = false, actif: Boolean = true, petit: Boolean = false) {
     Box(Modifier.heightIn(min = 48.dp).clickable(enabled = actif, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(texte, style = style.copy(fontSize = if (petit) 14.sp else 15.sp, fontWeight = if (clair) FontWeight.Medium else FontWeight.Normal,
-            color = when { clair -> IgorColors.fond; !actif || sourd -> IgorColors.sourd; else -> IgorColors.texte }),
-            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (clair) IgorColors.texte.copy(alpha = if (actif) 1f else .5f) else IgorColors.carte2)
+            color = when { clair && actif -> work.igor.theme.Teintes.encre; !actif || sourd -> IgorColors.sourd; else -> IgorColors.texte }),
+            // Croquis 175 : le bouton de l'écran est plein, ambre et en relief ; les autres sortent de la matière.
+            modifier = (if (clair && actif) Modifier.plein(20.dp) else Modifier.verre(20.dp))
                 .padding(horizontal = if (petit) 13.dp else 15.dp, vertical = if (petit) 7.dp else 9.dp))
     }
 }
 
 @Composable
 private fun Large(texte: String, onClick: () -> Unit, clair: Boolean = true) {
-    Box(Modifier.padding(top = if (clair) 0.dp else 8.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(if (clair) IgorColors.texte else Color.Transparent)
+    Box(Modifier.padding(top = if (clair) 0.dp else 8.dp).fillMaxWidth().heightIn(min = 48.dp).then(if (clair) Modifier.plein(16.dp) else Modifier.clip(RoundedCornerShape(16.dp)))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 15.dp, vertical = 13.dp), contentAlignment = Alignment.Center) {
-        Text(texte, style = style.copy(fontSize = 16.sp, fontWeight = if (clair) FontWeight.Medium else FontWeight.Normal, color = if (clair) IgorColors.fond else IgorColors.pale))
+        Text(texte, style = style.copy(fontSize = 16.sp, fontWeight = if (clair) FontWeight.Medium else FontWeight.Normal, color = if (clair) work.igor.theme.Teintes.encre else IgorColors.pale))
     }
 }
 

@@ -89,14 +89,14 @@ internal fun PhraseIgor(t: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Un bouton de panneau (.btn, 62 dp ; .btn.main : teinté de l'accent, turquoise). */
+/** Un bouton de panneau (62 dp) ; [principal] : LE bouton plein du panneau, en ambre et en relief (croquis 175). */
 @Composable
-internal fun BoutonPanneau(nom: String, picto: String, modifier: Modifier = Modifier, principal: Boolean = false, k: Color = Couleurs.accent, onClick: () -> Unit) {
+internal fun BoutonPanneau(nom: String, picto: String, modifier: Modifier = Modifier, principal: Boolean = false, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     // Croquis 107 : l'action principale est pleine, son encre lisible dessus.
-    val c = if (principal) Couleurs.encreSur(k) else Couleurs.texte
+    val c = if (principal) Color(0xFF1A1408) else Couleurs.texte
     Column(
-        modifier.height(62.dp).then(if (principal) Modifier.clip(forme).background(k) else Modifier.verre(14.dp)).clickable(role = Role.Button, onClick = onClick),
+        modifier.height(62.dp).then(if (principal) Modifier.plein(14.dp).clip(forme) else Modifier.verre(14.dp)).clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Picto(picto, if (principal) c else Couleurs.pale, 20.dp)

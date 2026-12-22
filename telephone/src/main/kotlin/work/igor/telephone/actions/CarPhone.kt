@@ -2,6 +2,7 @@ package work.igor.telephone.actions
 
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
+import work.igor.telephone.coeur.plein
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -140,8 +141,8 @@ fun CarPhoneView(ui: CarPhoneUi, actions: CarPhoneActions) {
                     Text("Appeler $name ?", style = style.copy(fontSize = 30.sp, fontWeight = FontWeight.Medium))
                     if (name != number) Text(number, style = style.copy(color = IgorColors.pale, fontSize = 18.sp), modifier = Modifier.padding(top = 4.dp))
                     Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Big("Annuler", IgorColors.carte2, IgorColors.texte, actions.onCancel)
-                        Big("Appeler", IgorColors.texte, IgorColors.fond, actions.onConfirm)
+                        Big("Annuler", Sorte.NEUTRE, actions.onCancel)
+                        Big("Appeler", Sorte.PLEIN, actions.onConfirm)
                     }
                 }
             }
@@ -158,14 +159,14 @@ private fun CallCard(call: CallInfo?, actions: CarPhoneActions) {
                 Text("Appel entrant", style = style.copy(color = IgorColors.pale, fontSize = 15.sp))
                 Text(who ?: "Numéro masqué", style = style.copy(fontSize = 28.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Big("Répondre", IgorColors.texte, IgorColors.fond, actions.onAnswer, Modifier.weight(1f))
-                    Big("Raccrocher", IgorColors.rouge, IgorColors.texte, actions.onHangUp, Modifier.weight(1f))
+                    Big("Répondre", Sorte.PLEIN, actions.onAnswer, Modifier.weight(1f))
+                    Big("Raccrocher", Sorte.DANGER, actions.onHangUp, Modifier.weight(1f))
                 }
             }
             CallStatus.InCall -> {
                 Text("En communication", style = style.copy(color = IgorColors.pale, fontSize = 15.sp))
                 Text(who ?: "Appel en cours", style = style.copy(fontSize = 28.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Big("Raccrocher", IgorColors.rouge, IgorColors.texte, actions.onHangUp, Modifier.padding(top = 12.dp).fillMaxWidth())
+                Big("Raccrocher", Sorte.DANGER, actions.onHangUp, Modifier.padding(top = 12.dp).fillMaxWidth())
             }
             else -> Text(if (call == null) "Téléphone : lecture…" else "Aucun appel", style = style.copy(color = IgorColors.pale, fontSize = 18.sp), modifier = Modifier.padding(vertical = 6.dp))
         }
@@ -179,9 +180,9 @@ private fun MediaCard(media: MediaInfo?, actions: CarPhoneActions) {
         Text(listOfNotNull(media?.artist, media?.app).joinToString(" · ").ifEmpty { " " }, style = style.copy(color = IgorColors.pale, fontSize = 14.sp),
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Big("Précédent", IgorColors.carte2, IgorColors.texte, { actions.onMedia(MediaCommand.Previous) }, Modifier.weight(1f), small = true)
-            Big(if (media?.playing == true) "Pause" else "Lecture", IgorColors.texte, IgorColors.fond, { actions.onMedia(MediaCommand.Toggle) }, Modifier.weight(1f), small = true)
-            Big("Suivant", IgorColors.carte2, IgorColors.texte, { actions.onMedia(MediaCommand.Next) }, Modifier.weight(1f), small = true)
+            Big("Précédent", Sorte.NEUTRE, { actions.onMedia(MediaCommand.Previous) }, Modifier.weight(1f), small = true)
+            Big(if (media?.playing == true) "Pause" else "Lecture", Sorte.ALLUME, { actions.onMedia(MediaCommand.Toggle) }, Modifier.weight(1f), small = true)
+            Big("Suivant", Sorte.NEUTRE, { actions.onMedia(MediaCommand.Next) }, Modifier.weight(1f), small = true)
         }
     }
 }
@@ -204,10 +205,20 @@ private fun Entry(title: String, detail: String, warn: Boolean = false, onClick:
     }
 }
 
+/** Ce qu'est un gros bouton (croquis 175) : en relief, LE bouton plein ambre, allumé (verre ambre : la musique joue), ou le danger en verre rouge. */
+private enum class Sorte { NEUTRE, PLEIN, ALLUME, DANGER }
+
 @Composable
-private fun Big(label: String, bg: Color, fg: Color, onClick: () -> Unit, modifier: Modifier = Modifier, small: Boolean = false) {
+private fun Big(label: String, sorte: Sorte, onClick: () -> Unit, modifier: Modifier = Modifier, small: Boolean = false) {
+    val fg = when (sorte) { Sorte.NEUTRE -> IgorColors.texte; Sorte.PLEIN -> work.igor.theme.Teintes.encre; Sorte.ALLUME -> IgorColors.ambre; Sorte.DANGER -> work.igor.theme.Teintes.rougeClair }
+    val matiere = when (sorte) {
+        Sorte.NEUTRE -> Modifier.verre(18.dp)
+        Sorte.PLEIN -> Modifier.plein(18.dp)
+        Sorte.ALLUME -> Modifier.verre(18.dp, allume = IgorColors.ambre)
+        Sorte.DANGER -> Modifier.verre(18.dp, allume = IgorColors.rouge)
+    }
     Box(modifier.height(if (small) 56.dp else 72.dp).widthIn(min = if (small) 0.dp else 150.dp)
-        .clip(RoundedCornerShape(18.dp)).background(bg).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        .then(matiere).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Text(label, style = style.copy(color = fg, fontSize = if (small) 17.sp else 22.sp, fontWeight = FontWeight.Medium), maxLines = 1)
     }
 }

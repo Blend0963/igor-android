@@ -101,7 +101,7 @@ private fun BandeLecture(e: EtapeMessage, onArreter: () -> Unit) {
     // Posée juste au-dessus de la rangée des lanceurs (72 + marges), qui restent à portée pendant la lecture.
     Box(Modifier.fillMaxSize().padding(bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
-            Modifier.widthIn(max = 640.dp).verre(16.dp, allume = Couleurs.violet)
+            Modifier.widthIn(max = 640.dp).verre(16.dp, allume = Couleurs.violet, dense = true)
                 .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

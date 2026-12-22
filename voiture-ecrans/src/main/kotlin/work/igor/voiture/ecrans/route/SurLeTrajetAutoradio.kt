@@ -165,11 +165,12 @@ fun FenetreSurLeTrajet(
 private fun PuceGenre(g: GenreAutoradio, choisie: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     Column(
-        modifier.height(64.dp).relief(14.dp).then(if (choisie) Modifier.background(Couleurs.cyan) else Modifier).cible(g.nom, onClick = onClick).padding(horizontal = 6.dp),
+        // Croquis 175 : la puce choisie est un verre allumé (comme les tris des stations), plus un aplat.
+        modifier.height(64.dp).then(if (choisie) Modifier.verre(14.dp, allume = Couleurs.cyan) else Modifier.relief(14.dp)).cible(g.nom, onClick = onClick).padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        val k = if (choisie) Couleurs.fond else Couleurs.texte
-        if (g.trace != null) PictoTrace(g.trace, if (choisie) Couleurs.fond else Couleurs.ambre, 18.dp)
+        val k = if (choisie) Couleurs.cyan else Couleurs.texte
+        if (g.trace != null) PictoTrace(g.trace, if (choisie) Couleurs.cyan else Couleurs.ambre, 18.dp)
         Texte(g.nom, 16, k, lignes = 1)
     }
 }
