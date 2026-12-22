@@ -30,6 +30,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import work.igor.voiture.ecrans.CIBLE
+import work.igor.voiture.ecrans.styleTexte
+import work.igor.voiture.ecrans.verreBouton
+import work.igor.voiture.ecrans.lanceurs.ROUGE_IGOR
+import work.igor.theme.verre
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Texte
@@ -107,9 +115,9 @@ fun BarreGps(vue: VueBoutons, onAction: (ActionBouton) -> Unit, modifier: Modifi
     if (!vue.visible || vue.boutons.isEmpty()) return
     BoxWithConstraints(modifier.fillMaxWidth().height(TailleBarreGps.HAUTEUR)) {
         val n = vue.boutons.size
-        val tient = maxWidth >= CIBLE * n + 4.dp * (n - 1)
+        val tient = maxWidth >= CIBLE * n + 6.dp * (n - 1)
         val rangee = if (tient) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState())
-        Row(rangee.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(rangee.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (b in vue.boutons) {
                 val m = if (tient) Modifier.weight(1f) else Modifier.width(CIBLE + 8.dp)
                 BoutonGps(b, vue.noms, m.fillMaxHeight()) { b.action?.let(onAction) }
@@ -120,25 +128,32 @@ fun BarreGps(vue: VueBoutons, onAction: (ActionBouton) -> Unit, modifier: Modifi
 
 @Composable
 private fun BoutonGps(b: VueBouton, nomVisible: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(12.dp)
+    // « .c-act .c-b » du croquis 172 : du verre de bouton (rayon 14), le pictogramme clair ; éteint : presque rien ;
+    // « Stop » : le rouge plein ; une voix ou un favori allumé garde l'ambre de son état.
+    val forme = RoundedCornerShape(14.dp)
+    val rouge = b.actif && b.accent == AccentBouton.Rouge
     val k: Color? = when {
         !b.actif -> null
-        b.accent == AccentBouton.Rouge -> Couleurs.rouge
         b.accent == AccentBouton.Allume -> Couleurs.ambre
         b.accent == AccentBouton.Waze -> Couleurs.cyan
         else -> null
     }
-    val couleur = if (!b.actif) Couleurs.sourd else k ?: Couleurs.texte
+    val couleur = if (!b.actif) Couleurs.sourd else if (rouge) Color.White else k ?: Couleurs.texte
     val nom = nomBouton(b)
+    val fond = when {
+        !b.actif -> Modifier.clip(forme).background(Color.White.copy(alpha = 0.025f)).border(1.dp, Color.White.copy(alpha = 0.09f), forme)
+        rouge -> Modifier.clip(forme).background(Brush.verticalGradient(ROUGE_IGOR))
+        k != null && b.bouton != Bouton.Waze -> Modifier.verre(14.dp, allume = k)
+        else -> Modifier.verreBouton(14.dp)
+    }
     Column(
-        modifier.clip(forme).background(if (k != null && b.bouton != Bouton.Waze) Couleurs.teinte(k, 0.12f) else Couleurs.carte2)
-            .border(1.dp, Couleurs.trait, forme).cible(nom, b.actif, onClick).padding(horizontal = 2.dp, vertical = 6.dp),
+        modifier.then(fond).cible(nom, b.actif, onClick).padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        PictoTrace(TracesRoute.duBouton(b.picto), if (!b.actif) Couleurs.sourd else k ?: Couleurs.pale, 22.dp)
+        PictoTrace(TracesRoute.duBouton(b.picto), couleur, 22.dp)
         if (nomVisible) {
-            Spacer(Modifier.height(3.dp))
-            Texte(nom, 13, couleur, FontWeight.Medium, lignes = 1, centre = true)
+            Spacer(Modifier.height(4.dp))
+            Text(nom, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, couleur, FontWeight.Medium, centre = true).copy(fontSize = 13.5.sp))
         }
     }
 }

@@ -66,11 +66,11 @@ object PiecesEnRoulant {
 @Composable
 internal fun RangeeEnRoulant(boutons: List<BoutonRoulant>, onGeste: (GesteRoulant) -> Unit, modifier: Modifier = Modifier, hauteur: androidx.compose.ui.unit.Dp = 72.dp) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val forme = RoundedCornerShape(14.dp)
+        val forme = RoundedCornerShape(32.dp)
         boutons.forEach { b ->
             val k = if (b.geste is GesteRoulant.Agir) Couleurs.ambre else Couleurs.texte
             Row(
-                Modifier.weight(1f).height(hauteur).clip(forme).background(Couleurs.carte2).border(1.5.dp, k.copy(alpha = 0.6f), forme)
+                Modifier.weight(1f).height(hauteur).clip(forme).background(Couleurs.carte2).border(1.dp, k.copy(alpha = 0.5f), forme)
                     .cible(b.libelle, onClick = { onGeste(b.geste) }).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {

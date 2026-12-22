@@ -42,16 +42,22 @@ class SpecEcouteAutoradioTest {
     }
 
     @Test fun `la zone monte d un cran pour repondre, jamais au-dela`() {
-        assertEquals(72, s.hauteurZone(SorteZone.Ecoute, 1, proche = false))
-        assertEquals(72, s.hauteurZone(SorteZone.Reflechit, 1, proche = false))
-        val une = s.hauteurZone(SorteZone.Repond, 1, proche = false)
+        // Croquis 172, planche C : la rangée fait 76 (88 moins la marge de 12) ; la réponse d'une ligne monte à 92
+        // (« Arrêter » sur la même rangée) ; avec des boutons en plus ou trois lignes, « Arrêter » passe dessous.
+        assertEquals(76, s.hauteurZone(SorteZone.Ecoute, 1, proche = false))
+        assertEquals(76, s.hauteurZone(SorteZone.Reflechit, 1, proche = false))
+        assertEquals(92, s.hauteurZone(SorteZone.Repond, 1, proche = false))
+        assertTrue(s.reponseEnRang(1, boutons = false))
+        assertFalse(s.reponseEnRang(1, boutons = true))
+        assertFalse(s.reponseEnRang(3, boutons = false))
+        val une = s.hauteurZone(SorteZone.Repond, 1, proche = false, boutons = true)
         val trois = s.hauteurZone(SorteZone.Repond, 3, proche = false)
         assertTrue(une in 120..160)
         assertTrue(trois > une)
         // 600 de haut, moins le bandeau (60), les marges, la vitesse (≈ 130) et la manoeuvre (≈ 130) : la zone n'y va jamais.
         assertTrue(trois <= s.HAUTEUR_MAX)
-        // À moins de 300 m d'une manoeuvre, la zone redescend à une rangée.
-        assertEquals(72, s.hauteurZone(SorteZone.Repond, 3, proche = true))
+        // À moins de 300 m d'une manoeuvre, la zone redescend à une rangée (92, celle de la réponse).
+        assertEquals(92, s.hauteurZone(SorteZone.Repond, 3, proche = true))
     }
 
     @Test fun `la distance de la manoeuvre`() {
@@ -100,8 +106,8 @@ class SpecEcouteAutoradioTest {
     }
 
     @Test fun `la tuile Parler a Igor, d ou la zone part`() {
-        // Huit tuiles sur 996 dp (1024 moins les marges), 10 dp entre deux.
-        assertEquals(115.75f, s.largeurTuile(996f, 8), 0.01f)
-        assertEquals(996f, s.largeurTuile(996f, 1), 0.01f)
+        // Huit tuiles sur 1000 dp (1024 moins les marges de 12), 8 dp entre deux (croquis 172).
+        assertEquals(118f, s.largeurTuile(1000f, 8), 0.01f)
+        assertEquals(1000f, s.largeurTuile(1000f, 1), 0.01f)
     }
 }

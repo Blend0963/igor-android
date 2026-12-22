@@ -259,4 +259,10 @@ class ReglesTest {
         assertEquals(tel, Regles.musique(null, tel))
         assertNull(Regles.musique(null, null))
     }
+
+    @Test fun `le mot de la prochaine echeance suit son etat`() {
+        assertEquals("rien d'urgent", Regles.motEcheance(EtatEcheance.Ok))
+        assertEquals("bientôt", Regles.motEcheance(EtatEcheance.Bientot))
+        assertEquals("dépassée", Regles.motEcheance(EtatEcheance.Depasse))
+    }
 }

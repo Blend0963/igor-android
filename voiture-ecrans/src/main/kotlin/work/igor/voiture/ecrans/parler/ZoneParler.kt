@@ -45,6 +45,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import kotlinx.coroutines.launch
 import work.igor.voiture.ecrans.Couleurs
+import work.igor.voiture.ecrans.styleEtiquette
+import work.igor.voiture.ecrans.verreBouton
+import work.igor.voiture.ecrans.lanceurs.ROUGE_IGOR
+import work.igor.theme.melange
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.LocalContexteEcoute
 import work.igor.voiture.ecrans.Oeil
@@ -90,23 +97,28 @@ fun ZoneParler(
     }
     val arreter = { ctx.onFin(S.motFin(sorte)); onArreter() }
     val lignes = S.lignesReponse(ctx.enRoulant)
-    val haut by animateDpAsState(S.hauteurZone(sorte, lignes, ctx.manoeuvreProche).dp, tween(S.duree(S.MONTE_MS, reduits)), label = "hauteur")
+    val repond = etat as? EtatParler.Repond
+    val boutons = repond != null && (repond.deezer != null || PiecesEnRoulant.boutons(repond.pieces).isNotEmpty())
+    val haut by animateDpAsState(S.hauteurZone(sorte, lignes, ctx.manoeuvreProche, boutons).dp, tween(S.duree(S.MONTE_MS, reduits)), label = "hauteur")
 
-    BoxWithConstraints(modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, bottom = 10.dp), contentAlignment = Alignment.BottomStart) {
+    BoxWithConstraints(modifier.fillMaxSize().padding(start = S.MARGE.dp, end = S.MARGE.dp, bottom = S.MARGE.dp), contentAlignment = Alignment.BottomStart) {
         val tuile = S.largeurTuile(maxWidth.value, ctx.tuiles).dp
-        val forme = RoundedCornerShape(16.dp)
-        val (fond, bord) = when {
-            sorte == SorteZone.Echec || (etat as? EtatParler.Ecoute)?.micro?.faible == true -> Couleurs.teinte(Couleurs.ambre, 0.16f) to Couleurs.ambre
-            sorte == SorteZone.Reflechit -> Couleurs.teinte(Couleurs.ambre, 0.10f) to Couleurs.ambre.copy(alpha = 0.7f)
-            sorte == SorteZone.Repond -> Couleurs.carte.copy(alpha = 0.94f) to Couleurs.rouge.copy(alpha = 0.7f)
-            sorte == SorteZone.Musique -> Couleurs.teinte(Couleurs.bleu, 0.14f) to Couleurs.bleu.copy(alpha = 0.7f)
-            else -> Couleurs.teinte(Couleurs.rouge, 0.16f) to Couleurs.rouge
+        val forme = RoundedCornerShape(20.dp)
+        val faible = (etat as? EtatParler.Ecoute)?.micro?.faible == true
+        // « .c-zi » du croquis 172 : pendant l'écoute, le verre teinté de rouge (30 % puis 14 %) liseré de rouge ; pour
+        // répondre, le verre sombre liseré de rouge. L'ambre dit « en cours » ou « je vous entends mal », le bleu la musique.
+        val k = when {
+            sorte == SorteZone.Echec || faible || sorte == SorteZone.Reflechit -> Couleurs.ambre
+            sorte == SorteZone.Musique -> Couleurs.bleu
+            else -> Couleurs.rouge
         }
+        val fond = if (sorte == SorteZone.Repond) Brush.verticalGradient(VERRE_REPONSE)
+            else Brush.verticalGradient(listOf(melange(k, FOND_ZONE, 0.30f), melange(k, FOND_ZONE, 0.14f)))
         val annule = S.appui(sorte) == AppuiZone.Annuler
         Box(
             Modifier.width(lerp(tuile, maxWidth, etire.value.coerceAtLeast(0f))).height(haut)
                 .graphicsLayer { alpha = opacite.value }
-                .clip(forme).background(fond).border(1.5.dp, bord, forme)
+                .clip(forme).background(fond).border(1.5.dp, k.copy(alpha = if (sorte == SorteZone.Repond) 0.6f else 0.75f), forme)
                 // Le doigt sur la zone pendant l'écoute ou la réflexion : annulé ; pendant la réponse, rien.
                 .let { if (annule && !fermeture) it.clickable(interactionSource = null, indication = null, onClickLabel = "Annuler", onClick = arreter) else it },
         ) {
@@ -116,7 +128,7 @@ fun ZoneParler(
                     is EtatParler.Ecoute -> RangEcoute(etat, musiqueJouait, onMusique, onEnvoyer, arreter)
                     is EtatParler.Musique -> RangMusique(etat, reduits, arreter)
                     is EtatParler.Reflechit -> RangReflechit(etat, reduits, arreter)
-                    is EtatParler.Repond -> if (ctx.manoeuvreProche) RangReponseCourte(etat, arreter)
+                    is EtatParler.Repond -> if (ctx.manoeuvreProche || S.reponseEnRang(lignes, boutons)) RangReponse(etat, arreter)
                         else BlocReponse(etat, lignes, fermeture, onDeezer, onPiece, arreter)
                     is EtatParler.Echec -> RangEchec(etat, arreter)
                 }
@@ -125,96 +137,123 @@ fun ZoneParler(
     }
 }
 
-/** La rangée d'une hauteur (72) : contenu à gauche, Arrêter à droite. */
+/** Le dessous du verre de la zone (« #1b1516 » du croquis) et le verre sombre de la réponse. */
+private val FOND_ZONE = Color(0xFF1B1516)
+private val VERRE_REPONSE = listOf(melange(Color.White, Color(0xFF17181A), 0.07f), melange(Color.White, Color(0xFF17181A), 0.025f))
+/** Les rouges clairs de la zone : l'œil, les barres de la voix, l'étiquette. */
+private val ROUGE_OEIL = Color(0xFFFF5A63)
+private val ROUGE_ONDE = Color(0xFFFF7A82)
+private val ROUGE_MOT = Color(0xFFFF9AA0)
+
+/** La rangée : contenu à gauche (20 du bord, 16 entre deux blocs), « Arrêter » à droite (10 du bord). */
 @Composable
-private fun Rang(onArreter: () -> Unit, contenu: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Rang(onArreter: () -> Unit, stop: Boolean = false, contenu: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         contenu()
-        BoutonArreter(onArreter, Modifier.padding(start = 10.dp).width(150.dp).height(62.dp))
+        BoutonArreter(onArreter, Modifier.padding(start = 10.dp).height(S.STOP_H.dp), stop)
     }
 }
 
+/** « Arrêter » : le seul bouton plein de la zone, rouge, en pastille (« .c-zi .c-b.r »). [stop] : le carré de l'arrêt, pendant la réponse. */
 @Composable
-private fun BoutonArreter(onArreter: () -> Unit, modifier: Modifier) {
-    val forme = RoundedCornerShape(14.dp)
+private fun BoutonArreter(onArreter: () -> Unit, modifier: Modifier, stop: Boolean = false) {
+    val forme = RoundedCornerShape(32.dp)
     Row(
-        modifier.clip(forme).background(Couleurs.teinte(Couleurs.rouge, 0.18f)).border(1.5.dp, Couleurs.rouge.copy(alpha = 0.75f), forme)
-            .cible("Arrêter", onClick = onArreter),
+        modifier.clip(forme).background(Brush.verticalGradient(ROUGE_IGOR)).cible("Arrêter", onClick = onArreter).padding(horizontal = 26.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        Picto(Icone.Fermer, Couleurs.rouge, 22.dp, Modifier.padding(end = 8.dp))
-        Texte("Arrêter", 19, Couleurs.rouge, lignes = 1)
+        if (stop) work.igor.voiture.ecrans.route.PictoTrace(work.igor.voiture.ecrans.route.TracesRoute.STOP, Color.White, 22.dp)
+        else Picto(Icone.Fermer, Color.White, 22.dp)
+        Texte("Arrêter", 18, Color.White, FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
+/** Un bouton de la zone : une pastille de verre (64 de haut), le pictogramme clair. */
 @Composable
-private fun RowScope.Bouton(nom: String, k: Color, actif: Boolean = true, picto: @Composable () -> Unit, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(14.dp)
+private fun RowScope.Bouton(nom: String, actif: Boolean = true, serre: Boolean = false, picto: @Composable (Color) -> Unit, onClick: () -> Unit) {
+    val k = if (actif) Couleurs.texte else Couleurs.sourd
     Row(
-        Modifier.padding(start = 10.dp).height(62.dp).clip(forme).background(Couleurs.teinte(k, if (actif) 0.12f else 0.05f))
-            .border(1.5.dp, k.copy(alpha = if (actif) 0.65f else 0.25f), forme).cible(nom, actif, onClick).padding(horizontal = 18.dp),
+        Modifier.padding(start = 10.dp).height(S.STOP_H.dp).verreBouton(32.dp).cible(nom, actif, onClick).padding(horizontal = if (serre) 18.dp else 26.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        picto()
-        Texte(nom, 19, if (actif) k else k.copy(alpha = 0.4f), lignes = 1, modifier = Modifier.padding(start = 8.dp))
+        picto(k)
+        Texte(nom, 18, k, FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+/** L'étiquette de la zone (« IGOR ÉCOUTE ») et sa ligne (22, coupée par « … »). */
+@Composable
+private fun RowScope.Mots(mot: String, k: Color, texte: String, couleur: Color = Couleurs.texte, taille: Int = 22, petit: String = "") {
+    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+        Text(mot.uppercase(), maxLines = 1, softWrap = false, style = styleEtiquette(k, 11f).copy(letterSpacing = 1.76.sp))
+        Texte(texte, taille, couleur, lignes = 1, modifier = Modifier.padding(top = 2.dp))
+        if (petit.isNotEmpty()) Texte(petit, 12, Couleurs.sourd, lignes = 1)
+    }
+}
+
+/** L'œil de la zone : l'anneau et la pupille du rouge clair ; [pupille] : sa part (18 / 38 à l'écoute, 12 / 38 pour répondre). */
+@Composable
+private fun OeilZone(k: Color, pupille: Float) {
+    Canvas(Modifier.size(38.dp)) {
+        drawCircle(k, radius = size.minDimension / 2 - 2.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()))
+        drawCircle(k, radius = size.minDimension / 2 * pupille)
     }
 }
 
 @Composable
 private fun RangEcoute(e: EtatParler.Ecoute, musiqueJouait: Boolean, onMusique: () -> Unit, onEnvoyer: () -> Unit, onArreter: () -> Unit) = Rang(onArreter) {
     val m = e.micro
-    Onde(m, Modifier.size(width = 54.dp, height = 40.dp))
-    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-        when {
-            m.faible -> Texte(PARLEZ_PLUS_FORT, 21, Couleurs.ambre, lignes = 1)
-            !e.phrase.isNullOrBlank() -> Texte("« ${S.motsEcoute(e.phrase)} »", 21, lignes = 1)
-            else -> Texte("Je vous écoute…", 21, Couleurs.pale, lignes = 1)
-        }
-        val petit = listOfNotNull(e.essai?.takeIf { it.isNotBlank() }?.let { "essai · $it" }, e.diagnostic?.takeIf { it.isNotBlank() }).joinToString(" · ")
-        if (petit.isNotEmpty()) Texte(petit, 12, Couleurs.sourd, lignes = 1)
+    val k = if (m.faible) Couleurs.ambre else ROUGE_OEIL
+    // La pupille suit le niveau du micro (de 86 % à 114 % de sa taille), comme les barres.
+    OeilZone(k, 18f / 38f * (0.86f + 0.28f * m.niveau.coerceIn(0f, 1f)))
+    Onde(m, Modifier.padding(start = 16.dp).size(width = 52.dp, height = 34.dp))
+    val petit = listOfNotNull(e.essai?.takeIf { it.isNotBlank() }?.let { "essai · $it" }, e.diagnostic?.takeIf { it.isNotBlank() }).joinToString(" · ")
+    val mot = if (m.faible) Couleurs.ambre else ROUGE_MOT
+    when {
+        m.faible -> Mots("Igor écoute", mot, PARLEZ_PLUS_FORT, Couleurs.ambre, petit = petit)
+        !e.phrase.isNullOrBlank() -> Mots("Igor écoute", mot, S.motsEcoute(e.phrase), petit = petit)
+        else -> Mots("Igor écoute", mot, "Je vous écoute…", Couleurs.pale, petit = petit)
     }
-    if (musiqueJouait) Bouton(ECOUTER_LA_MUSIQUE, Couleurs.bleu, picto = { Picto(Icone.Musique, Couleurs.bleu, 22.dp) }, onClick = onMusique)
-    val pret = ReglesParler.envoiPossible(e)
-    Bouton(ENVOYER, Couleurs.vert, pret, picto = {
-        work.igor.voiture.ecrans.route.PictoTrace(FLECHE_ENVOYER, if (pret) Couleurs.vert else Couleurs.vert.copy(alpha = 0.4f), 22.dp)
-    }, onClick = onEnvoyer)
+    if (musiqueJouait) Bouton(ECOUTER_LA_MUSIQUE, serre = true, picto = { Picto(Icone.Musique, it, 22.dp) }, onClick = onMusique)
+    Bouton(ENVOYER, ReglesParler.envoiPossible(e), serre = musiqueJouait, picto = { Picto(Icone.Navigation, it, 22.dp) }, onClick = onEnvoyer)
 }
 
-/** L'onde de la voix : cinq barres qui suivent le niveau du micro (ambre si trop faible). */
+/** L'onde de la voix : sept barres qui suivent le niveau du micro (ambre si trop faible). */
 @Composable
 private fun Onde(m: LectureMicro, modifier: Modifier) {
-    val k = if (m.faible) Couleurs.ambre else Couleurs.rouge
+    val k = if (m.faible) Couleurs.ambre else ROUGE_ONDE
     Canvas(modifier) {
-        val n = 5
-        val pas = size.width / n
-        val formes = floatArrayOf(0.45f, 0.75f, 1f, 0.75f, 0.45f)
-        val niveau = 0.18f + 0.82f * m.niveau.coerceIn(0f, 1f)
-        for (i in 0 until n) {
+        val formes = floatArrayOf(0.30f, 0.62f, 1f, 0.74f, 0.46f, 0.82f, 0.38f)
+        val l = 4.dp.toPx()
+        val pas = (size.width - l) / (formes.size - 1)
+        val niveau = 0.3f + 0.7f * m.niveau.coerceIn(0f, 1f)
+        for (i in formes.indices) {
             val h = size.height * (formes[i] * niveau).coerceIn(0.12f, 1f)
-            drawRoundRect(k, Offset(i * pas + pas * 0.2f, (size.height - h) / 2), Size(pas * 0.6f, h), CornerRadius(pas * 0.3f))
+            drawRoundRect(k, Offset(i * pas, (size.height - h) / 2), Size(l, h), CornerRadius(l / 2))
         }
     }
 }
 
 @Composable
 private fun RangMusique(e: EtatParler.Musique, reduits: Boolean, onArreter: () -> Unit) = Rang(onArreter) {
-    DisqueMusique(48.dp, tourne = !reduits)
-    Texte(if (e.cherche) CHERCHE_MORCEAU else ECOUTE_MORCEAU, 21, modifier = Modifier.weight(1f).padding(start = 14.dp), lignes = 1)
-    if (!e.cherche) Egaliseur(e.niveau, e.tick, 120.dp, 32.dp, barres = 9)
+    DisqueMusique(40.dp, tourne = !reduits)
+    Mots(if (e.cherche) "Igor cherche" else "Igor écoute la musique", Couleurs.bleu, if (e.cherche) CHERCHE_MORCEAU else ECOUTE_MORCEAU)
+    if (!e.cherche) Egaliseur(e.niveau, e.tick, 120.dp, 32.dp, barres = 9, couleur = Couleurs.bleu)
 }
 
 @Composable
 private fun RangReflechit(e: EtatParler.Reflechit, reduits: Boolean, onArreter: () -> Unit) = Rang(onArreter) {
-    TroisPoints(reduits)
-    Texte(e.texte.ifBlank { "Je réfléchis…" }, 21, Couleurs.pale, lignes = 1, modifier = Modifier.weight(1f).padding(start = 14.dp))
+    OeilZone(Couleurs.ambre, 12f / 38f)
+    TroisPoints(reduits, Modifier.padding(start = 16.dp))
+    Mots("Igor réfléchit", Couleurs.ambre, e.texte.ifBlank { "Je réfléchis…" }, Couleurs.pale)
 }
 
 /** Trois points ambre qui s'allument l'un après l'autre (fixes en mouvements réduits). */
 @Composable
-private fun TroisPoints(reduits: Boolean) {
+private fun TroisPoints(reduits: Boolean, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "points")
     val p = t.animateFloat(0f, 3f, infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart), label = "p")
-    Canvas(Modifier.size(width = 54.dp, height = 20.dp)) {
+    Canvas(modifier.size(width = 52.dp, height = 20.dp)) {
         val r = size.height / 2.6f
         for (i in 0 until 3) {
             val a = if (reduits) 0.8f else if (p.value.toInt() == i) 1f else 0.35f
@@ -225,8 +264,8 @@ private fun TroisPoints(reduits: Boolean) {
 
 @Composable
 private fun RangEchec(e: EtatParler.Echec, onArreter: () -> Unit) = Rang(onArreter) {
-    Picto(Icone.Alerte, Couleurs.ambre, 26.dp)
-    Texte(e.texte, 20, Couleurs.ambre, lignes = 2, modifier = Modifier.weight(1f).padding(start = 12.dp))
+    Picto(Icone.Alerte, Couleurs.ambre, 30.dp)
+    Texte(e.texte, 20, Couleurs.ambre, lignes = 2, modifier = Modifier.weight(1f).padding(start = 16.dp))
 }
 
 /** Le dessous de la réponse : oui ou non, le mode dégradé, le morceau. */
@@ -236,22 +275,27 @@ private fun sousReponse(e: EtatParler.Repond): String = when {
     else -> PiecesEnRoulant.ligneMusique(e.pieces) ?: ""
 }
 
-/** À moins de 300 m d'une manœuvre : la réponse tient sur la rangée, la manœuvre d'abord. */
+/**
+ * La réponse sur une rangée (en roulant, ou à moins de 300 m d'une manœuvre) : « IGOR RÉPOND », une ligne à lire (le
+ * reste est dit), « Arrêter » seul à droite. L'œil s'est refermé d'un cran.
+ */
 @Composable
-private fun RangReponseCourte(e: EtatParler.Repond, onArreter: () -> Unit) = Rang(onArreter) {
-    Oeil(26.dp)
-    Texte(e.texte, 20, lignes = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
+private fun RangReponse(e: EtatParler.Repond, onArreter: () -> Unit) = Rang(onArreter, stop = true) {
+    if (e.deezer != null || e.enregistree) DisqueMusique(38.dp, tourne = false) else OeilZone(ROUGE_OEIL, 12f / 38f)
+    val sous = listOfNotNull(sousReponse(e).ifEmpty { null }, if (e.enregistree) "✓ $ENREGISTREE" else null).joinToString(" · ")
+    Mots(if (sous.isEmpty()) "Igor répond" else "Igor répond · $sous", Couleurs.pale, e.texte, taille = 23)
 }
 
 @Composable
 private fun BlocReponse(
     e: EtatParler.Repond, lignes: Int, fermeture: Boolean, onDeezer: (String) -> Unit, onPiece: (GesteRoulant) -> Unit, onArreter: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 7.dp, top = 14.dp, bottom = 7.dp)) {
-        Row(Modifier.weight(1f).padding(end = 11.dp), verticalAlignment = Alignment.Top) {
-            if (e.deezer != null || e.enregistree) DisqueMusique(30.dp, tourne = false, modifier = Modifier.padding(top = 3.dp)) else Oeil(28.dp, Modifier.padding(top = 3.dp))
-            Column(Modifier.padding(start = 14.dp)) {
-                Texte(e.texte, 26, poids = FontWeight.Light, lignes = lignes)
+    Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 10.dp, top = 14.dp, bottom = 10.dp)) {
+        Row(Modifier.weight(1f).padding(end = 10.dp), verticalAlignment = Alignment.Top) {
+            if (e.deezer != null || e.enregistree) DisqueMusique(38.dp, tourne = false) else OeilZone(ROUGE_OEIL, 12f / 38f)
+            Column(Modifier.padding(start = 16.dp)) {
+                Text("IGOR RÉPOND", maxLines = 1, softWrap = false, style = styleEtiquette(Couleurs.pale, 11f).copy(letterSpacing = 1.76.sp))
+                Texte(e.texte, 23, lignes = lignes, modifier = Modifier.padding(top = 2.dp))
                 val sous = sousReponse(e)
                 val ligne = listOfNotNull(sous.ifEmpty { null }, if (e.enregistree) "✓ $ENREGISTREE" else null).joinToString(" · ")
                 if (ligne.isNotEmpty()) Texte(ligne, 15, if (e.enregistree) Couleurs.violet else Couleurs.pale, lignes = 1, modifier = Modifier.padding(top = 4.dp))
@@ -263,17 +307,15 @@ private fun BlocReponse(
             else Spacer(Modifier.weight(1f))
             val deezer = e.deezer
             if (deezer != null && !fermeture) {
-                val forme = RoundedCornerShape(14.dp)
                 Row(
-                    Modifier.padding(end = 12.dp).fillMaxHeight().clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.texte.copy(alpha = 0.55f), forme)
-                        .cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 22.dp),
+                    Modifier.padding(end = 12.dp).fillMaxHeight().verreBouton(32.dp).cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Picto(Icone.Musique, Couleurs.texte, 22.dp, Modifier.padding(end = 10.dp))
-                    Texte(OUVRIR_DEEZER, 19, lignes = 1)
+                    Texte(OUVRIR_DEEZER, 18, poids = FontWeight.Medium, lignes = 1)
                 }
             }
-            BoutonArreter(onArreter, Modifier.width(S.STOP_L.dp).height(S.STOP_H.dp))
+            BoutonArreter(onArreter, Modifier.width(S.STOP_L.dp).height(S.STOP_H.dp), stop = true)
         }
     }
 }

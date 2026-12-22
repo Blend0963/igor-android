@@ -43,11 +43,15 @@ object SpecEcouteAutoradio {
     const val LANCEURS_FLOU_DP = 6f
 
     // ── Les tailles (dp de la planche 1024 × 600, agrandies d'un bloc à 1280 × 720) ──
-    const val RANGEE = 72
-    const val ECART_TUILES = 10f
+    // Croquis 172, planche C : la rangée des lanceurs fait 76, à 12 des bords, 8 entre deux tuiles ; un bouton fait 64.
+    const val RANGEE = 76
+    /** La réponse d'une seule ligne : la zone monte d'un cran, « Arrêter » sur la même rangée. */
+    const val RANGEE_REPONSE = 92
+    const val MARGE = 12
+    const val ECART_TUILES = 8f
     const val LIGNE = 34
     const val STOP_L = 220
-    const val STOP_H = 62
+    const val STOP_H = 64
     /** La zone ne monte jamais plus haut : la vitesse et la manœuvre restent au-dessus. */
     const val HAUTEUR_MAX = 230
     const val MANOEUVRE_PROCHE_M = 300
@@ -69,10 +73,15 @@ object SpecEcouteAutoradio {
     fun lignesReponse(enRoulant: Boolean): Int = if (enRoulant) 1 else 3
 
     /** La hauteur de la zone (dp) : une rangée, sauf pour répondre (elle monte d'un cran), et jamais près d'une manœuvre. */
-    fun hauteurZone(s: SorteZone, lignes: Int, proche: Boolean): Int = when {
-        s != SorteZone.Repond || proche -> RANGEE
+    fun hauteurZone(s: SorteZone, lignes: Int, proche: Boolean, boutons: Boolean = false): Int = when {
+        s != SorteZone.Repond -> RANGEE
+        // À moins de 300 m d'une manœuvre, la réponse tient sur une rangée (croquis 172 : 92 de haut).
+        proche || reponseEnRang(lignes, boutons) -> RANGEE_REPONSE
         else -> (16 + lignes.coerceIn(1, 3) * LIGNE + 12 + STOP_H + 12 + 14).coerceAtMost(HAUTEUR_MAX)
     }
+
+    /** La réponse tient sur une rangée (« Arrêter » à droite) : une seule ligne à lire, et aucun autre bouton à poser. */
+    fun reponseEnRang(lignes: Int, boutons: Boolean): Boolean = lignes <= 1 && !boutons
 
     /** « 300 m », « 1,2 km », « ≈ 250 m » → des mètres ; null : pas une distance. */
     fun metres(d: String?): Int? {
