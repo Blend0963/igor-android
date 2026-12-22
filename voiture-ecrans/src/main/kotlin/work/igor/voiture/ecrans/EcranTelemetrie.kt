@@ -136,7 +136,7 @@ private val GRIS_MESURE = Color(0xFF8D877E)
 /** Une des huit mesures (« .d-m8 .d-k ») : le nom et l'unité, le chiffre (Rubik 31), le filet de couleur de 3. */
 @Composable
 private fun Compteur(nom: String, valeur: String, unite: String, k: Color, modifier: Modifier, part: Float? = null) {
-    Column(modifier.verre(15.dp).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 11.dp)) {
+    Column(modifier.relief(15.dp).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 11.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(nom, Modifier.weight(1f).alignByBaseline(), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.texte, FontWeight.Medium).copy(fontSize = 13.5.sp))
             Text(unite, Modifier.alignByBaseline(), maxLines = 1, softWrap = false, style = styleTexte(12, Couleurs.sourd))
@@ -152,7 +152,7 @@ private fun Compteur(nom: String, valeur: String, unite: String, k: Color, modif
 /** Un petit tableau du bas (« .d-b4 .d-k ») : l'étiquette, puis des lignes de 38, la valeur en Rubik et son unité en petit. */
 @Composable
 private fun Tableau(titre: String, modifier: Modifier, vararg lignes: Pair<String, String>) {
-    Column(modifier.verre(RAYON_CARTE).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) {
+    Column(modifier.relief(RAYON_CARTE).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) {
         Etiquette(titre, modifier = Modifier.padding(bottom = 4.dp))
         lignes.forEachIndexed { i, (a, b) ->
             if (i > 0) Filet()

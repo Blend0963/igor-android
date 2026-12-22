@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.relief
 import work.igor.theme.creux
 import work.igor.theme.verre
 import work.igor.theme.fondIgor
@@ -164,7 +165,7 @@ fun FenetreSurLeTrajet(
 private fun PuceGenre(g: GenreAutoradio, choisie: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     Column(
-        modifier.height(64.dp).verre(14.dp).then(if (choisie) Modifier.background(Couleurs.cyan) else Modifier).cible(g.nom, onClick = onClick).padding(horizontal = 6.dp),
+        modifier.height(64.dp).relief(14.dp).then(if (choisie) Modifier.background(Couleurs.cyan) else Modifier).cible(g.nom, onClick = onClick).padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         val k = if (choisie) Couleurs.fond else Couleurs.texte
@@ -192,7 +193,7 @@ private fun LigneSurLeTrajet(l: LieuLeLong, carburant: String, onGeste: (GesteTr
             if (p.isNotEmpty()) Texte(p, 20, if (ferme) Couleurs.sourd else Couleurs.texte, poids = FontWeight.Medium, lignes = 1, modifier = Modifier.padding(horizontal = 8.dp))
             val forme = RoundedCornerShape(12.dp)
             Box(
-                Modifier.size(64.dp).verre(12.dp)
+                Modifier.size(64.dp).relief(12.dp)
                     .cible("Ajouter $nom comme étape") { onGeste(ReglesSurLeTrajet.etape(l)) },
                 contentAlignment = Alignment.Center,
             ) { PictoTrace(TracesSurLeTrajet.PLUS, Couleurs.cyan, 26.dp) }

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.parler
 
+import work.igor.voiture.ecrans.relief
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.compose.animation.core.LinearEasing
@@ -144,7 +145,7 @@ fun EcranParler(
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Oeil(20.dp)
             Texte("Parler à Igor", 17, modifier = Modifier.padding(start = 9.dp), lignes = 1)
-            Box(Modifier.padding(start = 12.dp).verre(9.dp).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Box(Modifier.padding(start = 12.dp).relief(9.dp).padding(horizontal = 10.dp, vertical = 4.dp)) {
                 Texte(motEtat(etat), 14, if (faible) Couleurs.ambre else Couleurs.pale, lignes = 1)
             }
             Spacer(Modifier.weight(1f))
@@ -170,7 +171,7 @@ fun EcranParler(
             val ecoute = etat as? EtatParler.Ecoute
             if (ecoute != null && !fermeture) {
                 if (musiqueJouait) Row(
-                    Modifier.padding(end = 14.dp).height(72.dp).verre(18.dp)
+                    Modifier.padding(end = 14.dp).height(72.dp).relief(18.dp)
                         .cible(ECOUTER_LA_MUSIQUE, onClick = onMusique).padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) {
@@ -188,7 +189,7 @@ fun EcranParler(
                 }
             }
             if (deezer != null && !fermeture) Row(
-                Modifier.padding(end = 16.dp).height(72.dp).verre(18.dp)
+                Modifier.padding(end = 16.dp).height(72.dp).relief(18.dp)
                     .cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 26.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {

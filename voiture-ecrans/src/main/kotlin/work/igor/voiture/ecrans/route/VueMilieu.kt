@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.relief
 import work.igor.theme.creux
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -159,9 +160,9 @@ internal fun VueMilieuRoute(
 private fun CarteLiseree(k: Color, modifier: Modifier, fond: Color = Couleurs.carte, bord: Color? = null, contenu: @Composable ColumnScope.() -> Unit) {
     // Croquis 172 : du verre comme les autres cartes, sans le trait de couleur à gauche (la couleur est réservée à l'état).
     val forme = RoundedCornerShape(RAYON_CARTE)
-    var m = if (fond == Couleurs.carte) modifier.verre(RAYON_CARTE) else modifier.clip(forme).background(fond)
+    var m = if (fond == Couleurs.carte) modifier.relief(RAYON_CARTE) else modifier.clip(forme).background(fond)
     if (bord != null) m = m.border(2.dp, bord, forme)
-    Column(m.padding(horizontal = 16.dp, vertical = 12.dp), content = contenu)
+    Column(m.padding(horizontal = 17.dp, vertical = 13.dp), content = contenu)
 }
 
 // ── Le moteur à l'accélération ──

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.parler
 
+import work.igor.voiture.ecrans.relief
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,7 +62,7 @@ fun BandeauDictee(
 ) {
     val forme = RoundedCornerShape(18.dp)
     Column(
-        modifier.fillMaxWidth().verre(18.dp)
+        modifier.fillMaxWidth().relief(18.dp)
             .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -106,7 +107,7 @@ private fun BoutonDictee(nom: String, principal: Boolean, actif: Boolean, onClic
     val fond = if (principal) (if (actif) Couleurs.texte else Couleurs.carte2) else Color.Transparent
     val encre = if (principal) (if (actif) Couleurs.fond else Couleurs.sourd) else Couleurs.pale
     Box(
-        Modifier.heightIn(min = 44.dp).then(if (principal) Modifier.verre(20.dp).background(fond) else Modifier.verre(20.dp))
+        Modifier.heightIn(min = 44.dp).then(if (principal) Modifier.relief(20.dp).background(fond) else Modifier.relief(20.dp))
             .clickable(enabled = actif, role = Role.Button, onClickLabel = nom, onClick = onClick)
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,

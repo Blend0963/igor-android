@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.relief
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -50,7 +51,7 @@ fun FenetreEtapes(etapes: List<LieuTrame>, onGeste: (GesteTrajet) -> Unit, onAjo
             if (n == 0) Texte("Plus d'étape sur ce trajet.", 18, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
             etapes.forEachIndexed { i, e ->
                 Row(
-                    Modifier.fillMaxWidth().height(CIBLE + 8.dp).verre(12.dp).padding(horizontal = 12.dp),
+                    Modifier.fillMaxWidth().height(CIBLE + 8.dp).relief(12.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(Modifier.size(34.dp).clip(CircleShape).background(Couleurs.violet.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {

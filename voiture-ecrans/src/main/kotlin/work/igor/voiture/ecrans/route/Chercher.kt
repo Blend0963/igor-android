@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.relief
 import work.igor.theme.creux
 import work.igor.theme.verre
 import work.igor.theme.fondIgor
@@ -236,7 +237,7 @@ fun Chercher(
 internal fun BoutonMicro(onVoix: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Box(
-        Modifier.width(CIBLE).fillMaxHeight().verre(12.dp)
+        Modifier.width(CIBLE).fillMaxHeight().relief(12.dp)
             .cible("Chercher à la voix", onClick = onVoix),
         contentAlignment = Alignment.Center,
     ) { PictoTrace(TracesRoute.MICRO, Couleurs.rouge, 24.dp) }
@@ -340,7 +341,7 @@ private fun Resultat(l: LieuTrouve, sorte: SorteRecherche, guide: Boolean, onGes
 internal fun PetitBouton(nom: String, trace: String, k: Color = Couleurs.cyan, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Row(
-        Modifier.height(CIBLE).verre(12.dp).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(CIBLE).relief(12.dp).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         PictoTrace(trace, k, 20.dp, Modifier.padding(end = 6.dp))
@@ -382,7 +383,7 @@ private fun RowScope.Cle(t: Touche, clavier: EtatClavier, motValider: String, on
     val forme = RoundedCornerShape(10.dp)
     Box(
         Modifier.weight(largeur).fillMaxHeight()
-            .then(if (valider) Modifier.verre(10.dp).background(Couleurs.cyan) else Modifier.verre(10.dp, allume = if (allumee) Couleurs.cyan else null))
+            .then(if (valider) Modifier.relief(10.dp).background(Couleurs.cyan) else Modifier.verre(10.dp, allume = if (allumee) Couleurs.cyan else null))
             .cible(nom, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

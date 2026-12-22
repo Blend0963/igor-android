@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.relief
 import work.igor.frise.*
 
 import androidx.compose.foundation.Canvas
@@ -57,6 +58,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import work.igor.voiture.ecrans.Barlow
+import androidx.compose.ui.layout.layout
 import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.Carte
 import work.igor.voiture.ecrans.Couleurs
@@ -102,12 +104,12 @@ internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: St
         // « ? » : sa cible (60 sur la planche) sous la carte, en haut à droite ; la carte ne prend pas les touchers.
         Box(Modifier.align(Alignment.TopEnd).size(CIBLE).cible(if (legende) "Fermer la légende" else "Légende des icônes") { legende = !legende })
         // « .c-fr » du croquis 172 : du verre, 11 en haut, 16 sur les côtés, 10 en bas ; l'en-tête fait 22 de haut.
-        Column(Modifier.fillMaxSize().verre(RAYON_CARTE).padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 10.dp)) {
+        Column(Modifier.fillMaxSize().relief(RAYON_CARTE).padding(start = 17.dp, end = 17.dp, top = 12.dp, bottom = 11.dp)) {
             Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("DEVANT VOUS", maxLines = 1, softWrap = false, style = styleEtiquette(Couleurs.texte))
                 Text(
                     work.igor.voiture.ecrans.habilleMesuresFrise(vue.enTete),
-                    Modifier.weight(1f).padding(start = 9.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow), overflow = TextOverflow.Ellipsis,
+                    Modifier.weight(1f).padding(start = 7.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow), overflow = TextOverflow.Ellipsis,
                 )
                 Text(if (legende) "légende" else "touchez un point", Modifier.padding(start = 10.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow))
                 Box(
@@ -126,12 +128,19 @@ private const val LEGENDE_MS = 10_000L
 
 /** Le centre de la route et celui de la rangée du dessous, depuis le haut de la piste. */
 private val AXE = 26.dp
-private val RANGEE = 54.dp
+private val RANGEE = 53.dp
+private val RETRAIT_ROUTE = 15.dp
 
 @Composable
 private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, modifier: Modifier) {
     val mesure = rememberTextMeasurer()
-    BoxWithConstraints(modifier) {
+    // « .c-li » : la route va de 15 à 15 des bords du contenu, « vous » et l'arrivée posés sur ses deux bouts. Les parts
+    // de [Frise] (ICI et BOUT) gardent leur sens : c'est la piste qui déborde un peu de chaque côté pour les y amener.
+    BoxWithConstraints(modifier.layout { m, c ->
+        val l = ((c.maxWidth - 2 * RETRAIT_ROUTE.roundToPx()) / (Frise.BOUT - Frise.ICI)).toInt()
+        val p = m.measure(c.copy(minWidth = l, maxWidth = l))
+        layout(c.maxWidth, p.height) { p.place(RETRAIT_ROUTE.roundToPx() - (Frise.ICI * l).toInt(), 0) }
+    }) {
         val largeur = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width

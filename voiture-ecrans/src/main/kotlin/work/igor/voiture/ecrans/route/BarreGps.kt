@@ -140,7 +140,8 @@ private fun BoutonGps(b: VueBouton, nomVisible: Boolean, modifier: Modifier, onC
     val couleur = if (!b.actif) Couleurs.sourd else if (rouge) Color.White else k ?: Couleurs.texte
     val nom = nomBouton(b)
     val fond = when {
-        !b.actif -> Modifier.verreBouton(14.dp)
+        // « .c-act .c-b.off » : le relief doux.
+        !b.actif -> Modifier.verreBouton(14.dp, doux = true)
         rouge -> Modifier.pleinRouge(14.dp)
         k != null && b.bouton != Bouton.Waze -> Modifier.verre(14.dp, allume = k)
         else -> Modifier.verreBouton(14.dp)

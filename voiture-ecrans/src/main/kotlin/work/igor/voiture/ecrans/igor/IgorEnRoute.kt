@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.voiture.ecrans.relief
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.scale
 import work.igor.theme.verre
@@ -159,7 +160,7 @@ fun EncartIgor(m: MessageIgor, reste: Float?, modifier: Modifier = Modifier, onA
     // « .c-enc » du croquis 172 : le verre allumé de la couleur de l'urgence (halo qui vient du coin, liseré teinté),
     // le titre léger en grand, un seul rang de boutons en pastille, et le filet du délai tout en bas, bord à bord.
     // Au croquis 175 l'encart garde son fond sombre et son halo du coin (17 % puis 2 %), liseré teinté, dans le relief d'une carte.
-    Column(modifier.verre(RAYON_CARTE).drawBehind {
+    Column(modifier.relief(RAYON_CARTE).drawBehind {
         drawRect(Color(0xFF17181A))
         // « radial-gradient(130% 120% at 0% 0%) » : une ellipse depuis le coin haut gauche.
         val rx = size.width * 1.3f; val ry = size.height * 1.2f

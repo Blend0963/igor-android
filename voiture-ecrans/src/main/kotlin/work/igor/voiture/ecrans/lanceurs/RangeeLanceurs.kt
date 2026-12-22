@@ -28,7 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import work.igor.voiture.ecrans.verreBouton
+import work.igor.voiture.ecrans.relief
 import work.igor.voiture.ecrans.pleinRouge
 import work.igor.theme.verre
 import work.igor.voiture.ecrans.Couleurs
@@ -94,7 +94,8 @@ internal fun TuileLanceur(
         }
         choisie -> m.verre(16.dp, allume = Couleurs.cyan)
         rouge -> m.pleinRouge(16.dp, lueur = true)
-        else -> m.verreBouton(16.dp)
+        // « .c-l » : un relief sans filet (sa bordure est transparente).
+        else -> m.relief(16.dp)
     }
     if (onClick != null) m = m.cible(nom, actif, onClick)
     val couleurNom: Color = if (!actif) Couleurs.sourd else if (vide) Couleurs.sourd else if (rouge) Color.White else Couleurs.texte

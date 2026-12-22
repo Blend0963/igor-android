@@ -52,7 +52,21 @@ import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.sousVitre
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.guidage.EtatColonne
-import work.igor.fleches.BarreDeVoies
+import work.igor.fleches.TeintesVoies
+import work.igor.fleches.peinsDessin
+import work.igor.commun.guidage.CaseVoie
+import work.igor.commun.guidage.CodeVoies
+import work.igor.voiture.ecrans.INTERLIGNE_CSS
+import work.igor.voiture.ecrans.refletHaut
+import work.igor.voiture.ecrans.relief
+import work.igor.voiture.ecrans.styleTexte
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import work.igor.fleches.Manoeuvre
 import work.igor.fleches.ManoeuvreAnimee
 import work.igor.fleches.couleurDe
@@ -82,7 +96,9 @@ object CouleursRoute {
     val arrivee = Teintes.sarcelle
 
     /** La tuile de la flèche : la couleur du trajet, un peu plus claire en haut (« .c-fl .c-t » du croquis 172). */
-    fun tuile(k: Color): Brush = Brush.verticalGradient(listOf(melange(Color.White, k, 0.2f), melange(Color.Black, k, 0.07f)))
+    fun tuile(k: Color): Brush =
+        if (k == Teintes.violet) Brush.verticalGradient(listOf(Color(0xFFC6AEF7), Color(0xFFA98BE6)))
+        else Brush.verticalGradient(listOf(melange(Color.White, k, 0.2f), melange(Color.Black, k, 0.07f)))
     /** L'encre de la flèche sur sa tuile. */
     val encre = Color(0xFF17122A)
 }
@@ -100,13 +116,13 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
     val degrade = vue.degrade != null
     // « .c-man » : un relief (croquis 175), 13 en haut, 14 sur les côtés et en bas ; guidage dégradé : du verre ambre.
     Column(
-        modifier.verre(RAYON_CARTE, allume = if (degrade) Couleurs.ambre else null)
-            .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        (if (degrade) modifier.verre(RAYON_CARTE, allume = Couleurs.ambre) else modifier.relief(RAYON_CARTE))
+            .padding(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 15.dp),
     ) {
-        vue.bandeauRetour?.let { Box(Modifier.fillMaxWidth().sousVitre()) { Bandeau(it, Couleurs.vert) } }
+        // « .c-man » : rien entre les blocs que leurs propres marges (la manœuvre, 9, les voies, puis les cases en bas).
+        vue.bandeauRetour?.let { Box(Modifier.fillMaxWidth().padding(bottom = 5.dp).sousVitre()) { Bandeau(it, Couleurs.vert) } }
         vue.degrade?.let { d ->
-            Row(Modifier.sousVitre(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(bottom = 5.dp).sousVitre(), verticalAlignment = Alignment.CenterVertically) {
                 Etiquette(d.etiquette, Couleurs.ambre)
                 Texte(d.source, 13, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp))
             }
@@ -117,7 +133,7 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
             val troncon = couleurTronconRoute(vue.etape != null)
             val k = if (degrade) Couleurs.ambre else troncon
             BlocVirage(virage, k)
-            if (virage.voies.isNotEmpty()) Box(Modifier.padding(top = 2.dp)) { Voies(virage.voies, k) }
+            if (virage.voies.isNotEmpty()) Box(Modifier.padding(top = 9.dp)) { Voies(virage.voies, k) }
         }
         val arrivee = vue.arrivee
         if (vue.etat != EtatColonne.Arrivee && virage != null && arrivee != null) {
@@ -125,7 +141,7 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
             // sous la vitre. Croquis 172 : les quatre cases tiennent le bas de la carte ; l'étape, la note et la plaque
             // prennent la place qui reste entre les deux (rien si la carte est pleine, comme avant).
             Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().sousVitre()) {
-                Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.padding(top = 5.dp).wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     vue.etape?.let { LigneEtape(it) }
                     vue.degrade?.let { Texte(it.note, 13, Couleurs.ambre, lignes = 2) }
                     vue.plaque?.let { Plaques(it) }
@@ -133,7 +149,7 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
             }
             Box(Modifier.fillMaxWidth().sousVitre()) { GrilleArrivee(arrivee) }
         } else {
-            Column(Modifier.fillMaxWidth().padding(top = 3.dp).sousVitre(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp).sousVitre(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 vue.arrivee?.let { GrilleArrivee(it) }
                 vue.etape?.let { LigneEtape(it) }
                 vue.degrade?.let { Texte(it.note, 13, Couleurs.ambre, lignes = 2) }
@@ -147,12 +163,12 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
 /** Le virage : pictogramme et distance en grand, consigne, sortie, écussons et direction, « puis … ». */
 @Composable
 fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(Modifier.padding(bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             // La tuile : la manœuvre de la famille d'Igor (croquis 78), qui se trace à chaque nouvelle manœuvre et luit une fois à 50 m ;
-            // la case pleine de la couleur du trajet, le dessin dans le noir d'Igor (croquis 116).
+            // la case pleine de la couleur du trajet (« .c-fl .c-t » : un reflet d'un trait en haut), le dessin dans le noir d'Igor.
             val tuile = couleurDe(v.picto, k, CouleursRoute.etape, CouleursRoute.arrivee)
-            Box(Modifier.size(58.dp).background(CouleursRoute.tuile(tuile), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(58.dp).clip(RoundedCornerShape(15.dp)).background(CouleursRoute.tuile(tuile)).refletHaut(15.dp, Color.White.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
                 ManoeuvreAnimee(
                     v.picto, CouleursRoute.encre, 42.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
                     fond = tuile, rang = v.rang, angle = v.angle, police = Barlow, plein = true,
@@ -162,39 +178,45 @@ fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
         }
         // Après la jonction (la vue de jonction est au milieu) : « après la sortie » en petit, puis ce qui vient.
         val (avant, consigne) = if (v.apresJonction && " · " in v.texte) v.texte.substringBefore(" · ") to v.texte.substringAfter(" · ") else "" to v.texte
-        Column {
+        // « .c-man h4 » : 9 au-dessus, une ligne de 24, 1 dessous.
+        Column(Modifier.padding(top = 9.dp)) {
             if (avant.isNotEmpty()) Texte(avant, 14, Couleurs.pale, lignes = 1)
             // Une consigne trop longue défile jusqu'au bout et revient : jamais coupée, jamais sur deux lignes.
             Text(
                 MotsColonne.majuscule(consigne), Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE), maxLines = 1, softWrap = false,
-                style = TextStyle(color = Couleurs.texte, fontSize = 20.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, lineHeight = 25.sp),
+                style = TextStyle(color = Couleurs.texte, fontSize = 20.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, lineHeight = 24.sp, lineHeightStyle = INTERLIGNE_CSS),
             )
             LigneDirection(v)
         }
         if (v.puis.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(if (v.puisPicto.isEmpty()) Modifier.height(LIGNE_MANOEUVRE) else Modifier, verticalAlignment = Alignment.CenterVertically) {
                 // Le pictogramme dit par le téléphone (`virage.puisPicto`), jamais deviné d'après les mots.
                 if (v.puisPicto.isNotEmpty()) Manoeuvre(v.puisPicto, Couleurs.pale, 24.dp, Modifier.padding(end = 6.dp), fond = Couleurs.carte)
-                Texte(v.puis, 14, Couleurs.pale, lignes = 1)
+                LigneManoeuvre(v.puis)
             }
         }
     }
 }
 
-/** « 300 m », « ≈ 1,2 km » : le chiffre en grand, l'unité petite. */
+/** Les lignes sous la consigne (« .c-man p » : 14 sur une ligne de 19) se serrent à 16 quand la carte est pleine, comme au croquis. */
+private val LIGNE_MANOEUVRE = 16.1.dp
+
+@Composable
+private fun LigneManoeuvre(t: String) {
+    Text(t, Modifier.wrapContentHeight(Alignment.Top, unbounded = true), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(14, Couleurs.pale).copy(lineHeight = 19.sp))
+}
+
+/** « 300 m », « ≈ 1,2 km » : le chiffre en grand (Rubik 50, serré de 3 %), l'unité petite à 5 du chiffre. */
 @Composable
 private fun Distance(d: String, approx: Boolean, modifier: Modifier = Modifier) {
     val (chiffre, unite) = coupeDistance(d)
-    Text(
-        buildAnnotatedString {
-            if (approx) withStyle(SpanStyle(color = Couleurs.ambre, fontSize = 22.sp)) { append("≈ ") }
-            // Quatre signes et plus (« 1,2 », « ≈ 420 ») : un peu plus petit, pour tenir à côté de la tuile.
-            val taille = if (chiffre.length + (if (approx) 2 else 0) > 3) 40 else 50
-            withStyle(SpanStyle(fontSize = taille.sp, fontWeight = FontWeight.Light, fontFamily = Lettres.rubik, letterSpacing = (-0.03f * taille).sp)) { append(chiffre) }
-            if (unite.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale, fontSize = 17.sp)) { append(" $unite") }
-        },
-        modifier, maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.texte, fontFamily = Barlow, lineHeight = 52.sp),
-    )
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        if (approx) Text("≈ ", Modifier.alignByBaseline(), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.ambre, fontSize = 22.sp, fontFamily = Barlow))
+        // Quatre signes et plus (« 1,2 », « ≈ 420 ») : un peu plus petit, pour tenir à côté de la tuile.
+        val taille = if (chiffre.length + (if (approx) 2 else 0) > 3) 40 else 50
+        work.igor.voiture.ecrans.Chiffre(chiffre, taille, modifier = Modifier.alignByBaseline(), serre = -0.03f)
+        if (unite.isNotEmpty()) Text(unite, Modifier.alignByBaseline().padding(start = 5.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 17.sp, fontFamily = Barlow))
+    }
 }
 
 /** « 300 m » → (« 300 », « m ») ; « 1,2 km » → (« 1,2 », « km ») ; « ≈ 420 m » → (« ≈ 420 », « m »). */
@@ -209,10 +231,11 @@ internal fun coupeDistance(d: String): Pair<String, String> {
 private fun LigneDirection(v: VueVirage) {
     val vers = v.direction.ifEmpty { if (v.rue.isNotEmpty() && !v.continuez) "vers ${v.rue}" else "" }
     if (v.sortie.isEmpty() && v.numeros.isEmpty() && vers.isEmpty()) return
-    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    val seul = v.sortie.isEmpty() && v.numeros.isEmpty()
+    Row(Modifier.padding(top = 1.dp).then(if (seul) Modifier.height(LIGNE_MANOEUVRE) else Modifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (v.sortie.isNotEmpty()) NumeroSortie(v.sortie, v.coteSortie)
         for (n in v.numeros.take(2)) Ecusson(n)
-        if (vers.isNotEmpty()) Texte(vers, 14, Couleurs.pale, lignes = 1)
+        if (vers.isNotEmpty()) { if (seul) LigneManoeuvre(vers) else Texte(vers, 14, Couleurs.pale, lignes = 1) }
     }
 }
 
@@ -243,18 +266,56 @@ internal fun couleursEcusson(n: String): Pair<Color, Color> = when (n.trim().fir
 /** À 50 m du virage, la flèche luit une fois. */
 internal const val PROCHE_M = 50
 
-/** La place de la barre des voies dans la colonne (236 dp moins ses marges de 14). */
-internal val PLACE_VOIES = 208.dp
-
-/** Les voies : une case par voie, toutes leurs flèches, celles à prendre en [k] ; la largeur suit le nombre de voies, rien n'est coupé. */
-@Composable
-fun Voies(voies: List<VoieFleche>, k: Color = CouleursRoute.arrivee, place: Dp = PLACE_VOIES) = BarreDeVoies(voies, place, k, police = Barlow, caseMax = CASE_COLONNE, tuiles = true)
+/** La place de la barre des voies dans la colonne (236 dp moins ses marges de 15), plus l'écart qui suit la dernière tuile. */
+internal val PLACE_VOIES = 210.dp
 
 /**
- * La case la plus large dans la colonne : 38 dp, soit une tuile par voie d'environ 34 × 34 et 36 de haut (croquis 175,
- * planche C, « .c-vo ») ; cinq voies tiennent dans les 208 dp de la colonne, au-delà la case rétrécit, puis les compteurs.
+ * Le pas d'une voie dans la colonne : une tuile de 36 × 34 et 4 d'écart (croquis 175, planche C, « .c-vo ») ; cinq voies
+ * tiennent dans la colonne, au-delà la tuile rétrécit, puis les compteurs.
  */
-internal val CASE_COLONNE = 38.dp
+internal val CASE_COLONNE = 40.dp
+private val HAUTEUR_VOIE = 34.dp
+private val ECART_VOIES = 4.dp
+
+/**
+ * Les voies (« .c-vo ») : une tuile par voie, au trait (filet `--line`, rayon 9, sans fond) ; la voie à prendre teintée
+ * de [k] (fond à 20 %, filet à 60 %), sa flèche en [k]. Les flèches gardent le dessin de la famille d'Igor. La largeur
+ * suit le nombre de voies, rien n'est coupé.
+ */
+@Composable
+fun Voies(voies: List<VoieFleche>, k: Color = CouleursRoute.arrivee, place: Dp = PLACE_VOIES) {
+    if (voies.isEmpty()) return
+    val b = remember(voies, place) { CodeVoies.barre(voies, place.value.toDouble(), CASE_COLONNE.value.toDouble()) }
+    val mesure = rememberTextMeasurer()
+    val dit = "${voies.size} voies" + voies.mapIndexedNotNull { i, v -> if (v.conseillee) i + 1 else null }.takeIf { it.isNotEmpty() }?.let { " · voies conseillées ${it.joinToString(", ")}" }.orEmpty()
+    Canvas(Modifier.size((b.largeur.toFloat() - ECART_VOIES.value).dp, HAUTEUR_VOIE).semantics { contentDescription = dit }) {
+        val u = density
+        val pas = b.case.toFloat() * u
+        val l = pas - ECART_VOIES.toPx(); val h = size.height
+        val cpt = CodeVoies.COMPTEUR.toFloat() * u
+        val rayon = CornerRadius(minOf(9.dp.toPx(), l / 3))
+        val un = 1.dp.toPx()
+        var x = 0f
+        fun compteur(t: String) {
+            val m = mesure.measure(t, TextStyle(color = Couleurs.pale, fontSize = 12.sp, fontFamily = Barlow), softWrap = false, maxLines = 1)
+            drawText(m, topLeft = Offset(x + (cpt - m.size.width) / 2f, (h - m.size.height) / 2f))
+            x += cpt
+        }
+        if (b.avant > 0) compteur("‹ ${b.avant}")
+        // La flèche garde la taille qu'elle avait dans sa tuile (les sept dixièmes d'une case de 38 × 36).
+        val fl = 26.6; val fh = 25.3
+        for (voie in b.voies) {
+            if (voie.conseillee) drawRoundRect(k.copy(alpha = 0.2f), Offset(x, 0f), Size(l, h), rayon)
+            drawRoundRect(if (voie.conseillee) k.copy(alpha = 0.6f) else Teintes.lisere, Offset(x + un / 2, un / 2), Size(l - un, h - un), CornerRadius((rayon.x - un / 2).coerceAtLeast(0f)), style = Stroke(un))
+            for ((sens, d) in CaseVoie.fleches(voie.dessus, fl, fh)) {
+                val suivie = voie.conseillee && sens == voie.suivre
+                peinsDessin(d, x + (l - fl.toFloat() * u) / 2, (h - fh.toFloat() * u) / 2, u, if (suivie) k else TeintesVoies.SOMBRE.gris, Color.Transparent)
+            }
+            x += pas
+        }
+        if (b.apres > 0) compteur("${b.apres} ›")
+    }
+}
 
 /** La grille de quatre cases : arrivée, reste, trafic, destination. */
 @Composable
@@ -278,8 +339,8 @@ fun GrilleArrivee(a: VueArrivee) {
 private fun Case(nom: String, modifier: Modifier, contenu: @Composable () -> Unit) {
     // « .c-c4 div » : un fond sombre (noir à 22 %) liseré, resté tel quel au croquis 175 ; l'étiquette en petites capitales sourdes.
     val forme = RoundedCornerShape(11.dp)
-    Column(modifier.clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme).padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 7.dp)) {
-        Text(nom.uppercase(), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.sourd, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = 1.365.sp, lineHeight = 12.sp))
+    Column(modifier.clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme).padding(start = 11.dp, end = 7.dp, top = 7.dp, bottom = 8.dp)) {
+        Text(nom.uppercase(), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.sourd, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = 1.365.sp, lineHeight = 13.sp))
         contenu()
     }
 }

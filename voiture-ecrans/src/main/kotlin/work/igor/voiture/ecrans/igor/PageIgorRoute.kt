@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.voiture.ecrans.relief
 import work.igor.theme.creux
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -107,7 +108,7 @@ internal fun Segments(noms: List<String>, choisi: Int, onChoix: (Int) -> Unit) {
             val on = i == choisi
             Box(Modifier.fillMaxHeight().cible(n) { onChoix(i) }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.fillMaxHeight().then(if (on) Modifier.verre(9.dp) else Modifier).padding(horizontal = 12.dp),
+                    Modifier.fillMaxHeight().then(if (on) Modifier.relief(9.dp) else Modifier).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) { Texte(n, 14, if (on) Couleurs.texte else Couleurs.pale, if (on) FontWeight.Medium else FontWeight.Normal, lignes = 1) }
             }
@@ -119,7 +120,7 @@ internal fun Segments(noms: List<String>, choisi: Int, onChoix: (Int) -> Unit) {
 @Composable
 private fun Interrupteur(nom: String, detail: String, allume: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.verre(16.dp).height(CIBLE).cible(nom, onClick = onClick).padding(horizontal = 16.dp),
+        modifier.relief(16.dp).height(CIBLE).cible(nom, onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

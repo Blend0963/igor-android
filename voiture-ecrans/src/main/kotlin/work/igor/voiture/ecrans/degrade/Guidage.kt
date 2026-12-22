@@ -94,7 +94,8 @@ fun ColonneInterrompue(
     vue: VueInterrompu, wazeInstalle: Boolean, onWaze: () -> Unit, onArreter: () -> Unit, modifier: Modifier = Modifier,
     onRouvrir: (() -> Unit)? = null,
 ) {
-    Carte(modifier, bord = Couleurs.ambre.copy(alpha = 0.6f), pointille = true) {
+    // Colonne pleine (hors croquis 175) : des marges de 12, pour que le dernier bouton garde ses 48 dp.
+    Carte(modifier, bord = Couleurs.ambre.copy(alpha = 0.6f), pointille = true, haut = 11.dp, bas = 11.dp) {
         Etiquette("guidage interrompu", Fleches.INTERROMPU, Couleurs.ambre)
         val serre = onRouvrir != null // trois boutons : la destination et la raison se resserrent
         Texte(vue.vers, 21, lignes = if (serre) 1 else 2, modifier = Modifier.padding(top = 8.dp))
@@ -121,7 +122,7 @@ fun ColonneDegradee(vue: VueGuidage, wazeInstalle: Boolean, onWaze: () -> Unit, 
     val d = vue.degrade
     val rouvrir = onRouvrir?.takeIf { vue.rouvrir }
     val tuileDp = if (rouvrir != null) 48.dp else 56.dp // deux boutons : la tuile du virage se resserre
-    Carte(modifier, bord = Couleurs.ambre.copy(alpha = 0.7f)) {
+    Carte(modifier, bord = Couleurs.ambre.copy(alpha = 0.7f), haut = 11.dp, bas = 11.dp) {
         Etiquette(d?.etiquette ?: "mode dégradé", Fleches.SATELLITE, Couleurs.ambre)
         if (v != null) {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {

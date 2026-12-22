@@ -38,7 +38,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import work.igor.commun.theme.ThemeIgor
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -49,6 +64,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -130,8 +146,11 @@ fun Texte(
 /** Le style de [Texte], pour qui doit mesurer un texte avant de le poser. */
 fun styleTexte(taille: Int = 15, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Normal, centre: Boolean = false) = TextStyle(
     color = couleur, fontSize = taille.sp, fontWeight = poids, fontFamily = Barlow,
-    lineHeight = (taille * 1.25f).sp, textAlign = if (centre) TextAlign.Center else TextAlign.Start,
+    lineHeight = (taille * 1.25f).sp, textAlign = if (centre) TextAlign.Center else TextAlign.Start, lineHeightStyle = INTERLIGNE_CSS,
 )
+
+/** L'interligne posé comme en CSS : ce qui dépasse de la hauteur de la police se partage également dessus et dessous. */
+val INTERLIGNE_CSS = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 /** Un grand chiffre et son unité, posés sur la même ligne de base. */
 @Composable
@@ -179,22 +198,25 @@ fun Etiquette(t: String, couleur: Color = Couleurs.pale, modifier: Modifier = Mo
 }
 
 fun styleEtiquette(couleur: Color = Couleurs.pale, taille: Float = 11.5f) = TextStyle(
-    color = couleur, fontSize = taille.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = (taille * 0.15f).sp, lineHeight = (taille * 1.25f).sp,
+    color = couleur, fontSize = taille.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = (taille * 0.15f).sp, lineHeight = (taille * 1.2f).sp,
+    lineHeightStyle = INTERLIGNE_CSS,
 )
 
 /** L'œil d'Igor : l'anneau rouge et sa pupille (anneau 36/256, pupille 46/256). */
 @Composable
-fun Oeil(taille: Dp = 26.dp, modifier: Modifier = Modifier, couleur: Color = Couleurs.rouge) {
+fun Oeil(taille: Dp = 26.dp, modifier: Modifier = Modifier, couleur: Color = Couleurs.rouge, anneau: Dp? = null, pupille: Dp? = null) {
+    // « .c-oe » : un anneau d'épaisseur [anneau] en dedans du cercle, une pupille de diamètre [pupille] (28 : 3,5 et 10).
     Canvas(modifier.size(taille)) {
         val s = size.minDimension
-        drawCircle(couleur, radius = s * 105f / 256f, style = Stroke(s * 36f / 256f))
-        drawCircle(couleur, radius = s * 46f / 256f)
+        val e = anneau?.toPx() ?: (s * 36f / 256f)
+        drawCircle(couleur, radius = if (anneau != null) (s - e) / 2 else s * 105f / 256f, style = Stroke(e))
+        drawCircle(couleur, radius = pupille?.let { it.toPx() / 2 } ?: (s * 46f / 256f))
     }
 }
 
 @Composable
-fun Picto(i: Icone, couleur: Color = Couleurs.pale, taille: Dp = 22.dp, modifier: Modifier = Modifier) {
-    PictoDeTrace(i.trace, couleur, taille, modifier)
+fun Picto(i: Icone, couleur: Color = Couleurs.pale, taille: Dp = 22.dp, modifier: Modifier = Modifier, trait: Float = IconesTrait.LARGEUR) {
+    PictoDeTrace(i.trace, couleur, taille, modifier, trait)
 }
 
 /** Le pictogramme d'application que dessine un tracé plein d'origine (pour retrouver son dessin au trait). */
@@ -209,10 +231,11 @@ private val NOM_DU_TRACE: Map<String, String> by lazy {
 
 /**
  * Un pictogramme d'un tracé 24 × 24. Si ce tracé est celui d'un pictogramme dont le croquis 172 donne le dessin au trait
- * ([IconesTrait]), c'est ce dessin qui est peint (trait de 1,9, bouts ronds) ; sinon le tracé plein, tel quel.
+ * ([IconesTrait]), c'est ce dessin qui est peint (bouts ronds ; [trait] : 1,9, 1,6 sur les tuiles « Plus », 1,5 sur les
+ * grandes tuiles des Réglages, 2,1 pour un chevron, comme au croquis 175) ; sinon le tracé plein, tel quel.
  */
 @Composable
-fun PictoDeTrace(trace: String, couleur: Color, taille: Dp, modifier: Modifier = Modifier) {
+fun PictoDeTrace(trace: String, couleur: Color, taille: Dp, modifier: Modifier = Modifier, trait: Float = IconesTrait.LARGEUR) {
     val auTrait = remember(trace) { NOM_DU_TRACE[trace]?.let { IconesTrait.TRACES[it] } }
     val chemin = remember(trace) { PathParser().parsePathString(auTrait?.trait?.ifEmpty { "M0 0" } ?: trace).toPath() }
     val plein = remember(trace) { auTrait?.plein?.takeIf { it.isNotEmpty() }?.let { PathParser().parsePathString(it).toPath() } }
@@ -220,7 +243,7 @@ fun PictoDeTrace(trace: String, couleur: Color, taille: Dp, modifier: Modifier =
         scale(size.minDimension / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) {
             if (auTrait == null) drawPath(chemin, couleur)
             else {
-                drawPath(chemin, couleur, style = androidx.compose.ui.graphics.drawscope.Stroke(IconesTrait.LARGEUR, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawPath(chemin, couleur, style = androidx.compose.ui.graphics.drawscope.Stroke(trait, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
                 if (plein != null) drawPath(plein, couleur)
             }
         }
@@ -239,23 +262,25 @@ val ECART_CARTES = 10.dp
 
 /** Une carte : le fond d'un bloc. */
 @Composable
-fun Carte(modifier: Modifier = Modifier, bord: Color? = null, pointille: Boolean = false, contenu: @Composable ColumnScope.() -> Unit) {
+fun Carte(modifier: Modifier = Modifier, bord: Color? = null, pointille: Boolean = false, haut: Dp = 14.dp, bas: Dp = 14.dp, contenu: @Composable ColumnScope.() -> Unit) {
     // Croquis 175 : un relief ; une carte à l'état coloré ([bord] plein) devient du verre teinté ; le pointillé reste un trait.
-    var m = if (bord != null && !pointille) modifier.verre(RAYON_CARTE, allume = bord.copy(alpha = 1f)) else modifier.verre(RAYON_CARTE)
+    var m = if (bord != null && !pointille) modifier.verre(RAYON_CARTE, allume = bord.copy(alpha = 1f)) else modifier.relief(RAYON_CARTE)
     if (bord != null && pointille) {
         m = m.drawBehind {
             drawRoundRect(bord, cornerRadius = CornerRadius(RAYON_CARTE.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
         }
     }
-    Column(m.padding(horizontal = 16.dp, vertical = 14.dp), content = contenu)
+    // « .c-k », « .d-k » : une bordure d'un point (transparente), puis 14 en haut et en bas, 16 sur les côtés.
+    Column(m.padding(start = 17.dp, end = 17.dp, top = haut + 1.dp, bottom = bas + 1.dp), content = contenu)
 }
 
 /** Le titre d'une carte, et ce qu'on dit à sa droite. */
 @Composable
-fun Titre(t: String, droite: String = "", couleurDroite: Color = Couleurs.pale, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+fun Titre(t: String, droite: String = "", couleurDroite: Color = Couleurs.pale, modifier: Modifier = Modifier, bas: Dp = 6.dp) {
+    Row(modifier.fillMaxWidth().padding(bottom = bas), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Etiquette(t, modifier = Modifier.weight(1f, fill = false))
-        if (droite.isNotEmpty()) Text(droite, Modifier.padding(start = 8.dp), maxLines = 1, softWrap = false, style = TextStyle(color = couleurDroite, fontSize = 13.5.sp, fontFamily = Barlow))
+        // « .c-eb .d » : 13,5 en Barlow, serré de 1 %, sur une ligne de 17.
+        if (droite.isNotEmpty()) Text(droite, Modifier.padding(start = 8.dp), maxLines = 1, softWrap = false, style = TextStyle(color = couleurDroite, fontSize = 13.5.sp, fontFamily = Barlow, letterSpacing = 0.135.sp, lineHeight = 17.sp))
     }
 }
 
@@ -295,37 +320,156 @@ val RAYON_BOUTON = 16.dp
 val HAUTEUR_BOUTON = 64.dp
 val ENCRE_AMBRE = Color(0xFF1A1408)
 
-/** La matière d'un bouton au repos (croquis 175) : un relief, sans filet. */
-fun Modifier.verreBouton(rayon: Dp = RAYON_BOUTON): Modifier = verre(rayon)
+/**
+ * Une ombre CSS (« dx dy flou étalement ») dessinée sans flou, à la méthode du socle : des formes de même poids posées
+ * sur une cloche de Gauss d'écart-type flou / 2. [etalement] négatif : l'ombre part d'une forme rentrée d'autant.
+ */
+fun DrawScope.ombreCss(c: Color, rayon: Float, dx: Float = 0f, dy: Float = 0f, flou: Float, etalement: Float = 0f) {
+    val n = flou.toInt().coerceIn(7, 24)
+    val part = c.copy(alpha = c.alpha / n)
+    for (q in ThemeIgor.paliersCloche(n)) {
+        val g = flou / 2 * q.toFloat() + etalement
+        val l = size.width + 2 * g; val h = size.height + 2 * g
+        if (l > 0f && h > 0f) drawRoundRect(part, Offset(dx - g, dy - g), Size(l, h), CornerRadius((rayon + g).coerceAtLeast(0f)))
+    }
+}
+
+/** Le contour arrondi d'une pièce, décalé de [dy] et rentré de [rentre]. */
+private fun DrawScope.contourArrondi(rayon: Float, dy: Float = 0f, rentre: Float = 0f): Path = Path().apply {
+    addRoundRect(RoundRect(rentre, dy + rentre, size.width - rentre, dy + size.height - rentre, CornerRadius((rayon - rentre).coerceAtLeast(0f))))
+}
+
+/** Le reflet d'un trait sous le bord du haut (« inset 0 1px 0 » du croquis) : un croissant qui suit les deux arrondis. */
+fun Modifier.refletHaut(rayon: Dp, c: Color): Modifier = drawWithContent {
+    drawContent()
+    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+    clipPath(contourArrondi(r, dy = 1.dp.toPx()), ClipOp.Difference) { drawPath(contourArrondi(r), c) }
+}
+
+/** Un dégradé à l'angle CSS [degres] (0 : vers le haut, 90 : vers la droite), aux cotes de « linear-gradient ». */
+fun degradeCss(degres: Float, couleurs: List<Color>): Brush = object : ShaderBrush() {
+    override fun createShader(size: Size): Shader {
+        val a = Math.toRadians(degres.toDouble())
+        val vx = kotlin.math.sin(a).toFloat(); val vy = -kotlin.math.cos(a).toFloat()
+        val demi = (kotlin.math.abs(vx) * size.width + kotlin.math.abs(vy) * size.height) / 2
+        val c = Offset(size.width / 2, size.height / 2)
+        return LinearGradientShader(Offset(c.x - vx * demi, c.y - vy * demi), Offset(c.x + vx * demi, c.y + vy * demi), couleurs)
+    }
+}
+
+/** Un halo elliptique CSS (« radial-gradient(rx% ry% at cx% cy%, … ) ») : [arrets] de 0 à 1 le long des rayons. */
+fun DrawScope.haloCss(rx: Float, ry: Float, cx: Float, cy: Float, vararg arrets: Pair<Float, Color>) {
+    val r = size.width * rx; val h = size.height * ry
+    val centre = Offset(size.width * cx, size.height * cy)
+    if (r <= 0f || h <= 0f) return
+    // L'ellipse : un cercle de rayon r, aplati autour de son centre ; le rectangle peint est étiré d'autant dans l'autre sens.
+    scale(1f, h / r, pivot = centre) {
+        val k = r / h
+        drawRect(Brush.radialGradient(*arrets, center = centre, radius = r), topLeft = Offset(0f, centre.y - centre.y * k), size = Size(size.width, size.height * k))
+    }
+}
+
+/** Le relief du croquis 175 (`--bosse` à 145°, `--relief` : 6 6 14 sombre, −5 −5 12 clair ; [doux] : `--relief-doux`, 4 4 9 et −3 −3 8). */
+val BOSSE = listOf(Teintes.verreHaut, Teintes.verreBas)
+private val OMBRE_RELIEF = Color(ThemeIgor.OMBRE)
+private val LUMIERE_RELIEF = Color(ThemeIgor.LUMIERE)
+
+fun DrawScope.ombresRelief(rayon: Float, doux: Boolean = false) {
+    if (doux) {
+        ombreCss(OMBRE_RELIEF, rayon, 4.dp.toPx(), 4.dp.toPx(), 9.dp.toPx())
+        ombreCss(LUMIERE_RELIEF, rayon, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx())
+    } else {
+        ombreCss(OMBRE_RELIEF, rayon, 6.dp.toPx(), 6.dp.toPx(), 14.dp.toPx())
+        ombreCss(LUMIERE_RELIEF, rayon, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx())
+    }
+}
+
+/**
+ * Un fond CSS sous une bordure d'un point (« background » et « border: 1px solid … » du croquis) : le dégradé est calé sur
+ * l'intérieur de la bordure et se répète dessous, comme dans le navigateur. Le bord du haut et de gauche prend donc la
+ * fin du dégradé, celui du bas et de droite son début : le fin liseré qui cerne chaque pièce du croquis.
+ */
+fun DrawScope.fondSousBordure(pinceau: Brush, rayon: Float) {
+    val b = 1.dp.toPx()
+    val l = size.width - 2 * b; val h = size.height - 2 * b
+    if (l <= 0f || h <= 0f) { drawRect(pinceau); return }
+    translate(b, b) { drawRect(pinceau, size = Size(l, h)) }
+    clipPath(contourArrondi(rayon, rentre = b), ClipOp.Difference) {
+        for (i in -1..1) for (j in -1..1) if (i != 0 || j != 0) translate(b + i * l, b + j * h) { drawRect(pinceau, size = Size(l, h)) }
+    }
+}
+
+/**
+ * Une pièce en relief aux cotes exactes du croquis 175, quelle que soit sa taille : les deux ombres ([doux] : les
+ * courtes), le dégradé à 145°, et le [filet] d'un point posé dessus (« border » du croquis ; null : sans filet).
+ */
+fun Modifier.relief(rayon: Dp = RAYON_CARTE, doux: Boolean = false, filet: Color? = null, fond: Brush? = null): Modifier {
+    val forme = RoundedCornerShape(rayon)
+    val pinceau = fond ?: degradeCss(145f, BOSSE)
+    return drawBehind { ombresRelief(rayon.toPx().coerceAtMost(size.minDimension / 2), doux) }
+        .clip(forme).drawBehind { fondSousBordure(pinceau, rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+        .then(if (filet != null) Modifier.border(1.dp, filet, forme) else Modifier)
+}
+
+/**
+ * Le verre teinté d'un bandeau d'état (« .d-ban » du croquis 175) : une plaque translucide (voile blanc à 160°, 15 % puis
+ * 4 %) que traverse la couleur [c] de l'état (halo du coin haut gauche, 24 % puis 3 % à 62 %), un filet teinté à 45 %,
+ * un reflet d'un trait sous le bord du haut, l'ombre « 0 16 30 −14 » et la lueur « 0 0 26 −8 » autour. Sans flou.
+ */
+fun Modifier.verreBandeau(rayon: Dp, c: Color): Modifier {
+    val forme = RoundedCornerShape(rayon)
+    return drawBehind {
+        val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+        // La plaque est translucide : ni l'ombre ni la lueur ne se voient à travers elle.
+        clipPath(contourArrondi(r), ClipOp.Difference) {
+            ombreCss(Color.Black.copy(alpha = 0.70f), r, 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx())
+            ombreCss(c.copy(alpha = 0.55f), r, 0f, 0f, 26.dp.toPx(), -8.dp.toPx())
+        }
+    }.clip(forme).drawBehind {
+        val r = rayon.toPx().coerceAtMost(size.minDimension / 2); val b = 1.dp.toPx()
+        drawRect(degradeCss(160f, listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.04f))))
+        haloCss(1.2f, 1.6f, 0f, 0f, 0f to c.copy(alpha = 0.24f), 0.62f to c.copy(alpha = 0.03f), 1f to c.copy(alpha = 0.03f))
+        clipPath(contourArrondi(r, dy = b, rentre = b), ClipOp.Difference) { drawPath(contourArrondi(r, rentre = b), Color.White.copy(alpha = 0.26f)) }
+    }.border(1.dp, c.copy(alpha = 0.45f), forme)
+}
+
+/** Le filet d'un bouton (« .c-b », « .d-b » : blanc à 9 %) et celui d'un cadre (`--line` : blanc à 7,5 %). */
+val FILET_BOUTON = Color.White.copy(alpha = 0.09f)
+val FILET_CADRE = Color.White.copy(alpha = 0.075f)
+
+/** La matière d'un bouton au repos (« .c-b », « .d-b » du croquis 175) : le relief et son filet d'un point. */
+fun Modifier.verreBouton(rayon: Dp = RAYON_BOUTON, doux: Boolean = false): Modifier = relief(rayon, doux, FILET_BOUTON)
+
+/** Un cadre sombre posé dans une carte (« .c-c4 div », « .c-cs », « .c-ech », « .d-ch ») : noir à [noir], filet `--line`. */
+fun Modifier.cadreSombre(rayon: Dp, noir: Float = 0.22f): Modifier {
+    val forme = RoundedCornerShape(rayon)
+    return clip(forme).background(Color.Black.copy(alpha = noir)).border(1.dp, FILET_CADRE, forme)
+}
 
 /** Le rouge du bouton d'Igor et de « Stop », et l'ambre du bouton plein (croquis 175 : #F0BD62 → #C98F33). */
 internal val ROUGE_IGOR = listOf(Color(0xFFEF4049), Color(0xFFD42630))
 internal val AMBRE_PLEIN = listOf(Color(0xFFF0BD62), Color(0xFFC98F33))
 
-/** Une lueur sans flou autour d'une forme arrondie : cinq paliers qui s'additionnent, de [retrait] en dedans à [etalement] en dehors, décalés de [dy]. */
-fun Modifier.lueur(c: Color, rayon: Dp, etalement: Dp, dy: Dp = 0.dp, retrait: Dp = 0.dp): Modifier = drawBehind {
-    val n = 5
-    val part = c.copy(alpha = c.alpha / n)
-    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-    for (i in 0 until n) {
-        val g = (retrait.toPx() + etalement.toPx()) * (i + 0.5f) / n - retrait.toPx()
-        drawRoundRect(part, androidx.compose.ui.geometry.Offset(-g, dy.toPx() - g), androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g), CornerRadius((r + g).coerceAtLeast(0f)))
-    }
+/** Une lueur sans flou autour d'une forme arrondie, aux cotes d'une ombre CSS : [flou], [etalement] (négatif : rentrée), décalée de [dy]. */
+fun Modifier.lueur(c: Color, rayon: Dp, flou: Dp, dy: Dp = 0.dp, etalement: Dp = 0.dp): Modifier = drawBehind {
+    ombreCss(c, rayon.toPx().coerceAtMost(size.minDimension / 2), 0f, dy.toPx(), flou.toPx(), etalement.toPx())
 }
 
-/** Le bouton PLEIN ambre (croquis 175) : le relief du socle, un dégradé en biais (#F0BD62 → #C98F33) et une lueur ambre autour. */
+/** Le bouton PLEIN ambre (« .c-b.p ») : le relief, le dégradé à 145° (#F0BD62 → #C98F33) et la lueur « 0 0 22 −4 » à 45 %. */
 fun Modifier.pleinAmbre(rayon: Dp = RAYON_BOUTON): Modifier =
-    lueur(Couleurs.ambre.copy(alpha = 0.30f), rayon, 9.dp).verre(rayon).background(androidx.compose.ui.graphics.Brush.linearGradient(AMBRE_PLEIN))
+    lueur(Couleurs.ambre.copy(alpha = 0.45f), rayon, 22.dp, etalement = (-4).dp).relief(rayon, fond = degradeCss(145f, AMBRE_PLEIN))
 
 /**
- * Le rouge plein d'Igor et de « Stop » (« .c-b.r », « .c-l.ig », inchangés au croquis 175) : un dégradé vertical, un reflet
- * d'un trait en haut ; [lueur] : la lueur rouge portée dessous (« Parler à Igor »).
+ * Le rouge plein d'Igor et de « Stop » (« .c-b.r », « .c-l.ig ») : un dégradé vertical, un reflet d'un trait en haut ;
+ * [lueur] : la lueur rouge portée dessous (« Parler à Igor » : « 0 12px 24px −12px » à 70 %).
  */
 fun Modifier.pleinRouge(rayon: Dp = RAYON_BOUTON, lueur: Boolean = false): Modifier =
-    (if (lueur) lueur(Couleurs.rouge.copy(alpha = 0.55f), rayon, 10.dp, dy = 10.dp, retrait = 10.dp) else this)
-        .clip(RoundedCornerShape(rayon)).background(androidx.compose.ui.graphics.Brush.verticalGradient(ROUGE_IGOR)).drawBehind {
-            val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-            drawRect(Color.White.copy(alpha = 0.3f), topLeft = androidx.compose.ui.geometry.Offset(r, 0f), size = androidx.compose.ui.geometry.Size((size.width - 2 * r).coerceAtLeast(0f), 1.dp.toPx()))
+    (if (lueur) lueur(Couleurs.rouge.copy(alpha = 0.70f), rayon, 24.dp, dy = 12.dp, etalement = (-12).dp) else this)
+        .clip(RoundedCornerShape(rayon)).drawBehind {
+            val r = rayon.toPx().coerceAtMost(size.minDimension / 2); val b = 1.dp.toPx()
+            fondSousBordure(Brush.verticalGradient(ROUGE_IGOR), r)
+            // « inset 0 1px 0 » : le reflet suit l'intérieur de la bordure.
+            clipPath(contourArrondi(r, dy = b, rentre = b), ClipOp.Difference) { drawPath(contourArrondi(r, rentre = b), Color.White.copy(alpha = 0.3f)) }
         }
 
 /** Un bouton : un relief ; [k] colore son mot et son pictogramme (celui qui compte). */
@@ -350,12 +494,11 @@ fun Bouton(
 /** Un bouton qui ne porte qu'un pictogramme (musique) ; [nom] est dit par TalkBack. */
 @Composable
 fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier = Modifier, large: Boolean = false, onClick: () -> Unit) {
-    // Au repos : un relief. Allumé ([k], « .c-b.jeu » au croquis 175) : le même relief, le halo de sa couleur qui vient du
-    // haut (26 % puis 6 %) et un liseré teinté.
-    val fond = if (k == null) Modifier.verreBouton() else Modifier.verreBouton().drawBehind {
-        drawRect(Color(0xFF1A1B1D))
-        drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(k.copy(alpha = 0.26f), k.copy(alpha = 0.06f)), center = androidx.compose.ui.geometry.Offset(size.width / 2, 0f), radius = size.maxDimension * 1.2f))
-    }.border(1.dp, k.copy(alpha = 0.45f), RoundedCornerShape(RAYON_BOUTON))
+    // Au repos : le relief d'un bouton. Allumé ([k], « .c-b.jeu » au croquis 175) : le même relief, rempli du halo de sa
+    // couleur qui vient du haut (ellipse de 120 % : 26 % puis 6 %) sur #1A1B1D, et un filet teinté à 45 %.
+    val fond = if (k == null) Modifier.verreBouton() else Modifier.relief(RAYON_BOUTON, filet = k.copy(alpha = 0.45f), fond = SolidColor(Color(0xFF1A1B1D))).drawBehind {
+        haloCss(1.2f, 1.2f, 0.5f, 0f, 0f to k.copy(alpha = 0.26f), 1f to k.copy(alpha = 0.06f))
+    }
     Box(
         // [large] : la hauteur d'un bouton (64), la largeur donnée par [modifier] (un poids dans une rangée).
         (if (large) modifier.height(HAUTEUR_BOUTON) else modifier.size(CIBLE)).then(fond).cible(nom, onClick = onClick),
@@ -366,7 +509,7 @@ fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier 
 /** Un groupe de lignes (les réglages). */
 @Composable
 fun Groupe(modifier: Modifier = Modifier, contenu: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().verre(RAYON_CARTE).padding(horizontal = 18.dp), content = contenu)
+    Column(modifier.fillMaxWidth().relief(RAYON_CARTE).padding(horizontal = 18.dp), content = contenu)
 }
 
 @Composable
@@ -419,7 +562,7 @@ fun Pastille(couleur: Color, taille: Dp = 8.dp, modifier: Modifier = Modifier) =
 /** Une puce : un mot sur un fond discret, ou coloré. */
 @Composable
 fun Puce(t: String, k: Color? = null, modifier: Modifier = Modifier) {
-    Box(modifier.then(if (k != null) Modifier.clip(RoundedCornerShape(9.dp)).background(Couleurs.teinte(k, 0.2f)) else Modifier.verre(9.dp)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+    Box(modifier.then(if (k != null) Modifier.clip(RoundedCornerShape(9.dp)).background(Couleurs.teinte(k, 0.2f)) else Modifier.relief(9.dp, doux = true)).padding(horizontal = 9.dp, vertical = 4.dp)) {
         Texte(t, 13, k ?: Couleurs.pale, lignes = 1)
     }
 }

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.lanceurs
 
+import work.igor.voiture.ecrans.relief
 import work.igor.theme.creux
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -183,7 +184,7 @@ private fun Action(nom: String, trace: String, k: Color = Couleurs.texte, actif:
     val forme = RoundedCornerShape(12.dp)
     val c = if (actif) k else Couleurs.sourd
     Row(
-        Modifier.height(CIBLE).verre(12.dp)
+        Modifier.height(CIBLE).relief(12.dp)
             .cible(nom, actif, onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -205,7 +206,7 @@ private fun Filtre(nom: String, choisi: Boolean, onClick: () -> Unit) {
 private fun Entree(v: LanceurVu, dans: Boolean, actif: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     Row(
-        modifier.height(64.dp).verre(14.dp).cible(if (dans) "Retirer ${v.nom}" else "Ajouter ${v.nom}", actif, onClick).padding(horizontal = 12.dp),
+        modifier.height(64.dp).relief(14.dp).cible(if (dans) "Retirer ${v.nom}" else "Ajouter ${v.nom}", actif, onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PictoTrace(traceLanceur(v), Couleurs.pale, 22.dp, Modifier.padding(end = 10.dp))

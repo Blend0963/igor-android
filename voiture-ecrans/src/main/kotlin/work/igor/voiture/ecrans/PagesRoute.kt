@@ -69,7 +69,7 @@ internal fun PageBoite(v: Vue) {
                 keyboardActions = KeyboardActions(onDone = { valide() }),
                 modifier = Modifier.width(240.dp).height(CIBLE),
                 decorationBox = { champ ->
-                    Box(Modifier.fillMaxSize().verre(10.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterEnd) {
+                    Box(Modifier.fillMaxSize().relief(10.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterEnd) {
                         if (texte.isEmpty()) Texte(Textes.VIDE, 18, Couleurs.sourd, lignes = 1)
                         champ()
                     }

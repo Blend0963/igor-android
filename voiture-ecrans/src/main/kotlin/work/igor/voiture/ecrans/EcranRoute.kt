@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -106,7 +110,7 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (horsLigne == null) BarreGps(r.boutons, { actionGps(v, r, it) })
-                            Milieu(v, r, Modifier.fillMaxWidth().weight(1f).clipToBounds())
+                            Milieu(v, r, Modifier.fillMaxWidth().weight(1f).coupeAuLarge())
                         }
                         ColonneDroite(v, r, horsLigne, Modifier.width(DROITE).fillMaxHeight())
                     }
@@ -139,6 +143,12 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
 // Croquis 172, planche C : 236 à gauche, 252 à droite, des lanceurs de 76.
 private val GAUCHE = 236.dp
 private val DROITE = 252.dp
+
+/** Coupe ce qui déborderait du milieu, mais au large (14 autour) : les ombres du relief des cartes ne sont pas coupées. */
+private fun Modifier.coupeAuLarge(): Modifier = drawWithContent {
+    val d = 14.dp.toPx()
+    clipRect(-d, -d, size.width + d, size.height + d) { this@drawWithContent.drawContent() }
+}
 private val LANCEURS = 76.dp
 
 /** La vignette au-dessus de son point de la frise (la piste court sur la largeur de la frise, moins ses marges). */
@@ -423,7 +433,7 @@ private fun CarteTelephone(v: Vue, modifier: Modifier) {
     val couleur = if (vert) Couleurs.vert else Couleurs.ambre
     Carte(modifier, bord = if (vert) null else Couleurs.ambre.copy(alpha = 0.6f), pointille = true) {
         // « .c-tl » du croquis 172 : l'étiquette, l'état à droite après sa pastille, puis le combiné (26) et la phrase (18).
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(17.dp), verticalAlignment = Alignment.CenterVertically) {
             Etiquette("Téléphone", modifier = Modifier.weight(1f))
             Pastille(couleur, 7.dp)
             Text(e.titre.removePrefix("●").trim(), Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false, style = styleTexte(13, couleur).copy(fontSize = 13.5.sp))
@@ -450,21 +460,22 @@ private fun CarteMessages(v: Vue, modifier: Modifier) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (aLire) Box(Modifier.matchParentSize().semantics { contentDescription = "Lire mes messages" }.clickable(onClickLabel = "Lire mes messages", role = Role.Button) { v.geste(GesteAutoradio.LireMessages) })
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+                // « .c-eb » : une ligne de 14 ; la pastille « lire » (30) la dépasse de 8 dessus et dessous, et de 4 à droite.
+                Row(Modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Etiquette("Messages · ${t?.messages ?: 0}", modifier = Modifier.weight(1f))
                     if (aLire) {
                         // « lire » : une vraie pastille (« .c-lire » du croquis 172).
                         val forme = RoundedCornerShape(15.dp)
                         Row(
-                            Modifier.height(30.dp).verre(15.dp).padding(start = 12.dp, end = 8.dp),
+                            Modifier.wrapContentHeight(unbounded = true).offset(x = 4.dp).height(30.dp).relief(15.dp, doux = true).padding(horizontal = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("lire", maxLines = 1, style = styleTexte(13, Couleurs.texte, FontWeight.Medium).copy(fontSize = 13.5.sp))
-                            work.igor.voiture.ecrans.igor.PictoIgorDessin(work.igor.voiture.ecrans.igor.TraceIgor.Chevron, Couleurs.pale, 15.dp, Modifier.padding(start = 4.dp))
+                            Text("lire", maxLines = 1, style = styleTexte(13, Couleurs.texte).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
+                            PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 15.dp, Modifier.padding(start = 6.dp), trait = 2.1f)
                         }
                     } else Text(if (t?.lectureAuto == true) "lecture auto" else "lecture auto coupée", maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp))
                 }
-                Text(t?.dernierMessage ?: "Aucun message récent", Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(t?.dernierMessage ?: "Aucun message récent", Modifier.padding(top = 7.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = styleTexte(16, if (t?.dernierMessage != null) Couleurs.texte else Couleurs.pale).copy(fontSize = 16.5.sp))
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -475,8 +486,8 @@ private fun CarteMessages(v: Vue, modifier: Modifier) {
                         }
                     } else Column(Modifier.weight(1f).padding(end = 8.dp)) {
                         Etiquette(listOfNotNull("Musique", m?.source).joinToString(" · "))
-                        Texte(m?.titre ?: "Pas de musique", 17, poids = FontWeight.Medium, lignes = 1, modifier = Modifier.padding(top = 6.dp))
-                        if (!m?.artiste.isNullOrBlank()) Text(m!!.artiste!!, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp))
+                        Text(m?.titre ?: "Pas de musique", Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(17, poids = FontWeight.Medium).copy(lineHeight = 20.4.sp))
+                        if (!m?.artiste.isNullOrBlank()) Text(m!!.artiste!!, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp, lineHeight = 18.75.sp))
                     }
                 }
             }

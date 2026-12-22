@@ -111,7 +111,7 @@ private fun Accueil(v: Vue) {
  */
 @Composable
 private fun GrandeTuile(nom: String, modifier: Modifier, icone: Icone?, detail: String, k: Color?, onClick: () -> Unit) {
-    Box(modifier.verre(RAYON_CARTE).cible(nom, onClick = onClick)) {
+    Box(modifier.relief(RAYON_CARTE).cible(nom, onClick = onClick)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 20.dp)) {
             if (icone != null) Picto(icone, Couleurs.texte, 52.dp) else Oeil(48.dp)
             Spacer(Modifier.weight(1f))

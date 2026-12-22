@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.route
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import work.igor.voiture.ecrans.relief
 import work.igor.theme.Matiere
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -124,8 +127,8 @@ object CarteVitesseRegles {
 
 @Composable
 internal fun CarteVitesse(v: VitesseVue, modifier: Modifier = Modifier, onDemarrer: () -> Unit = {}) {
-    // « .c-vit » du croquis 172 : 12 en haut, 14 sur les côtés, 11 en bas.
-    Column(modifier.verre(RAYON_CARTE).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 11.dp)) {
+    // « .c-vit » du croquis 172 : une bordure d'un point, puis 12 en haut, 14 sur les côtés, 11 en bas.
+    Column(modifier.relief(RAYON_CARTE).padding(start = 15.dp, end = 15.dp, top = 13.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (v.limite != null) Panneau(v.limite, 42)
             val rouge = CarteVitesseRegles.depasse(v)
@@ -191,7 +194,7 @@ private fun CaseRapport(e: Engage, conseil: Conseil?, etroite: Boolean = false) 
     val (chiffre, suite) = CarteVitesseRegles.rapport(e)
     // « .c-rap » : 54 × 50 (48 de large à côté du panneau), en relief (croquis 175) ; un conseil : du verre de sa couleur.
     Column(
-        Modifier.width(if (etroite) 48.dp else 54.dp).height(50.dp).verre(13.dp, allume = k),
+        Modifier.width(if (etroite) 48.dp else 54.dp).height(50.dp).then(if (k == null) Modifier.relief(13.dp, doux = true) else Modifier.verre(13.dp, allume = k)),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Text(
@@ -215,7 +218,14 @@ internal fun BarreRegime(regime: Double?, modifier: Modifier = Modifier) {
     val r = suit((regime ?: 0.0).toFloat(), Fluidite.COURT_MS, "régime")
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         for (i in 0 until 16) {
-            Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(2.dp)).drawBehind { drawRect(couleurPave(i, Regles.pavesRegime(r.value.toDouble()))) })
+            Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(2.dp)).drawBehind {
+                drawRect(couleurPave(i, Regles.pavesRegime(r.value.toDouble())))
+                // `--gorge-fine` : une ombre d'un point en haut et à gauche, un filet de lumière en bas et à droite.
+                val u = 1.dp.toPx()
+                drawRect(Color.Black.copy(alpha = 0.35f), size = Size(size.width, u)); drawRect(Color.Black.copy(alpha = 0.35f), size = Size(u, size.height))
+                drawRect(Color.Black.copy(alpha = 0.12f), Offset(u, u), Size(size.width - u, u)); drawRect(Color.Black.copy(alpha = 0.12f), Offset(u, 2 * u), Size(u, size.height - 2 * u))
+                drawRect(Color.White.copy(alpha = 0.05f), Offset(0f, size.height - u), Size(size.width, u)); drawRect(Color.White.copy(alpha = 0.05f), Offset(size.width - u, 0f), Size(u, size.height - u))
+            })
         }
     }
 }
