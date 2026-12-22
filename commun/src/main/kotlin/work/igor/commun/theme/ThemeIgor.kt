@@ -32,7 +32,7 @@ object ThemeIgor {
     /** Le rouge clair d'un texte de danger sur le verre (le rouge plein ne s'y lit pas assez). */
     const val ROUGE_CLAIR = 0xFFFF6B73L
     /** L'orange des alertes et de la vigilance : un signal, gardé tel quel. */
-    const val ORANGE = 0xFFE8833AL
+    const val ORANGE = 0xFFFF6B2CL
 
     /** Le fond d'un écran : un dégradé du haut vers le bas, en trois arrêts (0, 38 % et 100 %). */
     const val FOND_HAUT = 0xFF242B35L

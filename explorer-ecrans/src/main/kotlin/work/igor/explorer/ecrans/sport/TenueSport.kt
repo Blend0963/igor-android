@@ -63,7 +63,7 @@ import work.igor.theme.Teintes
  */
 object TenueSport {
     /** L'orange d'Igor Sport (« --o » des planches) : l'actif du mode Sport, et lui seul. */
-    val orange = Color(0xFFFF6B2C)
+    val orange = work.igor.theme.Teintes.orange
     /** Le texte posé sur un verre orangé (onglet ou filtre choisi, étiquette d'un parcours). */
     val orangeClair = Color(0xFFFF9566)
     /** L'encre posée sur l'orange plein. */
