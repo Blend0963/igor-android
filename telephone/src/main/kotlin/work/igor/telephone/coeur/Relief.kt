@@ -40,23 +40,63 @@ internal fun Modifier.plein(rayon: Dp, pinceau: Brush = degradeAmbre, lueur: Col
         .ombre(Color(0x85000000), 6.dp, 14.dp, 0.dp, rayon, dx = 6.dp)
         .clip(RoundedCornerShape(rayon)).background(pinceau)
 
-/** Le nombre de paliers du socle : un par pixel de flou, mais jamais sous 2/255 d'opacité par palier (sinon rien n'est peint). */
+/** Le nombre de paliers du socle (pour les ombres intérieures, encore en paliers comme le creux du socle). */
 private fun nombreDePaliers(flouPx: Float, alpha: Float): Int = work.igor.commun.theme.ThemeIgor.nombreDePaliers(flouPx, alpha.toDouble())
 
+// Copie du dessin d'ombre du socle (`theme-ecrans`, `ombrePortee`, privé là-bas) : les pièces locales suivent le même fondu.
+/** La part d'une ombre gaussienne encore présente à la distance [d] de son bord (écart-type [sigma]) : 1 dedans, 0,5 au bord, 0 loin. */
+private fun partOmbre(d: Float, sigma: Float): Float {
+    val x = d / (sigma * 1.41421356f); val ax = kotlin.math.abs(x)
+    val t = 1f / (1f + 0.3275911f * ax)
+    val erf = 1f - (((((1.061405429f * t - 1.453152027f) * t) + 1.421413741f) * t - 0.284496736f) * t + 0.254829592f) * t * kotlin.math.exp(-ax * ax)
+    return 0.5f * (1f - if (x >= 0f) erf else -erf)
+}
+
 /**
- * Une ombre CSS (« dx dy flou étalement couleur ») dessinée sans flou, par la méthode du socle : des rectangles arrondis
- * de même poids posés sur une cloche de Gauss d'écart-type flou / 2. À poser avant le fond ; elle déborde de la pièce.
+ * Une ombre portée dessinée sans flou, aux cotes d'une ombre CSS : décalage ([dx], [dy]), [flou], et [retrait] (l'ombre
+ * part d'une forme rentrée d'autant). Des DÉGRADÉS (quatre bords droits, quatre coins ronds, un cœur plein) qui suivent
+ * une cloche de Gauss d'écart-type flou / 2 : chaque point n'est peint qu'une fois, à son alpha entier. Des paliers
+ * empilés, eux, portent chacun un alpha si faible qu'il s'arrondit à rien en 8 bits.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.ombrePortee(c: Color, dx: Float, dy: Float, flou: Float, rayon: Float, retrait: Float = 0f) {
+    val x0 = kotlin.math.round(dx + retrait); val y0 = kotlin.math.round(dy + retrait)
+    val x1 = kotlin.math.round(dx + size.width - retrait); val y1 = kotlin.math.round(dy + size.height - retrait)
+    if (x1 <= x0 || y1 <= y0) return
+    val demi = minOf(x1 - x0, y1 - y0) / 2f
+    val f = kotlin.math.round(flou.coerceAtLeast(1f))
+    val sigma = f / 2
+    // Le flou arrondit les coins : la bande fondue rentre du plus grand des deux, rayon ou flou, sans passer le milieu.
+    val m = kotlin.math.floor(maxOf(rayon - retrait, f).coerceAtMost(demi)).coerceAtLeast(0f)
+    // Une forme plus petite que son flou n'atteint jamais la pleine ombre.
+    fun plein(demiCote: Float) = 1f - 2f * partOmbre(demiCote, sigma)
+    val force = c.alpha * plein((x1 - x0) / 2f) * plein((y1 - y0) / 2f)
+    val n = 18
+    val arrets = Array(n + 1) { i ->
+        val d = -m + (m + f) * i / n
+        (i.toFloat() / n) to c.copy(alpha = if (i == n) 0f else (force * partOmbre(d, sigma)).coerceIn(0f, 1f))
+    }
+    val ix0 = x0 + m; val iy0 = y0 + m; val ix1 = x1 - m; val iy1 = y1 - m
+    val t = m + f
+    if (ix1 > ix0 && iy1 > iy0) drawRect(arrets[0].second, Offset(ix0, iy0), androidx.compose.ui.geometry.Size(ix1 - ix0, iy1 - iy0))
+    if (ix1 > ix0) {
+        drawRect(Brush.verticalGradient(*arrets, startY = iy0, endY = iy0 - t), Offset(ix0, iy0 - t), androidx.compose.ui.geometry.Size(ix1 - ix0, t))
+        drawRect(Brush.verticalGradient(*arrets, startY = iy1, endY = iy1 + t), Offset(ix0, iy1), androidx.compose.ui.geometry.Size(ix1 - ix0, t))
+    }
+    if (iy1 > iy0) {
+        drawRect(Brush.horizontalGradient(*arrets, startX = ix0, endX = ix0 - t), Offset(ix0 - t, iy0), androidx.compose.ui.geometry.Size(t, iy1 - iy0))
+        drawRect(Brush.horizontalGradient(*arrets, startX = ix1, endX = ix1 + t), Offset(ix1, iy0), androidx.compose.ui.geometry.Size(t, iy1 - iy0))
+    }
+    for ((cx, gx) in listOf(ix0 to ix0 - t, ix1 to ix1)) for ((cy, gy) in listOf(iy0 to iy0 - t, iy1 to iy1))
+        drawRect(Brush.radialGradient(*arrets, center = Offset(cx, cy), radius = t), Offset(gx, gy), androidx.compose.ui.geometry.Size(t, t))
+}
+
+/**
+ * Une ombre CSS (« dx dy flou étalement couleur ») dessinée sans flou, par la méthode du socle (des dégradés sur une
+ * cloche de Gauss d'écart-type flou / 2). À poser avant le fond ; elle déborde de la pièce.
  */
 internal fun Modifier.ombre(couleur: Color, dy: Dp, flou: Dp, etale: Dp, rayon: Dp, dx: Dp = 0.dp): Modifier = drawBehind {
     val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-    val n = nombreDePaliers(flou.toPx(), couleur.alpha)
-    val part = couleur.copy(alpha = couleur.alpha / n)
-    for (q in work.igor.commun.theme.ThemeIgor.paliersCloche(n)) {
-        val g = etale.toPx() + flou.toPx() / 2 * q.toFloat()
-        if (size.width + 2 * g <= 0f || size.height + 2 * g <= 0f) continue
-        drawRoundRect(part, Offset(dx.toPx() - g, dy.toPx() - g), androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g),
-            androidx.compose.ui.geometry.CornerRadius((r + g).coerceAtLeast(0f)))
-    }
+    ombrePortee(couleur, dx.toPx(), dy.toPx(), flou.toPx(), r, retrait = -etale.toPx())
 }
 
 /**
@@ -132,12 +172,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.dessineGorge(rayon:
  */
 internal fun Modifier.bille(couleur: Color, attenue: Boolean = false): Modifier = drawBehind {
     val r = size.minDimension / 2
-    val flou = 10.dp.toPx()
-    val n = nombreDePaliers(flou, 0.40f)
-    for (q in work.igor.commun.theme.ThemeIgor.paliersCloche(n)) {
-        val rr = r + flou / 2 * q.toFloat()
-        if (rr > 0f) drawCircle(Color.Black.copy(alpha = 0.40f / n), rr, center + Offset(0f, 4.dp.toPx()))
-    }
+    ombrePortee(Color.Black.copy(alpha = 0.40f), 0f, 4.dp.toPx(), 10.dp.toPx(), r)
     drawCircle(couleur, r, alpha = if (attenue) 0.45f else 1f)
 }
 

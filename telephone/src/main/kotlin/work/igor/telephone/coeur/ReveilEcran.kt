@@ -100,7 +100,7 @@ fun ReveilVue(
  */
 @Composable
 private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState?, tape: String?, a: ReveilActions) {
-    CarteVerre(Modifier.padding(horizontal = MARGE), sonne = if (e.sonne) IgorColors.ambre else null, bas = 18.dp) {
+    CarteVerre(Modifier.padding(horizontal = MARGE), sonne = if (e.sonne) IgorColors.ambre else null, bas = 19.dp) {
         EtiquetteCarte(r.nom + if (e.sonne) " · il sonne" else if (!e.actif) " · éteint" else "", couleur = if (e.sonne) IgorColors.ambre else IgorColors.pale)
         Anneau(if (e.sonne) 1f else 0f, 190.dp, 7.9.dp, Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally)) {
             val encre = if (e.actif) IgorColors.texte else IgorColors.sourd
@@ -130,12 +130,12 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
                 }
             }
         }
-        if (e.sonne) RangBoutons(Modifier.padding(top = 16.dp)) {
+        if (e.sonne) RangBoutons(Modifier.padding(top = 17.5.dp)) {
             Bouton("Répéter", { a.onAppel(Reveils.repeter(r)) }, Modifier.weight(1f), actif = r.repeter != null)
             Bouton("Arrêter", { a.onAppel(Reveils.arreter(r)) }, Modifier.weight(1f), SorteBouton.PRINCIPAL, actif = r.arreter != null)
         }
     }
-    CarteVerre(Modifier.padding(horizontal = MARGE).padding(top = ECART)) {
+    CarteVerre(Modifier.padding(horizontal = MARGE).padding(top = ECART), bas = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             EtiquetteCarte("Régler", Modifier.weight(1f), picto = "alarm")
             if (r.actif != null) {

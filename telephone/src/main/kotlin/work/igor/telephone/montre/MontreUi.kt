@@ -154,7 +154,7 @@ internal fun Tuile(titre: String? = null, modifier: Modifier = Modifier, onClick
             droite?.let {
                 val mot = it.removeSuffix("›").trim()
                 if (mot.isNotEmpty()) Text(mot, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale))
-                if (it.endsWith("›")) Chevron(IgorColors.sourd, 15.dp, modifier = Modifier.padding(start = if (mot.isNotEmpty()) 4.dp else 0.dp))
+                if (it.endsWith("›")) Box(Modifier.padding(start = if (mot.isNotEmpty()) 4.dp else 0.dp).size(15.dp), contentAlignment = Alignment.Center) { Chevron(IgorColors.sourd, 13.5.dp) }
             }
         }
         contenu()
@@ -194,7 +194,7 @@ internal fun OngletsSante(titres: List<String>, choisi: Int, modifier: Modifier 
             val oui = i == choisi
             Box(Modifier.weight(1f).height(48.dp).padding(vertical = 5.dp).clip(RoundedCornerShape(19.dp)).background(if (oui) Color(0x1CFFFFFF) else Color.Transparent)
                 .clickable(role = Role.Tab) { onChoix(i) }.semantics { selected = oui }, contentAlignment = Alignment.Center) {
-                Text(t, style = txt.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (oui) IgorColors.texte else IgorColors.pale), maxLines = 1)
+                Text(t, style = txt.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (oui) IgorColors.texte else IgorColors.pale), maxLines = 1)
             }
         }
     }
@@ -310,16 +310,16 @@ internal fun Courbe(valeurs: List<Float?>, couleur: Color, modifier: Modifier, r
 internal fun Hypnogramme(phases: List<Phase>, debut: Long, fin: Long, modifier: Modifier) {
     Canvas(modifier) {
         val l = (fin - debut).toFloat().takeIf { it > 0 } ?: return@Canvas
-        val rang = mapOf(TypePhase.Eveil to 0, TypePhase.Paradoxal to 1, TypePhase.Leger to 2, TypePhase.Profond to 3)
-        val hBande = size.height / 4
+        // Croquis 175, planche H (dessin de 46 de haut) : l'éveil en trait de 17 tout en haut, puis les rangées à 6,4
+        // (paradoxal), 20,8 (léger) et 35 (profond), hautes de 11.
+        val u = size.height / 46f
+        val haut = mapOf(TypePhase.Paradoxal to 6.4f, TypePhase.Leger to 20.8f, TypePhase.Profond to 35f)
         for (p in phases.sortedBy { it.debut }) {
             val x0 = (p.debut - debut) / l * size.width
             val x1 = max(x0 + 2f, (p.fin - debut) / l * size.width)
-            val r = rang.getValue(p.type)
             val rayon = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx().coerceAtMost((x1 - x0) / 2))
-            // L'éveil : un trait fin et haut ; les autres phases : un bloc arrondi, un peu adouci.
-            if (p.type == TypePhase.Eveil) drawRoundRect(couleurPhase(p.type), Offset(x0, 0f), Size(max(x1 - x0, 2.dp.toPx()), hBande * 1.5f), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
-            else drawRoundRect(couleurPhase(p.type).copy(alpha = 0.85f), Offset(x0, r * hBande + hBande * 0.02f), Size(x1 - x0, hBande * 0.96f), rayon)
+            if (p.type == TypePhase.Eveil) drawRoundRect(couleurPhase(p.type), Offset(x0, 0f), Size(max(x1 - x0, 2.dp.toPx()), 17.2f * u), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
+            else drawRoundRect(couleurPhase(p.type).copy(alpha = 0.85f), Offset(x0, haut.getValue(p.type) * u), Size(x1 - x0, 11f * u), rayon)
         }
     }
 }

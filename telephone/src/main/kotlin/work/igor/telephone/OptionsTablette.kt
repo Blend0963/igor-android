@@ -105,9 +105,9 @@ internal fun InterrupteurTete(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(56.dp, 32.dp).creux(16.dp).padding(3.dp),
+            Modifier.size(56.dp, 32.dp),
             contentAlignment = if (o.on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(26.dp).bille(if (o.on) work.igor.telephone.coeur.billeMarche else work.igor.telephone.coeur.billeArret)) }
+        ) { Box(Modifier.matchParentSize().creux(16.dp)); Box(Modifier.padding(3.dp).size(26.dp).bille(if (o.on) work.igor.telephone.coeur.billeMarche else work.igor.telephone.coeur.billeArret)) }
     }
 }
 

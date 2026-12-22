@@ -208,12 +208,14 @@ private fun OngletsLieux(e: EtatMeteoEcran, a: ActionsMeteo) {
 /** Une carte de la page : son étiquette (pictogramme, détail à droite), puis son contenu. */
 @Composable
 private fun Section(titre: String, droite: String? = null, picto: String? = null, ciel: Boolean = false, haut: Dp = 17.dp, bas: Dp = 17.dp, content: @Composable ColumnScope.() -> Unit) {
-    CarteVerre(Modifier.widthIn(max = READING).padding(top = ECART).then(if (!ciel) Modifier else Modifier.clip(RoundedCornerShape(RAYON)).drawWithContent {
+    CarteVerre(Modifier.widthIn(max = READING).padding(top = ECART).then(if (!ciel) Modifier else Modifier.drawWithContent {
         drawContent()
         // Le ciel de la carte de pluie : une lueur bleue qui part du coin haut droit.
         // (`.ciel` : une ellipse de 120 % × 90 % de la carte, 20 % au coin, éteinte à 60 % du rayon.)
         val rx = size.width * 1.2f; val ry = size.height * 0.9f
-        withTransform({ scale(1f, ry / rx, Offset(size.width, 0f)) }) {
+        // (Seul le voile est rogné à l'arrondi de la carte : les ombres du relief, elles, débordent.)
+        val arrondi = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(RAYON.toPx()))) }
+        withTransform({ clipPath(arrondi); scale(1f, ry / rx, Offset(size.width, 0f)) }) {
             drawRect(Brush.radialGradient(0f to IgorColors.bleu.copy(alpha = 0.20f), 0.6f to Color.Transparent, center = Offset(size.width, 0f), radius = rx),
                 size = androidx.compose.ui.geometry.Size(size.width, size.height * rx / ry))
         }

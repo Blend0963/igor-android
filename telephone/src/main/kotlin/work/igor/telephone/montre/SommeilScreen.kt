@@ -96,7 +96,7 @@ internal fun SommeilChoix(d: DonneesSante, nuitId: String?, onNuit: (String) -> 
         Row(verticalAlignment = Alignment.Bottom) {
             Chiffre(Formats.heures(dort(n)), taille = 40.sp, interligne = 1f)
             Spacer(Modifier.width(10.dp))
-            Row(Modifier.padding(bottom = 7.dp)) {
+            Row(Modifier.padding(bottom = 3.dp)) {
                 Sous("${heure(n.nuit.debut, zone)} → ${heure(n.nuit.fin, zone)}")
                 // Le mot du score en vert : un état.
                 n.nuit.score?.let { Sous(" · "); Sous(motScore(it), vertSante) }

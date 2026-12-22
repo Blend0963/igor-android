@@ -100,8 +100,9 @@ fun SanteVue(d: DonneesSante, onglet: OngletSante, onOnglet: (OngletSante) -> Un
         TitrePage("Santé", null, if (onglet == OngletSante.Sommeil) etatCourt(d.montre, zone, batterie = false) else etatCourt(d.montre, zone))
         // L'entrée d'Igor Sport, en haut de Santé quand l'application est là (l'onglet Sport s'y est fondu).
         enTete?.invoke()
-        OngletsSante(OngletSante.entries.map { it.titre }, onglet.ordinal, Modifier.padding(top = 8.dp, bottom = 10.dp)) { onOnglet(OngletSante.entries[it]) }
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        // (12 du sélecteur à la première carte, dont 6 DANS la zone défilante : la crête claire de la carte n'y est pas rognée.)
+        OngletsSante(OngletSante.entries.map { it.titre }, onglet.ordinal, Modifier.padding(top = 8.dp)) { onOnglet(OngletSante.entries[it]) }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
             when (onglet) {
                 OngletSante.Aujourdhui -> Aujourdhui(d, onCoeur, { d.nuit?.let { onNuit(it.nuit.id) }; onOnglet(OngletSante.Sommeil) }, maintenant, zone)
@@ -131,7 +132,7 @@ private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, onSommeil: () -> Un
             EtiquetteSante(if (direct != null) "en direct · cœur" else "cœur")
         }
         // Croquis 175, planche H : le cœur au trait dans un cadre de 58, le chiffre à 18, la rangée à 14 sous l'étiquette.
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 11.5.dp)) {
             CoeurQuiBat(direct, 58.dp, auTrait = true)
             Spacer(Modifier.width(18.dp))
             Column {
@@ -153,8 +154,8 @@ private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, onSommeil: () -> Un
                 // Le mot du score en vert (un état) ; le reste discret.
                 val mot = n.score?.let { motScore(it) }
                 val suite = profond.takeIf { it > 0 }?.let { "profond ${Formats.heures(it)}" }
-                mot?.let { Text(it, style = txt.copy(fontSize = 14.sp, color = vertSante), modifier = Modifier.padding(bottom = 6.dp)) }
-                suite?.let { Text((if (mot != null) " · " else "") + it, style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(bottom = 6.dp)) }
+                mot?.let { Text(it, style = txt.copy(fontSize = 13.5.sp, color = vertSante), modifier = Modifier.padding(bottom = 6.dp)) }
+                suite?.let { Text((if (mot != null) " · " else "") + it, style = txt.copy(fontSize = 13.5.sp, color = IgorColors.pale), modifier = Modifier.padding(bottom = 6.dp)) }
             }
             Hypnogramme(n.phases, n.debut, n.fin, Modifier.fillMaxWidth().height(60.dp).padding(top = 14.dp))
         }

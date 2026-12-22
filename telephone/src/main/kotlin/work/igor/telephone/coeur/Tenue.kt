@@ -92,9 +92,10 @@ internal fun CarteVerre(
 @Composable
 internal fun Interrupteur(oui: Boolean, modifier: Modifier = Modifier, actif: Boolean = true, largeur: Dp = 46.dp, hauteur: Dp = 27.dp) {
     // Croquis 175 : une gorge en creux, une bille ronde unie (ambre en marche, grise à l'arrêt) à 3 du bord.
-    Box(modifier.size(largeur, hauteur).creux(hauteur / 2).padding(3.dp),
-        contentAlignment = if (oui) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box(Modifier.size(hauteur - 6.dp).bille(if (oui) billeMarche else billeArret, attenue = !actif))
+    // (La bille est posée à côté de la gorge, pas dedans : son ombre déborde du rail, comme sur le croquis.)
+    Box(modifier.size(largeur, hauteur), contentAlignment = if (oui) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.matchParentSize().creux(hauteur / 2))
+        Box(Modifier.padding(3.dp).size(hauteur - 6.dp).bille(if (oui) billeMarche else billeArret, attenue = !actif))
     }
 }
 

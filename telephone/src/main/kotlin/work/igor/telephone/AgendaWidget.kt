@@ -289,8 +289,8 @@ fun ContenuAgendaWidget(d: EtatWidgetAgenda, taille: DpSize, maintenant: Long, c
                     Text("+", style = S.t(16, weight = FontWeight.Medium))
                 }
             }
-            // (La plaque prend 26 en hauteur, l'en-tête 24 ; 12 de plus pour le bloc du prochain rendez-vous en grand.)
-            val reste = taille.height.value - 30f - 24f - (if (largeur >= 336f) 12f else 0f)
+            // (La plaque prend 26 en hauteur, l'en-tête 24 ; le bloc du prochain rendez-vous en grand en prend jusqu'à 33 de plus.)
+            val reste = taille.height.value - 30f - 24f - (if (largeur >= 336f) 33f else 0f)
             when (forme) {
                 FormeWidget.PETIT -> {}
                 FormeWidget.MOYEN -> {
@@ -388,15 +388,15 @@ private fun CaseRdv(c: Contexte, o: OccurrenceAgenda, hauteur: Float, top: Float
     val relief = !(nouveau && c.dessin != null) && avance == null && c.prochain?.let { it.id == o.id && it.debut == o.debut } == true
     val enGrand = jour == null && relief && c.largeur >= 336f
     // En relief, la boîte prend toute la largeur et porte ses marges (8 et 10) : 18 de plus en hauteur, dont ce que
-    // l'écart du dessus peut rendre ; 12 de plus encore pour le bloc du croquis 176 (titre de 18, heures dessous).
+    // l'écart du dessus peut rendre ; en grand, le bloc du croquis 176 : 63 de haut, un trait de 38, le titre de 18, les heures dessous.
     val haut = if (relief) (top - S.DEBUT).coerceAtLeast(0f) else top
-    val h = if (relief) hauteur + S.DEBUT + (if (enGrand) 12f else 0f) else hauteur
+    val h = if (enGrand) 63f + S.MARGES else if (relief) hauteur + S.DEBUT else hauteur
     Box(if (relief) GlanceModifier.padding(top = haut.dp) else S.dedans().padding(top = haut.dp)) {
         Box(fond.width((if (relief) c.largeur else c.vue).dp).height(h.dp).clickable(ouvreAgenda(o))) {
             if (nouveau && c.dessin != null) Image(ImageProvider(c.dessin.fondPointille(c.vue, hauteur, couleur.toInt())), null,
                 GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             Row(GlanceModifier.fillMaxSize().padding(horizontal = (if (enGrand) 14 else 10).dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(GlanceModifier.width(3.dp).height((hauteur * 0.62f).dp).background(cp(couleur)).cornerRadius(2.dp)) {}
+                Box(GlanceModifier.width(3.dp).height((if (enGrand) 38f else hauteur * 0.62f).dp).background(cp(couleur)).cornerRadius(2.dp)) {}
                 Spacer(GlanceModifier.width((if (enGrand) 12 else 8).dp))
                 if (enGrand) {
                     // Croquis 176, § 4 : le titre, les heures dessous (« 09:30 · jusqu'à 11:00 »), le délai en grand, ambre, à droite.
@@ -506,7 +506,7 @@ private fun Petit(c: Contexte, oeil: Long, taille: DpSize) {
             Text(c.aujourdhui.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, FR).uppercase(FR), style = S.t(11, S.pale, FontWeight.Medium), maxLines = 1, modifier = S.dedans())
             Text("${c.aujourdhui.dayOfMonth}", style = S.t(58), maxLines = 1, modifier = S.dedans())
             Spacer(GlanceModifier.defaultWeight())
-            Column(S.relief(GlanceModifier.fillMaxWidth()).padding(horizontal = 14.dp, vertical = 3.dp)) {
+            Column(S.relief(GlanceModifier.fillMaxWidth()).padding(horizontal = 14.dp)) {
                 if (o == null) Text("Rien de prévu", style = S.t(14, S.pale), maxLines = 1)
                 else {
                     val jour = WidgetAgendaChoix.jour(o.debut, c.zone)
