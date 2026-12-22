@@ -1,11 +1,21 @@
 package work.igor.telephone
 
 import work.igor.theme.fondEcran
+import work.igor.theme.verre
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import android.os.Bundle
 import android.view.WindowManager
@@ -20,11 +30,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,8 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,34 +90,53 @@ class DisarmActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Croquis 172, planche A : l'œil rouge (c'est Igor qui garde), le code en points, un pavé à grandes touches, l'erreur en
+ * ambre et « Désarmer », le seul bouton plein. Le code se tape sur le pavé de l'écran : aucun clavier ne l'apprend.
+ */
 @Composable
 fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onCode: (String) -> Unit, onSubmit: () -> Unit) {
-    val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp)
-    // Le clavier ouvert : la page se raccourcit au-dessus de lui et défile ; sans clavier, centrée.
-    BoxWithConstraints(Modifier.fillMaxSize().background(fondEcran()).systemBarsPadding().imePadding()) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Eye(60.dp)
-        Spacer(Modifier.height(20.dp))
-        Text("Désarmer l'alarme", style = text.copy(fontSize = 24.sp, fontWeight = FontWeight.Light))
-        Spacer(Modifier.height(24.dp))
-        OutlinedTextField(
-            value = code, onValueChange = onCode, singleLine = true,
-            label = { Text("Code de l'alarme", fontFamily = Barlow) },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            textStyle = text.copy(fontSize = 24.sp, letterSpacing = 6.sp, textAlign = TextAlign.Center),
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = IgorColors.pale, unfocusedBorderColor = IgorColors.trait, focusedLabelColor = IgorColors.pale, unfocusedLabelColor = IgorColors.sourd, cursorColor = IgorColors.texte),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        message?.let { (m, good) -> Text(m, style = text.copy(color = if (good) IgorColors.texte else IgorColors.ambre, fontSize = 15.sp, textAlign = TextAlign.Center)) }
-        Spacer(Modifier.height(16.dp))
-        Button(
-            enabled = !busy && code.length >= 4, onClick = onSubmit, shape = RoundedCornerShape(23.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = IgorColors.texte, contentColor = IgorColors.fond),
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) { Text("Désarmer", style = text.copy(color = IgorColors.fond, fontWeight = FontWeight.Medium)) }
-    }
+    val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 14.sp)
+    // Un écran bas (paysage) : la page défile ; sinon le bouton reste en bas.
+    BoxWithConstraints(Modifier.fillMaxSize().background(fondEcran()).systemBarsPadding()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(60.dp))
+            Eye(58.dp, trait = 3.5.dp, pupille = 30.dp)
+            Text("Désarmer l'alarme", style = text.copy(fontSize = 28.sp, fontWeight = FontWeight.Light), modifier = Modifier.padding(top = 22.dp))
+            Text("Le code de l'alarme, puis « Désarmer ».", style = text.copy(color = IgorColors.pale), modifier = Modifier.padding(top = 6.dp))
+            // Le code : un point par chiffre tapé (six places montrées, douze au plus), jamais les chiffres.
+            Row(Modifier.padding(top = 30.dp).semantics { contentDescription = "Code de l'alarme : ${code.length} chiffre${if (code.length > 1) "s" else ""}" },
+                horizontalArrangement = Arrangement.spacedBy(if (code.length > 8) 8.dp else 14.dp)) {
+                repeat(maxOf(6, code.length)) { i ->
+                    Box(Modifier.size(14.dp).clip(CircleShape).then(if (i < code.length) Modifier.background(IgorColors.texte) else Modifier.border(1.5.dp, IgorColors.sourd, CircleShape)))
+                }
+            }
+            Text(message?.first ?: " ", style = text.copy(color = if (message?.second == true) IgorColors.texte else IgorColors.ambre, textAlign = TextAlign.Center),
+                modifier = Modifier.padding(top = 14.dp).padding(horizontal = 20.dp))
+            Column(Modifier.widthIn(max = 412.dp).fillMaxWidth().padding(start = 44.dp, end = 44.dp, top = 30.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("123", "456", "789", " 0<").forEach { rang ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rang.forEach { t ->
+                            when (t) {
+                                ' ' -> Spacer(Modifier.weight(1f))
+                                '<' -> Box(Modifier.weight(1f).height(62.dp).verre(22.dp).semantics { contentDescription = "Effacer le dernier chiffre" }
+                                    .clickable(enabled = code.isNotEmpty(), role = androidx.compose.ui.semantics.Role.Button) { onCode(code.dropLast(1)) }, contentAlignment = Alignment.Center) {
+                                    MdiIcon("close", IgorColors.pale, 22.dp)
+                                }
+                                else -> Box(Modifier.weight(1f).height(62.dp).verre(22.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { onCode(code + t) }, contentAlignment = Alignment.Center) {
+                                    Text("$t", style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, fontWeight = FontWeight.Light, fontSize = 26.sp, color = IgorColors.texte))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f).heightIn(min = 24.dp))
+            val pret = !busy && code.length >= 4
+            Box(Modifier.widthIn(max = 412.dp).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 26.dp).height(48.dp).clip(RoundedCornerShape(24.dp))
+                .background(IgorColors.ambre.copy(alpha = if (pret) 1f else 0.5f)).clickable(enabled = pret, role = androidx.compose.ui.semantics.Role.Button, onClick = onSubmit), contentAlignment = Alignment.Center) {
+                Text("Désarmer", style = text.copy(fontSize = 15.sp, color = work.igor.theme.Teintes.encre.copy(alpha = if (pret) 1f else 0.5f), fontWeight = FontWeight.Medium))
+            }
+        }
     }
 }
