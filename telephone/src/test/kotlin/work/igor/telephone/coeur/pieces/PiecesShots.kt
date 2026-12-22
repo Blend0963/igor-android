@@ -42,10 +42,10 @@ private val TELEPHONE = DeviceConfig.PIXEL_5.copy(screenHeight = 2400)
 private val TABLETTE = DeviceConfig.NEXUS_7.copy(screenWidth = 2000, screenHeight = 1200, xdpi = 240, ydpi = 240, density = Density.HIGH, orientation = ScreenOrientation.LANDSCAPE)
 
 @Composable
-private fun Reponse(c: Composition, actif: Boolean = true) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).padding(16.dp)) {
-        Text(c.phrase, style = txt.copy(fontSize = 16.sp), modifier = Modifier.padding(bottom = 10.dp))
-        CompositionIgor(c, actif, ActionsPieces(maintenant = { 1765540800000 }))
+private fun Reponse(c: Composition, actif: Boolean = true, large: Boolean = false) {
+    Column(Modifier.fillMaxSize().background(work.igor.theme.fondEcran()).padding(if (large) 28.dp else 16.dp)) {
+        if (!large) Text(c.phrase, style = txt.copy(fontSize = 16.sp), modifier = Modifier.padding(bottom = 10.dp))
+        CompositionIgor(c, actif, ActionsPieces(maintenant = { 1765540800000 }), largeurMax = if (large) 1180.dp else 560.dp, large = large, phrase = c.phrase)
     }
 }
 
@@ -77,6 +77,6 @@ class PiecesTabletteShots {
 
     @Test fun tablette() = paparazzi.snapshot {
         val m = ExemplesPieces.lu("meteo")
-        Reponse(m.copy(pieces = m.pieces + ExemplesPieces.lu("appareils").pieces + ExemplesPieces.lu("question").pieces))
+        Reponse(m.copy(pieces = m.pieces + ExemplesPieces.lu("appareils").pieces + ExemplesPieces.lu("question").pieces), large = true)
     }
 }

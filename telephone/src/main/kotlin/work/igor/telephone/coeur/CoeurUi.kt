@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -87,25 +89,28 @@ internal val LocalPageTableau = androidx.compose.runtime.staticCompositionLocalO
 
 /** « ← Igor », l'œil et le titre ; à droite, ce que la page ajoute. Dans le tableau : le titre et la droite seuls. */
 @Composable
-internal fun EnteteCoeur(titre: String, onRetour: () -> Unit, droite: @Composable RowScope.() -> Unit = {}) {
+internal fun EnteteCoeur(titre: String, onRetour: () -> Unit, retour: String = "Igor", droite: @Composable RowScope.() -> Unit = {}) {
     if (LocalPageTableau.current) {
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(titre, style = txt.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(start = MARGE, end = MARGE, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(titre, style = txt.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
             droite()
         }
         return
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("←  Igor", style = txt.copy(color = IgorColors.pale, fontSize = 14.sp),
-                modifier = Modifier.semantics { contentDescription = "Retour" }.clickable(role = Role.Button, onClick = onRetour).padding(vertical = 8.dp))
-            Spacer(Modifier.weight(1f))
-            droite()
+    // Croquis 172, planche A : le retour discret (chevron et « Igor », deuxième niveau), puis l'œil et le titre léger de 34.
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(30.dp).padding(horizontal = MARGE), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.cible48(30.dp).semantics { contentDescription = "Retour" }.clickable(role = Role.Button, onClick = onRetour).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                work.igor.telephone.MdiIcon("chevron-right", IgorColors.pale, 17.dp, Modifier.rotate(180f))
+                Spacer(Modifier.width(4.dp))
+                Text(retour, style = txt.copy(color = IgorColors.pale, fontSize = 14.sp))
+            }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { droite() }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)) {
-            Eye(26.dp)
-            Spacer(Modifier.width(10.dp))
-            Text(titre, style = txt.copy(fontSize = 26.sp, fontWeight = FontWeight.Medium))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = MARGE, end = MARGE, top = 8.dp, bottom = 18.dp)) {
+            Eye(30.dp, trait = 2.5.dp, pupille = 10.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(titre, style = txt.copy(fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Light, letterSpacing = (-0.34).sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -128,18 +133,30 @@ internal fun BarreRetour(titre: String, onRetour: () -> Unit, sous: (@Composable
 @Composable
 internal fun Onglets(actif: OngletCoeur, visibles: List<OngletCoeur>, onChoix: (OngletCoeur) -> Unit) {
     if (visibles.size < 2) return
-    Segments(visibles.map { it.titre }, visibles.indexOf(actif)) { onChoix(visibles[it]) }
+    // Croquis 172, planche A : les pages d'Igor en mots, celle qu'on regarde en clair sur un trait rouge.
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MARGE).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        visibles.forEach { o ->
+            val oui = o == actif
+            Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).cible48(28.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onChoix(o) }, verticalArrangement = Arrangement.Center) {
+                Text(o.titre, style = txt.copy(fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = if (oui) IgorColors.texte else IgorColors.pale), maxLines = 1)
+                Spacer(Modifier.height(7.dp))
+                Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (oui) IgorColors.rouge else Color.Transparent))
+            }
+        }
+    }
 }
 
 /** Des segments sur une piste (onglets, vues) : le choisi en os. */
 @Composable
 internal fun Segments(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
-    Row(modifier.padding(horizontal = 16.dp).fillMaxWidth().verre(12.dp).padding(3.dp)) {
+    // Croquis 172 : une piste en pilule (voile de 5 %, liseré), le segment choisi en clair, haut de 32.
+    val piste = RoundedCornerShape(20.dp)
+    Row(modifier.padding(horizontal = MARGE).fillMaxWidth().clip(piste).background(voile5).border(1.dp, work.igor.theme.Teintes.lisere, piste).padding(3.dp)) {
         titres.forEachIndexed { i, t ->
-            Text(t, style = txt.copy(fontSize = 13.sp, color = if (i == choisi) IgorColors.fond else IgorColors.pale, fontWeight = if (i == choisi) FontWeight.Medium else FontWeight.Normal),
-                maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (i == choisi) IgorColors.texte else Color.Transparent)
-                    .clickable(role = Role.Tab) { onChoix(i) }.padding(vertical = 7.dp))
+            Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (i == choisi) IgorColors.texte else Color.Transparent)
+                .clickable(role = Role.Tab) { onChoix(i) }, contentAlignment = Alignment.Center) {
+                Text(t, style = txt.copy(fontSize = 13.sp, color = if (i == choisi) encreSurClair else IgorColors.pale, fontWeight = FontWeight.Medium), maxLines = 1)
+            }
         }
     }
 }
@@ -162,44 +179,54 @@ internal fun Pastille(t: String, oui: Boolean, couleur: Color = IgorColors.texte
 enum class SorteBouton { NORMAL, PRINCIPAL, DANGER }
 
 @Composable
-internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, sorte: SorteBouton = SorteBouton.NORMAL, actif: Boolean = true) {
+internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, sorte: SorteBouton = SorteBouton.NORMAL, actif: Boolean = true, picto: String? = null) {
+    // Croquis 172 : une pilule de 48 ; au repos, un voile et son liseré ; le bouton principal de l'écran, plein, en ambre.
     val (fond, encre) = when (sorte) {
-        SorteBouton.PRINCIPAL -> IgorColors.texte to IgorColors.fond
-        SorteBouton.DANGER -> IgorColors.rouge to IgorColors.texte
-        SorteBouton.NORMAL -> IgorColors.carte2 to IgorColors.texte
+        SorteBouton.PRINCIPAL -> IgorColors.ambre to work.igor.theme.Teintes.encre
+        SorteBouton.DANGER -> IgorColors.rouge to Color.White
+        SorteBouton.NORMAL -> voile6 to IgorColors.texte
     }
-    Text(texte, style = txt.copy(fontSize = 15.sp, color = if (actif) encre else encre.copy(alpha = 0.4f), fontWeight = FontWeight.Medium),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
-        modifier = modifier.clip(RoundedCornerShape(24.dp)).background(if (actif) fond else fond.copy(alpha = 0.5f))
-            .clickable(enabled = actif, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp))
+    val forme = RoundedCornerShape(24.dp)
+    val couleur = if (actif) encre else encre.copy(alpha = 0.4f)
+    Row(modifier.heightIn(min = 48.dp).clip(forme).background(if (actif) fond else fond.copy(alpha = fond.alpha * 0.5f))
+        .then(if (sorte == SorteBouton.NORMAL) Modifier.border(1.dp, work.igor.theme.Teintes.lisere, forme) else Modifier)
+        .clickable(enabled = actif, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        if (picto != null) { work.igor.telephone.MdiIcon(picto, couleur, 18.dp); Spacer(Modifier.width(8.dp)) }
+        Text(texte, style = txt.copy(fontSize = 15.sp, color = couleur, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** Le grand bouton sous le pouce (« ＋ Nouveau fil »). */
 @Composable
 internal fun BoutonPouce(texte: String, onClick: () -> Unit) {
-    Bouton("+  $texte", onClick, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
+    Bouton(texte, onClick, Modifier.padding(horizontal = MARGE).padding(top = 12.dp, bottom = 10.dp).fillMaxWidth(), SorteBouton.PRINCIPAL, picto = "plus")
 }
 
 /** Deux boutons côte à côte (Annuler / Confirmer). */
 @Composable
 internal fun DeuxBoutons(gauche: String, onGauche: () -> Unit, droite: String, onDroite: () -> Unit, sorteDroite: SorteBouton = SorteBouton.PRINCIPAL, droiteActif: Boolean = true) {
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(ECART)) {
         Bouton(gauche, onGauche, Modifier.weight(1f))
         Bouton(droite, onDroite, Modifier.weight(1f), sorteDroite, droiteActif)
     }
 }
 
+/** Le fond d'une feuille (croquis 172) : un dégradé sombre, opaque. */
+internal val fondFeuille = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF26282C), Color(0xFF17181A)))
+
 /** Une feuille qui monte du bas, sur un voile ; toucher le voile ferme. */
 @Composable
 internal fun Feuille(onFerme: () -> Unit, contenu: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(remember { MutableInteractionSource() }, null, onClick = onFerme), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(work.igor.theme.Teintes.voile).clickable(remember { MutableInteractionSource() }, null, onClick = onFerme), contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.widthIn(max = READING).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(IgorColors.carte)
+            Modifier.widthIn(max = READING).fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(fondFeuille)
+                .drawBehind { drawRect(Color.White.copy(alpha = 0.12f), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
                 .clickable(remember { MutableInteractionSource() }, null) {}.navigationBarsPadding().imePadding()
-                .heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
+                .heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = MARGE, end = MARGE, top = 10.dp, bottom = 26.dp),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait))
-            Spacer(Modifier.height(12.dp))
+            Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f)))
+            Spacer(Modifier.height(20.dp))
             contenu()
         }
     }
@@ -213,7 +240,7 @@ internal fun TitreFeuille(t: String, sous: String? = null) {
 
 @Composable
 internal fun Etiquette(t: String) {
-    Text(t.uppercase(), style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd, letterSpacing = 0.8.sp), modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+    EtiquetteCarte(t, Modifier.padding(top = 14.dp, bottom = 6.dp))
 }
 
 /** Un champ de saisie sombre, bordé ; [masque] pour un secret (le clavier ne l'apprend pas). */
@@ -258,17 +285,15 @@ internal fun Case(t: String, oui: Boolean, sous: String? = null, onClick: () -> 
 /** Une carte de liste, touchable. */
 @Composable
 internal fun Carte(onClick: (() -> Unit)? = null, bord: Color? = null, contenu: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().verre(14.dp)
-        .let { if (bord != null) it.border(1.dp, bord, RoundedCornerShape(14.dp)) else it }
-        .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 14.dp, vertical = 11.dp), content = contenu)
+    // Croquis 172 : rayon 22, marge 20, écart 10.
+    Column(Modifier.padding(horizontal = MARGE, vertical = ECART / 2).fillMaxWidth().verre(RAYON)
+        .let { if (bord != null) it.border(1.dp, bord, RoundedCornerShape(RAYON)) else it }
+        .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 18.dp, vertical = 14.dp), content = contenu)
 }
 
 @Composable
 internal fun Section(t: String, droite: String? = null) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 4.dp)) {
-        Text(t.uppercase(), style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd, letterSpacing = 0.8.sp), modifier = Modifier.weight(1f))
-        droite?.let { Text(it, style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd)) }
-    }
+    EtiquetteCarte(t, Modifier.padding(horizontal = MARGE).padding(top = 20.dp, bottom = 3.dp), droite = droite)
 }
 
 /** Une phrase après un geste, ou un refus. */

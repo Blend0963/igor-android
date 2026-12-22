@@ -452,14 +452,14 @@ internal fun AskVolet(
                         translationY = if (v <= 1f) (1f - v) * size.height else (-(v - 1f) * size.height / 3f).coerceAtLeast(-SPRING_ROOM.toPx())
                     }
                     // While past its place, its own colour fills the bottom: nothing of the window shows under it.
-                    .drawBehind { drawRect(IgorColors.fond, Offset(0f, size.height - 30.dp.toPx()), Size(size.width, 30.dp.toPx() + SPRING_ROOM.toPx())) }
+                    .drawBehind { drawRect(androidx.compose.ui.graphics.Color(0xFF17181A), Offset(0f, size.height - 30.dp.toPx()), Size(size.width, 30.dp.toPx() + SPRING_ROOM.toPx())) }
                     .clickable(interactionSource = null, indication = null, onClick = onTouch)
                     .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag > 18) onDragDown() } },
             ) {
                 AskPanel(
                     state, onTyped = onTyped, onSend = onSend, onListen = onListen,
                     voice = voice, pop = true, onKeyboard = onKeyboard, clavier = clavier,
-                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer, pieces = pieces,
+                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer, pieces = pieces, onAnnuler = onDragDown,
                 )
             }
         }

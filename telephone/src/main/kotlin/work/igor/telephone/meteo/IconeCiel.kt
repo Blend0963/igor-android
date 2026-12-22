@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import work.igor.telephone.IgorColors
@@ -73,4 +74,31 @@ private fun DrawScope.nuage(w: Float, dy: Float) {
     drawCircle(IgorColors.pale, w * 0.22f, Offset(w * 0.56f, y - w * 0.07f))
     drawCircle(IgorColors.pale, w * 0.15f, Offset(w * 0.72f, y + w * 0.02f))
     drawRoundRect(IgorColors.pale, Offset(w * 0.2f, y), Size(w * 0.66f, w * 0.17f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f))
+}
+
+/*
+ * Le ciel au trait (croquis 172, planche A) : les quatre dessins du croquis (soleil, nuage, pluie, lune) et, dans la
+ * même main (grille de 24, bouts ronds), ceux qu'il ne montre pas (éclaircie, brouillard, neige, orage).
+ */
+private const val NUAGE_HAUT = "M7 15.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 7.5a4 4 0 0 1-.5 8z"
+private val CIEL_TRAIT: Map<SorteCiel, String> = mapOf(
+    SorteCiel.SOLEIL to "M8 12A4 4 0 1 0 16 12A4 4 0 1 0 8 12ZM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
+    SorteCiel.LUNE to "M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z",
+    SorteCiel.NUAGE to "M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5a4 4 0 0 1-.5 8z",
+    SorteCiel.PEU_NUAGEUX to "M8.5 19.5a3.8 3.8 0 0 1-.5-7.56A5 5 0 0 1 17.7 12.8a3.4 3.4 0 0 1-.4 6.7zM6.2 8.6A3.6 3.6 0 0 1 12.6 6.4M8.5 2v1.4M3 7.5h1.4M4.6 3.6l1 1M13.4 3.6l-1 1",
+    SorteCiel.BROUILLARD to "M4 8.5h16M4 12.5h16M6.5 16.5h11",
+    SorteCiel.PLUIE to "${NUAGE_HAUT}M8.5 18.5l-1 2.5M12.5 18.5l-1 2.5M16.5 18.5l-1 2.5",
+    SorteCiel.NEIGE to "${NUAGE_HAUT}M8 19h.01M12 20.5h.01M16 19h.01",
+    SorteCiel.ORAGE to "${NUAGE_HAUT}M12.8 17l-2.3 2.8h3l-2 2.7",
+)
+
+/** Le ciel au trait, de la couleur [couleur] ; [trait] : l'épaisseur sur la grille de 24 (plus fine pour le grand dessin). */
+@Composable
+fun IconeCielTrait(sorte: SorteCiel, taille: Dp, couleur: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, trait: Float = 1.9f) {
+    val chemin = androidx.compose.runtime.remember(sorte) { work.igor.telephone.iconPath(CIEL_TRAIT[sorte]) }
+    Canvas(modifier.size(taille)) {
+        if (chemin != null) scale(size.minDimension / 24f, pivot = Offset.Zero) {
+            drawPath(chemin, couleur, style = Stroke(trait, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+    }
 }

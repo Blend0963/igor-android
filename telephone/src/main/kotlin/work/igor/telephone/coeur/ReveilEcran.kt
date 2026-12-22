@@ -27,6 +27,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import work.igor.theme.Teintes
 import kotlinx.coroutines.launch
 import work.igor.commun.EntityState
 import work.igor.commun.Outcome
@@ -44,6 +58,7 @@ import work.igor.telephone.IgorColors
  */
 
 private val JOURS_LETTRES = listOf("L", "M", "M", "J", "V", "S", "D")
+private val JOURS_NOMS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
 class ReveilActions(
     val onRetour: () -> Unit = {},
@@ -65,11 +80,11 @@ fun ReveilVue(
             Dit(dit)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 when {
-                    reveils == null && probleme != null -> Column(Modifier.padding(16.dp)) {
+                    reveils == null && probleme != null -> Column(Modifier.padding(MARGE)) {
                         Text(probleme, style = txt.copy(color = IgorColors.ambre))
                         Bouton("Réessayer", a.onActualiser, Modifier.padding(top = 12.dp))
                     }
-                    reveils == null -> Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
+                    reveils == null -> Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(MARGE))
                     reveils.isEmpty() -> Vide("Aucun réveil", "Home Assistant n'a pas de réveil (intégration Alarm Clocks) que ce téléphone puisse voir.")
                     else -> reveils.forEach { r -> CarteReveil(r, Reveils.etat(r, etats), etats, heures[r.appareil], a) }
                 }
@@ -78,39 +93,69 @@ fun ReveilVue(
     }
 }
 
+/**
+ * Un réveil (croquis 172, planche A) : sa carte (l'anneau du mur autour de l'heure, plein et ambre quand il sonne, les
+ * jours en pastilles rondes, Répéter et Arrêter quand il sonne), puis la carte « Régler » (Marche ou Arrêt, la roue).
+ */
 @Composable
 private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState?, tape: String?, a: ReveilActions) {
-    Carte(bord = if (e.sonne) IgorColors.rouge else null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(r.nom, style = txt.copy(fontSize = 15.sp, color = IgorColors.pale), modifier = Modifier.weight(1f))
-            if (r.actif != null) {
-                Pastille("Marche", e.actif) { if (!e.actif) a.onChange(r, e.copy(actif = true)) }
-                Spacer(Modifier.width(6.dp))
-                Pastille("Arrêt", !e.actif) { if (e.actif) a.onChange(r, e.copy(actif = false)) }
-            }
-        }
-        Text(e.heure, style = txt.copy(fontSize = 44.sp, fontWeight = FontWeight.Medium, color = if (e.actif) IgorColors.texte else IgorColors.sourd),
-            modifier = Modifier.padding(top = 4.dp))
-        val prochain = r.prochain?.let(etats)?.state?.takeIf { it.isNotBlank() && it !in setOf("unknown", "unavailable") }
-        Text(if (!e.actif) "éteint" else Reveils.joursTexte(e.jours) + (prochain?.let { " · prochain : ${prochainTexte(it)}" } ?: ""),
-            style = txt.copy(fontSize = 13.sp, color = IgorColors.sourd))
-        if (r.jours.isNotEmpty()) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (1..7).forEach { j ->
-                if (r.jours.containsKey(j)) Pastille(JOURS_LETTRES[j - 1], j in e.jours) {
-                    a.onChange(r, e.copy(jours = if (j in e.jours) e.jours - j else e.jours + j))
+    CarteVerre(Modifier.padding(horizontal = MARGE), allume = if (e.sonne) IgorColors.ambre else null, bas = 18.dp) {
+        EtiquetteCarte(r.nom + if (e.sonne) " · il sonne" else if (!e.actif) " · éteint" else "", couleur = if (e.sonne) IgorColors.ambre else IgorColors.pale)
+        Anneau(if (e.sonne) 1f else 0f, 190.dp, 8.dp, Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally)) {
+            val encre = if (e.actif) IgorColors.texte else IgorColors.sourd
+            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = e.heure }, verticalAlignment = Alignment.CenterVertically) {
+                val (hh, mm) = e.heure.split(":").let { (it.getOrNull(0) ?: e.heure) to it.getOrNull(1) }
+                Text(hh, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre))
+                if (mm != null) {
+                    Text(":", style = chiffres.copy(fontSize = 52.sp, color = IgorColors.sourd), modifier = Modifier.padding(bottom = 4.dp))
+                    Text(mm, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre))
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RouleauxHeure(tape ?: e.heure, { a.onHeure(r.appareil, it) }, Modifier.weight(1f))
-            Bouton("Régler", { a.onRegler(r) }, actif = tape != null && Reveils.heure(tape) != null && Reveils.heure(tape) != e.heure)
+        val prochain = r.prochain?.let(etats)?.state?.takeIf { it.isNotBlank() && it !in setOf("unknown", "unavailable") }
+        Text(if (!e.actif) "éteint" else Reveils.joursTexte(e.jours) + (prochain?.let { " · prochain : ${prochainTexte(it)}" } ?: ""),
+            style = txt.copy(fontSize = 13.5.sp, color = IgorColors.pale), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+        if (r.jours.isNotEmpty()) Row(Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            (1..7).forEach { j ->
+                if (r.jours.containsKey(j)) {
+                    val oui = j in e.jours
+                    Box(Modifier.size(32.dp).clip(CircleShape).then(if (oui) Modifier.background(IgorColors.ambre) else Modifier.border(1.dp, Teintes.lisere, CircleShape))
+                        .semantics { contentDescription = JOURS_NOMS[j - 1]; selected = oui }
+                        .clickable(role = Role.Checkbox) { a.onChange(r, e.copy(jours = if (oui) e.jours - j else e.jours + j)) }, contentAlignment = Alignment.Center) {
+                        Text(JOURS_LETTRES[j - 1], style = txt.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (oui) Teintes.encre else IgorColors.sourd))
+                    }
+                }
+            }
         }
-        if (e.sonne) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (e.sonne) RangBoutons(Modifier.padding(top = 16.dp)) {
             Bouton("Répéter", { a.onAppel(Reveils.repeter(r)) }, Modifier.weight(1f), actif = r.repeter != null)
             Bouton("Arrêter", { a.onAppel(Reveils.arreter(r)) }, Modifier.weight(1f), SorteBouton.PRINCIPAL, actif = r.arreter != null)
         }
     }
-    Spacer(Modifier.height(4.dp))
+    CarteVerre(Modifier.padding(horizontal = MARGE).padding(top = ECART)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            EtiquetteCarte("Régler", Modifier.weight(1f), picto = "alarm")
+            if (r.actif != null) {
+                val piste = RoundedCornerShape(17.dp)
+                Row(Modifier.clip(piste).background(voile5).border(1.dp, Teintes.lisere, piste).padding(3.dp)) {
+                    listOf("Marche" to true, "Arrêt" to false).forEach { (t, marche) ->
+                        val oui = e.actif == marche
+                        Box(Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (oui) IgorColors.texte else Color.Transparent)
+                            .semantics { selected = oui }
+                            .clickable(role = Role.Tab) { if (!oui) a.onChange(r, e.copy(actif = marche)) }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                            Text(t, style = txt.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (oui) encreSurClair else IgorColors.pale))
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RouleauxHeure(tape ?: e.heure, { a.onHeure(r.appareil, it) })
+            Spacer(Modifier.weight(1f))
+            Bouton("Régler", { a.onRegler(r) }, actif = tape != null && Reveils.heure(tape) != null && Reveils.heure(tape) != e.heure)
+        }
+    }
+    Spacer(Modifier.height(ECART))
 }
 
 /** « 2026-12-06T07:30:00+01:00 » → « 07:30 » ; un autre texte tel quel. */
