@@ -141,6 +141,10 @@ class CarteMapbox(
     private val carte get() = vue.mapboxMap
     private val densite = context.resources.displayMetrics.density
 
+    /** Le flou derrière le verre posé sur la carte (croquis 175) : une copie réduite et floutée de la carte (RefletMapbox). */
+    private val refletDeCarte = RefletMapbox(vue, densite)
+    override val reflet: androidx.compose.runtime.State<work.igor.explorer.ecrans.carte.RefletCarte?> get() = refletDeCarte.reflet
+
     /**
      * La flèche du guidage, debout face à l'écran (croquis 120) : l'image du repère de Mapbox est couchée sur la route,
      * et la perspective de la carte penchée l'écrasait en fine virgule. Ici, une image posée sur la carte (une vue fille
@@ -239,7 +243,7 @@ class CarteMapbox(
         // La flèche debout est replacée une fois l'image de la carte dessinée, pas au changement de caméra : Mapbox dessine
         // sur son propre fil, un peu après ; replacée trop tôt, la flèche partait seule quand le doigt glissait la carte,
         // et la carte suivait ensuite (défaut du 18 décembre, écran déporté).
-        carte.subscribeRenderFrameFinished { placeFleche() }
+        carte.subscribeRenderFrameFinished { placeFleche(); refletDeCarte.imageDessinee() }
         vue.gestures.addOnShoveListener(object : OnShoveListener {
             override fun onShoveBegin(detector: ShoveGestureDetector) { penchage = true }
             override fun onShove(detector: ShoveGestureDetector) {}
@@ -336,6 +340,7 @@ class CarteMapbox(
 
     /** La carte s'en va (l'écran quitte) : sa signature est retirée, si c'est encore elle qui est posée. */
     fun ferme() {
+        refletDeCarte.ferme()
         SignatureSite.retire(signature)
         signature = null
         fournisseur?.eteins()

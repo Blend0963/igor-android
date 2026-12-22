@@ -1,5 +1,16 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.explorer.ecrans.carte.RefletCarte
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.addOutline
@@ -62,13 +73,49 @@ import work.igor.theme.verre
 
 /**
  * Le verre posé sur la carte (croquis 175, « e-v », « f-v », « e-nav ») : un verre FUMÉ translucide, le même de nuit et
- * de jour : « linear-gradient(160deg, blanc 15 %, blanc 4 %) » sur « rgba(24,27,32,.55) ». Pas de flou (interdit) : la
- * carte se voit nette à travers.
+ * de jour : « linear-gradient(160deg, blanc 15 %, blanc 4 %) » sur « rgba(24,27,32,.55) », posé sur le flou de la carte
+ * ([refletCarte]) quand la carte en donne un ; sinon la carte se voit nette à travers.
  */
 private val FumeVerre = Color(0x8C181B20)
 
 /** Le reflet du haut d'une plaque posée sur la carte (« inset 0 1px 0 », blanc à 26 %) : il suit les coins et s'éteint en descendant. */
 private val RefletCarte = Color(0x42FFFFFF)
+
+/**
+ * Où trouver le reflet de la carte (RefletCarte : le flou derrière le verre) et où est la carte dans la fenêtre.
+ * EcranExplorer le pose une fois ; sans lui, le verre se dessine sans flou.
+ */
+class PoseReflet(val reflet: State<RefletCarte?>) {
+    /** Le coin haut gauche de la carte, en pixels dans la fenêtre. */
+    var origine by mutableStateOf(Offset.Zero)
+}
+
+/** Le reflet de la carte pour ce qui flotte dessus ; rien : pas de flou. */
+val LocalRefletCarte = staticCompositionLocalOf<PoseReflet?> { null }
+
+/**
+ * Le flou derrière un verre posé sur la carte (croquis 175 : « backdrop-filter: blur(18px) saturate(1.4) ») : la part
+ * du reflet de la carte qui se trouve sous cet élément, agrandie (filtrage bilinéaire), bornée au rectangle de l'élément. À poser APRÈS la
+ * découpe à la forme (coins arrondis) et AVANT le voile du verre. Sans reflet (carte sans flou, écran hors d'Explorer) : rien.
+ */
+fun Modifier.refletCarte(): Modifier = composed {
+    val pose = LocalRefletCarte.current ?: return@composed this
+    // Lue au dessin seulement : bouger le panneau ou changer de reflet redessine, sans recomposer.
+    var position by remember { mutableStateOf(Offset.Zero) }
+    onGloballyPositioned { position = it.positionInRoot() }.drawBehind {
+        val r = pose.reflet.value ?: return@drawBehind
+        val ici = position - pose.origine
+        // Jamais hors de l'élément (une barre sans découpe ne doit pas repeindre tout l'écran).
+        withTransform({
+            clipRect()
+            translate(-ici.x, -ici.y)
+            scale(r.largeurPx.toFloat() / r.image.width, r.hauteurPx.toFloat() / r.image.height, Offset.Zero)
+        }) { drawImage(r.image, filterQuality = FilterQuality.Low) }
+    }
+}
+
+/** Le fond d'un verre posé sur la carte : le flou de la carte derrière (s'il y en a un), puis le voile fumé. */
+internal fun Modifier.fondDeVerre(): Modifier = refletCarte().drawBehind { fondVerreFume() }
 
 /** Le fond du verre fumé : le voile sombre, puis le dégradé blanc à 160° (vers le bas, un peu vers la droite). */
 internal fun DrawScope.fondVerreFume() {
@@ -90,7 +137,7 @@ fun Modifier.verreCarte(forme: Shape, ombre: Boolean): Modifier = composed {
     val filet = Couleurs.filetVerre
     this
         .then(if (!ombre) Modifier else Modifier.drawBehind { ombreDuVerre(forme) })
-        .clip(forme).drawBehind { fondVerreFume() }.border(1.dp, filet, forme)
+        .clip(forme).fondDeVerre().border(1.dp, filet, forme)
         .drawWithContent {
             drawContent()
             // Le trait est à cheval sur le bord, la découpe n'en garde que la moitié du dedans : un trait d'1 dp.

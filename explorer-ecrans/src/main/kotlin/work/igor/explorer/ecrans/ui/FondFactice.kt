@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -50,9 +52,48 @@ fun FondFactice(
     transports: work.igor.commun.explorer.DetailTransports? = null, zoneTransports: ClosedFloatingPointRange<Float> = 0.10f..0.48f,
     ici: work.igor.commun.explorer.PointGeo? = null,
 ) {
+    // Dans Explorer, avec la carte factice (captures) : son reflet, pour le flou derrière le verre, calculé une fois.
+    val carte = LocalCarteExplorer.current.let { (it as? work.igor.explorer.ecrans.carte.CarteSportive)?.vraie ?: it } as? work.igor.explorer.ecrans.carte.CarteFactice
+    if (carte == null) { Canvas(modifier.fillMaxSize()) { dessineFondFactice(eclairage, position, guidage, satellite, transports, zoneTransports, ici) }; return }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
+        val l = constraints.maxWidth; val h = constraints.maxHeight
+        val densite = androidx.compose.ui.platform.LocalDensity.current
+        val reflet = remember(l, h, densite, eclairage, position, guidage, satellite, transports, zoneTransports, ici) {
+            if (l <= 0 || h <= 0 || l == androidx.compose.ui.unit.Constraints.Infinity || h == androidx.compose.ui.unit.Constraints.Infinity) null
+            else refletFactice(l, h, densite) { dessineFondFactice(eclairage, position, guidage, satellite, transports, zoneTransports, ici) }
+        }
+        androidx.compose.runtime.SideEffect { carte.montreReflet(reflet) }
+        Canvas(Modifier.fillMaxSize()) { dessineFondFactice(eclairage, position, guidage, satellite, transports, zoneTransports, ici) }
+    }
+}
+
+/** La carte d'Explorer, pour la carte dessinée (FondFactice) : elle y pose son reflet quand c'est la carte factice. */
+internal val LocalCarteExplorer = androidx.compose.runtime.staticCompositionLocalOf<work.igor.explorer.ecrans.carte.Carte?> { null }
+
+/**
+ * Le reflet d'une carte dessinée de [l] × [h] pixels : le même [dessin] à 1/8, flouté et saturé comme le fera Mapbox
+ * (Reflets, Flou). Rien si l'image ne peut pas se faire (une capture n'en dépend pas).
+ */
+private fun refletFactice(l: Int, h: Int, densite: androidx.compose.ui.unit.Density, dessin: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): work.igor.explorer.ecrans.carte.RefletCarte? = runCatching {
+    val k = work.igor.explorer.ecrans.carte.Reflets.REDUCTION
+    val pl = (l / k).coerceAtLeast(1); val ph = (h / k).coerceAtLeast(1)
+    val image = android.graphics.Bitmap.createBitmap(pl, ph, android.graphics.Bitmap.Config.ARGB_8888)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(densite.density / k, densite.fontScale), androidx.compose.ui.unit.LayoutDirection.Ltr,
+        androidx.compose.ui.graphics.Canvas(image.asImageBitmap()), Size(pl.toFloat(), ph.toFloat()), dessin,
+    )
+    work.igor.explorer.ecrans.carte.Reflets.floute(image, IntArray(pl * ph), work.igor.commun.theme.Flou(pl, ph), work.igor.explorer.ecrans.carte.Reflets.rayon(densite.density))
+    work.igor.explorer.ecrans.carte.RefletCarte(image.asImageBitmap(), l, h)
+}.getOrNull()
+
+/** Le dessin de la carte factice (voir [FondFactice]). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.dessineFondFactice(
+    eclairage: Eclairage, position: Boolean, guidage: Boolean, satellite: Boolean,
+    transports: work.igor.commun.explorer.DetailTransports?, zoneTransports: ClosedFloatingPointRange<Float>, ici: work.igor.commun.explorer.PointGeo?,
+) {
     val p = if (satellite) SATELLITE else solFactice(eclairage)
     val teintes = CouleursTrajet.Teintes.de(eclairage, satellite)
-    Canvas(modifier.fillMaxSize()) {
+    run {
         val w = size.width; val h = size.height
         drawRect(hex(p.sol))
         val cellule = 92.dp.toPx()
@@ -84,7 +125,7 @@ fun FondFactice(
         val x = w * .5f; val yp = h * .62f
         if (transports != null) {
             dessineTransportsFactices(transports, eclairage == Eclairage.NUIT || eclairage == Eclairage.CREPUSCULE || satellite, zoneTransports, ici)
-            return@Canvas
+            return
         }
         if (guidage) {
             // Le tracé : de la flèche vers le haut, sa lueur dessous (largeur 2,2 fois, opacité 0,28, comme CarteMapbox).

@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,8 +81,12 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     val reglagesCarte by etat.carte.reglages.collectAsState()
     val carteClaire = !reglagesCarte.satellite && (lumiereCarte == work.igor.commun.explorer.Eclairage.JOUR || lumiereCarte == work.igor.commun.explorer.Eclairage.AUBE)
     val teinte = LocalTeinte.current
-    androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides if (carteClaire) teinte.surCarteClaire() else teinte.opaque()) {
-    BoxWithConstraints(Modifier.fillMaxSize().carteIci(etat.carte.obstacles)) {
+    // Le reflet de la carte (le flou derrière le verre, croquis 175) : posé une fois ici pour tout ce qui flotte.
+    val pose = remember(ctx.carte) { PoseReflet(ctx.carte.reflet) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalTeinte provides if (carteClaire) teinte.surCarteClaire() else teinte.opaque(), LocalRefletCarte provides pose, LocalCarteExplorer provides ctx.carte,
+    ) {
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { pose.origine = it.positionInRoot() }.carteIci(etat.carte.obstacles)) {
         vueCarte()
         // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
         val large = maxWidth > 600.dp
