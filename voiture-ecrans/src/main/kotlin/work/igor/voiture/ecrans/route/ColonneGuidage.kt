@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -54,7 +55,7 @@ import work.igor.voiture.guidage.EtatColonne
 import work.igor.fleches.BarreDeVoies
 import work.igor.fleches.Manoeuvre
 import work.igor.fleches.ManoeuvreEnFondu
-import work.igor.fleches.distanceVive
+import work.igor.fleches.DistanceQuiDecompte
 import work.igor.fleches.couleurDe
 import work.igor.voiture.guidage.VoieFleche
 import work.igor.voiture.guidage.VueArrivee
@@ -161,7 +162,9 @@ fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
                 )
             }
             // Croquis 176 : la distance décompte au mètre entre deux trames (pas en mode dégradé, où elle est approchée).
-            if (v.distance.isNotEmpty()) Distance(if (v.approx) v.distance else distanceVive(v.picto + "|" + v.rang + "|" + v.angle, v.metres, v.distance), v.approx, Modifier.padding(start = 13.dp))
+            if (v.distance.isNotEmpty() && v.approx) Distance(v.distance, true, Modifier.padding(start = 13.dp))
+            // La même clé que la flèche : deux « à droite » de suite sont deux manœuvres, chacune avec sa distance.
+            else if (v.distance.isNotEmpty()) DistanceQuiDecompte(v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, v.metres, v.distance) { Distance(it, false, Modifier.padding(start = 13.dp)) }
         }
         // Après la jonction (la vue de jonction est au milieu) : « après la sortie » en petit, puis ce qui vient.
         val (avant, consigne) = if (v.apresJonction && " · " in v.texte) v.texte.substringBefore(" · ") to v.texte.substringAfter(" · ") else "" to v.texte
@@ -187,17 +190,20 @@ fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
 /** « 300 m », « ≈ 1,2 km » : le chiffre en grand, l'unité petite. */
 @Composable
 private fun Distance(d: String, approx: Boolean, modifier: Modifier = Modifier) {
+    // Le texte n'est refait que si la distance change (dix lectures par seconde pendant le décompte).
+    val texte = remember(d, approx) { texteDistance(d, approx) }
+    Text(texte, modifier, maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.texte, fontFamily = Barlow, lineHeight = 52.sp))
+}
+
+private fun texteDistance(d: String, approx: Boolean): AnnotatedString {
     val (chiffre, unite) = coupeDistance(d)
-    Text(
-        buildAnnotatedString {
+    return buildAnnotatedString {
             if (approx) withStyle(SpanStyle(color = Couleurs.ambre, fontSize = 22.sp)) { append("≈ ") }
             // Quatre signes et plus (« 1,2 », « ≈ 420 ») : un peu plus petit, pour tenir à côté de la tuile.
             val taille = if (chiffre.length + (if (approx) 2 else 0) > 3) 40 else 50
             withStyle(SpanStyle(fontSize = taille.sp, fontWeight = FontWeight.Light, fontFamily = Lettres.rubik, letterSpacing = (-0.03f * taille).sp, fontFeatureSettings = "tnum")) { append(chiffre) }
             if (unite.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale, fontSize = 17.sp)) { append(" $unite") }
-        },
-        modifier, maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.texte, fontFamily = Barlow, lineHeight = 52.sp),
-    )
+    }
 }
 
 /** « 300 m » → (« 300 », « m ») ; « 1,2 km » → (« 1,2 », « km ») ; « ≈ 420 m » → (« ≈ 420 », « m »). */
