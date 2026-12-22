@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -152,7 +153,7 @@ private fun BarreDuHaut(etat: EtatCarteSport, actions: ActionsCarteSport) {
         }
         BoutonFlottant("Options de la carte", onClick = {
             etat.feuille = if (etat.feuille == FeuilleSport.Options) FeuilleSport.Aucune else FeuilleSport.Options
-        }) { PictoSport("dots-horizontal", TenueSport.texte, 20.dp) }
+        }) { PictoSport("dots-horizontal", TenueSport.texte, 20.dp, largeur = 3.3f) }
     }
 }
 
@@ -178,9 +179,10 @@ private fun BoutonsCarte(etat: EtatCarteSport, actions: ActionsCarteSport, modif
 @Composable
 private fun Bulle(texte: String, modifier: Modifier) {
     val l = texte.split('\n')
-    Column(modifier.widthIn(max = 260.dp).flottant(18.dp).padding(start = 15.dp, end = 15.dp, top = 9.dp, bottom = 10.dp)) {
-        Courant(l.first().replace(" · ", " • "), TenueSport.texte, 15.sp, poids = FontWeight.SemiBold)
-        l.drop(1).forEach { Courant(it.replace(" · ", " • "), TenueSport.pale, 12.5.sp) }
+    // Le point touché (planche H) : en chiffres (Rubik), la mesure du tracé en tête.
+    Column(modifier.widthIn(max = 280.dp).flottant(17.dp).padding(start = 15.dp, end = 15.dp, top = 10.dp, bottom = 11.dp)) {
+        Chiffre(l.first().replace(" · ", " • "), 15.sp, TenueSport.texte, poids = FontWeight.Medium, interligne = 1.25f, aligne = false)
+        l.drop(1).forEachIndexed { i, x -> Chiffre(x.replace(" · ", " • "), 12.sp, TenueSport.pale, if (i == 0) Modifier.padding(top = 4.dp) else Modifier, interligne = 1.3f, aligne = false) }
     }
 }
 
@@ -196,9 +198,9 @@ private fun PanneauSortie(etat: EtatCarteSport, actions: ActionsCarteSport) {
             etat.choisisMesure(etat.disponibles[i]); actions.onOptions(etat.options)
         }
         if (etat.arrets.size >= 2) Legende(etat.legende, Coloration.PALETTE.map(::argb))
-        ProfilRelie(etat, Modifier.fillMaxWidth().height(84.dp))
+        ProfilRelie(etat, Modifier.fillMaxWidth().height(86.dp))
         val portions = etat.portions
-        if (etat.options.portions && portions.isNotEmpty()) LienSport("Portions de cette sortie (${portions.size})", Modifier.padding(top = 6.dp), filet = false) { etat.feuille = FeuilleSport.Portions }
+        if (etat.options.portions && portions.isNotEmpty()) LienSport("Portions de cette sortie (${portions.size})", Modifier.remonte(7.dp), filet = false, hauteur = 34.dp) { etat.feuille = FeuilleSport.Portions }
         Vignettes(etat)
     }
 }
@@ -209,9 +211,9 @@ private fun Panneau(basSysteme: Boolean = true, contenu: @Composable () -> Unit)
     val forme = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
     Column(Modifier.fillMaxWidth().clip(forme).background(TenueSport.feuille)
         .drawBehind { drawLine(Color(0x33AAC3FF), Offset(24.dp.toPx(), 0.5f), Offset(size.width - 24.dp.toPx(), 0.5f), 1.dp.toPx()) }
-        .let { if (basSysteme) it.navigationBarsPadding() else it }.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp)) {
+        .let { if (basSysteme) it.navigationBarsPadding() else it }.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)) {
         Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x38FFFFFF)))
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(15.dp))
         contenu()
     }
 }
@@ -225,10 +227,10 @@ internal fun Segments(noms: List<String>, choisi: Int, modifier: Modifier = Modi
 private fun Legende(bouts: Pair<String, String>, couleurs: List<Color>) {
     if (couleurs.size < 2) return
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Chiffre(bouts.first, 11.5.sp, TenueSport.pale)
-        Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
+        Chiffre(bouts.first, 12.sp, TenueSport.pale)
+        Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(5.dp).clip(RoundedCornerShape(3.dp))
             .background(Brush.horizontalGradient(couleurs)))
-        Chiffre(bouts.second, 11.5.sp, TenueSport.pale)
+        Chiffre(bouts.second, 12.sp, TenueSport.pale)
     }
 }
 
@@ -259,11 +261,18 @@ internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier, onTouche: (Do
         val w = size.width; val hTot = size.height - 14.dp.toPx()
         val l = w / colonnes.size
         val ligne = Path()
-        colonnes.forEachIndexed { i, (h, c) ->
+        var sommet = hTot
+        colonnes.forEachIndexed { i, (h, _) ->
             val y = hTot * (1 - (0.12f + 0.76f * h))
-            // La couleur du tracé, fondue vers le bas (planche H).
-            drawRect(Brush.verticalGradient(listOf(c.copy(alpha = 0.42f), c.copy(alpha = 0.16f)), y, hTot), Offset(i * l, y), Size(l + 0.5f, hTot - y))
-            if (i == 0) ligne.moveTo(0f, y) else ligne.lineTo(i * l + l / 2, y)
+            sommet = minOf(sommet, y)
+            if (i == 0) ligne.moveTo(0f, y) else ligne.lineTo(if (i == colonnes.lastIndex) w else i * l + l / 2, y)
+        }
+        // La couleur du tracé sous la ligne, fondue d'un seul tenant (planche H) : un dégradé le long de la distance,
+        // puis la nuit du panneau qui remonte par le bas. Aucune colonne : aucune rayure.
+        val aire = Path().apply { addPath(ligne); lineTo(w, hTot); lineTo(0f, hTot); close() }
+        clipPath(aire) {
+            drawRect(Brush.horizontalGradient(colonnes.map { it.second.copy(alpha = 0.42f) }, 0f, w), Offset(0f, sommet), Size(w, hTot - sommet))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x9E0F1627)), sommet, hTot), Offset(0f, sommet), Size(w, hTot - sommet))
         }
         drawPath(ligne, t.texte, style = Stroke(1.5.dp.toPx()))
         var km = pas
@@ -278,8 +287,8 @@ internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier, onTouche: (Do
             val i = (f * (colonnes.size - 1)).toInt().coerceIn(0, colonnes.size - 1)
             val y = hTot * (1 - (0.12f + 0.76f * colonnes[i].first))
             // Le point touché : clair, cerné de nuit (le rouge reste à l'œil d'Igor).
-            drawCircle(TenueSport.nuit, 6.5.dp.toPx(), Offset(x, y))
-            drawCircle(t.texte, 4.5.dp.toPx(), Offset(x, y))
+            drawCircle(TenueSport.nuit, 4.5.dp.toPx(), Offset(x, y))
+            drawCircle(t.texte, 3.dp.toPx(), Offset(x, y))
         }
     }
 }
@@ -291,7 +300,7 @@ private fun Vignettes(etat: EtatCarteSport) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         etat.photos.forEach { ph ->
             val v = etat.vignettes[ph.photo.id]
-            Box(Modifier.size(64.dp).verre(14.dp, matiere = work.igor.theme.Matiere.Sport)
+            Box(Modifier.size(64.dp).reliefSport(14.dp, doux = true)
                 .clickable(role = Role.Button) { etat.photoOuverte = ph.photo.id; ph.d?.let { d -> etat.profil?.let { etat.toucheProfil(d / it.total) } } }
                 .semantics { contentDescription = "Photo de la sortie" }) {
                 if (v != null) Image(v, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -359,7 +368,7 @@ private fun PanneauPassages(etat: EtatCarteSport, actions: ActionsCarteSport) {
         Segments(PeriodePassages.entries.map { it.titre }, p.periode.ordinal) { actions.onPassages(p.sport, PeriodePassages.entries[it]) }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Courant("rare", TenueSport.pale, 12.sp)
-            Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
+            Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(5.dp).clip(RoundedCornerShape(3.dp))
                 .background(Brush.horizontalGradient(GrilleChaleur.DEGRADE.map(::argb))))
             Courant("souvent", TenueSport.pale, 12.sp)
         }
@@ -378,20 +387,20 @@ private fun PanneauPassages(etat: EtatCarteSport, actions: ActionsCarteSport) {
 internal fun FeuilleOptions(etat: EtatCarteSport, actions: ActionsCarteSport) {
     fun change(n: OptionsCarteSport) { etat.changeOptions(n); actions.onOptions(n) }
     val o = etat.options
-    Feuille({ etat.feuille = FeuilleSport.Aucune }, 640.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 8.dp)) {
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                OeilSport(22.dp); Spacer(Modifier.width(10.dp)); Courant("Options de la carte", TenueSport.texte, 20.sp, poids = FontWeight.Medium)
+    Feuille({ etat.feuille = FeuilleSport.Aucune }, 640.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille, marge = 18.dp, rayon = 30.dp, surPoignee = 10.dp) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 2.dp)) {
+            Row(Modifier.padding(top = 2.dp, bottom = 3.5.dp), verticalAlignment = Alignment.CenterVertically) {
+                OeilSport(22.dp, pupille = 13f); Spacer(Modifier.width(10.dp)); Courant("Options de la carte", TenueSport.texte, 19.sp, poids = FontWeight.Medium)
             }
             Titre("Fond")
             Segments(FondSport.entries.map { it.titre }, o.fond.ordinal) { change(o.copy(fond = FondSport.entries[it])) }
-            LigneOption("Relief en 3D", Modifier.padding(top = 4.dp)) { InterrupteurSport(o.relief3d, "Relief en 3D", { change(o.copy(relief3d = it)) }) }
+            LigneOption("Relief en 3D", Modifier.padding(top = 3.dp)) { InterrupteurSport(o.relief3d, "Relief en 3D", { change(o.copy(relief3d = it)) }) }
             if (o.relief3d) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.remonte(3.dp).fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                     Courant("Exagération du relief", TenueSport.texte, 16.sp, Modifier.weight(1f))
-                    Chiffre("×" + String.format(java.util.Locale.FRANCE, "%.2f", o.exageration).trimEnd('0').trimEnd(','), 13.sp, TenueSport.pale)
+                    Chiffre("×" + String.format(java.util.Locale.FRANCE, "%.2f", o.exageration).trimEnd('0').trimEnd(','), 14.sp, TenueSport.pale)
                 }
-                GlissiereSport(o.exageration.toFloat(), { change(o.copy(exageration = (Math.round(it * 4) / 4.0))) }, Modifier.height(36.dp),
+                GlissiereSport(o.exageration.toFloat(), { change(o.copy(exageration = (Math.round(it * 4) / 4.0))) }, Modifier.remonte(2.dp).padding(bottom = 2.dp),
                     OptionsCarteSport.EXAGERATION_MIN.toFloat()..OptionsCarteSport.EXAGERATION_MAX.toFloat(), 7)
             }
             if (etat.disponibles.isNotEmpty()) {
@@ -400,16 +409,16 @@ internal fun FeuilleOptions(etat: EtatCarteSport, actions: ActionsCarteSport) {
             }
             Titre("Bornes kilométriques")
             Segments(Bornes.PAS.map { if (it == 0) "Sans" else "$it km" }, Bornes.PAS.indexOf(o.bornesKm)) { change(o.copy(bornesKm = Bornes.PAS[it])) }
-            LigneOption("Portions", Modifier.padding(top = 4.dp)) { InterrupteurSport(o.portions, "Portions", { change(o.copy(portions = it)) }) }
+            LigneOption("Portions", Modifier.padding(top = 3.dp)) { InterrupteurSport(o.portions, "Portions", { change(o.copy(portions = it)) }) }
             LigneOption("Mes autres passages") { InterrupteurSport(o.passages, "Mes autres passages", { change(o.copy(passages = it)) }) }
-            Spacer(Modifier.height(4.dp))
-            LienSport("Tous mes passages") { actions.onPassages(etat.activite, PeriodePassages.DouzeMois) }
+            Spacer(Modifier.height(3.dp))
+            LienSport("Tous mes passages", hauteur = 40.dp) { actions.onPassages(etat.activite, PeriodePassages.DouzeMois) }
             if (etat.survol != null) when (val v = etat.video) {
                 is EtatVideo.EnCours -> Courant("Fabrication de la vidéo du survol… ${(v.avance * 100).toInt()} %", TenueSport.pale, 14.sp, Modifier.padding(vertical = 8.dp))
                 is EtatVideo.Probleme -> { LienSport("Partager la vidéo du survol", filet = false, onClick = actions.onVideo); Courant(v.texte, TenueSport.ambre, 13.sp) }
                 EtatVideo.Aucune -> {
                     LienSport("Partager la vidéo du survol", filet = false, onClick = actions.onVideo)
-                    Courant("20 s, fabriquée sur le téléphone, jamais envoyée au site.", TenueSport.sourd, 12.sp)
+                    Courant("20 s, fabriquée sur le téléphone, jamais envoyée au site.", TenueSport.sourd, 12.sp, Modifier.remonte(2.dp))
                 }
             }
         }
@@ -417,7 +426,7 @@ internal fun FeuilleOptions(etat: EtatCarteSport, actions: ActionsCarteSport) {
 }
 
 @Composable
-private fun Titre(t: String) = Etiquette(t, Modifier.padding(top = 12.dp, bottom = 8.dp))
+private fun Titre(t: String) = Etiquette(t, Modifier.padding(top = 11.dp, bottom = 9.dp))
 
 @Composable
 private fun LigneOption(nom: String, modifier: Modifier = Modifier, droite: @Composable () -> Unit) {
@@ -429,7 +438,7 @@ private fun LigneOption(nom: String, modifier: Modifier = Modifier, droite: @Com
 /** Les portions de la sortie (planche 2, écran 5) : les montées d'abord, puis chaque kilomètre ; toucher la cadre. */
 @Composable
 internal fun FeuillePortions(etat: EtatCarteSport) {
-    Feuille({ etat.feuille = FeuilleSport.Aucune }, 520.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille) {
+    Feuille({ etat.feuille = FeuilleSport.Aucune }, 520.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille, marge = 18.dp, rayon = 30.dp, surPoignee = 10.dp) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 16.dp)) {
             Courant("Portions de cette sortie", TenueSport.texte, 20.sp, poids = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))

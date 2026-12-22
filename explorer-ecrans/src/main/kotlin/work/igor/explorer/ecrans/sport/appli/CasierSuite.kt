@@ -80,7 +80,7 @@ internal fun nombreSaisi(t: String): Double? = t.trim().replace(',', '.').toDoub
 @Composable
 private fun BoutonArme(t: String, arme: String, modifier: Modifier = Modifier, onFait: () -> Unit) {
     var a by remember { mutableStateOf(false) }
-    Box(modifier.then(if (a) Modifier.verre(14.dp, allume = TeintesAppli.rose, matiere = Matiere.Sport) else Modifier.verre(14.dp, matiere = Matiere.Sport))
+    Box(modifier.then(if (a) Modifier.verre(14.dp, allume = TeintesAppli.rose, matiere = Matiere.Sport) else Modifier.reliefSport(14.dp, doux = true))
         .clickable(role = Role.Button) { if (!a) a = true else { a = false; onFait() } }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
         TexteSport((if (a) arme else t).uppercase(), if (a) TeintesAppli.rose else TeintesAppli.pale, 15.sp)
     }

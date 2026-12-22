@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,6 +61,8 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.SolidColor
 import work.igor.commun.theme.ThemeIgor
 import work.igor.theme.Lettres
@@ -103,6 +106,8 @@ object TenueSport {
     val case = Color(0x0AFFFFFF)
     /** Le fond d'une jauge fine (4 dp) : le creux et son ombre intérieure, qui la couvre presque toute. */
     val rail = Color(0xFF0B0F19)
+    /** La gorge d'une jauge fine : sombre en haut (l'ombre intérieure), plus claire en bas. */
+    val gorge = Brush.verticalGradient(listOf(Color(0xFF060C18), Color(0xFF1D2333)))
     /** Le fond d'un panneau posé sur la carte du monde : la nuit à 92 %. */
     val flottant = Color(0xEB0C1322)
     val nuit = Color(0xFF0C1322)
@@ -120,34 +125,97 @@ object TenueSport {
     val teinte = Teinte(Color(0xFF0E1627), Color(0xFF121B2E), Color(0xFF1A2338), filet, texte, pale, sourd)
 }
 
-/** Le fond d'une page d'Igor Sport : la matière bleu nuit, une lueur orange en haut à gauche, une bleue en bas à droite. */
-fun Modifier.fondSport(): Modifier = drawBehind {
+/** Le fond d'Igor Sport sur une surface de [l] × [h] px : la matière bleu nuit, une lueur orange en haut à gauche, une bleue en bas à droite. */
+internal fun DrawScope.fondSportSur(l: Float, h: Float) {
     drawRect(Matiere.Sport.fond)
     // Les deux lueurs de la planche G : des ellipses dégradées, éteintes à 72 % de leur rayon (aucun flou).
     fun lueur(c: Color, cx: Float, cy: Float, rx: Float, ry: Float) = scale(1f, ry / rx, Offset(cx, cy)) {
         drawCircle(Brush.radialGradient(0f to c, 0.72f to c.copy(alpha = 0f), 1f to c.copy(alpha = 0f), center = Offset(cx, cy), radius = rx), rx, Offset(cx, cy))
     }
-    lueur(Matiere.Sport.lueurHaut, 0f, size.height * 0.22f, size.width * 0.75f, size.height * 0.34f)
-    lueur(Matiere.Sport.lueurBas, size.width, size.height * 0.80f, size.width * 0.80f, size.height * 0.40f)
+    lueur(Matiere.Sport.lueurHaut, 0f, h * 0.22f, l * 0.75f, h * 0.34f)
+    lueur(Matiere.Sport.lueurBas, l, h * 0.80f, l * 0.80f, h * 0.40f)
 }
 
 /**
- * L'ombre d'une boîte, sans flou (l'autoradio) : des rectangles arrondis de plus en plus larges, qui s'additionnent.
- * Comme en CSS : décalée de ([dx], [dy]), fondue sur [flou], agrandie de [etendue] (négative : rentrée), et dessinée
- * seulement HORS de la forme, pour ne pas assombrir une pièce de verre qui laisse voir le fond.
+ * Le fond d'une page d'Igor Sport. [hauteurTotale] : la hauteur (px) de l'écran entier quand la page n'en occupe que le
+ * haut (la barre d'onglets est dessous) : les lueurs se placent sur l'écran, et passent sous la barre.
+ */
+fun Modifier.fondSport(hauteurTotale: () -> Int = { 0 }): Modifier = drawBehind {
+    clipRect { fondSportSur(size.width, maxOf(size.height, hauteurTotale().toFloat())) }
+}
+
+/** La part d'une ombre gaussienne encore présente à la distance [d] de son bord (écart type [sigma]) : de 1 (dedans) à 0 (loin). */
+internal fun partOmbre(d: Float, sigma: Float): Float {
+    // 1 − Φ(d / σ), par l'approximation d'Abramowitz et Stegun de la fonction d'erreur.
+    val x = d / (sigma * 1.41421356f); val ax = kotlin.math.abs(x)
+    val t = 1f / (1f + 0.3275911f * ax)
+    val erf = 1f - (((((1.061405429f * t - 1.453152027f) * t) + 1.421413741f) * t - 0.284496736f) * t + 0.254829592f) * t * kotlin.math.exp(-ax * ax)
+    return 0.5f * (1f - if (x >= 0f) erf else -erf)
+}
+
+/**
+ * L'ombre d'une boîte, sans flou (l'autoradio) et sans palier : des dégradés. Comme en CSS : décalée de ([dx], [dy]),
+ * agrandie de [etendue] (négative : rentrée), fondue sur [flou] de part et d'autre de son bord (une gaussienne d'écart
+ * type flou / 2), et dessinée seulement HORS de la forme, pour ne pas assombrir une pièce de verre. Quatre bords en
+ * dégradé droit, quatre coins en dégradé rond, un cœur plein : aucun anneau, même pour une lueur très légère (des
+ * paliers d'alpha trop faibles s'arrondiraient à rien).
  */
 internal fun DrawScope.ombreBoite(c: Color, dx: Float, dy: Float, flou: Float, etendue: Float, rayon: Float) {
-    // Assez de paliers pour que les marches ne se voient pas, même sur une carte de jour.
-    val n = (flou / 2.dp.toPx()).toInt().coerceIn(5, 14)
-    val part = c.copy(alpha = c.alpha / n)
+    val x0 = kotlin.math.round(dx - etendue); val y0 = kotlin.math.round(dy - etendue)
+    val x1 = kotlin.math.round(dx + size.width + etendue); val y1 = kotlin.math.round(dy + size.height + etendue)
+    if (x1 <= x0 || y1 <= y0) return
+    val demi = minOf(x1 - x0, y1 - y0) / 2f
+    val f = kotlin.math.round(flou.coerceAtLeast(1f))
+    val sigma = f / 2
+    // Le flou arrondit les coins : la bande fondue rentre du plus grand des deux, rayon ou flou, sans passer le milieu.
+    val m = kotlin.math.floor(maxOf(rayon + etendue, f).coerceAtMost(demi)).coerceAtLeast(0f)
+    // Une boîte plus petite que son flou n'atteint jamais la pleine ombre.
+    fun plein(demiCote: Float) = 1f - 2f * partOmbre(demiCote, sigma)
+    val force = c.alpha * plein((x1 - x0) / 2f) * plein((y1 - y0) / 2f)
+    val n = 18
+    val arrets = Array(n + 1) { i ->
+        val d = -m + (m + f) * i / n
+        (i.toFloat() / n) to c.copy(alpha = if (i == n) 0f else (force * partOmbre(d, sigma)).coerceIn(0f, 1f))
+    }
+    val coeur = arrets[0].second
+    val ix0 = x0 + m; val iy0 = y0 + m; val ix1 = x1 - m; val iy1 = y1 - m
+    val t = m + f
     val forme = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(rayon))) }
     clipPath(forme, ClipOp.Difference) {
-        for (t in ThemeIgor.paliers(n)) {
-            val g = etendue + flou * (t.toFloat() - 0.4f)
-            val l = size.width + 2 * g; val h = size.height + 2 * g
-            if (l > 0f && h > 0f) drawRoundRect(part, Offset(dx - g, dy - g), Size(l, h), CornerRadius((rayon + g).coerceAtLeast(0f)))
+        if (ix1 > ix0 && iy1 > iy0) drawRect(coeur, Offset(ix0, iy0), Size(ix1 - ix0, iy1 - iy0))
+        if (ix1 > ix0) {
+            drawRect(Brush.verticalGradient(*arrets, startY = iy0, endY = iy0 - t), Offset(ix0, iy0 - t), Size(ix1 - ix0, t))
+            drawRect(Brush.verticalGradient(*arrets, startY = iy1, endY = iy1 + t), Offset(ix0, iy1), Size(ix1 - ix0, t))
         }
+        if (iy1 > iy0) {
+            drawRect(Brush.horizontalGradient(*arrets, startX = ix0, endX = ix0 - t), Offset(ix0 - t, iy0), Size(t, iy1 - iy0))
+            drawRect(Brush.horizontalGradient(*arrets, startX = ix1, endX = ix1 + t), Offset(ix1, iy0), Size(t, iy1 - iy0))
+        }
+        for ((cx, gx) in listOf(ix0 to ix0 - t, ix1 to ix1)) for ((cy, gy) in listOf(iy0 to iy0 - t, iy1 to iy1))
+            drawRect(Brush.radialGradient(*arrets, center = Offset(cx, cy), radius = t), Offset(gx, gy), Size(t, t))
     }
+}
+
+/** Le halo d'un rond de rayon [r] centré en [c] (« 0 0 flou étendue ») : un seul dégradé, fondu comme une ombre CSS, hors du rond seulement. */
+internal fun DrawScope.haloRond(couleur: Color, c: Offset, r: Float, flou: Float, etendue: Float) {
+    val bout = r + etendue + flou
+    if (bout <= r) return
+    val arrets = ArrayList<Pair<Float, Color>>()
+    arrets += 0f to Color.Transparent; arrets += (r / bout - 0.0005f) to Color.Transparent
+    val n = 14
+    for (i in 0..n) {
+        val d = r + (bout - r) * i / n
+        arrets += (d / bout) to couleur.copy(alpha = couleur.alpha * partOmbre(d - r - etendue, flou / 2))
+    }
+    drawCircle(Brush.radialGradient(*arrets.toTypedArray(), center = c, radius = bout), bout, c)
+}
+
+/** Le reflet intérieur d'un bord (« inset 0 1px 0 ») : un liseré d'un dp qui suit tout le haut du contour, arrondis compris. */
+internal fun DrawScope.refletHaut(c: Color, rayon: Float, dessus: Float = 0f) {
+    val e = 1.dp.toPx()
+    val forme = Path().apply { addRoundRect(RoundRect(dessus, dessus, size.width - dessus, size.height - dessus, CornerRadius((rayon - dessus).coerceAtLeast(0f)))) }
+    val plusBas = Path().apply { addRoundRect(RoundRect(dessus, dessus + e, size.width - dessus, size.height - dessus + e, CornerRadius((rayon - dessus).coerceAtLeast(0f)))) }
+    drawPath(Path().apply { op(forme, plusBas, androidx.compose.ui.graphics.PathOperation.Difference) }, c)
 }
 
 /** Les deux ombres du relief doux (« --relief-doux ») autour d'une pièce dont le fond n'est pas le relief (pilule choisie, équipement). */
@@ -157,16 +225,52 @@ fun Modifier.ombresDouces(rayon: Dp): Modifier = drawBehind {
     ombreBoite(Matiere.Sport.lumiere, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx(), 0f, r)
 }
 
-/** Le bouton plein d'Igor Sport : l'orange, plus clair en haut, son reflet d'un pixel et sa lueur orange dessous. */
+/**
+ * Le RELIEF d'Igor Sport (« --relief ») : la pièce sort de la matière, ombre sombre en bas à droite, ombre claire en haut
+ * à gauche, dégradé en biais, pas de filet. [doux] : le relief des petites pièces (« --relief-doux » : pilules, cases,
+ * boutons, ronds). Les ombres sont fondues comme sur la planche (un palier par dp).
+ */
+fun Modifier.reliefSport(rayon: Dp, doux: Boolean = false): Modifier = drawBehind {
+    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+    if (doux) {
+        ombreBoite(Color(0x85000000), 4.dp.toPx(), 4.dp.toPx(), 9.dp.toPx(), 0f, r)
+        ombreBoite(Matiere.Sport.lumiere, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx(), 0f, r)
+    } else {
+        ombreBoite(Color(0x85000000), 6.dp.toPx(), 6.dp.toPx(), 14.dp.toPx(), 0f, r)
+        ombreBoite(Matiere.Sport.lumiere, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx(), 0f, r)
+    }
+}.clip(RoundedCornerShape(rayon)).background(Matiere.Sport.bosse)
+
+/**
+ * Garde une cible tactile de [cible] de haut sans changer le dessin : la pièce compte pour [hauteur] dans la page (les
+ * cotes de la planche), et sa zone tactile déborde, invisible, au-dessus et au-dessous.
+ */
+fun Modifier.cibleDebordante(hauteur: Dp, cible: Dp = 48.dp): Modifier = layout { m, c ->
+    val h = hauteur.roundToPx(); val t = maxOf(h, cible.roundToPx())
+    val p = m.measure(c.copy(minHeight = t, maxHeight = t))
+    layout(p.width, h) { p.place(0, (h - t) / 2) }
+}
+
+/** Laisse une rangée qui défile sortir de [d] à droite de sa colonne, jusqu'au bord de l'écran (« margin-right: -20px » de la planche). */
+fun Modifier.debordeDroite(d: Dp): Modifier = layout { m, c ->
+    val plus = d.roundToPx()
+    val p = m.measure(if (c.hasBoundedWidth) c.copy(minWidth = c.minWidth + plus, maxWidth = c.maxWidth + plus) else c)
+    val l = if (c.hasBoundedWidth) (p.width - plus).coerceAtLeast(0) else p.width
+    layout(l, p.height) { p.place(0, 0) }
+}
+
+/** Coupe le dessin (les ombres) aux bords de la rangée, comme sur la planche, sans couper la zone tactile. */
+fun Modifier.coupe(): Modifier = drawWithContent { clipRect { this@drawWithContent.drawContent() } }
+
+/** Le bouton plein d'Igor Sport : l'orange, plus clair en haut, son reflet qui suit le contour et sa lueur orange diffuse dessous. */
 fun Modifier.pleinSport(rayon: Dp): Modifier = drawBehind {
     ombreBoite(Teintes.orange.copy(alpha = 0.65f), 0f, 12.dp.toPx(), 24.dp.toPx(), -10.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2))
 }.clip(RoundedCornerShape(rayon)).background(TenueSport.plein).drawWithContent {
     drawContent()
-    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-    drawRect(Color(0x4DFFFFFF), Offset(r, 0f), Size((size.width - 2 * r).coerceAtLeast(0f), 1.dp.toPx()))
+    refletHaut(Color(0x4DFFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2))
 }
 
-/** La discipline choisie sur le rail de la carte : un rond orange uni et sa lueur dessous. */
+/** La discipline choisie sur le rail de la carte : un rond orange uni et sa lueur diffuse dessous. */
 fun Modifier.rondActif(): Modifier = drawBehind {
     ombreBoite(Teintes.orange.copy(alpha = 0.7f), 0f, 8.dp.toPx(), 18.dp.toPx(), -6.dp.toPx(), size.minDimension / 2)
 }.clip(CircleShape).background(TenueSport.orange)
@@ -180,38 +284,48 @@ private fun DrawScope.verreClair() {
 }
 
 /**
- * Une plaque de VERRE d'Igor Sport (un objet du casier) : le fond de la page se voit au travers, éclairci (verre clair et
- * voile bleuté), la couleur [c] du palier part du coin haut gauche ([forceHalo]) et luit autour ; un filet, un reflet en
- * haut, une ombre dessous.
+ * Une plaque de VERRE d'Igor Sport (un objet du casier) : le fond de la page se voit au travers, éclairci et bleuté
+ * (verre clair, voile bleu, et le bleu que le verre de la planche ravive), la couleur [c] du palier part du coin haut
+ * gauche ([forceHalo]) et luit autour, diffuse ; un filet, un reflet blanc qui suit le haut du contour, une ombre
+ * dessous. [filetHaut] : la force du trait de couleur posé sur le bord du haut (0 : aucun).
  */
-fun Modifier.plaqueSport(rayon: Dp = 22.dp, c: Color = Color(0xFF9A948A), forceHalo: Float = 0.14f): Modifier {
+fun Modifier.plaqueSport(rayon: Dp = 22.dp, c: Color = Color(0xFF9A948A), forceHalo: Float = 0.14f, filetHaut: Float = 0f): Modifier {
     val forme = RoundedCornerShape(rayon)
     return drawBehind {
         val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
         ombreBoite(Color(0xB3000000), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), r)
         ombreBoite(c.copy(alpha = 0.55f), 0f, 0f, 26.dp.toPx(), -8.dp.toPx(), r)
+    }.drawWithContent {
+        drawContent()
+        // Le trait de couleur : à cheval sur le bord du haut, entre les deux arrondis, éteint aux deux bouts.
+        if (filetHaut > 0f) {
+            val r = rayon.toPx()
+            drawRoundRect(Brush.horizontalGradient(listOf(Color.Transparent, c.copy(alpha = filetHaut), Color.Transparent), r, size.width - r),
+                Offset(r, -1.dp.toPx()), Size((size.width - 2 * r).coerceAtLeast(0f), 1.5.dp.toPx()), CornerRadius(1.dp.toPx()))
+        }
     }.clip(forme).drawBehind {
         verreClair()
         drawRect(Brush.verticalGradient(listOf(Color(0x1796B2FF), Color(0x0896B2FF))))
+        drawRect(Brush.verticalGradient(0f to Color(0x144B50AA), 0.45f to Color(0x141432A0), 1f to Color(0x141432A0)))
         if (forceHalo > 0f) scale(1f, (0.7f * size.height) / (1.3f * size.width), Offset.Zero) {
             drawCircle(Brush.radialGradient(0f to c.copy(alpha = forceHalo), 0.58f to Color.Transparent, center = Offset.Zero, radius = 1.3f * size.width), 1.3f * size.width, Offset.Zero)
         }
     }.border(1.dp, TenueSport.filet, forme).drawWithContent {
         drawContent()
-        val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-        drawRect(Color(0x42FFFFFF), Offset(r, 1.dp.toPx()), Size((size.width - 2 * r).coerceAtLeast(0f), 1.dp.toPx()))
+        refletHaut(Color(0x42FFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 1.dp.toPx())
     }
 }
 
 /**
- * La barre d'onglets : une plaque de verre, son filet et son reflet en haut. Elle passe devant la carte du monde : elle
- * est donc opaque, aux teintes que la plaque prend sur le fond de la page (plus bleue à droite, où est la lueur).
+ * La barre d'onglets : une plaque de verre qui prend le fond de la page (plus claire à gauche, plus bleue à droite, où
+ * est la lueur), son filet et son reflet en haut. Elle passe aussi devant la carte du monde : elle est donc opaque, aux
+ * teintes relevées sur la planche G.
  */
 fun Modifier.barreDeVerre(): Modifier = drawBehind {
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF343A48), Color(0xFF2C303B))))
-    drawRect(Brush.horizontalGradient(0.35f to Color.Transparent, 1f to Color(0x2B1E3C82)))
-    drawRect(Color(0xFF3A4154), Offset.Zero, Size(size.width, 1.dp.toPx()))
-    drawRect(Color(0xFF636B78), Offset(0f, 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+    drawRect(Brush.horizontalGradient(listOf(Color(0xFF383E4A), Color(0xFF303644), Color(0xFF2A3549))))
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x24000000))))
+    drawRect(Brush.horizontalGradient(listOf(Color(0xFF3E4558), Color(0xFF373E51), Color(0xFF313C5A))), Offset.Zero, Size(size.width, 1.dp.toPx()))
+    drawRect(Brush.horizontalGradient(listOf(Color(0xFF697080), Color(0xFF626A77), Color(0xFF5E697F))), Offset(0f, 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
 }
 
 /**
@@ -220,7 +334,7 @@ fun Modifier.barreDeVerre(): Modifier = drawBehind {
  */
 fun Modifier.verreSport(rayon: Dp = 22.dp, bord: Color = TenueSport.filet, halo: Color? = null, forceHalo: Float = 0.14f): Modifier {
     val forme = RoundedCornerShape(rayon)
-    return verre(rayon, matiere = Matiere.Sport)
+    return reliefSport(rayon)
         .then(if (halo == null) Modifier else Modifier.drawBehind {
             drawRect(Brush.radialGradient(0f to halo.copy(alpha = forceHalo), 0.58f to Color.Transparent, center = Offset.Zero, radius = size.maxDimension * 1.3f))
         })
@@ -241,8 +355,7 @@ fun Modifier.flottant(rayon: Dp, bord: Color = TenueSport.filet): Modifier {
         .clip(forme).background(TenueSport.flottant).border(1.dp, bord, forme)
         .drawWithContent {
             drawContent()
-            val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-            drawRect(Color(0x0FFFFFFF), Offset(r, 1.dp.toPx()), Size((size.width - 2 * r).coerceAtLeast(0f), 1.dp.toPx()))
+            refletHaut(Color(0x0FFFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 1.dp.toPx())
         }
 }
 
@@ -263,9 +376,9 @@ fun Etiquette(t: String, modifier: Modifier = Modifier, couleur: Color = TenueSp
 
 /** Un chiffre : Rubik, chasse fixe. */
 @Composable
-fun Chiffre(t: String, taille: TextUnit, couleur: Color = TenueSport.texte, modifier: Modifier = Modifier, poids: FontWeight = FontWeight.Normal, serre: Boolean = false) =
-    Text(t, modifier, style = TextStyle(fontFamily = Lettres.rubik, fontWeight = poids, fontSize = taille, color = couleur, fontFeatureSettings = "tnum",
-        letterSpacing = if (serre) (-0.02).em else 0.em, lineHeight = taille * 1.15f), maxLines = 1)
+fun Chiffre(t: String, taille: TextUnit, couleur: Color = TenueSport.texte, modifier: Modifier = Modifier, poids: FontWeight = FontWeight.Normal, serre: Boolean = false, interligne: Float = 1.15f, aligne: Boolean = true) =
+    Text(t, modifier, style = TextStyle(fontFamily = Lettres.rubik, fontWeight = poids, fontSize = taille, color = couleur, fontFeatureSettings = if (aligne) "tnum" else null,
+        letterSpacing = if (serre) (-0.02).em else 0.em, lineHeight = taille * interligne), maxLines = 1)
 
 /** Le texte courant d'Igor Sport : Barlow. */
 @Composable
@@ -285,18 +398,19 @@ fun PictoSport(nom: String, teinte: Color, taille: Dp = 22.dp, modifier: Modifie
 
 /** L'œil d'Igor des planches : un anneau fin et sa pupille, rouges. */
 @Composable
-fun OeilSport(taille: Dp = 22.dp, modifier: Modifier = Modifier) {
+fun OeilSport(taille: Dp = 22.dp, modifier: Modifier = Modifier, pupille: Float = 7f) {
+    // [pupille] : son diamètre pour un œil de 22 (7 dans un mot d'Igor, 13 au titre d'une feuille, planche H).
     Canvas(modifier.size(taille)) {
         val t = 2.dp.toPx() * size.minDimension / 22.dp.toPx().coerceAtLeast(1f)
         drawCircle(Teintes.rouge, radius = size.minDimension / 2 - t / 2, style = Stroke(t))
-        drawCircle(Teintes.rouge, radius = size.minDimension * 7f / 44f)
+        drawCircle(Teintes.rouge, radius = size.minDimension * pupille / 44f)
     }
 }
 
 /** Une jauge fine (4 dp) : la part faite dans [couleur], le reste à peine visible. */
 @Composable
 fun JaugeFine(part: Float, modifier: Modifier = Modifier, couleur: Color = TenueSport.orange, hauteur: Dp = 4.dp) {
-    Box(modifier.fillMaxWidth().height(hauteur).clip(RoundedCornerShape(2.dp)).background(TenueSport.rail)) {
+    Box(modifier.fillMaxWidth().height(hauteur).clip(RoundedCornerShape(2.dp)).background(TenueSport.gorge)) {
         Box(Modifier.fillMaxWidth(part.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(couleur))
     }
 }
@@ -304,7 +418,7 @@ fun JaugeFine(part: Float, modifier: Modifier = Modifier, couleur: Color = Tenue
 /**
  * Une pilule (filtre, onglet, étiquette) : en relief au repos, en verre orangé quand elle est [choisie]. [plein] :
  * l'aplat d'une étiquette (l'orange de la discipline, ou une autre couleur claire). [petite] : 26 dp au lieu de 34.
- * Une pilule qui se touche garde une cible de 48 dp de haut.
+ * Une pilule qui se touche garde une cible de 48 dp de haut, qui déborde sans changer le dessin.
  */
 @Composable
 fun Pilule(
@@ -318,7 +432,7 @@ fun Pilule(
         .then(when {
             plein != null -> Modifier.ombresDouces(h / 2).clip(forme).background(plein)
             choisie -> Modifier.ombresDouces(h / 2).clip(forme).background(TenueSport.orange.copy(alpha = 0.15f)).border(1.dp, TenueSport.orange.copy(alpha = 0.55f), forme)
-            else -> Modifier.verre(h / 2, matiere = Matiere.Sport)
+            else -> Modifier.reliefSport(h / 2, doux = true)
         })
         .padding(horizontal = if (petite) 10.dp else 14.dp)
     val contenu: @Composable () -> Unit = {
@@ -329,7 +443,7 @@ fun Pilule(
         }
     }
     if (onClick == null) Box(modifier) { contenu() }
-    else Box(modifier.height(48.dp).clickable(role = Role.Tab, onClick = onClick).semantics { selected = choisie }, contentAlignment = Alignment.Center) { contenu() }
+    else Box(modifier.cibleDebordante(h).clickable(role = Role.Tab, onClick = onClick).semantics { selected = choisie }, contentAlignment = Alignment.Center) { contenu() }
 }
 
 /**
@@ -338,9 +452,11 @@ fun Pilule(
  */
 @Composable
 fun CaseMesure(titre: String, valeur: String, modifier: Modifier = Modifier, unite: String? = null, couleur: Color = TenueSport.texte, sport: Boolean = false, marge: Dp = 11.dp) {
-    Column(modifier.verre(14.dp, matiere = Matiere.Sport).padding(start = marge, end = 8.dp, top = 9.dp, bottom = 10.dp)) {
-        Etiquette(titre, taille = 10.sp, espace = 0.14.em)
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+    Column(modifier.reliefSport(14.dp, doux = true).padding(start = marge + 1.dp, end = 4.dp, top = 9.5.dp, bottom = 12.dp)) {
+        // L'intitulé ne se coupe pas (« À votre rythme » sur un écran de 393 dp) : il déborde au besoin sur la marge.
+        Text(titre.uppercase(), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 10.sp, color = TenueSport.pale, letterSpacing = 0.14.em, lineHeight = 12.sp),
+            maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
+        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.Bottom) {
             if (sport) TitreSport(valeur, couleur, 17.sp, lignes = 1) else Chiffre(valeur, 18.sp, couleur)
             unite?.let { Courant(it, TenueSport.pale, 12.sp, Modifier.padding(start = 3.dp, bottom = 1.dp), lignes = 1) }
         }
@@ -366,12 +482,21 @@ fun BoutonTenue(t: String, modifier: Modifier = Modifier, principal: Boolean = f
     val court = hauteur < 48.dp
     val retour = picto == "chevron-left"
     // Le bouton prend la largeur qu'on lui donne (poids, pleine largeur) ; sinon celle de son texte.
-    Box(modifier.height(if (court) 48.dp else hauteur).clickable(enabled = actif, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center, propagateMinConstraints = true) {
+    // Un bouton court (40) garde une cible de 48 qui déborde, sans changer sa place dans la page.
+    Box(modifier.then(if (court) Modifier.cibleDebordante(hauteur) else Modifier.height(hauteur)).clickable(enabled = actif, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center, propagateMinConstraints = true) {
         Row(Modifier.requiredHeight(hauteur)
-            .then(if (principal) Modifier.pleinSport(hauteur / 2) else Modifier.verre(hauteur / 2, matiere = Matiere.Sport))
+            .then(if (principal) Modifier.pleinSport(hauteur / 2) else Modifier.reliefSport(hauteur / 2, doux = true))
             .then(if (actif) Modifier else Modifier.drawWithContent { drawContent(); drawRect(Color(0x99080C16)) })
             // Les marges de la planche : 20 ; 16 pour un bouton court ; « Retour » serre son chevron (8 à gauche, 14 à droite).
-            .padding(start = if (retour) 8.dp else if (court) 16.dp else 20.dp, end = if (retour) 14.dp else if (court) 16.dp else 20.dp),
+            // Sur un écran étroit, les marges cèdent (jusqu'à 8) plutôt que de couper le texte.
+            .layout { m, c ->
+                val g = (if (retour) 8.dp else if (court) 16.dp else 20.dp).roundToPx(); val d = (if (retour) 14.dp else if (court) 16.dp else 20.dp).roundToPx()
+                val mini = 8.dp.roundToPx()
+                val q = m.measure(c.copy(minWidth = 0, maxWidth = if (c.hasBoundedWidth) (c.maxWidth - 2 * mini).coerceAtLeast(0) else c.maxWidth))
+                val voulu = q.width + g + d
+                val l = if (c.hasBoundedWidth) voulu.coerceIn(c.minWidth, c.maxWidth) else maxOf(voulu, c.minWidth)
+                layout(l, q.height) { q.place(if (l == voulu) g else (l - q.width) / 2, 0) }
+            },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             picto?.let { PictoSport(it, encre, 18.dp, Modifier.padding(end = if (retour) 3.dp else 9.dp)) }
             val bouts = t.split("→").map { it.trim() }
@@ -397,27 +522,58 @@ fun InterrupteurSport(allume: Boolean, nom: String, onChange: (Boolean) -> Unit,
     }
 }
 
-/** Des choix côte à côte, neutres, sur un fond assombri et son filet : la case choisie simplement plus claire. [etendu] : les cases se partagent la largeur. */
+/**
+ * Des choix côte à côte, neutres, sur un fond assombri et son filet : la case choisie simplement plus claire. [etendu] :
+ * les cases se partagent la largeur. Sinon, quand elles ne tiennent pas, la bande reste ouverte à droite et sort de
+ * l'écran (planche H) ; elle défile.
+ */
 @Composable
 fun SegmentsSport(noms: List<String>, choisi: Int, modifier: Modifier = Modifier, etendu: Boolean = false, onChoix: (Int) -> Unit) {
     val forme = RoundedCornerShape(15.dp)
-    Row(modifier.fillMaxWidth().clip(forme).background(Color(0x38000000)).border(1.dp, TenueSport.filet, forme).padding(4.dp)
-        .then(if (etendu) Modifier else Modifier.horizontalScroll(rememberScrollState())), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        noms.forEachIndexed { i, n ->
-            val oui = i == choisi
-            Box((if (etendu) Modifier.weight(1f) else Modifier).height(34.dp).clip(RoundedCornerShape(11.dp)).background(if (oui) Color(0x1CFFFFFF) else Color.Transparent)
-                .clickable(role = Role.Tab) { onChoix(i) }.semantics { selected = oui }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
-                Courant(n, if (oui) TenueSport.texte else TenueSport.pale, 14.sp, lignes = 1, poids = FontWeight.Medium)
-            }
+    val bande = Modifier.clip(forme).background(Color(0x38000000)).border(1.dp, TenueSport.filet, forme).padding(4.dp)
+    @Composable fun RowScope.cases() = noms.forEachIndexed { i, n ->
+        val oui = i == choisi
+        Box((if (etendu) Modifier.weight(1f) else Modifier).height(34.dp).clip(RoundedCornerShape(11.dp)).background(if (oui) Color(0x1CFFFFFF) else Color.Transparent)
+            .clickable(role = Role.Tab) { onChoix(i) }.semantics { selected = oui }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+            Courant(n, if (oui) TenueSport.texte else TenueSport.pale, 14.sp, lignes = 1, poids = FontWeight.Medium)
+        }
+    }
+    if (etendu) { Row(modifier.fillMaxWidth().then(bande), horizontalArrangement = Arrangement.spacedBy(2.dp)) { cases() }; return }
+    val marge = 20.dp
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val place = constraints.maxWidth
+        Box(Modifier.debordeDroite(marge).horizontalScroll(rememberScrollState())) {
+            Row(Modifier.layout { m, c ->
+                // Tout tient : la bande prend la largeur de la colonne. Sinon elle dépasse l'écran, son bout droit hors champ.
+                val voulu = m.maxIntrinsicWidth(c.maxHeight)
+                val l = if (voulu <= place) place else voulu + 2 * marge.roundToPx()
+                val q = m.measure(c.copy(minWidth = l, maxWidth = l))
+                layout(q.width, q.height) { q.place(0, 0) }
+            }.then(bande), horizontalArrangement = Arrangement.spacedBy(2.dp)) { cases() }
         }
     }
 }
 
-/** La glissière d'Igor Sport (planche H) : un fil de 4 dp, la part réglée claire, un bouton rond. Le geste est celui de Material. */
+/** Remonte ce qui suit de [d] (la « marge négative » d'une planche) : l'élément garde sa taille, il prend [d] de moins. */
+fun Modifier.remonte(d: Dp): Modifier = layout { m, c ->
+    val p = m.measure(c); val r = d.roundToPx()
+    layout(p.width, (p.height - r).coerceAtLeast(0)) { p.place(0, -r) }
+}
+
+/**
+ * La glissière d'Igor Sport (planche H) : un fil de 4 dp sur toute la largeur, la part réglée claire, un bouton rond de
+ * 20 dont le centre court d'un bord à l'autre ; 22 dp de haut au dessin, 48 au doigt. Le geste est celui de Material.
+ */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun GlissiereSport(valeur: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, plage: ClosedFloatingPointRange<Float> = 0f..1f, pas: Int = 0) {
-    androidx.compose.material3.Slider(valeur, onChange, modifier, valueRange = plage, steps = pas,
+    // Material rentre le fil d'un demi-bouton de chaque côté : la glissière déborde d'autant, le fil retrouve toute la largeur.
+    val large = Modifier.layout { m, c ->
+        val d = 10.dp.roundToPx()
+        val p = m.measure(if (c.hasBoundedWidth) c.copy(minWidth = c.maxWidth + 2 * d, maxWidth = c.maxWidth + 2 * d) else c)
+        layout(if (c.hasBoundedWidth) c.maxWidth else p.width, p.height) { p.place(if (c.hasBoundedWidth) -d else 0, 0) }
+    }
+    androidx.compose.material3.Slider(valeur, onChange, modifier.cibleDebordante(22.dp).then(large), valueRange = plage, steps = pas,
         thumb = { Box(Modifier.size(20.dp).drawBehind { ombreBoite(Color(0x80000000), 0f, 4.dp.toPx(), 10.dp.toPx(), 0f, size.minDimension / 2) }.clip(CircleShape).background(TenueSport.texte)) },
         track = { e ->
             val part = ((e.value - e.valueRange.start) / (e.valueRange.endInclusive - e.valueRange.start).coerceAtLeast(1e-6f)).coerceIn(0f, 1f)
@@ -433,13 +589,13 @@ fun BoutonFlottant(nom: String, modifier: Modifier = Modifier, actif: Boolean = 
     Box(modifier.size(50.dp).flottant(17.dp, if (actif) TenueSport.orange.copy(alpha = 0.5f) else TenueSport.filet)
         .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom }, contentAlignment = Alignment.Center) { contenu() }
 
-/** Une ligne qui mène ailleurs (planche H) : un filet au-dessus, le texte, un chevron ; 48 dp au doigt. */
+/** Une ligne qui mène ailleurs (planche H) : un filet au-dessus, le texte, un petit chevron ; [hauteur] au dessin, 48 dp au doigt (la zone déborde). */
 @Composable
-fun LienSport(t: String, modifier: Modifier = Modifier, filet: Boolean = true, onClick: () -> Unit) =
-    Column(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
+fun LienSport(t: String, modifier: Modifier = Modifier, filet: Boolean = true, hauteur: Dp = 39.dp, onClick: () -> Unit) =
+    Column(modifier.fillMaxWidth()) {
         if (filet) Box(Modifier.fillMaxWidth().height(1.dp).background(TenueSport.filet))
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Courant(t, TenueSport.texte, 16.sp, Modifier.weight(1f), lignes = 1, poids = FontWeight.Medium)
-            PictoSport("chevron-right", TenueSport.sourd, 18.dp)
+        Row(Modifier.fillMaxWidth().cibleDebordante(hauteur).clickable(role = Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+            Courant(t, TenueSport.texte, 14.5.sp, Modifier.weight(1f), lignes = 1, poids = FontWeight.Medium)
+            PictoSport("chevron-right", TenueSport.sourd, 16.dp)
         }
     }

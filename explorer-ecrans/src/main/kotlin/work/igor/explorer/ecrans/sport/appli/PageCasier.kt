@@ -152,20 +152,15 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
 private fun CaseObjet(ctx: ContexteExplorer, o: ObjetCasier, modifier: Modifier, onClick: () -> Unit) {
     val c = teintePalier(o.palier)
     val commun = o.palier == Palier.COMMUN
-    Box(modifier.plaqueSport(22.dp, c, forceHalo = if (commun) 0f else if (o.palier == Palier.LEGENDAIRE) 0.18f else 0.14f)
-        .then(if (commun) Modifier else Modifier.drawWithContent {
-            drawContent()
-            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, c.copy(alpha = 0.9f), Color.Transparent), 22.dp.toPx(), size.width - 22.dp.toPx()),
-                Offset(22.dp.toPx(), 0f), Size(size.width - 44.dp.toPx(), 1.5.dp.toPx()))
-        })
-        .clickable(role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp)) {
+    Box(modifier.plaqueSport(22.dp, c, forceHalo = if (commun) 0f else if (o.palier == Palier.LEGENDAIRE) 0.18f else 0.14f, filetHaut = if (commun) 0f else 0.9f)
+        .clickable(role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 17.dp)) {
         Column {
             Etiquette(o.palier.nom, couleur = c, picto = o.place.picto.takeIf { Pictos.CHEMINS.containsKey(it) || PictosSportTrait.TRACES.containsKey(it) } ?: "tshirt-crew", teintePicto = c)
-            LogoMarque(ctx, o.marque, Modifier.padding(vertical = 12.dp).fillMaxWidth().height(44.dp))
+            LogoMarque(ctx, o.marque, Modifier.padding(top = 12.dp, bottom = 9.dp).fillMaxWidth().height(46.dp))
             TitreSport(o.nom, TenueSport.texte, 18.sp, lignes = 1)
             Courant(listOfNotNull(o.marque, o.compteur()).joinToString(" · "), TenueSport.pale, 13.sp, Modifier.padding(top = 4.dp), lignes = 1)
             o.usurePct?.let { u ->
-                JaugeFine((u / 100).toFloat(), Modifier.padding(top = 11.dp, bottom = 6.dp), if (u >= 80) TenueSport.ambre else TenueSport.texte)
+                JaugeFine((u / 100).toFloat(), Modifier.padding(top = 13.dp, bottom = 5.5.dp), if (u >= 80) TenueSport.ambre else TenueSport.texte)
                 val fin = when {
                     u >= 80 -> "bientôt usé"
                     u > 0 && o.place != PlaceCasier.MONTRE -> "sur ${(o.km * 100 / u).toInt()} km"

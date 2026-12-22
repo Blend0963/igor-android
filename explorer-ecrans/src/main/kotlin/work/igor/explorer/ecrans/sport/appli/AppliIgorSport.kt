@@ -114,6 +114,8 @@ fun AppliIgorSport(
     }
     BoxWithConstraints(Modifier.fillMaxSize().fondSport()) {
         val large = maxWidth > 600.dp
+        // Les pages ne couvrent que le haut de l'écran : leurs lueurs se placent sur l'écran entier, et passent sous la barre.
+        val ecranPx = constraints.maxHeight
         Column(Modifier.fillMaxSize()) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // La place libre pour cadrer une séance : sous l'en-tête, au-dessus du volet (à son cran) au téléphone.
@@ -157,12 +159,12 @@ fun AppliIgorSport(
                     when (e.sorte) {
                         // Les courbes et le renommage d'une séance : en pleine page, par-dessus la carte.
                         SorteEcran.SEANCE_PAGE -> ouverte?.let { o ->
-                            Box(Modifier.fillMaxSize().fondSport().windowInsetsPadding(WindowInsets.statusBars)) {
+                            Box(Modifier.fillMaxSize().fondSport { ecranPx }.windowInsetsPadding(WindowInsets.statusBars)) {
                                 if (e.vue == VueSeance.COURBES) PageCourbes(appli, o) else PageRenommer(appli, moteur, o)
                             }
                         }
                         SorteEcran.SEANCE_LARGE -> ouverte?.let { o ->
-                            Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f).fillMaxHeight().fondSport().windowInsetsPadding(WindowInsets.statusBars)) {
+                            Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f).fillMaxHeight().fondSport { ecranPx }.windowInsetsPadding(WindowInsets.statusBars)) {
                                 FicheSeance(appli, moteur, explorer, ctx, o)
                             }
                         }
@@ -181,7 +183,7 @@ fun AppliIgorSport(
                             }
                         }
                         SorteEcran.CARTE -> Unit
-                        SorteEcran.PAGE -> Box(Modifier.fillMaxSize().fondSport().windowInsetsPadding(WindowInsets.statusBars)) {
+                        SorteEcran.PAGE -> Box(Modifier.fillMaxSize().fondSport { ecranPx }.windowInsetsPadding(WindowInsets.statusBars)) {
                             when (e.onglet) {
                                 OngletSport.ACCUEIL -> when {
                                     e.sorties -> PageSorties(appli, ctx, { explorer.carte.position.value?.point }) { appli.sortiesOuvertes.value = false }
@@ -225,7 +227,7 @@ fun BarreOnglets(choisi: OngletSport, onOnglet: (OngletSport) -> Unit) {
 /** Le titre d'une page : « IGOR SPORT », « SÉANCES »… en grand italique (34 sp, 44 dp de haut au moins). */
 @Composable
 fun TitrePage(t: String, modifier: Modifier = Modifier, droite: @Composable () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 19.dp, bottom = 17.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         TitreSport(t, TenueSport.texte, 34.sp, Modifier.weight(1f), lignes = 1, espace = 0.012.em)
         droite()
     }
@@ -246,10 +248,10 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
     val maintenant = remember(donnees) { s.horloge() }
     val invitation = remember(donnees, departs) { MoteurIgorSport.invitation(donnees, departs.firstOrNull(), maintenant) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 19.dp, bottom = 17.dp), verticalAlignment = Alignment.CenterVertically) {
             TitreSport("Igor ", TenueSport.texte, 34.sp, espace = 0.012.em)
             TitreSport("Sport", TenueSport.orange, 34.sp, Modifier.weight(1f), espace = 0.012.em)
-            Box(Modifier.size(44.dp).verre(22.dp, matiere = Matiere.Sport), contentAlignment = Alignment.Center) { OeilSport(24.dp) }
+            Box(Modifier.size(44.dp).reliefSport(22.dp, doux = true), contentAlignment = Alignment.Center) { OeilSport(24.dp) }
         }
         val col = Modifier.padding(horizontal = 20.dp)
         // Le mot d'Igor, signé par son œil ; l'orange reste à « Trouver une sortie ».
@@ -267,7 +269,7 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
         avis?.let { a -> Courant(a, TenueSport.pale, 14.sp, col.padding(bottom = 12.dp)) }
         if (appaire) EntreeSorties(col.fillMaxWidth()) { appli.sortiesOuvertes.value = true }
         // Les tuiles côte à côte ont la même hauteur (retour du 20 décembre).
-        Row(col.padding(top = 12.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(col.padding(top = 10.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             (collection ?: donnees?.collection)?.let { c -> TuileSaison(c, Modifier.weight(1f).fillMaxHeight()) { appli.onglet.value = OngletSport.COLLECTION } }
             (territoire ?: donnees?.territoire)?.let { t ->
                 Panneau(Modifier.weight(1f).fillMaxHeight(), onClick = { appli.ongletCollection.value = OngletCollection.TERRITOIRE; appli.onglet.value = OngletSport.COLLECTION }) {
@@ -277,7 +279,7 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
                         JaugeFine((t.pct / 100).toFloat(), couleur = TenueSport.sarcelle)
                         // Les sentiers se lisent en fond chez igor-geo (OpenStreetMap, carré par carré) : on le dit au lieu de « 0 / 0 ».
                         Courant(if (t.enCours && t.sentiers == 0) "sentiers en lecture…" else "${t.parcourues} / ${t.sentiers} cases" + if (t.enCours) " · suite en lecture" else "",
-                            TenueSport.sourd, 12.sp, Modifier.padding(top = 8.dp), lignes = 2)
+                            TenueSport.sourd, 12.sp, Modifier.padding(top = 8.5.dp, bottom = 1.5.dp), lignes = 2)
                     }
                 }
             }
@@ -310,8 +312,8 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
 /** Le grand chiffre d'une carte (Rubik fin, 36 sp) et ce qui le suit, en petit. */
 @Composable
 internal fun GrandChiffre(valeur: String, suite: String? = null, modifier: Modifier = Modifier) {
-    Row(modifier.padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-        Chiffre(valeur, 36.sp, TenueSport.texte, poids = androidx.compose.ui.text.font.FontWeight.Light, serre = true)
+    Row(modifier.padding(top = 4.5.dp, bottom = 7.dp), verticalAlignment = Alignment.Bottom) {
+        Chiffre(valeur, 36.sp, TenueSport.texte, poids = androidx.compose.ui.text.font.FontWeight.Light, serre = true, interligne = 1f)
         suite?.let { Courant(it, TenueSport.pale, 14.sp, Modifier.padding(start = 7.dp, bottom = 5.dp), lignes = 1) }
     }
 }
@@ -323,19 +325,19 @@ private fun TuileSaison(c: CollectionSommets, modifier: Modifier, onClick: () ->
             Etiquette("Saison ${java.time.Year.now().value}", picto = "medaille")
             GrandChiffre("${c.saison}", c.objectif?.let { "/ $it" })
             c.objectif?.let { o -> JaugeFine(c.saison.toFloat() / o.coerceAtLeast(1)) }
-            Courant("sommets cette saison", TenueSport.sourd, 12.sp, Modifier.padding(top = 8.dp), lignes = 1)
+            Courant("sommets cette saison", TenueSport.sourd, 12.sp, Modifier.padding(top = 8.5.dp, bottom = 1.5.dp), lignes = 1)
         }
     }
 }
 
 @Composable
 private fun CarteProche(d: DepartCourse, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.verreSport(22.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 15.dp)) {
+    Box(modifier.verreSport(22.dp).clickable(role = Role.Button, onClick = onClick).padding(start = 15.dp, end = 15.dp, top = 15.dp, bottom = 16.5.dp)) {
         Column {
             Etiquette(d.sport.nom + (d.eloignementKm?.let { " · ≈ ${accesMin(it)} min" } ?: ""), couleur = TenueSport.orangeClair, picto = d.sport.picto, teintePicto = TenueSport.orange)
-            TitreSport(d.nom, TenueSport.texte, 19.sp, Modifier.padding(top = 7.dp), lignes = 2)
+            TitreSport(d.nom, TenueSport.texte, 19.sp, Modifier.padding(top = 6.dp), lignes = 2)
             Courant(listOfNotNull("${LigneSeance.nombre(d.distanceKm)} km", d.monteeM?.takeIf { it >= 1 }?.let { "D+ ${LigneSeance.milliers(it.toInt())} m" },
-                if (d.boucle) "boucle" else null).joinToString(" · "), TenueSport.pale, 12.5.sp, Modifier.padding(top = 4.dp), lignes = 1)
+                if (d.boucle) "boucle" else null).joinToString(" · "), TenueSport.pale, 12.5.sp, Modifier.padding(top = 4.5.dp), lignes = 1)
         }
     }
 }
@@ -352,10 +354,10 @@ private fun PageCollection(appli: EtatAppliSport, moteur: MoteurAppliSport, expl
     val portee = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         TitrePage("Collection")
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
+        Row(Modifier.padding(start = 20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 12.dp)) {
             for (o in OngletCollection.entries) PuceSport(o.titre, o == onglet) { appli.ongletCollection.value = o }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 5.dp, bottom = 12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 12.dp)) {
             when (onglet) {
                 OngletCollection.SOMMETS -> {
                     val c = collection
@@ -368,7 +370,7 @@ private fun PageCollection(appli: EtatAppliSport, moteur: MoteurAppliSport, expl
                                 c.objectif?.let { o -> JaugeFine(c.saison.toFloat() / o.coerceAtLeast(1)) }
                                 // L'objectif se règle ici (planche G) : par 5, de 5 à 1 000 ; « − » à 5 le retire.
                                 Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(1.dp).background(TenueSport.filet))
-                                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.padding(top = 12.dp).cibleDebordante(40.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Etiquette("Objectif", Modifier.weight(1f))
                                     RondObjectif("minus", "Baisser l'objectif") { portee.launch { moteur.objectif(c.objectif?.let { if (it <= 5) null else it - 5 }) } }
                                     Box(Modifier.widthIn(min = 46.dp), contentAlignment = Alignment.Center) { Chiffre(c.objectif?.toString() ?: "aucun", 20.sp) }
@@ -382,11 +384,11 @@ private fun PageCollection(appli: EtatAppliSport, moteur: MoteurAppliSport, expl
                         val autour = lieux.filter { it.sorte == SorteMontagne.SOMMET && it.id !in ids && !it.nom.isNullOrBlank() }.take(9)
                         val cases = atteints.map { Triple(it.nom, it.alt, true) } + autour.map { Triple(it.nom!!, it.alt, false) }
                         if (cases.isEmpty()) Courant("Aucun sommet pour l'instant : une séance qui passe à moins de 60 m d'un sommet le gagne.", TenueSport.pale, 14.sp, Modifier.padding(top = 12.dp))
-                        for (ligne in cases.chunked(3)) Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((rang, ligne) in cases.chunked(3).withIndex()) Row(Modifier.fillMaxWidth().padding(top = if (rang == 0) 22.5.dp else 19.5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for ((nom, alt, gagne) in ligne) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Piece(66.dp, gagne)
-                                TitreSport(nom, if (gagne) TenueSport.texte else TenueSport.sourd, 15.sp, Modifier.padding(top = 10.dp), lignes = 1)
-                                alt?.let { Chiffre("${LigneSeance.milliers(it)} m", 12.5.sp, if (gagne) TenueSport.pale else TenueSport.sourd, Modifier.padding(top = 3.dp)) }
+                                TitreSport(nom, if (gagne) TenueSport.texte else TenueSport.sourd, 15.sp, Modifier.padding(top = 8.5.dp), lignes = 1)
+                                alt?.let { Chiffre("${LigneSeance.milliers(it)} m", 12.5.sp, if (gagne) TenueSport.pale else TenueSport.sourd, Modifier.padding(top = 2.dp, bottom = 2.5.dp)) }
                             }
                             repeat(3 - ligne.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -436,7 +438,7 @@ private fun CarteRecord(r: Record) {
 @Composable
 private fun RondObjectif(picto: String, nom: String, onClick: () -> Unit) {
     Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(40.dp).verre(20.dp, matiere = Matiere.Sport), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).reliefSport(20.dp, doux = true), contentAlignment = Alignment.Center) {
             PictoSport(picto, TenueSport.texte, 17.dp)
         }
     }

@@ -12,9 +12,9 @@ import work.igor.commun.explorer.StyleDepartsSport
 import kotlin.math.ceil
 
 /**
- * Les images des épingles de la carte Igor Sport (croquis 164, planche A), dessinées sans Mapbox. Un départ : une tête
- * ronde de la couleur de sa famille avec son pictogramme blanc, un anneau doré s'il est fait, une tige, un point et son
- * ombre posés au sol. Un groupe : la tête sombre entourée de l'anneau partagé entre les familles (le nombre est écrit
+ * Les images des épingles de la carte Igor Sport (croquis 164, planche A, puis 175, planche G), dessinées sans Mapbox.
+ * Un départ : une goutte au trait, nuit, cernée d'orange, avec le pictogramme de sa famille, cernée d'or s'il est
+ * fait. Un groupe : la tête sombre entourée de l'anneau partagé entre les familles (le nombre est écrit
  * par la carte), un liseré doré s'il contient des faits. Le sol est à [StyleDepartsSport.MARGE_SOL_DP] du bas de l'image.
  */
 object EpinglesSport {
@@ -59,21 +59,41 @@ object EpinglesSport {
         drawCircle(0f, 0f, point, trait(CONTOUR, 1.5f))
     }
 
+    /**
+     * Un départ (croquis 175, planche G) : une goutte au trait, fond nuit, liseré de 1,5 orange, pointe au sol, et le
+     * pictogramme de sa famille au trait ; le liseré est doré s'il est fait. L'image garde sa taille d'avant.
+     */
     private fun depart(f: FamilleSport, fait: Boolean, densite: Float): Bitmap {
         val h = StyleDepartsSport.TETE_DEPART_DP.toFloat()
-        val r = RAYON_DEPART
-        val couleur = Color.parseColor(f.couleur)
-        // La même taille, faite ou non : 20 dp autour du centre de la tête pour l'anneau doré.
+        val orange = 0xFFFF6B2C.toInt()
         return toile(40f, h + 20f + StyleDepartsSport.MARGE_SOL_DP.toFloat(), densite) {
-            pied(couleur, h - r, 7f, 3f, 2.4f)
-            if (fait) drawCircle(0f, -h, r + 4f, trait(Color.parseColor(FamilleSport.OR), 2.6f))
-            drawCircle(0f, -h, r, plein(couleur))
-            drawCircle(0f, -h, r, trait(Color.WHITE, 2.2f))
-            val chemin = Pictos.chemin(f.picto)?.asAndroidPath() ?: return@toile
-            val k = 16f / 24f
+            // La goutte de 30 : un carré aux coins de 15, sauf celui de la pointe (4), tourné de 45° ; son centre à 19,6 du sol.
+            val cy = -19.6f
+            val goutte = android.graphics.Path().apply {
+                addRoundRect(RectF(-15f, -15f, 15f, 15f), floatArrayOf(15f, 15f, 15f, 15f, 15f, 15f, 4f, 4f), android.graphics.Path.Direction.CW)
+                transform(Matrix().apply { setRotate(-45f); postTranslate(0f, cy) })
+            }
+            // L'ombre portée, sans flou : quelques gouttes décalées, de plus en plus légères.
+            for (i in 1..6) {
+                val o = android.graphics.Path(goutte).apply { offset(0f, i * 1.3f) }
+                drawPath(o, plein(0x12000000))
+            }
+            drawPath(goutte, plein(0xFF101829.toInt()))
+            // Le liseré est à l'intérieur du contour (le « border » de la planche).
+            // Fait : le liseré passe à l'or (la goutte garde sa forme et sa taille).
+            save(); clipPath(goutte); drawPath(goutte, trait(if (fait) Color.parseColor(FamilleSport.OR) else orange, 3f)); restore()
+            val k = 15f / 24f
             val place = android.graphics.Path()
-            chemin.transform(Matrix().apply { setScale(k, k); postTranslate(-8f, -h - 8f) }, place)
-            drawPath(place, plein(Color.WHITE))
+            val auTrait = work.igor.explorer.ecrans.sport.PictosSportTrait.TRACES[f.picto]
+            if (auTrait != null) {
+                androidx.compose.ui.graphics.vector.PathParser().parsePathString(auTrait).toPath().asAndroidPath()
+                    .transform(Matrix().apply { setScale(k, k); postTranslate(-7.5f, cy - 7.5f) }, place)
+                drawPath(place, trait(orange, work.igor.explorer.ecrans.sport.PictosSportTrait.LARGEUR * k).apply { strokeJoin = Paint.Join.ROUND })
+            } else {
+                val chemin = Pictos.chemin(f.picto)?.asAndroidPath() ?: return@toile
+                chemin.transform(Matrix().apply { setScale(k, k); postTranslate(-7.5f, cy - 7.5f) }, place)
+                drawPath(place, plein(orange))
+            }
         }
     }
 

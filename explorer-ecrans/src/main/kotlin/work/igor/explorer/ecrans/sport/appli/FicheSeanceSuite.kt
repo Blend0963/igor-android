@@ -114,7 +114,7 @@ private fun Effacer(moteur: MoteurAppliSport, appli: EtatAppliSport) {
     var probleme by remember { mutableStateOf<String?>(null) }
     val portee = rememberCoroutineScope()
     Box(Modifier.fillMaxWidth().padding(top = 10.dp)
-        .then(if (arme) Modifier.verre(14.dp, allume = TeintesAppli.rose, matiere = Matiere.Sport) else Modifier.verre(14.dp, matiere = Matiere.Sport))
+        .then(if (arme) Modifier.verre(14.dp, allume = TeintesAppli.rose, matiere = Matiere.Sport) else Modifier.reliefSport(14.dp, doux = true))
         .clickable(role = Role.Button) {
             if (!arme) { arme = true; return@clickable }
             arme = false

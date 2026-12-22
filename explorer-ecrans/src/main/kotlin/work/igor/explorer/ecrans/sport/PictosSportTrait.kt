@@ -31,6 +31,8 @@ internal object PictosSportTrait {
         "alerte" to "M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12ZM12 7.500v5.500M12 16.300v.200",
         "coeur" to "M12 20s-7.500-4.600-7.500-10A4.300 4.300 0 0 1 12 7.500 4.300 4.300 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z",
         "dots-horizontal" to "M6 12h.100M12 12h.100M18 12h.100",
+        // Le kayak : la coque, le pagayeur et sa pagaie, au trait comme les autres disciplines.
+        "kayak" to "M2.5 16.5c3.200 1.700 6.300 2.500 9.500 2.500s6.300-.800 9.500-2.500M10.300 7A1.700 1.700 0 1 0 13.700 7A1.700 1.700 0 1 0 10.300 7ZM12 10.500v5M5.500 7.500l13 8",
         "monte" to "M6 18L18 6M9.500 6H18v8.500",
         "refuge" to "M3.500 11.500L12 5l8.500 6.500M6 10v9h12v-9M10.500 19v-5h3v5",
         "goutte" to "M12 3.500s6 6.200 6 10.500a6 6 0 0 1 -12 0c0-4.300 6-10.500 6-10.500z",

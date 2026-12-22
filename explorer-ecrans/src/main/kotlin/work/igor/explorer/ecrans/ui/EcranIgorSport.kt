@@ -154,14 +154,14 @@ fun BoxScope.EcranIgorSport(
         if (resultats.isNotEmpty()) ListeLieux(resultats.map { it.first }, Modifier.padding(top = 6.dp).widthIn(max = largeurMax)) { i -> resultats.getOrNull(i)?.let { (_, p) -> s.vaA(p); ctx.carte.recentre(p, 12.0) } }
         if (!ficheOuverte && choisi == null) invitation?.let { t -> Invitation(t, Modifier.padding(top = 12.dp).widthIn(max = largeurMax)) { departs.firstOrNull()?.let(s::choisis) } }
         BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
-        boutons(Modifier.align(Alignment.End).padding(top = 10.dp))
+        boutons(Modifier.align(Alignment.End).padding(top = 11.5.dp))
     }
-    if (!large) FiltresSport(s.filtre.collectAsState().value, s::filtre, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
+    if (!large) FiltresSport(s.filtre.collectAsState().value, s::filtre, Modifier.align(Alignment.CenterStart).padding(start = 16.dp, bottom = 4.dp))
 
     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
         val avis by s.avis.collectAsState()
         val charge by s.charge.collectAsState()
-        if (!ficheOuverte && etat.sentiers.piste.collectAsState().value == null) Row(Modifier.padding(start = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!ficheOuverte && etat.sentiers.piste.collectAsState().value == null) Row(Modifier.padding(start = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             donnees?.territoire?.let { t -> BadgeTerritoire(t.pct) }
             (if (charge) "Igor cherche des départs…" else avis)?.let { a -> Texte(a, Couleurs.pale, 13.sp, Modifier.padding(start = 10.dp)) }
         }
@@ -170,11 +170,14 @@ fun BoxScope.EcranIgorSport(
         val piste by etat.sentiers.piste.collectAsState()
         val p = piste
         if (ficheOuverte && c != null) {
-            Feuille(onFerme = { s.ficheOuverte.value = false }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), fond = TenueSport.feuille, filet = TenueSport.filetFeuille) {
+            Feuille(onFerme = { s.ficheOuverte.value = false }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), fond = TenueSport.feuille, filet = TenueSport.filetFeuille,
+                // La fiche monte toujours à la même hauteur (planche G : son haut à 326 sur 892), et s'étire jusqu'en bas.
+                hauteurMin = hauteurPanneau * 0.794f, marge = 18.dp, sousPoignee = 15.dp, rayon = 30.dp, surPoignee = 10.dp) {
                 FicheCourseSport(etat, ctx, c, fiche)
             }
         } else if (p != null) {
-            Feuille(onFerme = { etat.sentiers.piste.value = null }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), fond = TenueSport.feuille, filet = TenueSport.filetFeuille) {
+            Feuille(onFerme = { etat.sentiers.piste.value = null }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), fond = TenueSport.feuille, filet = TenueSport.filetFeuille,
+                marge = 18.dp, sousPoignee = 16.dp, rayon = 30.dp, surPoignee = 10.dp) {
                 FichePisteSport(etat, p)
             }
         } else if (departs.isNotEmpty()) {
@@ -220,25 +223,27 @@ private fun PastilleSaison(c: CollectionSommets, court: Boolean) {
     val saison = c.saison
     // La pilule de la saison (38 dp) ; l'objectif réglé dans l'application : une jauge fine au bas de la pilule.
     Box(Modifier.height(38.dp).flottant(19.dp)) {
-        Row(Modifier.align(Alignment.Center).padding(start = 11.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.Center).padding(start = 12.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) {
             PictoSport("medaille", TenueSport.orange, 17.dp)
             if (!court) TitreSport("Saison ${java.time.Year.now().value} · ", TenueSport.texte, 13.sp, Modifier.padding(start = 8.dp), lignes = 1, espace = 0.06.em)
-            Chiffre(c.objectif?.let { "$saison / $it" } ?: "$saison", 13.sp, TenueSport.texte, Modifier.padding(start = if (court) 8.dp else 2.dp), poids = FontWeight.Medium)
-            TitreSport(if (c.objectif != null || saison > 1) " sommets" else " sommet", TenueSport.texte, 13.sp, Modifier.padding(start = 4.dp), lignes = 1, espace = 0.06.em)
+            Chiffre(c.objectif?.let { "$saison / $it" } ?: "$saison", 13.sp, TenueSport.texte, Modifier.padding(start = if (court) 8.dp else 3.dp), poids = FontWeight.Medium)
+            TitreSport(if (c.objectif != null || saison > 1) " sommets" else " sommet", TenueSport.texte, 13.sp, Modifier.padding(start = 5.dp), lignes = 1, espace = 0.06.em)
         }
         c.objectif?.let { o ->
-            JaugeFine((saison.toFloat() / o).coerceIn(0f, 1f), Modifier.matchParentSize().padding(horizontal = 14.dp).wrapContentHeight(Alignment.Bottom), hauteur = 2.5.dp)
+            JaugeFine((saison.toFloat() / o).coerceIn(0f, 1f), Modifier.matchParentSize().padding(start = 15.dp, end = 15.dp, bottom = 1.dp).wrapContentHeight(Alignment.Bottom), hauteur = 2.5.dp)
         }
     }
 }
 
 @Composable
 private fun TuileFenetre(texte: String, modifier: Modifier = Modifier) {
-    Row(modifier.height(50.dp).flottant(18.dp).padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    // 116 × 50 (planche G) ; l'intitulé, tout petit, nettement sous l'heure.
+    Row(modifier.size(116.dp, 50.dp).flottant(18.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         PictoSport("soleil", TenueSport.ambre, 21.dp)
         Column(Modifier.padding(start = 8.dp)) {
             Chiffre(texte, 15.sp, TenueSport.texte, poids = FontWeight.Medium)
-            Etiquette("Fenêtre idéale", taille = 8.sp, espace = 0.1.em)
+            Text("FENÊTRE IDÉALE", Modifier.padding(top = 5.dp), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 8.sp, color = TenueSport.pale, letterSpacing = 0.09.em, lineHeight = 10.sp),
+                maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
         }
     }
 }
@@ -275,11 +280,11 @@ private fun ListeLieux(noms: List<String>, modifier: Modifier, onLieu: (Int) -> 
 /** « IGOR · ON Y VA ? » : le ciel, la Body Battery et l'agenda le permettent ; jamais un reproche. Signé par l'œil. */
 @Composable
 private fun Invitation(texte: String, modifier: Modifier, onVoir: () -> Unit) {
-    Row(modifier.fillMaxWidth().flottant(20.dp).clickable(role = Role.Button, onClick = onVoir).padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 14.dp)) {
+    Row(modifier.fillMaxWidth().flottant(20.dp).clickable(role = Role.Button, onClick = onVoir).padding(start = 17.dp, end = 17.dp, top = 14.dp, bottom = 16.dp)) {
         OeilSport(22.dp, Modifier.padding(top = 1.dp))
         Column(Modifier.padding(start = 12.dp)) {
             TitreSport("Igor · on y va ?", TenueSport.pale, 13.sp, espace = 0.1.em)
-            Courant(texte, TenueSport.texte, 14.5.sp, Modifier.padding(top = 3.dp))
+            Courant(texte, TenueSport.texte, 14.5.sp, Modifier.padding(top = 5.5.dp))
         }
     }
 }
@@ -336,14 +341,14 @@ private fun Carrousel(departs: List<DepartCourse>, choisi: DepartCourse?, fantom
 @Composable
 private fun CarteCourse(d: DepartCourse, choisie: Boolean, fantomeS: Int?, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.width(262.dp).flottant(20.dp, if (choisie) TenueSport.orange.copy(alpha = 0.55f) else TenueSport.filet)
-        .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "Course ${d.nom}" }.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 14.dp)) {
+        .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "Course ${d.nom}" }.padding(start = 17.dp, end = 17.dp, top = 14.dp, bottom = 17.5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Etiquette(d.sport.nom + (d.eloignementKm?.let { " · à ≈ ${accesMin(it)} min" } ?: ""), Modifier.weight(1f), TenueSport.orangeClair)
             fantomeS?.let { PictoSport("star", TenueSport.bleu, 13.dp); Chiffre(duree(it), 13.sp, TenueSport.bleu, Modifier.padding(start = 3.dp)) }
         }
         TitreSport(d.nom, TenueSport.texte, 21.sp, Modifier.padding(top = 6.dp), lignes = 1)
         Courant(listOfNotNull("${DessinSport.km1(d.distanceKm)} km", d.monteeM?.let { "D+ ${milliers(it.toInt())} m" }, d.tempsMin?.let(CarteSport::duree)).joinToString(" · "),
-            TenueSport.pale, 13.sp, Modifier.padding(top = 4.dp), lignes = 1)
+            TenueSport.pale, 13.sp, Modifier.padding(top = 2.5.dp), lignes = 1)
         if (choisie) Courant("Touchez encore pour la fiche", TenueSport.orangeClair, 12.sp, Modifier.padding(top = 4.dp))
     }
 }
@@ -358,18 +363,18 @@ private fun FicheCourseSport(etat: ExplorerEtat, ctx: ContexteExplorer, d: Depar
     val complete by s.ficheComplete.collectAsState()
     val portee = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.debordeDroite(20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pilule(d.sport.nom, petite = true, plein = TenueSport.orange)
             val diff = Difficulte.de(d.distanceKm, d.monteeM)
             Pilule(diff.nom, petite = true, avant = {
-                // Les chevrons de la difficulté, serrés.
-                Box(Modifier.padding(end = 3.dp).width((12 + 4 * (diff.chevrons - 1)).dp)) { repeat(diff.chevrons) { i -> PictoSport("chevron-right", TenueSport.pale, 12.dp, Modifier.offset(x = (4 * i).dp)) } }
+                // Les chevrons de la difficulté, espacés (planche G).
+                Box(Modifier.padding(end = 4.dp).width((12 + 8 * (diff.chevrons - 1)).dp)) { repeat(diff.chevrons) { i -> PictoSport("chevron-right", TenueSport.pale, 12.dp, Modifier.offset(x = (8 * i).dp)) } }
             })
             d.eloignementKm?.let { Pilule("À ≈ ${accesMin(it)} min · ${DessinSport.km1(it)} km", petite = true) }
         }
-        TitreSport(d.nom, TenueSport.texte, 32.sp, Modifier.padding(top = 10.dp), espace = 0.012.em)
-        Courant(listOfNotNull(if (d.boucle) "Boucle" else "Départ", d.reseau, d.source.uppercase()).joinToString(" · "), TenueSport.pale, 13.sp, Modifier.padding(top = 6.dp))
-        Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TitreSport(d.nom, TenueSport.texte, 32.sp, Modifier.padding(top = 8.dp), espace = 0.012.em)
+        Courant(listOfNotNull(if (d.boucle) "Boucle" else "Départ", d.reseau, d.source.uppercase()).joinToString(" · "), TenueSport.pale, 13.sp, Modifier.padding(top = 2.dp))
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CaseMesure("Distance", DessinSport.km1(d.distanceKm), Modifier.weight(1f), "km")
             (f?.monteeM ?: d.monteeM).let { m -> CaseMesure("D+", m?.let { milliers(it.toInt()) } ?: "—", Modifier.weight(1f), "m".takeIf { m != null }, if (m != null) TenueSport.texte else TenueSport.sourd) }
             CaseMesure("Estimé", d.tempsMin?.let(CarteSport::duree) ?: "—", Modifier.weight(1f), couleur = if (d.tempsMin != null) TenueSport.texte else TenueSport.sourd)
@@ -380,16 +385,16 @@ private fun FicheCourseSport(etat: ExplorerEtat, ctx: ContexteExplorer, d: Depar
         if (debloque != null && (debloque.sommets.isNotEmpty() || debloque.territoirePct != null)) {
             Titre("À débloquer")
             // Les médaillons (planche G) : un sommet nouveau de la saison, la part de territoire découverte.
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.debordeDroite(20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 debloque.sommets.forEach { x -> Medaille("medaille", x.nom?.takeIf { it.isNotBlank() } ?: "Un sommet", x.alt?.let { "sommet ${milliers(it.toInt())} m" } ?: "sommet") }
                 debloque.territoirePct?.let { Medaille("terrain", "Territoire", "+${"%.1f".format(java.util.Locale.FRANCE, it)} % découvert") }
             }
         }
         val conseils = remember(d.sport, donnees) { CarteSport.conseils(d.sport, donnees?.casier ?: emptyList()) }
         if (donnees != null) {
-            Titre("Équipement conseillé")
+            Titre("Équipement conseillé", 10.dp)
             // Une case par place (planche G) : la marque et une coche verte, ou une alerte ambre quand rien ne convient au casier.
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.debordeDroite(20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 conseils.forEach { k ->
                     val o = k.objet
                     if (o != null) PuceMateriel(o.marque ?: o.nom, o.nom.takeIf { o.marque != null }, "check", TenueSport.vert)
@@ -407,13 +412,13 @@ private fun FicheCourseSport(etat: ExplorerEtat, ctx: ContexteExplorer, d: Depar
         }
         Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val montre = ctx.actions.montrePossible()
-            BoutonTenue(if (montre) "Démarrer → montre" else "Démarrer", Modifier.weight(1.3f), principal = true, actif = f != null) {
+            BoutonTenue(if (montre) "Démarrer → montre" else "Démarrer", Modifier.weight(196f), principal = true, actif = f != null) {
                 val ff = f ?: return@BoutonTenue
                 if (montre) ctx.actions.envoieMontre(TraceGpx(ff.nom, listOf(ff.points), emptyList(), d.distanceKm, ff.monteeM ?: 0.0))
                 s.ficheOuverte.value = false
                 portee.launch { etat.course.lance(ff.points, ctx.carte) { ctx.igor?.fantome(it) } }
             }
-            BoutonTenue(if (complete) "Y aller" else "Fiche complète", Modifier.weight(1f)) {
+            BoutonTenue(if (complete) "Y aller" else "Fiche complète", Modifier.weight(165f)) {
                 if (!complete) s.ficheComplete.value = true else yAller(etat, ctx, d)
             }
         }
@@ -432,7 +437,8 @@ private fun yAller(etat: ExplorerEtat, ctx: ContexteExplorer, d: DepartCourse) {
 @Composable
 private fun CourseTerminee(r: ResultatCourse, territoire: Double?, saison: Int?, te: Double?, onRelis: () -> Unit, modifier: Modifier, onFerme: () -> Unit) {
     val forme = RoundedCornerShape(28.dp)
-    Column(modifier.padding(20.dp).widthIn(max = 420.dp).fillMaxWidth()
+    // Un peu sous le milieu, comme sur la planche G (son haut à 252 sur 892).
+    Column(modifier.padding(top = 54.dp).padding(20.dp).widthIn(max = 420.dp).fillMaxWidth()
         .drawBehind { ombreBoite(Color.Black, 0f, 40.dp.toPx(), 80.dp.toPx(), -20.dp.toPx(), 28.dp.toPx()) }
         .clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF182339), Color(0xFF0D1423))))
         .drawBehind {
@@ -441,26 +447,26 @@ private fun CourseTerminee(r: ResultatCourse, territoire: Double?, saison: Int?,
             scale(1.2f * size.width / (0.6f * size.height * 2f).coerceAtLeast(1f), 1f, c) {
                 drawCircle(Brush.radialGradient(0f to TenueSport.orange.copy(alpha = 0.16f), 0.6f to Color.Transparent, center = c, radius = size.height), size.height, c)
             }
-            // Le reflet d'un pixel sous le bord du haut.
-            drawRect(Color(0x14FFFFFF), Offset(28.dp.toPx(), 1.dp.toPx()), Size(size.width - 56.dp.toPx(), 1.dp.toPx()))
+            // Le reflet d'un pixel, qui suit le haut du contour.
+            refletHaut(Color(0x14FFFFFF), 28.dp.toPx(), 1.dp.toPx())
         }
-        .border(1.dp, TenueSport.orange.copy(alpha = 0.38f), forme).padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 20.dp),
+        .border(1.dp, TenueSport.orange.copy(alpha = 0.38f), forme).padding(start = 21.dp, end = 21.dp, top = 28.dp, bottom = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         TitreSport("Course terminée", TenueSport.orange, 15.sp, espace = 0.14.em)
-        Chiffre(r.chrono(), 68.sp, TenueSport.texte, Modifier.padding(vertical = 8.dp), poids = FontWeight.Light, serre = true)
+        Chiffre(r.chrono(), 68.sp, TenueSport.texte, Modifier.padding(top = 4.5.dp, bottom = 6.5.dp), poids = FontWeight.Light, serre = true)
         if (r.record) Row(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(TenueSport.ambre.copy(alpha = 0.10f))
             .border(1.dp, TenueSport.ambre.copy(alpha = 0.4f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             PictoSport("star", TenueSport.ambre, 15.dp)
             TitreSport("Nouveau record · " + r.ecart(), TenueSport.ambre, 14.sp, Modifier.padding(start = 8.dp), lignes = 1, espace = 0.06.em)
         } else TitreSport(r.ecart(), TenueSport.pale, 14.sp, espace = 0.06.em)
-        Row(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(top = 19.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CaseMesure("Territoire", territoire?.let { "${it.toInt()}" } ?: "—", Modifier.weight(1f), "%".takeIf { territoire != null })
             CaseMesure("Saison", saison?.let { "$it" } ?: "—", Modifier.weight(1f))
             CaseMesure("Training Effect", te?.let { "%.1f".format(java.util.Locale.FRANCE, it) } ?: "montre", Modifier.weight(1.45f),
                 couleur = if (te != null) TenueSport.texte else TenueSport.pale, sport = te == null)
         }
         if (te == null) {
-            Courant("Le Training Effect et les sommets s'ajoutent quand la montre a envoyé la séance.", TenueSport.sourd, 12.sp, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 12.dp))
+            Courant("Le Training Effect et les sommets s'ajoutent quand la montre a envoyé la séance.", TenueSport.sourd, 12.sp, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 15.dp))
             BoutonTenue("Relire la montre", Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = onRelis)
         }
         BoutonTenue("Fermer", Modifier.padding(top = if (te == null) 10.dp else 16.dp).fillMaxWidth(), onClick = onFerme)
@@ -474,37 +480,43 @@ private fun FichePisteSport(etat: ExplorerEtat, p: Piste) {
     val pistes by etat.sentiers.pistes.collectAsState()
     val longueurM = remember(p) { p.traces.sumOf { t -> t.zipWithNext { a, b -> Sentiers.distanceM(a, b) }.sum() } }
     val niveaux = listOf(Piste.Niveau.VERT, Piste.Niveau.BLEU, Piste.Niveau.ROUGE, Piste.Niveau.NOIR)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 7.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pilule(if (p.sorte == Piste.Sorte.REMONTEE) "Remontée" else ("Piste " + p.niveau.mot).trim(), petite = true, plein = teinte)
             Pilule(p.sorte.mot, petite = true)
             Pilule("OSM", petite = true)
         }
-        TitreSport(Pistes.titre(p), TenueSport.texte, 32.sp, Modifier.padding(top = 12.dp), espace = 0.012.em)
-        Courant(Pistes.sousTitre(p), TenueSport.pale, 13.sp, Modifier.padding(top = 6.dp))
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TitreSport(Pistes.titre(p), TenueSport.texte, 32.sp, Modifier.padding(top = 9.5.dp), espace = 0.012.em)
+        Courant(Pistes.sousTitre(p), TenueSport.pale, 13.sp, Modifier.padding(top = 2.dp))
+        Row(Modifier.padding(top = 15.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (longueurM >= 1000) CaseMesure("Longueur", DessinSport.km1(longueurM / 1000), Modifier.weight(1f), "km")
             else CaseMesure("Longueur", "${longueurM.toInt()}", Modifier.weight(1f), "m")
             CaseMesure("Vos descentes", "—", Modifier.weight(1f), couleur = TenueSport.sourd)
             CaseMesure("Vit. max", "—", Modifier.weight(1f), couleur = TenueSport.sourd)
         }
-        Courant("Vos descentes et la vitesse max viendront des séances de ski de la montre ; elles ne sont pas encore reliées aux pistes.",
-            TenueSport.sourd, 12.sp, Modifier.padding(top = 12.dp))
+        Text("Vos descentes et la vitesse max viendront des séances de ski de la montre ; elles ne sont pas encore reliées aux pistes.",
+            Modifier.padding(top = 15.dp), style = TextStyle(fontFamily = Barlow, fontSize = 12.sp, color = TenueSport.sourd, lineHeight = 14.5.sp))
         // La collection de la station : les pistes chargées autour, par couleur.
         val parNiveau = remember(pistes) { pistes.filter { it.sorte == Piste.Sorte.ALPIN }.groupingBy { it.niveau }.eachCount() }
         if (parNiveau.isNotEmpty()) {
-            Titre("Collection de la station")
+            Titre("Collection de la station", 14.dp)
+            Spacer(Modifier.height(1.5.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 niveaux.forEach { n ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(14.dp).clip(CircleShape).background(if (n == Piste.Niveau.NOIR) Color(0xFF0A0C10) else teintePiste(Piste.Sorte.ALPIN, n))
-                            .then(if (n == Piste.Niveau.NOIR) Modifier.border(1.5.dp, TenueSport.texte.copy(alpha = 0.6f), CircleShape) else Modifier))
+                        // La pastille noire garde ses 14 dp ; son cerne est autour (17 hors tout, planche G).
+                        val teinteNiveau = if (n == Piste.Niveau.NOIR) Color(0xFF0A0C10) else teintePiste(Piste.Sorte.ALPIN, n)
+                        Box(Modifier.size(14.dp).drawBehind {
+                            if (n == Piste.Niveau.NOIR) drawCircle(TenueSport.texte.copy(alpha = 0.6f), size.minDimension / 2 + 0.75.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                            drawCircle(teinteNiveau)
+                        })
                         Chiffre("${parNiveau[n] ?: 0}", 15.sp, TenueSport.texte, Modifier.padding(start = 7.dp))
                     }
                 }
             }
         }
-        Titre("Légende")
+        Titre("Légende", 12.dp)
+        Spacer(Modifier.height(2.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             niveaux.forEach { n ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -541,7 +553,7 @@ private fun Medaille(picto: String, titre: String, sous: String) {
     Row(Modifier.widthIn(min = 196.dp).clip(forme).background(Color(0x08FFFFFF))
         .drawBehind { drawRect(Brush.radialGradient(0f to TenueSport.ambre.copy(alpha = 0.15f), 0.6f to Color.Transparent, center = Offset.Zero, radius = size.maxDimension * 1.2f)) }
         .border(1.dp, TenueSport.ambre.copy(alpha = 0.38f), forme)
-        .padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(start = 11.dp, end = 15.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(36.dp).border(1.5.dp, TenueSport.ambre.copy(alpha = 0.75f), CircleShape), contentAlignment = Alignment.Center) {
             PictoSport(picto, TenueSport.ambre, 18.dp)
         }
@@ -556,7 +568,7 @@ private fun Medaille(picto: String, titre: String, sous: String) {
 @Composable
 private fun PuceMateriel(titre: String, sous: String?, picto: String, c: Color) {
     val forme = RoundedCornerShape(14.dp)
-    Row(Modifier.widthIn(min = 150.dp).ombresDouces(14.dp).clip(forme).background(Color(0x08FFFFFF)).border(1.dp, c.copy(alpha = 0.4f), forme).padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 9.dp),
+    Row(Modifier.widthIn(min = 150.dp).ombresDouces(14.dp).clip(forme).background(Color(0x08FFFFFF)).border(1.dp, c.copy(alpha = 0.4f), forme).padding(start = 13.dp, end = 11.dp, top = 9.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f, fill = false).widthIn(min = 100.dp)) {
             TitreSport(titre, TenueSport.texte, 15.sp, lignes = 1)
@@ -567,7 +579,7 @@ private fun PuceMateriel(titre: String, sous: String?, picto: String, c: Color) 
 }
 
 @Composable
-private fun Titre(t: String) = Etiquette(t, Modifier.padding(top = 14.dp, bottom = 10.dp))
+private fun Titre(t: String, haut: Dp = 11.dp) = Etiquette(t, Modifier.padding(top = haut, bottom = 10.dp))
 
 @Composable
 private fun Ligne(picto: String, c: Color, t: String) =

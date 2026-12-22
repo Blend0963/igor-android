@@ -54,7 +54,7 @@ internal fun OngletPistes(c: CollectionSommets?) {
         Column {
             Etiquette("Pistes descendues")
             GrandChiffre("${l.size}")
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(Modifier.padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 for (n in listOf("vert", "bleu", "rouge", "noir")) {
                     val k = l.count { it.niveau == n }
                     val exemple = PisteDescendue("", "", "alpin", n, "", "", 0, 1)
@@ -70,10 +70,11 @@ internal fun OngletPistes(c: CollectionSommets?) {
     if (l.isEmpty()) TexteCourant("Aucune piste pour l'instant : une séance de ski ou de snowboard qui suit une piste d'OpenStreetMap la gagne. Les remontées ne comptent pas.",
         modifier = Modifier.padding(top = 12.dp))
     // Toutes les pistes dans une seule carte, séparées par un filet (planche G).
-    else Column(Modifier.padding(top = 12.dp).fillMaxWidth().verreSport(22.dp).padding(horizontal = 18.dp, vertical = 6.dp)) {
+    else Column(Modifier.padding(top = 9.dp).fillMaxWidth().verreSport(22.dp).padding(horizontal = 19.dp, vertical = 7.dp)) {
         l.forEachIndexed { i, p ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TenueSport.filet))
-            Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Le pas de la planche : 60, filet compris.
+            Row(Modifier.heightIn(min = if (i > 0) 59.dp else 60.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pastille(teintePiste(p), 18, p.niveau == "noir")
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     TitreSport(p.nom.ifBlank { "Piste sans nom" }, TenueSport.texte, 17.sp, lignes = 1)

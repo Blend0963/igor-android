@@ -63,14 +63,16 @@ val FondFeuille = listOf(Color(0xFF27292D), Color(0xFF18191B))
  * [pied] : ce qui reste fixé en bas du panneau, hors du défilement (« Annuler » et « Partir » des itinéraires, que
  * l'autoradio 1024 × 600 doit voir sans faire défiler) ; le contenu défile au-dessus.
  *
- * [fond] et [filet] : la matière du panneau, pour une application qui a la sienne (Igor Sport : bleu nuit).
+ * [fond] et [filet] : la matière du panneau, pour une application qui a la sienne (Igor Sport : bleu nuit) ; de même
+ * [hauteurMin] (un panneau qui monte toujours à la même hauteur), [marge], [surPoignee], [sousPoignee] et [rayon]. Sans eux, rien ne change.
  */
 @Composable
 fun Feuille(
     onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, pied: (@Composable () -> Unit)? = null,
-    fond: Brush = Brush.verticalGradient(FondFeuille), filet: Color = Color.White.copy(alpha = 0.12f), contenu: @Composable () -> Unit,
+    fond: Brush = Brush.verticalGradient(FondFeuille), filet: Color = Color.White.copy(alpha = 0.12f),
+    hauteurMin: Dp = 0.dp, marge: Dp = 16.dp, surPoignee: Dp = 9.dp, sousPoignee: Dp = 12.dp, rayon: Dp = 28.dp, contenu: @Composable () -> Unit,
 ) {
-    val forme = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val forme = RoundedCornerShape(topStart = rayon, topEnd = rayon)
     val ferme by rememberUpdatedState(onFerme)
     val densite = LocalDensity.current.density
     val portee = rememberCoroutineScope()
@@ -129,7 +131,7 @@ fun Feuille(
     }
     Column(
         modifier.offset { IntOffset(0, decalage.floatValue.roundToInt()) }
-            .fillMaxWidth().heightIn(max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
+            .fillMaxWidth().heightIn(min = hauteurMin.coerceAtMost(hauteurMax), max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
             .clip(forme).background(fond)
             // Le filet du haut (blanc à 12 %), qui suit les coins et s'éteint dès qu'il descend.
             .border(1.dp, Brush.verticalGradient(0f to filet, 1f to Color.Transparent, endY = 28.dp.value * densite), forme)
@@ -139,11 +141,11 @@ fun Feuille(
             Modifier.fillMaxWidth()
                 .draggable(rememberDraggableState { geste.tire(it) }, Orientation.Vertical, onDragStopped = { geste.lache(it) })
                 .clickable(role = Role.Button, onClick = { ferme() }).semantics { contentDescription = "Fermer le panneau" }
-                .padding(top = 9.dp, bottom = 12.dp),
+                .padding(top = surPoignee, bottom = sousPoignee),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.2f))) }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = if (pied == null) 16.dp else 10.dp)) { contenu() }
+            .padding(start = marge, end = marge, bottom = if (pied == null) 16.dp else 10.dp)) { contenu() }
         pied?.let { p -> Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { p() } }
     }
 }

@@ -78,11 +78,11 @@ fun TexteCourant(t: String, couleur: Color = TeintesAppli.pale, taille: TextUnit
 @Composable
 fun Section(t: String, modifier: Modifier = Modifier) = Etiquette(t, modifier.padding(top = 22.dp, bottom = 12.dp))
 
-/** Une carte d'Igor Sport : le relief bleu nuit (rayon 22, marges 16 et 18) ; [bord] : un filet d'une autre couleur. */
+/** Une carte d'Igor Sport : le relief bleu nuit (rayon 22, marges 16 et 18 de la planche, plus le dp de son bord) ; [bord] : un filet d'une autre couleur. */
 @Composable
 fun Panneau(modifier: Modifier = Modifier, bord: Color = TeintesAppli.trait, onClick: (() -> Unit)? = null, contenu: @Composable () -> Unit) {
     Box(modifier.verreSport(22.dp, bord)
-        .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 18.dp, vertical = 16.dp)) { contenu() }
+        .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 19.dp, vertical = 17.dp)) { contenu() }
 }
 
 /** Une puce de filtre : en verre orangé quand elle est choisie. */
@@ -111,22 +111,24 @@ fun TuileChiffre(titre: String, valeur: String, modifier: Modifier = Modifier, c
  */
 @Composable
 fun Piece(taille: Dp, gagnee: Boolean, picto: String = "col") {
-    val ruban = taille * 13f / 66f
+    // Les cotes de la planche G, pour un médaillon de 66 : deux brins de 15 penchés de 24°, d'un trait de 1,5.
+    val k = taille / 66.dp
+    val ruban = 13.7.dp * k
     Box(Modifier.size(taille, taille + ruban), contentAlignment = Alignment.BottomCenter) {
         Canvas(Modifier.size(taille, taille + ruban)) {
             val r = size.width / 2; val c = Offset(r, size.height - r); val t = 1.5.dp.toPx()
             val teinte = if (gagnee) TenueSport.ambre else Color.White
             if (gagnee) {
-                // Le léger halo autour de l'anneau : dehors seulement, il ne remplit pas le médaillon.
-                val g = r + 12.dp.toPx()
-                drawCircle(Brush.radialGradient(0f to Color.Transparent, r / g - 0.001f to Color.Transparent, r / g to teinte.copy(alpha = 0.18f), 1f to Color.Transparent, center = c, radius = g), g, c)
+                // Le halo diffus autour de l'anneau (dehors seulement), le fond qui s'éteint vers le bord, l'anneau.
+                haloRond(teinte.copy(alpha = 0.55f), c, r, 26.dp.toPx() * k, -6.dp.toPx() * k)
                 drawCircle(Brush.radialGradient(0f to teinte.copy(alpha = 0.20f), 1f to teinte.copy(alpha = 0.03f), center = c, radius = r), r, c)
                 drawCircle(teinte.copy(alpha = 0.8f), r - t / 2, c, style = Stroke(t))
-            } else drawCircle(teinte.copy(alpha = 0.2f), r - t / 2, c, style = Stroke(t, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-            // Le ruban : deux brins qui s'écartent au-dessus de l'anneau.
-            val brin = teinte.copy(alpha = if (gagnee) 0.7f else 0.16f); val h = size.height - 2 * r; val e = h * 0.44f
-            drawLine(brin, Offset(r - size.width * 6f / 66f, h + t), Offset(r - size.width * 6f / 66f - e, 0f), t, StrokeCap.Round)
-            drawLine(brin, Offset(r + size.width * 6f / 66f, h + t), Offset(r + size.width * 6f / 66f + e, 0f), t, StrokeCap.Round)
+            } else drawCircle(teinte.copy(alpha = 0.2f), r - t / 2, c, style = Stroke(t, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.96.dp.toPx()))))
+            // Le ruban : deux brins qui partent du haut de l'anneau et s'écartent.
+            val brin = teinte.copy(alpha = if (gagnee) 0.7f else 0.16f); val h = size.height - 2 * r
+            val pied = 5.25.dp.toPx() * k; val ecart = 6.1.dp.toPx() * k
+            drawLine(brin, Offset(r - pied, h), Offset(r - pied - ecart, 0f), t)
+            drawLine(brin, Offset(r + pied, h), Offset(r + pied + ecart, 0f), t)
         }
         Box(Modifier.size(taille), contentAlignment = Alignment.Center) { PictoSport(picto, if (gagnee) TenueSport.ambre else TenueSport.sourd, taille * 27f / 66f) }
     }

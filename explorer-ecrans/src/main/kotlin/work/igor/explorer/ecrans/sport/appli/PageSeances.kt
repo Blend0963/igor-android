@@ -77,12 +77,12 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: C
             seances?.firstOrNull()?.let { r ->
                 val mois = Instant.ofEpochMilli(r.debut).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMMM", Locale.FRANCE))
                 val n = seances!!.count { Instant.ofEpochMilli(it.debut).atZone(ZoneId.systemDefault()).month == Instant.ofEpochMilli(r.debut).atZone(ZoneId.systemDefault()).month }
-                Box(Modifier.verre(14.dp, matiere = Matiere.Sport).padding(horizontal = 12.dp, vertical = 5.dp)) {
+                Box(Modifier.reliefSport(14.dp, doux = true).padding(horizontal = 12.dp, vertical = 5.dp)) {
                     TexteSport("${mois.replaceFirstChar { it.uppercase() }} · $n", TeintesAppli.texte, 15.sp)
                 }
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Row(Modifier.padding(start = 20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 12.dp)) {
             for (f in FiltreSeance.entries) PuceSport(f.titre, f == filtre) { appli.filtre.value = f }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -207,7 +207,7 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
                 TexteSport(nomSport(r.sport, r.activite).uppercase(), TeintesAppli.texte, 15.sp)
             }
             (d?.seance?.nomProfil ?: r.nomProfil)?.let { p ->
-                Box(Modifier.padding(start = 8.dp).verre(10.dp, matiere = Matiere.Sport).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Box(Modifier.padding(start = 8.dp).reliefSport(10.dp, doux = true).padding(horizontal = 10.dp, vertical = 4.dp)) {
                     TexteSport(p.uppercase(), TeintesAppli.texte, 15.sp, lignes = 1)
                 }
             }
@@ -292,7 +292,7 @@ private fun ProfilSeance(p: List<Double?>, modifier: Modifier) {
 /** Le mot d'Igor sur la séance (croquis 149, planche D) : l'œil, le texte, d'où il le tient. */
 @Composable
 internal fun MotDIgor(m: work.igor.commun.montre.MotIgor, modifier: Modifier = Modifier) {
-    Row(modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).verre(14.dp, matiere = Matiere.Sport)) {
+    Row(modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).reliefSport(14.dp, doux = true)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(TeintesAppli.menthe))
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
