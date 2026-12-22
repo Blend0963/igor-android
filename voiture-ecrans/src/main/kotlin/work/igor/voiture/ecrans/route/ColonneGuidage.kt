@@ -141,8 +141,8 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
                 Voies(virage.voies, k)
                 // La rue où l'on roule : à droite des voies, sur deux lignes au plus (voir [plaqueACote]).
                 plaqueACote(vue)?.let { rue ->
-                    Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
-                    PlaqueRue(rue, Modifier.sousVitre(), compacte = true)
+                    Spacer(Modifier.width(14.dp))
+                    RueACote(rue, Modifier.weight(1f).sousVitre())
                 }
             }
         }
@@ -422,6 +422,23 @@ fun LigneEtape(e: VueEtape) {
  */
 internal fun plaqueACote(vue: VueGuidage): String? =
     vue.plaque?.rue?.takeIf { it.isNotEmpty() && vue.etat != EtatColonne.Arrivee && vue.virage?.voies.orEmpty().size in 1..3 }
+
+/**
+ * La rue où l'on roule, à côté des voies : dans la matière de la colonne (« sur » en pâle et le nom en clair),
+ * sans la plaque bleue, qui tranchait trop à cet endroit (retour du 22 déc. 2026). Deux lignes au plus.
+ */
+@Composable
+fun RueACote(rue: String, modifier: Modifier = Modifier) {
+    // « sur » en pâle, le nom en clair : deux lignes au plus, pas plus haut que la rangée des voies (sinon le bas de la colonne est rogné).
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = Couleurs.pale)) { append("sur ") }
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(rue) }
+        },
+        modifier, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        style = TextStyle(color = Couleurs.texte, fontSize = 12.sp, lineHeight = 14.sp, fontFamily = Barlow),
+    )
+}
 
 /** La plaque de rue (bleue, liserée de blanc) ; [compacte] : à côté des voies, plus petite, sur deux lignes au plus. */
 @Composable
