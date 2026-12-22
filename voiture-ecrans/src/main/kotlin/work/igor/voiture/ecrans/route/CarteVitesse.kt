@@ -132,11 +132,13 @@ internal fun CarteVitesse(v: VitesseVue, modifier: Modifier = Modifier, onDemarr
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (v.limite != null) Panneau(v.limite, 42)
             val rouge = CarteVitesseRegles.depasse(v)
-            Row(Modifier.weight(1f).padding(start = if (v.limite != null) 6.dp else 0.dp), verticalAlignment = Alignment.Bottom) {
+            // « .c-vh » : le chiffre et « km/h » posés sur le bas de la rangée (50) ; 8 après le panneau (sa marge de 2 et l'écart de 6).
+            Row(Modifier.weight(1f).align(Alignment.Bottom).padding(start = if (v.limite != null) 8.dp else 0.dp), verticalAlignment = Alignment.Bottom) {
                 // Trois chiffres (100 km/h et plus) : un peu plus petits, pour que « km/h » tienne à côté de la case du rapport.
                 val taille = CarteVitesseRegles.tailleVitesse(v.vitesseKmh, v.limite != null)
-                work.igor.voiture.ecrans.Chiffre(Textes.nombre(v.vitesseKmh), taille, if (rouge) Couleurs.rouge else Couleurs.texte, modifier = Modifier.alignByBaseline(), interligne = 0.86f, serre = -0.03f)
-                Text("km/h", Modifier.alignByBaseline().padding(start = if (v.limite != null) 6.dp else 8.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 14.sp, fontFamily = Barlow))
+                work.igor.voiture.ecrans.Chiffre(Textes.nombre(v.vitesseKmh), taille, if (rouge) Couleurs.rouge else Couleurs.texte, interligne = 0.86f, serre = -0.03f)
+                // « small » : une ligne de 17,5, relevée de 3.
+                Text("km/h", Modifier.padding(start = if (v.limite != null) 6.dp else 8.dp, bottom = 3.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 14.sp, fontFamily = Barlow, lineHeight = 17.5.sp, lineHeightStyle = work.igor.voiture.ecrans.INTERLIGNE_CSS))
             }
             CaseRapport(v.rapport, v.conseil, etroite = v.limite != null)
         }
@@ -163,7 +165,9 @@ private fun LigneConso(v: VitesseVue) {
     val moyenne = " · moy. ${Consommation.texte(v.moyenne)}"
     val droite = v.conseil?.texte ?: v.regime?.let { "${Textes.nombre(it)} tr/min" }.orEmpty()
     val styleValeur = TextStyle(color = Couleurs.vert, fontSize = 16.sp, fontFamily = Lettres.rubik)
-    val styleUnite = TextStyle(color = Couleurs.pale, fontSize = 12.sp, fontFamily = Barlow)
+    // « .c-vb » : 12,5 et 5 d'écart ; à côté du panneau (« .gd »), 12 et 4.
+    val serre = v.limite != null
+    val styleUnite = TextStyle(color = Couleurs.pale, fontSize = if (serre) 12.sp else 12.5.sp, fontFamily = Barlow)
     // Le régime en chiffres : Rubik clair ; le conseil en toutes lettres : Barlow, dans sa couleur.
     val styleDroite = if (v.conseil != null) TextStyle(color = k ?: Couleurs.pale, fontSize = 12.5.sp, fontFamily = Barlow)
         else TextStyle(color = Couleurs.texte, fontSize = 13.sp, fontFamily = Lettres.rubik)
@@ -177,12 +181,12 @@ private fun LigneConso(v: VitesseVue) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Pictogramme(Traces.POMPE, Couleurs.vert, 15)
-            Row(Modifier.weight(1f).padding(start = 5.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.weight(1f).alignByBaseline().padding(start = if (serre) 4.dp else 5.dp), verticalAlignment = Alignment.Bottom) {
                 Text(c?.texte ?: Textes.VIDE, Modifier.alignByBaseline(), maxLines = 1, style = styleValeur)
-                Text(unite + if (avecMoyenne) moyenne else "", Modifier.alignByBaseline().padding(start = 4.dp), maxLines = 1, softWrap = false, style = styleUnite)
+                Text(unite + if (avecMoyenne) moyenne else "", Modifier.alignByBaseline().padding(start = if (serre) 4.dp else 5.dp), maxLines = 1, softWrap = false, style = styleUnite)
             }
             if (v.conseil != null && k != null) Pictogramme(if (v.conseil.sens == Sens.Monter) Traces.MONTER else Traces.DESCENDRE, k, 15)
-            if (droite.isNotEmpty()) Text(droite, Modifier.padding(start = 1.dp), maxLines = 1, softWrap = false, style = styleDroite)
+            if (droite.isNotEmpty()) Text(droite, Modifier.alignByBaseline().padding(start = 1.dp), maxLines = 1, softWrap = false, style = styleDroite)
         }
     }
 }
@@ -202,7 +206,7 @@ private fun CaseRapport(e: Engage, conseil: Conseil?, etroite: Boolean = false) 
                 append(chiffre)
                 if (suite.isNotEmpty()) withStyle(SpanStyle(fontSize = 11.sp, baselineShift = BaselineShift(0.45f))) { append(suite) }
             },
-            maxLines = 1, style = TextStyle(color = Couleurs.texte, fontSize = 20.sp, fontFamily = Lettres.rubik, lineHeight = 21.sp, textAlign = TextAlign.Center),
+            maxLines = 1, style = TextStyle(color = Couleurs.texte, fontSize = 20.sp, fontFamily = Lettres.rubik, lineHeight = 20.sp, lineHeightStyle = work.igor.voiture.ecrans.INTERLIGNE_CSS, textAlign = TextAlign.Center),
         )
         Texte("rapport", 11, k ?: Couleurs.sourd, lignes = 1, centre = true)
     }

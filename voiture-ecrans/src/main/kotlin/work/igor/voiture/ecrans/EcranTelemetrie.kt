@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import work.igor.theme.Teintes
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,7 +46,8 @@ internal fun EcranTelemetrie(v: Vue) {
     val moteur = v.reglages.moteur
     // Croquis 172, planche D (« .d-tele ») : 12 autour, 10 entre les rangées, 8 entre les huit mesures.
     Column(Modifier.fillMaxSize().padding(MARGE_ECRAN), verticalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // « .d-m8 » : huit tuiles de 91 de haut.
+        Row(Modifier.fillMaxWidth().height(91.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val m = Modifier.weight(1f).fillMaxHeight()
             // Le filet de chaque mesure : sa part de l'échelle des courbes (régime sur 5 000, vitesse sur 180…), quand
             // l'écran a une échelle ; sinon le filet entier.
@@ -62,8 +66,9 @@ internal fun EcranTelemetrie(v: Vue) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Etiquette("Les 60 dernières secondes", modifier = Modifier.weight(1f))
                     for ((nom, k) in SERIES.map { it.nom to it.couleur }) {
-                        Pastille(k, 7.dp, modifier = Modifier.padding(start = 14.dp, end = 6.dp))
-                        Text(nom, maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp))
+                        // « .d-eb .d » : 6 entre deux séries, 6 entre la pastille et son nom.
+                        Pastille(k, 7.dp, modifier = Modifier.padding(start = 6.dp, end = 6.dp))
+                        Text(nom, maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
                     }
                 }
                 // Lu à chaque point ajouté : la courbe se redessine.
@@ -136,7 +141,7 @@ private val GRIS_MESURE = Color(0xFF8D877E)
 /** Une des huit mesures (« .d-m8 .d-k ») : le nom et l'unité, le chiffre (Rubik 31), le filet de couleur de 3. */
 @Composable
 private fun Compteur(nom: String, valeur: String, unite: String, k: Color, modifier: Modifier, part: Float? = null) {
-    Column(modifier.relief(15.dp).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 11.dp)) {
+    Column(modifier.relief(15.dp).padding(start = 13.dp, end = 13.dp, top = 11.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(nom, Modifier.weight(1f).alignByBaseline(), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.texte, FontWeight.Medium).copy(fontSize = 13.5.sp))
             Text(unite, Modifier.alignByBaseline(), maxLines = 1, softWrap = false, style = styleTexte(12, Couleurs.sourd))
@@ -152,11 +157,12 @@ private fun Compteur(nom: String, valeur: String, unite: String, k: Color, modif
 /** Un petit tableau du bas (« .d-b4 .d-k ») : l'étiquette, puis des lignes de 38, la valeur en Rubik et son unité en petit. */
 @Composable
 private fun Tableau(titre: String, modifier: Modifier, vararg lignes: Pair<String, String>) {
-    Column(modifier.relief(RAYON_CARTE).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) {
-        Etiquette(titre, modifier = Modifier.padding(bottom = 4.dp))
+    Column(modifier.relief(RAYON_CARTE).padding(start = 17.dp, end = 17.dp, top = 13.dp, bottom = 7.dp)) {
+        Box(Modifier.height(14.dp), contentAlignment = Alignment.CenterStart) { Etiquette(titre) }
         lignes.forEachIndexed { i, (a, b) ->
-            if (i > 0) Filet()
-            Row(Modifier.fillMaxWidth().height(38.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            // « .d-ln + .d-ln » : le filet est pris sur le haut de la ligne (38 tout compris).
+            val filet = if (i > 0) Modifier.drawBehind { drawRect(Teintes.lisere, size = Size(size.width, 1.dp.toPx())) } else Modifier
+            Row(Modifier.fillMaxWidth().height(38.dp).then(filet), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Texte(a, 16, lignes = 1)
                 val valeur = b.substringBeforeLast(' ', b)
                 val unite = if (' ' in b) b.substringAfterLast(' ') else ""

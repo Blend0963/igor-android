@@ -340,8 +340,8 @@ private fun Bandeau(v: Vue, meteo: String?, igor: SortieIgor) {
         layout(c.maxWidth, c.maxHeight) {
             var x = 0
             for (p in listOf(pGauche, pAttente, pBloc, pHeure)) {
-                // Centré dans les 57 du bandeau, au-dessus de son filet.
-                p.placeRelative(x, Alignment.CenterVertically.align(p.height, HAUTEUR_BANDEAU.roundToPx() - 1.dp.roundToPx()).coerceAtLeast(0))
+                // Centré dans les 57 du bandeau, au-dessus de son filet ; la gauche, haute de toute la cible (60), dépasse d'un rien en haut.
+                p.placeRelative(x, Alignment.CenterVertically.align(p.height, HAUTEUR_BANDEAU.roundToPx() - 1.dp.roundToPx()))
                 x += p.width
             }
         }

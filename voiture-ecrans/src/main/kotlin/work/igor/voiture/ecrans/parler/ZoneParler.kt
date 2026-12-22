@@ -58,6 +58,9 @@ import work.igor.voiture.ecrans.LocalContexteEcoute
 import work.igor.voiture.ecrans.Oeil
 import work.igor.voiture.ecrans.Picto
 import work.igor.voiture.ecrans.Texte
+import work.igor.voiture.ecrans.relief
+import work.igor.voiture.ecrans.lueur
+import work.igor.voiture.ecrans.refletHaut
 import work.igor.voiture.ecrans.cible
 import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio as S
 
@@ -119,7 +122,13 @@ fun ZoneParler(
         Box(
             Modifier.width(lerp(tuile, maxWidth, etire.value.coerceAtLeast(0f))).height(haut)
                 .graphicsLayer { alpha = opacite.value }
-                .clip(forme).background(fond).border(1.5.dp, k.copy(alpha = if (sorte == SorteZone.Repond) 0.6f else 0.75f), forme)
+                // « .c-zi » du croquis 175 : pour répondre, le relief d'une carte, liseré de la couleur (60 %) ; sinon une
+                // lueur qui monte de la zone (18 au-dessus, en cloche, sans flou), le verre teinté, son liseré (75 %) et un reflet en haut.
+                .then(
+                    if (sorte == SorteZone.Repond) Modifier.relief(20.dp, filet = k.copy(alpha = 0.6f))
+                    else Modifier.lueur(k.copy(alpha = 0.55f), 20.dp, flou = 40.dp, dy = (-18).dp, etalement = (-18).dp)
+                        .clip(forme).background(fond).border(1.dp, k.copy(alpha = 0.75f), forme).padding(1.dp).refletHaut(19.dp, Color.White.copy(alpha = 0.12f)),
+                )
                 // Le doigt sur la zone pendant l'écoute ou la réflexion : annulé ; pendant la réponse, rien.
                 .let { if (annule && !fermeture) it.clickable(interactionSource = null, indication = null, onClickLabel = "Annuler", onClick = arreter) else it },
         ) {

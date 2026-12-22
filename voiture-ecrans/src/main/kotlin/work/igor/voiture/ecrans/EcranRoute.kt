@@ -217,10 +217,10 @@ private fun ColonneGauche(v: Vue, r: RouteVue, horsLigne: VueHorsLigne?, modifie
 private fun OuAllons(v: Vue, r: RouteVue, modifier: Modifier) {
     Carte(modifier) {
         // « .c-ou » du croquis 172 : le titre en 21, puis le champ en pastille de verre (64 de haut), la loupe claire.
-        Texte("Où allons-nous ?", 21, lignes = 1, modifier = Modifier.padding(top = 2.dp))
+        Text("Où allons-nous ?", Modifier.padding(top = 2.dp), maxLines = 1, style = styleTexte(21).copy(lineHeight = 25.2.sp))
         Row(
             Modifier.padding(top = 14.dp).fillMaxWidth().height(HAUTEUR_BOUTON).verreBouton(32.dp)
-                .cible("Chercher une adresse") { v.etat.ouvreChercher(SorteRecherche.Destination) }.padding(horizontal = 16.dp),
+                .cible("Chercher une adresse") { v.etat.ouvreChercher(SorteRecherche.Destination) }.padding(horizontal = 17.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PictoTrace(TracesRoute.CHERCHER, Couleurs.texte, 22.dp)
@@ -375,13 +375,13 @@ private fun Chiffre(nom: String, valeur: String, unite: String) {
 private fun CarteTrajet(v: Vue, r: RouteVue, modifier: Modifier) {
     val t = Regles.trajet(v.voiture, v.carnet, v.zone)
     Carte(modifier) {
-        Titre(t?.titre ?: "Dernier trajet", t?.droite ?: "", modifier = Modifier.padding(bottom = 0.dp))
+        Titre(t?.titre ?: "Dernier trajet", t?.droite ?: "", bas = 0.dp)
         PastillePauses(r.pauses, Modifier.padding(top = 2.dp))
         if (t == null) {
             Texte("Aucun trajet enregistré", 20, Couleurs.pale, modifier = Modifier.padding(top = 16.dp))
         } else {
             // « .c-st » du croquis 172 : trois grands chiffres (Rubik 60), 44 entre eux, 22 sous l'étiquette.
-            Row(Modifier.padding(top = 22.dp - 6.dp - 4.dp), horizontalArrangement = Arrangement.spacedBy(44.dp)) {
+            Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(44.dp)) {
                 Chiffre("distance", Textes.nombre(t.distanceKm, 1), "km")
                 Chiffre("durée", Textes.nombre(t.dureeMin), "min")
                 Chiffre("conso", Textes.nombre(t.litres, 1), "L")
@@ -395,14 +395,14 @@ private fun CarteTrajet(v: Vue, r: RouteVue, modifier: Modifier) {
         val e = Regles.prochaineEcheance(v.carnet)
         val forme = RoundedCornerShape(14.dp)
         Row(
-            Modifier.fillMaxWidth().clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme).padding(horizontal = 16.dp, vertical = 13.dp),
+            Modifier.fillMaxWidth().clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme).padding(horizontal = 17.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val k = if (e != null) Couleurs.de(Regles.niveau(e.etat)) else if (v.reglages.refusCarnet == null) Couleurs.pale else Couleurs.ambre
             Picto(Icone.Huile, k, 26.dp)
             Column(Modifier.padding(start = 14.dp).weight(1f)) {
                 Etiquette("Prochaine échéance")
-                if (e != null) Text(habilleNombres("${e.nom} · ${Regles.resteEcheance(e)}"), Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(22))
+                if (e != null) Text(habilleNombres("${e.nom} · ${Regles.resteEcheance(e)}"), Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(22).copy(lineHeight = 28.sp))
                 else Texte(Regles.phraseCarnet(v.reglages.refusCarnet), 18, k, lignes = 1, modifier = Modifier.padding(top = 3.dp))
             }
             if (e != null) {
@@ -518,7 +518,7 @@ internal fun EcranPlus(v: Vue) {
                     for ((a, nom) in rang) {
                         val m = Modifier.weight(1f).fillMaxHeight()
                         when {
-                            a != null -> TuilePlus(nom, m, icone(a.genre)) { v.geste(GesteAutoradio.OuvrirApplication(a.id)) }
+                            a != null -> TuilePlus(nom, m, iconePlus(a.genre, nom)) { v.geste(GesteAutoradio.OuvrirApplication(a.id)) }
                             nom == "Retour" -> TuilePlus(nom, m, Icone.Retour, retour = true) { v.etat.plus = false }
                             nom == ANCIEN_ACCUEIL -> TuilePlus(nom, m, Icone.Ecran) { v.geste(GesteAutoradio.AncienAccueil) }
                             else -> TuilePlus(nom, m, Icone.Telephone) { v.geste(GesteAutoradio.OuvrirTelephone) }
@@ -535,6 +535,18 @@ internal fun EcranPlus(v: Vue) {
  * Une tuile de la grille « Plus » (« .d-plus .d-b ») : du verre de bouton (rayon 20), le pictogramme clair de 34, le
  * nom (17). « Retour » : sans fond, un liseré en tirets, en pâle.
  */
+/**
+ * Le pictogramme d'une application dans la grille « Plus » (croquis 175, planche D) : celui de son genre ; une
+ * application de cartes porte la boussole (la flèche reste à la navigation), les réglages d'Android leur roue crantée.
+ */
+internal fun iconePlus(g: GenreApplication, nom: String): Icone = when {
+    g == GenreApplication.Navigation && CARTES.containsMatchIn(nom) -> Icone.Boussole
+    g == GenreApplication.Reglages -> Icone.Developpeur
+    else -> icone(g)
+}
+
+private val CARTES = Regex("""\b(cartes?|maps?|plans?)\b""", RegexOption.IGNORE_CASE)
+
 @Composable
 private fun TuilePlus(nom: String, modifier: Modifier, icone: Icone, retour: Boolean = false, onClick: () -> Unit) {
     val fond = if (retour) Modifier.drawBehind {
@@ -545,8 +557,9 @@ private fun TuilePlus(nom: String, modifier: Modifier, icone: Icone, retour: Boo
     } else Modifier.verreBouton(20.dp)
     val k = if (retour) Couleurs.pale else Couleurs.texte
     Column(modifier.then(fond).cible(nom, onClick = onClick).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Picto(icone, k, 34.dp)
-        Texte(nom, 17, k, FontWeight.Medium, lignes = 2, centre = true, modifier = Modifier.padding(top = 12.dp))
+        // « .d-plus .d-b svg » : 34, au trait de 1,6.
+        Picto(icone, k, 34.dp, trait = 1.6f)
+        Text(nom, Modifier.padding(top = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = styleTexte(17, k, FontWeight.Medium, centre = true).copy(lineHeight = 20.4.sp))
     }
 }
 

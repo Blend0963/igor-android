@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import work.igor.voiture.ecrans.parler.PalierVitre
 import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio
 import work.igor.voiture.ecrans.parler.ValeursVitre
@@ -60,11 +61,14 @@ fun Modifier.sousVitre(v: Vitre?): Modifier {
     }.drawWithContent {
         val p = v.progres().coerceIn(0f, 1f)
         if (p <= 0f) { drawContent(); return@drawWithContent }
-        if (k.saturation < 1f) {
-            val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1f - (1f - k.saturation) * p) }) }
-            drawIntoCanvas { c -> c.saveLayer(Rect(Offset.Zero, size), paint); drawContent(); c.restore() }
-        } else drawContent()
-        drawRect(Color.Black.copy(alpha = k.voile * p))
+        // Le voile assombrit ce qui est peint, et rien d'autre (« brightness » du croquis 175) : pas de rectangle
+        // sombre autour des cartes ; le calque déborde assez pour garder leurs ombres.
+        val clair = 1f - k.voile * p
+        val m = ColorMatrix().apply { setToSaturation(1f - (1f - k.saturation) * p) }
+        for (i in 0 until 15) m.values[i] *= clair
+        val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(m) }
+        val d = 24.dp.toPx()
+        drawIntoCanvas { c -> c.saveLayer(Rect(-d, -d, size.width + d, size.height + d), paint); drawContent(); c.restore() }
     }
 }
 

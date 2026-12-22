@@ -151,13 +151,13 @@ private fun BoutonGps(b: VueBouton, nomVisible: Boolean, modifier: Modifier, onC
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         // « .c-act .c-b.r svg » : sur le rouge, le carré de l'arrêt est plein et blanc, en 20.
-        if (rouge && b.bouton == Bouton.Stop) androidx.compose.foundation.Canvas(Modifier.padding(1.dp).size(20.dp)) {
+        if (rouge && b.bouton == Bouton.Stop) androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
             val u = size.minDimension / 24f
             drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(5.55f * u, 5.55f * u), androidx.compose.ui.geometry.Size(12.9f * u, 12.9f * u), androidx.compose.ui.geometry.CornerRadius(2.9f * u))
         } else PictoTrace(TracesRoute.duBouton(b.picto), couleur, 22.dp)
         if (nomVisible) {
             Spacer(Modifier.height(4.dp))
-            Text(nom, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, couleur, FontWeight.Medium, centre = true).copy(fontSize = 13.5.sp))
+            Text(nom, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, couleur, FontWeight.Medium, centre = true).copy(fontSize = 13.5.sp, lineHeight = 16.2.sp))
         }
     }
 }

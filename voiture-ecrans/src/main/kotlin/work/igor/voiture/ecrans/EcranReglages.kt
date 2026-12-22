@@ -34,6 +34,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import work.igor.voiture.EtatLiaison
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import work.igor.voiture.SourceGps
 import work.igor.voiture.ecrans.parler.ChoixMicro
 import work.igor.voiture.ecrans.parler.PageEssaiMicro
@@ -50,7 +56,6 @@ internal fun EcranReglages(v: Vue) {
     }
     Row(Modifier.fillMaxSize()) {
         Liste(v, page)
-        Box(Modifier.fillMaxHeight().width(1.dp).background(Teintes.lisere))
         // « .d-dt » du croquis 172 : 14 en haut, 20 à gauche, 16 à droite.
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
             when (page) {
@@ -112,27 +117,28 @@ private fun Accueil(v: Vue) {
 @Composable
 private fun GrandeTuile(nom: String, modifier: Modifier, icone: Icone?, detail: String, k: Color?, onClick: () -> Unit) {
     Box(modifier.relief(RAYON_CARTE).cible(nom, onClick = onClick)) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 20.dp)) {
-            if (icone != null) Picto(icone, Couleurs.texte, 52.dp) else Oeil(48.dp)
+        Column(Modifier.fillMaxSize().padding(horizontal = 23.dp, vertical = 21.dp)) {
+            // « .d-t3 .d-k > svg » : 52, au trait de 1,5 ; l'œil d'Igor : 44, anneau de 5, pupille de 15.
+            if (icone != null) Picto(icone, Couleurs.texte, 52.dp, trait = 1.5f) else Oeil(44.dp, anneau = 5.dp, pupille = 15.dp)
             Spacer(Modifier.weight(1f))
-            Texte(nom, 26, lignes = 1, modifier = Modifier.padding(bottom = 4.dp))
+            Text(nom, Modifier.padding(bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(26).copy(lineHeight = 31.2.sp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val point = k ?: Couleurs.sourd
-                Box(Modifier.padding(start = 3.dp).size(7.dp).drawBehind {
+                Box(Modifier.size(7.dp).drawBehind {
                     drawCircle(point.copy(alpha = 0.16f), radius = 6.5.dp.toPx())
                     drawCircle(point)
                 })
                 Texte(detail, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp))
             }
         }
-        work.igor.voiture.ecrans.igor.PictoIgorDessin(work.igor.voiture.ecrans.igor.TraceIgor.Chevron, Couleurs.sourd, 22.dp, Modifier.align(Alignment.TopEnd).padding(end = 18.dp, top = 24.dp))
+        PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.sourd, 22.dp, Modifier.align(Alignment.TopEnd).padding(end = 19.dp, top = 25.dp), trait = 1.9f)
     }
 }
 
 /** Un des quatre boutons du bas (« .d-t4 .d-b ») : le pictogramme de 26 à gauche du nom (17). */
 @Composable
 private fun BoutonReglage(nom: String, icone: Icone, modifier: Modifier, onClick: () -> Unit) {
-    Row(modifier.verreBouton().cible(nom, onClick = onClick).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.verreBouton().cible(nom, onClick = onClick).padding(horizontal = 17.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Picto(icone, Couleurs.pale, 26.dp)
         Texte(nom, 17, poids = FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 13.dp))
     }
@@ -186,12 +192,19 @@ private fun Liste(v: Vue, page: PageReglages) {
     // « .d-la » du croquis 172 : 256 de large sur un fond un peu plus sombre ; le retour (60 et non 52 : la cible de 48 dp), puis des entrées de 64
     // (60 quand la liste est longue, pour tout garder à l'écran) ; celle de la page ouverte est une tuile de verre.
     Column(
-        Modifier.width(256.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.18f)).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 8.dp),
+        // Le filet de droite est pris sur les 256 de la liste.
+        Modifier.width(256.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.18f))
+            .drawBehind { drawRect(Teintes.lisere, Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }
+            .verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 9.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(Modifier.fillMaxWidth().height(CIBLE).cible("Retour : ${parent.nom}") { v.etat.retour() }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            work.igor.voiture.ecrans.igor.PictoIgorDessin(work.igor.voiture.ecrans.igor.TraceIgor.Chevron, Couleurs.pale, 18.dp, Modifier.graphicsLayer { rotationZ = 180f })
-            Texte(parent.nom, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp))
+        // « .re » : 52 de haut au dessin ; sa zone tactile (60, invisible) déborde de 4 dessus et dessous.
+        Box(Modifier.fillMaxWidth().height(52.dp)) {
+            Box(Modifier.matchParentSize().wrapContentHeight(unbounded = true).height(CIBLE).cible("Retour : ${parent.nom}") { v.etat.retour() })
+            Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 18.dp, Modifier.graphicsLayer { rotationZ = 180f }, trait = 2.1f)
+                Texte(parent.nom, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp))
+            }
         }
         val forme = RoundedCornerShape(16.dp)
         val hauteur = if (entrees.size <= 7) 64.dp else CIBLE
@@ -200,10 +213,10 @@ private fun Liste(v: Vue, page: PageReglages) {
             val fond = if (choisi) Modifier.clip(forme).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.05f)))).border(1.dp, Color.White.copy(alpha = 0.09f), forme)
                 else Modifier.clip(forme)
             Row(
-                Modifier.fillMaxWidth().height(hauteur).then(fond).cible(x.page.nom) { v.etat.ouvre(x.page) }.padding(horizontal = 14.dp),
+                Modifier.fillMaxWidth().height(hauteur).then(fond).cible(x.page.nom) { v.etat.ouvre(x.page) }.padding(horizontal = if (choisi) 15.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (x.icone != null) Picto(x.icone, if (choisi) Couleurs.texte else Couleurs.pale, 24.dp) else Oeil(24.dp)
+                if (x.icone != null) Picto(x.icone, if (choisi) Couleurs.texte else Couleurs.pale, 24.dp) else Oeil(24.dp, anneau = 3.dp, pupille = 8.dp)
                 Texte(x.page.nom, 17, if (choisi) Couleurs.texte else Couleurs.pale, FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 14.dp).weight(1f))
                 if (x.mot.isNotEmpty()) Texte(x.mot, 13, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp))
             }
@@ -214,7 +227,7 @@ private fun Liste(v: Vue, page: PageReglages) {
 @Composable
 internal fun Entete(titre: String, aide: String, suite: String = "") {
     Row(verticalAlignment = Alignment.Bottom) {
-        Texte(titre, 28, poids = FontWeight.Light, lignes = 1)
+        Text(titre, maxLines = 1, style = styleTexte(28, poids = FontWeight.Light).copy(lineHeight = 34.sp))
         if (suite.isNotEmpty()) Texte(suite, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
     }
     Texte(aide, 14, Couleurs.pale, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp), lignes = 2)
@@ -475,7 +488,7 @@ private fun Igor(v: Vue) {
         Ligne("État", mot, couleurValeur = k, hauteur = 46.dp)
         Filet()
         // Les deux lignes du micro, assez haut pour se voir sans défiler (le réglage à essayer sur place).
-        Ligne("Micro de Parler à Igor", motMicro(r.micro.source.nom), detail = ChoixMicro.AIDE, onClick = { v.etat.ouvre(PageReglages.Micro) })
+        Ligne("Micro de Parler à Igor", motMicro(r.micro.source.nom) + " ›", detail = ChoixMicro.AIDE, onClick = { v.etat.ouvre(PageReglages.Micro) })
         Filet()
         Ligne("Méthode", motMicro(r.micro.methode.nom), detail = r.micro.methode.detail,
             onClick = { v.etat.ouvre(PageReglages.Micro) })

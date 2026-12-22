@@ -331,7 +331,7 @@ private fun Courbe(points: List<Double>, moyenne: Double?, modifier: Modifier) {
             drawPath(ligne, Couleurs.vert, style = Stroke(2.dp.toPx()))
         }
         moyenne?.let { m ->
-            drawLine(Couleurs.vert.copy(alpha = 0.6f), Offset(10.dp.toPx(), y(m)), Offset(size.width - 10.dp.toPx(), y(m)), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+            drawLine(Couleurs.vert.copy(alpha = 0.6f), Offset(10.dp.toPx(), y(m)), Offset(size.width - 10.dp.toPx(), y(m)), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
         }
     }
 }

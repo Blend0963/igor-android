@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -477,17 +478,19 @@ fun Modifier.pleinRouge(rayon: Dp = RAYON_BOUTON, lueur: Boolean = false): Modif
 fun Bouton(
     nom: String, icone: Icone? = null, k: Color? = null, modifier: Modifier = Modifier, actif: Boolean = true,
     /** Le bouton plein de l'écran (ambre, encre sombre) : un seul par écran. */
-    plein: Boolean = false, onClick: () -> Unit,
+    plein: Boolean = false,
+    /** La taille du nom : 16, ou 18 sur les grands boutons (« .d-pb .d-b »). */
+    taille: Int = 16, onClick: () -> Unit,
 ) {
     val couleur = if (!actif) Couleurs.sourd else if (plein) ENCRE_AMBRE else k ?: Couleurs.texte
     val fond = if (plein && actif) Modifier.pleinAmbre() else Modifier.verreBouton()
     Row(
         modifier.then(fond)
-            .cible(nom, actif, onClick).padding(horizontal = 16.dp),
+            .cible(nom, actif, onClick).padding(horizontal = 17.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icone != null) Picto(icone, if (!actif) Couleurs.sourd else if (plein) ENCRE_AMBRE else k ?: Couleurs.pale, 22.dp, Modifier.padding(end = if (nom.isEmpty()) 0.dp else 10.dp))
-        if (nom.isNotEmpty()) Texte(nom, 16, couleur, FontWeight.Medium, lignes = 1)
+        if (nom.isNotEmpty()) Texte(nom, taille, couleur, FontWeight.Medium, lignes = 1)
     }
 }
 
@@ -509,34 +512,54 @@ fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier 
 /** Un groupe de lignes (les réglages). */
 @Composable
 fun Groupe(modifier: Modifier = Modifier, contenu: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().relief(RAYON_CARTE).padding(horizontal = 18.dp), content = contenu)
+    // « .d-dt .d-k » : 18 sur les côtés, après le filet d'un point de la carte.
+    Column(modifier.fillMaxWidth().relief(RAYON_CARTE).padding(start = 19.dp, end = 19.dp, top = 1.dp), content = contenu)
 }
 
 @Composable
 fun Filet() = Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
 
-/** Une ligne : un nom (et un détail dessous), une valeur ou autre chose à droite. Cliquable si [onClick]. */
+/** La hauteur dessinée d'une ligne de réglage (« .d-rg » : 58 avec son filet) ; sa zone tactile garde [CIBLE]. */
+val HAUTEUR_LIGNE = 57.dp
+
+/**
+ * Une ligne (« .d-rg » du croquis 175) : un nom (et un détail dessous), une valeur ou autre chose à droite ; toutes de
+ * la même hauteur (58 avec le filet). Cliquable si [onClick] : la zone tactile, invisible, déborde un peu de la ligne
+ * pour garder ses 48 dp. Une valeur qui finit par « › » porte le chevron dessiné ; « ● » devant : la pastille de l'état.
+ */
 @Composable
 fun Ligne(
-    nom: String, valeur: String = "", detail: String = "", couleurValeur: Color = Couleurs.pale, hauteur: Dp = CIBLE,
+    nom: String, valeur: String = "", detail: String = "", couleurValeur: Color = Couleurs.pale,
+    /** Par défaut 58 avec le filet ; [CIBLE] quand la droite porte ses propres boutons ([droite]), qui gardent ainsi leurs 48 dp. */
+    hauteur: Dp? = null,
     icone: Icone? = null, couleurIcone: Color = Couleurs.pale, onClick: (() -> Unit)? = null, droite: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    var m = Modifier.fillMaxWidth().height(hauteur)
-    if (onClick != null) m = m.cible(nom, onClick = onClick)
-    Row(m, verticalAlignment = Alignment.CenterVertically) {
-        if (icone != null) Picto(icone, couleurIcone, 20.dp, Modifier.padding(end = 10.dp))
-        Column(Modifier.weight(1f)) {
-            Texte(nom, 17, lignes = 1)
-            if (detail.isNotEmpty()) Texte(detail, 13, Couleurs.pale, lignes = 1)
+    Box(Modifier.fillMaxWidth().height(maxOf(hauteur ?: if (droite != null) CIBLE else HAUTEUR_LIGNE, HAUTEUR_LIGNE))) {
+        if (onClick != null) Box(Modifier.matchParentSize().wrapContentHeight(unbounded = true).height(CIBLE).cible(nom, onClick = onClick))
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            if (icone != null) Picto(icone, couleurIcone, 20.dp, Modifier.padding(end = 10.dp))
+            Column(Modifier.weight(1f)) {
+                Texte(nom, 17, lignes = 1)
+                if (detail.isNotEmpty()) Texte(detail, 13, Couleurs.pale, lignes = 1)
+            }
+            if (droite != null) droite() else if (valeur.isNotEmpty()) {
+                val chevron = valeur.endsWith("›")
+                val pastille = valeur.startsWith("● ")
+                val mot = valeur.removeSuffix("›").trimEnd().removePrefix("● ")
+                Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (pastille) Pastille(couleurValeur, 7.dp, Modifier.padding(end = 7.dp))
+                    if (mot.isNotEmpty()) Texte(mot, 15, couleurValeur, lignes = 1)
+                    if (chevron) PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 17.dp, Modifier.padding(start = if (mot.isEmpty()) 0.dp else 7.dp), trait = 2.1f)
+                }
+            }
         }
-        if (droite != null) droite() else if (valeur.isNotEmpty()) Texte(valeur, 15, couleurValeur, lignes = 1, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
 /** Une ligne à interrupteur : toute la ligne se touche. */
 @Composable
 fun LigneInterrupteur(nom: String, allume: Boolean, detail: String = "", onChange: (Boolean) -> Unit) {
-    Ligne(nom, detail = detail, onClick = { onChange(!allume) }) { Bascule(allume) }
+    Ligne(nom, detail = detail, hauteur = HAUTEUR_LIGNE, onClick = { onChange(!allume) }) { Bascule(allume) }
 }
 
 @Composable
@@ -545,7 +568,7 @@ fun Bascule(allume: Boolean) {
     // à l'arrêt (la planche ne le montre pas) : la gorge en creux et la bille grise de la matière.
     val forme = RoundedCornerShape(17.dp)
     Box(
-        Modifier.padding(start = 12.dp).width(58.dp).height(34.dp)
+        Modifier.padding(start = 14.dp).width(58.dp).height(34.dp)
             .then(if (allume) Modifier.clip(forme).background(Couleurs.ambre.copy(alpha = 0.22f)).border(1.dp, Couleurs.ambre.copy(alpha = 0.55f), forme) else Modifier.creux(17.dp)),
         contentAlignment = if (allume) Alignment.CenterEnd else Alignment.CenterStart,
     ) {

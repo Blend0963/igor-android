@@ -128,7 +128,7 @@ private const val LEGENDE_MS = 10_000L
 
 /** Le centre de la route et celui de la rangée du dessous, depuis le haut de la piste. */
 private val AXE = 26.dp
-private val RANGEE = 53.dp
+private val RANGEE = 52.dp
 private val RETRAIT_ROUTE = 15.dp
 
 @Composable
