@@ -120,8 +120,10 @@ private const val PALIERS = 7
 private fun DrawScope.ombrePortee(c: Color, dx: Float, dy: Float, etalement: Float, rayon: Float) {
     val part = c.copy(alpha = c.alpha / PALIERS)
     for (t in ThemeIgor.paliers(PALIERS)) {
-        val g = etalement * t.toFloat()
-        drawRoundRect(part, Offset(dx - g, dy - g), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(rayon + g))
+        // L'étalement est centré sur le bord de la forme décalée, comme le flou d'une ombre CSS (croquis 175).
+        val g = etalement * (t.toFloat() - 0.5f)
+        val l = size.width + 2 * g; val h = size.height + 2 * g
+        if (l > 0f && h > 0f) drawRoundRect(part, Offset(dx - g, dy - g), Size(l, h), CornerRadius((rayon + g).coerceAtLeast(0f)))
     }
 }
 
@@ -139,8 +141,8 @@ fun Modifier.verre(rayon: Dp = 20.dp, allume: Color? = null, matiere: Matiere = 
             // Les petites pièces (pastilles, boutons ronds) ont des ombres plus courtes que les cartes.
             val k = (size.minDimension / 64.dp.toPx()).coerceIn(0.45f, 1f)
             if (allume == null) {
-                ombrePortee(Matiere.sombre, 6.dp.toPx() * k, 6.dp.toPx() * k, 12.dp.toPx() * k, r)
-                ombrePortee(matiere.lumiere, -5.dp.toPx() * k, -5.dp.toPx() * k, 10.dp.toPx() * k, r)
+                ombrePortee(Matiere.sombre, 6.dp.toPx() * k, 6.dp.toPx() * k, 14.dp.toPx() * k, r)
+                ombrePortee(matiere.lumiere, -5.dp.toPx() * k, -5.dp.toPx() * k, 12.dp.toPx() * k, r)
             } else {
                 ombrePortee(Matiere.sombre.copy(alpha = 0.40f), 0f, 8.dp.toPx() * k, 12.dp.toPx() * k, r)
                 ombrePortee(allume.copy(alpha = 0.16f), 0f, 0f, 12.dp.toPx() * k, r)
