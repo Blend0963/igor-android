@@ -23,10 +23,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -138,7 +136,7 @@ fun BoardView(
     }
     CompositionLocalProvider(LocalIcons provides board.icons) { Box(Modifier.fillMaxSize()) {
         // imePadding : un champ d'une carte (texte d'Home Assistant) touché, la page se raccourcit au-dessus du clavier.
-        Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column((if (fill) Modifier else Modifier.widthIn(max = READING)).fillMaxWidth().weight(1f)) {
                 if (onBack != null) Text(
                     "‹  ${board.title}", style = style.copy(fontSize = 20.sp),
@@ -166,7 +164,7 @@ fun BoardView(
 /** Le point de la tablette : discret, en haut à gauche (le coin de droite garde la sortie), sans texte. */
 @Composable
 private fun NotLiveDot() {
-    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().margeHaut()) {
         Box(
             Modifier.align(Alignment.TopStart).padding(5.dp).size(7.dp).clip(RoundedCornerShape(50))
                 .background(IgorColors.sourd).semantics { contentDescription = "Pas en direct" },

@@ -205,6 +205,19 @@
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
+        <!-- La maison qui écoute (maison/) : la tuile « Igor · Sourdine », « Réveiller » de sa notification, la désactivation
+             du mode invité (empreinte demandée) et l'écran de l'alarme (même verrouillé) ; tout est privé sauf la tuile,
+             que seul Android peut lier. -->
+        <service android:name=".maison.TuileSourdine" android:exported="true" android:label="Igor · Sourdine" android:icon="@drawable/ic_igor"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <receiver android:name=".maison.ReveillerIgor" android:exported="false" />
+        <activity android:name=".maison.DesactiverInviteActivity" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
+        <activity android:name=".maison.AlarmeActivity" android:exported="false" android:excludeFromRecents="true"
+            android:launchMode="singleTop" android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density" />
         <!-- Igor, assistant numérique d'Android : le geste de l'assistant ouvre son volet.
              Les trois services peuvent démarrer avant le premier déverrouillage (directBootAware) : Android les retrouve ainsi
              dès le démarrage du téléphone. Ils ne lisent alors aucun stockage (Assistant.kt). -->

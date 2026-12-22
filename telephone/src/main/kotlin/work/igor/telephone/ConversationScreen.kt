@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -90,7 +88,7 @@ fun ConversationView(
     val keyboard = WindowInsets.isImeVisible
     LaunchedEffect(lines.size, busy, keyboard) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size - 1 + if (busy != null) 1 else 0) }
     CompositionLocalProvider(LocalIcons provides icons) {
-        Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Croquis 172, planche B : sur une tablette, la phrase à gauche et les pièces à droite, sur toute la largeur.
             val large = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900
             Column(Modifier.widthIn(max = if (large) 1180.dp else READING).fillMaxWidth().weight(1f)) {

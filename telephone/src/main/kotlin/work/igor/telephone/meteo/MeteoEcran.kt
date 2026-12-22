@@ -2,6 +2,8 @@ package work.igor.telephone.meteo
 
 import work.igor.theme.fondEcran
 import work.igor.theme.verre
+import work.igor.telephone.margeBas
+import work.igor.telephone.margeHaut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,8 +12,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -141,7 +141,7 @@ private fun deg(v: Double?) = v?.let { "${it.roundToInt()}°" } ?: "—"
 @Composable
 fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId) {
     // Les marges du système, comme la Bourse (18 décembre : l'en-tête et les onglets passaient sous la barre d'Android).
-    val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.statusBarsPadding().navigationBarsPadding()
+    val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas()
     Box(Modifier.fillMaxSize().background(fondEcran()).then(marges)) {
         Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Météo", a.onRetour)
@@ -214,7 +214,7 @@ private fun Section(titre: String, droite: String? = null, picto: String? = null
     }
 }
 
-private fun couleurCiel(s: SorteCiel, repos: Color) = if (s == SorteCiel.PLUIE || s == SorteCiel.ORAGE || s == SorteCiel.NEIGE) IgorColors.bleu else repos
+private fun couleurCiel(s: SorteCiel, repos: Color) = if (s.mouille()) IgorColors.bleu else repos
 
 @Composable
 private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet: String?) {

@@ -2,6 +2,8 @@ package work.igor.telephone.coeur
 
 import work.igor.theme.fondEcran
 import work.igor.theme.verre
+import work.igor.telephone.margeBas
+import work.igor.telephone.margeHaut
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,10 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -54,7 +54,7 @@ fun ApisPage(onRetour: () -> Unit) {
     var essai by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appelCoeur(ctx) { c -> ClientApisIgor(c.porte()).etat() }.fold({ apis = it }, { erreur = it.enMots() }) }
     BackHandler(onBack = onRetour)
-    Box(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas()) {
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
             EnteteCoeur("Les API d'Igor", onRetour)
             val l = apis

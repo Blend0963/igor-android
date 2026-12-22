@@ -2,6 +2,8 @@ package work.igor.telephone.voiture
 
 import work.igor.theme.fondEcran
 import work.igor.theme.verre
+import work.igor.telephone.margeBas
+import work.igor.telephone.margeHaut
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -15,9 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -120,7 +120,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null)
     }
     BackHandler { when { plein -> plein = false; fiche != null -> fiche = null; else -> onRetour() } }
 
-    Box(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Box(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas().imePadding()) {
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
             EnteteCoeur("Trajets en voiture", onRetour) {
                 Text("Plein fait", style = txt.copy(fontSize = 14.sp, color = IgorColors.vert), maxLines = 1,

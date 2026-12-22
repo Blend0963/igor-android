@@ -218,8 +218,12 @@ class ConnectionService : Service() {
 
     private inner class Handler(private val siteNow: () -> Long) : LinkHandler {
         // Le retour à la maison (M2) : le tracé seul, pour la tablette ; jamais une notification.
-        override suspend fun message(m: DeviceMessage) =
-            if (m.trace != null) RetourMurTablette.recu(this@ConnectionService, m, siteNow()) else Notices.message(this@ConnectionService, m)
+        // La sourdine, le mode invité et l'alarme de la maison (maison/) : leurs propres notifications.
+        override suspend fun message(m: DeviceMessage) = when {
+            m.maison != null -> work.igor.telephone.maison.MaisonTelephone.recoit(this@ConnectionService, m.maison!!)
+            m.trace != null -> RetourMurTablette.recu(this@ConnectionService, m, siteNow())
+            else -> Notices.message(this@ConnectionService, m)
+        }
         override suspend fun order(o: DeviceOrder) = Orders.run(this@ConnectionService, o)
         override fun position(from: String, fix: Fix) {
             Connection.listeners.forEach { runCatching { it.onPosition(this@ConnectionService, from, fix) } }
@@ -240,7 +244,11 @@ class ConnectionService : Service() {
                 is Event.Autoradio -> work.igor.telephone.socle.MonteeLink.autoradioEnLigne(e.enLigne)
                 // Le mode dégradé : la clé Mistral relue à la connexion (au plus une fois par heure) et quand elle change.
                 // Le flux ouvert : le site répond (le mode dégradé ne reste pas collé à une panne passée).
-                Event.Opened -> { House.reussi(); work.igor.telephone.horsligne.ModeDegrade.connexion(this@ConnectionService) }
+                Event.Opened -> {
+                    House.reussi(); work.igor.telephone.horsligne.ModeDegrade.connexion(this@ConnectionService)
+                    // La sourdine et le mode invité, relus à chaque ouverture du flux (pas sur l'autoradio).
+                    if (!DeviceRules.car(Store(applicationContext).role)) work.igor.telephone.maison.MaisonTelephone.relis(this@ConnectionService)
+                }
                 is Event.CleDegradee -> work.igor.telephone.horsligne.ModeDegrade.evenement(this@ConnectionService, e.version)
                 // Le widget vivant (conception météo et widgets § 4.3) : gardé, puis les deux widgets se redessinent.
                 is Event.Moment -> scope.launch {

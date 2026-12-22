@@ -2,6 +2,7 @@ package work.igor.telephone.montre
 
 import work.igor.theme.fondEcran
 import work.igor.theme.verre
+import work.igor.telephone.margesFenetre
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -147,7 +147,7 @@ class EnvoiParcoursActivity : ComponentActivity() {
         setContent {
             val e by envoi.etat.collectAsState()
             LaunchedEffect(e is EtatEnvoi.Envoi) { while (isActive && envoi.etat.value is EtatEnvoi.Envoi) { delay(1_000); envoi.tic() } }
-            Box(Modifier.fillMaxSize().background(fondEcran()).systemBarsPadding()) {
+            Box(Modifier.fillMaxSize().background(fondEcran()).margesFenetre()) {
                 EnvoiParcoursVue(e, ActionsEnvoi(envoi::nom, envoi::virages, envoi::couper, envoi::envoyer, envoi::reessayer, ::finish))
             }
         }

@@ -31,6 +31,7 @@ import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.carte.Couche
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.basculeModeTransport
 import work.igor.explorer.ecrans.etat.LiaisonCarte
 import work.igor.explorer.ecrans.etat.LiaisonTrajets
 import work.igor.explorer.ecrans.etat.MemoireEnRam
@@ -116,6 +117,66 @@ class TrajetsEtatTest {
         assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
     }
 
+    @Test fun `21 decembre - a gesture on the map no longer sends the transport lines and stops again at every frame`() = runTest {
+        // La carte ramait : à chaque image d'un geste, toutes les lignes (leur largeur suit le zoom) et tous les arrêts
+        // repartaient vers Mapbox. Pendant le geste, rien ne repart tant que le palier et la largeur arrondie ne changent pas ;
+        // à la fin du geste, les arrêts de la vue s'ils ont changé, les lignes seulement si elles ont changé.
+        val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.TRANSPORTS)))
+        val c = CarteFactice()
+        lance(e, c, g)
+        c.glisse(cam); advanceTimeBy(400); runCurrent()
+        assertEquals(1, c.lignes[Couche.TRANSPORTS_LIGNES]!!.size)
+        val avant = c.journal.size
+        // Un geste : vingt images, la carte glisse et zoome un peu (14,0 → 14,19).
+        for (i in 1..20) { c.glisse(cam.copy(centre = PointGeo(defense.lat + i * 1e-5, defense.lon), zoom = 14.0 + i * 0.01)); advanceTimeBy(16); runCurrent() }
+        val pendant = c.journal.drop(avant)
+        assertEquals(0, pendant.count { it.startsWith("lignes TRANSPORTS_LIGNES") })
+        assertEquals(0, pendant.count { it.startsWith("points TRANSPORTS_ARRETS") })
+        advanceTimeBy(400); runCurrent()
+        val apres = c.journal.drop(avant)
+        assertEquals(0, apres.count { it.startsWith("lignes TRANSPORTS_LIGNES") })
+        assertEquals(0, apres.count { it.startsWith("points TRANSPORTS_ARRETS") }) // les mêmes arrêts dans la vue : rien ne repart
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        // Un vrai changement de zoom (une demi-unité) : les lignes repartent, plus larges.
+        val l0 = c.lignes[Couche.TRANSPORTS_LIGNES]!!.single().largeurDp
+        c.glisse(cam.copy(zoom = 15.0)); runCurrent()
+        assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.single().largeurDp > l0)
+    }
+
+    @Test fun `croquis 162 - hiding a transport mode hides its stations and lines, and the last mode cannot be hidden`() = runTest {
+        val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.TRANSPORTS)))
+        val c = CarteFactice()
+        lance(e, c, g)
+        c.glisse(cam); advanceTimeBy(400); runCurrent()
+        assertEquals(1, c.lignes[Couche.TRANSPORTS_LIGNES]!!.size)
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        // Seulement le bus : la ligne A du RER et sa gare s'en vont, sans relire igor-geo.
+        val n = g.demandes.size
+        e.chercher.couche.modesTransport.value = setOf(work.igor.commun.explorer.ModeTransport.BUS); runCurrent()
+        assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
+        assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
+        assertEquals(n, g.demandes.size)
+        // Le RER rallumé par sa puce : la gare et la ligne reviennent ; le bus éteint, le RER reste seul et ne s'éteint pas.
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.RER_TRAIN); runCurrent()
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.BUS); runCurrent()
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.RER_TRAIN); runCurrent()
+        assertEquals(setOf(work.igor.commun.explorer.ModeTransport.RER_TRAIN), e.chercher.couche.modesTransport.value)
+        assertEquals(1, c.lignes[Couche.TRANSPORTS_LIGNES]!!.size)
+        assertEquals(1, c.points[Couche.TRANSPORTS_ARRETS]!!.size)
+        // Seul le métro montré : la gare (RER A + métro 1) devient une épingle de métro ; touchée, la fiche est celle du
+        // métro montré (relecture : pas les passages du mode caché).
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.METRO); runCurrent()
+        e.basculeModeTransport(work.igor.commun.explorer.ModeTransport.RER_TRAIN); runCurrent()
+        val p = c.points[Couche.TRANSPORTS_ARRETS]!!.single()
+        c.touche(Couche.TRANSPORTS_ARRETS, p.id); runCurrent()
+        assertEquals("subway", e.transports.station.value!!.mode)
+        assertEquals(listOf("1"), e.transports.station.value!!.lignes.map { it.ref })
+        // Les arrêts de Mapbox restent cachés sous le carré d'igor-geo, même filtré.
+        assertTrue(e.transports.couverts.value.isNotEmpty())
+    }
+
     @Test fun `stations go with the places (the Transports family), lines with the layer, nothing written under them`() = runTest {
         val g = GeoTrajets(mutableMapOf("transit/lines" to LIGNES))
         val e = ExplorerEtat(ReglagesCarte(calques = emptySet()))
@@ -128,7 +189,7 @@ class TrajetsEtatTest {
             assertTrue(c.lignes[Couche.TRANSPORTS_LIGNES]!!.isEmpty())
             assertNull("zoom $z", c.points[Couche.TRANSPORTS_ARRETS]!!.single().titre)
         }
-        // Plus haut que 11 (croquis 108 : les gares dès 11) : plus de stations.
+        // Plus haut que 12 (les gares au zoom des autres lieux) : plus de stations.
         c.glisse(cam.copy(zoom = 10.5)); advanceTimeBy(400); runCurrent()
         assertTrue(c.points[Couche.TRANSPORTS_ARRETS]!!.isEmpty())
         assertTrue(e.transports.couverts.value.isEmpty())
@@ -217,7 +278,7 @@ class TrajetsEtatTest {
     @Test fun `a touch near a trail opens its sheet, its facts and profile read, Igor prepares`() = runTest {
         val g = GeoTrajets(mutableMapOf("trails?" to SENTIERS, "trails/info" to """{"ok":true,"trail":{"id":"r9","distance":"42","ascent":"820"}}""",
             "elevation" to """{"ok":true,"z":[500,520,560,540],"up":60,"down":20}""", "places/near" to """{"ok":true,"places":[]}"""))
-        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
         val questions = mutableListOf<DemandePhrase>()
         lance(e, c, g, demande = { questions += it; "Facile. Partez avant 14 h." })
@@ -242,7 +303,7 @@ class TrajetsEtatTest {
 
     @Test fun `trails are drawn like the site, and the screen says while they are downloaded, refused or too far up`() = runTest {
         val g = GeoTrajets(mutableMapOf("trails?" to SENTIERS.replace("\"ok\":true,", "\"ok\":true,\"pending\":true,")))
-        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
         lance(e, c, g, maintenant = { testScheduler.currentTime })
         val vue = CameraCarte(PointGeo(45.0, 6.005), 14.0, 0.0, 0.0)
@@ -268,15 +329,15 @@ class TrajetsEtatTest {
         assertEquals(Sentiers.TROP_HAUT, e.sentiers.avis.value)
         advanceTimeBy(5_000); runCurrent()
         assertNull(e.sentiers.avis.value)
-        // Le calque éteint : plus de mot.
-        e.carte.bascule(Calque.SENTIERS, false); runCurrent()
+        // En Ville (calque gardé allumé) : plus de sentiers, plus de mot.
+        e.carte.basculeMode(ModeCarte.VILLE); runCurrent()
         assertNull(e.sentiers.avis.value)
     }
 
     @Test fun `trails refused by the site are said, not shown as still loading`() = runTest {
         val g = GeoTrajets()
         g.refus = GeoException(403, "cet accès ne permet pas les sentiers.")
-        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
         lance(e, c, g, maintenant = { testScheduler.currentTime })
         c.glisse(CameraCarte(PointGeo(45.0, 6.005), 14.0, 0.0, 0.0)); advanceTimeBy(400); runCurrent()
@@ -285,7 +346,7 @@ class TrajetsEtatTest {
 
     @Test fun `a touch on a trail opens only the trail, not a place nor this point, the search engine running too`() = runTest {
         val g = GeoTrajets(mutableMapOf("trails?" to SENTIERS, "places/near" to """{"ok":true,"places":[]}"""))
-        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS)))
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
         // La recherche écoute la première : sans précaution, elle ouvrirait « Ce point » avant le sentier.
         backgroundScope.launch { MoteurChercher(e, g, c, null, MemoireEnRam()).suis() }
@@ -300,6 +361,19 @@ class TrajetsEtatTest {
         c.toucheCarte(PointGeo(45.02, 6.004)); runCurrent()
         assertEquals(Panneau.LIEU, e.panneaux.ouvert.value)
         assertEquals("Ce point", e.lieu.lieu.value!!.nom)
+    }
+
+    @Test fun `Ville asks igor-geo neither trails nor pistes, even kept in old settings, Sport asks them`() = runTest {
+        val g = GeoTrajets()
+        val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS, Calque.PISTES)))
+        val c = CarteFactice()
+        lance(e, c, g, maintenant = { testScheduler.currentTime })
+        for (z in listOf(13.0, 15.0)) { c.glisse(CameraCarte(PointGeo(45.0, 6.005), z, 0.0, 0.0)); advanceTimeBy(40_000); runCurrent() }
+        fun sport() = g.demandes.filter { it.startsWith("trails") || it.startsWith("pistes") }
+        assertEquals(emptyList<String>(), sport())
+        e.carte.basculeMode(ModeCarte.SPORT); advanceTimeBy(400); runCurrent()
+        assertTrue(sport().any { it.startsWith("trails?t=10/") })
+        assertTrue(sport().any { it.startsWith("pistes?t=10/") })
     }
 
     @Test fun `on foot from a station asks the routes on foot`() {

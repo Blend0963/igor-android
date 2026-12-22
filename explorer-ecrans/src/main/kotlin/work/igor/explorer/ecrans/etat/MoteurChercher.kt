@@ -130,6 +130,7 @@ class MoteurChercher(
                     is DemandeChercher.Retiens -> retiens(d.r)
                     DemandeChercher.Familles -> memoire.ecris(MemoireChercher.FAMILLES, CoucheLieux.enTexte(etat.chercher.couche.eteintes.value))
                     DemandeChercher.Mode -> memoire.ecris(MemoireChercher.MODE, etat.recherche.mode.value.cle)
+                    DemandeChercher.ModesTransport -> memoire.ecris(MemoireChercher.MODES_TRANSPORT, work.igor.commun.explorer.FiltreTransports.ecris(etat.chercher.couche.modesTransport.value))
                 }
             }
         }
@@ -192,6 +193,7 @@ class MoteurChercher(
         etat.recherche.historique.value = historique.liste
         etat.recherche.mode.value = ModeDeplacement.de(memoire.lis(MemoireChercher.MODE))
         etat.chercher.couche.eteintes.value = CoucheLieux.lisEteintes(memoire.lis(MemoireChercher.FAMILLES))
+        etat.chercher.couche.modesTransport.value = work.igor.commun.explorer.FiltreTransports.lis(memoire.lis(MemoireChercher.MODES_TRANSPORT))
     }
 
     private fun retiens(r: ResultatRecherche) {

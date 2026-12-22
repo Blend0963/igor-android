@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -144,7 +142,7 @@ fun SettingsView(
     /** Les transports favoris du widget (croquis 161, planche C). */
     transportsFavoris: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             // Croquis 172, planche A : le retour et le titre sur une ligne ; puis des groupes en cartes.
             Row(Modifier.height(30.dp).cible48(30.dp).semantics { contentDescription = "Retour" }.clickable(role = Role.Button, onClick = actions.onBack).padding(end = 12.dp),

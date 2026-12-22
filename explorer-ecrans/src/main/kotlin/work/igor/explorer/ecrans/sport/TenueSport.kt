@@ -206,11 +206,14 @@ fun Pilule(
     else Box(modifier.height(48.dp).clickable(role = Role.Tab, onClick = onClick).semantics { selected = choisie }, contentAlignment = Alignment.Center) { contenu() }
 }
 
-/** Une case de mesure (« DISTANCE 14,2 km ») : l'intitulé en petites capitales, la valeur en Rubik, l'unité en petit. */
+/**
+ * Une case de mesure (« DISTANCE 14,2 km ») : l'intitulé en petites capitales, la valeur en Rubik, l'unité en petit.
+ * [marge] : la marge de gauche (plus étroite quand quatre cases tiennent sur une ligne du volet d'une séance).
+ */
 @Composable
-fun CaseMesure(titre: String, valeur: String, modifier: Modifier = Modifier, unite: String? = null, couleur: Color = TenueSport.texte, sport: Boolean = false) {
+fun CaseMesure(titre: String, valeur: String, modifier: Modifier = Modifier, unite: String? = null, couleur: Color = TenueSport.texte, sport: Boolean = false, marge: Dp = 11.dp) {
     val forme = RoundedCornerShape(14.dp)
-    Column(modifier.clip(forme).background(TenueSport.case).border(1.dp, TenueSport.filet, forme).padding(start = 11.dp, end = 8.dp, top = 9.dp, bottom = 10.dp)) {
+    Column(modifier.clip(forme).background(TenueSport.case).border(1.dp, TenueSport.filet, forme).padding(start = marge, end = 8.dp, top = 9.dp, bottom = 10.dp)) {
         Etiquette(titre, taille = 10.sp, espace = 0.14.em)
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
             if (sport) TitreSport(valeur, couleur, 17.sp, lignes = 1) else Chiffre(valeur, 18.sp, couleur)

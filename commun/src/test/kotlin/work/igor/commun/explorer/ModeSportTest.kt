@@ -67,4 +67,18 @@ class ModeSportTest {
         assertEquals(i.loi(16.0), i.sport(false, 16.0), 0.0)
         assertEquals(0.0, i.zoom(5.0), 0.0)
     }
+
+    @Test fun `Ville never shows the sport layers, even kept in old settings, Sport still does`() {
+        val r = ReglagesCarte.lis("v=3;calques=sentiers,pistes,trafic")
+        assertEquals(setOf(Calque.TRAFIC), ModeSport.calquesMontres(r))
+        val s = ModeSport.calquesMontres(r.copy(mode = ModeCarte.SPORT))
+        assertTrue(Calque.SENTIERS in s && Calque.PISTES in s)
+    }
+
+    @Test fun `Ville offers neither the sport layers nor the Randos tile, Sport offers everything`() {
+        assertEquals(Calque.entries - Calque.SENTIERS - Calque.PISTES, ModeSport.calquesOfferts(ModeCarte.VILLE))
+        assertEquals(Calque.entries.toList(), ModeSport.calquesOfferts(ModeCarte.SPORT))
+        assertEquals(Categorie.entries - Categorie.RANDOS, ModeSport.categoriesOffertes(ModeCarte.VILLE))
+        assertEquals(Categorie.entries.toList(), ModeSport.categoriesOffertes(ModeCarte.SPORT))
+    }
 }

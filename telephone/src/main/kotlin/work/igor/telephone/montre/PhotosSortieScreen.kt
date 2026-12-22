@@ -2,6 +2,7 @@ package work.igor.telephone.montre
 
 import work.igor.theme.fondEcran
 import work.igor.theme.verre
+import work.igor.telephone.margesFenetre
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -184,7 +184,7 @@ class PhotosSortieActivity : ComponentActivity() {
         if (debut <= 0 || duree < 0) { finish(); return }
         deja = intent.getStringArrayExtra(EXTRA_DEJA)?.filter(PhotosSortie.PID::matches)?.toSet().orEmpty()
         setContent {
-            Box(Modifier.fillMaxSize().background(fondEcran()).systemBarsPadding()) {
+            Box(Modifier.fillMaxSize().background(fondEcran()).margesFenetre()) {
                 ChoixPhotosVue(etat, choisies, { id, m ->
                     val b by produceState<Bitmap?>(null, id) { value = withContext(Dispatchers.IO) { PhotosMontre.vignette(this@PhotosSortieActivity, id) } }
                     Vignette(b, m)

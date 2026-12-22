@@ -2,6 +2,7 @@ package work.igor.telephone.widgets
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.util.SizeF
 import kotlin.math.max
@@ -13,7 +14,7 @@ import kotlin.math.sqrt
  * bitmap memory usage (used: 36182088, max: 26805312) »). Android additionne les images de TOUTES les tailles qu'un
  * widget doit avoir (portrait, paysage ; plié, déplié sur un pliable) et refuse le tout au-delà de 6 × la surface de
  * l'écran en pixels. Les dessins d'Igor ([Dessin]) prennent donc une finesse qui tient dans [PART] de cette limite :
- * celle de l'écran (2,5 au plus) quand il y a la place, moins pour un très grand widget, jamais sous [PLANCHER].
+ * celle de l'écran (3 au plus) quand il y a la place, moins pour un très grand widget, jamais sous [PLANCHER].
  */
 object BudgetImages {
     /**
@@ -21,7 +22,8 @@ object BudgetImages {
      * widget, alors que les dessins n'en couvrent qu'une partie) : 0,8 laisse encore de la marge.
      */
     const val PART = 0.8
-    const val PLAFOND = 2.5f
+    /** 3 : la densité des écrans les plus fins (2,5 laissait un léger agrandissement à 2,625 ou 2,75). */
+    const val PLAFOND = 3f
     /** La Bourse ne dépasse jamais 2 (Dessin.pageBourse). */
     const val PLAFOND_BOURSE = 2f
     const val PLANCHER = 0.75f
@@ -86,8 +88,35 @@ object BudgetImages {
         }
     }.getOrDefault(emptyList())
 
-    /** La limite d'Android (6 × la surface de l'écran en pixels), lue au plus petit : l'écran tel qu'il est maintenant. */
-    fun maxOctets(ctx: Context): Long = ctx.resources.displayMetrics.let { 6L * it.widthPixels * it.heightPixels }
+    /**
+     * La limite d'Android : 6 × la surface en pixels du PLUS GRAND écran (retour du 21 décembre, nuit : sur un pliable
+     * plié, l'écran extérieur réduisait le budget à 59 % de la vraie limite, d'où une phrase et une météo floues).
+     * [ecrans] : largeur × hauteur en pixels ; [dejaVue] : la plus grande limite déjà rencontrée (gardée sur le téléphone).
+     */
+    fun limite(ecrans: List<Pair<Int, Int>>, dejaVue: Long = 0L): Long =
+        max(dejaVue, ecrans.maxOfOrNull { (l, h) -> 6L * l * h } ?: 0L)
+
+    private const val PREFS = "widget-budget"
+    private const val CLE = "limite-max"
+
+    /** Les écrans du téléphone : l'actuel et tous les modes de chaque écran connu (l'écran intérieur d'un pliable compris). */
+    private fun ecrans(ctx: Context): List<Pair<Int, Int>> {
+        val liste = mutableListOf(ctx.resources.displayMetrics.let { it.widthPixels to it.heightPixels })
+        runCatching {
+            ctx.getSystemService(DisplayManager::class.java)?.displays?.forEach { d ->
+                d.supportedModes.forEach { m -> liste += m.physicalWidth to m.physicalHeight }
+            }
+        }
+        return liste
+    }
+
+    /** La limite d'Android pour ce téléphone ; la plus grande vue est gardée (un pliable déplié une fois suffit). */
+    fun maxOctets(ctx: Context): Long {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val l = limite(ecrans(ctx), prefs.getLong(CLE, 0L))
+        if (l > prefs.getLong(CLE, 0L)) prefs.edit().putLong(CLE, l).apply()
+        return l
+    }
 
     /** Les finesses pour ce widget, lues sur le téléphone. */
     fun pour(ctx: Context, appWidgetId: Int?, bourse: Boolean): Echelles {

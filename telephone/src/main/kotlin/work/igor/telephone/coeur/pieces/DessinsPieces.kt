@@ -40,6 +40,7 @@ import work.igor.telephone.meteo.Ciel
 import work.igor.telephone.meteo.IconeCiel
 import work.igor.telephone.meteo.IconeCielTrait
 import work.igor.telephone.meteo.SorteCiel
+import work.igor.telephone.meteo.mouille
 import work.igor.telephone.coeur.chiffres
 import work.igor.telephone.coeur.voile5
 import work.igor.telephone.coeur.voile6
@@ -89,7 +90,7 @@ fun PieceMeteo(p: PieceIgor, m: ContenuPiece.Meteo, g: GestesEcran, mot: MotPiec
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             m.heures.take(8).forEach { h ->
                 val s = Ciel.sorte(h.code, h.jour)
-                val pluie = s == SorteCiel.PLUIE || s == SorteCiel.ORAGE || s == SorteCiel.NEIGE
+                val pluie = s.mouille()
                 Column(Modifier.width(large), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(Instant.ofEpochMilli(h.t).atZone(ZoneId.systemDefault()).let { "${it.hour} h" }, style = txt.copy(fontSize = 12.5.sp, color = IgorColors.pale))
                     IconeCielTrait(s, 22.dp, if (pluie) IgorColors.bleu else IgorColors.texte)

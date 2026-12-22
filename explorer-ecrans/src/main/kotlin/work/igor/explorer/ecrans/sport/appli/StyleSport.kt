@@ -100,9 +100,9 @@ fun BarreSport(part: Float, modifier: Modifier = Modifier, couleur: Color = Tenu
 
 /** Une case de chiffre : l'intitulé en petites capitales, la valeur en Rubik et son unité en petit. */
 @Composable
-fun TuileChiffre(titre: String, valeur: String, modifier: Modifier = Modifier, couleur: Color = TeintesAppli.texte) {
+fun TuileChiffre(titre: String, valeur: String, modifier: Modifier = Modifier, couleur: Color = TeintesAppli.texte, marge: Dp = 11.dp) {
     val (v, u) = valeurEtUnite(valeur)
-    CaseMesure(titre, v, modifier, u, couleur)
+    CaseMesure(titre, v, modifier, u, couleur, marge = marge)
 }
 
 /**

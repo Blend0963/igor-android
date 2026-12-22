@@ -3,8 +3,8 @@ package work.igor.telephone.meteo
 import java.time.Instant
 import java.time.ZoneId
 
-/** Ce que l'icône du ciel dessine. */
-enum class SorteCiel { SOLEIL, LUNE, PEU_NUAGEUX, NUAGE, BROUILLARD, PLUIE, NEIGE, ORAGE }
+/** Ce que l'icône du ciel dessine : les quatorze ciels de la famille « Doux » (croquis 166). */
+enum class SorteCiel { SOLEIL, LUNE, PEU_NUAGEUX, PEU_NUAGEUX_NUIT, NUAGE, BROUILLARD, BRUINE, PLUIE, FORTE_PLUIE, PLUIE_NEIGE, NEIGE, GRELE, ORAGE, VENT }
 
 /** Les mots de la météo (codes WMO d'Open-Meteo, indice de l'air, pollens, polluants), en français. Pur. */
 object Ciel {
@@ -36,11 +36,16 @@ object Ciel {
 
     fun sorte(code: Int?, jour: Boolean = true): SorteCiel = when (code) {
         0 -> if (jour) SorteCiel.SOLEIL else SorteCiel.LUNE
-        1, 2 -> SorteCiel.PEU_NUAGEUX
+        // La nuit, des éclaircies sans soleil (le défaut d'avant le croquis 166).
+        1, 2 -> if (jour) SorteCiel.PEU_NUAGEUX else SorteCiel.PEU_NUAGEUX_NUIT
         45, 48 -> SorteCiel.BROUILLARD
-        in 51..67, in 80..82 -> SorteCiel.PLUIE
+        in 51..57 -> SorteCiel.BRUINE
+        65, 82 -> SorteCiel.FORTE_PLUIE
+        66, 67 -> SorteCiel.PLUIE_NEIGE
+        in 58..64, 80, 81 -> SorteCiel.PLUIE
         in 71..77, 85, 86 -> SorteCiel.NEIGE
-        in 95..99 -> SorteCiel.ORAGE
+        96, 99 -> SorteCiel.GRELE
+        in 95..98 -> SorteCiel.ORAGE
         else -> SorteCiel.NUAGE
     }
 

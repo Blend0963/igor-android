@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +45,7 @@ fun CodePad(
 ) {
     val view = LocalView.current
     Column(
-        Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding(),
+        Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas(),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Eye(72.dp)

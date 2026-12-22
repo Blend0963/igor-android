@@ -35,6 +35,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.Categorie
+import work.igor.commun.explorer.ModeCarte
+import work.igor.commun.explorer.ModeSport
 import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.Genres
@@ -115,7 +117,8 @@ fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: Loca
     }
     SectionMesLieux(etat, ici, mode)
     Section("Autour de vous")
-    GrilleCategories(categorie) { etat.ouvreCategorie(it) }
+    val modeCarte by etat.carte.mode.collectAsState()
+    GrilleCategories(categorie, modeCarte) { etat.ouvreCategorie(it) }
 
     val g = genre
     when {
@@ -224,13 +227,15 @@ fun SectionMesLieux(etat: ExplorerEtat, ici: PointGeo?, mode: ModeDeplacement) {
     }
 }
 
-/** Les douze tuiles, quatre par rang. */
+/** Les tuiles, quatre par rang : onze en Ville, douze en Sport (Randos). */
 @Composable
-fun GrilleCategories(choisie: Categorie?, onClick: (Categorie) -> Unit) {
+fun GrilleCategories(choisie: Categorie?, mode: ModeCarte, onClick: (Categorie) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Categorie.entries.chunked(4).forEach { rang ->
+        ModeSport.categoriesOffertes(mode).chunked(4).forEach { rang ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 rang.forEach { c -> TuileTeintee(c.nom, c.picto, hex(c.couleur), Modifier.weight(1f), choisie = c == choisie) { onClick(c) } }
+                // Le rang incomplet garde la largeur des autres tuiles.
+                repeat(4 - rang.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

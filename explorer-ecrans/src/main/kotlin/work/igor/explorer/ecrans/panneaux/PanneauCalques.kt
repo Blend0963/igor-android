@@ -4,10 +4,12 @@ import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,8 +27,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.Calque
+import work.igor.commun.explorer.FiltreTransports
+import work.igor.commun.explorer.ModeTransport
 import work.igor.commun.explorer.ReglagesCarte
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.basculeModeTransport
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
 import work.igor.explorer.ecrans.ui.Interrupteur
@@ -44,12 +49,17 @@ import work.igor.explorer.ecrans.ui.Texte
 @Suppress("UNUSED_PARAMETER")
 fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val r by etat.carte.reglages.collectAsState()
-    VueCalques(r, onCalque = etat.carte::bascule, onZoomCarrefour = etat.carte::zoomCarrefour, onSatellite = etat.carte::satellite)
+    val modes by etat.chercher.couche.modesTransport.collectAsState()
+    VueCalques(r, onCalque = etat.carte::bascule, onZoomCarrefour = etat.carte::zoomCarrefour, onSatellite = etat.carte::satellite,
+        modes = modes, onMode = { etat.basculeModeTransport(it) })
 }
 
 /** Le panneau seul, sans état (captures). */
 @Composable
-fun VueCalques(r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarrefour: (Boolean) -> Unit = {}, onSatellite: (Boolean) -> Unit = {}) {
+fun VueCalques(
+    r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarrefour: (Boolean) -> Unit = {}, onSatellite: (Boolean) -> Unit = {},
+    modes: Set<ModeTransport> = FiltreTransports.TOUT, onMode: (ModeTransport) -> Unit = {},
+) {
     TitrePanneau("Calques")
     // Le fond (12 décembre 2026) : la vue satellite, juste au-dessus des calques ; gardée d'une ouverture à l'autre.
     Section("Le fond")
@@ -60,9 +70,13 @@ fun VueCalques(r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarr
     Groupe {
         // En Sport (croquis 148), sentiers, pistes et relief sont toujours montrés, le trafic caché : leurs lignes
         // disent ce que la carte montre et ne changent rien ; la Ville rend les choix de l'utilisateur.
-        Calque.entries.forEachIndexed { i, c ->
+        val offerts = work.igor.commun.explorer.ModeSport.calquesOfferts(r.mode)
+        offerts.forEachIndexed { i, c ->
             val force = sport && (c in work.igor.commun.explorer.ModeSport.CALQUES || c in work.igor.commun.explorer.ModeSport.CACHES)
             LigneReglage(pictoDe(c), c.nom, c.detail, c in montres, i == 0) { if (!force) onCalque(c, it) }
+            // Croquis 162 : les modes montrés (le même réglage que dans Lieux), sous le calque allumé ; le filet de la
+            // ligne suivante les sépare de la suite.
+            if (c == Calque.TRANSPORTS && c in montres) PucesModesTransport(modes, onMode)
         }
     }
     if (sport) Texte("Mode Sport : sentiers, pistes et relief toujours montrés, trafic caché.", Couleurs.pale, 12.sp, Modifier.padding(start = 4.dp, top = 8.dp))

@@ -98,6 +98,58 @@ class DepartsSportTest {
         assertFalse(StyleDepartsSport.calques(null, emptySet()).first { "\"sport-departs\"" in it }.contains("[\"==\",[\"get\",\"d\"]"))
     }
 
+    private fun calquesLus(filtre: FamilleSport? = null, faites: Set<String> = emptySet()) =
+        StyleDepartsSport.calques(filtre, faites).associate { c ->
+            val o = Json.parseToJsonElement(c).jsonObject
+            o["id"]!!.jsonPrimitive.content to o
+        }
+
+    private fun JsonObject.layout(nom: String) = this["layout"]!!.jsonObject[nom]
+
+    @Test fun `plus de pastille ronde ni d'etoile, des epingles ancrees en bas`() {
+        val c = calquesLus()
+        assertTrue(c.values.none { it["type"]!!.jsonPrimitive.content == "circle" })
+        assertTrue(c.values.none { "★" in it.toString() })
+        for (id in listOf("sport-groupes", "sport-departs", "sport-moi-groupes", "sport-moi-departs")) {
+            val l = c.getValue(id)
+            assertEquals(id, "symbol", l["type"]!!.jsonPrimitive.content)
+            assertEquals(id, "bottom", l.layout("icon-anchor")!!.jsonPrimitive.content)
+            assertEquals(id, "true", l.layout("icon-allow-overlap")!!.jsonPrimitive.content)
+            // La plus au sud (la plus basse à l'écran) passe devant.
+            assertEquals(id, "viewport-y", l.layout("symbol-z-order")!!.jsonPrimitive.content)
+        }
+    }
+
+    @Test fun `les noms des images d'epingle sont stables`() {
+        assertEquals("sport-epingle-course-1", StyleDepartsSport.nomEpingle("course", true))
+        assertEquals("sport-epingle-kayak-0", StyleDepartsSport.nomEpingle("kayak", false))
+        assertEquals(VELO to true, StyleDepartsSport.epingleDe("sport-epingle-velo-1"))
+        assertEquals(null, StyleDepartsSport.epingleDe("sport-epingle-natation-1"))
+        assertEquals("sport-groupe-1-anneau-c8r0v0s0k0", StyleDepartsSport.nomGroupe("anneau-c8r0v0s0k0", true))
+        assertEquals(listOf(COURSE to 8) to false, StyleDepartsSport.groupeDe("sport-groupe-0-anneau-c8r0v0s0k0"))
+        assertEquals(null, StyleDepartsSport.groupeDe("anneau-c8r0v0s0k0"))
+        assertEquals(null, StyleDepartsSport.groupeDe("sport-groupe-0-autre"))
+    }
+
+    @Test fun `l'image d'un depart suit sa famille et s'il est fait, mes seances sont toujours faites`() {
+        val c = calquesLus(faites = setOf("osm-r42"))
+        val tuiles = c.getValue("sport-departs").layout("icon-image").toString()
+        assertTrue("sport-epingle-" in tuiles && "osm-r42" in tuiles && "\"-1\"" in tuiles && "\"-0\"" in tuiles)
+        assertEquals("[\"concat\",\"sport-epingle-\",[\"get\",\"d\"],\"-1\"]", c.getValue("sport-moi-departs").layout("icon-image").toString())
+    }
+
+    @Test fun `un groupe porte son nombre dans la tete, sans badge decale`() {
+        val c = calquesLus()
+        for ((id, or) in listOf("sport-groupes" to "0", "sport-moi-groupes" to "1")) {
+            val l = c.getValue(id)
+            assertTrue(id, l.layout("icon-image").toString().startsWith("[\"concat\",\"sport-groupe-$or-\","))
+            assertTrue(id, "point_count" in l.layout("text-field").toString())
+            assertEquals(id, "center", l.layout("text-anchor")!!.jsonPrimitive.content)
+            assertTrue(id, "-translate" !in l.toString())
+        }
+        assertFalse("sport-moi-groupes-nombre" in c)
+    }
+
     @Test fun `les sources`() {
         val s = StyleDepartsSport.sources("https://igor.exemple/site/app/geo/").toMap()
         val v = Json.parseToJsonElement(s.getValue(StyleDepartsSport.SOURCE)).jsonObject

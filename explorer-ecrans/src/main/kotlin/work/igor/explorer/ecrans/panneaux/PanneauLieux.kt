@@ -39,12 +39,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import work.igor.commun.explorer.Autour
 import work.igor.commun.explorer.Distance
 import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.FiltreTransports
+import work.igor.commun.explorer.ModeTransport
 import work.igor.commun.explorer.FiltreAutour
 import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.Genres
 import work.igor.commun.explorer.LieuVu
 import work.igor.commun.explorer.ModeDeplacement
 import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.basculeModeTransport
 import work.igor.explorer.ecrans.etat.autourDeMoi
 import work.igor.explorer.ecrans.etat.basculeFamille
 import work.igor.explorer.ecrans.etat.filtreAutour
@@ -92,12 +95,17 @@ fun PanneauLieux(etat: ExplorerEtat, ctx: ContexteExplorer) {
             Picto("chevron-right", Couleurs.pale, 18.dp)
         }
     }
-    VueFamilles(eteintes, onFamille = { f, on -> etat.basculeFamille(f, on) }, onTout = { etat.toutesLesFamilles(it) })
+    val modes by etat.chercher.couche.modesTransport.collectAsState()
+    VueFamilles(eteintes, onFamille = { f, on -> etat.basculeFamille(f, on) }, onTout = { etat.toutesLesFamilles(it) },
+        modes = modes, onMode = { etat.basculeModeTransport(it) })
 }
 
 /** Les cases des familles (sans état : captures). */
 @Composable
-fun VueFamilles(eteintes: Set<Famille>, onFamille: (Famille, Boolean) -> Unit, onTout: (Boolean) -> Unit) {
+fun VueFamilles(
+    eteintes: Set<Famille>, onFamille: (Famille, Boolean) -> Unit, onTout: (Boolean) -> Unit,
+    modes: Set<ModeTransport> = FiltreTransports.TOUT, onMode: (ModeTransport) -> Unit = {},
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Section("Lieux sur la carte", Modifier.weight(1f))
         LienTexte(if (eteintes.isEmpty()) "Tout masquer" else "Tout afficher") { onTout(eteintes.isNotEmpty()) }
@@ -111,6 +119,8 @@ fun VueFamilles(eteintes: Set<Famille>, onFamille: (Famille, Boolean) -> Unit, o
                 Texte(f.nom, Couleurs.texte, 15.sp, Modifier.weight(1f), FontWeight.Medium)
                 Interrupteur(f !in eteintes, f.nom, { onFamille(f, it) })
             }
+            // Croquis 162 : les modes montrés, sous la case « Transports » cochée.
+            if (f == Famille.TRANSPORT && f !in eteintes) PucesModesTransport(modes, onMode)
             if (i < Famille.entries.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Teintes.lisere))
         }
     }

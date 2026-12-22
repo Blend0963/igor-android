@@ -32,7 +32,7 @@ import kotlin.math.min
  */
 class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMetrics.density, imposee: BudgetImages.Echelles? = null) {
     /** [imposee] : les finesses tenues dans la mémoire permise ([BudgetImages]) ; sinon la densité, bornée. */
-    val echelle = imposee?.principale ?: min(max(densite, 1f), 2.5f)
+    val echelle = imposee?.principale ?: min(max(densite, 1f), BudgetImages.PLAFOND)
     private val echelleBourse = imposee?.bourse ?: min(echelle, 2f)
     private val barlow: Typeface = police(R.font.barlow_regular)
     private val barlowMoyen: Typeface = police(R.font.barlow_medium)
@@ -142,7 +142,7 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
             val largeurPaire = tempP.measureText(t) + if (avecCiel) ic + px(2f) else 0f
             var xp = cx - largeurPaire / 2
             val yLigne = top + px(17f * k)
-            if (avecCiel) { CielWidget.dessine(c, sorte!!, xp, yLigne + (icone - ic) / 2, ic, if (alerte != null) melange(alerte, CARTE2, 0.12f) else CARTE2); xp += ic + px(2f) }
+            if (avecCiel) { CielWidget.dessine(c, sorte!!, xp, yLigne + (icone - ic) / 2, ic, if (alerte != null) melange(alerte, CARTE2, 0.12f) else CARTE2, dp = ic / px(1f)); xp += ic + px(2f) }
             c.drawText(t, xp, yLigne + icone * 0.78f, tempP)
             // La pluie : une barre pâle si rien n'est attendu, bleue et d'autant plus large que la pluie est forte.
             val f = (e.pluie / 4.0).coerceIn(0.0, 1.0).toFloat()
