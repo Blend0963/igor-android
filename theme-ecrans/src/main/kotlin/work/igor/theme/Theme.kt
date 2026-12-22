@@ -198,12 +198,13 @@ fun Modifier.verre(rayon: Dp = 20.dp, allume: Color? = null, matiere: Matiere = 
             // Les petites pièces (pastilles, boutons ronds) ont des ombres plus courtes que les cartes.
             val k = (size.minDimension / 64.dp.toPx()).coerceIn(0.45f, 1f)
             if (allume == null) {
-                ombrePortee(Matiere.sombre, 6.dp.toPx() * k, 6.dp.toPx() * k, 14.dp.toPx() * k, r)
+                // Comme en CSS, la première ombre listée (la sombre) passe au-dessus : la claire se peint d'abord.
                 ombrePortee(matiere.lumiere, -5.dp.toPx() * k, -5.dp.toPx() * k, 12.dp.toPx() * k, r)
+                ombrePortee(Matiere.sombre, 6.dp.toPx() * k, 6.dp.toPx() * k, 14.dp.toPx() * k, r)
             } else clipPath(contour(r), ClipOp.Difference) {
                 // La plaque est translucide : ni l'ombre ni la lueur ne doivent se voir à travers elle.
-                ombrePortee(Color.Black.copy(alpha = 0.70f), 0f, 16.dp.toPx() * k, 30.dp.toPx() * k, r, retrait = 14.dp.toPx() * k)
                 ombrePortee(allume.copy(alpha = 0.55f), 0f, 0f, 26.dp.toPx() * k, r, retrait = 8.dp.toPx() * k)
+                ombrePortee(Color.Black.copy(alpha = 0.70f), 0f, 16.dp.toPx() * k, 30.dp.toPx() * k, r, retrait = 14.dp.toPx() * k)
             }
         }
         .clip(forme)
