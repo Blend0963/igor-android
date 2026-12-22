@@ -120,16 +120,14 @@ class DepartsSportTest {
         }
     }
 
-    @Test fun `sans discipline choisie les epingles sont neutres, la choisie est orange, les faites restent dorees`() {
-        // Croquis 175, planche G : « orange pour la discipline choisie, neutres pour les autres ».
-        val tout = calquesLus(null, setOf("osm-r1")).getValue("sport-departs").layout("icon-image").toString()
-        assertTrue(tout, "\"-n\"" in tout)
-        assertFalse(tout, "\"-0\"" in tout)
-        assertTrue(tout, "\"-1\"" in tout)
-        val velo = calquesLus(VELO, setOf("osm-r1")).getValue("sport-departs").layout("icon-image").toString()
-        assertTrue(velo, "\"-0\"" in velo)
-        assertFalse(velo, "\"-n\"" in velo)
-        assertTrue(velo, "\"-1\"" in velo)
+    @Test fun `les epingles restent orange avec ou sans discipline choisie, les faites dorees`() {
+        // L'épingle neutre du croquis 175 existe (image), mais ne sert pas tant que le filtre masque les autres familles.
+        for (filtre in listOf(null, VELO)) {
+            val lu = calquesLus(filtre, setOf("osm-r1")).getValue("sport-departs").layout("icon-image").toString()
+            assertTrue(lu, "\"-0\"" in lu)
+            assertFalse(lu, "\"-n\"" in lu)
+            assertTrue(lu, "\"-1\"" in lu)
+        }
         // Mes séances sont toujours faites.
         val moi = calquesLus().getValue("sport-moi-departs").layout("icon-image").toString()
         assertTrue(moi, "\"-1\"" in moi)

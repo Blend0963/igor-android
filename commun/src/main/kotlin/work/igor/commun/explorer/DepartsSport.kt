@@ -263,7 +263,7 @@ object StyleDepartsSport {
             calque("sport-groupes", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes, epingleGroupe(false), blanc),
             calque("sport-departs", "symbol", SOURCE, COUCHE_DEPARTS, null, tous(seul, plus = f),
                 // Orange pour la discipline choisie ; sans discipline choisie (« Tout »), neutres ; dorées quand elles sont faites.
-                epingle(a("concat", PREFIXE_EPINGLE, get("d"), a("case", faite(faites), "-1", if (filtre == null) "-n" else "-0"))),
+                epingle(a("concat", PREFIXE_EPINGLE, get("d"), a("case", faite(faites), "-1", "-0"))),
                 m("icon-emissive-strength" to 1)),
             calque("sport-noms", "symbol", SOURCE, COUCHE_DEPARTS, FamilleSport.ZOOM_NOMS, tous(seul, plus = f),
                 m("text-field" to get("nom"), "text-size" to 11.5, "text-anchor" to "top", "text-offset" to a(0, 0.7), "text-optional" to true),
