@@ -228,7 +228,9 @@ fun SettingsView(
             )
 
             Spacer(Modifier.height(20.dp))
-            Groupe {
+            // Sans aucune de ces pages (une tablette, un autoradio), pas de carte vide.
+            if (listOf(actions.onBoards, actions.onDevices, actions.onReglages, actions.onApis, actions.onReglagesCoeur, actions.onModelesIa, actions.onMaj,
+                    actions.onMontre, actions.onTrajets, actions.onAbilities).any { it != null }) Groupe {
             actions.onBoards?.let { LigneAction("Tableaux", it) }
             actions.onDevices?.let { LigneAction("Appareils", it) }
             actions.onReglages?.let { LigneAction("Réglages d'Igor", it) }
