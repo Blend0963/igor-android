@@ -51,7 +51,7 @@ sealed interface Option {
 
 /** Where a list goes on the sheet (croquis 53). */
 enum class Layout {
-    /** A line with its value, opening its own page (« Effet · aucun › »). */
+    /** A line with its value, opening its own page (« Ambiances · aucun › »). */
     Page,
     /** Short (five at most): left on the main page, side by side. */
     Inline,
@@ -135,7 +135,7 @@ fun kelvinColor(kelvin: Double): Long {
 /** How a tile looks for this state (null: the entity is not in the house). */
 /**
  * The colour a lit tile takes (croquis 54, choix B, as the site): a lamp its
- * own, the others their kind's (media violet, fans cyan, switches amber,
+ * own, the others their kind's (media violet, fans teal as croquis 175, switches amber,
  * covers and vacuums green, the rest blue). Null: not lit.
  */
 fun tileColour(spec: TileSpec, s: EntityState?, look: TileLook): Long? {
@@ -145,7 +145,8 @@ fun tileColour(spec: TileSpec, s: EntityState?, look: TileLook): Long? {
     return when (domain) {
         "light" -> IGOR_WHITE
         "media_player", "remote" -> 0xFFB48CE0
-        "fan", "humidifier", "climate" -> 0xFF59D0E0
+        "fan" -> 0xFF4FC8BD
+        "humidifier", "climate" -> 0xFF59D0E0
         "switch", "input_boolean", "automation", "siren" -> 0xFFE0A33A
         "cover", "vacuum", "valve", "lock" -> 0xFF5CC28F
         else -> 0xFF6CC4F5
@@ -324,7 +325,7 @@ fun optionsFor(s: EntityState, spec: TileSpec? = null, others: (String) -> Entit
                 })
             }
             val effects = s.strings("effect_list").take(MAX_CHOICES)
-            if (effects.isNotEmpty()) add(Option.Choices("Effet", effects.map { e ->
+            if (effects.isNotEmpty()) add(Option.Choices("Ambiances", effects.map { e ->
                 Choice(e, s.text("effect") == e, ServiceCall("light.turn_on", id, data("effect" to e), Aim("on", mapOf("effect" to JsonPrimitive(e)))))
             }, none = "aucun"))
         }

@@ -14,6 +14,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -91,7 +94,8 @@ class Matiere(val fond: Color, val bosseHaut: Color, val bosseBas: Color, val cr
         internal val sombre get() = ombre
     }
     /** Le dégradé du relief, du coin éclairé (haut gauche) au coin à l'ombre. */
-    val bosse: Brush get() = Brush.linearGradient(listOf(bosseHaut, bosseBas))
+    /** Le dégradé du relief, à 145° comme `--bosse` du croquis 175 (et non d'un coin à l'autre). */
+    val bosse: Brush get() = degradeEnBiais(145f, bosseHaut, bosseBas)
 }
 
 /** Le pinceau uni du fond d'un écran. Pour le fond complet, avec ses deux lueurs, voir [fondIgor]. */
@@ -118,8 +122,16 @@ fun Modifier.fondIgor(matiere: Matiere, large: Boolean = false): Modifier = draw
     }
 }
 
-/** Un palier par pixel de flou (entre 7 et 21) : assez fin pour qu'aucune marche ne se voie, même sur fond clair. */
-private fun nombreDePaliers(flouPx: Float): Int = flouPx.toInt().coerceIn(7, 21)
+/** Un dégradé linéaire à l'angle CSS [degres] (0° vers le haut, 90° vers la droite), de bord à bord comme en CSS. */
+fun degradeEnBiais(degres: Float, debut: Color, fin: Color): Brush = object : ShaderBrush() {
+    override fun createShader(size: Size): Shader {
+        val a = Math.toRadians(degres.toDouble())
+        val vx = kotlin.math.sin(a).toFloat(); val vy = -kotlin.math.cos(a).toFloat()
+        val demi = (kotlin.math.abs(vx) * size.width + kotlin.math.abs(vy) * size.height) / 2
+        val c = Offset(size.width / 2, size.height / 2)
+        return LinearGradientShader(Offset(c.x - vx * demi, c.y - vy * demi), Offset(c.x + vx * demi, c.y + vy * demi), listOf(debut, fin))
+    }
+}
 
 /**
  * Une ombre portée dessinée sans flou, aux cotes d'une ombre CSS : décalage ([dx], [dy]), [flou], et [retrait] (l'ombre
@@ -127,7 +139,7 @@ private fun nombreDePaliers(flouPx: Float): Int = flouPx.toInt().coerceIn(7, 21)
  * flou / 2, donnent le même fondu, traîne comprise.
  */
 private fun DrawScope.ombrePortee(c: Color, dx: Float, dy: Float, flou: Float, rayon: Float, retrait: Float = 0f) {
-    val n = nombreDePaliers(flou)
+    val n = ThemeIgor.nombreDePaliers(flou, c.alpha.toDouble())
     val part = c.copy(alpha = c.alpha / n)
     for (q in ThemeIgor.paliersCloche(n)) {
         val g = flou / 2 * q.toFloat() - retrait
@@ -199,7 +211,7 @@ fun Modifier.creux(rayon: Dp = 20.dp, matiere: Matiere = Matiere.Igor): Modifier
         val k = (size.minDimension / 40.dp.toPx()).coerceIn(0.3f, 1f)
         // Un anneau décalé, dont seul le bord qui rentre dans la forme se voit : l'ombre intérieure, en paliers.
         fun dedans(c: Color, decalage: Float, flou: Float) {
-            val n = nombreDePaliers(flou)
+            val n = ThemeIgor.nombreDePaliers(flou, c.alpha.toDouble())
             val part = c.copy(alpha = c.alpha / n)
             val e = size.maxDimension
             for (q in ThemeIgor.paliersCloche(n)) {
