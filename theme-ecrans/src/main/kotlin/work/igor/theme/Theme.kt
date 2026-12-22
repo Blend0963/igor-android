@@ -118,16 +118,13 @@ fun Modifier.fondIgor(matiere: Matiere, large: Boolean = false): Modifier = draw
     }
 }
 
-/** Un palier par pixel de flou (entre 7 et 21) : assez fin pour qu'aucune marche ne se voie, même sur fond clair. */
-private fun nombreDePaliers(flouPx: Float): Int = flouPx.toInt().coerceIn(7, 21)
-
 /**
  * Une ombre portée dessinée sans flou, aux cotes d'une ombre CSS : décalage ([dx], [dy]), [flou], et [retrait] (l'ombre
  * part d'une forme rentrée d'autant). Des rectangles arrondis de même poids, posés sur une cloche de Gauss d'écart-type
  * flou / 2, donnent le même fondu, traîne comprise.
  */
 private fun DrawScope.ombrePortee(c: Color, dx: Float, dy: Float, flou: Float, rayon: Float, retrait: Float = 0f) {
-    val n = nombreDePaliers(flou)
+    val n = ThemeIgor.nombreDePaliers(flou, c.alpha.toDouble())
     val part = c.copy(alpha = c.alpha / n)
     for (q in ThemeIgor.paliersCloche(n)) {
         val g = flou / 2 * q.toFloat() - retrait
@@ -199,7 +196,7 @@ fun Modifier.creux(rayon: Dp = 20.dp, matiere: Matiere = Matiere.Igor): Modifier
         val k = (size.minDimension / 40.dp.toPx()).coerceIn(0.3f, 1f)
         // Un anneau décalé, dont seul le bord qui rentre dans la forme se voit : l'ombre intérieure, en paliers.
         fun dedans(c: Color, decalage: Float, flou: Float) {
-            val n = nombreDePaliers(flou)
+            val n = ThemeIgor.nombreDePaliers(flou, c.alpha.toDouble())
             val part = c.copy(alpha = c.alpha / n)
             val e = size.maxDimension
             for (q in ThemeIgor.paliersCloche(n)) {
