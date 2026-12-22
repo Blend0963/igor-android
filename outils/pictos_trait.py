@@ -15,6 +15,7 @@ TABLE = {
     "Controle": "d-controle", "Voiture": "c-voiture", "Vehicule": "c-voiture", "Gps": "d-cible", "Cloche": "cloche",
     "Demarrage": "d-demarrage", "Ecran": "ecran", "Liste": "d-liste", "Info": "d-info", "Horloge": "d-horloge", "Retour": "d-retour",
     "Navigateur": "d-globe", "Boutique": "d-sac", "Coche": "coche", "Fermer": "croix", "Developpeur": "d-android", "Liaison": "d-obd",
+    "Reglages": "d-roue", "Distribution": "d-roue",
     # Les boutons de la Route guidée (TracesRoute) et les pictogrammes de la page Igor (TraceIgor).
     "Route.CHERCHER": "c-loupe", "Route.MAISON": "maison", "Route.POMPE": "c-pompe", "Route.ETAPE": "c-etape", "Route.ROUTE": "c-trajet",
     "Route.VOIX": "son", "Route.STOP": "c-stop", "Route.MICRO": "micro", "Route.EFFACER": "croix", "Route.PLUIE": "pluie",

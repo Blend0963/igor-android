@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import androidx.compose.ui.draw.drawBehind
 import work.igor.theme.verre
 import work.igor.frise.*
 
@@ -492,7 +493,8 @@ private fun CarteMessages(v: Vue, modifier: Modifier) {
 /** Croquis 57, planche 16 : toutes les applications de l'autoradio, et le retour. */
 @Composable
 internal fun EcranPlus(v: Vue) {
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
+    // Croquis 172, planche D (« .d-plus ») : cinq colonnes, trois rangées, 12 autour, 10 entre deux.
+    BoxWithConstraints(Modifier.fillMaxSize().padding(MARGE_ECRAN)) {
         val hauteur = ((maxHeight - 20.dp) / 3).coerceAtLeast(CIBLE)
         val tuiles: List<Pair<ApplicationVue?, String>> =
             listOf<Pair<ApplicationVue?, String>>(null to "Téléphone") + v.reglages.applications.map { it to it.nom } +
@@ -504,16 +506,35 @@ internal fun EcranPlus(v: Vue) {
                     for ((a, nom) in rang) {
                         val m = Modifier.weight(1f).fillMaxHeight()
                         when {
-                            a != null -> Tuile(nom, m, icone(a.genre), centre = true) { v.geste(GesteAutoradio.OuvrirApplication(a.id)) }
-                            nom == "Retour" -> Tuile(nom, m, Icone.Retour, centre = true) { v.etat.plus = false }
-                            nom == ANCIEN_ACCUEIL -> Tuile(nom, m, Icone.Ecran, centre = true) { v.geste(GesteAutoradio.AncienAccueil) }
-                            else -> Tuile(nom, m, Icone.Telephone, centre = true) { v.geste(GesteAutoradio.OuvrirTelephone) }
+                            a != null -> TuilePlus(nom, m, icone(a.genre)) { v.geste(GesteAutoradio.OuvrirApplication(a.id)) }
+                            nom == "Retour" -> TuilePlus(nom, m, Icone.Retour, retour = true) { v.etat.plus = false }
+                            nom == ANCIEN_ACCUEIL -> TuilePlus(nom, m, Icone.Ecran) { v.geste(GesteAutoradio.AncienAccueil) }
+                            else -> TuilePlus(nom, m, Icone.Telephone) { v.geste(GesteAutoradio.OuvrirTelephone) }
                         }
                     }
                     repeat(5 - rang.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
+    }
+}
+
+/**
+ * Une tuile de la grille « Plus » (« .d-plus .d-b ») : du verre de bouton (rayon 20), le pictogramme clair de 34, le
+ * nom (17). « Retour » : sans fond, un liseré en tirets, en pâle.
+ */
+@Composable
+private fun TuilePlus(nom: String, modifier: Modifier, icone: Icone, retour: Boolean = false, onClick: () -> Unit) {
+    val fond = if (retour) Modifier.drawBehind {
+        drawRoundRect(
+            Color.White.copy(alpha = 0.18f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+        )
+    } else Modifier.verreBouton(20.dp)
+    val k = if (retour) Couleurs.pale else Couleurs.texte
+    Column(modifier.then(fond).cible(nom, onClick = onClick).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Picto(icone, k, 34.dp)
+        Texte(nom, 17, k, FontWeight.Medium, lignes = 2, centre = true, modifier = Modifier.padding(top = 12.dp))
     }
 }
 
