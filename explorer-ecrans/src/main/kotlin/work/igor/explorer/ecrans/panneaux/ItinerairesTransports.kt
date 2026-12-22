@@ -185,7 +185,8 @@ internal fun FriseTransports(pas: List<PasFrise>, deplies: Set<Int> = emptySet()
                             p.pastille?.let { Spacer(Modifier.width(6.dp)); PastilleLigne(it) }
                         }
                         Spacer(Modifier.width(12.dp))
-                        Chiffres(p.heure, Couleurs.pale, 13.5.sp)
+                        // L'heure reste à la hauteur du nom (sa ligne de 20,15 dp), même quand une pastille grandit la rangée.
+                        Box(Modifier.align(Alignment.Top).height(20.15.dp), contentAlignment = Alignment.Center) { Chiffres(p.heure, Couleurs.pale, 13.5.sp) }
                     }
                     if (p.detail.isNotBlank()) Texte(p.detail, Couleurs.pale, 12.5.sp, lignes = 2, hauteurLigne = 16.875.sp)
                     if (t != null && t.resume.isNotBlank()) {

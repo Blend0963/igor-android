@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.panneaux
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
 import work.igor.theme.verre
 import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.Teintes
@@ -167,12 +169,13 @@ internal fun CompteARebours(secondes: Int, libelle: String?, onAttendre: () -> U
         Picto("timer-sand", ambre, 21.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.Bottom) {
+            // Mesuré contre le croquis 175 (« e-cr ») : la phrase 2 dp plus haut, le nom du choix 1 dp plus bas.
+            Row(Modifier.offset(y = (-2).dp), verticalAlignment = Alignment.Bottom) {
                 Texte("Départ dans ", Couleurs.texte, 15.sp, Modifier.alignByBaseline(), FontWeight.Medium, lignes = 1)
                 Chiffres("$secondes", ambre, 16.sp, Modifier.alignByBaseline())
                 Texte(" s", Couleurs.texte, 15.sp, Modifier.alignByBaseline(), FontWeight.Medium, lignes = 1)
             }
-            libelle?.let { l -> Texte(l, Couleurs.pale, 12.5.sp, lignes = 1) }
+            libelle?.let { l -> Texte(l, Couleurs.pale, 12.5.sp, Modifier.offset(y = 1.dp), lignes = 1) }
         }
         Texte("Attendre", Couleurs.texte, 14.sp, poids = FontWeight.Medium)
     }
@@ -183,7 +186,7 @@ internal fun CompteARebours(secondes: Int, libelle: String?, onAttendre: () -> U
 internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnuler: () -> Unit, onPartir: () -> Unit, libelle: String = "Partir") {
     // Croquis 172, « e-bts » : « Annuler » neutre, « Partir » est LE bouton plein (ambre) de l'écran.
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Bouton("Annuler", onClick = onAnnuler)
+        Bouton("Annuler", Modifier.widthIn(min = 100.3.dp), onClick = onAnnuler)   // la largeur du croquis (« e-b », 100,3 dp)
         val texte = if (departDans != null) "$libelle · $departDans s" else libelle
         if (partirPossible) Bouton(texte, Modifier.weight(1f), "directions", plein = true, onClick = onPartir)
         else Row(Modifier.weight(1f).height(54.dp).verre(27.dp),

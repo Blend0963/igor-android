@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.ligneDe
 import work.igor.explorer.ecrans.ui.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -59,7 +60,7 @@ fun piedPanneau(p: Panneau, etat: ExplorerEtat): (@Composable () -> Unit)? = whe
 fun TitrePanneau(t: String, dessous: androidx.compose.ui.unit.Dp = 0.dp, surLaLigne: Boolean = false, aDroite: (@Composable () -> Unit)? = null) {
     // [surLaLigne] : ce qui est à droite est un texte, posé sur la ligne de base du titre (« align-items:baseline »).
     Row(Modifier.fillMaxWidth().padding(bottom = dessous), verticalAlignment = Alignment.CenterVertically) {
-        Texte(t, Couleurs.texte, 24.sp, Modifier.weight(1f).then(if (surLaLigne) Modifier.alignByBaseline() else Modifier), espacement = (-0.24).sp, lignes = 1, hauteurLigne = 27.6.sp)
+        Texte(t, Couleurs.texte, 24.sp, Modifier.weight(1f).then(if (surLaLigne) Modifier.alignByBaseline() else Modifier).ligneDe(27.6.dp), espacement = (-0.24).sp, lignes = 1, hauteurLigne = 27.6.sp)
         // Sa cible tactile déborde : la ligne garde la hauteur du titre.
         if (surLaLigne) Box(Modifier.alignByBaseline().deborde(48.dp)) { aDroite?.invoke() } else aDroite?.invoke()
     }

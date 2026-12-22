@@ -47,7 +47,7 @@ fun ConfirmeArret(onContinuer: () -> Unit, onArreter: () -> Unit) {
             layout(p.width, c.maxHeight) { p.place(0, minOf(c.maxHeight * 338 / 892 - 22.dp.roundToPx(), c.maxHeight - p.height).coerceAtLeast(0)) }
         }.padding(22.dp).widthIn(max = 420.dp).fillMaxWidth()
             // « 0 40px 70px -20px #000 » : l'ombre sous la boîte (opaque : rien à découper), sans flou.
-            .drawBehind { ombreEnPaliers(Color.Black, 40.dp.toPx(), 70.dp.toPx(), -20.dp.toPx(), 28.dp.toPx()) }.clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF2A2C30), Color(0xFF1A1B1D))))
+            .drawBehind { ombreEnDegrades(Color.Black, 40.dp.toPx(), 70.dp.toPx(), -20.dp.toPx(), 28.dp.toPx()) }.clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF2A2C30), Color(0xFF1A1B1D))))
             .border(1.dp, Color.White.copy(alpha = .12f), forme).drawBehind { refletDuHaut(forme, Color.White.copy(alpha = .08f), 1.dp.toPx()) }.clickable(remember { MutableInteractionSource() }, indication = null) {}
             .padding(start = 23.dp, end = 23.dp, top = 23.dp, bottom = 21.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

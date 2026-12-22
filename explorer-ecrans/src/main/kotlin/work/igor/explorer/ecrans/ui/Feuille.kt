@@ -1,5 +1,10 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
@@ -138,7 +143,7 @@ private fun FeuilleOpaque(onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifie
         modifier.offset { IntOffset(0, decalage.floatValue.roundToInt()) }
             .fillMaxWidth().heightIn(max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
             // L'ombre de la feuille sur la carte, vers le haut (« 0 -24px 50px rgba(0,0,0,.5) »), en paliers.
-            .drawBehind { ombreEnPaliers(Color.Black.copy(alpha = 0.5f), -24.dp.toPx(), 50.dp.toPx(), 0f, 28.dp.toPx()) }
+            .drawBehind { ombreEnDegrades(Color.Black.copy(alpha = 0.5f), -24.dp.toPx(), 50.dp.toPx(), 0f, 28.dp.toPx()) }
             .clip(forme).background(Brush.verticalGradient(FondFeuille))
             // Le filet du haut (blanc à 12 %), qui suit les coins et s'éteint dès qu'il descend.
             .border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f), 1f to Color.Transparent, endY = 28.dp.value * densite), forme)
@@ -148,19 +153,34 @@ private fun FeuilleOpaque(onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifie
             Modifier.fillMaxWidth()
                 .draggable(rememberDraggableState { geste.tire(it) }, Orientation.Vertical, onDragStopped = { geste.lache(it) })
                 .clickable(role = Role.Button, onClick = { ferme() }).semantics { contentDescription = "Fermer le panneau" }
-                .padding(top = 9.dp, bottom = 12.dp).zIndex(1f),
+                .padding(top = 10.dp, bottom = 12.dp).zIndex(1f),   // 1 dp de filet (« border-top ») puis 9 dp, comme au croquis
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.2f))) }
         // Le défilement rogne ce qui dépasse : il remonte de [AIR_OMBRES] sous la poignée (qui reste au-dessus, pour le
         // doigt), et son contenu redescend d'autant. Rien ne bouge, et l'ombre d'un relief placé tout en haut n'est plus coupée net.
+        val defile = rememberScrollState()
         Column(Modifier.weight(1f, fill = false)
             .layout { m, c ->
                 val d = AIR_OMBRES.roundToPx()
                 val p = m.measure(if (c.hasBoundedHeight) c.copy(maxHeight = c.maxHeight + d) else c)
                 layout(p.width, (p.height - d).coerceAtLeast(0)) { p.place(0, -d) }
             }
-            .verticalScroll(rememberScrollState())
+            // Avec un pied, ce qui continue dessous s'efface en fondu au lieu d'être coupé net au ras du pied.
+            .then(if (pied == null) Modifier else Modifier.fonduDuBas(defile))
+            .verticalScroll(defile)
             .padding(start = 16.dp, top = AIR_OMBRES, end = 16.dp, bottom = if (pied == null) 16.dp else 10.dp)) { contenu() }
         pied?.let { p -> Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { p() } }
     }
 }
+
+/** Tant que le contenu continue sous le bord (il défile), ses 28 derniers dp s'effacent en fondu : rien n'est coupé net. */
+private fun Modifier.fonduDuBas(defile: androidx.compose.foundation.ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = if (defile.canScrollForward) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+    .drawWithContent {
+        drawContent()
+        if (defile.canScrollForward) {
+            val h = 28.dp.toPx()
+            drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - h, endY = size.height),
+                Offset(0f, size.height - h), Size(size.width, h), blendMode = BlendMode.DstIn)
+        }
+    }

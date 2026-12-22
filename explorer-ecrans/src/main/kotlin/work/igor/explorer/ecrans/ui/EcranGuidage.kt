@@ -55,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -132,7 +133,8 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
         val frise = rememberFriseTrajet(etat, geo)
         val onPoint = touchePoint(etat, frise)
         Column(haut.widthIn(max = if (large) 330.dp else 520.dp)) {
-            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.masqueLaCarte(o, "bandeau"), chemin, compact = large, vive = vive)
+            // Dessiné après ses voisins (croquis 175, F5) : son ombre passe sur le panneau de la limitation, juste dessous.
+            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.zIndex(1f).masqueLaCarte(o, "bandeau"), chemin, compact = large, vive = vive)
             Spacer(Modifier.height(if (large) 6.dp else 10.dp))
             // Les alertes (radar, message, pause, parkings), empilées ; la puce « 2D carrefour » se range à droite.
             val cartons: @Composable ColumnScope.() -> Unit = {
@@ -255,8 +257,9 @@ private fun Arrivee(r: Restant?, enLigne: Boolean = true) {
     }
     Row(Modifier.padding(top = if (enLigne) 6.dp else 2.dp)) {
         Chiffres(r?.let { Formats.duree(it.secondes) } ?: "", Couleurs.texte, 19.sp, Modifier.alignByBaseline())
-        Chiffres(r?.let { Formats.distance(it.metres) } ?: "", Couleurs.pale, 14.sp, Modifier.alignByBaseline().padding(start = 9.dp))
-        if (enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin, Modifier.alignByBaseline().padding(start = if (Couleurs.carteClaire) 13.dp else 11.dp))
+        Chiffres(r?.let { Formats.distance(it.metres) } ?: "", Couleurs.pale, 14.sp, Modifier.alignByBaseline().padding(start = if (enLigne) 7.dp else 9.dp))
+        // Mesuré contre le croquis 175 (« f-bas .l2 ») : les chiffres tabulaires portent déjà leur blanc.
+        if (enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin, Modifier.alignByBaseline().padding(start = if (Couleurs.carteClaire) 12.dp else 10.dp))
     }
     // Sur l'autoradio (la carte étroite de l'arrivée), les bouchons ont leur ligne.
     if (!enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin)
@@ -272,15 +275,16 @@ private fun Arrivee(r: Restant?, enLigne: Boolean = true) {
 @Composable
 private fun Bouchons(minutes: Int, modifier: Modifier = Modifier) {
     val jour = Couleurs.carteClaire
-    val etiquette: @Composable (String) -> Unit = { t ->
+    val etiquette: @Composable (String, Dp) -> Unit = { t, marge ->
         Texte(t, if (jour) Color.White else Teintes.rougeClair, 13.sp,
-            if (jour) Modifier.background(Color(0xFFD9202A), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier, FontWeight.Medium, lignes = 1)
+            if (jour) Modifier.background(Color(0xFFD9202A), RoundedCornerShape(7.dp)).padding(horizontal = marge, vertical = 2.dp) else Modifier, FontWeight.Medium, lignes = 1)
     }
-    // Deux variantes, la première qui tient ; une seule est mesurée et posée. La lecture d'écran dit toujours la phrase entière.
-    Layout({ etiquette("+$minutes min de bouchons"); etiquette("+$minutes min") },
+    // Trois variantes, la première qui tient : la phrase, la forme courte, puis la forme courte dans une pastille aux
+    // marges serrées (de jour, sur un écran très étroit). Une seule est mesurée et posée. La lecture d'écran dit toujours la phrase entière.
+    Layout({ etiquette("+$minutes min de bouchons", 8.dp); etiquette("+$minutes min", 8.dp); etiquette("+$minutes min", 4.dp) },
         modifier.clearAndSetSemantics { contentDescription = "+$minutes min de bouchons" }) { m, c ->
-        val entier = !c.hasBoundedWidth || m[0].maxIntrinsicWidth(c.maxHeight) <= c.maxWidth
-        val p = (if (entier) m[0] else m[1]).measure(c.copy(minWidth = 0, minHeight = 0))
+        val choix = if (!c.hasBoundedWidth) m[0] else m.firstOrNull { it.maxIntrinsicWidth(c.maxHeight) <= c.maxWidth } ?: m.last()
+        val p = choix.measure(c.copy(minWidth = 0, minHeight = 0))
         layout(p.width, p.height, mapOf(FirstBaseline to p[FirstBaseline], LastBaseline to p[LastBaseline])) { p.place(0, 0) }
     }
 }
@@ -431,7 +435,7 @@ private fun VitesseEtLimite(etat: ExplorerEtat) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         lim?.kmh?.let { k ->
             // Le panneau (60 dp dans la mise en page) : blanc, cerclé de rouge, un fin bord blanc autour (2 dp, qui déborde) ; son ombre (« 0 10px 20px -8px », sous le rond de 60), sans flou.
-            Box(Modifier.size(60.dp).requiredSize(64.dp).drawBehind { ombreEnPaliers(Color.Black.copy(alpha = 0.7f), 10.dp.toPx(), 20.dp.toPx(), -10.dp.toPx(), size.minDimension / 2) }.clip(CircleShape).background(Color.White).padding(2.dp).border(7.dp, Color(0xFFD9202A), CircleShape).semantics { contentDescription = "Limitée à $k" },
+            Box(Modifier.size(60.dp).requiredSize(64.dp).drawBehind { ombreEnDegrades(Color.Black.copy(alpha = 0.7f), 10.dp.toPx(), 20.dp.toPx(), -10.dp.toPx(), size.minDimension / 2) }.clip(CircleShape).background(Color.White).padding(2.dp).border(7.dp, Color(0xFFD9202A), CircleShape).semantics { contentDescription = "Limitée à $k" },
                 contentAlignment = Alignment.Center) { Chiffres("$k", Color(0xFF111111), if (k >= 100) 20.sp else 23.sp, poids = FontWeight.Medium) }
         }
         val trop = lim?.depassee == true
