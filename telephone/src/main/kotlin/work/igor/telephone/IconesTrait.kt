@@ -54,7 +54,8 @@ object IconesTrait {
         "weather-cloudy" to Trace("M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5a4 4 0 0 1-.5 8z", ""),
         "weather-rainy" to Trace("M7 15.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 7.5a4 4 0 0 1-.5 8zM8.5 18.5l-1 2.5M12.5 18.5l-1 2.5M16.5 18.5l-1 2.5", ""),
         "weather-pouring" to Trace("M7 15.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 7.5a4 4 0 0 1-.5 8zM8.5 18.5l-1 2.5M12.5 18.5l-1 2.5M16.5 18.5l-1 2.5", ""),
-        "weather-night" to Trace("M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z", ""),
+        // (Croquis 175, `#lune2` : la lune et son étoile, comme le dessin d'origine de ce nom.)
+        "weather-night" to Trace("M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2zM16 4.5v3M14.5 6h3", ""),
         "bus" to Trace("M8 3.5H16A3 3 0 0 1 19 6.5V14.5A3 3 0 0 1 16 17.5H8A3 3 0 0 1 5 14.5V6.5A3 3 0 0 1 8 3.5ZM5 11.500h14M8.500 14.600h.01M15.500 14.600h.01M8 17.500V20M16 17.500V20", ""),
         "walk" to Trace("M12 3.500v8M7 6.300a7.500 7.500 0 1 0 10 0", ""),
         "close" to Trace("M6 6l12 12M18 6L6 18", ""),

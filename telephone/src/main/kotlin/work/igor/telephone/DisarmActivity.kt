@@ -1,6 +1,7 @@
 package work.igor.telephone
 
 import work.igor.theme.fondIgor
+import work.igor.telephone.coeur.plein
 import work.igor.theme.verre
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -109,7 +110,7 @@ fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onC
             Row(Modifier.padding(top = 30.dp).semantics { contentDescription = "Code de l'alarme : ${code.length} chiffre${if (code.length > 1) "s" else ""}" },
                 horizontalArrangement = Arrangement.spacedBy(if (code.length > 8) 8.dp else 14.dp)) {
                 repeat(maxOf(6, code.length)) { i ->
-                    Box(Modifier.size(14.dp).clip(CircleShape).then(if (i < code.length) Modifier.background(IgorColors.texte) else Modifier.border(1.5.dp, IgorColors.sourd, CircleShape)))
+                    Box(Modifier.size(14.dp).clip(CircleShape).then(if (i < code.length) Modifier.background(IgorColors.texte) else Modifier.border(1.dp, IgorColors.sourd, CircleShape)))
                 }
             }
             Text(message?.first ?: " ", style = text.copy(color = if (message?.second == true) IgorColors.texte else IgorColors.ambre, textAlign = TextAlign.Center),
@@ -125,7 +126,8 @@ fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onC
                                     MdiIcon("close", IgorColors.pale, 22.dp)
                                 }
                                 else -> Box(Modifier.weight(1f).height(62.dp).verre(22.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { onCode(code + t) }, contentAlignment = Alignment.Center) {
-                                    Text("$t", style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, fontWeight = FontWeight.Light, fontSize = 26.sp, color = IgorColors.texte))
+                                    // Les chiffres tabulaires de Rubik (« 1 » avec son pied), comme sur le croquis.
+                                    Text("$t", style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, fontWeight = FontWeight.Light, fontSize = 26.sp, color = IgorColors.texte, fontFeatureSettings = "tnum"))
                                 }
                             }
                         }
@@ -134,8 +136,8 @@ fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onC
             }
             Spacer(Modifier.weight(1f).heightIn(min = 24.dp))
             val pret = !busy && code.length >= 4
-            Box(Modifier.widthIn(max = 412.dp).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 26.dp).height(48.dp).clip(RoundedCornerShape(24.dp))
-                .background(IgorColors.ambre.copy(alpha = if (pret) 1f else 0.5f)).clickable(enabled = pret, role = androidx.compose.ui.semantics.Role.Button, onClick = onSubmit), contentAlignment = Alignment.Center) {
+            Box(Modifier.widthIn(max = 412.dp).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 26.dp).height(48.dp).plein(24.dp)
+                .then(if (pret) Modifier else Modifier.background(work.igor.theme.Matiere.Igor.fond.copy(alpha = 0.5f))).clickable(enabled = pret, role = androidx.compose.ui.semantics.Role.Button, onClick = onSubmit), contentAlignment = Alignment.Center) {
                 Text("Désarmer", style = text.copy(fontSize = 15.sp, color = work.igor.theme.Teintes.encre.copy(alpha = if (pret) 1f else 0.5f), fontWeight = FontWeight.Medium))
             }
         }

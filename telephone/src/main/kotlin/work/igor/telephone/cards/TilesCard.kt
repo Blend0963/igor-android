@@ -42,7 +42,10 @@ import work.igor.commun.TileSize
 import work.igor.commun.TileSpec
 import work.igor.commun.tileLook
 import work.igor.commun.tileColour
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import work.igor.telephone.Haptics
+import work.igor.telephone.coeur.rail
 import work.igor.telephone.IgorColors
 import work.igor.telephone.MdiIcon
 
@@ -56,13 +59,13 @@ fun TilesCard(card: Card.Tiles, env: CardEnv, width: Dp) {
     val min = if (card.size == TileSize.Small) 150.dp else 104.dp
     val perLine = maxOf(card.columns, ((width - 28.dp) / min).toInt()).coerceIn(1, if (card.size == TileSize.Small) 3 else 5)
     // Croquis 172, planche A : les tuiles sont posées sur le fond, sous l'étiquette de leur famille (pas de cadre autour).
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Croquis 175 : 10 entre deux tuiles, 10 sous une étiquette, 20 au-dessus de la famille suivante.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!card.title.isNullOrBlank()) Text(
-            card.title!!.uppercase(), style = text.copy(color = IgorColors.pale, fontSize = 11.sp, letterSpacing = 1.6.sp),
-            modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 2.dp),
+            card.title!!.uppercase(), style = text.copy(color = IgorColors.pale, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.98.sp),
         )
         @Composable fun lignes(tuiles: List<TileSpec>) = tuiles.chunked(perLine).forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 line.forEach { t -> Tile(t, card.size, env, Modifier.weight(1f)) }
                 // A short last line keeps the tiles' size: no stretched tile.
                 repeat(perLine - line.size) { Spacer(Modifier.weight(1f)) }
@@ -71,14 +74,14 @@ fun TilesCard(card: Card.Tiles, env: CardEnv, width: Dp) {
         // Rangées par famille, comme sur le mur, quand la carte n'a pas son propre titre et mêle plusieurs familles.
         val familles = remember(card) { if (card.title.isNullOrBlank() && card.size != TileSize.Small) work.igor.commun.rangeParFamille(card.tiles) else emptyList() }
         if (familles.isEmpty()) lignes(card.tiles)
-        else familles.forEach { f ->
-            Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                MdiIcon(f.famille.icone, IgorColors.pale, 15.dp)
+        else familles.forEachIndexed { rang, f ->
+            Row(Modifier.fillMaxWidth().padding(top = if (rang == 0) 0.dp else 10.dp, bottom = 1.5.dp).height(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                MdiIcon(f.famille.icone, IgorColors.sourd, 15.dp)
                 Spacer(Modifier.size(8.dp))
-                Text(f.famille.titre.uppercase(), style = text.copy(color = IgorColors.pale, fontSize = 11.sp, letterSpacing = 1.6.sp), modifier = Modifier.weight(1f))
+                Text(f.famille.titre.uppercase(), style = text.copy(color = IgorColors.pale, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.98.sp), modifier = Modifier.weight(1f))
                 if (f.famille == work.igor.commun.Famille.Lumieres) {
                     val n = f.tuiles.count { t -> t.entity?.let(env.states::get)?.let { tileLook(t, it).on } == true }
-                    if (n > 0) Text(if (n == 1) "1 allumée" else "$n allumées", style = text.copy(color = IgorColors.pale, fontSize = 12.sp))
+                    if (n > 0) Text(if (n == 1) "1 allumée" else "$n allumées", style = text.copy(color = IgorColors.pale, fontSize = 12.5.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp))
                 }
             }
             lignes(f.tuiles)
@@ -89,7 +92,9 @@ fun TilesCard(card: Card.Tiles, env: CardEnv, width: Dp) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifier, fill: Boolean = false, tablette: Boolean = false) {
-    if (tablette) return TuileTablette(t, env, modifier)
+    if (tablette) return TuileCroquis(t, env, modifier, 118.dp, 15.dp)
+    // Le téléphone (croquis 175, planche A) : la même tuile, de 96 de haut ; la tuile « grande » (84) garde sa hauteur, marges de 12.
+    if (!fill && size != TileSize.Small) return TuileCroquis(t, env, modifier, if (size == TileSize.Giant) 96.dp else 84.dp, if (size == TileSize.Giant) 15.dp else 12.dp)
     val view = LocalView.current
     val state = t.entity?.let(env.states::get)
     val look = if (t.alarm) work.igor.commun.TileLook(false, null, if (env.tablet) "sur le téléphone" else "régler") else tileLook(t, state)
@@ -142,12 +147,13 @@ fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifie
 }
 
 /**
- * La tuile du tableau de la tablette (croquis 172, planche B) : 118 de haut, le dessin en haut à gauche, le nom et le
- * détail en bas, la jauge sur toute la largeur du bas quand le détail donne un pourcentage. Mêmes gestes que [Tile].
+ * La tuile du croquis 175 (planche A : 96 de haut ; planche B : 118) : rayon 20, le dessin de 24 en haut à gauche, le nom
+ * (Barlow 500 de 15) et le détail (12,5) en bas, à [marge] des bords ; la jauge quand le détail donne un pourcentage :
+ * un rail en creux de 3, à 1 des bords, rempli à la vraie part de sa largeur. Mêmes gestes que [Tile].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TuileTablette(t: TileSpec, env: CardEnv, modifier: Modifier) {
+private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur: Dp, marge: Dp) {
     val view = LocalView.current
     val state = t.entity?.let(env.states::get)
     val look = if (t.alarm) work.igor.commun.TileLook(false, null, if (env.tablet) "sur le téléphone" else "régler") else tileLook(t, state)
@@ -156,8 +162,9 @@ private fun TuileTablette(t: TileSpec, env: CardEnv, modifier: Modifier) {
     val sub = if (look.alarm) IgorColors.rouge else lit?.copy(alpha = 0.95f) ?: IgorColors.pale
     val jauge = if (lit != null) work.igor.commun.jaugeDe(look.detail) else null
     val icon = if (!look.on && t.iconOff != null) t.iconOff else t.icon ?: state?.attributes?.get("icon")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+    val domaine = state?.domain ?: t.entity?.substringBefore('.')
     Box(
-        modifier.height(118.dp).verre(20.dp, lit)
+        modifier.height(hauteur).verre(20.dp, lit)
             .alpha(if (look.gone) .45f else if (t.entity in env.pending) .85f else 1f)
             .semantics { contentDescription = name; stateDescription = look.detail }
             .combinedClickable(
@@ -166,14 +173,48 @@ private fun TuileTablette(t: TileSpec, env: CardEnv, modifier: Modifier) {
                 onLongClick = { Haptics.long(view); env.onLong(t) },
             ),
     ) {
-        MdiIcon(icon, lit ?: IgorColors.pale, 24.dp, Modifier.align(Alignment.TopStart).padding(15.dp))
+        // Un volet a son dessin (croquis 175, `.lam`) : un cadre de 24 dont les lames pleines descendent autant qu'il est fermé.
+        if (domaine == "cover") Lames(fermeture(state), Modifier.align(Alignment.TopStart).padding(marge))
+        else MdiIcon(icon, lit ?: IgorColors.pale, 24.dp, Modifier.align(Alignment.TopStart).padding(marge))
         if (look.alarm) Box(Modifier.align(Alignment.TopEnd).padding(14.dp).size(8.dp).clip(CircleShape).background(IgorColors.rouge))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 15.dp)) {
-            Text(name, style = text.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.offset(y = (-2).dp))
-            Text(look.detail.ifBlank { " " }, style = text.copy(color = sub, fontSize = 12.5.sp, lineHeight = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = marge, end = marge, bottom = marge + 1.5.dp)) {
+            Text(name, style = text.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            // Une scène n'a pas d'état : le croquis dit ce qu'elle est.
+            Text(look.detail.ifBlank { if (domaine == "scene") "scène" else " " }, style = text.copy(color = sub, fontSize = 12.5.sp, lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (jauge != null && lit != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.06f))) {
+        if (jauge != null && lit != null) Box(Modifier.align(Alignment.BottomStart).padding(1.dp).fillMaxWidth().height(3.dp).rail(0.dp)) {
             Box(Modifier.fillMaxWidth(jauge).fillMaxHeight().clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(lit))
         }
+    }
+}
+
+/** La part fermée d'un volet (1 : fermé) : sa position quand il la donne, sinon son état. */
+private fun fermeture(s: work.igor.commun.EntityState?): Float {
+    val position = (s?.attributes?.get("current_position") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toFloatOrNull()
+    return when {
+        position != null -> 1f - (position / 100f).coerceIn(0f, 1f)
+        s?.state == "open" -> 0f
+        else -> 1f
+    }
+}
+
+/** Le dessin d'un volet (croquis 175, `.lam`) : un cadre de 24 (rayon 5, trait de 2), des lames pleines de 5 tous les 8, sur la [part] fermée. */
+@Composable
+private fun Lames(part: Float, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier.size(24.dp)) {
+        val t = 2.dp.toPx()
+        val dedans = androidx.compose.ui.graphics.Path().apply {
+            addRoundRect(androidx.compose.ui.geometry.RoundRect(t, t, size.width - t, size.height - t, androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())))
+        }
+        clipPath(dedans) {
+            val bas = t + (size.height - 2 * t) * part.coerceIn(0f, 1f)
+            var y = t
+            clipRect(bottom = bas) {
+                while (y < bas) { drawRect(IgorColors.pale, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Size(size.width, 5.dp.toPx())); y += 8.dp.toPx() }
+            }
+        }
+        drawRoundRect(IgorColors.sourd, androidx.compose.ui.geometry.Offset(t / 2, t / 2), androidx.compose.ui.geometry.Size(size.width - t, size.height - t),
+            androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(t))
     }
 }

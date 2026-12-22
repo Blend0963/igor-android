@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.telephone.coeur.rail
 import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -58,7 +59,7 @@ fun CarteOverpass(p: PresentationOverpass) {
         p.disque?.let { d ->
             if (p.lignes.isNotEmpty()) Box(Modifier.fillMaxWidth().height(1.dp).background(IgorColors.trait))
             Ligne("Disque", d.texte, IgorColors.pale)
-            Canvas(Modifier.fillMaxWidth().height(10.dp).verre(5.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(10.dp).rail(5.dp)) {
                 val u = size.width * d.pct / 100f
                 drawRect(PLEIN, size = Size(u, size.height))
                 val r = size.width * d.reservePct / 100f

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un bloc en RELIEF dans un widget (croquis 176, § 4, `.wi .b`) : rayon 18, le dégradé de la matière (#282D35 vers #1E2228) et ses deux ombres douces (4 4 9 sombre, -3 -3 8 claire, la claire dessous comme en CSS), dessinées en couches dans la marge transparente du dessin (8 en haut et à gauche, 10 en bas et à droite : deux blocs voisins se touchent, leurs bords visibles à 18 l'un de l'autre), puisqu'un widget ne déborde pas. Fabriqué par calcul : des couches de même poids posées sur une cloche (22 pour la sombre, 9 pour la claire) ; celles qui sortiraient de la marge sont laissées, l'ombre finit donc à zéro au bord. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="11.37dp" android:top="11.37dp" android:right="19.37dp" android:bottom="19.37dp"><shape><solid android:color="#02FFFFFF" /><corners android:radius="11.63dp" /></shape></item>
+    <item android:left="8.87dp" android:top="8.87dp" android:right="16.87dp" android:bottom="16.87dp"><shape><solid android:color="#02FFFFFF" /><corners android:radius="14.13dp" /></shape></item>
+    <item android:left="7.36dp" android:top="7.36dp" android:right="15.36dp" android:bottom="15.36dp"><shape><solid android:color="#02FFFFFF" /><corners android:radius="15.64dp" /></shape></item>
+    <item android:left="6.13dp" android:top="6.13dp" android:right="14.13dp" android:bottom="14.13dp"><shape><solid android:color="#02FFFFFF" /><corners android:radius="16.87dp" /></shape></item>
+    <item android:left="5.00dp" android:top="5.00dp" android:right="13.00dp" android:bottom="13.00dp"><shape><solid android:color="#02FFFFFF" /><corners android:radius="18.00dp" /></shape></item>
+    <item android:left="3.87dp" android:top="3.87dp" android:right="11.87dp" android:bottom="11.87dp"><shape><solid android:color="#02FFFFFF" /><corners android:radius="19.13dp" /></shape></item>
+    <item android:left="2.64dp" android:top="2.64dp" android:right="10.64dp" android:bottom="10.64dp"><shape><solid android:color="#02FFFFFF" /><corners android:radius="20.36dp" /></shape></item>
+    <item android:left="1.13dp" android:top="1.13dp" android:right="9.13dp" android:bottom="9.13dp"><shape><solid android:color="#02FFFFFF" /><corners android:radius="21.87dp" /></shape></item>
+    <item android:left="21.00dp" android:top="21.00dp" android:right="15.00dp" android:bottom="15.00dp"><shape><solid android:color="#06000000" /><corners android:radius="9.00dp" /></shape></item>
+    <item android:left="18.70dp" android:top="18.70dp" android:right="12.70dp" android:bottom="12.70dp"><shape><solid android:color="#06000000" /><corners android:radius="11.30dp" /></shape></item>
+    <item android:left="17.43dp" android:top="17.43dp" android:right="11.43dp" android:bottom="11.43dp"><shape><solid android:color="#06000000" /><corners android:radius="12.57dp" /></shape></item>
+    <item android:left="16.49dp" android:top="16.49dp" android:right="10.49dp" android:bottom="10.49dp"><shape><solid android:color="#06000000" /><corners android:radius="13.51dp" /></shape></item>
+    <item android:left="15.71dp" android:top="15.71dp" android:right="9.71dp" android:bottom="9.71dp"><shape><solid android:color="#06000000" /><corners android:radius="14.29dp" /></shape></item>
+    <item android:left="15.04dp" android:top="15.04dp" android:right="9.04dp" android:bottom="9.04dp"><shape><solid android:color="#06000000" /><corners android:radius="14.96dp" /></shape></item>
+    <item android:left="14.42dp" android:top="14.42dp" android:right="8.42dp" android:bottom="8.42dp"><shape><solid android:color="#06000000" /><corners android:radius="15.58dp" /></shape></item>
+    <item android:left="13.84dp" android:top="13.84dp" android:right="7.84dp" android:bottom="7.84dp"><shape><solid android:color="#06000000" /><corners android:radius="16.16dp" /></shape></item>
+    <item android:left="13.30dp" android:top="13.30dp" android:right="7.30dp" android:bottom="7.30dp"><shape><solid android:color="#06000000" /><corners android:radius="16.70dp" /></shape></item>
+    <item android:left="12.77dp" android:top="12.77dp" android:right="6.77dp" android:bottom="6.77dp"><shape><solid android:color="#06000000" /><corners android:radius="17.23dp" /></shape></item>
+    <item android:left="12.26dp" android:top="12.26dp" android:right="6.26dp" android:bottom="6.26dp"><shape><solid android:color="#06000000" /><corners android:radius="17.74dp" /></shape></item>
+    <item android:left="11.74dp" android:top="11.74dp" android:right="5.74dp" android:bottom="5.74dp"><shape><solid android:color="#06000000" /><corners android:radius="18.26dp" /></shape></item>
+    <item android:left="11.23dp" android:top="11.23dp" android:right="5.23dp" android:bottom="5.23dp"><shape><solid android:color="#06000000" /><corners android:radius="18.77dp" /></shape></item>
+    <item android:left="10.70dp" android:top="10.70dp" android:right="4.70dp" android:bottom="4.70dp"><shape><solid android:color="#06000000" /><corners android:radius="19.30dp" /></shape></item>
+    <item android:left="10.16dp" android:top="10.16dp" android:right="4.16dp" android:bottom="4.16dp"><shape><solid android:color="#06000000" /><corners android:radius="19.84dp" /></shape></item>
+    <item android:left="9.58dp" android:top="9.58dp" android:right="3.58dp" android:bottom="3.58dp"><shape><solid android:color="#06000000" /><corners android:radius="20.42dp" /></shape></item>
+    <item android:left="8.96dp" android:top="8.96dp" android:right="2.96dp" android:bottom="2.96dp"><shape><solid android:color="#06000000" /><corners android:radius="21.04dp" /></shape></item>
+    <item android:left="8.29dp" android:top="8.29dp" android:right="2.29dp" android:bottom="2.29dp"><shape><solid android:color="#06000000" /><corners android:radius="21.71dp" /></shape></item>
+    <item android:left="7.51dp" android:top="7.51dp" android:right="1.51dp" android:bottom="1.51dp"><shape><solid android:color="#06000000" /><corners android:radius="22.49dp" /></shape></item>
+    <item android:left="6.57dp" android:top="6.57dp" android:right="0.57dp" android:bottom="0.57dp"><shape><solid android:color="#06000000" /><corners android:radius="23.43dp" /></shape></item>
+    <item android:left="8dp" android:top="8dp" android:right="10dp" android:bottom="10dp"><shape><gradient android:angle="315" android:startColor="#282D35" android:endColor="#1E2228" /><corners android:radius="18dp" /></shape></item>
+</layer-list>

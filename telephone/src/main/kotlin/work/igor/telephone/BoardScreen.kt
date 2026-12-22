@@ -200,9 +200,11 @@ private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, n
         val width = if (fill) maxWidth else min(maxWidth, READING)
         val slots = if (fill && width >= 960.dp) 3 else if (width >= TWO_COLUMNS) 2 else 1
         val columns = arrange(view.columns, slots)
-        val cardWidth = (width - 32.dp - 12.dp * (columns.size - 1).coerceAtLeast(0)) / columns.size.coerceAtLeast(1)
+        // Croquis 175, planche A : sur le téléphone, 20 de marge de chaque côté.
+        val marge = if (slots == 1 && !fill) 20.dp else 16.dp
+        val cardWidth = (width - marge * 2 - 12.dp * (columns.size - 1).coerceAtLeast(0)) / columns.size.coerceAtLeast(1)
         Row(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = marge, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             columns.forEach { col ->
@@ -306,7 +308,7 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
         first = false
     }
     Row(
-        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = bord, vertical = if (tablette) 0.dp else 6.dp),
+        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = bord),
     ) {
         tabs.forEach { v ->
             val on = v.path == current
@@ -319,17 +321,20 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
                     }
                     .clip(RoundedCornerShape(10.dp)).semantics { selected = on }
                     .clickable(role = Role.Tab) { onView(v.path) }
-                    .then(if (tablette) Modifier.padding(start = 13.dp, end = 13.dp, top = 14.dp, bottom = 5.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.padding(horizontal = 8.dp, vertical = 10.dp)),
+                    .then(if (tablette) Modifier.padding(start = 13.dp, end = 13.dp, top = 14.dp, bottom = 6.9.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 5.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (tablette) {
                     Text(v.title, maxLines = 1, style = style.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (on) IgorColors.texte else IgorColors.pale))
-                    Spacer(Modifier.height(9.dp))
-                    Box(Modifier.height(2.5.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
+                    // (Croquis 175, planche B : le trait de 3, son haut à 64 de l'écran.)
+                    Spacer(Modifier.height(6.6.dp))
+                    Box(Modifier.height(3.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
                 } else {
-                    Text(v.title, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.texte else IgorColors.sourd))
-                    Spacer(Modifier.height(5.dp))
-                    Box(Modifier.height(2.dp).width(28.dp).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
+                    // Croquis 175, planche A : Barlow 500 de 15, pâle quand il n'est pas choisi ; le trait rouge a la largeur du mot,
+                    // 2,5 de haut, arrondi, à 6,5 sous le mot.
+                    Text(v.title, maxLines = 1, style = style.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (on) IgorColors.texte else IgorColors.pale))
+                    Spacer(Modifier.height(6.5.dp))
+                    Box(Modifier.height(2.5.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
                 }
             }
         }
@@ -354,15 +359,16 @@ private sealed interface Onglet {
 @Composable
 fun AskBar(onAsk: () -> Unit, label: String = "Demander à Igor…") {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(54.dp).verre(27.dp)
-            .clickable(role = Role.Button, onClick = onAsk).padding(horizontal = 6.dp),
+        // Croquis 175, planche A (`.saisie`) : 58 de haut, à 14 des bords et 16 du bas, l'œil à 9 du bord, le micro de 22 à 21.
+        Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp).fillMaxWidth().height(58.dp).verre(29.dp)
+            .clickable(role = Role.Button, onClick = onAsk).padding(start = 9.dp, end = 21.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EyePlein(42.dp)
         Spacer(Modifier.size(12.dp))
-        Text(label, style = style.copy(color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.weight(1f))
+        Text(label, style = style.copy(color = IgorColors.pale, fontSize = 16.sp), modifier = Modifier.weight(1f))
         // Croquis 172 : le micro dit que la barre écoute dès qu'on la touche (le micro du téléphone).
-        MdiIcon("microphone", IgorColors.pale, 20.dp, Modifier.padding(end = 10.dp))
+        MdiIcon("microphone", IgorColors.pale, 22.dp)
     }
 }
 

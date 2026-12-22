@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur.pieces
 
+import work.igor.telephone.coeur.plein
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -40,7 +43,6 @@ import work.igor.commun.coeur.Sorte
 import work.igor.telephone.IgorColors
 import work.igor.telephone.coeur.txt
 import work.igor.telephone.coeur.cible48
-import work.igor.telephone.coeur.voile6
 import work.igor.theme.Teintes
 import work.igor.theme.verre
 import androidx.compose.foundation.layout.Box
@@ -69,6 +71,8 @@ fun CompositionIgor(
     large: Boolean = false,
     /** En [large], la phrase d'Igor, posée en tête de la colonne de gauche. */
     phrase: String? = null,
+    /** En [large], la bulle de la demande, posée à droite au-dessus de la phrase (croquis 175, planche B). */
+    tete: (@Composable () -> Unit)? = null,
 ) {
     if (c.vide) return
     var etat by remember(c) { mutableStateOf(EtatComposition(c)) }
@@ -128,13 +132,16 @@ fun CompositionIgor(
     @Composable fun suite() = RangeeBoutons(c.suite, etat, GestesPieces.SUITE, actif = actif, onTouche = { touche(it, null) }, onConfirme = { agir(GestesPieces.SUITE, it, true) }, onAnnule = { etat = etat.annuleConfirmation() })
     val (questions, autres) = etat.pieces.partition { it.sorte == Sorte.QUESTION }
     if (large && autres.isNotEmpty()) Row(modifier.widthIn(max = largeurMax).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        // (Croquis 175 : 24 sous la bulle, 22 sous la phrase, 16 avant les suites.)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (!phrase.isNullOrBlank()) Text(phrase, style = txt.copy(fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Light))
+            tete?.let { Box(Modifier.fillMaxWidth().padding(bottom = 9.5.dp), contentAlignment = Alignment.CenterEnd) { it() } }
+            if (!phrase.isNullOrBlank()) Text(phrase, style = txt.copy(fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Light), modifier = Modifier.padding(bottom = if (questions.isNotEmpty()) 7.dp else 0.dp))
             questions.forEach { piece(it) }
             suite()
         }
         Column(Modifier.weight(0.84f), verticalArrangement = Arrangement.spacedBy(12.dp)) { autres.forEach { piece(it) } }
     } else Column(modifier.widthIn(max = largeurMax).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tete?.let { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { it() } }
         if (large && !phrase.isNullOrBlank()) Text(phrase, style = txt.copy(fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Light))
         etat.pieces.forEach { piece(it) }
         suite()
@@ -163,7 +170,15 @@ fun CadrePiece(p: PieceIgor, contenu: @Composable () -> Unit) {
     val question = p.sorte == Sorte.QUESTION
     val titre = if (question) "Igor demande" else p.titre ?: titreParDefaut(p)
     val forme = RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().verre(22.dp).then(if (question) Modifier.border(1.dp, IgorColors.ambre.copy(alpha = 0.4f), forme) else Modifier).padding(horizontal = 18.dp, vertical = 16.dp)) {
+    // Croquis 175 (`.carte.meteo .ciel`) : la carte de météo a son voile bleu, parti du coin haut droit (120 % × 90 %, 20 % à 0 % à 60 %).
+    val ciel = if (p.type != "meteo") Modifier else Modifier.drawBehind {
+        val rx = size.width * 1.2f; val ry = size.height * 0.9f
+        scale(1f, ry / rx, pivot = androidx.compose.ui.geometry.Offset(size.width, 0f)) {
+            drawRect(androidx.compose.ui.graphics.Brush.radialGradient(0f to IgorColors.bleu.copy(alpha = 0.20f), 0.6f to androidx.compose.ui.graphics.Color.Transparent,
+                center = androidx.compose.ui.geometry.Offset(size.width, 0f), radius = rx), size = androidx.compose.ui.geometry.Size(size.width, size.height * rx / ry))
+        }
+    }
+    Column(Modifier.fillMaxWidth().verre(22.dp).then(ciel).then(if (question) Modifier.border(1.dp, IgorColors.ambre.copy(alpha = 0.4f), forme) else Modifier).padding(horizontal = 18.dp, vertical = 16.dp)) {
         if (titre != null) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val k = if (question) IgorColors.ambre else IgorColors.pale
             pictoPiece(p)?.let { work.igor.telephone.MdiIcon(it, if (question) IgorColors.ambre else IgorColors.sourd, 15.dp); androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 7.dp)) }
@@ -264,14 +279,18 @@ fun BoutonPieceVue(b: BoutonPiece, permis: Boolean, onClick: () -> Unit) {
     } }
 }
 
-/** Un bouton pilule de 40 (cible de 48) : [fond] `carte2` = le bouton de verre ; une autre couleur = plein. */
+/** Un bouton pilule de 40 (cible de 48) : [fond] `carte2` = le bouton en relief ; l'ambre = le bouton plein, en dégradé ; une autre couleur = un aplat. */
 @Composable
 internal fun Pilule(t: String, fond: Color, encre: Color, actif: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(20.dp)
     val verre = fond == IgorColors.carte2
     Box(modifier.cible48(40.dp).clip(forme).clickable(enabled = actif, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.height(40.dp).clip(forme)
-            .then(if (verre) Modifier.background(voile6).border(1.dp, Teintes.lisere, forme) else Modifier.background(if (actif) fond else fond.copy(alpha = 0.5f)))
+        Box(Modifier.height(40.dp)
+            .then(when {
+                verre -> Modifier.verre(20.dp)
+                fond == IgorColors.ambre -> Modifier.plein(20.dp).then(if (actif) Modifier else Modifier.background(work.igor.theme.Matiere.Igor.fond.copy(alpha = 0.5f)))
+                else -> Modifier.clip(forme).background(if (actif) fond else fond.copy(alpha = 0.5f))
+            })
             .padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             Text(t, style = txt.copy(fontSize = 14.sp, color = if (actif) encre else encre.copy(alpha = 0.45f), fontWeight = FontWeight.Medium), maxLines = 1)
         }

@@ -42,6 +42,7 @@ import work.igor.telephone.IgorColors
 import work.igor.telephone.MdiIcon
 import work.igor.theme.Lettres
 import work.igor.theme.Teintes
+import work.igor.theme.creux
 import work.igor.theme.verre
 
 /*
@@ -56,7 +57,7 @@ internal val ECART = 10.dp
 
 /** L'encre posée sur un aplat clair (segment choisi, puce choisie). */
 internal val encreSurClair = Color(0xFF141516)
-/** Les voiles blancs du croquis : piste d'un segment (5 %), bouton au repos (6 %), bouton rond (8 %). */
+/** Les voiles blancs d'avant le croquis 175, gardés pour les rares aplats qui ne sont ni un relief ni un creux. */
 internal val voile5 = Color.White.copy(alpha = 0.05f)
 internal val voile6 = Color.White.copy(alpha = 0.06f)
 internal val voile8 = Color.White.copy(alpha = 0.08f)
@@ -71,7 +72,7 @@ internal fun EtiquetteCarte(t: String, modifier: Modifier = Modifier, picto: Str
         if (picto != null) { MdiIcon(picto, IgorColors.sourd, 15.dp); Spacer(Modifier.width(7.dp)) }
         Text(t.uppercase(java.util.Locale.FRENCH), style = txt.copy(fontSize = 11.sp, lineHeight = 14.sp, color = couleur, fontWeight = FontWeight.Medium, letterSpacing = 1.98.sp),
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        droite?.let { Text(it, style = txt.copy(fontSize = 12.5.sp, lineHeight = 14.sp, color = IgorColors.pale), maxLines = 1, modifier = Modifier.padding(start = 8.dp)) }
+        droite?.let { Text(it, style = txt.copy(fontSize = 12.5.sp, lineHeight = 14.sp, letterSpacing = 0.5.sp, color = IgorColors.pale), maxLines = 1, modifier = Modifier.padding(start = 8.dp)) }
     }
 }
 
@@ -79,22 +80,22 @@ internal fun EtiquetteCarte(t: String, modifier: Modifier = Modifier, picto: Str
 @Composable
 internal fun CarteVerre(
     modifier: Modifier = Modifier, allume: Color? = null, haut: Dp = 16.dp, bas: Dp = 16.dp, onClick: (() -> Unit)? = null,
-    contenu: @Composable ColumnScope.() -> Unit,
+    sonne: Color? = null, contenu: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().verre(RAYON, allume)
+    // [sonne] : la carte d'un réveil qui sonne (croquis 175, `.sonne`), sombre, cerclée de sa couleur ; ce n'est pas du verre.
+    Column(modifier.fillMaxWidth().then(if (sonne != null) Modifier.carteSonne(RAYON, sonne) else Modifier.verre(RAYON, allume))
         .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }
         .padding(start = 18.dp, end = 18.dp, top = haut, bottom = bas), content = contenu)
 }
 
 /** L'interrupteur du croquis (46 × 27) : ambre en marche, gris à l'arrêt. Le dessin seul : la ligne porte le geste. */
 @Composable
-internal fun Interrupteur(oui: Boolean, modifier: Modifier = Modifier, actif: Boolean = true) {
-    val forme = RoundedCornerShape(14.dp)
-    Box(modifier.size(46.dp, 27.dp).clip(forme)
-        .background(if (oui) IgorColors.ambre.copy(alpha = 0.22f) else voile5)
-        .border(1.dp, if (oui) IgorColors.ambre.copy(alpha = 0.5f) else Teintes.lisere, forme).padding(3.dp),
-        contentAlignment = if (oui) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box(Modifier.size(21.dp).clip(CircleShape).background((if (oui) IgorColors.ambre else Color(0xFF77726A)).copy(alpha = if (actif) 1f else 0.45f)))
+internal fun Interrupteur(oui: Boolean, modifier: Modifier = Modifier, actif: Boolean = true, largeur: Dp = 46.dp, hauteur: Dp = 27.dp) {
+    // Croquis 175 : une gorge en creux, une bille ronde unie (ambre en marche, grise à l'arrêt) à 3 du bord.
+    // (La bille est posée à côté de la gorge, pas dedans : son ombre déborde du rail, comme sur le croquis.)
+    Box(modifier.size(largeur, hauteur), contentAlignment = if (oui) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.matchParentSize().creux(hauteur / 2))
+        Box(Modifier.padding(3.dp).size(hauteur - 6.dp).bille(if (oui) billeMarche else billeArret, attenue = !actif))
     }
 }
 
@@ -108,15 +109,19 @@ internal fun Puce(t: String, oui: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Un anneau (le réveil, le minuteur) : sa piste, et l'arc ambre de [part] (1 = plein), parti du haut. */
+/**
+ * Un anneau (le réveil, le minuteur) : sa piste, et l'arc ambre de [part] (1 = plein), parti du haut. Comme le dessin du
+ * croquis (un cercle de rayon [rayon] dans un cadre de 120), le trait est en retrait du cadre : [taille] est le cadre.
+ */
 @Composable
-internal fun Anneau(part: Float, taille: Dp, epais: Dp, modifier: Modifier = Modifier, couleur: Color = IgorColors.ambre, contenu: @Composable BoxScope.() -> Unit) {
+internal fun Anneau(part: Float, taille: Dp, epais: Dp, modifier: Modifier = Modifier, couleur: Color = IgorColors.ambre, rayon: Float = 54f, contenu: @Composable BoxScope.() -> Unit) {
     Box(modifier.size(taille), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(taille)) {
             val e = epais.toPx()
-            val cote = size.minDimension - e
-            drawArc(voile8, 0f, 360f, false, Offset(e / 2, e / 2), Size(cote, cote), style = Stroke(e))
-            if (part > 0f) drawArc(couleur, -90f, 360f * part.coerceIn(0f, 1f), false, Offset(e / 2, e / 2), Size(cote, cote), style = Stroke(e, cap = StrokeCap.Round))
+            val cote = size.minDimension * rayon / 60f
+            val coin = Offset((size.width - cote) / 2, (size.height - cote) / 2)
+            drawArc(voile8, 0f, 360f, false, coin, Size(cote, cote), style = Stroke(e))
+            if (part > 0f) drawArc(couleur, -90f, 360f * part.coerceIn(0f, 1f), false, coin, Size(cote, cote), style = Stroke(e, cap = StrokeCap.Round))
         }
         contenu()
     }
@@ -125,10 +130,12 @@ internal fun Anneau(part: Float, taille: Dp, epais: Dp, modifier: Modifier = Mod
 /** Un bouton rond de 42 (pause, fermer), au trait ; sa cible tactile est de 48. */
 @Composable
 internal fun BoutonRond(picto: String, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.size(48.dp).semantics { contentDescription = description }.clip(CircleShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(voile6).border(1.dp, Teintes.lisere, CircleShape), contentAlignment = Alignment.Center) {
+    // La pastille n'est pas rognée par sa cible : les ombres de son relief débordent (croquis 175, `.cercle`).
+    Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(42.dp).verre(21.dp), contentAlignment = Alignment.Center) {
             MdiIcon(picto, IgorColors.texte, 19.dp)
         }
+        Box(Modifier.matchParentSize().semantics { contentDescription = description }.clip(CircleShape).clickable(role = Role.Button, onClick = onClick))
     }
 }
 

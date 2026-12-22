@@ -1,6 +1,7 @@
 package work.igor.telephone.coeur
 
 import work.igor.theme.fondIgor
+import work.igor.theme.creux
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
@@ -149,9 +150,8 @@ internal fun Onglets(actif: OngletCoeur, visibles: List<OngletCoeur>, onChoix: (
 /** Des segments sur une piste (onglets, vues) : le choisi en os. */
 @Composable
 internal fun Segments(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
-    // Croquis 172 : une piste en pilule (voile de 5 %, liseré), le segment choisi en clair, haut de 32.
-    val piste = RoundedCornerShape(20.dp)
-    Row(modifier.padding(horizontal = MARGE).fillMaxWidth().clip(piste).background(voile5).border(1.dp, work.igor.theme.Teintes.lisere, piste).padding(3.dp)) {
+    // Croquis 175 : une piste en creux, le segment choisi en clair au fond, haut de 32, à 4 du bord (40 en tout).
+    Row(modifier.padding(horizontal = MARGE).fillMaxWidth().creux(20.dp).padding(4.dp)) {
         titres.forEachIndexed { i, t ->
             Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (i == choisi) IgorColors.texte else Color.Transparent)
                 .clickable(role = Role.Tab) { onChoix(i) }, contentAlignment = Alignment.Center) {
@@ -179,21 +179,25 @@ internal fun Pastille(t: String, oui: Boolean, couleur: Color = IgorColors.texte
 enum class SorteBouton { NORMAL, PRINCIPAL, DANGER }
 
 @Composable
-internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, sorte: SorteBouton = SorteBouton.NORMAL, actif: Boolean = true, picto: String? = null) {
-    // Croquis 172 : une pilule de 48 ; au repos, un voile et son liseré ; le bouton principal de l'écran, plein, en ambre.
-    val (fond, encre) = when (sorte) {
-        SorteBouton.PRINCIPAL -> IgorColors.ambre to work.igor.theme.Teintes.encre
-        SorteBouton.DANGER -> IgorColors.rouge to Color.White
-        SorteBouton.NORMAL -> voile6 to IgorColors.texte
+internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, sorte: SorteBouton = SorteBouton.NORMAL, actif: Boolean = true, picto: String? = null, chiffre: Boolean = false) {
+    // Croquis 175 : une pilule de 48 en relief ; le bouton principal de l'écran, plein, en dégradé ambre (rouge pour le danger).
+    val encre = when (sorte) {
+        SorteBouton.PRINCIPAL -> work.igor.theme.Teintes.encre
+        SorteBouton.DANGER -> Color.White
+        SorteBouton.NORMAL -> IgorColors.texte
     }
-    val forme = RoundedCornerShape(24.dp)
-    val couleur = if (actif) encre else encre.copy(alpha = 0.4f)
-    Row(modifier.heightIn(min = 48.dp).clip(forme).background(if (actif) fond else fond.copy(alpha = fond.alpha * 0.5f))
-        .then(if (sorte == SorteBouton.NORMAL) Modifier.border(1.dp, work.igor.theme.Teintes.lisere, forme) else Modifier)
+    // ([chiffre] : le bouton qui valide une heure, en Rubik léger, pâle tant qu'il n'y a rien à régler.)
+    val couleur = if (actif) encre else if (chiffre) IgorColors.pale else encre.copy(alpha = 0.4f)
+    Row(modifier.heightIn(min = 48.dp)
+        .then(when (sorte) {
+            SorteBouton.NORMAL -> Modifier.verre(24.dp)
+            SorteBouton.PRINCIPAL -> Modifier.plein(24.dp).then(if (actif) Modifier else Modifier.background(work.igor.theme.Matiere.Igor.fond.copy(alpha = 0.5f)))
+            SorteBouton.DANGER -> Modifier.plein(24.dp, degradeRouge, Color(0x73E5323B)).then(if (actif) Modifier else Modifier.background(work.igor.theme.Matiere.Igor.fond.copy(alpha = 0.5f)))
+        })
         .clickable(enabled = actif, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         if (picto != null) { work.igor.telephone.MdiIcon(picto, couleur, 18.dp); Spacer(Modifier.width(8.dp)) }
-        Text(texte, style = txt.copy(fontSize = 15.sp, color = couleur, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(texte, style = if (chiffre && !actif) chiffres.copy(fontSize = 15.sp, color = couleur, fontFeatureSettings = null) else txt.copy(fontSize = 15.sp, color = couleur, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -212,8 +216,10 @@ internal fun DeuxBoutons(gauche: String, onGauche: () -> Unit, droite: String, o
     }
 }
 
-/** Le fond d'une feuille (croquis 172) : un dégradé sombre, opaque. */
+/** Le fond d'une feuille (croquis 175, `.feuille`, inchangé depuis le 172) : un dégradé sombre du haut vers le bas, opaque. */
 internal val fondFeuille = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF26282C), Color(0xFF17181A)))
+/** La teinte moyenne d'une feuille, sous un bouton choisi posé dessus. */
+internal val feuilleMilieu = Color(0xFF1F2023)
 
 /** Une feuille qui monte du bas, sur un voile ; toucher le voile ferme. */
 @Composable
@@ -255,8 +261,8 @@ internal fun Champ(
         visualTransformation = if (masque) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (masque) KeyboardType.Password else clavier),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(IgorColors.fond)
-                .border(1.dp, if (erreur) IgorColors.ambre else IgorColors.trait, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 11.dp)) {
+            Box(Modifier.fillMaxWidth().creux(12.dp)
+                .border(1.dp, if (erreur) IgorColors.ambre else Color.Transparent, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 11.dp)) {
                 if (valeur.isEmpty()) Text(indication, style = txt.copy(fontSize = 15.sp, color = IgorColors.sourd))
                 inner()
             }
@@ -292,8 +298,8 @@ internal fun Carte(onClick: (() -> Unit)? = null, bord: Color? = null, contenu: 
 }
 
 @Composable
-internal fun Section(t: String, droite: String? = null) {
-    EtiquetteCarte(t, Modifier.padding(horizontal = MARGE).padding(top = 20.dp, bottom = 3.dp), droite = droite)
+internal fun Section(t: String, droite: String? = null, bas: Dp = 3.dp) {
+    EtiquetteCarte(t, Modifier.padding(horizontal = MARGE).padding(top = 20.dp, bottom = bas), droite = droite)
 }
 
 /** Une phrase après un geste, ou un refus. */

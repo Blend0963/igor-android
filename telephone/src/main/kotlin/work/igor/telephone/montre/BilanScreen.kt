@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.telephone.coeur.rail
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -85,7 +86,7 @@ fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Uni
                     Text(l.sport.nom, style = txt.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))
                     Text("${l.seances} · ${Formats.entier(l.km.toInt())} km", style = txt.copy(fontSize = 14.sp, color = IgorColors.pale))
                 }
-                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).verre(3.dp)) {
+                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).rail(3.dp)) {
                     Box(Modifier.fillMaxWidth((l.km / max).toFloat().coerceIn(0.02f, 1f)).fillMaxHeight().background(couleurCategorie(l.sport)))
                 }
             }
@@ -102,7 +103,7 @@ fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Uni
                     Text(d.nom, style = txt.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))
                     Text("${Formats.entier(d.fait.toInt())} / ${Formats.entier(d.kmAn.toInt())} km", style = txt.copy(fontSize = 14.sp, color = IgorColors.pale))
                 }
-                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).verre(3.dp)) {
+                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).rail(3.dp)) {
                     Box(Modifier.fillMaxWidth(d.part.toFloat().coerceAtLeast(0.02f)).fillMaxHeight().background(if (d.part >= 1.0) vertSante else IgorColors.cyan))
                 }
             }

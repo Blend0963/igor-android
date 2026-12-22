@@ -1,6 +1,7 @@
 package work.igor.telephone
 
 import work.igor.theme.fondIgor
+import work.igor.telephone.coeur.plein
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -153,7 +154,7 @@ fun SettingsView(
             }
 
             Section("Cet appareil", premier = true)
-            CarteVerre(haut = 8.dp, bas = 8.dp) {
+            CarteVerre(haut = 9.dp, bas = 9.dp) {
                 Fact("Site", info.site ?: "non appairé")
                 Fact("Nom", info.device ?: "—")
                 Fact("Rôle", info.role ?: "—")
@@ -288,7 +289,7 @@ fun PositionAndCarSection(role: String?, connection: Boolean, position: @Composa
 /** L'étiquette d'un groupe, en petites capitales. */
 @Composable
 private fun Section(title: String, premier: Boolean = false) {
-    EtiquetteCarte(title, Modifier.padding(top = if (premier) 16.dp else 20.dp, bottom = 4.dp))
+    EtiquetteCarte(title, Modifier.padding(top = if (premier) 16.dp else 20.dp))
 }
 
 @Composable
@@ -351,8 +352,8 @@ private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
     if (!LocalGroupe.current) {
         val forme = RoundedCornerShape(24.dp)
         Box(
-            Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp).clip(forme)
-                .then(if (on) Modifier.background(IgorColors.texte) else Modifier.background(work.igor.telephone.coeur.voile6).border(1.dp, work.igor.theme.Teintes.lisere, forme))
+            Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp)
+                .then(if (on) Modifier.clip(forme).background(IgorColors.texte) else Modifier.verre(24.dp))
                 .semantics { selected = on }.clickable(role = Role.RadioButton, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { Text(label, style = style.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (on) work.igor.telephone.coeur.encreSurClair else IgorColors.texte)) }
@@ -389,7 +390,7 @@ private fun Etat(titre: String, detail: String, ok: Boolean) {
 @Composable
 private fun Bouton(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(IgorColors.ambre)
+        Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 48.dp).plein(24.dp)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = style.copy(fontSize = 15.sp, color = work.igor.theme.Teintes.encre, fontWeight = FontWeight.Medium)) }

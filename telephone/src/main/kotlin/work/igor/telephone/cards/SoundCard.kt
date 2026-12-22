@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.telephone.coeur.rail
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -145,10 +146,7 @@ fun SonSiteVue(title: String, e: EtatSon, panne: String?, onGeste: (GesteSon) ->
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Bluetooth", style = text.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
-            Box(Modifier.width(40.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (on) IgorColors.texte else IgorColors.trait).padding(3.dp),
-                contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) IgorColors.fond else IgorColors.sourd))
-            }
+            work.igor.telephone.coeur.Interrupteur(on, largeur = 40.dp, hauteur = 24.dp)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SoundButton("Appairer", true, Modifier.weight(1f)) { Haptics.touch(view); onGeste(GesteSon.Bluetooth(ActionBluetooth.Appairer)) }
@@ -220,7 +218,7 @@ private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
                         activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                 )
             } else {
-                Box(Modifier.fillMaxWidth().padding(vertical = 18.dp).height(4.dp).verre(2.dp))
+                Box(Modifier.fillMaxWidth().padding(vertical = 18.dp).height(4.dp).rail(2.dp))
             }
         }
         if (look.bluetoothPresence != Presence.Absent) {
@@ -235,10 +233,7 @@ private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Bluetooth", style = text.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
-                Box(Modifier.width(40.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (on) IgorColors.texte else IgorColors.trait).padding(3.dp),
-                    contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) IgorColors.fond else IgorColors.sourd))
-                }
+                work.igor.telephone.coeur.Interrupteur(on, largeur = 40.dp, hauteur = 24.dp)
             }
         }
         val buttons = listOfNotNull(

@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import work.igor.theme.Teintes
+import work.igor.theme.creux
 import kotlinx.coroutines.launch
 import work.igor.commun.EntityState
 import work.igor.commun.Outcome
@@ -99,18 +100,20 @@ fun ReveilVue(
  */
 @Composable
 private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState?, tape: String?, a: ReveilActions) {
-    CarteVerre(Modifier.padding(horizontal = MARGE), allume = if (e.sonne) IgorColors.ambre else null, bas = 18.dp) {
+    CarteVerre(Modifier.padding(horizontal = MARGE), sonne = if (e.sonne) IgorColors.ambre else null, bas = 19.dp) {
         EtiquetteCarte(r.nom + if (e.sonne) " · il sonne" else if (!e.actif) " · éteint" else "", couleur = if (e.sonne) IgorColors.ambre else IgorColors.pale)
-        Anneau(if (e.sonne) 1f else 0f, 190.dp, 8.dp, Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally)) {
+        Anneau(if (e.sonne) 1f else 0f, 190.dp, 7.9.dp, Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally)) {
             val encre = if (e.actif) IgorColors.texte else IgorColors.sourd
-            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = e.heure }, verticalAlignment = Alignment.CenterVertically) {
+            // Un seul texte : l'espacement serré (−1,56) joue aussi de part et d'autre des deux-points.
+            Text(androidx.compose.ui.text.buildAnnotatedString {
                 val (hh, mm) = e.heure.split(":").let { (it.getOrNull(0) ?: e.heure) to it.getOrNull(1) }
-                Text(hh, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre))
+                append(hh)
                 if (mm != null) {
-                    Text(":", style = chiffres.copy(fontSize = 52.sp, color = IgorColors.sourd), modifier = Modifier.padding(bottom = 4.dp))
-                    Text(mm, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre))
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = IgorColors.sourd, letterSpacing = (-4.2).sp, baselineShift = androidx.compose.ui.text.style.BaselineShift(0.04f))); append(":"); pop()
+                    append(mm)
                 }
-            }
+            }, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre), maxLines = 1, softWrap = false,
+                modifier = Modifier.semantics { contentDescription = e.heure })
         }
         val prochain = r.prochain?.let(etats)?.state?.takeIf { it.isNotBlank() && it !in setOf("unknown", "unavailable") }
         Text(if (!e.actif) "éteint" else Reveils.joursTexte(e.jours) + (prochain?.let { " · prochain : ${prochainTexte(it)}" } ?: ""),
@@ -119,7 +122,7 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
             (1..7).forEach { j ->
                 if (r.jours.containsKey(j)) {
                     val oui = j in e.jours
-                    Box(Modifier.size(32.dp).clip(CircleShape).then(if (oui) Modifier.background(IgorColors.ambre) else Modifier.border(1.dp, Teintes.lisere, CircleShape))
+                    Box(Modifier.size(32.dp).then(if (oui) Modifier.plein(16.dp) else Modifier.clip(CircleShape).border(1.dp, Teintes.lisere, CircleShape))
                         .semantics { contentDescription = JOURS_NOMS[j - 1]; selected = oui }
                         .clickable(role = Role.Checkbox) { a.onChange(r, e.copy(jours = if (oui) e.jours - j else e.jours + j)) }, contentAlignment = Alignment.Center) {
                         Text(JOURS_LETTRES[j - 1], style = txt.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (oui) Teintes.encre else IgorColors.sourd))
@@ -127,17 +130,16 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
                 }
             }
         }
-        if (e.sonne) RangBoutons(Modifier.padding(top = 16.dp)) {
+        if (e.sonne) RangBoutons(Modifier.padding(top = 17.5.dp)) {
             Bouton("Répéter", { a.onAppel(Reveils.repeter(r)) }, Modifier.weight(1f), actif = r.repeter != null)
             Bouton("Arrêter", { a.onAppel(Reveils.arreter(r)) }, Modifier.weight(1f), SorteBouton.PRINCIPAL, actif = r.arreter != null)
         }
     }
-    CarteVerre(Modifier.padding(horizontal = MARGE).padding(top = ECART)) {
+    CarteVerre(Modifier.padding(horizontal = MARGE).padding(top = ECART), bas = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             EtiquetteCarte("Régler", Modifier.weight(1f), picto = "alarm")
             if (r.actif != null) {
-                val piste = RoundedCornerShape(17.dp)
-                Row(Modifier.clip(piste).background(voile5).border(1.dp, Teintes.lisere, piste).padding(3.dp)) {
+                Row(Modifier.creux(17.dp).padding(3.dp)) {
                     listOf("Marche" to true, "Arrêt" to false).forEach { (t, marche) ->
                         val oui = e.actif == marche
                         Box(Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (oui) IgorColors.texte else Color.Transparent)
@@ -149,10 +151,10 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             RouleauxHeure(tape ?: e.heure, { a.onHeure(r.appareil, it) })
             Spacer(Modifier.weight(1f))
-            Bouton("Régler", { a.onRegler(r) }, actif = tape != null && Reveils.heure(tape) != null && Reveils.heure(tape) != e.heure)
+            Bouton("Régler", { a.onRegler(r) }, chiffre = true, actif = tape != null && Reveils.heure(tape) != null && Reveils.heure(tape) != e.heure)
         }
     }
     Spacer(Modifier.height(ECART))

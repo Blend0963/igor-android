@@ -46,6 +46,27 @@ internal object S {
     val carte = ColorProvider(IgorColors.carte)
     val carte2 = ColorProvider(IgorColors.carte2)
     val trait = ColorProvider(IgorColors.trait)
+    /**
+     * Croquis 176, § 4 : dans la plaque mate, ce qui compte est en RELIEF, la suite en CREUX ; des fonds dessinés. Le relief
+     * porte ses deux ombres douces dans la marge transparente de son dessin : le bloc visible est en retrait de 8 en haut et
+     * à gauche, de 10 en bas et à droite ([relief] pose le fond et rend cette marge au contenu). Une boîte en relief
+     * occupe donc toute la largeur utile de la plaque ; ce qui n'est pas en relief se pose à [DEBUT] et s'arrête à [FIN]
+     * du bord de cette largeur, pour s'aligner sur les blocs visibles (à 18 du bord de la plaque). Jamais de `cornerRadius`
+     * sur un bloc en relief : il rognerait ses ombres.
+     */
+    val bosse = ImageProvider(R.drawable.widget_bosse)
+    val bosseRond = ImageProvider(R.drawable.widget_bosse_rond)
+    const val DEBUT = 8f
+    const val FIN = 10f
+    /** [DEBUT] + [FIN] : ce qu'une boîte en relief a de plus que son bloc visible, en largeur comme en hauteur. */
+    const val MARGES = 18f
+    fun relief(m: GlanceModifier): GlanceModifier = m.background(bosse).padding(start = DEBUT.dp, top = DEBUT.dp, end = FIN.dp, bottom = FIN.dp)
+    /** Ce qui n'est pas en relief, aligné sur les blocs visibles. */
+    fun dedans(m: GlanceModifier = GlanceModifier): GlanceModifier = m.padding(start = DEBUT.dp, end = FIN.dp)
+    val creux = ImageProvider(R.drawable.widget_creux)
+    val creuxPetit = ImageProvider(R.drawable.widget_creux_petit)
+    /** Le fond d'une jauge fine : la couleur du creux. */
+    val rail = ColorProvider(Color(work.igor.commun.theme.ThemeIgor.CREUX))
     val texte = ColorProvider(IgorColors.texte)
     val pale = ColorProvider(IgorColors.pale)
     val sourd = ColorProvider(IgorColors.sourd)
@@ -78,12 +99,14 @@ internal object S {
     })
 }
 
-/** La carte d'un widget : le fond d'Igor, les coins ronds ; [bord] dessine un liseré (une alerte). */
+/** La carte d'un widget : la plaque mate d'Igor (croquis 175), les coins ronds ; [bord] dessine un liseré (une alerte). */
 @Composable
 internal fun CarteWidget(modifier: GlanceModifier = GlanceModifier, bord: ColorProvider? = null, content: @Composable () -> Unit) {
-    if (bord == null) Box(modifier.background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(22.dp).padding(12.dp)) { content() }
-    else Box(modifier.background(bord).cornerRadius(22.dp).padding(2.dp)) {
-        Box(GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(20.dp).padding(12.dp)) { content() }
+    // Croquis 176, § 4 : 18 de marge autour de ce qui se voit. Les blocs en relief portent 8 et 10 de marge dans leur
+    // dessin : la plaque garde donc 10 à gauche, 8 à droite et en bas, 18 en haut (l'en-tête n'est pas en relief).
+    if (bord == null) Box(modifier.background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(28.dp).padding(start = 10.dp, top = 18.dp, end = 8.dp, bottom = 8.dp)) { content() }
+    else Box(modifier.background(bord).cornerRadius(28.dp).padding(2.dp)) {
+        Box(GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(26.dp).padding(start = 8.dp, top = 16.dp, end = 6.dp, bottom = 6.dp)) { content() }
     }
 }
 
@@ -93,7 +116,8 @@ internal fun EtiquetteWidget(texte: String, modifier: GlanceModifier = GlanceMod
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(GlanceModifier.size(7.dp).background(S.rouge).cornerRadius(4.dp)) {}
         Spacer(GlanceModifier.width(6.dp))
-        Text(texte, style = S.t(11, S.pale), maxLines = 1)
+        // Croquis 176, § 4 : l'en-tête en capitales (Glance ne sait pas espacer les lettres).
+        Text(texte.uppercase(java.util.Locale.FRENCH), style = S.t(11, S.pale, FontWeight.Medium), maxLines = 1)
     }
 }
 

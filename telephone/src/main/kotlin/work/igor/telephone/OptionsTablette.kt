@@ -1,5 +1,10 @@
 package work.igor.telephone
 
+import work.igor.telephone.coeur.boutonChoisi
+import work.igor.telephone.coeur.gorge
+import work.igor.telephone.coeur.bille
+import work.igor.theme.verre
+import work.igor.theme.creux
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -94,17 +99,15 @@ fun BoxScope.OptionsACote(
 @Composable
 internal fun InterrupteurTete(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
     val view = LocalView.current
-    val forme = RoundedCornerShape(16.dp)
     Box(
         Modifier.height(52.dp).semantics { contentDescription = o.label; stateDescription = if (o.on) "oui" else "non" }
             .clickable(interactionSource = null, indication = null, role = Role.Switch) { Haptics.touch(view); onCall(o.call) },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(56.dp, 32.dp).clip(forme).background(if (o.on) IgorColors.ambre.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.05f))
-                .border(1.dp, if (o.on) IgorColors.ambre.copy(alpha = 0.5f) else work.igor.theme.Teintes.lisere, forme).padding(2.dp),
+            Modifier.size(56.dp, 32.dp),
             contentAlignment = if (o.on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(26.dp).clip(CircleShape).background(if (o.on) IgorColors.ambre else Color(0xFF77726A))) }
+        ) { Box(Modifier.matchParentSize().creux(16.dp)); Box(Modifier.padding(3.dp).size(26.dp).bille(if (o.on) work.igor.telephone.coeur.billeMarche else work.igor.telephone.coeur.billeArret)) }
     }
 }
 
@@ -137,7 +140,7 @@ internal fun OptionsTablette(state: EntityState, options: List<Option>, chosen: 
 /** Le rail d'un curseur large du croquis : son nom à gauche, le rail de 40, sa valeur à droite. */
 @Composable
 private fun Rail(
-    nom: String, valeur: String, part: Float?, fond: Brush, plein: Brush?, repere: Color, cercle: Boolean,
+    nom: String, valeur: String, part: Float?, fond: Brush?, plein: Brush?, repere: Color, cercle: Boolean,
     description: String, etat: String, cle: Any, onPart: (Float) -> Unit, onFin: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -155,7 +158,8 @@ private fun Rail(
         ) {
             val forme = RoundedCornerShape(20.dp)
             val large = maxWidth
-            Box(Modifier.fillMaxWidth().height(40.dp).clip(forme).background(fond).border(1.dp, work.igor.theme.Teintes.lisere, forme)) {
+            // Croquis 175 : le rail d'un réglage est un creux, que remplit la couleur ; celui de la chaleur garde son dégradé, sous la même ombre de gorge.
+            Box(Modifier.fillMaxWidth().height(40.dp).then(if (fond != null) Modifier.clip(forme).background(fond).gorge(20.dp, retrait = 1.dp) else Modifier.creux(20.dp))) {
                 if (part != null) {
                     if (plein != null) Box(Modifier.fillMaxHeight().fillMaxWidth(part).clip(forme).background(plein))
                     val x = (large * part - 10.dp).coerceIn(4.dp, large - 8.dp)
@@ -176,7 +180,6 @@ private fun Rail(
     }
 }
 
-private val RAIL = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.055f), Color.White.copy(alpha = 0.055f)))
 private val PLEIN_AMBRE = Brush.horizontalGradient(listOf(Color(0x40E2A94A), Color(0xB3E2A94A)))
 private val PLEIN_CLAIR = Brush.horizontalGradient(listOf(Color(0x29ECE7DE), Color(0x57ECE7DE)))
 private val CHALEUR = Brush.horizontalGradient(listOf(Color(0xFFFFB35C), Color(0xFFFFF1D6), Color(0xFFCFE3FF)))
@@ -190,7 +193,7 @@ private fun CurseurReglage(o: Option.Slider, ambre: Boolean, onCall: (ServiceCal
     Rail(
         // Le croquis nomme « Intensité » la luminosité d'une lampe.
         nom = if (o.label == "Luminosité") "Intensité" else o.label, valeur = dit, part = TableauTablette.partCurseur(value, o.min, o.max),
-        fond = RAIL, plein = if (ambre) PLEIN_AMBRE else PLEIN_CLAIR, repere = if (ambre) Color(0xFFFFF3D8) else IgorColors.texte, cercle = false,
+        fond = null, plein = if (ambre) PLEIN_AMBRE else PLEIN_CLAIR, repere = if (ambre) Color(0xFFFFF3D8) else IgorColors.texte, cercle = false,
         description = o.label, etat = dit, cle = o,
         onPart = { value = TableauTablette.valeurCurseur(it, o.min, o.max, o.step) },
         onFin = { Haptics.touch(view); onCall(o.call(value)) },
@@ -258,11 +261,8 @@ private fun Pilules(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
         o.choices.chunked(2).forEach { paire ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 paire.forEach { c ->
-                    val forme = RoundedCornerShape(23.dp)
                     Box(
-                        Modifier.weight(1f).height(46.dp).clip(forme)
-                            .background(if (c.selected) IgorColors.ambre.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f))
-                            .border(1.dp, if (c.selected) IgorColors.ambre.copy(alpha = 0.5f) else work.igor.theme.Teintes.lisere, forme)
+                        Modifier.weight(1f).height(46.dp).then(if (c.selected) Modifier.boutonChoisi(23.dp, IgorColors.ambre, work.igor.telephone.coeur.feuilleMilieu) else Modifier.verre(23.dp))
                             .semantics { stateDescription = if (c.selected) "choisi" else "" }
                             .clickable(role = Role.RadioButton) { Haptics.touch(view); onCall(c.call) }.padding(horizontal = 18.dp),
                         contentAlignment = Alignment.Center,

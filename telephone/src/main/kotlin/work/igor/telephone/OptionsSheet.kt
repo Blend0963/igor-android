@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.telephone.coeur.ombre
+import work.igor.theme.creux
 import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -157,8 +159,9 @@ fun OptionsPanel(
     if (open != null && LocalOnBackPressedDispatcherOwner.current != null) BackHandler { open = null }
 
     Column(
-        if (aCote) Modifier.width(work.igor.commun.TableauTablette.FEUILLE.dp).clip(RoundedCornerShape(26.dp)).background(work.igor.telephone.coeur.fondFeuille)
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(22.dp)
+        if (aCote) Modifier.width(work.igor.commun.TableauTablette.FEUILLE.dp).ombre(Color.Black, 30.dp, 60.dp, (-20).dp, 26.dp).clip(RoundedCornerShape(26.dp)).background(work.igor.telephone.coeur.fondFeuille)
+            // (Croquis 175 : le liseré est sombre en haut (#2e2f31) et clair en bas (#3c3d41).)
+            .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.037f), Color.White.copy(alpha = 0.16f))), RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(22.dp)
         else Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(work.igor.telephone.coeur.fondFeuille)
             .border(1.dp, work.igor.theme.Teintes.lisere, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
             .margeBas().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 24.dp),
@@ -175,7 +178,7 @@ fun OptionsPanel(
             },
             label = "page",
         ) { o ->
-            if (o == null) MainPage(state, name, look.detail, tileColour(shown ?: TileSpec(state.entityId, null, null), state, look)?.let { Color(it) },
+            if (o == null) MainPage(state, name, if (aCote && look.on && state.domain == "light" && look.detail.endsWith("%")) "allumée · ${look.detail}" else look.detail, tileColour(shown ?: TileSpec(state.entityId, null, null), state, look)?.let { Color(it) },
                 if (!look.on && shown?.iconOff != null) shown.iconOff else shown?.icon ?: (state.attributes["icon"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                     ?: if (state.domain == "light") "lightbulb" else null, options, offersSources, lines, aCote, chosen, onOpen = { open = it }, onCall = onCall)
             else Column(Modifier.fillMaxWidth()) {
@@ -332,8 +335,8 @@ private fun Line(label: String, value: String?, dot: Color?, onClick: () -> Unit
 private fun ListRow(label: String, detail: String?, on: Boolean, onClick: () -> Unit) {
     val view = LocalView.current
     Row(
-        Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (on) IgorColors.texte else IgorColors.carte)
+        Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 50.dp)
+            .then(if (on) Modifier.clip(RoundedCornerShape(14.dp)).background(IgorColors.texte) else Modifier.verre(14.dp))
             .semantics { stateDescription = if (on) "choisi" else "" }
             .clickable(role = Role.RadioButton) { Haptics.touch(view); onClick() }.padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -355,7 +358,7 @@ internal fun BigChoices(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
                 pair.forEach { c ->
                     val view = LocalView.current
                     Column(
-                        Modifier.weight(1f).height(74.dp).clip(RoundedCornerShape(16.dp)).background(if (c.selected) IgorColors.texte else IgorColors.carte)
+                        Modifier.weight(1f).height(74.dp).then(if (c.selected) Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.texte) else Modifier.verre(16.dp))
                             .semantics { stateDescription = if (c.selected) "choisie" else "" }
                             .clickable(role = Role.RadioButton) { Haptics.touch(view); onCall(c.call) }.padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
@@ -373,7 +376,7 @@ internal fun BigChoices(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
 private fun Pill(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val view = LocalView.current
     Box(
-        modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(if (on) IgorColors.texte else IgorColors.carte)
+        modifier.height(44.dp).then(if (on) Modifier.clip(RoundedCornerShape(22.dp)).background(IgorColors.texte) else Modifier.verre(22.dp))
             .semantics { stateDescription = if (on) "choisi" else "" }
             .clickable(role = Role.RadioButton) { Haptics.touch(view); onClick() }.padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
@@ -405,7 +408,7 @@ private fun Level(o: Option.Slider, color: Color, onCall: (ServiceCall) -> Unit)
         Text("${o.label} · ${value.roundToInt()} ${o.unit}", style = style.copy(color = IgorColors.pale, fontSize = 13.sp))
         Spacer(Modifier.height(8.dp))
         Box(
-            Modifier.width(110.dp).height(180.dp).verre(28.dp)
+            Modifier.width(110.dp).height(180.dp).creux(28.dp)
                 .semantics { contentDescription = o.label; stateDescription = "${value.roundToInt()} ${o.unit}" }
                 .pointerInput(o) {
                     detectVerticalDragGestures(
@@ -429,7 +432,7 @@ private fun LineSlider(o: Option.Slider, onCall: (ServiceCall) -> Unit) {
     Slider(
         value = value, onValueChange = { value = it }, valueRange = o.min..o.max, steps = if (steps <= 100) steps else 0,
         onValueChangeFinished = { onCall(o.call(value)) },
-        colors = SliderDefaults.colors(thumbColor = IgorColors.texte, activeTrackColor = IgorColors.texte, inactiveTrackColor = IgorColors.carte2,
+        colors = SliderDefaults.colors(thumbColor = IgorColors.texte, activeTrackColor = IgorColors.texte, inactiveTrackColor = work.igor.theme.Matiere.Igor.creux,
             activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
     )
 }
