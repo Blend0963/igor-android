@@ -62,10 +62,13 @@ val FondFeuille = listOf(Color(0xFF27292D), Color(0xFF18191B))
  *
  * [pied] : ce qui reste fixé en bas du panneau, hors du défilement (« Annuler » et « Partir » des itinéraires, que
  * l'autoradio 1024 × 600 doit voir sans faire défiler) ; le contenu défile au-dessus.
+ *
+ * [fond] et [filet] : la matière du panneau, pour une application qui a la sienne (Igor Sport : bleu nuit).
  */
 @Composable
 fun Feuille(
-    onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, pied: (@Composable () -> Unit)? = null, contenu: @Composable () -> Unit,
+    onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, pied: (@Composable () -> Unit)? = null,
+    fond: Brush = Brush.verticalGradient(FondFeuille), filet: Color = Color.White.copy(alpha = 0.12f), contenu: @Composable () -> Unit,
 ) {
     val forme = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val ferme by rememberUpdatedState(onFerme)
@@ -127,9 +130,9 @@ fun Feuille(
     Column(
         modifier.offset { IntOffset(0, decalage.floatValue.roundToInt()) }
             .fillMaxWidth().heightIn(max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
-            .clip(forme).background(Brush.verticalGradient(FondFeuille))
+            .clip(forme).background(fond)
             // Le filet du haut (blanc à 12 %), qui suit les coins et s'éteint dès qu'il descend.
-            .border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f), 1f to Color.Transparent, endY = 28.dp.value * densite), forme)
+            .border(1.dp, Brush.verticalGradient(0f to filet, 1f to Color.Transparent, endY = 28.dp.value * densite), forme)
             .nestedScroll(liaison),
     ) {
         Box(

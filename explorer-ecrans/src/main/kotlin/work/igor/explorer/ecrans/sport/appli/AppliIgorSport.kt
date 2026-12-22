@@ -65,6 +65,8 @@ import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.EcranExplorer
 import work.igor.explorer.ecrans.ui.Picto
 import work.igor.explorer.ecrans.sport.*
+import work.igor.theme.Matiere
+import work.igor.theme.verre
 import androidx.compose.ui.unit.em
 
 /**
@@ -110,7 +112,7 @@ fun AppliIgorSport(
             else -> appli.onglet.value = OngletSport.ACCUEIL
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(TenueSport.fond)) {
+    BoxWithConstraints(Modifier.fillMaxSize().fondSport()) {
         val large = maxWidth > 600.dp
         Column(Modifier.fillMaxSize()) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -155,12 +157,12 @@ fun AppliIgorSport(
                     when (e.sorte) {
                         // Les courbes et le renommage d'une séance : en pleine page, par-dessus la carte.
                         SorteEcran.SEANCE_PAGE -> ouverte?.let { o ->
-                            Box(Modifier.fillMaxSize().background(TenueSport.fond).windowInsetsPadding(WindowInsets.statusBars)) {
+                            Box(Modifier.fillMaxSize().fondSport().windowInsetsPadding(WindowInsets.statusBars)) {
                                 if (e.vue == VueSeance.COURBES) PageCourbes(appli, o) else PageRenommer(appli, moteur, o)
                             }
                         }
                         SorteEcran.SEANCE_LARGE -> ouverte?.let { o ->
-                            Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f).fillMaxHeight().background(TenueSport.fond).windowInsetsPadding(WindowInsets.statusBars)) {
+                            Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f).fillMaxHeight().fondSport().windowInsetsPadding(WindowInsets.statusBars)) {
                                 FicheSeance(appli, moteur, explorer, ctx, o)
                             }
                         }
@@ -179,7 +181,7 @@ fun AppliIgorSport(
                             }
                         }
                         SorteEcran.CARTE -> Unit
-                        SorteEcran.PAGE -> Box(Modifier.fillMaxSize().background(TenueSport.fond).windowInsetsPadding(WindowInsets.statusBars)) {
+                        SorteEcran.PAGE -> Box(Modifier.fillMaxSize().fondSport().windowInsetsPadding(WindowInsets.statusBars)) {
                             when (e.onglet) {
                                 OngletSport.ACCUEIL -> when {
                                     e.sorties -> PageSorties(appli, ctx, { explorer.carte.position.value?.point }) { appli.sortiesOuvertes.value = false }
@@ -201,11 +203,10 @@ fun AppliIgorSport(
     }
 }
 
-/** Les cinq onglets du bas (planche G) : l'onglet choisi en orange, sous son trait. */
+/** Les cinq onglets du bas (planche G) : une plaque de verre opaque, son reflet en haut ; l'onglet choisi en orange, sous son trait. */
 @Composable
 fun BarreOnglets(choisi: OngletSport, onOnglet: (OngletSport) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xF5111A2D), Color(0xFC080C16))))
-        .drawBehind { drawLine(TenueSport.filet, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+    Row(Modifier.fillMaxWidth().barreDeVerre()
         .windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 6.dp).padding(bottom = 6.dp).height(70.dp)) {
         for (o in OngletSport.entries) {
             val oui = o == choisi
@@ -248,7 +249,7 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             TitreSport("Igor ", TenueSport.texte, 34.sp, espace = 0.012.em)
             TitreSport("Sport", TenueSport.orange, 34.sp, Modifier.weight(1f), espace = 0.012.em)
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, TenueSport.filet, CircleShape), contentAlignment = Alignment.Center) { OeilSport(24.dp) }
+            Box(Modifier.size(44.dp).verre(22.dp, matiere = Matiere.Sport), contentAlignment = Alignment.Center) { OeilSport(24.dp) }
         }
         val col = Modifier.padding(horizontal = 20.dp)
         // Le mot d'Igor, signé par son œil ; l'orange reste à « Trouver une sortie ».
@@ -351,7 +352,7 @@ private fun PageCollection(appli: EtatAppliSport, moteur: MoteurAppliSport, expl
     val portee = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         TitrePage("Collection")
-        Row(Modifier.padding(start = 20.dp).horizontalScroll(rememberScrollState()).padding(top = 0.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
             for (o in OngletCollection.entries) PuceSport(o.titre, o == onglet) { appli.ongletCollection.value = o }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 5.dp, bottom = 12.dp)) {
@@ -435,7 +436,7 @@ private fun CarteRecord(r: Record) {
 @Composable
 private fun RondObjectif(picto: String, nom: String, onClick: () -> Unit) {
     Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, TenueSport.filet, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).verre(20.dp, matiere = Matiere.Sport), contentAlignment = Alignment.Center) {
             PictoSport(picto, TenueSport.texte, 17.dp)
         }
     }

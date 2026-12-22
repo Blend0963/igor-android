@@ -29,6 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -230,7 +233,7 @@ fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties) {
                     Box(Modifier.weight(1f)) { if (texte.isEmpty()) Courant("Ville, pays, massif, parc…", TenueSport.sourd, 16.sp, lignes = 1); champ() }
                 }
             })
-        Row(Modifier.padding(start = 20.dp, top = 3.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 3.dp).horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             PuceSport(MoteurSorties.AUTOUR, lieu?.nom == MoteurSorties.AUTOUR) { portee.launch { moteur.autourDeMoi() } }
             for (r in recents) PuceSport(r.nom, lieu == r) { portee.launch { moteur.choisis(r) } }
         }
@@ -240,10 +243,10 @@ fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties) {
                 Column { TexteSport(l.nom.uppercase(), TeintesAppli.texte, 18.sp); if (l.detail.isNotEmpty()) TexteCourant(l.detail) }
             }
         }
-        Row(Modifier.padding(start = 20.dp).horizontalScroll(rememberScrollState())) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
             for (s in SportSortie.entries) PuceSport(s.nom, s == sport) { portee.launch { moteur.sport(s) } }
         }
-        Row(Modifier.padding(start = 20.dp).horizontalScroll(rememberScrollState())) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
             PuceSport("2–5 h", filtres.dureeMin == DEUX_CINQ) { etat.filtres.value = filtres.copy(dureeMin = if (filtres.dureeMin == DEUX_CINQ) null else DEUX_CINQ) }
             Pilule("< 800 m", Modifier.padding(end = 8.dp), filtres.monteeMax == 800, picto = "monte", onClick = { etat.filtres.value = filtres.copy(monteeMax = if (filtres.monteeMax == 800) null else 800) })
             PuceSport("boucle", filtres.boucle == true) { etat.filtres.value = filtres.copy(boucle = if (filtres.boucle == true) null else true) }
@@ -317,7 +320,7 @@ fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplor
         }
         if (sport == SportSortie.TREKKING && f.gpx) {
             Etiquette("Étapes", col.padding(top = 13.dp, bottom = 2.dp))
-            Row(Modifier.padding(start = 20.dp).horizontalScroll(rememberScrollState())) { for (n in 2..6) PuceSport("$n jours", n == jours) { portee.launch { moteur.etapes(n) } } }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) { for (n in 2..6) PuceSport("$n jours", n == jours) { portee.launch { moteur.etapes(n) } } }
             etapes.forEachIndexed { i, e ->
                 if (i > 0) Box(col.fillMaxWidth().height(1.dp).background(TenueSport.filet))
                 Row(col.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -388,7 +391,13 @@ private fun Profil(z: List<Double?>, modifier: Modifier) {
 /** L'entrée des Sorties sur l'accueil : « Trouver une sortie », la seule carte qui porte l'orange. */
 @Composable
 fun EntreeSorties(modifier: Modifier, onClick: () -> Unit) {
-    Row(modifier.verreSport(22.dp, TenueSport.orange.copy(alpha = 0.42f), halo = TenueSport.orange, forceHalo = 0.20f)
+    // Le relief d'une carte (ses deux ombres), un fond plus sombre, l'orange qui part du coin haut gauche (20 %, puis 3 % partout), son liseré.
+    Row(modifier.verreSport(22.dp).background(Color(0xFF101829)).drawBehind {
+            scale(1f, (1.5f * size.height) / (1.3f * size.width), Offset.Zero) {
+                drawCircle(Brush.radialGradient(0f to TenueSport.orange.copy(alpha = 0.20f), 0.6f to TenueSport.orange.copy(alpha = 0.03f), 1f to TenueSport.orange.copy(alpha = 0.03f),
+                    center = Offset.Zero, radius = 1.3f * size.width), 4f * size.width, Offset.Zero)
+            }
+        }.border(1.dp, TenueSport.orange.copy(alpha = 0.42f), RoundedCornerShape(22.dp))
         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             TitreSport("Trouver une sortie", TenueSport.texte, 21.sp)

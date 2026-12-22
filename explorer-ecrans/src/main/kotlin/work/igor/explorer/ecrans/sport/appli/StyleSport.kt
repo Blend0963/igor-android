@@ -41,15 +41,15 @@ import work.igor.explorer.ecrans.sport.*
 import androidx.compose.ui.unit.em
 
 /**
- * La palette d'Igor Sport dans la tenue du croquis 172 (planches G et H) : le bleu nuit en fond, l'orange de l'actif,
+ * La palette d'Igor Sport dans la tenue du croquis 175 (planches G et H) : le bleu nuit en fond, l'orange de l'actif,
  * l'ambre de ce qui se gagne ou se surveille, la sarcelle du territoire et des tracés, le bleu du fantôme et du ski.
  * Les noms d'avant restent (croquis 148 et 149) ; leurs valeurs sont celles de [TenueSport].
  */
 object TeintesAppli {
-    val fond = Color(0xFF0E1627)
+    val fond = work.igor.theme.Matiere.Sport.fond
     val nuit = TenueSport.nuit
     val panneau = TenueSport.carteUnie
-    val panneau2 = Color(0xFF1C2538)
+    val panneau2 = TenueSport.carteUnie
     val trait = TenueSport.filet
     val texte = TenueSport.texte
     val pale = TenueSport.pale
@@ -78,7 +78,7 @@ fun TexteCourant(t: String, couleur: Color = TeintesAppli.pale, taille: TextUnit
 @Composable
 fun Section(t: String, modifier: Modifier = Modifier) = Etiquette(t, modifier.padding(top = 22.dp, bottom = 12.dp))
 
-/** Une carte d'Igor Sport : le verre bleu nuit (rayon 22, marges 16 et 18) ; [bord] : un filet d'une autre couleur. */
+/** Une carte d'Igor Sport : le relief bleu nuit (rayon 22, marges 16 et 18) ; [bord] : un filet d'une autre couleur. */
 @Composable
 fun Panneau(modifier: Modifier = Modifier, bord: Color = TeintesAppli.trait, onClick: (() -> Unit)? = null, contenu: @Composable () -> Unit) {
     Box(modifier.verreSport(22.dp, bord)
@@ -89,7 +89,7 @@ fun Panneau(modifier: Modifier = Modifier, bord: Color = TeintesAppli.trait, onC
 @Composable
 fun PuceSport(t: String, choisie: Boolean, onClick: () -> Unit) = Pilule(t, Modifier.padding(end = 8.dp), choisie, onClick = onClick)
 
-/** Un bouton d'Igor Sport : orange plein (le geste principal) ou verre. */
+/** Un bouton d'Igor Sport : orange plein (le geste principal) ou relief. */
 @Composable
 fun BoutonSport(t: String, modifier: Modifier = Modifier, principal: Boolean = false, actif: Boolean = true, onClick: () -> Unit) =
     BoutonTenue(t, modifier, principal, actif, onClick = onClick)
@@ -117,9 +117,9 @@ fun Piece(taille: Dp, gagnee: Boolean, picto: String = "col") {
             val r = size.width / 2; val c = Offset(r, size.height - r); val t = 1.5.dp.toPx()
             val teinte = if (gagnee) TenueSport.ambre else Color.White
             if (gagnee) {
-                // Le léger halo autour de l'anneau.
+                // Le léger halo autour de l'anneau : dehors seulement, il ne remplit pas le médaillon.
                 val g = r + 12.dp.toPx()
-                drawCircle(Brush.radialGradient(0f to Color.Transparent, r / g * 0.9f to teinte.copy(alpha = 0.22f), 1f to Color.Transparent, center = c, radius = g), g, c)
+                drawCircle(Brush.radialGradient(0f to Color.Transparent, r / g - 0.001f to Color.Transparent, r / g to teinte.copy(alpha = 0.18f), 1f to Color.Transparent, center = c, radius = g), g, c)
                 drawCircle(Brush.radialGradient(0f to teinte.copy(alpha = 0.20f), 1f to teinte.copy(alpha = 0.03f), center = c, radius = r), r, c)
                 drawCircle(teinte.copy(alpha = 0.8f), r - t / 2, c, style = Stroke(t))
             } else drawCircle(teinte.copy(alpha = 0.2f), r - t / 2, c, style = Stroke(t, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))

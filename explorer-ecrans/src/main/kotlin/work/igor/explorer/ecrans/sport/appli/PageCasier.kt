@@ -152,7 +152,7 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
 private fun CaseObjet(ctx: ContexteExplorer, o: ObjetCasier, modifier: Modifier, onClick: () -> Unit) {
     val c = teintePalier(o.palier)
     val commun = o.palier == Palier.COMMUN
-    Box(modifier.verreSport(22.dp, halo = c.takeUnless { commun }, forceHalo = if (o.palier == Palier.LEGENDAIRE) 0.18f else 0.14f)
+    Box(modifier.plaqueSport(22.dp, c, forceHalo = if (commun) 0f else if (o.palier == Palier.LEGENDAIRE) 0.18f else 0.14f)
         .then(if (commun) Modifier else Modifier.drawWithContent {
             drawContent()
             drawRect(Brush.horizontalGradient(listOf(Color.Transparent, c.copy(alpha = 0.9f), Color.Transparent), 22.dp.toPx(), size.width - 22.dp.toPx()),
@@ -295,7 +295,7 @@ private fun Etiquette(t: String, modifier: Modifier) = TexteSport(t.uppercase(),
 @Composable
 private fun Champ(v: String, modifier: Modifier, onV: (String) -> Unit) {
     val forme = RoundedCornerShape(14.dp)
-    BasicTextField(v, onV, modifier.fillMaxWidth().clip(forme).background(TeintesAppli.panneau).border(1.5.dp, if (v.isNotEmpty()) TeintesAppli.orange else TeintesAppli.trait, forme)
+    BasicTextField(v, onV, modifier.fillMaxWidth().creuxSport(14.dp, TeintesAppli.orange.copy(alpha = 0.6f).takeIf { v.isNotEmpty() })
         .padding(horizontal = 16.dp, vertical = 13.dp), singleLine = true, cursorBrush = SolidColor(TeintesAppli.orange),
         textStyle = TextStyle(fontFamily = Barlow, fontSize = 18.sp, color = TeintesAppli.texte), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
 }
@@ -303,5 +303,5 @@ private fun Champ(v: String, modifier: Modifier, onV: (String) -> Unit) {
 @Composable
 private fun Liste(modifier: Modifier, contenu: @Composable () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
-    Column(modifier.padding(top = 6.dp).fillMaxWidth().clip(forme).background(TeintesAppli.panneau).border(1.dp, TeintesAppli.trait, forme)) { contenu() }
+    Column(modifier.padding(top = 6.dp).fillMaxWidth().verreSport(14.dp)) { contenu() }
 }

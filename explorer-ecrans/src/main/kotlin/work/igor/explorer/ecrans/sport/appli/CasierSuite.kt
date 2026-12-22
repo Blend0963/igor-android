@@ -1,5 +1,9 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.Matiere
+import work.igor.theme.verre
+import work.igor.explorer.ecrans.sport.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +64,7 @@ internal val SPORTS_SET = listOf(Categorie.Course, Categorie.Randonnee, Categori
 @Composable
 internal fun ChampCasier(v: String, modifier: Modifier, nombre: Boolean = false, indice: String = "", onV: (String) -> Unit) {
     val forme = RoundedCornerShape(14.dp)
-    Box(modifier.clip(forme).background(TeintesAppli.panneau).border(1.5.dp, if (v.isNotEmpty()) TeintesAppli.orange else TeintesAppli.trait, forme)
+    Box(modifier.creuxSport(14.dp, TeintesAppli.orange.copy(alpha = 0.6f).takeIf { v.isNotEmpty() })
         .padding(horizontal = 14.dp, vertical = 12.dp)) {
         if (v.isEmpty() && indice.isNotEmpty()) TexteCourant(indice, TeintesAppli.sourd, 16.sp, lignes = 1)
         BasicTextField(v, onV, Modifier.fillMaxWidth(), singleLine = true, cursorBrush = SolidColor(TeintesAppli.orange),
@@ -76,8 +80,7 @@ internal fun nombreSaisi(t: String): Double? = t.trim().replace(',', '.').toDoub
 @Composable
 private fun BoutonArme(t: String, arme: String, modifier: Modifier = Modifier, onFait: () -> Unit) {
     var a by remember { mutableStateOf(false) }
-    Box(modifier.clip(RoundedCornerShape(14.dp)).border(1.5.dp, if (a) TeintesAppli.rose else TeintesAppli.trait, RoundedCornerShape(14.dp))
-        .background(if (a) TeintesAppli.rose.copy(alpha = 0.16f) else Color.Transparent)
+    Box(modifier.then(if (a) Modifier.verre(14.dp, allume = TeintesAppli.rose, matiere = Matiere.Sport) else Modifier.verre(14.dp, matiere = Matiere.Sport))
         .clickable(role = Role.Button) { if (!a) a = true else { a = false; onFait() } }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
         TexteSport((if (a) arme else t).uppercase(), if (a) TeintesAppli.rose else TeintesAppli.pale, 15.sp)
     }

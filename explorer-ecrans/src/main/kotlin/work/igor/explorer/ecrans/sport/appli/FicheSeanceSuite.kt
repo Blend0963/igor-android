@@ -1,5 +1,9 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.Matiere
+import work.igor.theme.verre
+import work.igor.explorer.ecrans.sport.*
+
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,9 +113,8 @@ private fun Effacer(moteur: MoteurAppliSport, appli: EtatAppliSport) {
     var arme by remember { mutableStateOf(false) }
     var probleme by remember { mutableStateOf<String?>(null) }
     val portee = rememberCoroutineScope()
-    Box(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
-        .border(1.5.dp, if (arme) TeintesAppli.rose else TeintesAppli.trait, RoundedCornerShape(14.dp))
-        .background(if (arme) TeintesAppli.rose.copy(alpha = 0.16f) else Color.Transparent)
+    Box(Modifier.fillMaxWidth().padding(top = 10.dp)
+        .then(if (arme) Modifier.verre(14.dp, allume = TeintesAppli.rose, matiere = Matiere.Sport) else Modifier.verre(14.dp, matiere = Matiere.Sport))
         .clickable(role = Role.Button) {
             if (!arme) { arme = true; return@clickable }
             arme = false

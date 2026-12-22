@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -88,4 +89,8 @@ internal fun OngletPistes(c: CollectionSommets?) {
 /** Un rond de couleur ; [cerne] : l'anneau clair qui fait voir une piste noire sur le fond de nuit. */
 @Composable
 private fun Pastille(c: Color, dp: Int, cerne: Boolean = false) =
-    Box(Modifier.size(dp.dp).clip(RoundedCornerShape(50)).background(c).then(if (cerne) Modifier.border(1.5.dp, TenueSport.texte.copy(alpha = 0.6f), RoundedCornerShape(50)) else Modifier))
+    Box(Modifier.size(dp.dp).drawBehind {
+        // Le cerne est autour du rond, pas dedans : le rond noir garde la taille des autres (planche G).
+        if (cerne) drawCircle(TenueSport.texte.copy(alpha = 0.6f), size.minDimension / 2 + 0.75.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+        drawCircle(c)
+    })

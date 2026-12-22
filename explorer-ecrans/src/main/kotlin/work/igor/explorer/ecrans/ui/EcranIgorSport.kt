@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -169,11 +170,11 @@ fun BoxScope.EcranIgorSport(
         val piste by etat.sentiers.piste.collectAsState()
         val p = piste
         if (ficheOuverte && c != null) {
-            Feuille(onFerme = { s.ficheOuverte.value = false }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau)) {
+            Feuille(onFerme = { s.ficheOuverte.value = false }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), fond = TenueSport.feuille, filet = TenueSport.filetFeuille) {
                 FicheCourseSport(etat, ctx, c, fiche)
             }
         } else if (p != null) {
-            Feuille(onFerme = { etat.sentiers.piste.value = null }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau)) {
+            Feuille(onFerme = { etat.sentiers.piste.value = null }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), fond = TenueSport.feuille, filet = TenueSport.filetFeuille) {
                 FichePisteSport(etat, p)
             }
         } else if (departs.isNotEmpty()) {
@@ -294,14 +295,14 @@ private fun FiltresSport(choisi: FamilleSport?, onSport: (FamilleSport?) -> Unit
 @Composable
 private fun BoutonsSports(choisi: FamilleSport?, onSport: (FamilleSport?) -> Unit, taille: Dp) {
         val tout = choisi == null
-        Box(Modifier.size(taille).clip(CircleShape).background(if (tout) TenueSport.orange else Color.Transparent)
+        Box(Modifier.size(taille).then(if (tout) Modifier.rondActif() else Modifier.clip(CircleShape))
             .clickable(role = Role.Tab) { onSport(null) }.semantics { contentDescription = "Toutes les disciplines"; selected = tout },
             contentAlignment = Alignment.Center) {
             TitreSport("Tout", if (tout) TenueSport.encre else TenueSport.pale, (taille.value * 0.29f).sp, lignes = 1)
         }
         for (f in FamilleSport.entries) {
             val oui = f == choisi
-            Box(Modifier.size(taille).clip(CircleShape).background(if (oui) TenueSport.orange else Color.Transparent)
+            Box(Modifier.size(taille).then(if (oui) Modifier.rondActif() else Modifier.clip(CircleShape))
                 .clickable(role = Role.Tab) { onSport(f) }.semantics { contentDescription = f.nom; selected = oui },
                 contentAlignment = Alignment.Center) {
                 PictoSport(f.picto, if (oui) TenueSport.encre else TenueSport.pale, taille * 0.5f)
@@ -431,13 +432,17 @@ private fun yAller(etat: ExplorerEtat, ctx: ContexteExplorer, d: DepartCourse) {
 @Composable
 private fun CourseTerminee(r: ResultatCourse, territoire: Double?, saison: Int?, te: Double?, onRelis: () -> Unit, modifier: Modifier, onFerme: () -> Unit) {
     val forme = RoundedCornerShape(28.dp)
-    Column(modifier.padding(20.dp).widthIn(max = 420.dp).fillMaxWidth().clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF182339), Color(0xFF0D1423))))
+    Column(modifier.padding(20.dp).widthIn(max = 420.dp).fillMaxWidth()
+        .drawBehind { ombreBoite(Color.Black, 0f, 40.dp.toPx(), 80.dp.toPx(), -20.dp.toPx(), 28.dp.toPx()) }
+        .clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF182339), Color(0xFF0D1423))))
         .drawBehind {
             // Un seul halo orange, en haut du panneau.
             val c = Offset(size.width / 2, 0f)
             scale(1.2f * size.width / (0.6f * size.height * 2f).coerceAtLeast(1f), 1f, c) {
                 drawCircle(Brush.radialGradient(0f to TenueSport.orange.copy(alpha = 0.16f), 0.6f to Color.Transparent, center = c, radius = size.height), size.height, c)
             }
+            // Le reflet d'un pixel sous le bord du haut.
+            drawRect(Color(0x14FFFFFF), Offset(28.dp.toPx(), 1.dp.toPx()), Size(size.width - 56.dp.toPx(), 1.dp.toPx()))
         }
         .border(1.dp, TenueSport.orange.copy(alpha = 0.38f), forme).padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -551,7 +556,7 @@ private fun Medaille(picto: String, titre: String, sous: String) {
 @Composable
 private fun PuceMateriel(titre: String, sous: String?, picto: String, c: Color) {
     val forme = RoundedCornerShape(14.dp)
-    Row(Modifier.widthIn(min = 150.dp).clip(forme).background(Color(0x08FFFFFF)).border(1.dp, c.copy(alpha = 0.4f), forme).padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 9.dp),
+    Row(Modifier.widthIn(min = 150.dp).ombresDouces(14.dp).clip(forme).background(Color(0x08FFFFFF)).border(1.dp, c.copy(alpha = 0.4f), forme).padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f, fill = false).widthIn(min = 100.dp)) {
             TitreSport(titre, TenueSport.texte, 15.sp, lignes = 1)

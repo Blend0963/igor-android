@@ -291,7 +291,7 @@ private fun Vignettes(etat: EtatCarteSport) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         etat.photos.forEach { ph ->
             val v = etat.vignettes[ph.photo.id]
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(TenueSport.case).border(1.dp, TenueSport.filet, RoundedCornerShape(14.dp))
+            Box(Modifier.size(64.dp).verre(14.dp, matiere = work.igor.theme.Matiere.Sport)
                 .clickable(role = Role.Button) { etat.photoOuverte = ph.photo.id; ph.d?.let { d -> etat.profil?.let { etat.toucheProfil(d / it.total) } } }
                 .semantics { contentDescription = "Photo de la sortie" }) {
                 if (v != null) Image(v, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -321,7 +321,7 @@ internal fun PanneauSurvol(etat: EtatCarteSport, basSysteme: Boolean = true, onC
     val p = etat.profil ?: return
     Panneau(basSysteme) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(TenueSport.plein)
+            Box(Modifier.size(56.dp).pleinSport(18.dp)
                 .clickable(role = Role.Button) {
                     if (etat.avanceSurvol >= 1.0) { etat.avanceSurvol = 0.0; etat.survolPause = false } else etat.survolPause = !etat.survolPause
                 }
@@ -378,7 +378,7 @@ private fun PanneauPassages(etat: EtatCarteSport, actions: ActionsCarteSport) {
 internal fun FeuilleOptions(etat: EtatCarteSport, actions: ActionsCarteSport) {
     fun change(n: OptionsCarteSport) { etat.changeOptions(n); actions.onOptions(n) }
     val o = etat.options
-    Feuille({ etat.feuille = FeuilleSport.Aucune }, 640.dp) {
+    Feuille({ etat.feuille = FeuilleSport.Aucune }, 640.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 8.dp)) {
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 OeilSport(22.dp); Spacer(Modifier.width(10.dp)); Courant("Options de la carte", TenueSport.texte, 20.sp, poids = FontWeight.Medium)
@@ -429,7 +429,7 @@ private fun LigneOption(nom: String, modifier: Modifier = Modifier, droite: @Com
 /** Les portions de la sortie (planche 2, écran 5) : les montées d'abord, puis chaque kilomètre ; toucher la cadre. */
 @Composable
 internal fun FeuillePortions(etat: EtatCarteSport) {
-    Feuille({ etat.feuille = FeuilleSport.Aucune }, 520.dp) {
+    Feuille({ etat.feuille = FeuilleSport.Aucune }, 520.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 16.dp)) {
             Courant("Portions de cette sortie", TenueSport.texte, 20.sp, poids = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
@@ -461,7 +461,7 @@ fun FondUniSport(etat: EtatCarteSport, modifier: Modifier) {
     val t = LocalTeinte.current
     val p = etat.profil
     val arrets = etat.arrets
-    Canvas(modifier.background(TenueSport.fond)) {
+    Canvas(modifier.background(TenueSport.nuit)) {
         if (p == null) return@Canvas
         val lat = p.points.map { it.lat }; val lon = p.points.map { it.lon }
         val m = Math.cos(Math.toRadians(lat.average()))

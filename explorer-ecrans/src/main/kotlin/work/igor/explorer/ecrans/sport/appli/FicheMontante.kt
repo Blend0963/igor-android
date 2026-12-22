@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.explorer.ecrans.sport.*
+
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -110,10 +112,10 @@ fun FicheQuiMonte(disponible: Dp, cran: CranFiche, onCran: (CranFiche) -> Unit, 
     }
     val poignee = rememberDraggableState { d -> h.floatValue = FicheMontante.hauteur(h.floatValue, d, min, max) }
     Column(modifier.fillMaxWidth().height((h.floatValue / densite).dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-        .background(TeintesAppli.fond).nestedScroll(lien)) {
+        .background(TenueSport.feuille).nestedScroll(lien)) {
         Box(Modifier.fillMaxWidth().draggable(poignee, Orientation.Vertical, onDragStarted = { tire = true }, onDragStopped = { lache(it) })
             .padding(top = 8.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(TeintesAppli.pale))
+            Box(Modifier.size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(androidx.compose.ui.graphics.Color(0x33FFFFFF)))
         }
         Box(Modifier.weight(1f)) { contenu() }
     }

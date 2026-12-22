@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.Matiere
+import work.igor.theme.verre
+
 import work.igor.explorer.ecrans.sport.*
 import androidx.compose.ui.unit.em
 import androidx.compose.foundation.Canvas
@@ -74,12 +77,12 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: C
             seances?.firstOrNull()?.let { r ->
                 val mois = Instant.ofEpochMilli(r.debut).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMMM", Locale.FRANCE))
                 val n = seances!!.count { Instant.ofEpochMilli(it.debut).atZone(ZoneId.systemDefault()).month == Instant.ofEpochMilli(r.debut).atZone(ZoneId.systemDefault()).month }
-                Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, TeintesAppli.trait, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 5.dp)) {
+                Box(Modifier.verre(14.dp, matiere = Matiere.Sport).padding(horizontal = 12.dp, vertical = 5.dp)) {
                     TexteSport("${mois.replaceFirstChar { it.uppercase() }} · $n", TeintesAppli.texte, 15.sp)
                 }
             }
         }
-        Row(Modifier.padding(horizontal = 20.dp).horizontalScroll(rememberScrollState())) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             for (f in FiltreSeance.entries) PuceSport(f.titre, f == filtre) { appli.filtre.value = f }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -133,7 +136,7 @@ internal fun LigneDeSeance(r: SeanceResume, enAvant: Boolean, modifier: Modifier
 internal fun EnTeteSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, o: SeanceOuverte, modifier: Modifier) {
     val survol by appli.survol.collectAsState()
     Box(modifier.fillMaxWidth().padding(top = 36.dp, start = 14.dp, end = 14.dp)) {
-        Column(Modifier.clip(RoundedCornerShape(14.dp)).background(TeintesAppli.nuit.copy(alpha = 0.9f)).border(1.dp, TeintesAppli.trait, RoundedCornerShape(14.dp))
+        Column(Modifier.flottant(14.dp)
             .padding(horizontal = 14.dp, vertical = 10.dp)) {
             TexteSport((o.resume.titre() + (o.resume.distanceM?.let { " · " + LigneSeance.km(it) } ?: "")).uppercase(), TeintesAppli.texte, 18.sp, lignes = 1)
             TexteCourant(if (survol) "Le survol du tracé, jusqu'au départ" else "Toute la séance, départ compris", TeintesAppli.pale, 13.sp)
@@ -142,7 +145,7 @@ internal fun EnTeteSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, o: Se
     if (survol) Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
         // Une fois le survol fini (environ 7 s), la caméra est au départ : « Passer » n'a plus lieu d'être.
         LaunchedEffect(o.resume.id) { kotlinx.coroutines.delay(7_500); appli.survol.value = false }
-        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(TeintesAppli.nuit.copy(alpha = 0.9f)).clickable(role = Role.Button) { moteur.passe() }
+        Box(Modifier.flottant(16.dp).clickable(role = Role.Button) { moteur.passe() }
             .padding(horizontal = 16.dp, vertical = 9.dp)) { TexteSport("Passer ›", TeintesAppli.texte, 17.sp) }
     }
 }
@@ -204,7 +207,7 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
                 TexteSport(nomSport(r.sport, r.activite).uppercase(), TeintesAppli.texte, 15.sp)
             }
             (d?.seance?.nomProfil ?: r.nomProfil)?.let { p ->
-                Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(TeintesAppli.panneau2).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Box(Modifier.padding(start = 8.dp).verre(10.dp, matiere = Matiere.Sport).padding(horizontal = 10.dp, vertical = 4.dp)) {
                     TexteSport(p.uppercase(), TeintesAppli.texte, 15.sp, lignes = 1)
                 }
             }
@@ -289,7 +292,7 @@ private fun ProfilSeance(p: List<Double?>, modifier: Modifier) {
 /** Le mot d'Igor sur la séance (croquis 149, planche D) : l'œil, le texte, d'où il le tient. */
 @Composable
 internal fun MotDIgor(m: work.igor.commun.montre.MotIgor, modifier: Modifier = Modifier) {
-    Row(modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(TeintesAppli.panneau2)) {
+    Row(modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).verre(14.dp, matiere = Matiere.Sport)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(TeintesAppli.menthe))
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
