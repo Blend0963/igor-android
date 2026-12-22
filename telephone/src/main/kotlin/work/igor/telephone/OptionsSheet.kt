@@ -177,7 +177,7 @@ fun OptionsPanel(
             },
             label = "page",
         ) { o ->
-            if (o == null) MainPage(state, name, look.detail, tileColour(shown ?: TileSpec(state.entityId, null, null), state, look)?.let { Color(it) },
+            if (o == null) MainPage(state, name, if (aCote && look.on && state.domain == "light" && look.detail.endsWith("%")) "allumée · ${look.detail}" else look.detail, tileColour(shown ?: TileSpec(state.entityId, null, null), state, look)?.let { Color(it) },
                 if (!look.on && shown?.iconOff != null) shown.iconOff else shown?.icon ?: (state.attributes["icon"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                     ?: if (state.domain == "light") "lightbulb" else null, options, offersSources, lines, aCote, chosen, onOpen = { open = it }, onCall = onCall)
             else Column(Modifier.fillMaxWidth()) {

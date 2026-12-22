@@ -238,5 +238,8 @@ class WidgetsShots {
     @Test fun agendaSemaine() = agendaShot(a(15, 14, 20), 340f, 170f)
     @Test fun agendaJoursAVenir() = agendaShot(a(15, 14, 20), 250f, 380f, nouveaux = mapOf("garage" to a(15, 14, 18)))
     @Test fun agendaPetit() = agendaShot(a(15, 14, 20), 170f, 110f)
+    /** Croquis 176, § 4 : assez large, le délai du prochain rendez-vous passe en grand à droite ; le petit agenda, assez haut, montre le jour et son chiffre. */
+    @Test fun agendaLargeCroquis() = agendaShot(a(10, 7, 42), 400f, 220f)
+    @Test fun agendaPetitCroquis() = agendaShot(a(10, 7, 42), 140f, 170f)
 }
 

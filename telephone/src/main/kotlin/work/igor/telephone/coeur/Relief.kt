@@ -30,25 +30,29 @@ internal val degradeRouge = Brush.linearGradient(listOf(Color(0xFFF0505A), Color
 internal val billeMarche = Color(0xFFE2A94A)
 internal val billeArret = Color(0xFF77726A)
 
-/** Le bouton PLEIN : un relief (les deux ombres du socle) rempli du dégradé [pinceau], sa [lueur] autour. Le texte posé dessus est à l'encre. */
+/**
+ * Le bouton PLEIN (`.bt.p`, `.jrs i.on`) : « un relief qui éclaire ». La lueur (0 0 22 px, rentrée de 4, 45 %) dessous,
+ * puis le relief entier du croquis (6 6 14 sombre, −5 −5 12 clair), puis le dégradé [pinceau]. Le texte posé dessus est à l'encre.
+ */
 internal fun Modifier.plein(rayon: Dp, pinceau: Brush = degradeAmbre, lueur: Color = Color(0x73E2A94A)): Modifier =
-    // « Un relief qui éclaire » (`.bt.p`, `.jrs i.on`) : la lueur (0 0 22 px −4 px, 45 %) dessous, puis le relief ENTIER du
-    // croquis (6 6 14 px sombre, −5 −5 12 px clair), quelle que soit la taille de la pièce, puis le dégradé.
-    ombre(lueur, 0.dp, 22.dp, (-4).dp, rayon, paliers = 12, portee = 1.6f)
+    ombre(lueur, 0.dp, 22.dp, (-4).dp, rayon)
         .ombre(Color(0x12FFFFFF), (-5).dp, 12.dp, 0.dp, rayon, dx = (-5).dp)
         .ombre(Color(0x85000000), 6.dp, 14.dp, 0.dp, rayon, dx = 6.dp)
         .clip(RoundedCornerShape(rayon)).background(pinceau)
 
+/** Un palier par pixel de flou (entre 7 et 21), comme le socle : aucune marche ne se voit. */
+private fun nombreDePaliers(flouPx: Float): Int = flouPx.toInt().coerceIn(7, 21)
+
 /**
- * Une ombre CSS (« dx dy flou étalement couleur ») dessinée sans flou : des rectangles arrondis en paliers, centrés sur
- * le bord de l'ombre. À poser avant le fond ; elle déborde de la pièce. [portee] élargit la rampe : une lueur claire sur
- * fond sombre se voit jusqu'au bout de son flou (1,6), une ombre sombre non (1).
+ * Une ombre CSS (« dx dy flou étalement couleur ») dessinée sans flou, par la méthode du socle : des rectangles arrondis
+ * de même poids posés sur une cloche de Gauss d'écart-type flou / 2. À poser avant le fond ; elle déborde de la pièce.
  */
-internal fun Modifier.ombre(couleur: Color, dy: Dp, flou: Dp, etale: Dp, rayon: Dp, paliers: Int = 8, dx: Dp = 0.dp, portee: Float = 1f): Modifier = drawBehind {
+internal fun Modifier.ombre(couleur: Color, dy: Dp, flou: Dp, etale: Dp, rayon: Dp, dx: Dp = 0.dp): Modifier = drawBehind {
     val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-    val part = couleur.copy(alpha = couleur.alpha / paliers)
-    for (t in work.igor.commun.theme.ThemeIgor.paliers(paliers)) {
-        val g = etale.toPx() + flou.toPx() * portee * (t.toFloat() - 0.5f)
+    val n = nombreDePaliers(flou.toPx())
+    val part = couleur.copy(alpha = couleur.alpha / n)
+    for (q in work.igor.commun.theme.ThemeIgor.paliersCloche(n)) {
+        val g = etale.toPx() + flou.toPx() / 2 * q.toFloat()
         if (size.width + 2 * g <= 0f || size.height + 2 * g <= 0f) continue
         drawRoundRect(part, Offset(dx.toPx() - g, dy.toPx() - g), androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g),
             androidx.compose.ui.geometry.CornerRadius((r + g).coerceAtLeast(0f)))
@@ -82,49 +86,56 @@ internal fun Modifier.boutonChoisi(rayon: Dp, couleur: Color, dessous: Color): M
     verre(rayon).background(dessous).background(couleur.copy(alpha = 0.20f)).border(1.dp, couleur.copy(alpha = 0.5f), RoundedCornerShape(rayon))
 
 /**
- * L'ombre intérieure d'une gorge, posée PAR-DESSUS un fond qui n'est pas celui du creux (le rail de la chaleur, en
- * dégradé). [retrait] : le filet transparent du croquis (1 px), où le fond reste à nu autour de l'ombre.
+ * L'ombre intérieure d'une gorge (`--gorge` : 4 4 9 sombre, −3 −3 7 clair), posée PAR-DESSUS un fond qui n'est pas celui
+ * du creux (le rail de la chaleur, en dégradé). [retrait] : le filet transparent du croquis (1 px), où le fond reste à nu.
+ * [fine] : `--gorge-fine` (1 1 2 noir 70 %, −1 −1 1 clair), pour les rails de quelques dp.
  */
-internal fun Modifier.gorge(rayon: Dp, retrait: Dp = 0.dp): Modifier = drawWithContent {
+internal fun Modifier.gorge(rayon: Dp, retrait: Dp = 0.dp, fine: Boolean = false): Modifier = drawWithContent {
     drawContent()
     val p = retrait.toPx()
     val w = size.width - 2 * p
     val h = size.height - 2 * p
     if (w <= 0f || h <= 0f) return@drawWithContent
     val r = (rayon.toPx() - p).coerceIn(0f, minOf(w, h) / 2)
-    val k = (minOf(w, h) / 40.dp.toPx()).coerceIn(0.3f, 1f)
-    val n = 7
     val dedansLaPiece = androidx.compose.ui.graphics.Path().apply {
         addRoundRect(androidx.compose.ui.geometry.RoundRect(p, p, p + w, p + h, androidx.compose.ui.geometry.CornerRadius(r)))
     }
     clipPath(dedansLaPiece) {
-        fun dedans(c: Color, sens: Float, profondeur: Float) {
+        fun dedans(c: Color, decalage: Float, flou: Float) {
+            val n = if (fine) 3 else nombreDePaliers(flou)
             val part = c.copy(alpha = c.alpha / n)
             val e = maxOf(w, h)
-            for (t in work.igor.commun.theme.ThemeIgor.paliers(n)) {
-                val d = profondeur * t.toFloat() * sens
-                drawRoundRect(part, Offset(p + d - e / 2, p + d - e / 2), androidx.compose.ui.geometry.Size(w + e, h + e),
-                    androidx.compose.ui.geometry.CornerRadius(r + e / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(e))
+            for (q in work.igor.commun.theme.ThemeIgor.paliersCloche(n)) {
+                val g = flou / 2 * q.toFloat()
+                val l = w + 2 * g; val hh = h + 2 * g
+                if (l > 0f && hh > 0f) drawRoundRect(part, Offset(p + decalage - g - e / 2, p + decalage - g - e / 2), androidx.compose.ui.geometry.Size(l + e, hh + e),
+                    androidx.compose.ui.geometry.CornerRadius((r + g).coerceAtLeast(0f) + e / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(e))
             }
         }
-        dedans(Color(work.igor.commun.theme.ThemeIgor.OMBRE), 1f, 8.dp.toPx() * k)
-        dedans(Matiere.Igor.lumiere, -1f, 6.dp.toPx() * k)
+        if (fine) {
+            dedans(Color(0xB3000000), 1.dp.toPx(), 2.dp.toPx())
+            dedans(Matiere.Igor.lumiere, -1.dp.toPx(), 1.dp.toPx())
+        } else {
+            dedans(Color(work.igor.commun.theme.ThemeIgor.OMBRE), 4.dp.toPx(), 9.dp.toPx())
+            dedans(Matiere.Igor.lumiere, -3.dp.toPx(), 7.dp.toPx())
+        }
     }
 }
 
 /**
  * La bille d'un interrupteur (croquis 175, `.inter::after`) : un disque uni (ambre en marche, #77726A à l'arrêt) et son
- * ombre portée vers le bas (0 4 px 10 px, noir à 40 %), en paliers.
+ * ombre portée vers le bas (0 4 px 10 px, noir à 40 %), en cloche.
  */
 internal fun Modifier.bille(couleur: Color, attenue: Boolean = false): Modifier = drawBehind {
     val r = size.minDimension / 2
-    val n = 5
-    for (t in work.igor.commun.theme.ThemeIgor.paliers(n)) {
-        val g = 10.dp.toPx() * (t.toFloat() - 0.5f)
-        drawCircle(Color.Black.copy(alpha = 0.40f / n), r + g, center + Offset(0f, 4.dp.toPx()))
+    val flou = 10.dp.toPx()
+    val n = nombreDePaliers(flou)
+    for (q in work.igor.commun.theme.ThemeIgor.paliersCloche(n)) {
+        val rr = r + flou / 2 * q.toFloat()
+        if (rr > 0f) drawCircle(Color.Black.copy(alpha = 0.40f / n), rr, center + Offset(0f, 4.dp.toPx()))
     }
     drawCircle(couleur, r, alpha = if (attenue) 0.45f else 1f)
 }
 
-/** Le rail d'une jauge fine (12 dp de haut au plus) : le fond du creux, sans ombre intérieure. */
-internal fun Modifier.rail(rayon: Dp): Modifier = clip(RoundedCornerShape(rayon)).background(Matiere.Igor.creux)
+/** Le rail d'une jauge fine (12 dp de haut au plus) : le fond du creux et son ombre fine (`--gorge-fine`). */
+internal fun Modifier.rail(rayon: Dp): Modifier = clip(RoundedCornerShape(rayon)).background(Matiere.Igor.creux).gorge(rayon, fine = true)

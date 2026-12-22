@@ -22,6 +22,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -163,7 +165,15 @@ fun CadrePiece(p: PieceIgor, contenu: @Composable () -> Unit) {
     val question = p.sorte == Sorte.QUESTION
     val titre = if (question) "Igor demande" else p.titre ?: titreParDefaut(p)
     val forme = RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().verre(22.dp).then(if (question) Modifier.border(1.dp, IgorColors.ambre.copy(alpha = 0.4f), forme) else Modifier).padding(horizontal = 18.dp, vertical = 16.dp)) {
+    // Croquis 175 (`.carte.meteo .ciel`) : la carte de météo a son voile bleu, parti du coin haut droit (120 % × 90 %, 20 % à 0 % à 60 %).
+    val ciel = if (p.type != "meteo") Modifier else Modifier.drawBehind {
+        val rx = size.width * 1.2f; val ry = size.height * 0.9f
+        scale(1f, ry / rx, pivot = androidx.compose.ui.geometry.Offset(size.width, 0f)) {
+            drawRect(androidx.compose.ui.graphics.Brush.radialGradient(0f to IgorColors.bleu.copy(alpha = 0.20f), 0.6f to androidx.compose.ui.graphics.Color.Transparent,
+                center = androidx.compose.ui.geometry.Offset(size.width, 0f), radius = rx), size = androidx.compose.ui.geometry.Size(size.width, size.height * rx / ry))
+        }
+    }
+    Column(Modifier.fillMaxWidth().verre(22.dp).then(ciel).then(if (question) Modifier.border(1.dp, IgorColors.ambre.copy(alpha = 0.4f), forme) else Modifier).padding(horizontal = 18.dp, vertical = 16.dp)) {
         if (titre != null) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val k = if (question) IgorColors.ambre else IgorColors.pale
             pictoPiece(p)?.let { work.igor.telephone.MdiIcon(it, if (question) IgorColors.ambre else IgorColors.sourd, 15.dp); androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 7.dp)) }

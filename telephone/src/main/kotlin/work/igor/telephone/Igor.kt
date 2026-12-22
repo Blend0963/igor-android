@@ -47,14 +47,17 @@ fun EyePlein(size: Dp = 42.dp, modifier: Modifier = Modifier) {
         val r = this.size.minDimension / 2
         fun o(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x, y)
         // Croquis 175 (`.saisie .oeil`) : la lueur rouge (0 0 18 px, 50 %), l'ombre (3 3 8 px, noir 60 %) et la lumière
-        // (−2 −2 6 px, blanc 8 %), en paliers, sans flou ; puis la bille en dégradé rond, éclairée du haut gauche.
-        val n = 6
-        for (t in work.igor.commun.theme.ThemeIgor.paliers(n)) {
-            val k = t.toFloat() - 0.5f
-            drawCircle(Color(0xFFE5323B).copy(alpha = 0.50f / n), r + 18f * 1.6f * u * k)
-            drawCircle(Color.Black.copy(alpha = 0.60f / n), r + 8f * u * k, center + o(3f * u, 3f * u))
-            drawCircle(Color.White.copy(alpha = 0.08f / n), r + 6f * u * k, center + o(-2f * u, -2f * u))
+        // (−2 −2 6 px, blanc 8 %), en cloche comme le socle, sans flou ; puis la bille en dégradé rond, éclairée du haut gauche.
+        fun cloche(c: Color, flou: Float, d: Float) {
+            val n = flou.toInt().coerceIn(7, 21)
+            for (q in work.igor.commun.theme.ThemeIgor.paliersCloche(n)) {
+                val rr = r + flou / 2 * q.toFloat()
+                if (rr > 0f) drawCircle(c.copy(alpha = c.alpha / n), rr, center + o(d, d))
+            }
         }
+        cloche(Color(0x80E5323B), 18f * u, 0f)
+        cloche(Color(0x99000000), 8f * u, 3f * u)
+        cloche(Color(0x14FFFFFF), 6f * u, -2f * u)
         drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFFFF5D66), Color(0xFFC9202A)), center = o(this.size.width * 0.35f, this.size.height * 0.30f), radius = r * 1.45f), r)
         // L'anneau rouge uni entre la pupille et l'anneau blanc (0 0 0 5 px #E5323B).
         drawCircle(Color(0xFFE5323B), radius = 11.5f * u)

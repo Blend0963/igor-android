@@ -213,9 +213,13 @@ private fun icone(t: TypeCase): Int = when (t) {
 @Composable
 internal fun EnTeteB(oeil: ColorProvider, texte: String, ouvreOeil: androidx.glance.action.Action, droite: @Composable () -> Unit) {
     Row(GlanceModifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(ImageProvider(R.drawable.oeil), "Igor", GlanceModifier.size(16.dp).clickable(ouvreOeil), colorFilter = ColorFilter.tint(oeil))
-        Spacer(GlanceModifier.width(7.dp))
-        Text(texte, style = S.t(12, S.pale), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+        // Croquis 176, § 4 : l'œil est une bille pleine de 20, de la couleur de l'état, la pupille blanche ; l'en-tête en capitales.
+        Box(GlanceModifier.size(20.dp).clickable(ouvreOeil), contentAlignment = Alignment.Center) {
+            Image(ImageProvider(R.drawable.oeil_bille), "Igor", GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(oeil))
+            Image(ImageProvider(R.drawable.oeil_pupille), null, GlanceModifier.size(20.dp))
+        }
+        Spacer(GlanceModifier.width(8.dp))
+        Text(texte.uppercase(java.util.Locale.FRENCH), style = S.t(11, S.pale, androidx.glance.text.FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
         droite()
     }
 }
@@ -288,7 +292,7 @@ fun ContenuVivantWidget(
                 val ctx = androidx.glance.LocalContext.current
                 val plusieurs = bourse.size > 1
                 Spacer(GlanceModifier.height(8.dp))
-                Row(GlanceModifier.fillMaxWidth().height(plan.bourse.dp).background(S.bosse).cornerRadius(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(S.relief(GlanceModifier.fillMaxWidth().height(plan.bourse.dp)), verticalAlignment = Alignment.CenterVertically) {
                     if (plusieurs) FlecheTexte("‹", "Valeur précédente", fleche(-1, bourse.size))
                     Box(GlanceModifier.defaultWeight().fillMaxHeight()) {
                         androidx.glance.appwidget.AndroidRemoteViews(BandeBourse.vues(ctx, bourse, largeur, plan.bourse, dessin, pageBourse), GlanceModifier.fillMaxSize())
@@ -342,7 +346,7 @@ private fun Case(c: CaseMoment, largeur: Float, hauteur: Float, seule: Boolean, 
     val couleurTitre = couleurCase(ton)
     val ouvre = c.ouvre?.let { OuvreWidget.de(it, "", jeton) } ?: OuvreWidget.application()
     val nouvelle = CasesVivant.nouvelle(c, maintenant)
-    val fond = if (nouvelle) GlanceModifier else GlanceModifier.background(S.bosse).cornerRadius(14.dp)
+    val fond = if (nouvelle) GlanceModifier else S.relief(GlanceModifier)
     Box(fond.width(largeur.dp).height(hauteur.dp).clickable(ouvre)) {
         if (nouvelle) Image(ImageProvider(dessin.fondPointille(largeur, hauteur, argb(ton))), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         Row(GlanceModifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {

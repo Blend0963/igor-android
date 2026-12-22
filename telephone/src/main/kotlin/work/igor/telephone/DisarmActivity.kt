@@ -126,7 +126,8 @@ fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onC
                                     MdiIcon("close", IgorColors.pale, 22.dp)
                                 }
                                 else -> Box(Modifier.weight(1f).height(62.dp).verre(22.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { onCode(code + t) }, contentAlignment = Alignment.Center) {
-                                    Text("$t", style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, fontWeight = FontWeight.Light, fontSize = 26.sp, color = IgorColors.texte))
+                                    // Les chiffres tabulaires de Rubik (« 1 » avec son pied), comme sur le croquis.
+                                    Text("$t", style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, fontWeight = FontWeight.Light, fontSize = 26.sp, color = IgorColors.texte, fontFeatureSettings = "tnum"))
                                 }
                             }
                         }

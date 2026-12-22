@@ -102,13 +102,13 @@ fun ReveilVue(
 private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState?, tape: String?, a: ReveilActions) {
     CarteVerre(Modifier.padding(horizontal = MARGE), sonne = if (e.sonne) IgorColors.ambre else null, bas = 18.dp) {
         EtiquetteCarte(r.nom + if (e.sonne) " · il sonne" else if (!e.actif) " · éteint" else "", couleur = if (e.sonne) IgorColors.ambre else IgorColors.pale)
-        Anneau(if (e.sonne) 1f else 0f, 190.dp, 8.dp, Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally)) {
+        Anneau(if (e.sonne) 1f else 0f, 190.dp, 7.9.dp, Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally)) {
             val encre = if (e.actif) IgorColors.texte else IgorColors.sourd
             Row(Modifier.semantics(mergeDescendants = true) { contentDescription = e.heure }, verticalAlignment = Alignment.CenterVertically) {
                 val (hh, mm) = e.heure.split(":").let { (it.getOrNull(0) ?: e.heure) to it.getOrNull(1) }
                 Text(hh, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre))
                 if (mm != null) {
-                    Text(":", style = chiffres.copy(fontSize = 52.sp, color = IgorColors.sourd), modifier = Modifier.padding(bottom = 4.dp))
+                    Text(":", style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = IgorColors.sourd), modifier = Modifier.padding(bottom = 4.dp))
                     Text(mm, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre))
                 }
             }

@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.telephone.coeur.rail
 import work.igor.theme.creux
 import work.igor.theme.verre
 import java.util.Locale
@@ -159,8 +160,8 @@ internal fun Tuile(titre: String? = null, modifier: Modifier = Modifier, onClick
 @Composable
 internal fun Chiffre(valeur: String, unite: String? = null, taille: TextUnit = 34.sp, couleur: Color = IgorColors.texte) {
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(valeur, style = txt.copy(fontFamily = work.igor.theme.Lettres.rubik, fontSize = taille, fontWeight = FontWeight.Light, color = couleur, letterSpacing = (-0.01).em), maxLines = 1)
-        unite?.let { Text(" $it", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 3.dp, bottom = taille.value.dp * 0.16f), maxLines = 1) }
+        Text(valeur, style = txt.copy(fontFamily = work.igor.theme.Lettres.rubik, fontSize = taille, fontWeight = FontWeight.Light, color = couleur, letterSpacing = (-0.02).em), maxLines = 1)
+        unite?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 4.dp, bottom = taille.value.dp * 0.16f), maxLines = 1) }
     }
 }
 
@@ -334,7 +335,7 @@ internal fun Barres(valeurs: List<Float>, etiquettes: List<String>, couleur: Col
 /** Une barre de progression fine (énergie, objectif). */
 @Composable
 internal fun Jauge(fraction: Float, couleur: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(work.igor.theme.Matiere.Igor.creux)) {
+    Box(modifier.fillMaxWidth().height(4.dp).rail(2.dp)) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(2.dp)).background(couleur))
     }
 }

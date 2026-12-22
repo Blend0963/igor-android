@@ -1,14 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Un bloc en CREUX dans un widget (croquis 175) : le fond de la gorge, un bord sombre en haut à gauche et un filet de
-     lumière en bas à droite, tenus dans les bornes du bloc. -->
+<!-- Un bloc en CREUX dans un widget (croquis 176, § 4, `.wi .cx`) : rayon 14, le fond de la gorge, son ombre intérieure en haut à gauche (en trois marches) et un filet de lumière en bas à droite. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle"><solid android:color="#2E333B" /><corners android:radius="14dp" /></shape>
-    </item>
-    <item android:right="1dp" android:bottom="1dp">
-        <shape android:shape="rectangle"><solid android:color="#121519" /><corners android:radius="14dp" /></shape>
-    </item>
-    <item android:left="1.5dp" android:top="1.5dp" android:right="1dp" android:bottom="1dp">
-        <shape android:shape="rectangle"><solid android:color="#1C2026" /><corners android:radius="13dp" /></shape>
-    </item>
+    <item><shape><solid android:color="#2C3035" /><corners android:radius="14dp" /></shape></item>
+    <item android:right="1dp" android:bottom="1dp"><shape><solid android:color="#0F1215" /><corners android:radius="14dp" /></shape></item>
+    <item android:left="1.5dp" android:top="1.5dp" android:right="1dp" android:bottom="1dp"><shape><solid android:color="#14171C" /><corners android:radius="13.5dp" /></shape></item>
+    <item android:left="3dp" android:top="3dp" android:right="1dp" android:bottom="1dp"><shape><solid android:color="#181B21" /><corners android:radius="13dp" /></shape></item>
+    <item android:left="5dp" android:top="5dp" android:right="1dp" android:bottom="1dp"><shape><solid android:color="#1C2026" /><corners android:radius="12dp" /></shape></item>
 </layer-list>

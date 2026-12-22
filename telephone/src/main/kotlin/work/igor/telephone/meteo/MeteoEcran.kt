@@ -228,8 +228,10 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
         Column(Modifier.weight(1f)) {
             Row(Modifier.height(83.dp), verticalAlignment = Alignment.Top) {
                 Text(m.maintenant.temp?.let { "${it.roundToInt()}" } ?: "—", style = chiffres.copy(fontSize = 92.sp, lineHeight = 83.sp, letterSpacing = (-1.84).sp,
-                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)))
-                if (m.maintenant.temp != null) Text("°", style = chiffres.copy(fontSize = 38.6.sp, lineHeight = 44.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 7.dp))
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)),
+                    // L'interligne (83) est plus court que le chiffre (92) : il déborde de sa ligne, comme sur le croquis, sans être coupé.
+                    softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
+                if (m.maintenant.temp != null) Text("°", style = chiffres.copy(fontSize = 38.6.sp, lineHeight = 44.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 11.dp))
             }
             Text(Ciel.texte(m.maintenant.code, m.maintenant.jour) ?: "", style = txt.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(top = 20.dp))
             val sous = listOfNotNull(m.maintenant.ressentie?.let { "ressenti ${deg(it)}" }, jour?.let { "de ${deg(it.min)} à ${deg(it.max)}" }).joinToString(" · ")
@@ -245,7 +247,8 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
     // Le mot d'Igor, comme sur le mur : un trait rouge, la phrase au deuxième niveau.
     val mot = PhraseMeteo.de(m, maintenant, zone)
     val alerte = m.vigilance?.takeIf { it.couleur != CouleurVigilance.VERTE }
-    Row(Modifier.widthIn(max = READING).fillMaxWidth().padding(start = 2.dp, bottom = 14.dp).height(IntrinsicSize.Min)) {
+    // Quand ce mot ne ferait que répéter la vigilance, la carte de vigilance juste dessous suffit (croquis 175, planche A).
+    if (alerte == null || !mot.startsWith("Vigilance ")) Row(Modifier.widthIn(max = READING).fillMaxWidth().padding(start = 2.dp, bottom = 14.dp).height(IntrinsicSize.Min)) {
         Box(Modifier.width(3.dp).fillMaxHeight().padding(vertical = 3.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.rouge))
         Spacer(Modifier.width(10.dp))
         Text(mot, style = txt.copy(fontSize = 14.sp, lineHeight = 19.sp, color = IgorColors.pale))
@@ -255,14 +258,14 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
         val c = if (v.couleur == CouleurVigilance.ROUGE) IgorColors.rouge else IgorColors.ambre
         val principal = v.risques.maxByOrNull { it.couleur.rang }
         val autres = v.risques.filter { it != principal }
-        Row(Modifier.widthIn(max = READING).fillMaxWidth().carteVigilance(RAYON, c).padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = READING).fillMaxWidth().carteVigilance(RAYON, c).padding(horizontal = 19.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
             MdiIcon("bell", c, 22.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(listOfNotNull("Vigilance ${v.couleur.cle}", principal?.nom?.lowercase(FR)).joinToString(" · "), style = txt.copy(fontSize = 15.sp, color = if (c == IgorColors.rouge) work.igor.theme.Teintes.rougeClair else c, fontWeight = FontWeight.Medium))
+                Text(listOfNotNull("Vigilance ${v.couleur.cle}", principal?.nom?.lowercase(FR)).joinToString(" · "), style = txt.copy(fontSize = 15.sp, lineHeight = 18.sp, color = if (c == IgorColors.rouge) work.igor.theme.Teintes.rougeClair else c, fontWeight = FontWeight.Medium))
                 val sous = listOfNotNull(v.fin?.takeIf { it > maintenant }?.let { "jusqu'à " + quand(it, maintenant, zone) },
                     autres.takeIf { it.isNotEmpty() }?.let { "aussi " + it.joinToString(", ") { r -> "${r.nom.lowercase(FR)} (${r.couleur.cle})" } }).joinToString(" · ")
-                if (sous.isNotEmpty()) Text(sous, style = txt.copy(fontSize = 12.5.sp, color = IgorColors.pale))
+                if (sous.isNotEmpty()) Text(sous, style = txt.copy(fontSize = 12.5.sp, lineHeight = 16.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 2.dp))
             }
         }
     }

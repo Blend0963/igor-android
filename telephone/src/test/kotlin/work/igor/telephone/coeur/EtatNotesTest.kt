@@ -40,6 +40,10 @@ class EtatNotesTest {
         assertEquals("fermée à Igor", ResumeNote.igor(b))
         assertEquals("Igor : lecture", ResumeNote.igor(b.copy(igor = NiveauIgor.LECTURE)))
         assertEquals("Igor : local", ResumeNote.igor(b.copy(igor = NiveauIgor.LECTURE, local = true)))
+        assertEquals("Igor peut lire et ajouter", ResumeNote.enTete(b.copy(igor = NiveauIgor.AJOUT)))
+        assertEquals("Igor peut lire", ResumeNote.enTete(b.copy(igor = NiveauIgor.LECTURE)))
+        assertEquals("fermée à Igor", ResumeNote.enTete(b))
+        assertEquals("Igor : local", ResumeNote.enTete(b.copy(igor = NiveauIgor.AJOUT, local = true)))
         assertEquals("Courses. Reste à prendre : lait.", ResumeNote.parole(a))
         assertEquals("Idées.\nUne expo", ResumeNote.parole(b))
     }

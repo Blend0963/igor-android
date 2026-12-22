@@ -113,7 +113,7 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                 Text("Hors ligne · dernière lecture : " + Heures.court(lu, System.currentTimeMillis(), zone),
                     style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
             }
-            // Croquis 172 : « Nouvel événement » suit la liste ; il reste sous le pouce quand elle est longue.
+            // Croquis 172 : « Nouvel évènement » suit la liste ; il reste sous le pouce quand elle est longue.
             Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                 when {
                     e.occurrences == null && e.probleme != null -> Column(Modifier.padding(16.dp)) {
@@ -143,7 +143,7 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                     }
                 }
             }
-            BoutonPouce("Nouvel événement", a.onNouveau)
+            BoutonPouce("Nouvel évènement", a.onNouveau)
         }
         e.feuille?.let { FeuilleDeLAgenda(it, e, a, zone) }
     }
@@ -264,7 +264,7 @@ private fun Info(cle: String, valeur: String) {
 @Composable
 private fun Edition(f: FeuilleAgenda.Edition, e: AgendaEtat, a: AgendaActions, ferme: () -> Unit) {
     val maj = { g: FeuilleAgenda.Edition -> a.onFeuille(g) }
-    TitreFeuille(if (f.id == null) "Nouvel événement" else "Modifier l'événement", if (f.id == null) "Ou dites-le à Igor : « ajoute dentiste jeudi à 15 h »." else null)
+    TitreFeuille(if (f.id == null) "Nouvel évènement" else "Modifier l'événement", if (f.id == null) "Ou dites-le à Igor : « ajoute dentiste jeudi à 15 h »." else null)
     Etiquette("Titre")
     Champ(f.titre, { maj(f.copy(titre = it.take(ClientAgenda.TITRE_MAX))) }, "Dentiste")
     if (f.id == null) {

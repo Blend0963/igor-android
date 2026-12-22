@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le bouton rond en relief d'un widget (croquis 176, § 4) : comme widget_bosse, pour une pastille de 26 dessinée dans 31. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="12.59dp" android:top="12.59dp" android:right="5.59dp" android:bottom="5.59dp"><shape><solid android:color="#13000000" /><corners android:radius="6.41dp" /></shape></item>
+    <item android:left="9.56dp" android:top="9.56dp" android:right="2.56dp" android:bottom="2.56dp"><shape><solid android:color="#13000000" /><corners android:radius="9.44dp" /></shape></item>
+    <item android:left="7.65dp" android:top="7.65dp" android:right="0.65dp" android:bottom="0.65dp"><shape><solid android:color="#13000000" /><corners android:radius="11.35dp" /></shape></item>
+    <item android:left="6.00dp" android:top="6.00dp" android:right="0.00dp" android:bottom="0.00dp"><shape><solid android:color="#13000000" /><corners android:radius="13.00dp" /></shape></item>
+    <item android:left="4.35dp" android:top="4.35dp" android:right="0.00dp" android:bottom="0.00dp"><shape><solid android:color="#13000000" /><corners android:radius="14.65dp" /></shape></item>
+    <item android:left="2.44dp" android:top="2.44dp" android:right="0.00dp" android:bottom="0.00dp"><shape><solid android:color="#13000000" /><corners android:radius="16.56dp" /></shape></item>
+    <item android:left="0.00dp" android:top="0.00dp" android:right="0.00dp" android:bottom="0.00dp"><shape><solid android:color="#13000000" /><corners android:radius="19.59dp" /></shape></item>
+    <item android:left="4.86dp" android:top="4.86dp" android:right="11.86dp" android:bottom="11.86dp"><shape><solid android:color="#03FFFFFF" /><corners android:radius="7.14dp" /></shape></item>
+    <item android:left="2.17dp" android:top="2.17dp" android:right="9.17dp" android:bottom="9.17dp"><shape><solid android:color="#03FFFFFF" /><corners android:radius="9.83dp" /></shape></item>
+    <item android:left="0.46dp" android:top="0.46dp" android:right="7.46dp" android:bottom="7.46dp"><shape><solid android:color="#03FFFFFF" /><corners android:radius="11.54dp" /></shape></item>
+    <item android:left="0.00dp" android:top="0.00dp" android:right="6.00dp" android:bottom="6.00dp"><shape><solid android:color="#03FFFFFF" /><corners android:radius="13.00dp" /></shape></item>
+    <item android:left="0.00dp" android:top="0.00dp" android:right="4.54dp" android:bottom="4.54dp"><shape><solid android:color="#03FFFFFF" /><corners android:radius="14.46dp" /></shape></item>
+    <item android:left="0.00dp" android:top="0.00dp" android:right="2.83dp" android:bottom="2.83dp"><shape><solid android:color="#03FFFFFF" /><corners android:radius="16.17dp" /></shape></item>
+    <item android:left="0.00dp" android:top="0.00dp" android:right="0.14dp" android:bottom="0.14dp"><shape><solid android:color="#03FFFFFF" /><corners android:radius="18.86dp" /></shape></item>
+    <item android:left="2dp" android:top="2dp" android:right="3dp" android:bottom="3dp"><shape><gradient android:angle="315" android:startColor="#282D35" android:endColor="#1E2228" /><corners android:radius="13dp" /></shape></item>
+</layer-list>

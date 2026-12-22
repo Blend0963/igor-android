@@ -170,7 +170,7 @@ private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, di
         // dessous, l'œil et le titre de la note.
         EnteteCoeur(n.titre, { a.onOuvrir(null) }, retour = "Notes") {
             Row(Modifier.weight(1f, fill = false).cible48(30.dp).clickable(role = Role.Button) { a.onFeuille(FeuilleNote.Igor(n.id)) }, verticalAlignment = Alignment.CenterVertically) {
-                Text((if (n.commune) "commune · " else "") + ResumeNote.igor(n), style = txt.copy(fontSize = 12.5.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text((if (n.commune) "commune · " else "") + ResumeNote.enTete(n), style = txt.copy(fontSize = 12.5.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false))
             }
             Box(Modifier.semantics { contentDescription = "Menu de la note" }.cible48(30.dp).clickable(role = Role.Button) { a.onFeuille(FeuilleNote.Menu(n.id)) }.padding(start = 12.dp),
@@ -223,10 +223,12 @@ private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, di
             // La barre du bas : « + » ajoute ce qui est écrit, le micro dicte.
             Row(Modifier.padding(horizontal = 14.dp).padding(top = 10.dp, bottom = 16.dp).fillMaxWidth().height(58.dp).verre(29.dp).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val pret = e.saisie.isNotBlank() && !e.occupe
-                Box(Modifier.size(48.dp).semantics { contentDescription = "Ajouter" }.clip(CircleShape).clickable(enabled = pret, role = Role.Button, onClick = a.onAjouter), contentAlignment = Alignment.Center) {
+                // La pastille en relief de 42 n'est pas rognée par sa cible de 48 : ses deux ombres débordent, comme sur le croquis.
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(42.dp).verre(21.dp), contentAlignment = Alignment.Center) {
                         work.igor.telephone.MdiIcon("plus", if (pret) IgorColors.texte else IgorColors.pale, 20.dp)
                     }
+                    Box(Modifier.matchParentSize().semantics { contentDescription = "Ajouter" }.clip(CircleShape).clickable(enabled = pret, role = Role.Button, onClick = a.onAjouter))
                 }
                 Spacer(Modifier.width(9.dp))
                 androidx.compose.foundation.text.BasicTextField(

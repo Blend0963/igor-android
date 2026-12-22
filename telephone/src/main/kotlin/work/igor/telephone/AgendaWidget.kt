@@ -283,7 +283,7 @@ fun ContenuAgendaWidget(d: EtatWidgetAgenda, taille: DpSize, maintenant: Long, c
         Column(GlanceModifier.fillMaxSize()) {
             if (forme == FormeWidget.PETIT) { Petit(ctx, oeil, taille); return@Column }
             EnTeteB(cp(oeil), "Agenda · ${heure(maintenant, zone)}", ouvreAgenda()) {
-                Box(GlanceModifier.size(26.dp).background(S.bosse).cornerRadius(13.dp).clickable(ouvreAgenda(nouveau = true)), contentAlignment = Alignment.Center) {
+                Box(GlanceModifier.size(31.dp).background(S.bosseRond).padding(start = 2.dp, top = 2.dp, end = 3.dp, bottom = 3.dp).clickable(ouvreAgenda(nouveau = true)), contentAlignment = Alignment.Center) {
                     Text("+", style = S.t(16, weight = FontWeight.Medium))
                 }
             }
@@ -376,8 +376,9 @@ private fun CaseRdv(c: Contexte, o: OccurrenceAgenda, hauteur: Float, top: Float
         nouveau && c.dessin != null -> GlanceModifier
         avance != null -> GlanceModifier.background(teinte(couleur, 0.16f)).cornerRadius(14.dp)
         // Croquis 175 : le prochain rendez-vous sort en relief, la suite de la journée est en creux.
-        else -> GlanceModifier.background(if (c.prochain?.let { it.id == o.id && it.debut == o.debut } == true) S.bosse else S.creux).cornerRadius(14.dp)
+        else -> if (c.prochain?.let { it.id == o.id && it.debut == o.debut } == true) S.relief(GlanceModifier) else GlanceModifier.background(S.creux).cornerRadius(14.dp)
     }
+    val enGrand = jour == null && avance == null && !nouveau && c.largeur >= 330f && c.prochain?.let { it.id == o.id && it.debut == o.debut } == true
     Box(GlanceModifier.padding(top = top.dp)) {
         Box(fond.width(c.largeur.dp).height(hauteur.dp).clickable(ouvreAgenda(o))) {
             if (nouveau && c.dessin != null) Image(ImageProvider(c.dessin.fondPointille(c.largeur, hauteur, couleur.toInt())), null,
@@ -394,11 +395,16 @@ private fun CaseRdv(c: Contexte, o: OccurrenceAgenda, hauteur: Float, top: Float
                     Text(o.titre, style = S.t(15, weight = FontWeight.Medium), maxLines = 1)
                     Row {
                         val cal = c.d.nomCalendrier(o)
-                        if (cal.isNotEmpty()) Text("$cal · ", style = S.t(12, S.pale), maxLines = 1)
-                        Text(AgendaB.relatif(o, c.maintenant, nouveau, c.zone), style = S.t(12, cp(couleur)), maxLines = 1)
+                        if (enGrand) Text(cal, style = S.t(12, S.pale), maxLines = 1)
+                        else {
+                            if (cal.isNotEmpty()) Text("$cal · ", style = S.t(12, S.pale), maxLines = 1)
+                            Text(AgendaB.relatif(o, c.maintenant, nouveau, c.zone), style = S.t(12, cp(couleur)), maxLines = 1)
+                        }
                     }
                     if (avance != null) BarreAvancement(c.largeur - 20f - 3f - 8f - 56f - 6f, avance, cp(couleur))
                 }
+                // Croquis 176, § 4 : le délai du prochain rendez-vous en grand, ambre, à droite (quand le widget est assez large).
+                if (enGrand) Text(AgendaB.relatif(o, c.maintenant, nouveau, c.zone), style = S.t(20, S.ambre), maxLines = 1, modifier = GlanceModifier.padding(start = 8.dp))
             }
         }
     }
@@ -477,6 +483,26 @@ private fun AVenir(c: Contexte, hauteur: Float) {
 @Composable
 private fun Petit(c: Contexte, oeil: Long, taille: DpSize) {
     val o = WidgetAgendaChoix.prochain(c.l, c.maintenant, c.zone)
+    // Croquis 176, § 4, le petit agenda quand il a la place : le jour en capitales, son grand chiffre, puis le prochain
+    // rendez-vous dans un bloc en relief (titre, heure en ambre). Plus bas que 150, il garde sa forme serrée.
+    if (taille.height.value >= 150f) {
+        Column(GlanceModifier.fillMaxSize().clickable(ouvreAgenda(o))) {
+            Text(c.aujourdhui.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, FR).uppercase(FR), style = S.t(11, S.pale, FontWeight.Medium), maxLines = 1)
+            Text("${c.aujourdhui.dayOfMonth}", style = S.t(48), maxLines = 1)
+            Spacer(GlanceModifier.defaultWeight())
+            Column(S.relief(GlanceModifier.fillMaxWidth()).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                if (o == null) Text("Rien de prévu", style = S.t(14, S.pale), maxLines = 1)
+                else {
+                    val jour = WidgetAgendaChoix.jour(o.debut, c.zone)
+                    val n = if (c.d.masque) WidgetAgendaChoix.duJour(c.l, c.aujourdhui, c.zone).count { it.fin > c.maintenant } else 0
+                    Text(if (!c.d.masque) o.titre else if (n > 0) "$n rendez-vous" else "Verrouillé", style = S.t(14, weight = FontWeight.Medium), maxLines = 1)
+                    Text((if (jour != c.aujourdhui && !o.journee) etiquetteJour(jour, c.aujourdhui).substringBefore(" ·").lowercase(FR) + " " else "") +
+                        if (o.journee) "Journée" else heure(o.debut, c.zone), style = S.t(12, S.ambre), maxLines = 1)
+                }
+            }
+        }
+        return
+    }
     Column(GlanceModifier.fillMaxSize().clickable(ouvreAgenda(o))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(ImageProvider(R.drawable.oeil), "Igor", GlanceModifier.size(12.dp), colorFilter = ColorFilter.tint(cp(oeil)))

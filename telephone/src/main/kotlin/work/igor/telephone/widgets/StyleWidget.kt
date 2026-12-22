@@ -46,8 +46,15 @@ internal object S {
     val carte = ColorProvider(IgorColors.carte)
     val carte2 = ColorProvider(IgorColors.carte2)
     val trait = ColorProvider(IgorColors.trait)
-    /** Croquis 175 : dans la plaque mate, ce qui compte est en RELIEF, la suite en CREUX ; des fonds dessinés, sans ombre portée. */
+    /**
+     * Croquis 176, § 4 : dans la plaque mate, ce qui compte est en RELIEF, la suite en CREUX ; des fonds dessinés. Le relief
+     * porte ses deux ombres douces dans la marge transparente de son dessin : le bloc visible est en retrait de 4 en haut et
+     * à gauche, de 6 en bas et à droite ([relief] pose le fond et rend cette marge au contenu). Jamais de `cornerRadius`
+     * sur un bloc en relief : il rognerait ses ombres.
+     */
     val bosse = ImageProvider(R.drawable.widget_bosse)
+    val bosseRond = ImageProvider(R.drawable.widget_bosse_rond)
+    fun relief(m: GlanceModifier): GlanceModifier = m.background(bosse).padding(start = 4.dp, top = 4.dp, end = 6.dp, bottom = 6.dp)
     val creux = ImageProvider(R.drawable.widget_creux)
     val creuxPetit = ImageProvider(R.drawable.widget_creux_petit)
     /** Le fond d'une jauge fine : la couleur du creux. */
@@ -87,9 +94,9 @@ internal object S {
 /** La carte d'un widget : la plaque mate d'Igor (croquis 175), les coins ronds ; [bord] dessine un liseré (une alerte). */
 @Composable
 internal fun CarteWidget(modifier: GlanceModifier = GlanceModifier, bord: ColorProvider? = null, content: @Composable () -> Unit) {
-    if (bord == null) Box(modifier.background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(22.dp).padding(12.dp)) { content() }
-    else Box(modifier.background(bord).cornerRadius(22.dp).padding(2.dp)) {
-        Box(GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(20.dp).padding(12.dp)) { content() }
+    if (bord == null) Box(modifier.background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(28.dp).padding(12.dp)) { content() }
+    else Box(modifier.background(bord).cornerRadius(28.dp).padding(2.dp)) {
+        Box(GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(26.dp).padding(12.dp)) { content() }
     }
 }
 
@@ -99,7 +106,8 @@ internal fun EtiquetteWidget(texte: String, modifier: GlanceModifier = GlanceMod
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(GlanceModifier.size(7.dp).background(S.rouge).cornerRadius(4.dp)) {}
         Spacer(GlanceModifier.width(6.dp))
-        Text(texte, style = S.t(11, S.pale), maxLines = 1)
+        // Croquis 176, § 4 : l'en-tête en capitales (Glance ne sait pas espacer les lettres).
+        Text(texte.uppercase(java.util.Locale.FRENCH), style = S.t(11, S.pale, FontWeight.Medium), maxLines = 1)
     }
 }
 

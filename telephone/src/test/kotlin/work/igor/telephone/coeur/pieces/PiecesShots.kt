@@ -81,3 +81,21 @@ class PiecesTabletteShots {
         Reponse(m.copy(pieces = m.pieces + ExemplesPieces.lu("appareils").pieces + ExemplesPieces.lu("question").pieces), large = true)
     }
 }
+
+/** L'écran complet de la tablette (croquis 175, planche B) au gabarit du croquis, 1180 × 760 : l'en-tête, la bulle, la réponse en pièces, la barre. */
+class PiecesEcranTabletteShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.NEXUS_7.copy(screenWidth = 1770, screenHeight = 1140, xdpi = 240, ydpi = 240, density = Density.HIGH, orientation = ScreenOrientation.LANDSCAPE))
+
+    @Test fun ecranComplet() = paparazzi.snapshot {
+        val m = ExemplesPieces.lu("meteo")
+        val c = m.copy(pieces = m.pieces + ExemplesPieces.lu("appareils").pieces + ExemplesPieces.lu("question").pieces)
+        work.igor.telephone.ConversationView(
+            lines = listOf(
+                work.igor.commun.Said(true, "Quel temps fait-il, et qu'est-ce qui est allumé ?"),
+                work.igor.commun.Said(false, "Il fait 8° à la maison, couvert, avec de la pluie vers 14 h. Le salon est allumé, la cuisine éteinte.", composition = c),
+            ),
+            busy = null, recording = false, typed = "", onTyped = {}, onSend = {}, onEye = {}, onBack = {}, env = work.igor.telephone.Maquette.env, icons = work.igor.telephone.Maquette.icons,
+            pieces = ActionsPieces(maintenant = { 1765540800000 }),
+        )
+    }
+}

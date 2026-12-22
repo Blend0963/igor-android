@@ -130,13 +130,14 @@ private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, onSommeil: () -> Un
             }
             EtiquetteSante(if (direct != null) "en direct · cœur" else "cœur")
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-            CoeurQuiBat(direct, 48.dp, Modifier.padding(start = 6.dp), auTrait = true)
-            Spacer(Modifier.width(24.dp))
+        // Croquis 175, planche H : le cœur au trait dans un cadre de 58, le chiffre à 18, la rangée à 14 sous l'étiquette.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+            CoeurQuiBat(direct, 58.dp, auTrait = true)
+            Spacer(Modifier.width(18.dp))
             Column {
                 Chiffre((direct ?: j?.points?.lastOrNull { it.bpm != null }?.bpm)?.toString() ?: "—", "bpm", 56.sp)
-                Text(listOfNotNull(j?.repos?.let { "repos $it" }, j?.bpmMin?.let { "min $it" }, j?.bpmMax?.let { "max $it" }).joinToString(" • "),
-                    style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), maxLines = 1)
+                Text(listOfNotNull(j?.repos?.let { "repos $it" }, j?.bpmMin?.let { "min $it" }, j?.bpmMax?.let { "max $it" }).joinToString(" · "),
+                    style = txt.copy(fontFamily = work.igor.theme.Lettres.rubik, fontSize = 13.sp, color = IgorColors.pale), maxLines = 1)
             }
         }
         if (pouls.size >= 2) Courbe(pouls, IgorColors.texte, Modifier.fillMaxWidth().height(62.dp).padding(top = 14.dp, bottom = 6.dp), remplir = true)

@@ -77,14 +77,24 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
     fun bande(m: MeteoMoment, largeur: Float, hauteur: Float, accent: Int = ROUGE): Bitmap {
         val (b, c) = image(largeur, hauteur)
         val alerte = m.vigilance?.let { couleurVigilance(it.couleur) }
-        // Croquis 175 : la bande est un bloc en relief (dégradé en biais, bord clair en haut à gauche, sombre en bas à
-        // droite, dans ses bornes) ; en vigilance, elle garde son liseré à la couleur de l'alerte.
+        // La bande est un bloc en relief ; en vigilance, elle garde son liseré à la couleur de l'alerte.
         val r = RectF(px(0.5f), px(0.5f), px(largeur - 0.5f), px(hauteur - 0.5f))
         if (alerte == null) {
-            c.drawRoundRect(RectF(0f, 0f, px(largeur), px(hauteur)), px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BORD_SOMBRE })
-            c.drawRoundRect(RectF(0f, 0f, px(largeur - 1.5f), px(hauteur - 1.5f)), px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BORD_CLAIR })
-            c.drawRoundRect(RectF(px(1f), px(1f), px(largeur - 1.5f), px(hauteur - 1.5f)), px(13f), px(13f), Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = android.graphics.LinearGradient(0f, 0f, px(largeur), px(hauteur), BOSSE_HAUT, BOSSE_BAS, android.graphics.Shader.TileMode.CLAMP)
+            // Croquis 176, § 4 (`.wi .b`) : rayon 18, les deux ombres douces (4 4 9 sombre, −3 −3 8 claire) dessinées en cloche
+            // dans la marge de l'image (4 en haut et à gauche, 6 en bas et à droite), comme `widget_bosse`.
+            val bloc = RectF(px(4f), px(4f), px(largeur - 6f), px(hauteur - 6f))
+            fun ombre(dx: Float, dy: Float, flou: Float, couleur: Int, alpha: Float) {
+                val n = 9
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = couleur; this.alpha = (alpha / n * 255).toInt().coerceAtLeast(1) }
+                for (q in ThemeIgor.paliersCloche(n)) {
+                    val g = px(flou) / 2 * q.toFloat()
+                    c.drawRoundRect(RectF(bloc.left + px(dx) - g, bloc.top + px(dy) - g, bloc.right + px(dx) + g, bloc.bottom + px(dy) + g), (px(18f) + g).coerceAtLeast(1f), (px(18f) + g).coerceAtLeast(1f), p)
+                }
+            }
+            ombre(4f, 4f, 9f, 0xFF000000.toInt(), 0.52f)
+            ombre(-3f, -3f, 8f, 0xFFFFFFFF.toInt(), 0.07f)
+            c.drawRoundRect(bloc, px(18f), px(18f), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.LinearGradient(bloc.left, bloc.top, bloc.right, bloc.bottom, BOSSE_HAUT, BOSSE_BAS, android.graphics.Shader.TileMode.CLAMP)
             })
         } else {
             c.drawRoundRect(r, px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARTE2 })
@@ -258,10 +268,8 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         val CARTE2 = ThemeIgor.VERRE_HAUT.toInt()
         val TRAIT = ThemeIgor.melange(0xFFFFFFFFL, ThemeIgor.VERRE_HAUT, 0.075).toInt()
         /** Croquis 175 : le relief d'un bloc (les mêmes tons que `widget_bosse.xml`) et le fond d'une jauge fine. */
-        val BOSSE_HAUT = 0xFF2A2F38.toInt()
-        val BOSSE_BAS = 0xFF1F2329.toInt()
-        val BORD_CLAIR = 0xFF343A44.toInt()
-        val BORD_SOMBRE = 0xFF15181C.toInt()
+        val BOSSE_HAUT = 0xFF282D35.toInt()
+        val BOSSE_BAS = 0xFF1E2228.toInt()
         val CREUX = ThemeIgor.CREUX.toInt()
         const val ROUGE = ThemeIgor.ROUGE.toInt()
         const val PLUIE = 0xFF3F8FA0.toInt()
