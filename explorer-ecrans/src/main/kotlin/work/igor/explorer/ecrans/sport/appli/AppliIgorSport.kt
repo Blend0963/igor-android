@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -112,6 +114,10 @@ fun AppliIgorSport(
             else -> appli.onglet.value = OngletSport.ACCUEIL
         }
     }
+    // Le flou de la carte derrière ce qui flotte dessus hors d'EcranExplorer (l'en-tête et les boutons d'une séance, la
+    // relecture) : le même reflet, placé sur la boîte de la carte.
+    val pose = remember(ctx.carte) { work.igor.explorer.ecrans.ui.PoseReflet(ctx.carte.reflet) }
+    androidx.compose.runtime.CompositionLocalProvider(work.igor.explorer.ecrans.ui.LocalRefletCarte provides pose) {
     BoxWithConstraints(Modifier.fillMaxSize().fondSport()) {
         val large = maxWidth > 600.dp
         // Les pages ne couvrent que le haut de l'écran : leurs lueurs se placent sur l'écran entier, et passent sous la barre.
@@ -129,7 +135,7 @@ fun AppliIgorSport(
                     }
                 }
                 // La carte : toute la largeur, sauf une séance ouverte sur un écran large (la moitié gauche, planche D).
-                Box(Modifier.fillMaxHeight().fillMaxWidth(if (seance && large) 0.5f else 1f)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(if (seance && large) 0.5f else 1f).onGloballyPositioned { pose.origine = it.positionInRoot() }) {
                     EcranExplorer(explorer, ctx, margeCoins, positionPermise, vueCarte)
                     if (seance) ouverte?.let { o -> EnTeteSeance(appli, moteur, o, Modifier.align(Alignment.TopStart)) }
                     if (seance && vue == VueSeance.FICHE) BoutonsSeance(explorer, moteur, cs, Modifier.align(Alignment.TopEnd).padding(top = 112.dp, end = 14.dp))
@@ -202,6 +208,7 @@ fun AppliIgorSport(
             }
             BarreOnglets(onglet) { o -> appli.sortiesOuvertes.value = false; appli.bilanOuvert.value = false; if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }
         }
+    }
     }
 }
 

@@ -141,6 +141,15 @@ object StyleDepartsSport {
     /** L'image de l'épingle d'un départ (« sport-epingle-course-1 » : une course faite). */
     fun nomEpingle(cle: String, fait: Boolean): String = "$PREFIXE_EPINGLE$cle-${if (fait) 1 else 0}"
 
+    /**
+     * L'image de l'épingle NEUTRE d'un départ (croquis 175, planche G : « orange pour la discipline choisie, neutres
+     * pour les autres ») : « sport-epingle-rando-n ». Elle sert tant qu'aucune discipline n'est choisie (« Tout »).
+     */
+    fun nomEpingleNeutre(cle: String): String = "$PREFIXE_EPINGLE$cle-n"
+
+    /** La famille d'une image d'épingle neutre ; null pour un autre nom. */
+    fun epingleNeutreDe(nom: String): FamilleSport? = FamilleSport.entries.firstOrNull { nomEpingleNeutre(it.cle) == nom }
+
     /** L'image de l'épingle d'un groupe, d'après la clé de son anneau ([AnneauSport.cle]) ; [fait] : le liseré doré. */
     fun nomGroupe(anneau: String, fait: Boolean): String = "$PREFIXE_GROUPE${if (fait) 1 else 0}-$anneau"
 
@@ -227,8 +236,8 @@ object StyleDepartsSport {
 
     /**
      * Les calques, dans l'ordre : halo, liseré, tracés faits (pleins, or), tracés à faire (tirets de la couleur),
-     * flèches de sens (pas sur une boucle), groupes (épingle, anneau et nombre), départs (épingle de la famille, anneau
-     * or s'ils sont faits), noms (zoom 14) ; puis mes séances (toujours faites). [filtre] : une seule famille ; les
+     * flèches de sens (pas sur une boucle), groupes (épingle, anneau et nombre), départs (épingle de la famille : orange
+     * si sa discipline est choisie, neutre sans discipline choisie, or s'ils sont faits), noms (zoom 14) ; puis mes séances (toujours faites). [filtre] : une seule famille ; les
      * groupes qui n'en ont aucune disparaissent.
      */
     fun calques(filtre: FamilleSport?, faites: Set<String>): List<String> {
@@ -253,7 +262,8 @@ object StyleDepartsSport {
                 m("text-color" to couleur(), "text-halo-color" to FOND, "text-halo-width" to 1, "text-emissive-strength" to 1)),
             calque("sport-groupes", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes, epingleGroupe(false), blanc),
             calque("sport-departs", "symbol", SOURCE, COUCHE_DEPARTS, null, tous(seul, plus = f),
-                epingle(a("concat", PREFIXE_EPINGLE, get("d"), a("case", faite(faites), "-1", "-0"))),
+                // Orange pour la discipline choisie ; sans discipline choisie (« Tout »), neutres ; dorées quand elles sont faites.
+                epingle(a("concat", PREFIXE_EPINGLE, get("d"), a("case", faite(faites), "-1", if (filtre == null) "-n" else "-0"))),
                 m("icon-emissive-strength" to 1)),
             calque("sport-noms", "symbol", SOURCE, COUCHE_DEPARTS, FamilleSport.ZOOM_NOMS, tous(seul, plus = f),
                 m("text-field" to get("nom"), "text-size" to 11.5, "text-anchor" to "top", "text-offset" to a(0, 0.7), "text-optional" to true),

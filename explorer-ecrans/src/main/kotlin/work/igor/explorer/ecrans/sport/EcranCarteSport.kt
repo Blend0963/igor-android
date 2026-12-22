@@ -387,7 +387,7 @@ private fun PanneauPassages(etat: EtatCarteSport, actions: ActionsCarteSport) {
 internal fun FeuilleOptions(etat: EtatCarteSport, actions: ActionsCarteSport) {
     fun change(n: OptionsCarteSport) { etat.changeOptions(n); actions.onOptions(n) }
     val o = etat.options
-    Feuille({ etat.feuille = FeuilleSport.Aucune }, 640.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille, marge = 18.dp, rayon = 30.dp, surPoignee = 10.dp) {
+    Feuille({ etat.feuille = FeuilleSport.Aucune }, 640.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille, marge = 18.dp, rayon = 30.dp, surPoignee = 10.dp, ombre = 0.55f, ombreHaut = 30.dp, ombreFlou = 60.dp) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 2.dp)) {
             Row(Modifier.padding(top = 2.dp, bottom = 3.5.dp), verticalAlignment = Alignment.CenterVertically) {
                 OeilSport(22.dp, pupille = 13f); Spacer(Modifier.width(10.dp)); Courant("Options de la carte", TenueSport.texte, 19.sp, poids = FontWeight.Medium)
@@ -438,7 +438,7 @@ private fun LigneOption(nom: String, modifier: Modifier = Modifier, droite: @Com
 /** Les portions de la sortie (planche 2, écran 5) : les montées d'abord, puis chaque kilomètre ; toucher la cadre. */
 @Composable
 internal fun FeuillePortions(etat: EtatCarteSport) {
-    Feuille({ etat.feuille = FeuilleSport.Aucune }, 520.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille, marge = 18.dp, rayon = 30.dp, surPoignee = 10.dp) {
+    Feuille({ etat.feuille = FeuilleSport.Aucune }, 520.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille, marge = 18.dp, rayon = 30.dp, surPoignee = 10.dp, ombre = 0.55f, ombreHaut = 30.dp, ombreFlou = 60.dp) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 16.dp)) {
             Courant("Portions de cette sortie", TenueSport.texte, 20.sp, poids = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))

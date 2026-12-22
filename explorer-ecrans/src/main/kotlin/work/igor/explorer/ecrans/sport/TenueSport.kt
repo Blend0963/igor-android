@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport
 
+import work.igor.explorer.ecrans.ui.refletCarte
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -347,12 +348,13 @@ fun Modifier.creuxSport(rayon: Dp, bord: Color? = null): Modifier =
 
 /**
  * Un panneau posé sur la carte du monde (« h-fl ») : la nuit à 92 %, sombre et lisible même sur une carte de jour, son
- * filet, un reflet d'un pixel en haut, une ombre dessous.
+ * filet, un reflet d'un pixel en haut, une ombre dessous. Derrière le voile, le flou de la carte (refletCarte, rogné à
+ * la forme) quand la carte en donne un : le peu qui se devine à travers est flou, jamais net.
  */
 fun Modifier.flottant(rayon: Dp, bord: Color = TenueSport.filet): Modifier {
     val forme = RoundedCornerShape(rayon)
     return drawBehind { ombreBoite(Color.Black, 0f, 14.dp.toPx(), 28.dp.toPx(), -14.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
-        .clip(forme).background(TenueSport.flottant).border(1.dp, bord, forme)
+        .clip(forme).refletCarte().background(TenueSport.flottant).border(1.dp, bord, forme)
         .drawWithContent {
             drawContent()
             refletHaut(Color(0x0FFFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 1.dp.toPx())

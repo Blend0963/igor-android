@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.explorer.ecrans.ui.refletCarte
 import work.igor.explorer.ecrans.sport.*
 
 import androidx.compose.foundation.Canvas
@@ -111,5 +112,5 @@ internal fun PortionsSeance(e: EtatCarteSport, moteur: MoteurAppliSport, modifie
 @Composable
 internal fun AttributionOsm(modifier: Modifier = Modifier) {
     TexteCourant("© OpenStreetMap", TeintesAppli.pale, 10.sp,
-        modifier.clip(RoundedCornerShape(6.dp)).background(TenueSport.flottant).padding(horizontal = 6.dp, vertical = 1.dp), lignes = 1)
+        modifier.clip(RoundedCornerShape(6.dp)).refletCarte().background(TenueSport.flottant).padding(horizontal = 6.dp, vertical = 1.dp), lignes = 1)
 }

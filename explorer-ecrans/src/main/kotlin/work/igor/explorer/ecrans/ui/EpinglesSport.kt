@@ -22,12 +22,15 @@ object EpinglesSport {
     private const val TIGE_GROUPE = 0xFFF4F6FF.toInt()
     private const val TETE_GROUPE = 0xFF141B33.toInt()
     private const val OMBRE = 0x73000000
+    /** L'écriture sourde de la planche (« --dim »), pour le pictogramme d'une épingle neutre. */
+    private const val DIM = 0xFF9A948A.toInt()
     private const val RAYON_DEPART = 13f
     private const val RAYON_GROUPE = 19f
 
     /** L'image du nom [nom] (voir [StyleDepartsSport.nomEpingle] et [StyleDepartsSport.nomGroupe]) ; null sinon. */
     fun image(nom: String, densite: Float): Bitmap? {
         StyleDepartsSport.epingleDe(nom)?.let { (famille, fait) -> return depart(famille, fait, densite) }
+        StyleDepartsSport.epingleNeutreDe(nom)?.let { return depart(it, false, densite, neutre = true) }
         StyleDepartsSport.groupeDe(nom)?.let { (parts, fait) -> return groupe(parts, fait, densite) }
         return null
     }
@@ -62,10 +65,13 @@ object EpinglesSport {
     /**
      * Un départ (croquis 175, planche G) : une goutte au trait, fond nuit, liseré de 1,5 orange, pointe au sol, et le
      * pictogramme de sa famille au trait ; le liseré est doré s'il est fait. L'image garde sa taille d'avant.
+     * [neutre] (« g-dep n » : une autre discipline que la choisie) : le liseré clair à 45 %, le pictogramme en gris.
      */
-    private fun depart(f: FamilleSport, fait: Boolean, densite: Float): Bitmap {
+    private fun depart(f: FamilleSport, fait: Boolean, densite: Float, neutre: Boolean = false): Bitmap {
         val h = StyleDepartsSport.TETE_DEPART_DP.toFloat()
-        val orange = 0xFFFF6B2C.toInt()
+        // « rgba(236,231,222,.45) » pour le liseré neutre, « --dim » pour son pictogramme.
+        val orange = if (neutre) DIM else 0xFFFF6B2C.toInt()
+        val lisere = if (neutre) 0x73ECE7DE else orange
         return toile(40f, h + 20f + StyleDepartsSport.MARGE_SOL_DP.toFloat(), densite) {
             // La goutte de 30 : un carré aux coins de 15, sauf celui de la pointe (4), tourné de 45° ; son centre à 19,6 du sol.
             val cy = -19.6f
@@ -81,7 +87,7 @@ object EpinglesSport {
             drawPath(goutte, plein(0xFF101829.toInt()))
             // Le liseré est à l'intérieur du contour (le « border » de la planche).
             // Fait : le liseré passe à l'or (la goutte garde sa forme et sa taille).
-            save(); clipPath(goutte); drawPath(goutte, trait(if (fait) Color.parseColor(FamilleSport.OR) else orange, 3f)); restore()
+            save(); clipPath(goutte); drawPath(goutte, trait(if (fait) Color.parseColor(FamilleSport.OR) else lisere, 3f)); restore()
             val k = 15f / 24f
             val place = android.graphics.Path()
             val auTrait = work.igor.explorer.ecrans.sport.PictosSportTrait.TRACES[f.picto]

@@ -172,12 +172,12 @@ fun BoxScope.EcranIgorSport(
         if (ficheOuverte && c != null) {
             Feuille(onFerme = { s.ficheOuverte.value = false }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), fond = TenueSport.feuille, filet = TenueSport.filetFeuille,
                 // La fiche monte toujours à la même hauteur (planche G : son haut à 326 sur 892), et s'étire jusqu'en bas.
-                hauteurMin = hauteurPanneau * 0.794f, marge = 18.dp, sousPoignee = 15.dp, rayon = 30.dp, surPoignee = 10.dp) {
+                hauteurMin = hauteurPanneau * 0.794f, marge = 18.dp, sousPoignee = 15.dp, rayon = 30.dp, surPoignee = 10.dp, ombre = 0.55f, ombreHaut = 30.dp, ombreFlou = 60.dp) {
                 FicheCourseSport(etat, ctx, c, fiche)
             }
         } else if (p != null) {
             Feuille(onFerme = { etat.sentiers.piste.value = null }, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), fond = TenueSport.feuille, filet = TenueSport.filetFeuille,
-                marge = 18.dp, sousPoignee = 16.dp, rayon = 30.dp, surPoignee = 10.dp) {
+                marge = 18.dp, sousPoignee = 16.dp, rayon = 30.dp, surPoignee = 10.dp, ombre = 0.55f, ombreHaut = 30.dp, ombreFlou = 60.dp) {
                 FichePisteSport(etat, p)
             }
         } else if (departs.isNotEmpty()) {

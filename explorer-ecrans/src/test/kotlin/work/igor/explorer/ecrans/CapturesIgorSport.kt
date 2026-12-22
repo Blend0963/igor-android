@@ -112,18 +112,18 @@ class CapturesIgorSport {
     @Test fun fichePiste() = paparazzi.snapshot { EcranSport(etatSport(piste = true)) }
 }
 
-/** Croquis 164, planche A : les images des épingles de la carte, telles que la carte les reçoit. */
+/** Les images des épingles de la carte, telles que la carte les reçoit : par famille, choisie, faite, neutre (croquis 175, planche G). */
 class CapturesEpinglesSport {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
     @Test fun epingles() = paparazzi.snapshot {
         val densite = LocalDensity.current.density
-        val noms = FamilleSport.entries.flatMap { listOf(StyleDepartsSport.nomEpingle(it.cle, false), StyleDepartsSport.nomEpingle(it.cle, true)) }
+        val noms = FamilleSport.entries.flatMap { listOf(StyleDepartsSport.nomEpingle(it.cle, false), StyleDepartsSport.nomEpingle(it.cle, true), StyleDepartsSport.nomEpingleNeutre(it.cle)) }
         val groupes = listOf(false, true).map { fait ->
             StyleDepartsSport.nomGroupe(AnneauSport.cle(mapOf(FamilleSport.COURSE to 3, FamilleSport.RANDO to 2, FamilleSport.VELO to 1)), fait)
         }
         Column(Modifier.fillMaxSize().background(Couleurs.fond).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            (noms + groupes).chunked(2).forEach { paire ->
+            (noms.chunked(3) + groupes.chunked(2)).forEach { paire ->
                 Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.Bottom) {
                     paire.forEach { nom ->
                         val image = EpinglesSport.image(nom, densite)!!

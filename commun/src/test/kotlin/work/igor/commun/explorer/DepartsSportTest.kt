@@ -120,6 +120,30 @@ class DepartsSportTest {
         }
     }
 
+    @Test fun `sans discipline choisie les epingles sont neutres, la choisie est orange, les faites restent dorees`() {
+        // Croquis 175, planche G : « orange pour la discipline choisie, neutres pour les autres ».
+        val tout = calquesLus(null, setOf("osm-r1")).getValue("sport-departs").layout("icon-image").toString()
+        assertTrue(tout, "\"-n\"" in tout)
+        assertFalse(tout, "\"-0\"" in tout)
+        assertTrue(tout, "\"-1\"" in tout)
+        val velo = calquesLus(VELO, setOf("osm-r1")).getValue("sport-departs").layout("icon-image").toString()
+        assertTrue(velo, "\"-0\"" in velo)
+        assertFalse(velo, "\"-n\"" in velo)
+        assertTrue(velo, "\"-1\"" in velo)
+        // Mes séances sont toujours faites.
+        val moi = calquesLus().getValue("sport-moi-departs").layout("icon-image").toString()
+        assertTrue(moi, "\"-1\"" in moi)
+        assertFalse(moi, "\"-n\"" in moi)
+    }
+
+    @Test fun `l'epingle neutre a son nom, distinct des deux autres`() {
+        assertEquals("sport-epingle-rando-n", StyleDepartsSport.nomEpingleNeutre("rando"))
+        assertEquals(FamilleSport.RANDO, StyleDepartsSport.epingleNeutreDe("sport-epingle-rando-n"))
+        assertEquals(null, StyleDepartsSport.epingleNeutreDe("sport-epingle-rando-0"))
+        assertEquals(null, StyleDepartsSport.epingleNeutreDe("sport-epingle-natation-n"))
+        assertEquals(null, StyleDepartsSport.epingleDe("sport-epingle-rando-n"))
+    }
+
     @Test fun `les noms des images d'epingle sont stables`() {
         assertEquals("sport-epingle-course-1", StyleDepartsSport.nomEpingle("course", true))
         assertEquals("sport-epingle-kayak-0", StyleDepartsSport.nomEpingle("kayak", false))
@@ -132,7 +156,8 @@ class DepartsSportTest {
     }
 
     @Test fun `l'image d'un depart suit sa famille et s'il est fait, mes seances sont toujours faites`() {
-        val c = calquesLus(faites = setOf("osm-r42"))
+        // Une discipline choisie : orange (« -0 ») ou faite (« -1 ») ; sans discipline choisie, « -0 » devient neutre (essai plus haut).
+        val c = calquesLus(VELO, faites = setOf("osm-r42"))
         val tuiles = c.getValue("sport-departs").layout("icon-image").toString()
         assertTrue("sport-epingle-" in tuiles && "osm-r42" in tuiles && "\"-1\"" in tuiles && "\"-0\"" in tuiles)
         assertEquals("[\"concat\",\"sport-epingle-\",[\"get\",\"d\"],\"-1\"]", c.getValue("sport-moi-departs").layout("icon-image").toString())
