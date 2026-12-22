@@ -85,9 +85,11 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
             Column(Modifier.width(GAUCHE).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val vitesse = CarteVitesseRegles.vue(v.voiture, r.guidage.limite, r.rapport, r.conseil, r.conso, r.moyenne)
                 CarteVitesse(vitesse, Modifier.fillMaxWidth()) { v.geste(GesteAutoradio.DemarrerLecture) }
-                ColonneGauche(v, r, horsLigne, Modifier.fillMaxWidth().weight(1f))
+                // Croquis 170, V2b : pendant « Parler à Igor », la vitesse reste nette, et la manœuvre d'un guidage aussi.
+                val guidee = horsLigne == null && (r.guidage.etat == EtatColonne.Guide || r.guidage.etat == EtatColonne.Arrivee)
+                ColonneGauche(v, r, horsLigne, Modifier.fillMaxWidth().weight(1f).let { if (guidee) it else it.sousVitre() })
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.weight(1f).fillMaxHeight().sousVitre()) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -117,7 +119,7 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
         val barre = v.reglages.lanceurs ?: BarreLanceurs.parDefaut(apps)
         RangeeLanceurs(
             barre.visibles(apps), onLanceur = { lance(v, r, it) }, onParler = { v.etat.parler = true }, onPlus = { v.etat.plus = true },
-            parlerActif = horsLigne == null, modifier = Modifier.height(LANCEURS),
+            parlerActif = horsLigne == null, modifier = Modifier.height(LANCEURS).dissous(),
         )
     }
 }

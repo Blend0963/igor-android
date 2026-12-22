@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.voiture.ecrans.Barlow
 import work.igor.voiture.ecrans.Couleurs
+import work.igor.voiture.ecrans.sousVitre
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.guidage.EtatColonne
 import work.igor.fleches.BarreDeVoies
@@ -91,26 +92,30 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
             .padding(horizontal = 13.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        vue.bandeauRetour?.let { Bandeau(it, Couleurs.vert) }
+        vue.bandeauRetour?.let { Box(Modifier.fillMaxWidth().sousVitre()) { Bandeau(it, Couleurs.vert) } }
         vue.degrade?.let { d ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.sousVitre(), verticalAlignment = Alignment.CenterVertically) {
                 Etiquette(d.etiquette, Couleurs.ambre)
                 Texte(d.source, 13, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp))
             }
         }
         if (vue.etat == EtatColonne.Arrivee) {
-            BlocArrive(vue.arrive.orEmpty())
+            Box(Modifier.fillMaxWidth().sousVitre()) { BlocArrive(vue.arrive.orEmpty()) }
         } else if (virage != null) {
             val troncon = couleurTronconRoute(vue.etape != null)
             val k = if (degrade) Couleurs.ambre else troncon
             BlocVirage(virage, k)
             if (virage.voies.isNotEmpty()) Voies(virage.voies, k)
-            vue.arrivee?.let { GrilleArrivee(it) }
-            vue.etape?.let { LigneEtape(it) }
-            vue.degrade?.let { Texte(it.note, 13, Couleurs.ambre, lignes = 2) }
+            // Croquis 170, V2b : seule la manœuvre (virage et voies) reste nette pendant « Parler à Igor » ; le reste passe
+            // sous la vitre.
+            Column(Modifier.fillMaxWidth().padding(top = 3.dp).sousVitre(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                vue.arrivee?.let { GrilleArrivee(it) }
+                vue.etape?.let { LigneEtape(it) }
+                vue.degrade?.let { Texte(it.note, 13, Couleurs.ambre, lignes = 2) }
+            }
         }
         Spacer(Modifier.weight(1f))
-        vue.plaque?.let { Plaques(it) }
+        vue.plaque?.let { Box(Modifier.fillMaxWidth().sousVitre()) { Plaques(it) } }
     }
 }
 

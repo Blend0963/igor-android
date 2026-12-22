@@ -59,7 +59,8 @@ fun RangeeLanceurs(
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val m = Modifier.weight(1f).fillMaxHeight()
-        TuileLanceur("Parler à Igor", null, m, actif = parlerActif, oeil = true, onClick = onParler)
+        // Croquis 170 : « Arrêté » ou « Annulé » y reste 1,5 s quand la zone de la voix y rentre.
+        TuileLanceur(work.igor.voiture.ecrans.LocalMotParler.current ?: "Parler à Igor", null, m, actif = parlerActif, oeil = true, onClick = onParler)
         for (v in lanceurs.take(BarreLanceurs.PLACES)) TuileLanceur(v.nom, traceLanceur(v), m) { onLanceur(v.lanceur) }
         TuileLanceur("Plus", Icone.Plus.trace, m, onClick = onPlus)
     }
