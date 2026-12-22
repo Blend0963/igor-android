@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.Teintes
+import work.igor.theme.melange
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.animation.animateColorAsState
@@ -40,8 +42,8 @@ data class Teinte(
     val sourd: Color,
 ) {
     companion object {
-        val SOMBRE = Teinte(hex(PaletteExplorer.FOND), hex(PaletteExplorer.CARTE), hex(PaletteExplorer.CARTE2),
-            hex(PaletteExplorer.TRAIT), hex(PaletteExplorer.TEXTE), hex(PaletteExplorer.PALE), hex(PaletteExplorer.SOURD))
+        /** Le thème « verre fumé » (croquis 172) : les neutres du socle ; PaletteExplorer reste la palette de la carte. */
+        val SOMBRE = Teinte(Teintes.fond[1], Teintes.verreBas, Teintes.verreHaut, melange(Color.White, Teintes.verreHaut, 0.075f), Teintes.texte, Teintes.pale, Teintes.sourd)
     }
 }
 
@@ -59,12 +61,12 @@ object Couleurs {
     val texte: Color @Composable @ReadOnlyComposable get() = LocalTeinte.current.texte
     val pale: Color @Composable @ReadOnlyComposable get() = LocalTeinte.current.pale
     val sourd: Color @Composable @ReadOnlyComposable get() = LocalTeinte.current.sourd
-    val rouge = hex(PaletteExplorer.ROUGE)
-    val ambre = hex(PaletteExplorer.AMBRE)
-    val vert = hex(PaletteExplorer.VERT)
-    val bleu = hex(PaletteExplorer.BLEU)
-    val violet = hex(PaletteExplorer.VIOLET)
-    val cyan = hex(PaletteExplorer.CYAN)
+    val rouge = Teintes.rouge
+    val ambre = Teintes.ambre
+    val vert = Teintes.vert
+    val bleu = Teintes.bleu
+    val violet = Teintes.violet
+    val cyan = Teintes.sarcelle
 
     /** Les couleurs du trajet (croquis 116) : le violet d'Igor vers une étape, turquoise vers l'arrivée. */
     val trajetEtape = hex(CouleursTrajet.ETAPE)

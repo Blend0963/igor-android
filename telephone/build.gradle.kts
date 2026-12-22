@@ -54,6 +54,7 @@ android {
 
 dependencies {
     implementation(project(":commun"))
+    implementation(project(":theme-ecrans"))
     // Igor Connect (la montre) : le contrat du service lié.
     implementation(project(":connect-contrat"))
     // L'autoradio (plan 7) : toujours dans l'APK, allumé seulement pour le rôle « autoradio ».

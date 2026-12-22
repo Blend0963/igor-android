@@ -1,5 +1,8 @@
 package work.igor.telephone
 
+import work.igor.theme.Lettres
+import work.igor.theme.Teintes
+import work.igor.theme.melange
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -14,28 +17,27 @@ import androidx.compose.ui.unit.dp
 
 /** Igor's palette and letters, as on the site (croquis 40, 46, 50). */
 object IgorColors {
-    val fond = Color(0xFF131211)
-    val carte = Color(0xFF1B1A18)
-    val carte2 = Color(0xFF22201E)
-    val trait = Color(0xFF2C2A27)
-    val texte = Color(0xFFECE7DE)
-    val pale = Color(0xFF9A948A)
-    val sourd = Color(0xFF6B665E)
-    val rouge = Color(0xFFE0372F)
-    val ambre = Color(0xFFE2A94A)
+    // Le thème « verre fumé » (croquis 172) : les valeurs viennent du socle (theme-ecrans, ThemeIgor).
+    val fond = Teintes.fond[1]
+    val carte = Teintes.verreBas
+    val carte2 = Teintes.verreHaut
+    val trait = melange(Color.White, Teintes.verreHaut, 0.075f)
+    val texte = Teintes.texte
+    val pale = Teintes.pale
+    val sourd = Teintes.sourd
+    val rouge = Teintes.rouge
+    val ambre = Teintes.ambre
     /** Les essais (le mode essai de « Musique entendue »), comme sur l'autoradio. */
-    val cyan = Color(0xFF59D0E0)
+    val cyan = Teintes.sarcelle
     /** Les alertes du widget vivant et la vigilance orange (croquis 97, 98). */
-    val orange = Color(0xFFE8833A)
+    val orange = Teintes.orange
     /** La nuit calme du widget vivant (croquis 98). */
-    val vert = Color(0xFF5CC28F)
+    val vert = Teintes.vert
+    val bleu = Teintes.bleu
+    val violet = Teintes.violet
 }
 
-val Barlow = FontFamily(
-    Font(R.font.barlow_light, FontWeight.Light),
-    Font(R.font.barlow_regular, FontWeight.Normal),
-    Font(R.font.barlow_medium, FontWeight.Medium),
-)
+val Barlow = Lettres.barlow
 
 /** The eye: a red ring and its pupil. The only red thing on the screen. */
 @Composable

@@ -1,5 +1,6 @@
 package work.igor.fleches
 
+import work.igor.theme.Teintes
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,22 +37,22 @@ import work.igor.commun.guidage.Forme
 
 /** Les couleurs de la famille (croquis 78). */
 object CouleursFleches {
-    val cyan = Color(0xFF59D0E0)
-    val ambre = Color(0xFFE2A94A)
-    val vert = Color(0xFF5CC28F)
-    val violet = Color(0xFFB48CE0)
+    val cyan = Teintes.sarcelle
+    val ambre = Teintes.ambre
+    val vert = Teintes.vert
+    val violet = Teintes.violet
     /** La route quittée (anneau du petit rond-point). */
-    val gris = Color(0xFF8A847A)
+    val gris = Teintes.routeNonPrise
     /** Les flèches d'une voie qu'on ne prend pas : gris opaque (croquis 85), jamais de transparence. */
-    val grisVoie = Color(0xFF77716A)
-    val fondVoies = Color(0xFF22201E)
+    val grisVoie = Teintes.routeNonPrise
+    val fondVoies = Teintes.verreHaut
     /** Le contour sombre de la pastille du rond-point, son chiffre. */
     val nuit = Color(0xFF131211)
 
     /** Le fond opaque d'une voie conseillée : 16 % de [c] sur le fond des voies (#2B3C3D pour le cyan). */
     fun fondConseille(c: Color): Color = lerp(fondVoies, c.copy(alpha = 1f), 0.16f)
-    val trait = Color(0xFF6B665E)
-    val pale = Color(0xFF9A948A)
+    val trait = Teintes.sourd
+    val pale = Teintes.pale
 
     /** La couleur d'une encre ; [chemin] : celle du chemin à prendre, [fond] : celle de la tuile. */
     fun de(e: Encre, chemin: Color, fond: Color): Color = when (e) {
