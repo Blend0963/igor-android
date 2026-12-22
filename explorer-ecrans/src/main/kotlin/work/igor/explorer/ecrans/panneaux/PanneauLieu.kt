@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import androidx.compose.foundation.layout.offset
 import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -161,19 +162,20 @@ fun VueLieu(
         }
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            Texte(v.nom, Couleurs.texte, 23.sp, lignes = 2, espacement = (-0.23).sp, hauteurLigne = 26.5.sp)
+            Texte(v.nom, Couleurs.texte, 23.sp, Modifier.offset(y = (-1).dp), lignes = 2, espacement = (-0.23).sp, hauteurLigne = 26.5.sp)
             val sous = when (sorte) {
                 SorteFiche.CE_POINT -> pres
                 SorteFiche.MAISON -> "Votre maison"
                 SorteFiche.INCIDENT -> incident?.let { Alertes.texte(it) }
                 SorteFiche.LIEU -> v.sousTitre.ifBlank { null }
             }
-            if (sous != null) Texte(sous, Couleurs.pale, 13.sp, lignes = 2, hauteurLigne = 17.5.sp)
+            // Mesuré contre le croquis 175 (E5) : le genre 3 dp plus haut que sa ligne naturelle, la distance 2 dp.
+            if (sous != null) Texte(sous, Couleurs.pale, 13.sp, Modifier.offset(y = (-3).dp), lignes = 2, hauteurLigne = 17.5.sp)
         }
         if (v.distance != null && sorte != SorteFiche.MAISON || (sorte == SorteFiche.MAISON && !aLaMaison && v.distance != null)) {
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Mesure(v.distance!!, 22.sp, poids = FontWeight.Normal)
+                Mesure(v.distance!!, 22.sp, Modifier.offset(y = (-2).dp), poids = FontWeight.Normal)
                 v.temps?.let { Texte(it, Couleurs.pale, 12.5.sp) }
             }
         }
@@ -241,16 +243,18 @@ fun VueLieu(
     }
     // Garder comme Maison ou Travail, même un lieu pas encore gardé (12 décembre).
     if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) {
-        Row(Modifier.padding(start = 2.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texte("Garder comme", Couleurs.sourd, 13.sp, Modifier.padding(end = 4.dp))
+        Row(Modifier.padding(start = 2.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Croquis 175 (« e-garder ») : 14 dp entre les mots (les liens ont 6 dp de marge de chaque côté).
+            Texte("Garder comme", Couleurs.sourd, 13.sp, Modifier.padding(end = 8.dp))
             LienTexte("Maison") { onPlace(PlaceNommee.MAISON) }
+            Spacer(Modifier.width(2.dp))
             LienTexte("Travail") { onPlace(PlaceNommee.TRAVAIL) }
         }
     }
     note?.let { Texte(it, Couleurs.pale, 13.sp, Modifier.padding(top = 6.dp)) }
     // Le second rang : Wikipédia, Uber, Citymapper.
     if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) {
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         // En rangées : « Wikipédia (pas en français) » ne tient pas toujours avec les deux autres sur un téléphone.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             v.liens.filter { sorte == SorteFiche.LIEU || it.picto != Fiches.PICTO_WIKI }.forEach { lien -> PuceChercher(lien.nom) { onLien(lien.url) } }

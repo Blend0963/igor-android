@@ -31,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import work.igor.explorer.ecrans.ui.CibleArrondie
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -99,13 +100,13 @@ fun PanneauSurLeTrajet(etat: ExplorerEtat, ctx: ContexteExplorer) {
     }
     LaunchedEffect(genre, carburant) { etat.carte.leLong(genre.cle, carburant) }
     choisi?.let { FicheLeLong(etat, it); return }
-    TitrePanneau("Sur le trajet", dessous = 12.dp) { Texte("les 150 prochains km", Couleurs.pale, 13.sp, lignes = 1) }
+    TitrePanneau("Sur le trajet", dessous = 12.dp, surLaLigne = true) { Texte("les 150 prochains km", Couleurs.pale, 13.sp, lignes = 1) }
     // Croquis 172 (« f-ps nw ») : les rangées de puces filent jusqu'au bord de l'écran (la marge droite de la feuille, 16 dp, rendue).
-    Row(Modifier.jusquAuBord().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.jusquAuBord().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         GenreLeLong.PUCES.forEach { g -> PuceEtat(g.libelle, if (g == genre) TonPuce.CHOISIE else TonPuce.NEUTRE, picto = pictoLeLong(g)) { s.choisisGenre(g) } }
     }
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.jusquAuBord().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.jusquAuBord().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Case("Ouvert à mon passage", ouvert, s::basculeOuvert)
         Case("Sans détour", sansDetour, s::basculeSansDetour)
         if (genre == GenreLeLong.CARBURANT) {
@@ -128,7 +129,7 @@ private fun Case(t: String, coche: Boolean, onClick: () -> Unit) {
     val forme = RoundedCornerShape(50)
     val encre = if (coche) Color(0xFF141516) else Couleurs.pale
     Row(Modifier.height(30.dp).clip(forme).then(if (coche) Modifier.background(Couleurs.texte) else Modifier.border(1.dp, Teintes.lisere, forme))
-        .clickable(role = Role.Checkbox, onClick = onClick).semantics { stateDescription = if (coche) "coché" else "non coché" }.padding(horizontal = 12.dp),
+        .clickable(role = Role.Checkbox, onClick = onClick).semantics { stateDescription = if (coche) "coché" else "non coché" }.padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically) {
         val case = RoundedCornerShape(4.dp)
         Box(Modifier.size(14.dp).clip(case).then(if (coche) Modifier.background(encre) else Modifier.border(1.5.dp, Couleurs.sourd, case)), contentAlignment = Alignment.Center) {
@@ -143,25 +144,30 @@ private fun Case(t: String, coche: Boolean, onClick: () -> Unit) {
 @Composable
 private fun LigneLeLong(etat: ExplorerEtat, l: LieuLeLong, carburant: String?, premiere: Boolean, onClick: () -> Unit) {
     if (!premiere) Box(Modifier.fillMaxWidth().height(1.dp).background(Teintes.lisere))
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+    // 64 dp, filet compris (« box-sizing:border-box »).
+    // La ligne est une cible arrondie qui ne rogne rien : le relief du bouton « + » déborde d'elle.
+    CibleArrondie(RoundedCornerShape(12.dp), Modifier.fillMaxWidth(), onClick = onClick) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (premiere) 64.dp else 63.dp).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
+        // Croquis 175 (« f-st ») : les chiffres dans leur ligne (23 et 19 dp), l'unité 4 dp dessous.
         Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Chiffres("${l.km.roundToInt()}", Couleurs.texte, 23.sp, poids = FontWeight.Light)
-            Texte("km", Couleurs.sourd, 10.5.sp, lignes = 1)
+            Chiffres("${l.km.roundToInt()}", Couleurs.texte, 23.sp, Modifier.ligneDe(23.dp), poids = FontWeight.Light)
+            Texte("km", Couleurs.sourd, 10.5.sp, Modifier.padding(top = 4.dp), lignes = 1, hauteurLigne = 13.sp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Texte(l.nom, Couleurs.texte, 15.5.sp, poids = FontWeight.Medium, lignes = 1)
+            Texte(l.nom, Couleurs.texte, 15.5.sp, poids = FontWeight.Medium, lignes = 1, hauteurLigne = 19.375.sp)
             Texte(detailLeLong(l), if (l.ouvert == false) Couleurs.ambre else Couleurs.pale, 12.5.sp, lignes = 2, hauteurLigne = 16.25.sp)
         }
         prixLeLong(l, carburant)?.let { (c, p) ->
             Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
-                Chiffres("%.2f €".format(p).replace('.', ','), if (l.ouvert == false) Couleurs.pale else Couleurs.texte, 16.sp)
-                Texte(c, Couleurs.sourd, 10.5.sp, lignes = 1)
+                Chiffres("%.2f €".format(p).replace('.', ','), if (l.ouvert == false) Couleurs.pale else Couleurs.texte, 16.sp, Modifier.ligneDe(19.dp))
+                Texte(c, Couleurs.sourd, 10.5.sp, Modifier.padding(top = 4.dp), lignes = 1, hauteurLigne = 13.sp)
             }
         }
         Spacer(Modifier.width(7.dp))
         BoutonEtape(etat, l, compact = true)
+    }
     }
 }
 
@@ -173,7 +179,12 @@ private fun BoutonEtape(etat: ExplorerEtat, l: LieuLeLong, compact: Boolean) {
     val action = { if (!plein) { etat.itineraires.ajouteEtape(l.position, l.nom); etat.surLeTrajet.choisi.value = null; etat.panneaux.fermeTout() } }
     if (compact) {
         // « f-pl2 » : un rond de 38 dp, dans une cible de 48 dp.
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !plein, role = Role.Button, onClickLabel = texte) { action() }, contentAlignment = Alignment.Center) {
+        // Le relief du rond n'est pas rogné par sa cible (CibleArrondie), et le rond s'aligne sur le bord droit de la
+        // ligne : la cible, plus large de 5 dp de chaque côté, déborde à droite sans prendre de place.
+        CibleArrondie(work.igor.explorer.ecrans.ui.Rond, Modifier.layout { m, c ->
+            val p = m.measure(c)
+            layout(p.width - 5.dp.roundToPx(), p.height) { p.place(0, 0) }
+        }.size(48.dp), actif = !plein, dit = texte, contentAlignment = Alignment.Center, onClick = { action() }) {
             Box(Modifier.size(38.dp).verre(19.dp), contentAlignment = Alignment.Center) {
                 Picto("plus", if (plein) Couleurs.sourd else Couleurs.texte, 19.dp)
             }

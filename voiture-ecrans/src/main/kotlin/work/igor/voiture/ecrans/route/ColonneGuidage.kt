@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -68,7 +69,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import work.igor.fleches.Manoeuvre
-import work.igor.fleches.ManoeuvreAnimee
+import work.igor.fleches.ManoeuvreEnFondu
+import work.igor.fleches.DistanceQuiDecompte
 import work.igor.fleches.couleurDe
 import work.igor.voiture.guidage.VoieFleche
 import work.igor.voiture.guidage.VueArrivee
@@ -181,12 +183,15 @@ fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
             // la case pleine de la couleur du trajet (« .c-fl .c-t » : un reflet d'un trait en haut), le dessin dans le noir d'Igor.
             val tuile = couleurDe(v.picto, k, CouleursRoute.etape, CouleursRoute.arrivee)
             Box(Modifier.size(58.dp).clip(RoundedCornerShape(15.dp)).background(CouleursRoute.tuile(tuile)).refletHaut(15.dp, Color.White.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
-                ManoeuvreAnimee(
+                ManoeuvreEnFondu(
                     v.picto, CouleursRoute.encre, 42.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
                     fond = tuile, rang = v.rang, angle = v.angle, police = Barlow, plein = true,
                 )
             }
-            if (v.distance.isNotEmpty()) Distance(v.distance, v.approx, Modifier.padding(start = 13.dp))
+            // Croquis 176 : la distance décompte au mètre entre deux trames (pas en mode dégradé, où elle est approchée).
+            if (v.distance.isNotEmpty() && v.approx) Distance(v.distance, true, Modifier.padding(start = 13.dp))
+            // La même clé que la flèche : deux « à droite » de suite sont deux manœuvres, chacune avec sa distance.
+            else if (v.distance.isNotEmpty()) DistanceQuiDecompte(v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, v.metres, v.distance) { Distance(it, false, Modifier.padding(start = 13.dp)) }
         }
         // Après la jonction (la vue de jonction est au milieu) : « après la sortie » en petit, puis ce qui vient.
         val (avant, consigne) = if (v.apresJonction && " · " in v.texte) v.texte.substringBefore(" · ") to v.texte.substringAfter(" · ") else "" to v.texte

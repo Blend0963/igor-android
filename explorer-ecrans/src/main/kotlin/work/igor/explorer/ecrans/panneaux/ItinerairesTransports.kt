@@ -137,7 +137,11 @@ internal fun EnTeteDetailTransports(r: Itineraire, d: DetailTransports) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Heures(d, 25.sp)
-            Texte("${ItineraireTransports.duree(d, r)} · ${ItineraireTransports.resume(d)}", Couleurs.pale, 13.sp, Modifier.padding(top = 3.dp), lignes = 3, hauteurLigne = 17.5.sp)
+            // Croquis 175 : le prochain départ (« métro 7 à 14:06 », le dernier mot du résumé) a sa ligne, sans « · » en bout de la première.
+            val resume = ItineraireTransports.resume(d)
+            val coupe = resume.lastIndexOf(" · ")
+            Texte("${ItineraireTransports.duree(d, r)} · ${if (coupe > 0) resume.substring(0, coupe) else resume}", Couleurs.pale, 13.sp, Modifier.padding(top = 3.dp), lignes = 2, hauteurLigne = 17.55.sp)
+            if (coupe > 0) Texte(resume.substring(coupe + 3), Couleurs.pale, 13.sp, lignes = 1, hauteurLigne = 17.55.sp)
         }
         Row(Modifier.padding(start = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { d.lignes.take(4).forEach { PastilleLigne(ItineraireTransports.pastille(it)) } }
     }
@@ -176,21 +180,22 @@ internal fun FriseTransports(pas: List<PasFrise>, deplies: Set<Int> = emptySet()
                 Column(Modifier.weight(1f).padding(bottom = if (t == null) 0.dp else 11.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // Le nom et la pastille prennent la place qui reste ; l'heure est toujours calée à droite.
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            Texte(p.titre, Couleurs.texte, 15.5.sp, poids = FontWeight.Medium, lignes = 2, modifier = Modifier.weight(1f, fill = false), hauteurLigne = 20.sp)
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
+                            Texte(p.titre, Couleurs.texte, 15.5.sp, poids = FontWeight.Medium, lignes = 2, modifier = Modifier.weight(1f, fill = false), hauteurLigne = 20.15.sp)
                             p.pastille?.let { Spacer(Modifier.width(6.dp)); PastilleLigne(it) }
                         }
                         Spacer(Modifier.width(12.dp))
-                        Chiffres(p.heure, Couleurs.pale, 13.5.sp)
+                        // L'heure reste à la hauteur du nom (sa ligne de 20,15 dp), même quand une pastille grandit la rangée.
+                        Box(Modifier.align(Alignment.Top).height(20.15.dp), contentAlignment = Alignment.Center) { Chiffres(p.heure, Couleurs.pale, 13.5.sp) }
                     }
-                    if (p.detail.isNotBlank()) Texte(p.detail, Couleurs.pale, 12.5.sp, lignes = 2, hauteurLigne = 17.sp)
+                    if (p.detail.isNotBlank()) Texte(p.detail, Couleurs.pale, 12.5.sp, lignes = 2, hauteurLigne = 16.875.sp)
                     if (t != null && t.resume.isNotBlank()) {
                         val ouvert = k in ouverts
-                        Row(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
+                        Row(Modifier.padding(top = 1.dp).deborde(4.dp).clip(RoundedCornerShape(8.dp))
                             .clickable(enabled = t.arrets.isNotEmpty(), role = Role.Button) { ouverts = if (ouvert) ouverts - k else ouverts + k; onDeplie?.invoke(k) }
                             .semantics { contentDescription = t.resume + when { t.arrets.isEmpty() -> ""; ouvert -> ", replier les arrêts"; else -> ", déplier les arrêts" } }
                             .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Texte(t.resume, Couleurs.texte, 12.5.sp, lignes = 1)
+                            Texte(t.resume, Couleurs.texte, 12.5.sp, lignes = 1, hauteurLigne = 16.875.sp)
                             if (t.arrets.isNotEmpty()) Picto(if (ouvert) "chevron-up" else "chevron-down", Couleurs.texte, 14.dp, Modifier.padding(start = 4.dp))
                         }
                     }
@@ -249,7 +254,8 @@ private fun RailFrise(anneau: Color, dessous: Color?, pointille: Boolean, premie
 @Composable
 internal fun PiedDetailTransports(onListe: () -> Unit, onDemarrer: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Bouton("Options", hauteur = 60.dp, rayon = 27.dp, onClick = onListe)
+        // Croquis 175 : « Options » garde ses 54 dp, calé en haut à côté de « Démarrer » (60 dp).
+        Bouton("Options", hauteur = 54.dp, rayon = 27.dp, onClick = onListe)
         Bouton("Démarrer", Modifier.weight(1f), "directions", plein = true, detail = "Igor vous dit quand descendre", hauteur = 60.dp, rayon = 20.dp, onClick = onDemarrer)
     }
 }

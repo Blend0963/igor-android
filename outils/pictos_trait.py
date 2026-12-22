@@ -73,7 +73,7 @@ EXPLORER = {
     "traffic-light": "e-feu", "image-multiple": "e-photo", "source-branch": "e-carref", "subway-variant": "bus",
     "silverware-fork-knife": "e-couverts", "ev-station": "e-borne", "pill": "e-pharma", "cart": "e-caddie", "human-male-female": "e-wc",
     "bed": "e-lit", "binoculars": "e-jumelles", "heart": "e-coeur", "heart-outline": "e-coeur", "briefcase": "e-mallette",
-    "clock-outline": "e-horloge", "tree": "e-arbre", "baguette": "e-pain", "pillar": "e-musee", "home": "maison",
+    "clock-outline": "e-horloge", "tree": "e-arbre", "baguette": "e-pain", "pillar": "e-musee", "bank": "e-musee", "home": "maison",
     "flag-checkered": "f-drapeau", "flag-variant": "f-drapeau", "arrow-right": "e-fleche",
     # L'onglet « Voix » : les alertes seulement, muet (dessins de complément, ci-dessus).
     "volume-medium": "son-moyen", "volume-off": "son-muet",

@@ -151,7 +151,7 @@ fun VueAutourSeule(
     filtre: FiltreAutour, cap: Double?, vus: List<LieuVu>, enCours: Boolean, positionConnue: Boolean = true,
     onFiltre: (FiltreAutour) -> Unit, onFermer: () -> Unit, onLieu: (LieuVu) -> Unit,
 ) {
-    TitrePanneau("Autour de moi") { LienTexte("Retour", Couleurs.pale, onFermer) }
+    TitrePanneau("Autour de moi", surLaLigne = true) { LienTexte("Retour", Couleurs.pale, onFermer) }
     Spacer(Modifier.height(12.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FiltreAutour.entries.forEach { f -> PuceEtat(f.nom, if (f == filtre) TonPuce.CHOISIE else TonPuce.NEUTRE, Modifier.semantics { selected = f == filtre }, onClick = { onFiltre(f) }) }

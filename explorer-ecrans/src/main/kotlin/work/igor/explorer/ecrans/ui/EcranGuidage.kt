@@ -55,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -83,6 +84,10 @@ import work.igor.fleches.BarreDeVoies
 import work.igor.theme.Lettres
 import work.igor.theme.Teintes
 import work.igor.fleches.ManoeuvreAnimee
+import work.igor.fleches.EnchaineManoeuvres
+import work.igor.fleches.PAS_AUTORADIO_MS
+import work.igor.fleches.DistanceQuiDecompte
+import work.igor.commun.explorer.guidage.DistanceVive
 import work.igor.fleches.couleurDe
 import work.igor.commun.explorer.guidage.CouleursTrajet
 import work.igor.explorer.ecrans.etat.Panneau
@@ -102,6 +107,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
     if (trajetTransports != null || enTransports != null) { EcranTransports(etat, enTransports, large, haut, bas, boutons); return }
     val g = etat.guidage
     val bandeau by g.bandeau.collectAsState()
+    val vive by g.distance.collectAsState()
     val restant by g.restant.collectAsState()
     val message by g.message.collectAsState()
     val radar by g.radar.collectAsState()
@@ -127,12 +133,13 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
         val frise = rememberFriseTrajet(etat, geo)
         val onPoint = touchePoint(etat, frise)
         Column(haut.widthIn(max = if (large) 330.dp else 520.dp)) {
-            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.masqueLaCarte(o, "bandeau"), chemin, compact = large)
+            // Dessiné après ses voisins (croquis 175, F5) : son ombre passe sur le panneau de la limitation, juste dessous.
+            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.zIndex(1f).masqueLaCarte(o, "bandeau"), chemin, compact = large, vive = vive)
             Spacer(Modifier.height(if (large) 6.dp else 10.dp))
             // Les alertes (radar, message, pause, parkings), empilées ; la puce « 2D carrefour » se range à droite.
             val cartons: @Composable ColumnScope.() -> Unit = {
                 // Croquis 86 : la carte posée à plat sur la jonction ; la toucher rend la 3D.
-                PuceCarrefour(etat, Modifier.align(Alignment.End).then(if (large) Modifier else Modifier.padding(top = 2.dp)))
+                PuceCarrefour(etat, Modifier.align(Alignment.End))
                 radar?.let { r ->
                     val k = if (r.respecte) Couleurs.ambre else Couleurs.rouge
                     Carton(k, barre = r.barre.toFloat().coerceIn(0f, 1f)) {
@@ -189,7 +196,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
                 // Croquis 175, planche F (« f-sig ») : le panneau et la vitesse, puis, 4 dp dessous (bord à bord), les alertes sur toute
                 // la largeur ; la puce « 2D carrefour » s'y range à droite, sous la vitesse.
                 Box(Modifier.masqueLaCarte(o, "vitesse")) { VitesseEtLimite(etat) }
-                Column(Modifier.padding(top = 3.dp).fillMaxWidth().masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp), content = cartons)
+                Column(Modifier.padding(top = 4.dp).fillMaxWidth().masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp), content = cartons)
             }
         }
         if (large) {
@@ -221,7 +228,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
             val formeBas = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             Column(bas.fillMaxWidth().onGloballyPositioned { hautBas = it.boundsInWindow().top }.masqueLaCarte(o, "bas").verreCarte(formeBas, ombre = false)
                 .clickable(role = Role.Button) { etat.panneaux.ouvre(Panneau.GUIDAGE) }
-                .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 11.dp)) {
+                .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 17.dp, bottom = 11.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Arrivee(restant) }
                     BoutonsDuGuidage(etat, 52.dp)
@@ -244,13 +251,15 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
 @Composable
 private fun Arrivee(r: Restant?, enLigne: Boolean = true) {
     Row {
-        Chiffres(r?.let { Formats.heure(it.arriveeMs) } ?: "–", Couleurs.texte, 42.sp, Modifier.alignByBaseline(), FontWeight.Light)
+        // Croquis 175 (« f-bas .l1 ») : l'heure tient dans une ligne de 42 dp, la deuxième ligne 6 dp dessous ; l'autoradio garde les siennes.
+        Chiffres(r?.let { Formats.heure(it.arriveeMs) } ?: "–", Couleurs.texte, 42.sp, Modifier.alignByBaseline().then(if (enLigne) Modifier.ligneDe(42.dp) else Modifier), FontWeight.Light)
         Texte("arrivée", Couleurs.pale, 13.5.sp, Modifier.alignByBaseline().padding(start = 8.dp), lignes = 1)
     }
-    Row(Modifier.padding(top = 2.dp)) {
+    Row(Modifier.padding(top = if (enLigne) 6.dp else 2.dp)) {
         Chiffres(r?.let { Formats.duree(it.secondes) } ?: "", Couleurs.texte, 19.sp, Modifier.alignByBaseline())
-        Chiffres(r?.let { Formats.distance(it.metres) } ?: "", Couleurs.pale, 14.sp, Modifier.alignByBaseline().padding(start = 9.dp))
-        if (enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin, Modifier.alignByBaseline().padding(start = if (Couleurs.carteClaire) 13.dp else 11.dp))
+        Chiffres(r?.let { Formats.distance(it.metres) } ?: "", Couleurs.pale, 14.sp, Modifier.alignByBaseline().padding(start = if (enLigne) 7.dp else 9.dp))
+        // Mesuré contre le croquis 175 (« f-bas .l2 ») : les chiffres tabulaires portent déjà leur blanc.
+        if (enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin, Modifier.alignByBaseline().padding(start = if (Couleurs.carteClaire) 12.dp else 10.dp))
     }
     // Sur l'autoradio (la carte étroite de l'arrivée), les bouchons ont leur ligne.
     if (!enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin)
@@ -266,15 +275,16 @@ private fun Arrivee(r: Restant?, enLigne: Boolean = true) {
 @Composable
 private fun Bouchons(minutes: Int, modifier: Modifier = Modifier) {
     val jour = Couleurs.carteClaire
-    val etiquette: @Composable (String) -> Unit = { t ->
+    val etiquette: @Composable (String, Dp) -> Unit = { t, marge ->
         Texte(t, if (jour) Color.White else Teintes.rougeClair, 13.sp,
-            if (jour) Modifier.background(Color(0xFFD9202A), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier, FontWeight.Medium, lignes = 1)
+            if (jour) Modifier.background(Color(0xFFD9202A), RoundedCornerShape(7.dp)).padding(horizontal = marge, vertical = 2.dp) else Modifier, FontWeight.Medium, lignes = 1)
     }
-    // Deux variantes, la première qui tient ; une seule est mesurée et posée. La lecture d'écran dit toujours la phrase entière.
-    Layout({ etiquette("+$minutes min de bouchons"); etiquette("+$minutes min") },
+    // Trois variantes, la première qui tient : la phrase, la forme courte, puis la forme courte dans une pastille aux
+    // marges serrées (de jour, sur un écran très étroit). Une seule est mesurée et posée. La lecture d'écran dit toujours la phrase entière.
+    Layout({ etiquette("+$minutes min de bouchons", 8.dp); etiquette("+$minutes min", 8.dp); etiquette("+$minutes min", 4.dp) },
         modifier.clearAndSetSemantics { contentDescription = "+$minutes min de bouchons" }) { m, c ->
-        val entier = !c.hasBoundedWidth || m[0].maxIntrinsicWidth(c.maxHeight) <= c.maxWidth
-        val p = (if (entier) m[0] else m[1]).measure(c.copy(minWidth = 0, minHeight = 0))
+        val choix = if (!c.hasBoundedWidth) m[0] else m.firstOrNull { it.maxIntrinsicWidth(c.maxHeight) <= c.maxWidth } ?: m.last()
+        val p = choix.measure(c.copy(minWidth = 0, minHeight = 0))
         layout(p.width, p.height, mapOf(FirstBaseline to p[FirstBaseline], LastBaseline to p[LastBaseline])) { p.place(0, 0) }
     }
 }
@@ -307,7 +317,7 @@ private fun Carton(c: Color?, onClick: (() -> Unit)? = null, barre: Float? = nul
     val forme = RoundedCornerShape(26.dp)
     Box(Modifier.fillMaxWidth().verreCarte(forme).then(if (c != null) Modifier.border(1.dp, c.copy(alpha = .5f), forme) else Modifier)
         .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { contenu() }
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 21.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { contenu() }
         if (barre != null && c != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(barre).height(3.dp).background(c, RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)))
     }
 }
@@ -330,35 +340,49 @@ private val FondCase = melange(Teintes.verreHaut, Teintes.verreBas, 0.5f)
  * laisser la carte au zoom de carrefour.
  */
 @Composable
-fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") chemin: Color = Couleurs.trajetArrivee, compact: Boolean = false) {
-    val attente = b.sorte == "attente"
-    val c = if (attente) Couleurs.ambre else Couleurs.texte
-    Column(modifier.fillMaxWidth().verreCarte(RoundedCornerShape(26.dp)).padding(start = if (compact) 12.dp else 14.dp, end = 16.dp, top = if (compact) 10.dp else 14.dp, bottom = if (compact) 10.dp else 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // Le relief est une couche sous le dessin, qui n'est pas découpé : la pastille du rond-point déborde du coin de la case.
-            Box(Modifier.size(if (compact) 62.dp else 76.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.matchParentSize().verre(if (compact) 18.dp else 22.dp))
-                if (attente) Picto(b.picto, c, 40.dp)
-                // Comme sur l'autoradio (croquis 78) : à chaque nouvelle manœuvre le trait se trace du pied vers la
-                // pointe, et il luit une fois à 50 m. Rien en boucle, rien si Android demande des animations réduites.
-                else ManoeuvreAnimee(
-                    b.picto, c, if (compact) 47.dp else 58.dp, cle = b.cle.ifEmpty { b.picto + "|" + b.texte + "|" + b.rang + "|" + b.angle }, proche = procheDe(b.distance),
-                    fond = FondCase, rang = b.rang, angle = b.angle, police = Lettres.rubik, etape = c, arrivee = c,
-                )
-            }
-            Spacer(Modifier.width(15.dp))
-            Column(Modifier.weight(1f)) {
-                // Croquis 175 (« f-ban b ») : la distance tient dans une ligne de 44 dp (« line-height:1 »), les chiffres
-                // centrés dedans ; la rue 5 dp dessous. L'autoradio garde sa ligne naturelle.
-                if (b.distance.isNotEmpty()) Mesure(b.distance, if (compact) 32.sp else 44.sp, if (compact) Modifier else Modifier.layout { m, c ->
-                    val p = m.measure(c)
-                    val h = minOf(44.dp.roundToPx(), p.height)
-                    layout(p.width, h) { p.place(0, (h - p.height) / 2) }
-                }, unite = if (compact) 16.sp else 20.sp)
-                Texte(b.texte, Couleurs.texte, if (compact) 16.5.sp else 17.5.sp, Modifier.padding(top = if (b.distance.isEmpty()) 0.dp else if (compact) 1.dp else 5.dp), FontWeight.Medium, lignes = if (compact) 2 else 3, hauteurLigne = if (compact) 20.sp else 21.5.sp)
-                if (b.numeros.isNotEmpty() || b.direction.isNotEmpty()) Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    b.numeros.take(3).forEach { n -> Ecusson(n); Spacer(Modifier.width(8.dp)) }
-                    if (b.direction.isNotEmpty()) Texte(b.direction, Couleurs.pale, 13.5.sp, lignes = 1)
+fun BandeauVirage(
+    b: Bandeau, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") chemin: Color = Couleurs.trajetArrivee, compact: Boolean = false,
+    /** La distance exacte et la vitesse (croquis 176) : la distance décompte au mètre. Nulle : la distance du bandeau, telle quelle. */
+    vive: DistanceVive? = null,
+) {
+    val c = if (b.sorte == "attente") Couleurs.ambre else Couleurs.texte
+    // Le verre découpe ce qu'il porte : une consigne qui sort ou qui entre (croquis 176) ne dépasse pas de la plaque.
+    Column(modifier.fillMaxWidth().verreCarte(RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).padding(start = if (compact) 12.dp else 15.dp, end = if (compact) 16.dp else 17.dp, top = if (compact) 10.dp else 15.dp, bottom = if (compact) 10.dp else 15.dp)) {
+        // Croquis 176 : à chaque nouvelle manœuvre, l'ancienne consigne sort à gauche et la suivante entre par la droite
+        // (220 ms) ; sur l'autoradio, un fondu de 160 ms, sans glissement.
+        EnchaineManoeuvres(b, { it.cle.ifEmpty { it.picto + "|" + it.texte + "|" + it.rang + "|" + it.angle } }, glisse = !compact) { b ->
+            val attente = b.sorte == "attente"
+            val c = if (attente) Couleurs.ambre else Couleurs.texte
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Le relief est une couche sous le dessin, qui n'est pas découpé : la pastille du rond-point déborde du coin de la case.
+                Box(Modifier.size(if (compact) 62.dp else 76.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.matchParentSize().verre(if (compact) 18.dp else 22.dp))
+                    if (attente) Picto(b.picto, c, 40.dp)
+                    // Comme sur l'autoradio (croquis 78) : à chaque nouvelle manœuvre le trait se trace du pied vers la
+                    // pointe, et il luit une fois à 50 m. Rien en boucle, rien si Android demande des animations réduites.
+                    else ManoeuvreAnimee(
+                        b.picto, c, if (compact) 47.dp else 58.dp, cle = b.cle.ifEmpty { b.picto + "|" + b.texte + "|" + b.rang + "|" + b.angle }, proche = procheDe(b.distance),
+                        fond = FondCase, rang = b.rang, angle = b.angle, police = Lettres.rubik, etape = c, arrivee = c,
+                    )
+                }
+                Spacer(Modifier.width(15.dp))
+                Column(Modifier.weight(1f)) {
+                    // Croquis 175 (« f-ban b ») : la distance tient dans une ligne de 44 dp (« line-height:1 »), les chiffres
+                    // centrés dedans ; la rue 5 dp dessous. L'autoradio garde sa ligne naturelle.
+                    // La distance décompte au mètre (croquis 176) ; la consigne qui sort garde son dernier mètre. Seul ce
+                    // texte est redessiné à chaque mètre.
+                    if (b.distance.isNotEmpty()) DistanceQuiDecompte(vive?.takeIf { it.cle == b.cle }, b.distance, if (compact) PAS_AUTORADIO_MS else 0L) { distance ->
+                        Mesure(distance, if (compact) 32.sp else 44.sp, if (compact) Modifier else Modifier.layout { m, c ->
+                            val p = m.measure(c)
+                            val h = minOf(44.dp.roundToPx(), p.height)
+                            layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+                        }, unite = if (compact) 16.sp else 20.sp)
+                    }
+                    Texte(b.texte, Couleurs.texte, if (compact) 16.5.sp else 17.5.sp, Modifier.padding(top = if (b.distance.isEmpty()) 0.dp else if (compact) 1.dp else 5.dp), FontWeight.Medium, lignes = if (compact) 2 else 3, hauteurLigne = if (compact) 20.sp else 21.5.sp)
+                    if (b.numeros.isNotEmpty() || b.direction.isNotEmpty()) Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        b.numeros.take(3).forEach { n -> Ecusson(n); Spacer(Modifier.width(8.dp)) }
+                        if (b.direction.isNotEmpty()) Texte(b.direction, Couleurs.pale, 13.5.sp, lignes = 1)
+                    }
                 }
             }
         }
@@ -410,8 +434,8 @@ private fun VitesseEtLimite(etat: ExplorerEtat) {
     val v by etat.guidage.vitesseKmh.collectAsState()
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         lim?.kmh?.let { k ->
-            // Le panneau (60 dp dans la mise en page) : blanc, cerclé de rouge, un fin bord blanc autour (2 dp, qui déborde) ; son ombre (« 0 10px 20px -8px », sous le rond de 60) en paliers.
-            Box(Modifier.size(60.dp).requiredSize(64.dp).drawBehind { ombreEnPaliers(Color.Black.copy(alpha = 0.7f), 10.dp.toPx(), 20.dp.toPx(), -10.dp.toPx(), size.minDimension / 2) }.clip(CircleShape).background(Color.White).padding(2.dp).border(7.dp, Color(0xFFD9202A), CircleShape).semantics { contentDescription = "Limitée à $k" },
+            // Le panneau (60 dp dans la mise en page) : blanc, cerclé de rouge, un fin bord blanc autour (2 dp, qui déborde) ; son ombre (« 0 10px 20px -8px », sous le rond de 60), sans flou.
+            Box(Modifier.size(60.dp).requiredSize(64.dp).drawBehind { ombreEnDegrades(Color.Black.copy(alpha = 0.7f), 10.dp.toPx(), 20.dp.toPx(), -10.dp.toPx(), size.minDimension / 2) }.clip(CircleShape).background(Color.White).padding(2.dp).border(7.dp, Color(0xFFD9202A), CircleShape).semantics { contentDescription = "Limitée à $k" },
                 contentAlignment = Alignment.Center) { Chiffres("$k", Color(0xFF111111), if (k >= 100) 20.sp else 23.sp, poids = FontWeight.Medium) }
         }
         val trop = lim?.depassee == true

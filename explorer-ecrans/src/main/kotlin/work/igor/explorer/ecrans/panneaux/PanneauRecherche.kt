@@ -49,6 +49,7 @@ import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.MoteurChercher
 import work.igor.explorer.ecrans.etat.basculeFavoris
 import work.igor.explorer.ecrans.etat.chercheMaintenant
+import work.igor.explorer.ecrans.etat.deplieRecherche
 import work.igor.explorer.ecrans.etat.choisisMode
 import work.igor.explorer.ecrans.etat.choisisResultat
 import work.igor.explorer.ecrans.etat.demandeAIgor
@@ -109,7 +110,20 @@ fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: Loca
     val position by etat.carte.position.collectAsState()
     val ici = position?.point
 
+    val repliee by r.repliee.collectAsState()
     ChampRecherche(texte, onTexte = etat::ecrit, onChercher = etat::chercheMaintenant, onIgor = { etat.demandeAIgor(texte) })
+    // Repliée sur ses résultats (Entrée sur un genre de lieu, 22 décembre) : la saisie et la liste seulement, la carte
+    // montre les épingles au-dessus ; « Déplier » rend toute la recherche.
+    val g0 = genre
+    if (repliee && g0 != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Section("Résultats · ${g0.nom}", Modifier.weight(1f))
+            Box(Modifier.padding(top = 7.dp)) { LienTexte("Déplier", Couleurs.pale) { etat.deplieRecherche() } }
+        }
+        message?.let { Mot(it) }
+        if (lieuxCat.isNotEmpty()) ListeLieux(lieuxCat, origine ?: ici, maintenant) { etat.choisisLieu(it) }
+        return
+    }
     Spacer(Modifier.height(12.dp))
     // Le mode retenu est une puce pleine (croquis 172).
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

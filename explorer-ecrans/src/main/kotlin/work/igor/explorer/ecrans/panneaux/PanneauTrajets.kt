@@ -72,7 +72,7 @@ fun PanneauTrajets(etat: ExplorerEtat, ctx: ContexteExplorer) {
                     etat.panneaux.ouvre(Panneau.TRAJET)
                 }, hauteur = 62.dp) {
                     MiniTrace(traces[x.cle] ?: t.trace(x))
-                    Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
+                    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                         val titre = Carnet.titre(x, t.zone)
                         val heures = titre.split(" → ")
                         if (heures.size == 2) Row(Modifier.semantics(mergeDescendants = true) { contentDescription = titre }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -81,7 +81,7 @@ fun PanneauTrajets(etat: ExplorerEtat, ctx: ContexteExplorer) {
                             Chiffres(heures[1], Couleurs.texte, 16.5.sp)
                         } else Chiffres(titre, Couleurs.texte, 16.5.sp)
                         // L'heure de départ est déjà dans le titre : le détail commence aux kilomètres (croquis 172).
-                        Chiffres(Carnet.sousTitre(x, t.zone).removePrefix(heures[0] + " · "), Couleurs.pale, 12.5.sp, lignes = 2)
+                        Chiffres(Carnet.sousTitre(x, t.zone).removePrefix(heures[0] + " · "), Couleurs.pale, 12.5.sp, Modifier.padding(top = 3.dp), lignes = 2)
                     }
                     PuceSource(t.estEnAttente(x), x.source)
                 }

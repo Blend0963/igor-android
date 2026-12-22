@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 fun BarreRecherche(texte: String, onMaison: () -> Unit, onChercher: () -> Unit, onIgor: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().height(56.dp).verreCarte(RoundedCornerShape(28.dp))
-            .clickable(role = Role.Button, onClick = onChercher).padding(start = 6.dp, end = 4.dp),
+            .clickable(role = Role.Button, onClick = onChercher).padding(start = 7.dp, end = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Pastille("Revenir à la Maison", onMaison) { Picto("home-outline", Couleurs.texte, 22.dp) }

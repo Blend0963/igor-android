@@ -162,6 +162,14 @@ class GuidageShots {
     /** Croquis 59, image 2 : le guidage. */
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
 
+    /** Croquis 176 : sous le kilomètre, le bandeau montre le mètre exact (« 437 m »), pas l'arrondi (« 450 m »). */
+    @Test fun guidageDecompteAuMetre() = paparazzi.snapshot {
+        EcranG(enGuidage().also { e ->
+            e.guidage.bandeau.value = e.guidage.bandeau.value!!.copy(distance = "450 m", cle = "1000")
+            e.guidage.distance.value = work.igor.commun.explorer.guidage.DistanceVive("1000", 437.6, 0.0)
+        })
+    }
+
     /** Croquis 157, A1 : le volet « Sur le trajet ». */
     @Test fun surLeTrajetListe() = paparazzi.snapshot { EcranG(surLeTrajet()) }
 
@@ -246,6 +254,14 @@ class GuidageAutoradioShots {
     @Before fun heure() { TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
+
+    /** Croquis 176 : sous le kilomètre, le bandeau montre le mètre exact (« 437 m »), pas l'arrondi (« 450 m »). */
+    @Test fun guidageDecompteAuMetre() = paparazzi.snapshot {
+        EcranG(enGuidage().also { e ->
+            e.guidage.bandeau.value = e.guidage.bandeau.value!!.copy(distance = "450 m", cle = "1000")
+            e.guidage.distance.value = work.igor.commun.explorer.guidage.DistanceVive("1000", 437.6, 0.0)
+        })
+    }
     @Test fun itineraires() = paparazzi.snapshot { EcranG(aChoisir()) }
     @Test fun itinerairesCompteARebours() = paparazzi.snapshot { EcranG(aChoisir().also { it.itineraires.departDans.value = 8 }) }
     @Test fun arreterLeGuidage() = paparazzi.snapshot { EcranG(enGuidage().also { it.guidage.confirmeArret.value = true }) }
@@ -269,6 +285,14 @@ class GuidageAutoradio1280Shots {
     @Before fun heure() { TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
+
+    /** Croquis 176 : sous le kilomètre, le bandeau montre le mètre exact (« 437 m »), pas l'arrondi (« 450 m »). */
+    @Test fun guidageDecompteAuMetre() = paparazzi.snapshot {
+        EcranG(enGuidage().also { e ->
+            e.guidage.bandeau.value = e.guidage.bandeau.value!!.copy(distance = "450 m", cle = "1000")
+            e.guidage.distance.value = work.igor.commun.explorer.guidage.DistanceVive("1000", 437.6, 0.0)
+        })
+    }
     /** Le choix des itinéraires au plus serré : « Annuler » et « Partir » fixés en bas, sans défiler. */
     @Test fun itineraires() = paparazzi.snapshot { EcranG(aChoisir()) }
     @Test fun itinerairesCompteARebours() = paparazzi.snapshot { EcranG(aChoisir().also { it.itineraires.departDans.value = 8 }) }

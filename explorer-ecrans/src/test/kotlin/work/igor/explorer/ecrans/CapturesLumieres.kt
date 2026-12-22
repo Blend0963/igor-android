@@ -83,3 +83,15 @@ class CapturesLumieres1280 {
     @Test fun guidageCrepuscule() = paparazzi.snapshot { EcranLumiere(Eclairage.CREPUSCULE, base = enGuidage()) }
     @Test fun guidageJour() = paparazzi.snapshot { EcranLumiere(Eclairage.JOUR, base = enGuidage()) }
 }
+
+/**
+ * Un téléphone étroit (320 dp de large) : la place manque à côté des deux boutons ronds, les bouchons passent à leur
+ * forme courte (« +6 min »), en rouge clair de nuit, en pastille rouge de jour.
+ */
+class CapturesGuidageEtroit {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenWidth = 640, screenHeight = 1280, xdpi = 320, ydpi = 320, density = Density.XHIGH))
+    @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
+
+    @Test fun bouchonsFormeCourteNuit() = paparazzi.snapshot { EcranLumiere(Eclairage.NUIT, base = enGuidage()) }
+    @Test fun bouchonsFormeCourteJour() = paparazzi.snapshot { EcranLumiere(Eclairage.JOUR, base = enGuidage()) }
+}

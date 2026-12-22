@@ -43,7 +43,19 @@ class EtatRecherche {
     val genre = MutableStateFlow<GenreCherche?>(null)
     val lieuxCategorie = MutableStateFlow<List<Lieu>>(emptyList())
     val origine = MutableStateFlow<PointGeo?>(null)
-    /** « Favoris » touché : la liste des lieux gardés à la place des résultats. */
+    /**
+     * Le résultat montré sur la carte (22 décembre) : Entrée sur un lieu précis, ou un résultat touché ; son épingle
+     * reste tant que la recherche n'est pas effacée.
+     */
+    val montre = MutableStateFlow<ResultatRecherche?>(null)
+    /**
+     * La feuille repliée sur ses résultats (Entrée sur un genre de lieu, « boulangerie ») : la carte montre les épingles,
+     * la liste reste sous la saisie. Écrire, effacer ou « Déplier » la rouvre en entier.
+     */
+    val repliee = MutableStateFlow(false)
+    /** Le numéro de la saisie : chaque frappe (et la croix) l'augmente ; une recherche partie avant est abandonnée. */
+    @Volatile var saisie: Int = 0; internal set
+    /** Favoris touché : la liste des lieux gardés à la place des résultats. */
     val favorisOuverts = MutableStateFlow(false)
     /** Maison ou Travail à définir (12 décembre) : le premier lieu choisi (un résultat, la carte touchée) le devient. */
     val aDefinir = MutableStateFlow<PlaceNommee?>(null)
@@ -115,7 +127,10 @@ class EtatAutour {
 
 /** Ce que l'utilisateur demande et que le moteur fait (igor-geo, Igor). */
 sealed interface DemandeChercher {
-    data class Cherche(val texte: String) : DemandeChercher
+    /** [valide] : la touche Entrée ; le résultat est alors montré sur la carte (RechercheSurCarte). */
+    data class Cherche(val texte: String, val valide: Boolean = false) : DemandeChercher
+    /** La carte va au résultat choisi, au zoom de sa nature. */
+    data class Montre(val r: ResultatRecherche) : DemandeChercher
     data class Categorie(val c: work.igor.commun.explorer.Categorie) : DemandeChercher
     data class Fiche(val lieu: Lieu) : DemandeChercher
     data class CePoint(val point: PointGeo) : DemandeChercher
@@ -148,17 +163,32 @@ class EtatChercher {
 /** La saisie : le moteur cherche 600 ms après la dernière frappe, dès 3 caractères. */
 fun ExplorerEtat.ecrit(texte: String) {
     recherche.texte.value = texte.take(200)
+    recherche.saisie++
     recherche.categorie.value = null
     recherche.genre.value = null
     recherche.lieuxCategorie.value = emptyList()
     recherche.favorisOuverts.value = false
+    // Ce qui était montré sur la carte s'en va avec la recherche (la croix retire les épingles) ; la feuille se rouvre.
+    recherche.montre.value = null
+    recherche.repliee.value = false
     if (texte.isBlank()) { recherche.resultats.value = emptyList(); recherche.message.value = null }
 }
 
-/** « Chercher » (la touche Entrée) : tout de suite, même sous 3 caractères. */
+/**
+ * « Chercher » (la touche Entrée) : tout de suite, même sous 3 caractères, et le résultat est montré sur la carte
+ * (22 décembre) : un lieu précis → la carte y va, son épingle, sa fiche ; un genre de lieu → la feuille se replie sur
+ * la liste, la carte se cadre sur les épingles du secteur.
+ */
 fun ExplorerEtat.chercheMaintenant() {
-    if (recherche.texte.value.isNotBlank()) chercher.demande(DemandeChercher.Cherche(recherche.texte.value))
+    val texte = recherche.texte.value
+    if (texte.isBlank()) return
+    // Pendant un guidage la carte suit la voiture : rien à cadrer, la feuille reste entière.
+    if (!guidage.actif.value && work.igor.commun.explorer.RechercheSurCarte.decide(texte, null) is work.igor.commun.explorer.RechercheSurCarte.DesLieux) recherche.repliee.value = true
+    chercher.demande(DemandeChercher.Cherche(texte, valide = true))
 }
+
+/** « Déplier » : la feuille repliée sur ses résultats redevient toute la recherche. */
+fun ExplorerEtat.deplieRecherche() { recherche.repliee.value = false }
 
 /** Le mode choisi dans la recherche : il vaut aussi pour « Y aller » (croquis 122 : le dernier mode choisi est retenu). */
 fun ExplorerEtat.choisisMode(m: ModeDeplacement) {
@@ -186,9 +216,14 @@ fun ExplorerEtat.basculeFavoris() {
     recherche.categorie.value = null; recherche.genre.value = null
 }
 
-/** Un résultat de la recherche touché : sa fiche (et il entre dans l'historique). */
+/**
+ * Un résultat de la recherche touché (ou le premier, à la touche Entrée) : la carte y va et pose son épingle, sa fiche
+ * s'ouvre (et il entre dans l'historique).
+ */
 fun ExplorerEtat.choisisResultat(r: ResultatRecherche) {
     chercher.demande(DemandeChercher.Retiens(r))
+    recherche.montre.value = r
+    chercher.demande(DemandeChercher.Montre(r))
     choisisLieu(MoteurChercher.lieuDe(r))
 }
 

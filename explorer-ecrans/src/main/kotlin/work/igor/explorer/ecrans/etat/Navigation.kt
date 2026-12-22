@@ -32,6 +32,7 @@ import work.igor.commun.explorer.Itineraire
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.PaletteExplorer
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.guidage.DistanceVive
 import work.igor.commun.explorer.guidage.Annonce
 import work.igor.commun.explorer.guidage.Carburant
 import work.igor.commun.explorer.guidage.Choix
@@ -536,7 +537,7 @@ class Navigation(
         gu.actif.value = true
         gu.nomDestination.value = d.nom
         gu.depart.value = null
-        gu.bandeau.value = null
+        gu.bandeau.value = null; gu.distance.value = null
         etat.panneaux.fermeTout()
         carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
         flecheGuidage = voiture; majRepere()
@@ -564,7 +565,7 @@ class Navigation(
         gu.actif.value = true
         gu.nomDestination.value = d.nom
         gu.depart.value = null
-        gu.bandeau.value = null
+        gu.bandeau.value = null; gu.distance.value = null
         it_.detail.value = null
         etat.panneaux.fermeTout()
         carte.lignes(Couche.ITINERAIRES_AUTRES, emptyList())
@@ -631,7 +632,7 @@ class Navigation(
         estime.oublie()
         gu.actif.value = false
         jonctions.oublie(); gu.jonction.value = null; etat.carte.poseZoomJonction(null)
-        gu.bandeau.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList()
+        gu.bandeau.value = null; gu.distance.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList()
         gu.vignettes.trajet.value = null; gu.vignettes.ferme(); trajetA = Long.MIN_VALUE / 2
         gu.limitation.value = null; gu.vitesseKmh.value = null; gu.parkings.value = emptyList(); gu.pause.value = null
         if (!silencieux) it_.destination.value = null
@@ -691,6 +692,8 @@ class Navigation(
         val a = tour.place?.a ?: 0.0
         gu.vitesseKmh.value = Math.round(vitesse * 3.6).toInt()
         if (tour.bandeau != null && (maintenant >= bandeauGardeJusqua || Evenement.RECALCUL in tour.evenements)) gu.bandeau.value = tour.bandeau
+        // Le décompte au mètre du bandeau : la distance exacte de la manœuvre qu'il montre, et la vitesse.
+        gu.distance.value = tour.bandeau?.takeIf { it.distance.isNotEmpty() && it.cle.isNotEmpty() }?.let { b -> tour.metresBandeau?.let { DistanceVive(b.cle, it, vitesse) } }
         tour.restant?.let { gu.restant.value = it }
         // Les jonctions (croquis 86 et 88) : une seule fenêtre, pour la trame de l'autoradio et le zoom de la carte.
         val j = jonctions.avance(g.parcours, a, vitesse, tour.place != null && tour.surLaRoute && option?.route?.mode == "car",

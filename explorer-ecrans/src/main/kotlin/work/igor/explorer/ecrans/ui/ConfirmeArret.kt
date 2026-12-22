@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
 import work.igor.theme.verre
 import work.igor.theme.Teintes
@@ -44,13 +45,15 @@ fun ConfirmeArret(onContinuer: () -> Unit, onArreter: () -> Unit) {
         Column(Modifier.layout { m, c ->
             val p = m.measure(c.copy(minHeight = 0))
             layout(p.width, c.maxHeight) { p.place(0, minOf(c.maxHeight * 338 / 892 - 22.dp.roundToPx(), c.maxHeight - p.height).coerceAtLeast(0)) }
-        }.padding(22.dp).widthIn(max = 420.dp).fillMaxWidth().clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF2A2C30), Color(0xFF1A1B1D))))
-            .border(1.dp, Color.White.copy(alpha = .12f), forme).clickable(remember { MutableInteractionSource() }, indication = null) {}
-            .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 20.dp)) {
+        }.padding(22.dp).widthIn(max = 420.dp).fillMaxWidth()
+            // « 0 40px 70px -20px #000 » : l'ombre sous la boîte (opaque : rien à découper), sans flou.
+            .drawBehind { ombreEnDegrades(Color.Black, 40.dp.toPx(), 70.dp.toPx(), -20.dp.toPx(), 28.dp.toPx()) }.clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF2A2C30), Color(0xFF1A1B1D))))
+            .border(1.dp, Color.White.copy(alpha = .12f), forme).drawBehind { refletDuHaut(forme, Color.White.copy(alpha = .08f), 1.dp.toPx()) }.clickable(remember { MutableInteractionSource() }, indication = null) {}
+            .padding(start = 23.dp, end = 23.dp, top = 23.dp, bottom = 21.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OeilTrait(28.dp, trait = 2.dp, pupille = 10.dp)
                 Spacer(Modifier.padding(start = 12.dp))
-                Texte("Arrêter le guidage ?", Couleurs.texte, 23.sp, espacement = (-0.23).sp)
+                Texte("Arrêter le guidage ?", Couleurs.texte, 23.sp, espacement = (-0.23).sp, hauteurLigne = 27.sp)
             }
             Spacer(Modifier.height(10.dp))
             Texte("La voix, la notification et l'autoradio s'arrêtent aussi.", Couleurs.pale, 15.sp, hauteurLigne = 21.sp)

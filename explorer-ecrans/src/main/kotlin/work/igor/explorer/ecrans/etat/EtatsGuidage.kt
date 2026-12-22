@@ -256,6 +256,8 @@ data class AppuiDeporte(val point: PointGeo, val etape: Boolean, val refus: Stri
 class EtatGuidage {
     val actif = MutableStateFlow(false)
     val bandeau = MutableStateFlow<Bandeau?>(null)
+    /** La distance exacte de la manœuvre du bandeau et la vitesse, à chaque position : le bandeau décompte au mètre (croquis 176). */
+    val distance = MutableStateFlow<work.igor.commun.explorer.guidage.DistanceVive?>(null)
     val restant = MutableStateFlow<Restant?>(null)
     val vitesseKmh = MutableStateFlow<Int?>(null)
     /** En route en transports (croquis 122, écran 5) : la consigne, les arrêts, l'arrivée ; null hors transports (le bandeau sert alors). */

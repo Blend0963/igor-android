@@ -24,6 +24,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,6 +96,8 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         val largeurMax = if (large) 480.dp else maxWidth
         val largeurPanneau = if (large) 560.dp else maxWidth
         val hauteurPanneau = maxHeight * 0.8f
+        val hauteurRepliee = maxHeight * work.igor.commun.explorer.RechercheSurCarte.PART_REPLIEE.toFloat()
+        val aCote = work.igor.commun.explorer.RechercheSurCarte.feuilleACote(maxWidth.value.toInt())
         val haut = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 14.dp)
         if (deporte) {
             EcranDeporte(etat, margeCoins)
@@ -121,15 +126,24 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         }
         Column(haut.fillMaxWidth()) {
             if (ouvert == Panneau.ITINERAIRES) EnTeteItineraires(etat, Modifier.widthIn(max = largeurMax))
+            // Sur un écran large, la feuille de la recherche monte jusque sur cette barre : deux champs l'un sur l'autre.
+            // La barre garde alors sa place (les boutons de carte ne bougent pas) mais ne se voit plus et ne se lit plus.
             else BarreRecherche("Où allez-vous ?", onMaison = ctx.actions::maison, onChercher = { etat.panneaux.ouvre(Panneau.RECHERCHE) },
-                onIgor = ctx.actions::parlerAIgor, modifier = Modifier.widthIn(max = largeurMax))
+                onIgor = ctx.actions::parlerAIgor, modifier = Modifier.widthIn(max = largeurMax).let { if (large && ouvert == Panneau.RECHERCHE) it.alpha(0f).clearAndSetSemantics { } else it })
             depart?.let { d -> if (ouvert == null) PastilleDepart(d, System.currentTimeMillis(), etat.itineraires::yAller, etat.guidage::fermeDepart, Modifier.padding(top = 10.dp).widthIn(max = largeurMax)) }
             BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
             BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 14.dp))
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             val p = ouvert
-            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) {
+            // La recherche repliée sur ses résultats (Entrée sur un genre de lieu) laisse voir la carte et ses épingles ;
+            val repliee by etat.recherche.repliee.collectAsState()
+            // sur un écran assez large pour cela (l'autoradio) la feuille est à gauche et ne les cache pas.
+            val hauteurFeuille = if (p == Panneau.RECHERCHE && repliee && !aCote) hauteurRepliee else hauteurPanneau
+            // La hauteur réelle de la feuille va au moteur : un lieu montré au-dessus d'une fiche longue s'y replace.
+            val densite = androidx.compose.ui.platform.LocalDensity.current.density
+            androidx.compose.runtime.DisposableEffect(p != null) { onDispose { etat.panneaux.hauteurFeuille.value = null } }
+            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurFeuille, modifier = Modifier.widthIn(max = largeurPanneau).onSizeChanged { etat.panneaux.hauteurFeuille.value = Math.round(it.height / densite) }, pied = piedPanneau(p, etat)) {
                 ContenuPanneau(p, etat, ctx)
             }
             BarreDuBas(ouvert, onOnglet = etat::onglet)

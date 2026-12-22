@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.panneaux
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
 import work.igor.theme.verre
 import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.Teintes
@@ -83,7 +85,8 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
         FriseTransports(if (tout || pas.size <= PAS_COMPACTS + 1) pas else pas.take(PAS_COMPACTS))
         if (!tout && pas.size > PAS_COMPACTS + 1) {
             // Croquis 172, « e-tout » : aligné sous les noms des arrêts, en clair.
-            Row(Modifier.padding(start = 20.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { tout = true }.heightIn(min = 36.dp).padding(horizontal = 8.dp),
+            // 17 dp de haut dans la mise en page, 2 dp sous le dernier arrêt ; la cible du toucher (36 dp) déborde.
+            Row(Modifier.padding(start = 20.dp, top = 2.dp, bottom = 1.dp).deborde(9.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { tout = true }.heightIn(min = 36.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Texte("Tout le trajet · ${pas.size - PAS_COMPACTS} étapes de plus", Couleurs.texte, 13.5.sp, poids = FontWeight.Medium, lignes = 1)
                 Picto("chevron-down", Couleurs.texte, 14.dp)
@@ -103,7 +106,8 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
     }
     // Le départ compté, Annuler et Partir : fixés en bas de la feuille (PiedPanneauItineraires), jamais à faire défiler.
     if (mode == ModeTrajet.VOITURE) {
-        Section("Éviter")
+        // Croquis 175 : 12 dp sous les cartes, 9 dp au-dessus des puces (dont 3 de leur cible tactile).
+        Section("Éviter", haut = 12.dp, bas = 6.dp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Evitement.entries.forEach { e -> Puce(e.puce.removePrefix("Éviter ").replaceFirstChar { c -> c.uppercase() }, null, e.cle in evites, Couleurs.ambre) { it.evite(e) } }
         }
@@ -165,12 +169,13 @@ internal fun CompteARebours(secondes: Int, libelle: String?, onAttendre: () -> U
         Picto("timer-sand", ambre, 21.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.Bottom) {
+            // Mesuré contre le croquis 175 (« e-cr ») : la phrase 2 dp plus haut, le nom du choix 1 dp plus bas.
+            Row(Modifier.offset(y = (-2).dp), verticalAlignment = Alignment.Bottom) {
                 Texte("Départ dans ", Couleurs.texte, 15.sp, Modifier.alignByBaseline(), FontWeight.Medium, lignes = 1)
                 Chiffres("$secondes", ambre, 16.sp, Modifier.alignByBaseline())
                 Texte(" s", Couleurs.texte, 15.sp, Modifier.alignByBaseline(), FontWeight.Medium, lignes = 1)
             }
-            libelle?.let { l -> Texte(l, Couleurs.pale, 12.5.sp, lignes = 1) }
+            libelle?.let { l -> Texte(l, Couleurs.pale, 12.5.sp, Modifier.offset(y = 1.dp), lignes = 1) }
         }
         Texte("Attendre", Couleurs.texte, 14.sp, poids = FontWeight.Medium)
     }
@@ -181,7 +186,7 @@ internal fun CompteARebours(secondes: Int, libelle: String?, onAttendre: () -> U
 internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnuler: () -> Unit, onPartir: () -> Unit, libelle: String = "Partir") {
     // Croquis 172, « e-bts » : « Annuler » neutre, « Partir » est LE bouton plein (ambre) de l'écran.
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Bouton("Annuler", onClick = onAnnuler)
+        Bouton("Annuler", Modifier.widthIn(min = 100.3.dp), onClick = onAnnuler)   // la largeur du croquis (« e-b », 100,3 dp)
         val texte = if (departDans != null) "$libelle · $departDans s" else libelle
         if (partirPossible) Bouton(texte, Modifier.weight(1f), "directions", plein = true, onClick = onPartir)
         else Row(Modifier.weight(1f).height(54.dp).verre(27.dp),
@@ -199,12 +204,12 @@ private fun CarteChoix(c: ChoixVu, choisi: Boolean, mode: ModeTrajet, onClick: (
     // Croquis 172, « e-rt » : du verre, coins de 20 ; le choix retenu s'éclaire. Les minutes en grand Rubik.
     val r = c.option.route
     Column(Modifier.fillMaxWidth().tuile(choisi, 20.dp, voile = 0.09f).clickable(role = Role.Button, onClick = onClick)
-        .semantics { selected = choisi }.padding(horizontal = 14.dp, vertical = 11.dp)) {
+        .semantics { selected = choisi }.padding(horizontal = 15.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Texte(c.option.libelle, Couleurs.texte, 16.sp, poids = FontWeight.Medium, lignes = 1, hauteurLigne = 19.2.sp)
                 val routes = r.etapes.flatMap { e -> e.numeros }.distinct().take(3).joinToString(", ")
-                Chiffres(listOf(Formats.distance(r.distanceM), routes).filter { s -> s.isNotEmpty() }.joinToString(" · "), Couleurs.pale, 12.5.sp)
+                Chiffres(listOf(Formats.distance(r.distanceM), routes).filter { s -> s.isNotEmpty() }.joinToString(" · "), Couleurs.pale, 12.5.sp, Modifier.padding(top = 3.dp).ligneDe(15.dp))
             }
             Mesure(Formats.duree(r.dureeS), 30.sp)
         }
@@ -226,7 +231,7 @@ private fun CarteChoix(c: ChoixVu, choisi: Boolean, mode: ModeTrajet, onClick: (
         if (puces.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             puces.forEach { (t, k) -> PuceEtat(t, k, petite = true) }
         }
-        c.texteCout?.let { t -> Texte(t, Couleurs.pale, 12.5.sp, Modifier.padding(top = 7.dp), lignes = 2) }
+        c.texteCout?.let { t -> Texte(t, Couleurs.pale, 12.5.sp, Modifier.padding(top = 7.dp), lignes = 2, hauteurLigne = 16.sp) }
     }
 }
 

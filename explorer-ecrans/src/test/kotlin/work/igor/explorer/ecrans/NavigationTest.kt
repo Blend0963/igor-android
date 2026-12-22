@@ -500,6 +500,11 @@ class NavigationTest {
         val bandeau = b.etat.guidage.bandeau.value!!
         assertEquals("tourner-droite", bandeau.picto)
         assertEquals("450 m", bandeau.distance)
+        // Croquis 176 : la distance exacte et la vitesse suivent, pour que le bandeau décompte au mètre.
+        val vive = b.etat.guidage.distance.value!!
+        assertEquals(bandeau.cle, vive.cle)
+        assertEquals(450.0, vive.metres, 25.0)
+        assertEquals(b.etat.guidage.vitesseKmh.value!! / 3.6, vive.vitesse!!, 0.2)
         assertTrue(b.dit.last(), b.dit.last().contains("droite"))
         assertEquals(50, b.etat.guidage.limitation.value!!.kmh)
         assertEquals(50, b.etat.guidage.vitesseKmh.value)

@@ -93,7 +93,8 @@ fun VueCalques(
 private fun LigneReglage(picto: String, nom: String, detail: String, allume: Boolean, premiere: Boolean, onChange: (Boolean) -> Unit) {
     LigneGroupe(premiere, Modifier.clickable(role = Role.Switch) { onChange(!allume) }) {
         Picto(picto, if (allume) Couleurs.texte else Couleurs.pale, 21.dp)
-        NomEtDetail(nom, detail, Modifier.weight(1f).padding(vertical = 9.dp), lignesDetail = 3)
+        // Croquis 175 : la ligne reste à 56 dp même quand le détail prend deux lignes (3 dp d'air).
+        NomEtDetail(nom, detail, Modifier.weight(1f).padding(vertical = 3.dp), lignesDetail = 3)
         Interrupteur(allume, nom, onChange)
     }
 }
