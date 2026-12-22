@@ -1,5 +1,6 @@
 package work.igor.telephone.meteo
 
+import androidx.compose.ui.graphics.drawscope.withTransform
 import work.igor.telephone.coeur.carteVigilance
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
@@ -56,6 +57,8 @@ import work.igor.telephone.coeur.SorteBouton
 import work.igor.telephone.coeur.TitreFeuille
 import work.igor.telephone.coeur.txt
 import work.igor.telephone.coeur.CarteVerre
+import work.igor.telephone.coeur.rail
+import androidx.compose.foundation.layout.offset
 import work.igor.telephone.coeur.ECART
 import work.igor.telephone.coeur.EtiquetteCarte
 import work.igor.telephone.coeur.MARGE
@@ -204,11 +207,16 @@ private fun OngletsLieux(e: EtatMeteoEcran, a: ActionsMeteo) {
 
 /** Une carte de la page : son étiquette (pictogramme, détail à droite), puis son contenu. */
 @Composable
-private fun Section(titre: String, droite: String? = null, picto: String? = null, ciel: Boolean = false, haut: Dp = 16.dp, bas: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(titre: String, droite: String? = null, picto: String? = null, ciel: Boolean = false, haut: Dp = 17.dp, bas: Dp = 17.dp, content: @Composable ColumnScope.() -> Unit) {
     CarteVerre(Modifier.widthIn(max = READING).padding(top = ECART).then(if (!ciel) Modifier else Modifier.clip(RoundedCornerShape(RAYON)).drawWithContent {
         drawContent()
         // Le ciel de la carte de pluie : une lueur bleue qui part du coin haut droit.
-        drawRect(Brush.radialGradient(listOf(IgorColors.bleu.copy(alpha = 0.20f), Color.Transparent), center = Offset(size.width, 0f), radius = size.width * 0.72f))
+        // (`.ciel` : une ellipse de 120 % × 90 % de la carte, 20 % au coin, éteinte à 60 % du rayon.)
+        val rx = size.width * 1.2f; val ry = size.height * 0.9f
+        withTransform({ scale(1f, ry / rx, Offset(size.width, 0f)) }) {
+            drawRect(Brush.radialGradient(0f to IgorColors.bleu.copy(alpha = 0.20f), 0.6f to Color.Transparent, center = Offset(size.width, 0f), radius = rx),
+                size = androidx.compose.ui.geometry.Size(size.width, size.height * rx / ry))
+        }
     }), haut = haut, bas = bas) {
         EtiquetteCarte(titre, picto = picto, droite = droite)
         content()
@@ -224,16 +232,16 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
     val jour = m.jours.firstOrNull { it.date == auj }
     // En tête : le grand chiffre, le ciel en mots, le ressenti et les extrêmes du jour ; le dessin du ciel à droite.
     val sorte = Ciel.sorte(m.maintenant.code, m.maintenant.jour)
-    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 13.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 10.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(Modifier.height(83.dp), verticalAlignment = Alignment.Top) {
                 Text(m.maintenant.temp?.let { "${it.roundToInt()}" } ?: "—", style = chiffres.copy(fontSize = 92.sp, lineHeight = 83.sp, letterSpacing = (-1.84).sp,
                     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)),
                     // L'interligne (83) est plus court que le chiffre (92) : il déborde de sa ligne, comme sur le croquis, sans être coupé.
                     softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
-                if (m.maintenant.temp != null) Text("°", style = chiffres.copy(fontSize = 38.6.sp, lineHeight = 44.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 11.dp))
+                if (m.maintenant.temp != null) Text("°", style = chiffres.copy(fontSize = 38.6.sp, lineHeight = 44.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 11.dp).offset(x = (-2.3).dp))
             }
-            Text(Ciel.texte(m.maintenant.code, m.maintenant.jour) ?: "", style = txt.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(top = 20.dp))
+            Text(Ciel.texte(m.maintenant.code, m.maintenant.jour) ?: "", style = txt.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(top = 24.7.dp))
             val sous = listOfNotNull(m.maintenant.ressentie?.let { "ressenti ${deg(it)}" }, jour?.let { "de ${deg(it.min)} à ${deg(it.max)}" }).joinToString(" · ")
             if (sous.isNotEmpty()) Text(sous, style = txt.copy(fontSize = 13.5.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 2.dp))
             // Le lieu, quand l'onglet ne le dit pas déjà (« Ici · … », « Vous êtes à la maison »).
@@ -242,7 +250,7 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
             if (p.horsLigne) Text("Hors ligne · dernière lecture " + work.igor.telephone.coeur.Heures.court(p.lu, maintenant, zone).let { if (it.contains(":")) "à $it" else it },
                 style = txt.copy(fontSize = 12.5.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 2.dp))
         }
-        IconeCielTrait(sorte, 84.dp, couleurCiel(sorte, IgorColors.texte), trait = 1.2f)
+        IconeCielTrait(sorte, 84.dp, couleurCiel(sorte, IgorColors.texte), Modifier.padding(top = 14.dp), trait = 1.2f)
     }
     // Le mot d'Igor, comme sur le mur : un trait rouge, la phrase au deuxième niveau.
     val mot = PhraseMeteo.de(m, maintenant, zone)
@@ -303,7 +311,7 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
                         Text("${Instant.ofEpochMilli(h.t).atZone(zone).hour} h", style = txt.copy(fontSize = 12.sp, lineHeight = 14.sp, color = IgorColors.pale))
                         IconeCielTrait(s, 20.dp, couleurCiel(s, IgorColors.texte))
                         Text(deg(h.temp), style = chiffres.copy(fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal))
-                        Box(Modifier.size(28.dp, 3.dp).clip(RoundedCornerShape(3.dp)).background(work.igor.theme.Matiere.Igor.creux)
+                        Box(Modifier.size(28.dp, 3.dp).rail(3.dp)
                             .semantics { h.pluieProba?.let { contentDescription = "pluie $it %" } }) {
                             Box(Modifier.fillMaxHeight().fillMaxWidth(((h.pluieProba ?: 0) / 100f).coerceIn(0f, 1f)).clip(RoundedCornerShape(3.dp)).background(IgorColors.bleu))
                         }
@@ -319,13 +327,13 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
         val etendue = (haut - bas).takeIf { it > 0 } ?: 1.0
         m.jours.forEachIndexed { i, j ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(work.igor.theme.Teintes.lisere))
-            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().height(if (i > 0) 35.dp else 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val s = Ciel.sorte(j.code)
                 Text(nomJour(j.date, auj), style = txt.copy(fontSize = 14.sp), modifier = Modifier.width(40.dp), maxLines = 1)
                 IconeCielTrait(s, 19.dp, couleurCiel(s, IgorColors.pale))
                 Text(j.pluieProba?.takeIf { it >= 40 }?.let { "$it %" } ?: "", style = txt.copy(fontSize = 11.5.sp, color = IgorColors.bleu), modifier = Modifier.width(34.dp), maxLines = 1)
-                Text(deg(j.min), style = chiffres.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal, color = IgorColors.pale), modifier = Modifier.width(24.dp), textAlign = TextAlign.End, maxLines = 1)
-                Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(work.igor.theme.Matiere.Igor.creux)) {
+                Text(deg(j.min), style = chiffres.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal, color = IgorColors.pale, fontFeatureSettings = null), modifier = Modifier.width(24.dp), textAlign = TextAlign.End, maxLines = 1)
+                Box(Modifier.weight(1f).height(4.dp).rail(2.dp)) {
                     val de = (((j.min ?: bas) - bas) / etendue).toFloat()
                     val a = (((j.max ?: haut) - bas) / etendue).toFloat()
                     Row(Modifier.fillMaxSize()) {

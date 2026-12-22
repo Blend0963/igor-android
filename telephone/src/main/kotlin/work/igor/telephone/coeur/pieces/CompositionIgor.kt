@@ -71,6 +71,8 @@ fun CompositionIgor(
     large: Boolean = false,
     /** En [large], la phrase d'Igor, posée en tête de la colonne de gauche. */
     phrase: String? = null,
+    /** En [large], la bulle de la demande, posée à droite au-dessus de la phrase (croquis 175, planche B). */
+    tete: (@Composable () -> Unit)? = null,
 ) {
     if (c.vide) return
     var etat by remember(c) { mutableStateOf(EtatComposition(c)) }
@@ -130,13 +132,16 @@ fun CompositionIgor(
     @Composable fun suite() = RangeeBoutons(c.suite, etat, GestesPieces.SUITE, actif = actif, onTouche = { touche(it, null) }, onConfirme = { agir(GestesPieces.SUITE, it, true) }, onAnnule = { etat = etat.annuleConfirmation() })
     val (questions, autres) = etat.pieces.partition { it.sorte == Sorte.QUESTION }
     if (large && autres.isNotEmpty()) Row(modifier.widthIn(max = largeurMax).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        // (Croquis 175 : 24 sous la bulle, 22 sous la phrase, 16 avant les suites.)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (!phrase.isNullOrBlank()) Text(phrase, style = txt.copy(fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Light))
+            tete?.let { Box(Modifier.fillMaxWidth().padding(bottom = 9.5.dp), contentAlignment = Alignment.CenterEnd) { it() } }
+            if (!phrase.isNullOrBlank()) Text(phrase, style = txt.copy(fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Light), modifier = Modifier.padding(bottom = if (questions.isNotEmpty()) 7.dp else 0.dp))
             questions.forEach { piece(it) }
             suite()
         }
         Column(Modifier.weight(0.84f), verticalArrangement = Arrangement.spacedBy(12.dp)) { autres.forEach { piece(it) } }
     } else Column(modifier.widthIn(max = largeurMax).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tete?.let { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { it() } }
         if (large && !phrase.isNullOrBlank()) Text(phrase, style = txt.copy(fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Light))
         etat.pieces.forEach { piece(it) }
         suite()

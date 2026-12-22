@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import androidx.compose.ui.layout.layout
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -106,15 +107,32 @@ fun ConversationView(
                         if (lines.isEmpty()) item { Text("Écrivez, ou touchez l'œil pour parler.", style = style.copy(color = IgorColors.sourd, fontSize = 15.sp), modifier = Modifier.padding(top = 24.dp)) }
                         itemsIndexed(lines) { i, s ->
                             val enPieces = large && !s.fromMe && s.composition?.vide == false
-                            // En large, les bulles restent dans la colonne de gauche : celle de droite est aux pièces.
-                            Column(Modifier.fillMaxWidth().padding(end = if (large && !enPieces) pleine * 0.4565f + 28.dp * 0.5435f else 0.dp), horizontalAlignment = if (s.fromMe) Alignment.End else Alignment.Start) {
-                                if (!enPieces) Text(
-                                    s.text,
-                                    style = style.copy(fontSize = if (large) 17.sp else 15.sp, lineHeight = if (large) 22.sp else 21.sp, color = if (s.failed) IgorColors.ambre else IgorColors.texte),
+                            // Croquis 175, planche B : sur la tablette, la bulle de la demande monte en tête de la colonne de gauche de la
+                            // réponse en pièces, pour que les pièces de droite commencent à sa hauteur.
+                            fun montee(j: Int) = large && lines.getOrNull(j)?.let { it.fromMe && it.pieces == 0 && it.done.isEmpty() && it.scene.isEmpty() && it.composition == null } == true &&
+                                lines.getOrNull(j + 1)?.let { !it.fromMe && it.composition?.vide == false } == true
+                            if (montee(i)) return@itemsIndexed
+                            val bulle: @Composable (Int) -> Unit = { j ->
+                                val b = lines[j]
+                                Text(
+                                    b.text,
+                                    style = style.copy(fontSize = if (large) 17.sp else 15.sp, lineHeight = if (large) 22.sp else 21.sp, color = if (b.failed) IgorColors.ambre else IgorColors.texte,
+                                        lineHeightStyle = if (large) androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None) else style.lineHeightStyle),
                                     // Croquis 175 (`.bulle`) : ce que l'on a dit est une bulle en relief, rayon 20.
-                                    modifier = Modifier.widthIn(max = cardWidth * 0.82f).then(if (s.fromMe) Modifier.verre(20.dp).padding(horizontal = 18.dp, vertical = 12.dp)
+                                    modifier = Modifier.widthIn(max = cardWidth * 0.82f).then(if (b.fromMe) Modifier.verre(20.dp).padding(horizontal = 18.dp, vertical = 12.dp)
                                         else Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 10.dp)),
                                 )
+                            }
+                            val avecBulle = enPieces && montee(i - 1)
+                            // En large, les bulles restent dans la colonne de gauche : celle de droite est aux pièces.
+                            Column(Modifier.fillMaxWidth()
+                                // (La bulle montée laisse un rang vide dans la liste : son espace de 10 est repris ici.)
+                                .then(if (!avecBulle) Modifier else Modifier.layout { m, c ->
+                                    val p = m.measure(c); val e = 10.dp.roundToPx()
+                                    layout(p.width, (p.height - e).coerceAtLeast(0)) { p.place(0, -e) }
+                                })
+                                .padding(end = if (large && !enPieces) pleine * 0.4565f + 28.dp * 0.5435f else 0.dp), horizontalAlignment = if (s.fromMe) Alignment.End else Alignment.Start) {
+                                if (!enPieces) bulle(i)
                                 // Le mode dégradé (Mistral depuis l'appareil, le site injoignable) : un petit signe sous la réponse.
                                 if (!s.fromMe && s.degrade) Text(MODE_DEGRADE, style = style.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp))
                                 else if (!s.fromMe) work.igor.commun.Talk.libelleModele(s.modele)?.let { Text(it, style = style.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 3.dp)) }
@@ -131,7 +149,7 @@ fun ConversationView(
                                     }
                                 }
                                 s.scene.forEach { c -> Box(Modifier.padding(top = 8.dp)) { AnyCard(c, env, cardWidth) } }
-                                s.composition?.let { work.igor.telephone.coeur.pieces.CompositionIgor(it, i == lines.lastIndex && busy == null, pieces, Modifier.padding(top = 8.dp), if (large) pleine else cardWidth, large = large, phrase = s.text) }
+                                s.composition?.let { work.igor.telephone.coeur.pieces.CompositionIgor(it, i == lines.lastIndex && busy == null, pieces, Modifier.padding(top = if (avecBulle) 0.dp else 8.dp), if (large) pleine else cardWidth, large = large, phrase = s.text, tete = if (avecBulle) ({ bulle(i - 1) }) else null) }
                             }
                         }
                         if (busy != null) item {

@@ -78,14 +78,14 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         val (b, c) = image(largeur, hauteur)
         val alerte = m.vigilance?.let { couleurVigilance(it.couleur) }
         // La bande est un bloc en relief ; en vigilance, elle garde son liseré à la couleur de l'alerte.
-        val r = RectF(px(0.5f), px(0.5f), px(largeur - 0.5f), px(hauteur - 0.5f))
+        val r = RectF(px(8.5f), px(8.5f), px(largeur - 10.5f), px(hauteur - 10.5f))
         if (alerte == null) {
             // Croquis 176, § 4 (`.wi .b`) : rayon 18, les deux ombres douces (4 4 9 sombre, −3 −3 8 claire) dessinées en cloche
-            // dans la marge de l'image (4 en haut et à gauche, 6 en bas et à droite), comme `widget_bosse`.
-            val bloc = RectF(px(4f), px(4f), px(largeur - 6f), px(hauteur - 6f))
+            // dans la marge de l'image (8 en haut et à gauche, 10 en bas et à droite), comme `widget_bosse`.
+            val bloc = RectF(px(8f), px(8f), px(largeur - 10f), px(hauteur - 10f))
             fun ombre(dx: Float, dy: Float, flou: Float, couleur: Int, alpha: Float) {
-                val n = 9
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = couleur; this.alpha = (alpha / n * 255).toInt().coerceAtLeast(1) }
+                val n = ThemeIgor.nombreDePaliers(px(flou), alpha.toDouble())
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = couleur; this.alpha = Math.round(alpha / n * 255).coerceAtLeast(1) }
                 for (q in ThemeIgor.paliersCloche(n)) {
                     val g = px(flou) / 2 * q.toFloat()
                     c.drawRoundRect(RectF(bloc.left + px(dx) - g, bloc.top + px(dy) - g, bloc.right + px(dx) + g, bloc.bottom + px(dy) + g), (px(18f) + g).coerceAtLeast(1f), (px(18f) + g).coerceAtLeast(1f), p)
@@ -100,6 +100,10 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
             c.drawRoundRect(r, px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARTE2 })
             c.drawRoundRect(r, px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = px(1f); color = melange(alerte, CARTE2, 0.45f) })
         }
+        // Le contenu garde ses mesures d'avant (un bloc à 4 et 6 du bord de l'image) : l'image a 8 de plus, il se décale de 4.
+        c.translate(px(4f), px(4f))
+        @Suppress("NAME_SHADOWING") val largeur = largeur - 8f
+        @Suppress("NAME_SHADOWING") val hauteur = hauteur - 8f
         // En tête : « 4° » puis le titre.
         val gros = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = px(17f); typeface = barlowMoyen }
         val petit = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = px(12f); typeface = barlow }

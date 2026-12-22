@@ -259,7 +259,7 @@ private fun LigneDuTexte(l: LigneNote, liste: Boolean, onCase: (Int) -> Unit, pr
         is LigneNote.Case -> Row(Modifier.fillMaxWidth().heightIn(min = if (liste) 40.dp else 34.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Checkbox) { onCase(l.ligne) },
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (l.cochee) IgorColors.vert.copy(alpha = 0.18f) else Color.Transparent)
-                .border(1.5.dp, if (l.cochee) IgorColors.vert.copy(alpha = 0.5f) else IgorColors.sourd, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                .border(1.dp, if (l.cochee) IgorColors.vert.copy(alpha = 0.5f) else IgorColors.sourd, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
                 if (l.cochee) work.igor.telephone.MdiIcon("check", IgorColors.vert, 15.dp)
             }
             Spacer(Modifier.width(12.dp))

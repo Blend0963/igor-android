@@ -75,7 +75,7 @@ fun TilesCard(card: Card.Tiles, env: CardEnv, width: Dp) {
         val familles = remember(card) { if (card.title.isNullOrBlank() && card.size != TileSize.Small) work.igor.commun.rangeParFamille(card.tiles) else emptyList() }
         if (familles.isEmpty()) lignes(card.tiles)
         else familles.forEachIndexed { rang, f ->
-            Row(Modifier.fillMaxWidth().padding(top = if (rang == 0) 0.dp else 10.dp).height(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = if (rang == 0) 0.dp else 10.dp, bottom = 1.5.dp).height(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 MdiIcon(f.famille.icone, IgorColors.sourd, 15.dp)
                 Spacer(Modifier.size(8.dp))
                 Text(f.famille.titre.uppercase(), style = text.copy(color = IgorColors.pale, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.98.sp), modifier = Modifier.weight(1f))
@@ -177,14 +177,14 @@ private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur:
         if (domaine == "cover") Lames(fermeture(state), Modifier.align(Alignment.TopStart).padding(marge))
         else MdiIcon(icon, lit ?: IgorColors.pale, 24.dp, Modifier.align(Alignment.TopStart).padding(marge))
         if (look.alarm) Box(Modifier.align(Alignment.TopEnd).padding(14.dp).size(8.dp).clip(CircleShape).background(IgorColors.rouge))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = marge, end = marge, bottom = marge)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = marge, end = marge, bottom = marge + 1.5.dp)) {
             Text(name, style = text.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
             // Une scène n'a pas d'état : le croquis dit ce qu'elle est.
             Text(look.detail.ifBlank { if (domaine == "scene") "scène" else " " }, style = text.copy(color = sub, fontSize = 12.5.sp, lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (jauge != null && lit != null) Box(Modifier.align(Alignment.BottomStart).padding(1.dp).fillMaxWidth().height(3.dp).rail(0.dp)) {
-            Box(Modifier.fillMaxWidth(jauge).fillMaxHeight().background(lit))
+            Box(Modifier.fillMaxWidth(jauge).fillMaxHeight().clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(lit))
         }
     }
 }

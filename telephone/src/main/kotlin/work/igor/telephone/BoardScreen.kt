@@ -321,13 +321,14 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
                     }
                     .clip(RoundedCornerShape(10.dp)).semantics { selected = on }
                     .clickable(role = Role.Tab) { onView(v.path) }
-                    .then(if (tablette) Modifier.padding(start = 13.dp, end = 13.dp, top = 14.dp, bottom = 5.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 5.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max)),
+                    .then(if (tablette) Modifier.padding(start = 13.dp, end = 13.dp, top = 14.dp, bottom = 6.9.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 5.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (tablette) {
                     Text(v.title, maxLines = 1, style = style.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (on) IgorColors.texte else IgorColors.pale))
-                    Spacer(Modifier.height(9.dp))
-                    Box(Modifier.height(2.5.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
+                    // (Croquis 175, planche B : le trait de 3, son haut à 64 de l'écran.)
+                    Spacer(Modifier.height(6.6.dp))
+                    Box(Modifier.height(3.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
                 } else {
                     // Croquis 175, planche A : Barlow 500 de 15, pâle quand il n'est pas choisi ; le trait rouge a la largeur du mot,
                     // 2,5 de haut, arrondi, à 6,5 sous le mot.

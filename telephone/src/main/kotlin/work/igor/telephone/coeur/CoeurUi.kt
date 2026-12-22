@@ -150,8 +150,8 @@ internal fun Onglets(actif: OngletCoeur, visibles: List<OngletCoeur>, onChoix: (
 /** Des segments sur une piste (onglets, vues) : le choisi en os. */
 @Composable
 internal fun Segments(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
-    // Croquis 175 : une piste en creux, le segment choisi en clair au fond, haut de 32.
-    Row(modifier.padding(horizontal = MARGE).fillMaxWidth().creux(20.dp).padding(3.dp)) {
+    // Croquis 175 : une piste en creux, le segment choisi en clair au fond, haut de 32, à 4 du bord (40 en tout).
+    Row(modifier.padding(horizontal = MARGE).fillMaxWidth().creux(20.dp).padding(4.dp)) {
         titres.forEachIndexed { i, t ->
             Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (i == choisi) IgorColors.texte else Color.Transparent)
                 .clickable(role = Role.Tab) { onChoix(i) }, contentAlignment = Alignment.Center) {
@@ -179,14 +179,15 @@ internal fun Pastille(t: String, oui: Boolean, couleur: Color = IgorColors.texte
 enum class SorteBouton { NORMAL, PRINCIPAL, DANGER }
 
 @Composable
-internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, sorte: SorteBouton = SorteBouton.NORMAL, actif: Boolean = true, picto: String? = null) {
+internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, sorte: SorteBouton = SorteBouton.NORMAL, actif: Boolean = true, picto: String? = null, chiffre: Boolean = false) {
     // Croquis 175 : une pilule de 48 en relief ; le bouton principal de l'écran, plein, en dégradé ambre (rouge pour le danger).
     val encre = when (sorte) {
         SorteBouton.PRINCIPAL -> work.igor.theme.Teintes.encre
         SorteBouton.DANGER -> Color.White
         SorteBouton.NORMAL -> IgorColors.texte
     }
-    val couleur = if (actif) encre else encre.copy(alpha = 0.4f)
+    // ([chiffre] : le bouton qui valide une heure, en Rubik léger, pâle tant qu'il n'y a rien à régler.)
+    val couleur = if (actif) encre else if (chiffre) IgorColors.pale else encre.copy(alpha = 0.4f)
     Row(modifier.heightIn(min = 48.dp)
         .then(when (sorte) {
             SorteBouton.NORMAL -> Modifier.verre(24.dp)
@@ -196,7 +197,7 @@ internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Mod
         .clickable(enabled = actif, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         if (picto != null) { work.igor.telephone.MdiIcon(picto, couleur, 18.dp); Spacer(Modifier.width(8.dp)) }
-        Text(texte, style = txt.copy(fontSize = 15.sp, color = couleur, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(texte, style = if (chiffre && !actif) chiffres.copy(fontSize = 15.sp, color = couleur, fontFeatureSettings = null) else txt.copy(fontSize = 15.sp, color = couleur, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -297,8 +298,8 @@ internal fun Carte(onClick: (() -> Unit)? = null, bord: Color? = null, contenu: 
 }
 
 @Composable
-internal fun Section(t: String, droite: String? = null) {
-    EtiquetteCarte(t, Modifier.padding(horizontal = MARGE).padding(top = 20.dp, bottom = 3.dp), droite = droite)
+internal fun Section(t: String, droite: String? = null, bas: Dp = 3.dp) {
+    EtiquetteCarte(t, Modifier.padding(horizontal = MARGE).padding(top = 20.dp, bottom = bas), droite = droite)
 }
 
 /** Une phrase après un geste, ou un refus. */

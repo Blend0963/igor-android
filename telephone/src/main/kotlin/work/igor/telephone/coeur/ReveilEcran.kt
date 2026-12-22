@@ -104,14 +104,16 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
         EtiquetteCarte(r.nom + if (e.sonne) " · il sonne" else if (!e.actif) " · éteint" else "", couleur = if (e.sonne) IgorColors.ambre else IgorColors.pale)
         Anneau(if (e.sonne) 1f else 0f, 190.dp, 7.9.dp, Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally)) {
             val encre = if (e.actif) IgorColors.texte else IgorColors.sourd
-            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = e.heure }, verticalAlignment = Alignment.CenterVertically) {
+            // Un seul texte : l'espacement serré (−1,56) joue aussi de part et d'autre des deux-points.
+            Text(androidx.compose.ui.text.buildAnnotatedString {
                 val (hh, mm) = e.heure.split(":").let { (it.getOrNull(0) ?: e.heure) to it.getOrNull(1) }
-                Text(hh, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre))
+                append(hh)
                 if (mm != null) {
-                    Text(":", style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = IgorColors.sourd), modifier = Modifier.padding(bottom = 4.dp))
-                    Text(mm, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre))
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = IgorColors.sourd, letterSpacing = (-4.2).sp, baselineShift = androidx.compose.ui.text.style.BaselineShift(0.04f))); append(":"); pop()
+                    append(mm)
                 }
-            }
+            }, style = chiffres.copy(fontSize = 52.sp, letterSpacing = (-1.56).sp, color = encre), maxLines = 1, softWrap = false,
+                modifier = Modifier.semantics { contentDescription = e.heure })
         }
         val prochain = r.prochain?.let(etats)?.state?.takeIf { it.isNotBlank() && it !in setOf("unknown", "unavailable") }
         Text(if (!e.actif) "éteint" else Reveils.joursTexte(e.jours) + (prochain?.let { " · prochain : ${prochainTexte(it)}" } ?: ""),
@@ -149,10 +151,10 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             RouleauxHeure(tape ?: e.heure, { a.onHeure(r.appareil, it) })
             Spacer(Modifier.weight(1f))
-            Bouton("Régler", { a.onRegler(r) }, actif = tape != null && Reveils.heure(tape) != null && Reveils.heure(tape) != e.heure)
+            Bouton("Régler", { a.onRegler(r) }, chiffre = true, actif = tape != null && Reveils.heure(tape) != null && Reveils.heure(tape) != e.heure)
         }
     }
     Spacer(Modifier.height(ECART))

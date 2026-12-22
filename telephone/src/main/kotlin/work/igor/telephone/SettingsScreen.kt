@@ -154,7 +154,7 @@ fun SettingsView(
             }
 
             Section("Cet appareil", premier = true)
-            CarteVerre(haut = 8.dp, bas = 8.dp) {
+            CarteVerre(haut = 9.dp, bas = 9.dp) {
                 Fact("Site", info.site ?: "non appairé")
                 Fact("Nom", info.device ?: "—")
                 Fact("Rôle", info.role ?: "—")
@@ -289,7 +289,7 @@ fun PositionAndCarSection(role: String?, connection: Boolean, position: @Composa
 /** L'étiquette d'un groupe, en petites capitales. */
 @Composable
 private fun Section(title: String, premier: Boolean = false) {
-    EtiquetteCarte(title, Modifier.padding(top = if (premier) 16.dp else 20.dp, bottom = 4.dp))
+    EtiquetteCarte(title, Modifier.padding(top = if (premier) 16.dp else 20.dp))
 }
 
 @Composable

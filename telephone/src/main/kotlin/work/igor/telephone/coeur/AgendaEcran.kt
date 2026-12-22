@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import androidx.compose.ui.unit.Dp
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -124,7 +125,7 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                     e.vue == VueAgenda.JOUR -> {
                         val l = e.duJour(e.jour, zone)
                         LazyColumn(Modifier.fillMaxWidth()) {
-                            item { Section(HeuresAgenda.jour(e.jour)) }
+                            item { Section(HeuresAgenda.jour(e.jour), bas = 0.dp) }
                             if (l.isEmpty()) item { Vide("Rien de prévu", "Ajoutez-le ici, ou dites à Igor : « ajoute dentiste jeudi à 15 h ».") }
                             else item { CarteDuJour(l, e, zone, a) }
                         }
@@ -136,7 +137,7 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                         if (g.isEmpty()) Vide("Rien de prévu", "Les quatre semaines à venir sont libres.")
                         else LazyColumn(Modifier.fillMaxWidth()) {
                             g.forEach { (d, l) ->
-                                item(key = "j-$d") { Section((if (d == aujourdhui) "aujourd'hui · " else "") + HeuresAgenda.jour(d)) }
+                                item(key = "j-$d") { Section((if (d == aujourdhui) "aujourd'hui · " else "") + HeuresAgenda.jour(d), bas = 0.dp) }
                                 item(key = "c-$d") { CarteDuJour(l, e, zone, a) }
                             }
                         }
@@ -182,27 +183,27 @@ internal fun Chevron(droite: Boolean, description: String, onClick: () -> Unit) 
 /** Les événements d'un jour, dans une seule carte, séparés d'un trait fin. */
 @Composable
 private fun CarteDuJour(l: List<OccurrenceAgenda>, e: AgendaEtat, zone: ZoneId, a: AgendaActions) {
-    CarteVerre(Modifier.padding(horizontal = MARGE).padding(top = 5.dp), haut = 6.dp, bas = 6.dp) {
+    CarteVerre(Modifier.padding(horizontal = MARGE), haut = 6.dp, bas = 8.dp) {
         l.forEachIndexed { i, o ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(work.igor.theme.Teintes.lisere))
-            LigneAgenda(o, e, zone) { a.onFeuille(FeuilleAgenda.Ouvert(o.id)) }
+            LigneAgenda(o, e, zone, if (i > 0) 53.dp else 54.dp) { a.onFeuille(FeuilleAgenda.Ouvert(o.id)) }
         }
     }
 }
 
 @Composable
-private fun LigneAgenda(o: OccurrenceAgenda, e: AgendaEtat, zone: ZoneId, onClick: () -> Unit) {
+private fun LigneAgenda(o: OccurrenceAgenda, e: AgendaEtat, zone: ZoneId, hauteur: Dp = 54.dp, onClick: () -> Unit) {
     // Croquis 172 : le trait de la couleur du calendrier, l'heure de début en Rubik, le titre ; dessous, le calendrier,
     // le lieu et l'heure de fin.
     val plage = HeuresAgenda.plage(o, zone)
     val debut = if (o.journee) "journée" else plage.substringBefore(" – ")
-    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(role = Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = hauteur).clickable(role = Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(Color(e.couleur(o))))
         Spacer(Modifier.width(12.dp))
-        Text(debut, style = (if (o.journee) txt else chiffres.copy(fontWeight = FontWeight.Normal)).copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.width(50.dp), maxLines = 1)
+        Text(debut, style = chiffres.copy(fontWeight = FontWeight.Normal, fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.width(50.dp), maxLines = 1)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(o.titre, style = txt.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(o.titre, style = txt.copy(fontSize = 15.sp, lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sous = buildList {
                 e.calendrier(o.calendrier)?.let { add(it.nom) }
                 o.lieu?.let { add(it) }
@@ -210,7 +211,7 @@ private fun LigneAgenda(o: OccurrenceAgenda, e: AgendaEtat, zone: ZoneId, onClic
                 if (o.recurrent) add("répété")
                 if (o.enAttente) add("en attente d'envoi")
             }
-            if (sous.isNotEmpty()) Text(sous.joinToString(" · "), style = txt.copy(fontSize = 12.5.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sous.isNotEmpty()) Text(sous.joinToString(" · "), style = txt.copy(fontSize = 12.5.sp, lineHeight = 16.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

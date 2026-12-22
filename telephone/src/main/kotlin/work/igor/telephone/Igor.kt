@@ -49,7 +49,7 @@ fun EyePlein(size: Dp = 42.dp, modifier: Modifier = Modifier) {
         // Croquis 175 (`.saisie .oeil`) : la lueur rouge (0 0 18 px, 50 %), l'ombre (3 3 8 px, noir 60 %) et la lumière
         // (−2 −2 6 px, blanc 8 %), en cloche comme le socle, sans flou ; puis la bille en dégradé rond, éclairée du haut gauche.
         fun cloche(c: Color, flou: Float, d: Float) {
-            val n = flou.toInt().coerceIn(7, 21)
+            val n = work.igor.commun.theme.ThemeIgor.nombreDePaliers(flou, c.alpha.toDouble())
             for (q in work.igor.commun.theme.ThemeIgor.paliersCloche(n)) {
                 val rr = r + flou / 2 * q.toFloat()
                 if (rr > 0f) drawCircle(c.copy(alpha = c.alpha / n), rr, center + o(d, d))

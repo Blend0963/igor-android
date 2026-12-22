@@ -1,5 +1,7 @@
 package work.igor.telephone.montre
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.offset
 import work.igor.telephone.coeur.rail
 import work.igor.theme.creux
 import work.igor.theme.verre
@@ -127,8 +129,10 @@ internal fun TitrePage(titre: String, onRetour: (() -> Unit)?, droite: String? =
         Text(titre, style = txt.copy(fontSize = if (onRetour != null) 24.sp else 30.sp, fontWeight = FontWeight.Light), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         droite?.let {
             // « ⌚ Instinct 2 · 84 % » : la montre se dessine au trait.
-            if (it.startsWith("⌚ ")) { MontreAuTrait(IgorColors.sourd); Spacer(Modifier.width(7.dp)) }
-            Text(it.removePrefix("⌚ "), style = txt.copy(fontSize = 13.sp, color = droiteCouleur), maxLines = 1)
+            // (Croquis 175, planche H : l'état de la montre se pose 4 plus bas que le milieu du titre.)
+            val bas = if (onRetour == null) 4.dp else 0.dp
+            if (it.startsWith("⌚ ")) { Box(Modifier.offset(y = bas)) { MontreAuTrait(IgorColors.sourd) }; Spacer(Modifier.width(7.dp)) }
+            Text(it.removePrefix("⌚ "), style = txt.copy(fontSize = 13.sp, color = droiteCouleur), maxLines = 1, modifier = Modifier.offset(y = bas))
         }
     }
 }
@@ -143,13 +147,14 @@ internal fun EtiquetteSante(t: String, modifier: Modifier = Modifier, couleur: C
 internal fun Tuile(titre: String? = null, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, droite: String? = null, contenu: @Composable ColumnScope.() -> Unit) {
     Column(modifier.verre(22.dp)
         .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }
-        .padding(horizontal = 18.dp, vertical = 16.dp)) {
-        if (titre != null || droite != null) Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (Croquis 175, `.carte` : 16 de marge et 1 de liseré en haut et en bas, 18 et 1 sur les côtés ; 8 sous l'étiquette.)
+        .padding(horizontal = 19.dp, vertical = 17.dp)) {
+        if (titre != null || droite != null) Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             EtiquetteSante(titre.orEmpty(), Modifier.weight(1f))
             droite?.let {
                 val mot = it.removeSuffix("›").trim()
                 if (mot.isNotEmpty()) Text(mot, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale))
-                if (it.endsWith("›")) Chevron(IgorColors.sourd, 16.dp, modifier = Modifier.padding(start = if (mot.isNotEmpty()) 4.dp else 0.dp))
+                if (it.endsWith("›")) Chevron(IgorColors.sourd, 15.dp, modifier = Modifier.padding(start = if (mot.isNotEmpty()) 4.dp else 0.dp))
             }
         }
         contenu()
@@ -158,17 +163,27 @@ internal fun Tuile(titre: String? = null, modifier: Modifier = Modifier, onClick
 
 /** Un grand chiffre (Rubik léger) et son unité (« 68 bpm »). */
 @Composable
-internal fun Chiffre(valeur: String, unite: String? = null, taille: TextUnit = 34.sp, couleur: Color = IgorColors.texte) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(valeur, style = txt.copy(fontFamily = work.igor.theme.Lettres.rubik, fontSize = taille, fontWeight = FontWeight.Light, color = couleur, letterSpacing = (-0.02).em), maxLines = 1)
+internal fun Chiffre(valeur: String, unite: String? = null, taille: TextUnit = 34.sp, couleur: Color = IgorColors.texte, interligne: Float? = null) {
+    val style = txt.copy(fontFamily = work.igor.theme.Lettres.rubik, fontSize = taille, fontWeight = FontWeight.Light, color = couleur, letterSpacing = (-0.02).em)
+    // [interligne] (planche H, `.num`) : la hauteur de ligne du croquis (1, ou 0,9 pour le pouls), les chiffres tabulaires,
+    // l'unité posée sur la même ligne de base, à 3 du chiffre.
+    if (interligne != null) Row(verticalAlignment = Alignment.Bottom) {
+        // (La hauteur de ligne ne serre pas une ligne seule : la boîte est fixée, le texte centré dedans déborde.)
+        val h = taille.value * interligne
+        Box(Modifier.height(h.dp), contentAlignment = Alignment.Center) {
+            Text(valeur, style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true))
+        }
+        unite?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 2.5.dp, bottom = (taille.value * 0.16f - (taille.value * 1.185f - h) / 2).coerceAtLeast(0f).dp), maxLines = 1) }
+    } else Row(verticalAlignment = Alignment.Bottom) {
+        Text(valeur, style = style, maxLines = 1)
         unite?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 4.dp, bottom = taille.value.dp * 0.16f), maxLines = 1) }
     }
 }
 
 /** Une petite ligne grise sous un chiffre. */
 @Composable
-internal fun Sous(t: String, couleur: Color = IgorColors.pale, lignes: Int = 2) {
-    Text(t, style = txt.copy(fontSize = 13.sp, color = couleur), maxLines = lignes, overflow = TextOverflow.Ellipsis)
+internal fun Sous(t: String, couleur: Color = IgorColors.pale, lignes: Int = 2, modifier: Modifier = Modifier, taille: TextUnit = 13.sp) {
+    Text(t, modifier = modifier, style = txt.copy(fontSize = taille, color = couleur), maxLines = lignes, overflow = TextOverflow.Ellipsis)
 }
 
 /** Les onglets d'une page (planche H) : neutres, coins de 22, une piste en creux (croquis 175, `.h-sa .h-seg`), l'onglet choisi simplement plus clair. */
@@ -237,7 +252,7 @@ internal fun CoeurQuiBat(bpm: Int?, taille: Dp, modifier: Modifier = Modifier, h
         scale(echelle) {
             val c = if (halo) size.minDimension * 0.52f else size.minDimension * 0.92f
             // [auTrait] (planche H) : le contour clair, sans rouge ; sinon le cœur plein de la page du direct.
-            if (auTrait) coeur(Size(c * 0.9f, c * 0.83f), IgorColors.texte, Offset(size.width / 2, size.height / 2 + c * 0.04f), trait = 2.dp.toPx())
+            if (auTrait) coeur(Size(c * 0.842f, c * 0.732f), IgorColors.texte, Offset(size.width / 2, size.height / 2 + c * 0.027f), trait = 2.dp.toPx())
             else coeur(Size(c, c * 0.92f), IgorColors.rouge, Offset(size.width / 2, size.height / 2 + c * 0.04f))
         }
     }
@@ -303,30 +318,31 @@ internal fun Hypnogramme(phases: List<Phase>, debut: Long, fin: Long, modifier: 
             val r = rang.getValue(p.type)
             val rayon = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx().coerceAtMost((x1 - x0) / 2))
             // L'éveil : un trait fin et haut ; les autres phases : un bloc arrondi, un peu adouci.
-            if (p.type == TypePhase.Eveil) drawRoundRect(couleurPhase(p.type), Offset(x0, 0f), Size(max(x1 - x0, 2.dp.toPx()), hBande * 1.1f), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
-            else drawRoundRect(couleurPhase(p.type).copy(alpha = 0.85f), Offset(x0, r * hBande + hBande * 0.04f), Size(x1 - x0, hBande * 0.92f), rayon)
+            if (p.type == TypePhase.Eveil) drawRoundRect(couleurPhase(p.type), Offset(x0, 0f), Size(max(x1 - x0, 2.dp.toPx()), hBande * 1.5f), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
+            else drawRoundRect(couleurPhase(p.type).copy(alpha = 0.85f), Offset(x0, r * hBande + hBande * 0.02f), Size(x1 - x0, hBande * 0.96f), rayon)
         }
     }
 }
 
 /** Des barres (valeurs ≥ 0) avec leurs étiquettes dessous ; [surligne] : l'indice mis en avant. */
 @Composable
-internal fun Barres(valeurs: List<Float>, etiquettes: List<String>, couleur: Color, modifier: Modifier, surligne: Int? = null, hauteur: Dp = 70.dp) {
+internal fun Barres(valeurs: List<Float>, etiquettes: List<String>, couleur: Color, modifier: Modifier, surligne: Int? = null, hauteur: Dp = 70.dp, ecart: Dp? = null) {
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().height(hauteur)) {
             val n = valeurs.size.takeIf { it > 0 } ?: return@Canvas
             val m = valeurs.maxOrNull()?.takeIf { it > 0 } ?: 1f
-            val pas = size.width / n
-            val l = pas * 0.72f
+            // [ecart] (planche H, les sept nuits) : des barres d'un bord à l'autre, séparées de cet écart ; sinon 72 % du pas.
+            val pas = if (ecart != null) (size.width + ecart.toPx()) / n else size.width / n
+            val l = if (ecart != null) pas - ecart.toPx() else pas * 0.72f
             valeurs.forEachIndexed { i, v ->
-                val x = i * pas + (pas - l) / 2
+                val x = if (ecart != null) i * pas else i * pas + (pas - l) / 2
                 if (v <= 0f) { drawLine(IgorColors.trait, Offset(x, size.height - 1), Offset(x + l, size.height - 1), 2f); return@forEachIndexed }
                 val h = max(4f, v / m * size.height)
                 val c = if (surligne == null || surligne == i) couleur else couleur.copy(alpha = 0.28f)
                 drawRoundRect(c, Offset(x, size.height - h), Size(l, h), androidx.compose.ui.geometry.CornerRadius(6.dp.toPx().coerceAtMost(l / 2)))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(ecart ?: 0.dp)) {
             etiquettes.forEachIndexed { i, it -> Text(it, style = txt.copy(fontSize = 11.sp, color = if (surligne == i) IgorColors.texte else IgorColors.sourd), modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1) }
         }
     }

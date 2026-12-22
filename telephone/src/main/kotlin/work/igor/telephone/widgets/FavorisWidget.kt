@@ -281,6 +281,7 @@ private fun ouvreExplorer(ctx: Context): Action =
  * du direct, en blanc cassé les heures prévues ; un départ à 2 min ou moins en gras.
  */
 @Composable
+/** [hauteur] : celle de la boîte, les marges du relief comprises (8 de plus que la bande d'avant). */
 internal fun BandeTransports(b: BandeFavoris.Bande, hauteur: Float) {
     val ctx = androidx.glance.LocalContext.current
     Column(S.relief(GlanceModifier.fillMaxWidth().height(hauteur.dp))

@@ -110,7 +110,7 @@ fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onC
             Row(Modifier.padding(top = 30.dp).semantics { contentDescription = "Code de l'alarme : ${code.length} chiffre${if (code.length > 1) "s" else ""}" },
                 horizontalArrangement = Arrangement.spacedBy(if (code.length > 8) 8.dp else 14.dp)) {
                 repeat(maxOf(6, code.length)) { i ->
-                    Box(Modifier.size(14.dp).clip(CircleShape).then(if (i < code.length) Modifier.background(IgorColors.texte) else Modifier.border(1.5.dp, IgorColors.sourd, CircleShape)))
+                    Box(Modifier.size(14.dp).clip(CircleShape).then(if (i < code.length) Modifier.background(IgorColors.texte) else Modifier.border(1.dp, IgorColors.sourd, CircleShape)))
                 }
             }
             Text(message?.first ?: " ", style = text.copy(color = if (message?.second == true) IgorColors.texte else IgorColors.ambre, textAlign = TextAlign.Center),

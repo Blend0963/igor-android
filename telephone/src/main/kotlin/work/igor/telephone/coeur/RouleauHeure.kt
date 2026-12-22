@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,10 +45,10 @@ import kotlin.math.abs
  */
 
 // Croquis 172 : la roue montre le chiffre choisi (Rubik léger 36, entre deux traits) et un voisin de chaque côté.
-private val HAUTEUR_CHIFFRE = 30.dp
+private val HAUTEUR_CHIFFRE = 29.dp
 private const val VISIBLES = 3
 /** La bande du chiffre choisi, entre ses deux traits. */
-private val BANDE = 45.dp
+private val BANDE = 47.dp
 
 /** Les deux rouleaux ; [onHeure] reçoit « HH:MM » à chaque chiffre qui passe au centre. */
 @Composable
@@ -118,7 +119,8 @@ internal fun RouleauChiffres(n: Int, valeur: Int, nom: String, onValeur: (Int) -
                 Box(Modifier.height(HAUTEUR_CHIFFRE).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(Rouleau.deux(Rouleau.valeur(i, n)),
                         style = chiffres.copy(fontSize = taille, color = couleur), maxLines = 1, softWrap = false,
-                        modifier = Modifier.wrapContentHeight(unbounded = true))
+                        // (Croquis 175 : un cadre de 47 et deux rangées de 20 ; les voisins se serrent donc vers les bords.)
+                        modifier = Modifier.wrapContentHeight(unbounded = true).offset(y = if (i < centre) (-4.5).dp else if (i > centre) 4.5.dp else 0.dp))
                 }
             }
         }

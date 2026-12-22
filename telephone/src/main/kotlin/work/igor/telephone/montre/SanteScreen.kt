@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -125,9 +126,8 @@ private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, onSommeil: () -> Un
     Tuile(null, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), onClick = onCoeur) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Le direct : une pastille verte (un état), sans rouge.
-            if (direct != null) Box(Modifier.padding(end = 7.dp).size(13.dp).background(vertSante.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(7.dp).background(vertSante, androidx.compose.foundation.shape.CircleShape))
-            }
+            // (La pastille de 7 au bord de la carte, son halo déborde autour ; le libellé à 8.)
+            if (direct != null) Box(Modifier.padding(end = 8.dp).size(7.dp).drawBehind { drawCircle(vertSante.copy(alpha = 0.25f), radius = 6.5.dp.toPx()); drawCircle(vertSante) })
             EtiquetteSante(if (direct != null) "en direct · cœur" else "cœur")
         }
         // Croquis 175, planche H : le cœur au trait dans un cadre de 58, le chiffre à 18, la rangée à 14 sous l'étiquette.
@@ -135,20 +135,20 @@ private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, onSommeil: () -> Un
             CoeurQuiBat(direct, 58.dp, auTrait = true)
             Spacer(Modifier.width(18.dp))
             Column {
-                Chiffre((direct ?: j?.points?.lastOrNull { it.bpm != null }?.bpm)?.toString() ?: "—", "bpm", 56.sp)
-                Text(listOfNotNull(j?.repos?.let { "repos $it" }, j?.bpmMin?.let { "min $it" }, j?.bpmMax?.let { "max $it" }).joinToString(" · "),
-                    style = txt.copy(fontFamily = work.igor.theme.Lettres.rubik, fontSize = 13.sp, color = IgorColors.pale), maxLines = 1)
+                Chiffre((direct ?: j?.points?.lastOrNull { it.bpm != null }?.bpm)?.toString() ?: "—", "bpm", 56.sp, interligne = 0.9f)
+                Text(modifier = Modifier.padding(top = 8.dp), text = listOfNotNull(j?.repos?.let { "repos $it" }, j?.bpmMin?.let { "min $it" }, j?.bpmMax?.let { "max $it" }).joinToString(" · "),
+                    style = txt.copy(fontFamily = work.igor.theme.Lettres.rubik, fontSize = 13.sp, lineHeight = 15.sp, color = IgorColors.pale), maxLines = 1)
             }
         }
-        if (pouls.size >= 2) Courbe(pouls, IgorColors.texte, Modifier.fillMaxWidth().height(62.dp).padding(top = 14.dp, bottom = 6.dp), remplir = true)
-        Sous(if (direct != null) "les 60 dernières secondes" else "les 30 dernières minutes · touchez pour le direct", IgorColors.pale)
+        if (pouls.size >= 2) Courbe(pouls, IgorColors.texte, Modifier.fillMaxWidth().height(64.dp).padding(top = 12.dp), remplir = true)
+        Sous(if (direct != null) "les 60 dernières secondes" else "les 30 dernières minutes · touchez pour le direct", IgorColors.pale, modifier = Modifier.padding(top = 6.dp), taille = 12.5.sp)
     }
     d.nuit?.let { r ->
         val n = r.nuit
         val profond = dureesPhases(r)[TypePhase.Profond] ?: 0
         Tuile("Sommeil · nuit dernière", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), onClick = onSommeil, droite = "›") {
             Row(verticalAlignment = Alignment.Bottom) {
-                Chiffre(Formats.heures(dort(r)), taille = 32.sp)
+                Chiffre(Formats.heures(dort(r)), taille = 34.sp, interligne = 1f)
                 Spacer(Modifier.width(10.dp))
                 // Le mot du score en vert (un état) ; le reste discret.
                 val mot = n.score?.let { motScore(it) }
@@ -156,28 +156,28 @@ private fun Aujourdhui(d: DonneesSante, onCoeur: () -> Unit, onSommeil: () -> Un
                 mot?.let { Text(it, style = txt.copy(fontSize = 14.sp, color = vertSante), modifier = Modifier.padding(bottom = 6.dp)) }
                 suite?.let { Text((if (mot != null) " · " else "") + it, style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(bottom = 6.dp)) }
             }
-            Hypnogramme(n.phases, n.debut, n.fin, Modifier.fillMaxWidth().height(58.dp).padding(top = 14.dp))
+            Hypnogramme(n.phases, n.debut, n.fin, Modifier.fillMaxWidth().height(60.dp).padding(top = 14.dp))
         }
     }
     Deux {
         Tuile("Énergie du corps", Modifier.weight(1f).fillMaxHeight()) {
-            Chiffre(j?.energieFin?.toString() ?: "—", "/100", 32.sp)
-            j?.energieFin?.let { Jauge(it / 100f, IgorColors.cyan, Modifier.padding(top = 10.dp, bottom = 12.dp)) }
+            Chiffre(j?.energieFin?.toString() ?: "—", "/100", 34.sp, interligne = 1f)
+            j?.energieFin?.let { Jauge(it / 100f, IgorColors.cyan, Modifier.padding(top = 12.dp, bottom = 12.dp)) }
         }
         Tuile("Stress", Modifier.weight(1f).fillMaxHeight()) {
-            Chiffre(j?.stressMoy?.toString() ?: "—", j?.stressMoy?.let(::motStress), 32.sp)
+            Chiffre(j?.stressMoy?.toString() ?: "—", j?.stressMoy?.let(::motStress), 34.sp, interligne = 1f)
             val s = j?.points?.mapNotNull { it.stress?.toFloat() }.orEmpty()
-            if (s.size >= 2) Courbe(s.takeLast(120), IgorColors.ambre, Modifier.fillMaxWidth().height(30.dp).padding(top = 8.dp))
+            if (s.size >= 2) Courbe(s.takeLast(120), IgorColors.ambre, Modifier.fillMaxWidth().height(36.dp).padding(top = 8.dp))
         }
     }
     Deux {
         Tuile("Pas", Modifier.weight(1f).fillMaxHeight()) {
-            Chiffre(j?.pas?.let(Formats::entier) ?: "—", taille = 32.sp)
-            d.resume?.objectifs?.pas?.let { Sous("objectif ${Formats.entier(it)}") }
+            Chiffre(j?.pas?.let(Formats::entier) ?: "—", taille = 34.sp, interligne = 1f)
+            d.resume?.objectifs?.pas?.let { Sous("objectif ${Formats.entier(it)}", modifier = Modifier.padding(top = 6.dp), taille = 12.5.sp) }
         }
         Tuile("Oxygène · nuit", Modifier.weight(1f).fillMaxHeight()) {
-            Chiffre(j?.spo2Moy?.toString() ?: "—", "%", 32.sp)
-            j?.spo2Min?.let { Sous("min $it %") }
+            Chiffre(j?.spo2Moy?.toString() ?: "—", "%", 34.sp, interligne = 1f)
+            j?.spo2Min?.let { Sous("min $it %", modifier = Modifier.padding(top = 6.dp), taille = 12.5.sp) }
         }
     }
     DetecteDuJour(d, maintenant, zone)
