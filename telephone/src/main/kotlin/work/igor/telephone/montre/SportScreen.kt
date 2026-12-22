@@ -110,7 +110,7 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie?
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
             onIgorSport?.let { EntreesIgorSport(it) }
-            onIgorSport?.let { o -> Tuile("Bilan de l'année", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), onClick = { o(PageSport.BILAN) }, droite = "›") {} }
+            onIgorSport?.let { o -> Tuile("Bilan de l'année", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), onClick = { o(PageSport.BILAN) }, droite = "›") {} }
             onEnvoyerGpx?.let { work.igor.telephone.coeur.Bouton("Envoyer un GPX à la montre", it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) }
             // L'aperçu santé n'est pas une séance de sport (le site ne le met plus dans la liste ; un cache d'avant, si).
             val seances = d.liste?.seances.orEmpty().filter { it.type.groupe != "sante" }
@@ -121,7 +121,7 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie?
             }
             derniereSortie(seances)?.let { a -> ApercuSortie(a, maintenant, zone, onApercu != null) { (onApercu ?: onSeance)(a.id) } }
             val s = semaineSport(seances, maintenant, zone)
-            Tuile("Cette semaine", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+            Tuile("Cette semaine", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 2.dp)) {
                     Chiffre(Formats.km(s.km * 1000), "km", 32.sp)
                     Chiffre(Formats.heures(s.dureeS), taille = 32.sp)
@@ -264,7 +264,7 @@ fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit,
             val t = listOfNotNull(m.temp?.let { "${it.toInt()} °C" }, m.condition, m.vent?.let { "vent ${it.toInt()} km/h" }, m.pluie?.takeIf { it > 0 }?.let { "pluie ${Formats.km(it * 1000)} mm" })
             if (t.isNotEmpty()) Text("Météo de la sortie : " + t.joinToString(" · "), style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
         }
-        if (d.portions.isNotEmpty()) Tuile("Mes portions", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        if (d.portions.isNotEmpty()) Tuile("Mes portions", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             d.portions.forEach { p ->
                 val ici = p.passage(s.id)
                 val record = ici != null && p.meilleur != null && ici.tempsS <= p.meilleur!!.tempsS

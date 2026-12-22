@@ -81,12 +81,12 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
         }, if (e.connectee) vertSante else IgorColors.pale)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             when {
-                !e.installee -> Tuile("Igor Connect", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+                !e.installee -> Tuile("Igor Connect", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
                     Text("La montre se relie par une petite application à part, Igor Connect : sans Internet, elle ne parle qu'à Igor.",
                         style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 6.dp))
                     Bouton("Installer Igor Connect", a.onInstaller, Modifier.padding(top = 12.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
                 }
-                e.nom == null -> Tuile("Préparer la montre", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+                e.nom == null -> Tuile("Préparer la montre", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
                     listOf(
                         "Retirez Gadgetbridge et Garmin Connect de ce téléphone : une seule application peut tenir la montre.",
                         "Dans le Bluetooth d'Android, oubliez la montre ; sur la montre, oubliez le téléphone.",
@@ -94,7 +94,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
                     ).forEachIndexed { i, t -> Text("${i + 1}. $t", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 6.dp)) }
                     Bouton("Appairer", a.onAppairer, Modifier.padding(top = 12.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)
                 }
-                else -> Tuile(e.nom, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(),
+                else -> Tuile(e.nom, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(),
                     droite = e.batterie?.let { "batterie $it %" + if (e.enCharge == true) " · en charge" else "" } ?: "en charge".takeIf { e.enCharge == true }) {
                     Sous(listOfNotNull(
                         if (e.connectee) "connectée" else "hors de portée",

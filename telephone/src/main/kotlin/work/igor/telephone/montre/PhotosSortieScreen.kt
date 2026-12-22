@@ -279,7 +279,7 @@ fun TuilePhotosSeance(seanceId: String, debut: Long, dureeS: Int) {
     // Une photo envoyée par la file : la liste suit.
     LaunchedEffect(file.enAttente) { if (liste != null) version++ }
     val l = liste.orEmpty()
-    Tuile("Photos de la sortie", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), droite = if (l.isNotEmpty()) "${l.size}" else null) {
+    Tuile("Photos de la sortie", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), droite = if (l.isNotEmpty()) "${l.size}" else null) {
         if (l.isNotEmpty()) LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(l, key = { it.id }) { p ->
                 val b by produceState<Bitmap?>(null, seanceId, p.id) {

@@ -68,7 +68,7 @@ fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Uni
             work.igor.telephone.coeur.Vide("Aucune séance en ${b.annee}", "Les séances de la montre de cette année arrivent ici.")
             return@Column
         }
-        Tuile("${b.annee} en chiffres", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        Tuile("${b.annee} en chiffres", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Column(Modifier.weight(1f)) { Chiffre(Formats.entier(b.total.km.toInt()), "km", 30.sp); Sous("distance") }
                 Column(Modifier.weight(1f)) { Chiffre("+" + Formats.entier(b.total.montee), "m", 30.sp); Sous("montée") }
@@ -78,7 +78,7 @@ fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Uni
                 Column(Modifier.weight(1f)) { Chiffre(Formats.entier((b.total.dureeS / 3600).toInt()), "h", 30.sp); Sous("en mouvement") }
             }
         }
-        Tuile("Par sport", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        Tuile("Par sport", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             val max = b.parSport.maxOfOrNull { it.km }?.takeIf { it > 0 } ?: 1.0
             b.parSport.forEach { l ->
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -90,13 +90,13 @@ fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Uni
                 }
             }
         }
-        Tuile("Records de l'année", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        Tuile("Records de l'année", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Column(Modifier.weight(1f)) { Chiffre(Formats.km(b.plusLongueKm * 1000), "km", 26.sp); Sous("plus longue sortie") }
                 Column(Modifier.weight(1f)) { Chiffre("+" + Formats.entier(b.plusGrandeMontee), "m", 26.sp); Sous("plus grande montée") }
             }
         }
-        if (b.defis.isNotEmpty()) Tuile("Défis", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        if (b.defis.isNotEmpty()) Tuile("Défis", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             b.defis.forEach { d ->
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Text(d.nom, style = txt.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))

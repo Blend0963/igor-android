@@ -84,7 +84,7 @@ internal fun tousLesChiffres(s: Seance, r: SeanceResume, zone: ZoneId): List<Pai
 /** La dernière sortie en grand (demande 10) : son tracé, son titre ; on la touche pour l'ouvrir sur la carte Sport (croquis 95). */
 @Composable
 internal fun ApercuSortie(s: SeanceResume, maintenant: Long, zone: ZoneId, versCarte: Boolean, onClick: () -> Unit) {
-    Tuile("Dernière sortie", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), onClick = onClick,
+    Tuile("Dernière sortie", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), onClick = onClick,
         droite = if (versCarte) "voir sur la carte ›" else "ouvrir ›") {
         Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(150.dp).verre(12.dp)) {
             TraceDessinee(s.apercu.mapIndexed { i, g -> PointTrace(i, g.lat, g.lon, i.toDouble() / (s.apercu.size - 1)) }, emptyList(),
@@ -117,7 +117,7 @@ internal fun FiltreCategories(presentes: List<Categorie>, choisie: Categorie?, o
 /** Tous les chiffres de la séance, deux colonnes. */
 @Composable
 internal fun TuileTousLesChiffres(lignes: List<Pair<String, String>>) {
-    Tuile("Tous les chiffres", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+    Tuile("Tous les chiffres", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
         lignes.forEach { (t, v) ->
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Text(t, style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.weight(1f))

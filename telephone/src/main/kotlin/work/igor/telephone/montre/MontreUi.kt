@@ -1,6 +1,10 @@
 package work.igor.telephone.montre
 
 import work.igor.theme.verre
+import java.util.Locale
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.em
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -68,9 +72,9 @@ import kotlin.math.min
  */
 
 internal fun couleur(c: Long) = Color(c)
-internal val violet = Color(0xFFB48CE0)
-internal val bleu = Color(0xFF6CC4F5)
-internal val vertSante = Color(0xFF5CC28F)
+internal val violet = IgorColors.violet
+internal val bleu = IgorColors.bleu
+internal val vertSante = IgorColors.vert
 
 internal fun couleurPhase(t: TypePhase): Color = when (t) {
     TypePhase.Profond -> violet
@@ -86,38 +90,76 @@ internal fun nomPhase(t: TypePhase): String = when (t) {
     TypePhase.Eveil -> "éveillé"
 }
 
-/** Le titre d'une page (« Santé ») et, à droite, l'état de la montre. */
+/** Un chevron au trait (retour, suite), dans un carré de côté [taille] ; [gauche] : il pointe vers la gauche. */
 @Composable
-internal fun TitrePage(titre: String, onRetour: (() -> Unit)?, droite: String? = null, droiteCouleur: Color = IgorColors.pale) {
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onRetour != null) Text("‹", style = txt.copy(fontSize = 30.sp, color = IgorColors.pale),
-            modifier = Modifier.clickable(role = Role.Button, onClick = onRetour).padding(horizontal = 10.dp))
-        else Spacer(Modifier.width(8.dp))
-        Text(titre, style = txt.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        droite?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = droiteCouleur), maxLines = 1) }
+internal fun Chevron(couleur: Color, taille: Dp = 18.dp, gauche: Boolean = false, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(taille)) {
+        val a = size.width * (if (gauche) 0.62f else 0.38f); val b = size.width * (if (gauche) 0.34f else 0.66f)
+        val p = Path().apply { moveTo(a, size.height * 0.2f); lineTo(b, size.height / 2); lineTo(a, size.height * 0.8f) }
+        drawPath(p, couleur, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
-/** Une tuile : un fond de carte arrondi, un petit titre gris. */
+/** La montre au trait (un cadran, deux bracelets), à la place du caractère « ⌚ ». */
+@Composable
+private fun MontreAuTrait(couleur: Color, taille: Dp = 16.dp) {
+    Canvas(Modifier.size(taille)) {
+        val e = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val u = size.width / 24f
+        drawCircle(couleur, 5f * u, Offset(12f * u, 12f * u), style = e)
+        drawPath(Path().apply {
+            moveTo(9.3f * u, 7.8f * u); lineTo(10f * u, 3.5f * u); lineTo(14f * u, 3.5f * u); lineTo(14.7f * u, 7.8f * u)
+            moveTo(9.3f * u, 16.2f * u); lineTo(10f * u, 20.5f * u); lineTo(14f * u, 20.5f * u); lineTo(14.7f * u, 16.2f * u)
+            moveTo(12f * u, 10f * u); lineTo(12f * u, 12f * u); lineTo(13.5f * u, 13f * u)
+        }, couleur, style = e)
+    }
+}
+
+/** Le titre d'une page (« Santé », planche H : Barlow léger, 30) et, à droite, l'état de la montre. */
+@Composable
+internal fun TitrePage(titre: String, onRetour: (() -> Unit)?, droite: String? = null, droiteCouleur: Color = IgorColors.pale) {
+    Row(Modifier.fillMaxWidth().padding(start = if (onRetour != null) 6.dp else 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onRetour != null) Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClickLabel = "Retour", onClick = onRetour), contentAlignment = Alignment.Center) {
+            Chevron(IgorColors.pale, 22.dp, gauche = true)
+        }
+        Text(titre, style = txt.copy(fontSize = if (onRetour != null) 24.sp else 30.sp, fontWeight = FontWeight.Light), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        droite?.let {
+            // « ⌚ Instinct 2 · 84 % » : la montre se dessine au trait.
+            if (it.startsWith("⌚ ")) { MontreAuTrait(IgorColors.sourd); Spacer(Modifier.width(7.dp)) }
+            Text(it.removePrefix("⌚ "), style = txt.copy(fontSize = 13.sp, color = droiteCouleur), maxLines = 1)
+        }
+    }
+}
+
+/** L'étiquette d'une carte ou d'une section : capitales espacées (Barlow 500, 11). */
+@Composable
+internal fun EtiquetteSante(t: String, modifier: Modifier = Modifier, couleur: Color = IgorColors.pale) =
+    Text(t.uppercase(Locale.FRANCE), style = txt.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium, color = couleur, letterSpacing = 0.18.em), modifier = modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+/** Une tuile (planche H) : le verre aux coins de 22, une étiquette en capitales ; « › » à droite devient un chevron. */
 @Composable
 internal fun Tuile(titre: String? = null, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, droite: String? = null, contenu: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.verre(16.dp)
+    Column(modifier.verre(22.dp)
         .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }
-        .padding(horizontal = 14.dp, vertical = 12.dp)) {
-        if (titre != null || droite != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(titre.orEmpty(), style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            droite?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale)) }
+        .padding(horizontal = 18.dp, vertical = 16.dp)) {
+        if (titre != null || droite != null) Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            EtiquetteSante(titre.orEmpty(), Modifier.weight(1f))
+            droite?.let {
+                val mot = it.removeSuffix("›").trim()
+                if (mot.isNotEmpty()) Text(mot, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale))
+                if (it.endsWith("›")) Chevron(IgorColors.sourd, 16.dp, modifier = Modifier.padding(start = if (mot.isNotEmpty()) 4.dp else 0.dp))
+            }
         }
         contenu()
     }
 }
 
-/** Un grand chiffre et son unité (« 68 bpm »). */
+/** Un grand chiffre (Rubik léger) et son unité (« 68 bpm »). */
 @Composable
 internal fun Chiffre(valeur: String, unite: String? = null, taille: TextUnit = 34.sp, couleur: Color = IgorColors.texte) {
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(valeur, style = txt.copy(fontSize = taille, fontWeight = FontWeight.Light, color = couleur), maxLines = 1)
-        unite?.let { Text(" $it", style = txt.copy(fontSize = taille * 0.45f, color = IgorColors.pale), modifier = Modifier.padding(bottom = 4.dp), maxLines = 1) }
+        Text(valeur, style = txt.copy(fontFamily = work.igor.theme.Lettres.rubik, fontSize = taille, fontWeight = FontWeight.Light, color = couleur, letterSpacing = (-0.01).em), maxLines = 1)
+        unite?.let { Text(" $it", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 3.dp, bottom = taille.value.dp * 0.16f), maxLines = 1) }
     }
 }
 
@@ -127,10 +169,24 @@ internal fun Sous(t: String, couleur: Color = IgorColors.pale, lignes: Int = 2) 
     Text(t, style = txt.copy(fontSize = 13.sp, color = couleur), maxLines = lignes, overflow = TextOverflow.Ellipsis)
 }
 
+/** Les onglets d'une page (planche H) : neutres, coins de 22, l'onglet choisi simplement plus clair. */
+@Composable
+internal fun OngletsSante(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
+    Row(modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0x0DFFFFFF)).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        titres.forEachIndexed { i, t ->
+            val oui = i == choisi
+            Box(Modifier.weight(1f).height(48.dp).padding(vertical = 5.dp).clip(RoundedCornerShape(19.dp)).background(if (oui) Color(0x1CFFFFFF) else Color.Transparent)
+                .clickable(role = Role.Tab) { onChoix(i) }.semantics { selected = oui }, contentAlignment = Alignment.Center) {
+                Text(t, style = txt.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (oui) IgorColors.texte else IgorColors.pale), maxLines = 1)
+            }
+        }
+    }
+}
+
 /** Deux tuiles côte à côte. */
 @Composable
 internal fun Deux(gauche: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = gauche)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp), content = gauche)
 }
 
 /** Une phrase d'Igor : l'œil, puis le texte. */
@@ -144,7 +200,7 @@ internal fun PhraseIgor(t: String, modifier: Modifier = Modifier) {
 }
 
 /** Le cœur dessiné (deux lobes et une pointe), dans un carré de côté [taille]. */
-internal fun DrawScope.coeur(taille: Size, couleur: Color, centre: Offset = Offset(size.width / 2, size.height / 2)) {
+internal fun DrawScope.coeur(taille: Size, couleur: Color, centre: Offset = Offset(size.width / 2, size.height / 2), trait: Float? = null) {
     val w = taille.width; val h = taille.height
     val x = centre.x - w / 2; val y = centre.y - h / 2
     val p = Path().apply {
@@ -155,7 +211,7 @@ internal fun DrawScope.coeur(taille: Size, couleur: Color, centre: Offset = Offs
         cubicTo(x + w * 0.98f, y + h * 0.02f, x + w * 1.05f, y + h * 0.55f, x + w / 2, y + h * 0.95f)
         close()
     }
-    drawPath(p, couleur)
+    if (trait != null) drawPath(p, couleur, style = Stroke(trait, cap = StrokeCap.Round, join = StrokeJoin.Round)) else drawPath(p, couleur)
 }
 
 /**
@@ -163,7 +219,7 @@ internal fun DrawScope.coeur(taille: Size, couleur: Color, centre: Offset = Offs
  * il reste immobile.
  */
 @Composable
-internal fun CoeurQuiBat(bpm: Int?, taille: Dp, modifier: Modifier = Modifier, halo: Boolean = false) {
+internal fun CoeurQuiBat(bpm: Int?, taille: Dp, modifier: Modifier = Modifier, halo: Boolean = false, auTrait: Boolean = false) {
     val periode = bpm?.takeIf { it in 30..220 }?.let { 60_000 / it } ?: 0
     val echelle = if (periode > 0) {
         val t = rememberInfiniteTransition(label = "coeur")
@@ -178,7 +234,9 @@ internal fun CoeurQuiBat(bpm: Int?, taille: Dp, modifier: Modifier = Modifier, h
         }
         scale(echelle) {
             val c = if (halo) size.minDimension * 0.52f else size.minDimension * 0.92f
-            coeur(Size(c, c * 0.92f), IgorColors.rouge, Offset(size.width / 2, size.height / 2 + c * 0.04f))
+            // [auTrait] (planche H) : le contour clair, sans rouge ; sinon le cœur plein de la page du direct.
+            if (auTrait) coeur(Size(c * 0.9f, c * 0.83f), IgorColors.texte, Offset(size.width / 2, size.height / 2 + c * 0.04f), trait = 2.dp.toPx())
+            else coeur(Size(c, c * 0.92f), IgorColors.rouge, Offset(size.width / 2, size.height / 2 + c * 0.04f))
         }
     }
 }
@@ -202,15 +260,24 @@ internal fun Courbe(valeurs: List<Float?>, couleur: Color, modifier: Modifier, r
         fun y(v: Float) = (if (inverse) (v - bas) / ecart else 1f - (v - bas) / ecart) * (size.height * 0.88f) + size.height * 0.06f
         val ligne = Path(); var ouvert = false
         val sous = Path(); var debut = 0f
+        // La courbe est adoucie (planche H) : chaque point tire la ligne vers lui, sans angle.
+        var avant = Offset.Zero
+        fun finis() { if (ouvert) { ligne.lineTo(avant.x, avant.y); sous.lineTo(avant.x, avant.y) } }
         valeurs.forEachIndexed { i, v ->
-            if (v == null) { ouvert = false; return@forEachIndexed }
-            if (!ouvert) { ligne.moveTo(x(i), y(v)); if (sous.isEmpty) { sous.moveTo(x(i), size.height); debut = x(i) }; sous.lineTo(x(i), y(v)); ouvert = true }
-            else { ligne.lineTo(x(i), y(v)); sous.lineTo(x(i), y(v)) }
+            if (v == null) { finis(); ouvert = false; return@forEachIndexed }
+            val o = Offset(x(i), y(v))
+            if (!ouvert) { ligne.moveTo(o.x, o.y); if (sous.isEmpty) { sous.moveTo(o.x, size.height); debut = o.x }; sous.lineTo(o.x, o.y); ouvert = true }
+            else {
+                val m = Offset((avant.x + o.x) / 2, (avant.y + o.y) / 2)
+                ligne.quadraticTo(avant.x, avant.y, m.x, m.y); sous.quadraticTo(avant.x, avant.y, m.x, m.y)
+            }
+            avant = o
         }
+        finis()
         if (remplir) {
             val fin = valeurs.indexOfLast { it != null }
             sous.lineTo(x(fin), size.height); sous.lineTo(debut, size.height); sous.close()
-            drawPath(sous, Brush.verticalGradient(listOf(couleur.copy(alpha = 0.35f), couleur.copy(alpha = 0.08f))))
+            drawPath(sous, Brush.verticalGradient(listOf(couleur.copy(alpha = 0.20f), couleur.copy(alpha = 0f))))
         }
         drawPath(ligne, couleur, style = Stroke(epaisseur.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         curseur?.let { c ->
@@ -228,18 +295,14 @@ internal fun Hypnogramme(phases: List<Phase>, debut: Long, fin: Long, modifier: 
         val l = (fin - debut).toFloat().takeIf { it > 0 } ?: return@Canvas
         val rang = mapOf(TypePhase.Eveil to 0, TypePhase.Paradoxal to 1, TypePhase.Leger to 2, TypePhase.Profond to 3)
         val hBande = size.height / 4
-        // Les marches : un trait fin d'une phase à la suivante, puis les phases par-dessus.
-        val tries = phases.sortedBy { it.debut }
-        tries.zipWithNext().forEach { (a, b) ->
-            val x = (b.debut - debut) / l * size.width
-            val ya = rang.getValue(a.type) * hBande + hBande / 2; val yb = rang.getValue(b.type) * hBande + hBande / 2
-            drawLine(IgorColors.sourd.copy(alpha = 0.6f), Offset(x, ya), Offset(x, yb), 1.5f)
-        }
-        for (p in tries) {
+        for (p in phases.sortedBy { it.debut }) {
             val x0 = (p.debut - debut) / l * size.width
             val x1 = max(x0 + 2f, (p.fin - debut) / l * size.width)
             val r = rang.getValue(p.type)
-            drawRoundRect(couleurPhase(p.type), Offset(x0, r * hBande + hBande * 0.15f), Size(x1 - x0, hBande * 0.7f), androidx.compose.ui.geometry.CornerRadius(3f, 3f))
+            val rayon = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx().coerceAtMost((x1 - x0) / 2))
+            // L'éveil : un trait fin et haut ; les autres phases : un bloc arrondi, un peu adouci.
+            if (p.type == TypePhase.Eveil) drawRoundRect(couleurPhase(p.type), Offset(x0, 0f), Size(max(x1 - x0, 2.dp.toPx()), hBande * 1.1f), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
+            else drawRoundRect(couleurPhase(p.type).copy(alpha = 0.85f), Offset(x0, r * hBande + hBande * 0.04f), Size(x1 - x0, hBande * 0.92f), rayon)
         }
     }
 }
@@ -252,17 +315,17 @@ internal fun Barres(valeurs: List<Float>, etiquettes: List<String>, couleur: Col
             val n = valeurs.size.takeIf { it > 0 } ?: return@Canvas
             val m = valeurs.maxOrNull()?.takeIf { it > 0 } ?: 1f
             val pas = size.width / n
-            val l = pas * 0.56f
+            val l = pas * 0.72f
             valeurs.forEachIndexed { i, v ->
                 val x = i * pas + (pas - l) / 2
                 if (v <= 0f) { drawLine(IgorColors.trait, Offset(x, size.height - 1), Offset(x + l, size.height - 1), 2f); return@forEachIndexed }
                 val h = max(4f, v / m * size.height)
-                val c = if (surligne == null || surligne == i) couleur else couleur.copy(alpha = 0.35f)
-                drawRoundRect(c, Offset(x, size.height - h), Size(l, h), androidx.compose.ui.geometry.CornerRadius(5f, 5f))
+                val c = if (surligne == null || surligne == i) couleur else couleur.copy(alpha = 0.28f)
+                drawRoundRect(c, Offset(x, size.height - h), Size(l, h), androidx.compose.ui.geometry.CornerRadius(6.dp.toPx().coerceAtMost(l / 2)))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            etiquettes.forEach { Text(it, style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd), modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1) }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            etiquettes.forEachIndexed { i, it -> Text(it, style = txt.copy(fontSize = 11.sp, color = if (surligne == i) IgorColors.texte else IgorColors.sourd), modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1) }
         }
     }
 }
@@ -270,8 +333,8 @@ internal fun Barres(valeurs: List<Float>, etiquettes: List<String>, couleur: Col
 /** Une barre de progression fine (énergie, objectif). */
 @Composable
 internal fun Jauge(fraction: Float, couleur: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(IgorColors.trait)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(couleur))
+    Box(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x17FFFFFF))) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(2.dp)).background(couleur))
     }
 }
 

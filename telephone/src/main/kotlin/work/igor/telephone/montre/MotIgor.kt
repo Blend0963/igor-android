@@ -17,7 +17,7 @@ import java.util.Locale
 /** La carte du mot d'Igor (croquis 145 B) : quelques mots sur les mesures de la montre, et d'où il les tient. */
 @Composable
 internal fun CarteMotIgor(m: MotIgor, titre: String = "Le mot d'Igor") {
-    Tuile(titre, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+    Tuile(titre, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
         Text(m.texte, style = txt.copy(fontSize = 16.sp, lineHeight = 22.sp), modifier = Modifier.padding(top = 6.dp))
         MotDuMatin.sources(m.sources)?.let { Sous(it, IgorColors.sourd) }
     }
@@ -39,7 +39,7 @@ internal fun lignesForme(f: FormeJour): List<Pair<String, String>> {
 /** « Forme, selon la montre » : ses propres calculs, le plus récent qu'elle a donné. */
 @Composable
 internal fun TuileForme(f: FormeJour) {
-    Tuile("Forme, selon la montre", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+    Tuile("Forme, selon la montre", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
         lignesForme(f).forEach { (t, v) ->
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Text(t, style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.weight(1f))
