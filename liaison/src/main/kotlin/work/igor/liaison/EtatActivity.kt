@@ -110,8 +110,8 @@ class EtatActivity : Activity() {
 
     private companion object {
         const val IGOR = "work.igor.telephone"
-        val FOND = Color.parseColor("#131211")
-        val CARTE = Color.parseColor("#1B1A18")
+        val FOND = Color.parseColor("#191C20")
+        val CARTE = Color.parseColor("#1F2021")
         val TEXTE = Color.parseColor("#ECE7DE")
         val PALE = Color.parseColor("#9A948A")
         val AMBRE = Color.parseColor("#E2A94A")
