@@ -83,6 +83,10 @@ import work.igor.fleches.BarreDeVoies
 import work.igor.theme.Lettres
 import work.igor.theme.Teintes
 import work.igor.fleches.ManoeuvreAnimee
+import work.igor.fleches.EnchaineManoeuvres
+import work.igor.fleches.PAS_AUTORADIO_MS
+import work.igor.fleches.distanceVive
+import work.igor.commun.explorer.guidage.DistanceVive
 import work.igor.fleches.couleurDe
 import work.igor.commun.explorer.guidage.CouleursTrajet
 import work.igor.explorer.ecrans.etat.Panneau
@@ -102,6 +106,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
     if (trajetTransports != null || enTransports != null) { EcranTransports(etat, enTransports, large, haut, bas, boutons); return }
     val g = etat.guidage
     val bandeau by g.bandeau.collectAsState()
+    val vive by g.distance.collectAsState()
     val restant by g.restant.collectAsState()
     val message by g.message.collectAsState()
     val radar by g.radar.collectAsState()
@@ -127,7 +132,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
         val frise = rememberFriseTrajet(etat, geo)
         val onPoint = touchePoint(etat, frise)
         Column(haut.widthIn(max = if (large) 330.dp else 520.dp)) {
-            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.masqueLaCarte(o, "bandeau"), chemin, compact = large)
+            BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.masqueLaCarte(o, "bandeau"), chemin, compact = large, vive = vive)
             Spacer(Modifier.height(if (large) 6.dp else 10.dp))
             // Les alertes (radar, message, pause, parkings), empilées ; la puce « 2D carrefour » se range à droite.
             val cartons: @Composable ColumnScope.() -> Unit = {
@@ -331,35 +336,47 @@ private val FondCase = melange(Teintes.verreHaut, Teintes.verreBas, 0.5f)
  * laisser la carte au zoom de carrefour.
  */
 @Composable
-fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") chemin: Color = Couleurs.trajetArrivee, compact: Boolean = false) {
-    val attente = b.sorte == "attente"
-    val c = if (attente) Couleurs.ambre else Couleurs.texte
-    Column(modifier.fillMaxWidth().verreCarte(RoundedCornerShape(26.dp)).padding(start = if (compact) 12.dp else 15.dp, end = if (compact) 16.dp else 17.dp, top = if (compact) 10.dp else 15.dp, bottom = if (compact) 10.dp else 15.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // Le relief est une couche sous le dessin, qui n'est pas découpé : la pastille du rond-point déborde du coin de la case.
-            Box(Modifier.size(if (compact) 62.dp else 76.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.matchParentSize().verre(if (compact) 18.dp else 22.dp))
-                if (attente) Picto(b.picto, c, 40.dp)
-                // Comme sur l'autoradio (croquis 78) : à chaque nouvelle manœuvre le trait se trace du pied vers la
-                // pointe, et il luit une fois à 50 m. Rien en boucle, rien si Android demande des animations réduites.
-                else ManoeuvreAnimee(
-                    b.picto, c, if (compact) 47.dp else 58.dp, cle = b.cle.ifEmpty { b.picto + "|" + b.texte + "|" + b.rang + "|" + b.angle }, proche = procheDe(b.distance),
-                    fond = FondCase, rang = b.rang, angle = b.angle, police = Lettres.rubik, etape = c, arrivee = c,
-                )
-            }
-            Spacer(Modifier.width(15.dp))
-            Column(Modifier.weight(1f)) {
-                // Croquis 175 (« f-ban b ») : la distance tient dans une ligne de 44 dp (« line-height:1 »), les chiffres
-                // centrés dedans ; la rue 5 dp dessous. L'autoradio garde sa ligne naturelle.
-                if (b.distance.isNotEmpty()) Mesure(b.distance, if (compact) 32.sp else 44.sp, if (compact) Modifier else Modifier.layout { m, c ->
-                    val p = m.measure(c)
-                    val h = minOf(44.dp.roundToPx(), p.height)
-                    layout(p.width, h) { p.place(0, (h - p.height) / 2) }
-                }, unite = if (compact) 16.sp else 20.sp)
-                Texte(b.texte, Couleurs.texte, if (compact) 16.5.sp else 17.5.sp, Modifier.padding(top = if (b.distance.isEmpty()) 0.dp else if (compact) 1.dp else 5.dp), FontWeight.Medium, lignes = if (compact) 2 else 3, hauteurLigne = if (compact) 20.sp else 21.5.sp)
-                if (b.numeros.isNotEmpty() || b.direction.isNotEmpty()) Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    b.numeros.take(3).forEach { n -> Ecusson(n); Spacer(Modifier.width(8.dp)) }
-                    if (b.direction.isNotEmpty()) Texte(b.direction, Couleurs.pale, 13.5.sp, lignes = 1)
+fun BandeauVirage(
+    b: Bandeau, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") chemin: Color = Couleurs.trajetArrivee, compact: Boolean = false,
+    /** La distance exacte et la vitesse (croquis 176) : la distance décompte au mètre. Nulle : la distance du bandeau, telle quelle. */
+    vive: DistanceVive? = null,
+) {
+    val c = if (b.sorte == "attente") Couleurs.ambre else Couleurs.texte
+    // Le verre découpe ce qu'il porte : une consigne qui sort ou qui entre (croquis 176) ne dépasse pas de la plaque.
+    Column(modifier.fillMaxWidth().verreCarte(RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).padding(start = if (compact) 12.dp else 15.dp, end = if (compact) 16.dp else 17.dp, top = if (compact) 10.dp else 15.dp, bottom = if (compact) 10.dp else 15.dp)) {
+        // Croquis 176 : à chaque nouvelle manœuvre, l'ancienne consigne sort à gauche et la suivante entre par la droite
+        // (220 ms) ; sur l'autoradio, un fondu de 160 ms, sans glissement.
+        EnchaineManoeuvres(b, { it.cle.ifEmpty { it.picto + "|" + it.texte + "|" + it.rang + "|" + it.angle } }, glisse = !compact) { b ->
+            val attente = b.sorte == "attente"
+            val c = if (attente) Couleurs.ambre else Couleurs.texte
+            // La consigne qui sort garde sa dernière distance ; celle qui est là décompte.
+            val distance = if (b.distance.isEmpty()) "" else distanceVive(vive?.takeIf { it.cle == b.cle }, b.distance, if (compact) PAS_AUTORADIO_MS else 0L)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Le relief est une couche sous le dessin, qui n'est pas découpé : la pastille du rond-point déborde du coin de la case.
+                Box(Modifier.size(if (compact) 62.dp else 76.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.matchParentSize().verre(if (compact) 18.dp else 22.dp))
+                    if (attente) Picto(b.picto, c, 40.dp)
+                    // Comme sur l'autoradio (croquis 78) : à chaque nouvelle manœuvre le trait se trace du pied vers la
+                    // pointe, et il luit une fois à 50 m. Rien en boucle, rien si Android demande des animations réduites.
+                    else ManoeuvreAnimee(
+                        b.picto, c, if (compact) 47.dp else 58.dp, cle = b.cle.ifEmpty { b.picto + "|" + b.texte + "|" + b.rang + "|" + b.angle }, proche = procheDe(b.distance),
+                        fond = FondCase, rang = b.rang, angle = b.angle, police = Lettres.rubik, etape = c, arrivee = c,
+                    )
+                }
+                Spacer(Modifier.width(15.dp))
+                Column(Modifier.weight(1f)) {
+                    // Croquis 175 (« f-ban b ») : la distance tient dans une ligne de 44 dp (« line-height:1 »), les chiffres
+                    // centrés dedans ; la rue 5 dp dessous. L'autoradio garde sa ligne naturelle.
+                    if (distance.isNotEmpty()) Mesure(distance, if (compact) 32.sp else 44.sp, if (compact) Modifier else Modifier.layout { m, c ->
+                        val p = m.measure(c)
+                        val h = minOf(44.dp.roundToPx(), p.height)
+                        layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+                    }, unite = if (compact) 16.sp else 20.sp)
+                    Texte(b.texte, Couleurs.texte, if (compact) 16.5.sp else 17.5.sp, Modifier.padding(top = if (b.distance.isEmpty()) 0.dp else if (compact) 1.dp else 5.dp), FontWeight.Medium, lignes = if (compact) 2 else 3, hauteurLigne = if (compact) 20.sp else 21.5.sp)
+                    if (b.numeros.isNotEmpty() || b.direction.isNotEmpty()) Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        b.numeros.take(3).forEach { n -> Ecusson(n); Spacer(Modifier.width(8.dp)) }
+                        if (b.direction.isNotEmpty()) Texte(b.direction, Couleurs.pale, 13.5.sp, lignes = 1)
+                    }
                 }
             }
         }
