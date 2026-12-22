@@ -95,6 +95,22 @@ object ThemeIgor {
     /** Les [n] paliers d'une ombre dessinée sans flou : la part (de 0 à 1) de l'étalement de chacun, du plus proche au plus loin. */
     fun paliers(n: Int): List<Double> = List(n) { (it + 0.5) / n }
 
+    /**
+     * Les [n] paliers d'un flou dessiné sans flou : la position de chacun, en écarts-types (l'écart-type vaut la moitié du
+     * flou CSS), tirée d'une cloche de Gauss. Des rectangles posés à ces positions, de même poids, rendent le fondu d'une
+     * ombre floue, avec sa traîne.
+     */
+    fun paliersCloche(n: Int): List<Double> = List(n) { quantile((it + 0.5) / n) }
+
+    /** Le quantile de la loi normale (Abramowitz et Stegun 26.2.23, précis à 0,0005). */
+    private fun quantile(p: Double): Double {
+        if (p == 0.5) return 0.0
+        val q = if (p < 0.5) p else 1 - p
+        val t = kotlin.math.sqrt(-2 * kotlin.math.ln(q))
+        val x = t - (2.515517 + 0.802853 * t + 0.010328 * t * t) / (1 + 1.432788 * t + 0.189269 * t * t + 0.001308 * t * t * t)
+        return if (p < 0.5) -x else x
+    }
+
     /** Le rapport de contraste WCAG de deux couleurs opaques (de 1 à 21). */
     fun contraste(a: Long, b: Long): Double {
         val la = luminance(a); val lb = luminance(b)
