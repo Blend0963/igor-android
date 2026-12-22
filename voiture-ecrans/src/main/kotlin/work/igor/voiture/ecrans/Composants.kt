@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.size
@@ -164,10 +165,13 @@ fun Grand(valeur: String, unite: String, taille: Int = 44, couleur: Color = Coul
     }
 }
 
-/** Le style d'un chiffre (« .num » du croquis 172) : Rubik léger, serré de 2 %, chiffres de même largeur. */
-fun styleChiffre(taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Light) = TextStyle(
+/**
+ * Le style d'un chiffre (« .num » du croquis 172) : Rubik léger, serré de 2 %. [tabulaire] : chiffres de même largeur
+ * (« tnum »), que le croquis 175 ne met que sur « .num », « .d-v » et l'heure ; ailleurs, la largeur naturelle.
+ */
+fun styleChiffre(taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Light, tabulaire: Boolean = true) = TextStyle(
     color = couleur, fontSize = taille.sp, fontWeight = poids, fontFamily = Lettres.rubik, lineHeight = taille.sp,
-    letterSpacing = (-0.02f * taille).sp, fontFeatureSettings = "tnum",
+    letterSpacing = (-0.02f * taille).sp, fontFeatureSettings = if (tabulaire) "tnum" else null,
 )
 
 /**
@@ -179,23 +183,30 @@ fun styleChiffre(taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight
 @Composable
 fun Chiffre(
     t: String, taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Light, modifier: Modifier = Modifier,
-    interligne: Float = 1f, serre: Float = -0.02f,
-) = Chiffre(androidx.compose.ui.text.AnnotatedString(t), taille, couleur, poids, modifier, interligne, serre)
+    interligne: Float = 1f, serre: Float = -0.02f, tabulaire: Boolean = true,
+) = Chiffre(androidx.compose.ui.text.AnnotatedString(t), taille, couleur, poids, modifier, interligne, serre, tabulaire)
 
 /** Le même, pour un chiffre et sa suite plus petite d'un seul trait (« 4/4 » : une seule ligne de texte, comme dans la page). */
 @Composable
 fun Chiffre(
     t: androidx.compose.ui.text.AnnotatedString, taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Light,
-    modifier: Modifier = Modifier, interligne: Float = 1f, serre: Float = -0.02f,
+    modifier: Modifier = Modifier, interligne: Float = 1f, serre: Float = -0.02f, tabulaire: Boolean = true,
 ) {
-    val style = styleChiffre(taille, couleur, poids).copy(letterSpacing = (serre * taille).sp)
+    val style = styleChiffre(taille, couleur, poids, tabulaire).copy(letterSpacing = (serre * taille).sp)
+    // La largeur du navigateur : les avances des glyphes, plus l'espacement après CHAQUE caractère. Android, selon sa
+    // version, ne l'applique pas aux deux bouts de la ligne, et Compose arrondit par excès : l'unité posée à côté du
+    // chiffre partait de 2 à 3 dp trop à droite.
+    val mesureur = androidx.compose.ui.text.rememberTextMeasurer()
+    val naturelle = remember(t, style) { mesureur.measure(t, style.copy(letterSpacing = 0.sp), softWrap = false, maxLines = 1).multiParagraph.maxIntrinsicWidth }
+    val serres = t.length - t.spanStyles.filter { it.item.letterSpacing.isSp }.sumOf { it.end - it.start }
     androidx.compose.ui.layout.Layout(content = { Text(t, maxLines = 1, softWrap = false, style = style) }, modifier = modifier) { mesurables, c ->
-        val p = mesurables.first().measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        val p = mesurables.first().measure(androidx.compose.ui.unit.Constraints())
+        val large = kotlin.math.round(naturelle + serres * serre * taille.sp.toPx()).toInt().coerceAtLeast(0)
         val em = taille.sp.toPx()
         val haut = (em * interligne).toInt()
         val base = (em * (interligne / 2f + 0.3425f)).toInt()
         val dessus = p[androidx.compose.ui.layout.FirstBaseline].let { if (it == androidx.compose.ui.layout.AlignmentLine.Unspecified) (em * 0.935f).toInt() else it }
-        layout(p.width, haut, mapOf(androidx.compose.ui.layout.FirstBaseline to base, androidx.compose.ui.layout.LastBaseline to base)) { p.place(0, base - dessus) }
+        layout(large, haut, mapOf(androidx.compose.ui.layout.FirstBaseline to base, androidx.compose.ui.layout.LastBaseline to base)) { p.place(0, base - dessus) }
     }
 }
 
@@ -285,7 +296,8 @@ fun Carte(modifier: Modifier = Modifier, bord: Color? = null, pointille: Boolean
 /** Le titre d'une carte, et ce qu'on dit à sa droite. */
 @Composable
 fun Titre(t: String, droite: String = "", couleurDroite: Color = Couleurs.pale, modifier: Modifier = Modifier, bas: Dp = 6.dp) {
-    Row(modifier.fillMaxWidth().padding(bottom = bas), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    // Le titre et sa droite sont posés un point plus bas que le milieu de la rangée, comme au croquis 175 (sans rien déplacer dessous).
+    Row(modifier.fillMaxWidth().padding(bottom = bas).offset(y = 1.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Etiquette(t, modifier = Modifier.weight(1f, fill = false))
         // « .c-eb .d » : 13,5 en Barlow, serré de 1 %, sur une ligne de 17.
         if (droite.isNotEmpty()) Text(droite, Modifier.padding(start = 8.dp), maxLines = 1, softWrap = false, style = TextStyle(color = couleurDroite, fontSize = 13.5.sp, fontFamily = Barlow, letterSpacing = 0.135.sp, lineHeight = 17.sp))
@@ -328,19 +340,49 @@ val RAYON_BOUTON = 16.dp
 val HAUTEUR_BOUTON = 64.dp
 val ENCRE_AMBRE = Color(0xFF1A1408)
 
+/** La part d'une ombre gaussienne encore présente à la distance [d] de son bord (écart-type [sigma]) : 1 dedans, 0,5 au bord, 0 loin. */
+private fun partOmbre(d: Float, sigma: Float): Float {
+    val x = d / (sigma * 1.41421356f); val ax = kotlin.math.abs(x)
+    val t = 1f / (1f + 0.3275911f * ax)
+    val erf = 1f - (((((1.061405429f * t - 1.453152027f) * t) + 1.421413741f) * t - 0.284496736f) * t + 0.254829592f) * t * kotlin.math.exp(-ax * ax)
+    return 0.5f * (1f - if (x >= 0f) erf else -erf)
+}
+
 /**
- * Une ombre CSS (« dx dy flou étalement ») dessinée sans flou, à la méthode du socle : des formes de même poids posées
- * sur une cloche de Gauss d'écart-type flou / 2. [etalement] négatif : l'ombre part d'une forme rentrée d'autant.
+ * Une ombre CSS (« dx dy flou étalement ») dessinée sans flou, au même dessin que le socle (`ombrePortee` de
+ * `theme-ecrans`) : des dégradés (quatre bords, quatre coins, un cœur plein) qui suivent une cloche de Gauss d'écart-type
+ * flou / 2 ; chaque point n'est peint qu'une fois, à son alpha entier (l'ombre claire du relief se voit donc).
+ * [etalement] négatif : l'ombre part d'une forme rentrée d'autant.
  */
 fun DrawScope.ombreCss(c: Color, rayon: Float, dx: Float = 0f, dy: Float = 0f, flou: Float, etalement: Float = 0f) {
-    // Le compte du socle : un palier par pixel de flou, jamais sous 2/255 d'opacité chacun (la lumière du relief se peint).
-    val n = ThemeIgor.nombreDePaliers(flou, c.alpha.toDouble())
-    val part = c.copy(alpha = c.alpha / n)
-    for (q in ThemeIgor.paliersCloche(n)) {
-        val g = flou / 2 * q.toFloat() + etalement
-        val l = size.width + 2 * g; val h = size.height + 2 * g
-        if (l > 0f && h > 0f) drawRoundRect(part, Offset(dx - g, dy - g), Size(l, h), CornerRadius((rayon + g).coerceAtLeast(0f)))
+    val retrait = -etalement
+    val x0 = kotlin.math.round(dx + retrait); val y0 = kotlin.math.round(dy + retrait)
+    val x1 = kotlin.math.round(dx + size.width - retrait); val y1 = kotlin.math.round(dy + size.height - retrait)
+    if (x1 <= x0 || y1 <= y0) return
+    val demi = minOf(x1 - x0, y1 - y0) / 2f
+    val f = kotlin.math.round(flou.coerceAtLeast(1f))
+    val sigma = f / 2
+    val m = kotlin.math.floor(maxOf(rayon - retrait, f).coerceAtMost(demi)).coerceAtLeast(0f)
+    fun plein(demiCote: Float) = 1f - 2f * partOmbre(demiCote, sigma)
+    val force = c.alpha * plein((x1 - x0) / 2f) * plein((y1 - y0) / 2f)
+    val n = 18
+    val arrets = Array(n + 1) { i ->
+        val d = -m + (m + f) * i / n
+        (i.toFloat() / n) to c.copy(alpha = if (i == n) 0f else (force * partOmbre(d, sigma)).coerceIn(0f, 1f))
     }
+    val ix0 = x0 + m; val iy0 = y0 + m; val ix1 = x1 - m; val iy1 = y1 - m
+    val t = m + f
+    if (ix1 > ix0 && iy1 > iy0) drawRect(arrets[0].second, Offset(ix0, iy0), Size(ix1 - ix0, iy1 - iy0))
+    if (ix1 > ix0) {
+        drawRect(Brush.verticalGradient(*arrets, startY = iy0, endY = iy0 - t), Offset(ix0, iy0 - t), Size(ix1 - ix0, t))
+        drawRect(Brush.verticalGradient(*arrets, startY = iy1, endY = iy1 + t), Offset(ix0, iy1), Size(ix1 - ix0, t))
+    }
+    if (iy1 > iy0) {
+        drawRect(Brush.horizontalGradient(*arrets, startX = ix0, endX = ix0 - t), Offset(ix0 - t, iy0), Size(t, iy1 - iy0))
+        drawRect(Brush.horizontalGradient(*arrets, startX = ix1, endX = ix1 + t), Offset(ix1, iy0), Size(t, iy1 - iy0))
+    }
+    for ((cx, gx) in listOf(ix0 to ix0 - t, ix1 to ix1)) for ((cy, gy) in listOf(iy0 to iy0 - t, iy1 to iy1))
+        drawRect(Brush.radialGradient(*arrets, center = Offset(cx, cy), radius = t), Offset(gx, gy), Size(t, t))
 }
 
 /** Le contour arrondi d'une pièce, décalé de [dy] et rentré de [rentre]. */
@@ -412,10 +454,17 @@ fun DrawScope.fondSousBordure(pinceau: Brush, rayon: Float) {
  * Une pièce en relief aux cotes exactes du croquis 175, quelle que soit sa taille : les deux ombres ([doux] : les
  * courtes), le dégradé à 145°, et le [filet] d'un point posé dessus (« border » du croquis ; null : sans filet).
  */
-fun Modifier.relief(rayon: Dp = RAYON_CARTE, doux: Boolean = false, filet: Color? = null, fond: Brush? = null): Modifier {
+fun Modifier.relief(
+    rayon: Dp = RAYON_CARTE, doux: Boolean = false, filet: Color? = null, fond: Brush? = null,
+    /** Un fond translucide : comme en CSS, les ombres ne passent pas sous la pièce (elles se verraient à travers). */
+    translucide: Boolean = false,
+): Modifier {
     val forme = RoundedCornerShape(rayon)
     val pinceau = fond ?: degradeCss(145f, BOSSE)
-    return drawBehind { ombresRelief(rayon.toPx().coerceAtMost(size.minDimension / 2), doux) }
+    return drawBehind {
+        val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+        if (translucide) clipPath(contourArrondi(r), ClipOp.Difference) { ombresRelief(r, doux) } else ombresRelief(r, doux)
+    }
         .clip(forme).drawBehind { fondSousBordure(pinceau, rayon.toPx().coerceAtMost(size.minDimension / 2)) }
         .then(if (filet != null) Modifier.border(1.dp, filet, forme) else Modifier)
 }
@@ -557,7 +606,7 @@ fun Ligne(
                 Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (pastille) Pastille(couleurValeur, 7.dp, Modifier.padding(end = 7.dp))
                     if (mot.isNotEmpty()) Texte(mot, 15, couleurValeur, lignes = 1)
-                    if (chevron) PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 17.dp, Modifier.padding(start = if (mot.isEmpty()) 0.dp else 7.dp), trait = 2.1f)
+                    if (chevron) PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 17.dp, Modifier.padding(start = if (mot.isEmpty()) 0.dp else 7.dp).offset(y = 1.dp), trait = 2.1f)
                 }
             }
         }

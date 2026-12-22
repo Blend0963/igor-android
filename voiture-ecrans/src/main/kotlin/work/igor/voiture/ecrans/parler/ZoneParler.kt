@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -119,6 +120,17 @@ fun ZoneParler(
         val fond = if (sorte == SorteZone.Repond) Matiere.Autoradio.bosse
             else Brush.verticalGradient(listOf(melange(k, FOND_ZONE, 0.30f), melange(k, FOND_ZONE, 0.14f)))
         val annule = S.appui(sorte) == AppuiZone.Annuler
+        // Dans l'hôte, la lueur est dessinée par lui, sous les cartes ; seule (une capture), la zone la dessine elle-même.
+        val halo = work.igor.voiture.ecrans.LocalHaloParler.current
+        if (halo != null) {
+            androidx.compose.runtime.SideEffect { halo.couleur = if (sorte == SorteZone.Repond) null else k; halo.opacite = { opacite.value }
+                // La réponse sur un rang est plus haute que les lanceurs : la page lui laisse la place (croquis 175), au lieu d'être recouverte.
+                val cible = S.hauteurZone(sorte, lignes, ctx.manoeuvreProche, boutons)
+                // Elle suit la hauteur animée de la zone : la page remonte du même pas qu'elle.
+                halo.reserve = if (sorte == SorteZone.Repond && cible == S.RANGEE_REPONSE) (haut - S.RANGEE.dp).coerceIn(0.dp, (S.RANGEE_REPONSE - S.RANGEE).dp) else 0.dp
+            }
+            androidx.compose.runtime.DisposableEffect(halo) { onDispose { halo.couleur = null; halo.zone = null; halo.reserve = 0.dp } }
+        }
         Box(
             Modifier.width(lerp(tuile, maxWidth, etire.value.coerceAtLeast(0f))).height(haut)
                 .graphicsLayer { alpha = opacite.value }
@@ -126,7 +138,8 @@ fun ZoneParler(
                 // lueur qui monte de la zone (18 au-dessus, en cloche, sans flou), le verre teinté, son liseré (75 %) et un reflet en haut.
                 .then(
                     if (sorte == SorteZone.Repond) Modifier.relief(20.dp, filet = k.copy(alpha = 0.6f))
-                    else Modifier.lueur(k.copy(alpha = 0.55f), 20.dp, flou = 40.dp, dy = (-18).dp, etalement = (-18).dp)
+                    else (if (halo != null) Modifier.onGloballyPositioned { halo.zone = it; halo.tic++ }
+                        else Modifier.lueur(k.copy(alpha = 0.55f), 20.dp, flou = 40.dp, dy = (-18).dp, etalement = (-18).dp))
                         .clip(forme).background(fond).border(1.dp, k.copy(alpha = 0.75f), forme).padding(1.dp).refletHaut(19.dp, Color.White.copy(alpha = 0.12f)),
                 )
                 // Le doigt sur la zone pendant l'écoute ou la réflexion : annulé ; pendant la réponse, rien.
@@ -159,7 +172,8 @@ private val ROUGE_MOT = Color(0xFFFF9AA0)
 private fun Rang(onArreter: () -> Unit, stop: Boolean = false, contenu: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         contenu()
-        BoutonArreter(onArreter, Modifier.padding(start = 10.dp).height(S.STOP_H.dp), stop)
+        // « .c-zi » : 16 entre deux blocs, boutons compris.
+        BoutonArreter(onArreter, Modifier.padding(start = 16.dp).height(S.STOP_H.dp), stop)
     }
 }
 
@@ -167,7 +181,7 @@ private fun Rang(onArreter: () -> Unit, stop: Boolean = false, contenu: @Composa
 @Composable
 private fun BoutonArreter(onArreter: () -> Unit, modifier: Modifier, stop: Boolean = false) {
     Row(
-        modifier.pleinRouge(32.dp).cible("Arrêter", onClick = onArreter).padding(horizontal = 26.dp),
+        modifier.pleinRouge(32.dp).cible("Arrêter", onClick = onArreter).padding(horizontal = 27.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (stop) work.igor.voiture.ecrans.route.PictoTrace(work.igor.voiture.ecrans.route.TracesRoute.STOP, Color.White, 22.dp)
@@ -181,7 +195,7 @@ private fun BoutonArreter(onArreter: () -> Unit, modifier: Modifier, stop: Boole
 private fun RowScope.Bouton(nom: String, actif: Boolean = true, serre: Boolean = false, picto: @Composable (Color) -> Unit, onClick: () -> Unit) {
     val k = if (actif) Couleurs.texte else Couleurs.sourd
     Row(
-        Modifier.padding(start = 10.dp).height(S.STOP_H.dp).verreBouton(32.dp).cible(nom, actif, onClick).padding(horizontal = if (serre) 18.dp else 26.dp),
+        Modifier.padding(start = 16.dp).height(S.STOP_H.dp).verreBouton(32.dp).cible(nom, actif, onClick).padding(horizontal = if (serre) 19.dp else 27.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         picto(k)

@@ -102,7 +102,7 @@ private fun BoutonCarnet(nom: String, icone: Icone, modifier: Modifier, chevron:
     Row(modifier.verreBouton().cible(nom, onClick = onClick).padding(horizontal = 17.dp), verticalAlignment = Alignment.CenterVertically) {
         Picto(icone, Couleurs.pale, 24.dp)
         Text(nom, Modifier.weight(1f).padding(start = 13.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(16, Couleurs.texte, FontWeight.Medium).copy(fontSize = 16.5.sp))
-        if (chevron) PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.sourd, 18.dp, trait = 2.1f)
+        if (chevron) PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 18.dp, trait = 2.1f)
     }
 }
 
@@ -128,7 +128,7 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
             if (prochaine != null) {
                 val k = Couleurs.de(Regles.niveau(prochaine.etat))
                 Text("prochaine :", Modifier.padding(end = 6.dp), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
-                Text(habilleNombres("${prochaine.nom} · ${Regles.resteEcheance(prochaine)}"), maxLines = 1, softWrap = false, style = styleTexte(13, k).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
+                Text(habilleNombres("${prochaine.nom} · ${Regles.resteEcheance(prochaine)}", tabulaire = true), maxLines = 1, softWrap = false, style = styleTexte(13, k).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
             }
         }
         // Le kilométrage vivant : celui du carnet, plus ce que l'autoradio a roulé depuis (KmVivant).
@@ -158,9 +158,9 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
                         Box(
                             Modifier.size(28.dp).clip(CircleShape).background(if (pleine) k else Matiere.Igor.creux).border(2.dp, k, CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { Text("${i + 1}", maxLines = 1, style = styleChiffre(14, if (pleine) Color(0xFF10201A) else k, FontWeight.Medium).copy(letterSpacing = 0.sp)) }
+                        ) { Text("${i + 1}", maxLines = 1, style = styleChiffre(14, if (pleine) Color(0xFF10201A) else k, FontWeight.Medium, tabulaire = false).copy(letterSpacing = 0.sp)) }
                         Text(e.nom, Modifier.padding(top = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(16, Couleurs.texte, FontWeight.Medium).copy(fontSize = 16.5.sp, lineHeight = 20.sp))
-                        Text(habilleUnites(Regles.resteEcheance(e)), maxLines = 2, overflow = TextOverflow.Ellipsis, style = styleChiffre(16, if (e.etat == EtatEcheance.Ok) Couleurs.pale else k, FontWeight.Normal).copy(letterSpacing = 0.sp))
+                        Text(habilleUnites(Regles.resteEcheance(e)), maxLines = 2, overflow = TextOverflow.Ellipsis, style = styleChiffre(16, if (e.etat == EtatEcheance.Ok) Couleurs.pale else k, FontWeight.Normal, tabulaire = false).copy(letterSpacing = 0.sp))
                     }
                 }
             }
@@ -207,7 +207,7 @@ private fun Carburant(c: CarnetVu, modifier: Modifier) {
                                 val ce = i == mois.lastIndex
                                 val fond = if (ce) Brush.verticalGradient(listOf(Couleurs.ambre, Couleurs.ambre))
                                     else Brush.verticalGradient(listOf(Couleurs.texte.copy(alpha = 0.5f), Couleurs.texte.copy(alpha = 0.22f)))
-                                if (m.eur >= 1) Text("${Textes.nombre(m.eur)} €", Modifier.padding(bottom = 4.dp), maxLines = 1, softWrap = false, style = styleChiffre(12, Couleurs.pale, FontWeight.Normal).copy(fontSize = 12.5.sp, letterSpacing = 0.sp))
+                                if (m.eur >= 1) Text("${Textes.nombre(m.eur)} €", Modifier.padding(bottom = 4.dp), maxLines = 1, softWrap = false, style = styleChiffre(12, Couleurs.pale, FontWeight.Normal, tabulaire = false).copy(fontSize = 12.5.sp, letterSpacing = 0.sp))
                                 if (part > 0.03f) Box(Modifier.fillMaxWidth().weight(part).clip(RoundedCornerShape(5.dp, 5.dp, 2.dp, 2.dp)).background(fond))
                                 else Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(fond))
                             }
@@ -223,10 +223,10 @@ private fun Carburant(c: CarnetVu, modifier: Modifier) {
                     // « .d-ln + .d-ln » : le filet est pris sur le haut de la ligne (46 tout compris).
                     val filet = if (i > 0) Modifier.drawBehind { drawRect(Teintes.lisere, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) } else Modifier
                     Row(Modifier.fillMaxWidth().height(46.dp).then(filet), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(habilleNombres("${Textes.jourDe(p.date)} · ${Textes.nombre(p.litres, 1)} L"), maxLines = 1, softWrap = false, style = styleTexte(16))
+                        Text(habilleNombres("${Textes.jourDe(p.date)} · ${Textes.nombre(p.litres, 1)} L", tabulaire = true), maxLines = 1, softWrap = false, style = styleTexte(16))
                         Text(
                             buildAnnotatedString { append(Textes.nombre(p.eur, 2)); withStyle(SpanStyle(color = Couleurs.pale, fontSize = 13.sp, fontFamily = Lettres.barlow)) { append(" €") } },
-                            maxLines = 1, softWrap = false, style = styleChiffre(18, Couleurs.texte, FontWeight.Normal).copy(letterSpacing = 0.sp),
+                            maxLines = 1, softWrap = false, style = styleChiffre(18, Couleurs.texte, FontWeight.Normal, tabulaire = false).copy(letterSpacing = 0.sp),
                         )
                     }
                 }

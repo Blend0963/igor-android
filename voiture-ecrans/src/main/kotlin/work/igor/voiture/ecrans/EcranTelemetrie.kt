@@ -100,11 +100,11 @@ internal fun EcranTelemetrie(v: Vue) {
                     val puissance = Regles.puissance(e, moteur)
                     Canvas(Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp)) { courbeMoteur(moteur, regime, puissance) }
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val st = styleTexte(13, Couleurs.pale)
+                        val st = styleTexte(13, Couleurs.pale).copy(fontSize = 12.5.sp, lineHeight = 15.625.sp)
                         Pastille(Couleurs.vert, 7.dp, modifier = Modifier.padding(end = 6.dp))
-                        Text(habilleNombres("${moteur.chevaux} ch à ${Textes.entier(moteur.regimePuissance)}"), maxLines = 1, softWrap = false, style = st)
+                        Text(habilleNombres("${moteur.chevaux} ch à ${Textes.entier(moteur.regimePuissance)}", tabulaire = true, couleur = Couleurs.texte, taille = 12.5f), maxLines = 1, softWrap = false, style = st)
                         Pastille(Couleurs.violet, 7.dp, modifier = Modifier.padding(start = 14.dp, end = 6.dp))
-                        Text(habilleNombres("${moteur.coupleNm} N·m dès ${Textes.entier(moteur.regimeCouple)}"), maxLines = 1, softWrap = false, style = st)
+                        Text(habilleNombres("${moteur.coupleNm} N·m dès ${Textes.entier(moteur.regimeCouple)}", tabulaire = true, couleur = Couleurs.texte, taille = 12.5f), maxLines = 1, softWrap = false, style = st)
                     }
                 }
             }
@@ -171,7 +171,7 @@ private fun Tableau(titre: String, modifier: Modifier, vararg lignes: Pair<Strin
                         append(valeur)
                         if (unite.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale, fontSize = 13.sp, fontFamily = Lettres.barlow)) { append(" $unite") }
                     },
-                    maxLines = 1, softWrap = false, style = styleChiffre(18, Couleurs.texte, FontWeight.Normal).copy(letterSpacing = 0.sp),
+                    maxLines = 1, softWrap = false, style = styleChiffre(18, Couleurs.texte, FontWeight.Normal, tabulaire = false).copy(letterSpacing = 0.sp),
                 )
             }
         }

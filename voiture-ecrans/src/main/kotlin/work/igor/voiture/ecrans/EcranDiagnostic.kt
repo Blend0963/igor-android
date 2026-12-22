@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,9 +53,10 @@ internal fun EcranDiagnostic(v: Vue) {
                 // Le compte et son total d'un seul trait (« 4/4 ») : pas de point perdu entre les deux.
                 Chiffre(androidx.compose.ui.text.buildAnnotatedString {
                     append("${bilan.bons}")
-                    pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 31.sp, color = encre.copy(alpha = 0.6f), letterSpacing = (-0.62f).sp))
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 31.sp, color = encre.copy(alpha = 0.6f), letterSpacing = (-1f).sp))
                     append("/${bilan.total}")
-                }, 50, encre)
+                // Le compte tient dans les 60 du croquis, quelle que soit la largeur de ses chiffres : le titre commence à 115.
+                }, 50, encre, modifier = Modifier.width(60.dp).wrapContentWidth(Alignment.Start, unbounded = true))
                 Column(Modifier.padding(start = 20.dp)) {
                     Text(bilan.titre, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(24).copy(lineHeight = 29.sp))
                     Text(bilan.sousTitre, Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(14, Couleurs.pale).copy(lineHeight = 17.5.sp))
@@ -129,7 +132,7 @@ private fun CarteDefauts(v: Vue, modifier: Modifier) {
             for (c in enAttente) Code(c, "en attente", Couleurs.ambre, "Ignorer") { v.geste(GesteAutoradio.IgnorerCode(c.code, true)) }
             val connus = (d.codes + d.enAttente).filter { it.code in ignores }.distinctBy { it.code }
             if (connus.isNotEmpty()) {
-                Etiquette("Connus · ignorés", modifier = Modifier.padding(top = 12.dp))
+                Etiquette("Connus · ignorés", modifier = Modifier.padding(top = 12.dp).offset(y = 2.dp))
                 for (c in connus) {
                     val depuis = v.reglages.ignores.firstOrNull { it.code == c.code }?.depuis
                     val suite = if (depuis != null) "ignoré depuis le ${Textes.jour(depuis, v.zone)}" else "ignoré"
@@ -146,14 +149,14 @@ private fun Code(c: CodeDefaut, suite: String, k: Color, bouton: String, onClick
     Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(HAUTEUR_BOUTON), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.code, Modifier.alignByBaseline(), maxLines = 1, softWrap = false, style = styleChiffre(19, Couleurs.texte, FontWeight.Medium).copy(letterSpacing = 0.sp, lineHeight = 23.sp))
+                Text(c.code, Modifier.alignByBaseline(), maxLines = 1, softWrap = false, style = styleChiffre(19, Couleurs.texte, FontWeight.Medium, tabulaire = false).copy(letterSpacing = 0.sp, lineHeight = 23.sp))
                 Text(suite, Modifier.alignByBaseline().padding(start = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, k).copy(fontSize = 13.5.sp))
             }
             if (c.description.isNotBlank()) Text(c.description, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(14, Couleurs.pale).copy(lineHeight = 17.5.sp))
         }
         // « .d-df .d-b » : un bouton de 64, 20 de marge, le mot en 15,5.
         Box(Modifier.height(HAUTEUR_BOUTON).verreBouton().cible(bouton, onClick = onClick).padding(horizontal = 21.dp), contentAlignment = Alignment.Center) {
-            Text(bouton, maxLines = 1, softWrap = false, style = styleTexte(15, poids = FontWeight.Medium).copy(fontSize = 15.5.sp))
+            Text(bouton, Modifier.offset(y = 1.dp), maxLines = 1, softWrap = false, style = styleTexte(15, poids = FontWeight.Medium).copy(fontSize = 15.5.sp))
         }
     }
 }

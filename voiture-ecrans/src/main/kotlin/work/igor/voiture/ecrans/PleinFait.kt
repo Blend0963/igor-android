@@ -157,9 +157,9 @@ internal fun PavePlein(v: Vue, s: SaisiePlein, chercheur: ChercheurLieux?, carbu
             }
             val total = litres?.let { ReglesPlein.total(it, prix) }
             // « .d-tot » : l'étiquette, puis le total en Rubik 38 et son « € » en petit.
-            if (total != null) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 18.dp), verticalAlignment = Alignment.Bottom) {
+            if (total != null) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 20.dp), verticalAlignment = Alignment.Bottom) {
                 Etiquette("Total", modifier = Modifier.alignByBaseline())
-                Chiffre(Textes.nombre(total, 2), 38, modifier = Modifier.alignByBaseline().padding(start = 14.dp), interligne = 1.185f)
+                Chiffre(Textes.nombre(total, 2), 38, modifier = Modifier.alignByBaseline().padding(start = 14.dp), interligne = 1.185f, tabulaire = false)
                 Text("€", Modifier.alignByBaseline().padding(start = 5.dp), maxLines = 1, style = styleChiffre(20, Couleurs.pale))
             } else Texte("Les litres et le compteur suffisent ; le prix est facultatif.", 15, Couleurs.sourd, modifier = Modifier.padding(top = 10.dp), lignes = 1)
             Spacer(Modifier.weight(1f))
@@ -206,7 +206,7 @@ private fun Champ(v: Vue, c: ChampPlein, nom: String, valeur: String, unite: Str
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Texte(nom, 17, if (choisi) Couleurs.texte else Couleurs.pale, modifier = Modifier.weight(1f), lignes = 1)
-        Text(if (valeur.isEmpty()) Textes.VIDE else valeur, maxLines = 1, softWrap = false, style = styleChiffre(30, if (faux) Couleurs.rouge else Couleurs.texte).copy(letterSpacing = (-0.3f).sp))
+        Text(if (valeur.isEmpty()) Textes.VIDE else valeur, maxLines = 1, softWrap = false, style = styleChiffre(30, if (faux) Couleurs.rouge else Couleurs.texte, tabulaire = false).copy(letterSpacing = (-0.3f).sp))
         if (choisi) Box(Modifier.padding(start = 3.dp).size(width = 2.dp, height = 28.dp).background(Couleurs.ambre))
         Texte(unite, 14, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(start = 7.dp).width(34.dp))
     }

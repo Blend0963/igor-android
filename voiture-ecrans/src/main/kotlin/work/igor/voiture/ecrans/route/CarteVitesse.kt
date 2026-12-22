@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -208,7 +209,7 @@ private fun CaseRapport(e: Engage, conseil: Conseil?, etroite: Boolean = false) 
             },
             maxLines = 1, style = TextStyle(color = Couleurs.texte, fontSize = 20.sp, fontFamily = Lettres.rubik, lineHeight = 20.sp, lineHeightStyle = work.igor.voiture.ecrans.INTERLIGNE_CSS, textAlign = TextAlign.Center),
         )
-        Texte("rapport", 11, k ?: Couleurs.sourd, lignes = 1, centre = true)
+        Texte("rapport", 11, k ?: Couleurs.sourd, lignes = 1, centre = true, modifier = Modifier.offset(y = (-2).dp))
     }
 }
 
@@ -226,7 +227,7 @@ internal fun BarreRegime(regime: Double?, modifier: Modifier = Modifier) {
                 drawRect(couleurPave(i, Regles.pavesRegime(r.value.toDouble())))
                 // `--gorge-fine` : une ombre d'un point en haut et à gauche, un filet de lumière en bas et à droite.
                 val u = 1.dp.toPx()
-                drawRect(Color.Black.copy(alpha = 0.35f), size = Size(size.width, u)); drawRect(Color.Black.copy(alpha = 0.35f), size = Size(u, size.height))
+                drawRect(Color.Black.copy(alpha = 0.52f), size = Size(size.width, u)); drawRect(Color.Black.copy(alpha = 0.52f), size = Size(u, size.height))
                 drawRect(Color.Black.copy(alpha = 0.12f), Offset(u, u), Size(size.width - u, u)); drawRect(Color.Black.copy(alpha = 0.12f), Offset(u, 2 * u), Size(u, size.height - 2 * u))
                 drawRect(Color.White.copy(alpha = 0.05f), Offset(0f, size.height - u), Size(size.width, u)); drawRect(Color.White.copy(alpha = 0.05f), Offset(size.width - u, 0f), Size(u, size.height - u))
             })

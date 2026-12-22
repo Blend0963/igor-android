@@ -168,7 +168,10 @@ fun HoteAutoradio(
         onFin = { mot -> if (mot != null) motParler = mot },
     )
     Planche {
-      CompositionLocalProvider(LocalVitre provides laVitre, LocalContexteEcoute provides contexte, LocalMotParler provides motParler) {
+      val halo = remember { HaloParler() }
+      CompositionLocalProvider(LocalVitre provides laVitre, LocalContexteEcoute provides contexte, LocalMotParler provides motParler, LocalHaloParler provides halo) {
+        // La lueur de la zone d'écoute, sous les cartes de la page (croquis 175) : elle ne se voit qu'entre elles.
+        Box(Modifier.fillMaxSize().haloParler(halo))
         // Croquis 172 : le bandeau fait 58 de haut, son liseré compris. Ses cibles gardent 60 (48 dp sur l'écran le plus
         // serré) : il est posé par-dessus la page, dont il recouvre deux points de marge vide.
         Box(Modifier.fillMaxSize().padding(top = HAUTEUR_BANDEAU)) {

@@ -109,9 +109,9 @@ internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: St
                 Text("DEVANT VOUS", maxLines = 1, softWrap = false, style = styleEtiquette(Couleurs.texte))
                 Text(
                     work.igor.voiture.ecrans.habilleMesuresFrise(vue.enTete),
-                    Modifier.weight(1f).padding(start = 7.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow), overflow = TextOverflow.Ellipsis,
+                    Modifier.weight(1f).padding(start = 7.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow, letterSpacing = 0.135.sp), overflow = TextOverflow.Ellipsis,
                 )
-                Text(if (legende) "légende" else "touchez un point", Modifier.padding(start = 10.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow))
+                Text(if (legende) "légende" else "touchez un point", Modifier.padding(start = 10.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow, letterSpacing = 0.135.sp))
                 Box(
                     Modifier.padding(start = 6.dp).size(22.dp).clip(CircleShape).background(if (legende) Couleurs.texte else Color.Transparent).border(1.dp, Teintes.lisere, CircleShape),
                     contentAlignment = Alignment.Center,

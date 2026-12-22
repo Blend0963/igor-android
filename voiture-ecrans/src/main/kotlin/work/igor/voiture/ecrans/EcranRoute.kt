@@ -30,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,8 +98,16 @@ import work.igor.commun.guidage.frise.Vignettes
 @Composable
 internal fun EcranRoute(v: Vue, r: RouteVue) {
     val horsLigne = r.horsLigne ?: if (v.lien != EtatLien.EnDirect) VueHorsLigne(appaire = v.lien != EtatLien.NonAppaire) else null
+    // Quand Igor répond sur un rang, sa zone dépasse la rangée des lanceurs : les cartes remontent d'autant. La réserve
+    // est lue à la mise en page (pas à la composition) : elle vaut dès la première image.
+    val halo = LocalHaloParler.current
+    val retire = Modifier.layout { m, c ->
+        val r = (halo?.reserve ?: 0.dp).roundToPx().coerceAtMost(c.maxHeight / 2)
+        val p = m.measure(c.copy(minHeight = (c.minHeight - r).coerceAtLeast(0), maxHeight = c.maxHeight - r))
+        layout(p.width, p.height + r) { p.place(0, 0) }
+    }
     Column(Modifier.fillMaxSize().padding(MARGE_ECRAN), verticalArrangement = Arrangement.spacedBy(MARGE_ECRAN)) {
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().weight(1f).then(retire), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.width(GAUCHE).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val vitesse = CarteVitesseRegles.vue(v.voiture, r.guidage.limite, r.rapport, r.conseil, r.conso, r.moyenne)
                 CarteVitesse(vitesse, Modifier.fillMaxWidth()) { v.geste(GesteAutoradio.DemarrerLecture) }
@@ -220,11 +230,12 @@ private fun OuAllons(v: Vue, r: RouteVue, modifier: Modifier) {
         Text("Où allons-nous ?", Modifier.padding(top = 2.dp), maxLines = 1, style = styleTexte(21).copy(lineHeight = 25.2.sp))
         Row(
             Modifier.padding(top = 14.dp).fillMaxWidth().height(HAUTEUR_BOUTON).verreBouton(32.dp)
-                .cible("Chercher une adresse") { v.etat.ouvreChercher(SorteRecherche.Destination) }.padding(horizontal = 17.dp),
+                .cible("Chercher une adresse") { v.etat.ouvreChercher(SorteRecherche.Destination) }.padding(start = 17.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PictoTrace(TracesRoute.CHERCHER, Couleurs.texte, 22.dp)
-            Text("Chercher une adresse", Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(15, Couleurs.pale).copy(fontSize = 15.5.sp))
+            // Comme au croquis, le texte entier mord sur le retrait de droite plutôt que d'être coupé.
+            Text("Chercher une adresse", Modifier.padding(start = 10.dp), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, style = styleTexte(15, Couleurs.pale).copy(fontSize = 15.5.sp))
         }
         val favoris = r.boutons.boutons.filter { it.bouton == Bouton.Maison || it.bouton == Bouton.Travail }
         if (favoris.isNotEmpty()) Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -263,7 +274,7 @@ private fun OuAllons(v: Vue, r: RouteVue, modifier: Modifier) {
                     append(if (i > 0) dit.substring(0, i) else dit)
                     if (i > 0) withStyle(SpanStyle(color = Couleurs.pale)) { append(dit.substring(i)) }
                 },
-                Modifier.padding(top = 14.dp, start = 2.dp, end = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                Modifier.padding(top = 13.dp, start = 2.dp, end = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 style = styleTexte(14, Couleurs.sourd).copy(lineHeight = 19.6.sp),
             )
         }
@@ -414,11 +425,13 @@ private fun CarteTrajet(v: Vue, r: RouteVue, modifier: Modifier) {
 }
 
 /** Les nombres d'une phrase (« 8 800 ») en Rubik, le reste en Barlow. */
-internal fun habilleNombres(t: String): AnnotatedString = buildAnnotatedString {
+internal fun habilleNombres(t: String, tabulaire: Boolean = false, couleur: Color = Color.Unspecified, taille: Float? = null): AnnotatedString = buildAnnotatedString {
     var i = 0
+    // [tabulaire] : les « .d-v » du croquis 175 (chiffres de même largeur) ; ailleurs la largeur naturelle.
+    val nombre = SpanStyle(color = couleur, fontFamily = Lettres.rubik, fontFeatureSettings = if (tabulaire) "tnum" else null, fontSize = taille?.sp ?: androidx.compose.ui.unit.TextUnit.Unspecified)
     for (m in NOMBRE.findAll(t)) {
         append(t.substring(i, m.range.first))
-        withStyle(SpanStyle(fontFamily = Lettres.rubik)) { append(m.value) }
+        withStyle(nombre) { append(m.value) }
         i = m.range.last + 1
     }
     append(t.substring(i))

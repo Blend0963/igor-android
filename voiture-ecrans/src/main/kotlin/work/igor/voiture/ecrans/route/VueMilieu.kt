@@ -284,7 +284,7 @@ internal fun Croisiere(c: CroisiereVue, modifier: Modifier = Modifier) {
                     withStyle(SpanStyle(color = Couleurs.vert, fontFamily = Lettres.rubik, fontSize = 15.sp)) { append(m.texte) }
                     append(" ${m.unite.mot}")
                 },
-                Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 5.dp), maxLines = 1, style = styleTexte(12, Couleurs.pale).copy(fontSize = 12.5.sp),
+                Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 7.dp), maxLines = 1, style = styleTexte(12, Couleurs.pale).copy(fontSize = 12.5.sp),
             )
         }
         Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

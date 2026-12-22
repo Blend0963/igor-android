@@ -131,7 +131,7 @@ private fun GrandeTuile(nom: String, modifier: Modifier, icone: Icone?, detail: 
                 Texte(detail, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp))
             }
         }
-        PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.sourd, 22.dp, Modifier.align(Alignment.TopEnd).padding(end = 19.dp, top = 25.dp), trait = 1.9f)
+        PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 22.dp, Modifier.align(Alignment.TopEnd).padding(end = 19.dp, top = 25.dp), trait = 1.9f)
     }
 }
 

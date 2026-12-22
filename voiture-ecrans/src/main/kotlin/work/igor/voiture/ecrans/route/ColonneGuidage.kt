@@ -140,11 +140,23 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
             // Croquis 170, V2b : seule la manœuvre (virage et voies) reste nette pendant « Parler à Igor » ; le reste passe
             // sous la vitre. Croquis 172 : les quatre cases tiennent le bas de la carte ; l'étape, la note et la plaque
             // prennent la place qui reste entre les deux (rien si la carte est pleine, comme avant).
-            Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().sousVitre()) {
-                Column(Modifier.padding(top = 5.dp).wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // Une ligne qui n'entre pas tout entière ne se montre pas : jamais de plaque ni de texte rogné à mi-hauteur.
+            androidx.compose.ui.layout.Layout(
+                content = {
                     vue.etape?.let { LigneEtape(it) }
                     vue.degrade?.let { Texte(it.note, 13, Couleurs.ambre, lignes = 2) }
                     vue.plaque?.let { Plaques(it) }
+                },
+                modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds().sousVitre(),
+            ) { mesurables, c ->
+                val ecart = 5.dp.roundToPx()
+                val places = mesurables.map { it.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)) }
+                layout(c.maxWidth, c.maxHeight) {
+                    var y = ecart
+                    for (p in places) {
+                        if (y + p.height > c.maxHeight) break
+                        p.place(0, y); y += p.height + ecart
+                    }
                 }
             }
             Box(Modifier.fillMaxWidth().sousVitre()) { GrilleArrivee(arrivee) }

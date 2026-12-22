@@ -92,7 +92,8 @@ fun OeilIgor(s: SortieIgor, taille: Dp = 26.dp, onTouche: (() -> Unit)? = null) 
         // Quand Igor parle : les deux ondes autour de l'œil, dessinées en débord (elles ne poussent pas « Igor » à côté).
         Box(Modifier.drawBehind {
             if (s.parle) {
-                val r = taille.toPx() * 1.7f / 2
+                // 1,48 fois l'œil : l'onde du dehors s'arrête à 3 dp du mot « Igor » (10 entre l'œil et lui).
+                val r = taille.toPx() * 1.48f / 2
                 drawCircle(Couleurs.rouge.copy(alpha = 0.25f), radius = r * 0.98f, style = Stroke(r * 0.06f))
                 drawCircle(Couleurs.rouge.copy(alpha = 0.5f), radius = r * 0.8f, style = Stroke(r * 0.06f))
             }
@@ -207,7 +208,7 @@ fun EncartIgor(m: MessageIgor, reste: Float?, modifier: Modifier = Modifier, onA
 private fun ActionEncart(a: ActionIgor, k: Color, principale: Boolean, modifier: Modifier, onClick: () -> Unit) {
     // « .c-enc .c-b » au croquis 175 : le relief d'un bouton ; la principale teintée (14 %) et liserée de la couleur de l'urgence.
     val forme = RoundedCornerShape(32.dp)
-    val fond = if (principale) Modifier.relief(32.dp, filet = k.copy(alpha = 0.5f), fond = androidx.compose.ui.graphics.SolidColor(k.copy(alpha = 0.14f))) else Modifier.verreBouton(32.dp)
+    val fond = if (principale) Modifier.relief(32.dp, filet = k.copy(alpha = 0.5f), fond = androidx.compose.ui.graphics.SolidColor(k.copy(alpha = 0.14f)), translucide = true) else Modifier.verreBouton(32.dp)
     val texte = if (principale) k else Couleurs.texte
     Row(
         modifier.height(HAUTEUR_BOUTON).then(fond).cible(a.libelle, onClick = onClick).padding(horizontal = 15.dp),
