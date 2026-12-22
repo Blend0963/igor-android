@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.creux
 import work.igor.theme.verre
 import work.igor.frise.*
 
@@ -97,11 +98,9 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
     val virage = vue.virage
     if (vue.etat != EtatColonne.Arrivee && virage == null) return
     val degrade = vue.degrade != null
-    val forme = RoundedCornerShape(RAYON_CARTE)
-    // « .c-man » du croquis 172 : du verre, 13 en haut, 14 sur les côtés et en bas.
+    // « .c-man » : un relief (croquis 175), 13 en haut, 14 sur les côtés et en bas ; guidage dégradé : du verre ambre.
     Column(
-        modifier.verre(RAYON_CARTE)
-            .let { if (degrade) it.border(1.5.dp, Couleurs.ambre.copy(alpha = 0.7f), forme) else it }
+        modifier.verre(RAYON_CARTE, allume = if (degrade) Couleurs.ambre else null)
             .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -249,13 +248,13 @@ internal val PLACE_VOIES = 208.dp
 
 /** Les voies : une case par voie, toutes leurs flèches, celles à prendre en [k] ; la largeur suit le nombre de voies, rien n'est coupé. */
 @Composable
-fun Voies(voies: List<VoieFleche>, k: Color = CouleursRoute.arrivee, place: Dp = PLACE_VOIES) = BarreDeVoies(voies, place, k, police = Barlow, caseMax = CASE_COLONNE)
+fun Voies(voies: List<VoieFleche>, k: Color = CouleursRoute.arrivee, place: Dp = PLACE_VOIES) = BarreDeVoies(voies, place, k, police = Barlow, caseMax = CASE_COLONNE, tuiles = true)
 
 /**
- * La case la plus large dans la colonne : 30 dp, soit 36 de haut (croquis 172, planche C) ; cinq voies tiennent
- * dans les 208 dp de la colonne, au-delà la case rétrécit (20 dp au moins), puis les compteurs « ‹ n » / « n › ».
+ * La case la plus large dans la colonne : 38 dp, soit une tuile par voie d'environ 34 × 34 et 36 de haut (croquis 175,
+ * planche C, « .c-vo ») ; cinq voies tiennent dans les 208 dp de la colonne, au-delà la case rétrécit, puis les compteurs.
  */
-internal val CASE_COLONNE = 30.dp
+internal val CASE_COLONNE = 38.dp
 
 /** La grille de quatre cases : arrivée, reste, trafic, destination. */
 @Composable
@@ -277,7 +276,7 @@ fun GrilleArrivee(a: VueArrivee) {
 
 @Composable
 private fun Case(nom: String, modifier: Modifier, contenu: @Composable () -> Unit) {
-    // « .c-c4 div » du croquis 172 : un creux sombre (noir à 22 %), liseré, l'étiquette en petites capitales sourdes.
+    // « .c-c4 div » : un fond sombre (noir à 22 %) liseré, resté tel quel au croquis 175 ; l'étiquette en petites capitales sourdes.
     val forme = RoundedCornerShape(11.dp)
     Column(modifier.clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme).padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 7.dp)) {
         Text(nom.uppercase(), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.sourd, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = 1.365.sp, lineHeight = 12.sp))

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.degrade
 
+import work.igor.theme.verre
 import work.igor.fleches.Manoeuvre
 import work.igor.fleches.couleurDe
 import androidx.compose.foundation.Canvas
@@ -55,7 +56,7 @@ internal fun Trace(trace: String, couleur: Color, taille: Dp, modifier: Modifier
 internal fun BoutonLarge(nom: String, trace: String, k: Color, modifier: Modifier = Modifier, court: String = nom, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Row(
-        modifier.fillMaxWidth().clip(forme).background(Couleurs.teinte(k, 0.14f)).border(1.dp, k.copy(alpha = 0.55f), forme)
+        modifier.fillMaxWidth().verre(12.dp, allume = k)
             .cible(nom, onClick = onClick).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {

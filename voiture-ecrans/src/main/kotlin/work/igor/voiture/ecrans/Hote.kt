@@ -355,6 +355,10 @@ internal fun habilleMesures(t: String): AnnotatedString = buildAnnotatedString {
         i = m.range.last + 1
     }
     append(t.substring(i))
+    // « .c-et » (gap de 7) : chaque mesure est détachée de ses voisins, l'espace qui la touche est élargi de 4.
+    for (m in MESURE.findAll(t)) for (j in listOf(m.range.first - 1, m.range.last + 1)) {
+        if (j in t.indices && t[j] == ' ') addStyle(SpanStyle(letterSpacing = 4.sp), j, j + 1)
+    }
 }
 
 /** L'en-tête de la frise : tous ses nombres (« 27 », « 17:33 », « 9 °C ») en Rubik clair. */
@@ -404,7 +408,7 @@ private fun Voile(nom: String, onFerme: () -> Unit) {
 private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
     Voile("Annuler", onNon)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(540.dp).verre(22.dp).border(1.dp, Couleurs.trait, RoundedCornerShape(22.dp)).padding(24.dp)) {
+        Column(Modifier.width(540.dp).verre(22.dp).padding(24.dp)) {
             Texte(c.titre, 26, poids = FontWeight.Light)
             Texte(c.detail, 16, Couleurs.pale, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -421,7 +425,7 @@ private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
 private fun Refus(message: String, onFerme: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(bottom = 18.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
-            Modifier.clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.ambre, 0.22f)).border(1.dp, Couleurs.ambre.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            Modifier.verre(16.dp, allume = Couleurs.ambre)
                 .cible("Fermer le message", onClick = onFerme).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -435,7 +439,7 @@ private fun Refus(message: String, onFerme: () -> Unit) {
 @Composable
 fun PanneauParler(titre: String, sousTitre: String) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(Couleurs.carte).padding(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 26.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(work.igor.theme.Matiere.Autoradio.bosse).padding(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 26.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Oeil(64.dp)

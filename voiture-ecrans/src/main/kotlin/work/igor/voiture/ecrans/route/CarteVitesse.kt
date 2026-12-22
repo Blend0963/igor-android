@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.Matiere
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -187,11 +188,10 @@ private fun LigneConso(v: VitesseVue) {
 @Composable
 private fun CaseRapport(e: Engage, conseil: Conseil?, etroite: Boolean = false) {
     val k = CarteVitesseRegles.couleur(conseil)
-    val forme = RoundedCornerShape(13.dp)
     val (chiffre, suite) = CarteVitesseRegles.rapport(e)
-    // « .c-rap » du croquis 172 : 54 × 50 (48 de large à côté du panneau), du verre à 4 %, le chiffre en Rubik.
+    // « .c-rap » : 54 × 50 (48 de large à côté du panneau), en relief (croquis 175) ; un conseil : du verre de sa couleur.
     Column(
-        Modifier.width(if (etroite) 48.dp else 54.dp).height(50.dp).clip(forme).background(Color.White.copy(alpha = 0.04f)).border(1.dp, k?.copy(alpha = 0.6f) ?: Couleurs.trait, forme),
+        Modifier.width(if (etroite) 48.dp else 54.dp).height(50.dp).verre(13.dp, allume = k),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Text(
@@ -226,7 +226,7 @@ private fun couleurPave(i: Int, allumes: Int): Color {
     return when {
         i < allumes -> zone ?: Couleurs.vert
         zone != null -> zone.copy(alpha = if (zone == Couleurs.rouge) 0.34f else 0.3f)
-        else -> Color.White.copy(alpha = 0.09f)
+        else -> Matiere.Igor.creux
     }
 }
 

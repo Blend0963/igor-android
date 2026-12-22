@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.igor
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.scale
 import work.igor.theme.verre
 import work.igor.frise.*
 
@@ -134,7 +136,7 @@ private fun Bulle(m: MessageIgor) {
                 val p = Path().apply { moveTo(-8.dp.toPx(), h); lineTo(1.dp.toPx(), h - 7.dp.toPx()); lineTo(1.dp.toPx(), h + 7.dp.toPx()); close() }
                 drawPath(p, k)
             }
-            .clip(forme).background(Couleurs.carte2).border(1.5.dp, k, forme).padding(start = 14.dp, end = 6.dp),
+            .verre(20.dp, allume = k).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PictoIgorDessin(pictoUrgence(m.urgence), k, 20.dp)
@@ -156,7 +158,15 @@ fun EncartIgor(m: MessageIgor, reste: Float?, modifier: Modifier = Modifier, onA
     val k = couleurIgor(m.urgence)
     // « .c-enc » du croquis 172 : le verre allumé de la couleur de l'urgence (halo qui vient du coin, liseré teinté),
     // le titre léger en grand, un seul rang de boutons en pastille, et le filet du délai tout en bas, bord à bord.
-    Column(modifier.verre(RAYON_CARTE, allume = k)) {
+    // Au croquis 175 l'encart garde son fond sombre et son halo du coin (17 % puis 2 %), liseré teinté, dans le relief d'une carte.
+    Column(modifier.verre(RAYON_CARTE).drawBehind {
+        drawRect(Color(0xFF17181A))
+        // « radial-gradient(130% 120% at 0% 0%) » : une ellipse depuis le coin haut gauche.
+        val rx = size.width * 1.3f; val ry = size.height * 1.2f
+        scale(1f, ry / rx, Offset.Zero) {
+            drawRect(Brush.radialGradient(0f to k.copy(alpha = 0.17f), 0.6f to k.copy(alpha = 0.02f), 1f to k.copy(alpha = 0.02f), center = Offset.Zero, radius = rx), size = Size(size.width, size.height * rx / ry))
+        }
+    }.border(1.dp, k.copy(alpha = 0.45f), RoundedCornerShape(RAYON_CARTE))) {
         Column(Modifier.fillMaxWidth().weight(1f).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Oeil(18.dp)
@@ -193,8 +203,9 @@ fun EncartIgor(m: MessageIgor, reste: Float?, modifier: Modifier = Modifier, onA
 
 @Composable
 private fun ActionEncart(a: ActionIgor, k: Color, principale: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    // « .c-enc .c-b » au croquis 175 : le relief d'un bouton ; la principale teintée (14 %) et liserée de la couleur de l'urgence.
     val forme = RoundedCornerShape(32.dp)
-    val fond = if (principale) Modifier.clip(forme).background(k.copy(alpha = 0.14f)).border(1.dp, k.copy(alpha = 0.5f), forme) else Modifier.verreBouton(32.dp)
+    val fond = if (principale) Modifier.verreBouton(32.dp).background(k.copy(alpha = 0.14f)).border(1.dp, k.copy(alpha = 0.5f), forme) else Modifier.verreBouton(32.dp)
     val texte = if (principale) k else Couleurs.texte
     Row(
         modifier.height(HAUTEUR_BOUTON).then(fond).cible(a.libelle, onClick = onClick).padding(horizontal = 14.dp),

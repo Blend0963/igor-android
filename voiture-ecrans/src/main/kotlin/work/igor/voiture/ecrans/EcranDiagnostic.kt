@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -43,7 +45,13 @@ internal fun EcranDiagnostic(v: Vue) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
             // Le bandeau du bilan (« .d-ban ») : le halo de la couleur de l'état vient du coin, le compte en Rubik 50.
             Row(
-                Modifier.fillMaxWidth().height(84.dp).verre(RAYON_CARTE, allume = k).padding(horizontal = 22.dp),
+                // « .d-ban » au croquis 175 : le relief d'une carte, le halo de l'état depuis le coin (24 % puis 3 % à 62 %), un liseré teinté.
+                Modifier.fillMaxWidth().height(84.dp).verre(RAYON_CARTE).drawBehind {
+                    val rx = size.width * 1.2f; val ry = size.height * 1.6f
+                    scale(1f, ry / rx, Offset.Zero) {
+                        drawRect(Brush.radialGradient(0f to k.copy(alpha = 0.24f), 0.62f to k.copy(alpha = 0.03f), 1f to k.copy(alpha = 0.03f), center = Offset.Zero, radius = rx), size = Size(size.width, size.height * rx / ry))
+                    }
+                }.border(1.dp, k.copy(alpha = 0.45f), RoundedCornerShape(RAYON_CARTE)).padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -91,9 +99,8 @@ internal fun EcranDiagnostic(v: Vue) {
 
 @Composable
 private fun Moniteur(nom: String, complet: Boolean?, modifier: Modifier) {
-    // « .d-mo div » : une case discrète (blanc à 3 %, liseré), le pictogramme de 19 dans la couleur de l'état.
-    val forme = RoundedCornerShape(14.dp)
-    Row(modifier.clip(forme).background(Color.White.copy(alpha = 0.03f)).border(1.dp, Teintes.lisere, forme).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // « .d-mo div » : une case en relief (croquis 175), le pictogramme de 19 dans la couleur de l'état.
+    Row(modifier.verre(14.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (complet != null) Picto(if (complet) Icone.Coche else Icone.Horloge, if (complet) Couleurs.vert else Couleurs.ambre, 19.dp, Modifier.padding(end = 9.dp))
         Text(nom, maxLines = 2, overflow = TextOverflow.Ellipsis, style = styleTexte(14).copy(lineHeight = 16.1.sp))
     }
@@ -172,8 +179,10 @@ internal fun TuileEffacer(v: Vue, modifier: Modifier, enLigne: Boolean = false) 
  */
 @Composable
 private fun CarteEffacer(nom: String, icone: Icone, detail: String, k: Color?, modifier: Modifier, onClick: (() -> Unit)?) {
+    // « .d-eff » au croquis 175 : le relief d'une carte, rempli de son halo (inchangé : il vient du haut, 34 % puis 12 %), liseré teinté.
     val forme = RoundedCornerShape(RAYON_CARTE)
-    val fond = if (k == null) Modifier.verre(RAYON_CARTE) else Modifier.clip(forme).background(Color(0xFF1A1213)).drawBehind {
+    val fond = if (k == null) Modifier.verre(RAYON_CARTE) else Modifier.verre(RAYON_CARTE).drawBehind {
+        drawRect(Color(0xFF1A1213))
         drawRect(Brush.radialGradient(
             0f to k.copy(alpha = 0.34f), 0.7f to k.copy(alpha = 0.12f), 1f to k.copy(alpha = 0.12f),
             center = Offset(size.width / 2, 0f), radius = size.height * 0.9f,

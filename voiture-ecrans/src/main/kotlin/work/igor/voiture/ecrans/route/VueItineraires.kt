@@ -86,8 +86,7 @@ private fun Option(o: VueOption, hauteur: Dp, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     val compacte = hauteur < 72.dp
     Row(
-        Modifier.fillMaxWidth().height(hauteur).clip(forme).background(if (o.premier) Couleurs.teinte(Couleurs.cyan, 0.12f) else Couleurs.carte2)
-            .border(if (o.premier) 1.5.dp else 1.dp, if (o.premier) Couleurs.cyan.copy(alpha = 0.7f) else Couleurs.trait, forme)
+        Modifier.fillMaxWidth().height(hauteur).verre(14.dp, allume = if (o.premier) Couleurs.cyan else null)
             .cible("${o.nom}, ${o.duree}", onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

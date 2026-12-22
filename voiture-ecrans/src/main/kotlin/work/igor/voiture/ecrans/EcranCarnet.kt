@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.Matiere
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.material3.Text
@@ -153,7 +154,7 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
                     val pleine = e == prochaine
                     Column(Modifier.weight(1f)) {
                         Box(
-                            Modifier.size(28.dp).clip(CircleShape).background(if (pleine) k else Color(0xFF1B1D1F)).border(2.dp, k, CircleShape),
+                            Modifier.size(28.dp).clip(CircleShape).background(if (pleine) k else Matiere.Igor.creux).border(2.dp, k, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) { Text("${i + 1}", maxLines = 1, style = styleChiffre(14, if (pleine) Color(0xFF10201A) else k, FontWeight.Medium).copy(letterSpacing = 0.sp)) }
                         Text(e.nom, Modifier.padding(top = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(16, Couleurs.texte, FontWeight.Medium).copy(fontSize = 16.5.sp))

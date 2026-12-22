@@ -170,7 +170,7 @@ fun EcranParler(
             val ecoute = etat as? EtatParler.Ecoute
             if (ecoute != null && !fermeture) {
                 if (musiqueJouait) Row(
-                    Modifier.padding(end = 14.dp).height(72.dp).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.bleu.copy(alpha = 0.55f), forme)
+                    Modifier.padding(end = 14.dp).height(72.dp).verre(18.dp)
                         .cible(ECOUTER_LA_MUSIQUE, onClick = onMusique).padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) {
@@ -180,8 +180,7 @@ fun EcranParler(
                 val pret = ReglesParler.envoiPossible(ecoute)
                 val k = if (pret) Couleurs.vert else Couleurs.vert.copy(alpha = 0.4f)
                 Row(
-                    Modifier.weight(1f).padding(end = 14.dp).height(72.dp).clip(forme).background(Couleurs.teinte(Couleurs.vert, if (pret) 0.12f else 0.05f))
-                        .border(1.5.dp, Couleurs.vert.copy(alpha = if (pret) 0.65f else 0.25f), forme).cible(ENVOYER, pret, onEnvoyer),
+                    Modifier.weight(1f).padding(end = 14.dp).height(72.dp).verre(18.dp, allume = if (pret) Couleurs.vert else null).cible(ENVOYER, pret, onEnvoyer),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) {
                     work.igor.voiture.ecrans.route.PictoTrace(FLECHE_ENVOYER, k, 24.dp, Modifier.padding(end = 10.dp))
@@ -189,7 +188,7 @@ fun EcranParler(
                 }
             }
             if (deezer != null && !fermeture) Row(
-                Modifier.padding(end = 16.dp).height(72.dp).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.texte.copy(alpha = 0.55f), forme)
+                Modifier.padding(end = 16.dp).height(72.dp).verre(18.dp)
                     .cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 26.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
@@ -197,7 +196,7 @@ fun EcranParler(
                 Texte(OUVRIR_DEEZER, 21, Couleurs.texte, lignes = 1)
             }
             Row(
-                Modifier.height(72.dp).width(150.dp).clip(forme).background(Couleurs.teinte(Couleurs.rouge, 0.10f)).border(1.5.dp, Couleurs.rouge.copy(alpha = 0.65f), forme)
+                Modifier.height(72.dp).width(150.dp).verre(18.dp, allume = Couleurs.rouge)
                     .cible("Arrêter", onClick = onArreter),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
@@ -336,7 +335,7 @@ private fun Reponse(texte: String, sous: String, k: Color, disque: Boolean = fal
 private fun PuceEnregistree(modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(22.dp)
     Row(
-        modifier.height(44.dp).clip(forme).background(Couleurs.teinte(Couleurs.violet, 0.28f)).border(1.dp, Couleurs.violet.copy(alpha = 0.55f), forme)
+        modifier.height(44.dp).verre(22.dp, allume = Couleurs.violet)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

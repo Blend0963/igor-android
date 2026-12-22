@@ -56,7 +56,7 @@ fun suit(cible: Float, ms: Int = Fluidite.SUIVI_MS, nom: String = "valeur"): Sta
  */
 @Composable
 fun BarreFluide(
-    part: Float, k: Color, modifier: Modifier, fond: Color = Couleurs.trait, rayon: Dp = 2.dp, rayonPart: Dp = 0.dp,
+    part: Float, k: Color, modifier: Modifier, fond: Color = work.igor.theme.Matiere.Igor.creux, rayon: Dp = 2.dp, rayonPart: Dp = 0.dp,
     ms: Int = Fluidite.SUIVI_MS,
 ) {
     val p = suit(part.coerceIn(0f, 1f), ms, "barre")

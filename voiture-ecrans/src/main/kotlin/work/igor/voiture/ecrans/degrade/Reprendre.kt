@@ -35,7 +35,7 @@ import work.igor.commun.reprise.EncartReprise
 @Composable
 fun EncartRepriseTrajet(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(20.dp)
-    val fond = modifier.clip(forme).background(Couleurs.carte).border(1.5.dp, Couleurs.cyan.copy(alpha = if (e.question) 0.75f else 0.5f), forme)
+    val fond = modifier.verre(20.dp, allume = Couleurs.cyan)
     if (e.question) {
         Column(fond.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

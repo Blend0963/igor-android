@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.Matiere
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.SpanStyle
@@ -141,7 +142,7 @@ private fun Compteur(nom: String, valeur: String, unite: String, k: Color, modif
             Text(unite, Modifier.alignByBaseline(), maxLines = 1, softWrap = false, style = styleTexte(12, Couleurs.sourd))
         }
         Chiffre(valeur, 31, modifier = Modifier.padding(top = 7.dp, bottom = 9.dp))
-        val fond = Color.White.copy(alpha = 0.09f)
+        val fond = Matiere.Igor.creux
         if (part == null) Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(k))
         // La jauge : la part de l'échelle (turbo sur 2 bar, rampe sur 1 800 bar), qui glisse d'un relevé à l'autre.
         else BarreFluide(part, k, Modifier.fillMaxWidth().height(3.dp), fond = fond, rayonPart = 2.dp, ms = Fluidite.COURT_MS)

@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.parler
 
+import work.igor.theme.Matiere
+import work.igor.voiture.ecrans.pleinRouge
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -47,7 +49,6 @@ import kotlinx.coroutines.launch
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.styleEtiquette
 import work.igor.voiture.ecrans.verreBouton
-import work.igor.voiture.ecrans.lanceurs.ROUGE_IGOR
 import work.igor.theme.melange
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Text
@@ -106,13 +107,13 @@ fun ZoneParler(
         val forme = RoundedCornerShape(20.dp)
         val faible = (etat as? EtatParler.Ecoute)?.micro?.faible == true
         // « .c-zi » du croquis 172 : pendant l'écoute, le verre teinté de rouge (30 % puis 14 %) liseré de rouge ; pour
-        // répondre, le verre sombre liseré de rouge. L'ambre dit « en cours » ou « je vous entends mal », le bleu la musique.
+        // répondre, la matière en relief liserée de rouge (croquis 175). L'ambre dit « en cours » ou « je vous entends mal », le bleu la musique.
         val k = when {
             sorte == SorteZone.Echec || faible || sorte == SorteZone.Reflechit -> Couleurs.ambre
             sorte == SorteZone.Musique -> Couleurs.bleu
             else -> Couleurs.rouge
         }
-        val fond = if (sorte == SorteZone.Repond) Brush.verticalGradient(VERRE_REPONSE)
+        val fond = if (sorte == SorteZone.Repond) Matiere.Autoradio.bosse
             else Brush.verticalGradient(listOf(melange(k, FOND_ZONE, 0.30f), melange(k, FOND_ZONE, 0.14f)))
         val annule = S.appui(sorte) == AppuiZone.Annuler
         Box(
@@ -139,7 +140,6 @@ fun ZoneParler(
 
 /** Le dessous du verre de la zone (« #1b1516 » du croquis) et le verre sombre de la réponse. */
 private val FOND_ZONE = Color(0xFF1B1516)
-private val VERRE_REPONSE = listOf(melange(Color.White, Color(0xFF17181A), 0.07f), melange(Color.White, Color(0xFF17181A), 0.025f))
 /** Les rouges clairs de la zone : l'œil, les barres de la voix, l'étiquette. */
 private val ROUGE_OEIL = Color(0xFFFF5A63)
 private val ROUGE_ONDE = Color(0xFFFF7A82)
@@ -157,9 +157,8 @@ private fun Rang(onArreter: () -> Unit, stop: Boolean = false, contenu: @Composa
 /** « Arrêter » : le seul bouton plein de la zone, rouge, en pastille (« .c-zi .c-b.r »). [stop] : le carré de l'arrêt, pendant la réponse. */
 @Composable
 private fun BoutonArreter(onArreter: () -> Unit, modifier: Modifier, stop: Boolean = false) {
-    val forme = RoundedCornerShape(32.dp)
     Row(
-        modifier.clip(forme).background(Brush.verticalGradient(ROUGE_IGOR)).cible("Arrêter", onClick = onArreter).padding(horizontal = 26.dp),
+        modifier.pleinRouge(32.dp).cible("Arrêter", onClick = onArreter).padding(horizontal = 26.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (stop) work.igor.voiture.ecrans.route.PictoTrace(work.igor.voiture.ecrans.route.TracesRoute.STOP, Color.White, 22.dp)

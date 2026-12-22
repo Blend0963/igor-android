@@ -5,6 +5,7 @@ import work.igor.theme.Teintes
 import work.igor.theme.fondEcran
 import work.igor.theme.fondIgor
 import work.igor.theme.melange
+import work.igor.theme.creux
 import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
@@ -62,7 +63,7 @@ import androidx.compose.ui.unit.sp
  */
 
 object Couleurs {
-    // Le thème « verre fumé » (croquis 172) : toutes les valeurs viennent du socle (theme-ecrans, ThemeIgor).
+    // Le thème « verre et relief » (croquis 175) : toutes les valeurs viennent du socle (theme-ecrans, ThemeIgor).
     /** Le fond uni, là où un dégradé ne se pose pas ; l'écran entier porte `fondEcran(autoradio = true)`. */
     val fond = Teintes.fondAutoradio[1]
     val carte = Teintes.verreBas
@@ -239,12 +240,12 @@ val ECART_CARTES = 10.dp
 /** Une carte : le fond d'un bloc. */
 @Composable
 fun Carte(modifier: Modifier = Modifier, bord: Color? = null, pointille: Boolean = false, contenu: @Composable ColumnScope.() -> Unit) {
-    val forme = RoundedCornerShape(RAYON_CARTE)
-    var m = modifier.verre(RAYON_CARTE)
-    if (bord != null) {
-        m = if (pointille) m.drawBehind {
+    // Croquis 175 : un relief ; une carte à l'état coloré ([bord] plein) devient du verre teinté ; le pointillé reste un trait.
+    var m = if (bord != null && !pointille) modifier.verre(RAYON_CARTE, allume = bord.copy(alpha = 1f)) else modifier.verre(RAYON_CARTE)
+    if (bord != null && pointille) {
+        m = m.drawBehind {
             drawRoundRect(bord, cornerRadius = CornerRadius(RAYON_CARTE.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
-        } else m.border(1.dp, bord, forme)
+        }
     }
     Column(m.padding(horizontal = 16.dp, vertical = 14.dp), content = contenu)
 }
@@ -264,9 +265,6 @@ fun Tuile(
     nom: String, modifier: Modifier = Modifier, icone: Icone? = null, detail: String = "", k: Color? = null, centre: Boolean = false,
     oeil: Boolean = false, enLigne: Boolean = false, actif: Boolean = true, onClick: (() -> Unit)? = null,
 ) {
-    val forme = RoundedCornerShape(14.dp)
-    val fond = if (k != null) Couleurs.teinte(k) else Couleurs.carte2
-    val bord = k?.copy(alpha = 0.65f) ?: Couleurs.trait
     var m = modifier.verre(14.dp, allume = k)
     if (onClick != null) m = m.cible(nom, actif, onClick)
     val couleurPicto = k ?: Couleurs.pale
@@ -297,30 +295,50 @@ val RAYON_BOUTON = 16.dp
 val HAUTEUR_BOUTON = 64.dp
 val ENCRE_AMBRE = Color(0xFF1A1408)
 
-/** La matière d'un bouton : un verre un peu plus clair que celui des cartes (blanc à 8,5 % puis 3,5 % sur #1a1b1d). */
-fun Modifier.verreBouton(rayon: Dp = RAYON_BOUTON): Modifier {
-    val forme = RoundedCornerShape(rayon)
-    return this.clip(forme).background(androidx.compose.ui.graphics.Brush.verticalGradient(VERRE_BOUTON)).border(1.dp, Color.White.copy(alpha = 0.09f), forme)
-        .drawBehind {
-            val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-            drawRect(Color.White.copy(alpha = 0.08f), topLeft = androidx.compose.ui.geometry.Offset(r, 1.dp.toPx()), size = androidx.compose.ui.geometry.Size((size.width - 2 * r).coerceAtLeast(0f), 1.dp.toPx()))
-        }
+/** La matière d'un bouton au repos (croquis 175) : un relief, sans filet. */
+fun Modifier.verreBouton(rayon: Dp = RAYON_BOUTON): Modifier = verre(rayon)
+
+/** Le rouge du bouton d'Igor et de « Stop », et l'ambre du bouton plein (croquis 175 : #F0BD62 → #C98F33). */
+internal val ROUGE_IGOR = listOf(Color(0xFFEF4049), Color(0xFFD42630))
+internal val AMBRE_PLEIN = listOf(Color(0xFFF0BD62), Color(0xFFC98F33))
+
+/** Une lueur sans flou autour d'une forme arrondie : cinq paliers qui s'additionnent, de [retrait] en dedans à [etalement] en dehors, décalés de [dy]. */
+fun Modifier.lueur(c: Color, rayon: Dp, etalement: Dp, dy: Dp = 0.dp, retrait: Dp = 0.dp): Modifier = drawBehind {
+    val n = 5
+    val part = c.copy(alpha = c.alpha / n)
+    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+    for (i in 0 until n) {
+        val g = (retrait.toPx() + etalement.toPx()) * (i + 0.5f) / n - retrait.toPx()
+        drawRoundRect(part, androidx.compose.ui.geometry.Offset(-g, dy.toPx() - g), androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g), CornerRadius((r + g).coerceAtLeast(0f)))
+    }
 }
 
-private val VERRE_BOUTON = listOf(melange(Color.White, Color(0xFF1A1B1D), 0.085f), melange(Color.White, Color(0xFF1A1B1D), 0.035f))
+/** Le bouton PLEIN ambre (croquis 175) : le relief du socle, un dégradé en biais (#F0BD62 → #C98F33) et une lueur ambre autour. */
+fun Modifier.pleinAmbre(rayon: Dp = RAYON_BOUTON): Modifier =
+    lueur(Couleurs.ambre.copy(alpha = 0.30f), rayon, 9.dp).verre(rayon).background(androidx.compose.ui.graphics.Brush.linearGradient(AMBRE_PLEIN))
 
-/** Un bouton : contour sobre, ou coloré ([k]) pour celui qui compte. */
+/**
+ * Le rouge plein d'Igor et de « Stop » (« .c-b.r », « .c-l.ig », inchangés au croquis 175) : un dégradé vertical, un reflet
+ * d'un trait en haut ; [lueur] : la lueur rouge portée dessous (« Parler à Igor »).
+ */
+fun Modifier.pleinRouge(rayon: Dp = RAYON_BOUTON, lueur: Boolean = false): Modifier =
+    (if (lueur) lueur(Couleurs.rouge.copy(alpha = 0.55f), rayon, 10.dp, dy = 10.dp, retrait = 10.dp) else this)
+        .clip(RoundedCornerShape(rayon)).background(androidx.compose.ui.graphics.Brush.verticalGradient(ROUGE_IGOR)).drawBehind {
+            val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+            drawRect(Color.White.copy(alpha = 0.3f), topLeft = androidx.compose.ui.geometry.Offset(r, 0f), size = androidx.compose.ui.geometry.Size((size.width - 2 * r).coerceAtLeast(0f), 1.dp.toPx()))
+        }
+
+/** Un bouton : un relief ; [k] colore son mot et son pictogramme (celui qui compte). */
 @Composable
 fun Bouton(
     nom: String, icone: Icone? = null, k: Color? = null, modifier: Modifier = Modifier, actif: Boolean = true,
     /** Le bouton plein de l'écran (ambre, encre sombre) : un seul par écran. */
     plein: Boolean = false, onClick: () -> Unit,
 ) {
-    val forme = RoundedCornerShape(RAYON_BOUTON)
     val couleur = if (!actif) Couleurs.sourd else if (plein) ENCRE_AMBRE else k ?: Couleurs.texte
-    val fond = if (plein && actif) Modifier.clip(forme).background(Couleurs.ambre) else Modifier.verreBouton()
+    val fond = if (plein && actif) Modifier.pleinAmbre() else Modifier.verreBouton()
     Row(
-        modifier.then(fond).then(if (actif && k != null && !plein) Modifier.border(1.dp, k.copy(alpha = 0.55f), forme) else Modifier)
+        modifier.then(fond)
             .cible(nom, actif, onClick).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -332,12 +350,12 @@ fun Bouton(
 /** Un bouton qui ne porte qu'un pictogramme (musique) ; [nom] est dit par TalkBack. */
 @Composable
 fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier = Modifier, large: Boolean = false, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(RAYON_BOUTON)
-    // Allumé ([k]) : le halo de sa couleur vient du haut, liseré teinté (« .c-b.jeu » du croquis 172).
-    val fond = if (k == null) Modifier.verreBouton() else Modifier.clip(forme).drawBehind {
+    // Au repos : un relief. Allumé ([k], « .c-b.jeu » au croquis 175) : le même relief, le halo de sa couleur qui vient du
+    // haut (26 % puis 6 %) et un liseré teinté.
+    val fond = if (k == null) Modifier.verreBouton() else Modifier.verreBouton().drawBehind {
         drawRect(Color(0xFF1A1B1D))
         drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(k.copy(alpha = 0.26f), k.copy(alpha = 0.06f)), center = androidx.compose.ui.geometry.Offset(size.width / 2, 0f), radius = size.maxDimension * 1.2f))
-    }.border(1.dp, k.copy(alpha = 0.45f), forme)
+    }.border(1.dp, k.copy(alpha = 0.45f), RoundedCornerShape(RAYON_BOUTON))
     Box(
         // [large] : la hauteur d'un bouton (64), la largeur donnée par [modifier] (un poids dans une rangée).
         (if (large) modifier.height(HAUTEUR_BOUTON) else modifier.size(CIBLE)).then(fond).cible(nom, onClick = onClick),
@@ -380,15 +398,20 @@ fun LigneInterrupteur(nom: String, allume: Boolean, detail: String = "", onChang
 
 @Composable
 fun Bascule(allume: Boolean) {
-    // « .d-int » du croquis 172 : allumé, l'ambre (fond à 22 %, liseré à 55 %, bouton plein) ; éteint, du verre gris.
+    // « .d-int » au croquis 175 : en marche, l'ambre (fond à 22 %, liseré à 55 %, bille pleine), comme dessiné sur la planche D ;
+    // à l'arrêt (la planche ne le montre pas) : la gorge en creux et la bille grise de la matière.
     val forme = RoundedCornerShape(17.dp)
     Box(
-        Modifier.padding(start = 12.dp).width(58.dp).height(34.dp).clip(forme)
-            .background(if (allume) Couleurs.ambre.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.05f))
-            .border(1.dp, if (allume) Couleurs.ambre.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f), forme),
+        Modifier.padding(start = 12.dp).width(58.dp).height(34.dp)
+            .then(if (allume) Modifier.clip(forme).background(Couleurs.ambre.copy(alpha = 0.22f)).border(1.dp, Couleurs.ambre.copy(alpha = 0.55f), forme) else Modifier.creux(17.dp)),
         contentAlignment = if (allume) Alignment.CenterEnd else Alignment.CenterStart,
-    ) { Box(Modifier.padding(horizontal = 3.dp).size(26.dp).clip(CircleShape).background(if (allume) Couleurs.ambre else Couleurs.sourd)) }
+    ) {
+        Box(Modifier.padding(horizontal = if (allume) 3.dp else 4.dp).size(26.dp).clip(CircleShape)
+            .then(if (allume) Modifier.background(Couleurs.ambre) else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(BILLE_ARRET))))
+    }
 }
+
+private val BILLE_ARRET = listOf(Color(0xFF565B63), Color(0xFF3A3E45))
 
 @Composable
 fun Pastille(couleur: Color, taille: Dp = 8.dp, modifier: Modifier = Modifier) = Box(modifier.size(taille).clip(CircleShape).background(couleur))
@@ -396,7 +419,7 @@ fun Pastille(couleur: Color, taille: Dp = 8.dp, modifier: Modifier = Modifier) =
 /** Une puce : un mot sur un fond discret, ou coloré. */
 @Composable
 fun Puce(t: String, k: Color? = null, modifier: Modifier = Modifier) {
-    Box(modifier.clip(RoundedCornerShape(9.dp)).background(if (k != null) Couleurs.teinte(k, 0.2f) else Couleurs.carte2).padding(horizontal = 9.dp, vertical = 4.dp)) {
+    Box(modifier.then(if (k != null) Modifier.clip(RoundedCornerShape(9.dp)).background(Couleurs.teinte(k, 0.2f)) else Modifier.verre(9.dp)).padding(horizontal = 9.dp, vertical = 4.dp)) {
         Texte(t, 13, k ?: Couleurs.pale, lignes = 1)
     }
 }

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.verre
 import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -192,8 +193,7 @@ fun Stations(
 private fun Puce(nom: String, choisie: Boolean, k: Color, trace: String? = null, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Row(
-        Modifier.height(CIBLE).widthIn(min = CIBLE).clip(forme).background(if (choisie) Couleurs.teinte(k, 0.22f) else Couleurs.carte2)
-            .border(1.dp, if (choisie) k.copy(alpha = 0.6f) else Couleurs.trait, forme).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(CIBLE).widthIn(min = CIBLE).verre(12.dp, allume = if (choisie) k else null).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (trace != null && choisie) PictoTrace(trace, k, 18.dp, Modifier.padding(end = 6.dp))

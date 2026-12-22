@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.lanceurs
 
+import work.igor.theme.creux
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -128,7 +130,7 @@ fun ReglageLanceurs(
                 EditionLanceur.Nom -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val forme = RoundedCornerShape(12.dp)
                     Row(
-                        Modifier.fillMaxWidth().height(CIBLE).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.cyan.copy(alpha = 0.7f), forme).padding(horizontal = 12.dp),
+                        Modifier.fillMaxWidth().height(CIBLE).creux(12.dp).border(1.5.dp, Couleurs.cyan.copy(alpha = 0.7f), forme).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Texte(etat.nom + "|", 18, lignes = 1, modifier = Modifier.weight(1f))
@@ -143,8 +145,7 @@ fun ReglageLanceurs(
                                 val pris = barre.perso[lanceur]?.picto == p
                                 val forme = RoundedCornerShape(12.dp)
                                 Column(
-                                    Modifier.weight(1f).height(64.dp).clip(forme).background(if (pris) Couleurs.teinte(Couleurs.cyan, 0.22f) else Couleurs.carte2)
-                                        .border(1.dp, if (pris) Couleurs.cyan.copy(alpha = 0.7f) else Couleurs.trait, forme)
+                                    Modifier.weight(1f).height(64.dp).verre(12.dp, allume = if (pris) Couleurs.cyan else null)
                                         .cible(p.nom) { onChange(barre.pictogramme(choisie, p)); etat.edition = null },
                                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                                 ) {
@@ -182,7 +183,7 @@ private fun Action(nom: String, trace: String, k: Color = Couleurs.texte, actif:
     val forme = RoundedCornerShape(12.dp)
     val c = if (actif) k else Couleurs.sourd
     Row(
-        Modifier.height(CIBLE).clip(forme).background(Couleurs.carte2).border(1.dp, if (actif && k != Couleurs.texte) k.copy(alpha = 0.55f) else Couleurs.trait, forme)
+        Modifier.height(CIBLE).verre(12.dp)
             .cible(nom, actif, onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -195,8 +196,7 @@ private fun Action(nom: String, trace: String, k: Color = Couleurs.texte, actif:
 private fun Filtre(nom: String, choisi: Boolean, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Row(
-        Modifier.height(CIBLE).widthIn(min = CIBLE).clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.cyan, 0.22f) else Couleurs.carte2)
-            .border(1.dp, if (choisi) Couleurs.cyan.copy(alpha = 0.6f) else Couleurs.trait, forme).cible(nom, onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.height(CIBLE).widthIn(min = CIBLE).verre(12.dp, allume = if (choisi) Couleurs.cyan else null).cible(nom, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) { Texte(nom, 15, if (choisi) Couleurs.cyan else Couleurs.texte, lignes = 1) }
 }
@@ -205,7 +205,7 @@ private fun Filtre(nom: String, choisi: Boolean, onClick: () -> Unit) {
 private fun Entree(v: LanceurVu, dans: Boolean, actif: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     Row(
-        modifier.height(64.dp).clip(forme).background(Couleurs.carte).cible(if (dans) "Retirer ${v.nom}" else "Ajouter ${v.nom}", actif, onClick).padding(horizontal = 12.dp),
+        modifier.height(64.dp).verre(14.dp).cible(if (dans) "Retirer ${v.nom}" else "Ajouter ${v.nom}", actif, onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PictoTrace(traceLanceur(v), Couleurs.pale, 22.dp, Modifier.padding(end = 10.dp))

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.creux
 import androidx.compose.ui.draw.drawBehind
 import work.igor.theme.verre
 import work.igor.frise.*
@@ -455,7 +456,7 @@ private fun CarteMessages(v: Vue, modifier: Modifier) {
                         // « lire » : une vraie pastille (« .c-lire » du croquis 172).
                         val forme = RoundedCornerShape(15.dp)
                         Row(
-                            Modifier.height(30.dp).clip(forme).background(Color.White.copy(alpha = 0.05f)).border(1.dp, Teintes.lisere, forme).padding(start = 12.dp, end = 8.dp),
+                            Modifier.height(30.dp).verre(15.dp).padding(start = 12.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("lire", maxLines = 1, style = styleTexte(13, Couleurs.texte, FontWeight.Medium).copy(fontSize = 13.5.sp))

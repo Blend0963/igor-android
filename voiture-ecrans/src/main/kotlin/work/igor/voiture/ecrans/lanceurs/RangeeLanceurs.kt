@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import work.igor.voiture.ecrans.verreBouton
+import work.igor.voiture.ecrans.pleinRouge
+import work.igor.theme.verre
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.GenreApplication
 import work.igor.voiture.ecrans.Icone
@@ -84,16 +86,14 @@ internal fun TuileLanceur(
     val forme = RoundedCornerShape(16.dp)
     // « Parler à Igor » : le seul bouton rouge de l'écran (croquis 172, planche C), l'œil et le mot en blanc.
     val rouge = oeil && actif
-    var m = modifier.clip(forme)
+    var m = modifier
     m = when {
-        vide -> m.drawBehind {
+        vide -> m.clip(forme).drawBehind {
             drawRoundRect(if (choisie) Couleurs.cyan else Couleurs.sourd, cornerRadius = CornerRadius(16.dp.toPx()),
                 style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
         }
-        choisie -> m.background(Couleurs.teinte(Couleurs.cyan, 0.2f)).border(1.5.dp, Couleurs.cyan.copy(alpha = 0.8f), forme)
-        rouge -> m.background(Brush.verticalGradient(ROUGE_IGOR)).drawBehind {
-            drawRect(Color.White.copy(alpha = 0.3f), topLeft = Offset(16.dp.toPx(), 0f), size = Size(size.width - 32.dp.toPx(), 1.dp.toPx()))
-        }
+        choisie -> m.verre(16.dp, allume = Couleurs.cyan)
+        rouge -> m.pleinRouge(16.dp, lueur = true)
         else -> m.verreBouton(16.dp)
     }
     if (onClick != null) m = m.cible(nom, actif, onClick)
@@ -108,9 +108,6 @@ internal fun TuileLanceur(
         if (detail.isNotEmpty()) Texte(detail, 12, Couleurs.sourd, lignes = 1, centre = true)
     }
 }
-
-/** Le rouge du bouton d'Igor (« .c-l.ig » du croquis 172). */
-internal val ROUGE_IGOR = listOf(Color(0xFFEF4049), Color(0xFFD42630))
 
 /** L'œil grisé (hors ligne). */
 @Composable

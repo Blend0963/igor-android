@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.creux
+import work.igor.theme.verre
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.drawBehind
@@ -183,7 +185,7 @@ internal fun PavePlein(v: Vue, s: SaisiePlein, chercheur: ChercheurLieux?, carbu
 }
 
 /**
- * Un champ (« .d-ch ») : un creux sombre de 68 ; celui où vont les touches est cerclé d'ambre (liseré, voile et anneau
+ * Un champ (« .d-ch ») : un fond sombre liseré de 68 (inchangé au croquis 175) ; celui où vont les touches est cerclé d'ambre (liseré, voile et anneau
  * de 3), avec le curseur après son chiffre. Une valeur hors bornes passe en rouge.
  */
 @Composable
@@ -194,7 +196,7 @@ private fun Champ(v: Vue, c: ChampPlein, nom: String, valeur: String, unite: Str
     val fond = if (choisi || faux) Modifier.drawBehind {
         // L'anneau de 3 autour du champ choisi (« box-shadow: 0 0 0 3px »).
         if (choisi) drawRoundRect(k.copy(alpha = 0.12f), Offset(-3.dp.toPx(), -3.dp.toPx()), Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()), CornerRadius(18.dp.toPx()))
-    }.clip(forme).background(Color(0xFF17181A)).background(k.copy(alpha = 0.09f)).border(1.dp, k.copy(alpha = 0.75f), forme)
+    }.clip(forme).background(k.copy(alpha = 0.09f)).border(1.dp, k.copy(alpha = 0.75f), forme)
     else Modifier.clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme)
     Row(
         Modifier.fillMaxWidth().height(68.dp).then(fond).cible(nom) { v.etat.champPlein(c) }.padding(horizontal = 18.dp),
