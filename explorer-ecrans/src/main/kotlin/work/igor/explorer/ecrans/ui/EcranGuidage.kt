@@ -85,7 +85,7 @@ import work.igor.theme.Teintes
 import work.igor.fleches.ManoeuvreAnimee
 import work.igor.fleches.EnchaineManoeuvres
 import work.igor.fleches.PAS_AUTORADIO_MS
-import work.igor.fleches.distanceVive
+import work.igor.fleches.DistanceQuiDecompte
 import work.igor.commun.explorer.guidage.DistanceVive
 import work.igor.fleches.couleurDe
 import work.igor.commun.explorer.guidage.CouleursTrajet
@@ -349,8 +349,6 @@ fun BandeauVirage(
         EnchaineManoeuvres(b, { it.cle.ifEmpty { it.picto + "|" + it.texte + "|" + it.rang + "|" + it.angle } }, glisse = !compact) { b ->
             val attente = b.sorte == "attente"
             val c = if (attente) Couleurs.ambre else Couleurs.texte
-            // La consigne qui sort garde sa dernière distance ; celle qui est là décompte.
-            val distance = if (b.distance.isEmpty()) "" else distanceVive(vive?.takeIf { it.cle == b.cle }, b.distance, if (compact) PAS_AUTORADIO_MS else 0L)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Le relief est une couche sous le dessin, qui n'est pas découpé : la pastille du rond-point déborde du coin de la case.
                 Box(Modifier.size(if (compact) 62.dp else 76.dp), contentAlignment = Alignment.Center) {
@@ -367,11 +365,15 @@ fun BandeauVirage(
                 Column(Modifier.weight(1f)) {
                     // Croquis 175 (« f-ban b ») : la distance tient dans une ligne de 44 dp (« line-height:1 »), les chiffres
                     // centrés dedans ; la rue 5 dp dessous. L'autoradio garde sa ligne naturelle.
-                    if (distance.isNotEmpty()) Mesure(distance, if (compact) 32.sp else 44.sp, if (compact) Modifier else Modifier.layout { m, c ->
-                        val p = m.measure(c)
-                        val h = minOf(44.dp.roundToPx(), p.height)
-                        layout(p.width, h) { p.place(0, (h - p.height) / 2) }
-                    }, unite = if (compact) 16.sp else 20.sp)
+                    // La distance décompte au mètre (croquis 176) ; la consigne qui sort garde son dernier mètre. Seul ce
+                    // texte est redessiné à chaque mètre.
+                    if (b.distance.isNotEmpty()) DistanceQuiDecompte(vive?.takeIf { it.cle == b.cle }, b.distance, if (compact) PAS_AUTORADIO_MS else 0L) { distance ->
+                        Mesure(distance, if (compact) 32.sp else 44.sp, if (compact) Modifier else Modifier.layout { m, c ->
+                            val p = m.measure(c)
+                            val h = minOf(44.dp.roundToPx(), p.height)
+                            layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+                        }, unite = if (compact) 16.sp else 20.sp)
+                    }
                     Texte(b.texte, Couleurs.texte, if (compact) 16.5.sp else 17.5.sp, Modifier.padding(top = if (b.distance.isEmpty()) 0.dp else if (compact) 1.dp else 5.dp), FontWeight.Medium, lignes = if (compact) 2 else 3, hauteurLigne = if (compact) 20.sp else 21.5.sp)
                     if (b.numeros.isNotEmpty() || b.direction.isNotEmpty()) Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         b.numeros.take(3).forEach { n -> Ecusson(n); Spacer(Modifier.width(8.dp)) }

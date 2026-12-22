@@ -143,14 +143,84 @@ class DecompteTest {
         assertEquals(285.0 - 15.0, d.affichee(2000), 1e-9)
         d.releve("v1", 270.0, null, 2000)
         assertEquals(262.5, d.affichee(2500), 1e-9)
-        // Une distance qui ne descend plus (arrêt au feu) : la vitesse retombe, le décompte s'arrête.
-        d.releve("v1", 270.0, null, 3000)
-        d.releve("v1", 270.0, null, 4000)
-        val fige = d.affichee(4000)
-        d.releve("v1", 270.0, null, 5000)
-        assertTrue(fige - d.affichee(5900) < 3.0)
-        d.releve("v1", 270.0, null, 6000); d.releve("v1", 270.0, null, 7000); d.releve("v1", 270.0, null, 8000)
-        assertEquals(d.affichee(8000), d.affichee(8900), 0.6)
+    }
+
+    @Test fun `sans vitesse connue - la distance recue ne change plus, le decompte se fige vite`() {
+        val d = Decompte()
+        d.releve("v1", 300.0, null, 0); d.releve("v1", 285.0, null, 1000); d.releve("v1", 270.0, null, 2000)
+        // Plus de trame (la voiture est arrêtée, la trame est la même) : un quart d'intervalle d'avance au plus, pas 3 s.
+        val fin = d.affichee(10_000)
+        assertTrue("$fin", fin >= 270.0 - 15.0 * 1.25 - 1e-9)
+        assertEquals(fin, d.affichee(3300), 1e-9)
+        assertTrue(d.fige(3300))
+        // La même distance redonnée : la vitesse lue est nulle, plus rien ne bouge.
+        d.releve("v1", 270.0, null, 11_000)
+        assertEquals(fin, d.affichee(13_000), 1e-9)
+    }
+
+    @Test fun `sans vitesse connue - au freinage, pas d'avance qui obligerait a geler longtemps`() {
+        val d = Decompte()
+        // 15 m/s, puis 10, puis 5, puis l'arrêt à 270 m : la décélération est prolongée, pas la vitesse moyenne.
+        d.releve("v1", 300.0, null, 0); d.releve("v1", 285.0, null, 1000); d.releve("v1", 275.0, null, 2000); d.releve("v1", 270.0, null, 3000)
+        val arret = d.affichee(60_000)
+        assertTrue("$arret", arret >= 269.0)
+        // Elle repart : le décompte reprend sans attendre.
+        d.releve("v1", 268.0, null, 61_000); d.releve("v1", 262.0, null, 62_000)
+        assertEquals(256.0, d.affichee(63_000), 1e-9)
+    }
+
+    @Test fun `demi-tour - quand la distance remonte nettement, on la suit`() {
+        val d = Decompte()
+        d.releve("v1", 100.0, 10.0, 0)
+        assertEquals(90.0, d.affichee(1000), 1e-9)
+        // Une position qui dit plus loin : peut-être du bruit, on attend sans décompter.
+        d.releve("v1", 110.0, 10.0, 1000)
+        assertEquals(90.0, d.affichee(1900), 1e-9)
+        // Une deuxième de suite : la voiture s'éloigne vraiment. La distance réelle, sans décompte à rebours.
+        d.releve("v1", 120.0, 10.0, 2000)
+        assertEquals(120.0, d.affichee(2000), 1e-9)
+        assertEquals(120.0, d.affichee(2900), 1e-9)
+        d.releve("v1", 131.0, 10.0, 3000)
+        assertEquals(131.0, d.affichee(3500), 1e-9)
+        // Elle revient vers la manœuvre : le décompte reprend.
+        d.releve("v1", 121.0, 10.0, 4000)
+        assertEquals(111.0, d.affichee(5000), 1e-9)
+    }
+
+    @Test fun `bornes - NaN et vitesses absurdes filtres, jamais de texte vide`() {
+        val d = Decompte()
+        d.releve("v1", Double.NaN, 10.0, 0)
+        assertTrue(!d.suit)
+        d.releve("v1", 200.0, Double.NaN, 0) // vitesse illisible : comme inconnue
+        assertEquals(200.0, d.affichee(900), 1e-9)
+        d.releve("v1", Double.POSITIVE_INFINITY, 10.0, 1000) // distance illisible : ignorée
+        d.releve("v1", Double.NaN, 10.0, 1000)
+        assertEquals(200.0, d.affichee(1000), 1e-9)
+        val e = Decompte()
+        e.releve("v1", 900.0, 1e9, 0) // 252 km/h au plus
+        assertEquals(900.0 - Decompte.VITESSE_MAX, e.affichee(1000), 1e-9)
+        val f = Decompte()
+        f.releve("v1", 500.0, -40.0, 0)
+        assertEquals(500.0, f.affichee(2000), 1e-9)
+        f.releve("v1", 500.0, Double.NEGATIVE_INFINITY, 2000)
+        assertTrue(!f.affichee(2500).isNaN())
+        // Le texte : jamais vide, quoi qu'on lui donne.
+        for (m in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1.0, 0.0, 1e12)) assertTrue("$m", DistanceFluide.texte(m).isNotEmpty())
+        assertEquals("0 m", DistanceFluide.texte(Double.NaN))
+    }
+
+    @Test fun `le cran - il ne change que quand le texte change`() {
+        var m = 12_500.0
+        var cran = DistanceFluide.cran(m); var texte = DistanceFluide.texte(m)
+        while (m > -2.0) {
+            m -= 0.37
+            val c = DistanceFluide.cran(m); val t = DistanceFluide.texte(m)
+            // Même cran : même texte (on ne refait pas la chaîne). Texte changé : cran changé.
+            if (c == cran) assertEquals("à $m", texte, t)
+            if (t != texte) assertTrue("à $m", c != cran)
+            cran = c; texte = t
+        }
+        assertEquals(DistanceFluide.cran(Double.NaN), DistanceFluide.cran(0.0))
     }
 
     @Test fun `ce qui a ete montre ne remonte pas, meme si l'on redemande un instant passe`() {
