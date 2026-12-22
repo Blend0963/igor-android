@@ -89,4 +89,12 @@ class ThemeIgorTest {
         assertTrue(ThemeIgor.contraste(ThemeIgor.TEXTE, v) >= 4.5)
         assertEquals(ThemeIgor.melange(ThemeIgor.AMBRE, ThemeIgor.PLAQUE, 0.34), v)
     }
+
+    @Test fun `les paliers d'un flou suivent une cloche, comme le flou d'une ombre dessinée`() {
+        val p = ThemeIgor.paliersCloche(7)
+        val attendu = listOf(-1.47, -0.79, -0.37, 0.0, 0.37, 0.79, 1.47)
+        assertEquals(7, p.size)
+        for (k in p.indices) assertEquals(attendu[k], p[k], 0.02)
+        assertEquals(0.0, ThemeIgor.paliersCloche(20).sum(), 1e-9)
+    }
 }
