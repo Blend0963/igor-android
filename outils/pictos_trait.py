@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fabrique IconesTrait.kt : les pictogrammes au trait de l'autoradio (croquis 172, planche J).
 
-Usage : python3 outils/pictos_trait.py <dossier du croquis 172>
+Usage : python3 outils/pictos_trait.py <dossier du croquis 172> [explorer]
 Le croquis vit dans le dépôt privé de travail ; ce script en lit les symboles SVG (grille de 24) et écrit leurs tracés.
 """
 import glob, re, sys
@@ -50,9 +50,21 @@ def lis(dossier):
             sym.setdefault(m.group(1), m.group(2))
     return sym
 
-def main():
-    sym = lis(sys.argv[1]); lignes = []
-    for nom, s in TABLE.items():
+# Explorer et Igor Sport : le nom du pictogramme (Pictos.kt) -> le symbole du croquis. Les épingles de la carte ne changent pas.
+EXPLORER = {
+    "gas-station": "e-pompe", "fuel": "e-pompe", "map-marker-outline": "e-lieu", "map-marker": "e-lieu", "layers-outline": "e-calques",
+    "map-marker-path": "e-trajet", "compass-outline": "boussole", "crosshairs-gps": "e-cible", "magnify": "e-loupe", "home-outline": "maison",
+    "hiking": "e-rando", "terrain": "e-mont", "close": "croix", "check": "coche", "car": "e-auto", "bike": "e-velo", "bus": "bus",
+    "star": "e-etoile", "bookmark-outline": "e-signet", "share-variant": "e-partage", "phone": "e-appel", "web": "e-globe", "earth": "e-globe",
+    "directions": "e-nav", "navigation-variant": "c-nav", "plus": "plus", "parking": "e-parking", "coffee": "e-cafe", "volume-high": "son",
+    "chevron-down": "e-bas", "chevron-right": "chevron", "watch": "g-montre", "ski": "g-ski", "course-pied": "g-course", "medaille": "g-med",
+    "refuge": "g-abri", "walk": "marche", "timer-sand": "sablier", "alert": "f-alerte", "alert-outline": "f-alerte", "cctv": "f-radar",
+    "boom-gate": "f-peage", "weather-pouring": "pluie", "calendar-clock": "agenda",
+}
+
+def traces(table, sym):
+    lignes = []
+    for nom, s in table.items():
         if s not in sym: raise SystemExit(f"symbole absent du croquis : {s}")
         trait, plein = [], []
         for e in ET.fromstring("<g>" + sym[s] + "</g>").iter():
@@ -60,6 +72,30 @@ def main():
             if e.attrib.get("transform") or e.attrib.get("opacity"): raise SystemExit(f"{s} : attribut non géré")
             (plein if e.attrib.get("fill") == "currentColor" else trait).append(forme(e))
         lignes.append(f'        "{nom}" to Trace("{"".join(trait)}", "{"".join(plein)}"),')
+    return "\n".join(lignes)
+
+def main():
+    sym = lis(sys.argv[1])
+    if len(sys.argv) > 2 and sys.argv[2] == "explorer":
+        print("""package work.igor.explorer.ecrans.ui
+
+/*
+ * Les pictogrammes au trait d'Explorer et d'Igor Sport (croquis 172, planches E à H) : dessins d'Igor, grille de 24,
+ * trait de 1,9 aux bouts ronds. FABRIQUÉ par outils/pictos_trait.py depuis le croquis : ne pas modifier à la main.
+ * Un pictogramme absent d'ici garde son dessin plein (Pictos.kt) ; les épingles de la carte ne passent pas par ici.
+ */
+object PictosTrait {
+    /** [trait] : ce qui se trace ; [plein] : les petits aplats, remplis. */
+    class Trace(val trait: String, val plein: String)
+
+    const val LARGEUR = 1.9f
+
+    val TRACES: Map<String, Trace> = mapOf(
+""" + traces(EXPLORER, sym) + """
+    )
+}""")
+        return
+    lignes = [traces(TABLE, sym)]
     print("""package work.igor.voiture.ecrans
 
 /*
