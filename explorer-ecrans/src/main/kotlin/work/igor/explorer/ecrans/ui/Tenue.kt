@@ -1,5 +1,13 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.translate
 import work.igor.explorer.ecrans.carte.RefletCarte
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -114,34 +122,60 @@ fun Modifier.refletCarte(): Modifier = composed {
     }
 }
 
-/** Le fond d'un verre posé sur la carte : le flou de la carte derrière (s'il y en a un), puis le voile fumé. */
-internal fun Modifier.fondDeVerre(): Modifier = refletCarte().drawBehind { fondVerreFume() }
+/**
+ * Le fond d'un verre posé sur la carte : le flou de la carte derrière (s'il y en a un), puis le voile fumé.
+ * [haut], [cotes], [bas] : l'épaisseur du filet de chaque bord (voir [fondVerreFume]).
+ */
+internal fun Modifier.fondDeVerre(haut: Dp = 0.dp, cotes: Dp = 0.dp, bas: Dp = cotes): Modifier =
+    refletCarte().drawBehind { fondVerreFume(haut.toPx(), cotes.toPx(), bas.toPx()) }
 
-/** Le fond du verre fumé : le voile sombre, puis le dégradé blanc à 160° (vers le bas, un peu vers la droite). */
-internal fun DrawScope.fondVerreFume() {
+/**
+ * Le fond du verre fumé : le voile sombre, puis le dégradé blanc à 160° (vers le bas, un peu vers la droite).
+ * Comme en CSS, le dégradé est celui du DEDANS du filet et se répète dessous : sous le filet du haut passe donc sa fin,
+ * la plus sombre (et sous celui de gauche, son bord droit). C'est ce qui rend le filet du croquis si discret.
+ */
+internal fun DrawScope.fondVerreFume(haut: Float = 0f, cotes: Float = 0f, bas: Float = cotes) {
     drawRect(FumeVerre)
-    val dx = 0.342f; val dy = 0.940f
-    val l = size.width * dx + size.height * dy
-    drawRect(Brush.linearGradient(listOf(Color(0x26FFFFFF), Color(0x0AFFFFFF)),
-        start = Offset(center.x - dx * l / 2, center.y - dy * l / 2), end = Offset(center.x + dx * l / 2, center.y + dy * l / 2)))
+    val l = size.width - 2 * cotes; val h = size.height - haut - bas
+    if (l <= 0f || h <= 0f) return
+    val dedans = Size(l, h)
+    val voile = degradeEnBiais(160f, listOf(Color(0x26FFFFFF), Color(0x0AFFFFFF)), dedans)
+    clipRect {
+        for (i in -1..1) for (j in -1..1) {
+            if ((i != 0 && cotes == 0f) || (j == -1 && haut == 0f) || (j == 1 && bas == 0f)) continue
+            translate(cotes + i * l, haut + j * h) { drawRect(voile, size = dedans) }
+        }
+    }
+}
+
+/** Un dégradé en biais aux cotes de CSS (« linear-gradient(angle, …) ») : 180° va de haut en bas, 90° de gauche à droite. */
+internal fun DrawScope.degradeEnBiais(angle: Float, couleurs: List<Color>, boite: Size = size): Brush {
+    val a = Math.toRadians(angle.toDouble())
+    val dx = kotlin.math.sin(a).toFloat(); val dy = -kotlin.math.cos(a).toFloat()
+    val l = boite.width * kotlin.math.abs(dx) + boite.height * kotlin.math.abs(dy)
+    val c = Offset(boite.width / 2, boite.height / 2)
+    return Brush.linearGradient(couleurs, start = Offset(c.x - dx * l / 2, c.y - dy * l / 2), end = Offset(c.x + dx * l / 2, c.y + dy * l / 2))
 }
 
 /**
  * Un élément posé sur la carte (croquis 175) : le verre fumé, son filet (blanc à 22 % sur une carte de jour), un reflet
- * d'un trait en haut et une ombre portée vers le bas. Rien de flou : l'ombre est faite de paliers, comme celles du socle.
+ * d'un trait en haut et une ombre portée vers le bas. L'ombre est dessinée sans flou, comme celles du socle.
  */
 fun Modifier.verreCarte(forme: Shape): Modifier = verreCarte(forme, ombre = true)
 
-/** [ombre] : faux pour une plaque collée au bas de l'écran (bandeau du guidage, barre d'onglets), dont l'ombre ne se verrait pas. */
+/**
+ * [ombre] : faux pour une plaque collée au bas de l'écran (bandeau du guidage, barre d'onglets) : son ombre ne se verrait
+ * pas, et son filet ne court qu'en haut (« border-width:1px 0 0 »).
+ */
 fun Modifier.verreCarte(forme: Shape, ombre: Boolean): Modifier = composed {
     val filet = Couleurs.filetVerre
     this
         .then(if (!ombre) Modifier else Modifier.drawBehind { ombreDuVerre(forme) })
-        .clip(forme).fondDeVerre().border(1.dp, filet, forme)
+        .clip(forme).then(if (ombre) Modifier.fondDeVerre(1.dp, 1.dp).border(1.dp, filet, forme) else Modifier.fondDeVerre(haut = 1.dp).drawBehind { refletDuHaut(forme, filet) })
         .drawWithContent {
             drawContent()
-            // Le trait est à cheval sur le bord, la découpe n'en garde que la moitié du dedans : un trait d'1 dp.
-            drawOutline(forme.createOutline(size, layoutDirection, this), Brush.verticalGradient(0f to RefletCarte, 1f to Color.Transparent, endY = 18.dp.toPx()), style = Stroke(2.dp.toPx()))
+            // Deux lignes, comme le croquis : le filet, puis le reflet juste dessous.
+            refletDuHaut(forme, RefletCarte, bord = 1.dp.toPx())
         }
 }
 
@@ -149,14 +183,19 @@ fun Modifier.verreCarte(forme: Shape, ombre: Boolean): Modifier = composed {
 private fun DrawScope.rayonDe(forme: Shape): Float =
     (forme.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
 
+/** Un palier par pixel de flou (entre 7 et 30) : assez fin pour qu'aucune marche ne se voie, même sur une carte claire. */
+private fun nombreDePaliers(flouPx: Float): Int = flouPx.toInt().coerceIn(7, 30)
+
 /**
- * Une ombre de CSS en paliers (« dx dy flou étalement couleur ») : des formes de plus en plus larges, dont les alphas
- * s'additionnent ; le dégradé est centré sur le bord de la forme étalée, large du [flou]. Rien de flou.
+ * Une ombre de CSS dessinée sans flou (« 0 dy flou étalement couleur ») : des formes de même poids posées sur une cloche
+ * de Gauss d'écart-type flou / 2 (ThemeIgor.paliersCloche, comme les ombres du socle) : le même fondu, traîne comprise,
+ * sans marche visible. Une petite forme très rentrée y perd de sa force, comme sous un vrai flou.
  */
-internal fun DrawScope.ombreEnPaliers(c: Color, dy: Float, flou: Float, etalement: Float, rayon: Float, paliers: Int = 12) {
-    val part = c.copy(alpha = c.alpha / paliers)
-    for (t in ThemeIgor.paliers(paliers)) {
-        val g = etalement + flou * (t.toFloat() - 0.5f)
+internal fun DrawScope.ombreEnPaliers(c: Color, dy: Float, flou: Float, etalement: Float, rayon: Float) {
+    val n = nombreDePaliers(flou)
+    val part = c.copy(alpha = c.alpha / n)
+    for (q in ThemeIgor.paliersCloche(n)) {
+        val g = etalement + flou / 2 * q.toFloat()
         val l = size.width + 2 * g; val h = size.height + 2 * g
         if (l > 0f && h > 0f) drawRoundRect(part, Offset(-g, dy - g), Size(l, h), CornerRadius((rayon + g).coerceAtLeast(0f)))
     }
@@ -168,13 +207,29 @@ internal fun DrawScope.ombreEnPaliers(c: Color, dy: Float, flou: Float, etalemen
  */
 internal fun DrawScope.ombreDuVerre(forme: Shape) {
     val trou = Path().apply { addOutline(forme.createOutline(size, layoutDirection, this@ombreDuVerre)) }
-    // Un flou de 30 vide une petite ombre de sa force (un bouton de 50 dp n'en garde qu'une moitié) : la part qui reste
-    // suit la demi-largeur de la forme rentrée, comme le ferait le flou.
-    val demi = (size.minDimension / 2 - 14.dp.toPx()).coerceAtLeast(0f)
-    val force = kotlin.math.tanh(1.2f * demi / (15.dp.toPx() * 1.414f))
     clipPath(trou, ClipOp.Difference) {
-        ombreEnPaliers(Color.Black.copy(alpha = 0.7f * force), 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayonDe(forme), paliers = 24)
+        ombreEnPaliers(Color.Black.copy(alpha = 0.7f), 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayonDe(forme))
     }
+}
+
+/**
+ * Le reflet du haut d'une plaque (« inset 0 1px 0 » en CSS) : un croissant d'1 dp qui suit l'arrondi du haut, à
+ * l'intérieur du filet de [bord] (0 : pas de filet). Pour une forme qui n'est ni un rectangle ni un rectangle arrondi :
+ * un trait en haut.
+ */
+internal fun DrawScope.refletDuHaut(forme: Shape, couleur: Color, bord: Float = 0f) {
+    val un = 1.dp.toPx()
+    val dedans = when (val o = forme.createOutline(size, layoutDirection, this)) {
+        is Outline.Rectangle -> RoundRect(o.rect.deflate(bord), CornerRadius.Zero)
+        is Outline.Rounded -> o.roundRect.let { r ->
+            fun coin(c: CornerRadius) = CornerRadius((c.x - bord).coerceAtLeast(0f), (c.y - bord).coerceAtLeast(0f))
+            RoundRect(r.left + bord, r.top + bord, r.right - bord, r.bottom - bord, coin(r.topLeftCornerRadius), coin(r.topRightCornerRadius), coin(r.bottomRightCornerRadius), coin(r.bottomLeftCornerRadius))
+        }
+        is Outline.Generic -> { drawRect(couleur, Offset(0f, bord), Size(size.width, un)); return }
+    }
+    val haut = Path().apply { addRoundRect(dedans) }
+    val bas = Path().apply { addRoundRect(dedans.translate(Offset(0f, un))) }
+    drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, haut, bas), couleur)
 }
 
 /** Le dégradé du bouton plein, ambre (croquis 175) : du coin éclairé au coin à l'ombre. */
@@ -182,11 +237,11 @@ val AmbrePlein = listOf(Color(0xFFF0BD62), Color(0xFFC98F33))
 
 /**
  * Le bouton plein ambre (croquis 175) : le relief de la matière, le dégradé en biais, et son halo ambre
- * (« 0 0 22px -4px rgba(226,169,74,.45) », en paliers).
+ * (« 0 0 22px -4px rgba(226,169,74,.45) », sans flou : ombreEnPaliers).
  */
 fun Modifier.plein(rayon: Dp): Modifier = this
     .drawBehind { ombreEnPaliers(Color(0x73E2A94A), 0f, 22.dp.toPx(), -4.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
-    .verre(rayon).background(Brush.linearGradient(AmbrePlein))
+    .verre(rayon).drawBehind { drawRect(degradeEnBiais(145f, AmbrePlein)) }
 
 /** Le rouge d'« Arrêter » et de la vitesse au-dessus de la limite (« stop », « trop ») : de haut en bas. */
 internal val RougeArret = listOf(Color(0xFFEF4049), Color(0xFFD42630))
@@ -200,17 +255,42 @@ fun Modifier.rougePlein(forme: Shape, ombre: Boolean = false): Modifier = this
     .clip(forme).background(Brush.verticalGradient(RougeArret))
     .drawWithContent {
         drawContent()
-        drawOutline(forme.createOutline(size, layoutDirection, this),
-            Brush.verticalGradient(0f to Color(0x4DFFFFFF), 1f to Color.Transparent, endY = rayonDe(forme).coerceIn(4.dp.toPx(), 14.dp.toPx())), style = Stroke(2.dp.toPx()))
+        refletDuHaut(forme, Color(0x4DFFFFFF))
     }
 
-/** Un chiffre (heure, distance, durée, prix) : Rubik. */
+/**
+ * Une ligne de texte tenue dans [h] de haut (« line-height » du croquis), le texte centré dedans : la police a une ligne
+ * naturelle plus haute. Les lignes de base suivent, pour l'alignement avec les voisins.
+ */
+fun Modifier.ligneDe(h: Dp): Modifier = layout { m, c ->
+    val p = m.measure(c)
+    val haut = minOf(h.roundToPx(), p.height)
+    val dy = (haut - p.height) / 2
+    val bases = buildMap<AlignmentLine, Int> {
+        p[FirstBaseline].let { if (it != AlignmentLine.Unspecified) put(FirstBaseline, it + dy) }
+        p[LastBaseline].let { if (it != AlignmentLine.Unspecified) put(LastBaseline, it + dy) }
+    }
+    layout(p.width, haut, bases) { p.place(0, dy) }
+}
+
+/**
+ * La cible du toucher déborde de [v] au-dessus et au-dessous sans prendre de place : l'élément garde sa hauteur du
+ * croquis dans la mise en page, et ses 48 dp (ou presque) sous le doigt. À poser AVANT « clickable ».
+ */
+fun Modifier.deborde(v: Dp): Modifier = layout { m, c ->
+    // La place offerte est celle de la hauteur réduite : on rend au contenu ce qui déborde.
+    val p = m.measure(if (c.hasBoundedHeight) c.copy(maxHeight = c.maxHeight + 2 * v.roundToPx()) else c)
+    val d = v.roundToPx().coerceAtMost(p.height / 2)
+    layout(p.width, p.height - 2 * d) { p.place(0, -d) }
+}
+
+/** Un chiffre (heure, distance, durée, prix) : Rubik, chiffres tabulaires (de même largeur) et lettres un peu serrées, comme le croquis. */
 @Composable
 fun Chiffres(
     t: String, couleur: Color = Couleurs.texte, taille: TextUnit = 15.sp, modifier: Modifier = Modifier,
     poids: FontWeight = FontWeight.Normal, lignes: Int = 1,
 ) = Text(t, modifier, style = TextStyle(fontFamily = Lettres.rubik, color = couleur, fontSize = taille, fontWeight = poids,
-    letterSpacing = if (poids == FontWeight.Light) (-0.02).em else TextUnit.Unspecified), maxLines = lignes)
+    letterSpacing = (-0.02).em, fontFeatureSettings = "tnum"), maxLines = lignes)
 
 /** L'œil d'Igor au trait (« oeil » du croquis) : un anneau fin de [trait] et sa pupille de [pupille]. */
 @Composable
@@ -243,7 +323,8 @@ fun PuceEtat(
     var m = modifier.height(if (petite) 24.dp else 30.dp).clip(forme).background(fond)
     if (ton == TonPuce.NEUTRE) m = m.border(1.dp, Teintes.lisere, forme)
     if (onClick != null) m = m.clickable(role = Role.Button, onClick = onClick)
-    Row(m.padding(horizontal = if (petite) 9.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Le filet (1 dp) compte dans la largeur, comme en CSS : 12 + 1.
+    Row(m.padding(horizontal = if (petite) 10.dp else 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (picto != null) Picto(picto, encre, 15.dp)
         Texte(texte, encre, if (petite) 11.5.sp else 12.5.sp, poids = FontWeight.Medium, lignes = 1)
     }
@@ -301,7 +382,8 @@ fun Bouton(
 /** Un groupe de lignes (« e-g ») : du verre, coins de 20, les lignes séparées d'un filet ([LigneGroupe]). */
 @Composable
 fun Groupe(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) =
-    Column(modifier.fillMaxWidth().verre(20.dp).padding(horizontal = 14.dp)) { contenu() }
+    // Le filet de 1 dp compte dans la boîte (« box-sizing:border-box ») : il pousse les lignes.
+    Column(modifier.fillMaxWidth().verre(20.dp).padding(horizontal = 14.dp, vertical = 1.dp)) { contenu() }
 
 /** Une ligne d'un groupe (« e-l ») : 56 dp au moins, un filet au-dessus sauf pour la [premiere]. */
 @Composable

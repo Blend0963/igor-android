@@ -138,7 +138,7 @@ private fun FeuilleOpaque(onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifie
         modifier.offset { IntOffset(0, decalage.floatValue.roundToInt()) }
             .fillMaxWidth().heightIn(max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
             // L'ombre de la feuille sur la carte, vers le haut (« 0 -24px 50px rgba(0,0,0,.5) »), en paliers.
-            .drawBehind { ombreEnPaliers(Color.Black.copy(alpha = 0.5f), -24.dp.toPx(), 50.dp.toPx(), 0f, 28.dp.toPx(), paliers = 16) }
+            .drawBehind { ombreEnPaliers(Color.Black.copy(alpha = 0.5f), -24.dp.toPx(), 50.dp.toPx(), 0f, 28.dp.toPx()) }
             .clip(forme).background(Brush.verticalGradient(FondFeuille))
             // Le filet du haut (blanc à 12 %), qui suit les coins et s'éteint dès qu'il descend.
             .border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f), 1f to Color.Transparent, endY = 28.dp.value * densite), forme)

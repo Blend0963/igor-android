@@ -42,7 +42,7 @@ import work.igor.explorer.ecrans.etat.Panneau
 fun BarreDuBas(ouvert: Panneau?, onOnglet: (Panneau) -> Unit, modifier: Modifier = Modifier) {
     val filet = Couleurs.filetVerre
     Box(
-        modifier.fillMaxWidth().fondDeVerre()
+        modifier.fillMaxWidth().fondDeVerre(haut = 1.dp)
             // Le filet en haut seulement (« border-top »), et le reflet d'un trait juste dessous.
             .drawBehind {
                 drawRect(filet, size = Size(size.width, 1.dp.toPx()))

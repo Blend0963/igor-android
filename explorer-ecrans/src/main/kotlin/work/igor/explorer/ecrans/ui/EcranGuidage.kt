@@ -132,7 +132,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
             // Les alertes (radar, message, pause, parkings), empilées ; la puce « 2D carrefour » se range à droite.
             val cartons: @Composable ColumnScope.() -> Unit = {
                 // Croquis 86 : la carte posée à plat sur la jonction ; la toucher rend la 3D.
-                PuceCarrefour(etat, Modifier.align(Alignment.End).then(if (large) Modifier else Modifier.padding(top = 2.dp)))
+                PuceCarrefour(etat, Modifier.align(Alignment.End))
                 radar?.let { r ->
                     val k = if (r.respecte) Couleurs.ambre else Couleurs.rouge
                     Carton(k, barre = r.barre.toFloat().coerceIn(0f, 1f)) {
@@ -189,7 +189,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
                 // Croquis 175, planche F (« f-sig ») : le panneau et la vitesse, puis, 4 dp dessous (bord à bord), les alertes sur toute
                 // la largeur ; la puce « 2D carrefour » s'y range à droite, sous la vitesse.
                 Box(Modifier.masqueLaCarte(o, "vitesse")) { VitesseEtLimite(etat) }
-                Column(Modifier.padding(top = 3.dp).fillMaxWidth().masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp), content = cartons)
+                Column(Modifier.padding(top = 4.dp).fillMaxWidth().masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp), content = cartons)
             }
         }
         if (large) {
@@ -221,7 +221,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
             val formeBas = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             Column(bas.fillMaxWidth().onGloballyPositioned { hautBas = it.boundsInWindow().top }.masqueLaCarte(o, "bas").verreCarte(formeBas, ombre = false)
                 .clickable(role = Role.Button) { etat.panneaux.ouvre(Panneau.GUIDAGE) }
-                .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 11.dp)) {
+                .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 17.dp, bottom = 11.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Arrivee(restant) }
                     BoutonsDuGuidage(etat, 52.dp)
@@ -244,10 +244,11 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
 @Composable
 private fun Arrivee(r: Restant?, enLigne: Boolean = true) {
     Row {
-        Chiffres(r?.let { Formats.heure(it.arriveeMs) } ?: "–", Couleurs.texte, 42.sp, Modifier.alignByBaseline(), FontWeight.Light)
+        // Croquis 175 (« f-bas .l1 ») : l'heure tient dans une ligne de 42 dp, la deuxième ligne 6 dp dessous ; l'autoradio garde les siennes.
+        Chiffres(r?.let { Formats.heure(it.arriveeMs) } ?: "–", Couleurs.texte, 42.sp, Modifier.alignByBaseline().then(if (enLigne) Modifier.ligneDe(42.dp) else Modifier), FontWeight.Light)
         Texte("arrivée", Couleurs.pale, 13.5.sp, Modifier.alignByBaseline().padding(start = 8.dp), lignes = 1)
     }
-    Row(Modifier.padding(top = 2.dp)) {
+    Row(Modifier.padding(top = if (enLigne) 6.dp else 2.dp)) {
         Chiffres(r?.let { Formats.duree(it.secondes) } ?: "", Couleurs.texte, 19.sp, Modifier.alignByBaseline())
         Chiffres(r?.let { Formats.distance(it.metres) } ?: "", Couleurs.pale, 14.sp, Modifier.alignByBaseline().padding(start = 9.dp))
         if (enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin, Modifier.alignByBaseline().padding(start = if (Couleurs.carteClaire) 13.dp else 11.dp))
@@ -307,7 +308,7 @@ private fun Carton(c: Color?, onClick: (() -> Unit)? = null, barre: Float? = nul
     val forme = RoundedCornerShape(26.dp)
     Box(Modifier.fillMaxWidth().verreCarte(forme).then(if (c != null) Modifier.border(1.dp, c.copy(alpha = .5f), forme) else Modifier)
         .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { contenu() }
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 21.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { contenu() }
         if (barre != null && c != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(barre).height(3.dp).background(c, RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)))
     }
 }
@@ -333,7 +334,7 @@ private val FondCase = melange(Teintes.verreHaut, Teintes.verreBas, 0.5f)
 fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") chemin: Color = Couleurs.trajetArrivee, compact: Boolean = false) {
     val attente = b.sorte == "attente"
     val c = if (attente) Couleurs.ambre else Couleurs.texte
-    Column(modifier.fillMaxWidth().verreCarte(RoundedCornerShape(26.dp)).padding(start = if (compact) 12.dp else 14.dp, end = 16.dp, top = if (compact) 10.dp else 14.dp, bottom = if (compact) 10.dp else 14.dp)) {
+    Column(modifier.fillMaxWidth().verreCarte(RoundedCornerShape(26.dp)).padding(start = if (compact) 12.dp else 15.dp, end = if (compact) 16.dp else 17.dp, top = if (compact) 10.dp else 15.dp, bottom = if (compact) 10.dp else 15.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Le relief est une couche sous le dessin, qui n'est pas découpé : la pastille du rond-point déborde du coin de la case.
             Box(Modifier.size(if (compact) 62.dp else 76.dp), contentAlignment = Alignment.Center) {
@@ -410,7 +411,7 @@ private fun VitesseEtLimite(etat: ExplorerEtat) {
     val v by etat.guidage.vitesseKmh.collectAsState()
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         lim?.kmh?.let { k ->
-            // Le panneau (60 dp dans la mise en page) : blanc, cerclé de rouge, un fin bord blanc autour (2 dp, qui déborde) ; son ombre (« 0 10px 20px -8px », sous le rond de 60) en paliers.
+            // Le panneau (60 dp dans la mise en page) : blanc, cerclé de rouge, un fin bord blanc autour (2 dp, qui déborde) ; son ombre (« 0 10px 20px -8px », sous le rond de 60), sans flou.
             Box(Modifier.size(60.dp).requiredSize(64.dp).drawBehind { ombreEnPaliers(Color.Black.copy(alpha = 0.7f), 10.dp.toPx(), 20.dp.toPx(), -10.dp.toPx(), size.minDimension / 2) }.clip(CircleShape).background(Color.White).padding(2.dp).border(7.dp, Color(0xFFD9202A), CircleShape).semantics { contentDescription = "Limitée à $k" },
                 contentAlignment = Alignment.Center) { Chiffres("$k", Color(0xFF111111), if (k >= 100) 20.sp else 23.sp, poids = FontWeight.Medium) }
         }

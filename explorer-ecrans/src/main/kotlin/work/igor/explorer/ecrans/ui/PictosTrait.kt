@@ -73,6 +73,7 @@ object PictosTrait {
         "clock-outline" to Trace("M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12ZM12 7.500V12l3 2", ""),
         "tree" to Trace("M12 21v-6M12 15a5.500 5.500 0 1 1 0-11 5.500 5.500 0 0 1 0 11z", ""),
         "baguette" to Trace("M5 14a7 4.500 0 0 1 14 0v3a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 17zM9 10.500V13M12 9.700v2.500M15 10.500V13", ""),
+        "bank" to Trace("M3.500 9.500L12 4l8.500 5.500zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16", ""),
         "pillar" to Trace("M3.500 9.500L12 4l8.500 5.500zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16", ""),
         "home" to Trace("M4 11l8-7 8 7v8.500a1 1 0 0 1-1 1h-4.500v-6h-5v6H5a1 1 0 0 1-1-1z", ""),
         "flag-checkered" to Trace("M6 21V4M6 5h11.500L15 8.500l2.500 3.500H6", ""),

@@ -243,26 +243,28 @@ fun DrawScope.peinsVoies(
  */
 /**
  * La gorge d'une tuile de voie (« inset 4px 4px 9px » sombre, « inset -3px -3px 7px » clair) : l'ombre du dedans vient
- * du coin haut gauche, la lumière du coin bas droit. Des anneaux décalés, découpés à la tuile : rien de flou.
+ * du coin haut gauche, la lumière du coin bas droit. Des anneaux décalés, découpés à la tuile, sans flou.
  */
 private fun DrawScope.gorge(coin: Offset, taille: Size, rayon: Float) {
     val k = density
     val forme = Path().apply { addRoundRect(RoundRect(Rect(coin, taille), CornerRadius(rayon))) }
     clipPath(forme) {
-        fun dedans(c: Color, sens: Float, profondeur: Float) {
-            val part = c.copy(alpha = c.alpha / PALIERS_GORGE)
+        // Une ombre du dedans de CSS (« inset d d flou ») : des anneaux de même poids posés sur une cloche de Gauss
+        // d'écart-type flou / 2 (ThemeIgor.paliersCloche, comme les ombres du socle), sans marche visible.
+        fun dedans(c: Color, decalage: Float, flou: Float) {
+            val n = (flou / k).toInt().coerceIn(7, 21)
+            val part = c.copy(alpha = c.alpha / n)
             val e = maxOf(taille.width, taille.height)
-            for (i in 1..PALIERS_GORGE) {
-                val d = profondeur * i / PALIERS_GORGE * sens
+            for (q in work.igor.commun.theme.ThemeIgor.paliersCloche(n)) {
+                // L'anneau i couvre ce qui est à moins de |decalage| + σ·q du bord d'où vient l'ombre.
+                val d = decalage + (if (decalage < 0) -1 else 1) * flou / 2 * q.toFloat()
                 drawRoundRect(part, Offset(coin.x + d - e / 2, coin.y + d - e / 2), Size(taille.width + e, taille.height + e), CornerRadius(rayon + e / 2), style = Stroke(e))
             }
         }
-        dedans(Color.Black.copy(alpha = 0.52f), 1f, 8.5f * k)
-        dedans(Matiere.Igor.lumiere, -1f, 6.5f * k)
+        dedans(Color.Black.copy(alpha = 0.52f), 4f * k, 9f * k)
+        dedans(Matiere.Igor.lumiere, -3f * k, 7f * k)
     }
 }
-
-private const val PALIERS_GORGE = 8
 
 /** La part de la tuile que prend sa flèche. */
 private const val PART_FLECHE = 0.7
@@ -291,7 +293,8 @@ private fun DrawScope.peinsVoiesEnTuiles(
         // Croquis 175 (« f-voies ») : chaque voie est une gorge creusée dans le verre ; celle à prendre s'éclaire
         // (ivoire à 16 %, filet à 30 %), les autres gardent le fond sombre du creux.
         drawRoundRect(if (l.conseillee) couleur.copy(alpha = 0.16f) else Matiere.Igor.creux, coin, taille, rayon)
-        gorge(coin, taille, rayon.x)
+        // Comme en CSS, la gorge reste en dedans du liseré de la voie à prendre (elle ne l'assombrit pas).
+        if (l.conseillee) gorge(Offset(coin.x + k, coin.y + k), Size(taille.width - 2 * k, taille.height - 2 * k), rayon.x - k) else gorge(coin, taille, rayon.x)
         if (l.conseillee) drawRoundRect(couleur.copy(alpha = 0.30f), Offset(coin.x + k / 2, coin.y + k / 2), Size(taille.width - k, taille.height - k), rayon, style = Stroke(k))
         // La flèche, fine, dans les deux tiers de la tuile (croquis 172 : 25 dp dans 36 × 38), centrée.
         val fw = b.case * PART_FLECHE; val fh = b.hauteur * PART_FLECHE

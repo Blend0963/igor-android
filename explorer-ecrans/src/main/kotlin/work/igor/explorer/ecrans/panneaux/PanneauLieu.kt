@@ -241,7 +241,7 @@ fun VueLieu(
     }
     // Garder comme Maison ou Travail, même un lieu pas encore gardé (12 décembre).
     if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) {
-        Row(Modifier.padding(start = 2.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 2.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Texte("Garder comme", Couleurs.sourd, 13.sp, Modifier.padding(end = 4.dp))
             LienTexte("Maison") { onPlace(PlaceNommee.MAISON) }
             LienTexte("Travail") { onPlace(PlaceNommee.TRAVAIL) }
@@ -250,7 +250,7 @@ fun VueLieu(
     note?.let { Texte(it, Couleurs.pale, 13.sp, Modifier.padding(top = 6.dp)) }
     // Le second rang : Wikipédia, Uber, Citymapper.
     if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) {
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         // En rangées : « Wikipédia (pas en français) » ne tient pas toujours avec les deux autres sur un téléphone.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             v.liens.filter { sorte == SorteFiche.LIEU || it.picto != Fiches.PICTO_WIKI }.forEach { lien -> PuceChercher(lien.nom) { onLien(lien.url) } }

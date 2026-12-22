@@ -34,20 +34,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.theme.Teintes
 
+private val LIGNE_PLEINE = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)
+
 /** Un texte d'Explorer : Barlow, couleur et taille du croquis. */
 @Composable
 fun Texte(
     t: String, couleur: Color = Couleurs.texte, taille: TextUnit = 15.sp, modifier: Modifier = Modifier,
     poids: FontWeight = FontWeight.Normal, espacement: TextUnit = TextUnit.Unspecified, lignes: Int = Int.MAX_VALUE,
     hauteurLigne: TextUnit = TextUnit.Unspecified,
-) = Text(t, modifier, style = TextStyle(fontFamily = Barlow, color = couleur, fontSize = taille, fontWeight = poids, letterSpacing = espacement, lineHeight = hauteurLigne),
+) = Text(t, modifier, style = TextStyle(fontFamily = Barlow, color = couleur, fontSize = taille, fontWeight = poids, letterSpacing = espacement, lineHeight = hauteurLigne,
+    // Une hauteur de ligne donnée vaut pour toutes les lignes, la première et la dernière comprises, comme « line-height » en CSS.
+    lineHeightStyle = if (hauteurLigne == TextUnit.Unspecified) null else LIGNE_PLEINE),
     maxLines = lignes, overflow = if (lignes == 1) TextOverflow.Ellipsis else TextOverflow.Clip)
 
 
 /** Le titre d'une section de panneau (« LE FOND », l'étiquette « eb » du croquis 172) : 11 sp, pâle, petites capitales espacées. */
 @Composable
-fun Section(t: String, modifier: Modifier = Modifier) =
-    Texte(t.uppercase(), Couleurs.pale, 11.sp, modifier.padding(start = 2.dp, top = 16.dp, end = 2.dp, bottom = 9.dp), FontWeight.Medium, espacement = 1.98.sp, lignes = 1)
+fun Section(t: String, modifier: Modifier = Modifier, haut: androidx.compose.ui.unit.Dp = 16.dp, bas: androidx.compose.ui.unit.Dp = 9.dp) =
+    Texte(t.uppercase(), Couleurs.pale, 11.sp, modifier.padding(start = 2.dp, top = haut, end = 2.dp, bottom = bas), FontWeight.Medium, espacement = 1.98.sp, lignes = 1)
 
 /**
  * Un bouton de la carte (croquis 175, « e-out ») : 50 dp, coins de 17, une plaque de verre sombre. Pas de liseré de couleur :
@@ -80,7 +84,7 @@ fun Interrupteur(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modi
         Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 4.dp).size(18.dp)
             .drawBehind {
                 // Allumée, la bille porte une ombre diffuse (« 0 2px 5px rgba(0,0,0,.4) »), en paliers.
-                if (allume) ombreEnPaliers(Color.Black.copy(alpha = 0.4f), 2.dp.toPx(), 5.dp.toPx(), 0f, size.minDimension / 2, paliers = 8)
+                if (allume) ombreEnPaliers(Color.Black.copy(alpha = 0.4f), 2.dp.toPx(), 5.dp.toPx(), 0f, size.minDimension / 2)
                 drawCircle(if (allume) Couleurs.ambre else Color(0xFF77726A))
             })
     }
