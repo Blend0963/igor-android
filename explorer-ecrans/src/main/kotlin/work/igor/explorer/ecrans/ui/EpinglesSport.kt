@@ -64,7 +64,7 @@ object EpinglesSport {
     }
 
     /**
-     * Un départ (croquis 175, planche G) : une goutte au trait, fond nuit, liseré de 1,5 orange, pointe au sol, et le
+     * Un départ (croquis 175, planche G) : une goutte au trait, fond nuit, liseré de 1 dp orange, pointe au sol, et le
      * pictogramme de sa famille au trait ; le liseré est doré s'il est fait. L'image garde sa taille d'avant.
      * [neutre] (« g-dep n » : une autre discipline que la choisie) : le liseré clair à 45 %, le pictogramme en gris.
      */

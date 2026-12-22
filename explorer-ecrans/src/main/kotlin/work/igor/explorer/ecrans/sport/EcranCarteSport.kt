@@ -199,7 +199,8 @@ private fun PanneauSortie(etat: EtatCarteSport, actions: ActionsCarteSport) {
             etat.choisisMesure(etat.disponibles[i]); actions.onOptions(etat.options)
         }
         if (etat.arrets.size >= 2) Legende(etat.legende, Coloration.PALETTE.map(::argb))
-        ProfilRelie(etat, Modifier.fillMaxWidth().height(86.dp))
+        // La zone du profil de la planche H : 64 dp de haut, 3 sous la légende ; les kilomètres dessous (14).
+        ProfilRelie(etat, Modifier.padding(top = 3.dp, bottom = 5.dp).fillMaxWidth().height(78.dp))
         val portions = etat.portions
         if (etat.options.portions && portions.isNotEmpty()) LienSport("Portions de cette sortie (${portions.size})", Modifier.remonte(8.dp), filet = false, hauteur = 34.dp) { etat.feuille = FeuilleSport.Portions }
         Vignettes(etat)
@@ -212,7 +213,7 @@ private fun Panneau(basSysteme: Boolean = true, contenu: @Composable () -> Unit)
     val forme = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
     Column(Modifier.fillMaxWidth().clip(forme).background(TenueSport.feuille)
         .drawBehind { drawLine(Color(0x33AAC3FF), Offset(24.dp.toPx(), 0.5f), Offset(size.width - 24.dp.toPx(), 0.5f), 1.dp.toPx()) }
-        .let { if (basSysteme) it.navigationBarsPadding() else it }.padding(start = 20.dp, end = 20.dp, top = 11.dp, bottom = 22.dp)) {
+        .let { if (basSysteme) it.navigationBarsPadding() else it }.padding(start = 20.dp, end = 20.dp, top = 11.dp, bottom = 23.dp)) {
         Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x38FFFFFF)))
         Spacer(Modifier.height(14.dp))
         contenu()
@@ -284,12 +285,14 @@ internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier, onTouche: (Do
         }
         repere?.let { f ->
             val x = (f * w).toFloat()
-            drawLine(t.texte, Offset(x, 0f), Offset(x, hTot), 1.dp.toPx())
+            // Le trait du repère : clair à 60 %, posé sur des pixels entiers.
+            val xt = kotlin.math.round(x - 0.5f.dp.toPx()) + 0.5f.dp.toPx()
+            drawLine(t.texte.copy(alpha = 0.6f), Offset(xt, 0f), Offset(xt, hTot), 1.dp.toPx())
             val i = (f * (colonnes.size - 1)).toInt().coerceIn(0, colonnes.size - 1)
             val y = hTot * (1 - (0.12f + 0.76f * colonnes[i].first))
             // Le point touché : clair, cerné de nuit (le rouge reste à l'œil d'Igor).
-            drawCircle(TenueSport.nuit, 4.5.dp.toPx(), Offset(x, y))
-            drawCircle(t.texte, 3.dp.toPx(), Offset(x, y))
+            drawCircle(TenueSport.nuit, 5.25.dp.toPx(), Offset(x, y))
+            drawCircle(t.texte, 3.25.dp.toPx(), Offset(x, y))
         }
     }
 }
@@ -388,9 +391,9 @@ private fun PanneauPassages(etat: EtatCarteSport, actions: ActionsCarteSport) {
 internal fun FeuilleOptions(etat: EtatCarteSport, actions: ActionsCarteSport) {
     fun change(n: OptionsCarteSport) { etat.changeOptions(n); actions.onOptions(n) }
     val o = etat.options
-    Feuille({ etat.feuille = FeuilleSport.Aucune }, 640.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille, marge = 18.dp, rayon = 30.dp, surPoignee = 11.dp, sousPoignee = 11.dp, ombre = 0.55f, ombreHaut = 30.dp, ombreFlou = 60.dp) {
+    Feuille({ etat.feuille = FeuilleSport.Aucune }, 640.dp, fond = TenueSport.feuille, filet = TenueSport.filetFeuille, marge = 18.dp, rayon = 30.dp, surPoignee = 10.5.dp, sousPoignee = 9.5.dp, ombre = 0.55f, ombreHaut = 30.dp, ombreFlou = 60.dp) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 2.dp)) {
-            Row(Modifier.padding(top = 2.dp, bottom = 3.5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 2.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 OeilSport(22.dp, pupille = 13f); Spacer(Modifier.width(10.dp)); Courant("Options de la carte", TenueSport.texte, 19.sp, poids = FontWeight.Medium)
             }
             Titre("Fond")

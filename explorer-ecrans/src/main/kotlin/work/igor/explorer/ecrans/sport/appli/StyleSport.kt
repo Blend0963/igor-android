@@ -122,10 +122,15 @@ fun Piece(taille: Dp, gagnee: Boolean, picto: String = "col") {
             val teinte = if (gagnee) TenueSport.ambre else Color.White
             if (gagnee) {
                 // Le halo diffus autour de l'anneau (dehors seulement), le fond qui s'éteint vers le bord, l'anneau.
-                haloRond(teinte.copy(alpha = 0.55f * 0.8f), c, r, 26.dp.toPx() * k, -6.dp.toPx() * k)
+                haloRond(teinte.copy(alpha = 0.55f * 0.64f), c, r, 26.dp.toPx() * k, -6.dp.toPx() * k)
                 drawCircle(Brush.radialGradient(0f to teinte.copy(alpha = 0.20f), 1f to teinte.copy(alpha = 0.03f), center = c, radius = r), r, c)
                 drawCircle(teinte.copy(alpha = 0.8f), r - t / 2, c, style = Stroke(t))
-            } else drawCircle(teinte.copy(alpha = 0.2f), r - t / 2, c, style = Stroke(t, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), (2 * Math.PI.toFloat() * (r - t / 2) / kotlin.math.round(2 * Math.PI.toFloat() * (r - t / 2) / 4.dp.toPx())) - 2.dp.toPx()))))
+            } else {
+                // L'anneau « à faire » : des tirets de 2,6 au pas de 4,8 environ (42 sur un médaillon de 66), en nombre entier.
+                val tour = 2 * Math.PI.toFloat() * (r - t / 2)
+                val pas = tour / kotlin.math.round(tour / 4.8.dp.toPx()).coerceAtLeast(1f)
+                drawCircle(teinte.copy(alpha = 0.2f), r - t / 2, c, style = Stroke(t, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.6.dp.toPx(), pas - 2.6.dp.toPx()))))
+            }
             // Le ruban : deux brins qui partent du haut de l'anneau et s'écartent.
             val brin = teinte.copy(alpha = if (gagnee) 0.7f else 0.16f); val h = size.height - 2 * r
             val pied = 4.25.dp.toPx() * k; val ecart = 6.1.dp.toPx() * k

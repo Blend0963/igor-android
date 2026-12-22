@@ -294,7 +294,7 @@ private fun Invitation(texte: String, modifier: Modifier, onVoir: () -> Unit) {
 /** Les disciplines, en colonne à gauche (planche G) : « TOUT » en tête, la choisie en orange. */
 @Composable
 private fun FiltresSport(choisi: FamilleSport?, onSport: (FamilleSport?) -> Unit, modifier: Modifier, enLigne: Boolean = false) {
-    val fond = modifier.flottant(if (enLigne) 21.dp else 26.dp).padding(if (enLigne) 2.dp else 5.dp)
+    val fond = modifier.flottant(if (enLigne) 21.dp else 26.dp).padding(if (enLigne) 2.dp else 6.dp)
     if (enLigne) Row(fond, horizontalArrangement = Arrangement.spacedBy(2.dp)) { BoutonsSports(choisi, onSport, 32.dp) }
     else Column(fond, verticalArrangement = Arrangement.spacedBy(4.dp)) { BoutonsSports(choisi, onSport, 42.dp) }
 }
@@ -319,9 +319,9 @@ private fun BoutonsSports(choisi: FamilleSport?, onSport: (FamilleSport?) -> Uni
 
 @Composable
 private fun BadgeTerritoire(pct: Double) {
-    Row(Modifier.height(40.dp).flottant(20.dp).padding(start = 14.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(40.dp).flottant(20.dp).padding(start = 15.dp, end = 17.dp), verticalAlignment = Alignment.CenterVertically) {
         Chiffre("${pct.toInt()} %", 19.sp, TenueSport.sarcelle)
-        Etiquette("Territoire découvert", Modifier.padding(start = 9.dp), taille = 10.5.sp, espace = 0.14.em)
+        Etiquette("Territoire découvert", Modifier.padding(start = 9.5.dp), taille = 10.5.sp, espace = 0.14.em)
     }
 }
 
@@ -467,7 +467,7 @@ private fun CourseTerminee(r: ResultatCourse, territoire: Double?, saison: Int?,
         .border(1.dp, TenueSport.orange.copy(alpha = 0.38f), forme).padding(start = 21.dp, end = 21.dp, top = 27.dp, bottom = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         TitreSport("Course terminée", TenueSport.orange, 15.sp, espace = 0.14.em)
-        Chiffre(r.chrono(), 68.sp, TenueSport.texte, Modifier.padding(top = 4.5.dp, bottom = 6.5.dp), poids = FontWeight.Light, aligne = true, espace = (-0.03).em)
+        Chiffre(r.chrono(), 68.sp, TenueSport.texte, Modifier.padding(top = 4.5.dp, bottom = 6.5.dp).offset(x = 1.5.dp), poids = FontWeight.Light, aligne = true, espace = (-0.033).em)
         if (r.record) Row(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(TenueSport.ambre.copy(alpha = 0.10f))
             .border(1.dp, TenueSport.ambre.copy(alpha = 0.4f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             PictoSport("star", TenueSport.ambre, 15.dp)
@@ -480,7 +480,8 @@ private fun CourseTerminee(r: ResultatCourse, territoire: Double?, saison: Int?,
                 couleur = if (te != null) TenueSport.texte else TenueSport.pale, sport = te == null)
         }
         if (te == null) {
-            Courant("Le Training Effect et les sommets s'ajoutent quand la montre a envoyé la séance.", TenueSport.sourd, 12.sp, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 13.dp, bottom = 2.dp))
+            Text("Le Training Effect et les sommets s'ajoutent quand la montre a envoyé la séance.", Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 13.dp, bottom = 1.dp),
+                style = TextStyle(fontFamily = Barlow, fontSize = 12.sp, color = TenueSport.sourd, lineHeight = 16.8.sp))
             BoutonTenue("Relire la montre", Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = onRelis)
         }
         BoutonTenue("Fermer", Modifier.padding(top = if (te == null) 10.dp else 16.dp).fillMaxWidth(), onClick = onFerme)

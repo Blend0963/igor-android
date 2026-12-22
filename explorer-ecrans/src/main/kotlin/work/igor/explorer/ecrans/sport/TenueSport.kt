@@ -242,6 +242,27 @@ fun Modifier.reliefSport(rayon: Dp, doux: Boolean = false): Modifier = drawBehin
         ombreBoite(Matiere.Sport.lumiere, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx(), 0f, r)
     }
 }.clip(RoundedCornerShape(rayon)).background(Matiere.Sport.bosse)
+    .then(if (doux) Modifier else Modifier.drawBehind { lisereDeCarte(rayon.toPx().coerceAtMost(size.minDimension / 2)) })
+
+/**
+ * Le liseré d'1 dp des cartes de la planche (« border: 1px solid transparent » sur un fond en dégradé) : sous la bordure,
+ * le dégradé de la carte se RÉPÈTE. Le haut et la gauche montrent donc sa fin (sombre), le bas et la droite son début
+ * (clair). Ici : le même dégradé à 145°, posé en carreaux autour de l'intérieur, et découpé sur l'anneau d'1 dp.
+ */
+private fun DrawScope.lisereDeCarte(r: Float) {
+    val un = 1.dp.toPx(); val wi = size.width - 2 * un; val hi = size.height - 2 * un
+    if (wi <= 0f || hi <= 0f) return
+    val a = Math.toRadians(145.0); val vx = kotlin.math.sin(a).toFloat(); val vy = -kotlin.math.cos(a).toFloat()
+    val demi = (kotlin.math.abs(vx) * wi + kotlin.math.abs(vy) * hi) / 2
+    val dedans = Path().apply { addRoundRect(RoundRect(un, un, size.width - un, size.height - un, CornerRadius((r - un).coerceAtLeast(0f)))) }
+    clipPath(dedans, ClipOp.Difference) {
+        for (i in -1..1) for (j in -1..1) if (i != 0 || j != 0) {
+            val x = un + i * wi; val y = un + j * hi; val c = Offset(x + wi / 2, y + hi / 2)
+            drawRect(Brush.linearGradient(listOf(Matiere.Sport.bosseHaut, Matiere.Sport.bosseBas), Offset(c.x - vx * demi, c.y - vy * demi), Offset(c.x + vx * demi, c.y + vy * demi)),
+                Offset(x, y), Size(wi, hi))
+        }
+    }
+}
 
 /**
  * Garde une cible tactile de [cible] de haut sans changer le dessin : la pièce compte pour [hauteur] dans la page (les
@@ -283,7 +304,10 @@ fun Modifier.coupe(): Modifier = drawWithContent { clipRect { this@drawWithConte
  * celui du bas le ton clair du haut ; le reflet blanc est juste sous le cadre, en retrait d'1 dp, et suit les arrondis.
  */
 fun Modifier.pleinSport(rayon: Dp): Modifier = drawBehind {
-    ombreBoite(Teintes.orange.copy(alpha = 0.78f), 0f, 12.dp.toPx(), 24.dp.toPx(), -10.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2))
+    // Un bouton bas (40 : « Ajouter », 48 : « Montre ») perd de la lueur dans le calcul du flou : elle est remise à la
+    // force mesurée sur la planche (celle du grand bouton de 52).
+    val force = (1f + (52f - size.height / density) / 12f * 0.29f).coerceIn(1f, 1.29f)
+    ombreBoite(Teintes.orange.copy(alpha = (0.78f * force).coerceAtMost(1f)), 0f, 12.dp.toPx(), 24.dp.toPx(), -10.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2))
 }.clip(RoundedCornerShape(rayon)).drawBehind {
     val un = 1.dp.toPx()
     drawRect(Brush.verticalGradient(listOf(Color(0xFFFF7A40), Color(0xFFF25A1C)), startY = un, endY = size.height - un))
@@ -319,7 +343,7 @@ fun Modifier.plaqueSport(rayon: Dp = 22.dp, c: Color = Color(0xFF9A948A), forceH
         val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
         // L'ordre de la planche : l'ombre noire passe DEVANT le halo de couleur (elle est citée la première).
         ombreBoite(c.copy(alpha = 0.55f), 0f, 0f, 26.dp.toPx(), -8.dp.toPx(), r)
-        ombreBoite(Color(0xB3000000), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), r)
+        ombreBoite(Color(0xD1000000), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), r)
     }.drawWithContent {
         drawContent()
         // Le trait de couleur : à cheval sur le bord du haut, entre les deux arrondis, éteint aux deux bouts.
@@ -337,7 +361,7 @@ fun Modifier.plaqueSport(rayon: Dp = 22.dp, c: Color = Color(0xFF9A948A), forceH
         }
     }.border(1.dp, TenueSport.filet, forme).drawWithContent {
         drawContent()
-        refletHaut(Color(0x42FFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 1.dp.toPx())
+        refletHaut(Color(0x42FFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 0.5.dp.toPx())
     }
 }
 
@@ -348,7 +372,7 @@ fun Modifier.plaqueSport(rayon: Dp = 22.dp, c: Color = Color(0xFF9A948A), forceH
  */
 fun Modifier.barreDeVerre(): Modifier = drawBehind {
     drawRect(Brush.horizontalGradient(listOf(Color(0xFF383E4A), Color(0xFF303644), Color(0xFF2A3549))))
-    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x3B000000))))
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x21000000))))
     drawRect(Brush.horizontalGradient(listOf(Color(0xFF3E4558), Color(0xFF373E51), Color(0xFF313C5A))), Offset.Zero, Size(size.width, 1.dp.toPx()))
     drawRect(Brush.horizontalGradient(listOf(Color(0xFF697080), Color(0xFF626A77), Color(0xFF5E697F))), Offset(0f, 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
 }
@@ -393,9 +417,9 @@ fun TitreSport(t: String, couleur: Color = TenueSport.texte, taille: TextUnit = 
 
 /** Une étiquette de structure : petites capitales espacées, avec son pictogramme. */
 @Composable
-fun Etiquette(t: String, modifier: Modifier = Modifier, couleur: Color = TenueSport.pale, picto: String? = null, teintePicto: Color = TenueSport.sourd, taille: TextUnit = 11.sp, espace: TextUnit = 0.18.em) =
+fun Etiquette(t: String, modifier: Modifier = Modifier, couleur: Color = TenueSport.pale, picto: String? = null, teintePicto: Color = TenueSport.sourd, taillePicto: Dp = 15.dp, taille: TextUnit = 11.sp, espace: TextUnit = 0.18.em) =
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        picto?.let { PictoSport(it, teintePicto, 15.dp, Modifier.padding(end = 7.dp)) }
+        picto?.let { PictoSport(it, teintePicto, taillePicto, Modifier.padding(end = 7.dp)) }
         Text(t.uppercase(), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = taille, color = couleur, letterSpacing = espace, lineHeight = taille * 1.2f),
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
