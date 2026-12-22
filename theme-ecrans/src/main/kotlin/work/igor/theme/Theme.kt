@@ -114,12 +114,14 @@ fun Modifier.fondIgor(matiere: Matiere, large: Boolean = false): Modifier = draw
     }
 }
 
-private const val PALIERS = 7
+/** Un palier par pixel d'étalement (entre 6 et 20) : assez fin pour qu'aucune marche ne se voie, même sur fond clair. */
+private fun nombreDePaliers(etalementPx: Float): Int = etalementPx.toInt().coerceIn(6, 20)
 
-/** Une ombre portée dessinée sans flou : [PALIERS] rectangles arrondis de plus en plus larges, qui s'additionnent. */
+/** Une ombre portée dessinée sans flou : des rectangles arrondis de plus en plus larges, qui s'additionnent. */
 private fun DrawScope.ombrePortee(c: Color, dx: Float, dy: Float, etalement: Float, rayon: Float) {
-    val part = c.copy(alpha = c.alpha / PALIERS)
-    for (t in ThemeIgor.paliers(PALIERS)) {
+    val n = nombreDePaliers(etalement)
+    val part = c.copy(alpha = c.alpha / n)
+    for (t in ThemeIgor.paliers(n)) {
         // L'étalement est centré sur le bord de la forme décalée, comme le flou d'une ombre CSS (croquis 175).
         val g = etalement * (t.toFloat() - 0.5f)
         val l = size.width + 2 * g; val h = size.height + 2 * g
@@ -174,9 +176,10 @@ fun Modifier.creux(rayon: Dp = 20.dp, matiere: Matiere = Matiere.Igor): Modifier
         val k = (size.minDimension / 40.dp.toPx()).coerceIn(0.3f, 1f)
         // Un anneau décalé, dont seul le bord qui rentre dans la forme se voit : l'ombre intérieure, en paliers.
         fun dedans(c: Color, sens: Float, profondeur: Float) {
-            val part = c.copy(alpha = c.alpha / PALIERS)
+            val n = nombreDePaliers(profondeur)
+            val part = c.copy(alpha = c.alpha / n)
             val e = size.maxDimension
-            for (t in ThemeIgor.paliers(PALIERS)) {
+            for (t in ThemeIgor.paliers(n)) {
                 val d = profondeur * t.toFloat() * sens
                 drawRoundRect(part, Offset(d - e / 2, d - e / 2), Size(size.width + e, size.height + e), CornerRadius(r + e / 2), style = Stroke(e))
             }
