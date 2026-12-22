@@ -20,11 +20,11 @@ class TabletteCalmeShots {
     /** Pas en direct, et un refus qui vient d'arriver : aucun texte, seulement le point en haut à gauche. */
     @Test fun pasEnDirect() = paparazzi.snapshot {
         BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(tablet = true), Freshness.Lost,
-            notice = "Ce téléphone n'a pas le droit de le faire.", showTabs = false, fill = true, quiet = true)
+            notice = "Ce téléphone n'a pas le droit de le faire.", showTabs = false, fill = true, quiet = true, tablette = true, now = Maquette.evening)
     }
 
     /** Une vue de cartes pas encore dessinées : « À venir », jamais « Ouvrir sur le site ». */
     @Test fun sansLienVersLeSite() = paparazzi.snapshot {
-        BoardView(Maquette.board, "reseau", {}, Maquette.env.copy(tablet = true), Freshness.Reading, showTabs = false, fill = true, quiet = true)
+        BoardView(Maquette.board, "reseau", {}, Maquette.env.copy(tablet = true), Freshness.Reading, showTabs = false, fill = true, quiet = true, tablette = true, now = Maquette.evening)
     }
 }

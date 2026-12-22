@@ -1,0 +1,278 @@
+package work.igor.telephone
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import work.igor.commun.EntityState
+import work.igor.commun.Hs
+import work.igor.commun.Layout
+import work.igor.commun.Option
+import work.igor.commun.Outcome
+import work.igor.commun.ServiceCall
+import work.igor.commun.TableauTablette
+import work.igor.commun.TileSpec
+import work.igor.telephone.coeur.EtiquetteCarte
+import kotlin.math.roundToInt
+
+private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
+
+/**
+ * La feuille d'options de la tablette (croquis 172, planche B) : à droite des tuiles, en carte de verre, sans les
+ * couvrir ni les assombrir. Toucher hors de la feuille la ferme (comme le retour d'Android) ; la feuille défile si
+ * l'appareil a beaucoup à régler. Les réglages et leurs appels sont ceux d'[OptionsPanel].
+ */
+@Composable
+fun BoxScope.OptionsACote(
+    spec: TileSpec?,
+    state: EntityState?,
+    onFermer: () -> Unit,
+    recent: List<Hs>? = null,
+    onSources: (suspend (List<String>) -> Outcome)? = null,
+    others: (String) -> EntityState? = { null },
+    onCall: (ServiceCall) -> Unit,
+) {
+    if (state != null) Box(
+        Modifier.fillMaxSize().semantics { contentDescription = "Fermer les options" }
+            .clickable(interactionSource = null, indication = null, onClick = onFermer),
+    )
+    AnimatedVisibility(state != null, Modifier.align(Alignment.TopEnd), enter = fadeIn(), exit = fadeOut()) {
+        // 96 du haut (sous les onglets et l'heure), 28 du bord ; en bas, la barre « Demander à Igor » reste libre.
+        if (state != null) Box(
+            Modifier.margeHaut().margeBas().padding(top = 96.dp, end = TableauTablette.MARGE.dp, bottom = 100.dp)
+                .clickable(interactionSource = null, indication = null) {},
+        ) { OptionsPanel(spec, state, recent = recent, onSources = onSources, others = others, aCote = true, onCall = onCall) }
+    }
+}
+
+/** L'interrupteur de la tête de la feuille : ambre, 56 × 32 (la cible fait 48 de haut). */
+@Composable
+internal fun InterrupteurTete(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
+    val view = LocalView.current
+    val forme = RoundedCornerShape(16.dp)
+    Box(
+        Modifier.height(52.dp).semantics { contentDescription = o.label; stateDescription = if (o.on) "oui" else "non" }
+            .clickable(interactionSource = null, indication = null, role = Role.Switch) { Haptics.touch(view); onCall(o.call) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(56.dp, 32.dp).clip(forme).background(if (o.on) IgorColors.ambre.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.05f))
+                .border(1.dp, if (o.on) IgorColors.ambre.copy(alpha = 0.5f) else work.igor.theme.Teintes.lisere, forme).padding(2.dp),
+            contentAlignment = if (o.on) Alignment.CenterEnd else Alignment.CenterStart,
+        ) { Box(Modifier.size(26.dp).clip(CircleShape).background(if (o.on) IgorColors.ambre else Color(0xFF77726A))) }
+    }
+}
+
+/**
+ * Les réglages d'un appareil sur la feuille de la tablette : chacun à plat, sans page à ouvrir (sauf la roue des
+ * couleurs). Rien n'est offert que l'appareil ne sache faire : la liste vient de [work.igor.commun.optionsFor].
+ */
+@Composable
+internal fun OptionsTablette(state: EntityState, options: List<Option>, chosen: (Hs) -> Unit, onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit) {
+    // Les pastilles ont une cible de 48 pour un dessin de 38 : 5 de moins avant ce qui les suit, pour l'écart du croquis.
+    var apresPastilles = false
+    options.forEach { o ->
+        val moins = if (apresPastilles) 5.dp else 0.dp
+        apresPastilles = o is Option.Hue
+        when (o) {
+            is Option.Slider -> { Spacer(Modifier.height(6.dp)); CurseurReglage(o, o.label == "Luminosité" && state.state == "on", onCall) }
+            is Option.White -> { Spacer(Modifier.height(6.dp)); CurseurChaleur(o, onCall) }
+            is Option.Hue -> { Spacer(Modifier.height(3.5.dp)); Pastilles(o, chosen, onOpen, onCall) }
+            is Option.Choices -> {
+                Spacer(Modifier.height(20.dp - moins))
+                EtiquetteCarte(o.label, Modifier.padding(bottom = 10.dp))
+                if (o.layout == Layout.Big) BigChoices(o, onCall) else Pilules(o, onCall)
+            }
+            is Option.Toggle -> { Spacer(Modifier.height(16.dp - moins)); Toggle(o, onCall) }
+            is Option.Actions -> { Spacer(Modifier.height(16.dp - moins)); ActionsRow(o, onCall) }
+        }
+    }
+}
+
+/** Le rail d'un curseur large du croquis : son nom à gauche, le rail de 40, sa valeur à droite. */
+@Composable
+private fun Rail(
+    nom: String, valeur: String, part: Float?, fond: Brush, plein: Brush?, repere: Color, cercle: Boolean,
+    description: String, etat: String, cle: Any, onPart: (Float) -> Unit, onFin: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(nom, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), maxLines = 1, modifier = Modifier.width(66.dp))
+        Spacer(Modifier.width(12.dp))
+        // La cible prend les 58 de la ligne ; le rail dessiné en fait 40.
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxHeight()
+                .semantics { contentDescription = description; stateDescription = etat }
+                .pointerInput(cle) {
+                    detectHorizontalDragGestures(onDragEnd = onFin, onHorizontalDrag = { change, _ -> onPart(change.position.x / size.width) })
+                }
+                .pointerInput(cle) { detectTapGestures { p -> onPart(p.x / size.width); onFin() } },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val forme = RoundedCornerShape(20.dp)
+            val large = maxWidth
+            Box(Modifier.fillMaxWidth().height(40.dp).clip(forme).background(fond).border(1.dp, work.igor.theme.Teintes.lisere, forme)) {
+                if (part != null) {
+                    if (plein != null) Box(Modifier.fillMaxHeight().fillMaxWidth(part).clip(forme).background(plein))
+                    val x = (large * part - 10.dp).coerceIn(4.dp, large - 8.dp)
+                    Box(
+                        Modifier.offset(x = x).padding(vertical = 9.dp).width(4.dp).fillMaxHeight()
+                            .then(if (cercle) Modifier.drawBehind {
+                                val d = 3.dp.toPx()
+                                drawRoundRect(Color.White.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(-d, -d),
+                                    androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d), androidx.compose.ui.geometry.CornerRadius(d + 2.dp.toPx()))
+                            } else Modifier)
+                            .clip(RoundedCornerShape(3.dp)).background(repere),
+                    )
+                }
+            }
+        }
+        Text(valeur, style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, color = IgorColors.texte, fontSize = 15.sp), maxLines = 1,
+            textAlign = TextAlign.End, modifier = Modifier.padding(start = 12.dp).width(62.dp))
+    }
+}
+
+private val RAIL = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.055f), Color.White.copy(alpha = 0.055f)))
+private val PLEIN_AMBRE = Brush.horizontalGradient(listOf(Color(0x40E2A94A), Color(0xB3E2A94A)))
+private val PLEIN_CLAIR = Brush.horizontalGradient(listOf(Color(0x29ECE7DE), Color(0x57ECE7DE)))
+private val CHALEUR = Brush.horizontalGradient(listOf(Color(0xFFFFB35C), Color(0xFFFFF1D6), Color(0xFFCFE3FF)))
+
+/** Un réglage à curseur (intensité, volume, position, consigne…) : glissé ou touché, envoyé quand on lâche. */
+@Composable
+private fun CurseurReglage(o: Option.Slider, ambre: Boolean, onCall: (ServiceCall) -> Unit) {
+    var value by remember(o.value) { mutableFloatStateOf(o.value) }
+    val view = LocalView.current
+    val dit = "${if (o.step < 1f) value.toString().replace('.', ',') else value.roundToInt().toString()} ${o.unit}".trim()
+    Rail(
+        // Le croquis nomme « Intensité » la luminosité d'une lampe.
+        nom = if (o.label == "Luminosité") "Intensité" else o.label, valeur = dit, part = TableauTablette.partCurseur(value, o.min, o.max),
+        fond = RAIL, plein = if (ambre) PLEIN_AMBRE else PLEIN_CLAIR, repere = if (ambre) Color(0xFFFFF3D8) else IgorColors.texte, cercle = false,
+        description = o.label, etat = dit, cle = o,
+        onPart = { value = TableauTablette.valeurCurseur(it, o.min, o.max, o.step) },
+        onFin = { Haptics.touch(view); onCall(o.call(value)) },
+    )
+}
+
+/** Le blanc d'une lampe, du chaud (à gauche) au froid : glissé ou touché, envoyé quand on lâche ; en couleur, aucun repère. */
+@Composable
+private fun CurseurChaleur(o: Option.White, onCall: (ServiceCall) -> Unit) {
+    val view = LocalView.current
+    var kelvin by remember(o.kelvin) { mutableIntStateOf(o.kelvin ?: -1) }
+    Rail(
+        nom = "Chaleur", valeur = if (kelvin > 0) TableauTablette.kelvins(kelvin) else "—",
+        part = if (kelvin > 0) TableauTablette.partCurseur(kelvin.toFloat(), o.min.toFloat(), o.max.toFloat()) else null,
+        fond = CHALEUR, plein = null, repere = Color(0xFF141516), cercle = true,
+        description = "Blanc, du chaud au froid", etat = if (kelvin > 0) "$kelvin kelvins" else "aucun", cle = o,
+        onPart = { kelvin = (o.min + it.coerceIn(0f, 1f) * (o.max - o.min)).roundToInt() },
+        onFin = { if (kelvin > 0) { Haptics.touch(view); onCall(o.call(kelvin)) } },
+    )
+}
+
+/** « Couleur » : les pastilles du croquis, celle de la lampe cerclée ; « Roue › » garde la roue entière. */
+@Composable
+private fun Pastilles(o: Option.Hue, chosen: (Hs) -> Unit, onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit) {
+    val view = LocalView.current
+    val choisie = if (o.current != null) TableauTablette.pastilleChoisie(o.hue, o.saturation) else null
+    // « Roue › » prend sa cible vers le haut (l'écart d'avant l'étiquette), sans déplacer l'étiquette du croquis.
+    Row(verticalAlignment = Alignment.Bottom) {
+        EtiquetteCarte(o.label, Modifier.weight(1f).padding(bottom = 5.5.dp))
+        Text("Roue ›", style = style.copy(color = IgorColors.pale, fontSize = 12.5.sp, lineHeight = 17.sp),
+            modifier = Modifier.semantics { contentDescription = "Roue des couleurs" }.clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button) { Haptics.touch(view); onOpen(o.label) }.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        TableauTablette.PASTILLES.forEachIndexed { i, p ->
+            val on = i == choisie
+            // La cible fait 48 de haut ; la pastille dessinée 38.
+            Box(
+                Modifier.size(38.dp, 48.dp).semantics { contentDescription = "couleur ${i + 1}"; stateDescription = if (on) "choisie" else "" }
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) {
+                        Haptics.touch(view); chosen(p.hs); onCall(o.call(p.hs.hue.toDouble(), p.hs.saturation.toDouble()))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(38.dp)
+                        .drawBehind {
+                            if (on) {
+                                drawCircle(IgorColors.texte, size.minDimension / 2 + 4.dp.toPx())
+                                drawCircle(Color(0xFF1C1D20), size.minDimension / 2 + 2.dp.toPx())
+                            }
+                        }
+                        .clip(CircleShape).background(Color(p.argb)).border(2.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                )
+            }
+        }
+    }
+}
+
+/** Une liste à choisir (effet, mode, source…) : des pilules deux par deux, celle en cours en ambre. */
+@Composable
+private fun Pilules(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
+    val view = LocalView.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        o.choices.chunked(2).forEach { paire ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                paire.forEach { c ->
+                    val forme = RoundedCornerShape(23.dp)
+                    Box(
+                        Modifier.weight(1f).height(46.dp).clip(forme)
+                            .background(if (c.selected) IgorColors.ambre.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, if (c.selected) IgorColors.ambre.copy(alpha = 0.5f) else work.igor.theme.Teintes.lisere, forme)
+                            .semantics { stateDescription = if (c.selected) "choisi" else "" }
+                            .clickable(role = Role.RadioButton) { Haptics.touch(view); onCall(c.call) }.padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(c.label, style = style.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (c.selected) IgorColors.ambre else IgorColors.texte), maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+                if (paire.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}

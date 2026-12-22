@@ -88,7 +88,8 @@ fun TilesCard(card: Card.Tiles, env: CardEnv, width: Dp) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifier, fill: Boolean = false) {
+fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifier, fill: Boolean = false, tablette: Boolean = false) {
+    if (tablette) return TuileTablette(t, env, modifier)
     val view = LocalView.current
     val state = t.entity?.let(env.states::get)
     val look = if (t.alarm) work.igor.commun.TileLook(false, null, if (env.tablet) "sur le téléphone" else "régler") else tileLook(t, state)
@@ -136,6 +137,43 @@ fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifie
                 Modifier.align(Alignment.BottomStart).offset(x = (-12).dp * big, y = 10.dp * big).fillMaxWidth(jauge).height(3.dp)
                     .clip(RoundedCornerShape(2.dp)).background(lit),
             )
+        }
+    }
+}
+
+/**
+ * La tuile du tableau de la tablette (croquis 172, planche B) : 118 de haut, le dessin en haut à gauche, le nom et le
+ * détail en bas, la jauge sur toute la largeur du bas quand le détail donne un pourcentage. Mêmes gestes que [Tile].
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TuileTablette(t: TileSpec, env: CardEnv, modifier: Modifier) {
+    val view = LocalView.current
+    val state = t.entity?.let(env.states::get)
+    val look = if (t.alarm) work.igor.commun.TileLook(false, null, if (env.tablet) "sur le téléphone" else "régler") else tileLook(t, state)
+    val name = t.name ?: state?.name ?: t.entity ?: ""
+    val lit: Color? = tileColour(t, state, look)?.let { Color(it) }
+    val sub = if (look.alarm) IgorColors.rouge else lit?.copy(alpha = 0.95f) ?: IgorColors.pale
+    val jauge = if (lit != null) work.igor.commun.jaugeDe(look.detail) else null
+    val icon = if (!look.on && t.iconOff != null) t.iconOff else t.icon ?: state?.attributes?.get("icon")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+    Box(
+        modifier.height(118.dp).verre(20.dp, lit)
+            .alpha(if (look.gone) .45f else if (t.entity in env.pending) .85f else 1f)
+            .semantics { contentDescription = name; stateDescription = look.detail }
+            .combinedClickable(
+                role = Role.Button,
+                onClick = { Haptics.touch(view); env.onTap(t) },
+                onLongClick = { Haptics.long(view); env.onLong(t) },
+            ),
+    ) {
+        MdiIcon(icon, lit ?: IgorColors.pale, 24.dp, Modifier.align(Alignment.TopStart).padding(15.dp))
+        if (look.alarm) Box(Modifier.align(Alignment.TopEnd).padding(14.dp).size(8.dp).clip(CircleShape).background(IgorColors.rouge))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 15.dp)) {
+            Text(name, style = text.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.offset(y = (-2).dp))
+            Text(look.detail.ifBlank { " " }, style = text.copy(color = sub, fontSize = 12.5.sp, lineHeight = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (jauge != null && lit != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.06f))) {
+            Box(Modifier.fillMaxWidth(jauge).fillMaxHeight().clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(lit))
         }
     }
 }

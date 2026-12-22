@@ -57,6 +57,6 @@ private val TABLET = DeviceConfig.NEXUS_7.copy(
 class TabletteShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(TABLET))
 
-    /** Its tiles alone, over the whole screen, lit in their colour; nothing drawn around (croquis 54). */
-    @Test fun tuiles() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(tablet = true), Freshness.Live, showTabs = false, fill = true) }
+    /** Ses tuiles seules, en grille de quatre à gauche, à la taille du croquis 172 (planche B) ; l'heure en haut à droite. */
+    @Test fun tuiles() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(tablet = true), Freshness.Live, showTabs = false, fill = true, tablette = true, now = Maquette.evening) }
 }

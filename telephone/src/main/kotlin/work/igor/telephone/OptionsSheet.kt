@@ -113,6 +113,8 @@ fun OptionsPanel(
     recent: List<Hs>? = null,
     onSources: (suspend (List<String>) -> Outcome)? = null,
     others: (String) -> EntityState? = { null },
+    /** La tablette (croquis 172, planche B) : la feuille en carte de verre à droite des tuiles (voir [OptionsACote]). */
+    aCote: Boolean = false,
     onCall: (ServiceCall) -> Unit,
 ) {
     // The tile's sources as just set here, shown at once (the board is read again behind).
@@ -155,12 +157,16 @@ fun OptionsPanel(
     if (open != null && LocalOnBackPressedDispatcherOwner.current != null) BackHandler { open = null }
 
     Column(
-        Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(work.igor.telephone.coeur.fondFeuille)
+        if (aCote) Modifier.width(work.igor.commun.TableauTablette.FEUILLE.dp).clip(RoundedCornerShape(26.dp)).background(work.igor.telephone.coeur.fondFeuille)
+            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(22.dp)
+        else Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(work.igor.telephone.coeur.fondFeuille)
             .border(1.dp, work.igor.theme.Teintes.lisere, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
             .margeBas().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 24.dp),
     ) {
-        Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.2f)))
-        Spacer(Modifier.height(14.dp))
+        if (!aCote) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.2f)))
+            Spacer(Modifier.height(14.dp))
+        }
         AnimatedContent(
             targetState = opened,
             transitionSpec = {
@@ -171,7 +177,7 @@ fun OptionsPanel(
         ) { o ->
             if (o == null) MainPage(state, name, look.detail, tileColour(shown ?: TileSpec(state.entityId, null, null), state, look)?.let { Color(it) },
                 if (!look.on && shown?.iconOff != null) shown.iconOff else shown?.icon ?: (state.attributes["icon"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                    ?: if (state.domain == "light") "lightbulb" else null, options, offersSources, lines, onOpen = { open = it }, onCall = onCall)
+                    ?: if (state.domain == "light") "lightbulb" else null, options, offersSources, lines, aCote, chosen, onOpen = { open = it }, onCall = onCall)
             else Column(Modifier.fillMaxWidth()) {
                 Text("‹ $name", style = style.copy(color = IgorColors.pale, fontSize = 15.sp),
                     modifier = Modifier.semantics { contentDescription = "Retour à $name" }.clickable(role = Role.Button) { open = null }.padding(vertical = 4.dp))
@@ -191,8 +197,10 @@ fun OptionsPanel(
 @Composable
 private fun MainPage(
     state: EntityState, name: String, detail: String, teinte: Color?, picto: String?, options: List<Option>, offersSources: Boolean, lines: List<LigneSource>,
-    onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit,
+    aCote: Boolean, chosen: (Hs) -> Unit, onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit,
 ) {
+    // La tablette : l'interrupteur de l'appareil (sa première option, quand c'en est un) monte dans la tête, comme sur le croquis.
+    val tete = if (aCote) options.firstOrNull() as? Option.Toggle else null
     Column(Modifier.fillMaxWidth()) {
         // Croquis 172, planche B : le dessin de l'appareil dans sa couleur, son nom, son état dit dans la même couleur.
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -203,6 +211,7 @@ private fun MainPage(
                 Text(name, style = style.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 Text(detail, style = style.copy(color = teinte ?: IgorColors.pale, fontSize = 13.5.sp))
             }
+            if (tete != null) InterrupteurTete(tete, onCall)
         }
         if (options.isEmpty()) {
             Spacer(Modifier.height(14.dp))
@@ -212,7 +221,8 @@ private fun MainPage(
             )
         }
         var lastWasLine = false
-        options.forEach { o ->
+        if (aCote) OptionsTablette(state, options.filter { it !== tete }, chosen, onOpen, onCall)
+        else options.forEach { o ->
             val line = o is Option.Hue || o is Option.White || (o is Option.Choices && o.layout == Layout.Page)
             Spacer(Modifier.height(if (line && lastWasLine) 8.dp else 16.dp))
             lastWasLine = line
@@ -232,19 +242,7 @@ private fun MainPage(
                     }
                     Layout.Big -> BigChoices(o, onCall)
                 }
-                is Option.Actions -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    o.actions.forEach { a ->
-                        val view = LocalView.current
-                        Column(
-                            Modifier.weight(1f).height(64.dp).verre(14.dp)
-                                .clickable(role = Role.Button) { Haptics.touch(view); onCall(a.call) }.padding(6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                        ) {
-                            MdiIcon(a.icon, IgorColors.texte, 20.dp)
-                            Text(a.label, style = style.copy(fontSize = 12.sp, color = IgorColors.pale), maxLines = 1)
-                        }
-                    }
-                }
+                is Option.Actions -> ActionsRow(o, onCall)
             }
         }
         // Which sources are shown is chosen here, for every screen (on the tile, on the site); their names on the site.
@@ -256,6 +254,24 @@ private fun MainPage(
         if (state.domain == "media_player" && options.any { it.label == "Source" }) {
             Spacer(Modifier.height(14.dp))
             Text(SOURCES_HELP, style = style.copy(color = IgorColors.sourd, fontSize = 13.sp))
+        }
+    }
+}
+
+/** Les gestes d'un appareil (ouvrir, stop, fermer ; lecture) : des boutons de verre côte à côte. */
+@Composable
+internal fun ActionsRow(o: Option.Actions, onCall: (ServiceCall) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        o.actions.forEach { a ->
+            val view = LocalView.current
+            Column(
+                Modifier.weight(1f).height(64.dp).verre(14.dp)
+                    .clickable(role = Role.Button) { Haptics.touch(view); onCall(a.call) }.padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                MdiIcon(a.icon, IgorColors.texte, 20.dp)
+                Text(a.label, style = style.copy(fontSize = 12.sp, color = IgorColors.pale), maxLines = 1)
+            }
         }
     }
 }
@@ -332,7 +348,7 @@ private fun ListRow(label: String, detail: String?, on: Boolean, onClick: () -> 
 
 /** A player's own sources (croquis 53): big buttons, two by two, the name given, the real one small. */
 @Composable
-private fun BigChoices(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
+internal fun BigChoices(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         o.choices.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -366,7 +382,7 @@ private fun Pill(label: String, on: Boolean, modifier: Modifier = Modifier, onCl
 
 /** The switch, as on the site: light when on. */
 @Composable
-private fun Toggle(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
+internal fun Toggle(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
     val view = LocalView.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).verre(22.dp)
