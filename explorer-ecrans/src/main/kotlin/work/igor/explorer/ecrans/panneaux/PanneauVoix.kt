@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,22 +49,21 @@ fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val qui by etat.voix.choix.collectAsState()
     val refus by etat.voix.refus.collectAsState()
     TitrePanneau("Voix")
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Croquis 172 : les mêmes cartes de verre que les itinéraires ; le choix retenu s'éclaire, sans couleur.
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ModeVoix.entries.forEach { m ->
             val choisi = m == mode
-            val forme = RoundedCornerShape(16.dp)
-            Row(Modifier.fillMaxWidth().clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.accent, 0.14f) else Couleurs.carte2)
-                .border(1.dp, if (choisi) Couleurs.accent.copy(alpha = 0.6f) else Couleurs.trait, forme)
-                .clickable(role = Role.RadioButton) { etat.voix.choisis(m) }.padding(horizontal = 14.dp, vertical = 12.dp),
+            Row(Modifier.fillMaxWidth().tuile(choisi, 20.dp)
+                .clickable(role = Role.RadioButton) { etat.voix.choisis(m) }.semantics { selected = choisi }.padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Picto(when (m) { ModeVoix.TOUT -> "volume-high"; ModeVoix.ALERTES -> "volume-medium"; ModeVoix.MUET -> "volume-off" },
-                    if (choisi) Couleurs.accent else Couleurs.pale, 24.dp)
-                Spacer(Modifier.width(12.dp))
+                    if (choisi) Couleurs.texte else Couleurs.pale, 21.dp)
+                Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
-                    Texte(m.nom, Couleurs.texte, 17.sp)
-                    Texte(m.detail, Couleurs.pale, 13.sp)
+                    Texte(m.nom, Couleurs.texte, 16.sp, poids = FontWeight.Medium)
+                    Texte(m.detail, Couleurs.pale, 12.5.sp)
                 }
-                if (choisi) Picto("check", Couleurs.accent, 20.dp)
+                if (choisi) Picto("check", Couleurs.texte, 18.dp)
             }
         }
     }
@@ -72,12 +73,10 @@ fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ChoixVoix.entries.forEach { c ->
             val choisi = c == qui
-            val forme = RoundedCornerShape(12.dp)
-            Box(Modifier.weight(1f).height(40.dp).clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.accent, 0.14f) else Couleurs.carte2)
-                .border(1.dp, if (choisi) Couleurs.accent.copy(alpha = 0.6f) else Couleurs.trait, forme)
+            Box(Modifier.weight(1f).height(48.dp).tuile(choisi)
                 .clickable(role = Role.RadioButton) { etat.voix.choisisVoix(c) }.semantics { selected = choisi },
                 contentAlignment = Alignment.Center) {
-                Texte(c.nom, if (choisi) Couleurs.texte else Couleurs.pale, 14.sp, lignes = 1)
+                Texte(c.nom, if (choisi) Couleurs.texte else Couleurs.pale, 12.5.sp, poids = FontWeight.Medium, lignes = 1)
             }
         }
     }
@@ -90,9 +89,9 @@ fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
     Spacer(Modifier.height(8.dp))
     Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = etat.voix::essaie).padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Picto("volume-medium", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.accent, 20.dp)
+        Picto("volume-medium", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.texte, 20.dp)
         Spacer(Modifier.width(8.dp))
-        Texte("Essayer la voix", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.accent, 15.sp)
+        Texte("Essayer la voix", if (mode == ModeVoix.MUET) Couleurs.sourd else Couleurs.texte, 15.sp, poids = FontWeight.Medium)
     }
     // Ce que l'essai a donné : surtout pourquoi la voix ne peut pas parler (au lieu de ne rien faire).
     when (val e = essai) {

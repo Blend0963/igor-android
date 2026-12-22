@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -92,7 +93,7 @@ private fun Randonnee(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val gardees by s.gardees.collectAsState()
     val message by s.message.collectAsState()
     val reglages by etat.carte.reglages.collectAsState()
-    TitrePanneau("Randonnée")
+    TitrePanneau("Randonnée", dessous = 12.dp)
     Bloc {
         Rangee(derniere = true) {
             Picto("hiking", Couleurs.vert, 22.dp)

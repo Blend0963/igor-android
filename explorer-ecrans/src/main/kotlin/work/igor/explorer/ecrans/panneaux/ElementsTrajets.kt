@@ -3,6 +3,7 @@ package work.igor.explorer.ecrans.panneaux
 // Les petits éléments des panneaux des transports, des sentiers, des souvenirs et des trajets (croquis 59 :
 // .row, .btn, .btn.main, .chip.k, .igor). Internes à ces panneaux.
 
+import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,17 +40,19 @@ import work.igor.explorer.ecrans.ui.hex
 /** La pastille d'une ligne, à sa couleur officielle (24 dp, ronde ; carrée pour « RER » et les trams). */
 @Composable
 internal fun PastilleLigne(p: Pastille) {
-    val forme = RoundedCornerShape(if (p.carree) 6.dp else 12.dp)
-    Box(Modifier.defaultMinSize(minWidth = 24.dp).height(24.dp).clip(forme).background(hex(p.couleur)).padding(horizontal = 5.dp),
+    // Croquis 172, « e-lg » : 22 dp, rond (métro) ou coins de 7 (RER, train), le nom en Rubik. Couleurs du réseau.
+    val forme = RoundedCornerShape(if (p.carree) 7.dp else 11.dp)
+    Box(Modifier.defaultMinSize(minWidth = 22.dp).height(22.dp).clip(forme).background(hex(p.couleur)).padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center) {
-        Texte(p.texte, hex(p.couleurTexte), 12.sp, poids = FontWeight.Medium, lignes = 1)
+        Chiffres(p.texte, hex(p.couleurTexte), 12.sp, poids = FontWeight.Medium)
     }
 }
 
 /** Un bloc de rangées (fond carte2, coins de 14), comme « Prochains passages ». */
 @Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun Bloc(fond: Color = Couleurs.carte2, contenu: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(fond).padding(horizontal = 12.dp), content = contenu)
+    Column(Modifier.fillMaxWidth().verre(20.dp).padding(horizontal = 14.dp), content = contenu)
 
 /** Une rangée (.row : 11 dp en haut et en bas, filet dessous sauf la dernière). */
 @Composable
@@ -59,18 +62,21 @@ internal fun Rangee(derniere: Boolean = false, onClick: (() -> Unit)? = null, co
             (if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).fillMaxWidth().padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), content = contenu,
         )
-        if (!derniere) Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
+        if (!derniere) Box(Modifier.fillMaxWidth().height(1.dp).background(work.igor.theme.Teintes.lisere))
     }
 }
 
 /** Une puce teintée (.chip.k) : « en attente » en ambre, « autoradio » en bleu… */
 @Composable
 internal fun Puce(t: String, k: Color, picto: String? = null) {
-    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Couleurs.teinte(k, 0.2f)).border(1.dp, k.copy(alpha = .45f), RoundedCornerShape(10.dp))
-        .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (picto != null) { Picto(picto, k, 15.dp); Spacer(Modifier.width(6.dp)) }
-        Texte(t, k, 13.sp, lignes = 1)
+    // Croquis 172, « e-p » : la couleur ne dit plus qu'un état ; le reste (une origine, un genre) est neutre.
+    val ton = when (k) {
+        Couleurs.ambre -> TonPuce.AMBRE
+        Couleurs.rouge -> TonPuce.ROUGE
+        Couleurs.vert -> TonPuce.VERT
+        else -> TonPuce.NEUTRE
     }
+    PuceEtat(t, ton, picto = picto, petite = true)
 }
 
 /** La phrase d'Igor, marquée de l'œil (.igor). */

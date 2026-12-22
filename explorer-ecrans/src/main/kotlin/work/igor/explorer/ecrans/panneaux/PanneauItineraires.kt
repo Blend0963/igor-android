@@ -1,5 +1,12 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
+import work.igor.theme.Teintes
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,29 +81,29 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
         var tout by remember(detail) { mutableStateOf(false) }
         FriseTransports(if (tout || pas.size <= PAS_COMPACTS + 1) pas else pas.take(PAS_COMPACTS))
         if (!tout && pas.size > PAS_COMPACTS + 1) {
-            Row(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { tout = true }.padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Texte("Tout le trajet · ${pas.size - PAS_COMPACTS} étapes de plus", Couleurs.accent, 14.sp, poids = FontWeight.Medium, lignes = 1)
-                Picto("chevron-down", Couleurs.accent, 18.dp)
+            // Croquis 172, « e-tout » : aligné sous les noms des arrêts, en clair.
+            Row(Modifier.padding(start = 20.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { tout = true }.heightIn(min = 36.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Texte("Tout le trajet · ${pas.size - PAS_COMPACTS} étapes de plus", Couleurs.texte, 13.5.sp, poids = FontWeight.Medium, lignes = 1)
+                Picto("chevron-down", Couleurs.texte, 14.dp)
             }
         }
         return
     }
-    ModesDeTrajet(mode) { m -> it.changeMode(m) }
-    Spacer(Modifier.height(12.dp))
+    ModesDeTrajet(mode, 56.dp) { m -> it.changeMode(m) }
     when {
         enCours && choix.isEmpty() -> Texte("Calcul des itinéraires…", Couleurs.pale, 15.sp, Modifier.padding(vertical = 18.dp))
         erreur != null && choix.isEmpty() -> Texte(erreur!!, Couleurs.ambre, 15.sp, Modifier.padding(vertical = 18.dp))
     }
     // En transports (igor-geo 0.85) : les options du croquis 122 ; un igor-geo plus ancien garde les cartes d'avant.
     if (mode == ModeTrajet.TRANSPORTS && choix.any { c -> c.option.route.transports != null }) ListeTransports(choix, choisi, it::voirDetail)
-    else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    else Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         choix.forEachIndexed { i, c -> CarteChoix(c, i == choisi, mode) { it.choisis(i) } }
     }
     // Le départ compté, Annuler et Partir : fixés en bas de la feuille (PiedPanneauItineraires), jamais à faire défiler.
     if (mode == ModeTrajet.VOITURE) {
         Section("Éviter")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Evitement.entries.forEach { e -> Puce(e.puce.removePrefix("Éviter ").replaceFirstChar { c -> c.uppercase() }, null, e.cle in evites, Couleurs.ambre) { it.evite(e) } }
         }
         val etapes = destination?.etapes.orEmpty()
@@ -110,13 +117,10 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
 internal fun LigneChercherEtape(onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick)
         .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Picto("map-marker-plus", Couleurs.accent, 20.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Texte("Chercher une étape", Couleurs.accent, 15.sp, poids = FontWeight.Medium)
-            Texte("ou un appui long sur la carte", Couleurs.pale, 13.sp)
-        }
-        Picto("magnify", Couleurs.accent, 20.dp)
+        Picto("map-marker-plus", Couleurs.pale, 21.dp)
+        Spacer(Modifier.width(13.dp))
+        NomEtDetail("Chercher une étape", "ou un appui long sur la carte", Modifier.weight(1f))
+        Picto("magnify", Couleurs.pale, 18.dp)
     }
 }
 
@@ -148,37 +152,41 @@ fun PiedPanneauItineraires(etat: ExplorerEtat) {
  */
 @Composable
 internal fun CompteARebours(secondes: Int, libelle: String?, onAttendre: () -> Unit) {
-    val forme = RoundedCornerShape(14.dp)
-    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(forme).background(Couleurs.teinte(Couleurs.accent, 0.14f))
-        .border(1.dp, Couleurs.accent.copy(alpha = .45f), forme).clickable(role = Role.Button, onClick = onAttendre)
+    // Croquis 172, « e-cr » : une pastille ambre (le départ est « actif »), et un filet qui se vide avec les secondes.
+    val forme = RoundedCornerShape(18.dp)
+    val ambre = Couleurs.ambre
+    val total = remember { secondes.coerceAtLeast(1) }
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).height(54.dp).clip(forme).background(ambre.copy(alpha = 0.10f))
+        .border(1.dp, ambre.copy(alpha = 0.34f), forme).clickable(role = Role.Button, onClick = onAttendre)
         .semantics { contentDescription = "Départ dans $secondes secondes. Toucher pour attendre." }
-        .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Picto("timer-sand", Couleurs.accent, 20.dp)
-        Spacer(Modifier.width(10.dp))
+        .drawBehind { drawRect(ambre, Offset(0f, size.height - 3.dp.toPx()), Size(size.width * (secondes.toFloat() / total).coerceIn(0f, 1f), 3.dp.toPx())) }
+        .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Picto("timer-sand", ambre, 21.dp)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Texte("Départ dans $secondes s", Couleurs.texte, 16.sp, poids = FontWeight.Medium, lignes = 1)
-            libelle?.let { l -> Texte(l, Couleurs.pale, 13.sp, lignes = 1) }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Texte("Départ dans ", Couleurs.texte, 15.sp, Modifier.alignByBaseline(), FontWeight.Medium, lignes = 1)
+                Chiffres("$secondes", ambre, 16.sp, Modifier.alignByBaseline())
+                Texte(" s", Couleurs.texte, 15.sp, Modifier.alignByBaseline(), FontWeight.Medium, lignes = 1)
+            }
+            libelle?.let { l -> Texte(l, Couleurs.pale, 12.5.sp, lignes = 1) }
         }
-        Texte("Attendre", Couleurs.accent, 14.sp, poids = FontWeight.Medium)
+        Texte("Attendre", Couleurs.texte, 14.sp, poids = FontWeight.Medium)
     }
 }
 
 /** « Annuler » (retour à l'étape d'avant) et « Partir » ; pendant le compte, « Partir » montre les secondes. */
 @Composable
 internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnuler: () -> Unit, onPartir: () -> Unit, libelle: String = "Partir") {
-    val forme = RoundedCornerShape(16.dp)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.weight(0.42f).height(54.dp).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme)
-            .clickable(role = Role.Button, onClick = onAnnuler), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Texte("Annuler", Couleurs.texte, 17.sp, poids = FontWeight.Medium)
-        }
-        Row(Modifier.weight(1f).height(54.dp).clip(forme).background(if (partirPossible) Couleurs.accent else Couleurs.carte2)
-            .clickable(enabled = partirPossible, role = Role.Button, onClick = onPartir),
-            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            val c = if (partirPossible) Couleurs.accentEncre else Couleurs.sourd
-            Picto("navigation-variant", c, 22.dp)
-            Spacer(Modifier.width(8.dp))
-            Texte(if (departDans != null) "$libelle · $departDans s" else libelle, c, 17.sp, poids = FontWeight.Medium)
+    // Croquis 172, « e-bts » : « Annuler » neutre, « Partir » est LE bouton plein (ambre) de l'écran.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Bouton("Annuler", onClick = onAnnuler)
+        val texte = if (departDans != null) "$libelle · $departDans s" else libelle
+        if (partirPossible) Bouton(texte, Modifier.weight(1f), "directions", plein = true, onClick = onPartir)
+        else Row(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(27.dp)).background(Color.White.copy(alpha = 0.06f)).border(1.dp, Teintes.lisere, RoundedCornerShape(27.dp)),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Picto("directions", Couleurs.sourd, 20.dp)
+            Texte(texte, Couleurs.sourd, 16.sp, poids = FontWeight.Medium)
         }
     }
 }
@@ -187,52 +195,54 @@ internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnule
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CarteChoix(c: ChoixVu, choisi: Boolean, mode: ModeTrajet, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(16.dp)
+    // Croquis 172, « e-rt » : du verre, coins de 20 ; le choix retenu s'éclaire. Les minutes en grand Rubik.
     val r = c.option.route
-    Column(Modifier.fillMaxWidth().clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.accent, 0.14f) else Couleurs.carte2)
-        .border(1.dp, if (choisi) Couleurs.accent.copy(alpha = 0x99 / 255f) else Couleurs.trait, forme)
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Texte(c.option.libelle, Couleurs.texte, 17.sp, Modifier.weight(1f), lignes = 1)
-            Texte(Formats.duree(r.dureeS), if (choisi) Couleurs.accent else Couleurs.texte, 24.sp, poids = FontWeight.Light)
+    Column(Modifier.fillMaxWidth().tuile(choisi, 20.dp).clickable(role = Role.Button, onClick = onClick)
+        .semantics { selected = choisi }.padding(horizontal = 14.dp, vertical = 11.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Texte(c.option.libelle, Couleurs.texte, 16.sp, poids = FontWeight.Medium, lignes = 1, hauteurLigne = 19.2.sp)
+                val routes = r.etapes.flatMap { e -> e.numeros }.distinct().take(3).joinToString(", ")
+                Chiffres(listOf(Formats.distance(r.distanceM), routes).filter { s -> s.isNotEmpty() }.joinToString(" · "), Couleurs.pale, 12.5.sp)
+            }
+            Mesure(Formats.duree(r.dureeS), 30.sp)
         }
-        val routes = r.etapes.flatMap { e -> e.numeros }.distinct().take(3).joinToString(", ")
-        Texte(listOf(Formats.distance(r.distanceM), routes).filter { s -> s.isNotEmpty() }.joinToString(" · "), Couleurs.pale, 13.sp, lignes = 1)
-        if (mode == ModeTrajet.TRANSPORTS && r.correspondances.isNotEmpty()) Texte(Choix.libelleTransports(r), Couleurs.pale, 13.sp, lignes = 2)
+        if (mode == ModeTrajet.TRANSPORTS && r.correspondances.isNotEmpty()) Texte(Choix.libelleTransports(r), Couleurs.pale, 12.5.sp, lignes = 2)
+        // Les puces gardent leur sens : ambre = radar (à surveiller), rouge = bouchons, bleu = pluie, vert = prix.
         val puces = buildList {
-            c.radars?.takeIf { n -> n > 0 }?.let { n -> add((if (n == 1) "1 radar" else "$n radars") to Couleurs.ambre) }
-            if (c.bouchonsMin > 0) add("+${c.bouchonsMin} min de bouchons" to Couleurs.rouge)
-            c.gazoleMin?.let { p -> add("gazole ${Choix.euros(p)} sur le trajet" to Couleurs.vert) }
+            c.radars?.takeIf { n -> n > 0 }?.let { n -> add((if (n == 1) "1 radar" else "$n radars") to TonPuce.AMBRE) }
+            if (c.bouchonsMin > 0) add("+${c.bouchonsMin} min de bouchons" to TonPuce.ROUGE)
+            c.meteo?.let { m -> add(m to if (c.meteoMauvaise) TonPuce.BLEU else TonPuce.NEUTRE) }
+            c.gazoleMin?.let { p -> add("gazole ${Choix.euros(p)} sur le trajet" to TonPuce.VERT) }
             // Croquis 147 : sans prix de HERE, l'estimation du téléphone (« ≈ »).
             if (r.peages.isNotEmpty() || (r.peageEur ?: 0.0) > 0) {
                 val c = Choix.cout(r, null)
-                add("péage" + (c?.peage?.takeIf { e -> e > 0 }?.let { e -> " " + (if (c.estime) "≈ " else "") + Choix.euros(e) } ?: "") to Couleurs.violet)
+                add("péage" + (c?.peage?.takeIf { e -> e > 0 }?.let { e -> " " + (if (c.estime) "≈ " else "") + Choix.euros(e) } ?: "") to TonPuce.NEUTRE)
             }
-            if (r.zfe.isNotEmpty()) add("ZFE" to Couleurs.ambre)
-            if (r.ferries.isNotEmpty()) add("ferry" to Couleurs.bleu)
-            c.meteo?.let { m -> add(m to if (c.meteoMauvaise) Couleurs.cyan else Couleurs.pale) }
+            if (r.zfe.isNotEmpty()) add("ZFE" to TonPuce.AMBRE)
+            if (r.ferries.isNotEmpty()) add("ferry" to TonPuce.NEUTRE)
         }
-        if (puces.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            puces.forEach { (t, k) -> Petite(t, k) }
+        if (puces.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            puces.forEach { (t, k) -> PuceEtat(t, k, petite = true) }
         }
-        c.texteCout?.let { t -> Texte(t, Couleurs.pale, 13.sp, Modifier.padding(top = 8.dp), lignes = 2) }
+        c.texteCout?.let { t -> Texte(t, Couleurs.pale, 12.5.sp, Modifier.padding(top = 7.dp), lignes = 2) }
     }
 }
 
-@Composable
-private fun Petite(t: String, k: Color) =
-    Texte(t, k, 12.sp, Modifier.clip(RoundedCornerShape(8.dp)).background(Couleurs.teinte(k, 0.16f)).padding(horizontal = 8.dp, vertical = 3.dp), lignes = 1)
-
-/** Une puce qu'on allume (mode, évitement). */
+/**
+ * Une puce qu'on allume (croquis 172, « e-p ») : un choix parmi d'autres (un tri, un genre : [k] est la couleur des
+ * actions) devient une puce pleine et claire ; un réglage allumé (un évitement, un carburant) prend sa couleur d'état.
+ */
 @Composable
 internal fun Puce(nom: String, picto: String?, allume: Boolean, k: Color, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(18.dp)
-    Row(Modifier.height(36.dp).clip(forme).background(if (allume) Couleurs.teinte(k, 0.22f) else Couleurs.carte2)
-        .border(1.dp, if (allume) k.copy(alpha = .6f) else Couleurs.trait, forme).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        picto?.let { Picto(it, if (allume) k else Couleurs.pale, 18.dp); Spacer(Modifier.width(6.dp)) }
-        Texte(nom, if (allume) Couleurs.texte else Couleurs.pale, 14.sp, lignes = 1)
+    val ton = when {
+        !allume -> TonPuce.NEUTRE
+        k == Couleurs.accent -> TonPuce.CHOISIE
+        k == Couleurs.vert -> TonPuce.VERT
+        else -> TonPuce.AMBRE
     }
+    // 30 dp de haut comme sur le croquis ; la cible tactile reste de 48 dp (le toucher déborde au-dessus et au-dessous).
+    Box(Modifier.heightIn(min = 36.dp).semantics { selected = allume }, contentAlignment = Alignment.Center) { PuceEtat(nom, ton, picto = picto, onClick = onClick) }
 }
 
 /** Les pas de la frise montrés dans le détail avant « Tout le trajet » (croquis 122, écran 3 : jusqu'à la première correspondance). */

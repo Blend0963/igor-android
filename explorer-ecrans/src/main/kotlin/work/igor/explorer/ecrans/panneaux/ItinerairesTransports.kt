@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,21 +75,10 @@ internal fun yAller(m: ModeTrajet): String = when (m) {
 
 /** Comment y aller : quatre tuiles, le mode choisi plein (croquis 122, écrans 1 et 2). */
 @Composable
-internal fun ModesDeTrajet(mode: ModeTrajet, onMode: (ModeTrajet) -> Unit) {
+internal fun ModesDeTrajet(mode: ModeTrajet, hauteur: androidx.compose.ui.unit.Dp = 58.dp, onMode: (ModeTrajet) -> Unit) {
+    // Croquis 172 (« e-modes ») : quatre tuiles de verre ; celle du mode retenu s'éclaire.
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MODES_AFFICHES.forEach { m ->
-            val choisi = m == mode
-            val forme = RoundedCornerShape(14.dp)
-            val encre = if (choisi) Couleurs.accentEncre else Couleurs.pale
-            Column(Modifier.weight(1f).height(56.dp).clip(forme).background(if (choisi) Couleurs.accent else Couleurs.carte2)
-                .border(1.dp, if (choisi) Couleurs.accent else Couleurs.trait, forme)
-                .clickable(role = Role.Button) { onMode(m) }.semantics { contentDescription = nomMode(m); selected = choisi },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Picto(pictoMode(m), encre, 19.dp)
-                Spacer(Modifier.height(3.dp))
-                Texte(nomMode(m), if (choisi) Couleurs.accentEncre else Couleurs.texte, 13.sp, poids = if (choisi) FontWeight.Medium else FontWeight.Normal, lignes = 1)
-            }
-        }
+        MODES_AFFICHES.forEach { m -> work.igor.explorer.ecrans.ui.Tuile(nomMode(m), pictoMode(m), Modifier.weight(1f), choisie = m == mode, hauteur = hauteur) { onMode(m) } }
     }
 }
 
@@ -114,13 +104,12 @@ internal fun ChaineTransports(d: DetailTransports) {
 /** Une option dans la liste (croquis 122, écran 2) : les heures, la durée, la chaîne, la marche et les correspondances. */
 @Composable
 internal fun CarteOptionTransports(r: Itineraire, d: DetailTransports, choisi: Boolean, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(16.dp)
-    Column(Modifier.fillMaxWidth().clip(forme).background(if (choisi) Couleurs.teinte(Couleurs.accent, 0.10f) else Couleurs.carte2)
-        .border(if (choisi) 1.5.dp else 1.dp, if (choisi) Couleurs.accent.copy(alpha = 0.75f) else Couleurs.trait, forme)
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Texte(ItineraireTransports.horaires(d), Couleurs.texte, 19.sp, Modifier.weight(1f), lignes = 1)
-            Texte(ItineraireTransports.duree(d, r), Couleurs.texte, 19.sp, poids = FontWeight.Medium, lignes = 1)
+    // Croquis 172 : la même carte de verre que les itinéraires en voiture (« e-rt ») ; les heures en Rubik.
+    Column(Modifier.fillMaxWidth().tuile(choisi, 20.dp)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Heures(d, 19.sp, Modifier.weight(1f))
+            Mesure(ItineraireTransports.duree(d, r), 24.sp)
         }
         Spacer(Modifier.height(8.dp))
         ChaineTransports(d)
@@ -144,11 +133,25 @@ internal fun ListeTransports(choix: List<ChoixVu>, choisi: Int, onDetail: (Int) 
 /** L'en-tête du détail (croquis 122, écran 3) : « 14:02 → 14:44 · 42 min », les pastilles des lignes, le résumé. */
 @Composable
 internal fun EnTeteDetailTransports(r: Itineraire, d: DetailTransports) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Texte("${ItineraireTransports.horaires(d)} · ${ItineraireTransports.duree(d, r)}", Couleurs.texte, 19.sp, Modifier.weight(1f), lignes = 1)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { d.lignes.take(4).forEach { PastilleLigne(ItineraireTransports.pastille(it)) } }
+    // Croquis 172, « e-tete tc » : les deux heures en grand Rubik léger, la durée et le résumé dessous, les lignes à droite.
+    Row(verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Heures(d, 25.sp)
+            Texte("${ItineraireTransports.duree(d, r)} · ${ItineraireTransports.resume(d)}", Couleurs.pale, 13.sp, Modifier.padding(top = 3.dp), lignes = 3, hauteurLigne = 17.5.sp)
+        }
+        Row(Modifier.padding(start = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { d.lignes.take(4).forEach { PastilleLigne(ItineraireTransports.pastille(it)) } }
     }
-    Texte(ItineraireTransports.resume(d), Couleurs.pale, 13.sp, Modifier.padding(top = 2.dp, bottom = 10.dp), lignes = 2)
+    Spacer(Modifier.height(12.dp))
+}
+
+/** « 14:02 → 14:44 » : les deux heures en Rubik léger, la flèche au trait entre les deux. */
+@Composable
+internal fun Heures(d: DetailTransports, taille: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier) {
+    Row(modifier.semantics(mergeDescendants = true) { contentDescription = ItineraireTransports.horaires(d) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chiffres(d.dep, Couleurs.texte, taille, poids = FontWeight.Light)
+        Picto("arrow-right", Couleurs.pale, 17.dp)
+        Chiffres(d.arr, Couleurs.texte, taille, poids = FontWeight.Light)
+    }
 }
 
 /**
@@ -161,33 +164,34 @@ internal fun FriseTransports(pas: List<PasFrise>, deplies: Set<Int> = emptySet()
     // Ce que l'utilisateur a déplié reste déplié quand l'étape en cours change en route (elle s'y ajoute).
     var ouverts by remember { mutableStateOf(deplies) }
     LaunchedEffect(deplies) { ouverts = ouverts + deplies }
-    val accent = Couleurs.accent
+    // Le départ : le bleu de la position sur la carte.
+    val accent = Color(0xFF2FB6EA)
     Column {
         pas.forEachIndexed { k, p ->
             val t = p.troncon
             val rail = t?.couleur?.let(::hex)
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 RailFrise(anneau = p.couleur?.let(::hex) ?: if (k == 0) accent else Couleurs.pale, dessous = rail, pointille = t?.pointille == true, premier = k == 0, dernier = t == null)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f).padding(bottom = if (t == null) 0.dp else 12.dp)) {
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f).padding(bottom = if (t == null) 0.dp else 11.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // Le nom et la pastille prennent la place qui reste ; l'heure est toujours calée à droite.
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            Texte(p.titre, Couleurs.texte, 16.sp, poids = FontWeight.Medium, lignes = 2, modifier = Modifier.weight(1f, fill = false))
-                            p.pastille?.let { Spacer(Modifier.width(8.dp)); PastilleLigne(it) }
+                            Texte(p.titre, Couleurs.texte, 15.5.sp, poids = FontWeight.Medium, lignes = 2, modifier = Modifier.weight(1f, fill = false), hauteurLigne = 20.sp)
+                            p.pastille?.let { Spacer(Modifier.width(6.dp)); PastilleLigne(it) }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Texte(p.heure, Couleurs.texte, 14.sp, lignes = 1)
+                        Spacer(Modifier.width(12.dp))
+                        Chiffres(p.heure, Couleurs.pale, 13.5.sp)
                     }
-                    if (p.detail.isNotBlank()) Texte(p.detail, Couleurs.pale, 13.sp, lignes = 2)
+                    if (p.detail.isNotBlank()) Texte(p.detail, Couleurs.pale, 12.5.sp, lignes = 2, hauteurLigne = 17.sp)
                     if (t != null && t.resume.isNotBlank()) {
                         val ouvert = k in ouverts
                         Row(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
                             .clickable(enabled = t.arrets.isNotEmpty(), role = Role.Button) { ouverts = if (ouvert) ouverts - k else ouverts + k; onDeplie?.invoke(k) }
                             .semantics { contentDescription = t.resume + when { t.arrets.isEmpty() -> ""; ouvert -> ", replier les arrêts"; else -> ", déplier les arrêts" } }
                             .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Texte(t.resume, Couleurs.pale, 13.sp, lignes = 1)
-                            if (t.arrets.isNotEmpty()) Picto(if (ouvert) "chevron-up" else "chevron-down", Couleurs.pale, 18.dp)
+                            Texte(t.resume, Couleurs.texte, 12.5.sp, lignes = 1)
+                            if (t.arrets.isNotEmpty()) Picto(if (ouvert) "chevron-up" else "chevron-down", Couleurs.texte, 14.dp, Modifier.padding(start = 4.dp))
                         }
                     }
                 }
@@ -200,62 +204,52 @@ internal fun FriseTransports(pas: List<PasFrise>, deplies: Set<Int> = emptySet()
 /** Un arrêt traversé, déplié : un petit rond sur le rail, son nom et son heure. */
 @Composable
 private fun ArretFrise(a: ArretTrajet, k: Color) {
-    val fond = Couleurs.carte
+    val fond = Color(0xFF1C1D1F)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Canvas(Modifier.width(22.dp).fillMaxHeight()) {
-            val x = size.width / 2
-            drawLine(k, Offset(x, 0f), Offset(x, size.height), 4.dp.toPx())
-            drawCircle(fond, 4.dp.toPx(), Offset(x, size.height / 2))
-            drawCircle(k, 4.dp.toPx(), Offset(x, size.height / 2), style = Stroke(2.dp.toPx()))
+        Canvas(Modifier.width(16.dp).fillMaxHeight()) {
+            val x = 7.dp.toPx()
+            drawLine(k, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
+            drawCircle(fond, 3.5.dp.toPx(), Offset(x, size.height / 2))
+            drawCircle(k, 3.5.dp.toPx(), Offset(x, size.height / 2), style = Stroke(2.dp.toPx()))
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Row(Modifier.weight(1f).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texte(a.nom, Couleurs.pale, 13.5.sp, Modifier.weight(1f), lignes = 1)
-            if (a.heure.isNotBlank()) Texte(a.heure, Couleurs.sourd, 12.5.sp, lignes = 1)
+            Texte(a.nom, Couleurs.pale, 13.sp, Modifier.weight(1f), lignes = 1)
+            if (a.heure.isNotBlank()) Chiffres(a.heure, Couleurs.sourd, 12.5.sp)
         }
-    }
-}
-
-/** Le rail d'un arrêt : son anneau en haut, puis le tronçon jusqu'au suivant (plein dans la couleur de la ligne, ou pointillé à pied). */
-@Composable
-private fun RailFrise(anneau: Color, dessous: Color?, pointille: Boolean, premier: Boolean, dernier: Boolean) {
-    val fond = Couleurs.carte
-    val marche = Couleurs.sourd
-    Canvas(Modifier.width(22.dp).fillMaxHeight()) {
-        val x = size.width / 2
-        val y = 10.dp.toPx()
-        val r = 6.dp.toPx()
-        if (!dernier) {
-            if (pointille) drawLine(marche, Offset(x, y + r + 2.dp.toPx()), Offset(x, size.height), 3.dp.toPx(), StrokeCap.Round,
-                PathEffect.dashPathEffect(floatArrayOf(1f, 6.dp.toPx())))
-            else drawLine(dessous ?: marche, Offset(x, y), Offset(x, size.height), 4.dp.toPx())
-        }
-        drawCircle(fond, r, Offset(x, y))
-        drawCircle(anneau, r, Offset(x, y), style = Stroke(3.dp.toPx()))
-        if (premier) drawCircle(anneau, r * 0.45f, Offset(x, y))
     }
 }
 
 /**
- * « Démarrer » (croquis 122, écran 3) : pleine, turquoise, « Igor vous dit quand descendre » dessous ; « Toutes les
- * options » à côté ramène à la liste.
+ * Le rail d'un arrêt (croquis 172, « e-et ») : son anneau de 14 dp en haut, puis le tronçon jusqu'au suivant, un trait
+ * de 3 dp : plein dans la couleur de la ligne, ou en pointillés à pied.
+ */
+@Composable
+@Suppress("UNUSED_PARAMETER")
+private fun RailFrise(anneau: Color, dessous: Color?, pointille: Boolean, premier: Boolean, dernier: Boolean) {
+    val fond = Color(0xFF1C1D1F)
+    val marche = Couleurs.sourd
+    Canvas(Modifier.width(16.dp).fillMaxHeight()) {
+        val x = 7.dp.toPx()
+        val y = 10.dp.toPx()
+        if (!dernier) {
+            if (pointille) drawLine(marche, Offset(x, y + 7.dp.toPx()), Offset(x, size.height + 4.dp.toPx()), 3.dp.toPx(), StrokeCap.Butt,
+                PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
+            else drawLine(dessous ?: marche, Offset(x, y), Offset(x, size.height + 4.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+        }
+        drawCircle(fond, 7.dp.toPx(), Offset(x, y))
+        drawCircle(anneau, 5.5.dp.toPx(), Offset(x, y), style = Stroke(3.dp.toPx()))
+    }
+}
+
+/**
+ * « Démarrer » (croquis 172) : LE bouton plein, en ambre, « Igor vous dit quand descendre » dessous ; « Options » à
+ * côté ramène à la liste.
  */
 @Composable
 internal fun PiedDetailTransports(onListe: () -> Unit, onDemarrer: () -> Unit) {
-    val forme = RoundedCornerShape(16.dp)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.weight(0.42f).height(58.dp).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme)
-            .clickable(role = Role.Button, onClick = onListe), contentAlignment = Alignment.Center) {
-            Texte("Options", Couleurs.texte, 16.sp, poids = FontWeight.Medium)
-        }
-        Row(Modifier.weight(1f).height(58.dp).clip(forme).background(Couleurs.accent).clickable(role = Role.Button, onClick = onDemarrer)
-            .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picto("navigation-variant", Couleurs.accentEncre, 22.dp)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Texte("Démarrer", Couleurs.accentEncre, 17.sp, poids = FontWeight.Medium, lignes = 1)
-                Texte("Igor vous dit quand descendre", Couleurs.accentEncre.copy(alpha = 0.8f), 12.5.sp, lignes = 1)
-            }
-        }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Bouton("Options", hauteur = 60.dp, rayon = 27.dp, onClick = onListe)
+        Bouton("Démarrer", Modifier.weight(1f), "directions", plein = true, detail = "Igor vous dit quand descendre", hauteur = 60.dp, rayon = 20.dp, onClick = onDemarrer)
     }
 }
