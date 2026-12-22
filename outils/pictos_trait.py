@@ -74,7 +74,7 @@ TELEPHONE = {
     "magnify": "e-loupe", "calendar": "agenda", "microphone": "micro", "alarm": "reveil",
     "weather-sunny": "soleil", "weather-cloudy": "nuage", "weather-rainy": "pluie", "weather-pouring": "pluie", "weather-night": "lune",
     "bus": "bus", "walk": "marche", "close": "croix", "plus": "plus", "minus": "moins", "check": "coche", "chevron-right": "chevron",
-    "apps": "grille", "volume-high": "son", "compass": "boussole", "compass-outline": "boussole", "map-marker": "e-lieu",
+    "apps": "grille", "volume-high": "son", "timer-sand": "sablier", "compass": "boussole", "compass-outline": "boussole", "map-marker": "e-lieu",
 }
 
 def traces(table, sym):

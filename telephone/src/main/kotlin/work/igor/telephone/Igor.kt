@@ -52,10 +52,11 @@ fun EyePlein(size: Dp = 42.dp, modifier: Modifier = Modifier) {
 
 /** The eye: a red ring and its pupil. The only red thing on the screen. */
 @Composable
-fun Eye(size: Dp = 44.dp, modifier: Modifier = Modifier) {
+fun Eye(size: Dp = 44.dp, modifier: Modifier = Modifier, trait: Dp? = null, pupille: Dp? = null, couleur: Color = IgorColors.rouge) {
+    // [trait] et [pupille] (son diamètre) : les mesures exactes du croquis 172, là où il les donne.
     Canvas(modifier.size(size)) {
-        val ring = this.size.minDimension * 0.14f
-        drawCircle(IgorColors.rouge, radius = this.size.minDimension / 2 - ring / 2, style = Stroke(ring))
-        drawCircle(IgorColors.rouge, radius = this.size.minDimension * 0.18f)
+        val ring = trait?.toPx() ?: (this.size.minDimension * 0.14f)
+        drawCircle(couleur, radius = this.size.minDimension / 2 - ring / 2, style = Stroke(ring))
+        drawCircle(couleur, radius = pupille?.let { it.toPx() / 2 } ?: (this.size.minDimension * 0.18f))
     }
 }
