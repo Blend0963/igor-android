@@ -1,0 +1,192 @@
+package work.igor.explorer.ecrans.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import work.igor.theme.Lettres
+import work.igor.theme.Teintes
+import work.igor.theme.verre
+
+// La tenue d'Explorer (croquis 172, planches E et F) : le verre posé sur la carte, les chiffres en Rubik, les puces,
+// les tuiles, les boutons et les groupes de lignes. Les valeurs sont celles du croquis (1 px = 1 dp).
+
+/** Le verre posé sur la carte (« e-v ») : presque opaque, il se lit sur la carte de jour comme de nuit. */
+val VerreCarte = listOf(Color(0xF02B2D31), Color(0xF218191B))
+
+/** Un élément posé sur la carte : le verre fumé et son liseré. */
+fun Modifier.verreCarte(forme: Shape): Modifier =
+    clip(forme).background(Brush.verticalGradient(VerreCarte)).border(1.dp, Teintes.lisere, forme)
+
+/** Un chiffre (heure, distance, durée, prix) : Rubik. */
+@Composable
+fun Chiffres(
+    t: String, couleur: Color = Couleurs.texte, taille: TextUnit = 15.sp, modifier: Modifier = Modifier,
+    poids: FontWeight = FontWeight.Normal, lignes: Int = 1,
+) = Text(t, modifier, style = TextStyle(fontFamily = Lettres.rubik, color = couleur, fontSize = taille, fontWeight = poids,
+    letterSpacing = if (poids == FontWeight.Light) (-0.02).em else TextUnit.Unspecified), maxLines = lignes)
+
+/** L'œil d'Igor au trait (« oeil » du croquis) : un anneau fin de [trait] et sa pupille de [pupille]. */
+@Composable
+fun OeilTrait(taille: Dp = 38.dp, modifier: Modifier = Modifier, trait: Dp = 2.5.dp, pupille: Dp = 13.dp) {
+    Canvas(modifier.size(taille)) {
+        val e = trait.toPx()
+        drawCircle(Couleurs.rouge, radius = (size.minDimension - e) / 2, style = Stroke(e))
+        drawCircle(Couleurs.rouge, radius = pupille.toPx() / 2)
+    }
+}
+
+/** Ce que dit une puce : rien (neutre), choisie (pleine, claire), ou un état en couleur. */
+enum class TonPuce { NEUTRE, CHOISIE, AMBRE, ROUGE, VERT, BLEU }
+
+/** Une puce (« e-p ») : 30 dp, toute ronde, filet ; [petite] : 24 dp (dans un itinéraire, un trajet). */
+@Composable
+fun PuceEtat(
+    texte: String, ton: TonPuce = TonPuce.NEUTRE, modifier: Modifier = Modifier, picto: String? = null, petite: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val forme = RoundedCornerShape(50)
+    val encre = when (ton) {
+        TonPuce.NEUTRE -> Couleurs.pale; TonPuce.CHOISIE -> Color(0xFF141516); TonPuce.AMBRE -> Couleurs.ambre
+        TonPuce.ROUGE -> Teintes.rougeClair; TonPuce.VERT -> Couleurs.vert; TonPuce.BLEU -> Couleurs.bleu
+    }
+    val fond = when (ton) {
+        TonPuce.NEUTRE -> Color.Transparent; TonPuce.CHOISIE -> Couleurs.texte; TonPuce.AMBRE -> Couleurs.ambre.copy(alpha = 0.12f)
+        TonPuce.ROUGE -> Couleurs.rouge.copy(alpha = 0.14f); TonPuce.VERT -> Couleurs.vert.copy(alpha = 0.13f); TonPuce.BLEU -> Couleurs.bleu.copy(alpha = 0.13f)
+    }
+    var m = modifier.height(if (petite) 24.dp else 30.dp).clip(forme).background(fond)
+    if (ton == TonPuce.NEUTRE) m = m.border(1.dp, Teintes.lisere, forme)
+    if (onClick != null) m = m.clickable(role = Role.Button, onClick = onClick)
+    Row(m.padding(horizontal = if (petite) 9.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (picto != null) Picto(picto, encre, 15.dp)
+        Texte(texte, encre, if (petite) 11.5.sp else 12.5.sp, poids = FontWeight.Medium, lignes = 1)
+    }
+}
+
+/** Le fond et le filet d'une tuile (« e-tu ») : du verre ; [choisie] : elle s'éclaire (ivoire à 12 %, filet à 34 %). */
+@Composable
+fun Modifier.tuile(choisie: Boolean = false, rayon: Dp = 16.dp): Modifier {
+    val forme = RoundedCornerShape(rayon)
+    return if (choisie) clip(forme).background(Teintes.carte).background(Couleurs.texte.copy(alpha = 0.12f)).border(1.dp, Couleurs.texte.copy(alpha = 0.34f), forme)
+    else verre(rayon)
+}
+
+/** Une tuile (« e-tu ») : un pictogramme au-dessus de son nom ; mode de trajet, catégorie, action d'une fiche. */
+@Composable
+fun Tuile(nom: String, picto: String, modifier: Modifier = Modifier, choisie: Boolean = false, hauteur: Dp = 58.dp, onClick: () -> Unit) {
+    val c = if (choisie) Couleurs.texte else Couleurs.pale
+    Column(
+        modifier.height(hauteur).tuile(choisie).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom; selected = choisie },
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Picto(picto, c, 23.dp)
+        Texte(nom, c, 12.5.sp, Modifier.padding(top = 5.dp), FontWeight.Medium, lignes = 1, hauteurLigne = 15.sp)
+    }
+}
+
+/**
+ * Un bouton (« e-b ») : 54 dp, tout rond, neutre ; [plein] : LE bouton de l'écran, en ambre (un seul par écran).
+ * [detail] : une seconde ligne, plus petite (« 350 m · environ 1 min »).
+ */
+@Composable
+fun Bouton(
+    nom: String, modifier: Modifier = Modifier, picto: String? = null, plein: Boolean = false, detail: String? = null,
+    hauteur: Dp = 54.dp, rayon: Dp = 27.dp, onClick: () -> Unit,
+) {
+    val forme = RoundedCornerShape(rayon)
+    val encre = if (plein) Color(0xFF1A1408) else Couleurs.texte
+    val fond = if (plein) Modifier.background(Couleurs.ambre) else Modifier.background(Color.White.copy(alpha = 0.06f)).border(1.dp, Teintes.lisere, forme)
+    Row(
+        modifier.height(hauteur).clip(forme).then(fond).clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {}.padding(horizontal = if (detail != null) 18.dp else 22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (detail != null) Arrangement.spacedBy(14.dp) else Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    ) {
+        if (picto != null) Picto(picto, encre, if (detail != null) 22.dp else 20.dp)
+        if (detail == null) Texte(nom, encre, 16.sp, poids = FontWeight.Medium, lignes = 1)
+        else Column {
+            Texte(nom, encre, 16.5.sp, poids = FontWeight.Medium, lignes = 1)
+            Texte(detail, encre.copy(alpha = 0.72f), 12.5.sp, lignes = 1)
+        }
+    }
+}
+
+/** Un groupe de lignes (« e-g ») : du verre, coins de 20, les lignes séparées d'un filet ([LigneGroupe]). */
+@Composable
+fun Groupe(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) =
+    Column(modifier.fillMaxWidth().verre(20.dp).padding(horizontal = 14.dp)) { contenu() }
+
+/** Une ligne d'un groupe (« e-l ») : 56 dp au moins, un filet au-dessus sauf pour la [premiere]. */
+@Composable
+fun LigneGroupe(premiere: Boolean, modifier: Modifier = Modifier, hauteur: Dp = 56.dp, contenu: @Composable RowScope.() -> Unit) {
+    val filet = Teintes.lisere
+    Row(
+        modifier.fillMaxWidth().heightIn(min = hauteur)
+            .drawBehind { if (!premiere) drawLine(filet, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) { contenu() }
+}
+
+/** Le nom et le détail d'une ligne (« q ») : 15 sp en demi-gras, 12,5 sp pâle ; [enClair] : le début du détail, en clair. */
+@Composable
+fun NomEtDetail(nom: String, detail: String?, modifier: Modifier = Modifier, couleurDetail: Color = Couleurs.pale, lignesDetail: Int = 1, enClair: String? = null) =
+    Column(modifier) {
+        Texte(nom, Couleurs.texte, 15.sp, poids = FontWeight.Medium, lignes = 1, hauteurLigne = 18.75.sp)
+        if (!detail.isNullOrBlank()) {
+            if (enClair != null && detail.startsWith(enClair)) Text(
+                buildAnnotatedString { withStyle(SpanStyle(color = Couleurs.texte)) { append(enClair) }; append(detail.removePrefix(enClair)) },
+                style = TextStyle(fontFamily = Barlow, color = couleurDetail, fontSize = 12.5.sp, lineHeight = 15.6.sp), maxLines = lignesDetail, overflow = TextOverflow.Ellipsis,
+            ) else Texte(detail, couleurDetail, 12.5.sp, lignes = lignesDetail, hauteurLigne = 15.6.sp)
+        }
+    }
+
+/**
+ * Une mesure (« 350 m », « 34 min », « 1,4 km ») : le nombre en grand Rubik léger, l'unité en petit Barlow pâle
+ * (croquis 172, « num » et son « small »). Un texte sans unité s'écrit tout en chiffres.
+ */
+@Composable
+fun Mesure(t: String, taille: TextUnit, modifier: Modifier = Modifier, couleur: Color = Couleurs.texte, unite: TextUnit = 13.sp, poids: FontWeight = FontWeight.Light) {
+    // « 1 h 05 » ne se coupe pas : seule une mesure simple (un nombre puis son unité) a son unité en petit.
+    val coupe = t.indexOfFirst { it.isLetter() || it == '€' }.takeIf { it > 0 && t.substring(it).none { c -> c.isDigit() } }
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        Chiffres(if (coupe == null) t else t.substring(0, coupe).trimEnd(), couleur, taille, Modifier.alignByBaseline(), poids)
+        if (coupe != null) Texte(" " + t.substring(coupe), Couleurs.pale, unite, Modifier.alignByBaseline(), lignes = 1)
+    }
+}

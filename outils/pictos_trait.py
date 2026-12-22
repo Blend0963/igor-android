@@ -58,8 +58,14 @@ EXPLORER = {
     "star": "e-etoile", "bookmark-outline": "e-signet", "share-variant": "e-partage", "phone": "e-appel", "web": "e-globe", "earth": "e-globe",
     "directions": "e-nav", "navigation-variant": "c-nav", "plus": "plus", "parking": "e-parking", "coffee": "e-cafe", "volume-high": "son",
     "chevron-down": "e-bas", "chevron-right": "chevron", "watch": "g-montre", "ski": "g-ski", "course-pied": "g-course", "medaille": "g-med",
-    "refuge": "g-abri", "walk": "marche", "timer-sand": "sablier", "alert": "f-alerte", "alert-outline": "f-alerte", "cctv": "f-radar",
+    "refuge": "g-abri", "walk": "e-rando", "timer-sand": "sablier", "alert": "f-alerte", "alert-outline": "f-alerte", "cctv": "f-radar",
     "boom-gate": "f-peage", "weather-pouring": "pluie", "calendar-clock": "agenda",
+    # Les calques, les douze catégories et les fiches (planche E), la frise et le guidage (planche F).
+    "traffic-light": "e-feu", "image-multiple": "e-photo", "source-branch": "e-carref", "subway-variant": "bus",
+    "silverware-fork-knife": "e-couverts", "ev-station": "e-borne", "pill": "e-pharma", "cart": "e-caddie", "human-male-female": "e-wc",
+    "bed": "e-lit", "binoculars": "e-jumelles", "heart": "e-coeur", "heart-outline": "e-coeur", "briefcase": "e-mallette",
+    "clock-outline": "e-horloge", "tree": "e-arbre", "baguette": "e-pain", "pillar": "e-musee", "home": "maison",
+    "flag-checkered": "f-drapeau", "flag-variant": "f-drapeau", "arrow-right": "e-fleche",
 }
 
 # Le téléphone et la tablette : le nom de l'icône que donne le site (« mdi:… », sans le préfixe) -> le symbole du croquis.

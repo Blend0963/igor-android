@@ -6,7 +6,8 @@ import org.junit.Test
 /** Les pictogrammes au trait d'Explorer (croquis 172) : chacun remplace un pictogramme qui existe déjà par son nom. */
 class PictosTraitTest {
     @Test fun `chaque trace porte le nom d'un pictogramme d'Explorer`() {
-        for (n in PictosTrait.TRACES.keys) assertTrue(n, n in Pictos.CHEMINS)
+        // « arrow-right » n'existe qu'au trait (la flèche entre deux heures, croquis 172).
+        for (n in PictosTrait.TRACES.keys) assertTrue(n, n in Pictos.CHEMINS || n in PictosLieux.CHEMINS || n == "arrow-right")
         assertTrue(PictosTrait.TRACES.size >= 40)
     }
 

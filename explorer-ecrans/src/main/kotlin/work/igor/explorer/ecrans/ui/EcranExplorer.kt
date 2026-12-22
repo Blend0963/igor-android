@@ -79,7 +79,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         val largeurMax = if (large) 480.dp else maxWidth
         val largeurPanneau = if (large) 560.dp else maxWidth
         val hauteurPanneau = maxHeight * 0.8f
-        val haut = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 8.dp)
+        val haut = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 14.dp)
         if (deporte) {
             EcranDeporte(etat, margeCoins)
             return@BoxWithConstraints
@@ -108,7 +108,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
                 onIgor = ctx.actions::parlerAIgor, modifier = Modifier.widthIn(max = largeurMax))
             depart?.let { d -> if (ouvert == null) PastilleDepart(d, System.currentTimeMillis(), etat.itineraires::yAller, etat.guidage::fermeDepart, Modifier.padding(top = 10.dp).widthIn(max = largeurMax)) }
             BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
-            BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 8.dp))
+            BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 14.dp))
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             val p = ouvert
@@ -138,15 +138,15 @@ fun BoutonsDeCarte(etat: ExplorerEtat, positionPermise: Boolean, actions: Action
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val nord = orientation == Orientation.NORD
         BoutonCarte(if (nord) "Carte dans le sens de la route" else "Carte orientée au nord", actif = nord, onClick = etat.carte::basculeOrientation) {
-            Picto("compass-outline", Couleurs.pale, 20.dp)
-            Texte("Nord", Couleurs.pale, 11.sp)
+            Picto("compass-outline", Couleurs.texte, 21.dp)
+            Texte("Nord", Couleurs.pale, 10.5.sp, poids = FontWeight.Medium, hauteurLigne = 11.5.sp)
         }
         BoutonCarte(if (en3d) "Passer en 2D" else "Passer en 3D", actif = en3d, onClick = etat.carte::basculeVue3d) {
-            Texte(if (en3d) "3D" else "2D", Couleurs.texte, 13.sp, poids = FontWeight.Medium)
-            Texte("vue", Couleurs.pale, 10.sp)
+            Chiffres(if (en3d) "3D" else "2D", Couleurs.texte, 15.sp, poids = FontWeight.Medium)
+            Texte("vue", Couleurs.pale, 10.5.sp, poids = FontWeight.Medium, hauteurLigne = 11.5.sp)
         }
         BoutonCarte("Suivre ma position", actif = suivi && positionPermise, onClick = { if (positionPermise) etat.carte.suivre() else actions.demandePosition() }) {
-            Picto("crosshairs-gps", if (suivi && positionPermise) Couleurs.texte else Couleurs.pale, 20.dp)
+            Picto("crosshairs-gps", if (suivi && positionPermise) Couleurs.texte else Couleurs.pale, 23.dp)
         }
     }
 }

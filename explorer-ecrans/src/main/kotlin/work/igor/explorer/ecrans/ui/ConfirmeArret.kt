@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.Teintes
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,28 +34,30 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun ConfirmeArret(onContinuer: () -> Unit, onArreter: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f))
+    // Croquis 172 (« f-voile », « f-dlg ») : le voile, puis la question sur un verre opaque ; les deux boutons de même taille.
+    Box(Modifier.fillMaxSize().background(Color(0xA808090A))
         .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onContinuer), contentAlignment = Alignment.Center) {
-        val forme = RoundedCornerShape(20.dp)
-        Column(Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().clip(forme).background(Couleurs.carte)
-            .border(1.dp, Couleurs.trait, forme).clickable(remember { MutableInteractionSource() }, indication = null) {}.padding(20.dp)) {
+        val forme = RoundedCornerShape(28.dp)
+        Column(Modifier.padding(22.dp).widthIn(max = 420.dp).fillMaxWidth().clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF2A2C30), Color(0xFF1A1B1D))))
+            .border(1.dp, Color.White.copy(alpha = .12f), forme).clickable(remember { MutableInteractionSource() }, indication = null) {}
+            .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Oeil(22.dp)
-                Spacer(Modifier.padding(start = 10.dp))
-                Texte("Arrêter le guidage ?", Couleurs.texte, 20.sp, poids = FontWeight.Medium)
+                OeilTrait(28.dp, trait = 2.dp, pupille = 10.dp)
+                Spacer(Modifier.padding(start = 12.dp))
+                Texte("Arrêter le guidage ?", Couleurs.texte, 23.sp, espacement = (-0.23).sp)
             }
-            Spacer(Modifier.height(8.dp))
-            Texte("La voix, la notification et l'autoradio s'arrêtent aussi.", Couleurs.pale, 15.sp)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(10.dp))
+            Texte("La voix, la notification et l'autoradio s'arrêtent aussi.", Couleurs.pale, 15.sp, hauteurLigne = 21.sp)
+            Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val bouton = RoundedCornerShape(16.dp)
-                Box(Modifier.weight(1f).height(52.dp).clip(bouton).background(Couleurs.carte2).border(1.dp, Couleurs.trait, bouton)
+                val bouton = RoundedCornerShape(27.dp)
+                Box(Modifier.weight(1f).height(54.dp).clip(bouton).background(Color.White.copy(alpha = .06f)).border(1.dp, Teintes.lisere, bouton)
                     .clickable(role = Role.Button, onClick = onContinuer), contentAlignment = Alignment.Center) {
-                    Texte("Continuer", Couleurs.texte, 17.sp, poids = FontWeight.Medium)
+                    Texte("Continuer", Couleurs.texte, 16.5.sp, poids = FontWeight.Medium)
                 }
-                Box(Modifier.weight(1f).height(52.dp).clip(bouton).background(Couleurs.teinte(Couleurs.rouge, 0.25f))
-                    .border(1.dp, Couleurs.rouge.copy(alpha = .6f), bouton).clickable(role = Role.Button, onClick = onArreter), contentAlignment = Alignment.Center) {
-                    Texte("Arrêter", Couleurs.rouge, 17.sp, poids = FontWeight.Medium)
+                Box(Modifier.weight(1f).height(54.dp).clip(bouton).background(Brush.verticalGradient(RougeArret))
+                    .clickable(role = Role.Button, onClick = onArreter), contentAlignment = Alignment.Center) {
+                    Texte("Arrêter", Color.White, 16.5.sp, poids = FontWeight.Medium)
                 }
             }
         }

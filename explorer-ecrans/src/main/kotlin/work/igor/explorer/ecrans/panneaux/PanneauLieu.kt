@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,6 +65,11 @@ import work.igor.explorer.ecrans.ui.LienTexte
 import work.igor.explorer.ecrans.ui.Mot
 import work.igor.explorer.ecrans.ui.Picto
 import work.igor.explorer.ecrans.ui.PuceChercher
+import work.igor.explorer.ecrans.ui.Bouton
+import work.igor.explorer.ecrans.ui.Mesure
+import work.igor.theme.Teintes
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
 import work.igor.explorer.ecrans.ui.Section
 import work.igor.explorer.ecrans.ui.Sorties
 import work.igor.explorer.ecrans.ui.Texte
@@ -147,75 +153,76 @@ fun VueLieu(
         SorteFiche.CE_POINT -> Couleurs.pale
         SorteFiche.LIEU -> hex(v.genre.famille.couleur)
     }
-    // L'en-tête : la pastille de la famille, le nom et le genre, la distance et le temps à pied.
+    // L'en-tête (croquis 172, « e-tete ») : la pastille du genre, le nom et le genre, la distance et le temps à pied.
+    // La couleur ne reste qu'à un incident de la route (une alerte) ; un lieu est neutre.
+    val formePic = RoundedCornerShape(16.dp)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Couleurs.teinte(k, 0.25f)), contentAlignment = Alignment.Center) {
-            Picto(genre.picto, k, 24.dp)
+        Box(Modifier.size(50.dp).clip(formePic).background(Color.White.copy(alpha = 0.07f)).border(1.dp, Teintes.lisere, formePic), contentAlignment = Alignment.Center) {
+            Picto(genre.picto, if (sorte == SorteFiche.INCIDENT) k else Couleurs.texte, 24.dp)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            Texte(v.nom, Couleurs.texte, 21.sp, lignes = 2)
+            Texte(v.nom, Couleurs.texte, 23.sp, lignes = 2, espacement = (-0.23).sp, hauteurLigne = 26.5.sp)
             val sous = when (sorte) {
                 SorteFiche.CE_POINT -> pres
                 SorteFiche.MAISON -> "Votre maison"
                 SorteFiche.INCIDENT -> incident?.let { Alertes.texte(it) }
                 SorteFiche.LIEU -> v.sousTitre.ifBlank { null }
             }
-            if (sous != null) Texte(sous, Couleurs.pale, 13.5.sp, lignes = 2)
+            if (sous != null) Texte(sous, Couleurs.pale, 13.sp, lignes = 2, hauteurLigne = 17.5.sp)
         }
         if (v.distance != null && sorte != SorteFiche.MAISON || (sorte == SorteFiche.MAISON && !aLaMaison && v.distance != null)) {
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Texte(v.distance!!, Couleurs.texte, 20.sp)
-                v.temps?.let { Texte(it, Couleurs.sourd, 12.sp) }
+                Mesure(v.distance!!, 22.sp, poids = FontWeight.Normal)
+                v.temps?.let { Texte(it, Couleurs.pale, 12.5.sp) }
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
     when (sorte) {
         SorteFiche.MAISON -> {
             val presence = maison?.presence.orEmpty()
+            Spacer(Modifier.height(14.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (aLaMaison) PuceChercher("Vous êtes à la maison", Couleurs.vert, "home-account")
                 PuceChercher(if (presence.isEmpty()) "Personne de détecté à la maison" else "Présence · " + presence.take(3).joinToString(", "), null, "home-account")
             }
-            Spacer(Modifier.height(12.dp))
         }
         SorteFiche.INCIDENT -> {
             incident?.let { i ->
+                Spacer(Modifier.height(14.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (i.ferme) PuceChercher("Route fermée", Couleurs.rouge, "road-variant")
                     if (i.retardS >= 60) PuceChercher(Formats.retard(i.retardS.toDouble()), Couleurs.ambre, "clock-outline")
                     i.routes.forEach { PuceChercher(it) }
                 }
-                Spacer(Modifier.height(12.dp))
             }
         }
         else -> {
             if (v.puces.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     v.puces.forEach { p -> PuceChercher(p.texte, p.couleur?.let(::hex), p.picto) }
                 }
-                Spacer(Modifier.height(12.dp))
-            } else if (chargement) { Mot("Recherche des informations…"); Spacer(Modifier.height(4.dp)) }
+            } else if (chargement) { Spacer(Modifier.height(6.dp)); Mot("Recherche des informations…") }
+            if (phrase != PhraseIgor.Aucune) Spacer(Modifier.height(14.dp))
             when (phrase) {
                 is PhraseIgor.Dite -> BulleIgor(phrase.texte)
                 PhraseIgor.Attente -> BulleIgor("Igor regarde…", Couleurs.pale)
                 is PhraseIgor.Echec -> BulleIgor(phrase.raison, Couleurs.sourd)
                 PhraseIgor.Aucune -> {}
             }
-            if (phrase != PhraseIgor.Aucune) Spacer(Modifier.height(12.dp))
         }
     }
     // « Comment y allez-vous ? » (croquis 122, écran 1) : le mode retenu, et « Y aller » dans ce mode.
     val peutAller = sorte != SorteFiche.INCIDENT && !(sorte == SorteFiche.MAISON && aLaMaison)
     if (peutAller && mode != null) {
-        Section("Comment y allez-vous ?", Modifier.padding(top = 0.dp))
-        ModesDeTrajet(mode, onMode)
-        Spacer(Modifier.height(10.dp))
+        Section("Comment y allez-vous ?")
+        ModesDeTrajet(mode, onMode = onMode)
+        Spacer(Modifier.height(8.dp))
         BoutonYAller(yAller(mode), estimation, onAller)
-        Spacer(Modifier.height(10.dp))
-    }
+        Spacer(Modifier.height(8.dp))
+    } else Spacer(Modifier.height(14.dp))
     // Les actions en tuiles ; la principale prend la couleur.
     val actions = buildList<Triple<String, String, () -> Unit>> {
         // Pendant un trajet, l'ajouter en étape vient d'abord (« Y aller » remplacerait la destination).
@@ -228,14 +235,15 @@ fun VueLieu(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.forEachIndexed { i, (nom, picto, f) ->
-            val principal = i == 0 && (nom == "Y aller" || nom == "Étape")
+            // Un seul bouton plein par écran : « Y aller en … » quand il est là, sinon la première action.
+            val principal = mode == null && i == 0 && (nom == "Y aller" || nom == "Étape")
             BoutonTuile(nom, picto, Modifier.weight(if (principal) 1.3f else 1f), principal = principal, actif = nom == "Gardé", onClick = f)
         }
     }
     // Garder comme Maison ou Travail, même un lieu pas encore gardé (12 décembre).
     if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) {
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texte("Garder comme", Couleurs.sourd, 13.sp)
+        Row(Modifier.padding(start = 2.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Texte("Garder comme", Couleurs.sourd, 13.sp, Modifier.padding(end = 4.dp))
             LienTexte("Maison") { onPlace(PlaceNommee.MAISON) }
             LienTexte("Travail") { onPlace(PlaceNommee.TRAVAIL) }
         }
@@ -243,10 +251,10 @@ fun VueLieu(
     note?.let { Texte(it, Couleurs.pale, 13.sp, Modifier.padding(top = 6.dp)) }
     // Le second rang : Wikipédia, Uber, Citymapper.
     if (sorte == SorteFiche.LIEU || sorte == SorteFiche.CE_POINT) {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
         // En rangées : « Wikipédia (pas en français) » ne tient pas toujours avec les deux autres sur un téléphone.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            v.liens.filter { sorte == SorteFiche.LIEU || it.picto != Fiches.PICTO_WIKI }.forEach { lien -> PuceChercher(lien.nom, null, lien.picto) { onLien(lien.url) } }
+            v.liens.filter { sorte == SorteFiche.LIEU || it.picto != Fiches.PICTO_WIKI }.forEach { lien -> PuceChercher(lien.nom) { onLien(lien.url) } }
         }
     }
     // Ce qu'on en dit sur le web (Tavily), et ses sources.
@@ -264,17 +272,7 @@ fun VueLieu(
 internal fun estimation(metres: Double, mode: ModeTrajet): String =
     "${Formats.distance(metres)} · environ ${Distance.minutes(metres, ModeDeplacement.de(mode.cle))} min"
 
-/** « Y aller en transports » (croquis 122, écran 1) : plein, turquoise, l'estimation dessous. */
+/** « Y aller en transports » (croquis 172, « e-aller ») : LE bouton plein de la fiche, en ambre, l'estimation dessous. */
 @Composable
-internal fun BoutonYAller(texte: String, sousTitre: String?, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(16.dp)
-    Row(Modifier.fillMaxWidth().height(60.dp).clip(forme).background(Couleurs.accent).clickable(role = Role.Button, onClick = onClick)
-        .semantics { contentDescription = texte }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Picto("directions", Couleurs.accentEncre, 24.dp)
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Texte(texte, Couleurs.accentEncre, 18.sp, poids = FontWeight.Medium, lignes = 1)
-            if (!sousTitre.isNullOrBlank()) Texte(sousTitre, Couleurs.accentEncre.copy(alpha = 0.8f), 13.sp, lignes = 1)
-        }
-    }
-}
+internal fun BoutonYAller(texte: String, sousTitre: String?, onClick: () -> Unit) =
+    Bouton(texte, Modifier.fillMaxWidth().semantics { contentDescription = texte }, "directions", plein = true, detail = sousTitre.orEmpty(), hauteur = 60.dp, rayon = 20.dp, onClick = onClick)

@@ -28,7 +28,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -47,8 +49,11 @@ import kotlinx.coroutines.launch
 import work.igor.explorer.ecrans.etat.GesteFeuille
 import kotlin.math.roundToInt
 
+/** Le fond d'une feuille (croquis 172) : du haut vers le bas. */
+val FondFeuille = listOf(Color(0xFF27292D), Color(0xFF18191B))
+
 /**
- * Un panneau qui monte du bas (croquis 59 : « sheet ») : coins de 24 en haut, fond « carte », filet, la poignée.
+ * Un panneau qui monte du bas (croquis 172 : « e-f ») : coins de 28 en haut, fond en dégradé, filet clair, la poignée.
  *
  * On le ferme en le tirant vers le bas : par la poignée, ou par son contenu quand celui-ci est en haut (le contenu
  * défile d'abord ; ce qu'il ne peut pas défiler vers le bas fait descendre le panneau : nestedScroll). Le panneau
@@ -62,8 +67,7 @@ import kotlin.math.roundToInt
 fun Feuille(
     onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, pied: (@Composable () -> Unit)? = null, contenu: @Composable () -> Unit,
 ) {
-    val t = LocalTeinte.current
-    val forme = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val forme = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val ferme by rememberUpdatedState(onFerme)
     val densite = LocalDensity.current.density
     val portee = rememberCoroutineScope()
@@ -123,19 +127,20 @@ fun Feuille(
     Column(
         modifier.offset { IntOffset(0, decalage.floatValue.roundToInt()) }
             .fillMaxWidth().heightIn(max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
-            .clip(forme).background(Couleurs.carte)
-            .drawBehind { drawLine(t.trait, Offset(size.width * 0.06f, 0f), Offset(size.width * 0.94f, 0f), 1.dp.toPx()) }
+            .clip(forme).background(Brush.verticalGradient(FondFeuille))
+            // Le filet du haut (blanc à 12 %), qui suit les coins et s'éteint dès qu'il descend.
+            .border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f), 1f to Color.Transparent, endY = 28.dp.value * densite), forme)
             .nestedScroll(liaison),
     ) {
         Box(
             Modifier.fillMaxWidth()
                 .draggable(rememberDraggableState { geste.tire(it) }, Orientation.Vertical, onDragStopped = { geste.lache(it) })
                 .clickable(role = Role.Button, onClick = { ferme() }).semantics { contentDescription = "Fermer le panneau" }
-                .padding(top = 10.dp, bottom = 12.dp),
+                .padding(top = 9.dp, bottom = 12.dp),
             contentAlignment = Alignment.Center,
-        ) { Box(Modifier.size(38.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait)) }
+        ) { Box(Modifier.size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.2f))) }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, bottom = if (pied == null) 18.dp else 10.dp)) { contenu() }
-        pied?.let { p -> Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) { p() } }
+            .padding(start = 16.dp, end = 16.dp, bottom = if (pied == null) 16.dp else 10.dp)) { contenu() }
+        pied?.let { p -> Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { p() } }
     }
 }

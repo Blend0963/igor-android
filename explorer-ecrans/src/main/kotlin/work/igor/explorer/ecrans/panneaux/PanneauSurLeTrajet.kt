@@ -1,5 +1,12 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.Teintes
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
+import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,61 +98,67 @@ fun PanneauSurLeTrajet(etat: ExplorerEtat, ctx: ContexteExplorer) {
     }
     LaunchedEffect(genre, carburant) { etat.carte.leLong(genre.cle, carburant) }
     choisi?.let { FicheLeLong(etat, it); return }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TitrePanneau("Sur le trajet")
-        Spacer(Modifier.weight(1f))
-        Texte("les 150 prochains km", Couleurs.sourd, 13.sp)
-    }
+    TitrePanneau("Sur le trajet", dessous = 12.dp) { Texte("les 150 prochains km", Couleurs.pale, 13.sp, lignes = 1) }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        GenreLeLong.PUCES.forEach { g -> Puce(g.libelle, pictoLeLong(g), g == genre, Couleurs.accent) { s.choisisGenre(g) } }
+        GenreLeLong.PUCES.forEach { g -> PuceEtat(g.libelle, if (g == genre) TonPuce.CHOISIE else TonPuce.NEUTRE, picto = pictoLeLong(g)) { s.choisisGenre(g) } }
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Case("Ouvert à mon passage", ouvert, s::basculeOuvert)
         Case("Sans détour", sansDetour, s::basculeSansDetour)
         if (genre == GenreLeLong.CARBURANT) {
             val nom = Carburants.TOUS.firstOrNull { it.first == carburant }?.second ?: "Tous carburants"
-            Puce("$nom ▾", null, carburant != null, Couleurs.vert) {
+            PuceEtat("$nom ▾", if (carburant != null) TonPuce.CHOISIE else TonPuce.NEUTRE) {
                 val i = Carburants.TOUS.indexOfFirst { it.first == carburant }
                 s.choisisCarburant(if (i + 1 >= Carburants.TOUS.size) null else Carburants.TOUS[i + 1].first)
             }
         }
     }
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(8.dp))
     if (lieux.isEmpty()) Texte(if (enCours) "Recherche le long du trajet…" else note.orEmpty(), Couleurs.pale, 15.sp, Modifier.padding(vertical = 14.dp))
-    Column { lieux.forEach { l -> LigneLeLong(etat, l, carburant) { s.choisi.value = l } } }
-    if (lieux.isNotEmpty()) note?.let { Texte(it, Couleurs.sourd, 12.sp, Modifier.padding(top = 8.dp)) }
+    Column { lieux.forEachIndexed { i, l -> LigneLeLong(etat, l, carburant, premiere = i == 0) { s.choisi.value = l } } }
+    if (lieux.isNotEmpty()) note?.let { Texte(it, Couleurs.sourd, 11.sp, Modifier.padding(top = 10.dp), hauteurLigne = 15.sp) }
 }
 
+/** Une case à cocher en puce (« f-p » et « f-cc ») : 30 dp, neutre ; cochée, elle s'éclaire comme une puce choisie. */
 @Composable
-private fun Case(t: String, coche: Boolean, onClick: () -> Unit) =
-    Row(Modifier.height(36.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, if (coche) Couleurs.accent else Couleurs.carte2, RoundedCornerShape(10.dp))
-        .clickable(role = Role.Checkbox, onClick = onClick).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(if (coche) Couleurs.accent else Color.Transparent).border(1.5.dp, Couleurs.pale, RoundedCornerShape(3.dp)))
-        Spacer(Modifier.width(8.dp))
-        Texte(t, Couleurs.texte, 14.sp, lignes = 1)
-    }
-
-@Composable
-private fun LigneLeLong(etat: ExplorerEtat, l: LieuLeLong, carburant: String?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 9.dp),
+private fun Case(t: String, coche: Boolean, onClick: () -> Unit) {
+    val forme = RoundedCornerShape(50)
+    val encre = if (coche) Color(0xFF141516) else Couleurs.pale
+    Row(Modifier.height(30.dp).clip(forme).then(if (coche) Modifier.background(Couleurs.texte) else Modifier.border(1.dp, Teintes.lisere, forme))
+        .clickable(role = Role.Checkbox, onClick = onClick).semantics { stateDescription = if (coche) "coché" else "non coché" }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Texte("${l.km.roundToInt()}", Couleurs.texte, 20.sp, poids = FontWeight.Medium)
-            Texte("km", Couleurs.sourd, 11.sp)
+        val case = RoundedCornerShape(4.dp)
+        Box(Modifier.size(14.dp).clip(case).then(if (coche) Modifier.background(encre) else Modifier.border(1.5.dp, Couleurs.sourd, case)), contentAlignment = Alignment.Center) {
+            if (coche) Picto("check", Couleurs.texte, 11.dp)
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
+        Texte(t, encre, 12.5.sp, poids = FontWeight.Medium, lignes = 1)
+    }
+}
+
+/** Une ligne (« f-st ») : les kilomètres en Rubik fin, le nom et le détail, le prix, puis « + » (ajouter comme étape). */
+@Composable
+private fun LigneLeLong(etat: ExplorerEtat, l: LieuLeLong, carburant: String?, premiere: Boolean, onClick: () -> Unit) {
+    if (!premiere) Box(Modifier.fillMaxWidth().height(1.dp).background(Teintes.lisere))
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Chiffres("${l.km.roundToInt()}", Couleurs.texte, 23.sp, poids = FontWeight.Light)
+            Texte("km", Couleurs.sourd, 10.5.sp, lignes = 1)
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Texte(l.nom, Couleurs.texte, 16.sp, lignes = 1)
-            Texte(detailLeLong(l), if (l.ouvert == false) Couleurs.ambre else Couleurs.pale, 13.sp, lignes = 2)
+            Texte(l.nom, Couleurs.texte, 15.5.sp, poids = FontWeight.Medium, lignes = 1)
+            Texte(detailLeLong(l), if (l.ouvert == false) Couleurs.ambre else Couleurs.pale, 12.5.sp, lignes = 2, hauteurLigne = 16.25.sp)
         }
         prixLeLong(l, carburant)?.let { (c, p) ->
-            Column(horizontalAlignment = Alignment.End) {
-                Texte("%.2f €".format(p).replace('.', ','), if (l.ouvert == false) Couleurs.sourd else Couleurs.texte, 16.sp, poids = FontWeight.Medium)
-                Texte(c, Couleurs.sourd, 11.sp)
+            Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
+                Chiffres("%.2f €".format(p).replace('.', ','), if (l.ouvert == false) Couleurs.pale else Couleurs.texte, 16.sp)
+                Texte(c, Couleurs.sourd, 10.5.sp, lignes = 1)
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(7.dp))
         BoutonEtape(etat, l, compact = true)
     }
 }
@@ -157,27 +170,24 @@ private fun BoutonEtape(etat: ExplorerEtat, l: LieuLeLong, compact: Boolean) {
     val texte = if (plein) "3 étapes déjà" else "Ajouter comme étape"
     val action = { if (!plein) { etat.itineraires.ajouteEtape(l.position, l.nom); etat.surLeTrajet.choisi.value = null; etat.panneaux.fermeTout() } }
     if (compact) {
-        Box(Modifier.size(44.dp).verre(12.dp).clickable(enabled = !plein, role = Role.Button, onClickLabel = texte) { action() },
-            contentAlignment = Alignment.Center) { Picto("plus", if (plein) Couleurs.sourd else Couleurs.accent, 22.dp) }
-    } else {
-        Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(if (plein) Couleurs.carte2 else Couleurs.accent)
-            .clickable(enabled = !plein, role = Role.Button) { action() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            if (!plein) { Picto("plus", Couleurs.fond, 22.dp); Spacer(Modifier.width(8.dp)) }
-            Texte(texte, if (plein) Couleurs.sourd else Couleurs.fond, 17.sp, poids = FontWeight.Medium)
+        // « f-pl2 » : un rond de 38 dp, dans une cible de 48 dp.
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !plein, role = Role.Button, onClickLabel = texte) { action() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).background(Color.White.copy(alpha = 0.06f), CircleShape).border(1.dp, Teintes.lisere, CircleShape), contentAlignment = Alignment.Center) {
+                Picto("plus", if (plein) Couleurs.sourd else Couleurs.texte, 19.dp)
+            }
         }
-    }
+    } else if (plein) Bouton(texte, Modifier.fillMaxWidth().alpha(0.5f)) {}
+    else Bouton(texte, Modifier.fillMaxWidth(), picto = "plus", plein = true) { action() }
 }
 
 /** La fiche d'un lieu (planche A2) : distance, détour, ouverture à l'heure du passage, prix ; « Ajouter comme étape ». */
 @Composable
 private fun FicheLeLong(etat: ExplorerEtat, l: LieuLeLong) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Couleurs.teinte(Couleurs.ambre, 0.9f)), contentAlignment = Alignment.Center) {
-            Picto(pictoLeLong(l.genre), Couleurs.fond, 26.dp)
-        }
+        Box(Modifier.size(50.dp).tuile(rayon = 16.dp), contentAlignment = Alignment.Center) { Picto(pictoLeLong(l.genre), Couleurs.texte, 24.dp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Texte(l.nom, Couleurs.texte, 20.sp, poids = FontWeight.Medium, lignes = 2)
+            Texte(l.nom, Couleurs.texte, 23.sp, lignes = 2, hauteurLigne = 26.sp)
             Texte(listOfNotNull("dans ${l.km.roundToInt()} km", l.aire, if (l.surLaRoute) "sans détour" else "détour +${l.detourMin.roundToInt().coerceAtLeast(1)} min").joinToString(" · "), Couleurs.pale, 14.sp)
         }
     }
@@ -193,8 +203,7 @@ private fun FicheLeLong(etat: ExplorerEtat, l: LieuLeLong) {
     Spacer(Modifier.height(16.dp))
     BoutonEtape(etat, l, compact = false)
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth().height(50.dp).verre(16.dp).clickable(role = Role.Button) { etat.surLeTrajet.choisi.value = null },
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Texte("Retour à la liste", Couleurs.texte, 16.sp) }
+    Bouton("Retour à la liste", Modifier.fillMaxWidth()) { etat.surLeTrajet.choisi.value = null }
     Spacer(Modifier.height(8.dp))
-    Texte("Horaires d'OpenStreetMap, à vérifier" + (if (l.prix.isNotEmpty()) " · prix du jour" else ""), Couleurs.sourd, 12.sp)
+    Texte("Horaires d'OpenStreetMap, à vérifier" + (if (l.prix.isNotEmpty()) " · prix du jour" else ""), Couleurs.sourd, 11.sp)
 }

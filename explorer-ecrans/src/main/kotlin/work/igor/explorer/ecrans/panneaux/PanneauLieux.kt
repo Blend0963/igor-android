@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.verre
 import android.content.Context
 import android.hardware.Sensor
@@ -62,6 +63,12 @@ import work.igor.explorer.ecrans.ui.Epingle
 import work.igor.explorer.ecrans.ui.Section
 import work.igor.explorer.ecrans.ui.Texte
 import work.igor.explorer.ecrans.ui.hex
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import work.igor.theme.Teintes
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import kotlin.math.roundToInt
 
 /**
@@ -77,17 +84,12 @@ fun PanneauLieux(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val mode by etat.recherche.mode.collectAsState()
     TitrePanneau("Lieux")
     SectionMesLieux(etat, position?.point, mode)
-    Section("Autour de moi", Modifier.padding(top = 4.dp))
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.cyan, 0.17f))
-            .clickable(role = Role.Button) { etat.autourDeMoi(true) }.padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Picto("compass-outline", Couleurs.cyan, 24.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Texte("Ce qu'il y a autour de vous", Couleurs.texte, 15.5.sp)
-            Texte("à 900 m, dans le sens où vous tenez le téléphone", Couleurs.sourd, 12.5.sp)
+    Section("Autour de moi")
+    Groupe {
+        LigneGroupe(true, Modifier.clickable(role = Role.Button) { etat.autourDeMoi(true) }) {
+            Picto("compass-outline", Couleurs.texte, 21.dp)
+            NomEtDetail("Ce qu'il y a autour de vous", "à 900 m, dans le sens où vous tenez le téléphone", Modifier.weight(1f).padding(vertical = 9.dp), lignesDetail = 2)
+            Picto("chevron-right", Couleurs.pale, 18.dp)
         }
     }
     VueFamilles(eteintes, onFamille = { f, on -> etat.basculeFamille(f, on) }, onTout = { etat.toutesLesFamilles(it) })
@@ -97,19 +99,19 @@ fun PanneauLieux(etat: ExplorerEtat, ctx: ContexteExplorer) {
 @Composable
 fun VueFamilles(eteintes: Set<Famille>, onFamille: (Famille, Boolean) -> Unit, onTout: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Section("Lieux sur la carte", Modifier.weight(1f).padding(top = 4.dp))
+        Section("Lieux sur la carte", Modifier.weight(1f))
         LienTexte(if (eteintes.isEmpty()) "Tout masquer" else "Tout afficher") { onTout(eteintes.isNotEmpty()) }
     }
     Bloc {
         Famille.entries.forEachIndexed { i, f ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 // L'épingle de la famille, telle qu'elle est sur la carte (sa forme, sa couleur).
                 Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { Epingle(f, PICTOS[f] ?: "map-marker", 26.dp) }
                 Spacer(Modifier.width(12.dp))
-                Texte(f.nom, Couleurs.texte, 15.5.sp, Modifier.weight(1f))
+                Texte(f.nom, Couleurs.texte, 15.sp, Modifier.weight(1f), FontWeight.Medium)
                 Interrupteur(f !in eteintes, f.nom, { onFamille(f, it) })
             }
-            if (i < Famille.entries.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
+            if (i < Famille.entries.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Teintes.lisere))
         }
     }
 }
@@ -138,22 +140,25 @@ fun VueAutourSeule(
     filtre: FiltreAutour, cap: Double?, vus: List<LieuVu>, enCours: Boolean, positionConnue: Boolean = true,
     onFiltre: (FiltreAutour) -> Unit, onFermer: () -> Unit, onLieu: (LieuVu) -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { TitrePanneau("Autour de moi") }
-        LienTexte("Retour", Couleurs.pale, onFermer)
-    }
+    TitrePanneau("Autour de moi") { LienTexte("Retour", Couleurs.pale, onFermer) }
+    Spacer(Modifier.height(12.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FiltreAutour.entries.forEach { f -> PuceChercher(f.nom, if (f == filtre) Couleurs.cyan else null, onClick = { onFiltre(f) }) }
+        FiltreAutour.entries.forEach { f -> PuceEtat(f.nom, if (f == filtre) TonPuce.CHOISIE else TonPuce.NEUTRE, Modifier.semantics { selected = f == filtre }, onClick = { onFiltre(f) }) }
+    }
+    Spacer(Modifier.height(12.dp))
+    // Le cap (croquis 172, « e-cap ») : la flèche tourne avec le téléphone, la direction regardée en clair.
+    Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.045f)).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Picto("directions", if (cap != null) Couleurs.texte else Couleurs.sourd, 17.dp, Modifier.rotate(((cap ?: 0.0) * -1 + 45).toFloat()))
+        Spacer(Modifier.width(11.dp))
+        if (cap != null) androidx.compose.material3.Text(androidx.compose.ui.text.buildAnnotatedString {
+            append("Vous regardez vers ")
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = Couleurs.texte, fontWeight = FontWeight.Medium)); append("${Autour.cardinal(cap)} (${cap.roundToInt()}°)"); pop()
+            append(" : devant vous d'abord")
+        }, style = androidx.compose.ui.text.TextStyle(fontFamily = Barlow, color = Couleurs.pale, fontSize = 13.5.sp))
+        else Texte("Sans boussole : les plus proches d'abord", Couleurs.pale, 13.5.sp)
     }
     Spacer(Modifier.height(10.dp))
-    // La boussole : le nord tourne avec le téléphone, la direction regardée en clair.
-    Row(Modifier.fillMaxWidth().verre(14.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Picto("navigation-variant", if (cap != null) Couleurs.rouge else Couleurs.sourd, 22.dp, Modifier.rotate(((cap ?: 0.0) * -1 + 45).toFloat()))
-        Spacer(Modifier.width(10.dp))
-        Texte(if (cap != null) "Vous regardez vers ${Autour.cardinal(cap)} (${cap.roundToInt()}°) : devant vous d'abord" else "Sans boussole : les plus proches d'abord",
-            Couleurs.pale, 14.sp)
-    }
-    Spacer(Modifier.height(8.dp))
     when {
         // « Position inconnue » n'est pas « rien trouvé » : chacun son mot.
         vus.isEmpty() -> Mot(Autour.mot(positionConnue, enCours, filtre))
@@ -162,9 +167,11 @@ fun VueAutourSeule(
             liste.forEachIndexed { i, v ->
                 val g = Genres.de(v.lieu)
                 val devant = cap != null && kotlin.math.abs(v.ecart) <= Autour.DEMI_CHAMP
-                LigneLieu(v.lieu.nom, listOf(if (cap != null) Autour.direction(v.ecart) else Autour.cardinal(v.cap), g.nom,
+                // « devant » passe au premier niveau de texte (croquis 172) : c'est le mot qui compte en marchant.
+                val sens = if (cap != null) Autour.direction(v.ecart) else Autour.cardinal(v.cap)
+                LigneLieu(v.lieu.nom, listOf(sens, g.nom,
                     Distance.temps(v.distanceM, ModeDeplacement.A_PIED)).filter { it.isNotBlank() }.joinToString(" · "),
-                    Formats.distance(v.distanceM), g.picto, hex(g.famille.couleur), if (devant) Couleurs.cyan else Couleurs.sourd,
+                    Formats.distance(v.distanceM), g.picto, Couleurs.pale, enClair = if (devant) sens else null,
                     derniere = i == liste.lastIndex) { onLieu(v) }
             }
         }

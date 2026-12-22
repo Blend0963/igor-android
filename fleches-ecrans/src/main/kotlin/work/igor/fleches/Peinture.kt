@@ -189,8 +189,10 @@ data class TeintesVoies(val fond: Color, val gris: Color, val trait: Color, val 
  */
 fun DrawScope.peinsVoies(
     b: BarreVoies, x: Float, y: Float, couleur: Color, mesure: TextMeasurer?, police: FontFamily? = null, teintes: TeintesVoies = TeintesVoies.SOMBRE,
+    tuiles: Boolean = false,
 ) {
     if (b.voies.isEmpty()) return
+    if (tuiles) return peinsVoiesEnTuiles(b, x, y, couleur, mesure, police, teintes)
     val k = density
     val w = b.case.toFloat() * k
     val h = b.hauteur.toFloat() * k
@@ -226,5 +228,49 @@ fun DrawScope.peinsVoies(
     }
     drawLine(teintes.trait, Offset(x0 + k, y), Offset(x0 + k, y + h), 2 * k)
     drawLine(teintes.trait, Offset(cx - k, y), Offset(cx - k, y + h), 2 * k)
+    if (b.apres > 0) compteur("${b.apres} ›")
+}
+
+/**
+ * Les voies du GPS du téléphone (croquis 172, planche F : « f-voies ») : une tuile arrondie par voie, 4 dp entre
+ * elles, sans fond commun ni tireté. La voie à prendre est une tuile plus claire, liserée, sa flèche en [couleur] ;
+ * les autres flèches restent grises. Aucun soulignement.
+ */
+/** La part de la tuile que prend sa flèche. */
+private const val PART_FLECHE = 0.7
+
+private fun DrawScope.peinsVoiesEnTuiles(
+    b: BarreVoies, x: Float, y: Float, couleur: Color, mesure: TextMeasurer?, police: FontFamily?, teintes: TeintesVoies,
+) {
+    val k = density
+    val w = b.case.toFloat() * k
+    val h = b.hauteur.toFloat() * k
+    val cpt = CodeVoies.COMPTEUR.toFloat() * k
+    val jeu = 2 * k
+    val rayon = CornerRadius(minOf(10 * k, (w - 2 * jeu) / 3))
+    var cx = x
+    fun compteur(t: String) {
+        if (mesure != null) {
+            val m = mesure.measure(t, TextStyle(color = teintes.pale, fontSize = (12 * k).toSp(), fontFamily = police), softWrap = false, maxLines = 1)
+            drawText(m, topLeft = Offset(cx + (cpt - m.size.width) / 2f, y + (h - m.size.height) / 2f))
+        }
+        cx += cpt
+    }
+    if (b.avant > 0) compteur("‹ ${b.avant}")
+    for (l in b.voies) {
+        val coin = Offset(cx + jeu, y)
+        val taille = Size(w - 2 * jeu, h)
+        if (l.conseillee) {
+            drawRoundRect(couleur.copy(alpha = 0.16f), coin, taille, rayon)
+            drawRoundRect(couleur.copy(alpha = 0.30f), Offset(coin.x + k / 2, coin.y + k / 2), Size(taille.width - k, taille.height - k), rayon, style = Stroke(k))
+        } else drawRoundRect(Color.White.copy(alpha = 0.04f), coin, taille, rayon)
+        // La flèche, fine, dans les deux tiers de la tuile (croquis 172 : 25 dp dans 36 × 38), centrée.
+        val fw = b.case * PART_FLECHE; val fh = b.hauteur * PART_FLECHE
+        for ((s, d) in CaseVoie.fleches(l.dessus, fw, fh)) {
+            val suivie = l.conseillee && s == l.suivre
+            peinsDessin(d, cx + ((b.case - fw) / 2).toFloat() * k, y + ((b.hauteur - fh) / 2).toFloat() * k, k, if (suivie) couleur else teintes.gris, Color.Transparent)
+        }
+        cx += w
+    }
     if (b.apres > 0) compteur("${b.apres} ›")
 }

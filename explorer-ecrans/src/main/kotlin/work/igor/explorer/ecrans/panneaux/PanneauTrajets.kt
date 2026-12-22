@@ -1,5 +1,14 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -47,23 +56,31 @@ fun PanneauTrajets(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val tous = remember(liste, attente) { t.tous() }
     val maintenant = t.maintenant()
 
-    Texte("Mes trajets", Couleurs.texte, 26.sp)
-    Texte(Carnet.semaine(tous, maintenant, t.zone), Couleurs.pale, 14.sp)
+    TitrePanneau("Mes trajets")
+    Texte(Carnet.semaine(tous, maintenant, t.zone), Couleurs.pale, 13.sp, Modifier.padding(top = 3.dp))
     if (chargement && tous.isEmpty()) Mot("Lecture des trajets…")
     mot?.let { Mot(it) }
     for ((jour, trajets) in Carnet.jours(tous, maintenant, t.zone)) {
         Section(jour)
-        Bloc(Couleurs.carte) {
+        Groupe {
             trajets.forEachIndexed { i, x ->
-                Rangee(derniere = i == trajets.lastIndex, onClick = {
+                // Croquis 172, « e-tj » : la vignette du tracé, les deux heures en Rubik, les mesures, l'origine.
+                LigneGroupe(i == 0, Modifier.clickable(role = Role.Button) {
                     portee.launch { t.choisis(ctx.geo, x) }
                     t.trace(x).takeIf { it.size >= 2 }?.let { ctx.carte.cadre(it) }
                     etat.panneaux.ouvre(Panneau.TRAJET)
-                }) {
+                }, hauteur = 62.dp) {
                     MiniTrace(traces[x.cle] ?: t.trace(x))
-                    Column(Modifier.weight(1f)) {
-                        Texte(Carnet.titre(x, t.zone), Couleurs.texte, 15.5.sp, lignes = 1)
-                        Texte(Carnet.sousTitre(x, t.zone), Couleurs.pale, 12.5.sp, lignes = 2)
+                    Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
+                        val titre = Carnet.titre(x, t.zone)
+                        val heures = titre.split(" → ")
+                        if (heures.size == 2) Row(Modifier.semantics(mergeDescendants = true) { contentDescription = titre }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Chiffres(heures[0], Couleurs.texte, 16.5.sp)
+                            Picto("arrow-right", Couleurs.pale, 14.dp)
+                            Chiffres(heures[1], Couleurs.texte, 16.5.sp)
+                        } else Chiffres(titre, Couleurs.texte, 16.5.sp)
+                        // L'heure de départ est déjà dans le titre : le détail commence aux kilomètres (croquis 172).
+                        Chiffres(Carnet.sousTitre(x, t.zone).removePrefix(heures[0] + " · "), Couleurs.pale, 12.5.sp, lignes = 2)
                     }
                     PuceSource(t.estEnAttente(x), x.source)
                 }
@@ -71,31 +88,28 @@ fun PanneauTrajets(etat: ExplorerEtat, ctx: ContexteExplorer) {
         }
     }
     Section("Randonnée")
-    Bloc(Couleurs.carte) {
-        Rangee(derniere = true, onClick = { etat.sentiers.oublie(); etat.panneaux.ouvre(Panneau.SENTIER) }) {
-            Picto("hiking", Couleurs.vert, 22.dp)
-            Column(Modifier.weight(1f)) {
-                Texte("Tracés de randonnée", Couleurs.texte, 15.5.sp)
-                Texte("vos fichiers GPX et les sentiers gardés", Couleurs.pale, 12.5.sp)
-            }
-            Picto("chevron-right", Couleurs.sourd, 20.dp)
+    Groupe {
+        LigneGroupe(true, Modifier.clickable(role = Role.Button) { etat.sentiers.oublie(); etat.panneaux.ouvre(Panneau.SENTIER) }) {
+            Picto("hiking", Couleurs.pale, 21.dp)
+            NomEtDetail("Tracés de randonnée", "vos fichiers GPX et les sentiers gardés", Modifier.weight(1f).padding(vertical = 9.dp), lignesDetail = 2)
+            Picto("chevron-right", Couleurs.pale, 18.dp)
         }
     }
 }
 
-/** « en attente » (ambre), « autoradio » (bleu), « téléphone » (pâle). */
+/** « en attente » (ambre : le trajet n'est pas encore envoyé) ; l'origine (« autoradio », « téléphone ») est neutre. */
 @Composable
 internal fun PuceSource(enAttente: Boolean, source: String) = when {
     enAttente -> Puce("en attente", Couleurs.ambre)
-    source == "autoradio" -> Puce("autoradio", Couleurs.bleu)
+    source == "autoradio" -> Puce("autoradio", Couleurs.pale)
     else -> Puce(Carnet.source(source), Couleurs.pale)
 }
 
-/** Le petit tracé (80 × 58, rouge, départ en vert) ; un cadre vide tant qu'il n'est pas lu. */
+/** Le petit tracé (croquis 172 : 52 × 44, la sarcelle du système, un point au départ) ; un cadre vide tant qu'il n'est pas lu. */
 @Composable
-internal fun MiniTrace(trace: List<PointGeo>, couleur: Color = Couleurs.rouge) {
+internal fun MiniTrace(trace: List<PointGeo>, couleur: Color = Couleurs.cyan) {
     val pts = Carnet.mini(trace)
-    Canvas(Modifier.size(80.dp, 58.dp).clip(RoundedCornerShape(10.dp)).background(Couleurs.fond)) {
+    Canvas(Modifier.size(52.dp, 44.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.3f))) {
         if (pts.size < 2) return@Canvas
         val m = 8.dp.toPx()
         val w = size.width - 2 * m; val h = size.height - 2 * m
@@ -103,7 +117,7 @@ internal fun MiniTrace(trace: List<PointGeo>, couleur: Color = Couleurs.rouge) {
         val ox = m + (w - c) / 2; val oy = m + (h - c) / 2
         fun o(p: Pair<Float, Float>) = Offset(ox + p.first * c, oy + p.second * c)
         val chemin = Path().apply { o(pts[0]).let { moveTo(it.x, it.y) }; pts.drop(1).forEach { o(it).let { q -> lineTo(q.x, q.y) } } }
-        drawPath(chemin, couleur, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(Couleurs.vert, 4.dp.toPx(), o(pts[0]))
+        drawPath(chemin, couleur, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(couleur, 2.5.dp.toPx(), o(pts[0]))
     }
 }
