@@ -172,7 +172,7 @@ private fun BoutonEtape(etat: ExplorerEtat, l: LieuLeLong, compact: Boolean) {
     if (compact) {
         // « f-pl2 » : un rond de 38 dp, dans une cible de 48 dp.
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !plein, role = Role.Button, onClickLabel = texte) { action() }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(38.dp).background(Color.White.copy(alpha = 0.06f), CircleShape).border(1.dp, Teintes.lisere, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).verre(19.dp), contentAlignment = Alignment.Center) {
                 Picto("plus", if (plein) Couleurs.sourd else Couleurs.texte, 19.dp)
             }
         }

@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
 import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.Teintes
 import androidx.compose.ui.semantics.selected
@@ -183,7 +184,7 @@ internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnule
         Bouton("Annuler", onClick = onAnnuler)
         val texte = if (departDans != null) "$libelle · $departDans s" else libelle
         if (partirPossible) Bouton(texte, Modifier.weight(1f), "directions", plein = true, onClick = onPartir)
-        else Row(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(27.dp)).background(Color.White.copy(alpha = 0.06f)).border(1.dp, Teintes.lisere, RoundedCornerShape(27.dp)),
+        else Row(Modifier.weight(1f).height(54.dp).verre(27.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Picto("directions", Couleurs.sourd, 20.dp)
             Texte(texte, Couleurs.sourd, 16.sp, poids = FontWeight.Medium)

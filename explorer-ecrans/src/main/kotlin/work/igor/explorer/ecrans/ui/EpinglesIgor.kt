@@ -142,7 +142,7 @@ object ImagesCarte {
 @Composable
 fun AvisCarte(t: String, modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(12.dp)
-    Box(modifier.clip(forme).background(Couleurs.carteVoile).border(1.dp, Couleurs.trait, forme).padding(horizontal = 14.dp, vertical = 9.dp).semantics { contentDescription = t }) {
+    Box(modifier.verreCarte(forme).padding(horizontal = 14.dp, vertical = 9.dp).semantics { contentDescription = t }) {
         Texte(t, Couleurs.pale, 14.sp)
     }
 }

@@ -77,7 +77,7 @@ internal fun enGuidage() = ExplorerEtat().also { e ->
     g.actif.value = true
     g.nomDestination.value = PONTOISE.nom
     g.bandeau.value = Bandeau("sortie-droite", "1,4 km", "Prenez la sortie 7 · Cergy", "puis à gauche · direction Pontoise", "direction Cergy-Préfecture",
-        listOf("A 15"), VoiesTroncon(0, 3, listOf(Voie(listOf("STRAIGHT"), ""), Voie(listOf("STRAIGHT"), ""), Voie(listOf("SLIGHT_RIGHT"), "SLIGHT_RIGHT"))))
+        listOf("A 15"), VoiesTroncon(0, 3, listOf(Voie(listOf("STRAIGHT"), ""), Voie(listOf("STRAIGHT"), ""), Voie(listOf("SLIGHT_RIGHT"), "SLIGHT_RIGHT"))), puisPicto = "tourner-gauche")
     g.restant.value = Restant(214_000.0, 7500.0, MAINTENANT + 7500_000, 6, null)
     g.vitesseKmh.value = 87
     g.limitation.value = Limitation(90, "route", false)
@@ -92,7 +92,7 @@ internal fun enGuidage() = ExplorerEtat().also { e ->
 /** À 60 m d'un rond-point, la carte posée à plat (capture du 10 décembre 2026), les parkings proposés d'eux-mêmes. */
 private fun auCarrefour() = enGuidage().also { e ->
     e.guidage.radar.value = null
-    e.guidage.bandeau.value = Bandeau("rond-point", "60 m", "Au rond-point, prenez la première sortie sur Rue des Rattraits", "puis tournez à gauche · 150 m", rang = 1, angle = 90)
+    e.guidage.bandeau.value = Bandeau("rond-point", "60 m", "Au rond-point, prenez la première sortie sur Rue des Rattraits", "puis tournez à gauche · 150 m", rang = 1, angle = 90, puisPicto = "tourner-gauche")
     e.guidage.parkings.value = listOf(work.igor.commun.explorer.guidage.Parking("Parking de la Gare", PointGeo(49.05, 2.1)) to 150.0)
     e.carte.poseZoomJonction(work.igor.explorer.ecrans.carte.ZoomJonction(1000.0, PointGeo(49.05, 2.1), PointGeo(49.05, 2.1), 0.0, 17.0, false, MAINTENANT))
 }

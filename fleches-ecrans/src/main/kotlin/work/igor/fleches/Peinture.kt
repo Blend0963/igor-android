@@ -1,6 +1,8 @@
 package work.igor.fleches
 
 import work.igor.theme.Teintes
+import work.igor.theme.Matiere
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -232,9 +234,9 @@ fun DrawScope.peinsVoies(
 }
 
 /**
- * Les voies du GPS du téléphone (croquis 172, planche F : « f-voies ») : une tuile arrondie par voie, 4 dp entre
+ * Les voies du GPS du téléphone (croquis 175, planche F : « f-voies ») : une tuile arrondie par voie, 4 dp entre
  * elles, sans fond commun ni tireté. La voie à prendre est une tuile plus claire, liserée, sa flèche en [couleur] ;
- * les autres flèches restent grises. Aucun soulignement.
+ * les autres sont en creux, leurs flèches grises. Aucun soulignement.
  */
 /** La part de la tuile que prend sa flèche. */
 private const val PART_FLECHE = 0.7
@@ -263,7 +265,14 @@ private fun DrawScope.peinsVoiesEnTuiles(
         if (l.conseillee) {
             drawRoundRect(couleur.copy(alpha = 0.16f), coin, taille, rayon)
             drawRoundRect(couleur.copy(alpha = 0.30f), Offset(coin.x + k / 2, coin.y + k / 2), Size(taille.width - k, taille.height - k), rayon, style = Stroke(k))
-        } else drawRoundRect(Color.White.copy(alpha = 0.04f), coin, taille, rayon)
+        } else {
+            // Croquis 175 : une voie qu'on ne prend pas est en creux (fond sombre, bord du haut à l'ombre, bord du bas éclairé).
+            drawRoundRect(Matiere.Igor.creux, coin, taille, rayon)
+            drawRoundRect(
+                Brush.linearGradient(0f to Color.Black.copy(alpha = 0.55f), 0.5f to Color.Transparent, 1f to Matiere.Igor.lumiere, start = coin, end = Offset(coin.x + taille.width, coin.y + taille.height)),
+                Offset(coin.x + k / 2, coin.y + k / 2), Size(taille.width - k, taille.height - k), rayon, style = Stroke(k),
+            )
+        }
         // La flèche, fine, dans les deux tiers de la tuile (croquis 172 : 25 dp dans 36 × 38), centrée.
         val fw = b.case * PART_FLECHE; val fh = b.hauteur * PART_FLECHE
         for ((s, d) in CaseVoie.fleches(l.dessus, fw, fh)) {

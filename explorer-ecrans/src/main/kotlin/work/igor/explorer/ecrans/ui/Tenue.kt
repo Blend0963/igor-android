@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -41,19 +46,54 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import work.igor.commun.theme.ThemeIgor
 import work.igor.theme.Lettres
 import work.igor.theme.Teintes
 import work.igor.theme.verre
 
-// La tenue d'Explorer (croquis 172, planches E et F) : le verre posé sur la carte, les chiffres en Rubik, les puces,
-// les tuiles, les boutons et les groupes de lignes. Les valeurs sont celles du croquis (1 px = 1 dp).
+// La tenue d'Explorer (croquis 175, planches E et F ; dispositions du croquis 172) : le verre posé sur la carte, les
+// chiffres en Rubik, les puces, les tuiles, les boutons et les groupes de lignes (1 px du croquis = 1 dp).
 
-/** Le verre posé sur la carte (« e-v ») : presque opaque, il se lit sur la carte de jour comme de nuit. */
-val VerreCarte = listOf(Color(0xF02B2D31), Color(0xF218191B))
+/**
+ * Le verre posé sur la carte (« e-v ») : une plaque d'ardoise sombre, opaque à 93 %, la même de nuit et de jour (un
+ * verre plus transparent ne se lisait plus sur la carte claire). Du coin éclairé (haut gauche) au coin à l'ombre.
+ */
+val VerreCarte = listOf(Color(0xEE33373E), Color(0xEE262A30))
 
-/** Un élément posé sur la carte : le verre fumé et son liseré. */
-fun Modifier.verreCarte(forme: Shape): Modifier =
-    clip(forme).background(Brush.verticalGradient(VerreCarte)).border(1.dp, Teintes.lisere, forme)
+/** Le reflet du haut d'une plaque posée sur la carte (blanc à 22 %) : il suit les coins et s'éteint en descendant. */
+private val RefletCarte = Color(0x38FFFFFF)
+
+/**
+ * Un élément posé sur la carte (croquis 175) : la plaque de verre sombre, son filet, un reflet d'un trait en haut et
+ * une ombre portée vers le bas. Rien de flou : l'ombre est faite de paliers, comme celles du socle.
+ */
+fun Modifier.verreCarte(forme: Shape): Modifier = verreCarte(forme, ombre = true)
+
+/** [ombre] : faux pour une plaque collée au bas de l'écran (bandeau du guidage, barre d'onglets), dont l'ombre ne se verrait pas. */
+fun Modifier.verreCarte(forme: Shape, ombre: Boolean): Modifier = this
+    .then(if (!ombre) Modifier else Modifier.drawBehind {
+        val rayon = (forme.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
+        // « 0 14px 28px -10px » du croquis : une ombre rentrée sur les côtés, qui ne dépasse que vers le bas.
+        val part = Color.Black.copy(alpha = 0.42f / PALIERS_OMBRE)
+        for (t in ThemeIgor.paliers(PALIERS_OMBRE)) {
+            val g = (-8 + 12 * t.toFloat()).dp.toPx()
+            drawRoundRect(part, Offset(-g, 14.dp.toPx() - g), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius((rayon + g).coerceAtLeast(0f)))
+        }
+    })
+    .clip(forme).background(Brush.linearGradient(VerreCarte)).border(1.dp, Teintes.lisere, forme)
+    .drawWithContent {
+        drawContent()
+        // Le trait est à cheval sur le bord, la découpe n'en garde que la moitié du dedans : un trait d'1 dp.
+        drawOutline(forme.createOutline(size, layoutDirection, this), Brush.verticalGradient(0f to RefletCarte, 1f to Color.Transparent, endY = 18.dp.toPx()), style = Stroke(2.dp.toPx()))
+    }
+
+private const val PALIERS_OMBRE = 6
+
+/** Le dégradé du bouton plein, ambre (croquis 175) : du coin éclairé au coin à l'ombre. */
+val AmbrePlein = listOf(Color(0xFFF0BD62), Color(0xFFC98F33))
+
+/** Un aplat plein en relief (croquis 175) : le bouton ambre de l'écran, le rouge d'« Arrêter ». Les ombres sont celles du relief. */
+fun Modifier.plein(rayon: Dp, couleurs: List<Color> = AmbrePlein): Modifier = verre(rayon).background(Brush.linearGradient(couleurs))
 
 /** Un chiffre (heure, distance, durée, prix) : Rubik. */
 @Composable
@@ -122,7 +162,7 @@ fun Tuile(nom: String, picto: String, modifier: Modifier = Modifier, choisie: Bo
 }
 
 /**
- * Un bouton (« e-b ») : 54 dp, tout rond, neutre ; [plein] : LE bouton de l'écran, en ambre (un seul par écran).
+ * Un bouton (« e-b ») : 54 dp, tout rond, neutre et en relief ; [plein] : LE bouton de l'écran, en ambre (un seul par écran).
  * [detail] : une seconde ligne, plus petite (« 350 m · environ 1 min »).
  */
 @Composable
@@ -132,9 +172,10 @@ fun Bouton(
 ) {
     val forme = RoundedCornerShape(rayon)
     val encre = if (plein) Color(0xFF1A1408) else Couleurs.texte
-    val fond = if (plein) Modifier.background(Couleurs.ambre) else Modifier.background(Color.White.copy(alpha = 0.06f)).border(1.dp, Teintes.lisere, forme)
+    // Croquis 175 : le bouton neutre sort de la matière (relief) ; le bouton plein est un relief ambre, en dégradé.
+    val fond = if (plein) Modifier.plein(rayon) else Modifier.verre(rayon)
     Row(
-        modifier.height(hauteur).clip(forme).then(fond).clickable(role = Role.Button, onClick = onClick)
+        modifier.height(hauteur).then(fond).clip(forme).clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}.padding(horizontal = if (detail != null) 18.dp else 22.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (detail != null) Arrangement.spacedBy(14.dp) else Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),

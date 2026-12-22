@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.zIndex
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -49,7 +51,10 @@ import kotlinx.coroutines.launch
 import work.igor.explorer.ecrans.etat.GesteFeuille
 import kotlin.math.roundToInt
 
-/** Le fond d'une feuille (croquis 172) : du haut vers le bas. */
+/** La place laissée, sous la poignée, aux ombres des reliefs du haut d'une feuille. */
+private val AIR_OMBRES = 10.dp
+
+/** Le fond d'une feuille (croquis 175, inchangé depuis le 172) : du haut vers le bas. */
 val FondFeuille = listOf(Color(0xFF27292D), Color(0xFF18191B))
 
 /**
@@ -136,11 +141,19 @@ fun Feuille(
             Modifier.fillMaxWidth()
                 .draggable(rememberDraggableState { geste.tire(it) }, Orientation.Vertical, onDragStopped = { geste.lache(it) })
                 .clickable(role = Role.Button, onClick = { ferme() }).semantics { contentDescription = "Fermer le panneau" }
-                .padding(top = 9.dp, bottom = 12.dp),
+                .padding(top = 9.dp, bottom = 12.dp).zIndex(1f),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.2f))) }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = if (pied == null) 16.dp else 10.dp)) { contenu() }
+        // Le défilement rogne ce qui dépasse : il remonte de [AIR_OMBRES] sous la poignée (qui reste au-dessus, pour le
+        // doigt), et son contenu redescend d'autant. Rien ne bouge, et l'ombre d'un relief placé tout en haut n'est plus coupée net.
+        Column(Modifier.weight(1f, fill = false)
+            .layout { m, c ->
+                val d = AIR_OMBRES.roundToPx()
+                val p = m.measure(if (c.hasBoundedHeight) c.copy(maxHeight = c.maxHeight + d) else c)
+                layout(p.width, (p.height - d).coerceAtLeast(0)) { p.place(0, -d) }
+            }
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, top = AIR_OMBRES, end = 16.dp, bottom = if (pied == null) 16.dp else 10.dp)) { contenu() }
         pied?.let { p -> Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { p() } }
     }
 }

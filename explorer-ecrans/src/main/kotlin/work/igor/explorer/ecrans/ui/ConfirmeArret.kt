@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.verre
 import work.igor.theme.Teintes
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
@@ -50,12 +51,11 @@ fun ConfirmeArret(onContinuer: () -> Unit, onArreter: () -> Unit) {
             Texte("La voix, la notification et l'autoradio s'arrêtent aussi.", Couleurs.pale, 15.sp, hauteurLigne = 21.sp)
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val bouton = RoundedCornerShape(27.dp)
-                Box(Modifier.weight(1f).height(54.dp).clip(bouton).background(Color.White.copy(alpha = .06f)).border(1.dp, Teintes.lisere, bouton)
+                Box(Modifier.weight(1f).height(54.dp).verre(27.dp)
                     .clickable(role = Role.Button, onClick = onContinuer), contentAlignment = Alignment.Center) {
                     Texte("Continuer", Couleurs.texte, 16.5.sp, poids = FontWeight.Medium)
                 }
-                Box(Modifier.weight(1f).height(54.dp).clip(bouton).background(Brush.verticalGradient(RougeArret))
+                Box(Modifier.weight(1f).height(54.dp).plein(27.dp, RougeArret)
                     .clickable(role = Role.Button, onClick = onArreter), contentAlignment = Alignment.Center) {
                     Texte("Arrêter", Color.White, 16.5.sp, poids = FontWeight.Medium)
                 }

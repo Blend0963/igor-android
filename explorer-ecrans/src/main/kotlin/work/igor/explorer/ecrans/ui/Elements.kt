@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.draw.drawBehind
+import work.igor.theme.verre
+import work.igor.theme.Matiere
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,7 +50,7 @@ fun Section(t: String, modifier: Modifier = Modifier) =
     Texte(t.uppercase(), Couleurs.pale, 11.sp, modifier.padding(start = 2.dp, top = 16.dp, end = 2.dp, bottom = 9.dp), FontWeight.Medium, espacement = 1.98.sp, lignes = 1)
 
 /**
- * Un bouton de la carte (croquis 172, « e-out ») : 50 dp, coins de 17, en verre fumé. Plus de liseré de couleur :
+ * Un bouton de la carte (croquis 175, « e-out ») : 50 dp, coins de 17, une plaque de verre sombre. Pas de liseré de couleur :
  * [actif] ne se lit plus que dans le contenu (« 3D » ou « 2D », la cible en clair) et dans le nom du bouton.
  */
 @Composable
@@ -60,19 +63,29 @@ fun BoutonCarte(nom: String, actif: Boolean = false, modifier: Modifier = Modifi
     ) { Column(horizontalAlignment = Alignment.CenterHorizontally) { contenu() } }
 }
 
-/** L'interrupteur (croquis 172, « e-i ») : 44 × 26 ; allumé, il est ambre (« l'ambre dit allumé »), éteint, un bouton gris. */
+/**
+ * L'interrupteur (croquis 175, « e-i ») : 44 × 26, une pastille en relief et sa bille de 18 ; allumé, il se teinte d'ambre
+ * (fond à 22 %, filet à 50 %) et sa bille est ambre (« l'ambre dit allumé ») ; éteint, la bille est grise.
+ * [matiere] : celle de l'écran qui le porte.
+ */
 @Composable
-fun Interrupteur(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun Interrupteur(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, matiere: Matiere = Matiere.Igor) {
     val forme = RoundedCornerShape(13.dp)
     Box(
-        modifier.size(44.dp, 26.dp).clip(forme)
-            .background(if (allume) Couleurs.ambre.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.05f))
-            .border(1.dp, if (allume) Couleurs.ambre.copy(alpha = 0.5f) else Teintes.lisere, forme)
+        modifier.size(44.dp, 26.dp).verre(13.dp, matiere = matiere)
+            .then(if (allume) Modifier.background(Couleurs.ambre.copy(alpha = 0.22f)).border(1.dp, Couleurs.ambre.copy(alpha = 0.5f), forme) else Modifier)
             .clickable(role = Role.Switch) { onChange(!allume) }
             .semantics { contentDescription = nom; stateDescription = if (allume) "allumé" else "éteint" },
     ) {
-        Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 4.dp)
-            .size(18.dp).clip(CircleShape).background(if (allume) Couleurs.ambre else Color(0xFF77726A)))
+        Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 4.dp).size(18.dp)
+            .drawBehind {
+                // Allumée, la bille porte une ombre (« 0 2px 5px », sans flou : deux disques décalés vers le bas).
+                if (allume) {
+                    drawCircle(Color.Black.copy(alpha = 0.16f), size.minDimension / 2 + 1.5.dp.toPx(), center.copy(y = center.y + 2.dp.toPx()))
+                    drawCircle(Color.Black.copy(alpha = 0.20f), size.minDimension / 2, center.copy(y = center.y + 1.5.dp.toPx()))
+                }
+                drawCircle(if (allume) Couleurs.ambre else Color(0xFF77726A))
+            })
     }
 }
 

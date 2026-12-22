@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.creux
 import work.igor.explorer.ecrans.ui.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -140,7 +141,7 @@ private fun Renommage(nom: String, onNom: (String) -> Unit, onFerme: () -> Unit)
     var texte by remember(nom) { mutableStateOf(nom) }
     val forme = RoundedCornerShape(12.dp)
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.weight(1f).height(44.dp).clip(forme).background(Couleurs.fond).border(1.dp, Couleurs.trait, forme).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).height(44.dp).creux(12.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
             BasicTextField(
                 texte, { texte = it.take(TracesGardees.NOM_MAX) }, Modifier.fillMaxWidth().semantics { contentDescription = "Nom du tracé" }, singleLine = true,
                 textStyle = TextStyle(fontFamily = Barlow, color = Couleurs.texte, fontSize = 15.sp), cursorBrush = SolidColor(Couleurs.rouge),

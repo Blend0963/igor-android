@@ -29,6 +29,8 @@ data class Bandeau(
     val rue: String = "",
     /** Change à chaque nouvelle manœuvre (sa place sur le parcours) : la montre ne reçoit qu'une notification par manœuvre. */
     val cle: String = "",
+    /** Le pictogramme de la manœuvre d'après, quand [puis] l'annonce (croquis 175 : « puis ↰ à gauche ») ; vide sinon. */
+    val puisPicto: String = "",
 )
 
 /** Ce qui reste : distance, secondes, l'heure d'arrivée, les minutes de bouchons, l'heure de la prochaine étape. */
@@ -167,7 +169,7 @@ class Guide(
                 annonces += Annonce(Manoeuvres.annonce(c, dn, etage == 3), SorteAnnonce.VIRAGE)
             }
             Bandeau(c.picto, Manoeuvres.metres(dn), texte, p.puis(prochain), if (bientot) Manoeuvres.direction(c, texte) else "",
-                if (bientot) c.numeros else emptyList(), p.voies(a, r.vitesse), rang = c.rang, angle = c.angle, rue = c.route, cle = cle)
+                if (bientot) c.numeros else emptyList(), p.voies(a, r.vitesse), rang = c.rang, angle = c.angle, rue = c.route, cle = cle, puisPicto = p.puisPicto(prochain))
         } else Bandeau(Pictos.ARRIVEE, Manoeuvres.metres(reste), destination.nom, rue = destination.nom, cle = "arrivee")
 
         val secondes = p.secondesRestantes(a)

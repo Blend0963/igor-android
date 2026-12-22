@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.creux
 import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.verre
 import android.content.Context
@@ -156,8 +157,8 @@ fun VueAutourSeule(
         FiltreAutour.entries.forEach { f -> PuceEtat(f.nom, if (f == filtre) TonPuce.CHOISIE else TonPuce.NEUTRE, Modifier.semantics { selected = f == filtre }, onClick = { onFiltre(f) }) }
     }
     Spacer(Modifier.height(12.dp))
-    // Le cap (croquis 172, « e-cap ») : la flèche tourne avec le téléphone, la direction regardée en clair.
-    Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.045f)).padding(horizontal = 14.dp, vertical = 6.dp),
+    // Le cap (croquis 175, « e-cap », en creux) : la flèche tourne avec le téléphone, la direction regardée en clair.
+    Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).creux(14.dp).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Picto("directions", if (cap != null) Couleurs.texte else Couleurs.sourd, 17.dp, Modifier.rotate(((cap ?: 0.0) * -1 + 45).toFloat()))
         Spacer(Modifier.width(11.dp))
