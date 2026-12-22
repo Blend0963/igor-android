@@ -280,7 +280,7 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
             ) {
                 Text(v.title, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.texte else IgorColors.sourd))
                 Spacer(Modifier.height(5.dp))
-                Box(Modifier.height(2.dp).width(28.dp).background(if (on) IgorColors.rouge else IgorColors.fond))
+                Box(Modifier.height(2.dp).width(28.dp).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
             }
         }
     }
@@ -304,13 +304,15 @@ private sealed interface Onglet {
 @Composable
 fun AskBar(onAsk: () -> Unit, label: String = "Demander à Igor…") {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(52.dp).verre(26.dp)
-            .clickable(role = Role.Button, onClick = onAsk).padding(horizontal = 9.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(54.dp).verre(27.dp)
+            .clickable(role = Role.Button, onClick = onAsk).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Eye(34.dp)
-        Spacer(Modifier.size(10.dp))
-        Text(label, style = style.copy(color = IgorColors.sourd, fontSize = 15.sp))
+        EyePlein(42.dp)
+        Spacer(Modifier.size(12.dp))
+        Text(label, style = style.copy(color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.weight(1f))
+        // Croquis 172 : le micro dit que la barre écoute dès qu'on la touche (le micro du téléphone).
+        MdiIcon("microphone", IgorColors.pale, 20.dp, Modifier.padding(end = 10.dp))
     }
 }
 

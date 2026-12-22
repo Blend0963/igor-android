@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -91,7 +92,7 @@ fun dataOf(vararg pairs: Pair<String, Any?>): JsonObject = JsonObject(pairs.mapN
 fun Chip(label: String, modifier: Modifier = Modifier, on: Boolean = false, colour: Color = IgorColors.texte, icon: String? = null, onClick: (() -> Unit)? = null) {
     val view = LocalView.current
     Row(
-        modifier.clip(RoundedCornerShape(14.dp)).background(if (on) CardColors.acc.copy(alpha = 0.22f) else IgorColors.carte2)
+        modifier.verre(14.dp, if (on) CardColors.acc else null)
             .let { m -> if (onClick != null) m.clickable(role = Role.Button) { Haptics.touch(view); onClick() } else m }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

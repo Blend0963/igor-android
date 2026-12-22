@@ -467,3 +467,11 @@ fun fillColumns(count: Int, width: Float, height: Float): Int {
         kotlin.math.abs(kotlin.math.ln(ratio / shape))
     }
 }
+
+private val POURCENT = Regex("""(\d{1,3}) ?%""")
+
+/**
+ * La jauge d'une tuile allumée (croquis 172, planche A) : la part que dit son détail (« 62 % », « vitesse 50 % ») ;
+ * rien quand le détail ne donne pas de pourcentage.
+ */
+fun jaugeDe(detail: String): Float? = POURCENT.find(detail)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 0..100 }?.let { it / 100f }

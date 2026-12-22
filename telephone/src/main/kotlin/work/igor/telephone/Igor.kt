@@ -39,6 +39,17 @@ object IgorColors {
 
 val Barlow = Lettres.barlow
 
+/** L'œil de la barre de saisie (croquis 172) : un disque rouge, son anneau blanc et sa pupille blanche. */
+@Composable
+fun EyePlein(size: Dp = 42.dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val u = this.size.minDimension / 42f
+        drawCircle(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFEF4049), Color(0xFFD42630))))
+        drawCircle(Color.White, radius = 12.5f * u, style = Stroke(2f * u))
+        drawCircle(Color.White, radius = 6.5f * u)
+    }
+}
+
 /** The eye: a red ring and its pupil. The only red thing on the screen. */
 @Composable
 fun Eye(size: Dp = 44.dp, modifier: Modifier = Modifier) {
