@@ -35,7 +35,7 @@ class OptionsShots {
     @Test fun lampe() = paparazzi.snapshot { Sheet { OptionsPanel(TileSpec("light.salon", "Salon", null), salon, recent = recent) {} } }
     @Test fun couleur() = paparazzi.snapshot { Sheet { OptionsPanel(TileSpec("light.salon", "Salon", null), bleue, page = "Couleur", recent = recent) {} } }
     @Test fun blanc() = paparazzi.snapshot { Sheet { OptionsPanel(TileSpec("light.salon", "Salon", null), salon, page = "Blanc") {} } }
-    @Test fun effet() = paparazzi.snapshot { Sheet { OptionsPanel(TileSpec("light.salon", "Salon", null), salon, page = "Effet") {} } }
+    @Test fun effet() = paparazzi.snapshot { Sheet { OptionsPanel(TileSpec("light.salon", "Salon", null), salon, page = "Ambiances") {} } }
     @Test fun projecteur() = paparazzi.snapshot {
         Sheet { OptionsPanel(TileSpec("media_player.projecteur", "Projecteur", null, sources = linkedMapOf("HDMI 1" to "Shield", "HDMI 2" to "PS5")), projecteur) {} }
     }
