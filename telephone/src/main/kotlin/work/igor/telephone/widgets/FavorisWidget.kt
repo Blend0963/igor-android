@@ -283,7 +283,7 @@ private fun ouvreExplorer(ctx: Context): Action =
 @Composable
 internal fun BandeTransports(b: BandeFavoris.Bande, hauteur: Float) {
     val ctx = androidx.glance.LocalContext.current
-    Column(GlanceModifier.fillMaxWidth().height(hauteur.dp).background(S.carte2).cornerRadius(14.dp)
+    Column(GlanceModifier.fillMaxWidth().height(hauteur.dp).background(S.bosse).cornerRadius(14.dp)
         .padding(horizontal = 11.dp, vertical = 8.dp).clickable(ouvreExplorer(ctx))
         .semantics { contentDescription = PlaceFavoris.description(b) }) {
         Row(GlanceModifier.fillMaxWidth().height(PlaceFavoris.TETE.dp), verticalAlignment = Alignment.CenterVertically) {

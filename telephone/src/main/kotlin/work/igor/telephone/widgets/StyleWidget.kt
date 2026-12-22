@@ -46,6 +46,12 @@ internal object S {
     val carte = ColorProvider(IgorColors.carte)
     val carte2 = ColorProvider(IgorColors.carte2)
     val trait = ColorProvider(IgorColors.trait)
+    /** Croquis 175 : dans la plaque mate, ce qui compte est en RELIEF, la suite en CREUX ; des fonds dessinés, sans ombre portée. */
+    val bosse = ImageProvider(R.drawable.widget_bosse)
+    val creux = ImageProvider(R.drawable.widget_creux)
+    val creuxPetit = ImageProvider(R.drawable.widget_creux_petit)
+    /** Le fond d'une jauge fine : la couleur du creux. */
+    val rail = ColorProvider(Color(work.igor.commun.theme.ThemeIgor.CREUX))
     val texte = ColorProvider(IgorColors.texte)
     val pale = ColorProvider(IgorColors.pale)
     val sourd = ColorProvider(IgorColors.sourd)
@@ -78,7 +84,7 @@ internal object S {
     })
 }
 
-/** La carte d'un widget : le fond d'Igor, les coins ronds ; [bord] dessine un liseré (une alerte). */
+/** La carte d'un widget : la plaque mate d'Igor (croquis 175), les coins ronds ; [bord] dessine un liseré (une alerte). */
 @Composable
 internal fun CarteWidget(modifier: GlanceModifier = GlanceModifier, bord: ColorProvider? = null, content: @Composable () -> Unit) {
     if (bord == null) Box(modifier.background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(22.dp).padding(12.dp)) { content() }

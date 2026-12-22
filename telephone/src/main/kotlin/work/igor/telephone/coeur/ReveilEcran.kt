@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import work.igor.theme.Teintes
+import work.igor.theme.creux
 import kotlinx.coroutines.launch
 import work.igor.commun.EntityState
 import work.igor.commun.Outcome
@@ -99,7 +100,7 @@ fun ReveilVue(
  */
 @Composable
 private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState?, tape: String?, a: ReveilActions) {
-    CarteVerre(Modifier.padding(horizontal = MARGE), allume = if (e.sonne) IgorColors.ambre else null, bas = 18.dp) {
+    CarteVerre(Modifier.padding(horizontal = MARGE), sonne = if (e.sonne) IgorColors.ambre else null, bas = 18.dp) {
         EtiquetteCarte(r.nom + if (e.sonne) " · il sonne" else if (!e.actif) " · éteint" else "", couleur = if (e.sonne) IgorColors.ambre else IgorColors.pale)
         Anneau(if (e.sonne) 1f else 0f, 190.dp, 8.dp, Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally)) {
             val encre = if (e.actif) IgorColors.texte else IgorColors.sourd
@@ -119,7 +120,7 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
             (1..7).forEach { j ->
                 if (r.jours.containsKey(j)) {
                     val oui = j in e.jours
-                    Box(Modifier.size(32.dp).clip(CircleShape).then(if (oui) Modifier.background(IgorColors.ambre) else Modifier.border(1.dp, Teintes.lisere, CircleShape))
+                    Box(Modifier.size(32.dp).then(if (oui) Modifier.plein(16.dp) else Modifier.clip(CircleShape).border(1.dp, Teintes.lisere, CircleShape))
                         .semantics { contentDescription = JOURS_NOMS[j - 1]; selected = oui }
                         .clickable(role = Role.Checkbox) { a.onChange(r, e.copy(jours = if (oui) e.jours - j else e.jours + j)) }, contentAlignment = Alignment.Center) {
                         Text(JOURS_LETTRES[j - 1], style = txt.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (oui) Teintes.encre else IgorColors.sourd))
@@ -136,8 +137,7 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
         Row(verticalAlignment = Alignment.CenterVertically) {
             EtiquetteCarte("Régler", Modifier.weight(1f), picto = "alarm")
             if (r.actif != null) {
-                val piste = RoundedCornerShape(17.dp)
-                Row(Modifier.clip(piste).background(voile5).border(1.dp, Teintes.lisere, piste).padding(3.dp)) {
+                Row(Modifier.creux(17.dp).padding(3.dp)) {
                     listOf("Marche" to true, "Arrêt" to false).forEach { (t, marche) ->
                         val oui = e.actif == marche
                         Box(Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (oui) IgorColors.texte else Color.Transparent)

@@ -283,7 +283,7 @@ fun ContenuAgendaWidget(d: EtatWidgetAgenda, taille: DpSize, maintenant: Long, c
         Column(GlanceModifier.fillMaxSize()) {
             if (forme == FormeWidget.PETIT) { Petit(ctx, oeil, taille); return@Column }
             EnTeteB(cp(oeil), "Agenda · ${heure(maintenant, zone)}", ouvreAgenda()) {
-                Box(GlanceModifier.size(26.dp).background(S.carte2).cornerRadius(13.dp).clickable(ouvreAgenda(nouveau = true)), contentAlignment = Alignment.Center) {
+                Box(GlanceModifier.size(26.dp).background(S.bosse).cornerRadius(13.dp).clickable(ouvreAgenda(nouveau = true)), contentAlignment = Alignment.Center) {
                     Text("+", style = S.t(16, weight = FontWeight.Medium))
                 }
             }
@@ -327,7 +327,10 @@ fun ContenuAgendaWidget(d: EtatWidgetAgenda, taille: DpSize, maintenant: Long, c
 private class Contexte(
     val d: EtatWidgetAgenda.Pret, val l: List<OccurrenceAgenda>, val maintenant: Long, val zone: ZoneId,
     val aujourdhui: LocalDate, val largeur: Float, val dessin: Dessin?,
-)
+) {
+    /** Le rendez-vous en cours ou le prochain : le seul en relief (croquis 175). */
+    val prochain: OccurrenceAgenda? = WidgetAgendaChoix.prochain(l, maintenant, zone)
+}
 
 /** Une liste d'éléments rangée en paquets de 10 au plus (WidgetAgendaChoix.paquets) : Glance jetterait le reste. */
 @Composable
@@ -372,7 +375,8 @@ private fun CaseRdv(c: Contexte, o: OccurrenceAgenda, hauteur: Float, top: Float
     val fond = when {
         nouveau && c.dessin != null -> GlanceModifier
         avance != null -> GlanceModifier.background(teinte(couleur, 0.16f)).cornerRadius(14.dp)
-        else -> GlanceModifier.background(S.carte2).cornerRadius(14.dp)
+        // Croquis 175 : le prochain rendez-vous sort en relief, la suite de la journée est en creux.
+        else -> GlanceModifier.background(if (c.prochain?.let { it.id == o.id && it.debut == o.debut } == true) S.bosse else S.creux).cornerRadius(14.dp)
     }
     Box(GlanceModifier.padding(top = top.dp)) {
         Box(fond.width(c.largeur.dp).height(hauteur.dp).clickable(ouvreAgenda(o))) {
@@ -439,7 +443,7 @@ private fun jourCourt(o: OccurrenceAgenda, c: Contexte): String {
 @Composable
 private fun Libre(c: Contexte) {
     Box(GlanceModifier.padding(top = ECART.dp)) {
-        Row(GlanceModifier.width(c.largeur.dp).height(CASE.dp).background(S.carte2).cornerRadius(14.dp).padding(horizontal = 12.dp).clickable(ouvreAgenda()),
+        Row(GlanceModifier.width(c.largeur.dp).height(CASE.dp).background(S.creux).cornerRadius(14.dp).padding(horizontal = 12.dp).clickable(ouvreAgenda()),
             verticalAlignment = Alignment.CenterVertically) {
             Image(ImageProvider(R.drawable.ic_case_rdv), null, GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(S.cyan))
             Spacer(GlanceModifier.width(12.dp))
@@ -521,13 +525,12 @@ private fun Mois(c: Contexte, choisi: LocalDate) = Column(GlanceModifier.fillMax
                 val fond = when {
                     j == c.aujourdhui -> teinte(AgendaB.ROUGE, 0.18f)
                     j == choisi -> ColorProvider(Color(Dessin.melange(Dessin.TEXTE, Dessin.CARTE2, 0.22f)))
-                    dans -> S.carte2
-                    else -> S.fond
+                    else -> null
                 }
                 val couleur = when { j == c.aujourdhui -> S.rouge; dans -> S.texte; else -> S.sourd }
                 // Sept cases sans espaceur (Glance garde 10 enfants au plus par rangée) : l'écart est une marge de la case.
                 Box(GlanceModifier.defaultWeight().padding(horizontal = 2.dp)) {
-                    Column(GlanceModifier.fillMaxWidth().height(30.dp).background(fond).cornerRadius(9.dp)
+                    Column(GlanceModifier.fillMaxWidth().height(30.dp).let { m -> if (fond != null) m.background(fond) else if (dans) m.background(S.creuxPetit) else m }.cornerRadius(9.dp)
                         .let { m -> if (dans) m.clickable(actionRunCallback<ChoisirJourAgenda>(actionParametersOf(JOUR to j.toEpochDay()))) else m },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
                         Text("${j.dayOfMonth}", style = S.t(13, couleur, if (j == c.aujourdhui) FontWeight.Medium else FontWeight.Normal))
@@ -546,7 +549,7 @@ private fun Semaine(c: Contexte) {
         WidgetAgendaChoix.semaine(c.l, c.aujourdhui, c.zone).forEachIndexed { i, (j, _) ->
             val auj = j == c.aujourdhui
             Box(GlanceModifier.defaultWeight().padding(horizontal = 2.5.dp)) {
-                Column(GlanceModifier.fillMaxWidth().height(56.dp).background(if (auj) teinte(AgendaB.ROUGE, 0.18f) else S.carte2).cornerRadius(12.dp),
+                Column(GlanceModifier.fillMaxWidth().height(56.dp).let { m -> if (auj) m.background(teinte(AgendaB.ROUGE, 0.18f)) else m.background(S.creux) }.cornerRadius(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
                     Text(LETTRES[i], style = S.t(10, S.sourd))
                     Text("${j.dayOfMonth}", style = S.t(16, if (auj) S.rouge else S.texte, FontWeight.Medium))

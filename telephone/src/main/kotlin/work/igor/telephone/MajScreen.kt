@@ -681,7 +681,7 @@ private fun LigneMaisonVue(l: MajMaison, ui: MajUi, actions: MajActions) {
         l.resume?.let { Text(it, style = style.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
         if (l.enCours) {
             val part = (l.progression ?: 0) / 100f
-            Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait)) {
+            Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(work.igor.theme.Matiere.Igor.creux)) {
                 if (l.progression != null) Box(Modifier.fillMaxWidth(part.coerceIn(0.02f, 1f)).height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.texte))
             }
             Petit("Installation en cours" + (l.progression?.let { " · $it %" } ?: ""))
@@ -837,9 +837,7 @@ private fun Large(texte: String, onClick: () -> Unit, clair: Boolean = true) {
 
 @Composable
 private fun Interrupteur(mis: Boolean) {
-    Box(Modifier.size(42.dp, 24.dp).clip(RoundedCornerShape(12.dp)).background(if (mis) IgorColors.texte else IgorColors.trait)) {
-        Box(Modifier.align(if (mis) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (mis) IgorColors.fond else IgorColors.pale))
-    }
+    work.igor.telephone.coeur.Interrupteur(mis, largeur = 42.dp, hauteur = 24.dp)
 }
 
 /** Le rond d'une étape : faite (vert, coché), ratée (ambre, croix), en cours (cerné, un point), à venir (cerné). */

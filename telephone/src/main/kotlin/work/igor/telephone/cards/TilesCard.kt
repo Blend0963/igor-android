@@ -172,7 +172,7 @@ private fun TuileTablette(t: TileSpec, env: CardEnv, modifier: Modifier) {
             Text(name, style = text.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.offset(y = (-2).dp))
             Text(look.detail.ifBlank { " " }, style = text.copy(color = sub, fontSize = 12.5.sp, lineHeight = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (jauge != null && lit != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.06f))) {
+        if (jauge != null && lit != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(work.igor.theme.Matiere.Igor.creux)) { // croquis 175, `.tu .jauge` : 5 dp, le fond du creux
             Box(Modifier.fillMaxWidth(jauge).fillMaxHeight().clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(lit))
         }
     }

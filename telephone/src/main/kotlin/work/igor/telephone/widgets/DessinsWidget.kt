@@ -77,11 +77,19 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
     fun bande(m: MeteoMoment, largeur: Float, hauteur: Float, accent: Int = ROUGE): Bitmap {
         val (b, c) = image(largeur, hauteur)
         val alerte = m.vigilance?.let { couleurVigilance(it.couleur) }
-        val fond = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARTE2 }
-        val bord = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = px(1f); color = alerte?.let { melange(it, CARTE2, 0.45f) } ?: TRAIT }
+        // Croquis 175 : la bande est un bloc en relief (dégradé en biais, bord clair en haut à gauche, sombre en bas à
+        // droite, dans ses bornes) ; en vigilance, elle garde son liseré à la couleur de l'alerte.
         val r = RectF(px(0.5f), px(0.5f), px(largeur - 0.5f), px(hauteur - 0.5f))
-        c.drawRoundRect(r, px(14f), px(14f), fond)
-        c.drawRoundRect(r, px(14f), px(14f), bord)
+        if (alerte == null) {
+            c.drawRoundRect(RectF(0f, 0f, px(largeur), px(hauteur)), px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BORD_SOMBRE })
+            c.drawRoundRect(RectF(0f, 0f, px(largeur - 1.5f), px(hauteur - 1.5f)), px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BORD_CLAIR })
+            c.drawRoundRect(RectF(px(1f), px(1f), px(largeur - 1.5f), px(hauteur - 1.5f)), px(13f), px(13f), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.LinearGradient(0f, 0f, px(largeur), px(hauteur), BOSSE_HAUT, BOSSE_BAS, android.graphics.Shader.TileMode.CLAMP)
+            })
+        } else {
+            c.drawRoundRect(r, px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARTE2 })
+            c.drawRoundRect(r, px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = px(1f); color = melange(alerte, CARTE2, 0.45f) })
+        }
         // En tête : « 4° » puis le titre.
         val gros = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = px(17f); typeface = barlowMoyen }
         val petit = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = px(12f); typeface = barlow }
@@ -142,13 +150,13 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
             val largeurPaire = tempP.measureText(t) + if (avecCiel) ic + px(2f) else 0f
             var xp = cx - largeurPaire / 2
             val yLigne = top + px(17f * k)
-            if (avecCiel) { CielWidget.dessine(c, sorte!!, xp, yLigne + (icone - ic) / 2, ic, if (alerte != null) melange(alerte, CARTE2, 0.12f) else CARTE2, dp = ic / px(1f)); xp += ic + px(2f) }
+            if (avecCiel) { CielWidget.dessine(c, sorte!!, xp, yLigne + (icone - ic) / 2, ic, if (alerte != null) melange(alerte, CARTE2, 0.12f) else melange(BOSSE_HAUT, BOSSE_BAS, 0.5f), dp = ic / px(1f)); xp += ic + px(2f) }
             c.drawText(t, xp, yLigne + icone * 0.78f, tempP)
             // La pluie : une barre pâle si rien n'est attendu, bleue et d'autant plus large que la pluie est forte.
             val f = (e.pluie / 4.0).coerceIn(0.0, 1.0).toFloat()
             val l = col * 0.62f
             val y = top + bloc - px(4f * k)
-            c.drawRoundRect(RectF(cx - l / 2, y, cx + l / 2, y + px(4f * k)), px(2f), px(2f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TRAIT })
+            c.drawRoundRect(RectF(cx - l / 2, y, cx + l / 2, y + px(4f * k)), px(2f), px(2f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CREUX })
             if (e.pluie >= BandeMeteo.PLUIE_MM) c.drawRoundRect(RectF(cx - l / 2, y, cx - l / 2 + max(px(4f), l * max(0.25f, f)), y + px(4f * k)), px(2f), px(2f),
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte ?: PLUIE })
         }
@@ -202,7 +210,7 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         val (b, c) = image(taille, taille)
         val e = px(5f)
         val r = RectF(e, e, px(taille) - e, px(taille) - e)
-        val fond = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = e; strokeCap = Paint.Cap.ROUND; color = TRAIT }
+        val fond = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = e; strokeCap = Paint.Cap.ROUND; color = CREUX }
         c.drawArc(r, 135f, 270f, false, fond)
         fun f(v: Double) = ((v - j.min) / (j.max - j.min)).coerceIn(0.0, 1.0).toFloat()
         c.drawArc(r, 135f, max(2f, 270f * f(j.valeur)), false, Paint(fond).apply { color = couleur })
@@ -249,6 +257,12 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         const val SOURD = ThemeIgor.SOURD.toInt()
         val CARTE2 = ThemeIgor.VERRE_HAUT.toInt()
         val TRAIT = ThemeIgor.melange(0xFFFFFFFFL, ThemeIgor.VERRE_HAUT, 0.075).toInt()
+        /** Croquis 175 : le relief d'un bloc (les mêmes tons que `widget_bosse.xml`) et le fond d'une jauge fine. */
+        val BOSSE_HAUT = 0xFF2A2F38.toInt()
+        val BOSSE_BAS = 0xFF1F2329.toInt()
+        val BORD_CLAIR = 0xFF343A44.toInt()
+        val BORD_SOMBRE = 0xFF15181C.toInt()
+        val CREUX = ThemeIgor.CREUX.toInt()
         const val ROUGE = ThemeIgor.ROUGE.toInt()
         const val PLUIE = 0xFF3F8FA0.toInt()
 

@@ -1,5 +1,6 @@
 package work.igor.telephone.meteo
 
+import work.igor.telephone.coeur.carteVigilance
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
@@ -254,7 +255,7 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
         val c = if (v.couleur == CouleurVigilance.ROUGE) IgorColors.rouge else IgorColors.ambre
         val principal = v.risques.maxByOrNull { it.couleur.rang }
         val autres = v.risques.filter { it != principal }
-        Row(Modifier.widthIn(max = READING).fillMaxWidth().verre(RAYON, c).padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = READING).fillMaxWidth().carteVigilance(RAYON, c).padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             MdiIcon("bell", c, 22.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -299,7 +300,7 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
                         Text("${Instant.ofEpochMilli(h.t).atZone(zone).hour} h", style = txt.copy(fontSize = 12.sp, lineHeight = 14.sp, color = IgorColors.pale))
                         IconeCielTrait(s, 20.dp, couleurCiel(s, IgorColors.texte))
                         Text(deg(h.temp), style = chiffres.copy(fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal))
-                        Box(Modifier.size(28.dp, 3.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.08f))
+                        Box(Modifier.size(28.dp, 3.dp).clip(RoundedCornerShape(3.dp)).background(work.igor.theme.Matiere.Igor.creux)
                             .semantics { h.pluieProba?.let { contentDescription = "pluie $it %" } }) {
                             Box(Modifier.fillMaxHeight().fillMaxWidth(((h.pluieProba ?: 0) / 100f).coerceIn(0f, 1f)).clip(RoundedCornerShape(3.dp)).background(IgorColors.bleu))
                         }
@@ -321,7 +322,7 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
                 IconeCielTrait(s, 19.dp, couleurCiel(s, IgorColors.pale))
                 Text(j.pluieProba?.takeIf { it >= 40 }?.let { "$it %" } ?: "", style = txt.copy(fontSize = 11.5.sp, color = IgorColors.bleu), modifier = Modifier.width(34.dp), maxLines = 1)
                 Text(deg(j.min), style = chiffres.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal, color = IgorColors.pale), modifier = Modifier.width(24.dp), textAlign = TextAlign.End, maxLines = 1)
-                Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.07f))) {
+                Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(work.igor.theme.Matiere.Igor.creux)) {
                     val de = (((j.min ?: bas) - bas) / etendue).toFloat()
                     val a = (((j.max ?: haut) - bas) / etendue).toFloat()
                     Row(Modifier.fillMaxSize()) {
@@ -339,7 +340,7 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
     m.air?.let { air ->
         Section("Qualité de l'air", "indice ${air.indice} / 6") {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                (1..6).forEach { n -> Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (n <= air.indice) couleurAir(air.indice) else Color.White.copy(alpha = 0.07f))) }
+                (1..6).forEach { n -> Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (n <= air.indice) couleurAir(air.indice) else work.igor.theme.Matiere.Igor.creux)) }
             }
             val pourquoi = Ciel.aCauseDe(air.dominant)?.takeIf { air.indice >= 3 }?.let { ", à cause $it" } ?: ""
             Text(Ciel.air(air.indice) + pourquoi + if (air.indice >= 4) ". Limitez l'effort dehors." else " : rien à signaler.", style = txt.copy(fontSize = 13.5.sp, color = IgorColors.pale))
@@ -353,7 +354,7 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId, onglet:
                 Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(Ciel.pollen(p.nom), style = txt.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
                     Text(Ciel.niveauPollen(p.niveau), style = txt.copy(fontSize = 12.5.sp, color = IgorColors.pale), modifier = Modifier.padding(end = 8.dp))
-                    (1..4).forEach { n -> Box(Modifier.padding(start = 3.dp).size(14.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(if (n <= p.niveau) IgorColors.ambre else Color.White.copy(alpha = 0.07f))) }
+                    (1..4).forEach { n -> Box(Modifier.padding(start = 3.dp).size(14.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(if (n <= p.niveau) IgorColors.ambre else work.igor.theme.Matiere.Igor.creux)) }
                 }
             }
             val zero = pollens.filter { it.niveau == 0 }.map { Ciel.pollen(it.nom) }

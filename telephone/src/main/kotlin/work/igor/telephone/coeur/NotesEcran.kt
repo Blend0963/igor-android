@@ -221,12 +221,10 @@ private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, di
             )
         } else if (liste) {
             // La barre du bas : « + » ajoute ce qui est écrit, le micro dicte.
-            Row(Modifier.padding(horizontal = 14.dp).padding(top = 10.dp, bottom = 16.dp).fillMaxWidth().height(58.dp).clip(RoundedCornerShape(29.dp))
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF0282A2E), Color(0xF5161719))))
-                .border(1.dp, work.igor.theme.Teintes.lisere, RoundedCornerShape(29.dp)).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = 14.dp).padding(top = 10.dp, bottom = 16.dp).fillMaxWidth().height(58.dp).verre(29.dp).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val pret = e.saisie.isNotBlank() && !e.occupe
                 Box(Modifier.size(48.dp).semantics { contentDescription = "Ajouter" }.clip(CircleShape).clickable(enabled = pret, role = Role.Button, onClick = a.onAjouter), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(voile8), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(42.dp).verre(21.dp), contentAlignment = Alignment.Center) {
                         work.igor.telephone.MdiIcon("plus", if (pret) IgorColors.texte else IgorColors.pale, 20.dp)
                     }
                 }

@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 
 /** Igor's palette and letters, as on the site (croquis 40, 46, 50). */
 object IgorColors {
-    // Le thème « verre fumé » (croquis 172) : les valeurs viennent du socle (theme-ecrans, ThemeIgor).
+    // Le thème « verre et relief » (croquis 175) : les valeurs viennent du socle (theme-ecrans, ThemeIgor).
     val fond = Teintes.fond[1]
     val carte = Teintes.verreBas
     val carte2 = Teintes.verreHaut
@@ -39,12 +39,25 @@ object IgorColors {
 
 val Barlow = Lettres.barlow
 
-/** L'œil de la barre de saisie (croquis 172) : un disque rouge, son anneau blanc et sa pupille blanche. */
+/** L'œil de la barre de saisie (croquis 175) : une bille rouge qui sort de la matière, son anneau blanc et sa pupille blanche. */
 @Composable
 fun EyePlein(size: Dp = 42.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val u = this.size.minDimension / 42f
-        drawCircle(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFEF4049), Color(0xFFD42630))))
+        val r = this.size.minDimension / 2
+        fun o(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x, y)
+        // Croquis 175 (`.saisie .oeil`) : la lueur rouge (0 0 18 px, 50 %), l'ombre (3 3 8 px, noir 60 %) et la lumière
+        // (−2 −2 6 px, blanc 8 %), en paliers, sans flou ; puis la bille en dégradé rond, éclairée du haut gauche.
+        val n = 6
+        for (t in work.igor.commun.theme.ThemeIgor.paliers(n)) {
+            val k = t.toFloat() - 0.5f
+            drawCircle(Color(0xFFE5323B).copy(alpha = 0.50f / n), r + 18f * 1.6f * u * k)
+            drawCircle(Color.Black.copy(alpha = 0.60f / n), r + 8f * u * k, center + o(3f * u, 3f * u))
+            drawCircle(Color.White.copy(alpha = 0.08f / n), r + 6f * u * k, center + o(-2f * u, -2f * u))
+        }
+        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFFFF5D66), Color(0xFFC9202A)), center = o(this.size.width * 0.35f, this.size.height * 0.30f), radius = r * 1.45f), r)
+        // L'anneau rouge uni entre la pupille et l'anneau blanc (0 0 0 5 px #E5323B).
+        drawCircle(Color(0xFFE5323B), radius = 11.5f * u)
         drawCircle(Color.White, radius = 12.5f * u, style = Stroke(2f * u))
         drawCircle(Color.White, radius = 6.5f * u)
     }

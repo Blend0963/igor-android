@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.telephone.coeur.plein
+import work.igor.theme.creux
 import work.igor.theme.verre
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.semantics.semantics
@@ -194,7 +196,7 @@ fun AskPanel(
             // À côté de l'œil : écrire plutôt que parler (pas pendant qu'Igor réfléchit, ni quand on écrit déjà).
             // En écoute, « Clavier » est un bouton du bas (croquis 172).
             if (clavier && state !is AskState.Thinking && state !is AskState.Typing && state !is AskState.Musique && state !is AskState.Listening) Box(
-                Modifier.size(48.dp).clip(CircleShape).background(work.igor.telephone.coeur.voile6).border(1.dp, work.igor.theme.Teintes.lisere, CircleShape)
+                Modifier.size(48.dp).verre(24.dp)
                     .semantics { contentDescription = "Écrire au clavier" }.clickable(role = Role.Button, onClick = onKeyboard),
                 contentAlignment = Alignment.Center,
             ) { KeyboardGlyph(IgorColors.pale) }
@@ -216,7 +218,7 @@ fun AskPanel(
             }
             is AskState.Musique -> Text(if (state.cherche) CHERCHE_MORCEAU else ECOUTE_MORCEAU, style = base.copy(fontSize = 18.sp))
             is AskState.Typing -> Row(
-                Modifier.fillMaxWidth().height(48.dp).verre(24.dp).padding(start = 16.dp, end = 4.dp),
+                Modifier.fillMaxWidth().height(48.dp).creux(24.dp).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Le champ prend la main et ouvre le clavier ; le volet monte au-dessus (imePadding, fenêtre en adjustResize).
@@ -233,7 +235,7 @@ fun AskPanel(
                 )
                 val ready = state.text.isNotBlank()
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(if (ready) IgorColors.ambre else work.igor.telephone.coeur.voile6)
+                    Modifier.size(40.dp).then(if (ready) Modifier.plein(20.dp) else Modifier.verre(20.dp))
                         .semantics { contentDescription = "Envoyer" }.clickable(enabled = ready, role = Role.Button, onClick = onSend),
                     contentAlignment = Alignment.Center,
                 ) { SendGlyph(if (ready) work.igor.theme.Teintes.encre else IgorColors.sourd) }

@@ -1,0 +1,130 @@
+package work.igor.telephone.coeur
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import work.igor.theme.Matiere
+import work.igor.theme.verre
+
+/*
+ * Les pièces de la matière « verre et relief » (croquis 175) propres au téléphone et à la tablette : le bouton plein,
+ * la bille d'un interrupteur, le rail d'une jauge fine. Le relief, le creux et le verre eux-mêmes viennent du socle
+ * (`work.igor.theme`). Rien de flou ni d'animé.
+ */
+
+/** Le dégradé en biais du bouton plein : ambre (un seul par écran), rouge pour Igor et le danger. */
+internal val degradeAmbre = Brush.linearGradient(listOf(Color(0xFFF0BD62), Color(0xFFC98F33)))
+internal val degradeRouge = Brush.linearGradient(listOf(Color(0xFFF0505A), Color(0xFFC9202A)))
+/** La bille d'un interrupteur : ambre en marche, grise à l'arrêt (des aplats, comme sur le croquis). */
+internal val billeMarche = Color(0xFFE2A94A)
+internal val billeArret = Color(0xFF77726A)
+
+/** Le bouton PLEIN : un relief (les deux ombres du socle) rempli du dégradé [pinceau], sa [lueur] autour. Le texte posé dessus est à l'encre. */
+internal fun Modifier.plein(rayon: Dp, pinceau: Brush = degradeAmbre, lueur: Color = Color(0x73E2A94A)): Modifier =
+    // « Un relief qui éclaire » (`.bt.p`, `.jrs i.on`) : la lueur (0 0 22 px −4 px, 45 %) dessous, puis le relief ENTIER du
+    // croquis (6 6 14 px sombre, −5 −5 12 px clair), quelle que soit la taille de la pièce, puis le dégradé.
+    ombre(lueur, 0.dp, 22.dp, (-4).dp, rayon, paliers = 12, portee = 1.6f)
+        .ombre(Color(0x12FFFFFF), (-5).dp, 12.dp, 0.dp, rayon, dx = (-5).dp)
+        .ombre(Color(0x85000000), 6.dp, 14.dp, 0.dp, rayon, dx = 6.dp)
+        .clip(RoundedCornerShape(rayon)).background(pinceau)
+
+/**
+ * Une ombre CSS (« dx dy flou étalement couleur ») dessinée sans flou : des rectangles arrondis en paliers, centrés sur
+ * le bord de l'ombre. À poser avant le fond ; elle déborde de la pièce. [portee] élargit la rampe : une lueur claire sur
+ * fond sombre se voit jusqu'au bout de son flou (1,6), une ombre sombre non (1).
+ */
+internal fun Modifier.ombre(couleur: Color, dy: Dp, flou: Dp, etale: Dp, rayon: Dp, paliers: Int = 8, dx: Dp = 0.dp, portee: Float = 1f): Modifier = drawBehind {
+    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+    val part = couleur.copy(alpha = couleur.alpha / paliers)
+    for (t in work.igor.commun.theme.ThemeIgor.paliers(paliers)) {
+        val g = etale.toPx() + flou.toPx() * portee * (t.toFloat() - 0.5f)
+        if (size.width + 2 * g <= 0f || size.height + 2 * g <= 0f) continue
+        drawRoundRect(part, Offset(dx.toPx() - g, dy.toPx() - g), androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g),
+            androidx.compose.ui.geometry.CornerRadius((r + g).coerceAtLeast(0f)))
+    }
+}
+
+/**
+ * Une carte dont l'état s'allume SANS devenir du verre (croquis 175 : `.sonne`, `.a-vig`) : en relief, un fond presque
+ * noir (#1A1B1C), le halo de la couleur parti du coin haut gauche (de [fort] à 3 % à [arret] du rayon, ellipse de
+ * [rx] × [ry] fois la carte) et un filet net de 1 dp. Ni reflet ni lueur autour.
+ */
+internal fun Modifier.carteAllumee(rayon: Dp, couleur: Color, fort: Float, bord: Float, rx: Float, ry: Float, arret: Float): Modifier =
+    verre(rayon).drawBehind {
+        drawRect(Color(0xFF1A1B1C))
+        val w = size.width * rx
+        scale(1f, (size.height * ry) / w, Offset.Zero) {
+            drawRect(Brush.radialGradient(0f to couleur.copy(alpha = fort), arret to couleur.copy(alpha = 0.03f), 1f to couleur.copy(alpha = 0.03f), center = Offset.Zero, radius = w),
+                size = androidx.compose.ui.geometry.Size(size.width, size.height * w / (size.height * ry)))
+        }
+    }.border(1.dp, couleur.copy(alpha = bord), RoundedCornerShape(rayon))
+
+/** La carte d'un réveil qui sonne (`.sonne`) et celle d'une vigilance (`.a-vig`). */
+internal fun Modifier.carteSonne(rayon: Dp, couleur: Color): Modifier = carteAllumee(rayon, couleur, 0.26f, 0.6f, 1.2f, 1.4f, 0.60f)
+internal fun Modifier.carteVigilance(rayon: Dp, couleur: Color): Modifier = carteAllumee(rayon, couleur, 0.22f, 0.45f, 1.4f, 1.6f, 0.62f)
+
+/**
+ * Un bouton choisi (`.bt.on`) : il garde le relief du bouton, mais son fond est un aplat de la couleur à 20 % posé sur
+ * ce qui est derrière lui ([dessous]), avec un filet à 50 %. Ce n'est pas du verre.
+ */
+internal fun Modifier.boutonChoisi(rayon: Dp, couleur: Color, dessous: Color): Modifier =
+    verre(rayon).background(dessous).background(couleur.copy(alpha = 0.20f)).border(1.dp, couleur.copy(alpha = 0.5f), RoundedCornerShape(rayon))
+
+/**
+ * L'ombre intérieure d'une gorge, posée PAR-DESSUS un fond qui n'est pas celui du creux (le rail de la chaleur, en
+ * dégradé). [retrait] : le filet transparent du croquis (1 px), où le fond reste à nu autour de l'ombre.
+ */
+internal fun Modifier.gorge(rayon: Dp, retrait: Dp = 0.dp): Modifier = drawWithContent {
+    drawContent()
+    val p = retrait.toPx()
+    val w = size.width - 2 * p
+    val h = size.height - 2 * p
+    if (w <= 0f || h <= 0f) return@drawWithContent
+    val r = (rayon.toPx() - p).coerceIn(0f, minOf(w, h) / 2)
+    val k = (minOf(w, h) / 40.dp.toPx()).coerceIn(0.3f, 1f)
+    val n = 7
+    val dedansLaPiece = androidx.compose.ui.graphics.Path().apply {
+        addRoundRect(androidx.compose.ui.geometry.RoundRect(p, p, p + w, p + h, androidx.compose.ui.geometry.CornerRadius(r)))
+    }
+    clipPath(dedansLaPiece) {
+        fun dedans(c: Color, sens: Float, profondeur: Float) {
+            val part = c.copy(alpha = c.alpha / n)
+            val e = maxOf(w, h)
+            for (t in work.igor.commun.theme.ThemeIgor.paliers(n)) {
+                val d = profondeur * t.toFloat() * sens
+                drawRoundRect(part, Offset(p + d - e / 2, p + d - e / 2), androidx.compose.ui.geometry.Size(w + e, h + e),
+                    androidx.compose.ui.geometry.CornerRadius(r + e / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(e))
+            }
+        }
+        dedans(Color(work.igor.commun.theme.ThemeIgor.OMBRE), 1f, 8.dp.toPx() * k)
+        dedans(Matiere.Igor.lumiere, -1f, 6.dp.toPx() * k)
+    }
+}
+
+/**
+ * La bille d'un interrupteur (croquis 175, `.inter::after`) : un disque uni (ambre en marche, #77726A à l'arrêt) et son
+ * ombre portée vers le bas (0 4 px 10 px, noir à 40 %), en paliers.
+ */
+internal fun Modifier.bille(couleur: Color, attenue: Boolean = false): Modifier = drawBehind {
+    val r = size.minDimension / 2
+    val n = 5
+    for (t in work.igor.commun.theme.ThemeIgor.paliers(n)) {
+        val g = 10.dp.toPx() * (t.toFloat() - 0.5f)
+        drawCircle(Color.Black.copy(alpha = 0.40f / n), r + g, center + Offset(0f, 4.dp.toPx()))
+    }
+    drawCircle(couleur, r, alpha = if (attenue) 0.45f else 1f)
+}
+
+/** Le rail d'une jauge fine (12 dp de haut au plus) : le fond du creux, sans ombre intérieure. */
+internal fun Modifier.rail(rayon: Dp): Modifier = clip(RoundedCornerShape(rayon)).background(Matiere.Igor.creux)

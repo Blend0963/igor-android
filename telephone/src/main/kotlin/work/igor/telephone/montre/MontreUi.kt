@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.creux
 import work.igor.theme.verre
 import java.util.Locale
 import androidx.compose.ui.semantics.semantics
@@ -169,10 +170,10 @@ internal fun Sous(t: String, couleur: Color = IgorColors.pale, lignes: Int = 2) 
     Text(t, style = txt.copy(fontSize = 13.sp, color = couleur), maxLines = lignes, overflow = TextOverflow.Ellipsis)
 }
 
-/** Les onglets d'une page (planche H) : neutres, coins de 22, l'onglet choisi simplement plus clair. */
+/** Les onglets d'une page (planche H) : neutres, coins de 22, une piste en creux (croquis 175, `.h-sa .h-seg`), l'onglet choisi simplement plus clair. */
 @Composable
 internal fun OngletsSante(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
-    Row(modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0x0DFFFFFF)).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(modifier.padding(horizontal = 20.dp).fillMaxWidth().creux(24.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         titres.forEachIndexed { i, t ->
             val oui = i == choisi
             Box(Modifier.weight(1f).height(48.dp).padding(vertical = 5.dp).clip(RoundedCornerShape(19.dp)).background(if (oui) Color(0x1CFFFFFF) else Color.Transparent)
@@ -333,7 +334,7 @@ internal fun Barres(valeurs: List<Float>, etiquettes: List<String>, couleur: Col
 /** Une barre de progression fine (énergie, objectif). */
 @Composable
 internal fun Jauge(fraction: Float, couleur: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x17FFFFFF))) {
+    Box(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(work.igor.theme.Matiere.Igor.creux)) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(2.dp)).background(couleur))
     }
 }

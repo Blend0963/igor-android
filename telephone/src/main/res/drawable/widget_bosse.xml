@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un bloc en RELIEF dans un widget (croquis 175) : le dégradé en biais de la matière, un bord clair en haut à gauche et
+     un bord sombre en bas à droite, tenus dans les bornes du bloc (pas d'ombre portée possible dans un widget). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle"><solid android:color="#15181C" /><corners android:radius="14dp" /></shape>
+    </item>
+    <item android:right="1.5dp" android:bottom="1.5dp">
+        <shape android:shape="rectangle"><solid android:color="#343A44" /><corners android:radius="14dp" /></shape>
+    </item>
+    <item android:left="1dp" android:top="1dp" android:right="1.5dp" android:bottom="1.5dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="315" android:startColor="#2A2F38" android:endColor="#1F2329" />
+            <corners android:radius="13dp" />
+        </shape>
+    </item>
+</layer-list>

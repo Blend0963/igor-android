@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur.pieces
 
+import work.igor.telephone.coeur.boutonChoisi
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,9 +44,6 @@ import work.igor.telephone.meteo.IconeCielTrait
 import work.igor.telephone.meteo.SorteCiel
 import work.igor.telephone.meteo.mouille
 import work.igor.telephone.coeur.chiffres
-import work.igor.telephone.coeur.voile5
-import work.igor.telephone.coeur.voile6
-import work.igor.telephone.coeur.voile8
 import work.igor.theme.Teintes
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -96,7 +95,7 @@ fun PieceMeteo(p: PieceIgor, m: ContenuPiece.Meteo, g: GestesEcran, mot: MotPiec
                     IconeCielTrait(s, 22.dp, if (pluie) IgorColors.bleu else IgorColors.texte)
                     Text(degres(h.temp), style = txt.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium))
                     // Le petit trait bleu dit le risque de pluie.
-                    Box(Modifier.size(30.dp, 3.dp).clip(RoundedCornerShape(2.dp)).background(voile8)) {
+                    Box(Modifier.size(30.dp, 3.dp).clip(RoundedCornerShape(2.dp)).background(work.igor.theme.Matiere.Igor.creux)) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth((h.pluieProba ?: 0).coerceIn(0, 100) / 100f).background(IgorColors.bleu))
                     }
                 }
@@ -118,8 +117,7 @@ fun PieceQuestion(p: PieceIgor, q: ContenuPiece.Question, etat: EtatComposition,
         q.choix.forEachIndexed { i, c ->
             val oui = i in choisis
             val forme = RoundedCornerShape(24.dp)
-            Box(Modifier.weight(1f).height(48.dp).clip(forme).background(if (oui) CouleursPieces.question.copy(alpha = 0.16f) else voile6)
-                .border(1.dp, if (oui) CouleursPieces.question.copy(alpha = 0.5f) else Teintes.lisere, forme)
+            Box(Modifier.weight(1f).height(48.dp).then(if (oui) Modifier.boutonChoisi(24.dp, CouleursPieces.question, work.igor.theme.Matiere.Igor.fond) else Modifier.verre(24.dp))
                 .semantics { selected = oui }.clickable(enabled = !figee, role = Role.Button) { g.choisit(p.id, i, false) }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                 Text(c.texte, style = txt.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (oui) CouleursPieces.question else if (figee) IgorColors.pale else IgorColors.texte), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -129,8 +127,7 @@ fun PieceQuestion(p: PieceIgor, q: ContenuPiece.Question, etat: EtatComposition,
             val oui = i in choisis
             val forme = RoundedCornerShape(16.dp)
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(forme).background(if (oui) CouleursPieces.question.copy(alpha = 0.16f) else voile5)
-                    .border(1.dp, if (oui) CouleursPieces.question.copy(alpha = 0.5f) else Teintes.lisere, forme)
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (oui) Modifier.boutonChoisi(16.dp, CouleursPieces.question, work.igor.theme.Matiere.Igor.fond) else Modifier.verre(16.dp))
                     .semantics { selected = oui }.clickable(enabled = !figee, role = Role.Button) { g.choisit(p.id, i, q.multiple) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

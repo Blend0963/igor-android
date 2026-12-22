@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.telephone.coeur.rail
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margesFenetre
@@ -262,7 +263,7 @@ private fun Confidentialite() {
 
 @Composable
 private fun Barre(f: Float) {
-    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).verre(4.dp)) {
+    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).rail(4.dp)) {
         Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(vertSante))
     }
 }

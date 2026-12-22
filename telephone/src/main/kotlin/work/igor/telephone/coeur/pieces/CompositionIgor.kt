@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur.pieces
 
+import work.igor.telephone.coeur.plein
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,7 +41,6 @@ import work.igor.commun.coeur.Sorte
 import work.igor.telephone.IgorColors
 import work.igor.telephone.coeur.txt
 import work.igor.telephone.coeur.cible48
-import work.igor.telephone.coeur.voile6
 import work.igor.theme.Teintes
 import work.igor.theme.verre
 import androidx.compose.foundation.layout.Box
@@ -264,14 +264,18 @@ fun BoutonPieceVue(b: BoutonPiece, permis: Boolean, onClick: () -> Unit) {
     } }
 }
 
-/** Un bouton pilule de 40 (cible de 48) : [fond] `carte2` = le bouton de verre ; une autre couleur = plein. */
+/** Un bouton pilule de 40 (cible de 48) : [fond] `carte2` = le bouton en relief ; l'ambre = le bouton plein, en dégradé ; une autre couleur = un aplat. */
 @Composable
 internal fun Pilule(t: String, fond: Color, encre: Color, actif: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(20.dp)
     val verre = fond == IgorColors.carte2
     Box(modifier.cible48(40.dp).clip(forme).clickable(enabled = actif, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.height(40.dp).clip(forme)
-            .then(if (verre) Modifier.background(voile6).border(1.dp, Teintes.lisere, forme) else Modifier.background(if (actif) fond else fond.copy(alpha = 0.5f)))
+        Box(Modifier.height(40.dp)
+            .then(when {
+                verre -> Modifier.verre(20.dp)
+                fond == IgorColors.ambre -> Modifier.plein(20.dp).then(if (actif) Modifier else Modifier.background(work.igor.theme.Matiere.Igor.fond.copy(alpha = 0.5f)))
+                else -> Modifier.clip(forme).background(if (actif) fond else fond.copy(alpha = 0.5f))
+            })
             .padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             Text(t, style = txt.copy(fontSize = 14.sp, color = if (actif) encre else encre.copy(alpha = 0.45f), fontWeight = FontWeight.Medium), maxLines = 1)
         }
