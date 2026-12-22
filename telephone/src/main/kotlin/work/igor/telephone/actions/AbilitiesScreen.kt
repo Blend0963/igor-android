@@ -1,5 +1,6 @@
 package work.igor.telephone.actions
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
@@ -143,7 +144,7 @@ fun Trigger.title(): String = when (this) {
 @Composable
 fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
     Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(16.dp)) {
             Text("‹  Ce qu'Igor peut faire sur ce téléphone", style = style.copy(fontSize = 20.sp),
                 modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
             Text("Tout est éteint au départ. Allumé, Igor ne s'en sert que quand vous le lui demandez ; un appel, un SMS ou une réponse attend votre « oui », et laisse une notification.",
@@ -279,7 +280,7 @@ fun IgnoredAppsChooser(rows: List<IgnoredRow>, onToggle: (IgnoredRow) -> Unit, o
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = 22.dp, bottom = 2.dp))
+    Text(title, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = work.igor.theme.Intertitre.HAUT, bottom = work.igor.theme.Intertitre.BAS))
 }
 
 @Composable

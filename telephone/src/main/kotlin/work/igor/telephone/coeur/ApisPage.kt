@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
@@ -74,7 +75,7 @@ fun ApisPage(onRetour: () -> Unit) {
                 }
             }, Modifier.padding(16.dp).fillMaxWidth(), SorteBouton.PRINCIPAL, actif = !essai && l != null)
             if (l == null && erreur == null) Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(16.dp))
-            if (l != null) LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (l != null) ListeSansCouper(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(l.sortedWith(compareBy({ it.present }, { it.nom })), key = { it.id }) { a -> CarteApi(a) }
             }
         }

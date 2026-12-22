@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.theme.verreFlottant
 import work.igor.voiture.ecrans.relief
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.scale
@@ -139,7 +140,7 @@ private fun Bulle(m: MessageIgor) {
                 val p = Path().apply { moveTo(-8.dp.toPx(), h); lineTo(1.dp.toPx(), h - 7.dp.toPx()); lineTo(1.dp.toPx(), h + 7.dp.toPx()); close() }
                 drawPath(p, k)
             }
-            .verre(20.dp, allume = k).padding(start = 14.dp, end = 6.dp),
+            .verreFlottant(20.dp, k).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PictoIgorDessin(pictoUrgence(m.urgence), k, 20.dp)

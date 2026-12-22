@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,7 +109,7 @@ fun FilsListeVue(
                     groupes.isEmpty() && e.recherche.isBlank() && e.filtre == FiltreFils.TOUS -> Vide("Aucun fil pour le moment",
                         "Un fil est une conversation qu'on reprend quand on veut. Commencez-en un, ou partagez une photo vers Igor depuis une autre application.")
                     groupes.isEmpty() -> Text("Rien ne correspond.", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
-                    else -> LazyColumn(Modifier.fillMaxSize()) {
+                    else -> ListeSansCouper(modifier = Modifier.fillMaxSize()) {
                         groupes.forEach { (titre, l) ->
                             item(key = "t-$titre") { Section(titre) }
                             items(l, key = { it.id }) { f -> LigneFil(f, maintenant, zone, { a.onOuvre(f.id) }, { a.onMenu(f.id) }) }
@@ -256,7 +257,7 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
                 f == null -> Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
                 f.messages.isEmpty() && !e.enCours -> Vide("Que puis-je faire pour vous ?",
                     if (f.memoire == MemoireFil.SEULE) "Ce fil a sa propre mémoire : il ne sait rien de vous, et ce que vous dites ici y reste." else "Ce fil partage la mémoire d'Igor.")
-                else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = liste, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                else -> ListeSansCouper(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), state = liste, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { Spacer(Modifier.height(4.dp)) }
                     itemsIndexed(f.messages) { i, m ->
                         Message(m, zone, a, lecture, SondagesFil(RenduFil.sondageActif(f.messages, i, e.enCours), RenduFil.reponseApres(f.messages, i), a.onRepondreSondage, a.onPreRemplir), RenduFil.sondageActif(f.messages, i, e.enCours))

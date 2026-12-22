@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fonduBas
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.commun.TabScroll
@@ -162,7 +164,8 @@ fun BoardView(
                 } else if (showTabs && allTabs.size > 1) Tabs(board, allTabs, pages.getOrNull(pager.targetPage)?.path ?: currentPath, onView)
                 val said = if (quiet) null else notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
+                // Avec une barre posée dessous (« Demander à Igor »), ce qui défile se fond avant elle : aucune arête entre les deux.
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth().then(if (bottomBar != null) Modifier.fonduBas() else Modifier), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
                     androidx.compose.runtime.CompositionLocalProvider(work.igor.telephone.cards.LocalCardsShown provides (page == pager.currentPage)) {
                         when (val o = pages[page]) {
                             is Onglet.Maison -> ViewPage(o.view, env, o.path == homePath, clock, fill, tablette)
@@ -204,7 +207,7 @@ private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, n
         val marge = if (slots == 1 && !fill) 20.dp else 16.dp
         val cardWidth = (width - marge * 2 - 12.dp * (columns.size - 1).coerceAtLeast(0)) / columns.size.coerceAtLeast(1)
         Row(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = marge, vertical = 8.dp),
+            Modifier.fillMaxSize().defileSansCouper().padding(horizontal = marge, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             columns.forEach { col ->
@@ -223,7 +226,7 @@ private fun HomeView(view: work.igor.commun.View, env: CardEnv, now: LocalDateTi
     val w = remember(view, env.states, env.watched, now) { welcomeOf(view, env.states, env.watched, now) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = if (fill) maxWidth else min(maxWidth, READING)
-        val scroll = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)
+        val scroll = Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 16.dp, vertical = 8.dp)
         if (width >= TWO_COLUMNS) {
             val half = (width - 44.dp) / 2
             Row(scroll, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -269,7 +272,7 @@ private fun GrilleTablette(cards: List<Card.Tiles>, env: CardEnv) {
         val p = work.igor.commun.TableauTablette.partage(maxWidth.value)
         val ecart = work.igor.commun.TableauTablette.ECART.dp
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(start = work.igor.commun.TableauTablette.MARGE.dp, top = 22.5.dp, bottom = 12.dp).width(p.grille.dp),
+            Modifier.defileSansCouper().padding(start = work.igor.commun.TableauTablette.MARGE.dp, top = 22.5.dp, bottom = 12.dp).width(p.grille.dp),
             verticalArrangement = Arrangement.spacedBy(ecart),
         ) {
             tiles.chunked(p.colonnes).forEach { line ->

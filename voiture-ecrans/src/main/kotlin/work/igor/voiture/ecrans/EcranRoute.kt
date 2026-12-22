@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.creux
 import androidx.compose.ui.draw.drawBehind
 import work.igor.theme.verre
@@ -525,7 +526,7 @@ internal fun EcranPlus(v: Vue) {
             listOf<Pair<ApplicationVue?, String>>(null to "Téléphone") + v.reglages.applications.map { it to it.nom } +
                 // Igor est l'écran d'accueil : la sortie vers le lanceur d'origine reste toujours à portée.
                 (if (v.allume(Interrupteur.EcranAccueil)) listOf(null to ANCIEN_ACCUEIL) else emptyList()) + listOf(null to "Retour")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().defileSansCouper(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (rang in tuiles.chunked(5)) {
                 Row(Modifier.fillMaxWidth().height(hauteur), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for ((a, nom) in rang) {

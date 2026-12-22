@@ -298,8 +298,8 @@ internal fun Carte(onClick: (() -> Unit)? = null, bord: Color? = null, contenu: 
 }
 
 @Composable
-internal fun Section(t: String, droite: String? = null, bas: Dp = 3.dp) {
-    EtiquetteCarte(t, Modifier.padding(horizontal = MARGE).padding(top = 20.dp, bottom = bas), droite = droite)
+internal fun Section(t: String, droite: String? = null, bas: Dp = work.igor.theme.Intertitre.BAS) {
+    EtiquetteCarte(t, Modifier.padding(horizontal = MARGE).padding(top = work.igor.theme.Intertitre.HAUT, bottom = bas), droite = droite)
 }
 
 /** Une phrase après un geste, ou un refus. */

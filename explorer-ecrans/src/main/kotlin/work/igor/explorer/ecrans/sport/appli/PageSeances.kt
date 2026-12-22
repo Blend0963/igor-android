@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.layout.offset
 import work.igor.theme.Matiere
 import work.igor.theme.verre
@@ -83,10 +84,10 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: C
                 }
             }
         }
-        Row(Modifier.padding(start = 20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 12.dp)) {
+        Row(Modifier.coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
             for (f in FiltreSeance.entries) PuceSport(f.titre, f == filtre) { appli.filtre.value = f }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val l = seances?.let(filtre::de)
             when {
                 l == null -> TexteCourant(avis ?: "Les séances de la montre se lisent au cœur d'Igor…")
@@ -175,7 +176,7 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
     val cran by appli.cranSeance.collectAsState()
     val defilement = rememberScrollState()
     LaunchedEffect(cran) { if (cran != CranFiche.HAUTE) defilement.scrollTo(0) }
-    Column(Modifier.fillMaxSize().verticalScroll(defilement).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp)) {
+    Column(Modifier.fillMaxSize().defileSansCouper(defilement).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp)) {
         TexteSport(r.titre().uppercase(), TeintesAppli.texte, 32.sp, lignes = if (cran == CranFiche.HAUTE) 2 else 1)
         TexteCourant(LigneSeance.sous(r, ZoneId.systemDefault()), TeintesAppli.pale, 13.sp)
         // Les chiffres de la montre ; un chiffre absent n'est pas affiché.

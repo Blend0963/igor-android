@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -113,7 +114,7 @@ private fun ListeDesNotes(e: NotesEtat, a: NotesActions, maintenant: Long, zone:
                 e.notes == null -> Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
                 l.isEmpty() && e.recherche.isNotBlank() -> Vide("Rien trouvé", "Aucune note ne contient « ${e.recherche.trim()} ».")
                 l.isEmpty() -> Vide("Aucune note", "Écrivez une note ou commencez une liste de courses. Igor ne les lit que si vous le permettez, note par note.")
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> ListeSansCouper(modifier = Modifier.fillMaxSize()) {
                     val (epinglees, autres) = l.partition { it.epinglee }
                     if (epinglees.isNotEmpty()) {
                         item(key = "t-ep") { Section("Épinglées") }
@@ -198,7 +199,7 @@ private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, di
         Column(Modifier.weight(1f).fillMaxWidth()) {
         androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f, fill = false).fillMaxWidth().padding(horizontal = MARGE)
             .then(if (liste) Modifier.verre(RAYON).padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 8.dp) else Modifier)) {
-            LazyColumn(Modifier.fillMaxWidth()) {
+            ListeSansCouper(modifier = Modifier.fillMaxWidth()) {
                 val debut = lignes.indexOfFirst { it != LigneNote.Vide }
                 itemsIndexed(lignes) { i, l -> LigneDuTexte(l, liste, a.onCase, premiere = i == debut) }
                 if (liste && LignesNote.compte(n.corps).second == 0) item { Vide("Liste vide", "Écrivez ou dictez ce qu'il faut : « deux litres de lait et du pain ».") }

@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.telephone.margesFenetre
 import android.os.Bundle
@@ -52,7 +53,7 @@ class ActionsAgps(
 fun AgpsVue(lignes: List<LigneAgps>, message: String?, a: ActionsAgps) {
     Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Données satellites (AGPS)", a.onFermer)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Tuile(null, Modifier.fillMaxWidth()) {
                 Text("Avec ces données, la montre trouve sa position en quelques secondes au lieu de quelques minutes.",
                     style = txt.copy(fontSize = 15.sp))

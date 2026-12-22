@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -83,7 +84,7 @@ fun RappelsVue(e: RappelsEtat, a: RappelsActions, maintenant: Long, zone: ZoneId
                         OngletRappels.RECURRENTS -> "Aucun rappel récurrent"
                         OngletRappels.PASSES -> "Aucun rappel passé"
                     }, "Dites-le à Igor (« rappelle-moi demain à 10 h d'appeler le plombier »), ou créez-le ici. Un rappel est gratuit.")
-                    else -> LazyColumn(Modifier.fillMaxSize()) {
+                    else -> ListeSansCouper(modifier = Modifier.fillMaxSize()) {
                         groupes.forEach { (t, l) ->
                             if (t.isNotEmpty()) item(key = "t-$t") { Section(t) }
                             items(l, key = { it.id }) { r -> LigneRappel(r, e.noteDe(r), maintenant, zone) { a.onFeuille(FeuilleRappel.Menu(r.id)) } }

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.degrade
 
+import work.igor.theme.verreFlottant
 import work.igor.voiture.ecrans.relief
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -36,7 +37,7 @@ import work.igor.commun.reprise.EncartReprise
 @Composable
 fun EncartRepriseTrajet(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(20.dp)
-    val fond = modifier.verre(20.dp, allume = Couleurs.cyan, dense = true)
+    val fond = modifier.verreFlottant(20.dp, Couleurs.cyan)
     if (e.question) {
         Column(fond.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

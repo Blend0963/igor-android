@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.telephone.coeur.plein
 import work.igor.theme.verre
@@ -101,7 +102,7 @@ fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onC
     val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 14.sp)
     // Un écran bas (paysage) : la page défile ; sinon le bouton reste en bas.
     BoxWithConstraints(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(60.dp))
             Eye(58.dp, trait = 3.5.dp, pupille = 30.dp)
             Text("Désarmer l'alarme", style = text.copy(fontSize = 28.sp, fontWeight = FontWeight.Light), modifier = Modifier.padding(top = 22.dp))

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.defileSansCouper
 import work.igor.voiture.ecrans.pleinAmbre
 import work.igor.voiture.ecrans.ENCRE_AMBRE
 import work.igor.voiture.ecrans.relief
@@ -272,7 +273,7 @@ private fun Liste(
     val deja = ReglesChercher.historique(etat.texte, historique)
     val tout = ReglesChercher.aChercher(etat.texte) == null
     // L'historique d'abord, puis les résultats autour de la voiture : une seule liste, qui défile.
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().defileSansCouper()) {
         if (deja.isNotEmpty()) {
             Titre("Déjà choisis")
             Grille(deja, etat.sorte, guide, onGeste, Icone.Horloge.trace)

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -135,7 +137,14 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
             val troncon = couleurTronconRoute(vue.etape != null)
             val k = if (degrade) Couleurs.ambre else troncon
             BlocVirage(virage, k)
-            if (virage.voies.isNotEmpty()) Box(Modifier.padding(top = 9.dp)) { Voies(virage.voies, k) }
+            if (virage.voies.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Voies(virage.voies, k)
+                // La rue où l'on roule : à droite des voies, sur deux lignes au plus (voir [plaqueACote]).
+                plaqueACote(vue)?.let { rue ->
+                    Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+                    PlaqueRue(rue, Modifier.sousVitre(), compacte = true)
+                }
+            }
         }
         val arrivee = vue.arrivee
         if (vue.etat != EtatColonne.Arrivee && virage != null && arrivee != null) {
@@ -143,20 +152,24 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
             // sous la vitre. Croquis 172 : les quatre cases tiennent le bas de la carte ; l'étape, la note et la plaque
             // prennent la place qui reste entre les deux (rien si la carte est pleine, comme avant).
             // Une ligne qui n'entre pas tout entière ne se montre pas : jamais de plaque ni de texte rogné à mi-hauteur.
+            // Les voies ne touchent jamais les cases du dessous : 9 d'écart au moins (retour du 22 déc. 2026), pris sur les
+            // marges intérieures des quatre cases.
+            Spacer(Modifier.height(ECART_SOUS_VOIES))
             androidx.compose.ui.layout.Layout(
                 content = {
                     vue.etape?.let { LigneEtape(it) }
                     vue.degrade?.let { Texte(it.note, 13, Couleurs.ambre, lignes = 2) }
-                    vue.plaque?.let { Plaques(it) }
+                    // La rue déjà posée à droite des voies ne se répète pas ici : il ne reste que le panneau de ville.
+                    vue.plaque?.let { p -> (if (plaqueACote(vue) != null) p.copy(rue = "") else p).takeIf { it.rue.isNotEmpty() || it.ville.isNotEmpty() }?.let { Plaques(it) } }
                 },
                 modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds().sousVitre(),
             ) { mesurables, c ->
                 val ecart = 5.dp.roundToPx()
                 val places = mesurables.map { it.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)) }
                 layout(c.maxWidth, c.maxHeight) {
-                    var y = ecart
+                    var y = 0
                     for (p in places) {
-                        if (y + p.height > c.maxHeight) break
+                        if (y + p.height + ecart > c.maxHeight) break
                         p.place(0, y); y += p.height + ecart
                     }
                 }
@@ -283,6 +296,9 @@ internal fun couleursEcusson(n: String): Pair<Color, Color> = when (n.trim().fir
 /** À 50 m du virage, la flèche luit une fois. */
 internal const val PROCHE_M = 50
 
+/** L'écart entre la rangée des voies (ou la manœuvre) et ce qui suit dans la colonne. */
+private val ECART_SOUS_VOIES = 9.dp
+
 /** La place de la barre des voies dans la colonne (236 dp moins ses marges de 15), plus l'écart qui suit la dernière tuile. */
 internal val PLACE_VOIES = 210.dp
 
@@ -356,7 +372,7 @@ fun GrilleArrivee(a: VueArrivee) {
 private fun Case(nom: String, modifier: Modifier, contenu: @Composable () -> Unit) {
     // « .c-c4 div » : un fond sombre (noir à 22 %) liseré, resté tel quel au croquis 175 ; l'étiquette en petites capitales sourdes.
     val forme = RoundedCornerShape(11.dp)
-    Column(modifier.clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme).padding(start = 11.dp, end = 7.dp, top = 7.dp, bottom = 8.dp)) {
+    Column(modifier.clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme).padding(start = 11.dp, end = 7.dp, top = 5.dp, bottom = 6.dp)) {
         Text(nom.uppercase(), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.sourd, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = 1.365.sp, lineHeight = 13.sp))
         contenu()
     }
@@ -399,20 +415,33 @@ fun LigneEtape(e: VueEtape) {
     }
 }
 
+/**
+ * La rue où l'on roule se pose à DROITE DES VOIES quand la colonne en montre trois au plus : sous les voies, la place
+ * manque sur l'autoradio (la plaque disparaissait dès qu'une rangée de voies s'affichait ; retour du 22 déc. 2026).
+ * Avec quatre voies ou plus, ou sans voies, elle garde sa place d'avant, sous la manœuvre, si elle y tient.
+ */
+internal fun plaqueACote(vue: VueGuidage): String? =
+    vue.plaque?.rue?.takeIf { it.isNotEmpty() && vue.etat != EtatColonne.Arrivee && vue.virage?.voies.orEmpty().size in 1..3 }
+
+/** La plaque de rue (bleue, liserée de blanc) ; [compacte] : à côté des voies, plus petite, sur deux lignes au plus. */
+@Composable
+fun PlaqueRue(rue: String, modifier: Modifier = Modifier, compacte: Boolean = false) {
+    Box(
+        modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFF1D4B9B)).padding(2.dp)
+            .border(1.5.dp, Color.White, RoundedCornerShape(3.dp)).padding(horizontal = if (compacte) 6.dp else 7.dp, vertical = if (compacte) 1.dp else 0.dp),
+    ) {
+        Text(rue, maxLines = if (compacte) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            style = TextStyle(color = Color.White, fontSize = if (compacte) 12.sp else 14.sp, lineHeight = if (compacte) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified, fontWeight = FontWeight.Medium, fontFamily = Barlow,
+                textAlign = if (compacte) TextAlign.Center else TextAlign.Start))
+    }
+}
+
 /** La plaque de rue (bleue, liserée de blanc) et le panneau d'entrée de ville (blanc, liseré de rouge). */
 @Composable
 fun Plaques(p: VuePlaque) {
     // La plaque de rue s'arrête à la fin du nom (retour du 18 déc. 2026, second avis) ; trop long, il se coupe d'un « … ».
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (p.rue.isNotEmpty()) {
-            Box(
-                Modifier.weight(1f, fill = false).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1D4B9B)).padding(2.dp)
-                    .border(1.5.dp, Color.White, RoundedCornerShape(3.dp)).padding(horizontal = 7.dp),
-            ) {
-                Text(p.rue, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    style = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow))
-            }
-        }
+        if (p.rue.isNotEmpty()) PlaqueRue(p.rue, Modifier.weight(1f, fill = false))
         if (p.ville.isNotEmpty()) {
             // Le texte se tient À L'INTÉRIEUR du liseré de 3 dp (marge de 3 dp en plus) : le haut des lettres n'est plus rogné.
             Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).border(3.dp, Color(0xFFC8102E), RoundedCornerShape(4.dp)).padding(horizontal = 9.dp, vertical = 5.dp)) {

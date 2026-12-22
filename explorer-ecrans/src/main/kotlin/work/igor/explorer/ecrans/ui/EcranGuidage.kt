@@ -100,7 +100,7 @@ import work.igor.explorer.ecrans.etat.Panneau
 
 /** Tout le guidage par-dessus la carte ; [large] : l'autoradio (le virage à gauche, l'arrivée à droite). */
 @Composable
-fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifier, boutons: @Composable (Modifier) -> Unit) {
+fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifier, margeColonne: Dp = 12.dp, boutons: @Composable (Modifier) -> Unit) {
     // En transports (croquis 122, écran 5) : leur écran, sans bandeau voiture ni vitesse.
     val enTransports by etat.guidage.transports.collectAsState()
     val trajetTransports by etat.guidage.detailTransports.collectAsState()
@@ -196,7 +196,8 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
                 // Croquis 175, planche F (« f-sig ») : le panneau et la vitesse, puis, 4 dp dessous (bord à bord), les alertes sur toute
                 // la largeur ; la puce « 2D carrefour » s'y range à droite, sous la vitesse.
                 Box(Modifier.masqueLaCarte(o, "vitesse")) { VitesseEtLimite(etat) }
-                Column(Modifier.padding(top = 4.dp).fillMaxWidth().masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp), content = cartons)
+                // Les alertes s'arrêtent avant la colonne des boutons de la carte (Nord, 3D, position) : jamais dessous.
+                Column(Modifier.padding(top = 4.dp, end = work.igor.explorer.ecrans.etat.PlaceAlertes.retrait(margeColonne.value.toDouble()).dp).fillMaxWidth().masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp), content = cartons)
             }
         }
         if (large) {

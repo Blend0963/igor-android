@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,7 +80,7 @@ fun MontreReglagesVue(e: EtatMontre, r: ReglagesMontre, site: ReglagesSite?, mai
             e.nom != null -> "⌚ hors de portée"
             else -> null
         }, if (e.connectee) vertSante else IgorColors.pale)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 24.dp)) {
             when {
                 !e.installee -> Tuile("Igor Connect", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
                     Text("La montre se relie par une petite application à part, Igor Connect : sans Internet, elle ne parle qu'à Igor.",

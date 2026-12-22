@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import work.igor.telephone.coeur.rail
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
@@ -172,7 +173,7 @@ private val CHEMIN = "Gadgetbridge › Réglages › Gestion des données › Ex
 fun ImportVue(e: EtatImport, a: ActionsImport) {
     Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Historique de Gadgetbridge", a.onFermer)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(horizontal = 16.dp, vertical = 6.dp)) {
             when (e.phase) {
                 PhaseImport.Repos -> {
                     Tuile("Reprendre vos données", Modifier.fillMaxWidth()) {

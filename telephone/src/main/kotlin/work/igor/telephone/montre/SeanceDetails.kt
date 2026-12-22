@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -136,7 +137,7 @@ internal fun TuileTousLesChiffres(lignes: List<Pair<String, String>>) {
 fun RenommerVue(s: SeanceResume, onGarder: (String?, Categorie) -> Unit, onAnnuler: () -> Unit, probleme: String? = null, enCours: Boolean = false) {
     var nom by rememberSaveable(s.id) { mutableStateOf(s.nom.orEmpty()) }
     var categorie by rememberSaveable(s.id) { mutableStateOf(s.categorie) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage("Renommer", onAnnuler)
         Text("Nom", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 6.dp))
         Box(Modifier.padding(horizontal = 16.dp)) {

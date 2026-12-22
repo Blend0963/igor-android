@@ -1,5 +1,6 @@
 package work.igor.telephone.voiture
 
+import work.igor.theme.ListeSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
@@ -141,7 +142,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null)
                     "Aucun trajet dans le carnet. Chaque trajet de la voiture y entre ; avec un guidage sur ce téléphone, il a aussi son tracé et ses péages.",
                     style = txt.copy(color = IgorColors.pale), modifier = Modifier.padding(16.dp),
                 )
-                else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                else -> ListeSansCouper(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     erreur?.let { e -> item { Text(e, style = txt.copy(color = IgorColors.ambre, fontSize = 14.sp), modifier = Modifier.padding(horizontal = 16.dp)) } }
                     items(trajets!!, key = { it.id }) { t -> LigneTrajet(t) { fiche = t } }
                     suite?.let { s -> item { Bouton("Plus anciens", { scope.launch { lis(s) } }, Modifier.padding(16.dp).fillMaxWidth()) } }

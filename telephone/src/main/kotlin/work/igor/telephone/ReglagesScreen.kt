@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
@@ -152,7 +153,7 @@ class ReglagesActions(
 @Composable
 fun ReglagesView(ui: ReglagesUi, actions: ReglagesActions) {
     Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(16.dp)) {
             Text("‹  Réglages d'Igor", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
             ui.said?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 14.sp), modifier = Modifier.padding(vertical = 6.dp)) }
             ui.problem?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 15.sp), modifier = Modifier.padding(vertical = 6.dp)) }

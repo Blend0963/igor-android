@@ -22,7 +22,7 @@ abstract class CapturesParlerPieces(config: DeviceConfig) {
             "p0000000001", "question", Sorte.QUESTION, "Quelle lumière ?",
             ContenuPiece.Question("Quelle lumière ?", listOf("Salon", "Cuisine", "Chambre", "Toutes").map { ChoixQuestion(it) }, multiple = false),
         )
-        EcranParler(EtatParler.Repond("Quelle lumière voulez-vous éteindre ?", pieces = listOf(q)), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Repond("Quelle lumière voulez-vous éteindre ?", pieces = listOf(q)), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
     @Test fun musique() = paparazzi.snapshot {
@@ -34,7 +34,7 @@ abstract class CapturesParlerPieces(config: DeviceConfig) {
                 BoutonPiece("b2", "Morceau suivant", GenreBouton.DEMANDE, texte = "Passe au morceau suivant dans le salon."),
             ),
         )
-        EcranParler(EtatParler.Repond("Dans le salon, c'est Clara Vesper.", pieces = listOf(m)), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Repond("Dans le salon, c'est Clara Vesper.", pieces = listOf(m)), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 }
 

@@ -1,5 +1,6 @@
 package work.igor.telephone.actualites
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.verre
 import android.content.Intent
 import android.net.Uri
@@ -78,7 +79,7 @@ fun ActualitesPage(onRetour: () -> Unit) {
                 Text(e.raison, style = txt.copy(color = IgorColors.pale))
                 Bouton("Réessayer", { scope.launch { etat = Etat.Chargement; relis() } }, Modifier.padding(top = 12.dp))
             }
-            is Etat.Pret -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 30.dp)) {
+            is Etat.Pret -> Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 16.dp).padding(bottom = 30.dp)) {
                 if (e.themes.isEmpty()) Text("Aucune source d'actualités n'est réglée dans Igor.", style = txt.copy(color = IgorColors.pale), modifier = Modifier.padding(top = 12.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     e.themes.forEach { t ->

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,7 +58,7 @@ internal fun EcranReglages(v: Vue) {
     Row(Modifier.fillMaxSize()) {
         Liste(v, page)
         // « .d-dt » du croquis 172 : 14 en haut, 20 à gauche, 16 à droite.
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight().defileSansCouper().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
             when (page) {
                 PageReglages.Obd -> Obd(v)
                 PageReglages.Adaptateur -> Adaptateur(v)
@@ -195,7 +196,7 @@ private fun Liste(v: Vue, page: PageReglages) {
         // Le filet de droite est pris sur les 256 de la liste.
         Modifier.width(256.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.18f))
             .drawBehind { drawRect(Teintes.lisere, Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }
-            .verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 9.dp, top = 8.dp),
+            .defileSansCouper().padding(start = 8.dp, end = 9.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         // « .re » : 52 de haut au dessin ; sa zone tactile (60, invisible) déborde de 4 dessus et dessous.

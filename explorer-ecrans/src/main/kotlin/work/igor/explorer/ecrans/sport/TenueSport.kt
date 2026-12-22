@@ -283,20 +283,10 @@ fun Modifier.debordeDroite(d: Dp): Modifier = layout { m, c ->
 }
 
 /**
- * Un défilement vertical qui ne coupe pas ce qui dépasse de sa première ligne (le halo d'une plaque du casier, la lumière
- * d'un relief) : la zone qui défile remonte de [air], son contenu redescend d'autant. Rien ne bouge dans la page ; ce qui
- * est au-dessus doit rester devant pour le doigt (zIndex).
+ * Une rangée qui défile de côté : le dessin n'est coupé qu'à gauche et à droite. Au-dessus et au-dessous, les ombres des
+ * pastilles gardent leur place : coupées au bord de la rangée, elles laissaient un trait droit (retour du 22 déc. 2026).
  */
-@Composable
-fun Modifier.defileSansCouper(air: Dp = 20.dp): Modifier = layout { m, c ->
-    val d = air.roundToPx()
-    // Une hauteur imposée grandit d'autant, pour que la zone rende exactement la place qu'on lui donne.
-    val p = m.measure(if (c.hasBoundedHeight) c.copy(minHeight = if (c.minHeight == c.maxHeight) c.minHeight + d else c.minHeight, maxHeight = c.maxHeight + d) else c)
-    layout(p.width, (p.height - d).coerceAtLeast(0)) { p.place(0, -d) }
-}.verticalScroll(rememberScrollState()).padding(top = air)
-
-/** Coupe le dessin (les ombres) aux bords de la rangée, comme sur la planche, sans couper la zone tactile. */
-fun Modifier.coupe(): Modifier = drawWithContent { clipRect { this@drawWithContent.drawContent() } }
+fun Modifier.coupe(): Modifier = drawWithContent { clipRect(top = -size.width, bottom = size.height + size.width) { this@drawWithContent.drawContent() } }
 
 /**
  * Le bouton plein d'Igor Sport : l'orange, plus clair en haut, et sa lueur orange diffuse dessous. Comme sur la planche,

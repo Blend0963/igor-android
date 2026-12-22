@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -32,7 +33,7 @@ private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 @Composable
 fun BoardsView(boards: List<BoardRef>?, problem: String?, current: String?, onOpen: (BoardRef) -> Unit, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(16.dp)) {
             Text("‹  Tableaux", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = onBack).padding(vertical = 8.dp))
             Spacer(Modifier.height(12.dp))
             when {

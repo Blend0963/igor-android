@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,7 +80,7 @@ fun ReveilVue(
         PageCoeur {
             EnteteCoeur("Réveil", a.onRetour)
             Dit(dit)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).defileSansCouper()) {
                 when {
                     reveils == null && probleme != null -> Column(Modifier.padding(MARGE)) {
                         Text(probleme, style = txt.copy(color = IgorColors.ambre))

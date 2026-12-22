@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.ListeSansCouper
 import androidx.compose.ui.layout.layout
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
@@ -103,7 +104,7 @@ fun ConversationView(
                     // Croquis 175, planche B : sur la tablette, 28 de marge de chaque côté.
                     val bord = if (large) 28.dp else 16.dp
                     val pleine = maxWidth - bord * 2
-                    LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = bord), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ListeSansCouper(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = bord), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (lines.isEmpty()) item { Text("Écrivez, ou touchez l'œil pour parler.", style = style.copy(color = IgorColors.sourd, fontSize = 15.sp), modifier = Modifier.padding(top = 24.dp)) }
                         itemsIndexed(lines) { i, s ->
                             val enPieces = large && !s.fromMe && s.composition?.vide == false

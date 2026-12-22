@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.defileSansCouper
 import work.igor.voiture.ecrans.relief
 import work.igor.theme.verre
 import work.igor.voiture.ecrans.BarreFluide
@@ -70,7 +71,7 @@ fun ChoixItineraires(vue: VueItineraires, onChoix: (Int) -> Unit, meteoArrivee: 
             val options = vue.options.take(5)
             val h = hauteurOption(options.size, maxHeight)
             // Trop peu de place pour cinq lignes de 60 : la liste glisse sous le doigt.
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.defileSansCouper(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEachIndexed { i, o -> Option(o, h) { onChoix(i) } }
             }
         }

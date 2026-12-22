@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -160,7 +161,7 @@ fun NuitVue(r: NuitResume, points: List<PointJour>, zone: ZoneId, onRetour: () -
     val n = r.nuit
     val dn = remember(r, points) { Sommeil.detail(r, points) }
     var curseur by remember(n.id) { mutableStateOf(curseurDepart) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage("Nuit", onRetour, titreNuit(n, zone))
         Tuile(null, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             val t = curseur?.let { n.debut + ((n.fin - n.debut) * it).toLong() }

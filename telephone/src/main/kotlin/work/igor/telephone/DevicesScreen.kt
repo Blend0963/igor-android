@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.coeur.plein
@@ -117,7 +118,7 @@ fun agoText(at: Long?, now: Long): String {
 @Composable
 fun DevicesView(ui: DevicesUi, actions: DevicesActions) {
     Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(16.dp)) {
             Text("‹  Appareils", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
             Text("Si vous avez mis un verrou, il vous est redemandé à chaque geste ; sinon, une confirmation à l'écran.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))

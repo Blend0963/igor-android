@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
 import androidx.compose.ui.unit.Dp
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -124,8 +125,8 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                     e.occurrences == null -> Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
                     e.vue == VueAgenda.JOUR -> {
                         val l = e.duJour(e.jour, zone)
-                        LazyColumn(Modifier.fillMaxWidth()) {
-                            item { Section(HeuresAgenda.jour(e.jour), bas = 0.dp) }
+                        ListeSansCouper(modifier = Modifier.fillMaxWidth()) {
+                            item { Section(HeuresAgenda.jour(e.jour)) }
                             if (l.isEmpty()) item { Vide("Rien de prévu", "Ajoutez-le ici, ou dites à Igor : « ajoute dentiste jeudi à 15 h ».") }
                             else item { CarteDuJour(l, e, zone, a) }
                         }
@@ -135,9 +136,9 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                     else -> {
                         val g = e.parJour(zone)
                         if (g.isEmpty()) Vide("Rien de prévu", "Les quatre semaines à venir sont libres.")
-                        else LazyColumn(Modifier.fillMaxWidth()) {
+                        else ListeSansCouper(modifier = Modifier.fillMaxWidth()) {
                             g.forEach { (d, l) ->
-                                item(key = "j-$d") { Section((if (d == aujourdhui) "aujourd'hui · " else "") + HeuresAgenda.jour(d), bas = 0.dp) }
+                                item(key = "j-$d") { Section((if (d == aujourdhui) "aujourd'hui · " else "") + HeuresAgenda.jour(d)) }
                                 item(key = "c-$d") { CarteDuJour(l, e, zone, a) }
                             }
                         }

@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -80,7 +81,7 @@ fun PairingView(
     // Le clavier ouvert : la page se raccourcit au-dessus de lui et défile (le bouton « Appairer » reste atteignable) ;
     // sans clavier, le contenu reste centré (hauteur minimale : celle de l'écran).
     BoxWithConstraints(Modifier.fillMaxSize().fondIgor().margesFenetre().imePadding()) { Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp),
+        Modifier.fillMaxWidth().defileSansCouper().heightIn(min = maxHeight).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -1,5 +1,6 @@
 package work.igor.telephone.actions
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.coeur.plein
@@ -117,7 +118,7 @@ fun CarPhoneView(ui: CarPhoneUi, actions: CarPhoneActions) {
             Column(Modifier.weight(1.15f).fillMaxHeight()) {
                 Search(ui.query, actions.onQuery)
                 ui.message?.let { Text(it, style = style.copy(color = if (ui.quiet) IgorColors.pale else IgorColors.ambre, fontSize = if (ui.quiet) 14.sp else 15.sp), modifier = Modifier.padding(top = 8.dp)) }
-                Column(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).defileSansCouper()) {
                     val found = ui.contacts
                     if (ui.query.isNotBlank() && found != null) {
                         if (found.isEmpty()) Text("Aucun contact.", style = style.copy(color = IgorColors.pale, fontSize = 16.sp), modifier = Modifier.padding(8.dp))

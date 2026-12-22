@@ -1,5 +1,6 @@
 package work.igor.telephone.musique
 
+import work.igor.theme.ListeSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.compose.animation.core.Animatable
@@ -295,7 +296,7 @@ fun PageReconnuesVue(
                 if (!recherche.isNullOrBlank() || filtre != null) "Rien ne correspond." else "Rien de reconnu pour l'instant.",
                 style = st.copy(color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.padding(16.dp),
             )
-            else -> LazyColumn(Modifier.fillMaxSize(), state = etat) {
+            else -> ListeSansCouper(modifier = Modifier.fillMaxSize(), state = etat) {
                 jours.forEach { j ->
                     item(key = "jour-" + j.titre) {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {

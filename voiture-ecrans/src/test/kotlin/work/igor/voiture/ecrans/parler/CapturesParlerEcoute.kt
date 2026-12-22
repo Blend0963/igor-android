@@ -20,36 +20,36 @@ abstract class CapturesParlerEcoute(config: DeviceConfig) {
         LectureMicro(niveau = niveau, seuil = seuil, faible = faible, entendu = niveau > 0f, verdict = Verdict.Continue, tick = 5)
 
     @Test fun ecouteVoixPorte() = paparazzi.snapshot {
-        EcranParler(EtatParler.Ecoute(micro(0.72f, 0.4f), "quel temps fera-t-il demain"), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Ecoute(micro(0.72f, 0.4f), "quel temps fera-t-il demain"), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
     /** Demande 13 : une longue phrase qui s'écrit en direct ; deux lignes au plus, la fin lisible. */
     @Test fun ecoutePhraseLongue() = paparazzi.snapshot {
-        EcranParler(
+        ZoneParlerSeule(
             EtatParler.Ecoute(micro(0.6f, 0.4f), "rappelle-moi demain matin d'appeler le garage pour la révision de la voiture et de passer prendre le pain en rentrant du travail"),
             "17:54", onArreter = {}, mouvementsReduits = true,
         )
     }
 
     @Test fun ecouteDiagnostic() = paparazzi.snapshot {
-        EcranParler(
+        ZoneParlerSeule(
             EtatParler.Ecoute(micro(0.3f, 0.24f), diagnostic = EssaiMicro.diagnostic(EssaiMicro.MIC, 87, 240, 6.0, listOf(EssaiMicro.VOICE_COMMUNICATION to "muet"))),
             "17:54", onArreter = {}, mouvementsReduits = true,
         )
     }
 
     @Test fun ecouteTropFaible() = paparazzi.snapshot {
-        EcranParler(EtatParler.Ecoute(micro(0.22f, 0.45f, faible = true)), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Ecoute(micro(0.22f, 0.45f, faible = true)), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
     /** Croquis 158, A : de la musique jouait ; « Envoyer » prêt (une phrase entendue). */
     @Test fun ecouteEnvoyerMusique() = paparazzi.snapshot {
-        EcranParler(EtatParler.Ecoute(micro(0.6f, 0.4f), "Trouve-moi une station essence sur la route"), "17:54", onArreter = {}, mouvementsReduits = true, musiqueJouait = true)
+        ZoneParlerSeule(EtatParler.Ecoute(micro(0.6f, 0.4f), "Trouve-moi une station essence sur la route"), "17:54", onArreter = {}, mouvementsReduits = true, musiqueJouait = true)
     }
 
     /** Croquis 158, A : rien entendu encore, « Envoyer » pâle. */
     @Test fun ecouteRienEncore() = paparazzi.snapshot {
-        EcranParler(EtatParler.Ecoute(LectureMicro.REPOS), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Ecoute(LectureMicro.REPOS), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 }
 

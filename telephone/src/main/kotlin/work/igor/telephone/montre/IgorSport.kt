@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.verre
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
@@ -157,7 +158,7 @@ private fun Casier(client: ClientSport) {
         edite = Materiel(Materiel.nouvelId(materiel.map { it.id }.toSet()), "", Categorie.Course, System.currentTimeMillis(), null, false, null,
             onglet?.places?.firstOrNull() ?: PlaceCasier.PIEDS)
     }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         // La planche E : CASIER et « + AJOUTER », les onglets par sport, la grille, « prêt pour… ».
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("CASIER", style = sport.copy(fontSize = 30.sp), modifier = Modifier.weight(1f))
@@ -256,7 +257,7 @@ private fun FicheMateriel(m: Materiel, nouveau: Boolean, onAnnule: () -> Unit, o
     var cat by remember { mutableStateOf(m.sport) }
     var kmMax by remember { mutableStateOf(m.kmMax?.toInt()?.toString().orEmpty()) }
     var retire by remember { mutableStateOf(m.retire) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(if (nouveau) "Nouvel objet" else "Modifier", style = sport.copy(fontSize = 22.sp))
         Spacer(Modifier.height(8.dp))
         Champ(marque, { marque = it.take(40) }, "Marque (Hoka, Salomon… facultatif)")
@@ -308,7 +309,7 @@ private fun Sommets(client: ClientSport) {
         }
     }
     val jour = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRENCH) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         erreur?.let { Sous("    $it", IgorColors.ambre) }
         val x = c ?: run { if (erreur == null) Sous("    Chargement…"); return@Column }
         Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
@@ -374,7 +375,7 @@ private fun TerritoireVue(client: ClientSport) {
             delay(12_000)
         }
     }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         erreur?.let { Sous("    $it", IgorColors.ambre) }
         if (sansMaison) { Sous("    La maison n'a pas de position dans Home Assistant (zone.home) : pas de territoire."); return@Column }
         val x = t ?: run { if (erreur == null) Sous("    Chargement…"); return@Column }

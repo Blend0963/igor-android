@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.verreFlottant
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
@@ -430,7 +431,7 @@ private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
 private fun Refus(message: String, onFerme: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(bottom = 18.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
-            Modifier.verre(16.dp, allume = Couleurs.ambre, dense = true)
+            Modifier.verreFlottant(16.dp, Couleurs.ambre)
                 .cible("Fermer le message", onClick = onFerme).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

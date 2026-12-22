@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.defileSansCouper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -87,7 +88,7 @@ fun ReglagesCoeurVue(e: ReglagesCoeurEtat, a: ReglagesCoeurActions, zone: ZoneId
                 Bouton("Redémarrer Igor", a.onRedemarrer, Modifier.padding(top = 8.dp), actif = !e.occupe)
             }
             Dit(e.dit)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).defileSansCouper()) {
                 when {
                     r == null && e.probleme != null -> Column(Modifier.padding(16.dp)) {
                         Text(e.probleme, style = txt.copy(color = IgorColors.ambre))

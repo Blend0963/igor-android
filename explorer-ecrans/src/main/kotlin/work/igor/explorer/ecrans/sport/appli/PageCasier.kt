@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.zIndex
 import android.graphics.BitmapFactory
@@ -205,7 +206,7 @@ private fun NouvelObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
         delay(350)
         value = try { sport.marquesDe(marque, work.igor.commun.montre.GestesCasier.sorte(place)) } catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().defileSansCouper()) {
         TitrePage("Nouvel objet") { TexteSport("✕", TeintesAppli.pale, 24.sp, Modifier.clickable(role = Role.Button, onClick = onFerme).padding(6.dp)) }
         val col = Modifier.padding(horizontal = 20.dp)
         Etiquette("Marque", col)

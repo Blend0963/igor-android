@@ -1,5 +1,6 @@
 package work.igor.telephone.meteo
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.ui.graphics.drawscope.withTransform
 import work.igor.telephone.coeur.carteVigilance
 import work.igor.theme.fondIgor
@@ -161,7 +162,7 @@ fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId)
                     Text(p.raison, style = txt.copy(color = IgorColors.pale))
                     Bouton("Réessayer", a.onRelire, Modifier.padding(top = 12.dp))
                 }
-                is PageMeteo.Prete -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = MARGE).padding(bottom = 30.dp)) {
+                is PageMeteo.Prete -> Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = MARGE).padding(bottom = 30.dp)) {
                     PageLieu(p, maintenant, zone, e.onglets.firstOrNull { it.id == e.choisi }?.titre)
                 }
             }

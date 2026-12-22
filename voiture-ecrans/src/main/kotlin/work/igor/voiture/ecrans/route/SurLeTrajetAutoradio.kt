@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.defileSansCouper
 import work.igor.voiture.ecrans.relief
 import work.igor.theme.creux
 import work.igor.theme.verre
@@ -149,7 +150,7 @@ fun FenetreSurLeTrajet(
                 when (val l = etat.liste) {
                     is ListeSurLeTrajet.Trouves ->
                         if (l.lieux.isEmpty()) Texte("Rien d'ouvert sur les ${ReglesSurLeTrajet.PORTEE_KM} prochains km.", 17, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
-                        else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        else Column(Modifier.fillMaxSize().defileSansCouper()) {
                             for (x in l.lieux) LigneSurLeTrajet(x, etat.carburant, onGeste)
                         }
                     ListeSurLeTrajet.EnCours -> Texte("Igor cherche sur la route…", 17, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))

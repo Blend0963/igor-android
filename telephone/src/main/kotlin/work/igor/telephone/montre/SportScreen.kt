@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -107,7 +108,7 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie?
              onIgorSport: ((PageSport) -> Unit)? = null, onSeance: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Sport", null, etatCourt(d.montre, zone, batterie = false))
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
             onIgorSport?.let { EntreesIgorSport(it) }
             onIgorSport?.let { o -> Tuile("Bilan de l'année", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), onClick = { o(PageSport.BILAN) }, droite = "›") {} }
@@ -225,7 +226,7 @@ fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit,
     val zones = Zones.de(d.resume.zonesMax ?: zonesMax, s.poulsMax)
     val arrets = remember(s, mode, zones) { couleurs(s.flux, mode, zones) }
     val avecGps = remember(s) { trace(s.flux).size >= 2 }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage(titreSeance(d, maintenant, zone), onRetour)
         if (categorieEnPlus(d.resume) != null || onRenommer != null) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(d.resume.categorie.nom, style = txt.copy(fontSize = 13.sp, color = couleurCategorie(d.resume.categorie)), modifier = Modifier.weight(1f))
@@ -338,7 +339,7 @@ fun CourbesVue(d: SeanceDetail, zonesMax: Int?, onRetour: () -> Unit, curseurDep
             curseur = (curseur + 0.1f * vitesseActuelle / duree).let { if (it >= 1f) { lecture = false; 1f } else it }
         }
     }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage("Courbes", onRetour, listOfNotNull(p.km?.let { "km ${Formats.km(it * 1000)}" }, Formats.duree(p.tS)).joinToString(" · "))
         if (tr.size >= 2) {
             val fraction = tr.firstOrNull { it.index >= i }?.fraction?.toFloat() ?: 1f

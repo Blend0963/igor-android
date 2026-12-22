@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.verre
 import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
@@ -177,7 +178,7 @@ fun Stations(
                     if (l.stations.isEmpty()) Texte("Aucune station dans les environs pour ce carburant.", 17, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
                     else {
                         val verte = ReglesStations.moinsChere(l.stations)
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Column(Modifier.fillMaxSize().defileSansCouper()) {
                             for (s in ReglesStations.trie(l.stations, tri)) LigneStation(s, s == verte, guide, onGeste)
                         }
                     }

@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.defileSansCouper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -82,7 +83,7 @@ fun CoutsVue(e: CoutsEtat, a: CoutsActions, maintenant: Long, zone: ZoneId, ongl
             }
             Dit(e.dit)
             val d = e.donnees
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).defileSansCouper()) {
                 when {
                     d == null && e.probleme != null -> Column(Modifier.padding(16.dp)) {
                         Text(e.probleme, style = txt.copy(color = IgorColors.ambre))

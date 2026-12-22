@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.defileSansCouper
 import work.igor.voiture.ecrans.relief
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
@@ -47,7 +48,7 @@ fun FenetreEtapes(etapes: List<LieuTrame>, onGeste: (GesteTrajet) -> Unit, onAjo
             Texte("Étapes", 26, modifier = Modifier.padding(start = 14.dp).weight(1f), lignes = 1)
             if (n > 1) Bouton("Remettre l'ordre automatique", k = Couleurs.cyan, modifier = Modifier.height(CIBLE)) { onGeste(EtapesAutoradio.auto(n)) }
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f).defileSansCouper(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (n == 0) Texte("Plus d'étape sur ce trajet.", 18, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
             etapes.forEachIndexed { i, e ->
                 Row(

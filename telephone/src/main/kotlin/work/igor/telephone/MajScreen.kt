@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.coeur.plein
@@ -433,7 +434,7 @@ class MajActions(
 fun MajView(ui: MajUi, actions: MajActions, zone: ZoneId = ZoneId.systemDefault()) {
     Box(Modifier.fillMaxSize().fondIgor()) {
         Column(Modifier.fillMaxSize().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(14.dp)) {
                 Text(if (ui.ecran == MajEcran.Maison) "‹  Home Assistant" else "‹  Mises à jour", style = style.copy(fontSize = 20.sp),
                     modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp, horizontal = 2.dp))
                 when {
@@ -785,7 +786,7 @@ private fun Version(sous: String, v: String) {
 
 @Composable
 private fun Section(titre: String, droite: String? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 14.dp, bottom = 7.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = work.igor.theme.Intertitre.HAUT, bottom = work.igor.theme.Intertitre.BAS)) {
         Text(titre, style = style.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.weight(1f))
         droite?.let { Text(it, style = style.copy(fontSize = 13.sp, color = IgorColors.pale)) }
     }

@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.telephone.coeur.plein
 import work.igor.theme.verre
@@ -144,7 +145,7 @@ fun SettingsView(
     transportsFavoris: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             // Croquis 172, planche A : le retour et le titre sur une ligne ; puis des groupes en cartes.
             Row(Modifier.height(30.dp).cible48(30.dp).semantics { contentDescription = "Retour" }.clickable(role = Role.Button, onClick = actions.onBack).padding(end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -289,7 +290,7 @@ fun PositionAndCarSection(role: String?, connection: Boolean, position: @Composa
 /** L'étiquette d'un groupe, en petites capitales. */
 @Composable
 private fun Section(title: String, premier: Boolean = false) {
-    EtiquetteCarte(title, Modifier.padding(top = if (premier) 16.dp else 20.dp))
+    EtiquetteCarte(title, with(work.igor.theme.Intertitre) { Modifier.padding(top = if (premier) HAUT_PREMIER else HAUT, bottom = BAS) })
 }
 
 @Composable

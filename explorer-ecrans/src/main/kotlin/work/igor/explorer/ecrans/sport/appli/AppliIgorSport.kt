@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -255,7 +256,7 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
     val portee = rememberCoroutineScope()
     val maintenant = remember(donnees) { s.horloge() }
     val invitation = remember(donnees, departs) { MoteurIgorSport.invitation(donnees, departs.firstOrNull(), maintenant) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxSize().defileSansCouper().padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 19.dp, bottom = 17.dp), verticalAlignment = Alignment.CenterVertically) {
             TitreSport("Igor ", TenueSport.texte, 34.sp, espace = 0.012.em)
             TitreSport("Sport", TenueSport.orange, 34.sp, Modifier.weight(1f), espace = 0.012.em)
@@ -362,10 +363,10 @@ private fun PageCollection(appli: EtatAppliSport, moteur: MoteurAppliSport, expl
     val portee = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         TitrePage("Collection")
-        Row(Modifier.padding(start = 20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 12.dp)) {
+        Row(Modifier.coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
             for (o in OngletCollection.entries) PuceSport(o.titre, o == onglet) { appli.ongletCollection.value = o }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 12.dp)) {
             when (onglet) {
                 OngletCollection.SOMMETS -> {
                     val c = collection

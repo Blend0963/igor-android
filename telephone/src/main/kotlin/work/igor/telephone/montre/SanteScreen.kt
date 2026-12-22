@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,7 +103,7 @@ fun SanteVue(d: DonneesSante, onglet: OngletSante, onOnglet: (OngletSante) -> Un
         enTete?.invoke()
         // (12 du sélecteur à la première carte, dont 6 DANS la zone défilante : la crête claire de la carte n'y est pas rognée.)
         OngletsSante(OngletSante.entries.map { it.titre }, onglet.ordinal, Modifier.padding(top = 8.dp)) { onOnglet(OngletSante.entries[it]) }
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(top = 6.dp, bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
             when (onglet) {
                 OngletSante.Aujourdhui -> Aujourdhui(d, onCoeur, { d.nuit?.let { onNuit(it.nuit.id) }; onOnglet(OngletSante.Sommeil) }, maintenant, zone)
@@ -264,7 +265,7 @@ private fun Semaine(d: DonneesSante, zone: ZoneId) {
 fun CoeurVue(d: DonneesSante, onRetour: () -> Unit) {
     val bpm = d.bpmDirect
     val zones = Zones.de(d.zonesMax, d.aujourdhui?.bpmMax)
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage("Cœur", onRetour, if (bpm != null) "● en direct" else "en attente du direct", if (bpm != null) IgorColors.rouge else IgorColors.sourd)
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
             CoeurQuiBat(bpm, 250.dp, halo = true)

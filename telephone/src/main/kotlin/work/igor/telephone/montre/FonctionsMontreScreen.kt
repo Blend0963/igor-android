@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -59,7 +60,7 @@ fun FonctionsMontreVue(e: EtatMontre, capacites: List<String>?, r: ReglagesFonct
     fun annonce(f: (Collection<String>) -> Boolean) = FonctionsTelephone.annonce(capacites, f)
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Sur la montre", onRetour, if (e.connectee) "⌚ connectée" else "⌚ hors de portée", if (e.connectee) vertSante else IgorColors.pale)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 24.dp)) {
             Note("Rien n'a encore été essayé sur la vraie montre : chaque fonction attend ce que la montre annonce d'elle-même.")
             envoi?.let { Note(FonctionsTelephone.phrase(it), if (it.reussi) vertSante else IgorColors.ambre) }
 

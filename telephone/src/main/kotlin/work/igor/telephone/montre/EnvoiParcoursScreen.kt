@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import work.igor.telephone.coeur.rail
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
@@ -67,7 +68,7 @@ class ActionsEnvoi(
 fun EnvoiParcoursVue(e: EtatEnvoi, a: ActionsEnvoi) {
     Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Envoyer à la montre", a.onFermer)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(horizontal = 16.dp, vertical = 6.dp)) {
             when (e) {
                 EtatEnvoi.Lecture -> Sous("Lecture du fichier…")
                 is EtatEnvoi.Apercu -> Apercu(e, a)

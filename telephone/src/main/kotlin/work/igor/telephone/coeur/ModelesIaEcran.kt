@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +67,7 @@ fun ModelesIaVue(e: ModelesIaEtat, a: ModelesIaActions) {
     PageCoeur {
         EnteteCoeur("Modèles d'IA", a.onRetour) { BoutonPouce("Actualiser", a.onActualiser) }
         val m = e.modeles
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.defileSansCouper().padding(bottom = 24.dp)) {
             Dit(e.dit)
             when {
                 m == null && e.probleme != null -> Vide("Page indisponible", e.probleme)

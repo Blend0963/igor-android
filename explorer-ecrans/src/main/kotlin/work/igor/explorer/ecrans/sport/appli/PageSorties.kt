@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.ui.layout.layout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -217,7 +218,7 @@ fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties) {
     val allure by etat.allure.collectAsState()
     val portee = rememberCoroutineScope()
     val col = Modifier.padding(horizontal = 20.dp)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxSize().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage("Sorties")
         // Le champ du lieu (planche H) : une pilule de 52 dp, la loupe ; le filet et un halo orange quand un lieu est écrit.
         val forme = RoundedCornerShape(26.dp)
@@ -236,7 +237,7 @@ fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties) {
                     Box(Modifier.weight(1f)) { if (texte.isEmpty()) Courant("Ville, pays, massif, parc…", TenueSport.sourd, 16.sp, lignes = 1); champ() }
                 }
             })
-        Row(Modifier.padding(top = 4.dp).padding(start = 20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 4.dp).coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             PuceSport(MoteurSorties.AUTOUR, lieu?.nom == MoteurSorties.AUTOUR) { portee.launch { moteur.autourDeMoi() } }
             for (r in recents) PuceSport(r.nom, lieu == r) { portee.launch { moteur.choisis(r) } }
         }
@@ -246,10 +247,10 @@ fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties) {
                 Column { TexteSport(l.nom.uppercase(), TeintesAppli.texte, 18.sp); if (l.detail.isNotEmpty()) TexteCourant(l.detail) }
             }
         }
-        Row(Modifier.padding(top = 10.dp).padding(start = 20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 12.dp)) {
+        Row(Modifier.padding(top = 10.dp).coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
             for (s in SportSortie.entries) PuceSport(s.nom, s == sport) { portee.launch { moteur.sport(s) } }
         }
-        Row(Modifier.padding(top = 10.dp).padding(start = 20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 12.dp)) {
+        Row(Modifier.padding(top = 10.dp).coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
             PuceSport("2–5 h", filtres.dureeMin == DEUX_CINQ) { etat.filtres.value = filtres.copy(dureeMin = if (filtres.dureeMin == DEUX_CINQ) null else DEUX_CINQ) }
             Pilule("< 800 m", Modifier.padding(end = 8.dp), filtres.monteeMax == 800, picto = "monte", onClick = { etat.filtres.value = filtres.copy(monteeMax = if (filtres.monteeMax == 800) null else 800) })
             PuceSport("boucle", filtres.boucle == true) { etat.filtres.value = filtres.copy(boucle = if (filtres.boucle == true) null else true) }
@@ -311,7 +312,7 @@ fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplor
     val portee = rememberCoroutineScope()
     val col = Modifier.padding(horizontal = 20.dp)
     val s = f.sortie
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxSize().defileSansCouper().padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 13.dp, bottom = 9.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TitreSport(s.nom, TenueSport.texte, 25.sp, Modifier.weight(1f), lignes = 3, espace = 0.012.em)
             BoutonTenue("Retour", Modifier.padding(top = 3.5.dp), hauteur = 40.dp, picto = "chevron-left") { moteur.fermeFiche() }
@@ -328,7 +329,7 @@ fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplor
         }
         if (sport == SportSortie.TREKKING && f.gpx) {
             Etiquette("Étapes", col.padding(top = 13.5.dp, bottom = 9.dp))
-            Row(Modifier.padding(start = 20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 12.dp)) { for (n in 2..6) PuceSport("$n jours", n == jours) { portee.launch { moteur.etapes(n) } } }
+            Row(Modifier.coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) { for (n in 2..6) PuceSport("$n jours", n == jours) { portee.launch { moteur.etapes(n) } } }
             androidx.compose.foundation.layout.Spacer(Modifier.height(8.5.dp))
             etapes.forEachIndexed { i, e ->
                 if (i > 0) Box(col.fillMaxWidth().height(1.dp).background(TenueSport.filet))

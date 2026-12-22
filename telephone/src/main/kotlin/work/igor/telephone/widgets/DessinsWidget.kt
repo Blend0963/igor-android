@@ -100,6 +100,10 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
             c.drawRoundRect(r, px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARTE2 })
             c.drawRoundRect(r, px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = px(1f); color = melange(alerte, CARTE2, 0.45f) })
         }
+        // Rien ne sort du socle (retour du 22 déc. 2026 : la case « Maint. » et le fond de la vigilance en dépassaient) :
+        // tout le contenu est rogné à son arrondi.
+        val rayonSocle = if (alerte == null) px(18f) else px(14f)
+        c.clipPath(android.graphics.Path().apply { addRoundRect(if (alerte == null) RectF(px(8f), px(8f), px(largeur - 10f), px(hauteur - 10f)) else r, rayonSocle, rayonSocle, android.graphics.Path.Direction.CW) })
         // Le contenu garde ses mesures d'avant (un bloc à 4 et 6 du bord de l'image) : l'image a 8 de plus, il se décale de 4.
         c.translate(px(4f), px(4f))
         @Suppress("NAME_SHADOWING") val largeur = largeur - 8f
@@ -116,7 +120,13 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
             val lieu = BandeMeteo.lieu(m)
             c.drawText(lieu, x, base, petit); x += petit.measureText(lieu) + px(8f)
             val pp = TextPaint(petit).apply { color = alerte }
-            val dispo = px(largeur - 12f) - x - px(16f)
+            // Le vent se range à droite de l'en-tête (dans le graphique, il recouvrait les heures), mais seulement quand la
+            // vigilance tient en entier à côté de lui : la vigilance (ses heures) passe avant le chiffre du vent.
+            val ventP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte; textSize = px(11f); typeface = barlowMoyen; textAlign = Paint.Align.RIGHT }
+            val place = px(largeur - 12f) - x - px(16f)
+            val vent = m.vent?.let { "vent ${Math.round(it)} km/h" }?.takeIf { pp.measureText(vigTexte) + ventP.measureText(it) + px(10f) <= place }
+            vent?.let { c.drawText(it, px(largeur - 14f), base - px(0.5f), ventP) }
+            val dispo = place - (vent?.let { ventP.measureText(it) + px(10f) } ?: 0f)
             val t = TextUtils.ellipsize(vigTexte, pp, max(0f, dispo), TextUtils.TruncateAt.END).toString()
             val w = pp.measureText(t) + px(16f)
             val pr = RectF(x, px(8f), x + w, px(28f))
@@ -130,14 +140,9 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         if (h.isEmpty()) return b
         // Le graphique : de 32 dp à hauteur - 6 dp.
         val gx0 = px(14f); val gx1 = px(largeur - 14f)
-        val gy0 = px(32f); val gy1 = px(hauteur - 6f)
-        if (alerte != null) {
-            c.drawRect(gx0 - px(4f), gy0 - px(2f), gx1 + px(4f), gy1, Paint().apply { color = melange(alerte, CARTE2, 0.12f) })
-            m.vent?.let { v ->
-                val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte; textSize = px(11f); typeface = barlowMoyen; textAlign = Paint.Align.RIGHT }
-                c.drawText("vent ${Math.round(v)} km/h", gx1, gy0 + px(10f), p)
-            }
-        }
+        // (Le bas du graphique s'arrête 4 dp avant le bord du socle : la case « Maint. », qui déborde de 3, y reste.)
+        val gy0 = px(32f); val gy1 = px(hauteur - 10f)
+        if (alerte != null) c.drawRoundRect(RectF(gx0 - px(4f), gy0 - px(2f), gx1 + px(4f), gy1 + px(2f)), px(9f), px(9f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = melange(alerte, CARTE2, 0.12f) })
         // La frise (croquis 138, compacte depuis le 16 décembre) : six moments au plus, un toutes les deux heures,
         // « Maint. » en tête sur un fond à peine plus clair ; l'heure, le ciel et la température, la pluie en barre
         // (4 mm/h la remplissent). Un bloc de 48 dp centré, grossi d'un seul facteur si la bande est plus haute :

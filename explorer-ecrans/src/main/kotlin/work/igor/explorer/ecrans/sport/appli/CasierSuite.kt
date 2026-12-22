@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.Matiere
 import work.igor.theme.verre
 import work.igor.explorer.ecrans.sport.*
@@ -95,7 +96,7 @@ internal fun FicheObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
     var avis by remember { mutableStateOf<String?>(null) }
     val o = casier?.firstOrNull { it.id == id } ?: run { LaunchedEffect(id) { onFerme() }; return }
     val col = Modifier.padding(horizontal = 20.dp)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().defileSansCouper()) {
         TitrePage(o.nom) { TexteSport("✕", TeintesAppli.pale, 24.sp, Modifier.clickable(role = Role.Button, onClick = onFerme).padding(6.dp)) }
         LogoMarque(ctx, o.marque, col.padding(bottom = 8.dp).size(width = 160.dp, height = 48.dp))
         TexteCourant(listOfNotNull(o.marque, o.place.nom, o.sport.nom, if (o.retire) "retiré" else null).joinToString(" · "), TeintesAppli.pale, 14.sp, col)
@@ -167,7 +168,7 @@ internal fun FicheSet(appli: EtatAppliSport, moteur: MoteurAppliSport, set: SetM
     var parDefaut by remember { mutableStateOf(set?.parDefaut ?: false) }
     var avis by remember { mutableStateOf<String?>(null) }
     val col = Modifier.padding(horizontal = 20.dp)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().defileSansCouper()) {
         TitrePage(if (set == null) "Nouveau set" else "Set") { TexteSport("✕", TeintesAppli.pale, 24.sp, Modifier.clickable(role = Role.Button, onClick = onFerme).padding(6.dp)) }
         Section("Nom", col)
         ChampCasier(nom, col.fillMaxWidth(), indice = "Trail long, Bivouac…") { nom = it.take(40) }

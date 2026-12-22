@@ -1,5 +1,6 @@
 package work.igor.telephone.bourse
 
+import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
@@ -175,7 +176,7 @@ fun BoursePage(onRetour: () -> Unit) {
                     Text(e.raison, style = txt.copy(color = IgorColors.pale))
                     Bouton("Réessayer", { scope.launch { etat = Etat.Chargement; relis() } }, Modifier.padding(top = 12.dp))
                 }
-                is Etat.Pret -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 30.dp),
+                is Etat.Pret -> Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 16.dp).padding(bottom = 30.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     // Écran large (pliant ouvert, tablette) : tout dans la même colonne centrée, à la largeur de lecture.
                     Periodes(e.l.periodes, periode) { periode = it }

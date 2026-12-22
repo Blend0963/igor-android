@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import work.igor.telephone.coeur.rail
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -55,7 +56,7 @@ internal fun BilanPage(client: ClientSport) {
 @Composable
 fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Unit) {
     // Pliant ouvert ou tablette : la colonne reste à la largeur de lecture, centrée.
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().defileSansCouper(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
     Column(Modifier.widthIn(max = work.igor.telephone.READING).fillMaxWidth().padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
             listOf(annee - 1, annee).plus(if (annee < LocalDate.now().year) listOf(annee + 1) else emptyList()).forEach { a ->

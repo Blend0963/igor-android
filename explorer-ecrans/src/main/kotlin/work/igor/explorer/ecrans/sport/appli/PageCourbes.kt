@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
 import work.igor.explorer.ecrans.sport.*
 
 import androidx.compose.foundation.Canvas
@@ -111,7 +112,7 @@ internal fun Courbes(d: SeanceDetail, points: List<work.igor.commun.explorer.Poi
     val bpm = f.bpm.getOrNull(i)
     val alt = f.alt.getOrNull(i)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onRetour).padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
                     TexteSport("‹", TeintesAppli.texte, 34.sp)
@@ -219,7 +220,7 @@ internal fun PageRenommer(appli: EtatAppliSport, moteur: MoteurAppliSport, o: Se
     val portee = rememberCoroutineScope()
     val sport = nomSport(r.sport, r.activite)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { appli.vueSeance.value = VueSeance.FICHE }.padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
                     TexteSport("‹", TeintesAppli.texte, 34.sp)

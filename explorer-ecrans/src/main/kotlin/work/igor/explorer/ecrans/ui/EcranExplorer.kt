@@ -111,7 +111,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         // Le guidage (équipe itinéraires, guidage : EcranGuidage.kt) ; un panneau ouvert passe par-dessus.
         if (guidage) {
             // Croquis 175, planche F : sur le téléphone, le bandeau de manœuvre est à 12 dp du haut.
-            EcranGuidage(etat, large, if (large) haut else Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 12.dp), Modifier.align(Alignment.BottomStart)) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
+            EcranGuidage(etat, large, if (large) haut else Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 12.dp), Modifier.align(Alignment.BottomStart), margeCoins) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
             // Un panneau ouvert à la main pendant le guidage reste ouvert : le zoom de jonction cadre à côté (ZoneCarte.kt).
             ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau).masqueLaCarte(etat.carte.obstacles, "feuille"), pied = piedPanneau(p, etat)) { ContenuPanneau(p, etat, ctx) } }
             return@BoxWithConstraints

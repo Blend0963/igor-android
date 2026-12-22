@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -106,7 +107,7 @@ internal fun VueSemaine(e: AgendaEtat, aujourdhui: LocalDate, zone: ZoneId, a: A
             }
         }
         Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(1.dp).background(work.igor.theme.Teintes.lisere))
-        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Box(Modifier.weight(1f).fillMaxWidth().defileSansCouper()) {
             val hauteur = HEURE * (heures.last - heures.first)
             Box(Modifier.fillMaxWidth().height(hauteur + 16.dp).padding(top = 8.dp)) {
                 // Les heures et leurs traits.

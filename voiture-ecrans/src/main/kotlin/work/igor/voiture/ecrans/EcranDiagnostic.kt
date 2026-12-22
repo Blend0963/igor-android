@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.material3.Text
@@ -115,7 +116,7 @@ private fun CarteDefauts(v: Vue, modifier: Modifier) {
     val serre = enregistres.isNotEmpty() || enAttente.isNotEmpty()
     Carte(modifier, haut = if (serre) 12.dp else 14.dp, bas = if (serre) 10.dp else 14.dp) {
         Titre("Défauts", if (d != null) "lus ${Textes.ilYA(d.a, v.maintenant)}" else "", bas = 0.dp)
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().weight(1f).defileSansCouper()) {
             if (d == null) {
                 Texte("Pas encore lus", 26, Couleurs.pale, FontWeight.Light, modifier = Modifier.padding(top = 10.dp))
                 Texte("La lecture se fait toutes les 60 s, contact mis.", 14, Couleurs.pale, modifier = Modifier.padding(top = 6.dp))
