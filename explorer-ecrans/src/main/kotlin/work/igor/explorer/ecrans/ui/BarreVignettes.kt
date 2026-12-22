@@ -1,5 +1,11 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -41,7 +47,11 @@ import work.igor.commun.guidage.frise.VueVignette
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.frise.FriseCouleurs
 import work.igor.frise.HabillageFrise
-import work.igor.frise.IconesFrise.pastille
+import work.igor.frise.IconesFrise.dessine
+import work.igor.commun.guidage.frise.IconeFrise
+import work.igor.commun.guidage.frise.TeinteFrise
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import work.igor.theme.Teintes
 import work.igor.frise.LARGEUR_VIGNETTE
 import work.igor.frise.Vignette
 import work.igor.frise.badge
@@ -63,7 +73,7 @@ internal val HABILLAGE_EXPLORER = HabillageFrise(Barlow, 48.dp, null) { part, k,
 
 /** La hauteur de la barre (une cible de 48 dp), le rayon d'une pastille, la marge de la piste (le centre des marques des bouts). */
 private val HAUT = 48.dp
-private val RAYON = 13.5.dp
+private val RAYON = 15.dp
 private val MARGE = 15.dp
 /** La largeur de la vignette sur un écran large (Fold déplié). */
 private val LARGEUR_LARGE = 280.dp
@@ -116,8 +126,9 @@ fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String)
     val arrivee = Couleurs.trajetArrivee
     val vueFrise = f?.frise
     val arrets = remember(vueFrise, debut, arrivee) {
-        (if (vueFrise != null) CouleursTrajet.frise(vueFrise, debut.enHex(), arrivee.enHex(), avecTrafic = true)
-        else listOf(0.0 to debut.enHex(), 1.0 to debut.enHex())).map { (x, c) -> x.toFloat() to hex(c) }
+        // Croquis 172 (« f-fr ») : un filet neutre ; seuls les ralentis et les bouchons le colorent, sur leur longueur.
+        (if (vueFrise != null) CouleursTrajet.frise(vueFrise, FILET_FRISE, FILET_FRISE, avecTrafic = true)
+        else listOf(0.0 to FILET_FRISE, 1.0 to FILET_FRISE)).map { (x, c) -> x.toFloat() to hex(c) }
     }
     BoxWithConstraints(modifier.height(HAUT)) {
         val l = maxWidth
@@ -125,41 +136,86 @@ fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String)
         Canvas(Modifier.fillMaxSize()) {
             val y = size.height / 2
             val x0 = MARGE.toPx(); val x1 = size.width - MARGE.toPx()
-            drawLine(Brush.horizontalGradient(*arrets.toTypedArray(), startX = x0, endX = x1), Offset(x0, y), Offset(x1, y), 6.dp.toPx())
+            drawLine(Brush.horizontalGradient(*arrets.toTypedArray(), startX = x0, endX = x1), Offset(x0, y), Offset(x1, y), 2.dp.toPx())
         }
         // Le ferry et la ZFE : pas de point dans la frise, leur ancienne marque reste (sans vignette).
         for (r in reperes) if (r.sorte == "ferry" || r.sorte == "zfe") {
             val (p, c) = pictoRepere(r.sorte)
             Marque(p, c, Modifier.align(Alignment.CenterStart).offset(x = MARGE + (l - MARGE * 2) * r.part.toFloat().coerceIn(0f, 1f) - 15.dp))
         }
-        Marque("car", Couleurs.texte, Modifier.align(Alignment.CenterStart))
+        Marque("car", Couleurs.texte, Modifier.align(Alignment.CenterStart), plein = true)
         val v = f?.frise ?: return@BoxWithConstraints
         val choisi = f.vue?.id
         val meteos = v.points.filter { it.sorte == SorteFrise.Meteo && !it.passe }
         Canvas(Modifier.fillMaxSize()) {
             val y = size.height / 2
-            val r = RAYON.toPx(); val contour = 3.dp.toPx()
+            val r = RAYON.toPx()
             // La météo (carrés arrondis) derrière, puis les petites pastilles de la deuxième sorte, puis les groupes du plus loin au plus proche.
             for (p in meteos.asReversed()) {
                 val c = Offset(px(p.x).toPx(), y)
                 if (p.id == choisi) drawCircle(t.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
-                pastille(p.icone, c, r, contour)
+                pastilleAuTrait(p.icone, c, r)
             }
             for (g in v.groupes.asReversed()) {
                 val s = g.second ?: continue
                 val c = Offset(px(g.x).toPx() + 12.dp.toPx(), y + 10.dp.toPx())
-                pastille(s, c, 8.dp.toPx(), 2.5.dp.toPx(), if (g.passe) 0.4f else 1f)
+                pastilleAuTrait(s, c, 8.dp.toPx(), if (g.passe) 0.4f else 1f)
             }
             for (g in v.groupes.asReversed()) {
                 val c = Offset(px(g.x).toPx(), y)
                 if (g.id == choisi) drawCircle(t.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
-                pastille(g.principal, c, r, if (g.bat) 4.5.dp.toPx() else contour, if (g.passe) 0.4f else 1f)
+                pastilleAuTrait(g.principal, c, r, if (g.passe) 0.4f else 1f, bat = g.bat)
                 if (g.compte > 1) badge(mesure, g.compte, c + Offset(r * 0.78f, -r * 0.78f), 8.dp.toPx(), 11.5f, Barlow)
             }
         }
         for (p in meteos) Box(Modifier.offset(x = px(p.x) - 24.dp).size(48.dp).cibleFrise(HABILLAGE_EXPLORER, p.source?.nom ?: "météo") { onPoint(p.id) })
         for (g in v.groupes.asReversed()) Box(Modifier.offset(x = px(g.x) - 24.dp).size(48.dp).cibleFrise(HABILLAGE_EXPLORER, FriseCouleurs.nom(g)) { onPoint(g.id) })
     }
+}
+
+/**
+ * Une pastille de la frise au trait (croquis 172, « f-fr i ») : sombre, cerclée de 1,5 dp et dessinée de sa couleur.
+ * La couleur dit l'état : l'ambre prévient (radar, ralenti, vent), le rouge alerte (bouchon), le bleu pour la pluie et
+ * le verglas, l'ivoire pour l'étape et l'arrivée ; le reste (station, péage…) est neutre. [bat] : un cercle plus épais.
+ */
+private fun DrawScope.pastilleAuTrait(i: IconeFrise, centre: Offset, rayon: Float, alpha: Float = 1f, bat: Boolean = false) {
+    val (k, cercle) = when (i.teinte) {
+        TeinteFrise.Radar, TeinteFrise.Vent, TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> Teintes.ambre to Teintes.ambre.copy(alpha = .6f)
+        TeinteFrise.Bouchon -> Teintes.rougeClair to Teintes.rouge.copy(alpha = .7f)
+        TeinteFrise.Pluie, TeinteFrise.Verglas, TeinteFrise.Orage -> Teintes.bleu to Teintes.bleu.copy(alpha = .6f)
+        TeinteFrise.Etape, TeinteFrise.Arrivee, TeinteFrise.Neige -> Teintes.texte to Teintes.texte.copy(alpha = .5f)
+        else -> Teintes.pale to Color.White.copy(alpha = .2f)
+    }
+    val fond = Color(0xFF1E1F22)
+    val trait = (if (bat) 3f else 1.5f) * density
+    drawCircle(fond, rayon, centre, alpha = alpha)
+    drawCircle(cercle, rayon - trait / 2, centre, alpha = alpha, style = Stroke(trait))
+    // Le dessin au trait du croquis 172 quand il existe (16 dp dans 30) ; sinon celui de la frise.
+    val trace = TRACES_FRISE[i]
+    if (trace == null) {
+        val t = rayon * 1.1f
+        dessine(i, k.copy(alpha = alpha), fond.copy(alpha = alpha), Offset(centre.x - t / 2, centre.y - t / 2), t)
+    } else {
+        val t = rayon * 16f / 15f
+        translate(centre.x - t / 2, centre.y - t / 2) {
+            scale(t / 24f, pivot = Offset.Zero) {
+                drawPath(trace.first, k, alpha = alpha, style = Stroke(PictosTrait.LARGEUR, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                trace.second?.let { drawPath(it, k, alpha = alpha) }
+            }
+        }
+    }
+}
+
+/** Les icônes de la frise qui ont leur dessin au trait (PictosTrait), lues une fois. */
+private val TRACES_FRISE: Map<IconeFrise, Pair<Path, Path?>> by lazy {
+    mapOf(
+        IconeFrise.Radar to "cctv", IconeFrise.Bouchon to "alert-outline", IconeFrise.Ralenti to "alert-outline", IconeFrise.Peage to "boom-gate",
+        IconeFrise.Station to "gas-station", IconeFrise.Etape to "flag-variant", IconeFrise.Arrivee to "flag-checkered", IconeFrise.Pluie to "weather-pouring",
+    ).mapNotNull { (i, nom) ->
+        PictosTrait.TRACES[nom]?.let { t ->
+            i to (PathParser().parsePathString(t.trait.ifEmpty { "M0 0" }).toPath() to t.plein.takeIf { it.isNotEmpty() }?.let { PathParser().parsePathString(it).toPath() })
+        }
+    }.toMap()
 }
 
 /**
