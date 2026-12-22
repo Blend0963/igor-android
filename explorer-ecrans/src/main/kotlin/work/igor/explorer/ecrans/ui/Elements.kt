@@ -79,11 +79,8 @@ fun Interrupteur(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modi
     ) {
         Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 4.dp).size(18.dp)
             .drawBehind {
-                // Allumée, la bille porte une ombre (« 0 2px 5px », sans flou : deux disques décalés vers le bas).
-                if (allume) {
-                    drawCircle(Color.Black.copy(alpha = 0.16f), size.minDimension / 2 + 1.5.dp.toPx(), center.copy(y = center.y + 2.dp.toPx()))
-                    drawCircle(Color.Black.copy(alpha = 0.20f), size.minDimension / 2, center.copy(y = center.y + 1.5.dp.toPx()))
-                }
+                // Allumée, la bille porte une ombre diffuse (« 0 2px 5px rgba(0,0,0,.4) »), en paliers.
+                if (allume) ombreEnPaliers(Color.Black.copy(alpha = 0.4f), 2.dp.toPx(), 5.dp.toPx(), 0f, size.minDimension / 2, paliers = 8)
                 drawCircle(if (allume) Couleurs.ambre else Color(0xFF77726A))
             })
     }

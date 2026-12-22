@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import androidx.compose.ui.layout.layout
 import work.igor.theme.Teintes
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -99,11 +100,12 @@ fun PanneauSurLeTrajet(etat: ExplorerEtat, ctx: ContexteExplorer) {
     LaunchedEffect(genre, carburant) { etat.carte.leLong(genre.cle, carburant) }
     choisi?.let { FicheLeLong(etat, it); return }
     TitrePanneau("Sur le trajet", dessous = 12.dp) { Texte("les 150 prochains km", Couleurs.pale, 13.sp, lignes = 1) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Croquis 172 (« f-ps nw ») : les rangées de puces filent jusqu'au bord de l'écran (la marge droite de la feuille, 16 dp, rendue).
+    Row(Modifier.jusquAuBord().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         GenreLeLong.PUCES.forEach { g -> PuceEtat(g.libelle, if (g == genre) TonPuce.CHOISIE else TonPuce.NEUTRE, picto = pictoLeLong(g)) { s.choisisGenre(g) } }
     }
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.jusquAuBord().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Case("Ouvert à mon passage", ouvert, s::basculeOuvert)
         Case("Sans détour", sansDetour, s::basculeSansDetour)
         if (genre == GenreLeLong.CARBURANT) {
@@ -206,4 +208,12 @@ private fun FicheLeLong(etat: ExplorerEtat, l: LieuLeLong) {
     Bouton("Retour à la liste", Modifier.fillMaxWidth()) { etat.surLeTrajet.choisi.value = null }
     Spacer(Modifier.height(8.dp))
     Texte("Horaires d'OpenStreetMap, à vérifier" + (if (l.prix.isNotEmpty()) " · prix du jour" else ""), Couleurs.sourd, 11.sp)
+}
+
+/** Déborde de 16 dp à droite, par-dessus la marge de la feuille : une rangée qui défile jusqu'au bord de l'écran. */
+private fun Modifier.jusquAuBord(): Modifier = layout { m, c ->
+    val plus = 16.dp.roundToPx()
+    val p = m.measure(c.copy(maxWidth = if (c.hasBoundedWidth) c.maxWidth + plus else c.maxWidth))
+    val l = (p.width - plus).coerceIn(c.minWidth, c.maxWidth)
+    layout(l, p.height) { p.place(0, 0) }
 }

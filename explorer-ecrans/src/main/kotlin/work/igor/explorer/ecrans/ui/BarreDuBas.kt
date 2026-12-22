@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,13 +35,20 @@ import work.igor.theme.Teintes
 import work.igor.explorer.ecrans.etat.Panneau
 
 /**
- * La barre du bas, cinq entrées (croquis 172, « e-nav ») : Stations, Lieux, Calques, Trajets, Voix. 78 dp, la même plaque
- * de verre sombre que le reste (croquis 175), reflet en haut ; l'onglet ouvert en clair, souligné d'un petit trait rouge.
+ * La barre du bas, cinq entrées (croquis 172, « e-nav ») : Stations, Lieux, Calques, Trajets, Voix. 78 dp, le même verre
+ * fumé que le reste (croquis 175), filet et reflet en haut ; l'onglet ouvert en clair, souligné d'un petit trait rouge.
  */
 @Composable
 fun BarreDuBas(ouvert: Panneau?, onOnglet: (Panneau) -> Unit, modifier: Modifier = Modifier) {
+    val filet = Couleurs.filetVerre
     Box(
-        modifier.fillMaxWidth().verreCarte(RectangleShape, ombre = false)
+        modifier.fillMaxWidth()
+            // Le filet en haut seulement (« border-top »), et le reflet d'un trait juste dessous.
+            .drawBehind {
+                fondVerreFume()
+                drawRect(filet, size = Size(size.width, 1.dp.toPx()))
+                drawRect(Color(0x42FFFFFF), Offset(0f, 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+            }
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
         Row(Modifier.fillMaxWidth().height(78.dp).padding(horizontal = 6.dp)) {

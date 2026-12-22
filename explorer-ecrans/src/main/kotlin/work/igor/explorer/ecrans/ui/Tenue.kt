@@ -1,5 +1,10 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,45 +61,101 @@ import work.igor.theme.verre
 // chiffres en Rubik, les puces, les tuiles, les boutons et les groupes de lignes (1 px du croquis = 1 dp).
 
 /**
- * Le verre posé sur la carte (« e-v ») : une plaque d'ardoise sombre, opaque à 93 %, la même de nuit et de jour (un
- * verre plus transparent ne se lisait plus sur la carte claire). Du coin éclairé (haut gauche) au coin à l'ombre.
+ * Le verre posé sur la carte (croquis 175, « e-v », « f-v », « e-nav ») : un verre FUMÉ translucide, le même de nuit et
+ * de jour : « linear-gradient(160deg, blanc 15 %, blanc 4 %) » sur « rgba(24,27,32,.55) ». Pas de flou (interdit) : la
+ * carte se voit nette à travers.
  */
-val VerreCarte = listOf(Color(0xEE33373E), Color(0xEE262A30))
+private val FumeVerre = Color(0x8C181B20)
 
-/** Le reflet du haut d'une plaque posée sur la carte (blanc à 22 %) : il suit les coins et s'éteint en descendant. */
-private val RefletCarte = Color(0x38FFFFFF)
+/** Le reflet du haut d'une plaque posée sur la carte (« inset 0 1px 0 », blanc à 26 %) : il suit les coins et s'éteint en descendant. */
+private val RefletCarte = Color(0x42FFFFFF)
+
+/** Le fond du verre fumé : le voile sombre, puis le dégradé blanc à 160° (vers le bas, un peu vers la droite). */
+internal fun DrawScope.fondVerreFume() {
+    drawRect(FumeVerre)
+    val dx = 0.342f; val dy = 0.940f
+    val l = size.width * dx + size.height * dy
+    drawRect(Brush.linearGradient(listOf(Color(0x26FFFFFF), Color(0x0AFFFFFF)),
+        start = Offset(center.x - dx * l / 2, center.y - dy * l / 2), end = Offset(center.x + dx * l / 2, center.y + dy * l / 2)))
+}
 
 /**
- * Un élément posé sur la carte (croquis 175) : la plaque de verre sombre, son filet, un reflet d'un trait en haut et
- * une ombre portée vers le bas. Rien de flou : l'ombre est faite de paliers, comme celles du socle.
+ * Un élément posé sur la carte (croquis 175) : le verre fumé, son filet (blanc à 22 % sur une carte de jour), un reflet
+ * d'un trait en haut et une ombre portée vers le bas. Rien de flou : l'ombre est faite de paliers, comme celles du socle.
  */
 fun Modifier.verreCarte(forme: Shape): Modifier = verreCarte(forme, ombre = true)
 
 /** [ombre] : faux pour une plaque collée au bas de l'écran (bandeau du guidage, barre d'onglets), dont l'ombre ne se verrait pas. */
-fun Modifier.verreCarte(forme: Shape, ombre: Boolean): Modifier = this
-    .then(if (!ombre) Modifier else Modifier.drawBehind {
-        val rayon = (forme.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
-        // « 0 14px 28px -10px » du croquis : une ombre rentrée sur les côtés, qui ne dépasse que vers le bas.
-        val part = Color.Black.copy(alpha = 0.42f / PALIERS_OMBRE)
-        for (t in ThemeIgor.paliers(PALIERS_OMBRE)) {
-            val g = (-8 + 12 * t.toFloat()).dp.toPx()
-            drawRoundRect(part, Offset(-g, 14.dp.toPx() - g), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius((rayon + g).coerceAtLeast(0f)))
+fun Modifier.verreCarte(forme: Shape, ombre: Boolean): Modifier = composed {
+    val filet = Couleurs.filetVerre
+    this
+        .then(if (!ombre) Modifier else Modifier.drawBehind { ombreDuVerre(forme) })
+        .clip(forme).drawBehind { fondVerreFume() }.border(1.dp, filet, forme)
+        .drawWithContent {
+            drawContent()
+            // Le trait est à cheval sur le bord, la découpe n'en garde que la moitié du dedans : un trait d'1 dp.
+            drawOutline(forme.createOutline(size, layoutDirection, this), Brush.verticalGradient(0f to RefletCarte, 1f to Color.Transparent, endY = 18.dp.toPx()), style = Stroke(2.dp.toPx()))
         }
-    })
-    .clip(forme).background(Brush.linearGradient(VerreCarte)).border(1.dp, Teintes.lisere, forme)
-    .drawWithContent {
-        drawContent()
-        // Le trait est à cheval sur le bord, la découpe n'en garde que la moitié du dedans : un trait d'1 dp.
-        drawOutline(forme.createOutline(size, layoutDirection, this), Brush.verticalGradient(0f to RefletCarte, 1f to Color.Transparent, endY = 18.dp.toPx()), style = Stroke(2.dp.toPx()))
-    }
+}
 
-private const val PALIERS_OMBRE = 6
+/** Le rayon des coins d'une [forme] arrondie, en pixels (0 pour un rectangle). */
+private fun DrawScope.rayonDe(forme: Shape): Float =
+    (forme.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
+
+/**
+ * Une ombre de CSS en paliers (« dx dy flou étalement couleur ») : des formes de plus en plus larges, dont les alphas
+ * s'additionnent ; le dégradé est centré sur le bord de la forme étalée, large du [flou]. Rien de flou.
+ */
+internal fun DrawScope.ombreEnPaliers(c: Color, dy: Float, flou: Float, etalement: Float, rayon: Float, paliers: Int = 12) {
+    val part = c.copy(alpha = c.alpha / paliers)
+    for (t in ThemeIgor.paliers(paliers)) {
+        val g = etalement + flou * (t.toFloat() - 0.5f)
+        val l = size.width + 2 * g; val h = size.height + 2 * g
+        if (l > 0f && h > 0f) drawRoundRect(part, Offset(-g, dy - g), Size(l, h), CornerRadius((rayon + g).coerceAtLeast(0f)))
+    }
+}
+
+/**
+ * L'ombre du verre posé sur la carte : « 0 16px 30px -14px rgba(0,0,0,.7) », douce, rentrée sur les côtés. Comme en
+ * CSS, elle ne passe pas SOUS la plaque (le verre est translucide : elle l'assombrirait) : la forme en est découpée.
+ */
+internal fun DrawScope.ombreDuVerre(forme: Shape) {
+    val trou = Path().apply { addOutline(forme.createOutline(size, layoutDirection, this@ombreDuVerre)) }
+    // Un flou de 30 vide une petite ombre de sa force (un bouton de 50 dp n'en garde qu'une moitié) : la part qui reste
+    // suit la demi-largeur de la forme rentrée, comme le ferait le flou.
+    val demi = (size.minDimension / 2 - 14.dp.toPx()).coerceAtLeast(0f)
+    val force = kotlin.math.tanh(1.2f * demi / (15.dp.toPx() * 1.414f))
+    clipPath(trou, ClipOp.Difference) {
+        ombreEnPaliers(Color.Black.copy(alpha = 0.7f * force), 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayonDe(forme), paliers = 24)
+    }
+}
 
 /** Le dégradé du bouton plein, ambre (croquis 175) : du coin éclairé au coin à l'ombre. */
 val AmbrePlein = listOf(Color(0xFFF0BD62), Color(0xFFC98F33))
 
-/** Un aplat plein en relief (croquis 175) : le bouton ambre de l'écran, le rouge d'« Arrêter ». Les ombres sont celles du relief. */
-fun Modifier.plein(rayon: Dp, couleurs: List<Color> = AmbrePlein): Modifier = verre(rayon).background(Brush.linearGradient(couleurs))
+/**
+ * Le bouton plein ambre (croquis 175) : le relief de la matière, le dégradé en biais, et son halo ambre
+ * (« 0 0 22px -4px rgba(226,169,74,.45) », en paliers).
+ */
+fun Modifier.plein(rayon: Dp): Modifier = this
+    .drawBehind { ombreEnPaliers(Color(0x73E2A94A), 0f, 22.dp.toPx(), -4.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+    .verre(rayon).background(Brush.linearGradient(AmbrePlein))
+
+/** Le rouge d'« Arrêter » et de la vitesse au-dessus de la limite (« stop », « trop ») : de haut en bas. */
+internal val RougeArret = listOf(Color(0xFFEF4049), Color(0xFFD42630))
+
+/**
+ * Un aplat rouge (croquis 175) : le dégradé vertical et un reflet d'un trait en haut, dedans ; pas de relief.
+ * [ombre] : l'ombre du verre posé sur la carte (la case de la vitesse).
+ */
+fun Modifier.rougePlein(forme: Shape, ombre: Boolean = false): Modifier = this
+    .then(if (!ombre) Modifier else Modifier.drawBehind { ombreDuVerre(forme) })
+    .clip(forme).background(Brush.verticalGradient(RougeArret))
+    .drawWithContent {
+        drawContent()
+        drawOutline(forme.createOutline(size, layoutDirection, this),
+            Brush.verticalGradient(0f to Color(0x4DFFFFFF), 1f to Color.Transparent, endY = rayonDe(forme).coerceIn(4.dp.toPx(), 14.dp.toPx())), style = Stroke(2.dp.toPx()))
+    }
 
 /** Un chiffre (heure, distance, durée, prix) : Rubik. */
 @Composable
@@ -140,11 +202,11 @@ fun PuceEtat(
     }
 }
 
-/** Le fond et le filet d'une tuile (« e-tu ») : du verre ; [choisie] : elle s'éclaire (ivoire à 12 %, filet à 34 %). */
+/** Le fond et le filet d'une tuile (« e-tu ») : du relief ; [choisie] : elle s'éclaire (ivoire à 12 % posé sur la feuille, filet à 34 %) ; [voile] : 9 % pour un itinéraire (« e-rt »). */
 @Composable
-fun Modifier.tuile(choisie: Boolean = false, rayon: Dp = 16.dp): Modifier {
+fun Modifier.tuile(choisie: Boolean = false, rayon: Dp = 16.dp, voile: Float = 0.12f): Modifier {
     val forme = RoundedCornerShape(rayon)
-    return if (choisie) clip(forme).background(Teintes.carte).background(Couleurs.texte.copy(alpha = 0.12f)).border(1.dp, Couleurs.texte.copy(alpha = 0.34f), forme)
+    return if (choisie) clip(forme).background(Couleurs.texte.copy(alpha = voile)).border(1.dp, Couleurs.texte.copy(alpha = 0.34f), forme)
     else verre(rayon)
 }
 

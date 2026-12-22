@@ -198,7 +198,7 @@ internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnule
 private fun CarteChoix(c: ChoixVu, choisi: Boolean, mode: ModeTrajet, onClick: () -> Unit) {
     // Croquis 172, « e-rt » : du verre, coins de 20 ; le choix retenu s'éclaire. Les minutes en grand Rubik.
     val r = c.option.route
-    Column(Modifier.fillMaxWidth().tuile(choisi, 20.dp).clickable(role = Role.Button, onClick = onClick)
+    Column(Modifier.fillMaxWidth().tuile(choisi, 20.dp, voile = 0.09f).clickable(role = Role.Button, onClick = onClick)
         .semantics { selected = choisi }.padding(horizontal = 14.dp, vertical = 11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

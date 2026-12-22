@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
 import androidx.compose.animation.core.Spring
@@ -71,7 +72,11 @@ val FondFeuille = listOf(Color(0xFF27292D), Color(0xFF18191B))
 @Composable
 fun Feuille(
     onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, pied: (@Composable () -> Unit)? = null, contenu: @Composable () -> Unit,
-) {
+    // Une feuille est opaque : elle garde l'écriture d'origine, même posée sur une carte de jour (Teinte.surCarteClaire).
+) = androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides LocalTeinte.current.opaque()) { FeuilleOpaque(onFerme, hauteurMax, modifier, pied, contenu) }
+
+@Composable
+private fun FeuilleOpaque(onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier, pied: (@Composable () -> Unit)?, contenu: @Composable () -> Unit) {
     val forme = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val ferme by rememberUpdatedState(onFerme)
     val densite = LocalDensity.current.density
@@ -132,6 +137,8 @@ fun Feuille(
     Column(
         modifier.offset { IntOffset(0, decalage.floatValue.roundToInt()) }
             .fillMaxWidth().heightIn(max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
+            // L'ombre de la feuille sur la carte, vers le haut (« 0 -24px 50px rgba(0,0,0,.5) »), en paliers.
+            .drawBehind { ombreEnPaliers(Color.Black.copy(alpha = 0.5f), -24.dp.toPx(), 50.dp.toPx(), 0f, 28.dp.toPx(), paliers = 16) }
             .clip(forme).background(Brush.verticalGradient(FondFeuille))
             // Le filet du haut (blanc à 12 %), qui suit les coins et s'éteint dès qu'il descend.
             .border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f), 1f to Color.Transparent, endY = 28.dp.value * densite), forme)

@@ -157,10 +157,11 @@ fun VueAutourSeule(
         FiltreAutour.entries.forEach { f -> PuceEtat(f.nom, if (f == filtre) TonPuce.CHOISIE else TonPuce.NEUTRE, Modifier.semantics { selected = f == filtre }, onClick = { onFiltre(f) }) }
     }
     Spacer(Modifier.height(12.dp))
-    // Le cap (croquis 175, « e-cap », en creux) : la flèche tourne avec le téléphone, la direction regardée en clair.
+    // Le cap (croquis 175, « e-cap », en creux) : la pointe de navigation montre où l'on regarde (dessinée vers le nord-est,
+    // elle tourne du cap moins 45° : 35° pour « E (80°) », comme sur la planche), la direction regardée en clair.
     Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).creux(14.dp).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Picto("directions", if (cap != null) Couleurs.texte else Couleurs.sourd, 17.dp, Modifier.rotate(((cap ?: 0.0) * -1 + 45).toFloat()))
+        Picto("directions", if (cap != null) Couleurs.texte else Couleurs.sourd, 17.dp, Modifier.rotate(((cap ?: 45.0) - 45).toFloat()))
         Spacer(Modifier.width(11.dp))
         if (cap != null) androidx.compose.material3.Text(androidx.compose.ui.text.buildAnnotatedString {
             append("Vous regardez vers ")

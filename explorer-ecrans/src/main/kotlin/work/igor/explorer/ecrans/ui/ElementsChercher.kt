@@ -138,9 +138,11 @@ fun CaseMesLieux(
         modifier.height(70.dp).tuile(actif)
             .combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick).padding(horizontal = 12.dp)
             .semantics { contentDescription = "$nom, $detail" },
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+        // Croquis 172 (« e-ml ») : le pictogramme et le nom au milieu ; la seconde ligne calée à gauche, à 40 dp du bord
+        // de la tuile (12 de marge, 28 de retrait), pas au milieu.
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Start,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Picto(picto, Couleurs.pale, 19.dp)
             Spacer(Modifier.width(9.dp))
             Texte(nom, Couleurs.texte, 15.sp, poids = FontWeight.Medium, lignes = 1)

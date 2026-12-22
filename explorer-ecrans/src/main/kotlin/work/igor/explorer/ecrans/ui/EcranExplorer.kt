@@ -72,6 +72,13 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     LaunchedEffect(ctx) { etat.carte.mode.collect { ctx.carte.sport(it == work.igor.commun.explorer.ModeCarte.SPORT) } }
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte), taille = { taille }).suis() } }
     Box(Modifier.fillMaxSize()) {
+    // La carte est-elle claire (le jour ou l'aube du fond, hors satellite) ? Ce qui flotte dessus y passe son écriture
+    // secondaire au clair (croquis 175, « e-jour ») ; les feuilles opaques gardent la leur (Feuille, ConfirmeArret).
+    val lumiereCarte by etat.carte.lumiere.collectAsState()
+    val reglagesCarte by etat.carte.reglages.collectAsState()
+    val carteClaire = !reglagesCarte.satellite && (lumiereCarte == work.igor.commun.explorer.Eclairage.JOUR || lumiereCarte == work.igor.commun.explorer.Eclairage.AUBE)
+    val teinte = LocalTeinte.current
+    androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides if (carteClaire) teinte.surCarteClaire() else teinte.opaque()) {
     BoxWithConstraints(Modifier.fillMaxSize().carteIci(etat.carte.obstacles)) {
         vueCarte()
         // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
@@ -91,7 +98,8 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         }
         // Le guidage (équipe itinéraires, guidage : EcranGuidage.kt) ; un panneau ouvert passe par-dessus.
         if (guidage) {
-            EcranGuidage(etat, large, haut, Modifier.align(Alignment.BottomStart)) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
+            // Croquis 175, planche F : sur le téléphone, le bandeau de manœuvre est à 12 dp du haut.
+            EcranGuidage(etat, large, if (large) haut else Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 12.dp), Modifier.align(Alignment.BottomStart)) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
             // Un panneau ouvert à la main pendant le guidage reste ouvert : le zoom de jonction cadre à côté (ZoneCarte.kt).
             ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau).masqueLaCarte(etat.carte.obstacles, "feuille"), pied = piedPanneau(p, etat)) { ContenuPanneau(p, etat, ctx) } }
             return@BoxWithConstraints
@@ -120,8 +128,11 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     }
     // « Reprendre le trajet ? » de l'autoradio, quand Explorer y est ouvert (rien sur un téléphone).
     RepriseSurLaCarte()
+    }
     // « Arrêter le guidage ? » (Retour pendant le guidage), par-dessus tout, écran déporté compris.
-    if (confirme && guidage) ConfirmeArret(onContinuer = etat.guidage::continueLeGuidage, onArreter = etat::arreteLeGuidage)
+    if (confirme && guidage) androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides teinte.opaque()) {
+        ConfirmeArret(onContinuer = etat.guidage::continueLeGuidage, onArreter = etat::arreteLeGuidage)
+    }
     }
 }
 
