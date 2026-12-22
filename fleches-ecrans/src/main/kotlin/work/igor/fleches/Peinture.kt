@@ -136,14 +136,11 @@ fun DrawScope.peinsDessin(
                         }
                         is Forme.Fleche -> {
                             val c = encre(f.encre)
-                            if (trace < 1f) {
-                                // L'animation : l'axe se trace du pied vers la pointe (un seul trait), puis la forme pleine.
-                                drawPath(debut(trace(f.axe), trace), c, alpha = alpha, style = Stroke(f.trait.toFloat(), cap = StrokeCap.Butt, join = StrokeJoin.Round))
-                                continue
-                            }
-                            // Une seule forme opaque : le liseré (contour de la même forme, couleur de la tuile) dessous, puis le plein.
-                            if (f.lisere > 0 && fond.alpha > 0f) drawPath(trace(f.contour), fond, alpha = alpha, style = Stroke(f.lisere.toFloat(), join = StrokeJoin.Round))
-                            drawPath(trace(f.contour), c, alpha = alpha, style = Fill)
+                            // Au trait (croquis 172) : l'axe, bouts ronds, puis la pointe en chevron ouvert. Pendant
+                            // l'animation l'axe se trace du pied vers le bout ; la pointe n'apparaît qu'à la fin.
+                            val trait = Stroke(f.trait.toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            drawPath(debut(trace(f.axe), trace), c, alpha = alpha, style = trait)
+                            if (trace >= 1f && f.pointe.isNotEmpty()) drawPath(trace(f.pointe), c, alpha = alpha, style = trait)
                         }
                         is Forme.Pastille -> {
                             val centre = Offset(f.cx.toFloat(), f.cy.toFloat())
@@ -188,7 +185,7 @@ data class TeintesVoies(val fond: Color, val gris: Color, val trait: Color, val 
  * Peint la barre des voies [b] (mesures en dp) depuis ([x], [y]) : fond, compteurs « ‹ n » / « n › », une case par
  * voie (tireté entre les voies, trait plein aux bords), toutes les flèches d'une voie depuis le même pied, la
  * direction à suivre en [couleur] par-dessus (croquis 85) : chaque flèche est une forme pleine et opaque ; voie
- * conseillée : fond opaque (#2B3C3D pour le cyan) et filet de 3 dp en bas ; les autres flèches en gris opaque #77716A.
+ * conseillée : fond opaque plus lumineux, sans filet (croquis 172) ; les autres flèches en gris opaque #77716A.
  */
 fun DrawScope.peinsVoies(
     b: BarreVoies, x: Float, y: Float, couleur: Color, mesure: TextMeasurer?, police: FontFamily? = null, teintes: TeintesVoies = TeintesVoies.SOMBRE,
@@ -209,11 +206,11 @@ fun DrawScope.peinsVoies(
     }
     if (b.avant > 0) compteur("‹ ${b.avant}")
     val x0 = cx
-    val conseille = lerp(teintes.fond, couleur.copy(alpha = 1f), 0.16f)
+    val conseille = lerp(teintes.fond, couleur.copy(alpha = 1f), 0.22f)
     b.voies.forEachIndexed { i, l ->
         if (l.conseillee) {
+            // La voie à prendre : une case plus lumineuse, sans soulignement (retour du 22 déc.).
             drawRect(conseille, Offset(cx, y), Size(w, h))
-            drawRect(couleur, Offset(cx, y + h - 3 * k), Size(w, 3 * k))
         }
         // Les flèches posées dans la case (CaseVoie, en dp) : même taille de case et même trait pour toutes, une
         // marge constante, centrées tête comprise.

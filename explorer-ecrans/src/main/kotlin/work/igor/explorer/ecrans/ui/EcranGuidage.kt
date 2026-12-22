@@ -60,7 +60,7 @@ import work.igor.explorer.ecrans.etat.ConversionGuidage
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.commun.guidage.CodeVoies
 import work.igor.fleches.BarreDeVoies
-import work.igor.fleches.Manoeuvre
+import work.igor.fleches.ManoeuvreAnimee
 import work.igor.fleches.couleurDe
 import work.igor.commun.explorer.guidage.CouleursTrajet
 import work.igor.explorer.ecrans.etat.Panneau
@@ -229,6 +229,13 @@ private fun Carton(c: Color, onClick: (() -> Unit)? = null, contenu: @Composable
         verticalAlignment = Alignment.CenterVertically) { contenu() }
 }
 
+/** La manœuvre est-elle à 50 m ou moins ? Lu dans la distance affichée (« 40 m ») ; en kilomètres, non. */
+internal fun procheDe(distance: String): Boolean {
+    val t = distance.trim()
+    if (!t.endsWith(" m")) return false
+    return t.dropLast(2).trim().toIntOrNull()?.let { it <= 50 } ?: false
+}
+
 @Composable
 private fun Tuile(picto: String, c: Color, taille: Dp) =
     Box(Modifier.size(taille).clip(RoundedCornerShape(taille / 4)).background(Couleurs.teinte(c, 0.22f)), contentAlignment = Alignment.Center) { Picto(picto, c, taille * 0.62f) }
@@ -251,7 +258,12 @@ fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, chemin: Color = Cou
             val tuile = if (attente) Couleurs.teinte(c, 0.22f) else c
             Box(Modifier.size(62.dp).background(tuile, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                 if (attente) Picto(b.picto, c, 40.dp)
-                else Manoeuvre(b.picto, Couleurs.fond, 44.dp, fond = tuile, rang = b.rang, angle = b.angle, police = Barlow, plein = true)
+                // Comme sur l'autoradio (croquis 78) : à chaque nouvelle manœuvre le trait se trace du pied vers la
+                // pointe, et il luit une fois à 50 m. Rien en boucle, rien si Android demande des animations réduites.
+                else ManoeuvreAnimee(
+                    b.picto, Couleurs.fond, 44.dp, cle = b.cle.ifEmpty { b.picto + "|" + b.texte + "|" + b.rang + "|" + b.angle }, proche = procheDe(b.distance),
+                    fond = tuile, rang = b.rang, angle = b.angle, police = Barlow, plein = true,
+                )
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {

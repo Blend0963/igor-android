@@ -70,7 +70,7 @@ object CaseVoie {
         val b = boite(formes(bas, 0.0, 0.0))
         val dx = w / 2 - (b[0] + b[2]) / 2; val dy = h / 2 - (b[1] + b[3]) / 2
         return sens.zip(formes(bas, dx, dy)).map { (s, f) ->
-            s to Dessin(listOf(Forme.Fleche(f.second, f.first, trait, tete, lt)), largeur = w, hauteur = h)
+            s to Dessin(listOf(Forme.Fleche(f.second, f.first, trait, tete, lt, pointe = Fleches.chevron(f.first, tete, lt))), largeur = w, hauteur = h)
         }
     }
 

@@ -81,17 +81,21 @@ class FlechesTest {
         }
     }
 
-    @Test fun `la tete de manoeuvre fait 13 de long et 19 de large, le trait 6,5`() {
+    @Test fun `la tete de manoeuvre fait 9 de long et 18 de large, le trait 4,4 (croquis 172)`() {
         // Le rond-point aussi (croquis 125, Ra) : la tête de sa sortie est celle des virages.
         for (p in Pictos.NOUVEAUX.filter { it != Pictos.FERRY && !Pictos.estArrivee(it) && it != Pictos.ETAPE }) {
             val f = Fleches.dessin(p).formes.filterIsInstance<Forme.Fleche>().single()
-            assertEquals(p, 6.5, f.trait, 0.0); assertEquals(13.0, f.tete, 0.0); assertEquals(19.0, f.largeurTete, 0.0)
+            assertEquals(p, 4.4, f.trait, 0.0); assertEquals(9.0, f.tete, 0.0); assertEquals(18.0, f.largeurTete, 0.0)
             val (g, pointe, dr) = teteDe(f)
-            assertEquals(p, 19.0, dist(g, dr), 0.05)
-            assertEquals(p, 13.0, dist(pointe, Pair((g.first + dr.first) / 2, (g.second + dr.second) / 2)), 0.05)
-            // Le bord du trait juste au pied : 6,5 de large, le pied plat.
+            assertEquals(p, 18.0, dist(g, dr), 0.05)
+            assertEquals(p, 9.0, dist(pointe, Pair((g.first + dr.first) / 2, (g.second + dr.second) / 2)), 0.05)
             val pts = pointsDe(f.contour)
-            assertEquals(p, 6.5, dist(pts.first(), pts.last()), 0.05)
+            assertEquals(p, 4.4, dist(pts.first(), pts.last()), 0.05)
+            // La pointe peinte : un chevron ouvert de trois points, dont le sommet est le bout de l'axe (croquis 172, planche J).
+            val ch = pointsDe(f.pointe)
+            assertEquals(p, 3, ch.size)
+            assertEquals(p, 0.0, dist(ch[1], pointe), 0.05)
+            assertEquals(p, 18.0, dist(ch[0], ch[2]), 0.05)
         }
     }
 
@@ -100,8 +104,8 @@ class FlechesTest {
             val grand = Fleches.dessin(p)
             val petit = Fleches.dessin(p, simple = true)
             assertTrue(p, grand.formes.any { it is Forme.Fleche && it.encre == Encre.Chemin })
-            // En grand, le liseré de la couleur de la tuile ; en petit, pas de route quittée, le chemin plus épais.
-            if (p != Pictos.DEPART && p != Pictos.PEAGE) assertTrue(p, grand.formes.filterIsInstance<Forme.Fleche>().all { it.lisere > 0 })
+            // Plus de liseré (croquis 172) : rien ne se superpose ; en petit, pas de route quittée, le chemin plus épais.
+            assertTrue(p, grand.formes.filterIsInstance<Forme.Fleche>().all { it.lisere == 0.0 })
             if (p != Pictos.ROND_POINT && p != Pictos.PEAGE) assertFalse(p, petit.formes.any { it is Forme.Trait && it.encre == Encre.Contexte })
             assertTrue(p, petit.formes.any { it is Forme.Fleche && it.trait == Fleches.TRAIT_SIMPLE })
         }
@@ -184,20 +188,24 @@ class FlechesTest {
             // La tête entière : ses trois points dans la tuile (1,5 de marge), rien de rogné.
             val (g, pointe, dr) = teteDe(f)
             for (q in listOf(g, pointe, dr)) assertTrue("$rang $angle : $q", q.first in 1.5..46.5 && q.second in 1.5..46.5)
-            assertEquals("$rang $angle", 19.0, dist(g, dr), 0.05)
+            assertEquals("$rang $angle", Fleches.TETE_LARGEUR, dist(g, dr), 0.05)
             // Le chiffre en pastille, au coin opposé à la sortie : jamais sous la flèche.
             val p = d.formes.last() as Forme.Pastille
             assertEquals(rang.toString(), p.texte)
             assertTrue("$rang $angle : la pastille à un coin haut", p.cy < 0 && (p.cx < 0 || p.cx > 48))
             if (abs(pointe.first - 24) > 8) assertTrue("$rang $angle : pastille du côté opposé", (p.cx - 24) * (pointe.first - 24) < 0)
-            // Le petit anneau (rayon 7,5) poussé à l'opposé de la sortie, de petites branches grises.
+            // Le petit anneau (rayon 7) poussé à l'opposé de la sortie, de petites branches grises soudées à lui.
             val anneau = d.formes.filterIsInstance<Forme.Rond>().single()
-            assertEquals(7.5, anneau.r, 0.0); assertEquals(Encre.Contexte, anneau.encre)
+            assertEquals(7.0, anneau.r, 0.0); assertEquals(Encre.Contexte, anneau.encre)
+            // Retour du 22 déc. : la pointe ne se confond jamais avec l'anneau, ses coins en sont à 5 au moins.
+            val centre = Pair(anneau.cx, anneau.cy)
+            for (q in listOf(g, dr)) assertTrue("$rang $angle : la pointe trop près de l'anneau", dist(q, centre) >= anneau.r + 5)
             if (abs(pointe.first - 24) > 8) assertTrue("$rang $angle : anneau décalé", (anneau.cx - 24) * (pointe.first - 24) < 0)
             for (b in d.formes.filterIsInstance<Forme.Trait>()) {
                 assertEquals(Encre.Contexte, b.encre)
                 val (a, z) = pointsDe(b.d).let { it.first() to it.last() }
-                assertTrue("$rang $angle : petite branche", dist(a, z) <= 5.5)
+                assertTrue("$rang $angle : petite branche", dist(a, z) <= 7.01)
+                assertEquals("$rang $angle : la branche part de l'anneau", anneau.r, dist(a, centre), 0.05)
             }
         }
         // Le demi-tour : l'entrée et la sortie écartées, les deux têtes ne se touchent pas (la sortie redescend à gauche).
@@ -218,17 +226,24 @@ class FlechesTest {
         assertEquals(Fleches.TRAIT_SIMPLE, petit.formes.filterIsInstance<Forme.Fleche>().single().trait, 0.0)
     }
 
-    @Test fun `sortie et insertion simples - deux bords gris, aucun pointille (croquis 125)`() {
-        for (p in listOf(Pictos.SORTIE_DROITE, Pictos.SORTIE_GAUCHE, Pictos.INSERTION_DROITE, Pictos.INSERTION_GAUCHE)) {
+    @Test fun `la route non prise est un seul trait continu depuis le bas, sous la fleche (croquis 172)`() {
+        // Retour du 22 déc. : pas de trou, pas de raccord, pas de superposition visible. Un seul trait gris opaque, de la
+        // largeur du chemin, qui part du bas de la tuile et se peint avant la flèche ; plus aucun tireté.
+        for (p in listOf(Pictos.LEGER_DROITE, Pictos.TOURNER_DROITE, Pictos.FORT_DROITE, Pictos.SORTIE_DROITE, Pictos.INSERTION_DROITE, Pictos.FOURCHE_DROITE, Pictos.FIN_DE_VOIE)) {
             val d = Fleches.dessin(p)
             assertTrue(p, d.formes.none { it is Forme.Trait && it.tirets })
-            val bords = d.formes.filterIsInstance<Forme.Trait>()
-            assertEquals(p, 1, bords.size)
-            assertEquals(p, Encre.Contexte, bords.single().encre); assertEquals(p, 3.0, bords.single().largeur, 0.0)
-            assertEquals(p, 2, bords.single().d.count { it == 'M' })
+            val gris = d.formes.filterIsInstance<Forme.Trait>()
+            assertEquals(p, 1, gris.size)
+            assertEquals(p, Encre.Contexte, gris.single().encre); assertEquals(p, Fleches.TRAIT, gris.single().largeur, 0.0)
+            val fleche = d.formes.filterIsInstance<Forme.Fleche>().single()
+            assertTrue(p, d.formes.indexOf(gris.single()) < d.formes.indexOf(fleche))
+            val pied = pointsDe(gris.single().d).first()
+            assertTrue(p, pied.second >= 42.0)
+            // Hors insertion (la route rejointe est une autre voie), le gris part du pied même de la flèche.
+            if (p != Pictos.INSERTION_DROITE) assertEquals(p, pointsDe(fleche.axe).first(), pied)
         }
-        // La fin de voie garde son tireté (elle ne change pas).
-        assertTrue(Fleches.dessin(Pictos.FIN_DE_VOIE).formes.any { it is Forme.Trait && it.tirets })
+        assertEquals(0xFF, (Encre.Contexte.argb!! shr 24).toInt())
+        assertEquals(work.igor.commun.theme.ThemeIgor.ROUTE_NON_PRISE, Encre.Contexte.argb)
     }
 
     @Test fun `les fleches de voie tiennent dans leur case 32 x 36, partent du meme pied`() {
