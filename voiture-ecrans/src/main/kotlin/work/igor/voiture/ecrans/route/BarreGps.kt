@@ -89,10 +89,7 @@ internal object TracesRoute {
 /** Un pictogramme tracé (grille de 24). */
 @Composable
 internal fun PictoTrace(trace: String, couleur: Color = Couleurs.pale, taille: Dp = 22.dp, modifier: Modifier = Modifier) {
-    val chemin = remember(trace) { PathParser().parsePathString(trace).toPath() }
-    Canvas(modifier.size(taille)) {
-        scale(size.minDimension / 24f, pivot = Offset.Zero) { drawPath(chemin, couleur) }
-    }
+    work.igor.voiture.ecrans.PictoDeTrace(trace, couleur, taille, modifier)
 }
 
 object TailleBarreGps {

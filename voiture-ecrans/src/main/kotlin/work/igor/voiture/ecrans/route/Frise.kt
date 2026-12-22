@@ -240,8 +240,5 @@ object Traces {
 /** Un pictogramme d'un tracé 24 × 24 (comme [work.igor.voiture.ecrans.Picto], pour les tracés propres à la route). */
 @Composable
 internal fun Pictogramme(trace: String, couleur: Color, taille: Int, modifier: Modifier = Modifier) {
-    val chemin = remember(trace) { PathParser().parsePathString(trace).toPath() }
-    Canvas(modifier.size(taille.dp)) {
-        scale(size.minDimension / 24f, pivot = Offset.Zero) { drawPath(chemin, couleur) }
-    }
+    work.igor.voiture.ecrans.PictoDeTrace(trace, couleur, taille.dp, modifier)
 }

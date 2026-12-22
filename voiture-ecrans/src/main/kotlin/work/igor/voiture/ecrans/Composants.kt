@@ -154,9 +154,35 @@ fun Oeil(taille: Dp = 26.dp, modifier: Modifier = Modifier) {
 
 @Composable
 fun Picto(i: Icone, couleur: Color = Couleurs.pale, taille: Dp = 22.dp, modifier: Modifier = Modifier) {
-    val trace = remember(i) { PathParser().parsePathString(i.trace).toPath() }
+    PictoDeTrace(i.trace, couleur, taille, modifier)
+}
+
+/** Le pictogramme d'application que dessine un tracé plein d'origine (pour retrouver son dessin au trait). */
+private val NOM_DU_TRACE: Map<String, String> by lazy {
+    val r = work.igor.voiture.ecrans.route.TracesRoute
+    Icone.entries.associate { it.trace to it.name } + mapOf(
+        r.CHERCHER to "Route.CHERCHER", r.MAISON to "Route.MAISON", r.POMPE to "Route.POMPE", r.ETAPE to "Route.ETAPE", r.ROUTE to "Route.ROUTE",
+        r.VOIX to "Route.VOIX", r.STOP to "Route.STOP", r.MICRO to "Route.MICRO", r.EFFACER to "Route.EFFACER", r.PLUIE to "Route.PLUIE",
+    ) + work.igor.voiture.ecrans.igor.TraceIgor.entries.associate { it.trace to "Igor." + it.name }
+}
+
+/**
+ * Un pictogramme d'un tracé 24 × 24. Si ce tracé est celui d'un pictogramme dont le croquis 172 donne le dessin au trait
+ * ([IconesTrait]), c'est ce dessin qui est peint (trait de 1,9, bouts ronds) ; sinon le tracé plein, tel quel.
+ */
+@Composable
+fun PictoDeTrace(trace: String, couleur: Color, taille: Dp, modifier: Modifier = Modifier) {
+    val auTrait = remember(trace) { NOM_DU_TRACE[trace]?.let { IconesTrait.TRACES[it] } }
+    val chemin = remember(trace) { PathParser().parsePathString(auTrait?.trait?.ifEmpty { "M0 0" } ?: trace).toPath() }
+    val plein = remember(trace) { auTrait?.plein?.takeIf { it.isNotEmpty() }?.let { PathParser().parsePathString(it).toPath() } }
     Canvas(modifier.size(taille)) {
-        scale(size.minDimension / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawPath(trace, couleur) }
+        scale(size.minDimension / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+            if (auTrait == null) drawPath(chemin, couleur)
+            else {
+                drawPath(chemin, couleur, style = androidx.compose.ui.graphics.drawscope.Stroke(IconesTrait.LARGEUR, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                if (plein != null) drawPath(plein, couleur)
+            }
+        }
     }
 }
 

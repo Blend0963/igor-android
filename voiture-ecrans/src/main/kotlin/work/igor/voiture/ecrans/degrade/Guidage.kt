@@ -47,8 +47,7 @@ import work.igor.voiture.guidage.VueInterrompu
 /** Un tracé 24 × 24 (voir [Fleches]). */
 @Composable
 internal fun Trace(trace: String, couleur: Color, taille: Dp, modifier: Modifier = Modifier) {
-    val p = remember(trace) { PathParser().parsePathString(trace).toPath() }
-    Canvas(modifier.size(taille)) { scale(size.minDimension / 24f, pivot = Offset.Zero) { drawPath(p, couleur) } }
+    work.igor.voiture.ecrans.PictoDeTrace(trace, couleur, taille, modifier)
 }
 
 /** Un bouton large de la colonne (60 de haut sur la planche : 48 dp au moins sur l'écran le plus serré). */
