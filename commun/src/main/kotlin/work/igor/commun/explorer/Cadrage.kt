@@ -11,7 +11,14 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 /** La place prise par l'interface sur chaque bord de la carte (dp) : le tracé est cadré dans ce qui reste. */
-data class MargesCadre(val haut: Int, val droite: Int, val bas: Int, val gauche: Int) {
+data class MargesCadre(
+    val haut: Int, val droite: Int, val bas: Int, val gauche: Int,
+    /**
+     * Déjà ajustées à l'écran par qui les donne (RechercheSurCarte.marges) : [Cadrage.camera] les prend telles
+     * quelles, sans les réduire. Un panneau qui couvre la carte ne se rogne pas : une épingle finirait dessous.
+     */
+    val tenues: Boolean = false,
+) {
     constructor(tout: Int) : this(tout, tout, tout, tout)
 }
 
@@ -92,6 +99,7 @@ object Cadrage {
     private data class Boite(val x0: Double, val x1: Double, val y0: Double, val y1: Double)
 
     private fun reduites(m: MargesCadre, l: Double, h: Double): MargesCadre {
+        if (m.tenues) return m
         fun r(a: Int, b: Int, cote: Double): Pair<Int, Int> {
             val libre = cote * 0.4
             if (cote - a - b >= libre) return a to b

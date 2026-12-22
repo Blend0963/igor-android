@@ -53,6 +53,8 @@ class EtatRecherche {
      * la liste reste sous la saisie. Écrire, effacer ou « Déplier » la rouvre en entier.
      */
     val repliee = MutableStateFlow(false)
+    /** Le numéro de la saisie : chaque frappe (et la croix) l'augmente ; une recherche partie avant est abandonnée. */
+    @Volatile var saisie: Int = 0; internal set
     /** Favoris touché : la liste des lieux gardés à la place des résultats. */
     val favorisOuverts = MutableStateFlow(false)
     /** Maison ou Travail à définir (12 décembre) : le premier lieu choisi (un résultat, la carte touchée) le devient. */
@@ -161,6 +163,7 @@ class EtatChercher {
 /** La saisie : le moteur cherche 600 ms après la dernière frappe, dès 3 caractères. */
 fun ExplorerEtat.ecrit(texte: String) {
     recherche.texte.value = texte.take(200)
+    recherche.saisie++
     recherche.categorie.value = null
     recherche.genre.value = null
     recherche.lieuxCategorie.value = emptyList()
@@ -179,7 +182,8 @@ fun ExplorerEtat.ecrit(texte: String) {
 fun ExplorerEtat.chercheMaintenant() {
     val texte = recherche.texte.value
     if (texte.isBlank()) return
-    if (work.igor.commun.explorer.RechercheSurCarte.decide(texte, null) is work.igor.commun.explorer.RechercheSurCarte.DesLieux) recherche.repliee.value = true
+    // Pendant un guidage la carte suit la voiture : rien à cadrer, la feuille reste entière.
+    if (!guidage.actif.value && work.igor.commun.explorer.RechercheSurCarte.decide(texte, null) is work.igor.commun.explorer.RechercheSurCarte.DesLieux) recherche.repliee.value = true
     chercher.demande(DemandeChercher.Cherche(texte, valide = true))
 }
 

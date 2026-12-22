@@ -59,24 +59,52 @@ object RechercheSurCarte {
     /** Ce qui couvre le bas de la carte quand on montre : la fiche d'un lieu, ou la liste repliée. */
     enum class Dessous(val part: Double) { FICHE(0.6), LISTE(PART_REPLIEE) }
 
-    /** La feuille de la recherche repliée : cette part de la hauteur de l'écran, au plus (téléphone ; sur un écran large elle est à gauche et ne cache pas la carte). */
+    /** La feuille de la recherche repliée : cette part de la hauteur de l'écran, au plus (quand la feuille est en bas). */
     const val PART_REPLIEE = 0.36
-    /** Au-delà de cette largeur (dp), l'écran est large (autoradio, tablette) : la feuille tient à gauche. */
-    const val LARGE_DP = 600
+    /** La feuille d'un écran large (dp), et l'air entre elle et ce que l'on montre. */
     private const val FEUILLE_LARGE_DP = 560
+    private const val AIR_DP = 16
     private const val BARRE_DU_BAS_DP = 78
-    /** La barre de recherche (14 + 56 dp et un peu d'air), et la hauteur d'une épingle : elle dépasse au-dessus de son lieu. */
-    private const val RECHERCHE_DP = 96 + 34
+    /** Le bas de la barre de recherche (14 + 56 dp), un peu d'air, et la hauteur d'une épingle : elle dépasse au-dessus de son lieu. */
+    private const val BAS_RECHERCHE_DP = 70
+    private const val EPINGLE_DP = 34
+    private const val HAUT_DP = BAS_RECHERCHE_DP + 26 + EPINGLE_DP
     private const val BOUTONS_DP = 74
+    /** La largeur de carte qu'il faut garder à droite d'une feuille posée à gauche pour y montrer quelque chose. */
+    private const val LARGEUR_UTILE_DP = 200
+
+    /**
+     * La feuille est-elle à côté de ce que l'on montre (à gauche, sur l'autoradio : 853 et 1024 dp), ou dessus, en bas
+     * (un téléphone) ? Entre 601 et 849 dp (pliant, tablette étroite, téléphone couché) l'écran est « large », mais
+     * une feuille de 560 dp à gauche ne laisserait presque rien : on montre au-dessus d'elle, comme sur un téléphone.
+     */
+    fun feuilleACote(largeur: Int): Boolean = largeur - FEUILLE_LARGE_DP - AIR_DP - BOUTONS_DP >= LARGEUR_UTILE_DP
 
     /**
      * La place que l'interface prend autour de la carte de [largeur] × [hauteur] dp : la barre de recherche en haut, les
-     * boutons à droite, la barre du bas, et la feuille (en bas sur un téléphone, à gauche sur un écran large). La
-     * hauteur de la feuille est estimée (sa part de l'écran) : elle n'est pas encore à l'écran quand la carte part.
+     * boutons à droite, la barre du bas, et la feuille (en bas, ou à gauche : [feuilleACote]). [feuilleDp] : la hauteur
+     * réelle de la feuille quand elle est connue ; sinon elle est estimée (sa part de l'écran : elle n'est pas encore
+     * là quand la carte part).
+     *
+     * Le côté de la feuille n'est jamais rogné (rien ne doit finir dessous) : quand la place manque, c'est le haut qui
+     * cède — la hauteur de l'épingle, puis l'air sous la barre de recherche, puis la barre elle-même. Les marges
+     * rendues sont [MargesCadre.tenues] : le cadrage les prend telles quelles.
      */
-    fun marges(largeur: Int, hauteur: Int, dessous: Dessous): MargesCadre =
-        if (largeur > LARGE_DP) MargesCadre(haut = 32 + 34, droite = BOUTONS_DP, bas = BARRE_DU_BAS_DP + 16, gauche = FEUILLE_LARGE_DP + 16)
-        else MargesCadre(haut = RECHERCHE_DP, droite = BOUTONS_DP, bas = BARRE_DU_BAS_DP + (hauteur * dessous.part).toInt() + 16, gauche = 24)
+    fun marges(largeur: Int, hauteur: Int, dessous: Dessous, feuilleDp: Int? = null): MargesCadre {
+        if (feuilleACote(largeur)) return MargesCadre(haut = 32 + EPINGLE_DP, droite = BOUTONS_DP, bas = BARRE_DU_BAS_DP + AIR_DP, gauche = FEUILLE_LARGE_DP + AIR_DP, tenues = true)
+        val feuille = BARRE_DU_BAS_DP + (feuilleDp ?: (hauteur * dessous.part).toInt())
+        var bas = feuille + AIR_DP
+        val haut = when {
+            hauteur - bas - HAUT_DP >= 3 * EPINGLE_DP -> HAUT_DP
+            hauteur - bas - (BAS_RECHERCHE_DP + EPINGLE_DP) >= 2 * EPINGLE_DP -> BAS_RECHERCHE_DP + EPINGLE_DP
+            hauteur - bas - BAS_RECHERCHE_DP >= PLACE_MIN_DP -> BAS_RECHERCHE_DP
+            // Presque rien entre la barre de recherche et la feuille : juste au-dessus de la feuille.
+            else -> { bas = feuille; maxOf(0, hauteur - feuille - 2 * PRES_DP) }
+        }
+        return MargesCadre(haut = haut, droite = BOUTONS_DP, bas = bas, gauche = 24, tenues = true)
+    }
+    private const val PLACE_MIN_DP = 40
+    private const val PRES_DP = 8
 
     /** La caméra qui pose [point] au milieu de la place libre, au [zoom] donné ; [cap] : ce que la carte a en haut (0 : le nord). */
     fun camera(point: PointGeo, zoom: Double, largeur: Int, hauteur: Int, marges: MargesCadre, cap: Double = 0.0): Cadrage.Camera =

@@ -110,25 +110,89 @@ class RechercheSurCarteTest {
         }
     }
 
-    @Test fun `une liste est cadree sur tous ses lieux, dans la place libre`() {
-        val lieux = (0 until 8).map { PointGeo(orleans.lat + (it - 4) * 0.002, orleans.lon + (it % 3 - 1) * 0.004) }
-        val pts = RechercheSurCarte.aCadrer(lieux, orleans)
-        assertEquals(lieux.toSet(), pts.toSet())
-        val m = RechercheSurCarte.marges(412, 892, RechercheSurCarte.Dessous.LISTE)
-        val cam = Cadrage.camera(pts, 412.0, 892.0, m)!!
-        pts.forEach { p ->
-            val (x, y) = Cadrage.projette(p, cam, 412.0, 892.0)!!
-            // À quelques dp près : Cadrage rogne des marges qui laisseraient moins de 40 % de l'écran.
-            assertTrue(x >= m.gauche - 0.5 && x <= 412 - m.droite + 0.5)
-            assertTrue("y=$y", y >= m.haut - 12 && y <= 892 - m.bas + 12)
+    /** Des lieux étalés dans tous les sens autour d'Orléans (de quelques centaines de mètres à 2 km). */
+    private fun etales(n: Int = 9, pasLat: Double = 0.003, pasLon: Double = 0.006) =
+        (0 until n).map { PointGeo(orleans.lat + (it - n / 2) * pasLat * (if (it % 2 == 0) 1 else -1), orleans.lon + (it - n / 2) * pasLon) }
+
+    /** Téléphones (640 à 892 dp de haut), pliant, tablette étroite, téléphone couché, et les deux autoradios. */
+    private val ecrans = listOf(
+        412 to 892, 393 to 851, 400 to 800, 360 to 760, 360 to 640,
+        601 to 900, 620 to 800, 650 to 900, 650 to 360, 780 to 360,
+        853 to 480, 1024 to 600,
+    )
+
+    @Test fun `une liste est cadree sur tous ses lieux - aucune epingle sous le panneau, sur aucun ecran`() {
+        for (lieux in listOf(etales(), etales(9, 0.0002, 0.012), etales(9, 0.01, 0.0002), etales(3))) {
+            val pts = RechercheSurCarte.aCadrer(lieux, orleans)
+            for ((l, h) in ecrans) {
+                val m = RechercheSurCarte.marges(l, h, RechercheSurCarte.Dessous.LISTE)
+                val cam = Cadrage.camera(pts, l.toDouble(), h.toDouble(), m)!!
+                // Les marges de la recherche sont prises telles quelles : le côté du panneau n'est jamais rogné.
+                assertTrue("$l×$h", m.tenues)
+                assertTrue("$l×$h : $m", l - m.gauche - m.droite >= 40 && h - m.haut - m.bas >= 40)
+                pts.forEach { p ->
+                    val (x, y) = Cadrage.projette(p, cam, l.toDouble(), h.toDouble())!!
+                    assertTrue("$l×$h x=$x", x >= m.gauche - 0.5 && x <= l - m.droite + 0.5)
+                    assertTrue("$l×$h y=$y", y >= m.haut - 0.5 && y <= h - m.bas + 0.5)
+                    if (RechercheSurCarte.feuilleACote(l)) assertTrue("$l×$h : sous la feuille de gauche, x=$x", x >= 560 + 16 - 0.5)
+                    else assertTrue("$l×$h : sous la feuille repliée, y=$y", y <= h - 78 - h * RechercheSurCarte.PART_REPLIEE + 0.5)
+                }
+            }
         }
     }
 
-    @Test fun `un seul lieu dans la liste - une rue et ses abords, pas le zoom maximal`() {
+    @Test fun `la feuille n'est a cote que s'il reste une largeur utile - sinon comme un telephone`() {
+        // 601 à 650 dp (pliant, tablette étroite, téléphone couché) : une feuille de 560 dp à gauche ne laisserait rien.
+        for (l in listOf(360, 412, 600, 601, 620, 650, 780, 849)) assertTrue("$l", !RechercheSurCarte.feuilleACote(l))
+        for (l in listOf(853, 1024, 1280)) assertTrue("$l", RechercheSurCarte.feuilleACote(l))
+        val m = RechercheSurCarte.marges(620, 800, RechercheSurCarte.Dessous.LISTE)
+        assertTrue(m.gauche < 100 && m.bas > 78 + 800 * RechercheSurCarte.PART_REPLIEE)
+        // Le lieu montré aussi : au-dessus de la fiche, pas derrière.
+        for ((l, h) in listOf(601 to 900, 650 to 900, 620 to 800)) {
+            val f = RechercheSurCarte.marges(l, h, RechercheSurCarte.Dessous.FICHE)
+            val (x, y) = Cadrage.projette(orleans, RechercheSurCarte.camera(orleans, 16.0, l, h, f), l.toDouble(), h.toDouble())!!
+            assertTrue("$l×$h x=$x", x > 24 && x < l - 74)
+            assertTrue("$l×$h y=$y", y > 70 && y < h - 78 - h * 0.6)
+        }
+    }
+
+    @Test fun `fiche longue (jusqu'a 0,8 de l'ecran) - le point reste dans la place vraiment libre`() {
+        for ((l, h) in listOf(412 to 892, 393 to 851, 400 to 800, 620 to 900)) {
+            for (part in listOf(0.3, 0.45, 0.6, 0.7, 0.8)) {
+                val feuille = (h * part).toInt()
+                val m = RechercheSurCarte.marges(l, h, RechercheSurCarte.Dessous.FICHE, feuilleDp = feuille)
+                val (x, y) = Cadrage.projette(orleans, RechercheSurCarte.camera(orleans, 16.0, l, h, m), l.toDouble(), h.toDouble())!!
+                // Entre le bas de la barre de recherche (70 dp) et le haut de la fiche.
+                assertTrue("$l×$h part $part : y=$y, fiche à ${h - 78 - feuille}", y > 70 && y < h - 78 - feuille)
+                assertTrue(x > 24 && x < l - 74)
+            }
+        }
+        // La hauteur réelle remplace l'estimation : une fiche courte laisse le lieu plus bas, une longue le remonte.
+        val courte = RechercheSurCarte.marges(412, 892, RechercheSurCarte.Dessous.FICHE, feuilleDp = 250)
+        val longue = RechercheSurCarte.marges(412, 892, RechercheSurCarte.Dessous.FICHE, feuilleDp = 700)
+        assertTrue(courte.bas < RechercheSurCarte.marges(412, 892, RechercheSurCarte.Dessous.FICHE).bas)
+        assertTrue(longue.bas > courte.bas)
+        // Sur un écran large la feuille est à côté : sa hauteur ne change rien.
+        assertEquals(RechercheSurCarte.marges(1024, 600, RechercheSurCarte.Dessous.FICHE), RechercheSurCarte.marges(1024, 600, RechercheSurCarte.Dessous.FICHE, feuilleDp = 480))
+    }
+
+    @Test fun `des marges tenues ne sont pas rognees par le cadrage, les autres le sont comme avant`() {
+        val pts = etales()
+        val libres = MargesCadre(haut = 130, droite = 74, bas = 400, gauche = 24)
+        val tenues = libres.copy(tenues = true)
+        val a = Cadrage.camera(pts, 412.0, 700.0, libres)!!
+        val b = Cadrage.camera(pts, 412.0, 700.0, tenues)!!
+        // 700 − 130 − 400 = 170 dp, moins que 40 % : sans « tenues » les marges sont réduites, et un lieu passe dessous.
+        assertTrue(pts.any { Cadrage.projette(it, a, 412.0, 700.0)!!.second > 700 - 400 + 0.5 })
+        assertTrue(pts.all { Cadrage.projette(it, b, 412.0, 700.0)!!.second <= 700 - 400 + 0.5 })
+    }
+
+    @Test fun `un seul lieu dans la liste - on s'en approche au plus pres, sans depasser le zoom d'une rue`() {
         val pts = RechercheSurCarte.aCadrer(listOf(orleans), PointGeo(47.95, 1.95))
         assertEquals(listOf(orleans), pts)
         val cam = Cadrage.camera(pts, 412.0, 892.0, RechercheSurCarte.marges(412, 892, RechercheSurCarte.Dessous.LISTE))!!
         assertEquals(Cadrage.ZOOM_MAX, cam.zoom, 1e-9)
+        assertEquals(16.0, Cadrage.ZOOM_MAX, 0.0)
     }
 
     @Test fun `un resultat tres eloigne ne fait pas dezoomer sur le pays - il reste dans la liste`() {

@@ -1064,4 +1064,138 @@ class ChercherEtatTest {
         assertFalse(b.e.recherche.repliee.value)
         assertNull(b.carte.margesCadre)
     }
+    // --- troisième contrôle (22 décembre) : les courses, le guidage, la fiche longue ---
+
+    @Test fun `the cross while a search by name is loading cancels it - nothing fills the list afterwards`() = runTest {
+        val b = banc(relais = { GeoRechercheLente(it) })
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[$orleansJson]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.ecrit("Orléans"); b.e.chercheMaintenant(); advanceTimeBy(300); runCurrent()
+        assertTrue(b.e.recherche.enCours.value)
+        b.e.ecrit(""); advanceTimeBy(5_000); runCurrent()
+        assertTrue(b.e.recherche.resultats.value.isEmpty())
+        assertNull(b.e.recherche.message.value)
+        assertNull(b.e.recherche.montre.value)
+        assertFalse("recentre" in b.carte.journal)
+        assertEquals(Panneau.RECHERCHE, b.e.panneaux.ouvert.value)
+        assertTrue(b.carte.points[Couche.CATEGORIES].orEmpty().isEmpty())
+        // La même chose retapée après la croix : une nouvelle recherche, qui aboutit.
+        b.e.ecrit("Orléans"); b.e.chercheMaintenant(); advanceTimeBy(5_000); runCurrent()
+        assertEquals(1, b.e.recherche.resultats.value.size)
+        assertTrue("recentre" in b.carte.journal)
+    }
+
+    @Test fun `Enter on a kind with nothing in the area - said, the sheet unfolds, the map does not move`() = runTest {
+        val b = banc(position = null)
+        b.igorGeoReel()
+        b.carte.lieuxDuMoteur = emptyList()
+        b.e.carte.cameraBougee(CameraCarte(lyon, 15.0, 0.0, 0.0), true)
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.ecrit("boulangerie"); b.e.chercheMaintenant(); advanceTimeBy(60_000); runCurrent()
+        assertFalse(b.e.recherche.enCours.value)
+        assertTrue(b.e.recherche.message.value != null)
+        assertFalse(b.e.recherche.repliee.value)
+        assertFalse(b.carte.journal.any { it == "recentre" || it.startsWith("cadre") })
+    }
+
+    @Test fun `Enter while the same kind is already being searched - one search, framed for the folded sheet at the end`() = runTest {
+        val b = banc(position = null, relais = { GeoLent(it, 3_000) })
+        b.geo.reponses["places/near"] = { """{"ok":true,"library":"empty","places":[]}""" }
+        b.geo.reponses["places/box"] = { """{"ok":true,"places":[]}""" }
+        b.geo.reponses["call/car_pois"] = { """{"ok":false,"error":"pas de clé TomTom"}""" }
+        fun boulangerie(i: Int) = Lieu("mbx:b$i", PointGeo(lyon.lat + i * 0.002, lyon.lon + (i % 2) * 0.003), "bakery", "bakery", "Boulangerie $i", 3)
+        b.carte.lieuxDuMoteur = (1..6).map(::boulangerie)
+        b.e.carte.cameraBougee(CameraCarte(lyon, 12.0, 0.0, 0.0), true)
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        // La frappe lance la recherche (600 ms) ; Entrée arrive pendant qu'igor-geo répond.
+        b.e.ecrit("boulangerie"); advanceTimeBy(700); runCurrent()
+        assertTrue(b.e.recherche.enCours.value)
+        val avant = b.carte.demandesAutour.size
+        b.e.chercheMaintenant(); runCurrent()
+        assertTrue(b.e.recherche.repliee.value)
+        advanceTimeBy(10_000); runCurrent()
+        assertFalse(b.e.recherche.enCours.value)
+        assertEquals(avant, b.carte.demandesAutour.size)
+        // Le cadrage se décide quand on cadre : la feuille est repliée, la carte se cadre dans la place qu'elle laisse.
+        assertEquals(work.igor.commun.explorer.RechercheSurCarte.marges(400, 800, work.igor.commun.explorer.RechercheSurCarte.Dessous.LISTE), b.carte.margesCadre)
+        assertEquals(6, b.carte.cadre.size)
+    }
+
+    @Test fun `unfolded while loading - the map is not framed for a folded sheet that no longer is`() = runTest {
+        val b = banc(position = null, relais = { GeoLent(it, 3_000) })
+        b.geo.reponses["places/near"] = { """{"ok":true,"library":"empty","places":[]}""" }
+        b.geo.reponses["places/box"] = { """{"ok":true,"places":[]}""" }
+        b.geo.reponses["call/car_pois"] = { """{"ok":false,"error":"pas de clé TomTom"}""" }
+        b.carte.lieuxDuMoteur = (1..5).map { pharmacie("$it", it * 100.0) }
+        b.e.carte.cameraBougee(CameraCarte(lyon, 15.0, 0.0, 0.0), true)
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.ecrit("pharmacie"); b.e.chercheMaintenant(); runCurrent()
+        assertTrue(b.e.recherche.repliee.value)
+        advanceTimeBy(500); b.e.deplieRecherche()
+        advanceTimeBy(10_000); runCurrent()
+        assertEquals(5, b.carte.points[Couche.CATEGORIES]!!.size)
+        assertNull(b.carte.margesCadre)
+    }
+
+    @Test fun `during guidance a search never takes the camera off the vehicle - pins and list only`() = runTest {
+        val b = banc(position = null)
+        b.igorGeoReel()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[$orleansJson]}""" }
+        fun boulangerie(i: Int) = Lieu("mbx:b$i", PointGeo(lyon.lat + i * 0.02, lyon.lon + i * 0.03), "bakery", "bakery", "Boulangerie $i", 3)
+        b.carte.lieuxDuMoteur = (1..6).map(::boulangerie)
+        b.e.carte.cameraBougee(CameraCarte(lyon, 16.0, 0.0, 0.0), false)
+        b.e.guidage.actif.value = true
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        // Un genre : les épingles et la liste, la feuille entière (rien à cadrer), la carte suit toujours la voiture.
+        b.e.ecrit("boulangerie"); b.e.chercheMaintenant(); advanceTimeBy(60_000); runCurrent()
+        assertTrue(b.carte.points[Couche.CATEGORIES]!!.isNotEmpty())
+        assertTrue(b.e.recherche.lieuxCategorie.value.isNotEmpty())
+        assertFalse(b.e.recherche.repliee.value)
+        assertFalse(b.carte.journal.toString(), b.carte.journal.any { it == "recentre" || it.startsWith("cadre") })
+        // Un lieu précis : son épingle et sa fiche, sans déplacer la carte.
+        b.e.ecrit("Orléans"); b.e.chercheMaintenant(); runCurrent()
+        assertEquals(Panneau.LIEU, b.e.panneaux.ouvert.value)
+        assertEquals(PointGeo(47.9029, 1.9093), b.carte.points[Couche.CATEGORIES]!!.single().position)
+        // La fiche mesurée ne déplace rien non plus.
+        b.e.panneaux.hauteurFeuille.value = 640; runCurrent()
+        assertFalse(b.carte.journal.toString(), b.carte.journal.any { it == "recentre" || it.startsWith("cadre") })
+        // Une tuile touchée pendant le guidage : pareil.
+        b.e.panneaux.retour(); b.e.ecrit(""); b.e.ouvreCategorie(Categorie.PHARMACIES); advanceTimeBy(60_000); runCurrent()
+        assertFalse(b.carte.journal.toString(), b.carte.journal.any { it == "recentre" || it.startsWith("cadre") })
+    }
+
+    @Test fun `a long card - once measured, the place is put back in what is really free, unless the finger moved the map`() = runTest {
+        val b = banc()
+        b.geo.reponses["call/car_search"] = { """{"ok":true,"results":[$orleansJson]}""" }
+        b.e.panneaux.ouvre(Panneau.RECHERCHE)
+        b.e.panneaux.hauteurFeuille.value = 640 // la feuille de la recherche, pas encore la fiche
+        b.e.ecrit("Orléans"); b.e.chercheMaintenant(); runCurrent()
+        val estime = b.carte.centre!!
+        assertEquals(1, b.carte.journal.count { it == "recentre" })
+        // La fiche d'une ville, courte : le lieu redescend un peu (la caméra vise moins au sud).
+        b.e.panneaux.hauteurFeuille.value = 300; runCurrent()
+        assertEquals(2, b.carte.journal.count { it == "recentre" })
+        assertTrue(b.carte.centre!!.lat > estime.lat && b.carte.centre!!.lat < 47.9029)
+        // Elle s'allonge (ses informations arrivent) jusqu'à 0,8 de l'écran : le lieu remonte au-dessus d'elle.
+        b.e.panneaux.hauteurFeuille.value = 640; runCurrent()
+        assertEquals(3, b.carte.journal.count { it == "recentre" })
+        val cam = work.igor.commun.explorer.Cadrage.Camera(b.carte.centre!!, b.carte.zoomRecentre!!)
+        val (_, y) = work.igor.commun.explorer.Cadrage.projette(PointGeo(47.9029, 1.9093), cam, 400.0, 800.0)!!
+        assertTrue("y=$y", y > 70 && y < 800 - 78 - 640)
+        // Quelques dp de différence ne déplacent pas la carte.
+        b.e.panneaux.hauteurFeuille.value = 634; runCurrent()
+        assertEquals(3, b.carte.journal.count { it == "recentre" })
+        // Le doigt a déplacé la carte : on ne la reprend plus.
+        b.e.carte.cameraBougee(CameraCarte(PointGeo(47.95, 1.95), 12.0, 0.0, 0.0), true)
+        b.e.panneaux.hauteurFeuille.value = 300; runCurrent()
+        assertEquals(3, b.carte.journal.count { it == "recentre" })
+    }
+}
+
+/** Le même igor-geo, mais la recherche par nom (car_search) répond après [attente] ms. */
+class GeoRechercheLente(private val g: GeoFactice, var attente: Long = 2_000) : Geo by g {
+    override suspend fun appel(service: String, donnees: JsonObject): JsonObject {
+        if (service == "car_search") kotlinx.coroutines.delay(attente)
+        return g.appel(service, donnees)
+    }
 }
