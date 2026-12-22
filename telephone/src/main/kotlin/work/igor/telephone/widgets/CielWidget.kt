@@ -1,5 +1,6 @@
 package work.igor.telephone.widgets
 
+import work.igor.commun.theme.ThemeIgor
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -14,8 +15,8 @@ import kotlin.math.sin
  * nuage pâle, pluie cyan ; la lune est découpée dans la couleur du [fond].
  */
 object CielWidget {
-    private const val AMBRE = 0xFFE2A94A.toInt()
-    private const val CYAN = 0xFF59D0E0.toInt()
+    private const val AMBRE = ThemeIgor.AMBRE.toInt()
+    private const val CYAN = ThemeIgor.SARCELLE.toInt()
 
     /** Dessine [sorte] dans le carré de côté [w] dont le coin haut gauche est ([x], [y]). */
     fun dessine(c: Canvas, sorte: SorteCiel, x: Float, y: Float, w: Float, fond: Int) {

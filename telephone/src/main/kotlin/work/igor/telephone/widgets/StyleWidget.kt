@@ -81,9 +81,9 @@ internal object S {
 /** La carte d'un widget : le fond d'Igor, les coins ronds ; [bord] dessine un liseré (une alerte). */
 @Composable
 internal fun CarteWidget(modifier: GlanceModifier = GlanceModifier, bord: ColorProvider? = null, content: @Composable () -> Unit) {
-    if (bord == null) Box(modifier.background(S.fond).cornerRadius(22.dp).padding(12.dp)) { content() }
+    if (bord == null) Box(modifier.background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(22.dp).padding(12.dp)) { content() }
     else Box(modifier.background(bord).cornerRadius(22.dp).padding(2.dp)) {
-        Box(GlanceModifier.fillMaxSize().background(S.fond).cornerRadius(20.dp).padding(12.dp)) { content() }
+        Box(GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(20.dp).padding(12.dp)) { content() }
     }
 }
 

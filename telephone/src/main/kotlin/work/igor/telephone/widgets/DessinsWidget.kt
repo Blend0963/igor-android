@@ -1,5 +1,6 @@
 package work.igor.telephone.widgets
 
+import work.igor.commun.theme.ThemeIgor
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -164,7 +165,7 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         fun p(dp: Float) = dp * e
         val b = Bitmap.createBitmap(max(1, p(largeur).toInt()), max(1, p(hauteur).toInt()), Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
-        val couleur = when (hausse) { true -> 0xFF5CC28F.toInt(); false -> ROUGE; null -> PALE }
+        val couleur = when (hausse) { true -> ThemeIgor.VERT.toInt(); false -> ROUGE; null -> PALE }
         // Plus haute que sa base (place libre du widget) : le texte grossit d'un seul facteur, la courbe s'allonge.
         val k = (hauteur / BandeBourse.HAUTEUR).coerceIn(1f, 1.6f)
         val haut = (hauteur - BandeBourse.HAUTEUR * k) / 2
@@ -243,12 +244,12 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
 
     companion object {
         const val TAILLE_PHRASE = 17f
-        const val TEXTE = 0xFFECE7DE.toInt()
-        const val PALE = 0xFF9A948A.toInt()
-        const val SOURD = 0xFF6B665E.toInt()
-        const val CARTE2 = 0xFF22201E.toInt()
-        const val TRAIT = 0xFF2C2A27.toInt()
-        const val ROUGE = 0xFFE0372F.toInt()
+        const val TEXTE = ThemeIgor.TEXTE.toInt()
+        const val PALE = ThemeIgor.PALE.toInt()
+        const val SOURD = ThemeIgor.SOURD.toInt()
+        val CARTE2 = ThemeIgor.VERRE_HAUT.toInt()
+        val TRAIT = ThemeIgor.melange(0xFFFFFFFFL, ThemeIgor.VERRE_HAUT, 0.075).toInt()
+        const val ROUGE = ThemeIgor.ROUGE.toInt()
         const val PLUIE = 0xFF3F8FA0.toInt()
 
         fun couleurVigilance(c: CouleurVigilance): Int = when (c) {

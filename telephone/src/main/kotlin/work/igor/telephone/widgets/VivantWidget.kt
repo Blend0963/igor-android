@@ -1,5 +1,6 @@
 package work.igor.telephone.widgets
 
+import work.igor.commun.theme.ThemeIgor
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -186,11 +187,11 @@ private fun fleche(sens: Int, n: Int) = androidx.glance.appwidget.action.actionR
     androidx.glance.action.actionParametersOf(SENS to sens, NOMBRE to n))
 
 private fun couleur(t: TonOeil): Int = when (t) {
-    TonOeil.ROUGE -> 0xFFE0372F.toInt(); TonOeil.AMBRE -> 0xFFE2A94A.toInt(); TonOeil.ORANGE -> 0xFFE8833A.toInt()
-    TonOeil.VERT -> 0xFF5CC28F.toInt(); TonOeil.CYAN -> 0xFF59D0E0.toInt()
+    TonOeil.ROUGE -> ThemeIgor.ROUGE.toInt(); TonOeil.AMBRE -> ThemeIgor.AMBRE.toInt(); TonOeil.ORANGE -> ThemeIgor.ORANGE.toInt()
+    TonOeil.VERT -> ThemeIgor.VERT.toInt(); TonOeil.CYAN -> ThemeIgor.SARCELLE.toInt()
 }
 
-private val VIOLET = Color(0xFFA98BF0)
+private val VIOLET = Color(ThemeIgor.VIOLET)
 
 internal fun couleurCase(t: TonCouleur): ColorProvider = when (t) {
     TonCouleur.TEXTE -> S.texte; TonCouleur.VERT -> S.vert; TonCouleur.VIOLET -> ColorProvider(VIOLET)
@@ -198,8 +199,8 @@ internal fun couleurCase(t: TonCouleur): ColorProvider = when (t) {
 }
 
 private fun argb(t: TonCouleur): Int = when (t) {
-    TonCouleur.TEXTE -> Dessin.PALE; TonCouleur.VERT -> 0xFF5CC28F.toInt(); TonCouleur.VIOLET -> 0xFFA98BF0.toInt()
-    TonCouleur.CYAN -> 0xFF59D0E0.toInt(); TonCouleur.AMBRE -> 0xFFE2A94A.toInt(); TonCouleur.ORANGE -> 0xFFE8833A.toInt()
+    TonCouleur.TEXTE -> Dessin.PALE; TonCouleur.VERT -> ThemeIgor.VERT.toInt(); TonCouleur.VIOLET -> ThemeIgor.VIOLET.toInt()
+    TonCouleur.CYAN -> ThemeIgor.SARCELLE.toInt(); TonCouleur.AMBRE -> ThemeIgor.AMBRE.toInt(); TonCouleur.ORANGE -> ThemeIgor.ORANGE.toInt()
 }
 
 private fun icone(t: TypeCase): Int = when (t) {
