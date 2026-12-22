@@ -40,6 +40,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -103,18 +104,20 @@ fun EcranCarteSport(etat: EtatCarteSport, actions: ActionsCarteSport, carte: @Co
             withFrameMillis { t -> etat.avance(t - avant); avant = t }
         }
     }
-    Box(Modifier.fillMaxSize().background(fondEcran())) {
+    // La carte d'une séance est un écran d'Igor Sport : ses neutres bleu nuit (planche H), jusque dans les feuilles partagées.
+    androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides TenueSport.teinte) {
+    Box(Modifier.fillMaxSize().background(TenueSport.fond)) {
         carte(Modifier.fillMaxSize())
         // Le haut évite la barre d'état ; le bas, lui, est le panneau, dont le fond va jusqu'au bord de l'écran (sous la
         // barre de gestes d'Android) et dont le contenu reste au-dessus d'elle ([Panneau]).
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             BarreDuHaut(etat, actions)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (etat.passages == null) BoutonsCarte(etat, actions, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                if (etat.passages == null) BoutonsCarte(etat, actions, Modifier.align(Alignment.TopEnd).padding(horizontal = 16.dp))
                 val bulle = etat.bulle
-                if (bulle != null) Bulle(bulle, Modifier.align(Alignment.TopStart).padding(12.dp))
-                if (etat.sansFond) Texte("Pas de fond de carte (pas de réseau) : le tracé reste lisible.", Couleurs.pale, 13.sp,
-                    Modifier.align(Alignment.BottomCenter).padding(12.dp).clip(RoundedCornerShape(10.dp)).background(Couleurs.carteVoile).padding(10.dp, 6.dp))
+                if (bulle != null) Bulle(bulle, Modifier.align(Alignment.TopStart).padding(horizontal = 16.dp))
+                if (etat.sansFond) Courant("Pas de fond de carte (pas de réseau) : le tracé reste lisible.", TenueSport.pale, 13.sp,
+                    Modifier.align(Alignment.BottomCenter).padding(12.dp).flottant(12.dp).padding(12.dp, 7.dp))
             }
             when {
                 etat.passages != null -> PanneauPassages(etat, actions)
@@ -129,63 +132,52 @@ fun EcranCarteSport(etat: EtatCarteSport, actions: ActionsCarteSport, carte: @Co
         }
         etat.photoOuverte?.let { id -> PhotoOuverte(etat, id) }
     }
+    }
 }
 
 @Composable
 private fun BarreDuHaut(etat: EtatCarteSport, actions: ActionsCarteSport) {
-    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoutonCarte("Retour", onClick = { if (!etat.retour()) actions.onFermer() }) { Texte("‹", taille = 24.sp) }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BoutonFlottant("Retour", onClick = { if (!etat.retour()) actions.onFermer() }) { PictoSport("chevron-left", TenueSport.texte, 20.dp) }
         val p = etat.passages
-        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Couleurs.carteVoile).border(1.dp, Couleurs.trait, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Column(Modifier.weight(1f).height(50.dp).flottant(17.dp).padding(horizontal = 15.dp), verticalArrangement = Arrangement.Center) {
             if (p == null) {
-                Texte(etat.titre, taille = 17.sp, poids = FontWeight.Medium, lignes = 1)
-                Texte(etat.sousTitre, Couleurs.pale, 13.sp, lignes = 1)
+                Courant(etat.titre, TenueSport.texte, 16.sp, lignes = 1, poids = FontWeight.Medium)
+                Courant(etat.sousTitre, TenueSport.pale, 12.sp, lignes = 1)
             } else {
-                Texte("Tous mes passages", taille = 17.sp, poids = FontWeight.Medium, lignes = 1)
-                Texte(listOfNotNull(Formats.sport(p.sport), p.periode.titre, p.traces?.let { "${it.size} sortie${if (it.size > 1) "s" else ""}" }).joinToString(" · "),
-                    Couleurs.pale, 13.sp, lignes = 1)
+                Courant("Tous mes passages", TenueSport.texte, 16.sp, lignes = 1, poids = FontWeight.Medium)
+                Courant(listOfNotNull(Formats.sport(p.sport), p.periode.titre, p.traces?.let { "${it.size} sortie${if (it.size > 1) "s" else ""}" }).joinToString(" · "),
+                    TenueSport.pale, 12.sp, lignes = 1)
             }
         }
-        BoutonCarte("Options de la carte", etat.feuille == FeuilleSport.Options, onClick = {
+        BoutonFlottant("Options de la carte", onClick = {
             etat.feuille = if (etat.feuille == FeuilleSport.Options) FeuilleSport.Aucune else FeuilleSport.Options
-        }) { Texte("···", taille = 18.sp) }
+        }) { PictoSport("dots-horizontal", TenueSport.texte, 20.dp) }
     }
 }
 
 @Composable
 private fun BoutonsCarte(etat: EtatCarteSport, actions: ActionsCarteSport, modifier: Modifier) {
-    val t = LocalTeinte.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val o = etat.options
-        BoutonCarte(if (o.relief3d) "Passer en 2D" else "Passer en 3D", o.relief3d, onClick = {
+        BoutonFlottant(if (o.relief3d) "Passer en 2D" else "Passer en 3D", actif = o.relief3d, onClick = {
             val n = o.copy(relief3d = !o.relief3d); etat.changeOptions(n); actions.onOptions(n)
-        }) { Texte(if (o.relief3d) "3D" else "2D", taille = 14.sp, poids = FontWeight.Medium) }
-        BoutonCarte("Recentrer sur la sortie", onClick = actions.onRecentrer) {
-            Canvas(Modifier.size(18.dp)) {
-                drawCircle(t.texte, radius = size.minDimension / 2.4f, style = Stroke(1.6.dp.toPx()))
-                drawCircle(t.texte, radius = size.minDimension / 9f)
-            }
-        }
-        if (etat.survol != null) BoutonCarte(if (etat.survolActif) "Arrêter le survol" else "Revoir la sortie", etat.survolActif, onClick = {
+        }) { Chiffre(if (o.relief3d) "3D" else "2D", 14.sp, TenueSport.texte, poids = FontWeight.Medium) }
+        BoutonFlottant("Recentrer sur la sortie", onClick = actions.onRecentrer) { PictoSport("crosshairs-gps", TenueSport.texte, 21.dp) }
+        if (etat.survol != null) BoutonFlottant(if (etat.survolActif) "Arrêter le survol" else "Revoir la sortie", actif = etat.survolActif, onClick = {
             if (etat.survolActif) etat.arreteSurvol() else etat.lanceSurvol()
-        }) { if (etat.survolActif) Carre() else Triangle() }
+        }) { if (etat.survolActif) Carre() else PictoSport("jouer", TenueSport.texte, 20.dp) }
     }
 }
 
-@Composable private fun Triangle() { val t = LocalTeinte.current; Canvas(Modifier.size(16.dp)) {
-    drawPath(Path().apply { moveTo(size.width * 0.2f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.2f, size.height); close() }, t.texte)
-} }
-
-@Composable private fun Carre() { val t = LocalTeinte.current; Canvas(Modifier.size(14.dp)) { drawRect(t.texte) } }
+@Composable private fun Carre() { Box(Modifier.size(13.dp).clip(RoundedCornerShape(3.dp)).background(TenueSport.texte)) }
 
 @Composable
 private fun Bulle(texte: String, modifier: Modifier) {
     val l = texte.split('\n')
-    Column(modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(12.dp)).background(Couleurs.carteVoile).border(1.dp, Couleurs.texte.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-        .padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Texte(l.first(), taille = 17.sp, poids = FontWeight.Medium)
-        l.drop(1).forEach { Texte(it, Couleurs.pale, 13.sp) }
+    Column(modifier.widthIn(max = 260.dp).flottant(18.dp).padding(start = 15.dp, end = 15.dp, top = 9.dp, bottom = 10.dp)) {
+        Courant(l.first().replace(" · ", " • "), TenueSport.texte, 15.sp, poids = FontWeight.SemiBold)
+        l.drop(1).forEach { Courant(it.replace(" · ", " • "), TenueSport.pale, 12.5.sp) }
     }
 }
 
@@ -194,54 +186,45 @@ private fun Bulle(texte: String, modifier: Modifier) {
 private fun PanneauSortie(etat: EtatCarteSport, actions: ActionsCarteSport) {
     Panneau {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            etat.chiffres.forEach { (v, u) -> Column { Texte(v, taille = 24.sp, poids = FontWeight.Medium); Texte(u, Couleurs.sourd, 12.sp) } }
+            etat.chiffres.forEach { (v, u) -> Column { Chiffre(v, 23.sp, TenueSport.texte); Courant(u, TenueSport.pale, 12.sp, Modifier.padding(top = 2.dp)) } }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         if (etat.disponibles.size > 1) Segments(etat.disponibles.map { it.titre }, etat.disponibles.indexOf(etat.mesure)) { i ->
             etat.choisisMesure(etat.disponibles[i]); actions.onOptions(etat.options)
         }
         if (etat.arrets.size >= 2) Legende(etat.legende, Coloration.PALETTE.map(::argb))
         ProfilRelie(etat, Modifier.fillMaxWidth().height(84.dp))
         val portions = etat.portions
-        if (etat.options.portions && portions.isNotEmpty()) Texte("Portions de cette sortie (${portions.size}) ›", Couleurs.cyan, 14.sp,
-            Modifier.padding(top = 8.dp).clickable(role = Role.Button) { etat.feuille = FeuilleSport.Portions }.padding(vertical = 4.dp))
+        if (etat.options.portions && portions.isNotEmpty()) LienSport("Portions de cette sortie (${portions.size})", Modifier.padding(top = 6.dp), filet = false) { etat.feuille = FeuilleSport.Portions }
         Vignettes(etat)
     }
 }
 
 @Composable
 private fun Panneau(contenu: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Couleurs.carte)
-        .border(1.dp, Couleurs.trait, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).navigationBarsPadding()
-        .padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.trait))
-        Spacer(Modifier.height(8.dp))
+    val forme = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    Column(Modifier.fillMaxWidth().clip(forme).background(TenueSport.feuille)
+        .drawBehind { drawLine(Color(0x33AAC3FF), Offset(24.dp.toPx(), 0.5f), Offset(size.width - 24.dp.toPx(), 0.5f), 1.dp.toPx()) }
+        .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp)) {
+        Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x38FFFFFF)))
+        Spacer(Modifier.height(14.dp))
         contenu()
     }
 }
 
-/** Des choix côte à côte (« Allure · Pouls · Altitude · Pente »), le choisi sur fond sombre. */
+/** Des choix côte à côte (« Allure · Pouls · Altitude · Pente »), neutres, le choisi plus clair (planche H). */
 @Composable
-internal fun Segments(noms: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
-    Row(modifier.fillMaxWidth().verre(14.dp).padding(3.dp).horizontalScroll(rememberScrollState())) {
-        noms.forEachIndexed { i, n ->
-            val oui = i == choisi
-            Box(Modifier.widthIn(min = 64.dp).clip(RoundedCornerShape(11.dp)).background(if (oui) Couleurs.fond else Color.Transparent)
-                .clickable(role = Role.Tab) { onChoix(i) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Texte(n, if (oui) Couleurs.texte else Couleurs.pale, 14.sp)
-            }
-        }
-    }
-}
+internal fun Segments(noms: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) =
+    SegmentsSport(noms, choisi, modifier, onChoix = onChoix)
 
 @Composable
 private fun Legende(bouts: Pair<String, String>, couleurs: List<Color>) {
     if (couleurs.size < 2) return
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Texte(bouts.first, Couleurs.pale, 12.sp)
-        Box(Modifier.weight(1f).padding(horizontal = 8.dp).height(6.dp).clip(RoundedCornerShape(3.dp))
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Chiffre(bouts.first, 11.5.sp, TenueSport.pale)
+        Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
             .background(Brush.horizontalGradient(couleurs)))
-        Texte(bouts.second, Couleurs.pale, 12.sp)
+        Chiffre(bouts.second, 11.5.sp, TenueSport.pale)
     }
 }
 
@@ -273,7 +256,8 @@ internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier) {
         val ligne = Path()
         colonnes.forEachIndexed { i, (h, c) ->
             val y = hTot * (1 - (0.12f + 0.76f * h))
-            drawRect(c.copy(alpha = 0.55f), Offset(i * l, y), Size(l + 0.5f, hTot - y))
+            // La couleur du tracé, fondue vers le bas (planche H).
+            drawRect(Brush.verticalGradient(listOf(c.copy(alpha = 0.42f), c.copy(alpha = 0.16f)), y, hTot), Offset(i * l, y), Size(l + 0.5f, hTot - y))
             if (i == 0) ligne.moveTo(0f, y) else ligne.lineTo(i * l + l / 2, y)
         }
         drawPath(ligne, t.texte, style = Stroke(1.5.dp.toPx()))
@@ -288,8 +272,9 @@ internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier) {
             drawLine(t.texte, Offset(x, 0f), Offset(x, hTot), 1.dp.toPx())
             val i = (f * (colonnes.size - 1)).toInt().coerceIn(0, colonnes.size - 1)
             val y = hTot * (1 - (0.12f + 0.76f * colonnes[i].first))
-            drawCircle(t.texte, 6.dp.toPx(), Offset(x, y))
-            drawCircle(Couleurs.rouge, 4.dp.toPx(), Offset(x, y))
+            // Le point touché : clair, cerné de nuit (le rouge reste à l'œil d'Igor).
+            drawCircle(TenueSport.nuit, 6.5.dp.toPx(), Offset(x, y))
+            drawCircle(t.texte, 4.5.dp.toPx(), Offset(x, y))
         }
     }
 }
@@ -297,11 +282,11 @@ internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier) {
 @Composable
 private fun Vignettes(etat: EtatCarteSport) {
     if (etat.photos.isEmpty()) return
-    Section("Photos de la sortie")
+    Etiquette("Photos de la sortie", Modifier.padding(top = 12.dp, bottom = 8.dp))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         etat.photos.forEach { ph ->
             val v = etat.vignettes[ph.photo.id]
-            Box(Modifier.size(64.dp).verre(12.dp).border(1.dp, Couleurs.trait, RoundedCornerShape(12.dp))
+            Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(TenueSport.case).border(1.dp, TenueSport.filet, RoundedCornerShape(14.dp))
                 .clickable(role = Role.Button) { etat.photoOuverte = ph.photo.id; ph.d?.let { d -> etat.profil?.let { etat.toucheProfil(d / it.total) } } }
                 .semantics { contentDescription = "Photo de la sortie" }) {
                 if (v != null) Image(v, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -327,25 +312,23 @@ private fun PanneauSurvol(etat: EtatCarteSport) {
     val p = etat.profil ?: return
     Panneau {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(Couleurs.texte)
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(TenueSport.plein)
                 .clickable(role = Role.Button) {
                     if (etat.avanceSurvol >= 1.0) { etat.avanceSurvol = 0.0; etat.survolPause = false } else etat.survolPause = !etat.survolPause
                 }
                 .semantics { contentDescription = if (etat.survolPause) "Reprendre" else "Pause" }, contentAlignment = Alignment.Center) {
-                if (etat.survolPause) Canvas(Modifier.size(18.dp)) {
-                    drawPath(Path().apply { moveTo(size.width * 0.2f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.2f, size.height); close() }, t.fond)
-                } else Canvas(Modifier.size(18.dp)) {
-                    drawRect(t.fond, Offset(size.width * 0.15f, 0f), Size(size.width * 0.25f, size.height))
-                    drawRect(t.fond, Offset(size.width * 0.6f, 0f), Size(size.width * 0.25f, size.height))
+                if (etat.survolPause) PictoSport("jouer", TenueSport.encre, 22.dp)
+                else Canvas(Modifier.size(18.dp)) {
+                    drawRoundRect(TenueSport.encre, Offset(size.width * 0.15f, 0f), Size(size.width * 0.22f, size.height), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                    drawRoundRect(TenueSport.encre, Offset(size.width * 0.63f, 0f), Size(size.width * 0.22f, size.height), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
                 }
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Slider(etat.avanceSurvol.toFloat(), { etat.avanceSurvol = it.toDouble(); etat.survolPause = true },
-                    colors = SliderDefaults.colors(thumbColor = Couleurs.texte, activeTrackColor = Couleurs.texte, inactiveTrackColor = Couleurs.trait, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent))
+                GlissiereSport(etat.avanceSurvol.toFloat(), { etat.avanceSurvol = it.toDouble(); etat.survolPause = true })
                 Row(Modifier.fillMaxWidth()) {
-                    Texte(Formats.heures(etat.tempsSurvolS), Couleurs.pale, 12.sp, Modifier.weight(1f))
-                    Texte(Formats.heures((p.points.last().tS - p.points.first().tS).toInt()), Couleurs.pale, 12.sp)
+                    Chiffre(Formats.heures(etat.tempsSurvolS), 12.sp, TenueSport.pale, Modifier.weight(1f))
+                    Chiffre(Formats.heures((p.points.last().tS - p.points.first().tS).toInt()), 12.sp, TenueSport.pale)
                 }
             }
         }
@@ -366,10 +349,10 @@ private fun PanneauPassages(etat: EtatCarteSport, actions: ActionsCarteSport) {
         Spacer(Modifier.height(8.dp))
         Segments(PeriodePassages.entries.map { it.titre }, p.periode.ordinal) { actions.onPassages(p.sport, PeriodePassages.entries[it]) }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texte("rare", Couleurs.pale, 12.sp)
-            Box(Modifier.weight(1f).padding(horizontal = 8.dp).height(6.dp).clip(RoundedCornerShape(3.dp))
+            Courant("rare", TenueSport.pale, 12.sp)
+            Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
                 .background(Brush.horizontalGradient(GrilleChaleur.DEGRADE.map(::argb))))
-            Texte("souvent", Couleurs.pale, 12.sp)
+            Courant("souvent", TenueSport.pale, 12.sp)
         }
         val texte = when {
             p.probleme != null -> p.probleme
@@ -377,7 +360,7 @@ private fun PanneauPassages(etat: EtatCarteSport, actions: ActionsCarteSport) {
             p.traces.isEmpty() -> "Aucune sortie de ce sport sur cette période."
             else -> "Vos tracés restent dans votre carnet ; seuls les fonds de carte sont téléchargés."
         }
-        Texte(texte, if (p.probleme != null) Couleurs.ambre else Couleurs.sourd, 13.sp)
+        Courant(texte, if (p.probleme != null) TenueSport.ambre else TenueSport.sourd, 13.sp)
     }
 }
 
@@ -386,39 +369,38 @@ private fun PanneauPassages(etat: EtatCarteSport, actions: ActionsCarteSport) {
 internal fun FeuilleOptions(etat: EtatCarteSport, actions: ActionsCarteSport) {
     fun change(n: OptionsCarteSport) { etat.changeOptions(n); actions.onOptions(n) }
     val o = etat.options
-    Feuille({ etat.feuille = FeuilleSport.Aucune }, 560.dp) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Oeil(18.dp); Spacer(Modifier.width(8.dp)); Texte("Options de la carte", taille = 20.sp, poids = FontWeight.Medium)
+    Feuille({ etat.feuille = FeuilleSport.Aucune }, 640.dp) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 8.dp)) {
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                OeilSport(22.dp); Spacer(Modifier.width(10.dp)); Courant("Options de la carte", TenueSport.texte, 20.sp, poids = FontWeight.Medium)
             }
-            Section("Fond")
+            Titre("Fond")
             Segments(FondSport.entries.map { it.titre }, o.fond.ordinal) { change(o.copy(fond = FondSport.entries[it])) }
-            LigneOption("Relief en 3D") { Interrupteur(o.relief3d, "Relief en 3D", { change(o.copy(relief3d = it)) }) }
+            LigneOption("Relief en 3D", Modifier.padding(top = 4.dp)) { InterrupteurSport(o.relief3d, "Relief en 3D", { change(o.copy(relief3d = it)) }) }
             if (o.relief3d) {
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    Texte("Exagération du relief", modifier = Modifier.weight(1f))
-                    Texte("×" + String.format(java.util.Locale.FRANCE, "%.2f", o.exageration).trimEnd('0').trimEnd(','), Couleurs.pale)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Courant("Exagération du relief", TenueSport.texte, 16.sp, Modifier.weight(1f))
+                    Chiffre("×" + String.format(java.util.Locale.FRANCE, "%.2f", o.exageration).trimEnd('0').trimEnd(','), 13.sp, TenueSport.pale)
                 }
-                Slider(o.exageration.toFloat(), { change(o.copy(exageration = (Math.round(it * 4) / 4.0))) },
-                    valueRange = OptionsCarteSport.EXAGERATION_MIN.toFloat()..OptionsCarteSport.EXAGERATION_MAX.toFloat(), steps = 7,
-                    colors = SliderDefaults.colors(thumbColor = Couleurs.texte, activeTrackColor = Couleurs.texte, inactiveTrackColor = Couleurs.trait, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent))
+                GlissiereSport(o.exageration.toFloat(), { change(o.copy(exageration = (Math.round(it * 4) / 4.0))) }, Modifier.height(36.dp),
+                    OptionsCarteSport.EXAGERATION_MIN.toFloat()..OptionsCarteSport.EXAGERATION_MAX.toFloat(), 7)
             }
             if (etat.disponibles.isNotEmpty()) {
-                Section("Couleur du tracé")
+                Titre("Couleur du tracé")
                 Segments(etat.disponibles.map { it.titre }, etat.disponibles.indexOf(etat.mesure)) { change(o.avecMesure(etat.sport, etat.disponibles[it])) }
             }
-            Section("Bornes kilométriques")
+            Titre("Bornes kilométriques")
             Segments(Bornes.PAS.map { if (it == 0) "Sans" else "$it km" }, Bornes.PAS.indexOf(o.bornesKm)) { change(o.copy(bornesKm = Bornes.PAS[it])) }
-            LigneOption("Portions") { Interrupteur(o.portions, "Portions", { change(o.copy(portions = it)) }) }
-            LigneOption("Mes autres passages") { Interrupteur(o.passages, "Mes autres passages", { change(o.copy(passages = it)) }) }
-            Spacer(Modifier.height(12.dp))
-            Lien("Tous mes passages ›") { actions.onPassages(etat.activite, PeriodePassages.DouzeMois) }
+            LigneOption("Portions", Modifier.padding(top = 4.dp)) { InterrupteurSport(o.portions, "Portions", { change(o.copy(portions = it)) }) }
+            LigneOption("Mes autres passages") { InterrupteurSport(o.passages, "Mes autres passages", { change(o.copy(passages = it)) }) }
+            Spacer(Modifier.height(4.dp))
+            LienSport("Tous mes passages") { actions.onPassages(etat.activite, PeriodePassages.DouzeMois) }
             if (etat.survol != null) when (val v = etat.video) {
-                is EtatVideo.EnCours -> Texte("Fabrication de la vidéo du survol… ${(v.avance * 100).toInt()} %", Couleurs.pale, 14.sp, Modifier.padding(vertical = 8.dp))
-                is EtatVideo.Probleme -> { Lien("Partager la vidéo du survol ›", actions.onVideo); Texte(v.texte, Couleurs.ambre, 13.sp) }
+                is EtatVideo.EnCours -> Courant("Fabrication de la vidéo du survol… ${(v.avance * 100).toInt()} %", TenueSport.pale, 14.sp, Modifier.padding(vertical = 8.dp))
+                is EtatVideo.Probleme -> { LienSport("Partager la vidéo du survol", filet = false, onClick = actions.onVideo); Courant(v.texte, TenueSport.ambre, 13.sp) }
                 EtatVideo.Aucune -> {
-                    Lien("Partager la vidéo du survol ›", actions.onVideo)
-                    Texte("20 s, fabriquée sur le téléphone, jamais envoyée au site.", Couleurs.sourd, 12.sp)
+                    LienSport("Partager la vidéo du survol", filet = false, onClick = actions.onVideo)
+                    Courant("20 s, fabriquée sur le téléphone, jamais envoyée au site.", TenueSport.sourd, 12.sp)
                 }
             }
         }
@@ -426,22 +408,21 @@ internal fun FeuilleOptions(etat: EtatCarteSport, actions: ActionsCarteSport) {
 }
 
 @Composable
-private fun LigneOption(nom: String, droite: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Texte(nom, modifier = Modifier.weight(1f)); droite()
-    }
-}
+private fun Titre(t: String) = Etiquette(t, Modifier.padding(top = 12.dp, bottom = 8.dp))
 
 @Composable
-private fun Lien(t: String, onClick: () -> Unit) =
-    Texte(t, Couleurs.cyan, 15.sp, Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp))
+private fun LigneOption(nom: String, modifier: Modifier = Modifier, droite: @Composable () -> Unit) {
+    Row(modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Courant(nom, TenueSport.texte, 16.sp, Modifier.weight(1f)); droite()
+    }
+}
 
 /** Les portions de la sortie (planche 2, écran 5) : les montées d'abord, puis chaque kilomètre ; toucher la cadre. */
 @Composable
 internal fun FeuillePortions(etat: EtatCarteSport) {
     Feuille({ etat.feuille = FeuilleSport.Aucune }, 520.dp) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
-            Texte("Portions de cette sortie", taille = 20.sp, poids = FontWeight.Medium)
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 2.dp).padding(bottom = 16.dp)) {
+            Courant("Portions de cette sortie", TenueSport.texte, 20.sp, poids = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
             etat.portions.forEach { q -> LignePortion(q, q == etat.portionChoisie) { etat.choisisPortion(q) } }
         }
@@ -450,15 +431,15 @@ internal fun FeuillePortions(etat: EtatCarteSport) {
 
 @Composable
 private fun LignePortion(q: PortionSport, choisie: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (choisie) Couleurs.carte2 else Color.Transparent)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (choisie) Color(0x1CFFFFFF) else Color.Transparent)
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Texte(q.titre, taille = 16.sp)
+            Courant(q.titre, TenueSport.texte, 16.sp)
             val d = listOfNotNull("${Formats.km(q.longueurM)} km",
                 if (q.sorte == SortePortion.Montee) "+${q.deniveleM.toInt()} m · ${(q.pente * 100).toInt()} %" else q.deniveleM.takeIf { it >= 1 }?.let { "+${it.toInt()} m" })
-            Texte(d.joinToString(" · "), Couleurs.pale, 13.sp)
+            Courant(d.joinToString(" · "), TenueSport.pale, 13.sp)
         }
-        Texte(Formats.duree(q.dureeS), taille = 17.sp, poids = FontWeight.Medium)
+        Chiffre(Formats.duree(q.dureeS), 17.sp, TenueSport.texte)
     }
 }
 
@@ -468,7 +449,7 @@ fun FondUniSport(etat: EtatCarteSport, modifier: Modifier) {
     val t = LocalTeinte.current
     val p = etat.profil
     val arrets = etat.arrets
-    Canvas(modifier.background(Couleurs.fond)) {
+    Canvas(modifier.background(TenueSport.fond)) {
         if (p == null) return@Canvas
         val lat = p.points.map { it.lat }; val lon = p.points.map { it.lon }
         val m = Math.cos(Math.toRadians(lat.average()))
@@ -482,7 +463,7 @@ fun FondUniSport(etat: EtatCarteSport, modifier: Modifier) {
             drawLine(c, xy(pts[k - 1].lat, pts[k - 1].lon), xy(pts[k].lat, pts[k].lon), 4.dp.toPx())
         }
         drawCircle(Couleurs.vert, 6.dp.toPx(), xy(pts.first().lat, pts.first().lon))
-        etat.pointRepere?.let { drawCircle(t.texte, 7.dp.toPx(), xy(it.lat, it.lon)); drawCircle(Couleurs.rouge, 5.dp.toPx(), xy(it.lat, it.lon)) }
+        etat.pointRepere?.let { drawCircle(TenueSport.nuit, 7.dp.toPx(), xy(it.lat, it.lon)); drawCircle(t.texte, 5.dp.toPx(), xy(it.lat, it.lon)) }
         etat.casesVisibles.forEach { c ->
             val a = xy(c.nord, c.ouest); val b = xy(c.sud, c.est)
             drawRect(argb(c.couleur).copy(alpha = (0.25 + 0.6 * c.intensite).toFloat()), a, Size(b.x - a.x, b.y - a.y))
