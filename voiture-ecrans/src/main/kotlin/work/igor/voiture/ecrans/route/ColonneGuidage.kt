@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.verre
 import work.igor.frise.*
 
 import androidx.compose.foundation.Canvas
@@ -243,7 +244,7 @@ fun GrilleArrivee(a: VueArrivee) {
 
 @Composable
 private fun Case(nom: String, modifier: Modifier, contenu: @Composable () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(10.dp)).background(Couleurs.carte2).padding(horizontal = 9.dp, vertical = 3.dp)) {
+    Column(modifier.verre(10.dp).padding(horizontal = 9.dp, vertical = 3.dp)) {
         Texte(nom, 11, Couleurs.pale, lignes = 1)
         contenu()
     }

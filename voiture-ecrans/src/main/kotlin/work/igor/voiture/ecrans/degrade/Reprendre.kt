@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.degrade
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -81,7 +82,7 @@ private val LARGEUR_BANDEAU = 420.dp
 @Composable
 fun PastillePauses(texte: String, modifier: Modifier = Modifier) {
     if (texte.isEmpty()) return
-    Row(modifier.clip(RoundedCornerShape(9.dp)).background(Couleurs.carte2).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.verre(9.dp).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Picto(Icone.Pause, Couleurs.pale, 14.dp, Modifier.padding(end = 5.dp))
         Texte(texte, 13, Couleurs.pale, lignes = 1)
     }

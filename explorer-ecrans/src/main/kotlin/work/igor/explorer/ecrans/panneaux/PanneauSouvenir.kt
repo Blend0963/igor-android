@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -58,7 +59,7 @@ fun PanneauSouvenir(etat: ExplorerEtat, ctx: ContexteExplorer) {
     TitrePanneau(Photos.titre(p, s.zone))
     val bitmap = remember(image) { image?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
     Box(
-        Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2)
+        Modifier.fillMaxWidth().height(260.dp).verre(16.dp)
             .pointerInput(p.id) {
                 var dx = 0f
                 detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {

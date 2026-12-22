@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -85,7 +86,7 @@ internal fun tousLesChiffres(s: Seance, r: SeanceResume, zone: ZoneId): List<Pai
 internal fun ApercuSortie(s: SeanceResume, maintenant: Long, zone: ZoneId, versCarte: Boolean, onClick: () -> Unit) {
     Tuile("Dernière sortie", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), onClick = onClick,
         droite = if (versCarte) "voir sur la carte ›" else "ouvrir ›") {
-        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)) {
+        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(150.dp).verre(12.dp)) {
             TraceDessinee(s.apercu.mapIndexed { i, g -> PointTrace(i, g.lat, g.lon, i.toDouble() / (s.apercu.size - 1)) }, emptyList(),
                 Modifier.fillMaxSize().padding(6.dp), epaisseur = 3.5.dp, unie = couleurCategorie(s.categorie))
         }

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.theme.verre
 import work.igor.frise.*
 
 import work.igor.voiture.ecrans.BarreFluide
@@ -162,7 +163,7 @@ fun EncartIgor(m: MessageIgor, reste: Float?, modifier: Modifier = Modifier, onA
         Texte(m.titre, 24, lignes = 2)
         for (l in m.lignes.take(3)) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2).padding(horizontal = 10.dp, vertical = 7.dp),
+                Modifier.fillMaxWidth().verre(12.dp).padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PictoIgorDessin(TraceIgor.de(l.picto), couleurTon(l.ton), 22.dp)

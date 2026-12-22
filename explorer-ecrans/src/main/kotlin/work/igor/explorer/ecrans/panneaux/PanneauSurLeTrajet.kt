@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -156,7 +157,7 @@ private fun BoutonEtape(etat: ExplorerEtat, l: LieuLeLong, compact: Boolean) {
     val texte = if (plein) "3 étapes déjà" else "Ajouter comme étape"
     val action = { if (!plein) { etat.itineraires.ajouteEtape(l.position, l.nom); etat.surLeTrajet.choisi.value = null; etat.panneaux.fermeTout() } }
     if (compact) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2).clickable(enabled = !plein, role = Role.Button, onClickLabel = texte) { action() },
+        Box(Modifier.size(44.dp).verre(12.dp).clickable(enabled = !plein, role = Role.Button, onClickLabel = texte) { action() },
             contentAlignment = Alignment.Center) { Picto("plus", if (plein) Couleurs.sourd else Couleurs.accent, 22.dp) }
     } else {
         Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(if (plein) Couleurs.carte2 else Couleurs.accent)
@@ -192,7 +193,7 @@ private fun FicheLeLong(etat: ExplorerEtat, l: LieuLeLong) {
     Spacer(Modifier.height(16.dp))
     BoutonEtape(etat, l, compact = false)
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).clickable(role = Role.Button) { etat.surLeTrajet.choisi.value = null },
+    Row(Modifier.fillMaxWidth().height(50.dp).verre(16.dp).clickable(role = Role.Button) { etat.surLeTrajet.choisi.value = null },
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Texte("Retour à la liste", Couleurs.texte, 16.sp) }
     Spacer(Modifier.height(8.dp))
     Texte("Horaires d'OpenStreetMap, à vérifier" + (if (l.prix.isNotEmpty()) " · prix du jour" else ""), Couleurs.sourd, 12.sp)

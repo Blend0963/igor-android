@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -328,7 +329,7 @@ private val NIVEAUX = listOf(
 /** Un choix parmi plusieurs (un rond). */
 @Composable
 private fun Choix(t: String, oui: Boolean, sous: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).verre(12.dp)
         .border(1.dp, if (oui) IgorColors.pale else Color.Transparent, RoundedCornerShape(12.dp))
         .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(18.dp).clip(RoundedCornerShape(50)).border(1.5.dp, IgorColors.pale, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {

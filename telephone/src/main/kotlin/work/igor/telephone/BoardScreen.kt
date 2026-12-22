@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import work.igor.commun.TabScroll
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalDensity
@@ -136,7 +138,7 @@ fun BoardView(
     }
     CompositionLocalProvider(LocalIcons provides board.icons) { Box(Modifier.fillMaxSize()) {
         // imePadding : un champ d'une carte (texte d'Home Assistant) touché, la page se raccourcit au-dessus du clavier.
-        Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column((if (fill) Modifier else Modifier.widthIn(max = READING)).fillMaxWidth().weight(1f)) {
                 if (onBack != null) Text(
                     "‹  ${board.title}", style = style.copy(fontSize = 20.sp),
@@ -302,7 +304,7 @@ private sealed interface Onglet {
 @Composable
 fun AskBar(onAsk: () -> Unit, label: String = "Demander à Igor…") {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(IgorColors.carte)
+        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(52.dp).verre(26.dp)
             .clickable(role = Role.Button, onClick = onAsk).padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

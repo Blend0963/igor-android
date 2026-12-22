@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,7 +90,7 @@ fun ConversationView(
     val keyboard = WindowInsets.isImeVisible
     LaunchedEffect(lines.size, busy, keyboard) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size - 1 + if (busy != null) 1 else 0) }
     CompositionLocalProvider(LocalIcons provides icons) {
-        Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = READING).fillMaxWidth().weight(1f)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("‹", style = style.copy(fontSize = 28.sp, color = IgorColors.pale),
@@ -134,12 +136,12 @@ fun ConversationView(
                 if (extras != null && extras.images.isNotEmpty()) Row(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     extras.images.forEachIndexed { i, im ->
                         Text("Image ${i + 1} · ${(im.octets.size + 1023) / 1024} Ko  ×", style = style.copy(fontSize = 12.sp),
-                            modifier = Modifier.semantics { contentDescription = "Retirer l'image ${i + 1}" }.clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                            modifier = Modifier.semantics { contentDescription = "Retirer l'image ${i + 1}" }.verre(10.dp)
                                 .clickable(role = Role.Button) { extras.onRetire(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
                     }
                 }
                 Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(IgorColors.carte).padding(horizontal = 9.dp),
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(52.dp).verre(26.dp).padding(horizontal = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.semantics { contentDescription = if (recording) "Envoyer ce que j'ai dit" else "Parler à Igor" }.clickable(role = Role.Button, onClick = onEye)) {

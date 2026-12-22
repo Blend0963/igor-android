@@ -1,5 +1,7 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -167,7 +169,7 @@ private val CHEMIN = "Gadgetbridge › Réglages › Gestion des données › Ex
 /** « Importer l'historique de Gadgetbridge » : l'explication, puis l'avancement, puis le bilan. */
 @Composable
 fun ImportVue(e: EtatImport, a: ActionsImport) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    Column(Modifier.fillMaxSize().background(fondEcran())) {
         TitrePage("Historique de Gadgetbridge", a.onFermer)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
             when (e.phase) {
@@ -260,7 +262,7 @@ private fun Confidentialite() {
 
 @Composable
 private fun Barre(f: Float) {
-    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(IgorColors.carte2)) {
+    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).verre(4.dp)) {
         Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(vertSante))
     }
 }
@@ -277,7 +279,7 @@ class ImportGadgetbridgeActivity : ComponentActivity() {
         setContent {
             val e by ImportMontre.etat.collectAsState()
             val reprendre = ImportMontre.dernier?.let { u -> { ImportMontre.lance(this, u) } }
-            Box(Modifier.fillMaxSize().background(IgorColors.fond).systemBarsPadding()) {
+            Box(Modifier.fillMaxSize().background(fondEcran()).systemBarsPadding()) {
                 ImportVue(e, ActionsImport(::choisir, ImportMontre::arrete, reprendre, ::finish) { ImportMontre.toutRenvoyer(filesDir) })
             }
         }

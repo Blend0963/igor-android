@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -282,7 +283,7 @@ private fun Graphique(s: SpecGraphique) {
             if (s.type == TypeGraphique.PIE) Camembert(s) { touche = it } else Axes(s) { touche = it }
             touche?.let { (i, k) ->
                 Text(s.bulle(i, k), style = txt.copy(fontSize = 12.sp),
-                    modifier = Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(8.dp)).background(IgorColors.carte2)
+                    modifier = Modifier.align(Alignment.TopCenter).verre(8.dp)
                         .border(1.dp, IgorColors.trait, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
             }
         }

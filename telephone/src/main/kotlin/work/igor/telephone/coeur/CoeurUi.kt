@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -132,7 +134,7 @@ internal fun Onglets(actif: OngletCoeur, visibles: List<OngletCoeur>, onChoix: (
 /** Des segments sur une piste (onglets, vues) : le choisi en os. */
 @Composable
 internal fun Segments(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
-    Row(modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(IgorColors.carte).padding(3.dp)) {
+    Row(modifier.padding(horizontal = 16.dp).fillMaxWidth().verre(12.dp).padding(3.dp)) {
         titres.forEachIndexed { i, t ->
             Text(t, style = txt.copy(fontSize = 13.sp, color = if (i == choisi) IgorColors.fond else IgorColors.pale, fontWeight = if (i == choisi) FontWeight.Medium else FontWeight.Normal),
                 maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -239,7 +241,7 @@ internal fun Champ(
 /** Une case à cocher sur une ligne (« Effacer aussi le message d'origine », « Téléphone »). */
 @Composable
 internal fun Case(t: String, oui: Boolean, sous: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).verre(12.dp)
         .border(1.dp, if (oui) IgorColors.pale else Color.Transparent, RoundedCornerShape(12.dp))
         .clickable(role = Role.Checkbox, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(if (oui) IgorColors.texte else Color.Transparent).border(1.5.dp, IgorColors.pale, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
@@ -256,7 +258,7 @@ internal fun Case(t: String, oui: Boolean, sous: String? = null, onClick: () -> 
 /** Une carte de liste, touchable. */
 @Composable
 internal fun Carte(onClick: (() -> Unit)? = null, bord: Color? = null, contenu: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().verre(14.dp)
         .let { if (bord != null) it.border(1.dp, bord, RoundedCornerShape(14.dp)) else it }
         .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 14.dp, vertical = 11.dp), content = contenu)
 }
@@ -298,7 +300,7 @@ internal fun Vide(titre: String, texte: String, modifier: Modifier = Modifier) {
 /** La colonne de lecture d'une page du cœur : centrée, 840 dp au plus (Fold ouvert, tablette). */
 @Composable
 internal fun PageCoeur(contenu: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(IgorColors.fond), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(fondEcran()), contentAlignment = Alignment.TopCenter) {
         val marges = if (LocalPageTableau.current) Modifier else Modifier.statusBarsPadding().navigationBarsPadding().imePadding()
         Column(Modifier.widthIn(max = READING).fillMaxSize().then(marges), content = contenu)
     }

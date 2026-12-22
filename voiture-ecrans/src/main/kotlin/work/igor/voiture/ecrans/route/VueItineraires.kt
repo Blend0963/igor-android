@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.verre
 import work.igor.voiture.ecrans.BarreFluide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,7 +57,7 @@ internal fun hauteurOption(n: Int, place: Dp): Dp {
  */
 @Composable
 fun ChoixItineraires(vue: VueItineraires, onChoix: (Int) -> Unit, meteoArrivee: String? = null, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(modifier.fillMaxSize().verre(16.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Texte(vue.titre.replaceFirstChar { it.uppercase() } + " · proposés par le téléphone", 14, Couleurs.pale, FontWeight.Medium, lignes = 1, modifier = Modifier.weight(1f))
             if (!meteoArrivee.isNullOrBlank()) {

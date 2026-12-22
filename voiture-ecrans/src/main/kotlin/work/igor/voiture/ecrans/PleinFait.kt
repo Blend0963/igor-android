@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.fondEcran
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -132,7 +133,7 @@ internal fun PavePlein(v: Vue, s: SaisiePlein, chercheur: ChercheurLieux?, carbu
     val litres = ReglesPlein.litres(s.litres)
     val prix = if (s.prix.isEmpty()) null else ReglesPlein.prix(s.prix)
     val geste = ReglesPlein.geste(s)
-    Row(Modifier.fillMaxSize().background(Couleurs.fond).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxSize().background(fondEcran(autoradio = true)).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Carte(Modifier.weight(1f).fillMaxHeight()) {
             Titre("Plein fait", carburant.nom)
             Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

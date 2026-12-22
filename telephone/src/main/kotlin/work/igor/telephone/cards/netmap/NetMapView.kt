@@ -1,5 +1,6 @@
 package work.igor.telephone.cards.netmap
 
+import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -221,7 +222,7 @@ private fun Outils(
 
 @Composable
 private fun Recherche(q: String, onCherche: (String) -> Unit, onTrouve: () -> Unit) {
-    Box(Modifier.widthIn(min = 130.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2).padding(horizontal = 10.dp, vertical = 6.dp)) {
+    Box(Modifier.widthIn(min = 130.dp).verre(14.dp).padding(horizontal = 10.dp, vertical = 6.dp)) {
         if (q.isEmpty()) Text("⌕ appareil…", style = text.copy(fontSize = 13.sp, color = IgorColors.sourd))
         BasicTextField(
             q, onCherche, singleLine = true, textStyle = text.copy(fontSize = 13.sp), cursorBrush = SolidColor(IgorColors.texte),

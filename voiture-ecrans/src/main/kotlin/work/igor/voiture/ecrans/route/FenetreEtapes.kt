@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +40,7 @@ import work.igor.voiture.guidage.EtapesAutoradio
 @Composable
 fun FenetreEtapes(etapes: List<LieuTrame>, onGeste: (GesteTrajet) -> Unit, onAjouter: () -> Unit, onFerme: () -> Unit, modifier: Modifier = Modifier) {
     val n = etapes.size
-    Column(modifier.fillMaxSize().background(Couleurs.fond).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxSize().background(fondEcran(autoradio = true)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().height(CIBLE), verticalAlignment = Alignment.CenterVertically) {
             BoutonPicto("Fermer les étapes", Icone.Retour, onClick = onFerme)
             Texte("Étapes", 26, modifier = Modifier.padding(start = 14.dp).weight(1f), lignes = 1)
@@ -48,7 +50,7 @@ fun FenetreEtapes(etapes: List<LieuTrame>, onGeste: (GesteTrajet) -> Unit, onAjo
             if (n == 0) Texte("Plus d'étape sur ce trajet.", 18, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
             etapes.forEachIndexed { i, e ->
                 Row(
-                    Modifier.fillMaxWidth().height(CIBLE + 8.dp).clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2)
+                    Modifier.fillMaxWidth().height(CIBLE + 8.dp).verre(12.dp)
                         .border(1.dp, Couleurs.trait, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {

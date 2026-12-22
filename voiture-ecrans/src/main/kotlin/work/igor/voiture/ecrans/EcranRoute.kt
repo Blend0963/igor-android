@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.verre
 import work.igor.frise.*
 
 import androidx.compose.ui.semantics.contentDescription
@@ -204,7 +205,7 @@ private fun OuAllons(v: Vue, r: RouteVue, modifier: Modifier) {
         if (favoris.isNotEmpty()) Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (b in favoris) {
                 Row(
-                    Modifier.weight(1f).height(CIBLE).clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2)
+                    Modifier.weight(1f).height(CIBLE).verre(12.dp)
                         .cible(b.nom, actif = b.action != null) { b.action?.let { actionGps(v, r, it) } }.padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -352,7 +353,7 @@ private fun CarteTrajet(v: Vue, r: RouteVue, modifier: Modifier) {
         }
         Spacer(Modifier.weight(1f))
         val e = Regles.prochaineEcheance(v.carnet)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().verre(12.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
             Texte("prochaine échéance", 14, Couleurs.pale, lignes = 1)
             if (e != null) Texte("${e.nom} · ${Regles.resteEcheance(e)}", 26, Couleurs.de(Regles.niveau(e.etat)), androidx.compose.ui.text.font.FontWeight.Light, lignes = 1)
             else Texte(Regles.phraseCarnet(v.reglages.refusCarnet), 20, if (v.reglages.refusCarnet == null) Couleurs.pale else Couleurs.ambre, lignes = 1)

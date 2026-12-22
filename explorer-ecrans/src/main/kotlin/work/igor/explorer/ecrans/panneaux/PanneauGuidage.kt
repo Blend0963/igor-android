@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -90,7 +91,7 @@ private fun BoutonArreter(etat: ExplorerEtat) =
 
 @Composable
 private fun Ligne(picto: String, nom: String, k: androidx.compose.ui.graphics.Color, modifier: Modifier, onClick: () -> Unit) =
-    Row(modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+    Row(modifier.height(48.dp).verre(14.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Picto(picto, k, 20.dp); Spacer(Modifier.width(8.dp)); Texte(nom, Couleurs.texte, 15.sp, lignes = 1)
     }

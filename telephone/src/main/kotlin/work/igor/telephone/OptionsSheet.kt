@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
@@ -223,7 +224,7 @@ private fun MainPage(
                     o.actions.forEach { a ->
                         val view = LocalView.current
                         Column(
-                            Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
+                            Modifier.weight(1f).height(64.dp).verre(14.dp)
                                 .clickable(role = Role.Button) { Haptics.touch(view); onCall(a.call) }.padding(6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {
@@ -265,7 +266,7 @@ private fun SourcesPage(lines: List<LigneSource>, word: String?, onToggle: (Stri
 private fun SourceSwitch(l: LigneSource, onClick: () -> Unit) {
     val view = LocalView.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).verre(14.dp)
             .semantics { stateDescription = if (l.affichee) "affichée" else "masquée" }
             .clickable(role = Role.Switch) { Haptics.touch(view); onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -289,7 +290,7 @@ private fun Label(t: String) = Text(t, style = style.copy(color = IgorColors.pal
 private fun Line(label: String, value: String?, dot: Color?, onClick: () -> Unit) {
     val view = LocalView.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).verre(14.dp)
             .semantics { stateDescription = value ?: "en couleur" }
             .clickable(role = Role.Button) { Haptics.touch(view); onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -359,7 +360,7 @@ private fun Pill(label: String, on: Boolean, modifier: Modifier = Modifier, onCl
 private fun Toggle(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
     val view = LocalView.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).verre(14.dp)
             .semantics { stateDescription = if (o.on) "oui" else "non" }
             .clickable(role = Role.Switch) { Haptics.touch(view); onCall(o.call) }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -382,7 +383,7 @@ private fun Level(o: Option.Slider, color: Color, onCall: (ServiceCall) -> Unit)
         Text("${o.label} · ${value.roundToInt()} ${o.unit}", style = style.copy(color = IgorColors.pale, fontSize = 13.sp))
         Spacer(Modifier.height(8.dp))
         Box(
-            Modifier.width(110.dp).height(180.dp).clip(RoundedCornerShape(28.dp)).background(IgorColors.carte2)
+            Modifier.width(110.dp).height(180.dp).verre(28.dp)
                 .semantics { contentDescription = o.label; stateDescription = "${value.roundToInt()} ${o.unit}" }
                 .pointerInput(o) {
                     detectVerticalDragGestures(

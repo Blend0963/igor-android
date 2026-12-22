@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -430,7 +432,7 @@ class MajActions(
 
 @Composable
 fun MajView(ui: MajUi, actions: MajActions, zone: ZoneId = ZoneId.systemDefault()) {
-    Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    Box(Modifier.fillMaxSize().background(fondEcran())) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
                 Text(if (ui.ecran == MajEcran.Maison) "‹  Home Assistant" else "‹  Mises à jour", style = style.copy(fontSize = 20.sp),
@@ -501,7 +503,7 @@ private fun Ensemble(ui: MajUi, actions: MajActions, zone: ZoneId) {
         ui.igorEnCours -> Carte { Petit("Les mises à jour de la maison attendent qu'Igor soit revenu.", haut = 0) }
         !m.joignable -> Carte { Petit("Home Assistant ne répond pas : ses mises à jour ne peuvent pas être lues.", haut = 0) }
         m.disponibles + m.enCours == 0 -> Carte { PointVert("Tout est à jour" + (ui.maison?.let { " · ${it.aJour} ${if (it.aJour > 1) "éléments suivis" else "élément suivi"}" } ?: ""), haut = 0) }
-        else -> Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 6.dp)) {
+        else -> Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().verre(18.dp).padding(horizontal = 14.dp, vertical = 6.dp)) {
             lignes?.take(4)?.forEach { l ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(l.nom, style = style.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -617,7 +619,7 @@ private fun CompteRendu(etat: SuiviIgor, de: String?, vers: String?, installee: 
 @Composable
 private fun Journal(lignes: List<MajLigneJournal>, maintenant: Long, zone: ZoneId) {
     Section("Journal")
-    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().verre(18.dp).padding(horizontal = 14.dp, vertical = 8.dp)) {
         if (lignes.isEmpty()) Petit("Aucune mise à jour notée pour l'instant.", haut = 0)
         lignes.forEach { l ->
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
@@ -635,7 +637,7 @@ private fun Journal(lignes: List<MajLigneJournal>, maintenant: Long, zone: ZoneI
 private fun Maison(ui: MajUi, actions: MajActions) {
     ui.dit?.let { Dit(it) }
     ui.problemeMaison?.let { Dit(it) }
-    Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte)
+    Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().verre(18.dp)
         .toggleable(value = ui.sauvegarde, role = Role.Switch, onValueChange = { actions.onSauvegarde() }).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -665,7 +667,7 @@ private fun Maison(ui: MajUi, actions: MajActions) {
 
 @Composable
 private fun LigneMaisonVue(l: MajMaison, ui: MajUi, actions: MajActions) {
-    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().verre(18.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(l.nom, style = style.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium))

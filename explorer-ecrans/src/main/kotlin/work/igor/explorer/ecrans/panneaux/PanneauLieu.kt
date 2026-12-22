@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -251,7 +252,7 @@ fun VueLieu(
     // Ce qu'on en dit sur le web (Tavily), et ses sources.
     if (sorte == SorteFiche.LIEU && (v.resumeWeb != null || v.sources.isNotEmpty())) {
         Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().verre(14.dp).padding(12.dp)) {
             Texte("Sur le web", Couleurs.sourd, 12.sp)
             v.resumeWeb?.let { Texte(it, Couleurs.texte, 14.sp, Modifier.padding(top = 4.dp)) }
             v.sources.forEach { s -> LienTexte(s.titre.ifBlank { s.url.removePrefix("https://").substringBefore('/') }) { onLien(s.url) } }

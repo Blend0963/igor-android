@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,7 +45,7 @@ fun BarreRecherche(texte: String, onMaison: () -> Unit, onChercher: () -> Unit, 
 @Composable
 private fun Pastille(nom: String, onClick: () -> Unit, contenu: @Composable () -> Unit) =
     Box(
-        Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Couleurs.carte2)
+        Modifier.size(36.dp).verre(11.dp)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom },
         contentAlignment = Alignment.Center,
     ) { contenu() }

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -121,7 +122,7 @@ private val ALLUME = Color(0xFF3A3631)
 @Composable
 private fun Interrupteur(nom: String, detail: String, allume: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.clip(RoundedCornerShape(16.dp)).background(Couleurs.carte).height(CIBLE).cible(nom, onClick = onClick).padding(horizontal = 16.dp),
+        modifier.verre(16.dp).height(CIBLE).cible(nom, onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

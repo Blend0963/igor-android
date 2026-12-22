@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -73,7 +74,7 @@ val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 /** A card's frame: Igor's card colour, rounded, its title small and pale. */
 @Composable
 fun Frame(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(14.dp)) {
+    Column(modifier.fillMaxWidth().verre(18.dp).padding(14.dp)) {
         if (!title.isNullOrBlank()) Text(title, style = text.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(bottom = 8.dp), maxLines = 1)
         content()
     }

@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -163,7 +164,7 @@ fun ChampRecherche(texte: String, onTexte: (String) -> Unit, onChercher: () -> U
         }
         if (texte.isNotEmpty()) Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).clickable(role = Role.Button) { onTexte("") }
             .semantics { contentDescription = "Effacer" }, contentAlignment = Alignment.Center) { Picto("close", Couleurs.pale, 18.dp) }
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Couleurs.carte2).clickable(role = Role.Button, onClick = onIgor)
+        Box(Modifier.size(36.dp).verre(11.dp).clickable(role = Role.Button, onClick = onIgor)
             .semantics { contentDescription = "Demander à Igor" }, contentAlignment = Alignment.Center) { Oeil(20.dp) }
     }
 }

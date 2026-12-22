@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -426,7 +428,7 @@ class MainActivity : FragmentActivity() {
             pleinEcran(true)
             onDispose { pleinEcran(false) }
         }
-        Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding()) {
             androidx.compose.foundation.layout.Row(
                 Modifier.fillMaxWidth().background(IgorColors.carte).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAppairer)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -434,7 +436,7 @@ class MainActivity : FragmentActivity() {
             ) {
                 Text("Cet autoradio n'est pas appairé à Igor.", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.weight(1f))
                 Text("Appairer", style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 16.sp),
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2).padding(horizontal = 14.dp, vertical = 6.dp))
+                    modifier = Modifier.verre(16.dp).padding(horizontal = 14.dp, vertical = 6.dp))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { work.igor.telephone.voiture.DemarrageAutoradioEcran(portes) }
         }
@@ -711,7 +713,7 @@ class MainActivity : FragmentActivity() {
             if (l != null) trail = Trail.of(Place(l.board, page)) else pageAttente = page
             demandesCoeur.montree(o)
         }
-        Column(Modifier.fillMaxSize().background(IgorColors.fond).then(exitCorner)) {
+        Column(Modifier.fillMaxSize().background(fondEcran()).then(exitCorner)) {
         if (texteBandeau != null) work.igor.telephone.horsligne.BandeauMaison(texteBandeau) { House.masqueBandeau() }
         Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
             val b = board
@@ -981,7 +983,7 @@ internal val SANS_TABLEAU = work.igor.commun.Board("Igor", emptyList(), emptyMap
 @Composable
 internal fun MaisonVerrouillee() {
     Column(
-        Modifier.fillMaxSize().background(IgorColors.fond).clickable(interactionSource = null, indication = null) {}
+        Modifier.fillMaxSize().background(fondEcran()).clickable(interactionSource = null, indication = null) {}
             .semantics(mergeDescendants = true) {}.padding(28.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -999,6 +1001,6 @@ internal fun Waiting(problem: String?, onRetry: () -> Unit) {
         Eye(56.dp)
         Text(problem ?: "Lecture du tableau…", style = TextStyle(fontFamily = Barlow, color = if (problem != null) IgorColors.ambre else IgorColors.pale, fontSize = 17.sp), modifier = Modifier.padding(top = 18.dp))
         if (problem != null) Text("Réessayer", style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 16.sp),
-            modifier = Modifier.padding(top = 18.dp).clip(RoundedCornerShape(20.dp)).background(IgorColors.carte).clickable(onClick = onRetry).padding(horizontal = 18.dp, vertical = 12.dp))
+            modifier = Modifier.padding(top = 18.dp).verre(20.dp).clickable(onClick = onRetry).padding(horizontal = 18.dp, vertical = 12.dp))
     }
 }

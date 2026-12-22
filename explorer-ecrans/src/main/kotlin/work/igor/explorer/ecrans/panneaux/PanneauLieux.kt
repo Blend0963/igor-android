@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -146,7 +147,7 @@ fun VueAutourSeule(
     }
     Spacer(Modifier.height(10.dp))
     // La boussole : le nord tourne avec le téléphone, la direction regardée en clair.
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().verre(14.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Picto("navigation-variant", if (cap != null) Couleurs.rouge else Couleurs.sourd, 22.dp, Modifier.rotate(((cap ?: 0.0) * -1 + 45).toFloat()))
         Spacer(Modifier.width(10.dp))
         Texte(if (cap != null) "Vous regardez vers ${Autour.cardinal(cap)} (${cap.roundToInt()}°) : devant vous d'abord" else "Sans boussole : les plus proches d'abord",

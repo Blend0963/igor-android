@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -250,7 +251,7 @@ internal fun resume(km: Double, montee: Double) = listOfNotNull("${fmt(km)} km",
 @Composable
 private fun ProfilDessine(p: Profil) {
     val c = Sentiers.courbe(p.altitudes)
-    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(10.dp)) {
+    Box(Modifier.fillMaxWidth().height(110.dp).verre(14.dp).padding(10.dp)) {
         Canvas(Modifier.fillMaxWidth().height(90.dp)) {
             if (c.x.size < 2) return@Canvas
             val w = size.width; val h = size.height

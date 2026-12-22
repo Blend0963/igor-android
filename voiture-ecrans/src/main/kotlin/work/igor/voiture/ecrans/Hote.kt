@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
@@ -126,7 +128,7 @@ fun HoteAutoradio(
         }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
         etat.chercher?.let { c ->
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
                 Chercher(
                     c, voiture.mesures[Pids.VITESSE]?.valeur?.takeIf { Regles.enLecture(voiture) }, guide(route),
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) },
@@ -136,7 +138,7 @@ fun HoteAutoradio(
             }
         }
         etat.stations?.let { st ->
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
                 Stations(
                     st, guide(route), maintenant,
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() },
@@ -145,14 +147,14 @@ fun HoteAutoradio(
             }
         }
         etat.surLeTrajet?.let { s ->
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
                 work.igor.voiture.ecrans.route.FenetreSurLeTrajet(
                     s, onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
                 )
             }
         }
         if (etat.etapes) {
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
                 work.igor.voiture.ecrans.route.FenetreEtapes(
                     route.etapes,
                     onGeste = { g -> vue.geste(GesteAutoradio.Trajet(g)) },
@@ -168,7 +170,7 @@ fun HoteAutoradio(
         route.encartReprise?.let { e -> CoucheReprise(e) { portes.geste(GesteAutoradio.Reprise(it)) } }
         // Parler à Igor : en plein écran (croquis 68, écran 7).
         if (etat.parler) {
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) { portes.Parler { etat.parler = false } }
+            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) { portes.Parler { etat.parler = false } }
         }
         // Un message du téléphone lu à voix haute : par-dessus tout, de courtes indications seulement.
         message?.let { m ->
@@ -296,7 +298,7 @@ private fun Voile(nom: String, onFerme: () -> Unit) {
 private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
     Voile("Annuler", onNon)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(540.dp).clip(RoundedCornerShape(22.dp)).background(Couleurs.carte).border(1.dp, Couleurs.trait, RoundedCornerShape(22.dp)).padding(24.dp)) {
+        Column(Modifier.width(540.dp).verre(22.dp).border(1.dp, Couleurs.trait, RoundedCornerShape(22.dp)).padding(24.dp)) {
             Texte(c.titre, 26, poids = FontWeight.Light)
             Texte(c.detail, 16, Couleurs.pale, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

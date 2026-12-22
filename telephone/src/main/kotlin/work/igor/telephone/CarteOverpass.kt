@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -48,7 +49,7 @@ private fun couleur(t: TonOverpass) = when (t) {
 @Composable
 fun CarteOverpass(p: PresentationOverpass) {
     Text("Overpass de la maison", style = st.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(top = 14.dp))
-    Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(IgorColors.carte).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(top = 8.dp).fillMaxWidth().verre(16.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
         p.lignes.forEachIndexed { i, l ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(IgorColors.trait))
             Ligne(l.libelle, l.valeur, couleur(l.ton))
@@ -57,7 +58,7 @@ fun CarteOverpass(p: PresentationOverpass) {
         p.disque?.let { d ->
             if (p.lignes.isNotEmpty()) Box(Modifier.fillMaxWidth().height(1.dp).background(IgorColors.trait))
             Ligne("Disque", d.texte, IgorColors.pale)
-            Canvas(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(IgorColors.carte2)) {
+            Canvas(Modifier.fillMaxWidth().height(10.dp).verre(5.dp)) {
                 val u = size.width * d.pct / 100f
                 drawRect(PLEIN, size = Size(u, size.height))
                 val r = size.width * d.reservePct / 100f

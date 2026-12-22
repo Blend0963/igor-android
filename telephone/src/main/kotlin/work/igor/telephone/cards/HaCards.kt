@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -108,7 +109,7 @@ private fun TextValue(s: EntityState, env: CardEnv, modifier: Modifier = Modifie
     var value by remember(s.state) { mutableStateOf(s.state.takeIf { it !in setOf("unknown", "unavailable") } ?: "") }
     BasicTextField(
         value, { value = it.replace("\n", "").take(255) },
-        modifier.width(150.dp).clip(RoundedCornerShape(8.dp)).background(IgorColors.carte2).padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier.width(150.dp).verre(8.dp).padding(horizontal = 8.dp, vertical = 6.dp),
         textStyle = text.copy(fontSize = 14.sp), singleLine = true, cursorBrush = SolidColor(CardColors.acc),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { env.onCall(textCall(s, value)) }),

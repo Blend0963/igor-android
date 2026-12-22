@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.verre
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -94,7 +95,7 @@ fun BoutonTuile(nom: String, picto: String, modifier: Modifier = Modifier, princ
 /** La phrase d'Igor, marquée de l'œil (croquis : « igor »). */
 @Composable
 fun BulleIgor(texte: String, couleur: Color = Couleurs.texte, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Row(modifier.fillMaxWidth().verre(14.dp).padding(horizontal = 12.dp, vertical = 10.dp)) {
         Oeil(20.dp, Modifier.padding(top = 1.dp))
         Spacer(Modifier.width(10.dp))
         Texte(texte, couleur, 14.5.sp)
@@ -121,7 +122,7 @@ fun LigneLieu(nom: String, sousTitre: String?, valeur: String?, picto: String, c
 /** Un bloc de lignes (fond « carte », coins de 16). */
 @Composable
 fun Bloc(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) =
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp, vertical = 2.dp)) { contenu() }
+    Column(modifier.fillMaxWidth().verre(16.dp).padding(horizontal = 14.dp, vertical = 2.dp)) { contenu() }
 
 /** Un mot discret (« Recherche… », « Rien trouvé. »). */
 @Composable

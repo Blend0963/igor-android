@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.verre
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -184,7 +185,7 @@ fun AskPanel(
             }
             is AskState.Musique -> Text(if (state.cherche) CHERCHE_MORCEAU else ECOUTE_MORCEAU, style = base.copy(fontSize = 18.sp))
             is AskState.Typing -> Row(
-                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(IgorColors.carte).padding(start = 16.dp, end = 4.dp),
+                Modifier.fillMaxWidth().height(48.dp).verre(24.dp).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Le champ prend la main et ouvre le clavier ; le volet monte au-dessus (imePadding, fenêtre en adjustResize).
@@ -255,7 +256,7 @@ private fun Chip(label: String) {
 @Composable
 private fun BoutonDeezer(onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(IgorColors.carte)
+        Modifier.fillMaxWidth().height(52.dp).verre(26.dp)
             .clickable(role = Role.Button, onClickLabel = MusiqueParIgor.OUVRIR_DEEZER, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

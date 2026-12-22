@@ -1,5 +1,7 @@
 package work.igor.telephone.actions
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -140,7 +142,7 @@ fun Trigger.title(): String = when (this) {
  */
 @Composable
 fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Text("‹  Ce qu'Igor peut faire sur ce téléphone", style = style.copy(fontSize = 20.sp),
                 modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
@@ -248,7 +250,7 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
 @Composable
 fun IgnoredAppsChooser(rows: List<IgnoredRow>, onToggle: (IgnoredRow) -> Unit, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0xCC0C0B0A)).clickable(onClick = onClose).statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(20.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)
+        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(20.dp).verre(16.dp)
             .clickable(interactionSource = null, indication = null) {}.padding(16.dp)) {
             Text("Applications ignorées", style = style.copy(fontSize = 17.sp))
             Text("Igor ne garde ni ne lit leurs notifications. Les notifications permanentes (services, chargement, VPN, musique) et celles d'Igor sont toujours ignorées.",

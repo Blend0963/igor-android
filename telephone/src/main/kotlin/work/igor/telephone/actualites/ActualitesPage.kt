@@ -1,5 +1,6 @@
 package work.igor.telephone.actualites
 
+import work.igor.theme.verre
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -91,7 +92,7 @@ fun ActualitesPage(onRetour: () -> Unit) {
                 val zone = ZoneId.systemDefault()
                 e.themes.firstOrNull { it.id == choisi }?.titres?.forEach { a ->
                     val lien = a.lien
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).verre(12.dp)
                         .then(if (lien != null) Modifier.clickable(role = Role.Button) {
                             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lien)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         } else Modifier).padding(12.dp)) {

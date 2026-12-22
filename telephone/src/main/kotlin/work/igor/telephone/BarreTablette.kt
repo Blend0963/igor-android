@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,7 +84,7 @@ fun BarreTablette(onEteindre: () -> Unit, demander: (() -> Unit)? = null, mainte
 @Composable
 private fun Pastille(mot: String, onClick: () -> Unit, description: String, dessin: @Composable () -> Unit) {
     Row(
-        Modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(IgorColors.carte)
+        Modifier.heightIn(min = 56.dp).verre(28.dp)
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(start = 14.dp, end = 20.dp),

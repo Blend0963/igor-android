@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.compose.foundation.layout.imePadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -115,7 +117,7 @@ fun agoText(at: Long?, now: Long): String {
 
 @Composable
 fun DevicesView(ui: DevicesUi, actions: DevicesActions) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Text("‹  Appareils", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
             Text("Si vous avez mis un verrou, il vous est redemandé à chaque geste ; sinon, une confirmation à l'écran.",
@@ -234,7 +236,7 @@ private fun DeviceRow(d: AdminDevice, ui: DevicesUi, actions: DevicesActions) {
 
 @Composable
 private fun Card(content: @Composable () -> Unit) {
-    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(IgorColors.carte).padding(14.dp)) { content() }
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().verre(16.dp).padding(14.dp)) { content() }
 }
 
 @Composable
@@ -247,7 +249,7 @@ private fun Big(label: String, onClick: () -> Unit, enabled: Boolean = true) {
 @Composable
 private fun Small(label: String, enabled: Boolean, onClick: () -> Unit, warn: Boolean = false) {
     Text(label, style = style.copy(fontSize = 14.sp, color = if (!enabled) IgorColors.sourd else if (warn) IgorColors.ambre else IgorColors.texte),
-        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2)
+        modifier = Modifier.verre(16.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp))
 }
 

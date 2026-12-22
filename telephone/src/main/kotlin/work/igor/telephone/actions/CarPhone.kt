@@ -1,5 +1,7 @@
 package work.igor.telephone.actions
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -99,7 +101,7 @@ class CarPhoneActions(
  */
 @Composable
 fun CarPhoneView(ui: CarPhoneUi, actions: CarPhoneActions) {
-    Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    Box(Modifier.fillMaxSize().background(fondEcran())) {
         Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Text("‹  Téléphone", style = style.copy(fontSize = 22.sp), modifier = Modifier.clip(RoundedCornerShape(12.dp))
@@ -133,7 +135,7 @@ fun CarPhoneView(ui: CarPhoneUi, actions: CarPhoneActions) {
         }
         ui.confirm?.let { (name, number) ->
             Box(Modifier.fillMaxSize().background(Color(0xE60C0B0A)).clickable(onClick = actions.onCancel), contentAlignment = Alignment.Center) {
-                Column(Modifier.clip(RoundedCornerShape(20.dp)).background(IgorColors.carte).clickable(interactionSource = null, indication = null) {}.padding(28.dp),
+                Column(Modifier.verre(20.dp).clickable(interactionSource = null, indication = null) {}.padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Appeler $name ?", style = style.copy(fontSize = 30.sp, fontWeight = FontWeight.Medium))
                     if (name != number) Text(number, style = style.copy(color = IgorColors.pale, fontSize = 18.sp), modifier = Modifier.padding(top = 4.dp))
@@ -149,7 +151,7 @@ fun CarPhoneView(ui: CarPhoneUi, actions: CarPhoneActions) {
 
 @Composable
 private fun CallCard(call: CallInfo?, actions: CarPhoneActions) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().verre(18.dp).padding(16.dp)) {
         val who = call?.name ?: call?.number
         when (call?.status) {
             CallStatus.Ringing -> {
@@ -172,7 +174,7 @@ private fun CallCard(call: CallInfo?, actions: CarPhoneActions) {
 
 @Composable
 private fun MediaCard(media: MediaInfo?, actions: CarPhoneActions) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().verre(18.dp).padding(16.dp)) {
         Text(media?.title ?: "Aucune musique", style = style.copy(fontSize = 20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(media?.artist, media?.app).joinToString(" · ").ifEmpty { " " }, style = style.copy(color = IgorColors.pale, fontSize = 14.sp),
             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -186,7 +188,7 @@ private fun MediaCard(media: MediaInfo?, actions: CarPhoneActions) {
 
 @Composable
 private fun Search(query: String, onQuery: (String) -> Unit) {
-    Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth().height(56.dp).verre(16.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
         if (query.isEmpty()) Text("Chercher un contact", style = style.copy(color = IgorColors.sourd, fontSize = 18.sp))
         BasicTextField(query, { onQuery(it.take(60)) }, singleLine = true, textStyle = style.copy(fontSize = 18.sp), cursorBrush = SolidColor(IgorColors.texte),
             modifier = Modifier.fillMaxWidth())
@@ -195,7 +197,7 @@ private fun Search(query: String, onQuery: (String) -> Unit) {
 
 @Composable
 private fun Entry(title: String, detail: String, warn: Boolean = false, onClick: () -> Unit) {
-    Column(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+    Column(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 60.dp).verre(14.dp)
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         Text(title, style = style.copy(fontSize = 18.sp, color = if (warn) IgorColors.ambre else IgorColors.texte), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(detail, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), maxLines = 1)

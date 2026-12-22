@@ -3,6 +3,7 @@ package work.igor.explorer.ecrans.panneaux
 // Les petits éléments des panneaux des transports, des sentiers, des souvenirs et des trajets (croquis 59 :
 // .row, .btn, .btn.main, .chip.k, .igor). Internes à ces panneaux.
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,7 +76,7 @@ internal fun Puce(t: String, k: Color, picto: String? = null) {
 /** La phrase d'Igor, marquée de l'œil (.igor). */
 @Composable
 internal fun PhraseIgor(t: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(horizontal = 12.dp, vertical = 10.dp),
+    Row(modifier.fillMaxWidth().verre(14.dp).padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Oeil(18.dp, Modifier.padding(top = 2.dp))
         Texte(t, Couleurs.texte, 14.5.sp)

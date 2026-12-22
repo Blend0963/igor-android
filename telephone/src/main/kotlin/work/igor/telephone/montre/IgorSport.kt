@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.verre
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -101,7 +102,7 @@ fun EntreesIgorSport(onPage: (PageSport) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PageSport.entries.filter { it != PageSport.BILAN }.forEach { p ->
                 Text(p.titre, style = sport.copy(fontSize = 17.sp), maxLines = 1,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+                    modifier = Modifier.weight(1f).verre(12.dp)
                         .clickable(role = Role.Button) { onPage(p) }.padding(horizontal = 10.dp, vertical = 12.dp))
             }
         }
@@ -321,7 +322,7 @@ private fun Sommets(client: ClientSport) {
         }
         if (x.sommets.isEmpty()) work.igor.telephone.coeur.Vide("Aucun sommet pour l'instant", "Un sommet compte quand une de vos traces passe à moins de 60 m de lui (sommets d'OpenStreetMap dont l'altitude est connue).")
         x.sommets.forEach { s ->
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 10.dp),
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().verre(14.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("▲", style = txt.copy(fontSize = 16.sp, color = IgorColors.ambre))
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {

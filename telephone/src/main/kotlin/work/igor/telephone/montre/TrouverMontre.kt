@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.fondEcran
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -162,7 +163,7 @@ class TrouverActivity : ComponentActivity() {
 
 @Composable
 fun TrouverVue(onArreter: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(fondEcran()).padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(TrouverMontre.TITRE, style = txt.copy(fontSize = 26.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center))
         Text("Il sonne, même en silencieux, deux minutes au plus.", style = txt.copy(fontSize = 15.sp, color = IgorColors.pale, textAlign = TextAlign.Center), modifier = Modifier.padding(top = 10.dp))
         Bouton("Arrêter", onArreter, Modifier.padding(top = 36.dp).fillMaxWidth(), SorteBouton.PRINCIPAL)

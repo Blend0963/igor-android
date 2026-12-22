@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -51,13 +52,13 @@ fun VueCalques(r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarr
     TitrePanneau("Calques")
     // Le fond (12 décembre 2026) : la vue satellite, juste au-dessus des calques ; gardée d'une ouverture à l'autre.
     Section("Le fond")
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxWidth().verre(16.dp).padding(horizontal = 14.dp)) {
         LigneReglage("earth", "Vue satellite", "photos aériennes", r.satellite, Couleurs.accent, onSatellite)
     }
     Section("Sur la carte", Modifier.padding(top = 6.dp))
     val sport = r.mode == work.igor.commun.explorer.ModeCarte.SPORT
     val montres = work.igor.commun.explorer.ModeSport.calquesMontres(r)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxWidth().verre(16.dp).padding(horizontal = 14.dp)) {
         // En Sport (croquis 148), sentiers, pistes et relief sont toujours montrés, le trafic caché : leurs lignes
         // disent ce que la carte montre et ne changent rien ; la Ville rend les choix de l'utilisateur.
         Calque.entries.forEachIndexed { i, c ->
@@ -68,7 +69,7 @@ fun VueCalques(r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarr
     if (sport) Texte("Mode Sport : sentiers, pistes et relief toujours montrés, trafic caché.", Couleurs.pale, 12.sp, Modifier.padding(start = 4.dp, top = 8.dp))
     // Croquis 86 : le réglage qui coupe le zoom aux ronds-points et sorties (la carte reste en 3D qui suit).
     Section("En route", Modifier.padding(top = 6.dp))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxWidth().verre(16.dp).padding(horizontal = 14.dp)) {
         LigneReglage("source-branch", "Zoom aux carrefours", "à plat sur les ronds-points et les sorties", r.zoomCarrefour, Couleurs.cyan, onZoomCarrefour)
     }
 }

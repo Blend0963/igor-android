@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.verre
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -100,7 +101,7 @@ internal fun TitrePage(titre: String, onRetour: (() -> Unit)?, droite: String? =
 /** Une tuile : un fond de carte arrondi, un petit titre gris. */
 @Composable
 internal fun Tuile(titre: String? = null, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, droite: String? = null, contenu: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)
+    Column(modifier.verre(16.dp)
         .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }
         .padding(horizontal = 14.dp, vertical = 12.dp)) {
         if (titre != null || droite != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -135,7 +136,7 @@ internal fun Deux(gauche: @Composable RowScope.() -> Unit) {
 /** Une phrase d'Igor : l'œil, puis le texte. */
 @Composable
 internal fun PhraseIgor(t: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(IgorColors.carte).padding(14.dp), verticalAlignment = Alignment.Top) {
+    Row(modifier.fillMaxWidth().verre(16.dp).padding(14.dp), verticalAlignment = Alignment.Top) {
         Eye(22.dp)
         Spacer(Modifier.width(12.dp))
         Text(t, style = txt.copy(fontSize = 15.sp))
@@ -351,7 +352,7 @@ internal fun Interrupteur(t: String, oui: Boolean, detail: String? = null, onCha
 /** Un réglage chiffré : « − valeur + ». */
 @Composable
 internal fun Pas(t: String, valeur: String, onMoins: () -> Unit, onPlus: () -> Unit) {
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte).padding(horizontal = 16.dp, vertical = 8.dp),
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().verre(14.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(t, style = txt.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
         Text("−", style = txt.copy(fontSize = 22.sp, color = IgorColors.pale), modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onMoins).padding(horizontal = 12.dp, vertical = 2.dp))

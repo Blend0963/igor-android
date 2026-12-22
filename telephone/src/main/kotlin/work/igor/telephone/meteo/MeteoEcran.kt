@@ -1,5 +1,7 @@
 package work.igor.telephone.meteo
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -124,7 +126,7 @@ private fun deg(v: Double?) = v?.let { "${it.roundToInt()}°" } ?: "—"
 fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId) {
     // Les marges du système, comme la Bourse (18 décembre : l'en-tête et les onglets passaient sous la barre d'Android).
     val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.statusBarsPadding().navigationBarsPadding()
-    Box(Modifier.fillMaxSize().background(IgorColors.fond).then(marges)) {
+    Box(Modifier.fillMaxSize().background(fondEcran()).then(marges)) {
         Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Météo", a.onRetour)
             OngletsLieux(e, a)
@@ -144,7 +146,7 @@ fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId)
                 }
             }
         }
-        e.message?.let { Text(it, style = txt.copy(fontSize = 13.sp), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2).padding(12.dp)) }
+        e.message?.let { Text(it, style = txt.copy(fontSize = 13.sp), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).verre(12.dp).padding(12.dp)) }
         when (val f = e.feuille) {
             is FeuilleMeteo.Recherche -> Feuille(a.onFerme) {
                 TitreFeuille("Ajouter un lieu", "Douze lieux au plus ; la recherche passe par le site.")
@@ -153,7 +155,7 @@ fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId)
                 Bouton(if (f.enCours) "Recherche…" else "Chercher", a.onChercher, Modifier.padding(top = 10.dp).fillMaxWidth(), SorteBouton.PRINCIPAL, actif = !f.enCours && f.q.trim().length >= 2)
                 f.erreur?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(top = 8.dp)) }
                 f.trouves.forEach { t ->
-                    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
+                    Column(Modifier.fillMaxWidth().padding(top = 8.dp).verre(14.dp)
                         .clickable(role = Role.Button) { a.onEpingler(t) }.padding(12.dp)) {
                         Text(t.nom, style = txt.copy(fontSize = 16.sp))
                         if (t.detail.isNotEmpty()) Text(t.detail, style = txt.copy(fontSize = 12.sp, color = IgorColors.pale))
@@ -190,7 +192,7 @@ private fun OngletsLieux(e: EtatMeteoEcran, a: ActionsMeteo) {
 
 @Composable
 private fun Section(titre: String, droite: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.widthIn(max = READING).fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(18.dp)).background(IgorColors.carte)
+    Column(Modifier.widthIn(max = READING).fillMaxWidth().padding(top = 10.dp).verre(18.dp)
         .border(1.dp, IgorColors.trait, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Text(titre.uppercase(FR), style = txt.copy(fontSize = 11.5.sp, color = IgorColors.pale, letterSpacing = 0.4.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
@@ -218,7 +220,7 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId) {
         }
         IconeCiel(Ciel.sorte(m.maintenant.code, m.maintenant.jour), 76.dp)
     }
-    Row(Modifier.widthIn(max = READING).fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)
+    Row(Modifier.widthIn(max = READING).fillMaxWidth().padding(top = 10.dp).verre(16.dp)
         .border(1.dp, IgorColors.trait, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Eye(22.dp)
         Spacer(Modifier.width(10.dp))
@@ -340,7 +342,7 @@ private fun PageLieu(p: PageMeteo.Prete, maintenant: Long, zone: ZoneId) {
         minis.chunked(2).forEach { r ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 r.forEach { (t, v, d) ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2).border(1.dp, IgorColors.trait, RoundedCornerShape(14.dp)).padding(horizontal = 11.dp, vertical = 9.dp)) {
+                    Column(Modifier.weight(1f).verre(14.dp).border(1.dp, IgorColors.trait, RoundedCornerShape(14.dp)).padding(horizontal = 11.dp, vertical = 9.dp)) {
                         Text(t, style = txt.copy(fontSize = 11.sp, color = IgorColors.pale))
                         Text(v, style = txt.copy(fontSize = 19.sp))
                         if (d.isNotEmpty()) Text(d, style = txt.copy(fontSize = 11.sp, color = IgorColors.pale))

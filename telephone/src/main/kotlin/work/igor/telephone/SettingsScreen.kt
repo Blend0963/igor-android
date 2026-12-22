@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -131,7 +133,7 @@ fun SettingsView(
     /** Les transports favoris du widget (croquis 161, planche C). */
     transportsFavoris: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Text("‹  Réglages", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
 
@@ -266,7 +268,7 @@ private fun Fact(label: String, value: String) {
 @Composable
 internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit, detail: String? = null) {
     Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+        Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 56.dp).verre(14.dp)
             .semantics { stateDescription = if (on) "activé" else "désactivé" }
             .clickable(role = Role.Switch) { onChange(!on) }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -295,7 +297,7 @@ private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun Etat(titre: String, detail: String, ok: Boolean) {
     Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.padding(top = 8.dp).fillMaxWidth().verre(14.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(if (ok) IgorColors.vert else IgorColors.ambre))
@@ -355,7 +357,7 @@ fun TransportsFavorisVue(
     work.igor.commun.explorer.Favoris.parStation(favoris).forEach { (station, liste) ->
         Text(station, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
         liste.forEach { f ->
-            Row(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+            Row(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 52.dp).verre(14.dp)
                 .padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 val p = f.pastille()
                 Box(Modifier.heightIn(min = 24.dp).widthIn(min = 24.dp).clip(RoundedCornerShape(if (p.carree) 6.dp else 12.dp))

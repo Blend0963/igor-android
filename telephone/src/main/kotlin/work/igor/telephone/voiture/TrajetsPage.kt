@@ -1,5 +1,7 @@
 package work.igor.telephone.voiture
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -118,7 +120,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null)
     }
     BackHandler { when { plein -> plein = false; fiche != null -> fiche = null; else -> onRetour() } }
 
-    Box(Modifier.fillMaxSize().background(IgorColors.fond).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Box(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
             EnteteCoeur("Trajets en voiture", onRetour) {
                 Text("Plein fait", style = txt.copy(fontSize = 14.sp, color = IgorColors.vert), maxLines = 1,
@@ -151,7 +153,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null)
 
 @Composable
 private fun LigneTrajet(t: TrajetVu, onClick: () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().verre(14.dp)
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp)) {
         Text(quand(t.debut), style = txt.copy(color = IgorColors.sourd, fontSize = 13.sp))
         Text(listOfNotNull(t.depart, t.arrivee).joinToString(" → ").ifEmpty { "Trajet" }, style = txt.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), maxLines = 1)
@@ -174,7 +176,7 @@ private fun FicheTrajet(t: TrajetVu, onEfface: (String) -> Unit) {
         argent(t)?.let { Text(it, style = txt.copy(color = IgorColors.vert)) }
         Spacer(Modifier.height(12.dp))
         val pts = detail?.points.orEmpty()
-        if (pts.size >= 2) Trace(pts, Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte))
+        if (pts.size >= 2) Trace(pts, Modifier.fillMaxWidth().height(240.dp).verre(14.dp))
         else if (!t.trace) Text("Sans tracé : le téléphone ne guidait pas ce trajet.", style = txt.copy(color = IgorColors.sourd, fontSize = 13.sp))
         Spacer(Modifier.height(18.dp))
         if (!confirme) Bouton("Effacer ce trajet", { confirme = true }, Modifier.fillMaxWidth())

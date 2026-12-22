@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.parler
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -136,13 +138,13 @@ fun EcranParler(
 ) {
     val faible = (etat as? EtatParler.Ecoute)?.micro?.faible == true
     Box(
-        modifier.fillMaxSize().background(Couleurs.fond)
+        modifier.fillMaxSize().background(fondEcran(autoradio = true))
             .background(Brush.radialGradient(listOf(Couleurs.rouge.copy(alpha = 0.10f), Color.Transparent), radius = 900f)),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Oeil(20.dp)
             Texte("Parler à Igor", 17, modifier = Modifier.padding(start = 9.dp), lignes = 1)
-            Box(Modifier.padding(start = 12.dp).clip(RoundedCornerShape(9.dp)).background(Couleurs.carte2).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Box(Modifier.padding(start = 12.dp).verre(9.dp).padding(horizontal = 10.dp, vertical = 4.dp)) {
                 Texte(motEtat(etat), 14, if (faible) Couleurs.ambre else Couleurs.pale, lignes = 1)
             }
             Spacer(Modifier.weight(1f))
@@ -205,7 +207,7 @@ fun EcranParler(
         }
         // La fin : l'œil file en haut à gauche et cligne une fois, par-dessus l'écran, qui se retire une fois l'œil posé.
         if (fermeture) {
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
                 FinParlerAutoradio(reduits = mouvementsReduits, onFini = onFermeture)
             }
         }

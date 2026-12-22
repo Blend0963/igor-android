@@ -1,5 +1,6 @@
 package work.igor.telephone.actions
 
+import work.igor.theme.verre
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
@@ -228,7 +229,7 @@ class AbilitiesActivity : ComponentActivity() {
 private fun CarChooser(list: List<Pair<String, String>>, onPick: (Pair<String, String>) -> Unit, onCancel: () -> Unit) {
     val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
     Box(Modifier.fillMaxSize().background(Color(0xCC0C0B0A)).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(24.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)
+        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(24.dp).verre(16.dp)
             .clickable(interactionSource = null, indication = null) {}.padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("L'appareil Bluetooth de la voiture", style = style.copy(fontSize = 17.sp), modifier = Modifier.padding(bottom = 8.dp))
             for (d in list) Text(d.first, style = style.copy(fontSize = 15.sp),

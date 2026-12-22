@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -148,7 +149,7 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie?
 @Composable
 private fun LigneSeance(s: SeanceResume, maintenant: Long, zone: ZoneId, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(64.dp).verre(12.dp), contentAlignment = Alignment.Center) {
             if (s.apercu.size >= 2) TraceDessinee(apercu(s.apercu), emptyList(), Modifier.fillMaxSize().padding(4.dp), epaisseur = 2.5.dp, quadrillage = false, unie = couleurCategorie(s.categorie))
             else Picto(s.type, taille = 32.dp)
         }
@@ -213,7 +214,7 @@ internal fun titreSeance(d: SeanceDetail, maintenant: Long, zone: ZoneId) = "${d
 /** La petite carte d'une séance : Mapbox (module explorer) s'il est dans l'application, sinon le tracé dessiné ([TraceDessinee]). */
 typealias CarteSeance = @Composable (Modifier, Seance, List<Arret>) -> Unit
 
-val carteDessinee: CarteSeance = { m, s, a -> TraceDessinee(trace(s.flux), a, m.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)) }
+val carteDessinee: CarteSeance = { m, s, a -> TraceDessinee(trace(s.flux), a, m.verre(16.dp)) }
 
 /** Une séance (croquis 84, écran 6) : le tracé coloré, les chiffres, les meilleurs temps, la météo, les portions (du site). */
 @Composable
@@ -342,7 +343,7 @@ fun CourbesVue(d: SeanceDetail, zonesMax: Int?, onRetour: () -> Unit, curseurDep
         if (tr.size >= 2) {
             val fraction = tr.firstOrNull { it.index >= i }?.fraction?.toFloat() ?: 1f
             Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(170.dp)) {
-                TraceDessinee(tr, couleurs(f, ModeCouleur.Effort, zones), Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(IgorColors.carte), curseur = fraction, epaisseur = 3.5.dp)
+                TraceDessinee(tr, couleurs(f, ModeCouleur.Effort, zones), Modifier.fillMaxSize().verre(16.dp), curseur = fraction, epaisseur = 3.5.dp)
                 Column(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(10.dp)).background(IgorColors.fond.copy(alpha = 0.85f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text(Formats.duree(p.tS), style = txt.copy(fontSize = 13.sp))
                     Text(listOfNotNull(p.bpm?.let { "♥ $it" }, p.alt?.let { "${it.toInt()} m" }).joinToString(" · "), style = txt.copy(fontSize = 13.sp))

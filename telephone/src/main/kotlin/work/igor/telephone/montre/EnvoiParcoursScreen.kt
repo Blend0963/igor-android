@@ -1,5 +1,7 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -62,7 +64,7 @@ class ActionsEnvoi(
 /** « Envoyer à la montre » : l'aperçu du parcours, les étapes si besoin, puis l'avancement. */
 @Composable
 fun EnvoiParcoursVue(e: EtatEnvoi, a: ActionsEnvoi) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    Column(Modifier.fillMaxSize().background(fondEcran())) {
         TitrePage("Envoyer à la montre", a.onFermer)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
             when (e) {
@@ -94,7 +96,7 @@ fun EnvoiParcoursVue(e: EtatEnvoi, a: ActionsEnvoi) {
 
 @Composable
 private fun Apercu(e: EtatEnvoi.Apercu, a: ActionsEnvoi) {
-    Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2)) {
+    Box(Modifier.fillMaxWidth().height(200.dp).verre(16.dp)) {
         if (e.trace.size >= 2) TraceDessinee(e.trace, emptyList(), Modifier.fillMaxSize().padding(10.dp), epaisseur = 3.dp, quadrillage = false, unie = vertSante)
     }
     e.texteTraces?.let { Sous(it, IgorColors.ambre) }
@@ -121,7 +123,7 @@ private fun Apercu(e: EtatEnvoi.Apercu, a: ActionsEnvoi) {
 
 @Composable
 private fun Barre(f: Float) {
-    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(IgorColors.carte2)) {
+    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).verre(4.dp)) {
         Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(vertSante))
     }
 }
@@ -145,7 +147,7 @@ class EnvoiParcoursActivity : ComponentActivity() {
         setContent {
             val e by envoi.etat.collectAsState()
             LaunchedEffect(e is EtatEnvoi.Envoi) { while (isActive && envoi.etat.value is EtatEnvoi.Envoi) { delay(1_000); envoi.tic() } }
-            Box(Modifier.fillMaxSize().background(IgorColors.fond).systemBarsPadding()) {
+            Box(Modifier.fillMaxSize().background(fondEcran()).systemBarsPadding()) {
                 EnvoiParcoursVue(e, ActionsEnvoi(envoi::nom, envoi::virages, envoi::couper, envoi::envoyer, envoi::reessayer, ::finish))
             }
         }

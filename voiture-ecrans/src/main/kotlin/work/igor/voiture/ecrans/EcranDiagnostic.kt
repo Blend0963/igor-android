@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,7 @@ internal fun EcranDiagnostic(v: Vue) {
     Row(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.carte)
+                Modifier.fillMaxWidth().height(84.dp).verre(16.dp)
                     .border(1.dp, k.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -78,7 +79,7 @@ internal fun EcranDiagnostic(v: Vue) {
 
 @Composable
 private fun Moniteur(nom: String, complet: Boolean?, modifier: Modifier) {
-    Row(modifier.clip(RoundedCornerShape(9.dp)).background(Couleurs.carte2).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.verre(9.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (complet != null) Picto(if (complet) Icone.Coche else Icone.Horloge, if (complet) Couleurs.vert else Couleurs.ambre, 16.dp, Modifier.padding(end = 6.dp))
         Texte(nom, 14, Couleurs.pale, lignes = 2)
     }

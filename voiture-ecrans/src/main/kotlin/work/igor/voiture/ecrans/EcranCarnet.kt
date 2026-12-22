@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,7 +130,7 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             echeances.forEachIndexed { i, e ->
                 val k = Couleurs.de(Regles.niveau(e.etat))
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2)) {
+                Column(Modifier.weight(1f).fillMaxHeight().verre(12.dp)) {
                     Box(Modifier.fillMaxWidth().height(3.dp).background(k))
                     Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                         Texte("${i + 1}", 13, k, lignes = 1)

@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.sport
 
+import work.igor.theme.fondEcran
+import work.igor.theme.verre
 import work.igor.explorer.ecrans.ui.LocalTeinte
 import work.igor.explorer.ecrans.ui.Teinte
 import androidx.activity.compose.BackHandler
@@ -101,7 +103,7 @@ fun EcranCarteSport(etat: EtatCarteSport, actions: ActionsCarteSport, carte: @Co
             withFrameMillis { t -> etat.avance(t - avant); avant = t }
         }
     }
-    Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+    Box(Modifier.fillMaxSize().background(fondEcran())) {
         carte(Modifier.fillMaxSize())
         // Le haut évite la barre d'état ; le bas, lui, est le panneau, dont le fond va jusqu'au bord de l'écran (sous la
         // barre de gestes d'Android) et dont le contenu reste au-dessus d'elle ([Panneau]).
@@ -221,7 +223,7 @@ private fun Panneau(contenu: @Composable () -> Unit) {
 /** Des choix côte à côte (« Allure · Pouls · Altitude · Pente »), le choisi sur fond sombre. */
 @Composable
 internal fun Segments(noms: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(3.dp).horizontalScroll(rememberScrollState())) {
+    Row(modifier.fillMaxWidth().verre(14.dp).padding(3.dp).horizontalScroll(rememberScrollState())) {
         noms.forEachIndexed { i, n ->
             val oui = i == choisi
             Box(Modifier.widthIn(min = 64.dp).clip(RoundedCornerShape(11.dp)).background(if (oui) Couleurs.fond else Color.Transparent)
@@ -299,7 +301,7 @@ private fun Vignettes(etat: EtatCarteSport) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         etat.photos.forEach { ph ->
             val v = etat.vignettes[ph.photo.id]
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2).border(1.dp, Couleurs.trait, RoundedCornerShape(12.dp))
+            Box(Modifier.size(64.dp).verre(12.dp).border(1.dp, Couleurs.trait, RoundedCornerShape(12.dp))
                 .clickable(role = Role.Button) { etat.photoOuverte = ph.photo.id; ph.d?.let { d -> etat.profil?.let { etat.toucheProfil(d / it.total) } } }
                 .semantics { contentDescription = "Photo de la sortie" }) {
                 if (v != null) Image(v, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
