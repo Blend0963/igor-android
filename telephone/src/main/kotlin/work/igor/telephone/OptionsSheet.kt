@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.EntityState
@@ -83,6 +84,7 @@ import work.igor.commun.lightColor
 import work.igor.commun.optionsFor
 import work.igor.commun.summary
 import work.igor.commun.tileLook
+import work.igor.commun.tileColour
 import work.igor.commun.wheelHs
 import work.igor.commun.wheelPoint
 import work.igor.commun.whiteWords
@@ -154,10 +156,11 @@ fun OptionsPanel(
     if (open != null && LocalOnBackPressedDispatcherOwner.current != null) BackHandler { open = null }
 
     Column(
-        Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(IgorColors.fond)
-            .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp),
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(work.igor.telephone.coeur.fondFeuille)
+            .border(1.dp, work.igor.theme.Teintes.lisere, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+            .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 24.dp),
     ) {
-        Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait))
+        Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.2f)))
         Spacer(Modifier.height(14.dp))
         AnimatedContent(
             targetState = opened,
@@ -167,7 +170,9 @@ fun OptionsPanel(
             },
             label = "page",
         ) { o ->
-            if (o == null) MainPage(state, name, look.detail, options, offersSources, lines, onOpen = { open = it }, onCall = onCall)
+            if (o == null) MainPage(state, name, look.detail, tileColour(shown ?: TileSpec(state.entityId, null, null), state, look)?.let { Color(it) },
+                if (!look.on && shown?.iconOff != null) shown.iconOff else shown?.icon ?: (state.attributes["icon"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    ?: if (state.domain == "light") "lightbulb" else null, options, offersSources, lines, onOpen = { open = it }, onCall = onCall)
             else Column(Modifier.fillMaxWidth()) {
                 Text("‹ $name", style = style.copy(color = IgorColors.pale, fontSize = 15.sp),
                     modifier = Modifier.semantics { contentDescription = "Retour à $name" }.clickable(role = Role.Button) { open = null }.padding(vertical = 4.dp))
@@ -186,12 +191,20 @@ fun OptionsPanel(
 
 @Composable
 private fun MainPage(
-    state: EntityState, name: String, detail: String, options: List<Option>, offersSources: Boolean, lines: List<LigneSource>,
+    state: EntityState, name: String, detail: String, teinte: Color?, picto: String?, options: List<Option>, offersSources: Boolean, lines: List<LigneSource>,
     onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Text(name, style = style.copy(fontSize = 20.sp))
-        Text(detail, style = style.copy(color = IgorColors.pale, fontSize = 14.sp))
+        // Croquis 172, planche B : le dessin de l'appareil dans sa couleur, son nom, son état dit dans la même couleur.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background((teinte ?: Color.White).copy(alpha = if (teinte != null) 0.16f else 0.06f)), contentAlignment = Alignment.Center) {
+                MdiIcon(picto, teinte ?: IgorColors.pale, 26.dp)
+            }
+            Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                Text(name, style = style.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                Text(detail, style = style.copy(color = teinte ?: IgorColors.pale, fontSize = 13.5.sp))
+            }
+        }
         if (options.isEmpty()) {
             Spacer(Modifier.height(14.dp))
             Text(
@@ -266,39 +279,36 @@ private fun SourcesPage(lines: List<LigneSource>, word: String?, onToggle: (Stri
 private fun SourceSwitch(l: LigneSource, onClick: () -> Unit) {
     val view = LocalView.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).verre(14.dp)
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).verre(22.dp)
             .semantics { stateDescription = if (l.affichee) "affichée" else "masquée" }
-            .clickable(role = Role.Switch) { Haptics.touch(view); onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
+            .clickable(role = Role.Switch) { Haptics.touch(view); onClick() }.padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(l.nom, style = style.copy(fontSize = 15.sp, color = if (l.affichee) IgorColors.texte else IgorColors.pale), maxLines = 1)
             if (l.nom != l.source) Text(l.source, style = style.copy(fontSize = 12.sp, color = IgorColors.pale), maxLines = 1)
         }
-        Box(Modifier.width(40.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (l.affichee) IgorColors.texte else IgorColors.trait).padding(3.dp),
-            contentAlignment = if (l.affichee) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(18.dp).clip(CircleShape).background(if (l.affichee) IgorColors.fond else IgorColors.sourd))
-        }
+        work.igor.telephone.coeur.Interrupteur(l.affichee)
     }
 }
 
 @Composable
-private fun Label(t: String) = Text(t, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(bottom = 6.dp))
+private fun Label(t: String) = work.igor.telephone.coeur.EtiquetteCarte(t, Modifier.padding(bottom = 8.dp))
 
 /** A setting's line: its name, its value now, and « › » to its page. */
 @Composable
 private fun Line(label: String, value: String?, dot: Color?, onClick: () -> Unit) {
     val view = LocalView.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).verre(14.dp)
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).verre(22.dp)
             .semantics { stateDescription = value ?: "en couleur" }
-            .clickable(role = Role.Button) { Haptics.touch(view); onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
+            .clickable(role = Role.Button) { Haptics.touch(view); onClick() }.padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
         if (dot != null) Box(Modifier.size(14.dp).clip(CircleShape).background(dot))
         if (value != null) Text(value, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), maxLines = 1)
-        Text("  ›", style = style.copy(color = IgorColors.pale, fontSize = 16.sp))
+        MdiIcon("chevron-right", IgorColors.pale, 18.dp, Modifier.padding(start = 6.dp))
     }
 }
 
@@ -310,7 +320,7 @@ private fun ListRow(label: String, detail: String?, on: Boolean, onClick: () -> 
         Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp))
             .background(if (on) IgorColors.texte else IgorColors.carte)
             .semantics { stateDescription = if (on) "choisi" else "" }
-            .clickable(role = Role.RadioButton) { Haptics.touch(view); onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
+            .clickable(role = Role.RadioButton) { Haptics.touch(view); onClick() }.padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -360,16 +370,13 @@ private fun Pill(label: String, on: Boolean, modifier: Modifier = Modifier, onCl
 private fun Toggle(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
     val view = LocalView.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).verre(14.dp)
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).verre(22.dp)
             .semantics { stateDescription = if (o.on) "oui" else "non" }
-            .clickable(role = Role.Switch) { Haptics.touch(view); onCall(o.call) }.padding(horizontal = 14.dp, vertical = 12.dp),
+            .clickable(role = Role.Switch) { Haptics.touch(view); onCall(o.call) }.padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(o.label, style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
-        Box(Modifier.width(40.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (o.on) IgorColors.texte else IgorColors.trait).padding(3.dp),
-            contentAlignment = if (o.on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(18.dp).clip(CircleShape).background(if (o.on) IgorColors.fond else IgorColors.sourd))
-        }
+        work.igor.telephone.coeur.Interrupteur(o.on)
     }
 }
 

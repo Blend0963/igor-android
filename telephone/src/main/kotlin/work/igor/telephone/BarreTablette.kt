@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,12 +72,24 @@ fun BarreTablette(onEteindre: () -> Unit, demander: (() -> Unit)? = null, mainte
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // L'information du jour.
-        Row(Modifier.heightIn(min = 56.dp).weight(1f, fill = true), verticalAlignment = Alignment.CenterVertically) {
-            Text(JourTablette.heure(t), style = texte.copy(fontSize = 30.sp, fontWeight = FontWeight.Light))
+        Row(Modifier.heightIn(min = 54.dp).then(if (demander == null) Modifier.weight(1f, fill = true) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+            // Croquis 172, planche B : l'heure en chiffres légers.
+            Text(JourTablette.heure(t), style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, color = IgorColors.texte, fontSize = 30.sp, fontWeight = FontWeight.Light, letterSpacing = (-0.6).sp))
             Spacer(Modifier.width(12.dp))
-            Text(JourTablette.date(t), style = texte.copy(color = IgorColors.pale, fontSize = 16.sp))
+            Text(JourTablette.date(t), style = texte.copy(color = IgorColors.pale, fontSize = 15.sp))
         }
-        if (demander != null) Pastille("Demander à Igor", demander, "Demander à Igor") { Eye(30.dp) }
+        // « Demander à Igor… » : la même barre que sur le téléphone (l'œil plein, la phrase, le micro), sur la largeur qui reste.
+        if (demander != null) Row(
+            Modifier.weight(1f, fill = true).widthIn(min = 260.dp).height(54.dp).verre(27.dp)
+                .clickable(role = Role.Button, onClickLabel = "Demander à Igor", onClick = demander)
+                .semantics { contentDescription = "Demander à Igor" }.padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EyePlein(42.dp)
+            Spacer(Modifier.width(12.dp))
+            Text("Demander à Igor…", style = texte.copy(color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.weight(1f), maxLines = 1)
+            MdiIcon("microphone", IgorColors.pale, 20.dp, Modifier.padding(end = 10.dp))
+        }
         Pastille("Éteindre l'écran", onEteindre, "Éteindre l'écran") { SigneMarche(IgorColors.texte) }
     }
 }
@@ -84,7 +98,7 @@ fun BarreTablette(onEteindre: () -> Unit, demander: (() -> Unit)? = null, mainte
 @Composable
 private fun Pastille(mot: String, onClick: () -> Unit, description: String, dessin: @Composable () -> Unit) {
     Row(
-        Modifier.heightIn(min = 56.dp).verre(28.dp)
+        Modifier.heightIn(min = 54.dp).verre(27.dp)
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(start = 14.dp, end = 20.dp),
@@ -92,15 +106,15 @@ private fun Pastille(mot: String, onClick: () -> Unit, description: String, dess
     ) {
         dessin()
         Spacer(Modifier.width(10.dp))
-        Text(mot, style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp, fontWeight = FontWeight.Medium))
+        Text(mot, style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 15.sp, fontWeight = FontWeight.Medium))
     }
 }
 
 /** Le signe « marche/arrêt » : un cercle ouvert en haut et un trait. */
 @Composable
 private fun SigneMarche(couleur: Color) {
-    Canvas(Modifier.size(24.dp)) {
-        val w = 2.4.dp.toPx()
+    Canvas(Modifier.size(20.dp)) {
+        val w = 1.9.dp.toPx()
         drawArc(couleur, startAngle = -60f, sweepAngle = 300f, useCenter = false, style = Stroke(w, cap = StrokeCap.Round))
         drawLine(couleur, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height * 0.45f), w, StrokeCap.Round)
     }
