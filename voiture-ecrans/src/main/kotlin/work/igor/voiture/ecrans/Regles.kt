@@ -346,6 +346,13 @@ object Regles {
         EtatEcheance.Depasse -> Niveau.Alerte
     }
 
+    /** L'état d'une échéance en deux mots, à droite de son nom (croquis 172, planche C). */
+    fun motEcheance(e: EtatEcheance): String = when (e) {
+        EtatEcheance.Ok -> "rien d'urgent"
+        EtatEcheance.Bientot -> "bientôt"
+        EtatEcheance.Depasse -> "dépassée"
+    }
+
     /** Le site a refusé le dernier envoi (autre chose que « hors ligne ») : la raison, en clair ; null sinon. */
     private fun refus(f: EtatFile): String? = f.arret?.takeIf { it != ArretFile.HorsLigne }?.let { "refusé : ${it.phrase}" }
 

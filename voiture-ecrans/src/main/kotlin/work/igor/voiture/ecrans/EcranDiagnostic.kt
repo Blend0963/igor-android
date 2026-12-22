@@ -1,5 +1,13 @@
 package work.igor.voiture.ecrans
 
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import work.igor.theme.Teintes
+import work.igor.theme.melange
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,37 +38,41 @@ import work.igor.voiture.CodeDefaut
 internal fun EcranDiagnostic(v: Vue) {
     val bilan = Regles.bilan(v.voiture, v.ignores, v.maintenant)
     val k = Couleurs.de(bilan.niveau)
-    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Croquis 172, planche D (« .d-diag ») : 12 autour, la colonne de droite fait 212, le bandeau 84, la rangée du bas 64.
+    Row(Modifier.fillMaxSize().padding(MARGE_ECRAN), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
+            // Le bandeau du bilan (« .d-ban ») : le halo de la couleur de l'état vient du coin, le compte en Rubik 50.
             Row(
-                Modifier.fillMaxWidth().height(84.dp).verre(16.dp)
-                    .border(1.dp, k.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().height(84.dp).verre(RAYON_CARTE, allume = k).padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Grand("${bilan.bons}/${bilan.total}", "", 44, k)
-                Column(Modifier.padding(start = 18.dp)) {
-                    Texte(bilan.titre, 22, lignes = 1)
-                    Texte(bilan.sousTitre, 14, Couleurs.pale, lignes = 1)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Chiffre("${bilan.bons}", 50, k, modifier = Modifier.alignByBaseline())
+                    Chiffre("/${bilan.total}", 31, k.copy(alpha = 0.6f), modifier = Modifier.alignByBaseline())
+                }
+                Column(Modifier.padding(start = 20.dp)) {
+                    Texte(bilan.titre, 24, lignes = 1)
+                    Texte(bilan.sousTitre, 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(top = 2.dp))
                 }
             }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Carte(Modifier.weight(1f).fillMaxHeight()) {
-                    Titre("Systèmes")
+                Carte(Modifier.width(330.dp).fillMaxHeight()) {
+                    Etiquette("Systèmes", modifier = Modifier.padding(bottom = 4.dp))
                     bilan.points.forEachIndexed { i, p ->
                         if (i > 0) Filet()
                         Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            Pastille(Couleurs.de(p.niveau), modifier = Modifier.padding(end = 9.dp))
+                            Pastille(Couleurs.de(p.niveau), 7.dp, modifier = Modifier.padding(end = 12.dp))
                             Column(Modifier.weight(1f)) {
-                                Texte(p.nom, 16, lignes = 1)
-                                Texte(p.detail, 14, Couleurs.pale, lignes = 1)
+                                Texte(p.nom, 17, poids = FontWeight.Medium, lignes = 1)
+                                Text(p.detail, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp))
                             }
-                            Texte(p.mot, 14, Couleurs.de(p.niveau), lignes = 1, modifier = Modifier.padding(start = 8.dp))
+                            Texte(p.mot, 14, Couleurs.de(p.niveau), FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 12.dp))
                         }
                     }
                 }
-                CarteDefauts(v, Modifier.weight(1.25f).fillMaxHeight())
+                CarteDefauts(v, Modifier.weight(1f).fillMaxHeight())
             }
-            Row(Modifier.fillMaxWidth().height(CIBLE), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().height(HAUTEUR_BOUTON), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val moniteurs = v.voiture.defauts?.moniteurs.orEmpty()
                 if (moniteurs.isEmpty()) {
                     Moniteur("Contrôles antipollution : pas encore lus", null, Modifier.weight(1f).fillMaxHeight())
@@ -70,18 +82,20 @@ internal fun EcranDiagnostic(v: Vue) {
                 }
             }
         }
-        Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.width(212.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
             TuileEffacer(v, Modifier.fillMaxWidth().weight(1f))
-            Tuile("Relire", Modifier.fillMaxWidth().height(CIBLE), Icone.Relire, enLigne = true) { v.geste(GesteAutoradio.RelireDefauts) }
+            Bouton("Relire", Icone.Relire, modifier = Modifier.fillMaxWidth().height(HAUTEUR_BOUTON)) { v.geste(GesteAutoradio.RelireDefauts) }
         }
     }
 }
 
 @Composable
 private fun Moniteur(nom: String, complet: Boolean?, modifier: Modifier) {
-    Row(modifier.verre(9.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (complet != null) Picto(if (complet) Icone.Coche else Icone.Horloge, if (complet) Couleurs.vert else Couleurs.ambre, 16.dp, Modifier.padding(end = 6.dp))
-        Texte(nom, 14, Couleurs.pale, lignes = 2)
+    // « .d-mo div » : une case discrète (blanc à 3 %, liseré), le pictogramme de 19 dans la couleur de l'état.
+    val forme = RoundedCornerShape(14.dp)
+    Row(modifier.clip(forme).background(Color.White.copy(alpha = 0.03f)).border(1.dp, Teintes.lisere, forme).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (complet != null) Picto(if (complet) Icone.Coche else Icone.Horloge, if (complet) Couleurs.vert else Couleurs.ambre, 19.dp, Modifier.padding(end = 9.dp))
+        Text(nom, maxLines = 2, overflow = TextOverflow.Ellipsis, style = styleTexte(14).copy(lineHeight = 16.1.sp))
     }
 }
 
@@ -90,7 +104,7 @@ private fun CarteDefauts(v: Vue, modifier: Modifier) {
     val d = v.voiture.defauts
     val ignores = v.ignores
     Carte(modifier) {
-        Titre("Défauts", if (d != null) "lus ${Textes.ilYA(d.a, v.maintenant)}" else "")
+        Titre("Défauts", if (d != null) "lus ${Textes.ilYA(d.a, v.maintenant)}" else "", modifier = Modifier.padding(bottom = 4.dp))
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
             if (d == null) {
                 Texte("Pas encore lus", 26, Couleurs.pale, FontWeight.Light)
@@ -100,16 +114,16 @@ private fun CarteDefauts(v: Vue, modifier: Modifier) {
             val enregistres = d.codes.filter { it.code !in ignores }
             val enAttente = d.enAttente.filter { it.code !in ignores && enregistres.none { c -> c.code == it.code } }
             if (enregistres.isEmpty() && enAttente.isEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Texte("Aucun nouveau défaut", 26, Couleurs.vert, FontWeight.Light, lignes = 1)
-                    Picto(Icone.Coche, Couleurs.vert, 26.dp, Modifier.padding(start = 8.dp))
+                Row(Modifier.padding(top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Texte("Aucun nouveau défaut", 28, Couleurs.vert, FontWeight.Light, lignes = 1)
+                    Picto(Icone.Coche, Couleurs.vert, 26.dp, Modifier.padding(start = 10.dp))
                 }
             }
             for (c in enregistres) Code(c, "enregistré", Couleurs.rouge, "Ignorer") { v.geste(GesteAutoradio.IgnorerCode(c.code, true)) }
             for (c in enAttente) Code(c, "en attente", Couleurs.ambre, "Ignorer") { v.geste(GesteAutoradio.IgnorerCode(c.code, true)) }
             val connus = (d.codes + d.enAttente).filter { it.code in ignores }.distinctBy { it.code }
             if (connus.isNotEmpty()) {
-                Texte("Connus · ignorés", 14, Couleurs.pale, FontWeight.Medium, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+                Etiquette("Connus · ignorés", modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
                 for (c in connus) {
                     val depuis = v.reglages.ignores.firstOrNull { it.code == c.code }?.depuis
                     val suite = if (depuis != null) "ignoré depuis le ${Textes.jour(depuis, v.zone)}" else "ignoré"
@@ -125,12 +139,12 @@ private fun Code(c: CodeDefaut, suite: String, k: Color, bouton: String, onClick
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Texte(c.code, 18, poids = FontWeight.Medium, lignes = 1)
-                Texte(suite, 14, k, lignes = 1, modifier = Modifier.padding(start = 8.dp))
+                Text(c.code, Modifier.alignByBaseline(), maxLines = 1, softWrap = false, style = styleChiffre(19, Couleurs.texte, FontWeight.Medium).copy(letterSpacing = 0.sp))
+                Text(suite, Modifier.alignByBaseline().padding(start = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, k).copy(fontSize = 13.5.sp))
             }
             if (c.description.isNotBlank()) Texte(c.description, 14, Couleurs.pale, lignes = 2)
         }
-        Bouton(bouton, onClick = onClick)
+        Bouton(bouton, modifier = Modifier.height(HAUTEUR_BOUTON), onClick = onClick)
     }
 }
 
@@ -138,12 +152,39 @@ private fun Code(c: CodeDefaut, suite: String, k: Color, bouton: String, onClick
 @Composable
 internal fun TuileEffacer(v: Vue, modifier: Modifier, enLigne: Boolean = false) {
     val blocage = Regles.blocageEffacement(v.voiture)
+    @Composable
+    fun tuile(nom: String, icone: Icone, detail: String, k: Color?, onClick: (() -> Unit)? = null) {
+        if (enLigne) Tuile(nom, modifier, icone, detail, k, enLigne = true, onClick = onClick) else CarteEffacer(nom, icone, detail, k, modifier, onClick)
+    }
     when (val e = v.etat.effacement) {
         EtatEffacement.Repos ->
-            if (blocage == null) Tuile("Effacer les défauts", modifier, Icone.Balai, "contact mis, moteur arrêté", Couleurs.rouge, centre = !enLigne, enLigne = enLigne) { v.geste(GesteAutoradio.EffacerDefauts) }
-            else Tuile("Effacer les défauts", modifier, Icone.Balai, blocage, null, centre = !enLigne, enLigne = enLigne, actif = true) { v.geste(GesteAutoradio.EffacerDefauts) }
-        is EtatEffacement.EnCours -> Tuile("Effacement en cours…", modifier, Icone.Balai, "ne coupez pas le contact", Couleurs.ambre, centre = !enLigne, enLigne = enLigne)
-        is EtatEffacement.Reussi -> Tuile("Défauts effacés", modifier, Icone.Coche, e.message.takeUnless { it.startsWith("Défauts effacés") }.orEmpty(), Couleurs.vert, centre = !enLigne, enLigne = enLigne) { v.etat.effacement = EtatEffacement.Repos }
-        is EtatEffacement.Rate -> Tuile("Effacement raté", modifier, Icone.Alerte, e.message, Couleurs.rouge, centre = !enLigne, enLigne = enLigne) { v.etat.effacement = EtatEffacement.Repos }
+            if (blocage == null) tuile("Effacer les défauts", Icone.Balai, "contact mis, moteur arrêté", Couleurs.rouge) { v.geste(GesteAutoradio.EffacerDefauts) }
+            else tuile("Effacer les défauts", Icone.Balai, blocage, null) { v.geste(GesteAutoradio.EffacerDefauts) }
+        is EtatEffacement.EnCours -> tuile("Effacement en cours…", Icone.Balai, "ne coupez pas le contact", Couleurs.ambre)
+        is EtatEffacement.Reussi -> tuile("Défauts effacés", Icone.Coche, e.message.takeUnless { it.startsWith("Défauts effacés") }.orEmpty(), Couleurs.vert) { v.etat.effacement = EtatEffacement.Repos }
+        is EtatEffacement.Rate -> tuile("Effacement raté", Icone.Alerte, e.message, Couleurs.rouge) { v.etat.effacement = EtatEffacement.Repos }
+    }
+}
+
+/**
+ * La grande carte « Effacer les défauts » (« .d-eff ») : le halo de sa couleur vient du haut (34 % puis 12 %), liseré
+ * teinté, le pictogramme de 40 en clair, le nom, puis le détail. Sans couleur (effacement impossible) : du verre.
+ */
+@Composable
+private fun CarteEffacer(nom: String, icone: Icone, detail: String, k: Color?, modifier: Modifier, onClick: (() -> Unit)?) {
+    val forme = RoundedCornerShape(RAYON_CARTE)
+    val fond = if (k == null) Modifier.verre(RAYON_CARTE) else Modifier.clip(forme).background(Color(0xFF1A1213)).drawBehind {
+        drawRect(Brush.radialGradient(
+            0f to k.copy(alpha = 0.34f), 0.7f to k.copy(alpha = 0.12f), 1f to k.copy(alpha = 0.12f),
+            center = Offset(size.width / 2, 0f), radius = size.height * 0.9f,
+        ))
+    }.border(1.dp, k.copy(alpha = 0.6f), forme)
+    var m = modifier.then(fond)
+    if (onClick != null) m = m.cible(nom, onClick = onClick)
+    Column(m.padding(horizontal = 14.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Picto(icone, if (k == null) Couleurs.pale else melange(Color.White, k, 0.22f), 40.dp)
+        Texte(nom, 18, poids = FontWeight.Medium, lignes = 2, centre = true, modifier = Modifier.padding(top = 14.dp))
+        if (detail.isNotEmpty()) Text(detail, Modifier.padding(top = 6.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
+            style = styleTexte(13, if (k == null) Couleurs.pale else melange(k, Couleurs.texte, 0.3f), centre = true).copy(fontSize = 13.5.sp))
     }
 }

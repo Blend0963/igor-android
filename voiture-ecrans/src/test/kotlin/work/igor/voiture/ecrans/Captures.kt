@@ -29,6 +29,7 @@ class FaussesPortes(
     voiture: EtatVoiture, lien: EtatLien = EtatLien.EnDirect, carnet: CarnetVu? = Jeu.CARNET, telephone: TelephoneVu? = null,
     meteo: String? = "7 °C · couvert", reglages: ReglagesAutoradio = Jeu.REGLAGES, route: RouteVue = RouteVue(),
     message: work.igor.voiture.ecrans.messages.EtapeMessage? = null, trajets: TrajetsCarnet? = null,
+    private val parler: work.igor.voiture.ecrans.parler.EtatParler = work.igor.voiture.ecrans.parler.EtatParler.Repond("La vidange est dans 8 800 km."),
 ) : PortesAutoradio {
     override val trajets = MutableStateFlow(trajets)
     override val message = MutableStateFlow(message)
@@ -42,7 +43,7 @@ class FaussesPortes(
     val gestes = mutableListOf<GesteAutoradio>()
     override fun geste(g: GesteAutoradio) { gestes += g }
     @Composable override fun Parler(onFerme: () -> Unit) =
-        work.igor.voiture.ecrans.parler.EcranParler(work.igor.voiture.ecrans.parler.EtatParler.Repond("La vidange est dans 8 800 km."), "17:00", onFerme, mouvementsReduits = true)
+        work.igor.voiture.ecrans.parler.ZoneParler(parler, "17:00", onFerme, mouvementsReduits = true)
 }
 
 /** Ce que l'arbre de sémantique dit d'un écran dessiné : ses cibles tactiles, celles qui sont trop petites, ses textes. */
@@ -190,6 +191,25 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         FaussesPortes(voiture, lien, telephone = Jeu.TELEPHONE, route = route)
     @Test fun routeSansItineraire() { capture(tel(JeuRoute.route())) }
     @Test fun routeGuidee() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE))) }
+
+    // ── « Parler à Igor » (croquis 170, V2b) : la zone du bas, l'écran sous sa vitre, la vitesse et la manœuvre nettes ──
+    private fun parler(e: work.igor.voiture.ecrans.parler.EtatParler, route: RouteVue = JeuRoute.route(JeuRoute.GUIDEE), voiture: EtatVoiture = Jeu.LECTURE, o: Onglet = Onglet.Route) =
+        capture(FaussesPortes(voiture, telephone = Jeu.TELEPHONE, route = route, parler = e), EtatEcrans(o).also { it.parler = true })
+    private val micro = work.igor.voiture.ecrans.parler.LectureMicro(0.6f, 0.3f, false, true, work.igor.voiture.ecrans.parler.Verdict.Continue, 4)
+    @Test fun parlerEcouteGuidee() {
+        val r = parler(work.igor.voiture.ecrans.parler.EtatParler.Ecoute(micro, "mets la clim à vingt et un degrés s'il te plaît"))
+        assertTrue(r.cibles.contains("Arrêter")); assertTrue(r.cibles.contains("Envoyer"))
+    }
+    @Test fun parlerReflechit() { parler(work.igor.voiture.ecrans.parler.EtatParler.Reflechit(), o = Onglet.Telemetrie) }
+    @Test fun parlerReponseEnRoulant() {
+        parler(work.igor.voiture.ecrans.parler.EtatParler.Repond("La clim est réglée à 21 °C. Il fait 7 °C dehors, la buée devrait partir en deux minutes."))
+    }
+    @Test fun parlerReponseArret() {
+        parler(work.igor.voiture.ecrans.parler.EtatParler.Repond(
+            "Demain à Tours : nuageux le matin, éclaircies l'après-midi, 9 °C au plus. Pas de pluie prévue avant jeudi soir ; le vent reste faible.",
+            ouiNon = true,
+        ), route = JeuRoute.route(), voiture = Jeu.LECTURE.copy(mesures = Jeu.LECTURE.mesures + (Pids.VITESSE to Mesure(Pids.VITESSE, 0.0, Jeu.MAINTENANT))))
+    }
     /** Un nom d'étape trop long : coupé par « … », l'heure reste entière. */
     @Test fun routeEtapeLongue() {
         val g = JeuRoute.GUIDEE

@@ -40,7 +40,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.voiture.ecrans.Barlow
+import work.igor.voiture.ecrans.RAYON_CARTE
+import work.igor.theme.Lettres
+import work.igor.theme.Teintes
+import work.igor.theme.melange
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentHeight
 import work.igor.voiture.ecrans.Couleurs
+import work.igor.voiture.ecrans.sousVitre
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.guidage.EtatColonne
 import work.igor.fleches.BarreDeVoies
@@ -67,10 +75,15 @@ import work.igor.voiture.guidage.VueVirage
 
 /** Les couleurs du trajet sur l'autoradio (croquis 116, les mêmes qu'Explorer : CouleursTrajet). */
 object CouleursRoute {
-    /** Vers la prochaine étape : le violet d'Igor. */
-    val etape = Color(0xFFB48CE0)
-    /** Vers l'arrivée (ou le seul trajet) : turquoise. */
-    val arrivee = Color(0xFF8BEBFA)
+    /** Vers la prochaine étape : le violet du guidage (croquis 172). */
+    val etape = Teintes.violet
+    /** Vers l'arrivée (ou le seul trajet) : la sarcelle du thème. */
+    val arrivee = Teintes.sarcelle
+
+    /** La tuile de la flèche : la couleur du trajet, un peu plus claire en haut (« .c-fl .c-t » du croquis 172). */
+    fun tuile(k: Color): Brush = Brush.verticalGradient(listOf(melange(Color.White, k, 0.2f), melange(Color.Black, k, 0.07f)))
+    /** L'encre de la flèche sur sa tuile. */
+    val encre = Color(0xFF17122A)
 }
 
 /** La couleur du tronçon en cours : violet tant qu'une étape reste, turquoise ensuite, en fondu de 2 s au passage. */
@@ -84,51 +97,69 @@ fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier) {
     val virage = vue.virage
     if (vue.etat != EtatColonne.Arrivee && virage == null) return
     val degrade = vue.degrade != null
-    val forme = RoundedCornerShape(16.dp)
+    val forme = RoundedCornerShape(RAYON_CARTE)
+    // « .c-man » du croquis 172 : du verre, 13 en haut, 14 sur les côtés et en bas.
     Column(
-        modifier.clip(forme).background(Couleurs.carte)
+        modifier.verre(RAYON_CARTE)
             .let { if (degrade) it.border(1.5.dp, Couleurs.ambre.copy(alpha = 0.7f), forme) else it }
-            .padding(horizontal = 13.dp, vertical = 10.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        vue.bandeauRetour?.let { Bandeau(it, Couleurs.vert) }
+        vue.bandeauRetour?.let { Box(Modifier.fillMaxWidth().sousVitre()) { Bandeau(it, Couleurs.vert) } }
         vue.degrade?.let { d ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.sousVitre(), verticalAlignment = Alignment.CenterVertically) {
                 Etiquette(d.etiquette, Couleurs.ambre)
                 Texte(d.source, 13, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp))
             }
         }
         if (vue.etat == EtatColonne.Arrivee) {
-            BlocArrive(vue.arrive.orEmpty())
+            Box(Modifier.fillMaxWidth().sousVitre()) { BlocArrive(vue.arrive.orEmpty()) }
         } else if (virage != null) {
             val troncon = couleurTronconRoute(vue.etape != null)
             val k = if (degrade) Couleurs.ambre else troncon
             BlocVirage(virage, k)
-            if (virage.voies.isNotEmpty()) Voies(virage.voies, k)
-            vue.arrivee?.let { GrilleArrivee(it) }
-            vue.etape?.let { LigneEtape(it) }
-            vue.degrade?.let { Texte(it.note, 13, Couleurs.ambre, lignes = 2) }
+            if (virage.voies.isNotEmpty()) Box(Modifier.padding(top = 2.dp)) { Voies(virage.voies, k) }
         }
-        Spacer(Modifier.weight(1f))
-        vue.plaque?.let { Plaques(it) }
+        val arrivee = vue.arrivee
+        if (vue.etat != EtatColonne.Arrivee && virage != null && arrivee != null) {
+            // Croquis 170, V2b : seule la manœuvre (virage et voies) reste nette pendant « Parler à Igor » ; le reste passe
+            // sous la vitre. Croquis 172 : les quatre cases tiennent le bas de la carte ; l'étape, la note et la plaque
+            // prennent la place qui reste entre les deux (rien si la carte est pleine, comme avant).
+            Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().sousVitre()) {
+                Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    vue.etape?.let { LigneEtape(it) }
+                    vue.degrade?.let { Texte(it.note, 13, Couleurs.ambre, lignes = 2) }
+                    vue.plaque?.let { Plaques(it) }
+                }
+            }
+            Box(Modifier.fillMaxWidth().sousVitre()) { GrilleArrivee(arrivee) }
+        } else {
+            Column(Modifier.fillMaxWidth().padding(top = 3.dp).sousVitre(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                vue.arrivee?.let { GrilleArrivee(it) }
+                vue.etape?.let { LigneEtape(it) }
+                vue.degrade?.let { Texte(it.note, 13, Couleurs.ambre, lignes = 2) }
+            }
+            Spacer(Modifier.weight(1f))
+            vue.plaque?.let { Box(Modifier.fillMaxWidth().sousVitre()) { Plaques(it) } }
+        }
     }
 }
 
 /** Le virage : pictogramme et distance en grand, consigne, sortie, écussons et direction, « puis … ». */
 @Composable
 fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.padding(bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             // La tuile : la manœuvre de la famille d'Igor (croquis 78), qui se trace à chaque nouvelle manœuvre et luit une fois à 50 m ;
             // la case pleine de la couleur du trajet, le dessin dans le noir d'Igor (croquis 116).
             val tuile = couleurDe(v.picto, k, CouleursRoute.etape, CouleursRoute.arrivee)
-            Box(Modifier.size(56.dp).background(tuile, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(58.dp).background(CouleursRoute.tuile(tuile), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
                 ManoeuvreAnimee(
-                    v.picto, Couleurs.fond, 44.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
+                    v.picto, CouleursRoute.encre, 42.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
                     fond = tuile, rang = v.rang, angle = v.angle, police = Barlow, plein = true,
                 )
             }
-            if (v.distance.isNotEmpty()) Distance(v.distance, v.approx, Modifier.padding(start = 10.dp))
+            if (v.distance.isNotEmpty()) Distance(v.distance, v.approx, Modifier.padding(start = 13.dp))
         }
         // Après la jonction (la vue de jonction est au milieu) : « après la sortie » en petit, puis ce qui vient.
         val (avant, consigne) = if (v.apresJonction && " · " in v.texte) v.texte.substringBefore(" · ") to v.texte.substringAfter(" · ") else "" to v.texte
@@ -137,7 +168,7 @@ fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
             // Une consigne trop longue défile jusqu'au bout et revient : jamais coupée, jamais sur deux lignes.
             Text(
                 MotsColonne.majuscule(consigne), Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE), maxLines = 1, softWrap = false,
-                style = TextStyle(color = Couleurs.texte, fontSize = 21.sp, fontFamily = Barlow, lineHeight = 26.sp),
+                style = TextStyle(color = Couleurs.texte, fontSize = 20.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, lineHeight = 25.sp),
             )
             LigneDirection(v)
         }
@@ -158,10 +189,12 @@ private fun Distance(d: String, approx: Boolean, modifier: Modifier = Modifier) 
     Text(
         buildAnnotatedString {
             if (approx) withStyle(SpanStyle(color = Couleurs.ambre, fontSize = 22.sp)) { append("≈ ") }
-            withStyle(SpanStyle(fontSize = 42.sp, fontWeight = FontWeight.Light)) { append(chiffre) }
+            // Quatre signes et plus (« 1,2 », « ≈ 420 ») : un peu plus petit, pour tenir à côté de la tuile.
+            val taille = if (chiffre.length + (if (approx) 2 else 0) > 3) 40 else 50
+            withStyle(SpanStyle(fontSize = taille.sp, fontWeight = FontWeight.Light, fontFamily = Lettres.rubik, letterSpacing = (-0.03f * taille).sp)) { append(chiffre) }
             if (unite.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale, fontSize = 17.sp)) { append(" $unite") }
         },
-        modifier, maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.texte, fontFamily = Barlow, lineHeight = 44.sp),
+        modifier, maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.texte, fontFamily = Barlow, lineHeight = 52.sp),
     )
 }
 
@@ -211,41 +244,43 @@ internal fun couleursEcusson(n: String): Pair<Color, Color> = when (n.trim().fir
 /** À 50 m du virage, la flèche luit une fois. */
 internal const val PROCHE_M = 50
 
-/** La place de la barre des voies dans la colonne (250 dp moins ses marges). */
-internal val PLACE_VOIES = 224.dp
+/** La place de la barre des voies dans la colonne (236 dp moins ses marges de 14). */
+internal val PLACE_VOIES = 208.dp
 
 /** Les voies : une case par voie, toutes leurs flèches, celles à prendre en [k] ; la largeur suit le nombre de voies, rien n'est coupé. */
 @Composable
 fun Voies(voies: List<VoieFleche>, k: Color = CouleursRoute.arrivee, place: Dp = PLACE_VOIES) = BarreDeVoies(voies, place, k, police = Barlow, caseMax = CASE_COLONNE)
 
 /**
- * La case la plus large dans la colonne : 40 dp (48 de haut, croquis 85), comme au téléphone ; cinq voies tiennent
- * dans les 224 dp de la colonne, au-delà la case rétrécit (20 dp au moins), puis les compteurs « ‹ n » / « n › ».
+ * La case la plus large dans la colonne : 30 dp, soit 36 de haut (croquis 172, planche C) ; cinq voies tiennent
+ * dans les 208 dp de la colonne, au-delà la case rétrécit (20 dp au moins), puis les compteurs « ‹ n » / « n › ».
  */
-internal val CASE_COLONNE = 40.dp
+internal val CASE_COLONNE = 30.dp
 
 /** La grille de quatre cases : arrivée, reste, trafic, destination. */
 @Composable
 fun GrilleArrivee(a: VueArrivee) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Case("arrivée", Modifier.weight(1f)) { Chiffres(a.heure) }
             Case("reste", Modifier.weight(1f)) {
                 val (km, u) = coupeDistance(a.reste)
                 Chiffres(km, u, MotsColonne.duree(a.minutes))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Case("trafic", Modifier.weight(1f)) { Chiffres(a.trafic, couleur = if (a.fluide) Couleurs.vert else Couleurs.ambre) }
-            Case("destination", Modifier.weight(1f)) { Texte(a.destination, 16, lignes = 1) }
+            Case("destination", Modifier.weight(1f)) { Texte(a.destination, 17, poids = FontWeight.Medium, lignes = 1) }
         }
     }
 }
 
 @Composable
 private fun Case(nom: String, modifier: Modifier, contenu: @Composable () -> Unit) {
-    Column(modifier.verre(10.dp).padding(horizontal = 9.dp, vertical = 3.dp)) {
-        Texte(nom, 11, Couleurs.pale, lignes = 1)
+    // « .c-c4 div » du croquis 172 : un creux sombre (noir à 22 %), liseré, l'étiquette en petites capitales sourdes.
+    val forme = RoundedCornerShape(11.dp)
+    Column(modifier.clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme).padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 7.dp)) {
+        Text(nom.uppercase(), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.sourd, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = 1.365.sp, lineHeight = 12.sp))
         contenu()
     }
 }
@@ -253,16 +288,20 @@ private fun Case(nom: String, modifier: Modifier, contenu: @Composable () -> Uni
 /** « 27 km 33 min » : les chiffres, leurs unités plus petites. */
 @Composable
 private fun Chiffres(valeur: String, unite: String = "", suite: Pair<String, String>? = null, couleur: Color = Couleurs.texte) {
+    // Les chiffres en Rubik (17), leurs unités en Barlow (12).
+    val petit = SpanStyle(color = if (couleur == Couleurs.texte) Couleurs.pale else couleur, fontSize = 12.sp, fontFamily = Barlow)
     Text(
         buildAnnotatedString {
-            append(valeur)
-            if (unite.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale, fontSize = 12.sp)) { append(" $unite") }
-            suite?.let { (v, u) ->
-                append(" $v")
-                if (u.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale, fontSize = 12.sp)) { append(" $u") }
+            // « +6 min » arrive d'un bloc : le chiffre en Rubik, l'unité en petit.
+            val (v, u) = if (unite.isEmpty() && suite == null) coupeDistance(valeur) else valeur to unite
+            append(v)
+            if (u.isNotEmpty()) withStyle(petit) { append(" $u") }
+            suite?.let { (v2, u2) ->
+                append(" $v2")
+                if (u2.isNotEmpty()) withStyle(petit) { append(" $u2") }
             }
         },
-        maxLines = 1, softWrap = false, style = TextStyle(color = couleur, fontSize = 17.sp, fontWeight = FontWeight.Light, fontFamily = Barlow, lineHeight = 21.sp),
+        maxLines = 1, softWrap = false, style = TextStyle(color = couleur, fontSize = 17.sp, fontFamily = Lettres.rubik, lineHeight = 20.sp),
     )
 }
 
@@ -310,11 +349,11 @@ fun Plaques(p: VuePlaque) {
 @Composable
 private fun BlocArrive(texte: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(CouleursRoute.arrivee), contentAlignment = Alignment.Center) {
-            Manoeuvre(work.igor.commun.guidage.Pictos.ARRIVEE, Couleurs.fond, 44.dp, fond = CouleursRoute.arrivee, plein = true)
+        Box(Modifier.size(58.dp).clip(RoundedCornerShape(15.dp)).background(CouleursRoute.tuile(CouleursRoute.arrivee)), contentAlignment = Alignment.Center) {
+            Manoeuvre(work.igor.commun.guidage.Pictos.ARRIVEE, CouleursRoute.encre, 42.dp, fond = CouleursRoute.arrivee, plein = true)
         }
         Column(Modifier.padding(start = 10.dp)) {
-            Texte("Vous êtes arrivé", 21, lignes = 1)
+            Texte("Vous êtes arrivé", 20, poids = FontWeight.Medium, lignes = 1)
             if (texte.isNotEmpty()) Texte(texte, 15, Couleurs.pale, lignes = 2)
         }
     }

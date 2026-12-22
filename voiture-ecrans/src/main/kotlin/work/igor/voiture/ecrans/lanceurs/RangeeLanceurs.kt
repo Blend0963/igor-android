@@ -23,6 +23,12 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import work.igor.voiture.ecrans.verreBouton
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.GenreApplication
 import work.igor.voiture.ecrans.Icone
@@ -57,9 +63,10 @@ fun RangeeLanceurs(
     lanceurs: List<LanceurVu>, onLanceur: (Lanceur) -> Unit, onParler: () -> Unit, onPlus: () -> Unit,
     parlerActif: Boolean = true, modifier: Modifier = Modifier,
 ) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val m = Modifier.weight(1f).fillMaxHeight()
-        TuileLanceur("Parler à Igor", null, m, actif = parlerActif, oeil = true, onClick = onParler)
+        // Croquis 170 : « Arrêté » ou « Annulé » y reste 1,5 s quand la zone de la voix y rentre.
+        TuileLanceur(work.igor.voiture.ecrans.LocalMotParler.current ?: "Parler à Igor", null, m, actif = parlerActif, oeil = true, onClick = onParler)
         for (v in lanceurs.take(BarreLanceurs.PLACES)) TuileLanceur(v.nom, traceLanceur(v), m) { onLanceur(v.lanceur) }
         TuileLanceur("Plus", Icone.Plus.trace, m, onClick = onPlus)
     }
@@ -74,28 +81,36 @@ internal fun TuileLanceur(
     nom: String, trace: String?, modifier: Modifier, actif: Boolean = true, oeil: Boolean = false, choisie: Boolean = false,
     vide: Boolean = false, detail: String = "", onClick: (() -> Unit)? = null,
 ) {
-    val forme = RoundedCornerShape(14.dp)
+    val forme = RoundedCornerShape(16.dp)
+    // « Parler à Igor » : le seul bouton rouge de l'écran (croquis 172, planche C), l'œil et le mot en blanc.
+    val rouge = oeil && actif
     var m = modifier.clip(forme)
     m = when {
         vide -> m.drawBehind {
-            drawRoundRect(if (choisie) Couleurs.cyan else Couleurs.sourd, cornerRadius = CornerRadius(14.dp.toPx()),
+            drawRoundRect(if (choisie) Couleurs.cyan else Couleurs.sourd, cornerRadius = CornerRadius(16.dp.toPx()),
                 style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
         }
         choisie -> m.background(Couleurs.teinte(Couleurs.cyan, 0.2f)).border(1.5.dp, Couleurs.cyan.copy(alpha = 0.8f), forme)
-        else -> m.background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme)
+        rouge -> m.background(Brush.verticalGradient(ROUGE_IGOR)).drawBehind {
+            drawRect(Color.White.copy(alpha = 0.3f), topLeft = Offset(16.dp.toPx(), 0f), size = Size(size.width - 32.dp.toPx(), 1.dp.toPx()))
+        }
+        else -> m.verreBouton(16.dp)
     }
     if (onClick != null) m = m.cible(nom, actif, onClick)
-    val couleurNom: Color = if (!actif) Couleurs.sourd else if (vide) Couleurs.sourd else Couleurs.texte
+    val couleurNom: Color = if (!actif) Couleurs.sourd else if (vide) Couleurs.sourd else if (rouge) Color.White else Couleurs.texte
     Column(m.padding(horizontal = 4.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         when {
-            oeil -> if (actif) Oeil(26.dp) else OeilEteint()
-            trace != null -> PictoTrace(trace, if (!actif) Couleurs.sourd else if (choisie) Couleurs.cyan else Couleurs.pale, 26.dp)
+            oeil -> if (actif) Oeil(26.dp, couleur = Color.White) else OeilEteint()
+            trace != null -> PictoTrace(trace, if (!actif) Couleurs.sourd else if (choisie) Couleurs.cyan else Couleurs.pale, 25.dp)
         }
         Spacer(Modifier.height(5.dp))
-        Texte(nom, 14, couleurNom, FontWeight.Medium, lignes = 1, centre = true)
+        Text(nom, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = work.igor.voiture.ecrans.styleTexte(14, couleurNom, FontWeight.Medium, centre = true).copy(fontSize = 14.5.sp))
         if (detail.isNotEmpty()) Texte(detail, 12, Couleurs.sourd, lignes = 1, centre = true)
     }
 }
+
+/** Le rouge du bouton d'Igor (« .c-l.ig » du croquis 172). */
+internal val ROUGE_IGOR = listOf(Color(0xFFEF4049), Color(0xFFD42630))
 
 /** L'œil grisé (hors ligne). */
 @Composable

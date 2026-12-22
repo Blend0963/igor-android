@@ -128,27 +128,65 @@ fun Texte(
 /** Le style de [Texte], pour qui doit mesurer un texte avant de le poser. */
 fun styleTexte(taille: Int = 15, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Normal, centre: Boolean = false) = TextStyle(
     color = couleur, fontSize = taille.sp, fontWeight = poids, fontFamily = Barlow,
-    lineHeight = (taille * 1.22f).sp, textAlign = if (centre) TextAlign.Center else TextAlign.Start,
+    lineHeight = (taille * 1.25f).sp, textAlign = if (centre) TextAlign.Center else TextAlign.Start,
 )
 
 /** Un grand chiffre et son unité, posés sur la même ligne de base. */
 @Composable
 fun Grand(valeur: String, unite: String, taille: Int = 44, couleur: Color = Couleurs.texte, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Text(valeur, Modifier.alignByBaseline(), maxLines = 1, style = TextStyle(color = couleur, fontSize = taille.sp, fontWeight = FontWeight.Light, fontFamily = Lettres.rubik, lineHeight = taille.sp))
+        Chiffre(valeur, taille, couleur, modifier = Modifier.alignByBaseline())
         if (unite.isNotEmpty()) {
-            Text(unite, Modifier.alignByBaseline().padding(start = 5.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 15.sp, fontFamily = Barlow))
+            Text(unite, Modifier.alignByBaseline().padding(start = 6.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = (if (taille >= 44) 16 else 14).sp, fontFamily = Barlow))
         }
     }
 }
 
+/** Le style d'un chiffre (« .num » du croquis 172) : Rubik léger, serré de 2 %, chiffres de même largeur. */
+fun styleChiffre(taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Light) = TextStyle(
+    color = couleur, fontSize = taille.sp, fontWeight = poids, fontFamily = Lettres.rubik, lineHeight = taille.sp,
+    letterSpacing = (-0.02f * taille).sp, fontFeatureSettings = "tnum",
+)
+
+/**
+ * Un chiffre seul, en Rubik ([styleChiffre]), dans la boîte que lui donne le croquis : haute de [interligne] fois sa
+ * taille (« line-height » : 1 pour un « .num », 0,86 pour la vitesse), la ligne de base là où le navigateur la pose
+ * (Rubik : jambage haut 0,935, bas 0,25). Sans cela Compose réserve toute la hauteur de la police (1,185) et les
+ * chiffres descendent de plusieurs points par rapport au croquis.
+ */
+@Composable
+fun Chiffre(
+    t: String, taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Light, modifier: Modifier = Modifier,
+    interligne: Float = 1f, serre: Float = -0.02f,
+) {
+    val style = styleChiffre(taille, couleur, poids).copy(letterSpacing = (serre * taille).sp)
+    androidx.compose.ui.layout.Layout(content = { Text(t, maxLines = 1, softWrap = false, style = style) }, modifier = modifier) { mesurables, c ->
+        val p = mesurables.first().measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        val em = taille.sp.toPx()
+        val haut = (em * interligne).toInt()
+        val base = (em * (interligne / 2f + 0.3425f)).toInt()
+        val dessus = p[androidx.compose.ui.layout.FirstBaseline].let { if (it == androidx.compose.ui.layout.AlignmentLine.Unspecified) (em * 0.935f).toInt() else it }
+        layout(p.width, haut, mapOf(androidx.compose.ui.layout.FirstBaseline to base, androidx.compose.ui.layout.LastBaseline to base)) { p.place(0, base - dessus) }
+    }
+}
+
+/** Une étiquette (« .c-eb » du croquis 172) : petites capitales espacées de 15 %, en gris. */
+@Composable
+fun Etiquette(t: String, couleur: Color = Couleurs.pale, modifier: Modifier = Modifier) {
+    Text(t.uppercase(), modifier, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleEtiquette(couleur))
+}
+
+fun styleEtiquette(couleur: Color = Couleurs.pale, taille: Float = 11.5f) = TextStyle(
+    color = couleur, fontSize = taille.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = (taille * 0.15f).sp, lineHeight = (taille * 1.25f).sp,
+)
+
 /** L'œil d'Igor : l'anneau rouge et sa pupille (anneau 36/256, pupille 46/256). */
 @Composable
-fun Oeil(taille: Dp = 26.dp, modifier: Modifier = Modifier) {
+fun Oeil(taille: Dp = 26.dp, modifier: Modifier = Modifier, couleur: Color = Couleurs.rouge) {
     Canvas(modifier.size(taille)) {
         val s = size.minDimension
-        drawCircle(Couleurs.rouge, radius = s * 105f / 256f, style = Stroke(s * 36f / 256f))
-        drawCircle(Couleurs.rouge, radius = s * 46f / 256f)
+        drawCircle(couleur, radius = s * 105f / 256f, style = Stroke(s * 36f / 256f))
+        drawCircle(couleur, radius = s * 46f / 256f)
     }
 }
 
@@ -160,10 +198,11 @@ fun Picto(i: Icone, couleur: Color = Couleurs.pale, taille: Dp = 22.dp, modifier
 /** Le pictogramme d'application que dessine un tracé plein d'origine (pour retrouver son dessin au trait). */
 private val NOM_DU_TRACE: Map<String, String> by lazy {
     val r = work.igor.voiture.ecrans.route.TracesRoute
-    Icone.entries.associate { it.trace to it.name } + mapOf(
+    // Deux pictogrammes peuvent partager un tracé plein (la flèche de la navigation) : celui qui a un dessin au trait gagne.
+    (Icone.entries.map { it.trace to it.name } + listOf(
         r.CHERCHER to "Route.CHERCHER", r.MAISON to "Route.MAISON", r.POMPE to "Route.POMPE", r.ETAPE to "Route.ETAPE", r.ROUTE to "Route.ROUTE",
         r.VOIX to "Route.VOIX", r.STOP to "Route.STOP", r.MICRO to "Route.MICRO", r.EFFACER to "Route.EFFACER", r.PLUIE to "Route.PLUIE",
-    ) + work.igor.voiture.ecrans.igor.TraceIgor.entries.associate { it.trace to "Igor." + it.name }
+    ) + work.igor.voiture.ecrans.igor.TraceIgor.entries.map { it.trace to "Igor." + it.name }).sortedBy { it.second in IconesTrait.TRACES }.toMap()
 }
 
 /**
@@ -191,25 +230,30 @@ fun Modifier.cible(nom: String, actif: Boolean = true, onClick: () -> Unit): Mod
     this.defaultMinSize(minWidth = CIBLE, minHeight = CIBLE)
         .clickable(interactionSource = null, indication = ToucherIgor, enabled = actif, onClickLabel = nom, role = Role.Button, onClick = onClick)
 
+/** Le rayon d'une carte et la marge de l'écran (croquis 172 : 18 et 12, 10 entre deux cartes). */
+val RAYON_CARTE = 18.dp
+val MARGE_ECRAN = 12.dp
+val ECART_CARTES = 10.dp
+
 /** Une carte : le fond d'un bloc. */
 @Composable
 fun Carte(modifier: Modifier = Modifier, bord: Color? = null, pointille: Boolean = false, contenu: @Composable ColumnScope.() -> Unit) {
-    val forme = RoundedCornerShape(16.dp)
-    var m = modifier.verre(16.dp)
+    val forme = RoundedCornerShape(RAYON_CARTE)
+    var m = modifier.verre(RAYON_CARTE)
     if (bord != null) {
         m = if (pointille) m.drawBehind {
-            drawRoundRect(bord, cornerRadius = CornerRadius(16.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
+            drawRoundRect(bord, cornerRadius = CornerRadius(RAYON_CARTE.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
         } else m.border(1.dp, bord, forme)
     }
-    Column(m.padding(horizontal = 15.dp, vertical = 13.dp), content = contenu)
+    Column(m.padding(horizontal = 16.dp, vertical = 14.dp), content = contenu)
 }
 
 /** Le titre d'une carte, et ce qu'on dit à sa droite. */
 @Composable
 fun Titre(t: String, droite: String = "", couleurDroite: Color = Couleurs.pale, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Texte(t, 14, Couleurs.pale, FontWeight.Medium, lignes = 1)
-        if (droite.isNotEmpty()) Texte(droite, 14, couleurDroite, lignes = 1, modifier = Modifier.padding(start = 8.dp))
+        Etiquette(t, modifier = Modifier.weight(1f, fill = false))
+        if (droite.isNotEmpty()) Text(droite, Modifier.padding(start = 8.dp), maxLines = 1, softWrap = false, style = TextStyle(color = couleurDroite, fontSize = 13.5.sp, fontFamily = Barlow))
     }
 }
 
@@ -247,36 +291,63 @@ fun Tuile(
     }
 }
 
+/** Le rayon d'un bouton (« .c-b » du croquis 172) et l'encre posée sur l'ambre plein. */
+val RAYON_BOUTON = 16.dp
+val HAUTEUR_BOUTON = 64.dp
+val ENCRE_AMBRE = Color(0xFF1A1408)
+
+/** La matière d'un bouton : un verre un peu plus clair que celui des cartes (blanc à 8,5 % puis 3,5 % sur #1a1b1d). */
+fun Modifier.verreBouton(rayon: Dp = RAYON_BOUTON): Modifier {
+    val forme = RoundedCornerShape(rayon)
+    return this.clip(forme).background(androidx.compose.ui.graphics.Brush.verticalGradient(VERRE_BOUTON)).border(1.dp, Color.White.copy(alpha = 0.09f), forme)
+        .drawBehind {
+            val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+            drawRect(Color.White.copy(alpha = 0.08f), topLeft = androidx.compose.ui.geometry.Offset(r, 1.dp.toPx()), size = androidx.compose.ui.geometry.Size((size.width - 2 * r).coerceAtLeast(0f), 1.dp.toPx()))
+        }
+}
+
+private val VERRE_BOUTON = listOf(melange(Color.White, Color(0xFF1A1B1D), 0.085f), melange(Color.White, Color(0xFF1A1B1D), 0.035f))
+
 /** Un bouton : contour sobre, ou coloré ([k]) pour celui qui compte. */
 @Composable
-fun Bouton(nom: String, icone: Icone? = null, k: Color? = null, modifier: Modifier = Modifier, actif: Boolean = true, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(12.dp)
-    val couleur = if (!actif) Couleurs.sourd else k ?: Couleurs.texte
+fun Bouton(
+    nom: String, icone: Icone? = null, k: Color? = null, modifier: Modifier = Modifier, actif: Boolean = true,
+    /** Le bouton plein de l'écran (ambre, encre sombre) : un seul par écran. */
+    plein: Boolean = false, onClick: () -> Unit,
+) {
+    val forme = RoundedCornerShape(RAYON_BOUTON)
+    val couleur = if (!actif) Couleurs.sourd else if (plein) ENCRE_AMBRE else k ?: Couleurs.texte
+    val fond = if (plein && actif) Modifier.clip(forme).background(Couleurs.ambre) else Modifier.verreBouton()
     Row(
-        modifier.verre(12.dp).then(if (actif && k != null) Modifier.border(1.dp, k.copy(alpha = 0.55f), forme) else Modifier)
+        modifier.then(fond).then(if (actif && k != null && !plein) Modifier.border(1.dp, k.copy(alpha = 0.55f), forme) else Modifier)
             .cible(nom, actif, onClick).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icone != null) Picto(icone, couleur, 20.dp, Modifier.padding(end = if (nom.isEmpty()) 0.dp else 8.dp))
-        if (nom.isNotEmpty()) Texte(nom, 15, couleur, lignes = 1)
+        if (icone != null) Picto(icone, if (!actif) Couleurs.sourd else if (plein) ENCRE_AMBRE else k ?: Couleurs.pale, 22.dp, Modifier.padding(end = if (nom.isEmpty()) 0.dp else 10.dp))
+        if (nom.isNotEmpty()) Texte(nom, 16, couleur, FontWeight.Medium, lignes = 1)
     }
 }
 
 /** Un bouton qui ne porte qu'un pictogramme (musique) ; [nom] est dit par TalkBack. */
 @Composable
 fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier = Modifier, large: Boolean = false, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(12.dp)
+    val forme = RoundedCornerShape(RAYON_BOUTON)
+    // Allumé ([k]) : le halo de sa couleur vient du haut, liseré teinté (« .c-b.jeu » du croquis 172).
+    val fond = if (k == null) Modifier.verreBouton() else Modifier.clip(forme).drawBehind {
+        drawRect(Color(0xFF1A1B1D))
+        drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(k.copy(alpha = 0.26f), k.copy(alpha = 0.06f)), center = androidx.compose.ui.geometry.Offset(size.width / 2, 0f), radius = size.maxDimension * 1.2f))
+    }.border(1.dp, k.copy(alpha = 0.45f), forme)
     Box(
-        // [large] : la hauteur d'une cible, la largeur donnée par [modifier] (un poids dans une rangée).
-        (if (large) modifier.height(CIBLE) else modifier.size(CIBLE)).verre(12.dp).then(if (k != null) Modifier.border(1.dp, k.copy(alpha = 0.55f), forme) else Modifier).cible(nom, onClick = onClick),
+        // [large] : la hauteur d'un bouton (64), la largeur donnée par [modifier] (un poids dans une rangée).
+        (if (large) modifier.height(HAUTEUR_BOUTON) else modifier.size(CIBLE)).then(fond).cible(nom, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Picto(icone, k ?: Couleurs.texte, 22.dp) }
+    ) { Picto(icone, k ?: Couleurs.texte, 24.dp) }
 }
 
 /** Un groupe de lignes (les réglages). */
 @Composable
 fun Groupe(modifier: Modifier = Modifier, contenu: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().verre(16.dp).padding(horizontal = 16.dp), content = contenu)
+    Column(modifier.fillMaxWidth().verre(RAYON_CARTE).padding(horizontal = 18.dp), content = contenu)
 }
 
 @Composable
@@ -293,7 +364,7 @@ fun Ligne(
     Row(m, verticalAlignment = Alignment.CenterVertically) {
         if (icone != null) Picto(icone, couleurIcone, 20.dp, Modifier.padding(end = 10.dp))
         Column(Modifier.weight(1f)) {
-            Texte(nom, 16, lignes = 1)
+            Texte(nom, 17, lignes = 1)
             if (detail.isNotEmpty()) Texte(detail, 13, Couleurs.pale, lignes = 1)
         }
         if (droite != null) droite() else if (valeur.isNotEmpty()) Texte(valeur, 15, couleurValeur, lignes = 1, modifier = Modifier.padding(start = 12.dp))
@@ -308,10 +379,14 @@ fun LigneInterrupteur(nom: String, allume: Boolean, detail: String = "", onChang
 
 @Composable
 fun Bascule(allume: Boolean) {
+    // « .d-int » du croquis 172 : allumé, l'ambre (fond à 22 %, liseré à 55 %, bouton plein) ; éteint, du verre gris.
+    val forme = RoundedCornerShape(17.dp)
     Box(
-        Modifier.padding(start = 12.dp).width(46.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(if (allume) Couleurs.vert else Couleurs.trait),
+        Modifier.padding(start = 12.dp).width(58.dp).height(34.dp).clip(forme)
+            .background(if (allume) Couleurs.ambre.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.05f))
+            .border(1.dp, if (allume) Couleurs.ambre.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f), forme),
         contentAlignment = if (allume) Alignment.CenterEnd else Alignment.CenterStart,
-    ) { Box(Modifier.padding(horizontal = 3.dp).size(20.dp).clip(CircleShape).background(if (allume) Couleurs.fond else Couleurs.pale)) }
+    ) { Box(Modifier.padding(horizontal = 3.dp).size(26.dp).clip(CircleShape).background(if (allume) Couleurs.ambre else Couleurs.sourd)) }
 }
 
 @Composable
@@ -328,5 +403,5 @@ fun Puce(t: String, k: Color? = null, modifier: Modifier = Modifier) {
 /** L'intitulé d'une section (majuscules espacées). */
 @Composable
 fun Section(t: String, modifier: Modifier = Modifier) {
-    Text(t.uppercase(), modifier, style = TextStyle(color = Couleurs.sourd, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFamily = Barlow, letterSpacing = 0.8.sp))
+    Text(t.uppercase(), modifier, style = styleEtiquette())
 }

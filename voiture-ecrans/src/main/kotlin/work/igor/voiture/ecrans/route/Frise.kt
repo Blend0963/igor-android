@@ -46,6 +46,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import work.igor.theme.Lettres
+import work.igor.theme.Teintes
+import work.igor.theme.verre
+import work.igor.voiture.ecrans.RAYON_CARTE
+import work.igor.voiture.ecrans.styleEtiquette
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import work.igor.voiture.ecrans.Barlow
@@ -84,7 +91,7 @@ private fun enHex(c: Color) = "#%02x%02x%02x".format((c.red * 255).toInt(), (c.g
 private fun couleur(h: String) = Color(0xFF000000 or h.removePrefix("#").toLong(16))
 
 /** La hauteur de la frise sur la planche (en-tête et piste). */
-val HAUTEUR_FRISE = 118.dp
+val HAUTEUR_FRISE = 106.dp
 
 @Composable
 internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: String? = null, legendeOuverte: Boolean = false, onPoint: (String) -> Unit = {}) {
@@ -93,20 +100,19 @@ internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: St
     Box(modifier) {
         // « ? » : sa cible (60 sur la planche) sous la carte, en haut à droite ; la carte ne prend pas les touchers.
         Box(Modifier.align(Alignment.TopEnd).size(CIBLE).cible(if (legende) "Fermer la légende" else "Légende des icônes") { legende = !legende })
-        Carte(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // « .c-fr » du croquis 172 : du verre, 11 en haut, 16 sur les côtés, 10 en bas ; l'en-tête fait 22 de haut.
+        Column(Modifier.fillMaxSize().verre(RAYON_CARTE).padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 10.dp)) {
+            Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("DEVANT VOUS", maxLines = 1, softWrap = false, style = styleEtiquette(Couleurs.texte))
                 Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = Couleurs.texte, fontWeight = FontWeight.Medium)) { append("devant vous") }
-                        if (vue.enTete.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale)) { append(" · " + vue.enTete) }
-                    },
-                    Modifier.weight(1f), maxLines = 1, style = TextStyle(fontSize = 14.sp, fontFamily = Barlow), overflow = TextOverflow.Ellipsis,
+                    work.igor.voiture.ecrans.habilleMesuresFrise(vue.enTete),
+                    Modifier.weight(1f).padding(start = 9.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow), overflow = TextOverflow.Ellipsis,
                 )
-                Texte(if (legende) "légende" else "touchez un point", 13, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(start = 10.dp))
+                Text(if (legende) "légende" else "touchez un point", Modifier.padding(start = 10.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow))
                 Box(
-                    Modifier.padding(start = 8.dp).size(20.dp).clip(CircleShape).background(if (legende) Couleurs.texte else Couleurs.trait),
+                    Modifier.padding(start = 6.dp).size(22.dp).clip(CircleShape).background(if (legende) Couleurs.texte else Color.Transparent).border(1.dp, Teintes.lisere, CircleShape),
                     contentAlignment = Alignment.Center,
-                ) { Texte("?", 13, if (legende) Couleurs.fond else Couleurs.pale, FontWeight.Medium, lignes = 1) }
+                ) { Texte("?", 12, if (legende) Couleurs.fond else Couleurs.pale, FontWeight.Medium, lignes = 1) }
             }
             if (legende) Legende(Modifier.fillMaxWidth().weight(1f).clickable(onClickLabel = "Fermer la légende", role = Role.Button) { legende = false })
             else Piste(vue, choisi, onPoint, Modifier.fillMaxWidth().weight(1f))
@@ -118,8 +124,8 @@ internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: St
 private const val LEGENDE_MS = 10_000L
 
 /** Le centre de la route et celui de la rangée du dessous, depuis le haut de la piste. */
-private val AXE = 27.dp
-private val RANGEE = 58.dp
+private val AXE = 26.dp
+private val RANGEE = 54.dp
 
 @Composable
 private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, modifier: Modifier) {
@@ -133,7 +139,7 @@ private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, mod
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val y = AXE.toPx()
-            val e = 7.dp.toPx()
+            val e = 6.dp.toPx()
             fun px(part: Double) = (part * w).toFloat()
             // La météo : un voile doux (24 %) autour de la route, fondu aux deux bouts, sous elle.
             for (b in vue.bandes) {
@@ -156,7 +162,7 @@ private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, mod
             }
             // « vous » : un rond blanc cerclé, sans mot.
             val ici = Offset(debut, y)
-            drawCircle(Couleurs.fond, 11.5.dp.toPx(), ici); drawCircle(Couleurs.texte, 8.5.dp.toPx(), ici); drawCircle(Couleurs.fond, 4.5.dp.toPx(), ici)
+            drawCircle(Couleurs.texte, 10.dp.toPx(), ici); drawCircle(Color(0xFF141516), 5.dp.toPx(), ici)
 
             val r = Frise.RAYON_DP.dp.toPx()
             val contour = 3.dp.toPx()
@@ -202,7 +208,7 @@ private fun Etiquette(e: EtiquetteFrise, largeurDp: Float, onPoint: (String) -> 
                     style = TextStyle(color = k, fontSize = Frise.TAILLE_ETIQUETTE.sp, fontFamily = Barlow, fontWeight = FontWeight.Medium))
             }
             SorteEtiquette.Prix -> Text(e.texte, Modifier.width(l), maxLines = 1, softWrap = false,
-                style = TextStyle(color = k, fontSize = 13.sp, fontFamily = Barlow, textAlign = TextAlign.Center))
+                style = TextStyle(color = if (k == Couleurs.texte) Couleurs.pale else k, fontSize = 12.5.sp, fontFamily = Lettres.rubik, textAlign = TextAlign.Center))
         }
     }
 }
