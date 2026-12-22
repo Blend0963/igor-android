@@ -29,7 +29,7 @@ class TileColourTest {
         val sw = s("switch.x", "on")
         assertEquals(0xFFE0A33A, tileColour(tile("switch.x"), sw, tileLook(tile("switch.x"), sw)))
         val fan = s("fan.f", "on")
-        assertEquals(0xFF59D0E0, tileColour(tile("fan.f"), fan, tileLook(tile("fan.f"), fan)))
+        assertEquals(0xFF4FC8BD, tileColour(tile("fan.f"), fan, tileLook(tile("fan.f"), fan)))
     }
 
     @Test fun `an unlit tile has no colour`() {
@@ -144,11 +144,11 @@ class OptionsTest {
         val red = hue.call(0.4, 100.0)
         assertEquals("light.turn_on", red.service)
         assertEquals(JsonArray(listOf(JsonPrimitive(0), JsonPrimitive(100))), red.data["hs_color"])
-        assertEquals(listOf("Arc-en-ciel", "Feu"), o.one<Option.Choices>("Effet").choices.map { it.label })
-        assertEquals("light.turn_on", o.one<Option.Choices>("Effet").choices[1].call.service)
-        assertEquals(Layout.Page, o.one<Option.Choices>("Effet").layout)
+        assertEquals(listOf("Arc-en-ciel", "Feu"), o.one<Option.Choices>("Ambiances").choices.map { it.label })
+        assertEquals("light.turn_on", o.one<Option.Choices>("Ambiances").choices[1].call.service)
+        assertEquals(Layout.Page, o.one<Option.Choices>("Ambiances").layout)
         // In this order on the sheet, as in croquis 53: white, colour, effect.
-        assertEquals(listOf("Allumée", "Luminosité", "Blanc", "Couleur", "Effet"), o.map { it.label })
+        assertEquals(listOf("Allumée", "Luminosité", "Blanc", "Couleur", "Ambiances"), o.map { it.label })
     }
 
     @Test fun `a white-only lamp has a white, no colour`() {
@@ -234,7 +234,7 @@ class OptionsTest {
 
     @Test fun `a list too long is cut, a value out of bounds is held in`() {
         val effects = (1..200).joinToString(",") { "\"e$it\"" }
-        assertEquals(40, optionsFor(s("light.a", "on", """{"supported_color_modes":["hs"],"effect_list":[$effects]}""")).one<Option.Choices>("Effet").choices.size)
+        assertEquals(40, optionsFor(s("light.a", "on", """{"supported_color_modes":["hs"],"effect_list":[$effects]}""")).one<Option.Choices>("Ambiances").choices.size)
         val b = optionsFor(s("light.a", "on", """{"supported_color_modes":["hs"],"brightness":255}""")).one<Option.Slider>("Luminosité")
         assertEquals(JsonPrimitive(100), b.call(400f).data["brightness_pct"])
     }
