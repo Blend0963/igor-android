@@ -1,0 +1,65 @@
+package work.igor.commun.theme
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Le thème « verre fumé » (croquis 171 et 172) : ses valeurs, et les règles de lisibilité qui en découlent. */
+class ThemeIgorTest {
+    @Test fun `les trois niveaux de texte du croquis`() {
+        assertEquals(0xFFECE7DEL, ThemeIgor.TEXTE)
+        assertEquals(0xFF9A948AL, ThemeIgor.PALE)
+        assertEquals(0xFF6F6A62L, ThemeIgor.SOURD)
+    }
+
+    @Test fun `la couleur dit un état, valeurs du croquis`() {
+        assertEquals(0xFFE5323BL, ThemeIgor.ROUGE)
+        assertEquals(0xFFE2A94AL, ThemeIgor.AMBRE)
+        assertEquals(0xFF7FC79AL, ThemeIgor.VERT)
+        assertEquals(0xFF62B6EAL, ThemeIgor.BLEU)
+        assertEquals(0xFF4FC8BDL, ThemeIgor.SARCELLE)
+        assertEquals(0xFFB79CF0L, ThemeIgor.VIOLET)
+    }
+
+    @Test fun `le contraste de deux couleurs, noir sur blanc vaut 21`() {
+        assertEquals(21.0, ThemeIgor.contraste(0xFF000000L, 0xFFFFFFFFL), 0.01)
+        assertEquals(1.0, ThemeIgor.contraste(0xFF123456L, 0xFF123456L), 0.001)
+    }
+
+    @Test fun `le texte et le texte pâle se lisent sur le verre`() {
+        for (fond in listOf(ThemeIgor.VERRE_HAUT, ThemeIgor.VERRE_BAS, ThemeIgor.FOND_BAS)) {
+            assertTrue(ThemeIgor.contraste(ThemeIgor.TEXTE, fond) >= 7.0)
+            assertTrue(ThemeIgor.contraste(ThemeIgor.PALE, fond) >= 4.5)
+        }
+    }
+
+    @Test fun `une flèche n'est jamais au troisième niveau, elle se lit au repos`() {
+        // Retour du 22 déc. : des flèches étaient invisibles. Au repos une flèche est au deuxième niveau.
+        assertEquals(ThemeIgor.PALE, ThemeIgor.FLECHE_REPOS)
+        assertTrue(ThemeIgor.contraste(ThemeIgor.FLECHE_REPOS, ThemeIgor.VERRE_HAUT) >= 4.5)
+        // La route non prise est un gris opaque, visible sans concurrencer la flèche.
+        assertEquals(0xFF, (ThemeIgor.ROUTE_NON_PRISE shr 24).toInt())
+        assertTrue(ThemeIgor.contraste(ThemeIgor.ROUTE_NON_PRISE, ThemeIgor.VERRE_HAUT) >= 3.0)
+        assertTrue(ThemeIgor.contraste(ThemeIgor.TEXTE, ThemeIgor.VERRE_HAUT) > 2 * ThemeIgor.contraste(ThemeIgor.ROUTE_NON_PRISE, ThemeIgor.VERRE_HAUT))
+    }
+
+    @Test fun `les couleurs d'état se lisent sur le verre, et l'encre sombre sur leurs aplats`() {
+        for (c in listOf(ThemeIgor.AMBRE, ThemeIgor.VERT, ThemeIgor.BLEU, ThemeIgor.SARCELLE, ThemeIgor.VIOLET)) {
+            assertTrue(ThemeIgor.contraste(c, ThemeIgor.VERRE_HAUT) >= 4.5)
+            assertTrue(ThemeIgor.contraste(ThemeIgor.ENCRE, c) >= 4.5)
+        }
+        assertTrue(ThemeIgor.contraste(0xFFFFFFFFL, ThemeIgor.ROUGE) >= 3.0) // blanc sur le bouton rouge, en gros
+    }
+
+    @Test fun `mélanger deux couleurs opaques`() {
+        assertEquals(0xFF000000L, ThemeIgor.melange(0xFFFFFFFFL, 0xFF000000L, 0.0))
+        assertEquals(0xFFFFFFFFL, ThemeIgor.melange(0xFFFFFFFFL, 0xFF000000L, 1.0))
+        assertEquals(0xFF808080L, ThemeIgor.melange(0xFFFFFFFFL, 0xFF000000L, 0.5))
+    }
+
+    @Test fun `une tuile allumée garde son texte lisible`() {
+        for (c in listOf(ThemeIgor.AMBRE, ThemeIgor.BLEU, ThemeIgor.VERT, ThemeIgor.VIOLET, ThemeIgor.ROUGE)) {
+            assertTrue(ThemeIgor.contraste(ThemeIgor.TEXTE, ThemeIgor.allume(c)) >= 4.5)
+        }
+    }
+}
