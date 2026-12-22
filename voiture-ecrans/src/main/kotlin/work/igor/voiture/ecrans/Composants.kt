@@ -1,5 +1,10 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.Lettres
+import work.igor.theme.Teintes
+import work.igor.theme.fondEcran
+import work.igor.theme.melange
+import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -56,20 +61,24 @@ import androidx.compose.ui.unit.sp
  */
 
 object Couleurs {
-    val fond = Color(0xFF131211)
-    val carte = Color(0xFF1B1A18)
-    val carte2 = Color(0xFF22201E)
-    val trait = Color(0xFF2C2A27)
-    val texte = Color(0xFFECE7DE)
-    val pale = Color(0xFF9A948A)
-    val sourd = Color(0xFF6B665E)
-    val rouge = Color(0xFFE0372F)
-    val ambre = Color(0xFFE2A94A)
-    val vert = Color(0xFF5CC28F)
-    val bleu = Color(0xFF6CC4F5)
-    val violet = Color(0xFFB48CE0)
-    val cyan = Color(0xFF59D0E0)
-    val voile = Color(0xB80C0B0A)
+    // Le thème « verre fumé » (croquis 172) : toutes les valeurs viennent du socle (theme-ecrans, ThemeIgor).
+    /** Le fond uni, là où un dégradé ne se pose pas ; l'écran entier porte `fondEcran(autoradio = true)`. */
+    val fond = Teintes.fondAutoradio[1]
+    val carte = Teintes.verreBas
+    val carte2 = Teintes.verreHaut
+    /** Le liseré, en valeur opaque (blanc à 7,5 % sur le verre). */
+    val trait = melange(Color.White, Teintes.verreHaut, 0.075f)
+    val texte = Teintes.texte
+    val pale = Teintes.pale
+    val sourd = Teintes.sourd
+    val rouge = Teintes.rouge
+    val ambre = Teintes.ambre
+    val vert = Teintes.vert
+    val bleu = Teintes.bleu
+    val violet = Teintes.violet
+    /** La trace : la sarcelle du thème. */
+    val cyan = Teintes.sarcelle
+    val voile = Teintes.voile
 
     /** « color-mix(k p %, carte2) » du croquis : une tuile allumée. */
     fun teinte(k: Color, part: Float = 0.17f) = Color(
@@ -85,11 +94,7 @@ object Couleurs {
     }
 }
 
-val Barlow = FontFamily(
-    Font(R.font.barlow_light, FontWeight.Light),
-    Font(R.font.barlow_regular, FontWeight.Normal),
-    Font(R.font.barlow_medium, FontWeight.Medium),
-)
+val Barlow = Lettres.barlow
 
 /** La hauteur (et la largeur) d'une cible tactile sur la planche : 48 dp au moins une fois mise à l'échelle. */
 val CIBLE = 60.dp
@@ -102,7 +107,7 @@ fun echellePlanche(largeurDp: Float, hauteurDp: Float): Float = minOf(largeurDp 
 /** Met le contenu à l'échelle de l'écran : dedans, les dp sont ceux de la planche du croquis, et le texte ne suit pas la taille de police d'Android. */
 @Composable
 fun Planche(contenu: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Couleurs.fond)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
         val d = LocalDensity.current
         val echelle = echellePlanche(maxWidth.value, maxHeight.value)
         // Le toucher d'Igor (un léger éclaircissement arrondi) au lieu du voile noir par défaut de Compose.
@@ -130,7 +135,7 @@ fun styleTexte(taille: Int = 15, couleur: Color = Couleurs.texte, poids: FontWei
 @Composable
 fun Grand(valeur: String, unite: String, taille: Int = 44, couleur: Color = Couleurs.texte, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Text(valeur, Modifier.alignByBaseline(), maxLines = 1, style = TextStyle(color = couleur, fontSize = taille.sp, fontWeight = FontWeight.Light, fontFamily = Barlow, lineHeight = taille.sp))
+        Text(valeur, Modifier.alignByBaseline(), maxLines = 1, style = TextStyle(color = couleur, fontSize = taille.sp, fontWeight = FontWeight.Light, fontFamily = Lettres.rubik, lineHeight = taille.sp))
         if (unite.isNotEmpty()) {
             Text(unite, Modifier.alignByBaseline().padding(start = 5.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 15.sp, fontFamily = Barlow))
         }
@@ -164,7 +169,7 @@ fun Modifier.cible(nom: String, actif: Boolean = true, onClick: () -> Unit): Mod
 @Composable
 fun Carte(modifier: Modifier = Modifier, bord: Color? = null, pointille: Boolean = false, contenu: @Composable ColumnScope.() -> Unit) {
     val forme = RoundedCornerShape(16.dp)
-    var m = modifier.clip(forme).background(Couleurs.carte)
+    var m = modifier.verre(16.dp)
     if (bord != null) {
         m = if (pointille) m.drawBehind {
             drawRoundRect(bord, cornerRadius = CornerRadius(16.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
@@ -191,7 +196,7 @@ fun Tuile(
     val forme = RoundedCornerShape(14.dp)
     val fond = if (k != null) Couleurs.teinte(k) else Couleurs.carte2
     val bord = k?.copy(alpha = 0.65f) ?: Couleurs.trait
-    var m = modifier.clip(forme).background(fond).border(1.dp, bord, forme)
+    var m = modifier.verre(14.dp, allume = k)
     if (onClick != null) m = m.cible(nom, actif, onClick)
     val couleurPicto = k ?: Couleurs.pale
     val couleurNom = if (actif) Couleurs.texte else Couleurs.sourd
@@ -222,7 +227,7 @@ fun Bouton(nom: String, icone: Icone? = null, k: Color? = null, modifier: Modifi
     val forme = RoundedCornerShape(12.dp)
     val couleur = if (!actif) Couleurs.sourd else k ?: Couleurs.texte
     Row(
-        modifier.clip(forme).background(Couleurs.carte2).border(1.dp, if (actif && k != null) k.copy(alpha = 0.55f) else Couleurs.trait, forme)
+        modifier.verre(12.dp).then(if (actif && k != null) Modifier.border(1.dp, k.copy(alpha = 0.55f), forme) else Modifier)
             .cible(nom, actif, onClick).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -237,7 +242,7 @@ fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier 
     val forme = RoundedCornerShape(12.dp)
     Box(
         // [large] : la hauteur d'une cible, la largeur donnée par [modifier] (un poids dans une rangée).
-        (if (large) modifier.height(CIBLE) else modifier.size(CIBLE)).clip(forme).background(Couleurs.carte2).border(1.dp, k?.copy(alpha = 0.55f) ?: Couleurs.trait, forme).cible(nom, onClick = onClick),
+        (if (large) modifier.height(CIBLE) else modifier.size(CIBLE)).verre(12.dp).then(if (k != null) Modifier.border(1.dp, k.copy(alpha = 0.55f), forme) else Modifier).cible(nom, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Picto(icone, k ?: Couleurs.texte, 22.dp) }
 }
@@ -245,7 +250,7 @@ fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier 
 /** Un groupe de lignes (les réglages). */
 @Composable
 fun Groupe(modifier: Modifier = Modifier, contenu: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte).padding(horizontal = 16.dp), content = contenu)
+    Column(modifier.fillMaxWidth().verre(16.dp).padding(horizontal = 16.dp), content = contenu)
 }
 
 @Composable
