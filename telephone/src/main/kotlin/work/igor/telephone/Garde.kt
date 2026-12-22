@@ -1,6 +1,6 @@
 package work.igor.telephone
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -36,7 +36,7 @@ private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 @Composable
 fun ConfirmeGeste(question: String, onOui: () -> Unit, onNon: () -> Unit) {
     BackHandler { onNon() }
-    Column(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(24.dp)) {
             Eye(44.dp)
             Text(question, style = style.copy(fontSize = 22.sp), modifier = Modifier.padding(top = 18.dp))

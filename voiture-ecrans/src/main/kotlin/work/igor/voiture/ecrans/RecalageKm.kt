@@ -1,6 +1,6 @@
 package work.igor.voiture.ecrans
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,7 +69,7 @@ object ReglesRecalage {
 @Composable
 internal fun PaveKm(v: Vue, saisie: String, actuel: Int?) {
     val km = ReglesRecalage.valeur(saisie)
-    Row(Modifier.fillMaxSize().background(fondEcran(autoradio = true)).padding(MARGE_ECRAN), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
+    Row(Modifier.fillMaxSize().fondIgor(autoradio = true).padding(MARGE_ECRAN), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
         Carte(Modifier.weight(1f).fillMaxHeight()) {
             Titre("Recaler le kilométrage")
             Grand(if (saisie.isEmpty()) Textes.VIDE else Textes.entier(saisie.toLong()), "km", taille = 56)

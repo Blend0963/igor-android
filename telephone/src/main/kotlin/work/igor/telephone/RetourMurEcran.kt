@@ -1,6 +1,6 @@
 package work.igor.telephone
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -53,7 +53,7 @@ object RetourMurTablette {
 /** Le tracé seul : un trait d'Igor sur le fond, sans carte, sans chiffre, le départ et l'arrivée marqués. */
 @Composable
 fun RetourMurVue(points: List<PointGeo>, onFerme: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(fondEcran()).pointerInput(Unit) { detectTapGestures { onFerme() } }) {
+    Box(Modifier.fillMaxSize().fondIgor().pointerInput(Unit) { detectTapGestures { onFerme() } }) {
         Canvas(Modifier.fillMaxSize()) {
             val marge = minOf(size.width, size.height) * 0.12f
             val p = RetourMur.projette(points, size.width, size.height, marge)

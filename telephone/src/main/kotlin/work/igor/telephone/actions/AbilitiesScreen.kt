@@ -1,6 +1,6 @@
 package work.igor.telephone.actions
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
@@ -142,7 +142,7 @@ fun Trigger.title(): String = when (this) {
  */
 @Composable
 fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
-    Column(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Text("‹  Ce qu'Igor peut faire sur ce téléphone", style = style.copy(fontSize = 20.sp),
                 modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))

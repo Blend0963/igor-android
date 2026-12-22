@@ -1,6 +1,6 @@
 package work.igor.telephone
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -142,7 +142,7 @@ fun SettingsView(
     /** Les transports favoris du widget (croquis 161, planche C). */
     transportsFavoris: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             // Croquis 172, planche A : le retour et le titre sur une ligne ; puis des groupes en cartes.
             Row(Modifier.height(30.dp).cible48(30.dp).semantics { contentDescription = "Retour" }.clickable(role = Role.Button, onClick = actions.onBack).padding(end = 12.dp),

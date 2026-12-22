@@ -1,6 +1,6 @@
 package work.igor.telephone.bourse
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
@@ -161,7 +161,7 @@ fun BoursePage(onRetour: () -> Unit) {
     // Les marges du système (16 décembre : « ← Igor » et « Mes valeurs » passaient sous la barre d'Android).
     // Dans un onglet du tableau, c'est le tableau qui porte ces marges.
     val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas().imePadding()
-    Box(Modifier.fillMaxSize().background(fondEcran()).then(marges)) {
+    Box(Modifier.fillMaxSize().fondIgor().then(marges)) {
         Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Bourse", onRetour) {
                 Text("Mes valeurs", style = txt.copy(fontSize = 14.sp, color = IgorColors.texte), maxLines = 1,

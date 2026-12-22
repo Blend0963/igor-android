@@ -1,6 +1,6 @@
 package work.igor.telephone.actions
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import android.content.Intent
 import android.os.Bundle
@@ -101,7 +101,7 @@ class CarPhoneActions(
  */
 @Composable
 fun CarPhoneView(ui: CarPhoneUi, actions: CarPhoneActions) {
-    Box(Modifier.fillMaxSize().background(fondEcran())) {
+    Box(Modifier.fillMaxSize().fondIgor()) {
         Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Text("‹  Téléphone", style = style.copy(fontSize = 22.sp), modifier = Modifier.clip(RoundedCornerShape(12.dp))

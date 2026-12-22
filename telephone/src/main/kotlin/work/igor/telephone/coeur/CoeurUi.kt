@@ -1,6 +1,6 @@
 package work.igor.telephone.coeur
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
@@ -325,7 +325,7 @@ internal fun Vide(titre: String, texte: String, modifier: Modifier = Modifier) {
 /** La colonne de lecture d'une page du cœur : centrée, 840 dp au plus (Fold ouvert, tablette). */
 @Composable
 internal fun PageCoeur(contenu: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(fondEcran()), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().fondIgor(), contentAlignment = Alignment.TopCenter) {
         val marges = if (LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas().imePadding()
         Column(Modifier.widthIn(max = READING).fillMaxSize().then(marges), content = contenu)
     }

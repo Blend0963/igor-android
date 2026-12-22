@@ -6,14 +6,15 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 
 /**
- * Le thème « verre fumé » d'Igor (croquis 171, 172 et 173, validés le 22 déc.) : LA source des couleurs de l'interface,
+ * Le thème « verre et relief » d'Igor (croquis 175, retenu le 22 déc. ; pictogrammes du 173) : LA source des couleurs de l'interface,
  * en ARGB, sans Compose. Téléphone, tablette, autoradio, Explorer et Igor Sport s'y branchent par `theme-ecrans`.
  *
  * Les règles :
  *   - trois niveaux de texte : [TEXTE], [PALE], [SOURD] ;
  *   - la couleur dit un état, jamais un décor : rouge = Igor et le danger, ambre = actif ou à surveiller, vert = bon,
  *     bleu = la pluie et le froid, sarcelle = la trace, violet = le guidage et le son ;
- *   - une carte est du verre : un dégradé de [VERRE_HAUT] à [VERRE_BAS], un liseré [LISERE], un reflet en haut ;
+ *   - une seule matière mate ([MATIERE]) : ce qui est au repos en SORT (relief, de [BOSSE_HAUT] à [BOSSE_BAS], deux ombres),
+ *     ce qui se règle ou se remplit s'y ENFONCE ([CREUX]), ce qui est allumé devient du VERRE teinté ([verreAllume]) ;
  *   - une flèche ou un chevron n'est jamais au troisième niveau ([FLECHE_REPOS]) ; la route non prise est un gris
  *     opaque ([ROUTE_NON_PRISE]), un seul trait continu sous la flèche.
  * Les couleurs réglementaires ou de marque (panneaux, cartouches de route, lignes de transport) n'en font pas partie.
@@ -34,23 +35,42 @@ object ThemeIgor {
     /** L'orange des alertes et de la vigilance : un signal, gardé tel quel. */
     const val ORANGE = 0xFFFF6B2CL
 
-    /** Le fond d'un écran : un dégradé du haut vers le bas, en trois arrêts (0, 38 % et 100 %). */
-    const val FOND_HAUT = 0xFF242B35L
-    const val FOND_MILIEU = 0xFF191C20L
-    const val FOND_BAS = 0xFF111214L
-    /** Le fond de l'autoradio, un peu plus sombre (0, 45 % et 100 %). */
-    const val FOND_AUTO_HAUT = 0xFF1B2027L
-    const val FOND_AUTO_MILIEU = 0xFF141619L
-    const val FOND_AUTO_BAS = 0xFF0E0F10L
+    /** La matière : le fond uni de tous les écrans, d'où sortent les reliefs. Celle d'Igor Sport est bleu nuit. */
+    const val MATIERE = 0xFF22262DL
+    const val SPORT_MATIERE = 0xFF182033L
+    /** Le relief : un dégradé en biais, du coin haut gauche (éclairé) au coin bas droit. */
+    const val BOSSE_HAUT = 0xFF282D35L
+    const val BOSSE_BAS = 0xFF1E2228L
+    const val SPORT_BOSSE_HAUT = 0xFF1E2940L
+    const val SPORT_BOSSE_BAS = 0xFF141B2CL
+    /** Le creux : le fond d'une gorge (jauge, interrupteur, sélecteur). */
+    const val CREUX = 0xFF1C2026L
+    const val SPORT_CREUX = 0xFF131A2AL
+    /** Les deux ombres du relief : la sombre (bas droite) et la claire (haut gauche). */
+    const val OMBRE = 0x85000000L
+    const val LUMIERE = 0x12FFFFFFL
+    const val SPORT_LUMIERE = 0x17AAC3FFL
+    /** La plaque du verre allumé, sous sa teinte, et les deux lueurs posées derrière les écrans. */
+    const val PLAQUE = 0xFF30353DL
+    const val LUEUR_CHAUDE = 0x57B9762AL
+    const val LUEUR_FROIDE = 0x5C1D7F8FL
+    const val LUEUR_AUTO = 0x4D6B4BB8L
+    const val LUEUR_SPORT_CHAUDE = 0x42FF6B2CL
+    const val LUEUR_SPORT_FROIDE = 0x573C78DCL
 
-    /** La matière d'une carte, sous son voile. */
-    const val CARTE = 0xFF1A1B1CL
-    /** Le verre : le voile blanc de 6,5 % en haut et de 2,2 % en bas, posé sur [CARTE] (valeurs opaques). */
-    val VERRE_HAUT: Long = melange(0xFFFFFFFFL, CARTE, 0.065)
-    val VERRE_BAS: Long = melange(0xFFFFFFFFL, CARTE, 0.022)
-    /** Le liseré d'une carte (blanc à 7,5 %) et son reflet du haut (blanc à 7 %). */
+    /** Anciens noms, gardés pour les écrans : le fond est désormais uni, la carte est un relief. */
+    const val FOND_HAUT = MATIERE
+    const val FOND_MILIEU = MATIERE
+    const val FOND_BAS = MATIERE
+    const val FOND_AUTO_HAUT = MATIERE
+    const val FOND_AUTO_MILIEU = MATIERE
+    const val FOND_AUTO_BAS = MATIERE
+    const val CARTE = 0xFF23282FL
+    const val VERRE_HAUT = BOSSE_HAUT
+    const val VERRE_BAS = BOSSE_BAS
+    /** Un filet de séparation (blanc à 7,5 %) et le reflet du haut d'une plaque de verre (blanc à 26 %). */
     const val LISERE = 0x13FFFFFFL
-    const val REFLET = 0x12FFFFFFL
+    const val REFLET = 0x42FFFFFFL
     /** L'encre sombre posée sur un aplat de couleur (bouton ambre, case violette, pastille ivoire). */
     const val ENCRE = 0xFF17140FL
     /** Le voile qui assombrit l'écran derrière une feuille. */
@@ -68,6 +88,12 @@ object ThemeIgor {
 
     /** Le fond d'une tuile allumée de la couleur [c], là où il est le plus teinté (30 % de couleur sur [CARTE]). */
     fun allume(c: Long): Long = melange(c, CARTE, 0.30)
+
+    /** Le fond d'une plaque de verre allumée de la couleur [c], là où il est le plus teinté (34 % de couleur sur [PLAQUE]). */
+    fun verreAllume(c: Long): Long = melange(c, PLAQUE, 0.34)
+
+    /** Les [n] paliers d'une ombre dessinée sans flou : la part (de 0 à 1) de l'étalement de chacun, du plus proche au plus loin. */
+    fun paliers(n: Int): List<Double> = List(n) { (it + 0.5) / n }
 
     /** Le rapport de contraste WCAG de deux couleurs opaques (de 1 à 21). */
     fun contraste(a: Long, b: Long): Double {

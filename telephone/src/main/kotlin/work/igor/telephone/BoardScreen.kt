@@ -1,6 +1,6 @@
 package work.igor.telephone
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.commun.TabScroll
 import androidx.compose.animation.core.tween
@@ -141,7 +141,7 @@ fun BoardView(
     }
     CompositionLocalProvider(LocalIcons provides board.icons) { Box(Modifier.fillMaxSize()) {
         // imePadding : un champ d'une carte (texte d'Home Assistant) touché, la page se raccourcit au-dessus du clavier.
-        Column(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column((if (fill) Modifier else Modifier.widthIn(max = READING)).fillMaxWidth().weight(1f)) {
                 if (onBack != null) Text(
                     "‹  ${board.title}", style = style.copy(fontSize = 20.sp),

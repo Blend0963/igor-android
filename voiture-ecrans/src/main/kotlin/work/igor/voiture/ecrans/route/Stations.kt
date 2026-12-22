@@ -1,6 +1,6 @@
 package work.igor.voiture.ecrans.route
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -152,7 +152,7 @@ fun Stations(
 ) {
     if (chercheur != null) LaunchedEffect(etat.carburant) { etat.charge(chercheur) }
     val tri = ReglesStations.triValable(etat.tri, guide)
-    Column(modifier.fillMaxSize().background(fondEcran(autoradio = true)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxSize().fondIgor(autoradio = true).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().height(CIBLE), verticalAlignment = Alignment.CenterVertically) {
             BoutonPicto("Fermer les stations", Icone.Retour, onClick = onFerme)
             Texte("Stations", 26, modifier = Modifier.padding(start = 14.dp), lignes = 1)

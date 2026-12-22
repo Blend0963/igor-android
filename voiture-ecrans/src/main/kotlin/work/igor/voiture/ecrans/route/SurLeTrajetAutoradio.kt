@@ -1,6 +1,6 @@
 package work.igor.voiture.ecrans.route
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -132,7 +132,7 @@ fun FenetreSurLeTrajet(
 ) {
     if (chercheur != null) LaunchedEffect(etat.genre) { etat.charge(chercheur) }
     val lieux = (etat.liste as? ListeSurLeTrajet.Trouves)?.lieux.orEmpty()
-    Row(modifier.fillMaxSize().background(fondEcran(autoradio = true)).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(modifier.fillMaxSize().fondIgor(autoradio = true).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.weight(0.46f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().height(CIBLE), verticalAlignment = Alignment.CenterVertically) {
                 BoutonPicto("Fermer Sur le trajet", Icone.Retour, onClick = onFerme)

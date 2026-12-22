@@ -62,4 +62,31 @@ class ThemeIgorTest {
             assertTrue(ThemeIgor.contraste(ThemeIgor.TEXTE, ThemeIgor.allume(c)) >= 4.5)
         }
     }
+
+    @Test fun `la matière du croquis 175, relief, creux et lumière`() {
+        assertEquals(0xFF22262DL, ThemeIgor.MATIERE)
+        assertEquals(0xFF282D35L, ThemeIgor.BOSSE_HAUT)
+        assertEquals(0xFF1E2228L, ThemeIgor.BOSSE_BAS)
+        assertEquals(0xFF1C2026L, ThemeIgor.CREUX)
+        assertEquals(0xFF182033L, ThemeIgor.SPORT_MATIERE)
+    }
+
+    @Test fun `le texte se lit sur le relief et dans le creux`() {
+        for (fond in listOf(ThemeIgor.MATIERE, ThemeIgor.BOSSE_HAUT, ThemeIgor.BOSSE_BAS, ThemeIgor.CREUX, ThemeIgor.SPORT_MATIERE)) {
+            assertTrue(ThemeIgor.contraste(ThemeIgor.TEXTE, fond) >= 7.0)
+            assertTrue(ThemeIgor.contraste(ThemeIgor.PALE, fond) >= 4.5)
+        }
+    }
+
+    @Test fun `une ombre se dessine en paliers qui s'éloignent et s'effacent`() {
+        val p = ThemeIgor.paliers(4)
+        assertEquals(listOf(0.125, 0.375, 0.625, 0.875), p)
+        assertEquals(emptyList<Double>(), ThemeIgor.paliers(0))
+    }
+
+    @Test fun `le verre allumé est teinté sur une plaque plus claire que la matière`() {
+        val v = ThemeIgor.verreAllume(ThemeIgor.AMBRE)
+        assertTrue(ThemeIgor.contraste(ThemeIgor.TEXTE, v) >= 4.5)
+        assertEquals(ThemeIgor.melange(ThemeIgor.AMBRE, ThemeIgor.PLAQUE, 0.34), v)
+    }
 }

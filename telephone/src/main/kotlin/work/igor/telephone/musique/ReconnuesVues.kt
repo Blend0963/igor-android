@@ -1,6 +1,6 @@
 package work.igor.telephone.musique
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
@@ -249,7 +249,7 @@ fun PageReconnuesVue(
     onMenu: () -> Unit = {}, menu: @Composable () -> Unit = {},
     etat: LazyListState = rememberLazyListState(),
 ) {
-    Column(Modifier.fillMaxSize().background(fondEcran())) {
+    Column(Modifier.fillMaxSize().fondIgor()) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Rond(Pictos.RETOUR, "Retour", onRetour)
             if (recherche == null) {

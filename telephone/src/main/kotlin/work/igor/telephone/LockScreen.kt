@@ -1,6 +1,6 @@
 package work.igor.telephone
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +45,7 @@ fun CodePad(
 ) {
     val view = LocalView.current
     Column(
-        Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas(),
+        Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Eye(72.dp)

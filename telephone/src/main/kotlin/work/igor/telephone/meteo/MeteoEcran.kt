@@ -1,6 +1,6 @@
 package work.igor.telephone.meteo
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
@@ -142,7 +142,7 @@ private fun deg(v: Double?) = v?.let { "${it.roundToInt()}°" } ?: "—"
 fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId) {
     // Les marges du système, comme la Bourse (18 décembre : l'en-tête et les onglets passaient sous la barre d'Android).
     val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas()
-    Box(Modifier.fillMaxSize().background(fondEcran()).then(marges)) {
+    Box(Modifier.fillMaxSize().fondIgor().then(marges)) {
         Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Météo", a.onRetour)
             OngletsLieux(e, a)

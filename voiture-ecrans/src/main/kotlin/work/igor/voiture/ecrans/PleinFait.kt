@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.size
 import work.igor.theme.Teintes
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -144,7 +144,7 @@ internal fun PavePlein(v: Vue, s: SaisiePlein, chercheur: ChercheurLieux?, carbu
     val prix = if (s.prix.isEmpty()) null else ReglesPlein.prix(s.prix)
     val geste = ReglesPlein.geste(s)
     // Croquis 172, planche D (« .d-plein ») : 12 autour, le pavé de chiffres fait 352.
-    Row(Modifier.fillMaxSize().background(fondEcran(autoradio = true)).padding(MARGE_ECRAN), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
+    Row(Modifier.fillMaxSize().fondIgor(autoradio = true).padding(MARGE_ECRAN), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
         Carte(Modifier.weight(1f).fillMaxHeight()) {
             Titre("Plein fait", carburant.nom)
             Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

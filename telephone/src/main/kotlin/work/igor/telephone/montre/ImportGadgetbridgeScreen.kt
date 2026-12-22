@@ -1,6 +1,6 @@
 package work.igor.telephone.montre
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margesFenetre
 import android.content.Context
@@ -169,7 +169,7 @@ private val CHEMIN = "Gadgetbridge › Réglages › Gestion des données › Ex
 /** « Importer l'historique de Gadgetbridge » : l'explication, puis l'avancement, puis le bilan. */
 @Composable
 fun ImportVue(e: EtatImport, a: ActionsImport) {
-    Column(Modifier.fillMaxSize().background(fondEcran())) {
+    Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Historique de Gadgetbridge", a.onFermer)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
             when (e.phase) {
@@ -279,7 +279,7 @@ class ImportGadgetbridgeActivity : ComponentActivity() {
         setContent {
             val e by ImportMontre.etat.collectAsState()
             val reprendre = ImportMontre.dernier?.let { u -> { ImportMontre.lance(this, u) } }
-            Box(Modifier.fillMaxSize().background(fondEcran()).margesFenetre()) {
+            Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
                 ImportVue(e, ActionsImport(::choisir, ImportMontre::arrete, reprendre, ::finish) { ImportMontre.toutRenvoyer(filesDir) })
             }
         }

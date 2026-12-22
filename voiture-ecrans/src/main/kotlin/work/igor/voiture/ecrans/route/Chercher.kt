@@ -1,6 +1,6 @@
 package work.igor.voiture.ecrans.route
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -216,7 +216,7 @@ fun Chercher(
             etat.cherche(chercheur)
         }
     }
-    Column(modifier.fillMaxSize().background(fondEcran(autoradio = true)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxSize().fondIgor(autoradio = true).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().height(CIBLE), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             BoutonPicto("Fermer la recherche", Icone.Retour, onClick = onFerme)
             Champ(etat, Modifier.weight(1f).fillMaxHeight())

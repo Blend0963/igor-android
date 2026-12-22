@@ -1,6 +1,6 @@
 package work.igor.voiture.ecrans.route
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +40,7 @@ import work.igor.voiture.guidage.EtapesAutoradio
 @Composable
 fun FenetreEtapes(etapes: List<LieuTrame>, onGeste: (GesteTrajet) -> Unit, onAjouter: () -> Unit, onFerme: () -> Unit, modifier: Modifier = Modifier) {
     val n = etapes.size
-    Column(modifier.fillMaxSize().background(fondEcran(autoradio = true)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxSize().fondIgor(autoradio = true).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().height(CIBLE), verticalAlignment = Alignment.CenterVertically) {
             BoutonPicto("Fermer les étapes", Icone.Retour, onClick = onFerme)
             Texte("Étapes", 26, modifier = Modifier.padding(start = 14.dp).weight(1f), lignes = 1)

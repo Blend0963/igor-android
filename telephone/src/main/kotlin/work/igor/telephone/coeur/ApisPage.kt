@@ -1,6 +1,6 @@
 package work.igor.telephone.coeur
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
@@ -54,7 +54,7 @@ fun ApisPage(onRetour: () -> Unit) {
     var essai by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appelCoeur(ctx) { c -> ClientApisIgor(c.porte()).etat() }.fold({ apis = it }, { erreur = it.enMots() }) }
     BackHandler(onBack = onRetour)
-    Box(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas()) {
+    Box(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas()) {
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
             EnteteCoeur("Les API d'Igor", onRetour)
             val l = apis

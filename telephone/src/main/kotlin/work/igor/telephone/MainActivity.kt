@@ -1,6 +1,6 @@
 package work.igor.telephone
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import android.Manifest
 import android.content.Intent
@@ -429,7 +429,7 @@ class MainActivity : FragmentActivity() {
             pleinEcran(true)
             onDispose { pleinEcran(false) }
         }
-        Column(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas()) {
+        Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas()) {
             androidx.compose.foundation.layout.Row(
                 Modifier.fillMaxWidth().background(IgorColors.carte).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAppairer)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -714,7 +714,7 @@ class MainActivity : FragmentActivity() {
             if (l != null) trail = Trail.of(Place(l.board, page)) else pageAttente = page
             demandesCoeur.montree(o)
         }
-        Column(Modifier.fillMaxSize().background(fondEcran()).then(exitCorner)) {
+        Column(Modifier.fillMaxSize().fondIgor().then(exitCorner)) {
         if (texteBandeau != null) work.igor.telephone.horsligne.BandeauMaison(texteBandeau) { House.masqueBandeau() }
         Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(margesHaut()) else Modifier)) {
             val b = board
@@ -994,7 +994,7 @@ internal val SANS_TABLEAU = work.igor.commun.Board("Igor", emptyList(), emptyMap
 @Composable
 internal fun MaisonVerrouillee() {
     Column(
-        Modifier.fillMaxSize().background(fondEcran()).clickable(interactionSource = null, indication = null) {}
+        Modifier.fillMaxSize().fondIgor().clickable(interactionSource = null, indication = null) {}
             .semantics(mergeDescendants = true) {}.padding(28.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

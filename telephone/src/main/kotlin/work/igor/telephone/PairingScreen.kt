@@ -1,6 +1,6 @@
 package work.igor.telephone
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
@@ -81,7 +81,7 @@ fun PairingView(
     val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp)
     // Le clavier ouvert : la page se raccourcit au-dessus de lui et défile (le bouton « Appairer » reste atteignable) ;
     // sans clavier, le contenu reste centré (hauteur minimale : celle de l'écran).
-    BoxWithConstraints(Modifier.fillMaxSize().background(fondEcran()).margesFenetre().imePadding()) { Column(
+    BoxWithConstraints(Modifier.fillMaxSize().fondIgor().margesFenetre().imePadding()) { Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

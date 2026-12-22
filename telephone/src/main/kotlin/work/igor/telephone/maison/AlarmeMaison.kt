@@ -1,7 +1,7 @@
 package work.igor.telephone.maison
 
 import work.igor.theme.verre
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -224,7 +224,7 @@ class AlarmeActivity : ComponentActivity() {
 @Composable
 fun AlarmeVueEcran(v: AlarmeVue?, verrouille: Boolean = false, onDeverrouiller: () -> Unit = {}, onVu: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(fondEcran()).verticalScroll(rememberScrollState()).padding(22.dp),
+        Modifier.fillMaxSize().fondIgor().verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(v?.alarme?.titre ?: "Alarme à la maison", style = txt.copy(fontSize = 26.sp, fontWeight = FontWeight.Medium, color = IgorColors.rouge), modifier = Modifier.padding(top = 24.dp))

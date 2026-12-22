@@ -1,6 +1,6 @@
 package work.igor.voiture.ecrans
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -179,7 +179,7 @@ fun HoteAutoradio(
         Box(Modifier.sousVitre()) { Bandeau(vue, meteo, route.igor) }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
         etat.chercher?.let { c ->
-            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
+            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
                 Chercher(
                     c, voiture.mesures[Pids.VITESSE]?.valeur?.takeIf { Regles.enLecture(voiture) }, guide(route),
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) },
@@ -189,7 +189,7 @@ fun HoteAutoradio(
             }
         }
         etat.stations?.let { st ->
-            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
+            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
                 Stations(
                     st, guide(route), maintenant,
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() },
@@ -198,14 +198,14 @@ fun HoteAutoradio(
             }
         }
         etat.surLeTrajet?.let { s ->
-            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
+            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreSurLeTrajet(
                     s, onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
                 )
             }
         }
         if (etat.etapes) {
-            Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true))) {
+            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreEtapes(
                     route.etapes,
                     onGeste = { g -> vue.geste(GesteAutoradio.Trajet(g)) },

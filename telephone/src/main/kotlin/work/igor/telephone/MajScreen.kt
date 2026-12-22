@@ -1,6 +1,6 @@
 package work.igor.telephone
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import android.content.Intent
 import android.net.Uri
@@ -430,7 +430,7 @@ class MajActions(
 
 @Composable
 fun MajView(ui: MajUi, actions: MajActions, zone: ZoneId = ZoneId.systemDefault()) {
-    Box(Modifier.fillMaxSize().background(fondEcran())) {
+    Box(Modifier.fillMaxSize().fondIgor()) {
         Column(Modifier.fillMaxSize().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
                 Text(if (ui.ecran == MajEcran.Maison) "‹  Home Assistant" else "‹  Mises à jour", style = style.copy(fontSize = 20.sp),

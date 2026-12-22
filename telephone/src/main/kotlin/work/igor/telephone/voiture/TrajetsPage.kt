@@ -1,6 +1,6 @@
 package work.igor.telephone.voiture
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
@@ -120,7 +120,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null)
     }
     BackHandler { when { plein -> plein = false; fiche != null -> fiche = null; else -> onRetour() } }
 
-    Box(Modifier.fillMaxSize().background(fondEcran()).margeHaut().margeBas().imePadding()) {
+    Box(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding()) {
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
             EnteteCoeur("Trajets en voiture", onRetour) {
                 Text("Plein fait", style = txt.copy(fontSize = 14.sp, color = IgorColors.vert), maxLines = 1,

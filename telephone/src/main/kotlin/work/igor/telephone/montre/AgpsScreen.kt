@@ -1,6 +1,6 @@
 package work.igor.telephone.montre
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.telephone.margesFenetre
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -50,7 +50,7 @@ class ActionsAgps(
  */
 @Composable
 fun AgpsVue(lignes: List<LigneAgps>, message: String?, a: ActionsAgps) {
-    Column(Modifier.fillMaxSize().background(fondEcran())) {
+    Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Données satellites (AGPS)", a.onFermer)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
             Tuile(null, Modifier.fillMaxWidth()) {
@@ -112,7 +112,7 @@ class AgpsActivity : ComponentActivity() {
             // L'âge avance pendant que l'écran est ouvert.
             var maintenant by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(Unit) { while (true) { delay(60_000); maintenant = System.currentTimeMillis() } }
-            Box(Modifier.fillMaxSize().background(fondEcran()).margesFenetre()) {
+            Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
                 AgpsVue(AgpsRegles.lignes(e, maintenant), message.value, ActionsAgps(::choisir, AgpsMontre::retirer, ::finish))
             }
         }

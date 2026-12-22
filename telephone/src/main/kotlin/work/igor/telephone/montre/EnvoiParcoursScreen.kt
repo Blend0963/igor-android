@@ -1,6 +1,6 @@
 package work.igor.telephone.montre
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margesFenetre
 import android.content.Intent
@@ -64,7 +64,7 @@ class ActionsEnvoi(
 /** « Envoyer à la montre » : l'aperçu du parcours, les étapes si besoin, puis l'avancement. */
 @Composable
 fun EnvoiParcoursVue(e: EtatEnvoi, a: ActionsEnvoi) {
-    Column(Modifier.fillMaxSize().background(fondEcran())) {
+    Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Envoyer à la montre", a.onFermer)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
             when (e) {
@@ -147,7 +147,7 @@ class EnvoiParcoursActivity : ComponentActivity() {
         setContent {
             val e by envoi.etat.collectAsState()
             LaunchedEffect(e is EtatEnvoi.Envoi) { while (isActive && envoi.etat.value is EtatEnvoi.Envoi) { delay(1_000); envoi.tic() } }
-            Box(Modifier.fillMaxSize().background(fondEcran()).margesFenetre()) {
+            Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
                 EnvoiParcoursVue(e, ActionsEnvoi(envoi::nom, envoi::virages, envoi::couper, envoi::envoyer, envoi::reessayer, ::finish))
             }
         }

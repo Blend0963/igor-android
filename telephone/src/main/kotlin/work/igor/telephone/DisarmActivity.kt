@@ -1,6 +1,6 @@
 package work.igor.telephone
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,7 +99,7 @@ class DisarmActivity : ComponentActivity() {
 fun DisarmView(code: String, message: Pair<String, Boolean>?, busy: Boolean, onCode: (String) -> Unit, onSubmit: () -> Unit) {
     val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 14.sp)
     // Un écran bas (paysage) : la page défile ; sinon le bouton reste en bas.
-    BoxWithConstraints(Modifier.fillMaxSize().background(fondEcran()).margesFenetre()) {
+    BoxWithConstraints(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(60.dp))
             Eye(58.dp, trait = 3.5.dp, pupille = 30.dp)

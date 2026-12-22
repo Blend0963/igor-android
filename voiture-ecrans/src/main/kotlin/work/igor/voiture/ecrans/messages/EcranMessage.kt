@@ -1,6 +1,6 @@
 package work.igor.voiture.ecrans.messages
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +39,7 @@ import work.igor.voiture.ecrans.cible
 @Composable
 fun EcranMessage(e: EtapeMessage, onOui: () -> Unit, onNon: () -> Unit, onArreter: () -> Unit) {
     if (!pleinEcran(e)) return BandeLecture(e, onArreter)
-    Box(Modifier.fillMaxSize().background(fondEcran(autoradio = true)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().fondIgor(autoradio = true), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Oeil(34.dp)

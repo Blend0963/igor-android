@@ -1,6 +1,6 @@
 package work.igor.telephone.montre
 
-import work.igor.theme.fondEcran
+import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.telephone.margesFenetre
 import android.app.Activity
@@ -98,7 +98,7 @@ internal fun phraseFin(f: EtatChoixPhotos.Fini, enAttente: Int): String = buildL
 @Composable
 fun ChoixPhotosVue(e: EtatChoixPhotos, choisies: Set<Long>, vignette: @Composable (Long, Modifier) -> Unit, onCoche: (Long) -> Unit,
                    onEnvoyer: () -> Unit, onPermission: () -> Unit, onFermer: () -> Unit, enAttente: Int = 0) {
-    Column(Modifier.fillMaxSize().background(fondEcran())) {
+    Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Photos de la sortie", onFermer, (e as? EtatChoixPhotos.Choix)?.let { "${choisies.size} cochée${if (choisies.size > 1) "s" else ""}" })
         when (e) {
             is EtatChoixPhotos.Permission -> Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
@@ -184,7 +184,7 @@ class PhotosSortieActivity : ComponentActivity() {
         if (debut <= 0 || duree < 0) { finish(); return }
         deja = intent.getStringArrayExtra(EXTRA_DEJA)?.filter(PhotosSortie.PID::matches)?.toSet().orEmpty()
         setContent {
-            Box(Modifier.fillMaxSize().background(fondEcran()).margesFenetre()) {
+            Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
                 ChoixPhotosVue(etat, choisies, { id, m ->
                     val b by produceState<Bitmap?>(null, id) { value = withContext(Dispatchers.IO) { PhotosMontre.vignette(this@PhotosSortieActivity, id) } }
                     Vignette(b, m)
