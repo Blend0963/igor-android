@@ -1,5 +1,9 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.Constraints
@@ -256,12 +260,23 @@ private fun Arrivee(r: Restant?, enLigne: Boolean = true) {
 /**
  * « +6 min de bouchons » (croquis 175, « f-bas .l2 em ») : de nuit, en rouge clair ; sur une carte de jour, où ce rouge
  * se perd sur le verre fumé, une pastille rouge pleine (#D9202A, rayon 7, marges 2 × 8) à écriture blanche.
+ * Jamais coupé par des points de suspension : si le texte entier ne tient pas dans la place qui reste sur la ligne
+ * (écran étroit), c'est la forme courte « +6 min » qui s'affiche (le rouge suffit à dire « bouchons »).
  */
 @Composable
 private fun Bouchons(minutes: Int, modifier: Modifier = Modifier) {
     val jour = Couleurs.carteClaire
-    Texte("+$minutes min de bouchons", if (jour) Color.White else Teintes.rougeClair, 13.sp,
-        if (jour) modifier.background(Color(0xFFD9202A), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 2.dp) else modifier, FontWeight.Medium, lignes = 1)
+    val etiquette: @Composable (String) -> Unit = { t ->
+        Texte(t, if (jour) Color.White else Teintes.rougeClair, 13.sp,
+            if (jour) Modifier.background(Color(0xFFD9202A), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier, FontWeight.Medium, lignes = 1)
+    }
+    // Deux variantes, la première qui tient ; une seule est mesurée et posée. La lecture d'écran dit toujours la phrase entière.
+    Layout({ etiquette("+$minutes min de bouchons"); etiquette("+$minutes min") },
+        modifier.clearAndSetSemantics { contentDescription = "+$minutes min de bouchons" }) { m, c ->
+        val entier = !c.hasBoundedWidth || m[0].maxIntrinsicWidth(c.maxHeight) <= c.maxWidth
+        val p = (if (entier) m[0] else m[1]).measure(c.copy(minWidth = 0, minHeight = 0))
+        layout(p.width, p.height, mapOf(FirstBaseline to p[FirstBaseline], LastBaseline to p[LastBaseline])) { p.place(0, 0) }
+    }
 }
 
 /** La voix (Tout, Alertes, Muet : un appui passe au suivant) et Arrêter. */
