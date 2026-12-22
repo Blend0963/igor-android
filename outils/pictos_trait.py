@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fabrique IconesTrait.kt : les pictogrammes au trait de l'autoradio (croquis 172, planche J).
 
-Usage : python3 outils/pictos_trait.py <dossier du croquis 172> [explorer]
+Usage : python3 outils/pictos_trait.py <dossier du croquis 172> [explorer|telephone]
 Le croquis vit dans le dépôt privé de travail ; ce script en lit les symboles SVG (grille de 24) et écrit leurs tracés.
 """
 import glob, re, sys
@@ -62,6 +62,21 @@ EXPLORER = {
     "boom-gate": "f-peage", "weather-pouring": "pluie", "calendar-clock": "agenda",
 }
 
+# Le téléphone et la tablette : le nom de l'icône que donne le site (« mdi:… », sans le préfixe) -> le symbole du croquis.
+TELEPHONE = {
+    "lightbulb": "lampe", "lightbulb-outline": "lampe", "lightbulb-group": "lampe", "ceiling-light": "lampe", "lamp": "lampe", "floor-lamp": "lampe",
+    "window-shutter": "volet", "window-shutter-open": "volet", "blinds": "volet", "roller-shade": "volet",
+    "speaker": "enceinte", "speaker-wireless": "enceinte", "cast-audio": "enceinte", "fan": "ventilo",
+    "television": "ecran", "television-play": "ecran", "monitor": "ecran", "projector": "ecran",
+    "home": "maison", "home-outline": "maison", "thermometer": "thermo", "robot-vacuum": "aspi",
+    "music": "note", "music-note": "note", "bell": "cloche", "bell-outline": "cloche", "movie-open": "film", "movie": "film",
+    "pause": "pause", "play": "lecture", "skip-next": "suivant", "skip-previous": "c-prec", "stop": "c-stop", "radio": "c-radio",
+    "magnify": "e-loupe", "calendar": "agenda", "microphone": "micro", "alarm": "reveil",
+    "weather-sunny": "soleil", "weather-cloudy": "nuage", "weather-rainy": "pluie", "weather-pouring": "pluie", "weather-night": "lune",
+    "bus": "bus", "walk": "marche", "close": "croix", "plus": "plus", "minus": "moins", "check": "coche", "chevron-right": "chevron",
+    "volume-high": "son", "compass": "boussole", "compass-outline": "boussole", "map-marker": "e-lieu",
+}
+
 def traces(table, sym):
     lignes = []
     for nom, s in table.items():
@@ -93,6 +108,28 @@ object PictosTrait {
     val TRACES: Map<String, Trace> = mapOf(
 """ + traces(EXPLORER, sym) + """
     )
+}""")
+        return
+    if len(sys.argv) > 2 and sys.argv[2] == "telephone":
+        print("""package work.igor.telephone
+
+/*
+ * Les icônes au trait du téléphone et de la tablette (croquis 172, planches A et B) : dessins d'Igor, grille de 24,
+ * trait de 1,9 aux bouts ronds. FABRIQUÉ par outils/pictos_trait.py depuis le croquis : ne pas modifier à la main.
+ * La clé est le nom que donne le site, sans « mdi: » ; une icône absente d'ici garde le dessin envoyé par le site.
+ */
+object IconesTrait {
+    /** [trait] : ce qui se trace ; [plein] : les petits aplats, remplis. */
+    class Trace(val trait: String, val plein: String)
+
+    const val LARGEUR = 1.9f
+
+    val TRACES: Map<String, Trace> = mapOf(
+""" + traces(TELEPHONE, sym) + """
+    )
+
+    /** Le dessin au trait de l'icône [nom] (« mdi:lightbulb » ou « lightbulb »), s'il existe. */
+    fun de(nom: String?): Trace? = nom?.removePrefix("mdi:")?.let(TRACES::get)
 }""")
         return
     lignes = [traces(TABLE, sym)]
