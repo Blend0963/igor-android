@@ -22,7 +22,7 @@ class SheetLinesTest {
         // Home Assistant gives a white lamp a hue too: it is no colour chosen.
         assertNull(hue.current)
         assertEquals("aucune", hue.summary())
-        assertEquals("aucun", o.one<Option.Choices>("Effet").summary())
+        assertEquals("aucun", o.one<Option.Choices>("Ambiances").summary())
     }
 
     @Test fun `a lamp in colour shows its colour, its white is no value, its effect by name`() {
@@ -33,7 +33,7 @@ class SheetLinesTest {
         assertEquals(100.0, hue.saturation!!, 0.01)
         assertNull(hue.summary())
         assertEquals("—", o.one<Option.White>("Blanc").summary())
-        assertEquals("Feu", o.one<Option.Choices>("Effet").summary())
+        assertEquals("Feu", o.one<Option.Choices>("Ambiances").summary())
     }
 
     @Test fun `whites in words, from warm to cold`() {
