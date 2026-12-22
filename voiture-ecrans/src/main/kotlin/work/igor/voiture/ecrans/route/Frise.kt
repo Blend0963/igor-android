@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.relief
 import work.igor.frise.*
 
 import androidx.compose.foundation.Canvas
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -56,6 +58,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import work.igor.voiture.ecrans.Barlow
+import androidx.compose.ui.layout.layout
 import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.Carte
 import work.igor.voiture.ecrans.Couleurs
@@ -101,14 +104,14 @@ internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: St
         // « ? » : sa cible (60 sur la planche) sous la carte, en haut à droite ; la carte ne prend pas les touchers.
         Box(Modifier.align(Alignment.TopEnd).size(CIBLE).cible(if (legende) "Fermer la légende" else "Légende des icônes") { legende = !legende })
         // « .c-fr » du croquis 172 : du verre, 11 en haut, 16 sur les côtés, 10 en bas ; l'en-tête fait 22 de haut.
-        Column(Modifier.fillMaxSize().verre(RAYON_CARTE).padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 10.dp)) {
+        Column(Modifier.fillMaxSize().relief(RAYON_CARTE).padding(start = 17.dp, end = 17.dp, top = 12.dp, bottom = 11.dp)) {
             Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("DEVANT VOUS", maxLines = 1, softWrap = false, style = styleEtiquette(Couleurs.texte))
                 Text(
                     work.igor.voiture.ecrans.habilleMesuresFrise(vue.enTete),
-                    Modifier.weight(1f).padding(start = 9.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow), overflow = TextOverflow.Ellipsis,
+                    Modifier.weight(1f).padding(start = 7.dp), maxLines = 1, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow, letterSpacing = 0.135.sp), overflow = TextOverflow.Ellipsis,
                 )
-                Text(if (legende) "légende" else "touchez un point", Modifier.padding(start = 10.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow))
+                Text(if (legende) "légende" else "touchez un point", Modifier.padding(start = 10.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 13.5.sp, fontFamily = Barlow, letterSpacing = 0.135.sp))
                 Box(
                     Modifier.padding(start = 6.dp).size(22.dp).clip(CircleShape).background(if (legende) Couleurs.texte else Color.Transparent).border(1.dp, Teintes.lisere, CircleShape),
                     contentAlignment = Alignment.Center,
@@ -125,52 +128,52 @@ private const val LEGENDE_MS = 10_000L
 
 /** Le centre de la route et celui de la rangée du dessous, depuis le haut de la piste. */
 private val AXE = 26.dp
-private val RANGEE = 54.dp
+private val RANGEE = 52.dp
+private val RETRAIT_ROUTE = 15.dp
 
 @Composable
 private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, modifier: Modifier) {
     val mesure = rememberTextMeasurer()
-    val troncon = couleurTronconRoute(vue.versEtape)
-    val arrets = remember(vue, troncon) {
-        CouleursTrajet.frise(vue, enHex(troncon), enHex(CouleursRoute.arrivee), avecTrafic = false).map { (f, c) -> f.toFloat() to couleur(c) }.toTypedArray()
-    }
-    BoxWithConstraints(modifier) {
+    // « .c-li » : la route va de 15 à 15 des bords du contenu, « vous » et l'arrivée posés sur ses deux bouts. Les parts
+    // de [Frise] (ICI et BOUT) gardent leur sens : c'est la piste qui déborde un peu de chaque côté pour les y amener.
+    BoxWithConstraints(modifier.layout { m, c ->
+        val l = ((c.maxWidth - 2 * RETRAIT_ROUTE.roundToPx()) / (Frise.BOUT - Frise.ICI)).toInt()
+        val p = m.measure(c.copy(minWidth = l, maxWidth = l))
+        layout(c.maxWidth, p.height) { p.place(RETRAIT_ROUTE.roundToPx() - (Frise.ICI * l).toInt(), 0) }
+    }) {
         val largeur = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val y = AXE.toPx()
             val e = 6.dp.toPx()
             fun px(part: Double) = (part * w).toFloat()
-            // La météo : un voile doux (24 %) autour de la route, fondu aux deux bouts, sous elle.
-            for (b in vue.bandes) {
-                val x0 = px(b.de) - 6.dp.toPx(); val x1 = px(b.de + b.largeur) + 6.dp.toPx()
-                val k = teinteIgor(b.meteo.teinte)
-                val f = minOf(0.18f, 14.dp.toPx() / (x1 - x0).coerceAtLeast(1f))
-                val h = 22.dp.toPx()
-                drawRoundRect(
-                    Brush.horizontalGradient(0f to k.copy(alpha = 0f), f to k.copy(alpha = 0.24f), (1 - f) to k.copy(alpha = 0.24f), 1f to k.copy(alpha = 0f), startX = x0, endX = x1),
-                    Offset(x0, y - h / 2), Size(x1 - x0, h), CornerRadius(h / 2),
-                )
-            }
             val debut = px(Frise.ICI)
             val bout = px(Frise.BOUT)
-            // La route dans les couleurs du trajet (croquis 106) ; les ralentis et bouchons se peignent par-dessus.
-            drawRoundRect(Brush.horizontalGradient(*arrets, startX = debut, endX = bout), Offset(debut, y - e / 2), Size(bout - debut, e), CornerRadius(e / 2))
+            // « .c-li » du croquis 175 : la route est un trait violet de 6 (la couleur du guidage) ; les ralentis et
+            // bouchons se peignent par-dessus, aux bouts ronds.
+            drawRoundRect(Couleurs.violet, Offset(debut, y - e / 2), Size(bout - debut, e), CornerRadius(e / 2))
             for (t in vue.troncons) {
                 val x0 = px(t.de); val x1 = px(t.a)
-                drawRect(teinteIgor(t.teinte), Offset(x0, y - e / 2), Size((x1 - x0).coerceAtLeast(2f), e))
+                drawRoundRect(couleurJeton(t.teinte), Offset(x0, y - e / 2), Size((x1 - x0).coerceAtLeast(e), e), CornerRadius(e / 2))
+            }
+            // La météo (« s.p ») : une capsule nette de 16 de haut posée sur le tronçon, le trait passe dedans ; aucun fondu.
+            for (b in vue.bandes) {
+                val x0 = px(b.de); val x1 = maxOf(px(b.de + b.largeur), x0 + 16.dp.toPx())
+                val k = couleurJeton(b.meteo.teinte)
+                val h = 16.dp.toPx(); val f = 1.dp.toPx()
+                drawRoundRect(k.copy(alpha = 0.30f), Offset(x0, y - h / 2), Size(x1 - x0, h), CornerRadius(h / 2))
+                drawRoundRect(k.copy(alpha = 0.55f), Offset(x0 + f / 2, y - h / 2 + f / 2), Size(x1 - x0 - f, h - f), CornerRadius(h / 2), style = Stroke(f))
             }
             // « vous » : un rond blanc cerclé, sans mot.
             val ici = Offset(debut, y)
             drawCircle(Couleurs.texte, 10.dp.toPx(), ici); drawCircle(Color(0xFF141516), 5.dp.toPx(), ici)
 
             val r = Frise.RAYON_DP.dp.toPx()
-            val contour = 3.dp.toPx()
             // Les petites pastilles de la deuxième sorte d'abord (derrière tout), puis les groupes du plus loin au plus proche.
             for (g in vue.groupes.asReversed()) {
                 val s = g.second ?: continue
                 val c = Offset(px(g.x) + Frise.SECOND_DX_DP.dp.toPx(), y + Frise.SECOND_DY_DP.dp.toPx())
-                pastille(s, c, Frise.RAYON_SECOND_DP.dp.toPx(), 2.5.dp.toPx(), if (g.passe) 0.4f else 1f)
+                jeton(s, c, Frise.RAYON_SECOND_DP.dp.toPx(), 1.5.dp.toPx(), if (g.passe) 0.4f else 1f)
                 if (g.compteSecond > 1) badge(mesure, g.compteSecond, c + Offset(7.dp.toPx(), 6.dp.toPx()), 6.5.dp.toPx(), 9.5f, Barlow)
             }
             for (g in vue.groupes.asReversed()) {
@@ -178,7 +181,7 @@ private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, mod
                 val a = if (g.passe) 0.4f else 1f
                 if (g.id == choisi) drawCircle(Couleurs.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
                 // Proche (un radar à moins de 1,5 km…) : le contour s'épaissit, sans halo.
-                pastille(g.principal, c, r, if (g.bat) 4.5.dp.toPx() else contour, a)
+                jeton(g.principal, c, r, (if (g.bat) 3.5f else 2f).dp.toPx(), a)
                 if (g.compte > 1) badge(mesure, g.compte, c + Offset(r * 0.78f, -r * 0.78f), 8.5.dp.toPx(), 12f, Barlow)
             }
         }
@@ -203,12 +206,15 @@ private fun Etiquette(e: EtiquetteFrise, largeurDp: Float, onPoint: (String) -> 
     ) {
         when (e.sorte) {
             SorteEtiquette.Meteo -> Row(verticalAlignment = Alignment.CenterVertically) {
-                PastilleFrise(e.icone ?: IconeFrise.Pluie, Frise.PASTILLE_METEO_DP.dp)
+                // « .c-so span.pl » : le pictogramme au trait (15) et le mot, dans la couleur du phénomène.
+                val icone = e.icone ?: IconeFrise.Pluie
+                val kk = couleurJeton(icone.teinte)
+                Canvas(Modifier.size(15.dp)) { dessinJeton(icone, kk, Color.Transparent, Offset.Zero, size.minDimension, 1.9f) }
                 Text(e.texte, Modifier.padding(start = 5.dp), maxLines = 1, softWrap = false,
-                    style = TextStyle(color = k, fontSize = Frise.TAILLE_ETIQUETTE.sp, fontFamily = Barlow, fontWeight = FontWeight.Medium))
+                    style = TextStyle(color = kk, fontSize = 12.5.sp, fontFamily = Barlow))
             }
             SorteEtiquette.Prix -> Text(e.texte, Modifier.width(l), maxLines = 1, softWrap = false,
-                style = TextStyle(color = if (k == Couleurs.texte) Couleurs.pale else k, fontSize = 12.5.sp, fontFamily = Lettres.rubik, textAlign = TextAlign.Center))
+                style = TextStyle(color = Couleurs.pale, fontSize = 12.5.sp, fontFamily = Lettres.rubik, textAlign = TextAlign.Center))
         }
     }
 }
@@ -221,13 +227,74 @@ private fun Legende(modifier: Modifier) {
         for (rangee in listOf(l.take(7), l.drop(7))) {
             Row(Modifier.fillMaxWidth()) {
                 for (i in rangee) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    PastilleFrise(i, 24.dp)
+                    Canvas(Modifier.size(24.dp)) { jeton(i, center, 11.dp.toPx(), 1.5.dp.toPx(), 1f) }
                     Texte(i.nom, 14, Couleurs.texte, lignes = 1, modifier = Modifier.padding(start = 6.dp))
                 }
                 repeat(7 - rangee.size) { Box(Modifier.weight(1f)) }
             }
         }
     }
+}
+
+/** Le fond d'un jeton au trait et l'encre d'un jeton plein (« .c-li i » du croquis 175). */
+private val FOND_JETON = Color(0xFF232528)
+private val ENCRE_JETON = Color(0xFF141516)
+private val GRIS_JETON = Color(0xFF8D877E)
+
+/** La couleur d'état d'une teinte de la frise, dans la palette du thème (la sarcelle pour l'arrivée, le violet pour l'étape). */
+private fun couleurJeton(t: TeinteFrise): Color = when (t) {
+    TeinteFrise.Radar, TeinteFrise.Vent, TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> Couleurs.ambre
+    TeinteFrise.Station -> Couleurs.vert
+    TeinteFrise.Bouchon -> Couleurs.rouge
+    TeinteFrise.Pluie, TeinteFrise.Verglas -> Couleurs.bleu
+    TeinteFrise.Etape, TeinteFrise.Orage -> Couleurs.violet
+    TeinteFrise.Arrivee, TeinteFrise.Route -> Couleurs.cyan
+    TeinteFrise.Neige -> Couleurs.texte
+    TeinteFrise.Peage, TeinteFrise.Brouillard, TeinteFrise.Suite -> GRIS_JETON
+}
+
+/** Les dessins au trait des jetons (croquis 172, planche C : « c-radar », « c-pompe », « c-voiture », « c-euro », « c-drapeau », « c-damier », « pluie »). */
+private val TRAITS_JETON: Map<IconeFrise, androidx.compose.ui.graphics.Path> by lazy {
+    val voiture = "M5 17v-4l1.5-4h11L19 13v4M5 17h14M6.5 17v2M17.5 17v2M8 13.5h.01M16 13.5h.01"
+    mapOf(
+        IconeFrise.Radar to "M5 8h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM15 11l5-2.5v8L15 14",
+        IconeFrise.Station to "M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M3.5 20h12M7.5 8h4v3h-4zM14 11h1.5a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8.5L18 6",
+        IconeFrise.Bouchon to voiture, IconeFrise.Ralenti to voiture,
+        IconeFrise.Peage to "M17 7a6 6 0 1 0 0 10M5 10.5h8M5 13.5h8",
+        IconeFrise.Etape to "M6 21V4M6 5h11l-2.5 4 2.5 4H6",
+        IconeFrise.Arrivee to "M6 21V4M6 5h12v8H6M12 5v8M6 9h12",
+        IconeFrise.Pluie to "M7 15.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 7.5a4 4 0 0 1-.5 8zM8.5 18.5l-1 2.5M12.5 18.5l-1 2.5M16.5 18.5l-1 2.5",
+    ).mapValues { androidx.compose.ui.graphics.vector.PathParser().parsePathString(it.value).toPath() }
+}
+
+/** Le pictogramme d'un jeton dans un carré de [taille] px posé en [coin] : au trait ([epais] sur 24) quand le croquis le donne, sinon le dessin de la frise. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.dessinJeton(i: IconeFrise, k: Color, fond: Color, coin: Offset, taille: Float, epais: Float) {
+    val trait = TRAITS_JETON[i]
+    if (trait == null) { with(IconesFrise) { dessine(i, k, fond, coin, taille) }; return }
+    translate(coin.x, coin.y) {
+        scale(taille / 24f, pivot = Offset.Zero) { drawPath(trait, k, style = Stroke(epais, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+    }
+}
+
+/**
+ * Un jeton de la frise (« .c-li i » du croquis 175) : au trait (fond sombre, anneau de [anneau] et pictogramme de la couleur
+ * de l'état ; le péage en gris, son « € » clair) ; seuls le bouchon (rouge, pictogramme blanc) et l'arrivée (sarcelle,
+ * pictogramme sombre) sont pleins. Le pictogramme fait 17 dans un jeton de 30.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.jeton(i: IconeFrise, centre: Offset, rayon: Float, anneau: Float, alpha: Float) {
+    val k = couleurJeton(i.teinte)
+    val plein = i == IconeFrise.Bouchon || i == IconeFrise.Arrivee
+    drawCircle(FOND_JETON, rayon, centre)
+    if (plein) drawCircle(k, rayon, centre, alpha = alpha)
+    else drawCircle(k, rayon - anneau / 2, centre, alpha = alpha, style = Stroke(anneau))
+    val encre = when {
+        i == IconeFrise.Bouchon -> Color.White
+        plein -> ENCRE_JETON
+        k == GRIS_JETON -> Couleurs.texte
+        else -> k
+    }
+    val t = rayon * 17f / 15f
+    dessinJeton(i, encre.copy(alpha = alpha), if (plein) k else FOND_JETON, Offset(centre.x - t / 2, centre.y - t / 2), t, 2.1f)
 }
 
 /** Les pictogrammes de la route (tracés 24 × 24 du croquis 68). */

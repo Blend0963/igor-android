@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.creux
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -158,9 +160,9 @@ internal fun VueMilieuRoute(
 private fun CarteLiseree(k: Color, modifier: Modifier, fond: Color = Couleurs.carte, bord: Color? = null, contenu: @Composable ColumnScope.() -> Unit) {
     // Croquis 172 : du verre comme les autres cartes, sans le trait de couleur à gauche (la couleur est réservée à l'état).
     val forme = RoundedCornerShape(RAYON_CARTE)
-    var m = if (fond == Couleurs.carte) modifier.verre(RAYON_CARTE) else modifier.clip(forme).background(fond)
+    var m = if (fond == Couleurs.carte) modifier.relief(RAYON_CARTE) else modifier.clip(forme).background(fond)
     if (bord != null) m = m.border(2.dp, bord, forme)
-    Column(m.padding(horizontal = 16.dp, vertical = 12.dp), content = contenu)
+    Column(m.padding(horizontal = 17.dp, vertical = 13.dp), content = contenu)
 }
 
 // ── Le moteur à l'accélération ──
@@ -282,7 +284,7 @@ internal fun Croisiere(c: CroisiereVue, modifier: Modifier = Modifier) {
                     withStyle(SpanStyle(color = Couleurs.vert, fontFamily = Lettres.rubik, fontSize = 15.sp)) { append(m.texte) }
                     append(" ${m.unite.mot}")
                 },
-                Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 5.dp), maxLines = 1, style = styleTexte(12, Couleurs.pale).copy(fontSize = 12.5.sp),
+                Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 7.dp), maxLines = 1, style = styleTexte(12, Couleurs.pale).copy(fontSize = 12.5.sp),
             )
         }
         Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -329,7 +331,7 @@ private fun Courbe(points: List<Double>, moyenne: Double?, modifier: Modifier) {
             drawPath(ligne, Couleurs.vert, style = Stroke(2.dp.toPx()))
         }
         moyenne?.let { m ->
-            drawLine(Couleurs.vert.copy(alpha = 0.6f), Offset(10.dp.toPx(), y(m)), Offset(size.width - 10.dp.toPx(), y(m)), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+            drawLine(Couleurs.vert.copy(alpha = 0.6f), Offset(10.dp.toPx(), y(m)), Offset(size.width - 10.dp.toPx(), y(m)), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
         }
     }
 }

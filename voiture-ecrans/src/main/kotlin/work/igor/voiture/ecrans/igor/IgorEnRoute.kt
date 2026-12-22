@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.voiture.ecrans.relief
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.scale
 import work.igor.theme.verre
 import work.igor.frise.*
 
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -82,18 +86,19 @@ fun Modifier.fondBandeauIgor(rougi: Boolean): Modifier =
  */
 @Composable
 fun OeilIgor(s: SortieIgor, taille: Dp = 26.dp, onTouche: (() -> Unit)? = null) {
-    var m: Modifier = Modifier
-    if (onTouche != null && s.pointNonLu != null) m = m.cible("Message d'Igor non lu", onClick = onTouche)
-    Box(m, contentAlignment = Alignment.Center) {
-        if (s.parle) {
-            Canvas(Modifier.size(taille * 1.7f)) {
-                val r = size.minDimension / 2
+    // La zone tactile (60, invisible) déborde de l'œil sans déplacer « Igor » à côté de lui (croquis 175 : 10 entre les deux).
+    Box(contentAlignment = Alignment.Center) {
+        if (onTouche != null && s.pointNonLu != null) Box(Modifier.matchParentSize().wrapContentSize(unbounded = true).size(CIBLE).cible("Message d'Igor non lu", onClick = onTouche))
+        // Quand Igor parle : les deux ondes autour de l'œil, dessinées en débord (elles ne poussent pas « Igor » à côté).
+        Box(Modifier.drawBehind {
+            if (s.parle) {
+                // 1,48 fois l'œil : l'onde du dehors s'arrête à 3 dp du mot « Igor » (10 entre l'œil et lui).
+                val r = taille.toPx() * 1.48f / 2
                 drawCircle(Couleurs.rouge.copy(alpha = 0.25f), radius = r * 0.98f, style = Stroke(r * 0.06f))
                 drawCircle(Couleurs.rouge.copy(alpha = 0.5f), radius = r * 0.8f, style = Stroke(r * 0.06f))
             }
-        }
-        Box {
-            Oeil(taille)
+        }) {
+            Oeil(taille, anneau = taille * 0.125f, pupille = taille * (10f / 28f))
             val p = s.pointNonLu
             if (p != null && !s.parle) Box(
                 Modifier.align(Alignment.TopEnd).padding(0.dp).size(11.dp).clip(CircleShape).background(Couleurs.fond).padding(2.dp).clip(CircleShape).background(couleurIgor(p)),
@@ -134,7 +139,7 @@ private fun Bulle(m: MessageIgor) {
                 val p = Path().apply { moveTo(-8.dp.toPx(), h); lineTo(1.dp.toPx(), h - 7.dp.toPx()); lineTo(1.dp.toPx(), h + 7.dp.toPx()); close() }
                 drawPath(p, k)
             }
-            .clip(forme).background(Couleurs.carte2).border(1.5.dp, k, forme).padding(start = 14.dp, end = 6.dp),
+            .verre(20.dp, allume = k).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PictoIgorDessin(pictoUrgence(m.urgence), k, 20.dp)
@@ -156,17 +161,25 @@ fun EncartIgor(m: MessageIgor, reste: Float?, modifier: Modifier = Modifier, onA
     val k = couleurIgor(m.urgence)
     // « .c-enc » du croquis 172 : le verre allumé de la couleur de l'urgence (halo qui vient du coin, liseré teinté),
     // le titre léger en grand, un seul rang de boutons en pastille, et le filet du délai tout en bas, bord à bord.
-    Column(modifier.verre(RAYON_CARTE, allume = k)) {
-        Column(Modifier.fillMaxWidth().weight(1f).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Oeil(18.dp)
+    // Au croquis 175 l'encart garde son fond sombre et son halo du coin (17 % puis 2 %), liseré teinté, dans le relief d'une carte.
+    Column(modifier.relief(RAYON_CARTE).drawBehind {
+        drawRect(Color(0xFF17181A))
+        // « radial-gradient(130% 120% at 0% 0%) » : une ellipse depuis le coin haut gauche.
+        val rx = size.width * 1.3f; val ry = size.height * 1.2f
+        scale(1f, ry / rx, Offset.Zero) {
+            drawRect(Brush.radialGradient(0f to k.copy(alpha = 0.17f), 0.6f to k.copy(alpha = 0.02f), 1f to k.copy(alpha = 0.02f), center = Offset.Zero, radius = rx), size = Size(size.width, size.height * rx / ry))
+        }
+    }.border(1.dp, k.copy(alpha = 0.45f), RoundedCornerShape(RAYON_CARTE))) {
+        Column(Modifier.fillMaxWidth().weight(1f).padding(start = 19.dp, end = 19.dp, top = 15.dp, bottom = 12.dp)) {
+            Row(Modifier.height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Oeil(18.dp, anneau = 2.5.dp, pupille = 6.dp)
                 Etiquette("Igor · ${m.urgence.nom}", k, Modifier.padding(start = 7.dp))
-                Text(" · ${m.quand}", maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp))
+                Text("· ${m.quand}", Modifier.padding(start = 7.dp), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
                 Spacer(Modifier.weight(1f))
                 if (m.pied.isNotEmpty()) Text(m.pied, Modifier.padding(start = 8.dp), maxLines = 1, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp))
             }
             Text(m.titre, Modifier.padding(top = 12.dp, bottom = 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = styleTexte(30, Couleurs.texte, FontWeight.Light).copy(lineHeight = 34.sp, letterSpacing = (-0.3f).sp))
+                style = styleTexte(30, Couleurs.texte, FontWeight.Light).copy(lineHeight = 36.sp, letterSpacing = (-0.3f).sp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (l in m.lignes.take(3)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -186,18 +199,19 @@ fun EncartIgor(m: MessageIgor, reste: Float?, modifier: Modifier = Modifier, onA
             }
         }
         if (reste != null) {
-            BarreFluide(reste, k, Modifier.fillMaxWidth().height(4.dp), fond = k.copy(alpha = 0.16f), rayon = 0.dp)
+            BarreFluide(reste, k, Modifier.fillMaxWidth().padding(start = 1.dp, end = 1.dp, bottom = 1.dp).height(4.dp), fond = k.copy(alpha = 0.16f), rayon = 0.dp)
         }
     }
 }
 
 @Composable
 private fun ActionEncart(a: ActionIgor, k: Color, principale: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    // « .c-enc .c-b » au croquis 175 : le relief d'un bouton ; la principale teintée (14 %) et liserée de la couleur de l'urgence.
     val forme = RoundedCornerShape(32.dp)
-    val fond = if (principale) Modifier.clip(forme).background(k.copy(alpha = 0.14f)).border(1.dp, k.copy(alpha = 0.5f), forme) else Modifier.verreBouton(32.dp)
+    val fond = if (principale) Modifier.relief(32.dp, filet = k.copy(alpha = 0.5f), fond = androidx.compose.ui.graphics.SolidColor(k.copy(alpha = 0.14f)), translucide = true) else Modifier.verreBouton(32.dp)
     val texte = if (principale) k else Couleurs.texte
     Row(
-        modifier.height(HAUTEUR_BOUTON).then(fond).cible(a.libelle, onClick = onClick).padding(horizontal = 14.dp),
+        modifier.height(HAUTEUR_BOUTON).then(fond).cible(a.libelle, onClick = onClick).padding(horizontal = 15.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         PictoIgorDessin(TraceIgor.de(a), if (principale) k else Couleurs.pale, 22.dp)

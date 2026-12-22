@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.pleinRouge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.styleTexte
 import work.igor.voiture.ecrans.verreBouton
-import work.igor.voiture.ecrans.lanceurs.ROUGE_IGOR
 import work.igor.theme.verre
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Text
@@ -128,9 +128,8 @@ fun BarreGps(vue: VueBoutons, onAction: (ActionBouton) -> Unit, modifier: Modifi
 
 @Composable
 private fun BoutonGps(b: VueBouton, nomVisible: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    // « .c-act .c-b » du croquis 172 : du verre de bouton (rayon 14), le pictogramme clair ; éteint : presque rien ;
-    // « Stop » : le rouge plein ; une voix ou un favori allumé garde l'ambre de son état.
-    val forme = RoundedCornerShape(14.dp)
+    // Croquis 175 : un relief (rayon 14), le pictogramme clair ; éteint : le même relief, le mot grisé ;
+    // « Stop » : le rouge plein, en relief ; une voix ou un favori allumé : du verre ambre.
     val rouge = b.actif && b.accent == AccentBouton.Rouge
     val k: Color? = when {
         !b.actif -> null
@@ -141,8 +140,9 @@ private fun BoutonGps(b: VueBouton, nomVisible: Boolean, modifier: Modifier, onC
     val couleur = if (!b.actif) Couleurs.sourd else if (rouge) Color.White else k ?: Couleurs.texte
     val nom = nomBouton(b)
     val fond = when {
-        !b.actif -> Modifier.clip(forme).background(Color.White.copy(alpha = 0.025f)).border(1.dp, Color.White.copy(alpha = 0.09f), forme)
-        rouge -> Modifier.clip(forme).background(Brush.verticalGradient(ROUGE_IGOR))
+        // « .c-act .c-b.off » : le relief doux.
+        !b.actif -> Modifier.verreBouton(14.dp, doux = true)
+        rouge -> Modifier.pleinRouge(14.dp)
         k != null && b.bouton != Bouton.Waze -> Modifier.verre(14.dp, allume = k)
         else -> Modifier.verreBouton(14.dp)
     }
@@ -150,10 +150,14 @@ private fun BoutonGps(b: VueBouton, nomVisible: Boolean, modifier: Modifier, onC
         modifier.then(fond).cible(nom, b.actif, onClick).padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        PictoTrace(TracesRoute.duBouton(b.picto), couleur, 22.dp)
+        // « .c-act .c-b.r svg » : sur le rouge, le carré de l'arrêt est plein et blanc, en 20.
+        if (rouge && b.bouton == Bouton.Stop) androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+            val u = size.minDimension / 24f
+            drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(5.55f * u, 5.55f * u), androidx.compose.ui.geometry.Size(12.9f * u, 12.9f * u), androidx.compose.ui.geometry.CornerRadius(2.9f * u))
+        } else PictoTrace(TracesRoute.duBouton(b.picto), couleur, 22.dp)
         if (nomVisible) {
             Spacer(Modifier.height(4.dp))
-            Text(nom, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, couleur, FontWeight.Medium, centre = true).copy(fontSize = 13.5.sp))
+            Text(nom, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, couleur, FontWeight.Medium, centre = true).copy(fontSize = 13.5.sp, lineHeight = 16.2.sp))
         }
     }
 }

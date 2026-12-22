@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.parler
 
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +72,7 @@ internal fun RangeeEnRoulant(boutons: List<BoutonRoulant>, onGeste: (GesteRoulan
         boutons.forEach { b ->
             val k = if (b.geste is GesteRoulant.Agir) Couleurs.ambre else Couleurs.texte
             Row(
-                Modifier.weight(1f).height(hauteur).clip(forme).background(Couleurs.carte2).border(1.dp, k.copy(alpha = 0.5f), forme)
+                Modifier.weight(1f).height(hauteur).relief(32.dp)
                     .cible(b.libelle, onClick = { onGeste(b.geste) }).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {

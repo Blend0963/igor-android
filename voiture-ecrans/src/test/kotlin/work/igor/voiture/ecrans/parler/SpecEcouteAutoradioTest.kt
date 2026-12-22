@@ -18,8 +18,8 @@ class SpecEcouteAutoradioTest {
     }
 
     @Test fun `les valeurs de la vitre par palier, guidage ou non`() {
-        assertEquals(ValeursVitre(10f, 0.50f, 1f, 0.985f), s.vitre(PalierVitre.Flou, guidage = false))
-        assertEquals(ValeursVitre(6f, 0.38f, 1f, 0.985f), s.vitre(PalierVitre.Flou, guidage = true))
+        assertEquals(ValeursVitre(5f, 0.50f, 0.35f, 0.985f), s.vitre(PalierVitre.Flou, guidage = false))
+        assertEquals(ValeursVitre(5f, 0.50f, 0.35f, 0.985f), s.vitre(PalierVitre.Flou, guidage = true))
         // Android 10 ou 11 : aucun flou, un voile plus sombre et désaturé, un léger recul.
         val v = s.vitre(PalierVitre.Voile, guidage = false)
         assertEquals(0f, v.flouDp)

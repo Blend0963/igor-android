@@ -85,7 +85,7 @@ private fun Champ(c: ChampMoteur, local: Int?, igor: Int?, geste: (GesteAutoradi
             modifier = Modifier.width(130.dp).height(CIBLE).onFocusChanged { if (!it.isFocused) valide() },
             decorationBox = { champ ->
                 Box(
-                    Modifier.fillMaxSize().verre(10.dp).padding(horizontal = 12.dp),
+                    Modifier.fillMaxSize().relief(10.dp).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     if (texte.isEmpty()) Texte(igor?.let { Textes.entier(it) } ?: Textes.VIDE, 18, Couleurs.sourd, lignes = 1)

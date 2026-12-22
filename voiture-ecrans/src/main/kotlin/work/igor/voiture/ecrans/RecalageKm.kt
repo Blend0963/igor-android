@@ -108,7 +108,7 @@ internal fun Touche(t: String, modifier: Modifier, petit: Boolean = false, onCli
     // « .d-pav .d-b » du croquis 172 : du verre de bouton (rayon 18), le chiffre en Rubik 36 ; un mot en Barlow 15.
     Box(modifier.fillMaxHeight().verreBouton(18.dp).cible(t, onClick = onClick), contentAlignment = Alignment.Center) {
         if (petit) Texte(t, 15, Couleurs.pale, FontWeight.Medium, lignes = 1, centre = true)
-        else Chiffre(t, 36)
+        else Chiffre(t, 36, serre = 0f, tabulaire = false)
     }
 }
 

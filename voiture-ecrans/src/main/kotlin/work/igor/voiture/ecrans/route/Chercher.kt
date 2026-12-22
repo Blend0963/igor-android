@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.creux
+import work.igor.theme.verre
 import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -234,7 +237,7 @@ fun Chercher(
 internal fun BoutonMicro(onVoix: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Box(
-        Modifier.width(CIBLE).fillMaxHeight().clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.rouge.copy(alpha = 0.55f), forme)
+        Modifier.width(CIBLE).fillMaxHeight().relief(12.dp)
             .cible("Chercher à la voix", onClick = onVoix),
         contentAlignment = Alignment.Center,
     ) { PictoTrace(TracesRoute.MICRO, Couleurs.rouge, 24.dp) }
@@ -244,7 +247,7 @@ internal fun BoutonMicro(onVoix: () -> Unit) {
 private fun Champ(etat: EtatChercher, modifier: Modifier) {
     val forme = RoundedCornerShape(14.dp)
     Row(
-        modifier.clip(forme).background(Couleurs.carte).border(1.5.dp, Couleurs.cyan.copy(alpha = 0.7f), forme)
+        modifier.creux(14.dp).border(1.5.dp, Couleurs.cyan.copy(alpha = 0.7f), forme)
             .cible("Champ de recherche", onClick = etat::rouvreClavier).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -338,7 +341,7 @@ private fun Resultat(l: LieuTrouve, sorte: SorteRecherche, guide: Boolean, onGes
 internal fun PetitBouton(nom: String, trace: String, k: Color = Couleurs.cyan, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Row(
-        Modifier.height(CIBLE).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(CIBLE).relief(12.dp).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         PictoTrace(trace, k, 20.dp, Modifier.padding(end = 6.dp))
@@ -379,8 +382,8 @@ private fun RowScope.Cle(t: Touche, clavier: EtatClavier, motValider: String, on
     val allumee = t == Touche.Majuscule && clavier.majuscule
     val forme = RoundedCornerShape(10.dp)
     Box(
-        Modifier.weight(largeur).fillMaxHeight().clip(forme)
-            .background(if (valider) Couleurs.cyan else if (allumee) Couleurs.teinte(Couleurs.cyan, 0.3f) else Couleurs.carte2)
+        Modifier.weight(largeur).fillMaxHeight()
+            .then(if (valider) Modifier.relief(10.dp).background(Couleurs.cyan) else Modifier.verre(10.dp, allume = if (allumee) Couleurs.cyan else null))
             .cible(nom, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

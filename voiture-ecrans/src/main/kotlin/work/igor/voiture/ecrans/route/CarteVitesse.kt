@@ -1,5 +1,9 @@
 package work.igor.voiture.ecrans.route
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.Matiere
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -123,16 +128,18 @@ object CarteVitesseRegles {
 
 @Composable
 internal fun CarteVitesse(v: VitesseVue, modifier: Modifier = Modifier, onDemarrer: () -> Unit = {}) {
-    // « .c-vit » du croquis 172 : 12 en haut, 14 sur les côtés, 11 en bas.
-    Column(modifier.verre(RAYON_CARTE).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 11.dp)) {
+    // « .c-vit » du croquis 172 : une bordure d'un point, puis 12 en haut, 14 sur les côtés, 11 en bas.
+    Column(modifier.relief(RAYON_CARTE).padding(start = 15.dp, end = 15.dp, top = 13.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (v.limite != null) Panneau(v.limite, 42)
             val rouge = CarteVitesseRegles.depasse(v)
-            Row(Modifier.weight(1f).padding(start = if (v.limite != null) 6.dp else 0.dp), verticalAlignment = Alignment.Bottom) {
+            // « .c-vh » : le chiffre et « km/h » posés sur le bas de la rangée (50) ; 8 après le panneau (sa marge de 2 et l'écart de 6).
+            Row(Modifier.weight(1f).align(Alignment.Bottom).padding(start = if (v.limite != null) 8.dp else 0.dp), verticalAlignment = Alignment.Bottom) {
                 // Trois chiffres (100 km/h et plus) : un peu plus petits, pour que « km/h » tienne à côté de la case du rapport.
                 val taille = CarteVitesseRegles.tailleVitesse(v.vitesseKmh, v.limite != null)
-                work.igor.voiture.ecrans.Chiffre(Textes.nombre(v.vitesseKmh), taille, if (rouge) Couleurs.rouge else Couleurs.texte, modifier = Modifier.alignByBaseline(), interligne = 0.86f, serre = -0.03f)
-                Text("km/h", Modifier.alignByBaseline().padding(start = if (v.limite != null) 6.dp else 8.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 14.sp, fontFamily = Barlow))
+                work.igor.voiture.ecrans.Chiffre(Textes.nombre(v.vitesseKmh), taille, if (rouge) Couleurs.rouge else Couleurs.texte, interligne = 0.86f, serre = -0.03f)
+                // « small » : une ligne de 17,5, relevée de 3.
+                Text("km/h", Modifier.padding(start = if (v.limite != null) 6.dp else 8.dp, bottom = 3.dp), maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.pale, fontSize = 14.sp, fontFamily = Barlow, lineHeight = 17.5.sp, lineHeightStyle = work.igor.voiture.ecrans.INTERLIGNE_CSS))
             }
             CaseRapport(v.rapport, v.conseil, etroite = v.limite != null)
         }
@@ -159,7 +166,9 @@ private fun LigneConso(v: VitesseVue) {
     val moyenne = " · moy. ${Consommation.texte(v.moyenne)}"
     val droite = v.conseil?.texte ?: v.regime?.let { "${Textes.nombre(it)} tr/min" }.orEmpty()
     val styleValeur = TextStyle(color = Couleurs.vert, fontSize = 16.sp, fontFamily = Lettres.rubik)
-    val styleUnite = TextStyle(color = Couleurs.pale, fontSize = 12.sp, fontFamily = Barlow)
+    // « .c-vb » : 12,5 et 5 d'écart ; à côté du panneau (« .gd »), 12 et 4.
+    val serre = v.limite != null
+    val styleUnite = TextStyle(color = Couleurs.pale, fontSize = if (serre) 12.sp else 12.5.sp, fontFamily = Barlow)
     // Le régime en chiffres : Rubik clair ; le conseil en toutes lettres : Barlow, dans sa couleur.
     val styleDroite = if (v.conseil != null) TextStyle(color = k ?: Couleurs.pale, fontSize = 12.5.sp, fontFamily = Barlow)
         else TextStyle(color = Couleurs.texte, fontSize = 13.sp, fontFamily = Lettres.rubik)
@@ -173,12 +182,12 @@ private fun LigneConso(v: VitesseVue) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Pictogramme(Traces.POMPE, Couleurs.vert, 15)
-            Row(Modifier.weight(1f).padding(start = 5.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.weight(1f).alignByBaseline().padding(start = if (serre) 4.dp else 5.dp), verticalAlignment = Alignment.Bottom) {
                 Text(c?.texte ?: Textes.VIDE, Modifier.alignByBaseline(), maxLines = 1, style = styleValeur)
-                Text(unite + if (avecMoyenne) moyenne else "", Modifier.alignByBaseline().padding(start = 4.dp), maxLines = 1, softWrap = false, style = styleUnite)
+                Text(unite + if (avecMoyenne) moyenne else "", Modifier.alignByBaseline().padding(start = if (serre) 4.dp else 5.dp), maxLines = 1, softWrap = false, style = styleUnite)
             }
             if (v.conseil != null && k != null) Pictogramme(if (v.conseil.sens == Sens.Monter) Traces.MONTER else Traces.DESCENDRE, k, 15)
-            if (droite.isNotEmpty()) Text(droite, Modifier.padding(start = 1.dp), maxLines = 1, softWrap = false, style = styleDroite)
+            if (droite.isNotEmpty()) Text(droite, Modifier.alignByBaseline().padding(start = 1.dp), maxLines = 1, softWrap = false, style = styleDroite)
         }
     }
 }
@@ -187,11 +196,10 @@ private fun LigneConso(v: VitesseVue) {
 @Composable
 private fun CaseRapport(e: Engage, conseil: Conseil?, etroite: Boolean = false) {
     val k = CarteVitesseRegles.couleur(conseil)
-    val forme = RoundedCornerShape(13.dp)
     val (chiffre, suite) = CarteVitesseRegles.rapport(e)
-    // « .c-rap » du croquis 172 : 54 × 50 (48 de large à côté du panneau), du verre à 4 %, le chiffre en Rubik.
+    // « .c-rap » : 54 × 50 (48 de large à côté du panneau), en relief (croquis 175) ; un conseil : du verre de sa couleur.
     Column(
-        Modifier.width(if (etroite) 48.dp else 54.dp).height(50.dp).clip(forme).background(Color.White.copy(alpha = 0.04f)).border(1.dp, k?.copy(alpha = 0.6f) ?: Couleurs.trait, forme),
+        Modifier.width(if (etroite) 48.dp else 54.dp).height(50.dp).then(if (k == null) Modifier.relief(13.dp, doux = true) else Modifier.verre(13.dp, allume = k)),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Text(
@@ -199,9 +207,9 @@ private fun CaseRapport(e: Engage, conseil: Conseil?, etroite: Boolean = false) 
                 append(chiffre)
                 if (suite.isNotEmpty()) withStyle(SpanStyle(fontSize = 11.sp, baselineShift = BaselineShift(0.45f))) { append(suite) }
             },
-            maxLines = 1, style = TextStyle(color = Couleurs.texte, fontSize = 20.sp, fontFamily = Lettres.rubik, lineHeight = 21.sp, textAlign = TextAlign.Center),
+            maxLines = 1, style = TextStyle(color = Couleurs.texte, fontSize = 20.sp, fontFamily = Lettres.rubik, lineHeight = 20.sp, lineHeightStyle = work.igor.voiture.ecrans.INTERLIGNE_CSS, textAlign = TextAlign.Center),
         )
-        Texte("rapport", 11, k ?: Couleurs.sourd, lignes = 1, centre = true)
+        Texte("rapport", 11, k ?: Couleurs.sourd, lignes = 1, centre = true, modifier = Modifier.offset(y = (-2).dp))
     }
 }
 
@@ -215,7 +223,14 @@ internal fun BarreRegime(regime: Double?, modifier: Modifier = Modifier) {
     val r = suit((regime ?: 0.0).toFloat(), Fluidite.COURT_MS, "régime")
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         for (i in 0 until 16) {
-            Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(2.dp)).drawBehind { drawRect(couleurPave(i, Regles.pavesRegime(r.value.toDouble()))) })
+            Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(2.dp)).drawBehind {
+                drawRect(couleurPave(i, Regles.pavesRegime(r.value.toDouble())))
+                // `--gorge-fine` : une ombre d'un point en haut et à gauche, un filet de lumière en bas et à droite.
+                val u = 1.dp.toPx()
+                drawRect(Color.Black.copy(alpha = 0.52f), size = Size(size.width, u)); drawRect(Color.Black.copy(alpha = 0.52f), size = Size(u, size.height))
+                drawRect(Color.Black.copy(alpha = 0.12f), Offset(u, u), Size(size.width - u, u)); drawRect(Color.Black.copy(alpha = 0.12f), Offset(u, 2 * u), Size(u, size.height - 2 * u))
+                drawRect(Color.White.copy(alpha = 0.05f), Offset(0f, size.height - u), Size(size.width, u)); drawRect(Color.White.copy(alpha = 0.05f), Offset(size.width - u, 0f), Size(u, size.height - u))
+            })
         }
     }
 }
@@ -226,7 +241,7 @@ private fun couleurPave(i: Int, allumes: Int): Color {
     return when {
         i < allumes -> zone ?: Couleurs.vert
         zone != null -> zone.copy(alpha = if (zone == Couleurs.rouge) 0.34f else 0.3f)
-        else -> Color.White.copy(alpha = 0.09f)
+        else -> Matiere.Igor.creux
     }
 }
 

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.Matiere
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.material3.Text
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import work.igor.theme.Teintes
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -67,10 +70,10 @@ internal fun EcranCarnet(
             // L'entretien ou les derniers trajets, à gauche (croquis 147, C).
             val trajetsVus = v.etat.carnetTrajets
             val nGestes = ((c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre }).size
-            // Jusqu'à cinq gestes, tous les boutons ont la même hauteur (croquis) ; au-delà, celui-ci garde la cible de 60.
+            // « .d-cd .d-b » : tous les boutons se partagent la colonne à parts égales (sept au croquis 175 : 67 chacun).
             BoutonCarnet(
                 if (trajetsVus) "Entretien" else "Trajets", if (trajetsVus) Icone.Huile else Icone.Liste,
-                if (nGestes <= 5) Modifier.fillMaxWidth().weight(1f, fill = false).height(HAUTEUR_GESTE) else Modifier.fillMaxWidth().height(CIBLE), chevron = true,
+                Modifier.fillMaxWidth().weight(1f, fill = false).height(HAUTEUR_GESTE), chevron = true,
             ) { v.etat.carnetTrajets = !trajetsVus }
             // « Plein fait » revient quand le site sait noter un plein saisi, même sans bouton réglé chez la maison.
             val gestes = ((c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre })
@@ -96,10 +99,10 @@ private val HAUTEUR_GESTE = 90.dp
 /** Un bouton de la colonne des gestes (« .d-cd .d-b ») : le pictogramme à gauche, le nom, un chevron s'il ouvre une page. */
 @Composable
 private fun BoutonCarnet(nom: String, icone: Icone, modifier: Modifier, chevron: Boolean = false, onClick: () -> Unit) {
-    Row(modifier.verreBouton().cible(nom, onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.verreBouton().cible(nom, onClick = onClick).padding(horizontal = 17.dp), verticalAlignment = Alignment.CenterVertically) {
         Picto(icone, Couleurs.pale, 24.dp)
         Text(nom, Modifier.weight(1f).padding(start = 13.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(16, Couleurs.texte, FontWeight.Medium).copy(fontSize = 16.5.sp))
-        if (chevron) work.igor.voiture.ecrans.igor.PictoIgorDessin(work.igor.voiture.ecrans.igor.TraceIgor.Chevron, Couleurs.sourd, 18.dp)
+        if (chevron) PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 18.dp, trait = 2.1f)
     }
 }
 
@@ -118,14 +121,14 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
     val prochaine = Regles.prochaineEcheance(c)
     val echeances = c.echeances.take(6)
     Carte(modifier) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(17.dp), verticalAlignment = Alignment.CenterVertically) {
             Etiquette("Échéancier")
-            Text("reçu ${Textes.ilYA(c.a, v.maintenant)}", Modifier.padding(start = 9.dp), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.sourd).copy(fontSize = 13.5.sp))
+            Text("reçu ${Textes.ilYA(c.a, v.maintenant)}", Modifier.padding(start = 7.dp), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.sourd).copy(letterSpacing = 0.13.sp))
             Spacer(Modifier.weight(1f))
             if (prochaine != null) {
                 val k = Couleurs.de(Regles.niveau(prochaine.etat))
-                Text("prochaine :", Modifier.padding(end = 6.dp), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp))
-                Text(habilleNombres("${prochaine.nom} · ${Regles.resteEcheance(prochaine)}"), maxLines = 1, softWrap = false, style = styleTexte(13, k).copy(fontSize = 13.5.sp))
+                Text("prochaine :", Modifier.padding(end = 6.dp), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
+                Text(habilleNombres("${prochaine.nom} · ${Regles.resteEcheance(prochaine)}", tabulaire = true), maxLines = 1, softWrap = false, style = styleTexte(13, k).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
             }
         }
         // Le kilométrage vivant : celui du carnet, plus ce que l'autoradio a roulé depuis (KmVivant).
@@ -153,11 +156,11 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
                     val pleine = e == prochaine
                     Column(Modifier.weight(1f)) {
                         Box(
-                            Modifier.size(28.dp).clip(CircleShape).background(if (pleine) k else Color(0xFF1B1D1F)).border(2.dp, k, CircleShape),
+                            Modifier.size(28.dp).clip(CircleShape).background(if (pleine) k else Matiere.Igor.creux).border(2.dp, k, CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { Text("${i + 1}", maxLines = 1, style = styleChiffre(14, if (pleine) Color(0xFF10201A) else k, FontWeight.Medium).copy(letterSpacing = 0.sp)) }
-                        Text(e.nom, Modifier.padding(top = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(16, Couleurs.texte, FontWeight.Medium).copy(fontSize = 16.5.sp))
-                        Text(habilleUnites(Regles.resteEcheance(e)), maxLines = 2, overflow = TextOverflow.Ellipsis, style = styleChiffre(16, if (e.etat == EtatEcheance.Ok) Couleurs.pale else k, FontWeight.Normal).copy(letterSpacing = 0.sp))
+                        ) { Text("${i + 1}", maxLines = 1, style = styleChiffre(14, if (pleine) Color(0xFF10201A) else k, FontWeight.Medium, tabulaire = false).copy(letterSpacing = 0.sp)) }
+                        Text(e.nom, Modifier.padding(top = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(16, Couleurs.texte, FontWeight.Medium).copy(fontSize = 16.5.sp, lineHeight = 20.sp))
+                        Text(habilleUnites(Regles.resteEcheance(e)), maxLines = 2, overflow = TextOverflow.Ellipsis, style = styleChiffre(16, if (e.etat == EtatEcheance.Ok) Couleurs.pale else k, FontWeight.Normal, tabulaire = false).copy(letterSpacing = 0.sp))
                     }
                 }
             }
@@ -186,8 +189,8 @@ private fun Carburant(c: CarnetVu, modifier: Modifier) {
     Carte(modifier) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
             Column(Modifier.weight(1.05f).fillMaxHeight()) {
-                Etiquette("Carburant · ${c.mois.size.coerceAtLeast(1)} mois")
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+                Box(Modifier.height(14.dp), contentAlignment = Alignment.CenterStart) { Etiquette("Carburant · ${c.mois.size.coerceAtLeast(1)} mois") }
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
                     Chiffre(Textes.nombre(c.moisEur, 2), 38, modifier = Modifier.alignByBaseline())
                     Text("€ ce mois", Modifier.alignByBaseline().padding(start = 8.dp), maxLines = 1, style = styleTexte(16, Couleurs.pale))
                 }
@@ -204,7 +207,7 @@ private fun Carburant(c: CarnetVu, modifier: Modifier) {
                                 val ce = i == mois.lastIndex
                                 val fond = if (ce) Brush.verticalGradient(listOf(Couleurs.ambre, Couleurs.ambre))
                                     else Brush.verticalGradient(listOf(Couleurs.texte.copy(alpha = 0.5f), Couleurs.texte.copy(alpha = 0.22f)))
-                                if (m.eur >= 1) Text("${Textes.nombre(m.eur)} €", Modifier.padding(bottom = 4.dp), maxLines = 1, softWrap = false, style = styleChiffre(12, Couleurs.pale, FontWeight.Normal).copy(fontSize = 12.5.sp, letterSpacing = 0.sp))
+                                if (m.eur >= 1) Text("${Textes.nombre(m.eur)} €", Modifier.padding(bottom = 4.dp), maxLines = 1, softWrap = false, style = styleChiffre(12, Couleurs.pale, FontWeight.Normal, tabulaire = false).copy(fontSize = 12.5.sp, letterSpacing = 0.sp))
                                 if (part > 0.03f) Box(Modifier.fillMaxWidth().weight(part).clip(RoundedCornerShape(5.dp, 5.dp, 2.dp, 2.dp)).background(fond))
                                 else Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(fond))
                             }
@@ -214,15 +217,16 @@ private fun Carburant(c: CarnetVu, modifier: Modifier) {
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                Etiquette("Derniers pleins", modifier = Modifier.padding(bottom = 4.dp))
+                Box(Modifier.padding(bottom = 6.dp).height(14.dp), contentAlignment = Alignment.CenterStart) { Etiquette("Derniers pleins") }
                 if (c.pleins.isEmpty()) Texte("Aucun plein noté", 16, Couleurs.pale)
                 c.pleins.take(4).forEachIndexed { i, p ->
-                    if (i > 0) Filet()
-                    Row(Modifier.fillMaxWidth().height(46.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(habilleNombres("${Textes.jourDe(p.date)} · ${Textes.nombre(p.litres, 1)} L"), maxLines = 1, softWrap = false, style = styleTexte(16))
+                    // « .d-ln + .d-ln » : le filet est pris sur le haut de la ligne (46 tout compris).
+                    val filet = if (i > 0) Modifier.drawBehind { drawRect(Teintes.lisere, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) } else Modifier
+                    Row(Modifier.fillMaxWidth().height(46.dp).then(filet), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(habilleNombres("${Textes.jourDe(p.date)} · ${Textes.nombre(p.litres, 1)} L", tabulaire = true), maxLines = 1, softWrap = false, style = styleTexte(16))
                         Text(
                             buildAnnotatedString { append(Textes.nombre(p.eur, 2)); withStyle(SpanStyle(color = Couleurs.pale, fontSize = 13.sp, fontFamily = Lettres.barlow)) { append(" €") } },
-                            maxLines = 1, softWrap = false, style = styleChiffre(18, Couleurs.texte, FontWeight.Normal).copy(letterSpacing = 0.sp),
+                            maxLines = 1, softWrap = false, style = styleChiffre(18, Couleurs.texte, FontWeight.Normal, tabulaire = false).copy(letterSpacing = 0.sp),
                         )
                     }
                 }

@@ -168,7 +168,10 @@ fun HoteAutoradio(
         onFin = { mot -> if (mot != null) motParler = mot },
     )
     Planche {
-      CompositionLocalProvider(LocalVitre provides laVitre, LocalContexteEcoute provides contexte, LocalMotParler provides motParler) {
+      val halo = remember { HaloParler() }
+      CompositionLocalProvider(LocalVitre provides laVitre, LocalContexteEcoute provides contexte, LocalMotParler provides motParler, LocalHaloParler provides halo) {
+        // La lueur de la zone d'écoute, sous les cartes de la page (croquis 175) : elle ne se voit qu'entre elles.
+        Box(Modifier.fillMaxSize().haloParler(halo))
         // Croquis 172 : le bandeau fait 58 de haut, son liseré compris. Ses cibles gardent 60 (48 dp sur l'écran le plus
         // serré) : il est posé par-dessus la page, dont il recouvre deux points de marge vide.
         Box(Modifier.fillMaxSize().padding(top = HAUTEUR_BANDEAU)) {
@@ -259,13 +262,14 @@ private fun Bandeau(v: Vue, meteo: String?, igor: SortieIgor) {
         modifier = Modifier.fillMaxWidth().height(CIBLE).drawBehind {
             val h = HAUTEUR_BANDEAU.toPx()
             drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.04f), Color.Transparent), endY = h), size = Size(size.width, h))
-            drawRect(Teintes.lisere, Offset(0f, h - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+            // « border-bottom: 1px solid var(--line) » : le reflet du fond se répète sous la bordure (4 % de blanc de plus), comme au croquis.
+            drawRect(Color.White.copy(alpha = 0.112f), Offset(0f, h - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
         }.fondBandeauIgor(igor.bandeauRougi).padding(start = 18.dp, end = 20.dp),
         content = {
             // À gauche : l'œil, la voiture, les onglets ; l'état de la voiture prend la place qui reste, pas plus.
             Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                 OeilIgor(igor, 28.dp) { v.geste(GesteAutoradio.OeilIgor) }
-                Texte("Igor", 20, poids = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp), lignes = 1)
+                Text("Igor", Modifier.padding(start = 10.dp), maxLines = 1, style = styleTexte(20, poids = FontWeight.Medium).copy(lineHeight = 24.sp))
                 // Une bulle d'Igor, ou « Igor parle », prend la place de l'état de la voiture et des onglets le temps qu'il faut.
                 if (igor.occupeBandeau()) {
                     BandeauIgor(igor, Modifier.weight(1f)) { v.geste(GesteAutoradio.BulleIgor) }
@@ -274,7 +278,8 @@ private fun Bandeau(v: Vue, meteo: String?, igor: SortieIgor) {
                         .filter { it.isNotEmpty() }.joinToString(Regles.SEPARATEUR)
                     // La pastille de la liaison : verte en lecture, ambre si elle est coupée, grise sinon.
                     val k = when (v.voiture.liaison) { EtatLiaison.Lecture -> Couleurs.vert; EtatLiaison.Coupee -> Couleurs.ambre; else -> Couleurs.sourd }
-                    Box(Modifier.padding(start = 14.dp).size(13.dp).drawBehind {
+                    // « .c-et i » : une pastille de 7 à 14 de « Igor », son anneau de 3 autour ; le texte à 7 de la pastille.
+                    Box(Modifier.padding(start = 11.dp).size(13.dp).drawBehind {
                         drawCircle(k.copy(alpha = 0.16f), radius = 6.5.dp.toPx())
                         drawCircle(k, radius = 3.5.dp.toPx())
                     })
@@ -338,8 +343,8 @@ private fun Bandeau(v: Vue, meteo: String?, igor: SortieIgor) {
         layout(c.maxWidth, c.maxHeight) {
             var x = 0
             for (p in listOf(pGauche, pAttente, pBloc, pHeure)) {
-                // Centré dans les 58 visibles du bandeau.
-                p.placeRelative(x, Alignment.CenterVertically.align(p.height, HAUTEUR_BANDEAU.roundToPx()).coerceAtLeast(0))
+                // Centré dans les 57 du bandeau, au-dessus de son filet ; la gauche, haute de toute la cible (60), dépasse d'un rien en haut.
+                p.placeRelative(x, Alignment.CenterVertically.align(p.height, HAUTEUR_BANDEAU.roundToPx() - 1.dp.roundToPx()))
                 x += p.width
             }
         }
@@ -355,6 +360,10 @@ internal fun habilleMesures(t: String): AnnotatedString = buildAnnotatedString {
         i = m.range.last + 1
     }
     append(t.substring(i))
+    // « .c-et » (gap de 7) : chaque mesure est détachée de ses voisins, l'espace qui la touche est élargi de 4.
+    for (m in MESURE.findAll(t)) for (j in listOf(m.range.first - 1, m.range.last + 1)) {
+        if (j in t.indices && t[j] == ' ') addStyle(SpanStyle(letterSpacing = 4.sp), j, j + 1)
+    }
 }
 
 /** L'en-tête de la frise : tous ses nombres (« 27 », « 17:33 », « 9 °C ») en Rubik clair. */
@@ -404,7 +413,7 @@ private fun Voile(nom: String, onFerme: () -> Unit) {
 private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
     Voile("Annuler", onNon)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(540.dp).verre(22.dp).border(1.dp, Couleurs.trait, RoundedCornerShape(22.dp)).padding(24.dp)) {
+        Column(Modifier.width(540.dp).relief(22.dp).padding(24.dp)) {
             Texte(c.titre, 26, poids = FontWeight.Light)
             Texte(c.detail, 16, Couleurs.pale, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -421,7 +430,7 @@ private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
 private fun Refus(message: String, onFerme: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(bottom = 18.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
-            Modifier.clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.ambre, 0.22f)).border(1.dp, Couleurs.ambre.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            Modifier.verre(16.dp, allume = Couleurs.ambre)
                 .cible("Fermer le message", onClick = onFerme).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -435,7 +444,7 @@ private fun Refus(message: String, onFerme: () -> Unit) {
 @Composable
 fun PanneauParler(titre: String, sousTitre: String) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(Couleurs.carte).padding(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 26.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(work.igor.theme.Matiere.Autoradio.bosse).padding(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 26.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Oeil(64.dp)

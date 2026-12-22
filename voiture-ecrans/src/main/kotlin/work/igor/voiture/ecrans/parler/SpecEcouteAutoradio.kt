@@ -61,7 +61,8 @@ object SpecEcouteAutoradio {
     fun palier(sdk: Int): PalierVitre = if (sdk >= 31) PalierVitre.Flou else PalierVitre.Voile
 
     fun vitre(p: PalierVitre, guidage: Boolean): ValeursVitre = when (p) {
-        PalierVitre.Flou -> if (guidage) ValeursVitre(6f, 0.38f, 1f, 0.985f) else ValeursVitre(10f, 0.50f, 1f, 0.985f)
+        // Croquis 175 (« .c-vi ») : flou de 5, saturation à 35 %, luminosité à 50 %, en guidage ou non.
+        PalierVitre.Flou -> ValeursVitre(5f, 0.50f, 0.35f, 0.985f)
         PalierVitre.Voile -> ValeursVitre(0f, 0.62f, 0.30f, 0.985f)
     }
 
